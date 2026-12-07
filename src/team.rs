@@ -100,6 +100,10 @@ pub struct TeamState {
     /// out of the signed entries, and builds that don't know it pass the rest of the state on unchanged.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub attestations: BTreeMap<String, String>,
+    /// Every project entry seen, by signature (see [`crate::project`]): what each project is now is worked out from
+    /// all of them, so nothing is ever replaced here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub projects: BTreeMap<String, Signed<crate::project::ProjectEntry>>,
 }
 
 /// A join refused because one of the person's own computers should let this one in (another computer of the same
@@ -110,15 +114,15 @@ pub const SAME_ACCOUNT: &str = "same_account_needs_owner";
 const MAX_SKEW_MS: i64 = 86_400_000;
 
 /// Last-writer-wins order; the signature breaks ties deterministically.
-fn newer(ts: i64, sig: &str, than: Option<(i64, &str)>) -> bool {
+pub(crate) fn newer(ts: i64, sig: &str, than: Option<(i64, &str)>) -> bool {
     than.is_none_or(|(t, s)| (ts, sig) > (t, s))
 }
 
-fn next_ts(prev: i64) -> i64 {
+pub(crate) fn next_ts(prev: i64) -> i64 {
     prev.max(util::now_ms() - 1).saturating_add(1)
 }
 
-fn plausible(ts: i64) -> bool {
+pub(crate) fn plausible(ts: i64) -> bool {
     ts <= util::now_ms().saturating_add(MAX_SKEW_MS)
 }
 
@@ -145,6 +149,7 @@ impl TeamState {
             invites: BTreeMap::new(),
             link: None,
             attestations: BTreeMap::new(),
+            projects: BTreeMap::new(),
         };
         state.put_member(key, key.public(), person, machine, true);
         state.new_link(key);
@@ -176,9 +181,9 @@ impl TeamState {
     }
 
     /// A copy without the team link, for a machine that was removed.
-    /// What a removed machine is shown: who's in the team, without the team link or any invite.
+    /// What a removed machine is shown: who's in the team, without the team link, any invite or the projects.
     pub fn without_secrets(&self) -> TeamState {
-        TeamState { link: None, invites: BTreeMap::new(), ..self.clone() }
+        TeamState { link: None, invites: BTreeMap::new(), projects: BTreeMap::new(), ..self.clone() }
     }
 
     /// Whether `endpoint` may be an active machine of `person`, on `signer`'s word: one of the person's machines vouches
@@ -265,7 +270,7 @@ impl TeamState {
     }
 
     /// Machines that were ever admitted: the founder, then anyone admitted by an admitted machine.
-    fn admitted(&self) -> HashSet<EndpointId> {
+    pub(crate) fn admitted(&self) -> HashSet<EndpointId> {
         self.admission_depths().into_keys().collect()
     }
 
@@ -494,6 +499,7 @@ impl TeamState {
             }
         }
         self.attestations.retain(|k, _| self.members.contains_key(k));
+        changed |= self.merge_projects(other);
         Ok(changed || self.attestations != proofs_before)
     }
 
@@ -508,6 +514,7 @@ impl TeamState {
             invites: BTreeMap::new(),
             link: None,
             attestations: BTreeMap::new(),
+            projects: BTreeMap::new(),
         };
         s.merge(other)?;
         let admitted = s.admitted();

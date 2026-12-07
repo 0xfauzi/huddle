@@ -253,6 +253,20 @@ pub enum Request {
         #[serde(default)]
         url: Option<String>,
     },
+    /// The team's projects, as this machine may see them.
+    Projects,
+    /// Start a project with this machine's person as its owner.
+    ProjectCreate {
+        name: String,
+        #[serde(default)]
+        repos: Vec<String>,
+    },
+    /// Change a project this machine's person is an admin of.
+    ProjectChange {
+        project: String,
+        #[serde(flatten)]
+        change: crate::project::Change,
+    },
     Held,
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
@@ -416,6 +430,9 @@ pub struct Registered {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Directory {
+    /// Where the asking session, or this machine, stands with the team's projects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_warning: Option<String>,
     pub team: Option<String>,
@@ -423,6 +440,22 @@ pub struct Directory {
     pub machine: String,
     pub machines: Vec<MachineInfo>,
     pub sessions: Vec<SessionInfo>,
+}
+
+/// A project, for `project` and `who`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProjectInfo {
+    pub id: String,
+    pub name: String,
+    pub repos: Vec<String>,
+    /// Each person with the names of their machines that are in it.
+    pub people: std::collections::BTreeMap<String, Vec<String>>,
+    pub admins: Vec<String>,
+    pub owner: String,
+    /// This machine is in it.
+    pub mine: bool,
+    /// Machines (`person/machine`) of people in it that are not: their person or an admin adds them again.
+    pub left_out: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

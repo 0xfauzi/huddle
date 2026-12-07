@@ -29,7 +29,13 @@ impl Daemon {
 
 /// Whether this binary may replace itself.
 pub(super) fn allowed(enabled: bool) -> bool {
-    enabled && !crate::util::from_source() && !crate::managed() && crate::paths::env_var_os("NO_UPDATE").is_none()
+    // This fork has no releases of its own yet, and upstream's would replace it with a build that has no projects.
+    const FORK_RELEASES: bool = false;
+    FORK_RELEASES
+        && enabled
+        && !crate::util::from_source()
+        && !crate::managed()
+        && crate::paths::env_var_os("NO_UPDATE").is_none()
 }
 
 /// Installs the latest release if it is newer than this one; returns its version.

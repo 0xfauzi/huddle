@@ -17,6 +17,7 @@ mod mcp;
 mod migrate;
 mod net;
 mod paths;
+mod project;
 mod proof;
 mod proto;
 mod relays;
@@ -127,6 +128,37 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum ProjectCmd {
+    /// Start a project, with you as its owner
+    Create {
+        name: String,
+        /// A repository it covers, as `who` shows it (`owner/name`); repeat for more. Default: the one you are in
+        #[arg(long = "repo")]
+        repos: Vec<String>,
+    },
+    /// Add people (also: add again the machines of someone who is in it already)
+    Add { project: String, people: Vec<String> },
+    /// Remove people
+    Remove { project: String, people: Vec<String> },
+    /// Add repositories to it, or remove them
+    Repo {
+        project: String,
+        repos: Vec<String>,
+        #[arg(long)]
+        remove: bool,
+    },
+    /// Let people change the project too, or stop them
+    Admin {
+        project: String,
+        people: Vec<String>,
+        #[arg(long)]
+        remove: bool,
+    },
+    /// End a project: its sessions are no longer shown to anyone through it
+    Archive { project: String },
+}
+
+#[derive(Subcommand)]
 enum Cmd {
     /// Show who is working on what, across the team
     Who {
@@ -233,6 +265,13 @@ enum Cmd {
     Proof { jws: String },
     /// Print this machine's endpoint id (what a sign-in proof names)
     Endpoint,
+    /// Projects: who sees and can message which sessions. Without a subcommand, lists them
+    Project {
+        #[command(subcommand)]
+        cmd: Option<ProjectCmd>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a person (all their machines) or one machine from the team
     Remove { who: String },
     /// Leave the team on this machine
@@ -647,6 +686,44 @@ async fn cli(cmd: Cmd) -> Result<()> {
             print!("{}", shown(&render::team(&t)));
         }
         Cmd::Proof { jws } => println!("{}", link.call::<String>(Request::Proof { jws }).await?),
+        Cmd::Project { cmd: None, json } => {
+            let projects: Vec<ProjectInfo> = link.call(Request::Projects).await?;
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&projects)?));
+            } else {
+                print!("{}", shown(&render::projects(&projects)));
+            }
+        }
+        Cmd::Project { cmd: Some(cmd), .. } => {
+            use project::Change;
+            let change = |project, change| Request::ProjectChange { project, change };
+            let req = match cmd {
+                ProjectCmd::Create { name, mut repos } => {
+                    if repos.is_empty() {
+                        repos.extend(git::lookup(&agent::cwd()).repo);
+                    }
+                    Request::ProjectCreate { name, repos }
+                }
+                ProjectCmd::Add { project, people } => change(project, Change { add: people, ..Default::default() }),
+                ProjectCmd::Remove { project, people } => {
+                    change(project, Change { remove: people, ..Default::default() })
+                }
+                ProjectCmd::Repo { project, repos, remove: false } => {
+                    change(project, Change { add_repos: repos, ..Default::default() })
+                }
+                ProjectCmd::Repo { project, repos, remove: true } => {
+                    change(project, Change { remove_repos: repos, ..Default::default() })
+                }
+                ProjectCmd::Admin { project, people, remove: false } => {
+                    change(project, Change { add_admins: people, ..Default::default() })
+                }
+                ProjectCmd::Admin { project, people, remove: true } => {
+                    change(project, Change { remove_admins: people, ..Default::default() })
+                }
+                ProjectCmd::Archive { project } => change(project, Change { archive: true, ..Default::default() }),
+            };
+            println!("{}", shown(&link.call::<String>(req).await?));
+        }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
         Cmd::Leave { force } => {
             println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));

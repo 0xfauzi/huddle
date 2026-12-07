@@ -29,9 +29,10 @@ use std::{
 };
 use tokio::sync::{Notify, mpsc, oneshot};
 
-// Wire identifiers shared with every peer (and earlier builds): never change them.
-pub const ALPN: &[u8] = b"tincan/1";
-pub const JOIN_ALPN: &[u8] = b"tincan/join/1";
+// Wire identifiers shared with every peer: never change them. They are this fork's own: a build without projects
+// would show every teammate its sessions and take anyone's messages, so it is not let into a team at all.
+pub const ALPN: &[u8] = b"tincan-projects/1";
+pub const JOIN_ALPN: &[u8] = b"tincan-projects/join/1";
 const PROTO: u32 = 1;
 const MAX_FRAME: usize = 4 << 20;
 const ACK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -86,6 +87,9 @@ pub struct Presence {
     /// ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// The repository each offline name works in, where it has one (see `Shared::for_peer`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub places: std::collections::BTreeMap<String, String>,
 }
 
 impl Presence {
@@ -1020,7 +1024,7 @@ impl Net {
     }
 
     async fn presence_loop(self: Arc<Self>) {
-        let mut last: Option<Presence> = None;
+        let mut last: HashMap<EndpointId, Presence> = HashMap::new();
         let mut sent = Instant::now();
         let mut flushed = Instant::now();
         loop {
@@ -1029,10 +1033,21 @@ impl Net {
                 _ = self.changed.notified() => {}
             }
             let Some(daemon) = self.daemon.upgrade().filter(|_| !self.endpoint.is_closed()) else { return };
-            let p = daemon.presence().await;
-            if last.as_ref() != Some(&p) || sent.elapsed() > Duration::from_secs(60) {
-                self.broadcast(&Wire::Presence { presence: p.clone() });
-                last = Some(p);
+            // Each teammate's machine is told what its projects let it see, so what is sent is compared per machine:
+            // a change to a project changes it with no session coming or going.
+            let shared = daemon.sharing().await;
+            let again = sent.elapsed() > Duration::from_secs(60);
+            let links: Vec<(EndpointId, mpsc::UnboundedSender<Wire>)> =
+                self.links.lock().unwrap().iter().map(|(id, l)| (*id, l.tx.clone())).collect();
+            last.retain(|id, _| links.iter().any(|(l, _)| l == id));
+            for (id, tx) in links {
+                let p = shared.for_peer(&id);
+                if again || last.get(&id) != Some(&p) {
+                    let _ = tx.send(Wire::Presence { presence: p.clone() });
+                    last.insert(id, p);
+                }
+            }
+            if again {
                 sent = Instant::now();
             }
             if flushed.elapsed() > Duration::from_secs(30) {
@@ -1088,7 +1103,7 @@ impl Net {
         if let Some(state) = daemon.team_state() {
             let _ = tx.send(for_peer(&Wire::State { state: Box::new(state) }, &peer));
         }
-        let _ = tx.send(Wire::Presence { presence: daemon.presence().await });
+        let _ = tx.send(Wire::Presence { presence: daemon.sharing().await.for_peer(&peer) });
         for msg in daemon.outbox_for(&peer) {
             let _ = tx.send(Wire::Msg { msg });
         }
@@ -1198,6 +1213,12 @@ fn tidy_presence(mut p: Presence) -> Presence {
         .take(100)
         .map(|n| util::slug(n).chars().take(64).collect())
         .filter(|n: &String| !n.is_empty())
+        .collect();
+    p.places = std::mem::take(&mut p.places)
+        .into_iter()
+        .take(100)
+        .map(|(n, r)| (util::slug(&n).chars().take(64).collect::<String>(), line(&r, 100)))
+        .filter(|(n, r)| !n.is_empty() && !r.is_empty())
         .collect();
     p.features.truncate(20);
     p.features.iter_mut().for_each(|f| *f = util::slug(f).chars().take(32).collect());
@@ -1314,6 +1335,7 @@ mod tests {
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
+            scope: None,
             config_warning: None,
             team: None,
             person: "alex".into(),

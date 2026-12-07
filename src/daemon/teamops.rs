@@ -584,6 +584,93 @@ impl Daemon {
         out
     }
 
+    /// The team's projects. Every member's machine holds them all (it has to, to check who signed what); sessions
+    /// are what projects keep apart.
+    pub(super) fn projects(&self) -> Result<Vec<ProjectInfo>> {
+        let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let me = self.key.public();
+        let name =
+            |id: &EndpointId| team.member(id).map(|m| m.machine.clone()).unwrap_or_else(|| id.fmt_short().to_string());
+        Ok(team
+            .projects()
+            .into_iter()
+            .filter(|p| !p.archived)
+            .map(|p| {
+                let left_out = team
+                    .active()
+                    .filter(|m| p.people.contains_key(&m.person) && !p.has(&m.endpoint))
+                    .map(|m| format!("{}/{}", m.person, m.machine))
+                    .collect();
+                ProjectInfo {
+                    mine: p.has(&me),
+                    people: p
+                        .people
+                        .iter()
+                        .map(|(person, ms)| (person.clone(), ms.iter().map(name).collect()))
+                        .collect(),
+                    id: p.id,
+                    name: p.name,
+                    repos: p.repos,
+                    admins: p.admins,
+                    owner: p.owner,
+                    left_out,
+                }
+            })
+            .collect())
+    }
+
+    /// Applies a change to the team's projects here, then tells teammates, each of which is told again what it may see.
+    fn change_projects(self: &Arc<Self>, change: impl FnOnce(&mut TeamState) -> Result<String>) -> Result<String> {
+        let (said, state) = {
+            let mut g = self.inner.lock().unwrap();
+            let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
+            let said = change(team)?;
+            let state = team.clone();
+            self.save_team(&g)?;
+            (said, state)
+        };
+        if let Some(net) = self.net() {
+            net.broadcast(&Wire::State { state: Box::new(state) });
+            net.presence_changed();
+        }
+        Ok(said)
+    }
+
+    pub(super) fn project_create(self: &Arc<Self>, name: &str, repos: &[String]) -> Result<String> {
+        self.change_projects(|team| {
+            team.project_create(&self.key, name, repos)?;
+            let p = team.project(&util::slug(name))?;
+            let repos = if p.repos.is_empty() {
+                format!("It lists no repository yet (`{CLI} project repo {} <owner/name>`).", p.name)
+            } else {
+                format!("It lists {}.", p.repos.join(", "))
+            };
+            Ok(format!(
+                "Created project {}, with you ({}) as its owner. {repos} Add people with `{CLI} project add {} <person>`.",
+                p.name, p.owner, p.name
+            ))
+        })
+    }
+
+    pub(super) fn project_change(self: &Arc<Self>, which: &str, change: &crate::project::Change) -> Result<String> {
+        self.change_projects(|team| {
+            let p = team.project_change(&self.key, which, change)?;
+            if p.archived {
+                return Ok(format!(
+                    "Archived project {}: its sessions are no longer shown to anyone through it.",
+                    p.name
+                ));
+            }
+            Ok(format!(
+                "Project {}: {} · repositories: {} · admins: {}",
+                p.name,
+                p.people.keys().cloned().collect::<Vec<_>>().join(", "),
+                if p.repos.is_empty() { "none".to_string() } else { p.repos.join(", ") },
+                p.admins.join(", ")
+            ))
+        })
+    }
+
     pub(super) fn remove(self: &Arc<Self>, who: &str) -> Result<String> {
         let me = self.key.public();
         let (state, removed) = {

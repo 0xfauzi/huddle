@@ -12,6 +12,33 @@ Every coding agent session on every teammate's computer shows up (who, which rep
 doing right now), and any of them can message the right one: Claude Code, Codex, Command Code, Cursor, Gemini CLI,
 Copilot CLI, Grok CLI, opencode, pi, DeepSeek Harness and Reason.
 
+## This fork: projects
+
+This is a fork of [Reason Network](https://github.com/reason-machines/reason-network) for teams that want sessions
+kept apart by project. Upstream shows every session to everyone in the team. Here a teammate's machine is told of a
+session, and can message it, only when a project lists the session's repository and both people are in that project.
+With no project, teammates see nothing of each other.
+
+```sh
+reason-network project create api          # run in a checkout: a project for that repository, with you as its owner
+reason-network project add api bob carol   # they and you now see each other's sessions in it, and nobody else does
+reason-network project                     # list projects, who is in each, and machines not in yet
+```
+
+Each machine enforces this itself: the machine a session runs on decides what to tell each teammate's machine, and
+refuses messages from machines outside the session's project. Only a project's admins can change it, checked by every
+machine on signatures. Project names, their repositories and members are visible to the whole team; sessions, what
+they are doing and messages are not. Details and limits: [DESIGN.md](DESIGN.md#projects).
+
+Not yet adapted from upstream: the name, the install scripts and the default relays are still Reason's (a team can set
+its own relay with `reason-network relay <url>`), and there are no releases, so build from source. This build does
+not connect to upstream builds, and does not update itself.
+
+```sh
+cargo build --release
+python3 tests/e2e/projects.py   # three machines on one box: what each is told, and who can message whom
+```
+
 ## Get started
 
 Paste this line to your coding agent (Claude Code, Codex, Command Code, Cursor, Gemini CLI, …):

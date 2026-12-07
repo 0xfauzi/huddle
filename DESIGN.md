@@ -118,6 +118,72 @@ isn't kept, and it doesn't push later sessions to `-2`, `-3`.
   same agent takes the stale name and its unread mail, so "tell the api agent X" survives restarts (idea from
   agentbus).
 
+## Projects
+
+This fork adds projects. Upstream shows every session to everyone in the team. Here, being in the team shows nothing:
+a session is shown to, and takes messages from, another person's machine only when a project lists the session's
+repository and both machines are in that project. The code is in `src/project.rs`; the daemon applies it in
+`Shared::for_peer` (what each machine is told), `receive_to` (which messages are taken) and `resolve` (whom an
+agent's session reaches).
+
+```sh
+reason-network project create api            # in a checkout of acme/api: a project listing it, with you as owner
+reason-network project add api bob carol     # their machines are now told of each other's sessions in acme/api
+reason-network project repo api acme/web     # one more repository
+reason-network project admin api bob         # bob may change it too
+reason-network project remove api carol
+reason-network project archive api
+reason-network project                       # list them
+```
+
+**What is enforced, and where.**
+
+| Rule | Enforced by |
+|---|---|
+| A machine is told of a session (name, repository, branch, status, what it is doing) only if a project both machines are in lists the session's repository. Offline names likewise. | The machine the session runs on, when it sends its presence: each connected machine gets its own cut. |
+| A message is taken only for a session the sending machine could be told of. Otherwise the answer is the one given for a name nobody has, so sessions outside a sender's projects can't be found by guessing names. | The receiving machine, from the sender's authenticated key. |
+| An agent's session reaches a teammate's session only when one project both machines are in covers both sessions' repositories. | The agent's own machine, so an agent in one project isn't a way into another its person is also in. |
+| Only a project's admins change it; its owner always can. | Every machine, on each entry's signature. |
+
+A person's own machines always tell each other everything, and a person's own sessions reach each other wherever
+they work. A person's mailboxes (`terminal`, `listen --as`) go by the person, not a repository: they are told to, and
+take mail from, any machine their machine shares a project with. A person at a terminal reaches whatever their machine
+was told of. A project that lists `*` covers every session of its members, including ones outside any repository:
+`project create everyone --repo '*'` and adding everybody gives a team upstream's behaviour.
+
+A session's repository is what its own machine reads from the checkout (`owner/name` from the origin remote, else the
+directory name) and is matched exactly, without regard to case. A checkout with no origin remote is listed under its
+directory name, so add that name to the project if it should count.
+
+**How a project is stored.** A chain of signed entries in the team state, each a whole snapshot (name, repositories,
+people, admins) naming the entry it replaces. The state keeps every entry and never replaces one; what a project is
+now is computed from all of them, so machines that hold the same entries agree whatever order they arrived in (a test
+merges randomly diverged copies in every order). An entry counts only if the machine that signed it was an admin's
+under the entry it replaces.
+
+- **People are pinned to machine keys.** A roster name frees up when its holder leaves the team, so a name alone
+  could be taken over by a machine a colluding teammate lets in. A key can't. `project add` pins the machines the
+  person has then. A machine the person adds later is in without re-adding when one of their machines already in the
+  project let it into the team (`invite --me`); otherwise `project` lists it as "not in it yet" and an admin runs
+  `project add` again.
+- **The owner is final.** The creator's machines may always sign. Where two entries replace the same one, the branch
+  with more owner-signed entries wins, then the longer one. So an admin the owner removed can't get back in by
+  signing a competing entry, at that point or any earlier one, however they date it.
+- **Limits.** Two admins who are not the owner can't lock each other out for certain: of two competing branches with
+  no owner entry, the longer wins. An owner's change made on a machine that was out of touch can override admins'
+  changes made meanwhile from the same starting point. A removed machine keeps its key, as upstream: it is kept out
+  by the connection gate, not by cryptography.
+
+**What projects don't hide.** Every member's machine holds the roster and all project entries (it needs them to check
+signatures), so people, machine names, project names, the repositories each lists and who is in each are visible
+team-wide. Sessions, their activity and messages are not.
+
+**Other differences from upstream.** The wire protocol names are this fork's own (`tincan-projects/1`), so an
+upstream build can't join or connect: it would show its sessions to the whole team. Self-update is off, since
+upstream's releases would replace this build with one without projects. Evaluating the projects of a 51-machine team
+with 10 projects takes a few milliseconds in a release build (`working_out_the_projects_of_a_full_team_is_quick`
+prints it).
+
 ## Architecture
 
 ```

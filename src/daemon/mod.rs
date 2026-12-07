@@ -504,6 +504,9 @@ impl Daemon {
             Request::Remove { who } => json!(self.remove(&who)?),
             Request::Leave { force } => json!(self.leave(force).await?),
             Request::SetRelay { url } => json!(self.set_relay(url).await?),
+            Request::Projects => json!(self.projects()?),
+            Request::ProjectCreate { name, repos } => json!(self.project_create(&name, &repos)?),
+            Request::ProjectChange { project, change } => json!(self.project_change(&project, &change)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
@@ -558,6 +561,9 @@ impl Daemon {
 }
 
 /// A daemon on an in-memory store, outside any team, with `cfg`.
+#[cfg(test)]
+mod scoped;
+
 #[cfg(test)]
 fn test_daemon(cfg: Config) -> Daemon {
     let inbox = std::env::temp_dir().join(format!("reason-network-inbox-{}", ulid::Ulid::generate()));

@@ -1018,10 +1018,24 @@ impl Daemon {
             let name = name.as_str();
             // Where it went, said only once it is taken: not for a refusal or a "retry".
             let went = (msg.to != asked).then(|| msg.to.clone());
-            if key.is_none()
-                && remembered
-                    .as_ref()
-                    .is_none_or(|r| self.cfg.off_in(&r.cwd) && !(self.cfg.all_folders_off && policy == Policy::Hold))
+            // Another person's machine reaches a session only where a project both machines are in lists the
+            // session's repository (the person's own mailboxes: any project in common). Otherwise it is told what it
+            // would be told of a name nobody has here, so it can't find out which sessions run outside its projects.
+            let (repo, cli) = match (key.as_ref().map(|k| &g.live[k]), remembered.as_ref()) {
+                (Some(l), _) => (l.git.repo.clone(), l.reg.agent == "cli"),
+                (None, Some(r)) => (r.repo.clone(), r.agent == "cli"),
+                (None, None) => (None, false),
+            };
+            let in_scope = sender == self.person
+                || g.team.as_ref().is_some_and(|t| {
+                    let scope = t.scope(&self.key.public());
+                    if cli { scope.shares_any(&peer) } else { scope.covers(repo.as_deref(), &peer) }
+                });
+            if !in_scope
+                || key.is_none()
+                    && remembered.as_ref().is_none_or(|r| {
+                        self.cfg.off_in(&r.cwd) && !(self.cfg.all_folders_off && policy == Policy::Hold)
+                    })
             {
                 return Ok(("refused".into(), format!("no session called {} on {}", msg.to, self.machine)));
             }
@@ -2138,6 +2152,7 @@ mod tests {
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         d.register(Some(1), gemini("gemini:1"), crate::git::GitInfo::default()).unwrap();
         let name = gone(&d, "gemini:1", 3 * HOUR);
@@ -2169,6 +2184,7 @@ mod tests {
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         let to = d.register(Some(1), codex("codex:1"), crate::git::GitInfo::default()).unwrap().address;
         let msg = Message {
@@ -2527,6 +2543,7 @@ mod tests {
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         let to = d.register(Some(1), codex("codex:1"), crate::git::GitInfo::default()).unwrap().address;
         (d, bob, to)
@@ -2623,6 +2640,7 @@ mod tests {
         let bob = SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         let to = d.register(Some(1), codex("codex:1"), crate::git::GitInfo::default()).unwrap().address;
         let unread = || d.inner.lock().unwrap().store.unread(&to).unwrap().len();

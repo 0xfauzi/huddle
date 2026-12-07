@@ -46,6 +46,9 @@ pub fn directory(d: &Directory, agent: bool, paint: Paint) -> String {
         |t| format!("{} {}", paint.on(DIM, "team"), paint.on(BOLD, t)),
     );
     let _ = writeln!(out, "{team} {}", paint.on(DIM, &format!("· you are {} on {}", d.person, d.machine)));
+    if let Some(scope) = &d.scope {
+        let _ = writeln!(out, "{}", paint.on(DIM, scope));
+    }
 
     let cells: Vec<[String; 4]> = d
         .sessions
@@ -215,6 +218,50 @@ fn link(m: &MachineInfo, now: i64) -> String {
 /// What a team that doesn't run its own relay uses: the nearest of Reason's (see `relays`).
 pub fn default_relays() -> String {
     "Reason's (the default)".into()
+}
+
+/// The team's projects, for a person.
+pub fn projects(projects: &[ProjectInfo]) -> String {
+    let mut out = String::new();
+    if projects.is_empty() {
+        let _ = writeln!(
+            out,
+            "No projects yet, so teammates see none of each other's sessions.\n`{} project create <name>` in a repository starts one.",
+            crate::CLI
+        );
+    }
+    for p in projects {
+        let _ = writeln!(
+            out,
+            "{}{} ({})",
+            p.name,
+            if p.mine { "" } else { " · you are not in it" },
+            &p.id[..8.min(p.id.len())]
+        );
+        let repos = if p.repos.is_empty() { "none".to_string() } else { p.repos.join(", ") };
+        let _ = writeln!(out, "  repositories: {repos}");
+        for (person, machines) in &p.people {
+            let role = if *person == p.owner {
+                " (owner)"
+            } else if p.admins.contains(person) {
+                " (admin)"
+            } else {
+                ""
+            };
+            let on = if machines.is_empty() { "no machine in the team now".to_string() } else { machines.join(", ") };
+            let _ = writeln!(out, "  {person}{role}: {on}");
+        }
+        if !p.left_out.is_empty() {
+            let _ = writeln!(
+                out,
+                "  not in it yet: {} (`{} project add {} <person>` adds a person's machines)",
+                p.left_out.join(", "),
+                crate::CLI,
+                p.name
+            );
+        }
+    }
+    out
 }
 
 pub fn team(t: &TeamInfo) -> String {
@@ -509,6 +556,7 @@ mod tests {
             is_me: false,
         };
         Directory {
+            scope: None,
             config_warning: None,
             team: Some(team.into()),
             person: "alex".into(),

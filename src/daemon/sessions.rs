@@ -1778,6 +1778,7 @@ mod tests {
         let bob = iroh::SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         d.cfg.unreadable = Some("bad TOML".into());
         d.cfg.all_folders_off = true;
@@ -1823,6 +1824,7 @@ mod tests {
         let bob = iroh::SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         let d = {
             join(&d, claude("a"));
@@ -1879,6 +1881,7 @@ mod tests {
         let bob = iroh::SecretKey::generate();
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
         (d, bob)
     }
@@ -2286,6 +2289,7 @@ mod tests {
         team.put_member(&d.key, desk.public(), "alex", "desk", true);
         team.put_member(&d.key, old.public(), "alex", "old", true);
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.everyone_in_one_project(&d.key);
         let now = util::now_ms();
         let remote = |live: &str, kept: &str, online: bool, last_seen: i64| Remote {
             presence: crate::net::Presence {
@@ -2334,6 +2338,7 @@ mod tests {
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
         team.put_member(&d.key, desk.public(), "alex", "desk", true);
         team.put_member(&d.key, olga.public(), "olga", "oldbox", true);
+        team.everyone_in_one_project(&d.key);
         let now = util::now_ms();
         let new = Remote {
             presence: crate::net::Presence { features: vec![TERMINALS.into()], ..Default::default() },

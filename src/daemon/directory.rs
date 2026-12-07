@@ -46,6 +46,43 @@ impl Target {
     }
 }
 
+/// This machine's presence, and what decides how much of it each teammate's machine is told.
+pub struct Shared {
+    full: Presence,
+    /// Each offline name's repository, and whether it is one of the person's own mailboxes.
+    offline: HashMap<String, (Option<String>, bool)>,
+    team: Option<crate::team::TeamState>,
+    scope: Option<crate::project::Scope>,
+    person: String,
+}
+
+impl Shared {
+    /// What `peer` is told. The person's own machines hear everything. Anyone else's hears of a session only when a
+    /// project both machines are in lists its repository, and of the person's mailboxes (`terminal`) when they share
+    /// any project; with no project in common, only what this engine can do.
+    pub fn for_peer(&self, peer: &EndpointId) -> Presence {
+        let none = Presence { features: self.full.features.clone(), ..Default::default() };
+        let (Some(team), Some(scope)) = (&self.team, &self.scope) else { return none };
+        let Some(m) = team.member(peer).filter(|_| team.is_active(peer)) else { return none };
+        if m.person == self.person {
+            return self.full.clone();
+        }
+        let seen = |repo: Option<&str>, cli: bool| if cli { scope.shares_any(peer) } else { scope.covers(repo, peer) };
+        let sessions: Vec<SessionInfo> =
+            self.full.sessions.iter().filter(|s| seen(s.repo.as_deref(), s.agent == "cli")).cloned().collect();
+        let known: Vec<String> = self
+            .full
+            .known
+            .iter()
+            .filter(|n| self.offline.get(*n).is_some_and(|(repo, cli)| seen(repo.as_deref(), *cli)))
+            .cloned()
+            .collect();
+        // Where each offline name works, so a teammate's agent can still be held to its own project.
+        let places = known.iter().filter_map(|n| Some((n.clone(), self.offline.get(n)?.0.clone()?))).collect();
+        Presence { sessions, known, kept: Vec::new(), features: self.full.features.clone(), places }
+    }
+}
+
 /// Something an address can match.
 struct Cand {
     person: String,
@@ -53,6 +90,8 @@ struct Cand {
     machine: String,
     live: bool,
     repo: Option<String>,
+    /// One of a person's own mailboxes (`terminal`), which goes by the person, not a repository.
+    cli: bool,
     place: Place,
     /// For the default name a session here went by before its title named it, the name it goes by now: it reaches that
     /// session by name only.
@@ -307,10 +346,38 @@ impl Daemon {
         known
     }
 
-    /// What this machine tells teammates about itself.
+    /// Everything this machine could tell about itself: what its person's other machines hear (see `shared`).
     pub async fn presence(self: &Arc<Self>) -> Presence {
         let sessions = self.local_rows(None, self.cfg.share_unmanaged).await.unwrap_or_default();
         self.presence_of(sessions)
+    }
+
+    /// This machine's presence with what it takes to cut it down for each teammate's machine (`Shared::for_peer`).
+    pub async fn sharing(self: &Arc<Self>) -> Shared {
+        let full = self.presence().await;
+        let g = self.inner.lock().unwrap();
+        let cli = |agent: &str| agent == "cli";
+        let mut offline: HashMap<String, (Option<String>, bool)> = HashMap::new();
+        let formers = g.store.formers().unwrap_or_default();
+        for r in self.remembered(&g) {
+            if let Some(f) = formers.get(&r.name) {
+                offline.insert(f.clone(), (r.repo.clone(), cli(&r.agent)));
+            }
+            offline.insert(r.name, (r.repo, cli(&r.agent)));
+        }
+        for l in g.live.values() {
+            if let Some(f) = &l.former {
+                offline.insert(f.clone(), (l.git.repo.clone(), cli(&l.reg.agent)));
+            }
+        }
+        let me = self.key.public();
+        Shared {
+            scope: g.team.as_ref().map(|t| t.scope(&me)),
+            team: g.team.clone(),
+            person: self.person.clone(),
+            full,
+            offline,
+        }
     }
 
     pub(super) fn presence_of(&self, mut sessions: Vec<SessionInfo>) -> Presence {
@@ -358,6 +425,7 @@ impl Daemon {
             known: formers.into_iter().chain(known).take(PRESENCE_NAMES).collect(),
             kept: kept.into_iter().take(PRESENCE_NAMES).collect(),
             features: vec![crate::files::FEATURE.into(), super::sessions::TERMINALS.into()],
+            places: Default::default(),
         }
     }
 
@@ -383,13 +451,24 @@ impl Daemon {
             }
         }
         let machines = self.machines();
-        if let (Some(net), Some(team)) = (self.net(), self.team_state()) {
+        let team = self.team_state();
+        let scope = team.as_ref().map(|t| t.scope(&self.key.public()));
+        // The agent session asking, if one is: it sees teammates' sessions of its own project only.
+        let asking: Option<Option<String>> = rows.iter().find(|r| r.is_me && r.agent != "cli").map(|r| r.repo.clone());
+        if let (Some(net), Some(team)) = (self.net(), &team) {
             for (id, rem) in net.remotes() {
                 let Some(m) = team.member(&id).filter(|m| m.active) else { continue };
                 if !rem.online && !all {
                     continue;
                 }
                 for mut s in rem.presence.sessions {
+                    if let (Some(mine), Some(scope)) = (&asking, &scope)
+                        && m.person != self.person
+                        && s.agent != "cli"
+                        && !scope.together(mine.as_deref(), s.repo.as_deref(), &id)
+                    {
+                        continue;
+                    }
                     // Trust the roster, not the peer, for who and where.
                     s.person = m.person.clone();
                     s.machine = m.machine.clone();
@@ -423,9 +502,31 @@ impl Daemon {
             )
         };
         rows.sort_by_key(rank);
+        let scope_note = scope.as_ref().map(|scope| match &asking {
+            Some(repo) => match (scope.names(repo.as_deref()).as_slice(), repo) {
+                ([], Some(repo)) => format!(
+                    "{repo} is in no project of yours: teammates don't see this session and it can't message theirs. \
+                     An admin adds it with `{CLI} project repo <project> {repo}`."
+                ),
+                ([], None) => {
+                    "This session is in no repository, so in no project: teammates don't see it and it can't message \
+                     theirs."
+                        .to_string()
+                }
+                (names, _) => format!("project {}: you see teammates' sessions of it only", names.join(", ")),
+            },
+            None => match scope.mine().as_slice() {
+                [] => format!(
+                    "You are in no project: teammates see none of your sessions. `{CLI} project create <name>` in a \
+                     repository starts one."
+                ),
+                names => format!("projects: {}", names.join(", ")),
+            },
+        });
         Ok(Directory {
+            scope: scope_note,
             config_warning: self.cfg.warning(),
-            team: self.team_state().map(|t| t.shown_name()),
+            team: team.map(|t| t.shown_name()),
             person: self.person.clone(),
             machine: self.machine.clone(),
             machines,
@@ -444,6 +545,7 @@ impl Daemon {
                     machine: self.machine.clone(),
                     live: true,
                     repo: l.git.repo.clone(),
+                    cli: l.reg.agent == "cli",
                     place: Place::Local(Some(l.reg.key.clone())),
                     former: former.cloned(),
                 });
@@ -460,6 +562,7 @@ impl Daemon {
                     machine: self.machine.clone(),
                     live: false,
                     repo: r.repo.clone(),
+                    cli: r.agent == "cli",
                     place: Place::Local(None),
                     former: is_former,
                 });
@@ -476,6 +579,7 @@ impl Daemon {
                     machine: m.machine.clone(),
                     live: rem.online && s.tier != Tier::None,
                     repo: s.repo.clone(),
+                    cli: s.agent == "cli",
                     place: Place::Remote(*id, rem.online),
                     former: None,
                 });
@@ -486,7 +590,9 @@ impl Daemon {
                     name: n.clone(),
                     machine: m.machine.clone(),
                     live: false,
-                    repo: None,
+                    repo: rem.presence.places.get(n).cloned(),
+                    // A mailbox's name is its person's for good; any other offline name has to say where it works.
+                    cli: n == "terminal",
                     place: Place::Remote(*id, rem.online),
                     former: None,
                 });
@@ -508,8 +614,19 @@ impl Daemon {
             Some((s, m)) if !s.is_empty() && !m.is_empty() => (s, Some(m)),
             _ => (to, None),
         };
+        // An agent reaches a teammate's session only where a project both machines are in lists its own repository
+        // and that session's; a person at a terminal reaches whatever their machine is shown.
+        let agent = exclude.and_then(|k| g.live.get(k)).filter(|l| l.reg.agent != "cli");
+        let scope = g.team.as_ref().map(|t| t.scope(&self.key.public()));
+        let within = |c: &Cand| match (&c.place, agent, &scope) {
+            (Place::Remote(id, _), Some(l), Some(scope)) if c.person != self.person => {
+                c.cli || scope.together(l.git.repo.as_deref(), c.repo.as_deref(), id)
+            }
+            _ => true,
+        };
         let cands: Vec<&Cand> = all
             .iter()
+            .filter(|c| within(c))
             .filter(|c| at.is_none_or(|m| c.machine == m))
             .filter(|c| !matches!(&c.place, Place::Local(Some(k)) if Some(k.as_str()) == exclude))
             .filter(|c| !(c.person == self.person && c.name == "*"))
