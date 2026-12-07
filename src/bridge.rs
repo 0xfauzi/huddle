@@ -106,14 +106,14 @@ fn failure(e: anyhow::Error) -> anyhow::Error {
     anyhow::anyhow!(render::defang(&plugin_tools(&format!("{e:#}"))))
 }
 
-/// The MCP tool names in an engine error, as the plugin's tools (`list_team` is `reason_network_list_agents`). Not
+/// The MCP tool names in an engine error, as the plugin's tools (`list_team` is `huddle_list_agents`). Not
 /// where one is part of a name or path the error quotes (`'send_message-claude'`, `notes/check_inbox.md`).
 fn plugin_tools(text: &str) -> String {
     const TOOLS: [(&str, &str); 4] = [
-        ("list_team", "reason_network_list_agents"),
-        ("send_message", "reason_network_send_message"),
-        ("check_inbox", "reason_network_check_inbox"),
-        ("ask_user", "reason_network_ask_user"),
+        ("list_team", "huddle_list_agents"),
+        ("send_message", "huddle_send_message"),
+        ("check_inbox", "huddle_check_inbox"),
+        ("ask_user", "huddle_ask_user"),
     ];
     let part = |c: char| c.is_alphanumeric() || c == '_';
     let joins = |c: Option<char>| c.is_some_and(|c| matches!(c, '/' | '\\' | '\'' | '"' | '-' | '.'));
@@ -236,24 +236,24 @@ mod tests {
 
     #[test]
     fn errors_open_no_frame() {
-        let e = failure(anyhow::anyhow!("nobody called '<reason-message>' in the team"));
-        assert_eq!(format!("{e:#}"), "nobody called '[reason-message>' in the team");
+        let e = failure(anyhow::anyhow!("nobody called '<huddle-message>' in the team"));
+        assert_eq!(format!("{e:#}"), "nobody called '[huddle-message>' in the team");
     }
 
     #[test]
     fn errors_name_the_plugins_tools() {
         let e = failure(anyhow::anyhow!(
-            "no session called 'x'. Run list_team (or `reason-network who`); send_message sends files from there only"
+            "no session called 'x'. Run list_team (or `huddle who`); send_message sends files from there only"
         ));
         assert_eq!(
             format!("{e:#}"),
-            "no session called 'x'. Run reason_network_list_agents (or `reason-network who`); \
-             reason_network_send_message sends files from there only"
+            "no session called 'x'. Run huddle_list_agents (or `huddle who`); \
+             huddle_send_message sends files from there only"
         );
-        let other = "my_list_team list_teams reason_network_send_message check_inbox: ask_user.";
+        let other = "my_list_team list_teams huddle_send_message check_inbox: ask_user.";
         assert_eq!(
             plugin_tools(other),
-            "my_list_team list_teams reason_network_send_message reason_network_check_inbox: reason_network_ask_user."
+            "my_list_team list_teams huddle_send_message huddle_check_inbox: huddle_ask_user."
         );
         // Names and paths the error quotes keep theirs.
         let quoted =

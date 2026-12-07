@@ -1,5 +1,5 @@
-//! `reason-network hook <agent> <event>`: run by an agent's hook system. Tells the daemon the session is alive (and busy
-//! or idle), and prints whatever makes the agent show incoming mail. It never fails loudly: a broken Reason Network must
+//! `huddle hook <agent> <event>`: run by an agent's hook system. Tells the daemon the session is alive (and busy
+//! or idle), and prints whatever makes the agent show incoming mail. It never fails loudly: a broken Huddle must
 //! not break the agent.
 
 use crate::{agent, client::Link, proto::*};
@@ -130,17 +130,15 @@ async fn handle(
     let intro = reply.intro.unwrap_or(ev == "start");
     let text = match (reply.text, reply.address) {
         (Some(t), _) => t,
-        // Say who it is on Reason Network once per session.
+        // Say who it is on Huddle once per session.
         (None, Some(addr)) if intro => {
-            format!(
-                "Reason Network: you are {addr}. Teammates' agents can message you; list_team and send_message reach them."
-            )
+            format!("Huddle: you are {addr}. Teammates' agents can message you; list_team and send_message reach them.")
         }
         _ => return None,
     };
     let text = if agent == "antigravity" {
         format!(
-            "{text}\nFor Reason Network tools, pass session_id: {}. This identifies this conversation even when other chats use the same project.",
+            "{text}\nFor Huddle tools, pass session_id: {}. This identifies this conversation even when other chats use the same project.",
             key.strip_prefix("antigravity:").unwrap_or(&key)
         )
     } else {
@@ -232,7 +230,7 @@ mod tests {
 
     #[test]
     fn a_codex_home_is_named_only_as_the_real_path_of_a_folder_that_is_there() {
-        let dir = std::env::temp_dir().join(format!("reason-network-codex-home-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("huddle-codex-home-{}", std::process::id()));
         let home = dir.join("codex-b");
         std::fs::create_dir_all(&home).unwrap();
         std::fs::create_dir_all(dir.join("x")).unwrap();

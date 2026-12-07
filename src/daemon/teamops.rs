@@ -273,7 +273,7 @@ impl Daemon {
         })
     }
 
-    /// Joins with an invite code (`plum-tiger-lake-orbit`) or a team link (`rn1-…`, or an older `tincan1…`).
+    /// Joins with an invite code (`plum-tiger-lake-orbit`) or a team link (`hd1-…`, or an older `tincan1…`).
     pub(super) async fn join_team(
         self: &Arc<Self>,
         invite_text: &str,
@@ -505,7 +505,7 @@ impl Daemon {
         }
         let secret = state.link_secret().expect("just made").to_string();
         let ticket = self.ticket(&state, secret).encode();
-        Ok(LinkInfo { team: state.whole_name(), url: crate::join_url(&ticket), ticket })
+        Ok(LinkInfo { team: state.whole_name(), url: ticket.clone(), ticket })
     }
 
     pub(super) fn team_info(&self) -> Result<TeamInfo> {
@@ -815,6 +815,6 @@ mod tests {
         assert!(sign_in_needs_a_link(&code, Some("jws")).unwrap_err().to_string().contains("not a four-word code"));
         assert!(sign_in_needs_a_link(&code.replace('-', " "), Some("jws")).is_err());
         assert!(sign_in_needs_a_link(&code, None).is_ok(), "codes still work without signing in");
-        assert!(sign_in_needs_a_link("https://reasonmachines.com/network/join/#rn1-AAAA", Some("jws")).is_ok());
+        assert!(sign_in_needs_a_link("https://reasonmachines.com/network/join/#hd1-AAAA", Some("jws")).is_ok());
     }
 }

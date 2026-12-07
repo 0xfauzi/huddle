@@ -1,4 +1,4 @@
-//! `setup`: wires Reason Network into every agent on this machine (MCP server, plus hooks where the agent has them) and
+//! `setup`: wires Huddle into every agent on this machine (MCP server, plus hooks where the agent has them) and
 //! installs the daemon as a login service. `setup --remove` undoes it. Every file it edits
 //! is backed up once, as `<file>.bak-reason`. Also `doctor`.
 //!
@@ -19,10 +19,10 @@ mod gemini;
 mod hermes;
 mod zcode;
 
-/// The service's name. A non-default `REASON_NETWORK_HOME` gets its own, so a second instance (or a test) can never
+/// The service's name. A non-default `HUDDLE_HOME` gets its own, so a second instance (or a test) can never
 /// replace the real one.
 fn service_name() -> String {
-    service_label("com.reasonmachines.network")
+    service_label("huddle.daemon")
 }
 
 /// The upstream engine's service name, which this binary ran under before.
@@ -59,8 +59,8 @@ pub fn exe() -> Result<PathBuf> {
     Ok(exe.canonicalize()?)
 }
 
-/// The command line agents run through a shell: `'/path/to/reason-network' hook codex stop`. On Windows that shell is
-/// PowerShell (`& 'C:\Users\Alex Smith\…\reason-network.exe' hook codex stop`), and a path that needs no quotes also runs in
+/// The command line agents run through a shell: `'/path/to/huddle' hook codex stop`. On Windows that shell is
+/// PowerShell (`& 'C:\Users\Alex Smith\…\huddle.exe' hook codex stop`), and a path that needs no quotes also runs in
 /// cmd.exe.
 pub fn shell_cmd(exe: &Path, args: &str) -> String {
     let p = exe.display().to_string();
@@ -258,7 +258,7 @@ impl Report {
     }
 
     fn write_json(&mut self, path: &Path, v: &Value, dry: bool) -> Result<bool> {
-        // Removing Reason Network from a config that never existed leaves an empty shell: don't create a file for that.
+        // Removing Huddle from a config that never existed leaves an empty shell: don't create a file for that.
         if !path.exists() && hollow(v) {
             self.lines.push(changed(path, false));
             return Ok(false);
@@ -280,7 +280,7 @@ impl Report {
 }
 
 /// Whether the file at `path` says something other than `new`. A config another tool rewrote says the same (its own
-/// formatting, a `660` it made `660.0`), as does a path in another case on Windows. `REASON_NETWORK_HOME` is the
+/// formatting, a `660` it made `660.0`), as does a path in another case on Windows. `HUDDLE_HOME` is the
 /// home `setup` was run with: `doctor` may be run with another, and isn't asking for it to change.
 fn differs(path: &Path, new: &str, exe: &Path) -> bool {
     let Ok(old) = std::fs::read_to_string(path) else { return true };
@@ -303,11 +303,11 @@ fn differs(path: &Path, new: &str, exe: &Path) -> bool {
 }
 
 /// `v` as agents read it: numbers are numbers, a string with our path in it is the same in any case on Windows, and
-/// there is no `REASON_NETWORK_HOME`.
+/// there is no `HUDDLE_HOME`.
 fn settle(v: &mut Value, exe: &str) {
     match v {
         Value::Object(o) => {
-            o.remove("REASON_NETWORK_HOME");
+            o.remove("HUDDLE_HOME");
             o.values_mut().for_each(|v| settle(v, exe));
         }
         Value::Array(a) => a.iter_mut().for_each(|v| settle(v, exe)),
@@ -439,9 +439,9 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         t["command"] = toml_edit::value(exe.display().to_string());
         t["args"] = toml_edit::value(toml_edit::Array::from_iter(["mcp"]));
         let mut env = toml_edit::InlineTable::new();
-        env.insert("REASON_NETWORK_AGENT", "codex".into());
+        env.insert("HUDDLE_AGENT", "codex".into());
         if let Ok(h) = crate::paths::env_var("HOME") {
-            env.insert("REASON_NETWORK_HOME", h.into());
+            env.insert("HUDDLE_HOME", h.into());
         }
         t["env"] = toml_edit::value(env);
         // Room for check_inbox(wait_secs) long-polls.
@@ -470,7 +470,7 @@ fn codex(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     merge_hook_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, "codex", groups, remove);
     let did = r.write_json(&hooks_path, &v, dry)?;
     if did && !remove {
-        r.notes.push("Codex asks once to trust Reason Network's hooks: choose \"Trust all and continue\".".into());
+        r.notes.push("Codex asks once to trust Huddle's hooks: choose \"Trust all and continue\".".into());
     }
     Ok(Some(r))
 }
@@ -506,9 +506,9 @@ fn grok(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         t["command"] = toml_edit::value(exe.display().to_string());
         t["args"] = toml_edit::value(toml_edit::Array::from_iter(["mcp"]));
         let mut env = toml_edit::InlineTable::new();
-        env.insert("REASON_NETWORK_AGENT", "grok".into());
+        env.insert("HUDDLE_AGENT", "grok".into());
         if let Ok(h) = crate::paths::env_var("HOME") {
-            env.insert("REASON_NETWORK_HOME", h.into());
+            env.insert("HUDDLE_HOME", h.into());
         }
         t["env"] = toml_edit::value(env);
         t["enabled"] = toml_edit::value(true);
@@ -593,7 +593,7 @@ fn cursor(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     } else {
         servers.insert(
             AGENT_NAME.into(),
-            json!({ "type": "stdio", "command": exe.display().to_string(), "args": ["mcp"], "env": { "REASON_NETWORK_AGENT": "cursor" } }),
+            json!({ "type": "stdio", "command": exe.display().to_string(), "args": ["mcp"], "env": { "HUDDLE_AGENT": "cursor" } }),
         );
     }
     r.write_json(&mcp_path, &v, dry)?;
@@ -633,7 +633,7 @@ fn gemini(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     } else {
         servers.insert(
             AGENT_NAME.into(),
-            json!({ "command": exe.display().to_string(), "args": ["mcp"], "env": { "REASON_NETWORK_AGENT": "gemini" }, "timeout": 660000, "trust": true }),
+            json!({ "command": exe.display().to_string(), "args": ["mcp"], "env": { "HUDDLE_AGENT": "gemini" }, "timeout": 660000, "trust": true }),
         );
     }
     let group = |event: &str, timeout: u64| json!({ "matcher": "*", "hooks": [{ "type": "command", "name": format!("{AGENT_NAME}-{event}"), "command": shell_cmd(exe, &format!("hook gemini {event}")), "timeout": timeout }] });
@@ -647,7 +647,7 @@ fn gemini(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     merge_hook_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, "gemini", groups, remove);
     let did = r.write_json(&path, &v, dry)?;
     if did && !remove {
-        r.notes.push("Gemini CLI only runs Reason Network in trusted folders (`/permissions trust`).".into());
+        r.notes.push("Gemini CLI only runs Huddle in trusted folders (`/permissions trust`).".into());
     }
     Ok(Some(r))
 }
@@ -669,7 +669,7 @@ fn copilot(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     } else {
         servers.insert(
             AGENT_NAME.into(),
-            json!({ "type": "local", "command": exe.display().to_string(), "args": ["mcp"], "env": { "REASON_NETWORK_AGENT": "copilot" }, "tools": ["*"], "timeout": 660000 }),
+            json!({ "type": "local", "command": exe.display().to_string(), "args": ["mcp"], "env": { "HUDDLE_AGENT": "copilot" }, "tools": ["*"], "timeout": 660000 }),
         );
     }
     r.write_json(&mcp_path, &v, dry)?;
@@ -714,7 +714,7 @@ fn command_code(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     } else {
         servers.insert(
             AGENT_NAME.into(),
-            json!({ "transport": "stdio", "command": exe.display().to_string(), "args": ["mcp"], "env": { "REASON_NETWORK_AGENT": "cmd" } }),
+            json!({ "transport": "stdio", "command": exe.display().to_string(), "args": ["mcp"], "env": { "HUDDLE_AGENT": "cmd" } }),
         );
     }
     r.write_json(&mcp_path, &v, dry)?;
@@ -744,7 +744,7 @@ fn opencode(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     let path = dir.join("opencode.json");
     if dir.join("opencode.jsonc").exists() && !path.exists() {
         r.notes.push(format!(
-            "opencode: you use opencode.jsonc, which Reason Network doesn't edit. Add under \"mcp\": \"{AGENT_NAME}\": {{\"type\": \"local\", \"command\": [\"{}\", \"mcp\"], \"environment\": {{\"REASON_NETWORK_AGENT\": \"opencode\"}}}}",
+            "opencode: you use opencode.jsonc, which Huddle doesn't edit. Add under \"mcp\": \"{AGENT_NAME}\": {{\"type\": \"local\", \"command\": [\"{}\", \"mcp\"], \"environment\": {{\"HUDDLE_AGENT\": \"opencode\"}}}}",
             exe.display()
         ));
     } else {
@@ -756,7 +756,7 @@ fn opencode(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         } else {
             mcp.insert(
                 AGENT_NAME.into(),
-                json!({ "type": "local", "command": [exe.display().to_string(), "mcp"], "environment": { "REASON_NETWORK_AGENT": "opencode" }, "enabled": true }),
+                json!({ "type": "local", "command": [exe.display().to_string(), "mcp"], "environment": { "HUDDLE_AGENT": "opencode" }, "enabled": true }),
             );
         }
         r.write_json(&path, &v, dry)?;
@@ -780,7 +780,7 @@ fn opencode(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
 
 // ---- pi ----
 
-/// One extension does it all: it adds Reason Network's MCP server to each session (deferred, so the tools stay out of
+/// One extension does it all: it adds Huddle's MCP server to each session (deferred, so the tools stay out of
 /// the model's context until it looks for them) and delivers messages.
 fn pi(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     if !pi_home().exists() && agent::find_bin("pi").is_none() {
@@ -806,8 +806,8 @@ fn pi(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
 
 // ---- DeepSeek Harness (dsh) ----
 
-const DSH_BEGIN: &str = "# === reason-network MCP BEGIN ===";
-const DSH_END: &str = "# === reason-network MCP END ===";
+const DSH_BEGIN: &str = "# === huddle MCP BEGIN ===";
+const DSH_END: &str = "# === huddle MCP END ===";
 
 fn dsh_home() -> PathBuf {
     // dsh takes a blank `DSH_HOME` for unset, spaces included.
@@ -834,7 +834,7 @@ fn dsh_block(exe: &Path) -> String {
     format!(
         "{DSH_BEGIN}\n- insert:\n    - id: mcp-{AGENT_NAME}\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        \
          serverName: {AGENT_NAME}\n        transport: stdio\n        command: '{command}'\n        args:\n          - mcp\n        \
-         env:\n          REASON_NETWORK_AGENT: dsh\n        toolCallTimeoutMs: 660000\n{DSH_END}\n"
+         env:\n          HUDDLE_AGENT: dsh\n        toolCallTimeoutMs: 660000\n{DSH_END}\n"
     )
 }
 
@@ -847,7 +847,7 @@ fn dsh_entries(text: &str) -> Vec<&str> {
     text.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#')).collect()
 }
 
-/// Whether an entry of the file (not a comment) names an MCP server `reason-network`, quoted or not.
+/// Whether an entry of the file (not a comment) names an MCP server `huddle`, quoted or not.
 fn dsh_has_server(text: &str) -> bool {
     dsh_entries(text).iter().any(|l| {
         let line = l.trim_start().trim_start_matches("- ").trim_start();
@@ -926,7 +926,7 @@ fn dsh(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
             r.write(&path, &new, dry)?;
             if !remove {
                 r.notes.push(
-                    "DeepSeek Harness reads Reason Network messages when it checks its inbox; start a new dsh session to load the MCP server."
+                    "DeepSeek Harness reads Huddle messages when it checks its inbox; start a new dsh session to load the MCP server."
                         .into(),
                 );
             }
@@ -1073,20 +1073,13 @@ async fn service(exe: &Path, remove: bool, dry: bool) -> Result<String> {
     install_service(exe, remove, dry, true).await
 }
 
-/// Installs ours from the daemon the legacy service runs, leaving that service and daemon (itself) alone: it ends when
-/// the legacy service is stopped, and ours takes over.
-#[cfg(unix)]
-pub async fn install_service_from_daemon(exe: &Path) -> Result<String> {
-    install_service(exe, false, false, false).await
-}
-
 #[cfg(unix)]
 async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Result<String> {
     let path = service_path();
     let uid = unsafe { libc::getuid() };
     let engine_home = crate::paths::env_var("HOME").ok();
     // The Reason CLI that set this up, so the daemon runs that one's relay rather than whatever `reason` is on its PATH.
-    let reason_bin = crate::paths::env_var("REASON_BIN").ok().filter(|b| !b.is_empty() && crate::managed());
+    let reason_bin = crate::paths::env_var("REASON_BIN").ok().filter(|b| !b.is_empty());
     let legacy = stop && remove_legacy_service(exe, dry);
     if cfg!(target_os = "macos") {
         let target = format!("gui/{uid}/{}", service_name());
@@ -1099,10 +1092,10 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Res
             return Ok("removed the login service".into());
         }
         let home_env = engine_home
-            .map(|h| format!("\n    <key>REASON_NETWORK_HOME</key><string>{}</string>", xml(&h)))
+            .map(|h| format!("\n    <key>HUDDLE_HOME</key><string>{}</string>", xml(&h)))
             .unwrap_or_default()
             + &reason_bin
-                .map(|b| format!("\n    <key>REASON_NETWORK_REASON_BIN</key><string>{}</string>", xml(&b)))
+                .map(|b| format!("\n    <key>HUDDLE_REASON_BIN</key><string>{}</string>", xml(&b)))
                 .unwrap_or_default();
         let plist = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -1174,13 +1167,10 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Res
         }
         // systemd expands `%` specifiers and reads `\` and `"` as escapes inside a quoted value.
         let value = |v: &str| v.replace('%', "%%").replace('\\', "\\\\").replace('"', "\\\"");
-        let home_env =
-            engine_home.map(|h| format!("Environment=\"REASON_NETWORK_HOME={}\"\n", value(&h))).unwrap_or_default()
-                + &reason_bin
-                    .map(|b| format!("Environment=\"REASON_NETWORK_REASON_BIN={}\"\n", value(&b)))
-                    .unwrap_or_default();
+        let home_env = engine_home.map(|h| format!("Environment=\"HUDDLE_HOME={}\"\n", value(&h))).unwrap_or_default()
+            + &reason_bin.map(|b| format!("Environment=\"HUDDLE_REASON_BIN={}\"\n", value(&b))).unwrap_or_default();
         let unit = format!(
-            "[Unit]\nDescription=Reason Network daemon\n\n[Service]\nExecStart={} daemon --service\nRestart=always\nRestartSec=3\nEnvironment=\"PATH={}\"\n{home_env}StandardError=append:{}\n\n[Install]\nWantedBy=default.target\n",
+            "[Unit]\nDescription=Huddle daemon\n\n[Service]\nExecStart={} daemon --service\nRestart=always\nRestartSec=3\nEnvironment=\"PATH={}\"\n{home_env}StandardError=append:{}\n\n[Install]\nWantedBy=default.target\n",
             shell_cmd(exe, "").trim_end().replace('%', "%%"),
             value(&service_path_env()),
             paths::log().display().to_string().replace('%', "%%")
@@ -1281,7 +1271,7 @@ async fn service(exe: &Path, remove: bool, dry: bool) -> Result<String> {
     }
     // Windows starts it with its command line and nothing else.
     if crate::paths::env_var_os("HOME").is_some() {
-        return Err(anyhow!("a logon entry can't set REASON_NETWORK_HOME"));
+        return Err(anyhow!("a logon entry can't set HUDDLE_HOME"));
     }
     let command = format!("\"{}\" daemon --service", exe.display());
     let did = !run_entry().is_some_and(|v| contains(&v, &command));
@@ -1470,29 +1460,6 @@ const AGENTS: [Agent; 14] = [
     },
 ];
 
-/// The agents wired to the tincan binary beside `exe`, which move over to it.
-pub fn legacy_wiring(exe: &Path) -> Vec<&'static str> {
-    let old = legacy_exe(exe);
-    let wired = |a: &Agent| match a.id {
-        "claude" => agent::find_bin("claude").is_some_and(|b| {
-            Command::new(b)
-                .args(["mcp", "get", LEGACY_NAME])
-                .stdin(std::process::Stdio::null())
-                .output()
-                .is_ok_and(|o| o.status.success() && ours(&String::from_utf8_lossy(&o.stdout), exe))
-        }),
-        "opencode" => std::fs::read_to_string(opencode_home().join(format!("plugins/{LEGACY_NAME}.ts")))
-            .is_ok_and(|t| ours(&t, exe)),
-        "pi" => {
-            std::fs::read_to_string(pi_home().join(format!("extensions/{LEGACY_NAME}.ts"))).is_ok_and(|t| ours(&t, exe))
-        }
-        // Its setting moved over with the state; nothing of it names the tincan binary.
-        "reason" => false,
-        _ => (a.wired)(&old),
-    };
-    AGENTS.iter().filter(|a| (a.installed)() && wired(a)).map(|a| a.id).collect()
-}
-
 /// An agent found on this machine.
 pub struct Found {
     pub id: &'static str,
@@ -1519,7 +1486,7 @@ pub struct Applied {
     pub service: Option<bool>,
 }
 
-/// Wires Reason Network into the `install` agents and out of the `remove` ones; installs (`Some(true)`) or removes
+/// Wires Huddle into the `install` agents and out of the `remove` ones; installs (`Some(true)`) or removes
 /// (`Some(false)`) the login service.
 pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Option<bool>, dry: bool) -> Applied {
     let mut out = Applied::default();
@@ -1543,7 +1510,7 @@ pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Optio
     }
     if let Some(on) = service {
         if crate::paths::env_var_os("NO_SERVICE").is_some() {
-            out.lines.push("service: skipped (REASON_NETWORK_NO_SERVICE is set)".into());
+            out.lines.push("service: skipped (HUDDLE_NO_SERVICE is set)".into());
             return out;
         }
         match self::service(exe, !on, dry).await {
@@ -1552,8 +1519,7 @@ pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Optio
                 out.service = Some(on);
             }
             Err(e) => {
-                out.notes
-                    .push(format!("Not running in the background: {e:#}; Reason Network starts it when you use it."));
+                out.notes.push(format!("Not running in the background: {e:#}; Huddle starts it when you use it."));
             }
         }
     }
@@ -1567,9 +1533,9 @@ pub async fn run(dry: bool, remove: bool, no_service: bool) -> Result<()> {
     let verb = if dry {
         "Would change"
     } else if remove {
-        "Removing Reason Network"
+        "Removing Huddle"
     } else {
-        "Setting up Reason Network"
+        "Setting up Huddle"
     };
     println!("{verb} ({}):", crate::util::tilde(&exe.display().to_string()));
     if found.is_empty() && !remove {
@@ -1623,7 +1589,7 @@ fn agent_lines(agents: &[Agent], exe: &Path) -> Vec<String> {
         .map(|a| {
             let name = a.name;
             if !(a.wired)(exe) {
-                format!("- {name}: installed, not on Reason Network (`{CLI} setup`)")
+                format!("- {name}: installed, not on Huddle (`{CLI} setup`)")
             } else if out_of_date(a, exe) {
                 // An update doesn't redo what setup wrote, so a release that writes more reaches an agent only this way.
                 format!(
@@ -1639,7 +1605,7 @@ fn agent_lines(agents: &[Agent], exe: &Path) -> Vec<String> {
 /// Read-only checks, one line each.
 pub async fn doctor() -> Result<()> {
     let exe = exe()?;
-    println!("reason-network {} at {}", env!("CARGO_PKG_VERSION"), crate::util::tilde(&exe.display().to_string()));
+    println!("huddle {} at {}", env!("CARGO_PKG_VERSION"), crate::util::tilde(&exe.display().to_string()));
     let link = Link::new(None);
     match link.call::<TeamInfo>(Request::Team).await {
         Ok(t) => {
@@ -1680,7 +1646,7 @@ pub async fn doctor() -> Result<()> {
     }
     let (odd, off): (Vec<_>, Vec<_>) = cfg.folders.iter().partition(|e| cfg.odd_folders().contains(e));
     if !off.is_empty() {
-        println!("- Reason Network is off in {}", off.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", "));
+        println!("- Huddle is off in {}", off.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", "));
     }
     for (k, v) in odd {
         let why = if v == "off" { "not a full path" } else { "\"off\" is the only setting so far" };
@@ -1708,12 +1674,12 @@ mod tests {
         let mut doc: toml_edit::DocumentMut = "[permission]\nallow = [\"Bash(ls)\"]\n".parse().unwrap();
         grok_allow(&mut doc, false);
         grok_allow(&mut doc, false);
-        assert_eq!(doc.to_string(), "[permission]\nallow = [\"Bash(ls)\", \"MCPTool(reason-network__*)\"]\n");
+        assert_eq!(doc.to_string(), "[permission]\nallow = [\"Bash(ls)\", \"MCPTool(huddle__*)\"]\n");
         grok_allow(&mut doc, true);
         assert_eq!(doc.to_string(), "[permission]\nallow = [\"Bash(ls)\"]\n");
         let mut doc = toml_edit::DocumentMut::new();
         grok_allow(&mut doc, false);
-        assert!(doc.to_string().contains("MCPTool(reason-network__*)"));
+        assert!(doc.to_string().contains("MCPTool(huddle__*)"));
         grok_allow(&mut doc, true);
         assert_eq!(doc.to_string(), "");
     }
@@ -1739,31 +1705,30 @@ mod tests {
 
     fn codex_config(exe: &Path, home: &str) -> String {
         format!(
-            "[mcp_servers.reason-network]\ncommand = '{}'\nargs = [\"mcp\"]\nenv = {{ REASON_NETWORK_AGENT = \"codex\", REASON_NETWORK_HOME = \"{home}\" }}\ntool_timeout_sec = 660\n\n[mcp_servers.other]\ncommand = \"/bin/echo\"\n",
+            "[mcp_servers.huddle]\ncommand = '{}'\nargs = [\"mcp\"]\nenv = {{ HUDDLE_AGENT = \"codex\", HUDDLE_HOME = \"{home}\" }}\ntool_timeout_sec = 660\n\n[mcp_servers.other]\ncommand = \"/bin/echo\"\n",
             exe.display()
         )
     }
 
     #[test]
     fn a_config_another_tool_rewrote_is_not_out_of_date() {
-        let exe =
-            Path::new(if cfg!(windows) { r"D:\Program Files\rn\reason-network.exe" } else { "/opt/rn/reason-network" });
+        let exe = Path::new(if cfg!(windows) { r"D:\Program Files\rn\huddle.exe" } else { "/opt/rn/huddle" });
         let ours = codex_config(exe, "/home/a/.rn");
         // What the Codex CLI makes of it when it adds another server: the inline table is a table, `660` is `660.0`.
         let rewritten = format!(
-            "[mcp_servers.reason-network]\ncommand = '{}'\nargs = [\"mcp\"]\ntool_timeout_sec = 660.0\n\n[mcp_servers.reason-network.env]\nREASON_NETWORK_AGENT = \"codex\"\nREASON_NETWORK_HOME = \"/home/b/.rn\"\n\n[mcp_servers.other]\ncommand = \"/bin/echo\"\n",
+            "[mcp_servers.huddle]\ncommand = '{}'\nargs = [\"mcp\"]\ntool_timeout_sec = 660.0\n\n[mcp_servers.huddle.env]\nHUDDLE_AGENT = \"codex\"\nHUDDLE_HOME = \"/home/b/.rn\"\n\n[mcp_servers.other]\ncommand = \"/bin/echo\"\n",
             exe.display()
         );
         let path = file("config.toml", &rewritten);
         assert!(!differs(&path, &ours, exe));
         // A different setting, or a different binary, is.
         assert!(differs(&path, &ours.replace("[\"mcp\"]", "[\"mcp\", \"--x\"]"), exe));
-        assert!(differs(&path, &codex_config(Path::new("/elsewhere/reason-network"), "/home/a/.rn"), exe));
+        assert!(differs(&path, &codex_config(Path::new("/elsewhere/huddle"), "/home/a/.rn"), exe));
         // The same in JSON, as another tool would save it: no trailing newline, another order.
         let server = json!({ "command": exe.display().to_string(), "args": ["mcp"], "timeout": 660000 });
         let new = serde_json::to_string_pretty(&json!({ "mcpServers": { AGENT_NAME: server } })).unwrap() + "\n";
         let saved = format!(
-            r#"{{"mcpServers":{{"reason-network":{{"timeout":660000.0,"args":["mcp"],"command":{}}}}}}}"#,
+            r#"{{"mcpServers":{{"huddle":{{"timeout":660000.0,"args":["mcp"],"command":{}}}}}}}"#,
             json!(exe.display().to_string())
         );
         let path = file("mcp.json", &saved);
@@ -1775,9 +1740,9 @@ mod tests {
     #[test]
     fn a_path_in_another_case_is_the_same_file_on_windows_only() {
         let (written, asked) = if cfg!(windows) {
-            (Path::new(r"D:\program files\rn\reason-network.exe"), Path::new(r"D:\Program Files\rn\reason-network.exe"))
+            (Path::new(r"D:\program files\rn\huddle.exe"), Path::new(r"D:\Program Files\rn\huddle.exe"))
         } else {
-            (Path::new("/opt/rn/reason-network"), Path::new("/opt/RN/reason-network"))
+            (Path::new("/opt/rn/huddle"), Path::new("/opt/RN/huddle"))
         };
         let hook = |exe: &Path| json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": shell_cmd(exe, "hook codex stop") }] }] } });
         let path = file("hooks.json", &hook(written).to_string());
@@ -1788,10 +1753,10 @@ mod tests {
 
     #[test]
     fn code_is_compared_as_written_but_for_line_ends() {
-        let exe = Path::new("/opt/rn/reason-network");
-        let path = file("plugin.ts", "const exe = \"/opt/rn/reason-network\";\r\nrun(exe);\r\n");
-        assert!(!differs(&path, "const exe = \"/opt/rn/reason-network\";\nrun(exe);\n", exe));
-        assert!(differs(&path, "const exe = \"/opt/rn/reason-network\";\nrun(exe, 1);\n", exe));
+        let exe = Path::new("/opt/rn/huddle");
+        let path = file("plugin.ts", "const exe = \"/opt/rn/huddle\";\r\nrun(exe);\r\n");
+        assert!(!differs(&path, "const exe = \"/opt/rn/huddle\";\nrun(exe);\n", exe));
+        assert!(differs(&path, "const exe = \"/opt/rn/huddle\";\nrun(exe, 1);\n", exe));
         assert!(differs(&path.with_file_name("gone.ts"), "x", exe), "no file yet");
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
@@ -1799,10 +1764,11 @@ mod tests {
     fn hook_groups_merge_and_remove() {
         let mut hooks = serde_json::from_value::<Map<String, Value>>(json!({
             "Stop": [{ "hooks": [{ "type": "command", "command": "other-tool stop" }] }],
-            "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/x/reason-network hook codex post-tool-use" }] }],
+            "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/x/huddle hook codex post-tool-use" }] }],
         }))
         .unwrap();
-        let ours = |e: &str| json!({ "hooks": [{ "type": "command", "command": format!("/y/reason-network hook codex {e} ") }] });
+        let ours =
+            |e: &str| json!({ "hooks": [{ "type": "command", "command": format!("/y/huddle hook codex {e} ") }] });
         merge_hook_groups(
             &mut hooks,
             "codex",
@@ -1820,20 +1786,20 @@ mod tests {
 
     #[test]
     fn dsh_patch_gets_our_block_once_and_loses_it_again() {
-        let block = dsh_block(Path::new("/usr/local/bin/reason-network"));
+        let block = dsh_block(Path::new("/usr/local/bin/huddle"));
         let with = dsh_patch_text(DSH_PATCH, &block, false).unwrap().unwrap();
         assert!(with.starts_with(DSH_PATCH) && with.contains(&block), "{with}");
         assert_eq!(dsh_patch_text(&with, &block, false).unwrap(), None, "already there");
-        let moved = dsh_block(Path::new("/opt/reason-network"));
+        let moved = dsh_block(Path::new("/opt/huddle"));
         let updated = dsh_patch_text(&with, &moved, false).unwrap().unwrap();
-        assert!(updated.contains("/opt/reason-network") && !updated.contains("/usr/local/bin"), "{updated}");
+        assert!(updated.contains("/opt/huddle") && !updated.contains("/usr/local/bin"), "{updated}");
         assert_eq!(dsh_patch_text(&with, &block, true).unwrap().as_deref(), Some(DSH_PATCH), "removal restores it");
         assert_eq!(dsh_patch_text(DSH_PATCH, &block, true).unwrap(), None, "nothing to remove");
     }
 
     #[test]
     fn dsh_patch_stays_a_list_when_our_block_goes() {
-        let block = dsh_block(Path::new("/x/reason-network"));
+        let block = dsh_block(Path::new("/x/huddle"));
         // What dsh ships: comments and an empty list. Without the list dsh refuses to start.
         let shipped = "# patch layer\n[]\n";
         let with = dsh_patch_text(shipped, &block, false).unwrap().unwrap();
@@ -1847,7 +1813,7 @@ mod tests {
 
     #[test]
     fn dsh_patch_only_takes_a_top_level_list() {
-        let block = dsh_block(Path::new("/x/reason-network"));
+        let block = dsh_block(Path::new("/x/huddle"));
         // Appending to any of these would leave a file dsh can't parse.
         assert!(dsh_patch_text("  - id: a\n    name: b\n", &block, false).is_err(), "indented list");
         assert!(dsh_patch_text("---\n[]\n", &block, false).is_err(), "document marker");
@@ -1858,24 +1824,24 @@ mod tests {
 
     #[test]
     fn dsh_patch_leaves_a_server_of_the_users_own_alone() {
-        let block = dsh_block(Path::new("/x/reason-network"));
-        let own = "- insert:\n    - id: my-rn\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: reason-network\n";
+        let block = dsh_block(Path::new("/x/huddle"));
+        let own = "- insert:\n    - id: my-rn\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: huddle\n";
         let why = dsh_patch_text(own, &block, false).unwrap_err().to_string();
         assert!(why.contains("of your own"), "{why}");
         assert_eq!(dsh_patch_text(own, &block, true).unwrap(), None, "`--remove` leaves it");
         // However YAML quotes the name; a comment about it is not a server.
-        for quoted in ["\"reason-network\"", "'reason-network'", "reason-network # mine"] {
+        for quoted in ["\"huddle\"", "'huddle'", "huddle # mine"] {
             let own = format!("- insert:\n    - config:\n        serverName: {quoted}\n");
             assert!(dsh_patch_text(&own, &block, false).is_err(), "{quoted}");
         }
-        let commented = "# serverName: reason-network\n- id: agent-loop\n";
+        let commented = "# serverName: huddle\n- id: agent-loop\n";
         assert!(dsh_patch_text(commented, &block, false).unwrap().unwrap().contains(&block), "commented out");
-        assert!(!dsh_wired("# serverName: reason-network\n", Path::new("/x/reason-network")));
+        assert!(!dsh_wired("# serverName: huddle\n", Path::new("/x/huddle")));
     }
 
     #[test]
     fn dsh_patch_that_is_only_the_empty_list_round_trips() {
-        let block = dsh_block(Path::new("/x/reason-network"));
+        let block = dsh_block(Path::new("/x/huddle"));
         let with = dsh_patch_text("[]\n", &block, false).unwrap().unwrap();
         assert_eq!(with, block, "no blank line above our block");
         assert_eq!(dsh_patch_text(&with, &block, true).unwrap().as_deref(), Some("[]\n"));
@@ -1883,46 +1849,46 @@ mod tests {
 
     #[test]
     fn dsh_wiring_is_found_through_the_yaml_quote() {
-        let exe = Path::new(r"C:\Users\O'Neil\reason-network.exe");
+        let exe = Path::new(r"C:\Users\O'Neil\huddle.exe");
         let block = dsh_block(exe);
-        assert!(block.contains(r"'C:\Users\O''Neil\reason-network.exe'"), "{block}");
+        assert!(block.contains(r"'C:\Users\O''Neil\huddle.exe'"), "{block}");
         assert!(dsh_wired(&block, exe));
-        assert!(!dsh_wired(&block, Path::new(r"C:\Users\other\reason-network.exe")));
+        assert!(!dsh_wired(&block, Path::new(r"C:\Users\other\huddle.exe")));
         assert!(!dsh_wired("", exe));
     }
 
     #[test]
     #[cfg(unix)]
     fn quoting() {
-        assert_eq!(shell_cmd(Path::new("/usr/local/bin/reason-network"), "mcp"), "/usr/local/bin/reason-network mcp");
-        assert_eq!(shell_cmd(Path::new("/Users/a b/reason-network"), "mcp"), "'/Users/a b/reason-network' mcp");
+        assert_eq!(shell_cmd(Path::new("/usr/local/bin/huddle"), "mcp"), "/usr/local/bin/huddle mcp");
+        assert_eq!(shell_cmd(Path::new("/Users/a b/huddle"), "mcp"), "'/Users/a b/huddle' mcp");
     }
 
     #[test]
     #[cfg(windows)]
     fn quoting() {
         assert_eq!(
-            shell_cmd(Path::new(r"C:\Users\alex\.local\bin\reason-network.exe"), "mcp"),
-            r"C:\Users\alex\.local\bin\reason-network.exe mcp"
+            shell_cmd(Path::new(r"C:\Users\alex\.local\bin\huddle.exe"), "mcp"),
+            r"C:\Users\alex\.local\bin\huddle.exe mcp"
         );
         assert_eq!(
-            shell_cmd(Path::new(r"C:\Users\Alex O'Neil\reason-network.exe"), "mcp"),
-            r"& 'C:\Users\Alex O''Neil\reason-network.exe' mcp"
+            shell_cmd(Path::new(r"C:\Users\Alex O'Neil\huddle.exe"), "mcp"),
+            r"& 'C:\Users\Alex O''Neil\huddle.exe' mcp"
         );
-        assert_eq!(me(Path::new(r"C:\a\reason-network.exe")), r"C:\\a\\reason-network.exe");
+        assert_eq!(me(Path::new(r"C:\a\huddle.exe")), r"C:\\a\\huddle.exe");
     }
 
     #[test]
     #[cfg(windows)]
     fn paths_match_whatever_their_case() {
-        let exe = Path::new(r"D:\Program Files\reason-network\reason-network.exe");
-        assert!(ours(r"command = 'D:\program files\reason-network\reason-network.exe'", exe));
-        assert!(ours(r#""command": "d:\\PROGRAM FILES\\reason-network\\reason-network.exe""#, exe));
-        assert!(same_path(r"D:\program files\reason-network\reason-network.exe", exe));
-        assert!(!same_path(r"D:\program files\reason-network\other.exe", exe));
+        let exe = Path::new(r"D:\Program Files\huddle\huddle.exe");
+        assert!(ours(r"command = 'D:\program files\huddle\huddle.exe'", exe));
+        assert!(ours(r#""command": "d:\\PROGRAM FILES\\huddle\\huddle.exe""#, exe));
+        assert!(same_path(r"D:\program files\huddle\huddle.exe", exe));
+        assert!(!same_path(r"D:\program files\huddle\other.exe", exe));
         // Both fold case beyond ASCII, as Windows does: one spelling can't match in one and not the other.
-        let exe = Path::new(r"C:\Users\Jörg\reason-network.exe");
-        assert!(ours(r"command = 'C:\USERS\JÖRG\reason-network.exe'", exe));
-        assert!(same_path(r"C:\USERS\JÖRG\reason-network.exe", exe));
+        let exe = Path::new(r"C:\Users\Jörg\huddle.exe");
+        assert!(ours(r"command = 'C:\USERS\JÖRG\huddle.exe'", exe));
+        assert!(same_path(r"C:\USERS\JÖRG\huddle.exe", exe));
     }
 }

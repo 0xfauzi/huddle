@@ -1,4 +1,4 @@
-//! `reason-network mcp`: the stdio MCP server an agent spawns. A thin client of the daemon.
+//! `huddle mcp`: the stdio MCP server an agent spawns. A thin client of the daemon.
 
 use crate::{
     agent::{self, ClaudeSocket},
@@ -30,18 +30,18 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-/// How agents should use Reason Network, kept once: in the skill, for agents with the tools and without.
+/// How agents should use Huddle, kept once: in the skill, for agents with the tools and without.
 const SKILL: &str = include_str!("skill.md");
 
 fn instructions() -> String {
     // Windows checkouts may have turned the file's line ends into \r\n.
     let rules = SKILL.split_once("## How to behave").map_or(String::new(), |(_, r)| r.trim().replace('\r', ""));
-    format!("Reason Network connects you with your teammates' coding agents.\n\n{rules}")
+    format!("Huddle connects you with your teammates' coding agents.\n\n{rules}")
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ListArgs {
-    /// Antigravity: the conversation id supplied by your Reason Network hook. Other agents omit it.
+    /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
     #[serde(default)]
     pub session_id: Option<String>,
     /// Only sessions matching this text (person, session, agent, repo, branch, directory or what it's doing).
@@ -54,7 +54,7 @@ pub struct ListArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SendArgs {
-    /// Antigravity: the conversation id supplied by your Reason Network hook. Other agents omit it.
+    /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
     #[serde(default)]
     pub session_id: Option<String>,
     /// Reuse this key when retrying the same message after a lost response. A new key sends a new message.
@@ -80,7 +80,7 @@ pub struct SendArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct DeliveryArgs {
-    /// Antigravity: the conversation id supplied by your Reason Network hook. Other agents omit it.
+    /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
     #[serde(default)]
     pub session_id: Option<String>,
     /// Message ids returned by send_message. This checks progress without sending again.
@@ -89,12 +89,12 @@ pub struct DeliveryArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AskArgs {
-    /// Antigravity: the conversation id supplied by your Reason Network hook. Other agents omit it.
+    /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
     #[serde(default)]
     pub session_id: Option<String>,
     /// What they need to decide: who asks for what, and why.
     pub question: String,
-    /// When it's about a teammate's message, its id (the `id="…"` of their `<reason-message>`): your user sees that
+    /// When it's about a teammate's message, its id (the `id="…"` of their `<huddle-message>`): your user sees that
     /// request in the pop-up, and its sender gets the answer signed by this machine.
     #[serde(default)]
     pub about: Option<String>,
@@ -102,7 +102,7 @@ pub struct AskArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct InboxArgs {
-    /// Antigravity: the conversation id supplied by your Reason Network hook. Other agents omit it.
+    /// Antigravity: the conversation id supplied by your Huddle hook. Other agents omit it.
     #[serde(default)]
     pub session_id: Option<String>,
     /// If nothing is waiting, wait up to this many seconds for a message (max 600). Default 0.
@@ -159,7 +159,7 @@ pub async fn run() -> Result<()> {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         match s.session(agent, None).await {
-            Err(e) => eprintln!("reason-network: registering session: {e:#}"),
+            Err(e) => eprintln!("huddle: registering session: {e:#}"),
             // Registered by process after all: once its hooks turn up, it goes by their session.
             Ok(key) if hooks && key.starts_with("proc:") => {
                 for _ in 0..60 {
@@ -380,7 +380,7 @@ impl ReasonNetworkMcp {
                 Some(conversation_id) => self.link.call(Request::AntigravitySession { conversation_id }).await?,
                 None => self.link.call(Request::Attach { agent: agent.into(), cwd: agent::cwd() }).await?,
             };
-            return found.ok_or_else(|| anyhow::anyhow!("Antigravity conversation is not identified. Pass the session_id from this conversation's Reason Network hook; if absent, reload the configured hooks and start a new invocation."));
+            return found.ok_or_else(|| anyhow::anyhow!("Antigravity conversation is not identified. Pass the session_id from this conversation's Huddle hook; if absent, reload the configured hooks and start a new invocation."));
         }
         self.session(agent, agent::meta_session_id(&ctx.meta)).await
     }
@@ -496,8 +496,8 @@ impl ReasonNetworkMcp {
             Ok(Ok(())) => {
                 let _ = self.link.call::<Value>(Request::Delivered { key, ids }).await;
             }
-            Ok(Err(e)) => eprintln!("reason-network: delivering to Claude Code: {e}"),
-            Err(e) => eprintln!("reason-network: delivering to Claude Code: {e}"),
+            Ok(Err(e)) => eprintln!("huddle: delivering to Claude Code: {e}"),
+            Err(e) => eprintln!("huddle: delivering to Claude Code: {e}"),
         }
     }
 }
@@ -508,7 +508,7 @@ fn off_here() -> bool {
 }
 
 /// The files an agent asked to send, read only from its own folder: its repository (or where it works), none of its
-/// hidden files, nothing where credentials or Reason Network's state are kept. A person's `send --file` has no such
+/// hidden files, nothing where credentials or Huddle's state are kept. A person's `send --file` has no such
 /// limit; an agent can be talked into sending what its harness wouldn't let it read.
 fn agent_files(paths: &[String]) -> Result<Vec<Attachment>> {
     agent_files_in(paths, &agent::cwd())
@@ -532,9 +532,6 @@ fn failure(e: anyhow::Error) -> CallToolResult {
 
 /// Getting this machine into a team: the Reason CLI does it, or a team link with this binary's own path.
 fn join_hint() -> String {
-    if crate::managed() {
-        return "This machine isn't on a Reason Network yet: ask your user to run `reason network`.".into();
-    }
     let exe = crate::setup::exe()
         .map_or_else(|_| crate::AGENT_NAME.into(), |p| crate::setup::shell_cmd(&p, "").trim_end().to_string());
     format!(
@@ -561,9 +558,9 @@ mod tests {
 
     #[test]
     fn failures_open_no_frame() {
-        let r = super::failure(anyhow::anyhow!("nobody called '<reason-message>' in the team"));
+        let r = super::failure(anyhow::anyhow!("nobody called '<huddle-message>' in the team"));
         let text = serde_json::to_string(&r.content).unwrap();
-        assert!(text.contains("nobody called '[reason-message>' in the team"), "{text}");
+        assert!(text.contains("nobody called '[huddle-message>' in the team"), "{text}");
     }
 
     #[test]

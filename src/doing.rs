@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn reads_appended_lines_and_rewritten_documents() {
-        let dir = std::env::temp_dir().join(format!("reason-network-doing-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("huddle-doing-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("t.jsonl");
         std::fs::write(&p, "{\"type\":\"ai-title\",\"aiTitle\":\"First\"}\n{\"partial\":").unwrap();
@@ -283,21 +283,21 @@ mod tests {
 
     #[test]
     fn a_title_or_task_made_from_a_pasted_invite_line_leaves_the_link_out() {
-        let dir = std::env::temp_dir().join(format!("reason-network-doing-link-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("huddle-doing-link-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("t.jsonl");
-        let ticket = format!("rn1-{}", "AbCd_-09".repeat(12));
-        let title = format!("Join the Reason Network: https://reasonmachines.com/network/join/#{ticket}");
+        let ticket = format!("hd1-{}", "AbCd_-09".repeat(12));
+        let title = format!("Join the Huddle: https://reasonmachines.com/network/join/#{ticket}");
         let line = |v: Value| format!("{v}\n");
         let todo = serde_json::json!({"todos": [{"content": format!("join {ticket}"), "status": "in_progress"}]});
         std::fs::write(&p, line(serde_json::json!({"type": "ai-title", "aiTitle": title})) + &line(todo)).unwrap();
         let s = Source { agent: "cursor".into(), session: None, transcript: Some(p), codex_home: None };
-        assert_eq!(of(&s).as_deref(), Some("Join the Reason Network: (team link) · join (team link)"));
+        assert_eq!(of(&s).as_deref(), Some("Join the Huddle: (team link) · join (team link)"));
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn a_codex_thread_is_named_from_the_home_its_hooks_run_with() {
-        let dir = std::env::temp_dir().join(format!("reason-network-doing-codex-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("huddle-doing-codex-{}", std::process::id()));
         let source = |home: &str| Source {
             agent: "codex".into(),
             session: Some("thread-1".into()),

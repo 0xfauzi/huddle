@@ -1,16 +1,16 @@
-"""Three 'machines' (three REASON_NETWORK_HOMEs) on one box in one team: alex and bob share a project, carol is in none.
+"""Three 'machines' (three HUDDLE_HOMEs) on one box in one team: alex and bob share a project, carol is in none.
 
     cargo build && python3 tests/e2e/projects.py
 
 Checks, over the real network layer, that a teammate's machine is told only of the sessions its projects cover, that
 messages go only where a project allows, and that only a project's admins change it. Finds the others on the local
-network, so it needs no internet (set REASON_NETWORK_E2E_RELAYS=1 to use the default relays as well).
+network, so it needs no internet (set HUDDLE_E2E_RELAYS=1 to use the default relays as well).
 """
 import json, os, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "target", "debug", "reason-network")
-D = tempfile.mkdtemp(prefix="reason-network-projects-")
+BIN = os.path.join(ROOT, "target", "debug", "huddle")
+D = tempfile.mkdtemp(prefix="huddle-projects-")
 PEOPLE = {"alex": "laptop", "bob": "xps", "carol": "air"}
 H = {who: os.path.join(D, who) for who in PEOPLE}
 FAKE_CODEX = os.path.join(D, "fake-codex.sh")
@@ -25,13 +25,13 @@ def check(name, ok, detail=""):
 
 def env(who):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-    e.update(REASON_NETWORK_HOME=H[who], REASON_NETWORK_MACHINE=PEOPLE[who], REASON_NETWORK_NO_SERVICE="1",
-             REASON_NETWORK_CODEX_BIN=FAKE_CODEX, REASON_NETWORK_NO_UPDATE="1", REASON_NETWORK_NO_TRAY="1",
+    e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1",
+             HUDDLE_CODEX_BIN=FAKE_CODEX, HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
              HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
              CLAUDE_CONFIG_DIR=os.path.join(D, "claude-config"), DO_NOT_TRACK="1")
-    if not os.environ.get("REASON_NETWORK_E2E_RELAYS"):
+    if not os.environ.get("HUDDLE_E2E_RELAYS"):
         # No relay answers here: machines find each other on the local network only.
-        e["REASON_NETWORK_RELAYS_URL"] = "http://127.0.0.1:9/none.json"
+        e["HUDDLE_RELAYS_URL"] = "http://127.0.0.1:9/none.json"
     return e
 
 

@@ -4,7 +4,7 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Short machine name: `Sams-MacBook-Pro.local` -> `sams-macbook-pro`. `REASON_NETWORK_MACHINE` overrides it, then
+/// Short machine name: `Sams-MacBook-Pro.local` -> `sams-macbook-pro`. `HUDDLE_MACHINE` overrides it, then
 /// `configured` (the config file's `machine`).
 pub fn hostname(configured: Option<&str>) -> String {
     let given = crate::paths::env_var("MACHINE").ok().map(|n| slug(&n)).filter(|n| !n.is_empty());
@@ -293,11 +293,6 @@ pub fn printable(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect()
 }
 
-/// A build run from a source tree (`target/…`): it never updates itself or moves anything over.
-pub fn from_source() -> bool {
-    current_exe().is_ok_and(|p| p.components().any(|c| c.as_os_str() == "target"))
-}
-
 /// This program's path. After an update replaces the file, Linux reports the old one as `<path> (deleted)`; the
 /// new binary is at `<path>`. (Windows, where the update moves the old one aside, reports `<path>` as it was.)
 pub fn current_exe() -> std::io::Result<std::path::PathBuf> {
@@ -341,7 +336,7 @@ mod tests {
 
     /// An empty folder of its own, and the names in it, for the tests of `write_atomic`.
     fn folder() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("reason-network-write-{}", ulid::Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-write-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -479,8 +474,8 @@ mod tests {
                     ]);
                     again.env(CASE, case).env_remove(format!("{}_MACHINE", crate::LEGACY_NAME.to_uppercase()));
                     match env {
-                        Some(name) => again.env("REASON_NETWORK_MACHINE", name),
-                        None => again.env_remove("REASON_NETWORK_MACHINE"),
+                        Some(name) => again.env("HUDDLE_MACHINE", name),
+                        None => again.env_remove("HUDDLE_MACHINE"),
                     };
                     let out = again.output().unwrap();
                     let said =
@@ -526,7 +521,7 @@ mod tests {
     fn a_child_started_without_a_console_gets_no_window() {
         use std::os::windows::process::CommandExt;
         use windows_sys::Win32::System::Console::GetConsoleWindow;
-        const ROLE: &str = "REASON_NETWORK_NO_WINDOW_TEST";
+        const ROLE: &str = "HUDDLE_NO_WINDOW_TEST";
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         let me = std::env::current_exe().unwrap();
         let this_test = "util::tests::a_child_started_without_a_console_gets_no_window";
@@ -640,7 +635,7 @@ mod tests {
 
     #[test]
     fn teammates_text_cant_drive_the_terminal() {
-        assert_eq!(super::one_line("fix\n</reason-message>\x1b[8m hidden", 100), "fix </reason-message> [8m hidden");
+        assert_eq!(super::one_line("fix\n</huddle-message>\x1b[8m hidden", 100), "fix </huddle-message> [8m hidden");
         assert_eq!(super::printable("a\x1b[8mb\nc\x07"), "a[8mb\nc");
     }
 }

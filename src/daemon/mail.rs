@@ -40,12 +40,12 @@ const CODEX_RESUME_MS: i64 = 24 * 3_600_000;
 
 /// How a session on this machine gets a message into its conversation.
 enum Channel {
-    /// Its `reason network mcp` posts into Claude Code's session socket.
+    /// Its `huddle mcp` posts into Claude Code's session socket.
     ClaudeSocket(u64),
     /// The agent's own CLI: `codex queue --thread <id> --message`, `reason session send <id> --message`. With the
     /// `CODEX_HOME` the session's hooks run with, if not the default.
     Command(&'static str, Vec<String>, Option<String>),
-    /// Straight into a Claude Code session's messaging socket (one without Reason Network's tools: it replies with the CLI).
+    /// Straight into a Claude Code session's messaging socket (one without Huddle's tools: it replies with the CLI).
     ClaudeDirect(agent::ClaudeSocket),
     /// Hooks inject it at the next tool call or turn end.
     Hook,
@@ -142,8 +142,7 @@ fn handoffs(msgs: &[Message], agent: &str, max: usize) -> Vec<Handoff> {
 /// connected, and the message.
 type RemoteJob = (usize, EndpointId, String, bool, Message);
 
-const UPGRADE: &str =
-    "update Reason Network (with the Reason CLI, `reason update`): messages go between agent sessions now";
+const UPGRADE: &str = "update Huddle: messages go between agent sessions now";
 
 /// The note for mail to a hosted assistant reached through Reason, as Reason's own `send_message` words it.
 const THROUGH_REASON: &str = "queued: this agent is connected through Reason and only sees it the next time it calls \
@@ -948,7 +947,7 @@ impl Daemon {
             .and_then(|t| t.member(&peer).map(|m| (m.person.clone(), m.machine.clone())))
             .ok_or_else(|| anyhow!("not a team member"))?;
         let mut msg = clean(msg)?;
-        // Messages go between agent sessions (or, with notify, to a person's screen); an older Reason Network may still send
+        // Messages go between agent sessions (or, with notify, to a person's screen); an older Huddle may still send
         // to or from a person.
         if !msg.from.contains('/') || (!msg.to.contains('/') && !msg.notify) {
             bail!(UPGRADE);
@@ -1054,7 +1053,7 @@ impl Daemon {
             if !g.loop_ok(&msg.from, &msg.to) {
                 return Ok(("refused".into(), LOOP_NOTE.into()));
             }
-            // Only an older Reason Network still sends an agent's group message; a teammate's isn't taken.
+            // Only an older Huddle still sends an agent's group message; a teammate's isn't taken.
             let sender = msg.from.split_once('/').map_or(msg.from.as_str(), |(p, _)| p);
             if msg.via.is_some() && !msg.from.ends_with("/terminal") && sender != self.person {
                 let note = format!("refused: agents message one of {}'s sessions, not a group", self.person);
@@ -1176,7 +1175,7 @@ impl Daemon {
                 messages
             };
             if !messages.is_empty() || tokio::time::Instant::now() >= deadline {
-                // A `reason network listen` session replies with the CLI.
+                // A `huddle listen` session replies with the CLI.
                 let text = render::for_agent(&messages, agent.as_deref(), agent.as_deref() == Some("cli"));
                 return Ok(Inbox { messages, text });
             }
@@ -1244,9 +1243,7 @@ impl Drop for Polling<'_> {
 }
 
 pub(super) fn unregistered() -> anyhow::Error {
-    anyhow!(
-        "this session isn't registered with Reason Network; restart the agent session, or use the reason-network tools"
-    )
+    anyhow!("this session isn't registered with Huddle; restart the agent session, or use the huddle tools")
 }
 
 /// Keeps a field to plain characters, so nothing a peer sends can reshape what agents are shown.
@@ -1310,7 +1307,7 @@ fn for_machine(mut msg: Message, takes_files: bool) -> Result<Message, String> {
             (msg.body, msg.files) = (body, Vec::new());
             Ok(msg)
         }
-        None => Err(format!("{} needs to update Reason Network to receive files", msg.to)),
+        None => Err(format!("{} needs to update Huddle to receive files", msg.to)),
     }
 }
 
@@ -1381,7 +1378,7 @@ mod tests {
     }
 
     fn disk_daemon() -> (Arc<Daemon>, rusqlite::Connection, std::path::PathBuf) {
-        let home = std::env::temp_dir().join(format!("reason-network-send-{}", Ulid::generate()));
+        let home = std::env::temp_dir().join(format!("huddle-send-{}", Ulid::generate()));
         std::fs::create_dir_all(&home).unwrap();
         let path = home.join("network.db");
         let store = crate::store::Store::open(&path, home.join("inbox")).unwrap();
@@ -1806,7 +1803,7 @@ mod tests {
     #[cfg(unix)]
     fn fake_reason(d: &Daemon) -> std::path::PathBuf {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("reason-network-fake-reason-{}", Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-fake-reason-{}", Ulid::generate()));
         let log = dir.join("commands");
         std::fs::create_dir_all(&log).unwrap();
         let bin = dir.join("reason");
@@ -1888,7 +1885,7 @@ mod tests {
     #[cfg(unix)]
     fn fake_codex(d: &Daemon, fails: bool) -> std::path::PathBuf {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("reason-network-fake-codex-{}", Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-fake-codex-{}", Ulid::generate()));
         let log = dir.join("commands");
         std::fs::create_dir_all(&log).unwrap();
         let bin = dir.join("codex");
@@ -1938,8 +1935,8 @@ mod tests {
         assert_eq!(queued.len(), 2, "{queued:?}");
         assert!(queued.iter().any(|q| q.contains("from a session here")) && queued.iter().any(|q| q.contains("bob")));
         // Against the home its hooks named, and with the reply tool named as Codex has it.
-        assert!(queued.iter().all(|q| q.starts_with("/work/.codex-b|<reason-message ")), "{queued:?}");
-        assert!(queued.iter().all(|q| q.contains("mcp__reason_network__send_message")), "{queued:?}");
+        assert!(queued.iter().all(|q| q.starts_with("/work/.codex-b|<huddle-message ")), "{queued:?}");
+        assert!(queued.iter().all(|q| q.contains("mcp__huddle__send_message")), "{queued:?}");
         // Taken: read, and the turn it starts doesn't show it again.
         assert!(d.inner.lock().unwrap().store.unread(&to).unwrap().is_empty());
         assert_eq!(d.hook(codex_hook("t1", "start", Some("/work/.codex-b"))).await.unwrap().text, None);
@@ -2399,7 +2396,7 @@ mod tests {
         send("fyi", false).await.unwrap();
         send("wake", true).await.unwrap();
         // Its turn runs.
-        let rollout = std::env::temp_dir().join(format!("reason-network-watch-{}.jsonl", Ulid::generate()));
+        let rollout = std::env::temp_dir().join(format!("huddle-watch-{}.jsonl", Ulid::generate()));
         std::fs::write(&rollout, "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n").unwrap();
         d.inner.lock().unwrap().live.get_mut("codex:2").unwrap().transcript = Some(rollout.clone());
 
@@ -2510,11 +2507,11 @@ mod tests {
         // One that doesn't: written out in the text, as nothing it doesn't know would be dropped.
         let sent = for_machine(msg("port = 1"), false).unwrap();
         assert!(sent.files.is_empty());
-        assert!(sent.body.starts_with("the config\n\n(bob/api runs an older Reason Network"), "{}", sent.body);
+        assert!(sent.body.starts_with("the config\n\n(bob/api runs an older Huddle"), "{}", sent.body);
         assert!(sent.body.ends_with("app.toml:\n```\nport = 1\n```"), "{}", sent.body);
         // Too much to write out: not sent, and the sender is told why.
         let e = for_machine(msg(&"x".repeat(MAX_BODY)), false).unwrap_err();
-        assert_eq!(e, "bob/api needs to update Reason Network to receive files");
+        assert_eq!(e, "bob/api needs to update Huddle to receive files");
         // Nothing to carry: as it is.
         let mut plain = msg("");
         plain.files.clear();

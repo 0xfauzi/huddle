@@ -449,7 +449,7 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 /// The program that shows the question, or finds where to: in a release build only the system's own, so an agent can't
-/// start this machine's engine with one that answers for its person. (Debug builds take `REASON_NETWORK_<NAME>_BIN`.)
+/// start this machine's engine with one that answers for its person. (Debug builds take `HUDDLE_<NAME>_BIN`.)
 pub(super) fn asker_bin(name: &str, system: &[&str]) -> Option<std::path::PathBuf> {
     if cfg!(debug_assertions) {
         return crate::agent::find_bin(name);
@@ -457,15 +457,10 @@ pub(super) fn asker_bin(name: &str, system: &[&str]) -> Option<std::path::PathBu
     system.iter().map(std::path::PathBuf::from).find(|p| p.is_file())
 }
 
-/// Reason's icon for the panel, kept beside the network's database.
+/// An icon for the panel: none yet, so the panel shows without one.
 #[cfg(target_os = "macos")]
 fn icon() -> Option<std::path::PathBuf> {
-    const ICON: &[u8] = include_bytes!("../../assets/reason.icns");
-    let path = crate::paths::home().join("reason.icns");
-    if std::fs::metadata(&path).ok().map(|m| m.len()) != Some(ICON.len() as u64) {
-        std::fs::write(&path, ICON).ok()?;
-    }
-    Some(path)
+    None
 }
 
 /// A notification with buttons: notify-send prints the one clicked, or nothing if it was closed or expired.
@@ -477,7 +472,7 @@ fn dialog(title: &str, request: &str, question: &str) -> Option<Command> {
         if request.is_empty() { question.to_string() } else { format!("{request}\n\nYour agent asks: {question}") };
     let mut cmd =
         notify_send_at(asker_bin("notify-send", &["/usr/bin/notify-send", "/run/current-system/sw/bin/notify-send"])?)?;
-    cmd.args(["--app-name=Reason Network", "--wait", "--action=approve=Approve", "--action=deny=Deny"])
+    cmd.args(["--app-name=Huddle", "--wait", "--action=approve=Approve", "--action=deny=Deny"])
         .arg(format!("--expire-time={}", OPEN_SECS * 1000))
         .args(["--".into(), markup(title), markup(&body)]);
     Some(cmd)

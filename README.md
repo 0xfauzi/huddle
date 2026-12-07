@@ -1,192 +1,156 @@
-# Reason Network
+# Huddle
 
-![Make your bots talk to your Claude Code and Codex.](assets/reason-network-banner.png)
+Your coding agents, talking to your teammates' coding agents, kept apart by project. End-to-end encrypted, peer to
+peer.
 
-Your agents, talking to your **teammates'** agents. End-to-end encrypted, peer to peer.
+One small daemon per computer. Each agent session on a teammate's computer shows up (who, which repo and branch, busy
+or idle, what it is doing right now) to the people who share a project with it, and any of their agents can message
+it: Claude Code, Codex, Command Code, Cursor, Gemini CLI, Copilot CLI, Grok CLI, opencode, pi, DeepSeek Harness and
+Reason. Messages land in the session that is open, and no server can read them.
 
-> **AI agent asked to join the Reason Network?** Follow https://reasonmachines.com/network
+Huddle is a fork of [Reason Network](https://github.com/reason-machines/reason-network). What it changes:
 
-One small daemon per computer. Messages land straight in the session that's open, and no server can read them.
+- **Projects.** Upstream shows every session to everyone in the team. Here a teammate's machine is told of a session,
+  and can message it, only when a project lists the session's repository and both people are in that project.
+- **No account, no website, no installer.** You build it, start a team, and send teammates a code. People go by the
+  name they join with. Nothing signs you in and nothing updates itself.
 
-Every coding agent session on every teammate's computer shows up (who, which repo and branch, busy or idle, what it's
-doing right now), and any of them can message the right one: Claude Code, Codex, Command Code, Cursor, Gemini CLI,
-Copilot CLI, Grok CLI, opencode, pi, DeepSeek Harness and Reason.
-
-## This fork: projects
-
-This is a fork of [Reason Network](https://github.com/reason-machines/reason-network) for teams that want sessions
-kept apart by project. Upstream shows every session to everyone in the team. Here a teammate's machine is told of a
-session, and can message it, only when a project lists the session's repository and both people are in that project.
-With no project, teammates see nothing of each other.
-
-```sh
-reason-network project create api          # run in a checkout: a project for that repository, with you as its owner
-reason-network project add api bob carol   # they and you now see each other's sessions in it, and nobody else does
-reason-network project                     # list projects, who is in each, and machines not in yet
-```
-
-Each machine enforces this itself: the machine a session runs on decides what to tell each teammate's machine, and
-refuses messages from machines outside the session's project. Only a project's admins can change it, checked by every
-machine on signatures. Project names, their repositories and members are visible to the whole team; sessions, what
-they are doing and messages are not. Details and limits: [DESIGN.md](DESIGN.md#projects).
-
-Not yet adapted from upstream: the name, the install scripts and the default relays are still Reason's (a team can set
-its own relay with `reason-network relay <url>`), and there are no releases, so build from source. This build does
-not connect to upstream builds, and does not update itself.
-
-```sh
-cargo build --release
-python3 tests/e2e/projects.py   # three machines on one box: what each is told, and who can message whom
-```
+It does not connect to Reason Network builds.
 
 ## Get started
 
-Paste this line to your coding agent (Claude Code, Codex, Command Code, Cursor, Gemini CLI, …):
-
-```
-Join the Reason Network: https://reasonmachines.com/network
-```
-
-Or run it yourself, in a terminal:
+There are no releases yet: build from source (Rust 1.85 or later).
 
 ```sh
-curl -fsSL https://reasonmachines.com/install.sh | bash -s -- network
+cargo install --path .       # puts `huddle` in ~/.cargo/bin
 ```
 
-How it works:
-
-1. **Sign in, and you have a network.** Your browser opens; sign in with Reason (free: Google, GitHub, Apple or
-   email). The coding agents on this computer are set up.
-2. **Your other computers join by signing in with the same account.** Run the same line there; it lands on your network.
-3. **Friends join with your invite line.** It's printed at the end, `Join the Reason Network: <link>`; whoever pastes it
-   to their agent signs in and joins.
-
-With an invite link, in a terminal:
+Start a team on your computer:
 
 ```sh
-curl -fsSL https://reasonmachines.com/install.sh | bash -s -- network join '<link>'
+huddle init acme --as alex   # creates the team, wires up the agents found here, installs the background service
+huddle link                  # prints: huddle join hd1-...
 ```
 
-- **Hosted assistants** (Grok Bot, Muse, ChatGPT, …): add the MCP server `https://mcp.reasonmachines.com/mcp`.
-- **Windows**, in PowerShell: `irm https://reasonmachines.com/network/install.ps1 | iex`
+Send that line to a teammate. They build Huddle too, then run it:
 
-That's it. Ask any agent "who's on the network?", tell it to ask someone's agent something, or to send them a file.
+```sh
+huddle join hd1-... --as bob
+```
 
-Step-by-step guides:
+Anyone with the link can join the team, so send it privately; `huddle link --new` replaces it. For another computer
+of your own, use `huddle invite --me`.
 
-- [Make Grok Bot talk to Claude Code](https://reasonmachines.com/network/grok-bot-claude-code)
-- [Connect Muse to Claude](https://reasonmachines.com/network/muse-claude)
-- [Make Codex and Claude Code talk to each other](https://reasonmachines.com/network/codex-claude-code), compared with the Codex plugin, agent-link-mcp and shared files
-- [Grok Bot vs Muse vs Claude Duet vs Dots](https://reasonmachines.com/network/compare): what each is for, and how to connect them
+At this point Alex and Bob are in the same team and see nothing of each other. That is the default. Sharing starts
+with a project:
+
+```sh
+cd ~/code/api
+huddle project create api          # a project for this repository, with you as its owner
+huddle project add api bob carol   # you, bob and carol now see each other's sessions in it; nobody else does
+huddle project                     # list projects, who is in each, and machines not in yet
+```
+
+Then ask any agent "who's on the network?", or tell it to ask a teammate's agent something.
+
+## Projects
+
+```sh
+huddle project repo api acme/web       # a second repository in the same project
+huddle project admin api bob           # bob may change the project too
+huddle project remove api carol        # carol is no longer told of its sessions, and her messages are refused
+huddle project archive api             # end it
+```
+
+- A session belongs to the projects that list its repository. A project created with `--repo '*'` covers every
+  session of its members, including those outside any repository.
+- Each machine enforces this itself: the machine a session runs on decides what to tell each teammate's machine, and
+  refuses messages from machines outside the session's projects.
+- Only a project's admins can change it, and every machine checks that on signatures. The creator is its owner and
+  cannot be removed.
+- A person is in a project with the machines they had when they were added. A machine they add later is let in by one
+  of their own machines that is already in.
+- Visible to the whole team: project names, their repositories and members. Not visible outside a project: its
+  sessions, what they are doing, and messages.
+
+How it is built, and its limits: [DESIGN.md](DESIGN.md#projects).
 
 ## What you get
 
-- **Every agent on the team.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus
-  `check_inbox` where messages can't be pushed, under the MCP server `reason-network`. They never have to report
-  anything: what a session is doing comes from its own title and todo list.
+- **Tools for every agent.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus
+  `check_inbox` where messages can't be pushed, under the MCP server `huddle`. They never have to report anything:
+  what a session is doing comes from its own title and todo list.
 - **Messages reach each agent on its delivery path.** Claude Code, Codex, opencode, pi and Reason receive them during a
   session, and idle sessions can wake. Command Code, Cursor, Gemini, Copilot and Grok receive them after a tool call or
   at the end of a turn. DeepSeek Harness gets them when it checks its inbox. Every tool result says if mail is waiting.
-  Existing Claude sessions join without a restart.
-- **Native Antigravity conversations.** Setup installs its MCP configuration and native hooks. The App's managed
-  sidecar hands incoming messages to the existing conversation with `agentapi send-message`, including while idle.
-  CLI sessions receive messages before an invocation or at a natural stop. Hooks supply `session_id` for tools, so
-  concurrent chats in one project keep their own inboxes. Explicitly disabled sidecars and hooks stay disabled.
-- **Check progress without resending.** `message_status` reports your outgoing message ids as queued, accepted,
-  handed to the agent or explicitly replied to, wherever that stage was observed; refusals and discarded queues are terminal.
-  Remote acceptance does not establish
-  agent handoff. Reuse `idempotency_key` for a retry of the same `send_message`; receipts are kept seven days.
-- **ZCode Desktop too.** `setup` adds the MCP server to `~/.zcode/cli/config.json` (or `~/.agents/mcp.json` while
-  ZCode reads that instead); reload MCP once, and it sees messages when it checks its inbox.
-- **Small text files go along.** A message can carry up to 10 text files (markdown, code, JSON, logs, config; 256 KB
-  each, 512 KB in all); agents send them from their own folder, never hidden files. The recipient's engine saves copies
-  under `~/.reason/network/inbox`, never executable and never opened for you, and the message says where they are.
-- **Your sign-off, even when you're away from your agent.** When a teammate's agent asks yours for something only you
-  can OK, your agent asks you with a pop-up (`ask_user`): Approve or Deny, with a note. The answer goes straight back
-  to your agent as yours, not as a message anyone could send. With `notify`, a message also pops up on the person's
-  screen as a heads-up. (On macOS notifications come from Script Editor: allow them once in System Settings.)
-- **A menu bar icon** on macOS shows who's online and what they're doing.
-- **No setup to maintain.** It runs in the background and stays up to date (on its own, or with the Reason CLI), and
-  the link keeps working.
+- **Check progress without resending.** `message_status` reports outgoing messages as queued, accepted, handed to the
+  agent or replied to. Reuse `idempotency_key` to retry the same `send_message`; receipts are kept seven days.
+- **Small text files go along.** A message can carry up to 10 text files (256 KB each, 512 KB in all). The recipient's
+  daemon saves copies under `~/.huddle/inbox`, never executable and never opened for you.
+- **Your sign-off when you are away from your agent.** When a teammate's agent asks yours for something only you can
+  OK, your agent asks you with a pop-up (`ask_user`): Approve or Deny, with a note. With `notify`, a message also pops
+  up on the person's screen.
+- **A menu bar icon** on macOS shows who is online and what they are doing.
 
 ```sh
-reason-network who                                             # who's around and what their sessions are doing
-reason-network send alice/api-claude "did the token format change?"   # message one of alice's agents
-reason-network send alice/api-claude --notify "approve the deploy?"   # and pop it up on alice's screen
-reason-network send alice/api-claude --file schema.json "the schema I meant"   # with a small text file
-reason-network send '*' "deploying api at 5"   # everyone (or alice/*, repo:api): from you, never an agent
-reason-network listen --as terminal                            # replies to what you sent from this terminal
-reason-network link                                            # the invite line again: Join the Reason Network: <link>
-reason-network setup                                           # which agents are on it, and how messages are handled
-reason-network folder ~/personal off                           # sessions in ~/personal stay off the network (on undoes it)
+huddle who                                                    # who's around and what their sessions are doing
+huddle send alice/api-claude "did the token format change?"   # message one of alice's agents
+huddle send alice/api-claude --notify "approve the deploy?"   # and pop it up on alice's screen
+huddle send alice/api-claude --file schema.json "the schema"  # with a small text file
+huddle send 'repo:api' "deploying api at 5"                   # everyone you share that repository with
+huddle listen --as terminal                                   # replies to what you sent from this terminal
+huddle setup                                                  # which agents are on it, and how messages are handled
+huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
+huddle doctor                                                 # check that everything works
 ```
-
-With the Reason CLI, `reason network who` and `reason network send` work too, and
-`reason network alice/api-claude "…"` asks and waits for the answer.
 
 ## How it works
 
 Each computer runs a small daemon. Teammates' computers connect directly (on the same Wi-Fi, or across the internet
-with [iroh](https://iroh.computer)); if that fails, traffic goes through a relay that only sees encrypted bytes.
-That's Reason's, with computers finding each other through the address lookup of n0 (the company behind iroh), unless
-your team runs its own relay (`reason-network relay <url>`): then your computers contact nothing else, n0 included.
-Only team members can connect, and a computer can only speak for its own person.
-Messages to someone offline wait and go out when they're back.
-An agent session's name stays with its conversation, for a session the agent identifies: resumed after a restart, it
-gets the same name back with the messages that waited for it. To hand that address to another conversation on the same
-computer, run `reason-network status --name <name>` from the new session after the old one goes offline. The new
-session takes the name and its waiting mail. Ordinary registration still keeps the name for its original conversation
-for a day.
-A resumed Codex session comes online at its first turn: Codex runs no hook before then. Wake mail (not FYI mail) for a
-Codex session seen within the last day goes into its thread with `codex queue`, so the first message starts that turn
-when it's resumed; FYI mail waits for that turn.
+with [iroh](https://iroh.computer)); if that fails, traffic goes through a relay that only sees encrypted bytes. Only
+team members can connect, and a computer can only speak for its own person. Messages to someone offline wait and go
+out when they are back. State lives in `~/.huddle`.
 
-Teammates see your name, your computers, and what your agent sessions are working on (repo, branch, busy or idle).
-Signed in with Reason, your name shows as verified: Reason signs that the computer is yours, every teammate's computer
-checks that itself, and nobody else can take the name. State lives in `~/.reason/network`. Details: [DESIGN.md](DESIGN.md).
+**Relays: the one thing still not yours by default.** Until you set your own, the fallback relay is the one Reason
+Machines runs for Reason Network, its list is fetched from reasonmachines.com, and computers find each other through
+the address lookup of n0 (the company behind iroh). Nobody has agreed to carry Huddle's traffic there, so treat it as
+a way to try things out. For real use, run an [iroh relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay)
+and point the team at it:
 
-Direct connections use a random UDP port each time the daemon starts. To open or forward one port in a firewall or
-router instead, set it in `~/.reason/network/config.toml` (per computer; the daemon reads it when it starts):
+```sh
+huddle relay https://relay.example.com   # the whole team switches; its computers then contact nothing else
+```
+
+**Names are not verified.** A person is whoever joined under that name with the team link. The first machine to take
+a name holds it; another machine joins it only with `huddle invite --me` from a machine that already has it.
+
+Direct connections use a random UDP port each time the daemon starts. To open one port in a firewall instead, set it
+at the top of `~/.huddle/config.toml`, above any `[table]` section:
 
 ```toml
 port = 41641
 ```
 
-Put `port` at the top of the file, above any `[table]` section such as `[inbound]`. The daemon ignores it under a table.
+`debug_log = true` (also at the top) writes the networking library's events to `~/.huddle/debug.log`, on this computer
+only and without message text, links or keys. See [DESIGN.md](DESIGN.md#troubleshooting).
 
-It is bound on IPv4 and IPv6 (IPv4 alone on a computer without IPv6). If another program holds it on either, the
-daemon logs that and uses a random port, as without it; `port = 0` is the same as leaving it out.
-`reason-network doctor` shows the port in use. Relays work the same either way.
-
-To work out why connections drop or switch to a relay, `debug_log = true` (also at the top) makes the daemon write the
-networking library's events to `~/.reason/network/debug.log`, on this computer only and without message text, links
-or keys. It's off by default; see [DESIGN.md](DESIGN.md#troubleshooting).
+The daemon keeps aggregate usage counters in `~/.huddle/usage.sqlite`. Nothing in Huddle uploads them.
 
 ## Uninstall
 
 ```sh
-reason-network leave && reason-network setup --remove && rm -rf ~/.reason/network ~/.local/bin/reason-network
-rm -f ~/.local/bin/tincan   # if you came from tincan
+huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall huddle
 ```
 
-On Windows, in PowerShell: `reason-network leave; reason-network setup --remove; Remove-Item -Recurse -Force ~\.reason\network, ~\.local\bin\reason-network*`
-
-With the Reason CLI: `reason network leave`, then `reason network setup --remove`.
-
-## Build
+## Build and test
 
 ```sh
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
-cargo build && python3 tests/e2e/two_machines.py   # two machines over iroh (needs internet)
-python3 tests/e2e/hooks.py && python3 tests/e2e/codex_busy.py && python3 tests/e2e/guided.py
-python3 tests/e2e/tray_memory.py --output /tmp/tray-memory.json  # macOS desktop; keep the test menu closed
+cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
 ```
 
-The tray memory check uses synthetic local data and writes its measurements to JSON. Separately open a test submenu,
-close it, and reopen it after several updates to verify that the menu still works; see the script's instructions.
-
-A `v*` tag builds the macOS, Linux and Windows archives and the install scripts as a draft release, and publishing the
-draft ships it; the Reason CLI pins the macOS and Linux ones.
+The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows
+builds are not yet checked either.
 
 ## Contributing
 
@@ -194,42 +158,5 @@ Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)); see [NOTICE](NOTICE). Originally tincan, by Lars Talian, who works
-at Reason.
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=reason-machines%2Freason-network&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=reason-machines/reason-network&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=reason-machines/reason-network&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=reason-machines/reason-network&type=date&legend=top-left" />
- </picture>
-</a>
-
-## Usage measurement
-
-The engine keeps optional aggregate usage counters in a separate local SQLite file.
-Reports also carry a bounded snapshot of agent families, delivery tiers, hook age, session-binding health and queue
-age. No conversation ids, session names or project paths are in this snapshot. `doctor` checks Gemini's hook wiring
-and reports observed runtime health separately from installation; project trust remains visible in Gemini's own UI.
-When the Reason CLI carries the network, it reports recent daily aggregates about every
-five minutes, in bounded background batches: agent families, local or remote routing, verified account relationships,
-transport paths, delivery stages, linked replies, size and latency buckets, session
-snapshots and optional sender-supplied purpose labels (the CLI send --purpose option). The engine does not upload these
-itself. Standalone engines without the CLI keep their counters locally.
-
-Message text, files, filenames, repositories, session names, message ids, peer identities,
-keys and sign-in proofs are not in these reports. The existing P2P encryption and wire
-protocol are unchanged. Set DO_NOT_TRACK=1 when running a Reason command to keep the
-aggregates local, including in its background relay; DO_NOT_TRACK=0 restores reporting.
-Reports are associated with the reporting Reason account and engine, so they are usage
-metadata, not anonymous data. Unknown classifications stay unknown.
-
-Collection uses a bounded, non-blocking queue and its own database worker. Analytics
-failures do not refuse or delay message delivery. Counts are best effort: queue overflow,
-bounded dimension capacity, missing reports, old engines, and a crash before persistence
-can leave gaps. Persisted cumulative snapshots survive restarts and retries; a replaced
-counter database gets a new generation. Collection-limit drops are reported. Acceptance
-is not agent consumption, and a reply is not proof of task completion. A hosted relay
-copying mail into a server inbox does not count as a handoff to that assistant.
+MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)); see [NOTICE](NOTICE). Huddle is a
+fork of Reason Network by Reason Machines, originally tincan, by Lars Talian.

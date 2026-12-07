@@ -1,3 +1,12 @@
+Huddle
+A fork of Reason Network (https://github.com/reason-machines/reason-network), modified: it is renamed Huddle, keeps
+its state in ~/.huddle, adds projects that keep teammates' sessions apart (src/project.rs), uses its own wire
+protocol names, and no longer installs from, updates from, signs in with or links to Reason's services (it still
+uses Reason's relay servers unless a team sets its own). Licensed, like the work it comes from, under the Apache
+License, Version 2.0 (LICENSE-APACHE) or the MIT license (LICENSE-MIT), at your option.
+
+The notice of the work it comes from follows.
+
 Reason Network
 Copyright 2026 Reason Machines, Inc.
 

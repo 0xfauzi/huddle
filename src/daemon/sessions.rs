@@ -1,4 +1,4 @@
-//! Sessions running on this machine: registered by `reason network mcp` (a connection), or by hooks (no connection,
+//! Sessions running on this machine: registered by `huddle mcp` (a connection), or by hooks (no connection,
 //! kept alive by hook events and the agent's process).
 
 use super::{Daemon, Inner, Live, log};
@@ -617,7 +617,7 @@ impl Daemon {
             let name = l.name.clone();
             g.store.set_former(&name, Some(&former), true)?;
             let note = format!(
-                "Reason Network: you are {address} now, named after what this chat is about. Mail to {} still reaches \
+                "Huddle: you are {address} now, named after what this chat is about. Mail to {} still reaches \
                  you; give teammates your new address.",
                 self.addr(&former)
             );
@@ -1089,15 +1089,11 @@ mod tests {
         let stored = format!("{:?}", d.inner.lock().unwrap().store.session_by_name("api-claude").unwrap());
         let agent = crate::render::directory_for_agent(&dir);
         for out in [&serde_json::to_string(&dir).unwrap(), &agent, &presence, &stored] {
-            assert!(!out.contains("rn1-") && !out.contains(&l.ticket) && !out.contains(&secret), "{out}");
+            assert!(!out.contains("hd1-") && !out.contains(&l.ticket) && !out.contains(&secret), "{out}");
         }
         let doings: Vec<_> = dir.sessions.iter().filter_map(|s| s.doing.as_deref()).collect();
-        assert_eq!(
-            doings.iter().filter(|d| d.starts_with("Join the Reason Network: (team link)")).count(),
-            3,
-            "{doings:?}"
-        );
-        assert!(agent.contains("doing: Join the Reason Network: (team link) then fix CI"), "{agent}");
+        assert_eq!(doings.iter().filter(|d| d.starts_with("huddle join (team link)")).count(), 3, "{doings:?}");
+        assert!(agent.contains("doing: huddle join (team link) then fix CI"), "{agent}");
     }
 
     #[tokio::test]
@@ -1378,7 +1374,7 @@ mod tests {
             keep,
             codex_home: None,
         };
-        // `reason network <who> "…"` waits for its answer at a session of its own; `listen --as review` is a mailbox.
+        // `huddle <who> "…"` waits for its answer at a session of its own; `listen --as review` is a mailbox.
         d.hook(cli("ask-1a2b3c", false)).await.unwrap();
         d.hook(cli("review", true)).await.unwrap();
         for key in ["cli:ask-1a2b3c", "cli:review"] {
@@ -1905,7 +1901,7 @@ mod tests {
     }
 
     fn memory_store() -> crate::store::Store {
-        let inbox = std::env::temp_dir().join(format!("reason-network-inbox-{}", ulid::Ulid::generate()));
+        let inbox = std::env::temp_dir().join(format!("huddle-inbox-{}", ulid::Ulid::generate()));
         crate::store::Store::open(std::path::Path::new(":memory:"), inbox).unwrap()
     }
 
@@ -1940,7 +1936,7 @@ mod tests {
     async fn a_titled_chats_old_name_stays_its_own_after_the_daemon_restarts() {
         // Restarted before its next hook told it its new name, and after.
         for told_before in [false, true] {
-            let home = std::env::temp_dir().join(format!("reason-network-restart-{}", ulid::Ulid::generate()));
+            let home = std::env::temp_dir().join(format!("huddle-restart-{}", ulid::Ulid::generate()));
             std::fs::create_dir_all(&home).unwrap();
             let open = || crate::store::Store::open(&home.join("network.db"), home.join("inbox")).unwrap();
             {

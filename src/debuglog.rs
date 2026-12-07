@@ -797,7 +797,7 @@ mod tests {
 
     #[test]
     fn links_tickets_and_keys_are_taken_out() {
-        let ticket = format!("rn1-{}", "QUJDRA".repeat(30));
+        let ticket = format!("hd1-{}", "QUJDRA".repeat(30));
         let line = format!(
             "join https://reasonmachines.com/network/join/#{ticket} via https://user:pw@proxy.example:8080/p?token=abc \
              ticket {ticket} old tincan1abcdefg key 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
@@ -962,7 +962,7 @@ mod tests {
         }
         // Random text, heavy on what the scrubber looks for, never panics.
         let pool: Vec<char> =
-            "aZ09fF-_+/=:@#?&[](){}<>\"'`\\,; \t\n.…éü接続€\u{301}\u{200b}xyzrn1-tincan1BasicBearerusername=password: None0x"
+            "aZ09fF-_+/=:@#?&[](){}<>\"'`\\,; \t\n.…éü接続€\u{301}\u{200b}xyzhd1-tincan1BasicBearerusername=password: None0x"
                 .chars()
                 .collect();
         let mut seed = 0x2545f4914f6cdd1du64;
@@ -1055,7 +1055,7 @@ mod tests {
         // The MCP server's library would log tool calls, message text included.
         assert!(!wanted(&meta("rmcp::service", Level::ERROR, Kind::EVENT)));
         assert!(!wanted(&meta("hickory_proto::udp", Level::DEBUG, Kind::EVENT)));
-        assert!(!wanted(&meta("reason_network::net", Level::ERROR, Kind::EVENT)));
+        assert!(!wanted(&meta("huddle::net", Level::ERROR, Kind::EVENT)));
     }
 
     fn temp(name: &str) -> PathBuf {

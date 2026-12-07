@@ -1,5 +1,5 @@
-//! The local API between the daemon and its clients (`reason network mcp`, the CLI, hooks): one JSON object per line
-//! over `~/.Reason Network/Reason Network.sock`. Requests carry an `id` and get a [`Reply`] with the same id; a connection that
+//! The local API between the daemon and its clients (`huddle mcp`, the CLI, hooks): one JSON object per line
+//! over `~/.Huddle/Huddle.sock`. Requests carry an `id` and get a [`Reply`] with the same id; a connection that
 //! registered sessions also receives [`Event`]s for them.
 
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ pub enum Tier {
     Turn,
     /// Seen only when the agent checks its inbox.
     Pull,
-    /// Not on Reason Network: cannot receive.
+    /// Not on Huddle: cannot receive.
     None,
 }
 
@@ -80,12 +80,12 @@ pub struct HookCall {
     /// What the session is doing, from agents that say so themselves (the opencode plugin).
     #[serde(default)]
     pub doing: Option<String>,
-    /// One of the person's own mailboxes, kept for good: a name they gave with `reason network listen --as` (the
+    /// One of the person's own mailboxes, kept for good: a name they gave with `huddle listen --as` (the
     /// terminal always is one). Other `cli` sessions, such as the Reason CLI's one-off ask sessions, are sessions like
     /// any other. Older clients leave it out.
     #[serde(default)]
     pub keep: bool,
-    /// The session's name, for sessions that pick one (`reason network listen --as`).
+    /// The session's name, for sessions that pick one (`huddle listen --as`).
     #[serde(default)]
     pub name: Option<String>,
     /// Every folder the agent says the session is in (besides `cwd`): one turned off keeps it off.
@@ -180,7 +180,7 @@ pub enum Request {
         key: String,
         ids: Vec<String>,
     },
-    /// An agent hook fired (`reason network hook`): keeps hook-only sessions alive and returns mail to inject.
+    /// An agent hook fired (`huddle hook`): keeps hook-only sessions alive and returns mail to inject.
     Hook(HookCall),
     /// For agents whose MCP calls carry no session id (Cursor, opencode): the hook-known session of this agent
     /// that is most likely making the call.
@@ -245,7 +245,7 @@ pub enum Request {
         who: String,
     },
     Leave {
-        /// Leave even if no teammate is online to hear it (they'll need to `reason network remove` this machine).
+        /// Leave even if no teammate is online to hear it (they'll need to `huddle remove` this machine).
         #[serde(default)]
         force: bool,
     },
@@ -540,7 +540,7 @@ pub struct InviteInfo {
     /// Four words, like `plum-tiger-lake-orbit`. For a team with its own relay, the long form (a code would need n0's
     /// address lookup to find this machine).
     pub code: String,
-    /// The same invite as a long `rn1-…` string, for when the inviting machine will be offline.
+    /// The same invite as a long `hd1-…` string, for when the inviting machine will be offline.
     pub ticket: String,
     pub hours: u64,
 }
@@ -553,7 +553,7 @@ pub struct HookReply {
     /// Their ids, to acknowledge with `Delivered` once shown.
     #[serde(default)]
     pub ids: Vec<String>,
-    /// Whether the hook should say who the session is on Reason Network. `None` from older daemons.
+    /// Whether the hook should say who the session is on Huddle. `None` from older daemons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro: Option<bool>,
 }

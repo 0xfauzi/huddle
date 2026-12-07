@@ -60,7 +60,7 @@ def footprint(pid):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/reason-network")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/huddle")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seconds", type=int, default=120, help="measurement time after a 15-second warmup")
     parser.add_argument("--max-growth-mib", type=float, default=4)
@@ -110,9 +110,9 @@ def main():
 
             worker = threading.Thread(target=serve, daemon=True)
             worker.start()
-            env = {k: v for k, v in os.environ.items() if not k.startswith(("REASON_NETWORK_", "TINCAN_"))}
-            env.update(REASON_NETWORK_HOME=temporary, REASON_NETWORK_NO_SERVICE="1",
-                       REASON_NETWORK_NO_UPDATE="1", REASON_NETWORK_NO_MDNS="1")
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("HUDDLE_", "TINCAN_"))}
+            env.update(HUDDLE_HOME=temporary, HUDDLE_NO_SERVICE="1",
+                       HUDDLE_NO_UPDATE="1", HUDDLE_NO_MDNS="1")
             try:
                 process = subprocess.Popen([str(binary), "tray"], env=env, cwd=temporary,
                                            stdin=subprocess.DEVNULL, stdout=log, stderr=log)

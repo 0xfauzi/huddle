@@ -79,7 +79,7 @@ pub(super) async fn doctor(exe: &Path, link: &std::sync::Arc<Link>) {
             );
         }
     } else {
-        println!("  Gemini CLI: this daemon cannot report hook health; update/restart Reason Network.");
+        println!("  Gemini CLI: this daemon cannot report hook health; update/restart Huddle.");
     }
 }
 
@@ -112,14 +112,10 @@ mod tests {
 
     #[test]
     fn settings_written_for_this_binary_have_no_gaps() {
-        let exe = Path::new(if cfg!(windows) {
-            r"D:\program files\reason-network\reason-network.exe"
-        } else {
-            "/opt/reason-network/reason-network"
-        });
+        let exe = Path::new(if cfg!(windows) { r"D:\program files\huddle\huddle.exe" } else { "/opt/huddle/huddle" });
         assert_eq!(gaps(exe, &settings(exe)), Vec::<String>::new());
         assert_eq!(
-            gaps(Path::new("/elsewhere/reason-network"), &settings(exe)).len(),
+            gaps(Path::new("/elsewhere/huddle"), &settings(exe)).len(),
             6,
             "another binary: the server and every hook"
         );
@@ -128,12 +124,9 @@ mod tests {
     #[test]
     fn a_path_in_another_case_is_the_same_path_on_windows_only() {
         let (written, asked) = if cfg!(windows) {
-            (
-                Path::new(r"D:\program files\reason-network\reason-network.exe"),
-                Path::new(r"D:\Program Files\reason-network\reason-network.exe"),
-            )
+            (Path::new(r"D:\program files\huddle\huddle.exe"), Path::new(r"D:\Program Files\huddle\huddle.exe"))
         } else {
-            (Path::new("/opt/reason-network/reason-network"), Path::new("/opt/Reason-Network/reason-network"))
+            (Path::new("/opt/huddle/huddle"), Path::new("/opt/Reason-Network/huddle"))
         };
         // The same program started as `D:\Program Files\…` is no outdated copy of the one the settings name.
         let found = gaps(asked, &settings(written));
@@ -146,11 +139,7 @@ mod tests {
 
     #[test]
     fn a_disabled_hook_is_found_in_either_case_too() {
-        let exe = Path::new(if cfg!(windows) {
-            r"D:\program files\reason-network\reason-network.exe"
-        } else {
-            "/opt/reason-network/reason-network"
-        });
+        let exe = Path::new(if cfg!(windows) { r"D:\program files\huddle\huddle.exe" } else { "/opt/huddle/huddle" });
         let mut value = settings(exe);
         value["hooksConfig"] = json!({ "disabled": [format!("{AGENT_NAME}-stop")] });
         assert_eq!(gaps(exe, &value), vec!["AfterAgent hook is disabled".to_string()]);

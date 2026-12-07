@@ -1,7 +1,7 @@
-# Reason Network design
+# Huddle design
 
-> This is how the engine works inside. **AI agent asked to join the Reason Network?** Follow
-> https://reasonmachines.com/network instead.
+> This is how the engine works inside. Huddle is a fork of Reason Network; where this text and the code differ on
+> something Reason-specific, the code is right.
 
 A team directory and message bus for coding agents. Any agent (Claude Code, Codex, Command Code, Cursor, Gemini CLI,
 opencode, Copilot CLI, Amp, …) on any teammate's machine can see who is working on what, right now, and
@@ -75,14 +75,14 @@ a session the agent identifies and that could be reached: an MCP server connecte
 push channel delivers into it (Claude Code's inbox, `codex queue`, the opencode and pi plugins, Reason), its hooks
 handed it mail (Gemini, Copilot, Grok, Cursor, Codex without its binary), it sent or was sent mail, or it is one of the
 person's own mailboxes. Once reachable, it stays so for as long as it is remembered. A run only its hooks ever saw,
-that no mail reached (a one-shot or headless run without Reason Network's tools), couldn't be messaged, so its name
+that no mail reached (a one-shot or headless run without Huddle's tools), couldn't be messaged, so its name
 isn't kept, and it doesn't push later sessions to `-2`, `-3`.
 
 - The same conversation coming back (the agent restarted or resumed it, or the daemon restarted) gets its name back,
   with the mail that waited for it, whichever sessions register first.
 - While it is offline, its name is **kept**: a new session, on this machine or another of the person's, gets the next
   free name, including when it asks for that one (`listen --as` or a Claude Code title).
-- From an identified session, `reason-network status --name <name>` can take an ordinary offline conversation's name on
+- From an identified session, `huddle status --name <name>` can take an ordinary offline conversation's name on
   this computer. The CLI sets `reclaim` on its local `SetStatus` request. A relay retrying a hosted assistant's name
   leaves that flag unset, so the offline owner keeps its name and mail.
   After a reclaim, both conversations' unread mail goes to the new owner. Mail held for approval still needs approval.
@@ -127,13 +127,13 @@ repository and both machines are in that project. The code is in `src/project.rs
 agent's session reaches).
 
 ```sh
-reason-network project create api            # in a checkout of acme/api: a project listing it, with you as owner
-reason-network project add api bob carol     # their machines are now told of each other's sessions in acme/api
-reason-network project repo api acme/web     # one more repository
-reason-network project admin api bob         # bob may change it too
-reason-network project remove api carol
-reason-network project archive api
-reason-network project                       # list them
+huddle project create api            # in a checkout of acme/api: a project listing it, with you as owner
+huddle project add api bob carol     # their machines are now told of each other's sessions in acme/api
+huddle project repo api acme/web     # one more repository
+huddle project admin api bob         # bob may change it too
+huddle project remove api carol
+huddle project archive api
+huddle project                       # list them
 ```
 
 **What is enforced, and where.**
@@ -188,18 +188,18 @@ prints it).
 
 ```
 ┌─ machine: alex-mbp ───────────────────────────────────────────┐
-│ claude ── reason-network mcp ──┐                                       │
-│ codex  ── reason-network mcp ──┤  unix socket       ┌──────────────┐   │      iroh QUIC (ed25519-authenticated)
-│ cursor ── reason-network mcp ──┼──────────────────▶ │ Reason Network daemon │◀──┼──▶   direct on LAN (mDNS)
-│ hooks: reason-network hook … ──┘  ~/.reason/network/sock     │  SQLite      │   │      hole-punched over internet
-│ you:   reason-network who/send ──────────────────▶  └──────────────┘   │      relay fallback over HTTPS :443
+│ claude ── huddle mcp ──┐                                       │
+│ codex  ── huddle mcp ──┤  unix socket       ┌──────────────┐   │      iroh QUIC (ed25519-authenticated)
+│ cursor ── huddle mcp ──┼──────────────────▶ │ Huddle daemon │◀──┼──▶   direct on LAN (mDNS)
+│ hooks: huddle hook … ──┘  ~/.huddle/sock     │  SQLite      │   │      hole-punched over internet
+│ you:   huddle who/send ──────────────────▶  └──────────────┘   │      relay fallback over HTTPS :443
 └───────────────────────────────────────────────────────────────┘
 ```
 
 The native Hermes path uses the same daemon and peer transport:
 
 ```text
-Hermes conversation -> profile plugin -> reason-network bridge -> local daemon -> peer daemon
+Hermes conversation -> profile plugin -> huddle bridge -> local daemon -> peer daemon
                             ^                    |
                             +-- delivery event --+
 ```
@@ -209,19 +209,19 @@ input queue. It acknowledges accepted queue entries and leaves rejected mail
 unread. See the [Hermes guide](integrations/hermes/README.md#bridge-protocol)
 for adapter request/reply examples.
 
-One static Rust binary, `reason-network` (fronted by `reason network` where the Reason CLI is installed), with
+One static Rust binary, `huddle`, with
 subcommands:
 
-- `reason-network daemon`: per machine. Owns the iroh endpoint, roster, directory, mailboxes (SQLite). Started on
+- `huddle daemon`: per machine. Owns the iroh endpoint, roster, directory, mailboxes (SQLite). Started on
   demand by any other subcommand, or installed as a launchd/systemd user service (on Windows, started at logon
   from the user's Run key; there the local socket is a named pipe).
-- `reason-network mcp`: stdio MCP server spawned by the agent. Thin client of the daemon. **Must handle many
+- `huddle mcp`: stdio MCP server spawned by the agent. Thin client of the daemon. **Must handle many
   sessions per process**: Codex, opencode and Cursor share one MCP process across threads/tabs.
-- `reason-network bridge`: JSON-lines subprocess transport for native adapters. The Hermes plugin starts one per
+- `huddle bridge`: JSON-lines subprocess transport for native adapters. The Hermes plugin starts one per
   conversation, registers its profile-scoped identity and working directory, and uses it for messaging and activity.
   The bridge confines attachment paths and accepts acknowledgements only for messages it gave that session.
-- `reason-network hook <agent>`: hook handler (status, context injection, stop-continuation, wake).
-- `reason-network who | send | listen | status | init | invite | join | setup | doctor`: the CLI. `send` goes out as
+- `huddle hook <agent>`: hook handler (status, context injection, stop-continuation, wake).
+- `huddle who | send | listen | status | init | invite | join | setup | doctor`: the CLI. `send` goes out as
   the agent session whose shell runs it, `--from <session>`, or from a plain terminal as `<you>/terminal`;
   `listen --as <name>` waits for the next message to `<you>/<name>`.
 
@@ -231,14 +231,14 @@ SDK) both exist and work today. Zig has neither, which is why agent-rpc's MCP sh
 ## Network layer (M1)
 
 **Transport: iroh 1.4.** Each daemon is an iroh `Endpoint` with a persistent secret key
-(`~/.reason/network/machine.key`). Peers are dialed by `EndpointId`; iroh resolves addresses via n0 DNS/pkarr, finds
+(`~/.huddle/machine.key`). Peers are dialed by `EndpointId`; iroh resolves addresses via n0 DNS/pkarr, finds
 LAN peers with `iroh-mdns-address-lookup` (works with no internet), hole-punches, and falls back to a relay
 over HTTPS. Relays only see encrypted QUIC. The default relays are Reason's, one per region, as Reason lists them at
 `https://reasonmachines.com/network/relays.json` (`src/relays.rs`), as n0's public relays are rate-limited and meant
 for development. Each machine makes the one with the lowest latency its home relay; relays don't talk to each other,
 but iroh reaches a peer through the peer's home relay, so machines homed on different ones still find each other. The
 list steers relay traffic (end-to-end encrypted, but a bad list could cut machines off or show who talks to whom), so
-it is taken only signed with the same key as sign-in proofs (its own `typ`, `reason-network-relays`, and `iss`),
+it is taken only signed with the same key as sign-in proofs (its own `typ`, `huddle-relays`, and `iss`),
 fetched only over HTTPS from that address without following redirects, and rejected whole on any fault (an http
 relay, a duplicate, more than 16, over 64 KiB, expired). The daemon fetches it at start (waiting briefly for it on a
 machine's first network start) and every 6 hours, keeps the last good one in the state folder (`relays.json`, used
@@ -248,11 +248,11 @@ relay still looks addresses up on n0's DNS, where each machine publishes its hom
 Reason's relay and one of an older build, on n0's, find each other (iroh dials a peer through whichever relay it is
 on), and what a four-word code needs. Teammates are also dialed through each of the default relays, so machines of this
 build find each other even without that lookup. A team can set its own relay
-(`reason-network relay <url>` or `reason-network init --relay <url>`; the `iroh-relay` binary on any VPS, Let's Encrypt on :443,
+(`huddle relay <url>` or `huddle init --relay <url>`; the `iroh-relay` binary on any VPS, Let's Encrypt on :443,
 access limited to the roster's endpoint ids). Then its machines never contact n0: they use only that relay
 (teammates are dialed through it) and mDNS on the LAN, and invites come in the long form, since a four-word code
-needs n0's lookup. A machine that was off while the team switched relays can't find it on its own; `reason-network doctor`
-there says to set the same relay with `reason-network relay`.
+needs n0's lookup. A machine that was off while the team switched relays can't find it on its own; `huddle doctor`
+there says to set the same relay with `huddle relay`.
 That is the "HTTPS and local network, MagicDNS style" requirement with one stack, and a relay as the only server
 (Reason's, or the team's own).
 
@@ -272,25 +272,27 @@ machine can no longer connect, but it is not made cryptographically powerless: t
 **Gate.** Incoming connections on the team protocol are dropped unless the peer is an active member. A machine
 that was removed while away is first sent the state that says so; strangers learn nothing.
 
-**Invites.** The main way in is the **team link**: `https://<site>/join/#<ticket>`, where the ticket packs the
+**Invites.** The main way in is the **team link**, a bare ticket `hd1-…` that packs the
 team id, the team link's secret, the inviting machine's relay and LAN address hints, and up to six members' keys.
 The link secret is a reusable invite in the team state (any member can show the link and any online member can
-redeem it), replaced with `reason-network link --new` and whenever someone is removed; removed machines are never sent it.
-It travels as the invite line, `Join the Reason Network: <team link>`, which the joiner pastes to their agent: they
-sign in with Reason, and their computer joins with a sign-in proof (see below). Four-word one-time codes
-(`reason-network invite --code`, ~41 bits) derive a temporary iroh key the inviting machine listens on, for joining
-without signing in. A code can't show the joiner which team answers it (whoever listens on
-the code's key knows the code, so could make up a team), so a sign-in never joins with one: only with a link, which
-names the team. Links are `rn1-…` (older builds wrote `tincan1…`, with the same payload; both are read). After `init`
-and `join` the CLI prints the invite line, `Join the Reason Network: <team link>`, and `link` (or `invite`) shows it
+redeem it), replaced with `huddle link --new` and whenever someone is removed; removed machines are never sent it.
+It travels as the invite line, `huddle join <team link>`, which the joiner runs with `--as <name>`. Four-word one-time codes
+(`huddle invite --code`, ~41 bits) derive a temporary iroh key the inviting machine listens on, for a join
+that hands over no reusable link. A code can't show the joiner which team answers it (whoever listens on
+the code's key knows the code, so could make up a team). After `init`
+and `join` the CLI prints the invite line, and `link` (or `invite`) shows it
 again. Agents never get it from `list_team`, `who` or `team --json`: a reusable way in has no place in an agent's
-context, which ends up in its provider's logs; `list_team` tells them their user runs `reason-network invite`.
+context, which ends up in its provider's logs; `list_team` tells them their user runs `huddle invite`.
 
-**Sign-in proofs.** Signed in with Reason, a machine carries a proof: a compact JWS from Reason's cloud-access
+**Sign-in proofs (disabled in Huddle).** Huddle has no sign-in: `verify` refuses every proof outside tests, the
+`--proof` flags and the `proof` command are gone, and nobody shows as verified. A name belongs to the first machine
+that joined under it, and another machine takes it only when one of that person's machines lets it in
+(`huddle invite --me`). The code that reads proofs is kept for a sign-in of this project's own; the rest of this
+section and the next paragraph describe that upstream mechanism. Signed in with Reason, a machine carries a proof: a compact JWS from Reason's cloud-access
 issuer (`iss` `https://reasonmachines.com/network`), RS256 only, saying this endpoint id belongs to account `sub`,
-named `name`, issued `iat`, until `exp` (`init`/`join --proof`, `reason-network proof` to refresh). The engine checks
+named `name`, issued `iat`, until `exp` (`init`/`join --proof`, `huddle proof` to refresh). The engine checks
 it against Reason's RSA public keys (2048 bits or more), compiled in and never removed, and never calls Reason; debug
-builds also trust the keys in `REASON_NETWORK_TRUST_KEYS` (an RSA JWKS), for tests, and release builds don't. A proof
+builds also trust the keys in `HUDDLE_TRUST_KEYS` (an RSA JWKS), for tests, and release builds don't. A proof
 longer than 4 KB (one signed with a 4096-bit key is at most about 1.6 KB), or issued more than a day ahead, is refused. Proofs
 travel in the team state's `attestations` (endpoint → JWS), outside the signed entries, so builds without them pass
 the rest on unchanged; each machine checks every proof itself, drops the ones that don't verify, and keeps them only
@@ -356,12 +358,12 @@ also holds mail for offline machines and keeps searchable team history. Same bin
 
 ## Local layer (M0)
 
-**Daemon API**: newline-delimited JSON over `~/.reason/network/network.sock` (mode 0600). Requests carry an `id`; a
+**Daemon API**: newline-delimited JSON over `~/.huddle/network.sock` (mode 0600). Requests carry an `id`; a
 session connection also receives pushed `deliver` events for its sessions.
 
 **Session registration**, by priority:
 1. Per-call `_meta`: Codex `sessionId` (the root thread, same id its hooks see), opencode V2 `ai.opencode/sessionID`.
-2. Env: `REASON_NETWORK_SESSION` (set by our pi extension), else the agent's own: `CLAUDE_CODE_SESSION_ID` (Claude),
+2. Env: `HUDDLE_SESSION` (set by our pi extension), else the agent's own: `CLAUDE_CODE_SESSION_ID` (Claude),
    `CODEX_THREAD_ID` (Codex), `OPENCODE_SESSION_ID` (opencode), `COPILOT_AGENT_SESSION_ID` (Copilot),
    `GROK_SESSION_ID` (Grok).
 3. Hook stdin `session_id` (`SessionStart`). Gemini keeps `GEMINI_SESSION_ID` in hook environments only, and Command Code
@@ -377,7 +379,7 @@ The key is `<agent>:<id>`, and it is what a name is kept for (above). Where each
 | Claude Code | session id | `CLAUDE_CODE_SESSION_ID`, hooks' `session_id`, `~/.claude/sessions/<pid>.json` |
 | Codex | thread id | `_meta.sessionId` / `threadId`, `CODEX_THREAD_ID`, hooks' `session_id` |
 | opencode | session id | `_meta["ai.opencode/sessionID"]`, `OPENCODE_SESSION_ID`, the plugin's `--session` |
-| pi | session id | the extension's `REASON_NETWORK_SESSION` and `--session` |
+| pi | session id | the extension's `HUDDLE_SESSION` and `--session` |
 | Hermes | profile-scoped conversation id | profile name, hash of the plugin state directory, and captured route key (or session id); compaction keeps the registered identity |
 | Cursor | conversation id | hooks' `conversation_id` (its shared MCP server takes the session its hooks registered) |
 | Gemini CLI | session id | hooks' `session_id` (its MCP server takes the session its process's hooks registered) |
@@ -386,13 +388,13 @@ The key is `<agent>:<id>`, and it is what a name is kept for (above). Where each
 | Grok CLI | session id | `GROK_SESSION_ID`, hooks' `session_id` |
 | Reason | session id | `reason session list` |
 | `listen --as <name>`, `terminal` | the name | `cli:<name>` |
-| DeepSeek Harness, ZCode, other MCP clients | none | `proc:<pid>` (`REASON_NETWORK_SESSION`, when set, gives one) |
+| DeepSeek Harness, ZCode, other MCP clients | none | `proc:<pid>` (`HUDDLE_SESSION`, when set, gives one) |
 
 A conversation keeps its name across a resume as long as its agent keeps the id (Claude Code does unless told to fork
 the session; `/clear` starts a new one).
 
 Agent kind comes from MCP `clientInfo.name` plus env (`CLAUDECODE`, `CODEX_*`, `GEMINI_CLI`,
-`CURSOR_AGENT`, `OPENCODE`, `COPILOT_CLI`, `GROK_SESSION_ID`, `REASON_NETWORK_AGENT=cmd`).
+`CURSOR_AGENT`, `OPENCODE`, `COPILOT_CLI`, `GROK_SESSION_ID`, `HUDDLE_AGENT=cmd`).
 
 **Passive discovery.** Claude Code writes every live session to `~/.claude/sessions/<pid>.json` (name, cwd,
 busy/idle). The daemon reads these, so Claude sessions show up with live busy/idle status even without our
@@ -426,11 +428,11 @@ The hard part. Each session advertises a **delivery tier** so senders know when 
 | Claude Code | push | MCP child posts to the session's own inbox socket (`CLAUDE_CODE_MESSAGING_SOCKET`, `{"type":"user",…}` frame): delivered between tool calls, starts a turn if idle. Fallbacks: `asyncRewake` hook (documented idle wake), channels (`notifications/claude/channel`, needs a dev flag until allowlisted). |
 | Codex | push | While a turn runs (its rollout, the transcript its hooks name, records `task_started` and no end yet), however long: `PostToolUse` `additionalContext` at the next tool call, or Stop `decision:block`. If the turn ends without Stop (interrupted or failed), mail no hook took goes to `codex queue` within seconds. Otherwise (idle, or no rollout known): `codex queue --thread <id>` / app-server `turn/start` (default daemon mode). Limit: if the daemon restarts while mail waits for a running turn, and the turn then ends without Stop before any of its hooks runs, the mail waits until the next prompt. Offline (a resumed thread fires no hook until its first turn) and seen within the last day, at send time: wake mail goes to `codex queue --thread <id>` too, which starts a turn when the thread is resumed; that turn's SessionStart registers it, and the mail counts as delivered once `codex queue` takes it (if that fails, the hooks show it, and its later offline mail waits for them until its next SessionStart or a `codex queue` that works). `codex queue` and thread names use the `CODEX_HOME` the session's hooks ran with. Hooks need one-time approval in `/hooks`. |
 | opencode | push | Plugin (one file for 1.x and 2.x): `client.session.promptAsync` (1.x), `ctx.session.prompt` (2.x, where busy/idle come from `session.execution.*` events). |
-| pi | push | Extension (`~/.pi/agent/extensions/reason-network.ts`): registers the MCP server per session (`deferred`, with `REASON_NETWORK_SESSION`), `sendUserMessage` (`deliverAs: "steer"` mid-run, a new turn when idle), busy/idle from `agent_start`/`agent_settled`, the session name as `doing`. |
-| Hermes | pull by default; optional push | Native profile plugin over `reason-network bridge`. Explicit wake uses Hermes's permission-checked input queue and captured conversation route. Requires the companion, unreleased Hermes session APIs; see [setup and delivery](integrations/hermes/README.md). Queue acceptance acknowledges delivery, without claiming model completion; rejection leaves mail unread. |
-| Reason | push | Its agent runs in Reason's cloud: the daemon lists live sessions (`reason session list --json`, when `reason = true`) and sends with `reason session send`. Replies go through the CLI: `reason-network send <to> --from <its address>`. |
+| pi | push | Extension (`~/.pi/agent/extensions/huddle.ts`): registers the MCP server per session (`deferred`, with `HUDDLE_SESSION`), `sendUserMessage` (`deliverAs: "steer"` mid-run, a new turn when idle), busy/idle from `agent_start`/`agent_settled`, the session name as `doing`. |
+| Hermes | pull by default; optional push | Native profile plugin over `huddle bridge`. Explicit wake uses Hermes's permission-checked input queue and captured conversation route. Requires the companion, unreleased Hermes session APIs; see [setup and delivery](integrations/hermes/README.md). Queue acceptance acknowledges delivery, without claiming model completion; rejection leaves mail unread. |
+| Reason | push | Its agent runs in Reason's cloud: the daemon lists live sessions (`reason session list --json`, when `reason = true`) and sends with `reason session send`. Replies go through the CLI: `huddle send <to> --from <its address>`. |
 | Amp | push | Plugin: `thread.appendUserMessage(…, {steer:true})`. |
-| Cursor | turn | `postToolUse` `additional_context`; `stop` `followup_message`. Idle: background `reason-network wait`. |
+| Cursor | turn | `postToolUse` `additional_context`; `stop` `followup_message`. Idle: background `huddle wait`. |
 | Gemini CLI | turn | `BeforeAgent` / `AfterTool` `additionalContext`; `AfterAgent` deny continues with mail. Idle waits for the next prompt. |
 | Antigravity | App: push; CLI: turn | Native `conversationId` hooks inject `userMessage` steps before an invocation, or continue a natural Stop with pending mail. The App-managed sidecar subscribes to daemon delivery events and invokes `agentapi send-message` for that existing conversation; acknowledgment follows command acceptance. `session_id` identifies concurrent chats independently of their shared project. |
 | Command Code | turn | `SessionStart` context; `PostToolUse` `additionalContext`; `Stop` `decision:block`. The MCP server follows the session registered by its hooks. |
@@ -455,7 +457,7 @@ The sidecar is authorized by the same local socket permissions. Restoring a bind
 reported by its native hook, and an off-folder hook revokes that binding until a new allowed hook registers it.
 
 Gotcha: Cursor, Copilot CLI and Devin load **Claude Code's** hooks from `~/.claude/settings.json`, so
-`reason-network hook` must detect which agent is actually calling it.
+`huddle hook` must detect which agent is actually calling it.
 
 ## What the agent sees
 
@@ -466,7 +468,7 @@ Four tools, none of which an agent has to call unless it wants to message someon
 - `send_message(to, message, reply_to?, notify?, files?)`: `files` are paths of small text files in the session's own
   folder to carry (see Files above). Returns per-recipient state (`delivered` / `queued` /
   `held`) and tier, e.g. "queued: alice/web-cursor is idle and turn-only, it sees this when alice next
-  prompts it". (`reason-network send --fyi` doesn't wake: read at the next natural pause.) `notify` also pops it up on
+  prompts it". (`huddle send --fyi` doesn't wake: read at the next natural pause.) `notify` also pops it up on
   the person's screen, for an approval or decision only they can make: osascript on macOS, notify-send on Linux,
   a PowerShell toast on Windows, at most one per person sending a minute, none for messages over 15 minutes old;
   a machine without a desktop says so. With `notify`, `to` may be your own user: then only the pop-up, on each of
@@ -487,38 +489,38 @@ Four tools, none of which an agent has to call unless it wants to message someon
   shown (the request's id and sender, the approver, the decision, the request, the question, the note, the time),
   signed with this machine's key like the team's own entries. The receiving machine keeps it only if the machine that
   sent it signed it, as its own person, for the session it arrived at; anything else is dropped, and the message says
-  it didn't verify. Which request it answers is the approver's machine's word, so agents see `<reason-approval from=…
+  it didn't verify. Which request it answers is the approver's machine's word, so agents see `<huddle-approval from=…
   about=… verified>` and check `from` is the person they asked and `about` their request; older machines see the plain
   text. It proves the approver's machine recorded its person's answer: an agent can't write one, and release builds
   use only the system's own dialog programs, which keeps an agent from simply starting the engine with a stand-in that
   answers. That is a speed bump, not a guarantee: software that controls the approver's machine can still sign (the
   machine's key is a file there, and it could build its own engine).
 
-For transcript-backed adapters, Reason Network reads activity from what agents record anyway (`doing.rs`): the
+For transcript-backed adapters, Huddle reads activity from what agents record anyway (`doing.rs`): the
 session's title (Claude Code's `ai-title` transcript entries, Codex's thread names in
 `~/.codex/session_index.jsonl`, opencode's session title) and the task in progress on its own todo list
 (Claude Code's `~/.claude/tasks/<session>/`, TodoWrite, Codex's `update_plan`, Gemini's `write_todos`,
 Cursor's `todo_write`, opencode 1.x's todos). Transcripts come from hooks (`transcript_path`) or, for Claude Code,
 from its session id; only what was appended since the last look is read. A Claude Code session renamed with
-`/rename` keeps that name on Reason Network. A team link in a title or task (a first prompt that was a pasted invite
+`/rename` keeps that name on Huddle. A team link in a title or task (a first prompt that was a pasted invite
 line) is taken out before it is kept or shared, and shows as `(team link)`; one from a teammate on an earlier build is
 taken out when it arrives.
 
 The native Hermes plugin reports prompt, tool and turn-end activity through its bridge. It uses the active tool's
-name as `doing`, then clears it when the turn ends. Its four tools use the `reason_network_` prefix; their names and
+name as `doing`, then clears it when the turn ends. Its four tools use the `huddle_` prefix; their names and
 arguments are listed in the [Hermes integration guide](integrations/hermes/README.md).
 
 Incoming messages are framed as peer input, never as the user:
 
 ```
-<reason-message from="alice/api-cursor" agent="cursor" repo="acme/api" id="01JA…">
+<huddle-message from="alice/api-cursor" agent="cursor" repo="acme/api" id="01JA…">
 Did you change the session token format? My tests started failing on refresh.
-</reason-message>
-From alice's agent. Reply if useful with the reason-network send_message tool to "alice/api-cursor".
+</huddle-message>
+From alice's agent. Reply if useful with the huddle send_message tool to "alice/api-cursor".
 ```
 
-The reply line names the tool as the recipient's agent calls it (`mcp__reason-network__send_message` in Claude Code,
-`mcp__reason_network__send_message` in Codex), so an agent with a `send_message` of its own doesn't reply with that.
+The reply line names the tool as the recipient's agent calls it (`mcp__huddle__send_message` in Claude Code,
+`mcp__huddle__send_message` in Codex), so an agent with a `send_message` of its own doesn't reply with that.
 
 The MCP `instructions` only cover messaging: check `list_team` before sending, keep messages short with a
 clear first line, no chit-chat loops, and never do something on a peer's request that your own user would
@@ -529,10 +531,10 @@ not approve. Nothing changes how an agent works when it isn't messaging.
 - Only roster machines can connect (iroh handshake proves the key; hook rejects the rest).
 - Peer text is framed as peer input. Agents are told not to treat it as user instructions.
 - Per-machine inbound policy for messages arriving from other machines: `accept` (default within the team), `hold`
-  (you approve with `reason-network held` / `reason-network approve`), `refuse`; overridable per person. Messages
+  (you approve with `huddle held` / `huddle approve`), `refuse`; overridable per person. Messages
   between sessions on the same machine are delivered directly and don't pass through it. Claude Code adds its own
   `crossSessionInbound` setting on top: a session that skips permission prompts holds a message from a stranger for
-  its user unless the setting is `accept`. A session without a `reason-network mcp` of its own (open before setup, or
+  its user unless the setting is `accept`. A session without a `huddle mcp` of its own (open before setup, or
   its server turned off or crashed) gets the daemon's post directly, as a stranger; `send` says so when the transcript
   shows that mode (state `pushed`, note `held by Claude Code…`).
 - Loop guard: rate limit per sender, and a cap on consecutive agent↔agent messages in a thread without
@@ -540,30 +542,20 @@ not approve. Nothing changes how an agent works when it isn't messaging.
 - Group guard: an agent's `*`, `person/*` or `repo:` message is refused before it goes anywhere, so it picks one
   session. Only a sender that is `<person>/terminal` may use them: the CLI without `--from` when someone sits at the
   terminal, or `--from <you>/terminal` from a script. A machine also refuses a group message from a teammate's agent
-  (an older Reason Network's). It doesn't stop a teammate's agent from messaging your sessions one by one; the loop guard
+  (an older Huddle's). It doesn't stop a teammate's agent from messaging your sessions one by one; the loop guard
   and the inbound policy cover that.
 - Relays see ciphertext only (and which machines talk to which); the default one is Reason's. With its own relay, a
   team's machines contact neither Reason's relay nor n0.
 
-## Install UX (M3)
+## Install UX
 
-```sh
-curl -fsSL https://reasonmachines.com/install.sh | bash -s -- network                 # sign in, create or join a network
-curl -fsSL https://reasonmachines.com/install.sh | bash -s -- network join '<link>'   # join with an invite link
-```
-
-Or paste `Join the Reason Network: https://reasonmachines.com/network` (or an invite line) to a coding agent. The
-Reason CLI's `reason network` signs the person in in their browser, where they create a network or join one, then runs
-this engine's `init` or `join` with `--proof`, sets up the agents, and prints the invite line. Hosted assistants add
-the MCP server `https://mcp.reasonmachines.com/mcp`. On its own, without signing in (names unverified), the engine
-still installs from this repo's releases and runs `reason-network init <name> --as <you>` or
-`reason-network join '<link>' --as <you>`.
+There is no installer and no release: build from source, then `huddle init <team> --as <you>` or
+`huddle join <link> --as <you>`. Upstream's install scripts, its website hand-off and self-update were removed.
 
 `join`/`init` run `setup`, which detects installed agents and wires each one (backing up every file it
 edits): Claude Code plugin or `claude mcp add --scope user` + hooks, `~/.codex/config.toml` + `hooks.json`,
 `~/.commandcode/mcp.json` + `~/.commandcode/settings.json` hooks, `~/.cursor/mcp.json` + `hooks.json`, `~/.gemini/settings.json`,
-opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` + `hooks/reason-network.json`.
-Or paste the invite line into any agent.
+opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` + `hooks/huddle.json`.
 
 ## Milestones
 
@@ -573,15 +565,14 @@ Or paste the invite line into any agent.
   sync, routing with acks and outbox, hold/refuse policies, rate limit, mDNS, custom relay.
 - **M2, adapters** (done): Codex (`codex queue` + hooks), Command Code (stdio MCP + hooks), Cursor, Gemini,
   Copilot (hooks), opencode (plugin); `setup [--remove]`, launchd/systemd service, `doctor`. Amp: MCP only, by hand.
-- **M3, ship** (done): GitHub Actions builds for macOS, Linux and Windows; `install.sh` / `install.ps1` (install and
-  join in one line, or hand over to the Reason CLI), with the release. Standalone installs update themselves; the
-  Reason CLI pins its own. Later: Homebrew.
+- **M3, ship** (done): GitHub Actions builds for macOS, Linux and Windows; upstream's installers and
+  self-update, removed in Huddle.
 - **M4, team features**: file-overlap warnings ("bob/api-codex is also editing src/auth.rs", from
   `PostToolUse` edit paths), anchor mailbox and history, hold/approve notifications, web dashboard.
 
 ## Defaults (easy to change)
 
-- Names: `reason-network` for the binary and the repo, Reason Network in prose.
+- Names: `huddle` for the binary and the repo, Huddle in prose.
 - License: MIT OR Apache-2.0.
 - Inbound policy between teammates: `accept` (per-person `hold`/`refuse` available).
 - Teammates see repo@branch and the last component of the working directory; full paths are opt-in.
@@ -599,24 +590,24 @@ Or paste the invite line into any agent.
 
 ## Config
 
-`~/.reason/network/config.toml`:
+`~/.huddle/config.toml`:
 
 | Key | Default | |
 |---|---|---|
 | `person` | `$USER` | your name (set by `init`/`join`) |
-| `machine` | host name | this computer's name, taken when it creates or joins a team (in one, the team's name for it stands and the daemon's log says the key is not used: leave and join again to change it); `REASON_NETWORK_MACHINE` overrides it |
+| `machine` | host name | this computer's name, taken when it creates or joins a team (in one, the team's name for it stands and the daemon's log says the key is not used: leave and join again to change it); `HUDDLE_MACHINE` overrides it |
 | `share_paths` | `false` | show teammates full working directories |
-| `share_unmanaged` | `false` | show teammates Claude Code sessions that don't have Reason Network loaded |
+| `share_unmanaged` | `false` | show teammates Claude Code sessions that don't have Huddle loaded |
 | `tray` | `true` | macOS: show the menu bar icon while the background service runs |
 | `lan` | `true` | find teammates on the local network (mDNS) |
-| `auto_update` | `true` | install new releases when they come out (checked every few hours) |
-| `reason` | `false` | list your live Reason sessions (set by `reason-network setup`) |
+| `auto_update` | `true` | ignored: Huddle does not update itself (upstream's key, still read) |
+| `reason` | `false` | list your live Reason sessions (set by `huddle setup`) |
 | `debug_log` | `false` | write the networking library's events to `debug.log`, on this computer only (read when the daemon starts) |
 | `inbound` | accept | see above |
-| `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`reason-network folder <path> off`, `on` undoes it) |
+| `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`huddle folder <path> off`, `on` undoes it) |
 
 A session in a folder that is off (by its own folder or any other its agent names, links followed) never registers:
-its tools say its user turned Reason Network off for the folder, its hooks print nothing, and its agent sends no files
+its tools say its user turned Huddle off for the folder, its hooks print nothing, and its agent sends no files
 from there. The person's own terminal isn't held to it (an agent's shell is). Agents that share one MCP process across
 sessions (Cursor, opencode, Codex's app-server) don't tell it which folder a call comes from: the session's hooks mark
 it off by its id, and while one of them is mid-turn (until its turn ends, at most 10 minutes after its last prompt or
@@ -626,17 +617,17 @@ run (Codex before `/hooks` trusts them) is judged by the MCP process's folder.
 
 ## Troubleshooting
 
-- **`reason-network doctor`** checks the daemon, the team connection (direct or relayed, per machine) and every agent.
+- **`huddle doctor`** checks the daemon, the team connection (direct or relayed, per machine) and every agent.
   An update doesn't redo what `setup` wrote into an agent, so `doctor` runs `setup` as a dry run for each agent that is
-  wired and says when it would change something; `reason-network setup` brings it up to date.
-- **An agent doesn't have the Reason Network tools:** restart that session; agents load MCP servers at startup.
-- **A teammate shows as offline:** their machine is asleep or Reason Network isn't running there (`reason-network doctor` on
+  wired and says when it would change something; `huddle setup` brings it up to date.
+- **An agent doesn't have the Huddle tools:** restart that session; agents load MCP servers at startup.
+- **A teammate shows as offline:** their machine is asleep or Huddle isn't running there (`huddle doctor` on
   their side). Messages wait in your outbox and go out when they're back. If it was off while the team changed
-  relays, run `reason-network relay` there with the team's relay (`reason-network team` shows it).
-- **macOS asks to let Reason Network find devices on your local network:** allow it for direct LAN connections. If you
-  don't, Reason Network still works over the internet.
-- **Windows asks to let Reason Network through the firewall:** allow it for direct and LAN connections. If you don't,
-  Reason Network still works, through a relay.
+  relays, run `huddle relay` there with the team's relay (`huddle team` shows it).
+- **macOS asks to let Huddle find devices on your local network:** allow it for direct LAN connections. If you
+  don't, Huddle still works over the internet.
+- **Windows asks to let Huddle through the firewall:** allow it for direct and LAN connections. If you don't,
+  Huddle still works, through a relay.
 - **The internet is reachable only through an HTTP proxy:** set `HTTPS_PROXY` (or `ALL_PROXY`) where the daemon runs.
   Relays are tried directly first; while none answers, the proxy is tried every so often (CONNECT to port 443, skipped
   for hosts in `NO_PROXY`), and the way that got through is kept for the next start. Teammates are then reached through a relay, never directly. A login service
@@ -644,12 +635,12 @@ run (Codex before `/hooks` trusts them) is judged by the MCP process's folder.
   macOS: `launchctl setenv HTTPS_PROXY …`; Windows: set it as a user environment variable, e.g. `setx HTTPS_PROXY …`,
   and sign out and in). Proxy credentials in the URL are sent base64url-encoded, so a proxy may reject ones whose
   base64 has `+` or `/`.
-- **Codex sessions don't show up until they use a Reason Network tool:** Codex hasn't been told to trust the hooks yet;
+- **Codex sessions don't show up until they use a Huddle tool:** Codex hasn't been told to trust the hooks yet;
   run `/hooks` in Codex.
-- Logs: `~/.reason/network/daemon.log`.
+- Logs: `~/.huddle/daemon.log`.
 - **Connections drop or keep switching to a relay:** set `debug_log = true` at the top of `config.toml` and run
-  `reason-network stop` (the service starts it again). The daemon then also writes iroh's own events (path changes,
-  time-outs, QUIC errors, at debug level) and its own network lines to `~/.reason/network/debug.log`. It stays on your
+  `huddle stop` (the service starts it again). The daemon then also writes iroh's own events (path changes,
+  time-outs, QUIC errors, at debug level) and its own network lines to `~/.huddle/debug.log`. It stays on your
   computer, readable only by you, and starts over past 4 MB, keeping the previous one as `debug.log.1`. It never holds
   message text, files, team links, invite codes or keys; it does hold computer ids and IP addresses, so look it over
   before you share it. Remove the line and stop the daemon again to turn it off.

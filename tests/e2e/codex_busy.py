@@ -22,7 +22,7 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "target", "debug", "reason-network")
+BIN = os.path.join(ROOT, "target", "debug", "huddle")
 LONG = 130  # past two minutes, the bound the hooks alone could tell
 
 results = []
@@ -46,10 +46,10 @@ with tempfile.TemporaryDirectory(prefix="rn-codex-") as d:
                 'printf "%s\\n" "$*" >> "$CODEX_QUEUE_LOG"\n'
                 'printf "%s %s\\n" "${CODEX_HOME:-default}" "$3" >> "$CODEX_HOME_LOG"\n')
     os.chmod(fake, 0o755)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "REASON_NETWORK", "TINCAN"))}
-    env.update(REASON_NETWORK_HOME=os.path.join(d, "home"), REASON_NETWORK_NO_MDNS="1",
-               REASON_NETWORK_NO_SERVICE="1", REASON_NETWORK_MACHINE="box",
-               REASON_NETWORK_CODEX_BIN=fake, CODEX_QUEUE_LOG=queue_log, CODEX_HOME_LOG=home_log,
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "HUDDLE", "TINCAN"))}
+    env.update(HUDDLE_HOME=os.path.join(d, "home"), HUDDLE_NO_MDNS="1",
+               HUDDLE_NO_SERVICE="1", HUDDLE_MACHINE="box",
+               HUDDLE_CODEX_BIN=fake, CODEX_QUEUE_LOG=queue_log, CODEX_HOME_LOG=home_log,
                CODEX_ATTEMPT_LOG=attempt_log)
 
     def run(*args, payload=None, cwd=d, home=None):
@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory(prefix="rn-codex-") as d:
         return text.splitlines().count(f"thread-{t.name}")
 
     def read(body, secs=5):
-        with sqlite3.connect(os.path.join(env["REASON_NETWORK_HOME"], "network.db")) as db:
+        with sqlite3.connect(os.path.join(env["HUDDLE_HOME"], "network.db")) as db:
             deadline = time.monotonic() + secs
             while True:
                 row = db.execute("SELECT read_at FROM messages WHERE body = ?", (body,)).fetchone()
@@ -198,7 +198,7 @@ with tempfile.TemporaryDirectory(prefix="rn-codex-") as d:
         """One request straight over the daemon's socket, as a hook client sends it; returns its result."""
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(30)
-            sock.connect(os.path.join(env["REASON_NETWORK_HOME"], "network.sock"))
+            sock.connect(os.path.join(env["HUDDLE_HOME"], "network.sock"))
             sock.sendall((json.dumps({"id": 1, **request}) + "\n").encode())
             reply = json.loads(sock.makefile().readline())
         assert reply.get("ok"), reply
@@ -309,7 +309,7 @@ with tempfile.TemporaryDirectory(prefix="rn-codex-") as d:
     def stale():
         # Seen more than a day ago: the mail waits for its next turn, and nothing is queued into Codex.
         t = offline("stale")
-        with sqlite3.connect(os.path.join(env["REASON_NETWORK_HOME"], "network.db")) as db:
+        with sqlite3.connect(os.path.join(env["HUDDLE_HOME"], "network.db")) as db:
             db.execute("UPDATE sessions SET last_seen = last_seen - 25 * 3600000 WHERE key = ?",
                        (f"codex:thread-{t.name}",))
         out = t.send("stale message")

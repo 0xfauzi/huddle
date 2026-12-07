@@ -22,7 +22,7 @@ pub struct Config {
     pub unreadable_folders: Vec<String>,
     /// Show teammates full working directories (otherwise only the last component, plus repo@branch).
     pub share_paths: bool,
-    /// Show teammates this machine's Claude Code sessions that don't have Reason Network loaded.
+    /// Show teammates this machine's Claude Code sessions that don't have Huddle loaded.
     pub share_unmanaged: bool,
     /// Find teammates on the local network with mDNS.
     pub lan: bool,
@@ -41,22 +41,22 @@ pub struct Config {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub debug_log: bool,
     pub inbound: Inbound,
-    /// Folders whose sessions stay off the network, e.g. `"~/personal" = "off"` (`reason-network folder`). The deepest
+    /// Folders whose sessions stay off the network, e.g. `"~/personal" = "off"` (`huddle folder`). The deepest
     /// entry that holds a session's folder decides; `off` is the only value so far.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub folders: BTreeMap<String, String>,
 }
 
 /// What an agent's tools say in a folder whose sessions are off the network.
-pub const OFF_HERE: &str = "Your user turned Reason Network off for this folder";
+pub const OFF_HERE: &str = "Your user turned Huddle off for this folder";
 
 /// What a call naming no session gets, from an agent whose sessions share one MCP server, while one of them works in a
 /// folder that is off (the call may be that one's).
-pub const BUSY_OFF: &str = "Reason Network can't tell which session this call comes from while another session of this \
+pub const BUSY_OFF: &str = "Huddle can't tell which session this call comes from while another session of this \
                             agent works in a folder where it is off; try again in a few minutes";
 
 /// What happens to messages from teammates' agents: `accept` delivers them, `hold` waits for you to approve
-/// (`reason-network held`), `refuse` bounces them.
+/// (`huddle held`), `refuse` bounces them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Inbound {
@@ -116,11 +116,7 @@ impl Config {
 
     pub fn warning(&self) -> Option<String> {
         self.unreadable.as_ref().map(|error| {
-            let status = if self.all_folders_off {
-                "Reason Network is paused"
-            } else {
-                "Reason Network could not read some settings"
-            };
+            let status = if self.all_folders_off { "Huddle is paused" } else { "Huddle could not read some settings" };
             format!(
                 "{status}: ask your user to fix {}, then run `{CLI} stop` and `{CLI} who`: {error}",
                 paths::config().display()
@@ -467,7 +463,7 @@ mod tests {
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &format!("config::tests::{name}"), "--nocapture"])
             .env(CHILD, &dir)
-            .env("REASON_NETWORK_HOME", &dir)
+            .env("HUDDLE_HOME", &dir)
             .output();
         let _ = std::fs::remove_dir_all(&dir);
         let output = result.unwrap();
@@ -557,20 +553,20 @@ mod tests {
         // The file can't be read at all: nothing was turned off.
         for text in ["[inbound", "folders = 3"] {
             let said = says(text);
-            assert!(said.starts_with("Reason Network is paused: ask your user to fix"), "{text}: {said}");
+            assert!(said.starts_with("Huddle is paused: ask your user to fix"), "{text}: {said}");
             assert!(!said.contains(OFF_HERE), "{text}: {said}");
         }
         assert_eq!(says(off), OFF_HERE);
         let said = says(&format!("port = \"41641\"\n{off}"));
-        assert!(said.starts_with(&format!("{OFF_HERE}; Reason Network could not read some settings:")), "{said}");
+        assert!(said.starts_with(&format!("{OFF_HERE}; Huddle could not read some settings:")), "{said}");
         // A folder that is off only because its own entry can't be read wasn't turned off by the user either.
         let said = says("[folders]\n\"/private\" = true\n");
-        assert!(said.starts_with("Reason Network could not read some settings: ask your user to fix"), "{said}");
+        assert!(said.starts_with("Huddle could not read some settings: ask your user to fix"), "{said}");
         assert!(!said.contains(OFF_HERE), "{said}");
         // Unless a folder the user turned off is the one that decides.
         let nested = "[folders]\n\"/private\" = true\n\"/private/work\" = \"off\"\n";
         assert!(says(nested).starts_with(OFF_HERE));
-        assert!(Config::read_private(nested).off_message("/private/other").starts_with("Reason Network could not"));
+        assert!(Config::read_private(nested).off_message("/private/other").starts_with("Huddle could not"));
     }
 
     #[test]
@@ -610,7 +606,7 @@ mod tests {
             // Not UTF-8, so not text at all.
             std::fs::write(dir.join("config.toml"), b"lan = true\n\xff\n").unwrap();
             let cfg = Config::load();
-            assert!(cfg.warning().is_some_and(|w| w.starts_with("Reason Network is paused")), "{:?}", cfg.warning());
+            assert!(cfg.warning().is_some_and(|w| w.starts_with("Huddle is paused")), "{:?}", cfg.warning());
             assert!(cfg.off_in("/work") && !cfg.lan);
             assert_eq!(cfg.policy_for("bob"), Policy::Hold);
         });
@@ -713,7 +709,7 @@ bob = false
     }
 
     fn temp() -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("reason-network-folders-{}", ulid::Ulid::generate()));
+        let d = std::env::temp_dir().join(format!("huddle-folders-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(d.join("real").join("personal").join("sub")).unwrap();
         std::fs::create_dir_all(d.join("x")).unwrap();
         d
@@ -765,7 +761,7 @@ bob = false
         let d = temp();
         let personal = d.join("real").join("personal");
         std::os::unix::fs::symlink(d.join("x"), personal.join("link")).unwrap();
-        // `/tmp` for `/private/tmp`, or a linked home: the folder as `reason-network folder` saves it, links followed.
+        // `/tmp` for `/private/tmp`, or a linked home: the folder as `huddle folder` saves it, links followed.
         std::os::unix::fs::symlink(d.join("real"), d.join("outer")).unwrap();
         let entry = real(&personal).display().to_string();
         let cfg = Config { folders: folders(&[(&entry, "off")]), ..Config::default() };

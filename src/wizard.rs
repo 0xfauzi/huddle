@@ -1,11 +1,11 @@
-//! The guided setup: what `reason network`, `reason network init`, `reason network join`, `reason network invite` and `reason network setup` do when a person
+//! The guided setup: what `huddle`, `huddle init`, `huddle join`, `huddle invite` and `huddle setup` do when a person
 //! runs them in a terminal. Without a terminal (an agent running them), the commands use defaults and flags.
 
 use crate::{
     AGENT_NAME, CLI,
     client::Link,
     config::{Config, Policy},
-    install_lines, invite,
+    invite,
     proto::*,
     render, setup,
     team::shown_name,
@@ -51,7 +51,7 @@ fn ask_name() -> Result<String> {
 }
 
 /// Start or join a team. With an invite (a team link, from the installer), it only asks for your name.
-/// `start`: `Some(true)` from `reason network init`, `Some(false)` from `reason network join`, `None` to ask.
+/// `start`: `Some(true)` from `huddle init`, `Some(false)` from `huddle join`, `None` to ask.
 pub async fn onboard(
     start: Option<bool>,
     team: Option<String>,
@@ -96,10 +96,9 @@ pub async fn onboard(
         loop {
             let text: String = match invite.take() {
                 Some(t) => t,
-                None => input("Paste the team link")
-                    .placeholder("https://reasonmachines.com/network/join/#…")
-                    .validate(|s: &String| invite_ok(s))
-                    .interact()?,
+                None => {
+                    input("Paste the team link").placeholder("hd1-…").validate(|s: &String| invite_ok(s)).interact()?
+                }
             };
             let sp = spinner();
             sp.start("Joining...");
@@ -193,7 +192,7 @@ fn and_list(items: &[&str]) -> String {
     }
 }
 
-/// Which agents are on Reason Network, the background service, and how teammates' messages are handled.
+/// Which agents are on Huddle, the background service, and how teammates' messages are handled.
 pub async fn agents_and_preferences() -> Result<()> {
     let exe = setup::exe()?;
     let found = setup::detect(&exe);
@@ -204,7 +203,7 @@ pub async fn agents_and_preferences() -> Result<()> {
         Vec::new()
     } else {
         let initial: Vec<&str> = found.iter().filter(|f| f.wired).map(|f| f.id).collect();
-        let mut pick = multiselect("Which agents should be on Reason Network?  (space to toggle, enter to confirm)")
+        let mut pick = multiselect("Which agents should be on Huddle?  (space to toggle, enter to confirm)")
             .required(false)
             .initial_values(initial);
         for f in &found {
@@ -212,7 +211,7 @@ pub async fn agents_and_preferences() -> Result<()> {
         }
         pick.interact()?
     };
-    let service = confirm("Keep Reason Network running in the background, so teammates can always reach you?")
+    let service = confirm("Keep Huddle running in the background, so teammates can always reach you?")
         .initial_value(true)
         .interact()?;
     let mut cfg = Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
@@ -225,7 +224,7 @@ pub async fn agents_and_preferences() -> Result<()> {
         .initial_value(cfg.share_paths)
         .interact()?;
     if cfg!(target_os = "macos") && service {
-        cfg.tray = confirm("Show Reason in the menu bar?").initial_value(cfg.tray).interact()?;
+        cfg.tray = confirm("Show Huddle in the menu bar?").initial_value(cfg.tray).interact()?;
     }
     cfg.save()?;
 
@@ -257,7 +256,7 @@ pub async fn show_link(new: bool) -> Result<String> {
     note(
         title,
         format!(
-            "Send it as the invite line, Join the Reason Network: <link>: whoever pastes it to their agent joins.\nIt works for everyone until `{CLI} link --new`."
+            "Send it as the invite line, {CLI} join <link>: whoever runs it joins.\nIt works for everyone until `{CLI} link --new`."
         ),
     )?;
     Ok(l.url)
@@ -266,12 +265,11 @@ pub async fn show_link(new: bool) -> Result<String> {
 /// A one-time code (for reading out loud, or for another machine of yours).
 pub async fn show_code(me: bool) -> Result<()> {
     let i: InviteInfo = Link::new(None).call(Request::Invite { me, hours: 24 }).await?;
-    let [unix, windows] = install_lines(&i.code);
     let who = if me { "your other machine" } else { "your teammate" };
     note(
         format!("Invite code: {}", i.code),
         format!(
-            "On {who}: {unix}\n(on Windows: {windows})\n(or `{AGENT_NAME} join {}` if it's there already)\nWorks once, within {}h, while this machine is online.",
+            "On {who}: `{AGENT_NAME} join {}`\nWorks once, within {}h, while this machine is online.",
             i.code, i.hours
         ),
     )?;
@@ -301,7 +299,7 @@ pub fn copy(text: &str) -> bool {
     })
 }
 
-/// `reason network invite` in a terminal: the team link, or a one-time code for another machine of yours.
+/// `huddle invite` in a terminal: the team link, or a one-time code for another machine of yours.
 pub async fn invite() -> Result<()> {
     intro(format!(" {CLI} invite "))?;
     let what = select("Who's joining?")
@@ -319,7 +317,7 @@ pub async fn invite() -> Result<()> {
     Ok(())
 }
 
-/// `reason network setup` in a terminal.
+/// `huddle setup` in a terminal.
 pub async fn setup_agents() -> Result<()> {
     intro(format!(" {CLI} setup "))?;
     agents_and_preferences().await?;

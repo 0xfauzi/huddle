@@ -1,6 +1,6 @@
 """This build and an older one in one team: sign-in proofs and rn1 links leave older machines working.
 
-    cargo build && REASON_NETWORK_OLD_BIN=<an older reason-network, e.g. 0.10.8> \
+    cargo build && HUDDLE_OLD_BIN=<an older huddle, e.g. 0.10.8> \
         env -u CLAUDE_CODE_MESSAGING_SOCKET python3 tests/e2e/mixed_versions.py
 
 Needs internet (iroh relays/discovery).
@@ -10,9 +10,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from proofs import TRUST, proof, serve_relay_lists
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NEW = os.path.join(ROOT, "target", "debug", "reason-network")
-OLD = os.environ["REASON_NETWORK_OLD_BIN"]
-D = tempfile.mkdtemp(prefix="reason-network-mixed-")
+NEW = os.path.join(ROOT, "target", "debug", "huddle")
+OLD = os.environ["HUDDLE_OLD_BIN"]
+D = tempfile.mkdtemp(prefix="huddle-mixed-")
 FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
 # Reason's relay list, served here for this build (debug): never the real one. The older build has no list.
@@ -30,9 +30,9 @@ def check(name, ok, detail=""):
 def env(who):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
     e.update(HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"], CLAUDE_CONFIG_DIR=os.path.join(D, "claude"),
-             REASON_NETWORK_HOME=os.path.join(D, who), REASON_NETWORK_MACHINE=WHO[who][1], REASON_NETWORK_NO_MDNS="1",
-             REASON_NETWORK_NO_SERVICE="1", REASON_NETWORK_NO_UPDATE="1", REASON_NETWORK_NO_TRAY="1",
-             REASON_NETWORK_TRUST_KEYS=TRUST, REASON_NETWORK_RELAYS_URL=RELAYS_URL)
+             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=WHO[who][1], HUDDLE_NO_MDNS="1",
+             HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
+             HUDDLE_TRUST_KEYS=TRUST, HUDDLE_RELAYS_URL=RELAYS_URL)
     return e
 
 
@@ -76,7 +76,7 @@ try:
     link = link_of(cli("alex", "link"))
     out = cli("olga", "join", link, "--as", "olga", "--no-setup")
     check("the older build can't read an rn1 link", "Joined" not in out, out)
-    out = cli("olga", "join", link.replace("#rn1-", "#tincan1"), "--as", "olga", "--no-setup")
+    out = cli("olga", "join", link.replace("#hd1-", "#tincan1"), "--as", "olga", "--no-setup")
     check("…but joins with the same link as tincan1", "Joined team mixed as olga on oldbox." in out, out)
     out = until("alex", ["team"], lambda o: re.search(r"olga\s+oldbox\s+(direct|relay)", o))
     check("the older machine is connected, and alex still verified after its state came back",
@@ -144,7 +144,7 @@ try:
     claude_dir = os.path.join(D, "claude")
     os.makedirs(os.path.join(claude_dir, "sessions"), exist_ok=True)
     with open(os.path.join(claude_dir, ".claude.json"), "w") as f:
-        json.dump({"mcpServers": {"reason-network": {"type": "stdio", "command": NEW, "args": ["mcp"]}}}, f)
+        json.dump({"mcpServers": {"huddle": {"type": "stdio", "command": NEW, "args": ["mcp"]}}}, f)
     cli("olga", "stop")
     cli("olga", "team")  # the older daemon again, now seeing Claude Code set up
     proj = os.path.join(D, "mv-proj")

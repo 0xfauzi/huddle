@@ -9,7 +9,7 @@ use std::{
 
 pub const CLAUDE_CODE: &str = "claude-code";
 
-/// Best guess from the environment the agent gives its children. `REASON_NETWORK_AGENT` (set by `reason network setup` in the
+/// Best guess from the environment the agent gives its children. `HUDDLE_AGENT` (set by `huddle setup` in the
 /// MCP config) wins.
 pub fn detect_env() -> Option<&'static str> {
     let has = |k: &str| std::env::var_os(k).is_some();
@@ -92,7 +92,7 @@ pub fn multiplexed(agent: &str) -> bool {
     matches!(agent, "codex" | "opencode" | "cursor" | "antigravity")
 }
 
-/// The session id an agent exports to its MCP servers, if any. `REASON_NETWORK_SESSION` is set by our own pi extension.
+/// The session id an agent exports to its MCP servers, if any. `HUDDLE_SESSION` is set by our own pi extension.
 /// Claude Code's is read from its session registry first: `/clear` starts a new conversation in the same process, and
 /// the variable it gave us at start still names the old one.
 pub fn env_session_id(agent: &str) -> Option<String> {
@@ -148,7 +148,7 @@ fn find_in(name: &str, path: &std::ffi::OsStr, home: &Path) -> Option<PathBuf> {
 
 /// Where programs usually are when a daemon's `PATH` doesn't say (launchd, systemd, or a Windows daemon started by a
 /// program with a bare `PATH`, such as the Reason app's CLI). On Windows that includes `%LOCALAPPDATA%\Reason\bin`,
-/// where the Reason CLI's installer puts `reason.exe`: without it the daemon can't start `reason network __relay`,
+/// where the Reason CLI's installer puts `reason.exe`: without it the daemon can't start `huddle __relay`,
 /// and Reason's hosted tools see none of this computer's agents (`agent_network_offline`).
 fn install_dirs(home: &Path, windows: bool) -> Vec<PathBuf> {
     let under = |parts: &[&str]| parts.iter().fold(home.to_path_buf(), |d, p| d.join(p));
@@ -498,7 +498,7 @@ mod tests {
         assert_eq!(from_client_name("cursor-vscode"), Some("cursor"));
         assert_eq!(from_client_name("gemini-cli-mcp-client"), Some("gemini"));
         // grok names its client after the server, so this one also contains "reason".
-        assert_eq!(from_client_name("grok-shell-reason-network"), Some("grok"));
+        assert_eq!(from_client_name("grok-shell-huddle"), Some("grok"));
         assert_eq!(from_client_name("dsh-mcp-client"), Some("dsh"));
         assert_eq!(from_client_name("ashdsh"), None);
         assert_eq!(from_client_name("ZCode"), Some("zcode"));
@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn claude_codes_registry_names_the_conversation_its_process_is_in_now() {
-        let dir = std::env::temp_dir().join(format!("reason-network-claude-{}", ulid::Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-claude-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(&dir).unwrap();
         // After `/clear`, the same process is in a new conversation.
         std::fs::write(dir.join("4242.json"), r#"{"pid":4242,"sessionId":"after-clear","kind":"interactive"}"#)
@@ -571,7 +571,7 @@ mod tests {
 
     #[test]
     fn a_headless_claude_pushes_nothing_into_the_session_it_was_run_from() {
-        let dir = std::env::temp_dir().join(format!("reason-network-claude-{}", ulid::Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-claude-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(&dir).unwrap();
         // The interactive Claude (700, in `outer`) and its inbox, which a headless Claude it runs (no entry, in
         // `inner`) may have inherited, with CLAUDE_PID=700.
@@ -638,7 +638,7 @@ mod tests {
 
     #[test]
     fn an_npm_shim_is_run_as_node_and_its_script() {
-        let d = std::env::temp_dir().join(format!("reason-network-shim-{}", ulid::Ulid::generate()));
+        let d = std::env::temp_dir().join(format!("huddle-shim-{}", ulid::Ulid::generate()));
         let script = d.join("node_modules").join("@openai").join("codex").join("bin").join("codex.js");
         std::fs::create_dir_all(script.parent().unwrap()).unwrap();
         std::fs::write(&script, "").unwrap();
@@ -681,7 +681,7 @@ mod tests {
     }
 
     /// A Windows daemon the Reason app's CLI started has only System32 on its `PATH`; it still finds the Reason CLI
-    /// where the CLI's installer puts it, so it can keep `reason network __relay` (Reason's hosted tools) running.
+    /// where the CLI's installer puts it, so it can keep `huddle __relay` (Reason's hosted tools) running.
     #[test]
     fn a_windows_daemon_looks_where_the_reason_cli_is_installed() {
         let home = PathBuf::from("home");
@@ -694,7 +694,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_reason_cli_is_found_with_a_bare_path_on_windows() {
-        let home = std::env::temp_dir().join(format!("reason-network-find-{}", ulid::Ulid::generate()));
+        let home = std::env::temp_dir().join(format!("huddle-find-{}", ulid::Ulid::generate()));
         let bin = home.join("AppData").join("Local").join("Reason").join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join("reason.exe"), b"").unwrap();
@@ -720,7 +720,7 @@ mod tests {
             assert!(std::env::var_os("CI").is_none(), "CI must run this with node installed");
             return;
         };
-        let d = std::env::temp_dir().join(format!("reason-network-shim-run-{}", ulid::Ulid::generate()));
+        let d = std::env::temp_dir().join(format!("huddle-shim-run-{}", ulid::Ulid::generate()));
         let bin = d.join("node_modules").join("x").join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let out = d.join("args.json");
@@ -734,7 +734,7 @@ mod tests {
         std::fs::write(d.join("x.cmd"), shim).unwrap();
         let mut command = command_at(&d.join("x.cmd"));
         assert_eq!(command.get_program(), node.as_os_str());
-        let text = "<reason-message from=\"a\">\r\nline & two %PATH% ^ | < > \"quoted\"\n</reason-message>";
+        let text = "<huddle-message from=\"a\">\r\nline & two %PATH% ^ | < > \"quoted\"\n</huddle-message>";
         let status = command.args(["queue", "--message", text]).status().unwrap();
         assert!(status.success());
         let got: Vec<String> = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();

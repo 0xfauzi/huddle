@@ -17,7 +17,7 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = Path(os.environ.get("REASON_TEST_BIN", ROOT / "target/debug/reason-network"))
+BIN = Path(os.environ.get("REASON_TEST_BIN", ROOT / "target/debug/huddle"))
 spec = importlib.util.spec_from_file_location("reason_hermes", ROOT / "integrations/hermes/__init__.py")
 plugin = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plugin)
@@ -114,9 +114,9 @@ class NativeHermes(unittest.TestCase):
         cls.root = Path(cls.temporary.name)
         cls.previous = dict(os.environ)
         os.environ.update(
-            REASON_NETWORK_HOME=str(cls.root / "network"), REASON_NETWORK_NO_MDNS="1",
-            REASON_NETWORK_NO_SERVICE="1", REASON_NETWORK_NO_TRAY="1", REASON_NETWORK_NO_UPDATE="1",
-            REASON_NETWORK_MACHINE="isolated-hermes-test", CLAUDE_CONFIG_DIR=str(cls.root / "claude"),
+            HUDDLE_HOME=str(cls.root / "network"), HUDDLE_NO_MDNS="1",
+            HUDDLE_NO_SERVICE="1", HUDDLE_NO_TRAY="1", HUDDLE_NO_UPDATE="1",
+            HUDDLE_MACHINE="isolated-hermes-test", CLAUDE_CONFIG_DIR=str(cls.root / "claude"),
         )
         cls.cli("init", "hermes-adapter-test", "--as", "tester", "--no-setup")
 
@@ -172,7 +172,7 @@ class NativeHermes(unittest.TestCase):
         self.send(first, second)
         self.assertTrue(self.context.delivered.wait(5))
         self.assertEqual(self.context.received[0][0], "route-second")
-        self.assertIn("<reason-message", self.context.received[0][1])
+        self.assertIn("<huddle-message", self.context.received[0][1])
         self.assert_acknowledged(second)
         self.network.finalize(session_id="first")
         self.assertFalse(first["bridge"].alive)
@@ -497,7 +497,7 @@ class NativeHermes(unittest.TestCase):
 
     def test_the_engine_is_found_where_the_installers_put_it(self):
         home, previous = self.directory / "home", dict(os.environ)
-        name = "reason-network.exe" if os.name == "nt" else "reason-network"
+        name = "huddle.exe" if os.name == "nt" else "huddle"
         local, app = home / ".local" / "bin" / name, home / ".reason" / "bin" / name
         self.context.executable = ""
         os.environ.update(HOME=str(home), USERPROFILE=str(home), PATH="")
@@ -518,10 +518,10 @@ class NativeHermes(unittest.TestCase):
         from hermes_cli.plugins import PluginManager
         profile = self.directory / "profile"
         profile.mkdir()
-        shutil.copytree(ROOT / "integrations/hermes", profile / "plugins/reason-network",
+        shutil.copytree(ROOT / "integrations/hermes", profile / "plugins/huddle",
                         ignore=shutil.ignore_patterns("__pycache__"))
         (profile / "config.yaml").write_text(json.dumps({"plugins": {
-            "enabled": ["reason-network"], "entries": {"reason-network": {
+            "enabled": ["huddle"], "entries": {"huddle": {
                 "allow_gateway_injection": True, "settings": {"wake": True, "executable": str(BIN)},
             }},
         }}), encoding="utf-8")
@@ -538,7 +538,7 @@ class NativeHermes(unittest.TestCase):
         token = set_session_cwd(str(self.directory))
         try:
             manager.discover_and_load()
-            self.assertIn("reason-network", manager._plugins)
+            self.assertIn("huddle", manager._plugins)
             for session_id, route in (("host-first", "real-host-first"), ("host-second", "real-host-second")):
                 tokens = set_session_vars(platform="desktop", session_key=route, session_id=session_id,
                                           cwd=str(self.directory))
@@ -554,10 +554,10 @@ class NativeHermes(unittest.TestCase):
             self.assertEqual(accepted[0]["session_key"], "real-host-second")
             self.assertIn("host queue check", accepted[0]["content"])
             self.assert_acknowledged(network.session("host-second"), network)
-            manager.unload("reason-network")
+            manager.unload("huddle")
             self.assertFalse(network._sessions)
         finally:
-            manager.unload("reason-network")
+            manager.unload("huddle")
             reset_session_cwd(token)
             if previous is None:
                 os.environ.pop("HERMES_HOME", None)

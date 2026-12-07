@@ -104,7 +104,7 @@ enum Place {
 }
 
 impl Daemon {
-    /// This machine's sessions: running ones, plus (if `unmanaged`) Claude Code sessions without Reason Network.
+    /// This machine's sessions: running ones, plus (if `unmanaged`) Claude Code sessions without Huddle.
     pub(super) async fn local_rows(self: &Arc<Self>, me: Option<&str>, unmanaged: bool) -> Result<Vec<SessionInfo>> {
         // Sessions of Claude Code run with another `CLAUDE_CONFIG_DIR` than ours are listed in that directory.
         let dirs: Vec<std::path::PathBuf> = {
@@ -120,8 +120,8 @@ impl Daemon {
             gits.insert(cwd, info);
         }
 
-        // With Claude Code on Reason Network, every open Claude session is on it: sessions started before Reason Network was set
-        // up have no Reason Network tools, but take messages through their own socket and reply with the CLI.
+        // With Claude Code on Huddle, every open Claude session is on it: sessions started before Huddle was set
+        // up have no Huddle tools, but take messages through their own socket and reply with the CLI.
         if claude::wired() {
             self.claude_scanned(&claude, &gits, util::now_ms());
         }
@@ -490,7 +490,7 @@ impl Daemon {
                     .any(|s| s.to_lowercase().contains(&f))
             });
         }
-        // Me first, then teammates; on Reason Network before not; live before offline.
+        // Me first, then teammates; on Huddle before not; live before offline.
         let rank = |r: &SessionInfo| {
             (
                 r.person != self.person,
@@ -687,7 +687,7 @@ impl Daemon {
             theirs.sort();
             theirs.dedup();
             if theirs.is_empty() {
-                bail!("messages go to agent sessions, and {spec} has none on Reason Network right now");
+                bail!("messages go to agent sessions, and {spec} has none on Huddle right now");
             }
             bail!("messages go to agent sessions; {spec}'s are: {}", theirs.join(", "));
         } else {
@@ -714,7 +714,7 @@ impl Daemon {
         }
         match pool.as_slice() {
             [] => bail!(
-                "no session called '{spec}'. Run list_team (or `{CLI} who`) to see who is around (sessions without Reason Network can't \
+                "no session called '{spec}'. Run list_team (or `{CLI} who`) to see who is around (sessions without Huddle can't \
                  receive)."
             ),
             [one] => Ok(vec![target(one)]),
@@ -786,7 +786,7 @@ mod tests {
     async fn a_claude_session_in_another_claude_config_dir_goes_by_the_name_given_there() {
         let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
         // `CLAUDE_CONFIG_DIR=~/.claude-b claude --name my-session`: its registry is in that profile, not the daemon's.
-        let profile = std::env::temp_dir().join(format!("reason-network-claude-b-{}", std::process::id()));
+        let profile = std::env::temp_dir().join(format!("huddle-claude-b-{}", std::process::id()));
         std::fs::create_dir_all(profile.join("sessions")).unwrap();
         let pid = std::process::id();
         let entry = serde_json::json!({
@@ -844,7 +844,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_claude_session_in_another_claude_config_dir_without_reason_network_is_not_listed() {
+    async fn a_claude_session_in_another_claude_config_dir_without_huddle_is_not_listed() {
         let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
         let codex = SessionReg {
             key: "codex:1".into(),
@@ -872,7 +872,7 @@ mod tests {
     #[tokio::test]
     async fn the_directory_lists_no_session_of_another_claude_config_dir_that_no_mcp_server_registered() {
         let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
-        let profile = std::env::temp_dir().join(format!("reason-network-claude-b-unmanaged-{}", std::process::id()));
+        let profile = std::env::temp_dir().join(format!("huddle-claude-b-unmanaged-{}", std::process::id()));
         std::fs::create_dir_all(profile.join("sessions")).unwrap();
         let pid = std::process::id();
         // Another session of that profile registered it (no process of its own, so nothing matches it by pid).
@@ -933,7 +933,7 @@ mod tests {
     #[tokio::test]
     async fn chats_in_one_folder_go_by_what_they_are_about_once_titled() {
         let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
-        let dir = std::env::temp_dir().join(format!("reason-network-titles-{}", ulid::Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-titles-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(&dir).unwrap();
         let reg = |id: &str, conn: u64| {
             let reg = SessionReg {
@@ -1037,7 +1037,7 @@ mod tests {
     #[tokio::test]
     async fn a_chat_its_title_named_keeps_the_address_it_was_told() {
         let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
-        let dir = std::env::temp_dir().join(format!("reason-network-former-{}", ulid::Ulid::generate()));
+        let dir = std::env::temp_dir().join(format!("huddle-former-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(&dir).unwrap();
         let reg = |agent: &str, id: &str, conn: u64, name: Option<&str>| {
             let reg = SessionReg {
@@ -1141,9 +1141,9 @@ mod tests {
         let agent = crate::render::directory_for_agent(&dir);
         let person = crate::render::directory(&dir, false, crate::render::Paint::PLAIN);
         for out in [&json, &agent, &person] {
-            assert!(!out.contains("rn1-") && !out.contains(&ticket) && !out.contains(&secret), "{out}");
+            assert!(!out.contains("hd1-") && !out.contains(&ticket) && !out.contains(&secret), "{out}");
         }
-        assert!(agent.contains("your user runs `reason-network invite`"), "{agent}");
+        assert!(agent.contains("your user runs `huddle invite`"), "{agent}");
     }
 
     #[tokio::test]
@@ -1267,7 +1267,7 @@ mod tests {
             d.inner.lock().unwrap().store.upsert_session(&r, &d.person).unwrap();
         }
         assert_eq!(d.presence_of(Vec::new()).known, ["api-claude"]);
-        // Claude Code's own list: neither registered nor shown without Reason Network.
+        // Claude Code's own list: neither registered nor shown without Huddle.
         let claude = |pid: u32, cwd: &str| -> ClaudeSession {
             serde_json::from_value(serde_json::json!({ "pid": pid, "cwd": cwd })).unwrap()
         };

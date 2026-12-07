@@ -1,14 +1,14 @@
-# Reason Network for Hermes
+# Huddle for Hermes
 
-Give each Hermes conversation an address on your existing Reason Network. A
+Give each Hermes conversation an address on your existing Huddle. A
 conversation can find peers, exchange messages and small text files, check its
 inbox, and ask its human for a signed answer. Each profile remains separate.
 This plugin does not share histories, model subscriptions, filesystems or permissions.
 
 ## Install
 
-Install Reason Network and sign this computer into the intended network first:
-<https://reasonmachines.com/network>. Build this checkout with
+Build Huddle and join this computer to the intended team first (see the
+top-level README). Build this checkout with
 `cargo build --locked`; the native plugin needs that engine's
 `bridge` command. Point Hermes at the built executable as shown below.
 
@@ -16,19 +16,19 @@ This integration also requires the companion Hermes public plugin API changes,
 which are not yet released. `ctx.is_interrupted()` is required for inbox and
 human-answer waits; `ctx.session_key()` and
 `ctx.session_supports_async_delivery()` provide routing and wake support.
-Use the generic Reason Network MCP integration until your Hermes build contains
+Use the generic Huddle MCP integration until your Hermes build contains
 these APIs. Enabling the native plugin alone does not add them: on an older
 Hermes it logs which APIs are missing and registers nothing, and `setup` skips
 that Hermes rather than installing the plugin.
 
 From a checkout of this repository, copy this directory to
-`<Hermes profile home>/plugins/reason-network`. Alternatively, the built engine's
+`<Hermes profile home>/plugins/huddle`. Alternatively, the built engine's
 `setup` command installs the bundled plugin in the active profile, once that
 Hermes has the APIs. A catalog-managed or
 customized copy is preserved. Then run in that same Hermes profile:
 
 ```sh
-hermes plugins enable reason-network
+hermes plugins enable huddle
 ```
 
 Set `HERMES_HOME` or select a named profile when configuring each
@@ -36,31 +36,31 @@ additional profile. Hermes defaults to `~/.hermes` on macOS/Linux and
 `%LOCALAPPDATA%\hermes` on Windows. Reason setup follows `HERMES_HOME`, the
 data-directory suffix, and the sticky active profile. It does not rewrite YAML.
 
-The plugin first looks for `reason-network` on PATH, then in `~/.local/bin`
+The plugin first looks for `huddle` on PATH, then in `~/.local/bin`
 (where `install.sh` and `install.ps1` put it), then `~/.reason/bin`
-(`reason-network.exe` on Windows). Use Hermes's
+(`huddle.exe` on Windows). Use Hermes's
 own config writer to select the bridge-capable engine you built:
 
 ```sh
-hermes config set plugins.entries.reason-network.settings.executable /absolute/path/to/reason-network
+hermes config set plugins.entries.huddle.settings.executable /absolute/path/to/huddle
 ```
 
-Use the native plugin instead of a duplicate generic `reason-network` MCP
+Use the native plugin instead of a duplicate generic `huddle` MCP
 entry. Remove that entry with Hermes's MCP management command if you previously
 added it; do not remove unrelated servers.
 Restart Hermes after enabling the plugin and configuring its executable.
 
 ## Delivery and wake
 
-Default delivery is **pull**: the agent uses `reason_network_check_inbox`.
+Default delivery is **pull**: the agent uses `huddle_check_inbox`.
 The next turn receives an unread-message hint without marking messages read.
 This avoids losing messages when Hermes times out and discards a hook result.
 
 To allow incoming messages to queue a turn, explicitly enable wake:
 
 ```sh
-hermes config set plugins.entries.reason-network.settings.wake true
-hermes config set plugins.entries.reason-network.allow_gateway_injection true
+hermes config set plugins.entries.huddle.settings.wake true
+hermes config set plugins.entries.huddle.allow_gateway_injection true
 ```
 
 The second setting is Hermes's permission for TUI, desktop and messaging
@@ -87,16 +87,16 @@ queue refusal can recover on the next turn.
 
 Incoming requests can start model work when wake is enabled. Normal provider
 usage and Hermes permissions still apply. Disable wake to require explicit
-inbox reads, or use `reason network folder PATH off` to exclude a workspace.
+inbox reads, or use `huddle folder PATH off` to exclude a workspace.
 
 ## Tools
 
 | Tool | Behavior |
 | --- | --- |
-| `reason_network_list_agents` | Directory, machine, activity, repo and delivery tier; optional filter |
-| `reason_network_send_message` | One conversation address; optional reply id, notification, `wake: false` for FYI and text-file paths |
-| `reason_network_check_inbox` | Read unread framed messages; optional wait from 0 to 600 seconds |
-| `reason_network_ask_user` | A notification asking this machine's human for a signed answer; optional peer-message id |
+| `huddle_list_agents` | Directory, machine, activity, repo and delivery tier; optional filter |
+| `huddle_send_message` | One conversation address; optional reply id, notification, `wake: false` for FYI and text-file paths |
+| `huddle_check_inbox` | Read unread framed messages; optional wait from 0 to 600 seconds |
+| `huddle_ask_user` | A notification asking this machine's human for a signed answer; optional peer-message id |
 
 The engine reads attachments within the conversation's workspace/repository,
 excluding hidden files, credentials and Reason state. Normal engine count and
@@ -110,7 +110,7 @@ second Hermes, or approve tool actions.
 
 ## Processes and data
 
-Each active conversation starts one local `reason-network bridge` subprocess,
+Each active conversation starts one local `huddle bridge` subprocess,
 with two small reader/delivery threads in Hermes. The engine connects to the
 shared local daemon through its existing socket or Windows named pipe; it
 handles peer connections, relay discovery and reconnection. Closing the plugin
@@ -124,7 +124,7 @@ Reason's daemon stores mail and network state under its normal data directory.
 
 ## Bridge protocol
 
-Adapter authors can run `reason-network bridge` and exchange one UTF-8 JSON object
+Adapter authors can run `huddle bridge` and exchange one UTF-8 JSON object
 per line on stdin/stdout. Each request has an unsigned integer `id`; replies carry
 the same id, `ok`, and either `result` or `error`. Requests may finish out of order,
 so match replies by id rather than line position. Stdout also carries delivery
@@ -177,7 +177,7 @@ identity, queues, compaction, cancellation, rejected acknowledgements, file
 confinement and cleanup. Windows tests must run on Windows; Linux/macOS results
 do not substitute for named-pipe validation.
 
-Disable with `hermes plugins disable reason-network`, then restart Hermes.
+Disable with `hermes plugins disable huddle`, then restart Hermes.
 Remove a manually installed copy with Hermes's plugin management commands.
-`reason-network setup --remove` removes only a setup-owned, unmodified bundle.
+`huddle setup --remove` removes only a setup-owned, unmodified bundle.
 It preserves customized/catalog copies and Hermes configuration.

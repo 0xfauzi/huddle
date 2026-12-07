@@ -70,7 +70,7 @@ fn apply_in(home: &Path, exe: &Path, remove: bool, dry: bool) -> Result<Report> 
         } else {
             servers.insert(
                 AGENT_NAME.into(),
-                json!({ "type": "stdio", "command": exe.display().to_string(), "args": ["mcp"], "env": { "REASON_NETWORK_AGENT": "zcode" } }),
+                json!({ "type": "stdio", "command": exe.display().to_string(), "args": ["mcp"], "env": { "HUDDLE_AGENT": "zcode" } }),
             );
         }
         r.write_json(&path, &v, dry)?;
@@ -78,7 +78,7 @@ fn apply_in(home: &Path, exe: &Path, remove: bool, dry: bool) -> Result<Report> 
     if r.lines.is_empty() {
         r.lines.push("no MCP server to remove".into());
     } else if !remove {
-        r.notes.push("Reload MCP in ZCode Desktop (or start a new session) to load Reason Network.".into());
+        r.notes.push("Reload MCP in ZCode Desktop (or start a new session) to load Huddle.".into());
     }
     Ok(r)
 }
@@ -107,7 +107,7 @@ mod tests {
         let h = scratch();
         let [(native, _), (fallback, _)] = files(&h);
         put(&native, r#"{"provider":"keep","mcp":{"other":7,"servers":{"memory":{"command":"npx"}}}}"#);
-        let exe = Path::new("/opt/reason/reason-network");
+        let exe = Path::new("/opt/reason/huddle");
         apply_in(&h, exe, false, false).unwrap();
         let once = std::fs::read(&native).unwrap();
         apply_in(&h, exe, false, false).unwrap();
@@ -118,7 +118,7 @@ mod tests {
         assert_eq!(v["mcp"]["servers"][AGENT_NAME]["args"], json!(["mcp"]));
         assert!(!fallback.exists());
         // By name, wherever the binary is now.
-        apply_in(&h, Path::new("/elsewhere/reason-network"), true, false).unwrap();
+        apply_in(&h, Path::new("/elsewhere/huddle"), true, false).unwrap();
         assert_eq!(read(&native)["mcp"]["servers"], json!({"memory": {"command": "npx"}}));
         std::fs::remove_dir_all(h).unwrap();
     }
@@ -129,10 +129,10 @@ mod tests {
         let [(native, _), (fallback, _)] = files(&h);
         put(&native, r#"{"mcp":{"servers":{}}}"#);
         put(&fallback, r#"{"mcpServers":{"memory":{"command":"npx"}}}"#);
-        apply_in(&h, Path::new("/opt/reason-network"), false, false).unwrap();
+        apply_in(&h, Path::new("/opt/huddle"), false, false).unwrap();
         assert_eq!(read(&native), json!({"mcp": {"servers": {}}}));
         assert!(read(&fallback)["mcpServers"][AGENT_NAME].is_object());
-        apply_in(&h, Path::new("/opt/reason-network"), true, false).unwrap();
+        apply_in(&h, Path::new("/opt/huddle"), true, false).unwrap();
         assert_eq!(read(&fallback), json!({"mcpServers": {"memory": {"command": "npx"}}}));
         std::fs::remove_dir_all(h).unwrap();
     }
@@ -141,7 +141,7 @@ mod tests {
     fn moves_to_agents_when_ours_is_all_zcode_has() {
         let h = scratch();
         let [(native, _), (fallback, _)] = files(&h);
-        let exe = Path::new("/opt/reason-network");
+        let exe = Path::new("/opt/huddle");
         apply_in(&h, exe, false, false).unwrap();
         put(&fallback, r#"{"mcpServers":{"memory":{"command":"npx"}}}"#);
         apply_in(&h, exe, false, false).unwrap();
@@ -156,7 +156,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let h = scratch();
         let [(native, _), (fallback, _)] = files(&h);
-        let exe = Path::new("/opt/reason-network");
+        let exe = Path::new("/opt/huddle");
         apply_in(&h, exe, false, false).unwrap();
         let before = std::fs::read(&native).unwrap();
         put(&fallback, r#"{"mcpServers":{"memory":{"command":"npx"}}}"#);
@@ -178,15 +178,15 @@ mod tests {
     fn a_dry_run_finds_a_setup_out_of_date_and_writes_nothing() {
         let h = scratch();
         let [(native, _), _] = files(&h);
-        let exe = Path::new("/opt/reason-network");
+        let exe = Path::new("/opt/huddle");
         let stale = |exe: &Path| apply_in(&h, exe, false, true).unwrap().would_change(exe);
         assert!(stale(exe), "nothing set up yet");
         assert!(!native.exists());
         apply_in(&h, exe, false, false).unwrap();
         assert!(!stale(exe), "set up as it would be again");
         // The same agent, wired to a binary that is not the one running now.
-        assert!(stale(Path::new("/elsewhere/reason-network")));
-        assert_eq!(read(&native)["mcp"]["servers"][AGENT_NAME]["command"], "/opt/reason-network");
+        assert!(stale(Path::new("/elsewhere/huddle")));
+        assert_eq!(read(&native)["mcp"]["servers"][AGENT_NAME]["command"], "/opt/huddle");
         std::fs::remove_dir_all(h).unwrap();
     }
 
@@ -207,9 +207,9 @@ mod tests {
         let h = scratch();
         SCRATCH.with(|s| *s.borrow_mut() = h.clone());
         let [(native, _), _] = files(&h);
-        let exe = Path::new("/opt/reason-network");
+        let exe = Path::new("/opt/huddle");
         let line = || agent_lines(&[IN_SCRATCH], exe).remove(0);
-        assert_eq!(line(), format!("- ZCode Desktop: installed, not on Reason Network (`{CLI} setup`)"));
+        assert_eq!(line(), format!("- ZCode Desktop: installed, not on Huddle (`{CLI} setup`)"));
         apply_in(&h, exe, false, false).unwrap();
         assert_eq!(line(), "✓ ZCode Desktop: wired up");
         // Another tool saves the file its own way: nothing for setup to do.
@@ -231,13 +231,13 @@ mod tests {
     fn wired_only_where_zcode_reads() {
         let h = scratch();
         let [(native, _), (fallback, _)] = files(&h);
-        let exe = Path::new("/opt/reason-network");
+        let exe = Path::new("/opt/huddle");
         assert!(!wired_in(&h, exe));
         apply_in(&h, exe, false, false).unwrap();
         assert!(wired_in(&h, exe));
-        assert!(!wired_in(&h, Path::new("/elsewhere/reason-network")));
+        assert!(!wired_in(&h, Path::new("/elsewhere/huddle")));
         // In `.agents`, ours counts only while ZCode's own file has no server.
-        put(&fallback, &json!({"mcpServers": {AGENT_NAME: {"command": "/opt/reason-network"}}}).to_string());
+        put(&fallback, &json!({"mcpServers": {AGENT_NAME: {"command": "/opt/huddle"}}}).to_string());
         put(&native, r#"{"mcp":{"servers":{}}}"#);
         assert!(wired_in(&h, exe));
         put(&native, r#"{"mcp":{"servers":{"memory":{"command":"npx"}}}}"#);
@@ -251,7 +251,7 @@ mod tests {
         let [(native, _), _] = files(&h);
         for bad in ["{", "[]", r#"{"mcp":[]}"#, r#"{"mcp":{"servers":false}}"#] {
             put(&native, bad);
-            assert!(apply_in(&h, Path::new("/opt/reason-network"), false, false).is_err());
+            assert!(apply_in(&h, Path::new("/opt/huddle"), false, false).is_err());
             assert_eq!(std::fs::read_to_string(&native).unwrap(), bad);
         }
         std::fs::remove_dir_all(h).unwrap();

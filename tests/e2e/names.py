@@ -1,6 +1,6 @@
 """A session's name stays with its conversation across daemon restarts, here and on the person's other machine.
 
-    cargo build && [REASON_NETWORK_OLD_BIN=<an older reason-network, e.g. 0.12.6>] \
+    cargo build && [HUDDLE_OLD_BIN=<an older huddle, e.g. 0.12.6>] \
         env -u CLAUDE_CODE_MESSAGING_SOCKET python3 tests/e2e/names.py
 
 Needs internet for the other machines (iroh relays/discovery). With an older build, it also checks terminals with an
@@ -11,10 +11,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from proofs import TRUST, proof, serve_relay_lists
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "target", "debug", "reason-network")
-D = tempfile.mkdtemp(prefix="reason-network-names-")
+BIN = os.path.join(ROOT, "target", "debug", "huddle")
+D = tempfile.mkdtemp(prefix="huddle-names-")
 MACHINE = {"one": "laptop", "two": "desk", "three": "pad", "olga": "oldbox"}
-OLD = os.environ.get("REASON_NETWORK_OLD_BIN")
+OLD = os.environ.get("HUDDLE_OLD_BIN")
 FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
 RELAYS_URL = serve_relay_lists({"all": ["sfo1", "iad1", "fra1", "sin1"]}) + "/all.json"
@@ -31,10 +31,10 @@ def check(name, ok, detail=""):
 def env(who, **extra):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
     e.update(HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"], CLAUDE_CONFIG_DIR=os.path.join(D, "claude"),
-             REASON_NETWORK_HOME=os.path.join(D, who), REASON_NETWORK_MACHINE=MACHINE[who], REASON_NETWORK_NO_MDNS="1",
-             REASON_NETWORK_NO_SERVICE="1", REASON_NETWORK_NO_UPDATE="1", REASON_NETWORK_NO_TRAY="1",
-             REASON_NETWORK_TRUST_KEYS=TRUST, REASON_NETWORK_RELAYS_URL=RELAYS_URL,
-             REASON_NETWORK_OSASCRIPT_BIN=os.path.join(FAKE_BIN, "osascript"), REASON_NETWORK_CODEX_BIN=os.path.join(FAKE_BIN, "codex"))
+             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_MDNS="1",
+             HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
+             HUDDLE_TRUST_KEYS=TRUST, HUDDLE_RELAYS_URL=RELAYS_URL,
+             HUDDLE_OSASCRIPT_BIN=os.path.join(FAKE_BIN, "osascript"), HUDDLE_CODEX_BIN=os.path.join(FAKE_BIN, "codex"))
     e.update(extra)
     return e
 
@@ -201,10 +201,10 @@ try:
     gemini("session-end", "g1")
     cli("one", "send", "proj-gemini", "--fyi", "handoff from hook-only g1")
     gemini("session-start", "g2")
-    out = cli("one", "status", "--name", "proj-gemini", REASON_NETWORK_AGENT="gemini", GEMINI_SESSION_ID="g2")
+    out = cli("one", "status", "--name", "proj-gemini", HUDDLE_AGENT="gemini", GEMINI_SESSION_ID="g2")
     check("a replacement takes the offline hook-only session's name", "You are lars/proj-gemini." in out, out)
     back = gemini("session-start", "g1")
-    out = cli("one", "status", REASON_NETWORK_AGENT="gemini", GEMINI_SESSION_ID="g1")
+    out = cli("one", "status", HUDDLE_AGENT="gemini", GEMINI_SESSION_ID="g1")
     check("the old owner resumes under a free name without seeing the waiting mail",
           "You are lars/proj-gemini-2." in out and "handoff from hook-only g1" not in back, (out, back))
     got = gemini("stop", "g2")

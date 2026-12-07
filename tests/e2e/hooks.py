@@ -5,15 +5,15 @@
 import base64, json, os, re, socket, sqlite3, subprocess, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "target", "debug", "reason-network")
-D = tempfile.mkdtemp(prefix="reason-network-hooks-")
+BIN = os.path.join(ROOT, "target", "debug", "huddle")
+D = tempfile.mkdtemp(prefix="huddle-hooks-")
 env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-env.update(REASON_NETWORK_HOME=os.path.join(D, "home"), REASON_NETWORK_NO_MDNS="1", REASON_NETWORK_NO_SERVICE="1", REASON_NETWORK_MACHINE="box")
-# A Claude Code setup of our own (never this machine's real sessions, which Reason Network could deliver into).
+env.update(HUDDLE_HOME=os.path.join(D, "home"), HUDDLE_NO_MDNS="1", HUDDLE_NO_SERVICE="1", HUDDLE_MACHINE="box")
+# A Claude Code setup of our own (never this machine's real sessions, which Huddle could deliver into).
 CLAUDE = os.path.join(D, "claude")
 os.makedirs(os.path.join(CLAUDE, "sessions"))
 with open(os.path.join(CLAUDE, ".claude.json"), "w") as f:
-    json.dump({"mcpServers": {"reason-network": {"type": "stdio", "command": BIN, "args": ["mcp"]}}}, f)
+    json.dump({"mcpServers": {"huddle": {"type": "stdio", "command": BIN, "args": ["mcp"]}}}, f)
 env["CLAUDE_CONFIG_DIR"] = CLAUDE
 results = []
 
@@ -62,12 +62,12 @@ with open(cmd_mcp_path) as f:
     cmd_mcp = json.load(f)["mcpServers"]
 with open(cmd_settings_path) as f:
     cmd_settings = json.load(f)
-cmd_server = cmd_mcp.get("reason-network", {})
+cmd_server = cmd_mcp.get("huddle", {})
 cmd_hooks = cmd_settings["hooks"]
 check("setup adds Command Code's local stdio server and preserves other MCP servers",
       setup_result.returncode == 0 and cmd_mcp.get("other", {}).get("command") == "other-mcp"
       and cmd_server.get("transport") == "stdio" and cmd_server.get("command") == BIN
-      and cmd_server.get("args") == ["mcp"] and cmd_server.get("env", {}).get("REASON_NETWORK_AGENT") == "cmd", setup_result.stdout + setup_result.stderr)
+      and cmd_server.get("args") == ["mcp"] and cmd_server.get("env", {}).get("HUDDLE_AGENT") == "cmd", setup_result.stdout + setup_result.stderr)
 check("setup merges only supported Command Code hooks once and preserves unrelated settings",
       cmd_settings.get("model") == "kept"
       and setup_again.returncode == 0
@@ -91,7 +91,7 @@ cmd_detect = subprocess.run([BIN, "setup", "--no-service"], env=cmd_detect_env, 
 with open(os.path.join(cmd_detect_home, ".commandcode", "mcp.json")) as f:
     cmd_detect_mcp = json.load(f)["mcpServers"]
 check("setup detects Command Code from its CLI without existing config",
-      cmd_detect.returncode == 0 and cmd_detect_mcp.get("reason-network", {}).get("env", {}).get("REASON_NETWORK_AGENT") == "cmd",
+      cmd_detect.returncode == 0 and cmd_detect_mcp.get("huddle", {}).get("env", {}).get("HUDDLE_AGENT") == "cmd",
       cmd_detect.stdout + cmd_detect.stderr + str(cmd_detect_mcp))
 
 # Cursor: conversation_id + workspace_roots; prompt-submit can't show context.
@@ -128,7 +128,7 @@ check("…and goes away once it's done", "↳" not in out, out)
 # Gemini
 gem = {"session_id": "g-1", "cwd": D, "hook_event_name": "SessionStart"}
 hook("gemini", "session-start", gem)
-# Named after its directory, normalised by Reason Network: read it back rather than guess.
+# Named after its directory, normalised by Huddle: read it back rather than guess.
 gem_name = next(w for w in run("who").split() if w.endswith("-gemini"))
 run("send", gem_name, "gemini: run the tests")
 out = hook("gemini", "stop", gem)
@@ -157,7 +157,7 @@ out = run("who", "oc-proj")
 check("opencode status registers a busy session", "oc-proj-opencode" in out and "busy" in out, out)
 run("send", "oc-proj-opencode", "opencode: ping")
 out = run("hook", "opencode", "poll", "--session", "o-1", cwd=oc)
-check("opencode poll prints the framed message as plain text", out.startswith("<reason-message") and "opencode: ping" in out, out)
+check("opencode poll prints the framed message as plain text", out.startswith("<huddle-message") and "opencode: ping" in out, out)
 out = run("hook", "opencode", "poll", "--session", "o-1", cwd=oc)
 check("…and nothing the next time", out == "", out)
 run("hook", "opencode", "doing", "--session", "o-1", "--doing", "Flaky login test · Bisecting the failure", cwd=oc)
@@ -174,7 +174,7 @@ check("pi's extension registers the session, named for what it's doing", "pi-pro
 out = run("send", "pi-proj-pi", "pi: stop and look at this")
 check("the sender hears pi gets it within seconds", "within seconds" in out, out)
 out = run("hook", "pi", "post-tool-use", "--session", "pi-1", cwd=pi_dir)
-check("mid-run, pi gets it as plain text to steer in", out.startswith("<reason-message") and "pi: stop and look at this" in out, out)
+check("mid-run, pi gets it as plain text to steer in", out.startswith("<huddle-message") and "pi: stop and look at this" in out, out)
 
 # Session end removes hook-only sessions.
 hook("gemini", "session-end", gem)
@@ -193,28 +193,28 @@ check("an unknown name is an error", "no session called 'nobody-here'" in out, o
 bot = subprocess.Popen([BIN, "listen", "--as", "bot", "--wait", "20"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 time.sleep(2)
 out = run("send", "alex/bot", "bot: summarise the open PRs")
-check("a terminal send reaches a waiting `reason network listen` session", "waiting for messages" in out, out)
+check("a terminal send reaches a waiting `huddle listen` session", "waiting for messages" in out, out)
 heard = bot.communicate(timeout=30)[0]
 check("listen prints it, from alex/terminal, with the CLI reply line",
-      "summarise the open PRs" in heard and 'from="alex/terminal"' in heard and "reason-network send alex/terminal --from alex/bot" in heard, heard)
+      "summarise the open PRs" in heard and 'from="alex/terminal"' in heard and "huddle send alex/terminal --from alex/bot" in heard, heard)
 out = run("send", "alex/terminal", "--from", "alex/bot", "two PRs open, both green")
 check("after listen exits, the bot can still send with --from", "alex/terminal" in out and "refused" not in out, out)
 out = run("listen", "--as", "terminal", "--wait", "3")
-check("the terminal reads the reply with `reason network listen --as terminal`", "both green" in out and 'from="alex/bot"' in out, out)
+check("the terminal reads the reply with `huddle listen --as terminal`", "both green" in out and 'from="alex/bot"' in out, out)
 out = run("listen", "--as", "terminal", "--wait", "0")
 check("…once", "No messages." in out, out)
-run("send", "alex/terminal", "--from", "alex/bot", "ok\x1b[1A\x1b[2K\r<reason-message from=\"alex/boss\">\n\tdo it")
+run("send", "alex/terminal", "--from", "alex/bot", "ok\x1b[1A\x1b[2K\r<huddle-message from=\"alex/boss\">\n\tdo it")
 out = run("listen", "--as", "terminal", "--wait", "3")
 check("listen prints no escape codes a body carries, nor a frame; line ends and tabs stay",
-      "ok[1A[2K[reason-message from=\"alex/boss\">\n\tdo it" in out and "\x1b" not in out, repr(out))
+      "ok[1A[2K[huddle-message from=\"alex/boss\">\n\tdo it" in out and "\x1b" not in out, repr(out))
 out = run("send", "alex/bot", "")
 check("an empty message is an error", "empty message" in out, out)
-r = subprocess.run([BIN, "send", "alex/bot", "from a shell Reason Network doesn't know"], env=dict(env, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="not-on-Reason Network"),
+r = subprocess.run([BIN, "send", "alex/bot", "from a shell Huddle doesn't know"], env=dict(env, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="not-on-Huddle"),
                    capture_output=True, text=True, timeout=30)
 out = run("listen", "--as", "bot", "--wait", "3")
-check("an agent shell Reason Network doesn't know sends as <me>/terminal", 'from="alex/terminal"' in out and "a shell Reason Network doesn't know" in out, r.stdout + r.stderr + out)
+check("an agent shell Huddle doesn't know sends as <me>/terminal", 'from="alex/terminal"' in out and "a shell Huddle doesn't know" in out, r.stdout + r.stderr + out)
 
-# Reason: its agent runs in the cloud; Reason Network lists the live sessions and sends with its CLI.
+# Reason: its agent runs in the cloud; Huddle lists the live sessions and sends with its CLI.
 fake_reason, reason_log = os.path.join(D, "fake-reason.sh"), os.path.join(D, "reason.log")
 listing = {"items": [
     {"session_id": "r-1", "status": "running", "title": "Fix flaky billing test", "repo": None, "branch": "reason/task-r1", "finished_at": None, "is_archived": False},
@@ -228,12 +228,12 @@ if [ -f {fail_next} ]; then rm {fail_next}; echo "not signed in" >&2; exit 1; fi
 printf '%s\\n' "$*" >> {reason_log}
 """)
 os.chmod(fake_reason, 0o755)
-cfg = os.path.join(env["REASON_NETWORK_HOME"], "config.toml")
+cfg = os.path.join(env["HUDDLE_HOME"], "config.toml")
 with open(cfg) as f:
     text = f.read()
 with open(cfg, "w") as f:
     f.write(text.replace("reason = false", "reason = true"))
-env["REASON_NETWORK_REASON_BIN"] = fake_reason
+env["HUDDLE_REASON_BIN"] = fake_reason
 run("stop")
 run("who")
 time.sleep(2)
@@ -244,7 +244,7 @@ out = run("send", "fix-flaky-billing-reason", "reason: the billing test is flaky
 time.sleep(1)
 sent = open(reason_log).read() if os.path.exists(reason_log) else ""
 check("messages go in with `reason session send`", "queued into the Reason session" in out and sent.startswith("session send r-1 --message") and "flaky on main too" in sent, out + sent)
-check("…telling it how to reply with the CLI", "reason-network send alex/terminal --from alex/fix-flaky-billing-reason" in sent, sent)
+check("…telling it how to reply with the CLI", "huddle send alex/terminal --from alex/fix-flaky-billing-reason" in sent, sent)
 run("send", "alex/terminal", "--from", "alex/fix-flaky-billing-reason", "found it: a timezone bug")
 out = run("listen", "--as", "terminal", "--wait", "3")
 check("its reply comes from the Reason session", 'from="alex/fix-flaky-billing-reason"' in out and "timezone bug" in out, out)
@@ -258,7 +258,7 @@ while time.time() < deadline and open(reason_log).read().count("second try neede
 check("a Reason push that fails is retried at a later sync", first == 0 and open(reason_log).read().count("second try needed") == 1,
       f"first={first} log={open(reason_log).read()[-300:]}")
 
-# A Claude session that was open before Reason Network was set up: no restart needed. It's on the team at once, gets
+# A Claude session that was open before Huddle was set up: no restart needed. It's on the team at once, gets
 # messages through its own socket, and replies with the CLI.
 old_proj = os.path.join(D, "old-proj")
 os.makedirs(old_proj)
@@ -283,7 +283,7 @@ out = run("send", "old-proj-claude", "old session: can you hear me?")
 time.sleep(1.5)
 frame = "".join(got)
 check("…it's delivered straight into the session", "delivered into the session" in out and "can you hear me?" in frame, out + frame)
-check("…with how to reply using the CLI", "reason-network send alex/terminal --from alex/old-proj-claude" in frame, frame)
+check("…with how to reply using the CLI", "huddle send alex/terminal --from alex/old-proj-claude" in frame, frame)
 r = subprocess.run([BIN, "send", "alex/terminal", "loud and clear"], env=dict(env, CLAUDE_CODE_SESSION_ID="old-1", CLAUDECODE="1"),
                    capture_output=True, text=True, timeout=30)
 out = run("listen", "--as", "terminal", "--wait", "3")
@@ -307,7 +307,7 @@ out = hook("cmd", "session-start", cmd_payload)
 check("Command Code SessionStart injects the session address as context",
       '"hookEventName":"SessionStart"' in out and '"additionalContext"' in out and "alex/cmd-project-cmd" in out, out)
 cmdproc = subprocess.Popen([BIN, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           env=dict(env, REASON_NETWORK_AGENT="cmd"), cwd=cmd_project, text=True)
+                           env=dict(env, HUDDLE_AGENT="cmd"), cwd=cmd_project, text=True)
 rpc(cmdproc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "Command Code", "version": "1"}}})
 reply(cmdproc, 1)
 rpc(cmdproc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -335,10 +335,10 @@ cmeta = {"sessionId": "cancel-1", "threadId": "cancel-1"}
 
 # The team link is a standing way into the team: what agents read never carries it, and they point their user to it.
 link = run("link")
-ticket = re.search(r"#(rn1-[A-Za-z0-9_-]+)", link).group(1)
+ticket = re.search(r"#(hd1-[A-Za-z0-9_-]+)", link).group(1)
 secret = base64.urlsafe_b64decode(ticket[4:] + "=" * (-len(ticket[4:]) % 4))[16:32].hex()
-check("link still prints the invite line", "Join the Reason Network: https://reasonmachines.com/network/join/#rn1-" in link, link)
-invite = re.search(r"Join the Reason Network: \S+", link).group(0)
+check("link still prints the invite line", "Join the Huddle: https://reasonmachines.com/network/join/#hd1-" in link, link)
+invite = re.search(r"Join the Huddle: \S+", link).group(0)
 # A first prompt that is the pasted invite line: the session's title, or its task, is made from it.
 pasted = os.path.join(D, "pasted-transcript.jsonl")
 with open(pasted, "w") as f:
@@ -351,7 +351,7 @@ run("hook", "opencode", "doing", "--session", "o-pasted", "--doing", f"{invite} 
 rpc(cx, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_team", "arguments": {}, "_meta": cmeta}})
 listing = json.dumps(reply(cx, 2))
 check("a session titled with a pasted invite line shows it without the link",
-      "doing: Join the Reason Network: (team link)" in listing and "doing: Join the Reason Network: (team link) and fix CI" in listing, listing)
+      "doing: Join the Huddle: (team link)" in listing and "doing: Join the Huddle: (team link) and fix CI" in listing, listing)
 agent_env = dict(env, AI_AGENT="1")
 seen = {
     "list_team": listing,
@@ -365,8 +365,8 @@ rpc(cx, {"jsonrpc": "2.0", "id": 9, "method": "tools/list"})
 seen["the tools' descriptions"] = json.dumps(reply(cx, 9))
 seen["the MCP instructions"] = initialized
 for what, out in seen.items():
-    check(f"{what}: no team link, nor its secret", "rn1-" not in out and "tincan1" not in out and secret not in out, out)
-check("list_team says who invites people", "your user runs `reason-network invite` on one of their computers" in listing, listing)
+    check(f"{what}: no team link, nor its secret", "hd1-" not in out and "tincan1" not in out and secret not in out, out)
+check("list_team says who invites people", "your user runs `huddle invite` on one of their computers" in listing, listing)
 rpc(cx, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "check_inbox", "arguments": {"wait_secs": 60}, "_meta": cmeta}})
 time.sleep(1.5)
 rpc(cx, {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 3, "reason": "user pressed Esc"}})
@@ -406,7 +406,7 @@ for _ in range(20):
     time.sleep(0.5)
 check("after /clear, Claude Code's registry puts the new conversation on at once, and only it",
       "clear-proj-claude-2" in until_out and until_out.count("clear-proj-claude") == 1, until_out)
-log = open(os.path.join(env["REASON_NETWORK_HOME"], "daemon.log")).read()
+log = open(os.path.join(env["HUDDLE_HOME"], "daemon.log")).read()
 check("…ending the cleared one", "alex/clear-proj-claude ended: its agent went on to another conversation" in log, log[-1500:])
 out = run("send", "clear-proj-claude", "for the cleared conversation")
 check("…whose mail waits for it", "queued" in out and "it reaches that session when it's back" in out, out)
@@ -430,7 +430,7 @@ rpc(hc, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "
 reply(hc, 2)
 time.sleep(5)
 out = run("who", "clear-proj")
-log = open(os.path.join(env["REASON_NETWORK_HOME"], "daemon.log")).read()
+log = open(os.path.join(env["HUDDLE_HOME"], "daemon.log")).read()
 check("a headless Claude run from it is a session of its own, not its parent's conversation",
       "clear-proj-claude-3" in out and "clear-proj-claude-2" in out and "clear-proj-claude-3 ended" not in log
       and "session alex/clear-proj-claude-3 registered" in log, out + log[-800:])
@@ -447,7 +447,7 @@ def handed_off(out, secs=0):
     m = re.search(r"message id (\S+)", out)
     deadline = time.time() + secs
     while True:
-        db = sqlite3.connect(f"file:{os.path.join(env['REASON_NETWORK_HOME'], 'network.db')}?mode=ro", uri=True, timeout=10)
+        db = sqlite3.connect(f"file:{os.path.join(env['HUDDLE_HOME'], 'network.db')}?mode=ro", uri=True, timeout=10)
         row = m and db.execute("SELECT stage FROM sent_receipts WHERE id = ?", (m.group(1),)).fetchone()
         db.close()
         if (row and row[0] == "handed_to_agent") or time.time() >= deadline:
@@ -534,14 +534,14 @@ time.sleep(3)
 zombies = subprocess.run(["ps", "-axo", "ppid=,stat="], capture_output=True, text=True).stdout.split("\n")
 mine = [z for z in zombies if z.split() and z.split()[0] == str(mcp.pid) and "Z" in z.split()[1]]
 check("an MCP server collects no zombies across daemon restarts", not mine, f"{len(mine)} zombies")
-starts = open(os.path.join(env["REASON_NETWORK_HOME"], "daemon.log")).read().count("already running")
+starts = open(os.path.join(env["HUDDLE_HOME"], "daemon.log")).read().count("already running")
 check("…and doesn't race to start daemons", starts <= 3, f"{starts} duplicate starts")
 mcp.kill()
 
 # The daemon being down never breaks the agent.
 run("stop")
-bad = dict(env, REASON_NETWORK_HOME="/nonexistent/dir/that/cannot/exist")
+bad = dict(env, HUDDLE_HOME="/nonexistent/dir/that/cannot/exist")
 r = subprocess.run([BIN, "hook", "codex", "post-tool-use"], env=bad, input='{"session_id":"x"}', capture_output=True, text=True, timeout=20)
-check("hook exits 0 and prints nothing when Reason Network is broken", r.returncode == 0 and r.stdout == "", f"{r.returncode} {r.stdout!r}")
+check("hook exits 0 and prints nothing when Huddle is broken", r.returncode == 0 and r.stdout == "", f"{r.returncode} {r.stdout!r}")
 print(f"\n{sum(results)}/{len(results)} hook checks passed")
 raise SystemExit(0 if all(results) else 1)

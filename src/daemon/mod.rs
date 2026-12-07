@@ -11,7 +11,6 @@ mod notify;
 mod reason;
 mod sessions;
 mod teamops;
-mod update;
 
 use crate::{
     config::Config,
@@ -40,7 +39,7 @@ use tokio::{
 const GIT_TTL: Duration = Duration::from_secs(30);
 const MAX_WAIT: u64 = 600;
 
-/// Runs the daemon. Only one runs per state folder (`REASON_NETWORK_HOME`): a second one exits, or with `service` waits its turn.
+/// Runs the daemon. Only one runs per state folder (`HUDDLE_HOME`): a second one exits, or with `service` waits its turn.
 pub async fn run(service: bool) -> Result<()> {
     // Windows runs what starts at logon in a console window of its own: carry on in a hidden process instead.
     #[cfg(windows)]
@@ -76,14 +75,7 @@ pub async fn run(service: bool) -> Result<()> {
     if daemon.cfg.reason {
         tokio::spawn(daemon.clone().reason_loop());
     }
-    if crate::managed() {
-        tokio::spawn(daemon.clone().relay_loop());
-    }
-    tokio::spawn(crate::migrate::run(log));
     tokio::spawn(daemon.clone().relays_loop());
-    if update::allowed(daemon.cfg.auto_update) {
-        tokio::spawn(daemon.clone().update_loop());
-    }
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -183,7 +175,7 @@ struct Live {
     through_reason: Option<bool>,
     reg: SessionReg,
     name: String,
-    /// The client connection (`reason network mcp`) that owns it; `None` for sessions known only through hooks.
+    /// The client connection (`huddle mcp`) that owns it; `None` for sessions known only through hooks.
     conn: Option<u64>,
     git: GitInfo,
     doing: Option<String>,
@@ -206,11 +198,11 @@ struct Live {
     /// It could be reached beyond its own hooks: an MCP server connected for it or attached a call to it, a push channel
     /// delivers into it (Claude Code's inbox, `codex queue`, the opencode and pi plugins, Reason), or it is one of the
     /// person's own mailboxes. Only such a session keeps its name while offline: a run only its hooks ever saw (a
-    /// one-shot or headless run without Reason Network's tools) was never reachable, and won't be.
+    /// one-shot or headless run without Huddle's tools) was never reachable, and won't be.
     attached: bool,
     /// The `CODEX_HOME` a Codex session's hooks run with; `None` for the default home (and other agents).
     codex_home: Option<String>,
-    /// Its hooks have already said who it is on Reason Network (Antigravity hooks run before every invocation).
+    /// Its hooks have already said who it is on Huddle (Antigravity hooks run before every invocation).
     introduced: bool,
     /// The default name it went by before its conversation's title named it, which it was told at its start: that
     /// name is still its own (no other session takes it) and mail to it comes here. Remembered with the session
@@ -566,7 +558,7 @@ mod scoped;
 
 #[cfg(test)]
 fn test_daemon(cfg: Config) -> Daemon {
-    let inbox = std::env::temp_dir().join(format!("reason-network-inbox-{}", ulid::Ulid::generate()));
+    let inbox = std::env::temp_dir().join(format!("huddle-inbox-{}", ulid::Ulid::generate()));
     let store = Store::open(std::path::Path::new(":memory:"), inbox).unwrap();
     Daemon::with(cfg, store, SecretKey::generate()).unwrap()
 }
@@ -578,7 +570,7 @@ mod tests {
     /// A daemon whose stored team has this machine in it as `machine`.
     fn in_team_as(machine: &str, cfg: Config) -> Daemon {
         let key = SecretKey::generate();
-        let inbox = std::env::temp_dir().join(format!("reason-network-inbox-{}", ulid::Ulid::generate()));
+        let inbox = std::env::temp_dir().join(format!("huddle-inbox-{}", ulid::Ulid::generate()));
         let store = Store::open(std::path::Path::new(":memory:"), inbox).unwrap();
         let team = TeamState::found("acme", "alex", machine, &key);
         store.set("team", &serde_json::to_string(&team).unwrap()).unwrap();
@@ -594,7 +586,7 @@ mod tests {
     fn outside_a_team_the_machine_name_is_the_configs() {
         let d = test_daemon(named("Studio Box"));
         assert_eq!(d.machine, util::hostname(Some("Studio Box")));
-        // With `REASON_NETWORK_MACHINE` set where the tests run, that name wins over both.
+        // With `HUDDLE_MACHINE` set where the tests run, that name wins over both.
         if paths::env_var("MACHINE").is_err() {
             assert_eq!(d.machine, "studio-box");
         }

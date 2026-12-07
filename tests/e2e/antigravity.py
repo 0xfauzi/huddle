@@ -5,7 +5,7 @@ This verifies the documented adapter interface; it does not launch Google's App 
 import json, os, pathlib, select, socket, subprocess, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-BIN = ROOT / 'target/debug/reason-network'
+BIN = ROOT / 'target/debug/huddle'
 
 def main():
     with tempfile.TemporaryDirectory(prefix='rn-antigravity-', dir='/tmp') as directory:
@@ -13,8 +13,8 @@ def main():
         project = root / 'project'; project.mkdir()
         state = root / 'network'; executables = root / 'bin'; executables.mkdir()
         log = root / 'calls.jsonl'; fail = root / 'refuse'
-        env = {k:v for k,v in os.environ.items() if not k.startswith(('CLAUDE','CODEX','GEMINI','REASON_NETWORK','TINCAN'))}
-        env.update(REASON_NETWORK_HOME=str(state),REASON_NETWORK_NO_SERVICE='1',REASON_NETWORK_NO_UPDATE='1',REASON_NETWORK_NO_TRAY='1',REASON_NETWORK_NO_MDNS='1',REASON_NETWORK_MACHINE='fixture',PATH=str(executables)+os.pathsep+env.get('PATH',''),ANTIGRAVITY_PROBE_LOG=str(log),ANTIGRAVITY_PROBE_FAIL=str(fail))
+        env = {k:v for k,v in os.environ.items() if not k.startswith(('CLAUDE','CODEX','GEMINI','HUDDLE','TINCAN'))}
+        env.update(HUDDLE_HOME=str(state),HUDDLE_NO_SERVICE='1',HUDDLE_NO_UPDATE='1',HUDDLE_NO_TRAY='1',HUDDLE_NO_MDNS='1',HUDDLE_MACHINE='fixture',PATH=str(executables)+os.pathsep+env.get('PATH',''),ANTIGRAVITY_PROBE_LOG=str(log),ANTIGRAVITY_PROBE_FAIL=str(fail))
         api = executables / 'agentapi'
         api.write_text('#!/usr/bin/env python3\nimport os,sys,json\nif os.path.exists(os.environ["ANTIGRAVITY_PROBE_FAIL"]): sys.exit(1)\nwith open(os.environ["ANTIGRAVITY_PROBE_LOG"],"a") as f: print(json.dumps(sys.argv[1:]),file=f)\n')
         api.chmod(0o700)
@@ -64,7 +64,7 @@ def main():
             assert receipt(ids)[0]['stage']=='handed_to_agent'
             print('PASS native PreInvocation injects; PostTool leaves mail unread')
             hooks(second,'user-prompt-submit')
-            mcp=subprocess.Popen([str(BIN),'mcp'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=dict(env,REASON_NETWORK_AGENT='antigravity'),cwd=project)
+            mcp=subprocess.Popen([str(BIN),'mcp'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=dict(env,HUDDLE_AGENT='antigravity'),cwd=project)
             def rpc(i,method,params):
                 mcp.stdin.write(json.dumps(dict(jsonrpc='2.0',id=i,method=method,params=params))+'\n');mcp.stdin.flush()
                 if not select.select([mcp.stdout],[],[],10)[0]:

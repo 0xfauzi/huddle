@@ -1193,6 +1193,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
+name = "huddle"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "cliclack",
+ "console",
+ "data-encoding",
+ "deunicode",
+ "futures-lite",
+ "getrandom 0.4.3",
+ "iroh",
+ "iroh-mdns-address-lookup",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "ring",
+ "rmcp",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+ "toml_edit",
+ "tracing-core",
+ "tray-icon",
+ "ulid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2754,40 +2788,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
 dependencies = [
  "rand_core",
-]
-
-[[package]]
-name = "reason-network"
-version = "0.12.17"
-dependencies = [
- "anyhow",
- "blake3",
- "clap",
- "cliclack",
- "console",
- "data-encoding",
- "deunicode",
- "futures-lite",
- "getrandom 0.4.3",
- "iroh",
- "iroh-mdns-address-lookup",
- "libc",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "ring",
- "rmcp",
- "rusqlite",
- "schemars",
- "serde",
- "serde_json",
- "tokio",
- "toml",
- "toml_edit",
- "tracing-core",
- "tray-icon",
- "ulid",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

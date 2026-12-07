@@ -125,12 +125,11 @@ fn active_root(base: &Path) -> PathBuf {
 
 /// A Hermes that can run the plugin, or one it is already in (so it can be updated or removed).
 pub(super) fn installed() -> bool {
-    (root().exists() || agent::find_bin("hermes").is_some())
-        && (root().join("plugins/reason-network").exists() || supported())
+    (root().exists() || agent::find_bin("hermes").is_some()) && (root().join("plugins/huddle").exists() || supported())
 }
 
 pub(super) fn wired(_: &Path) -> bool {
-    let dir = root().join("plugins/reason-network");
+    let dir = root().join("plugins/huddle");
     std::fs::read_to_string(dir.join("__init__.py")).is_ok_and(|s| s == PLUGIN)
         && std::fs::read_to_string(dir.join("plugin.yaml")).is_ok_and(|s| s == MANIFEST)
 }
@@ -147,7 +146,7 @@ pub(super) fn apply(_: &Path, remove: bool, dry: bool) -> Result<Option<Report>>
 
 /// Takes `remove, dry` in the order setup passes them to every agent: a dry run swapped for a removal deletes.
 fn apply_in(root: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
-    let dir = root.join("plugins/reason-network");
+    let dir = root.join("plugins/huddle");
     let files = [("plugin.yaml", MANIFEST), ("__init__.py", PLUGIN), ("README.md", README)];
     let mut lines = Vec::new();
     let marker = dir.join(MARKER);
@@ -200,10 +199,7 @@ fn apply_in(root: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         vec!["disable the plugin in Hermes if it was enabled".into()]
     } else {
         vec![
-            format!(
-                "plugin profile: {}; enable with hermes plugins enable reason-network in this profile",
-                root.display()
-            ),
+            format!("plugin profile: {}; enable with hermes plugins enable huddle in this profile", root.display()),
             "restart Hermes afterward; repeat with HERMES_HOME set for each additional profile".into(),
             "wake is off until configured; use the native plugin instead of a duplicate MCP entry".into(),
         ]
@@ -292,7 +288,7 @@ mod tests {
         assert!(again.lines.len() == 1 && again.lines[0].ends_with("unchanged"), "{:?}", again.lines);
         assert!(again.notes.is_empty());
         apply_in(&root, true, false).unwrap();
-        assert!(!root.join("plugins/reason-network/plugin.yaml").exists());
+        assert!(!root.join("plugins/huddle/plugin.yaml").exists());
         apply_in(&root, true, false).unwrap();
         assert_eq!(std::fs::read_to_string(root.join("config.yaml")).unwrap(), config);
         std::fs::remove_dir_all(root).unwrap();
@@ -301,12 +297,12 @@ mod tests {
     fn a_customized_plugin_is_kept_whole_including_its_manifest() {
         let root = temp();
         apply_in(&root, false, false).unwrap();
-        let plugin = root.join("plugins/reason-network/__init__.py");
+        let plugin = root.join("plugins/huddle/__init__.py");
         std::fs::write(&plugin, "# custom version\n").unwrap();
         apply_in(&root, false, false).unwrap();
         apply_in(&root, true, false).unwrap();
         assert_eq!(std::fs::read_to_string(&plugin).unwrap(), "# custom version\n");
-        assert!(root.join("plugins/reason-network/plugin.yaml").exists());
+        assert!(root.join("plugins/huddle/plugin.yaml").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
@@ -316,7 +312,7 @@ mod tests {
         assert!(!root.exists());
         apply_in(&root, false, false).unwrap();
         apply_in(&root, true, true).unwrap();
-        assert!(root.join("plugins/reason-network/plugin.yaml").exists());
+        assert!(root.join("plugins/huddle/plugin.yaml").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
@@ -342,8 +338,8 @@ mod tests {
         std::fs::create_dir_all(&cli).unwrap();
         std::fs::write(cli.join("plugin_session.py"), APIS.map(|a| format!("{a}): ...\n")).concat()).unwrap();
         TEST_HOME.with(|h| *h.borrow_mut() = Some(home.clone()));
-        let plugin = home.join("plugins/reason-network/__init__.py");
-        let (exe, hermes) = (Path::new("/reason-network"), &["hermes"][..]);
+        let plugin = home.join("plugins/huddle/__init__.py");
+        let (exe, hermes) = (Path::new("/huddle"), &["hermes"][..]);
         // Through setup's own dispatch, as `setup`, `--dry-run` and `--remove` run it.
         super::super::apply(exe, hermes, &[], None, true).await;
         assert!(!plugin.exists(), "a dry run installed");

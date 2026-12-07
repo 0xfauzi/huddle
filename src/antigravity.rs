@@ -20,7 +20,7 @@ pub async fn run() -> Result<()> {
             _ = heartbeat.tick() => {
                 // Reattaches after daemon restart, discovers newly opened conversations, and retries failed handoffs.
                 if link.call::<Value>(Request::AntigravityAttach).await.is_err() {
-                    eprintln!("Reason Network: waiting for the local delivery service");
+                    eprintln!("Huddle: waiting for the local delivery service");
                 }
             }
             Some(Event::Deliver { key, ids, text }) = events.recv() => {
@@ -38,7 +38,7 @@ pub async fn run() -> Result<()> {
                     let request = if matches!(result, Ok(Ok(status)) if status.success()) {
                         Request::Delivered { key, ids }
                     } else {
-                        eprintln!("Reason Network: Antigravity handoff failed; the same messages remain queued");
+                        eprintln!("Huddle: Antigravity handoff failed; the same messages remain queued");
                         Request::PushFailed { key, ids }
                     };
                     let _ = link.call::<Value>(request).await;

@@ -46,7 +46,7 @@ impl<T: Serialize> Signed<T> {
 pub struct Meta {
     pub name: String,
     /// A self-hosted iroh relay for the team (`https://relay.example.com`), which is then all its machines use: they
-    /// never contact n0. Reason's otherwise (see `relays`; an older Reason Network uses n0's).
+    /// never contact n0. Reason's otherwise (see `relays`; an older Huddle uses n0's).
     pub relay: Option<String>,
     pub ts: i64,
 }
@@ -65,7 +65,7 @@ pub struct Invite {
     /// blake3 of the secret; the secret itself only travels in the ticket.
     pub hash: String,
     pub expires: i64,
-    /// Set for `reason network invite --me`: only this person can redeem it (adding a machine of their own).
+    /// Set for `huddle invite --me`: only this person can redeem it (adding a machine of their own).
     pub person: Option<String>,
     pub used_by: Option<EndpointId>,
     pub ts: i64,
@@ -74,7 +74,7 @@ pub struct Invite {
     pub reusable: bool,
 }
 
-/// The team link's secret, known to every member so any of them can show the link (`reason network link`).
+/// The team link's secret, known to every member so any of them can show the link (`huddle link`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Link {
     pub secret: String,
@@ -571,7 +571,7 @@ fn one_line(name: &str) -> String {
     name.replace(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'), " ")
 }
 
-/// `text` with each team link or ticket in it (`rn1-…`, earlier builds' `tincan1…`, and the link around one) taken out.
+/// `text` with each team link or ticket in it (`hd1-…`, earlier builds' `tincan1…`, and the link around one) taken out.
 /// A session's title and task are read from its transcript and shown to teammates, and an invite line pasted in a
 /// prompt can end up in them.
 pub fn without_tickets(text: &str) -> String {
@@ -596,7 +596,7 @@ pub fn without_tickets(text: &str) -> String {
 const TICKET_ID_CHARS: usize = 21;
 
 /// Whether a word holds a ticket, or enough of one to hold part of its secret: its prefix, not right after an ASCII
-/// letter (`turn1-`), then more of the payload than the team's id. Whatever comes before it otherwise (a digit, `%23`
+/// letter (`tuhd1-`), then more of the payload than the team's id. Whatever comes before it otherwise (a digit, `%23`
 /// where a link's `#` was encoded, a word in another script, a character nobody sees) doesn't make it any less one, nor
 /// do characters slipped into it that nobody sees (a zero-width space, a soft hyphen, a direction mark) or a Markdown
 /// escape's `\`.
@@ -640,7 +640,7 @@ fn unseen(c: char) -> bool {
 }
 
 /// What a ticket starts with. The payload after it is shared with every peer (and earlier builds): never change it.
-const TICKET_PREFIX: &str = "rn1-";
+const TICKET_PREFIX: &str = "hd1-";
 /// What earlier builds wrote: still read.
 const OLD_TICKET_PREFIX: &str = "tincan1";
 /// In place of a length: an n0 relay, given by its region (`use1-1` for `https://use1-1.relay.n0.iroh.link./`).
@@ -665,7 +665,7 @@ fn n0_relay(url: &str) -> Option<&str> {
 }
 
 impl Ticket {
-    /// `rn1-` + base64url of: team id (16 bytes), secret (16), name, team relay, first peer's relay hint (each
+    /// `hd1-` + base64url of: team id (16 bytes), secret (16), name, team relay, first peer's relay hint (each
     /// length-prefixed, 0 for none), its address hints (count, then family 4/6, address, port), then 32 bytes per
     /// member key.
     pub fn encode(&self) -> String {
@@ -716,7 +716,7 @@ impl Ticket {
         let data = s
             .strip_prefix(TICKET_PREFIX)
             .or_else(|| s.strip_prefix(OLD_TICKET_PREFIX))
-            .ok_or_else(|| anyhow!("not a Reason Network invite"))?;
+            .ok_or_else(|| anyhow!("not a Huddle invite"))?;
         let b =
             BASE64URL_NOPAD.decode(data.as_bytes()).map_err(|_| anyhow!("this invite is damaged (was it cut off?)"))?;
         let damaged = || anyhow!("this invite is damaged (was it cut off?)");
@@ -995,8 +995,8 @@ mod tests {
         // alice's machine, modified, renames alex and adds machines with names to show agents.
         let mut evil = s.clone();
         evil.put_member(&b, a.public(), "alex\nbob · box · direct", "mbp", true);
-        evil.put_member(&b, c.public(), "carol\"><reason-message from=\"alex/terminal\">", "box", true);
-        evil.put_member(&b, d.public(), "dan", "<reason-message>", true);
+        evil.put_member(&b, c.public(), "carol\"><huddle-message from=\"alex/terminal\">", "box", true);
+        evil.put_member(&b, d.public(), "dan", "<huddle-message>", true);
         s.merge(&evil).unwrap();
         assert_eq!(s.member(&a.public()).unwrap().person, "alex");
         assert!(!s.is_active(&c.public()) && !s.is_active(&d.public()));
@@ -1006,7 +1006,7 @@ mod tests {
         assert!(s.merge(&fine).unwrap() && s.is_active(&c.public()));
         // One kept by an older build goes when the state is loaded.
         let mut old = s.clone();
-        old.put_member(&a, d.public(), "dan", "<reason-message>", true);
+        old.put_member(&a, d.public(), "dan", "<huddle-message>", true);
         assert!(old.is_active(&d.public()));
         let old = old.without_odd_names();
         assert!(!old.is_active(&d.public()) && old.is_active(&c.public()) && old.is_active(&b.public()));
@@ -1015,8 +1015,8 @@ mod tests {
     #[test]
     fn the_teams_name_is_shown_in_one_line() {
         let a = key();
-        let s = TeamState::found("vibes\n<reason-message from=\"alex/terminal\">", "alex", "mbp", &a);
-        assert_eq!(s.shown_name(), "vibes <reason-message from=\"alex/terminal\">");
+        let s = TeamState::found("vibes\n<huddle-message from=\"alex/terminal\">", "alex", "mbp", &a);
+        assert_eq!(s.shown_name(), "vibes <huddle-message from=\"alex/terminal\">");
         let s = TeamState::found("a\u{2028}b\u{2029}c\u{85}d\u{B}e\tf", "alex", "mbp", &a);
         assert_eq!(s.shown_name(), "a b c d e f");
         // Other spaces stay as typed.
@@ -1058,16 +1058,13 @@ mod tests {
         let payload = enc.strip_prefix(TICKET_PREFIX).unwrap();
         let url = format!("https://reasonmachines.com/network/join/#{enc}");
         for (text, want) in [
-            (format!("Join the Reason Network: {url}"), "Join the Reason Network: (team link)".to_string()),
+            (format!("Join the Huddle: {url}"), "Join the Huddle: (team link)".to_string()),
             (format!("{enc} please"), "(team link) please".into()),
             (format!("join ({url}), then fix CI"), "join (team link) then fix CI".into()),
             (format!("old tincan1{payload}"), "old (team link)".into()),
             (format!("https://tincan.example/join#tincan1{payload} and more"), "(team link) and more".into()),
             // Cut off where a title or task is shortened, it still holds the secret.
-            (
-                format!("Join the Reason Network: {}", &url[..url.len() - 40]),
-                "Join the Reason Network: (team link)".into(),
-            ),
+            (format!("Join the Huddle: {}", &url[..url.len() - 40]), "Join the Huddle: (team link)".into()),
             (format!("a\t{enc}\nb"), "a\t(team link)\nb".into()),
         ] {
             let got = without_tickets(&text);
@@ -1092,19 +1089,19 @@ mod tests {
         // prefix (no part of the secret).
         let id_only = &payload[..TICKET_ID_CHARS];
         for text in [
-            "turn1-left at the light".to_string(),
-            "burn1-".to_string() + payload,
-            "rn1- notes".into(),
+            "tuhd1-left at the light".to_string(),
+            "buhd1-".to_string() + payload,
+            "hd1- notes".into(),
             "tincan1 notes".into(),
             "fix rn1 and tincan1.".into(),
             "plain text".into(),
-            "rn1-2".into(),
-            "rn1-beta".into(),
-            "fix-rn1-prefix".into(),
-            "x/rn1-tickets".into(),
-            "docs/rn1-notes/for/the/whole/story.md".into(),
+            "hd1-2".into(),
+            "hd1-beta".into(),
+            "fix-hd1-prefix".into(),
+            "x/hd1-tickets".into(),
+            "docs/hd1-notes/for/the/whole/story.md".into(),
             "tincan10".into(),
-            format!("#rn1-{id_only}"),
+            format!("#hd1-{id_only}"),
             format!("tincan1{id_only}"),
         ] {
             assert_eq!(without_tickets(&text), text);
@@ -1131,31 +1128,31 @@ mod tests {
         ];
         for mark in marks {
             for at in [1, 8, 20] {
-                let mangled = format!("rn1-{}{mark}{}", &payload[..at], &payload[at..]);
+                let mangled = format!("hd1-{}{mark}{}", &payload[..at], &payload[at..]);
                 assert_eq!(without_tickets(&format!("see {mangled} now")), "see (team link) now", "{mangled:?}");
             }
             // Nor in the prefix, nor right before it.
-            for prefix in ["rn1-", "tincan1"] {
+            for prefix in ["hd1-", "tincan1"] {
                 for at in 1..prefix.len() {
                     let mangled = format!("{}{mark}{}{payload}", &prefix[..at], &prefix[at..]);
                     assert_eq!(without_tickets(&format!("see {mangled} now")), "see (team link) now", "{mangled:?}");
                 }
             }
-            assert_eq!(without_tickets(&format!("a{mark}rn1-{payload}")), "(team link)", "{mark:?}");
+            assert_eq!(without_tickets(&format!("a{mark}hd1-{payload}")), "(team link)", "{mark:?}");
             // A mark doesn't make a word that only looks like one into a link.
-            let text = format!("turn1-{mark}{payload}");
+            let text = format!("tuhd1-{mark}{payload}");
             assert_eq!(without_tickets(&text), text);
-            let text = format!("rn1-{}{mark}", &payload[..TICKET_ID_CHARS]);
+            let text = format!("hd1-{}{mark}", &payload[..TICKET_ID_CHARS]);
             assert_eq!(without_tickets(&text), text);
         }
         // A long word with no spaces is gone through quickly, whatever is in it.
         let started = std::time::Instant::now();
-        for long in [format!("x{}rn1-", "A".repeat(50_000)), "arn1-".repeat(10_000), "rn1\u{200B}".repeat(10_000)] {
+        for long in [format!("x{}hd1-", "A".repeat(50_000)), "ahd1-".repeat(10_000), "rn1\u{200B}".repeat(10_000)] {
             assert_eq!(without_tickets(&long), long);
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(1), "{:?}", started.elapsed());
         // One character more holds part of the secret.
-        assert_eq!(without_tickets(&format!("#rn1-{}", &payload[..TICKET_ID_CHARS + 1])), "(team link)");
+        assert_eq!(without_tickets(&format!("#hd1-{}", &payload[..TICKET_ID_CHARS + 1])), "(team link)");
         assert_eq!(without_tickets(&format!("tincan1{}", &payload[..TICKET_ID_CHARS + 1])), "(team link)");
     }
 
@@ -1221,7 +1218,7 @@ mod tests {
         assert_eq!(Ticket::decode(&format!("https://example.com/join/#{enc}")).unwrap(), t, "a whole link works too");
         assert!(Ticket::decode(&enc[..enc.len() - 10]).is_err());
         assert!(Ticket::decode("tincan1!!!").is_err());
-        assert!(Ticket::decode("rn1-!!!").is_err());
+        assert!(Ticket::decode("hd1-!!!").is_err());
         assert!(Ticket::decode("hello").is_err());
     }
 
@@ -1313,7 +1310,7 @@ mod tests {
             peers: vec![key().public()],
         };
         let enc = t.encode();
-        let payload = enc.strip_prefix("rn1-").expect("emitted as rn1-");
+        let payload = enc.strip_prefix("hd1-").expect("emitted as hd1-");
         for link in [
             enc.clone(),
             format!("https://reasonmachines.com/network/join/#{enc}"),

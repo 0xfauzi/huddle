@@ -1,14 +1,13 @@
 [package]
-name = "reason-network"
-version = "0.12.17"
+name = "huddle"
+version = "0.1.0"
 edition = "2024"
-description = "Reason Network: the team directory and message bus behind reason network, for coding agents across machines"
+description = "Huddle: a team directory and message bus for coding agents across machines, kept apart by project"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/reason-machines/reason-network"
 publish = false
 
 [[bin]]
-name = "reason-network"
+name = "huddle"
 path = "src/main.rs"
 
 [dependencies]

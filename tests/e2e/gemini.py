@@ -1,6 +1,6 @@
 """Gemini CLI windows against one isolated daemon, launched the way Gemini 0.65 does it: each window is its own process
 (standing in for Gemini's node), which runs its hooks through a shell (`powershell -NoProfile -Command` on Windows,
-`sh -c` elsewhere) with GEMINI_SESSION_ID in the hooks' env only, and starts `reason-network mcp` directly with no
+`sh -c` elsewhere) with GEMINI_SESSION_ID in the hooks' env only, and starts `huddle mcp` directly with no
 session id. A window is one session, at its hooks' tier, and the one its agent speaks as.
 
     cargo build && python3 tests/e2e/gemini.py
@@ -9,7 +9,7 @@ import json, os, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = ".exe" if os.name == "nt" else ""
-BIN = os.path.join(ROOT, "target", "debug", "reason-network" + EXE)
+BIN = os.path.join(ROOT, "target", "debug", "huddle" + EXE)
 UTF8 = dict(text=True, encoding="utf-8", errors="replace")
 
 
@@ -40,7 +40,7 @@ def window(proj, base):
         cmd, _, arg = line.strip().partition(" ")
         out = ""
         if cmd == "mcp":
-            mcp = subprocess.Popen([BIN, "mcp"], env=dict(base, GEMINI_CLI="1", REASON_NETWORK_AGENT="gemini"),
+            mcp = subprocess.Popen([BIN, "mcp"], env=dict(base, GEMINI_CLI="1", HUDDLE_AGENT="gemini"),
                                    cwd=proj, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, **UTF8)
             rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -64,12 +64,12 @@ def window(proj, base):
 
 
 def main():
-    d = tempfile.mkdtemp(prefix="reason-network-gemini-")
+    d = tempfile.mkdtemp(prefix="huddle-gemini-")
     proj = os.path.join(d, "app")
     os.makedirs(proj)
-    base = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "GEMINI", "REASON_NETWORK", "TINCAN"))}
-    base.update(REASON_NETWORK_HOME=os.path.join(d, "home"), REASON_NETWORK_NO_MDNS="1", REASON_NETWORK_NO_SERVICE="1",
-                REASON_NETWORK_NO_TRAY="1", REASON_NETWORK_NO_UPDATE="1", REASON_NETWORK_MACHINE="box")
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "GEMINI", "HUDDLE", "TINCAN"))}
+    base.update(HUDDLE_HOME=os.path.join(d, "home"), HUDDLE_NO_MDNS="1", HUDDLE_NO_SERVICE="1",
+                HUDDLE_NO_TRAY="1", HUDDLE_NO_UPDATE="1", HUDDLE_MACHINE="box")
     results = []
 
     def check(name, ok, detail=""):

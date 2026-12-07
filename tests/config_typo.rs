@@ -23,14 +23,14 @@ impl Drop for Daemon {
     }
 }
 /// The binary, keeping its state in `home` and starting no service, updater, tray or mDNS.
-fn reason_network(home: &Path) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_reason-network"));
+fn huddle(home: &Path) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle"));
     c.env("HOME", home)
-        .env("REASON_NETWORK_HOME", home)
-        .env("REASON_NETWORK_NO_UPDATE", "1")
-        .env("REASON_NETWORK_NO_TRAY", "1")
-        .env("REASON_NETWORK_NO_MDNS", "1")
-        .env("REASON_NETWORK_NO_SERVICE", "1");
+        .env("HUDDLE_HOME", home)
+        .env("HUDDLE_NO_UPDATE", "1")
+        .env("HUDDLE_NO_TRAY", "1")
+        .env("HUDDLE_NO_MDNS", "1")
+        .env("HUDDLE_NO_SERVICE", "1");
     c
 }
 #[test]
@@ -39,7 +39,7 @@ fn broken_config_keeps_the_daemon_available_and_warns_clients() {
         let home = Home(std::env::temp_dir().join(format!("rn-config-private-{}-{case}", std::process::id())));
         fs::create_dir_all(&home.0).unwrap();
         fs::write(home.0.join("config.toml"), config).unwrap();
-        let command = || reason_network(&home.0);
+        let command = || huddle(&home.0);
         let mut daemon = Daemon(command().arg("daemon").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
         let deadline = Instant::now() + Duration::from_secs(10);
         while !home.0.join("network.sock").exists() && Instant::now() < deadline {
@@ -50,9 +50,9 @@ fn broken_config_keeps_the_daemon_available_and_warns_clients() {
         let who = command().arg("who").output().unwrap();
         assert!(who.status.success(), "{}", String::from_utf8_lossy(&who.stderr));
         let output = String::from_utf8_lossy(&who.stdout);
-        assert!(output.contains("! Reason Network"));
+        assert!(output.contains("! Huddle"));
         assert!(output.contains("ask your user to fix"));
-        assert_eq!(output.contains("Reason Network is paused"), case == "syntax");
+        assert_eq!(output.contains("Huddle is paused"), case == "syntax");
         // Warnings stay on stderr. Hosts may parse stdout as JSON, so it must remain
         // empty when the paused folder produces no hook response.
         for host in [
@@ -113,7 +113,7 @@ fn broken_config_keeps_the_daemon_available_and_warns_clients() {
 /// What a tool `call` (its name and arguments) says when its MCP server starts in `folder`.
 fn mcp_says(home: &Path, folder: &Path, call: Value) -> String {
     let mut server = Daemon(
-        reason_network(home)
+        huddle(home)
             .arg("mcp")
             .current_dir(folder)
             .env_remove("CLAUDE_PROJECT_DIR")
@@ -148,7 +148,7 @@ fn mcp_says(home: &Path, folder: &Path, call: Value) -> String {
     let text = reply_to(2)["result"]["content"][0]["text"].as_str().unwrap().to_string();
     // In a folder that is on, the server starts a daemon: don't leave it running.
     if home.join("network.sock").exists() {
-        let _ = reason_network(home).arg("stop").output();
+        let _ = huddle(home).arg("stop").output();
     }
     text
 }
@@ -165,17 +165,17 @@ fn mcp_tools_blame_the_file_only_when_the_user_turned_nothing_off() {
     };
     // The file can't be read, so every folder is off. The user turned none off, and is the one to fix the file.
     let text = says("[inbound\n");
-    assert!(text.starts_with("Reason Network is paused: ask your user to fix"), "{text}");
-    assert!(!text.contains("turned Reason Network off"), "{text}");
+    assert!(text.starts_with("Huddle is paused: ask your user to fix"), "{text}");
+    assert!(!text.contains("turned Huddle off"), "{text}");
     // A folder the user turned off says so.
-    assert_eq!(says(&off), "Your user turned Reason Network off for this folder");
+    assert_eq!(says(&off), "Your user turned Huddle off for this folder");
     // Also when another setting can't be read: the warning follows.
     let text = says(&format!("port = \"41641\"\n{off}"));
-    let said = "Your user turned Reason Network off for this folder; Reason Network could not read some settings:";
+    let said = "Your user turned Huddle off for this folder; Huddle could not read some settings:";
     assert!(text.starts_with(said), "{text}");
     // A folder that is off only because its own entry can't be read wasn't turned off by the user either.
     let text = says(&format!("[folders]\n\"{}\" = true\n", folder.display()));
-    assert!(text.starts_with("Reason Network could not read some settings: ask your user to fix"), "{text}");
+    assert!(text.starts_with("Huddle could not read some settings: ask your user to fix"), "{text}");
 }
 
 #[test]
@@ -183,16 +183,16 @@ fn an_agents_shell_is_told_the_file_is_unreadable_not_that_its_folder_was_turned
     let home = Home(std::env::temp_dir().join(format!("rn-config-send-{}", std::process::id())));
     fs::create_dir_all(&home.0).unwrap();
     fs::write(home.0.join("config.toml"), "[inbound\n").unwrap();
-    let send = reason_network(&home.0).args(["send", "alice/work", "hello"]).env("AI_AGENT", "1").output().unwrap();
+    let send = huddle(&home.0).args(["send", "alice/work", "hello"]).env("AI_AGENT", "1").output().unwrap();
     // It must stop before reaching a daemon; if it did start one, don't leave it running.
     let started = home.0.join("network.sock").exists();
     if started {
-        let _ = reason_network(&home.0).arg("stop").output();
+        let _ = huddle(&home.0).arg("stop").output();
     }
     let stderr = String::from_utf8_lossy(&send.stderr);
     let error = stderr.lines().find(|l| l.starts_with("Error:")).unwrap_or_default();
     assert!(!send.status.success() && !started, "{stderr}");
-    assert!(error.contains("ask your user to fix") && !error.contains("turned Reason Network off"), "{stderr}");
+    assert!(error.contains("ask your user to fix") && !error.contains("turned Huddle off"), "{stderr}");
 }
 
 /// A temporary folder holding the state (`home`) and, apart from it, a project with a file in a subfolder that is
@@ -211,7 +211,7 @@ fn project_with_a_private_file(name: &str) -> (Home, PathBuf, PathBuf) {
 #[test]
 fn an_agents_shell_sends_no_file_from_a_folder_that_is_off_when_another_setting_cannot_be_read() {
     let (_root, home, project) = project_with_a_private_file("send-file");
-    let send = reason_network(&home)
+    let send = huddle(&home)
         .args(["send", "alice/work", "hello", "--file", "private/notes.txt"])
         .current_dir(&project)
         .env("AI_AGENT", "1")
@@ -220,11 +220,11 @@ fn an_agents_shell_sends_no_file_from_a_folder_that_is_off_when_another_setting_
         .unwrap();
     let started = home.join("network.sock").exists();
     if started {
-        let _ = reason_network(&home).arg("stop").output();
+        let _ = huddle(&home).arg("stop").output();
     }
     let stderr = String::from_utf8_lossy(&send.stderr);
     assert!(!send.status.success() && !started, "{stderr}");
-    assert!(stderr.contains("private/notes.txt is in a folder your user turned Reason Network off for"), "{stderr}");
+    assert!(stderr.contains("private/notes.txt is in a folder your user turned Huddle off for"), "{stderr}");
 }
 
 #[test]
@@ -232,5 +232,5 @@ fn mcp_tools_send_no_file_from_a_folder_that_is_off_when_another_setting_cannot_
     let (_root, home, project) = project_with_a_private_file("mcp-file");
     let args = json!({"to": "alice/work", "message": "hello", "files": ["private/notes.txt"]});
     let text = mcp_says(&home, &project, json!({"name": "send_message", "arguments": args}));
-    assert!(text.contains("private/notes.txt is in a folder your user turned Reason Network off for"), "{text}");
+    assert!(text.contains("private/notes.txt is in a folder your user turned Huddle off for"), "{text}");
 }

@@ -1,8 +1,8 @@
 //! Reason sessions. Reason's agent runs in its cloud, so there is no hook or MCP server here: when `reason` is on
-//! (`reason network setup`), the daemon lists your live Reason sessions (`reason session list --json`) every few seconds,
-//! and delivers to them with `reason session send`. They reply through the Reason Network CLI, which runs here.
+//! (`huddle setup`), the daemon lists your live Reason sessions (`reason session list --json`) every few seconds,
+//! and delivers to them with `reason session send`. They reply through the Huddle CLI, which runs here.
 //!
-//! Where the Reason CLI manages this engine, the daemon also keeps the CLI's `reason network __relay` running: it
+//! Where the Reason CLI manages this engine, the daemon also keeps the CLI's `huddle __relay` running: it
 //! carries the workspace's cloud agents' calls (Reason's hosted tools) onto the network, for as long as the daemon runs.
 
 use super::{Daemon, log};
@@ -22,10 +22,6 @@ const FIELDS: &str = "title,repo,branch,status,finished_at,is_archived";
 /// When the narrow list fails and the plain one works (a CLI from before `--fields`, a server that refuses one of
 /// them), the plain list is read for this long before trying again (the CLI updates itself).
 const PLAIN_FOR: Duration = Duration::from_secs(3600);
-/// The relay is started again this long after it stops, doubling up to `RELAY_MAX_WAIT` while it keeps stopping.
-const RELAY_WAIT: Duration = Duration::from_secs(30);
-const RELAY_MAX_WAIT: Duration = Duration::from_secs(600);
-
 impl Daemon {
     pub(super) async fn reason_loop(self: Arc<Self>) {
         let mut failing = false;
@@ -39,50 +35,6 @@ impl Daemon {
                 Err(_) => {}
             }
             tokio::time::sleep(EVERY).await;
-        }
-    }
-
-    /// Keeps `reason network __relay` running. It reads nothing from its stdin, and ends when that closes: with this
-    /// daemon, however it ends. Its stderr goes where the daemon's does (the log).
-    pub(super) async fn relay_loop(self: Arc<Self>) {
-        let mut wait = RELAY_WAIT;
-        let mut missing = false;
-        loop {
-            let started = std::time::Instant::now();
-            match agent::find_bin("reason") {
-                None if !missing => {
-                    log(
-                        "reason network __relay: the reason CLI isn't on this daemon's PATH; Reason's cloud agents can't reach this computer's agents",
-                    );
-                    missing = true;
-                }
-                None => {}
-                Some(bin) => {
-                    missing = false;
-                    let child = crate::util::no_window(tokio::process::Command::new(&bin))
-                        .args(["network", "__relay"])
-                        .stdin(std::process::Stdio::piped())
-                        .stdout(std::process::Stdio::null())
-                        .kill_on_drop(true)
-                        .spawn();
-                    match child {
-                        Ok(mut child) => {
-                            // Held here, not left to `wait`, which would close it first.
-                            let _stdin = child.stdin.take();
-                            match child.wait().await {
-                                Ok(status) => log(&format!("reason network __relay stopped ({status})")),
-                                Err(e) => log(&format!("reason network __relay: {e}")),
-                            }
-                        }
-                        Err(e) => log(&format!("starting reason network __relay: {e}")),
-                    }
-                }
-            }
-            if started.elapsed() > RELAY_MAX_WAIT {
-                wait = RELAY_WAIT;
-            }
-            tokio::time::sleep(wait).await;
-            wait = (wait * 2).min(RELAY_MAX_WAIT);
         }
     }
 
@@ -221,7 +173,7 @@ mod tests {
 
         /// The same, with the plain list running `plain`.
         fn running(narrow_err: &str, plain: String) -> Stub {
-            let dir = std::env::temp_dir().join(format!("reason-network-reason-{}", ulid::Ulid::generate()));
+            let dir = std::env::temp_dir().join(format!("huddle-reason-{}", ulid::Ulid::generate()));
             std::fs::create_dir_all(&dir).unwrap();
             let (bin, calls) = (dir.join("reason"), dir.join("calls"));
             let script = format!(
@@ -269,13 +221,13 @@ mod tests {
     #[tokio::test]
     async fn a_reason_session_titled_with_an_invite_line_shows_it_without_the_link() {
         let d = Arc::new(super::super::test_daemon(Default::default()));
-        let ticket = format!("rn1-{}", "AbCd_-09".repeat(12));
-        let title = format!("Join the Reason Network: https://reasonmachines.com/network/join/#{ticket}");
+        let ticket = format!("hd1-{}", "AbCd_-09".repeat(12));
+        let title = format!("Join the Huddle: https://reasonmachines.com/network/join/#{ticket}");
         let item = serde_json::json!({"session_id": "r-1", "status": "running", "title": title, "finished_at": null});
         let stub = Stub::running("no", format!("echo '{}'", serde_json::json!({ "items": [item] })));
         d.sync_from(&stub.bin).await.unwrap();
         let doing = d.inner.lock().unwrap().live["reason:r-1"].doing.clone();
-        assert_eq!(doing.as_deref(), Some("Join the Reason Network: (team link)"));
+        assert_eq!(doing.as_deref(), Some("Join the Huddle: (team link)"));
     }
 
     #[tokio::test]
