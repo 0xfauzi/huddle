@@ -568,12 +568,12 @@ impl Daemon {
             Request::Grants { all } => json!(self.grants_list(all)?),
             Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
-            Request::ActivitySince { after, since, filter, wait_secs, content } => {
+            Request::ActivitySince { after, since, filter, wait_secs, content, notices } => {
                 // Content is asked for, and kept, only while this connection's watch runs (`drop_conn` ends it).
                 if content {
                     self.content_watch(conn, true);
                 }
-                json!(self.activity_since_with(after, since, filter, wait_secs, content).await?)
+                json!(self.activity_since_with(after, since, filter, wait_secs, content, notices).await?)
             }
             Request::HookContent { ticket, content } => {
                 self.hook_content(&ticket, content)?;

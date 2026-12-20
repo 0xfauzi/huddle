@@ -1143,15 +1143,13 @@ impl Store {
         Ok(out)
     }
 
-    /// Drops grants that ended more than `ENDED_KEEP_MS` ago, and revokes older than `TOMBSTONE_KEEP_MS`.
+    /// Drops grants that ended more than `ENDED_KEEP_MS` ago, and revokes older than `TOMBSTONE_KEEP_MS`. A revoked
+    /// grant is kept until it ends as well: `grant_sync_for` sends a revoke only with its grant, to machines that may
+    /// still hold it live, however long they were offline.
     pub fn prune_grants(&self, now: i64) -> Result<()> {
         use crate::grant::{ENDED_KEEP_MS, TOMBSTONE_KEEP_MS};
         let transaction = self.db.unchecked_transaction()?;
         transaction.execute("DELETE FROM grants WHERE expires_at < ?1", [now.saturating_sub(ENDED_KEEP_MS)])?;
-        transaction.execute(
-            "DELETE FROM grants WHERE id IN (SELECT grant_id FROM grant_revokes WHERE at < ?1)",
-            [now.saturating_sub(ENDED_KEEP_MS)],
-        )?;
         transaction.execute("DELETE FROM grant_revokes WHERE at < ?1", [now.saturating_sub(TOMBSTONE_KEEP_MS)])?;
         transaction.commit()?;
         Ok(())

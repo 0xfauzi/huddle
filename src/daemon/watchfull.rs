@@ -736,7 +736,7 @@ mod tests {
     }
 
     async fn page(d: &Arc<Daemon>, after: WatchCursor) -> ActivityPage {
-        d.activity_since_with(after, None, ActivityFilter::default(), 0, true).await.unwrap()
+        d.activity_since_with(after, None, ActivityFilter::default(), 0, true, true).await.unwrap()
     }
 
     #[tokio::test]
@@ -1013,11 +1013,23 @@ mod tests {
         let n = notices(&w.a);
         assert_eq!(n.iter().map(|r| r.on).collect::<Vec<_>>(), [true, false, true, false, true, false]);
         // Shown by `huddle watch`, after the cursor.
-        let p =
-            w.a.activity_since_with(WatchCursor::default(), None, ActivityFilter::default(), 0, false).await.unwrap();
+        let p = w.a.activity_since_with(WatchCursor::default(), None, ActivityFilter::default(), 0, false, true).await;
+        let p = p.unwrap();
         assert_eq!(p.watching.len(), 6);
-        let p = w.a.activity_since_with(p.cursor, None, ActivityFilter::default(), 0, false).await.unwrap();
+        let p = w.a.activity_since_with(p.cursor, None, ActivityFilter::default(), 0, false, true).await.unwrap();
         assert!(p.watching.is_empty());
+        // A client from before notices (Phase 1's `huddle watch`) drops the cursor's `notices`, so it would get the same
+        // rows back at once, forever: it gets none, and its wait is not cut short by them.
+        let (events, overlaps) = (p.cursor.events, p.cursor.overlaps);
+        let old =
+            format!(r#"{{"op":"activity_since","after":{{"events":{events},"overlaps":{overlaps}}},"wait_secs":1}}"#);
+        let old: Request = serde_json::from_str(&old).unwrap();
+        let Request::ActivitySince { after, since, filter, wait_secs, content, notices } = old else { unreachable!() };
+        assert!(!content && !notices);
+        let started = std::time::Instant::now();
+        let p = w.a.activity_since_with(after, since, filter, wait_secs, content, notices).await.unwrap();
+        assert!(p.watching.is_empty() && p.events.is_empty(), "{p:?}");
+        assert!(started.elapsed() >= Duration::from_millis(900), "{:?}", started.elapsed());
     }
 
     #[tokio::test]

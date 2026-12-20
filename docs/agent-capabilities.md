@@ -61,12 +61,15 @@ Each point carries the weakest label of the cells it rests on.
    (`tests/e2e/grants.py`), so an agent cannot issue one either. An agent must not ask its person to
    type a code into a Huddle window: a person types one only for a `huddle verify` they ran themselves. DESIGN.md
    ("Confirming in person") lists what a program running as the same user can still do on each system.
-7. **Agents see nothing new from grants** (verified here): the MCP server has no grant tool, and an agent's terminal
-   gets "Nothing was given" from `huddle grant`. A `watch-full` grant shows content only in its grantee's `huddle
-   watch`, which prints to the person's terminal; no agent's context gets it, and a session's hooks print nothing more
-   than before. The hook reads a prompt's text or a tool's output only when the daemon hands it a one-use ticket
-   because a grantee is watching that session (DESIGN.md, "Watch in full"). Which payload keys it reads is **doc** for
-   the agents whose payloads are listed above and **unverified** for the rest.
+7. **Agents cannot give grants, but can read what a watch-full grant shows** (verified here): the MCP server has no
+   grant tool, and an agent's terminal gets "Nothing was given" from `huddle grant`. `huddle watch` leaves content out
+   in an agent's shell (one with an agent's variables set), and a session's hooks print nothing more than before. That
+   is a courtesy only: any program running as the grantee's user, an agent's shell tool included, can ask the daemon's
+   socket for the content a `watch-full` grant brings to that machine (`activity_since` with `content: true`), and so
+   put the grantor's prompts and tool output in its context (DESIGN.md, "Watch in full"). The hook reads a prompt's
+   text or a tool's output only when the daemon hands it a one-use ticket because a grantee is watching that session.
+   Which payload keys it reads is **doc** for the agents whose payloads are listed above and **unverified** for the
+   rest.
 
 ## Activity capture (Phase 1)
 

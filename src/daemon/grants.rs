@@ -845,10 +845,12 @@ mod tests {
             project: Some("api".into()),
             minutes: 60,
         };
-        let e = w.d.handle(0, req).await.unwrap_err().to_string();
-        // The three windows of the last 10 minutes are used up; what the window gives is in confirm's tests.
-        assert!(e.contains("Three confirmation windows"), "{e}");
-        assert_eq!(rows.len(), 1);
+        // The cancelled window left the count, so there is room for this one.
+        let started: ConfirmStarted = serde_json::from_value(w.d.handle(0, req).await.unwrap()).unwrap();
+        assert_eq!(started.code.len(), 4);
+        *typed.lock().unwrap() = if started.code == "AAAA" { "BBBB".into() } else { "AAAA".into() };
+        assert_eq!(w.d.confirm_wait(&started.ticket, 10).await.unwrap().state, ConfirmState::Refused);
+        assert_eq!(self::rows(&w.d).len(), 1);
     }
 
     fn entry(d: &Daemon, k: &SecretKey) -> i64 {
@@ -999,6 +1001,28 @@ mod tests {
         let said = w.d.grant_revoke(Some(id[..10].to_lowercase()), None, None, false).unwrap();
         assert!(said.starts_with(&format!("Revoked grant {id} (bob, watch-full). It stops here at once; desk stops when they next hear from this machine or from bob, at the latest when it would end at ")), "{said}");
         assert_eq!(may(&w.d, &w.xps, "bob", Right::WatchFull, &key), None);
+    }
+
+    #[tokio::test]
+    async fn a_revoke_is_still_sent_after_a_day_while_its_grant_could_be_live_elsewhere() {
+        let w = world();
+        verify(&w.d, "bob");
+        session(&w.d, "s1", "acme/api");
+        let id = give(&w.d, "bob", Right::WatchFull, None, Some("api"));
+        w.d.grant_revoke(Some(id.clone()), None, None, false).unwrap();
+        let revokes = |at: i64| {
+            w.d.inner.lock().unwrap().store.prune_grants(at).unwrap();
+            w.d.grant_sync_for(&w.desk.public())
+                .into_iter()
+                .filter(|f| matches!(f, Wire::GrantRevoke { revoke } if revoke.body.grant == id))
+                .count()
+        };
+        assert_eq!(revokes(util::now_ms()), 1);
+        // Pruning more than a day after the revoke, while the grant has not ended: the desk, offline since, still hears.
+        assert_eq!(revokes(util::now_ms() + grant::ENDED_KEEP_MS + 60_000), 1);
+        // Once the grant has ended everywhere, nothing is left to say.
+        let ends = rows(&w.d)[0].0.body.expires_at;
+        assert_eq!(revokes(ends + grant::ENDED_KEEP_MS + 60_000), 0);
     }
 
     #[tokio::test]

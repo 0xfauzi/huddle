@@ -28,6 +28,8 @@ const KEEP_DONE: Duration = Duration::from_secs(600);
 const CODE_LEN: usize = 4;
 /// No I, L, O, 0 or 1, which read alike.
 const CODE_ALPHABET: &[u8; 31] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/// Why a window the person cancelled recorded nothing.
+const CANCELLED: &str = "Cancel was pressed in the window";
 /// The window's title. `ask_user`'s pop-ups are titled "<who> asks"; this one never ends so.
 pub(super) const TITLE: &str = "Huddle: confirm at this computer";
 
@@ -64,6 +66,8 @@ struct Pending {
     done: Option<(ConfirmState, String)>,
     /// When it started, then when it ended.
     at: Instant,
+    /// When it started: its entry in `Confirms::started`.
+    started: Instant,
 }
 
 /// What the window program said.
@@ -84,10 +88,6 @@ pub(super) type FakeDialog = Arc<dyn Fn(&ConfirmText) -> DialogOutput + Send + S
 /// What runs once the person confirmed: it checks again what it depends on, and does the work.
 pub(super) type Then = Box<dyn FnOnce(&Arc<Daemon>) -> Result<String> + Send>;
 
-/// The program that shows the window, and the display variables it needs beyond `helper_env`'s.
-#[cfg(all(unix, not(target_os = "macos")))]
-type LinuxWindow = (std::path::PathBuf, Vec<(&'static str, std::ffi::OsString)>);
-
 /// How a window program's exit code, output and error output read.
 type Parser = fn(Option<i32>, &str, &str) -> DialogOutput;
 
@@ -100,9 +100,7 @@ impl Daemon {
             DialogOutput::Answered { confirm: true, .. } => {
                 Confirmation::Refused("the code typed in the window was not the one shown in your terminal".into())
             }
-            DialogOutput::Answered { confirm: false, .. } => {
-                Confirmation::Refused("Cancel was pressed in the window".into())
-            }
+            DialogOutput::Answered { confirm: false, .. } => Confirmation::Refused(CANCELLED.into()),
             DialogOutput::Closed => Confirmation::Refused("the confirmation window closed without an answer".into()),
             DialogOutput::Failed(e) => Confirmation::Unavailable(e),
         };
@@ -166,15 +164,19 @@ impl Daemon {
                     text.command
                 );
             }
-            let (ticket, code) = (Ulid::generate().to_string(), new_code());
+            let (ticket, code, now) = (Ulid::generate().to_string(), new_code(), Instant::now());
             c.open = true;
-            c.started.push_back(Instant::now());
-            c.pending.insert(ticket.clone(), Pending { done: None, at: Instant::now() });
+            c.started.push_back(now);
+            c.pending.insert(ticket.clone(), Pending { done: None, at: now, started: now });
             (ticket, code)
         };
         let (this, t, k) = (self.clone(), ticket.clone(), code.clone());
         tokio::spawn(async move {
-            let done = match this.confirm_in_person(&text, &k).await {
+            let said = this.confirm_in_person(&text, &k).await;
+            // A window the person cancelled does not count toward the limit: a program that keeps opening windows can
+            // then not lock the person out for 10 minutes once they cancel its windows.
+            let cancelled = matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
+            let done = match said {
                 Confirmation::Confirmed => match then(&this) {
                     Ok(said) => (ConfirmState::Confirmed, said),
                     Err(e) => (ConfirmState::Refused, format!("{e:#}")),
@@ -193,7 +195,11 @@ impl Daemon {
                 let mut c = this.confirms.lock().unwrap();
                 c.open = false;
                 if let Some(p) = c.pending.get_mut(&t) {
-                    *p = Pending { done: Some(done), at: Instant::now() };
+                    let started = p.started;
+                    *p = Pending { done: Some(done), at: Instant::now(), started };
+                    if cancelled && let Some(i) = c.started.iter().position(|s| *s == started) {
+                        c.started.remove(i);
+                    }
                 }
             }
             this.confirm_done.notify_waiters();
@@ -286,21 +292,65 @@ fn test_dialog() -> Option<PathBuf> {
 
 /// Runs the window program until it ends, or until `secs` (and a margin) have passed: then it is killed, and the
 /// window counts as closed.
+///
+/// On Unix its output and error output are each one end of a socket pair, not a pipe. Any program running as the same
+/// user can open another process's pipe for writing through `/proc/<pid>/fd` on Linux (Yama limits only attaching), and
+/// so could put the code in the answer before the window writes it; a socket can't be opened that way, and an unnamed
+/// pair can't be connected to.
 async fn run_dialog(cmd: Command, secs: u64, parse: Parser) -> DialogOutput {
-    let child = crate::util::no_window(tokio::process::Command::from(cmd))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn();
-    let child = match child {
+    let mut cmd = crate::util::no_window(tokio::process::Command::from(cmd));
+    cmd.stdin(Stdio::null()).kill_on_drop(true);
+    #[cfg(unix)]
+    let (out, err) = {
+        let pair = || -> std::io::Result<_> {
+            let (ours, theirs) = std::os::unix::net::UnixStream::pair()?;
+            ours.set_nonblocking(true)?;
+            Ok((tokio::net::UnixStream::from_std(ours)?, std::os::fd::OwnedFd::from(theirs)))
+        };
+        let ((out, out_theirs), (err, err_theirs)) = match (pair(), pair()) {
+            (Ok(o), Ok(e)) => (o, e),
+            (Err(e), _) | (_, Err(e)) => return DialogOutput::Failed(format!("no channel to the window program: {e}")),
+        };
+        cmd.stdout(Stdio::from(out_theirs)).stderr(Stdio::from(err_theirs));
+        (out, err)
+    };
+    #[cfg(not(unix))]
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let child = cmd.spawn();
+    // The command holds this process's copies of the program's ends: drop them, so reading ends when the program does.
+    drop(cmd);
+    let mut child = match child {
         Ok(c) => c,
         Err(e) => return DialogOutput::Failed(format!("the window program did not start: {e}")),
     };
-    match tokio::time::timeout(Duration::from_secs(secs + 10), child.wait_with_output()).await {
-        Ok(Ok(o)) => parse(o.status.code(), &String::from_utf8_lossy(&o.stdout), &String::from_utf8_lossy(&o.stderr)),
+    #[cfg(not(unix))]
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let run = async {
+        use tokio::io::AsyncReadExt;
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let read_out = async {
+            #[cfg(unix)]
+            let mut out = out;
+            #[cfg(not(unix))]
+            let Some(mut out) = out else { return Ok(0) };
+            out.read_to_end(&mut o).await
+        };
+        let read_err = async {
+            #[cfg(unix)]
+            let mut err = err;
+            #[cfg(not(unix))]
+            let Some(mut err) = err else { return Ok(0) };
+            err.read_to_end(&mut e).await
+        };
+        let (status, read_out, read_err) = tokio::join!(child.wait(), read_out, read_err);
+        read_out?;
+        read_err?;
+        Ok::<_, std::io::Error>((status?, o, e))
+    };
+    match tokio::time::timeout(Duration::from_secs(secs + 10), run).await {
+        Ok(Ok((status, o, e))) => parse(status.code(), &String::from_utf8_lossy(&o), &String::from_utf8_lossy(&e)),
         Ok(Err(e)) => DialogOutput::Failed(e.to_string()),
-        // Dropping the wait kills the program.
+        // Dropping the child kills the program.
         Err(_) => DialogOutput::Closed,
     }
 }
@@ -333,14 +383,18 @@ fn panel_exit(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
 }
 
 /// zenity's and kdialog's entry box: 0 is OK with the text typed, 1 is Cancel (or the window closed), 5 is zenity's
-/// timeout.
+/// timeout. zenity also exits with 1 when it can't open a window: then it says why on its error output, so 1 with
+/// something there is a window that may never have shown.
 #[cfg(all(unix, not(target_os = "macos")))]
-fn parse_entry(code: Option<i32>, stdout: &str) -> DialogOutput {
+fn parse_entry(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
     match code {
         Some(0) => {
             DialogOutput::Answered { confirm: true, typed: stdout.lines().next().unwrap_or_default().to_string() }
         }
-        Some(1) => DialogOutput::Answered { confirm: false, typed: String::new() },
+        Some(1) => match crate::util::one_line(stderr, 300) {
+            e if e.is_empty() => DialogOutput::Answered { confirm: false, typed: String::new() },
+            e => DialogOutput::Failed(format!("Cancel was pressed, or the window could not open: {e}")),
+        },
         Some(5) | None => DialogOutput::Closed,
         Some(n) => DialogOutput::Failed(format!("the window program exited with {n}")),
     }
@@ -488,34 +542,31 @@ fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
 const PROGRAMS: [&str; 4] =
     ["/usr/bin/zenity", "/run/current-system/sw/bin/zenity", "/usr/bin/kdialog", "/run/current-system/sw/bin/kdialog"];
 
-/// The program to run and the display variables to add, given the daemon's variables (`var`) and which files exist.
+/// The program to run, given the daemon's variables (`var`) and which files exist. The display is the daemon's own
+/// `WAYLAND_DISPLAY` or `DISPLAY`, never a guessed one: `$XDG_RUNTIME_DIR/wayland-0` and `/tmp/.X11-unix/X0` can be made
+/// by any program running as this user when nothing else holds them, and a window on its display server is one it
+/// answers.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn linux_window(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     exists: impl Fn(&std::path::Path) -> bool,
-) -> Result<LinuxWindow, String> {
-    use std::path::{Path, PathBuf};
+) -> Result<std::path::PathBuf, String> {
     let set = |name: &str| var(name).filter(|v| !v.is_empty());
-    let mut display = Vec::new();
     if set("WAYLAND_DISPLAY").is_none() && set("DISPLAY").is_none() {
-        let runtime = set("XDG_RUNTIME_DIR").map(PathBuf::from);
-        if let Some(runtime) = runtime.filter(|r| exists(&r.join("wayland-0"))) {
-            display.push(("WAYLAND_DISPLAY", "wayland-0".into()));
-            display.push(("XDG_RUNTIME_DIR", runtime.into_os_string()));
-        } else if exists(Path::new("/tmp/.X11-unix/X0")) {
-            display.push(("DISPLAY", ":0".into()));
-            if set("XAUTHORITY").is_none()
-                && let Some(auth) = set("HOME").map(|h| PathBuf::from(h).join(".Xauthority")).filter(|a| exists(a))
-            {
-                display.push(("XAUTHORITY", auth.into_os_string()));
-            }
-        } else {
-            return Err("no desktop session: neither WAYLAND_DISPLAY nor DISPLAY is set".into());
-        }
+        return Err(NO_DISPLAY.into());
     }
-    let program = PROGRAMS.iter().map(PathBuf::from).find(|p| exists(p)).ok_or("no window program: install zenity")?;
-    Ok((program, display))
+    PROGRAMS
+        .iter()
+        .map(std::path::PathBuf::from)
+        .find(|p| exists(p))
+        .ok_or_else(|| "no window program: install zenity".into())
 }
+
+/// Why a daemon started without the desktop's variables (a login service, say) shows no window, and what to do.
+#[cfg(all(unix, not(target_os = "macos")))]
+const NO_DISPLAY: &str = "the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs as a systemd user \
+                          service, run `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY` from \
+                          your desktop session and then `huddle stop`, so it starts again with them";
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn os_ready() -> Result<(), String> {
@@ -524,10 +575,9 @@ fn os_ready() -> Result<(), String> {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
-    let (program, display) = linux_window(|n| std::env::var_os(n), |p| p.exists())?;
+    let program = linux_window(|n| std::env::var_os(n), |p| p.exists())?;
     let mut cmd = crate::util::no_window(Command::new(&program));
     helper_env(&mut cmd);
-    cmd.envs(display);
     let text = render_text(text);
     if program.ends_with("zenity") {
         cmd.args(["--entry".into(), format!("--title={TITLE}"), format!("--text={}", super::notify::markup(&text))])
@@ -536,7 +586,7 @@ fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
         // kdialog has no timeout: `run_dialog` ends it.
         cmd.args(["--title", TITLE, "--inputbox", &text]);
     }
-    Ok((cmd, |code, out, _| parse_entry(code, out)))
+    Ok((cmd, parse_entry))
 }
 
 #[cfg(test)]
@@ -641,6 +691,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_cancelled_window_does_not_count_toward_the_limit() {
+        let d = daemon(|_| DialogOutput::Answered { confirm: false, typed: String::new() });
+        let runs = Arc::new(AtomicUsize::new(0));
+        for _ in 0..5 {
+            let next = d.begin_confirm(text(), counting(&runs)).unwrap();
+            assert_eq!(outcome(&d, &next.ticket).await.state, ConfirmState::Refused);
+        }
+        assert!(d.confirms.lock().unwrap().started.is_empty());
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
     async fn one_window_at_a_time_and_three_per_ten_minutes() {
         let d = daemon(|_| DialogOutput::Closed);
         let runs = Arc::new(AtomicUsize::new(0));
@@ -698,11 +760,21 @@ mod tests {
         assert_eq!(panel_exit(Some(2), "", ""), DialogOutput::Failed("the window program exited with 2".into()));
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            assert_eq!(parse_entry(Some(0), "ABCD\n"), yes("ABCD"));
-            assert_eq!(parse_entry(Some(1), ""), no);
-            assert_eq!(parse_entry(Some(5), ""), DialogOutput::Closed);
-            assert_eq!(parse_entry(None, ""), DialogOutput::Closed);
-            assert_eq!(parse_entry(Some(255), ""), DialogOutput::Failed("the window program exited with 255".into()));
+            assert_eq!(parse_entry(Some(0), "ABCD\n", ""), yes("ABCD"));
+            assert_eq!(parse_entry(Some(1), "", ""), no);
+            // zenity with no display to open: exit 1 too, but not a Cancel.
+            assert_eq!(
+                parse_entry(Some(1), "", "zenity: cannot open display\n"),
+                DialogOutput::Failed(
+                    "Cancel was pressed, or the window could not open: zenity: cannot open display".into()
+                )
+            );
+            assert_eq!(parse_entry(Some(5), "", ""), DialogOutput::Closed);
+            assert_eq!(parse_entry(None, "", ""), DialogOutput::Closed);
+            assert_eq!(
+                parse_entry(Some(255), "", ""),
+                DialogOutput::Failed("the window program exited with 255".into())
+            );
         }
     }
 
@@ -715,20 +787,17 @@ mod tests {
             linux_window(|n| vars.get(n).cloned(), |p: &Path| files.iter().any(|f| Path::new(f) == p))
         };
         let zenity = "/usr/bin/zenity";
-        let (program, extra) = run(&[("DISPLAY", ":1")], &[zenity]).unwrap();
-        assert_eq!((program.to_str(), extra.len()), (Some(zenity), 0));
-        let (program, _) = run(&[("WAYLAND_DISPLAY", "wayland-1")], &["/usr/bin/kdialog"]).unwrap();
+        let program = run(&[("DISPLAY", ":1")], &[zenity]).unwrap();
+        assert_eq!(program.to_str(), Some(zenity));
+        let program = run(&[("WAYLAND_DISPLAY", "wayland-1")], &["/usr/bin/kdialog"]).unwrap();
         assert_eq!(program.to_str(), Some("/usr/bin/kdialog"));
-        let (_, extra) = run(&[("XDG_RUNTIME_DIR", "/run/user/7")], &[zenity, "/run/user/7/wayland-0"]).unwrap();
-        assert!(extra.contains(&("WAYLAND_DISPLAY", "wayland-0".into())), "{extra:?}");
-        let (_, extra) = run(&[("HOME", "/home/a")], &[zenity, "/tmp/.X11-unix/X0", "/home/a/.Xauthority"]).unwrap();
-        assert!(
-            extra.contains(&("DISPLAY", ":0".into())) && extra.contains(&("XAUTHORITY", "/home/a/.Xauthority".into()))
-        );
-        assert_eq!(
-            run(&[("HOME", "/home/a")], &[zenity]).unwrap_err(),
-            "no desktop session: neither WAYLAND_DISPLAY nor DISPLAY is set"
-        );
+        // Without the daemon's own display variables, no guess at one, whatever sockets exist: fails closed.
+        for files in [&[zenity, "/run/user/7/wayland-0"][..], &[zenity, "/tmp/.X11-unix/X0", "/home/a/.Xauthority"]] {
+            let e =
+                run(&[("XDG_RUNTIME_DIR", "/run/user/7"), ("HOME", "/home/a"), ("DISPLAY", "")], files).unwrap_err();
+            assert_eq!(e, NO_DISPLAY);
+        }
+        assert!(NO_DISPLAY.contains("import-environment"));
         assert_eq!(
             run(&[("DISPLAY", ":0")], &["/usr/bin/notify-send"]).unwrap_err(),
             "no window program: install zenity"
@@ -809,6 +878,33 @@ mod tests {
         if let Ok((cmd, _)) = made {
             assert_ne!(std::path::Path::new(cmd.get_program()), bin);
         }
+    }
+
+    /// Another program of the same user can't write into the window program's answer through `/proc/<pid>/fd/1`, as it
+    /// could into a pipe. The program here tries it on itself, which `/proc` allows exactly as it allows any other
+    /// process of the same user under Yama's default; with a pipe the line would land first and spoil the answer.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_answer_channel_cannot_be_opened_through_proc() {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            r#"{ printf 'cancel\n' > /proc/$$/fd/1; } 2>/dev/null; { printf 'x' > /proc/$$/fd/2; } 2>/dev/null; printf 'confirm\nABCD\n'"#,
+        ]);
+        assert_eq!(
+            run_dialog(cmd, 5, panel_exit).await,
+            DialogOutput::Answered { confirm: true, typed: "ABCD".into() }
+        );
+        // The same writes into a pipe do land: what the socket pair is there to stop.
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"printf 'cancel\n' > /proc/$$/fd/1; printf 'confirm\nABCD\n'"#])
+            .stdout(Stdio::piped())
+            .output()
+            .unwrap();
+        assert_eq!(
+            parse_panel(&String::from_utf8_lossy(&out.stdout)),
+            DialogOutput::Answered { confirm: false, typed: String::new() }
+        );
     }
 
     #[cfg(unix)]

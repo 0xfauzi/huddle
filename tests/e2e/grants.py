@@ -318,6 +318,12 @@ try:
         p = subprocess.Popen([BIN, "watch", "--json"], env=env(who), stdout=f, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL)
         watchers[who] = (p, f)
+    # bob's agent follows too, from its shell: `huddle watch` leaves content out there (a courtesy, see DESIGN.md).
+    AGENT_OUT = os.path.join(D, "bob-agent.watch")
+    f = open(AGENT_OUT, "w")
+    p = subprocess.Popen([BIN, "watch", "--json"], env=env("bob", agent=True), stdout=f, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL)
+    watchers["bob-agent"] = (p, f)
     check("alex's machine shows bob watching from xps and erin from box",
           until(lambda: watching(G1) == ["xps"] and watching(G2) == ["box"], 45),
           json.dumps(grants("alex", False)))
@@ -334,6 +340,10 @@ try:
           str(watched("erin")[-2:]))
     time.sleep(3)
     check("bob's does not: his grant is for the first session only", not mentions("bob", M["M1b"]))
+    agent_rows = json_lines(open(AGENT_OUT, errors="replace").read())
+    check("the watch in bob's agent's shell shows alex's events but no content",
+          any(r.get("type") == "event" for r in agent_rows) and not any(r.get("type") == "content" for r in agent_rows)
+          and M["M1"] not in open(AGENT_OUT, errors="replace").read(), str(agent_rows[-3:]))
     check("carol's and dave's watches show no M1, and no content row at all",
           not mentions("carol", M["M1"]) and not mentions("dave", M["M1"])
           and not watched("carol") and not watched("dave"), f"{watched('carol')} {watched('dave')}")

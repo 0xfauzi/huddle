@@ -342,11 +342,11 @@ impl Daemon {
         filter: ActivityFilter,
         wait_secs: u64,
     ) -> Result<ActivityPage> {
-        self.activity_since_with(after, since, filter, wait_secs, false).await
+        self.activity_since_with(after, since, filter, wait_secs, false, false).await
     }
 
     /// As `activity_since`; with `content`, also the content this machine holds under watch-full grants (see
-    /// `watchfull`), and in any case the watching notices of this machine's person's sessions.
+    /// `watchfull`), and with `notices`, the watching notices of this machine's person's sessions.
     pub(super) async fn activity_since_with(
         self: &Arc<Self>,
         after: WatchCursor,
@@ -354,6 +354,7 @@ impl Daemon {
         filter: ActivityFilter,
         wait_secs: u64,
         content: bool,
+        notices: bool,
     ) -> Result<ActivityPage> {
         let shown = self.shown(&filter)?;
         let events_since = if after.events == 0 { since.unwrap_or(0) } else { 0 };
@@ -386,8 +387,11 @@ impl Daemon {
             let scanned = scanned || next > cursor.content;
             cursor.content = next;
             let notices_since = if after.notices == 0 { since.unwrap_or(0) } else { 0 };
-            let (watching, next) =
-                self.notices_after(cursor.notices, |n| n.since >= notices_since && shown.notice(&self.person));
+            let (watching, next) = if notices {
+                self.notices_after(cursor.notices, |n| n.since >= notices_since && shown.notice(&self.person))
+            } else {
+                (Vec::new(), cursor.notices)
+            };
             let scanned = scanned || next > cursor.notices;
             cursor.notices = next;
             if !events.is_empty()

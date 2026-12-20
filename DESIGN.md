@@ -611,15 +611,25 @@ Cancel and Confirm. Only Confirm with the code that terminal printed records any
 digest against the team again (the machines may have changed while the window was up) and writes the rows with
 `confirmed = 1`. A wrong code, Cancel, closing the window, or two minutes without an answer records nothing; a window
 takes one answer and closes. The CLI waits with `confirm_wait`, which only reports what came of the window. One window
-is up at a time per machine, and at most three start in 10 minutes. The log says which action was confirmed, refused
+is up at a time per machine, and at most three start in 10 minutes; a window the person cancelled does not count
+toward the three. The log says which action was confirmed, refused
 or unavailable, never the code. `verify --forget` needs no window: it only lowers trust, so it stays fast and works on
 a machine with no screen.
 
 The windows: on macOS a JavaScript-for-Automation panel run by `/usr/bin/osascript`, which floats on top without
 taking the keyboard until clicked; on Windows a Windows PowerShell form shown without activation, on top, run by
 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`; on Linux and other Unix systems zenity's or kdialog's entry box
-from fixed system paths (`/usr/bin`, `/run/current-system/sw/bin`), on the daemon's `WAYLAND_DISPLAY` or `DISPLAY`, or
-else on `$XDG_RUNTIME_DIR/wayland-0` or X display `:0` if those exist. The window program gets a cleared environment
+from fixed system paths (`/usr/bin`, `/run/current-system/sw/bin`), on the daemon's own `WAYLAND_DISPLAY` or
+`DISPLAY`. A daemon with neither (a login service started before the desktop) shows no window and fails closed, and
+says to run `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY` and restart it. It never guesses
+`$XDG_RUNTIME_DIR/wayland-0` or X display `:0`: when nothing else holds them, any program running as the same user can
+create those sockets, run a display server of its own on them and answer the window there (an earlier build did guess,
+and a review showed exactly that). The window program's answer comes back on Unix through a socket pair, not a pipe:
+on Linux any program of the same user can open another process's pipe through `/proc/<pid>/fd` and write into it
+(Yama limits only attaching), so it could put the code in the answer ahead of the window and leave the person only
+Confirm to press; a socket can't be opened that way
+(`confirm::tests::the_answer_channel_cannot_be_opened_through_proc`).
+On Windows the answer still comes through pipes (see 5 below). The window program gets a cleared environment
 on Unix: only the display, session bus, home and locale variables, and `PATH=/usr/bin:/bin`, so `LD_PRELOAD`,
 `LD_LIBRARY_PATH` and `DYLD_*` set for the daemon never reach it. On Windows it gets the system's own `PSModulePath`.
 Never used for a confirmation: the terminal prompt, a socket request, `ask_user`'s pop-up (titled "<who> asks", with
@@ -637,8 +647,12 @@ command at the computer's screen.
   window. The MCP server has no tool for any of this.
 - Answering through notify-send over D-Bus, by owning `org.freedesktop.Notifications`. Confirmations use no
   notification.
-- A person confirming a window they did not start. They lack the code shown in the requesting terminal, and the window
-  tells them to press Cancel if they did not just run the command.
+- A person confirming a window they did not start, by pressing Confirm alone. They lack the code shown in the
+  requesting terminal, and the window tells them to press Cancel if they did not just run the command. A program that
+  started the window knows the code; on Linux and macOS it can no longer write it into the window's answer (see the
+  socket pair above). It can still ask the person to type it, which the window warns against.
+- Showing the window on a display server the program runs itself, by creating `wayland-0` or X display `:0` for a
+  daemon that has no display variables. The daemon no longer guesses a display.
 
 `tests/e2e/verify.py` checks the first three against the real daemon: `verify_confirm` on the socket is refused,
 `verify_start` on the socket returns only a ticket and a code and records nothing until the window answers, and the CLI
@@ -654,15 +668,28 @@ as the same user can still produce one if it:
 2. replaces the `huddle` binary (for example `~/.cargo/bin/huddle`), or sends `shutdown` and starts the daemon again
    with an environment it chooses: `LD_PRELOAD` for the daemon itself, a `DISPLAY` or `WAYLAND_DISPLAY` of its own (a
    nested or headless display server it answers), or another `HOME`. The window program's own environment is cleared;
-   the daemon's is not;
-3. on Linux under X11 (XWayland windows included), sends keystrokes and clicks into the zenity or kdialog window with
+   the daemon's is not. Without a restart, it can also take over the display the daemon names when that name is a
+   socket file it can replace: on Wayland it can remove `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` (a socket the user owns,
+   in a directory the user owns) and bind its own display server there; the compositor keeps running, and the next
+   window opens on the program's server. X11 clients on Linux (libxcb) try the abstract socket first, which a
+   running X server holds (documented behaviour, not tested here). This follows from how the sockets are found, and
+   was not run here against a real compositor;
+3. on Linux, attaches to the window program with ptrace where Yama allows it (`kernel.yama.ptrace_scope` 0, or no
+   Yama) and changes what it reads or writes. With Yama at 1, only its ancestors can attach: the daemon and the
+   processes above it (a program that started the daemon itself is one, which is route 2). GTK and Qt also read
+   settings and modules from the user's home, which the window program keeps (`HOME`); whether a user setting can load
+   code into zenity or kdialog was not checked here (unverified);
+4. on Linux under X11 (XWayland windows included), sends keystrokes and clicks into the zenity or kdialog window with
    XTEST, and reads the screen with `XGetImage`. Any client of the X server can. The process that started the request
    already knows the code. Under X11 the window stops only programs that do not drive the display;
-4. on Windows, sends input or window messages at the same integrity level: the PowerShell window runs at the same
+5. on Windows, sends input or window messages at the same integrity level: the PowerShell window runs at the same
    medium integrity as an agent's shell, so `SendInput`, window messages (setting the code box's text and clicking
    Confirm), UI Automation and screen capture all work. This is documented behaviour, not tested here. Only
-   secure-desktop prompts (UAC, Windows Hello) are out of reach of such a program, and none is used yet;
-5. on macOS, holds the Accessibility permission (synthetic clicks and keys through `CGEventPost`, System Events or the
+   secure-desktop prompts (UAC, Windows Hello) are out of reach of such a program, and none is used yet. The form's
+   answer comes back through pipes, and a process of the same user can usually open the PowerShell process with
+   `PROCESS_DUP_HANDLE` and duplicate the pipe's write end, then write the code ahead of the form; the form closes
+   with exit 0 after its time, so no click may be needed. That is unverified here;
+6. on macOS, holds the Accessibility permission (synthetic clicks and keys through `CGEventPost`, System Events or the
    accessibility API) and, to read the window, Screen Recording. An agent started from a terminal app that already
    holds Accessibility may inherit it: documented elsewhere, unverified here. `/usr/bin/osascript` is protected by
    System Integrity Protection and ignores `DYLD_*`, but the `huddle` binary itself is writable by the user.
@@ -670,11 +697,20 @@ as the same user can still produce one if it:
 On Linux under Wayland, with a native GTK or Qt window, other clients cannot inject input into it or capture it:
 injection needs `/dev/uinput` (root or the `input` group), and capture or remote control goes through
 xdg-desktop-portal, which asks the user. That is documented behaviour, not tested here. What remains there is the
-restart route in (2) and the file and key routes in (1). A program can also kill a window, which only stops a
-confirmation from happening.
+file and key routes in (1), the restart and socket routes in (2), ptrace and user settings in (3), and, unverified,
+AT-SPI accessibility clients setting the code box and pressing Confirm (GTK windows export an accessibility tree on the
+session bus; at-spi2-core was not installed where this was checked). A program can also kill a window, which only
+stops a confirmation from happening.
+
+**It can also keep the person from confirming.** Windows are one at a time and three per 10 minutes for the whole
+machine, and a socket request that starts one counts as any other. A program that sends `verify_start` or
+`grant_issue` whenever the count allows keeps `huddle verify` and `huddle grant` failing with "Another confirmation
+window is open" or the 10-minute limit. Cancelling its windows frees their place in the count, so the person can then
+start one, but the program can start the next as soon as the last closes. The count can't tell the person's requests
+from the program's: both come from the same user. Stopping that program is the fix.
 
 No Huddle command, MCP tool or socket request can produce a mark. A hardware-backed prompt (Touch ID or a Secure
-Enclave key, Windows Hello, a FIDO2 key) would close (1) to (5) for signing; it is left for later.
+Enclave key, Windows Hello, a FIDO2 key) would close (1) to (6) for signing; it is left for later.
 
 **Marks made before confirmation windows.** Builds before this one recorded a match on a `verify_confirm` request
 from any local client, and nothing tells a mark an agent made from one a person made. Those rows stay in `key_checks`
@@ -1069,8 +1105,11 @@ revoke is kept from any team member whose machine signed it as themself (removed
 rights) and, when the grant is known here, only from its grantor or grantee. A revoke for a grant not seen yet is kept
 as well, so the grant gives nothing when it comes. Revokes are kept for 7 days plus 5 minutes plus a day after they
 arrive (`TOMBSTONE_KEEP_MS`): a grant lasts at most 7 days from `issued_at`, which comes before any revoke of it, so a
-copy replayed after its revoke is gone has expired. Ended grants are listed by `huddle grants --all` for a day, then
-dropped; the daemon prunes every 60 seconds.
+copy replayed after its revoke is gone has expired. A grant that expired is listed by `huddle grants --all` for a day,
+then dropped. A revoked or voided grant is kept until a day after it would have ended, however long ago it was revoked:
+a machine sends a revoke only with the grant it revokes, so a grantor or grantee machine that was offline for days
+after the revoke still hears it on its next link while the grant could be live there. The daemon prunes every 60
+seconds.
 
 **Offline.** Grants fail closed on delay: a machine that has not heard of a grant gives nothing. Revokes can be late. A
 session grant is issued on the session's own machine, and revoking it there stops it at once. A project grant revoked
@@ -1152,6 +1191,17 @@ log, and never put in presence, session info, messages or any older frame. In me
 What the grantee's terminal shows, and anything that records it (scrollback, a file `huddle watch` is piped into), is
 outside Huddle.
 
+**Who on the grantee's machine can read it.** The right is the grantee person's, and on their machine Huddle can't
+tell the person from any other program running as their user. `huddle watch` asks for content only when no agent's
+variables are set (`main.rs`, `wants_content`), and says so on its error output when it leaves content out. That is a
+courtesy, not a boundary: an agent's shell tool that unsets those variables, or any program that sends
+`activity_since` with `content: true` to the daemon's socket, gets the content rows this machine holds, and so does
+the agent's provider, if the agent puts them in its context. A review showed this with `AI_AGENT` set before the
+courtesy existed. So a grantee who runs agents with shell tools on the machine that watches should know that those
+agents can read what the grant shows: prompts and tool output of the grantor's session, secrets included. Gating
+content behind a confirming window, or a viewer process the daemon starts itself, would be stronger; neither is
+built.
+
 **The debug tap.** Debug builds with `HUDDLE_WIRE_TAP` set write every frame a link sends and reads to that file,
 content frames included (`tests/e2e/grants.py` uses it to check where content went). Release builds have no tap.
 
@@ -1162,9 +1212,11 @@ revoke <id>`). Each start and stop is a `watching` row in `huddle watch` (the la
 
 **Wire.** `content_wanted` and `content` are appended to the frame enum and go only on a link whose other end announced
 `watch-full-v1` on that very link. An engine without it never receives either, so a mixed team gets no watch-full
-between those machines (not tested with `tests/e2e/mixed_versions.py`). `ActivitySince.content`, `HookReply.content`,
-the cursor's `content` and `notices`, and the page's `content` and `watching` all default to nothing, so older clients
-and daemons read each other as before.
+between those machines (not tested with `tests/e2e/mixed_versions.py`). `ActivitySince.content` and
+`ActivitySince.notices`, `HookReply.content`, the cursor's `content` and `notices`, and the page's `content` and
+`watching` all default to nothing, so older clients and daemons read each other as before. A daemon sends `watching`
+rows only to a client that sets `notices`: an older `huddle watch` drops the cursor's `notices`, so it would get the
+same rows back at once and ask again, without end.
 
 **Limits.** While a grant is watched, each prompt and tool hook makes one more local request; the added time was not
 measured. A grantee sees whatever the session's prompts and tools carry, secrets included; the window says so when the

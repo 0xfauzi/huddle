@@ -102,7 +102,9 @@ repository are kept, so a file name that says something sensitive is in the log.
 **Watching in full.** For a session someone gave you a `watch-full` grant over ([Grants](#grants)), `huddle watch`
 (without `--once`) also shows the prompt's text, the command, the tool's input and its output, as they happen, on lines
 marked `full`. That content goes only to your machines the grant names, only while such a watch runs, and is never
-stored, on either side. The session's owner gets a desktop notice when you start, and their `huddle watch` and
+stored, on either side. On your machine, any program running as you can read it from the daemon, an agent's shell
+tool included; `huddle watch` leaves it out in an agent's shell, but that is only a courtesy (DESIGN.md, "Watch in
+full"). The session's owner gets a desktop notice when you start, and their `huddle watch` and
 `huddle grants` show who is watching:
 
 ```

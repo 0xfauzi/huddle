@@ -356,6 +356,10 @@ pub enum Request {
         /// it out: metadata only.
         #[serde(default)]
         content: bool,
+        /// Also the watching notices of this machine's person's sessions (`ActivityPage::watching`). Older clients leave
+        /// it out and get none: they would not move the cursor past them, and would ask again at once.
+        #[serde(default)]
+        notices: bool,
     },
     /// What a hook read of a prompt or tool event, for the content ticket the daemon gave it (`HookReply::content`).
     /// Sent on only to grantees' machines that asked for it under a live watch-full grant; never stored. Replies null.

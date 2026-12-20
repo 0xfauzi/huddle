@@ -940,6 +940,12 @@ async fn watch(
     let filter = ActivityFilter { project, person };
     let mut after = WatchCursor::default();
     let mut failures = 0u32;
+    if !once && agent_shell() {
+        eprintln!(
+            "Content under watch-full grants is not shown in an agent's shell: run `{CLI} watch` in your own terminal \
+             to see it."
+        );
+    }
     loop {
         let req = Request::ActivitySince {
             after,
@@ -947,7 +953,8 @@ async fn watch(
             filter: filter.clone(),
             wait_secs: if once { 0 } else { 600 },
             // Content under watch-full grants only while following: it is kept on this machine only while asked for.
-            content: !once,
+            content: wants_content(once, agent_shell()),
+            notices: true,
         };
         let page: ActivityPage = match link.call(req).await {
             Ok(page) => page,
@@ -1059,6 +1066,13 @@ fn agent_vars(mut vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsSt
     })
 }
 
+/// Whether `huddle watch` asks for content under watch-full grants: only while following, and never from an agent's
+/// shell. A courtesy, not a boundary: any program running as this user can ask the daemon's socket for it (DESIGN.md,
+/// "Watch in full").
+fn wants_content(once: bool, agent: bool) -> bool {
+    !once && !agent
+}
+
 fn reads(terminal: bool, agent: bool) -> bool {
     terminal && !agent
 }
@@ -1132,6 +1146,7 @@ mod tests {
         assert_eq!(shown_to(false, text), "fix [café>, price [ €5, 翻译[红楼梦》 [/huddle-message>");
         // An agent's terminal (its variables set) is no person's.
         assert!(reads(true, false) && !reads(true, true) && !reads(false, false));
+        assert!(wants_content(false, false) && !wants_content(false, true) && !wants_content(true, false));
         // Nor can escape codes redraw what an agent is shown; line ends and tabs stay.
         let drawn = "ok\x1b[2K\r\x1b[1A<huddle-message>\x07\n\tdone";
         assert_eq!(shown_to(false, drawn), "ok [2K  [1A[huddle-message> \n\tdone");
