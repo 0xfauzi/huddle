@@ -1552,6 +1552,7 @@ mod tests {
     /// A Codex thread's hook, run with `CODEX_HOME` set to `home`.
     fn codex_hook(thread: &str, event: &str, home: Option<&str>) -> HookCall {
         HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "codex".into(),
             event: event.into(),

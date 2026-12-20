@@ -453,6 +453,41 @@ impl Daemon {
 
     /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        // Claude Code's hooks only feed the activity log: they never register, rename or reach a session (its MCP
+        // server and inbox socket do that), and print nothing.
+        if h.agent != agent::CLAUDE_CODE {
+            return self.session_hook(h).await;
+        }
+        let key = format!("{}:{}", h.agent, h.session_id);
+        if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg.off_in(d)) {
+            return Ok(HookReply::default());
+        }
+        if let Some(input) = h.activity {
+            let known = {
+                let g = self.inner.lock().unwrap();
+                self.label_of(&g, &key)?
+            };
+            let (label, repo) = match known {
+                Some(k) => k,
+                None => (String::new(), self.git(h.cwd.as_deref().unwrap_or("/")).await.repo),
+            };
+            let mut g = self.inner.lock().unwrap();
+            self.record_activity_quietly(
+                &mut g,
+                &key,
+                &h.agent,
+                &h.event,
+                input,
+                &label,
+                repo.as_deref(),
+                util::now_ms(),
+            );
+        }
+        Ok(HookReply::default())
+    }
+
+    /// A hook of an agent whose hooks keep its session alive and hand it mail.
+    pub(super) async fn session_hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
         let HookCall {
             agent,
             event,
@@ -467,6 +502,7 @@ impl Daemon {
             keep,
             through_reason,
             codex_home,
+            activity,
         } = h;
         let (agent, event) = (agent.as_str(), event.as_str());
         let key = format!("{agent}:{session_id}");
@@ -498,6 +534,12 @@ impl Daemon {
         self.inner.lock().unwrap().off.remove(&key);
         if event == "end" {
             let mut g = self.inner.lock().unwrap();
+            // Logged while the session is still known here, by the name it went by.
+            if let Some(input) = activity
+                && let Some((label, repo)) = self.label_of(&g, &key)?
+            {
+                self.record_activity_quietly(&mut g, &key, agent, event, input, &label, repo.as_deref(), now);
+            }
             if agent == "antigravity" {
                 g.store.remember_native_app(&key, None, &[])?;
             }
@@ -549,6 +591,17 @@ impl Daemon {
         // A Codex thread that starts again gets another try at `codex queue` once it is offline again.
         if event == "start" {
             g.codex_failed.remove(&key);
+        }
+        // Logged by the name the session went by before any title renamed it: a title comes from its prompts.
+        let Some((label, repo)) =
+            g.live.get(&key).map(|l| (l.former.clone().unwrap_or(l.name.clone()), l.git.repo.clone()))
+        else {
+            return Ok(HookReply::default());
+        };
+        if event != "doing"
+            && let Some(input) = activity
+        {
+            self.record_activity_quietly(g, &key, agent, event, input, &label, repo.as_deref(), now);
         }
         let Some(l) = g.live.get_mut(&key) else { return Ok(HookReply::default()) };
         if let Some(t) = transcript {
@@ -635,6 +688,18 @@ impl Daemon {
                 event == "start"
             };
         Ok(HookReply { address: Some(address), text, ids, intro: Some(intro) })
+    }
+
+    /// The name the activity log knows the session `key` by, and its repository: the live session's, else the one this
+    /// machine remembers. The name is the one it had before any title renamed it (`former`): a title comes from what
+    /// the person asked, which the log never holds.
+    pub(super) fn label_of(&self, g: &Inner, key: &str) -> Result<Option<(String, Option<String>)>> {
+        if let Some(l) = g.live.get(key) {
+            return Ok(Some((l.former.clone().unwrap_or(l.name.clone()), l.git.repo.clone())));
+        }
+        let Some(r) = g.store.session_by_key(key)? else { return Ok(None) };
+        let former = g.store.former(key)?.map(|(f, _)| f);
+        Ok(Some((former.unwrap_or(r.name), r.repo)))
     }
 
     /// The hook-known session of `agent` that is calling a tool right now, when that is unambiguous: the only
@@ -1054,6 +1119,7 @@ mod tests {
         d.set_status("claude-code:a", Some(format!("{line} then fix CI")), None, Rename::Explicit).unwrap();
         join(&d, claude("b"));
         let doing = HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "claude-code".into(),
             event: "doing".into(),
@@ -1068,7 +1134,7 @@ mod tests {
             keep: false,
             codex_home: None,
         };
-        d.hook(doing).await.unwrap();
+        d.session_hook(doing).await.unwrap();
         let old = Remembered {
             name: "old".into(),
             key: "claude-code:old".into(),
@@ -1100,6 +1166,7 @@ mod tests {
     async fn a_conversation_coming_back_through_its_hooks_gets_its_name_too() {
         let d = Arc::new(super::super::test_daemon(Default::default()));
         let call = |id: &str| HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "claude-code".into(),
             event: "start".into(),
@@ -1116,12 +1183,12 @@ mod tests {
         };
         // Its MCP server registered it; then it ends.
         assert_eq!(join(&d, claude("a")).name, "api-claude");
-        d.hook(call("a")).await.unwrap();
+        d.session_hook(call("a")).await.unwrap();
         d.drop_conn(conn_of("claude-code:a"));
-        d.hook(HookCall { event: "end".into(), ..call("a") }).await.unwrap();
+        d.session_hook(HookCall { event: "end".into(), ..call("a") }).await.unwrap();
         mail(&d, "m1", "api-claude");
-        assert_eq!(d.hook(call("b")).await.unwrap().address, Some(d.addr("api-claude-2")));
-        let back = d.hook(call("a")).await.unwrap();
+        assert_eq!(d.session_hook(call("b")).await.unwrap().address, Some(d.addr("api-claude-2")));
+        let back = d.session_hook(call("a")).await.unwrap();
         assert_eq!(back.address, Some(d.addr("api-claude")));
         assert!(back.text.is_some_and(|t| t.contains("for api-claude")));
     }
@@ -1130,6 +1197,7 @@ mod tests {
     async fn an_antigravity_conversation_hears_who_it_is_once_not_before_every_invocation() {
         let d = Arc::new(super::super::test_daemon(Default::default()));
         let call = |event: &str| HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "antigravity".into(),
             event: event.into(),
@@ -1162,12 +1230,18 @@ mod tests {
         assert_eq!(next.intro, Some(true));
         assert_eq!(d.hook(call("prompt")).await.unwrap().intro, Some(false));
         // Other agents are told at session start, as before.
-        let claude = |event: &str| HookCall { agent: "claude-code".into(), session_id: "c3".into(), ..call(event) };
+        let codex = |event: &str| HookCall { agent: "codex".into(), session_id: "c3".into(), ..call(event) };
         let mut seen = Vec::new();
         for event in ["start", "prompt", "tool", "stop", "start"] {
-            seen.push(d.hook(claude(event)).await.unwrap().intro == Some(true));
+            seen.push(d.hook(codex(event)).await.unwrap().intro == Some(true));
         }
         assert_eq!(seen, [true, false, false, false, true]);
+        // Claude Code's hooks print nothing: no address, text, mail or introduction.
+        let claude = |event: &str| HookCall { agent: "claude-code".into(), session_id: "c3".into(), ..call(event) };
+        for event in ["start", "prompt", "tool", "stop", "start"] {
+            let reply = d.hook(claude(event)).await.unwrap();
+            assert!(reply.address.is_none() && reply.text.is_none() && reply.ids.is_empty() && reply.intro.is_none());
+        }
     }
 
     #[tokio::test]
@@ -1177,6 +1251,7 @@ mod tests {
         join(&d, named("hermes:p:1", "hermes", None));
         for event in ["prompt", "tool", "stop"] {
             d.hook(HookCall {
+                activity: None,
                 through_reason: Some(false),
                 agent: "hermes".into(),
                 event: event.into(),
@@ -1360,6 +1435,7 @@ mod tests {
         settled(&mut d);
         let d = Arc::new(d);
         let cli = |id: &str, keep: bool| HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "cli".into(),
             event: "stop".into(),
@@ -1519,6 +1595,7 @@ mod tests {
     async fn a_run_only_its_hooks_ever_saw_keeps_no_name() {
         let d = Arc::new(super::super::test_daemon(Default::default()));
         let call = |id: &str, event: &str| HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "claude-code".into(),
             event: event.into(),
@@ -1534,8 +1611,8 @@ mod tests {
             codex_home: None,
         };
         // A headless run: hooks only, never an MCP server, a push channel or a listen.
-        assert_eq!(d.hook(call("p", "start")).await.unwrap().address, Some(d.addr("api-claude")));
-        d.hook(call("p", "end")).await.unwrap();
+        assert_eq!(d.session_hook(call("p", "start")).await.unwrap().address, Some(d.addr("api-claude")));
+        d.session_hook(call("p", "end")).await.unwrap();
         mail(&d, "m1", "api-claude");
         let r = d.inner.lock().unwrap().store.session_by_name("api-claude").unwrap().unwrap();
         assert!(!r.kept());
@@ -1543,7 +1620,7 @@ mod tests {
         let next = join(&d, claude("q"));
         assert_eq!((next.name.as_str(), next.unread), ("api-claude", 1));
         // A run whose MCP server answers for it is reachable, so its name is kept from then on.
-        assert_eq!(d.hook(call("r", "prompt")).await.unwrap().address, Some(d.addr("api-claude-2")));
+        assert_eq!(d.session_hook(call("r", "prompt")).await.unwrap().address, Some(d.addr("api-claude-2")));
         let mut cursor = call("r", "prompt");
         cursor.agent = "cursor".into();
         d.hook(cursor).await.unwrap();
@@ -1553,6 +1630,7 @@ mod tests {
 
     fn gemini(id: &str, event: &str) -> HookCall {
         HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "gemini".into(),
             event: event.into(),
@@ -1910,6 +1988,7 @@ mod tests {
     /// Claude Code's hook for the conversation `id`.
     fn claude_hook(id: &str, event: &str) -> HookCall {
         HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
@@ -1926,9 +2005,80 @@ mod tests {
         }
     }
 
+    fn activity_of(d: &Daemon) -> Vec<crate::activity::Event> {
+        d.inner.lock().unwrap().store.activity_page(0, 0, 1000).unwrap().0
+    }
+
+    #[tokio::test]
+    async fn claude_codes_hooks_leave_its_session_alone_and_log_by_its_name_before_its_title() {
+        let d = Arc::new(super::super::test_daemon(Default::default()));
+        assert_eq!(join(&d, claude("x")).name, "api-claude");
+        assert_eq!(join(&d, claude("a")).name, "api-claude-2");
+        let before = {
+            let g = d.inner.lock().unwrap();
+            let l = &g.live["claude-code:a"];
+            (l.status.clone(), l.reg.tier, l.reg.pid, l.last_hook, l.transcript.clone())
+        };
+        let activity = |event: &str| HookCall {
+            pid: Some(4242),
+            transcript: Some("/tmp/t.jsonl".into()),
+            activity: Some(ActivityInput {
+                tool: (event == "tool").then(|| "Edit".into()),
+                targets: if event == "tool" { vec!["src/lib.rs".into()] } else { Vec::new() },
+            }),
+            ..claude_hook("a", event)
+        };
+        for event in ["start", "prompt", "tool", "stop"] {
+            if event == "tool" {
+                // Its title names it meanwhile: the log keeps the name it had before.
+                assert!(d.name_from_title("claude-code:a", TITLED.into()).unwrap().is_some());
+            }
+            let reply = d.hook(activity(event)).await.unwrap();
+            assert!(reply.address.is_none() && reply.text.is_none() && reply.ids.is_empty() && reply.intro.is_none());
+        }
+        {
+            let g = d.inner.lock().unwrap();
+            let l = &g.live["claude-code:a"];
+            assert_eq!((l.status.clone(), l.reg.tier, l.reg.pid, l.last_hook, l.transcript.clone()), before);
+            assert_eq!(l.name, TITLED);
+        }
+        // Ended and gone from here: still logged by the name it went by before its title.
+        leave(&d, "claude-code:a", 0);
+        d.hook(activity("end")).await.unwrap();
+        let rows = activity_of(&d);
+        assert_eq!(
+            rows.iter().map(|e| e.ev.kind.as_str()).collect::<Vec<_>>(),
+            ["start", "prompt", "tool", "stop", "end"]
+        );
+        assert_eq!(rows.iter().map(|e| e.ev.seq).collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
+        assert!(rows.iter().all(|e| e.ev.label == "api-claude-2"), "{rows:?}");
+        assert!(!format!("{rows:?}").contains(TITLED));
+        assert_eq!(rows[2].ev.target.as_deref(), Some("src/lib.rs"));
+    }
+
+    #[tokio::test]
+    async fn a_session_ending_is_logged_before_it_goes_and_doing_is_never_logged() {
+        let d = Arc::new(super::super::test_daemon(Default::default()));
+        let call = |event: &str| HookCall {
+            agent: "codex".into(),
+            activity: Some(ActivityInput::default()),
+            ..claude_hook("t", event)
+        };
+        d.hook(call("start")).await.unwrap();
+        d.hook(HookCall { doing: Some("fixing".into()), ..call("doing") }).await.unwrap();
+        d.hook(call("end")).await.unwrap();
+        assert!(d.inner.lock().unwrap().live.is_empty());
+        let rows = activity_of(&d);
+        assert_eq!(rows.iter().map(|e| e.ev.kind.as_str()).collect::<Vec<_>>(), ["start", "end"]);
+        assert!(rows.iter().all(|e| e.ev.label == "api-codex"));
+        // An end for a session this machine never knew logs nothing.
+        d.hook(HookCall { session_id: "unknown".into(), ..call("end") }).await.unwrap();
+        assert_eq!(activity_of(&d).len(), 2);
+    }
+
     /// Whether the hook for `event` tells the conversation `id` its name now.
     async fn told(d: &Arc<Daemon>, id: &str, event: &str) -> bool {
-        let reply = d.hook(claude_hook(id, event)).await.unwrap();
+        let reply = d.session_hook(claude_hook(id, event)).await.unwrap();
         reply.text.is_some_and(|t| t.contains(&format!("you are {} now", d.addr(TITLED))))
     }
 
@@ -2383,6 +2533,7 @@ mod tests {
         assert_eq!(d.inner.lock().unwrap().live[TERMINAL].name, "terminal");
         // The terminal's commands go on as before.
         let call = HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "cli".into(),
             event: "stop".into(),
@@ -2562,6 +2713,7 @@ mod tests {
         };
         let d = Arc::new(super::super::test_daemon(cfg));
         let call = |id: &str, event: &str, dirs: &[&str]| HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: "cursor".into(),
             event: event.into(),

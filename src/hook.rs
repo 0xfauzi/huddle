@@ -6,6 +6,7 @@ use crate::{agent, client::Link, proto::*};
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
+    path::Path,
     time::Duration,
 };
 
@@ -99,6 +100,14 @@ async fn handle(
         ("doing", _) => "doing",
         _ => return None,
     };
+    // What the activity log takes of it: metadata only, and nothing at all in a folder that is off.
+    let activity =
+        if cfg.activity.capture && !off && agent != "cli" && matches!(ev, "start" | "prompt" | "tool" | "stop" | "end")
+        {
+            crate::activity::reduce(agent, ev, &v, cwd.as_deref().map(Path::new))
+        } else {
+            None
+        };
     let mail = !off
         && takes_mail(agent, event)
         && !(agent == "antigravity" && event == "stop" && v["terminationReason"] != "model_stop");
@@ -120,9 +129,12 @@ async fn handle(
         dirs: dirs.into_iter().skip(1).collect(),
         keep: false,
         codex_home: (agent == "codex").then(|| codex_home(std::env::var_os("CODEX_HOME"))).flatten(),
+        activity,
     });
     let reply: HookReply = link.call(req).await.ok()?;
-    if off {
+    // Claude Code's hooks only feed the activity log: what SessionStart and UserPromptSubmit print would become the
+    // model's context. Its mail goes to its inbox socket.
+    if off || agent == agent::CLAUDE_CODE {
         return None;
     }
     let ids = reply.ids;
@@ -147,9 +159,13 @@ async fn handle(
     Some((format_for(agent, event, ev, &text), key, ids))
 }
 
-/// Prompt-submit hooks in Cursor, Copilot and grok can't add context, grok drops what SessionStart prints, and
+/// Claude Code's hooks print nothing (its mail goes to its inbox socket). Prompt-submit hooks in Cursor, Copilot and
+/// grok can't add context, grok drops what SessionStart prints, and
 /// opencode's status call shows nothing.
 fn takes_mail(agent: &str, event: &str) -> bool {
+    if agent == agent::CLAUDE_CODE {
+        return false;
+    }
     // Antigravity consumes injectSteps before invocation, and a continue reason at a natural Stop.
     if agent == "antigravity" {
         return matches!(event, "session-start" | "user-prompt-submit" | "stop");
@@ -249,6 +265,22 @@ mod tests {
         assert_eq!(codex_home(Some("".into())), None);
         assert_eq!(codex_home(None), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn claude_codes_hooks_never_take_mail_and_other_agents_print_as_before() {
+        for event in ["session-start", "user-prompt-submit", "post-tool-use", "stop", "session-end", "status", "doing"]
+        {
+            assert!(!takes_mail("claude-code", event), "{event}");
+        }
+        assert!(takes_mail("codex", "stop"));
+        assert!(takes_mail("cursor", "stop"));
+        assert_eq!(
+            format_for("codex", "session-start", "start", "hi"),
+            format_for("cmd", "session-start", "start", "hi")
+        );
+        assert_eq!(format_for("copilot", "stop", "stop", "hi"), r#"{"decision":"block","reason":"hi"}"#);
+        assert_eq!(format_for("opencode", "status", "prompt", "hi"), "hi");
     }
 
     #[test]

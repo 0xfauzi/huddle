@@ -45,6 +45,28 @@ pub struct Config {
     /// entry that holds a session's folder decides; `off` is the only value so far.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub folders: BTreeMap<String, String>,
+    /// The session activity log (`huddle watch`): metadata of what agent sessions do, never their text.
+    pub activity: ActivityConfig,
+}
+
+/// `[activity]`: whether this machine logs what its agent sessions do, and how much of the log it keeps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ActivityConfig {
+    /// Log tool calls and the like of this machine's sessions (metadata only), shown to whoever may see the session.
+    pub capture: bool,
+    /// Keep events this many days.
+    pub keep_days: u32,
+    /// Keep at most this many events (the oldest to arrive go first).
+    pub max_events: u32,
+    /// Two people's sessions that edit one file this close together (minutes) overlap.
+    pub overlap_minutes: u32,
+}
+
+impl Default for ActivityConfig {
+    fn default() -> Self {
+        ActivityConfig { capture: true, keep_days: 14, max_events: 50_000, overlap_minutes: 120 }
+    }
 }
 
 /// What an agent's tools say in a folder whose sessions are off the network.
@@ -91,6 +113,7 @@ impl Default for Config {
             debug_log: false,
             inbound: Inbound::default(),
             folders: BTreeMap::new(),
+            activity: ActivityConfig::default(),
         }
     }
 }
@@ -147,6 +170,7 @@ impl Config {
             share_paths: false,
             share_unmanaged: false,
             inbound: Inbound { default: Policy::Hold, people: BTreeMap::new() },
+            activity: ActivityConfig { capture: false, ..ActivityConfig::default() },
             ..Self::default()
         }
     }
@@ -180,6 +204,13 @@ impl Config {
         key!(auto_update, true);
         key!(port, None);
         key!(debug_log, false);
+        // A privacy setting that can't be read fails closed: nothing is logged, the rest of it stands.
+        if let Some(value) = table.get("activity") {
+            cfg.activity = value.clone().try_into().unwrap_or_else(|error| {
+                errors.push(format!("activity: {error}"));
+                ActivityConfig { capture: false, ..ActivityConfig::default() }
+            });
+        }
         if let Some(value) = table.get("folders") {
             if let Some(folders) = value.as_table() {
                 for (folder, value) in folders {
@@ -469,6 +500,29 @@ mod tests {
         let output = result.unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{name} did not run");
+    }
+
+    #[test]
+    fn the_activity_log_is_on_with_its_defaults_unless_set() {
+        let cfg = Config::read_private("person = \"alex\"\n");
+        assert_eq!(cfg.activity, ActivityConfig::default());
+        assert!(cfg.activity.capture);
+        assert_eq!((cfg.activity.keep_days, cfg.activity.max_events, cfg.activity.overlap_minutes), (14, 50_000, 120));
+        assert!(cfg.warning().is_none());
+        let cfg = Config::read_private("[activity]\ncapture = false\nkeep_days = 3\n");
+        assert!(!cfg.activity.capture);
+        assert_eq!((cfg.activity.keep_days, cfg.activity.max_events), (3, 50_000));
+    }
+
+    #[test]
+    fn an_activity_setting_that_cannot_be_read_turns_capture_off() {
+        for text in ["activity = 3\n", "[activity]\ncapture = \"yes\"\n", "[activity]\nkeep_days = -1\n"] {
+            let cfg = Config::read_private(text);
+            assert!(!cfg.activity.capture, "{text}");
+            assert_eq!(cfg.activity.keep_days, 14, "{text}");
+            assert!(cfg.warning().is_some(), "{text}");
+        }
+        assert!(!Config::paused("x".into()).activity.capture);
     }
 
     #[test]

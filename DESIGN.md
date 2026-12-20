@@ -687,6 +687,10 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `debug_log` | `false` | write the networking library's events to `debug.log`, on this computer only (read when the daemon starts) |
 | `inbound` | accept | see above |
 | `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`huddle folder <path> off`, `on` undoes it) |
+| `activity.capture` | `true` | log what this machine's agent sessions do, metadata only (see Activity log); a value that can't be read turns it off |
+| `activity.keep_days` | `14` | how long events are kept |
+| `activity.max_events` | `50000` | events kept at most; the earliest to arrive go first |
+| `activity.overlap_minutes` | `120` | not used yet |
 
 A session in a folder that is off (by its own folder or any other its agent names, links followed) never registers:
 its tools say its user turned Huddle off for the folder, its hooks print nothing, and its agent sends no files
@@ -696,6 +700,28 @@ it off by its id, and while one of them is mid-turn (until its turn ends, at mos
 tool call), every call of that agent that names no session, from folders that are on too, is refused with "try again
 in a few minutes", never handed another session's identity. Known limit: a session of such an agent whose hooks don't
 run (Codex before `/hooks` trusts them) is judged by the MCP process's folder.
+
+## Activity log
+
+Each agent session's hooks log typed events: `start`, `prompt`, `tool`, `stop` and `end` (`src/activity.rs`). The hook
+process reduces its payload before anything leaves it (`activity::reduce`): it reads only the tool's name and input,
+and keeps the tool name, its class (`read`, `edit`, `write`, `shell`, `search`, `web`, `subagent`, `mcp`, `todo`,
+`other`) and targets. A file tool's target is its path relative to the repository root (found by walking up to `.git`);
+a path outside the repository gives none. A shell call's target is a command kind (`git push`, `cargo test`, `other`),
+never the command line. A prompt event carries nothing. The daemon checks again what it gets (the socket is open to
+any local process): it works out the class itself and drops a target that isn't a plain relative path or a known
+command kind.
+
+Events are stored in SQLite (`activity`, numbered per session by an opaque ULID that is never the agent's key) and
+pruned at daemon start by `keep_days` and then `max_events` in arrival order. A session's label is the name it went by
+before any title renamed it, so the title Claude Code writes from the prompt never reaches the log. Claude Code's hooks
+(`SessionStart`, `UserPromptSubmit`, `PostToolUse` with matcher `*`, `Stop`, `SessionEnd`, written by `huddle setup` into
+its `settings.json`) feed only this log: they print nothing and never register or reach a session. Antigravity's prompt
+hook, which runs before every model call, is not logged. Nothing is logged in a folder that is off, for `cli` sessions,
+or with `capture = false` in either the hook's or the daemon's config.
+
+`huddle watch` long-polls the daemon (`ActivitySince`) and prints one line per event, or one JSON object with
+`--json`. In this version events stay on the machine that logged them.
 
 ## Troubleshooting
 

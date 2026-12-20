@@ -535,8 +535,94 @@ pub fn unread_notice(u: &Unread) -> Option<String> {
     })
 }
 
+/// One activity event for `huddle watch`: `14:02:11 bob/api-codex (desk) acme/api tool edit Edit src/lib.rs`.
+pub fn activity_line(r: &ActivityRow) -> String {
+    let p = |s: &str| util::printable(s).replace(['\n', '\t'], " ");
+    let mut line = format!(
+        "{} {}/{} ({}) {} {}",
+        clock(r.at),
+        p(&r.person),
+        p(&r.label),
+        p(&r.machine),
+        r.repo.as_deref().map_or("-".into(), p),
+        p(&r.kind)
+    );
+    if let (Some(class), Some(tool)) = (&r.class, &r.tool) {
+        let _ = write!(line, " {} {}", p(class), p(tool));
+    }
+    if let Some(target) = &r.target {
+        let _ = write!(line, " {}", p(target));
+    }
+    line
+}
+
+/// One activity event as a JSON object on one line: `{"type":"event", ...}`.
+pub fn activity_json(r: &ActivityRow) -> String {
+    let mut v = serde_json::json!({"type": "event"});
+    if let (Some(o), serde_json::Value::Object(row)) = (v.as_object_mut(), serde_json::json!(r)) {
+        o.extend(row);
+    }
+    v.to_string()
+}
+
+/// `ms` since the epoch as `HH:MM:SS`, local time where the system says what that is (UTC elsewhere).
+fn clock(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    #[cfg(unix)]
+    {
+        let t = secs as libc::time_t;
+        // SAFETY: `localtime_r` writes only into `tm`, which outlives the call.
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        if !unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+            return format!("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec);
+        }
+    }
+    let day = secs.rem_euclid(86_400);
+    format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_activity_line_says_who_did_what_where_without_control_characters() {
+        let row = super::ActivityRow {
+            id: 1,
+            machine: "desk".into(),
+            mine: false,
+            person: "bob".into(),
+            label: "api-codex".into(),
+            agent: "codex".into(),
+            repo: Some("acme/api".into()),
+            session: "01J".into(),
+            seq: 3,
+            at: 0,
+            kind: "tool".into(),
+            tool: Some("Edit".into()),
+            class: Some("edit".into()),
+            target: Some("src/lib.rs".into()),
+        };
+        let line = super::activity_line(&row);
+        assert!(line.ends_with(" bob/api-codex (desk) acme/api tool edit Edit src/lib.rs"), "{line}");
+        assert_eq!(line.split(' ').next().unwrap().len(), 8);
+        let bare = super::ActivityRow {
+            repo: None,
+            tool: None,
+            class: None,
+            target: None,
+            kind: "stop".into(),
+            ..row.clone()
+        };
+        assert!(super::activity_line(&bare).ends_with(" bob/api-codex (desk) - stop"));
+        let odd = super::ActivityRow { label: "x\u{1b}[31my\nz".into(), ..row.clone() };
+        assert!(!super::activity_line(&odd).chars().any(char::is_control));
+        let v: serde_json::Value = serde_json::from_str(&super::activity_json(&row)).unwrap();
+        assert_eq!(
+            (v["type"].as_str(), v["target"].as_str(), v["seq"].as_u64()),
+            (Some("event"), Some("src/lib.rs"), Some(3))
+        );
+        assert!(!super::activity_json(&row).contains('\n'));
+    }
+
     use super::*;
 
     #[test]

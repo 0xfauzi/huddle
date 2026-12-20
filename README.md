@@ -91,6 +91,11 @@ How it is built, and its limits: [DESIGN.md](DESIGN.md#projects).
   OK, your agent asks you with a pop-up (`ask_user`): Approve or Deny, with a note. With `notify`, a message also pops
   up on the person's screen.
 - **A menu bar icon** on macOS shows who is online and what they are doing.
+- **An activity log.** Each session's hooks log what it does as metadata only: session start and end, that a prompt
+  was submitted, each tool call with its tool name, its class (read, edit, shell, ...) and its target (a path inside the
+  repository, or a command kind such as `cargo test`), and stops. Never prompt text, command lines, file contents or
+  tool output. `huddle watch` follows it (`--since 2h`, `--person`, `--project`, `--json`, `--once`). Set
+  `[activity] capture = false` to log nothing.
 
 ```sh
 huddle who                                                    # who's around and what their sessions are doing
@@ -101,6 +106,7 @@ huddle send 'repo:api' "deploying api at 5"                   # everyone you sha
 huddle listen --as terminal                                   # replies to what you sent from this terminal
 huddle setup                                                  # which agents are on it, and how messages are handled
 huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
+huddle watch                                                  # what agent sessions are doing, as it happens
 huddle doctor                                                 # check that everything works
 ```
 

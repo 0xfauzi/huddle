@@ -1,0 +1,643 @@
+//! The session activity log: what agent sessions do, as metadata only. A hook's payload is reduced here, in the hook
+//! process, to a tool name and targets (paths inside the repository, or a command kind); the daemon checks what it
+//! gets again before it keeps anything. No prompt text, command text, file contents or tool output is ever kept.
+
+use crate::proto::ActivityInput;
+use anyhow::{Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    collections::BTreeSet,
+    path::{Component, Path, PathBuf},
+    sync::OnceLock,
+};
+
+/// What a machine's presence says when its engine takes activity frames.
+#[allow(dead_code)] // Announced once events are replicated between machines.
+pub const FEATURE: &str = "activity-v1";
+
+/// What an event says happened. Strings on the wire, checked against this list: an unknown enum variant would make an
+/// older reader fail the whole frame.
+pub const KINDS: [&str; 5] = ["start", "prompt", "tool", "stop", "end"];
+
+/// What sort of tool call an event is.
+#[allow(dead_code)] // Checked against once events come from other machines; `classify` gives only these.
+pub const CLASSES: [&str; 10] = ["read", "edit", "write", "shell", "search", "web", "subagent", "mcp", "todo", "other"];
+
+/// The programs a shell command's kind names; any other is `other`.
+pub const PROGRAMS: [&str; 26] = [
+    "git", "cargo", "npm", "pnpm", "yarn", "node", "python", "python3", "pytest", "go", "make", "docker", "kubectl",
+    "ls", "cat", "rg", "grep", "sed", "find", "mkdir", "rm", "mv", "cp", "curl", "wget", "gh",
+];
+
+const PACKAGE: &[&str] = &["install", "i", "ci", "run", "test", "build", "add", "remove", "exec"];
+
+/// The subcommands a command kind names, per program.
+pub const SUBCOMMANDS: [(&str, &[&str]); 8] = [
+    (
+        "git",
+        &[
+            "status", "diff", "log", "add", "commit", "push", "pull", "fetch", "checkout", "switch", "branch", "merge",
+            "rebase", "stash", "reset", "restore", "show", "tag", "clone", "init",
+        ],
+    ),
+    ("cargo", &["build", "test", "check", "clippy", "fmt", "run", "doc", "add", "update", "bench", "install"]),
+    ("npm", PACKAGE),
+    ("pnpm", PACKAGE),
+    ("yarn", PACKAGE),
+    ("go", &["build", "test", "run", "mod", "vet", "fmt", "get", "generate"]),
+    ("docker", &["build", "run", "ps", "exec", "compose", "pull", "push", "logs"]),
+    ("gh", &["pr", "issue", "run", "repo", "api", "release", "workflow"]),
+];
+
+/// Commands that run the one after them.
+const WRAPPERS: [&str; 5] = ["sudo", "env", "time", "nohup", "npx"];
+
+/// At most this many targets per hook event.
+pub const MAX_TARGETS: usize = 16;
+/// A target path's longest, in bytes.
+const MAX_PATH: usize = 256;
+
+/// Every command kind [`command_kind`] can give.
+pub fn command_kinds() -> &'static BTreeSet<String> {
+    static KINDS: OnceLock<BTreeSet<String>> = OnceLock::new();
+    KINDS.get_or_init(|| {
+        let mut all: BTreeSet<String> = PROGRAMS.iter().map(|p| p.to_string()).collect();
+        for (program, subs) in SUBCOMMANDS {
+            all.extend(subs.iter().map(|s| format!("{program} {s}")));
+        }
+        all.insert("other".into());
+        all
+    })
+}
+
+/// One event as it goes between machines. No field holds free text: label and agent are slugs, repo is a repo_key,
+/// tool matches `[A-Za-z0-9_.:-]`, and target is a repo-relative path or a command kind from [`command_kinds`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WireEvent {
+    /// An opaque id: a ULID made by the origin. Never the agent's key.
+    pub session: String,
+    /// 1, 2, 3 ... per session, assigned by the origin.
+    pub seq: u64,
+    /// The origin's clock, ms.
+    pub at: i64,
+    /// The session's name before any title renamed it, a slug, at most 64 characters; may be empty.
+    pub label: String,
+    /// A slug, at most 32 characters.
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// One of [`KINDS`].
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// One of [`CLASSES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+/// An event as stored and shown here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    pub id: i64,
+    /// The endpoint id of the machine the session runs on, as in the kv key `presence:<id>`.
+    pub origin: String,
+    pub person: String,
+    pub received_at: i64,
+    pub ev: WireEvent,
+}
+
+/// How far an asker has a session's events.
+#[allow(dead_code)] // Used once events are replicated between machines.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cursor {
+    pub session: String,
+    pub after: u64,
+}
+
+/// A tool's name as the log keeps it: `mcp:<server>:<tool>` for an MCP tool Claude Code names `mcp__<server>__<tool>`,
+/// any other name only if it is plain (`[A-Za-z0-9_.:-]`, 1 to 64 characters).
+pub fn tool_name(raw: &str) -> Option<String> {
+    if let Some(rest) = raw.strip_prefix("mcp__") {
+        let (server, tool) = rest.split_once("__")?;
+        let (server, tool) = (cut(&crate::util::slug(server), 32), cut(&crate::util::slug(tool), 64));
+        return (!server.is_empty() && !tool.is_empty()).then(|| format!("mcp:{server}:{tool}"));
+    }
+    plain_tool(raw, 64).then(|| raw.to_string())
+}
+
+/// `s` (a slug) cut to `max` bytes, without a dash at the end.
+fn cut(s: &str, max: usize) -> String {
+    s[..s.len().min(max)].trim_end_matches('-').to_string()
+}
+
+/// Whether a tool name is 1 to `max` characters of `[A-Za-z0-9_.:-]`.
+pub fn plain_tool(s: &str, max: usize) -> bool {
+    (1..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
+}
+
+/// What sort of call a tool makes, by its name. One table for every agent: names other than Claude Code's come from
+/// the agents' documentation or are unverified.
+pub fn classify(_agent: &str, tool: &str) -> &'static str {
+    let t = tool.to_lowercase();
+    if t.starts_with("mcp:") {
+        return "mcp";
+    }
+    match t.as_str() {
+        "read" | "read_file" | "read_many_files" | "view" | "notebookread" | "readfile" => "read",
+        "edit" | "multiedit" | "notebookedit" | "replace" | "edit_file" | "str_replace" | "search_replace"
+        | "apply_patch" => "edit",
+        "write" | "write_file" | "create_file" => "write",
+        "bash" | "exec_command" | "shell" | "local_shell" | "run_shell_command" | "run_terminal_cmd" | "terminal" => {
+            "shell"
+        }
+        "grep"
+        | "glob"
+        | "ls"
+        | "list_directory"
+        | "search_file_content"
+        | "codebase_search"
+        | "file_search"
+        | "list_dir"
+        | "find" => "search",
+        "webfetch" | "websearch" | "web_fetch" | "web_search" | "google_web_search" | "fetch" => "web",
+        "task" | "agent" => "subagent",
+        "todowrite" | "update_plan" | "write_todos" | "todo_write" => "todo",
+        _ => "other",
+    }
+}
+
+/// What a shell command runs, as one of [`command_kinds`]: the program, and for some programs the subcommand.
+/// Nothing else of the command is kept: no arguments, paths, hosts or values.
+pub fn command_kind(cmd: &str) -> String {
+    let assignment = |t: &str| {
+        t.split_once('=').is_some_and(|(name, _)| {
+            name.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+    };
+    let mut tokens = cmd.split_ascii_whitespace().peekable();
+    while tokens.next_if(|t| assignment(t)).is_some() {}
+    while tokens.next_if(|t| WRAPPERS.contains(t)).is_some() {
+        while tokens.next_if(|t| t.starts_with('-') || assignment(t)).is_some() {}
+    }
+    let Some(first) = tokens.next() else { return "other".into() };
+    let program = first.rsplit(['/', '\\']).next().unwrap_or(first);
+    let Some(program) = PROGRAMS.iter().find(|p| **p == program) else { return "other".into() };
+    let subs = SUBCOMMANDS.iter().find(|(p, _)| p == program).map(|(_, s)| *s);
+    match (subs, tokens.next()) {
+        (Some(subs), Some(sub)) if !sub.starts_with('-') && subs.contains(&sub) => format!("{program} {sub}"),
+        _ => program.to_string(),
+    }
+}
+
+/// The repository `cwd` is in: the nearest folder at or above it that holds `.git` (a folder, or a file in a worktree).
+/// Found without running git, to keep a hook fast.
+pub fn repo_root(cwd: &Path) -> Option<PathBuf> {
+    normalize(cwd).ancestors().find(|a| a.join(".git").exists()).map(Path::to_path_buf)
+}
+
+/// `p` with `.` and `..` resolved as written, links not followed.
+fn normalize(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// `path` relative to the root of the repository `cwd` is in, with `/` between folders. None if it is outside that
+/// repository, or isn't a plain relative path (see [`valid_path`]): the log never holds an absolute or home path.
+pub fn repo_relative(path: &str, cwd: &Path) -> Option<String> {
+    if path.is_empty() || path.chars().any(char::is_control) {
+        return None;
+    }
+    let path = path.replace('\\', "/");
+    let given = Path::new(&path);
+    let lexical = normalize(&if given.is_absolute() { given.to_path_buf() } else { cwd.join(given) });
+    let root = repo_root(cwd)?;
+    let rel = match (std::fs::canonicalize(&root), std::fs::canonicalize(&lexical)) {
+        (Ok(root), Ok(real)) => real.strip_prefix(root).ok()?.to_path_buf(),
+        _ => lexical.strip_prefix(&root).ok()?.to_path_buf(),
+    };
+    let parts: Vec<&str> = rel
+        .components()
+        .map(|c| match c {
+            Component::Normal(s) => s.to_str(),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let rel = parts.join("/");
+    valid_path(&rel).then_some(rel)
+}
+
+/// Whether `t` is a plain path relative to a repository's root: not empty, at most 256 bytes, no control character,
+/// not starting at a root or a drive letter, no backslash, and no `..` or `.` part.
+fn valid_path(t: &str) -> bool {
+    let b = t.as_bytes();
+    let drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+    !t.is_empty()
+        && t.len() <= MAX_PATH
+        && !t.chars().any(char::is_control)
+        && !t.starts_with('/')
+        && !t.contains('\\')
+        && !drive
+        && t.split('/').all(|part| !part.is_empty() && part != ".." && part != ".")
+}
+
+/// Whether the daemon keeps `t` as the target of an event of class `class`: a plain repo-relative path for a read,
+/// edit or write, one of [`command_kinds`] for a shell call, nothing for any other class.
+pub fn valid_target(class: &str, t: &str) -> bool {
+    match class {
+        "read" | "edit" | "write" => valid_path(t),
+        "shell" => command_kinds().contains(t),
+        _ => false,
+    }
+}
+
+/// The file paths a patch in `apply_patch`'s format touches: only its `*** Add File:`, `*** Update File:` and
+/// `*** Delete File:` lines. Never anything of its body.
+pub fn patch_paths(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("*** ")?;
+            let path = ["Add File: ", "Update File: ", "Delete File: "].iter().find_map(|p| rest.strip_prefix(p))?;
+            (!path.is_empty()).then(|| path.to_string())
+        })
+        .collect()
+}
+
+/// The keys a file tool's input names its file by.
+const PATH_KEYS: [&str; 6] = ["file_path", "notebook_path", "path", "absolute_path", "filePath", "target_file"];
+
+/// What the activity log takes of a hook event: for a tool call, its name and targets; for any other event, nothing
+/// but that it happened. `ev` is the event as the hook maps it (`start`, `prompt`, `tool`, `stop`, `end`). Reads only
+/// the tool's name and input from the payload, never a prompt, a tool's output or a description.
+pub fn reduce(agent: &str, ev: &str, payload: &Value, cwd: Option<&Path>) -> Option<ActivityInput> {
+    if !KINDS.contains(&ev) {
+        return None;
+    }
+    if ev != "tool" {
+        return Some(ActivityInput::default());
+    }
+    let str_at = |k: &str| payload.get(k).and_then(Value::as_str);
+    let raw = str_at("tool_name")
+        .or_else(|| str_at("toolName"))
+        .or_else(|| payload.get("toolCall")?.get("name")?.as_str())
+        .or_else(|| str_at("tool"));
+    let Some(tool) = raw.and_then(tool_name) else { return Some(ActivityInput::default()) };
+    let input: Value = match (payload.get("tool_input"), payload.get("toolArgs")) {
+        (Some(v), _) => v.clone(),
+        (None, Some(Value::String(s))) => serde_json::from_str(s).unwrap_or(Value::Null),
+        (None, Some(v)) => v.clone(),
+        (None, None) => payload
+            .get("toolCall")
+            .and_then(|c| c.get("args"))
+            .or_else(|| payload.get("args"))
+            .cloned()
+            .unwrap_or_default(),
+    };
+    let class = classify(agent, &tool);
+    let mut targets: Vec<String> = Vec::new();
+    match class {
+        "read" | "edit" | "write" => {
+            let paths: Vec<String> = if tool.eq_ignore_ascii_case("apply_patch") {
+                patch_texts(&input).iter().flat_map(|t| patch_paths(t)).collect()
+            } else {
+                PATH_KEYS.iter().filter_map(|k| input.get(k)?.as_str().map(str::to_string)).collect()
+            };
+            if let Some(cwd) = cwd {
+                for p in paths.iter().filter_map(|p| repo_relative(p, cwd)) {
+                    if targets.len() < MAX_TARGETS && !targets.contains(&p) {
+                        targets.push(p);
+                    }
+                }
+            }
+        }
+        "shell" => targets.extend(shell_command(&input).map(|c| command_kind(&c))),
+        _ => {}
+    }
+    Some(ActivityInput { tool: Some(tool), targets })
+}
+
+/// The text of an `apply_patch` call: the input itself, or its `input`, `patch` or `command` (a string, or a list of
+/// them).
+fn patch_texts(input: &Value) -> Vec<String> {
+    let texts = |v: &Value| -> Vec<String> {
+        match v {
+            Value::String(s) => vec![s.clone()],
+            Value::Array(a) => a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+            _ => Vec::new(),
+        }
+    };
+    if input.is_string() {
+        return texts(input);
+    }
+    ["input", "patch", "command"].iter().filter_map(|k| input.get(k)).flat_map(texts).collect()
+}
+
+/// The command line a shell tool runs: `command` or `cmd`, a string, or a list of arguments (`bash -c <line>` is the
+/// line).
+fn shell_command(input: &Value) -> Option<String> {
+    let v = input.get("command").or_else(|| input.get("cmd"))?;
+    match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(a) => {
+            let argv: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+            let shell = argv.first().map(|s| s.rsplit(['/', '\\']).next().unwrap_or(s));
+            match (shell, argv.get(1), argv.get(2)) {
+                (Some("bash" | "sh" | "zsh"), Some(&"-c" | &"-lc"), Some(line)) => Some(line.to_string()),
+                _ => Some(argv.join(" ")),
+            }
+        }
+        _ => None,
+    }
+}
+
+/// An age like `30m`, `2h`, `1d` or `1w`, in ms.
+pub fn parse_age(s: &str) -> Result<i64> {
+    let s = s.trim();
+    let unit = match s.chars().last() {
+        Some('m') => 60_000,
+        Some('h') => 3_600_000,
+        Some('d') => 86_400_000,
+        Some('w') => 7 * 86_400_000,
+        _ => bail!("'{s}' is not an age: give a number and m, h, d or w (30m, 2h, 1d, 1w)"),
+    };
+    let n: i64 = match s[..s.len() - 1].parse() {
+        Ok(n) if n > 0 => n,
+        _ => bail!("'{s}' is not an age: give a number and m, h, d or w (30m, 2h, 1d, 1w)"),
+    };
+    n.checked_mul(unit).ok_or_else(|| anyhow::anyhow!("'{s}' is too long ago"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn command_kinds() {
+        let cases = [
+            ("git commit -m x", "git commit"),
+            ("FOO=bar SECRET=s3 git push", "git push"),
+            ("sudo -E cargo test", "cargo test"),
+            ("/usr/bin/git status", "git status"),
+            ("git -C d commit", "git"),
+            ("curl -H 'Authorization: Bearer S' https://h/?token=S", "curl"),
+            ("S3CRETTOKEN --flag", "other"),
+            ("cd x && cargo test", "other"),
+            ("", "other"),
+            ("npx jest", "other"),
+            ("git S3CRET", "git"),
+        ];
+        for (cmd, kind) in cases {
+            assert_eq!(command_kind(cmd), kind, "{cmd}");
+            assert!(super::command_kinds().contains(kind), "{kind}");
+        }
+    }
+
+    /// A repository in a temporary folder, with `sub` in it.
+    fn repo() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("huddle-activity-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(dir.join("repo/.git")).unwrap();
+        std::fs::create_dir_all(dir.join("repo/sub")).unwrap();
+        std::fs::create_dir_all(dir.join("outside")).unwrap();
+        std::fs::write(dir.join("repo/sub/a.rs"), "").unwrap();
+        dir
+    }
+
+    #[test]
+    fn repo_relative_paths() {
+        let dir = repo();
+        let root = dir.join("repo");
+        let sub = root.join("sub");
+        // From a subfolder: relative to the root, whether given relative or in full.
+        assert_eq!(repo_relative("a.rs", &sub).as_deref(), Some("sub/a.rs"));
+        assert_eq!(repo_relative(&sub.join("a.rs").display().to_string(), &sub).as_deref(), Some("sub/a.rs"));
+        assert_eq!(repo_relative("../top.rs", &sub).as_deref(), Some("top.rs"));
+        assert_eq!(repo_relative("./new/b.rs", &sub).as_deref(), Some("sub/new/b.rs"));
+        // Backslashes are folder breaks.
+        assert_eq!(repo_relative(r"new\c.rs", &sub).as_deref(), Some("sub/new/c.rs"));
+        // A worktree's `.git` is a file.
+        std::fs::create_dir_all(dir.join("wt")).unwrap();
+        std::fs::write(dir.join("wt/.git"), "gitdir: x").unwrap();
+        assert_eq!(repo_relative("d.rs", &dir.join("wt")).as_deref(), Some("d.rs"));
+        // Outside the repository, escaping it, odd characters, too long, or no repository: nothing.
+        assert_eq!(repo_relative(&dir.join("outside/x").display().to_string(), &sub), None);
+        assert_eq!(repo_relative("/etc/passwd", &sub), None);
+        assert_eq!(repo_relative("../../outside/x", &sub), None);
+        assert_eq!(repo_relative("../../../../../../../../x", &sub), None);
+        assert_eq!(repo_relative("a\nb.rs", &sub), None);
+        assert_eq!(repo_relative("a\0b.rs", &sub), None);
+        assert_eq!(repo_relative(&"x".repeat(300), &sub), None);
+        assert_eq!(repo_relative("", &sub), None);
+        assert_eq!(repo_relative("..", &root), None);
+        assert_eq!(repo_relative("x", &dir.join("outside")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_symlink_into_the_repo_resolves() {
+        let dir = repo();
+        std::os::unix::fs::symlink(dir.join("repo"), dir.join("link")).unwrap();
+        let sub = dir.join("repo/sub");
+        assert_eq!(repo_relative(&dir.join("link/sub/a.rs").display().to_string(), &sub).as_deref(), Some("sub/a.rs"));
+        // And one out of it does not.
+        std::os::unix::fs::symlink(dir.join("outside"), dir.join("repo/out")).unwrap();
+        std::fs::write(dir.join("outside/s"), "").unwrap();
+        assert_eq!(repo_relative("../out/s", &sub), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn patch_paths_only_headers() {
+        let patch = "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-old SECRET_BODY\n+new SECRET_BODY\n\
+                     *** Add File: src/new.rs\n+SECRET_BODY\n*** Delete File: old.rs\n*** End Patch\n";
+        let paths = patch_paths(patch);
+        assert_eq!(paths, ["src/lib.rs", "src/new.rs", "old.rs"]);
+        assert!(!format!("{paths:?}").contains("SECRET_BODY"));
+    }
+
+    const M: &str = "PLANTEDSECRET";
+
+    #[test]
+    fn reduce_never_copies_text() {
+        let dir = repo();
+        let sub = dir.join("repo/sub");
+        let outside = dir.join("outside").join(M).display().to_string();
+        let fixtures: Vec<(&str, &str, Value)> = vec![
+            (
+                "claude-code",
+                "tool",
+                json!({"tool_name": "Write", "tool_input": {"file_path": "a.rs", "content": M},
+                "tool_response": M}),
+            ),
+            ("claude-code", "tool", json!({"tool_name": "Write", "tool_input": {"file_path": outside, "content": M}})),
+            (
+                "claude-code",
+                "tool",
+                json!({"tool_name": "Edit", "tool_input": {"file_path": "a.rs", "old_string": M,
+                "new_string": M}, "tool_response": {"filePath": M}}),
+            ),
+            (
+                "claude-code",
+                "tool",
+                json!({"tool_name": "MultiEdit", "tool_input": {"file_path": "a.rs",
+                "edits": [{"old_string": M, "new_string": M}]}}),
+            ),
+            (
+                "claude-code",
+                "tool",
+                json!({"tool_name": "Bash", "tool_input": {"command": format!("git commit -m {M}"),
+                "description": M}, "tool_response": {"stdout": M}}),
+            ),
+            ("claude-code", "tool", json!({"tool_name": "Bash", "tool_input": {"command": format!("{M} --x")}})),
+            ("claude-code", "tool", json!({"tool_name": "Grep", "tool_input": {"pattern": M, "path": "."}})),
+            ("claude-code", "tool", json!({"tool_name": "Glob", "tool_input": {"pattern": M}})),
+            (
+                "claude-code",
+                "tool",
+                json!({"tool_name": "WebFetch", "tool_input": {"url": format!("https://{M}/"),
+                "prompt": M}}),
+            ),
+            ("claude-code", "tool", json!({"tool_name": "Task", "tool_input": {"description": M, "prompt": M}})),
+            ("claude-code", "tool", json!({"tool_name": "mcp__x__y", "tool_input": {"q": M}})),
+            ("claude-code", "prompt", json!({"hook_event_name": "UserPromptSubmit", "prompt": M})),
+            (
+                "codex",
+                "tool",
+                json!({"tool_name": "exec_command", "tool_input": {"cmd": ["bash", "-lc",
+                format!("cargo test {M}")]}}),
+            ),
+            (
+                "codex",
+                "tool",
+                json!({"tool_name": "apply_patch", "tool_input": {"command": ["apply_patch",
+                format!("*** Begin Patch\n*** Update File: a.rs\n@@\n-{M}\n+{M}\n*** End Patch")]}}),
+            ),
+            (
+                "gemini",
+                "tool",
+                json!({"tool_name": "run_shell_command", "tool_input": {"command": format!("ls {M}")},
+                "tool_response": {"llmContent": M}}),
+            ),
+            ("gemini", "tool", json!({"tool_name": "write_file", "tool_input": {"file_path": "a.rs", "content": M}})),
+            (
+                "copilot",
+                "tool",
+                json!({"toolName": "bash", "toolArgs":
+                serde_json::to_string(&json!({"command": format!("npm test {M}")})).unwrap(), "toolResult": M}),
+            ),
+            (
+                "cursor",
+                "tool",
+                json!({"tool_name": "edit_file", "tool_input": {"target_file": "a.rs",
+                "code_edit": M, "instructions": M}}),
+            ),
+            (
+                "antigravity",
+                "tool",
+                json!({"toolCall": {"name": "run_command", "args": {"CommandLine": M}},
+                "lastUserInput": M}),
+            ),
+            ("antigravity", "prompt", json!({"lastUserInput": M})),
+        ];
+        let mut targets = Vec::new();
+        for (agent, ev, payload) in &fixtures {
+            let reduced = reduce(agent, ev, payload, Some(&sub));
+            let out = serde_json::to_string(&reduced).unwrap();
+            assert!(!out.contains(M), "{agent} {ev}: {out}");
+            assert!(reduced.is_some(), "{agent} {ev}");
+            targets.push(reduced.unwrap().targets);
+        }
+        assert_eq!(targets[0], ["sub/a.rs"]);
+        assert!(targets[1].is_empty());
+        assert_eq!(targets[4], ["git commit"]);
+        assert_eq!(targets[5], ["other"]);
+        assert_eq!(targets[12], ["cargo test"]);
+        assert_eq!(targets[13], ["sub/a.rs"]);
+        assert_eq!(targets[16], ["npm test"]);
+        assert_eq!(targets[17], ["sub/a.rs"]);
+        let mcp = reduce("claude-code", "tool", &fixtures[10].2, Some(&sub)).unwrap();
+        assert_eq!(mcp.tool.as_deref(), Some("mcp:x:y"));
+        // Anything but a tool call carries nothing; an event the log doesn't know, not even that.
+        assert_eq!(reduce("claude-code", "prompt", &json!({"prompt": M}), None), Some(ActivityInput::default()));
+        assert_eq!(reduce("claude-code", "doing", &json!({}), None), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn classify_table() {
+        for (tool, class) in [
+            ("Read", "read"),
+            ("read_many_files", "read"),
+            ("Edit", "edit"),
+            ("MultiEdit", "edit"),
+            ("apply_patch", "edit"),
+            ("Write", "write"),
+            ("create_file", "write"),
+            ("Bash", "shell"),
+            ("exec_command", "shell"),
+            ("run_terminal_cmd", "shell"),
+            ("Grep", "search"),
+            ("Glob", "search"),
+            ("WebFetch", "web"),
+            ("google_web_search", "web"),
+            ("Task", "subagent"),
+            ("TodoWrite", "todo"),
+            ("update_plan", "todo"),
+            ("mcp:x:y", "mcp"),
+            ("SomethingNew", "other"),
+        ] {
+            assert_eq!(classify("any", tool), class, "{tool}");
+            assert!(CLASSES.contains(&class));
+        }
+        assert_eq!(tool_name("mcp__My Server__do_it").as_deref(), Some("mcp:my-server:do-it"));
+        assert_eq!(tool_name("Edit").as_deref(), Some("Edit"));
+        assert_eq!(tool_name("rm -rf /"), None);
+        assert_eq!(tool_name(&"x".repeat(65)), None);
+        assert_eq!(tool_name("mcp__x"), None);
+    }
+
+    #[test]
+    fn valid_targets() {
+        assert!(valid_target("edit", "src/lib.rs"));
+        assert!(valid_target("read", "a"));
+        assert!(valid_target("shell", "git push"));
+        assert!(valid_target("shell", "other"));
+        // What the daemon refuses, whatever a local process sends it.
+        assert!(!valid_target("read", "/etc/passwd"));
+        assert!(!valid_target("edit", "../x"));
+        assert!(!valid_target("edit", "a/../../x"));
+        assert!(!valid_target("write", r"C:\x"));
+        assert!(!valid_target("write", "C:/x"));
+        assert!(!valid_target("write", "a\nb"));
+        assert!(!valid_target("write", &"x".repeat(257)));
+        assert!(!valid_target("write", ""));
+        assert!(!valid_target("shell", "git push --force origin S3CRET"));
+        assert!(!valid_target("shell", "src/lib.rs"));
+        assert!(!valid_target("search", "src"));
+        assert!(!valid_target("web", "https://h"));
+    }
+
+    #[test]
+    fn ages() {
+        assert_eq!(parse_age("30m").unwrap(), 30 * 60_000);
+        assert_eq!(parse_age("2h").unwrap(), 2 * 3_600_000);
+        assert_eq!(parse_age("1d").unwrap(), 86_400_000);
+        assert_eq!(parse_age("1w").unwrap(), 7 * 86_400_000);
+        for bad in ["", "h", "0h", "-1h", "1y", "1.5h", "99999999999999999w"] {
+            assert!(parse_age(bad).is_err(), "{bad}");
+        }
+    }
+}

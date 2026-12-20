@@ -36,7 +36,7 @@ struct Conn {
 fn patience(req: &Request) -> Duration {
     match req {
         // Up to 10 minutes each, for a message or the person's answer.
-        Request::Inbox { .. } | Request::Ask { .. } => Duration::from_secs(660),
+        Request::Inbox { .. } | Request::Ask { .. } | Request::ActivitySince { .. } => Duration::from_secs(660),
         // Over the network.
         Request::CreateTeam { .. }
         | Request::Join { .. }

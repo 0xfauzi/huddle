@@ -95,6 +95,20 @@ pub struct HookCall {
     /// app-server and files. Unset: the default home. Older hooks leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex_home: Option<String>,
+    /// Metadata of this hook event for the activity log, reduced in the hook process. None: log nothing for it. Older
+    /// daemons ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<ActivityInput>,
+}
+
+/// What the activity log takes of one hook event: never a prompt, a command line, file contents or a tool's output.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActivityInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// Paths relative to the repository's root (at most 16), or exactly one command kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,6 +296,18 @@ pub enum Request {
         person: String,
     },
     Held,
+    /// Activity events this machine may show, after `after`, waiting up to `wait_secs` for one (`huddle watch`).
+    ActivitySince {
+        #[serde(default)]
+        after: WatchCursor,
+        /// With `after` at the start: only events from this time on (ms).
+        #[serde(default)]
+        since: Option<i64>,
+        #[serde(default)]
+        filter: ActivityFilter,
+        #[serde(default)]
+        wait_secs: u64,
+    },
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
         #[serde(default)]
@@ -650,6 +676,72 @@ pub struct Inbox {
     pub text: String,
 }
 
+/// Where `huddle watch` is: the last event and overlap ids it has seen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchCursor {
+    #[serde(default)]
+    pub events: i64,
+    #[serde(default)]
+    pub overlaps: i64,
+}
+
+/// Which activity to show: only sessions one project covers, or only one person's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActivityFilter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+/// One activity event, as `huddle watch` shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActivityRow {
+    pub id: i64,
+    pub machine: String,
+    /// The session runs on this machine.
+    pub mine: bool,
+    pub person: String,
+    pub label: String,
+    pub agent: String,
+    pub repo: Option<String>,
+    pub session: String,
+    pub seq: u64,
+    pub at: i64,
+    pub kind: String,
+    pub tool: Option<String>,
+    pub class: Option<String>,
+    pub target: Option<String>,
+}
+
+/// Two sessions of different people that edited the same file in the same repository close together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OverlapRow {
+    pub id: i64,
+    pub repo: String,
+    pub target: String,
+    pub a: Party,
+    pub b: Party,
+    pub at: i64,
+}
+
+/// One side of an overlap.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Party {
+    pub person: String,
+    pub label: String,
+    pub machine: String,
+}
+
+/// What `ActivitySince` returns: events in id order, and the cursor to ask from next.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActivityPage {
+    pub events: Vec<ActivityRow>,
+    #[serde(default)]
+    pub overlaps: Vec<OverlapRow>,
+    pub cursor: WatchCursor,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Unread {
     pub count: u32,
@@ -670,8 +762,22 @@ mod tests {
         let Request::Hook(h) = serde_json::from_value(new).unwrap() else { panic!("a hook") };
         assert_eq!(h.codex_home.as_deref(), Some("/work/.codex-b"));
         // Without one, nothing new goes to an older daemon.
-        let v = serde_json::to_value(Request::Hook(HookCall { codex_home: None, ..h })).unwrap();
+        let v = serde_json::to_value(Request::Hook(HookCall { codex_home: None, ..h.clone() })).unwrap();
         assert!(v.get("codex_home").is_none());
+        // Nor an activity field when there is nothing to log.
+        assert!(v.get("activity").is_none());
+        assert_eq!(h.activity, None);
+        // A hook's activity reads back as sent; an empty one (an event that is not a tool call) as an empty object.
+        let input = ActivityInput { tool: Some("Edit".into()), targets: vec!["src/lib.rs".into()] };
+        let v = serde_json::to_value(Request::Hook(HookCall { activity: Some(input.clone()), ..h.clone() })).unwrap();
+        assert_eq!(v["activity"], serde_json::json!({"tool": "Edit", "targets": ["src/lib.rs"]}));
+        let Request::Hook(back) = serde_json::from_value(v).unwrap() else { panic!("a hook") };
+        assert_eq!(back.activity, Some(input));
+        let v =
+            serde_json::to_value(Request::Hook(HookCall { activity: Some(ActivityInput::default()), ..h })).unwrap();
+        assert_eq!(v["activity"], serde_json::json!({}));
+        let Request::Hook(back) = serde_json::from_value(v).unwrap() else { panic!("a hook") };
+        assert_eq!(back.activity, Some(ActivityInput::default()));
     }
 
     #[test]

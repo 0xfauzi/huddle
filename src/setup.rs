@@ -323,8 +323,11 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     let Some(bin) = agent::find_bin("claude") else { return Ok(None) };
     let mut r = Report { agent: "Claude Code", ..Default::default() };
     // A settings file it can't read is left alone: the rest of the setup still goes ahead.
-    if let Err(e) = claude_allow_ask(remove, dry, &mut r) {
-        r.notes.push(format!("couldn't allow ask_user in Claude Code's settings ({e:#}): it asks once to allow it"));
+    if let Err(e) = claude_settings(exe, remove, dry, &mut r) {
+        r.notes.push(format!(
+            "couldn't change Claude Code's settings ({e:#}): it asks once to allow ask_user, and its sessions log no \
+             activity"
+        ));
     }
     let get = |name: &str| -> Result<(bool, bool)> {
         let out = Command::new(&bin).args(["mcp", "get", name]).stdin(std::process::Stdio::null()).output()?;
@@ -378,12 +381,16 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     Ok(Some(r))
 }
 
-/// `ask_user` only shows the person a pop-up, so it is allowed: it never waits on a prompt in a terminal nobody is
-/// watching. The other tools keep Claude Code's own permission prompts.
-fn claude_allow_ask(remove: bool, dry: bool, r: &mut Report) -> Result<()> {
+/// Claude Code's settings: `ask_user` is allowed (it only shows the person a pop-up, so it never waits on a prompt in a
+/// terminal nobody is watching; the other tools keep Claude Code's own permission prompts), and hooks feed the activity
+/// log. One read and one write, so the file is backed up once.
+fn claude_settings(exe: &Path, remove: bool, dry: bool, r: &mut Report) -> Result<()> {
+    claude_settings_at(&paths::claude_dir().join("settings.json"), exe, remove, dry, r)
+}
+
+fn claude_settings_at(path: &Path, exe: &Path, remove: bool, dry: bool, r: &mut Report) -> Result<()> {
     let rule = format!("mcp__{AGENT_NAME}__ask_user");
-    let path = paths::claude_dir().join("settings.json");
-    let mut v = read_json(&path)?;
+    let mut v = read_json(path)?;
     let perms = obj(obj(&mut v)?.entry("permissions").or_insert_with(|| json!({})))?;
     let Some(allow) = perms.entry("allow").or_insert_with(|| json!([])).as_array_mut() else {
         return Err(anyhow!("{}: permissions.allow isn't a list", path.display()));
@@ -400,8 +407,30 @@ fn claude_allow_ask(remove: bool, dry: bool, r: &mut Report) -> Result<()> {
     if perms.is_empty() {
         obj(&mut v)?.remove("permissions");
     }
-    r.write_json(&path, &v, dry)?;
+    // Only documented events: whether an older Claude Code takes a settings file with an event it doesn't know is
+    // unverified. They print nothing (see `hook`), so they never add to the model's context.
+    let group = |event: &str, timeout: u64| json!({ "hooks": [{ "type": "command", "command": shell_cmd(exe, &format!("hook claude-code {event}")), "timeout": timeout }] });
+    let mut tool = group("post-tool-use", 10);
+    tool["matcher"] = json!("*");
+    let groups = vec![
+        ("SessionStart", group("session-start", 10)),
+        ("UserPromptSubmit", group("user-prompt-submit", 10)),
+        ("PostToolUse", tool),
+        ("Stop", group("stop", 10)),
+        ("SessionEnd", group("session-end", 3)),
+    ];
+    merge_hook_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, "claude-code", groups, remove);
+    if obj(&mut v)?.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
+        obj(&mut v)?.remove("hooks");
+    }
+    r.write_json(path, &v, dry)?;
     Ok(())
+}
+
+/// Whether Claude Code's settings turn every hook off (`disableAllHooks`), so its sessions log no activity.
+fn claude_hooks_disabled() -> bool {
+    read_json(&paths::claude_dir().join("settings.json"))
+        .is_ok_and(|v| v.get("disableAllHooks").and_then(Value::as_bool) == Some(true))
 }
 
 // ---- Codex ----
@@ -1309,6 +1338,7 @@ const AGENTS: [Agent; 14] = [
         name: "Claude Code",
         hint: "messages arrive instantly",
         installed: || agent::find_bin("claude").is_some(),
+        // The MCP server, and the hooks that feed the activity log.
         wired: |_| {
             agent::find_bin("claude").is_some_and(|b| {
                 Command::new(b)
@@ -1316,7 +1346,7 @@ const AGENTS: [Agent; 14] = [
                     .stdin(std::process::Stdio::null())
                     .output()
                     .is_ok_and(|o| o.status.success())
-            })
+            }) && has(paths::claude_dir().join("settings.json"), " hook claude-code ")
         },
         apply: claude,
     },
@@ -1548,7 +1578,7 @@ fn out_of_date(a: &Agent, exe: &Path) -> bool {
         // `wired` has asked Claude Code about the server, which starts it and takes a second: its settings are left.
         "claude" => {
             let mut r = Report { agent: a.name, ..Default::default() };
-            claude_allow_ask(false, true, &mut r).map(|()| Some(r))
+            claude_settings(exe, false, true, &mut r).map(|()| Some(r))
         }
         // `wired` compares its plugin with what setup writes; the dry run would also run `hermes --version`.
         "hermes" => return false,
@@ -1637,6 +1667,9 @@ pub async fn doctor() -> Result<()> {
     for line in agent_lines(&AGENTS, &exe) {
         println!("{line}");
     }
+    if agent::find_bin("claude").is_some() && claude_hooks_disabled() {
+        println!("  ! Claude Code hooks are disabled (disableAllHooks): activity is not captured");
+    }
     gemini::doctor(&exe, &link).await;
     Ok(())
 }
@@ -1644,6 +1677,96 @@ pub async fn doctor() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Claude Code's settings file with the person's own settings and hooks in it, in a folder of its own.
+    fn claude_settings_file() -> PathBuf {
+        let theirs = json!({
+            "model": "opus",
+            "disableAllHooks": false,
+            "permissions": {"allow": ["Bash(ls)"]},
+            "hooks": {
+                "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "their-logger"}]}],
+                "Notification": [{"hooks": [{"type": "command", "command": "their-notify"}]}],
+            },
+        });
+        file("settings.json", &(serde_json::to_string_pretty(&theirs).unwrap() + "\n"))
+    }
+
+    #[test]
+    fn claude_settings_add_our_hooks_once_and_keep_the_persons_own() {
+        let exe = exe().unwrap();
+        let path = claude_settings_file();
+        let original = std::fs::read_to_string(&path).unwrap();
+        let backup = PathBuf::from(format!("{}.bak-reason", path.display()));
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
+        // One write, and one backup of the person's file as it was.
+        assert_eq!(r.lines.iter().filter(|l| l.starts_with("updated")).count(), 1, "{:?}", r.lines);
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), original);
+        let v = read_json(&path).unwrap();
+        assert_eq!(v["model"], "opus");
+        assert_eq!(v["disableAllHooks"], false);
+        assert_eq!(v["permissions"]["allow"], json!(["Bash(ls)", "mcp__huddle__ask_user"]));
+        assert_eq!(v["hooks"]["Notification"][0]["hooks"][0]["command"], "their-notify");
+        let post = v["hooks"]["PostToolUse"].as_array().unwrap();
+        assert_eq!(post[0]["hooks"][0]["command"], "their-logger");
+        assert_eq!(post.len(), 2);
+        for (event, arg, timeout) in [
+            ("SessionStart", "session-start", 10),
+            ("UserPromptSubmit", "user-prompt-submit", 10),
+            ("PostToolUse", "post-tool-use", 10),
+            ("Stop", "stop", 10),
+            ("SessionEnd", "session-end", 3),
+        ] {
+            let ours: Vec<&Value> = v["hooks"][event]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|g| g["hooks"].as_array().unwrap())
+                .filter(|h| h["command"].as_str().unwrap().contains(" hook claude-code "))
+                .collect();
+            assert_eq!(ours.len(), 1, "{event}");
+            assert_eq!(ours[0]["command"], shell_cmd(&exe, &format!("hook claude-code {arg}")));
+            assert_eq!(ours[0]["timeout"], timeout);
+        }
+        assert_eq!(post[1]["matcher"], "*");
+        // Again: nothing changes, and the backup stays the person's original.
+        let written = std::fs::read_to_string(&path).unwrap();
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
+        assert!(r.lines.iter().all(|l| l.ends_with("unchanged")), "{:?}", r.lines);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), written);
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), original);
+        // Removing takes out ours only.
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, true, false, &mut r).unwrap();
+        let v = read_json(&path).unwrap();
+        assert_eq!(v, read_json(&backup).unwrap());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn claude_settings_removed_leave_no_empty_hooks_or_permissions() {
+        let exe = exe().unwrap();
+        let path = file("settings.json", "{\"model\": \"opus\"}\n");
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
+        let v = read_json(&path).unwrap();
+        assert_eq!(v["permissions"]["allow"], json!(["mcp__huddle__ask_user"]));
+        assert_eq!(v["hooks"].as_object().unwrap().len(), 5);
+        claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
+        assert_eq!(read_json(&path).unwrap(), json!({"model": "opus"}));
+        // A dry run writes nothing.
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, false, true, &mut r).unwrap();
+        assert_eq!(read_json(&path).unwrap(), json!({"model": "opus"}));
+        assert!(r.would_change(&exe));
+        // `disableAllHooks` is the person's: never touched.
+        std::fs::write(&path, "{\"disableAllHooks\": true}\n").unwrap();
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
+        claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
+        assert_eq!(read_json(&path).unwrap(), json!({"disableAllHooks": true}));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn grok_allow_rule() {

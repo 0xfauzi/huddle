@@ -3,6 +3,7 @@
 //! folder per message, and go with their message.
 
 use crate::{
+    activity::{Event, WireEvent},
     files,
     proto::{Attachment, DayCount, Message, Tier},
 };
@@ -142,7 +143,49 @@ CREATE TABLE IF NOT EXISTS key_checks (
     entry INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (team, endpoint)
 );
+CREATE TABLE IF NOT EXISTS activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    origin TEXT NOT NULL,
+    session TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    person TEXT NOT NULL,
+    label TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    repo TEXT,
+    kind TEXT NOT NULL,
+    tool TEXT,
+    class TEXT,
+    target TEXT,
+    received_at INTEGER NOT NULL,
+    UNIQUE (origin, session, seq)
+);
+CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
+CREATE INDEX IF NOT EXISTS activity_file ON activity (repo, target, at);
+CREATE TABLE IF NOT EXISTS activity_sessions (
+    key TEXT PRIMARY KEY,
+    session TEXT NOT NULL UNIQUE,
+    next_seq INTEGER NOT NULL,
+    last_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS activity_overlaps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo TEXT NOT NULL,
+    target TEXT NOT NULL,
+    a_origin TEXT NOT NULL,
+    a_session TEXT NOT NULL,
+    a_person TEXT NOT NULL,
+    b_origin TEXT NOT NULL,
+    b_session TEXT NOT NULL,
+    b_person TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (repo, target, a_origin, a_session, b_origin, b_session)
+);
 ";
+
+const ACTIVITY_COLS: &str =
+    "id, origin, session, seq, at, person, label, agent, repo, kind, tool, class, target, received_at";
 
 const MESSAGE_COLS: &str =
     "id, sender, sender_agent, sender_repo, recipient, via, reply_to, body, wake, sent_at, approval, files";
@@ -945,6 +988,129 @@ impl Store {
     }
 }
 
+/// The activity log. `activity_sessions` maps a session's agent key (which holds the agent's own session id) to the
+/// opaque id its events go by: it stays on this machine.
+impl Store {
+    /// The activity id of the session `key` (made now if it has none), and the first of `count` numbers reserved for
+    /// its next events.
+    pub fn activity_next(&self, key: &str, count: u64, now: i64) -> Result<(String, u64)> {
+        let transaction = self.db.unchecked_transaction()?;
+        let found: Option<(String, i64)> = transaction
+            .query_row("SELECT session, next_seq FROM activity_sessions WHERE key = ?1", [key], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        let (session, first) = match found {
+            Some((session, next)) => (session, u64::try_from(next).unwrap_or(1)),
+            None => {
+                let session = ulid::Ulid::generate().to_string();
+                transaction.execute(
+                    "INSERT INTO activity_sessions (key, session, next_seq, last_at) VALUES (?1, ?2, 1, ?3)",
+                    params![key, session, now],
+                )?;
+                (session, 1)
+            }
+        };
+        transaction.execute(
+            "UPDATE activity_sessions SET next_seq = ?2, last_at = ?3 WHERE key = ?1",
+            params![key, i64::try_from(first + count)?, now],
+        )?;
+        transaction.commit()?;
+        Ok((session, first))
+    }
+
+    /// Keeps these events, each once (by origin, session and number). Returns the ids of those that were new, in order.
+    pub fn activity_insert(&self, events: &[Event]) -> Result<Vec<i64>> {
+        let transaction = self.db.unchecked_transaction()?;
+        let mut ids = Vec::new();
+        {
+            let mut insert = transaction.prepare_cached(
+                "INSERT OR IGNORE INTO activity (origin, session, seq, at, person, label, agent, repo, kind, tool, class,
+                 target, received_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            )?;
+            for e in events {
+                let w = &e.ev;
+                let n = insert.execute(params![
+                    e.origin,
+                    w.session,
+                    i64::try_from(w.seq)?,
+                    w.at,
+                    e.person,
+                    w.label,
+                    w.agent,
+                    w.repo,
+                    w.kind,
+                    w.tool,
+                    w.class,
+                    w.target,
+                    e.received_at
+                ])?;
+                if n == 1 {
+                    ids.push(transaction.last_insert_rowid());
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(ids)
+    }
+
+    /// Up to `limit` events after id `after` (from `since` on), in id order, and the id to ask after next: the last
+    /// one here, or with none, the newest there is.
+    pub fn activity_page(&self, after: i64, since: i64, limit: usize) -> Result<(Vec<Event>, i64)> {
+        let mut statement = self.db.prepare_cached(&format!(
+            "SELECT {ACTIVITY_COLS} FROM activity WHERE id > ?1 AND at >= ?2 ORDER BY id LIMIT ?3"
+        ))?;
+        let events: Vec<Event> = statement
+            .query_map(params![after, since, limit as i64], activity_event)?
+            .collect::<rusqlite::Result<_>>()?;
+        let next = match events.last() {
+            Some(e) => e.id,
+            None => {
+                self.db.query_row("SELECT COALESCE(MAX(id), 0) FROM activity", [], |r| r.get::<_, i64>(0))?.max(after)
+            }
+        };
+        Ok((events, next))
+    }
+
+    /// Drops events from before `cutoff`, then the earliest to arrive beyond `max_rows`, and sessions and overlaps
+    /// not heard of since `cutoff`. Returns how many events went.
+    pub fn activity_prune(&self, cutoff: i64, max_rows: u32) -> Result<usize> {
+        let transaction = self.db.unchecked_transaction()?;
+        let mut gone = transaction.execute("DELETE FROM activity WHERE at < ?1", [cutoff])?;
+        let count: i64 = transaction.query_row("SELECT COUNT(*) FROM activity", [], |r| r.get(0))?;
+        let over = count - i64::from(max_rows);
+        if over > 0 {
+            gone += transaction
+                .execute("DELETE FROM activity WHERE id IN (SELECT id FROM activity ORDER BY id LIMIT ?1)", [over])?;
+        }
+        transaction.execute("DELETE FROM activity_sessions WHERE last_at < ?1", [cutoff])?;
+        transaction.execute("DELETE FROM activity_overlaps WHERE at < ?1", [cutoff])?;
+        transaction.commit()?;
+        Ok(gone)
+    }
+}
+
+fn activity_event(r: &Row) -> rusqlite::Result<Event> {
+    Ok(Event {
+        id: r.get(0)?,
+        origin: r.get(1)?,
+        person: r.get(5)?,
+        received_at: r.get(13)?,
+        ev: WireEvent {
+            session: r.get(2)?,
+            seq: r.get::<_, i64>(3)?.max(0) as u64,
+            at: r.get(4)?,
+            label: r.get(6)?,
+            agent: r.get(7)?,
+            repo: r.get(8)?,
+            kind: r.get(9)?,
+            tool: r.get(10)?,
+            class: r.get(11)?,
+            target: r.get(12)?,
+        },
+    })
+}
+
 impl Store {
     fn row(&self, r: &Row) -> rusqlite::Result<Message> {
         let kept: Option<Kept> = r.get::<_, Option<String>>(11)?.and_then(|f| serde_json::from_str(&f).ok());
@@ -1588,6 +1754,100 @@ mod tests {
         assert_eq!(bodies(store.unread("lars/api").unwrap()), ["do X", "never mind X"]);
         assert_eq!(bodies(store.held().unwrap()), ["do X", "never mind X"]);
         assert_eq!(bodies(store.outbox_for("peer", 1_000).unwrap().0), ["do X", "never mind X"]);
+    }
+
+    fn event(origin: &str, session: &str, seq: u64, at: i64) -> Event {
+        Event {
+            id: 0,
+            origin: origin.into(),
+            person: "alex".into(),
+            received_at: at,
+            ev: WireEvent {
+                session: session.into(),
+                seq,
+                at,
+                label: "api-claude".into(),
+                agent: "claude-code".into(),
+                repo: Some("acme/api".into()),
+                kind: "tool".into(),
+                tool: Some("Edit".into()),
+                class: Some("edit".into()),
+                target: Some("src/lib.rs".into()),
+            },
+        }
+    }
+
+    #[test]
+    fn activity_sessions_keep_their_id_and_number_events_without_gaps() {
+        let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        let (a, first) = store.activity_next("claude-code:a", 1, 10).unwrap();
+        assert_eq!((a.len(), first), (26, 1));
+        let (a2, next) = store.activity_next("claude-code:a", 3, 11).unwrap();
+        assert_eq!((a2.as_str(), next), (a.as_str(), 2));
+        assert_eq!(store.activity_next("claude-code:a", 1, 12).unwrap(), (a.clone(), 5));
+        let (b, first) = store.activity_next("codex:b", 2, 13).unwrap();
+        assert_ne!(b, a);
+        assert_eq!(first, 1);
+        // The agent's key is never the id.
+        assert!(!a.contains("claude") && !b.contains("codex"));
+    }
+
+    #[test]
+    fn activity_inserts_are_idempotent_and_ids_are_never_reused() {
+        let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        let events = [event("o1", "s1", 1, 100), event("o1", "s1", 2, 101), event("o2", "s1", 1, 102)];
+        let ids = store.activity_insert(&events).unwrap();
+        assert_eq!(ids.len(), 3);
+        // Again (a replayed history): nothing new.
+        assert!(store.activity_insert(&events).unwrap().is_empty());
+        let (page, next) = store.activity_page(0, 0, 10).unwrap();
+        assert_eq!(page.iter().map(|e| e.id).collect::<Vec<_>>(), ids);
+        assert_eq!(page[0].ev, events[0].ev);
+        assert_eq!((page[2].origin.as_str(), page[2].person.as_str()), ("o2", "alex"));
+        assert_eq!(next, ids[2]);
+        // The largest row goes: a new row still gets a larger id, so a watcher past it misses nothing.
+        store.db.execute("DELETE FROM activity WHERE id = ?1", [ids[2]]).unwrap();
+        let more = store.activity_insert(&[event("o3", "s1", 1, 103)]).unwrap();
+        assert!(more[0] > ids[2]);
+        let (page, next) = store.activity_page(ids[2], 0, 10).unwrap();
+        assert_eq!((page.len(), next), (1, more[0]));
+        // Nothing after: the cursor is the newest there is; `since` leaves out what is older.
+        assert_eq!(store.activity_page(more[0], 0, 10).unwrap(), (vec![], more[0]));
+        let (page, next) = store.activity_page(0, 102, 10).unwrap();
+        assert_eq!((page.len(), next), (1, more[0]));
+        assert_eq!(store.activity_page(0, 1_000, 10).unwrap(), (vec![], more[0]));
+        // A page is at most `limit` long.
+        assert_eq!(store.activity_page(0, 0, 1).unwrap().1, ids[0]);
+    }
+
+    #[test]
+    fn activity_is_pruned_by_age_then_by_count_in_arrival_order() {
+        let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        // Arrival order is not time order: a clock that jumps can't evict real rows.
+        let events = [
+            event("o", "s", 1, 50),
+            event("o", "s", 2, 500),
+            event("o", "s", 3, 400),
+            event("o", "s", 4, 300),
+            event("o", "s", 5, 200),
+        ];
+        store.activity_insert(&events).unwrap();
+        store.activity_next("k-old", 1, 10).unwrap();
+        store.activity_next("k-new", 1, 1000).unwrap();
+        store.db.execute(
+            "INSERT INTO activity_overlaps (repo, target, a_origin, a_session, a_person, b_origin, b_session, b_person, at)
+             VALUES ('r', 't', 'a', 'b', 'c', 'd', 'e', 'f', 10)",
+            [],
+        )
+        .unwrap();
+        assert_eq!(store.activity_prune(100, 10).unwrap(), 1);
+        assert_eq!(store.activity_prune(100, 2).unwrap(), 2);
+        let seqs: Vec<u64> = store.activity_page(0, 0, 10).unwrap().0.iter().map(|e| e.ev.seq).collect();
+        assert_eq!(seqs, [4, 5]);
+        let sessions: i64 = store.db.query_row("SELECT COUNT(*) FROM activity_sessions", [], |r| r.get(0)).unwrap();
+        let overlaps: i64 = store.db.query_row("SELECT COUNT(*) FROM activity_overlaps", [], |r| r.get(0)).unwrap();
+        assert_eq!((sessions, overlaps), (1, 0));
+        assert_eq!(store.activity_prune(100, 2).unwrap(), 0);
     }
 
     fn temp_inbox() -> PathBuf {

@@ -1060,6 +1060,7 @@ mod tests {
         };
         let name = |key: &str| d.inner.lock().unwrap().live[key].name.clone();
         let hook = |event: &str| crate::proto::HookCall {
+            activity: None,
             through_reason: Some(false),
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
@@ -1077,7 +1078,10 @@ mod tests {
         reg("claude-code", "sender", 1, Some("sender"));
         // Told at its start who it is: `api-claude`.
         assert_eq!(reg(agent::CLAUDE_CODE, "a", 2, None), "api-claude");
-        assert_eq!(d.hook(hook("start")).await.unwrap().address.as_deref(), Some(d.addr("api-claude").as_str()));
+        assert_eq!(
+            d.session_hook(hook("start")).await.unwrap().address.as_deref(),
+            Some(d.addr("api-claude").as_str())
+        );
         titled("claude-code:a", "Fix the login bug on Safari");
         d.local_rows(None, false).await.unwrap();
         let now = d.addr("api-fix-the-login-bug");
@@ -1110,11 +1114,11 @@ mod tests {
             assert_eq!(all, [d.addr("api-claude-2"), now.clone()]);
         }
         // Its next turn's hook tells it its new address, once.
-        let told = d.hook(hook("prompt")).await.unwrap();
+        let told = d.session_hook(hook("prompt")).await.unwrap();
         let text = told.text.unwrap();
         assert!(text.contains(&format!("you are {now} now")) && text.contains(&d.addr("api-claude")), "{text}");
         assert_eq!(told.address.as_deref(), Some(now.as_str()));
-        assert_eq!(d.hook(hook("prompt")).await.unwrap().text, None);
+        assert_eq!(d.session_hook(hook("prompt")).await.unwrap().text, None);
         // Gone, it keeps that name too, as it keeps its own (until it is forgotten).
         d.inner.lock().unwrap().live.remove("claude-code:a");
         assert_eq!(reg(agent::CLAUDE_CODE, "y", 4, None), "api-claude-3");

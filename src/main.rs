@@ -1,3 +1,4 @@
+mod activity;
 mod agent;
 mod antigravity;
 mod bridge;
@@ -267,6 +268,24 @@ enum Cmd {
         #[arg(long)]
         no_service: bool,
     },
+    /// Follow what agent sessions you may see are doing (metadata only)
+    Watch {
+        /// Only sessions this project covers
+        #[arg(long)]
+        project: Option<String>,
+        /// Only this person's sessions
+        #[arg(long)]
+        person: Option<String>,
+        /// How far back to start: 30m, 2h, 1d, 1w
+        #[arg(long, default_value = "1h")]
+        since: String,
+        /// One JSON object per line
+        #[arg(long)]
+        json: bool,
+        /// Print what is there and exit
+        #[arg(long)]
+        once: bool,
+    },
     /// Check that everything is working
     Doctor,
     /// Called by agents' hooks
@@ -372,6 +391,7 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         cwd = terminal_cwd(cwd, here_off(), agent_shell())?;
     }
     let req = Request::Hook(HookCall {
+        activity: None,
         through_reason: Some(false),
         agent: "cli".into(),
         event: event.into(),
@@ -752,6 +772,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Setup { dry_run, remove, no_service } => setup::run(dry_run, remove, no_service).await?,
         Cmd::Doctor => setup::doctor().await?,
+        Cmd::Watch { project, person, since, json, once } => watch(&link, project, person, &since, json, once).await?,
         Cmd::Stop => {
             if !stop_daemon().await {
                 println!("The daemon is not running.");
@@ -768,6 +789,52 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `huddle watch`: prints activity events as they come, from `since` ago on. With `once`, what is there, then exits.
+/// The cursor is kept here, so a daemon restart (an update) loses nothing.
+async fn watch(
+    link: &std::sync::Arc<Link>,
+    project: Option<String>,
+    person: Option<String>,
+    since: &str,
+    json: bool,
+    once: bool,
+) -> Result<()> {
+    let since = util::now_ms() - activity::parse_age(since)?;
+    let filter = ActivityFilter { project, person };
+    let mut after = WatchCursor::default();
+    let mut failures = 0u32;
+    loop {
+        let req = Request::ActivitySince {
+            after,
+            since: Some(since),
+            filter: filter.clone(),
+            wait_secs: if once { 0 } else { 600 },
+        };
+        let page: ActivityPage = match link.call(req).await {
+            Ok(page) => page,
+            Err(e) if e.to_string().starts_with("bad request") => {
+                bail!("The running daemon predates huddle watch: run `{CLI} stop` and try again.")
+            }
+            // The daemon restarted (an update, say): carry on from where this was once it is back.
+            Err(e) if !once && failures < 30 && e.to_string().contains("connection closed") => {
+                failures += 1;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        failures = 0;
+        let done = page.events.is_empty() && page.overlaps.is_empty();
+        after = page.cursor;
+        for r in &page.events {
+            println!("{}", if json { render::activity_json(r) } else { render::activity_line(r) });
+        }
+        if once && done {
+            return Ok(());
+        }
+    }
 }
 
 /// The team as `--json` gives it: `set_up_for` names the agents set up, when setup ran. `with_link`: with the team link

@@ -2,6 +2,7 @@
 //! mailboxes. Split by concern: `sessions` (who is running here), `directory` (who is where, and resolving
 //! addresses), `mail` (sending, receiving, delivering), `teamops` (membership and the network).
 
+mod activity;
 mod antigravity;
 mod ask;
 mod diagnostics;
@@ -64,6 +65,7 @@ pub async fn run(service: bool) -> Result<()> {
         }
     }
     log(&format!("listening on {} as {}@{}", paths::socket().display(), daemon.person, daemon.machine));
+    daemon.activity_prune();
     if daemon.team_state().is_some()
         && let Err(e) = daemon.start_net().await
     {
@@ -121,6 +123,8 @@ pub struct Daemon {
     inner: Mutex<Inner>,
     /// Woken on every new message, for `Inbox` long-polls.
     arrived: Notify,
+    /// Woken on every event the activity log keeps, for `huddle watch`.
+    activity_arrived: Notify,
     git_cache: Mutex<HashMap<String, (Instant, GitInfo)>>,
     net: RwLock<Option<Arc<Net>>>,
     /// Held while the network starts, stops or is swapped, and while an invite is made: one at a time, so two networks
@@ -296,6 +300,7 @@ impl Daemon {
                 codex_failed: HashSet::new(),
             }),
             arrived: Notify::new(),
+            activity_arrived: Notify::new(),
             git_cache: Mutex::new(HashMap::new()),
             net: RwLock::new(None),
             net_lock: tokio::sync::Mutex::new(()),
@@ -369,7 +374,7 @@ impl Daemon {
                     continue;
                 }
             };
-            let wait = matches!(f.body, Request::Inbox { .. } | Request::Ask { .. });
+            let wait = matches!(f.body, Request::Inbox { .. } | Request::Ask { .. } | Request::ActivitySince { .. });
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
             let task = async move {
@@ -504,6 +509,9 @@ impl Daemon {
             Request::VerifyConfirm { person, digest } => json!(self.verify_confirm(&person, &digest)?),
             Request::VerifyForget { person } => json!(self.verify_forget(&person)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
+            Request::ActivitySince { after, since, filter, wait_secs } => {
+                json!(self.activity_since(after, since, filter, wait_secs).await?)
+            }
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
                 self.restart_soon();
