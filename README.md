@@ -114,7 +114,8 @@ file. `huddle watch` prints it as
 
 and `huddle digest` lists it. A session on your machine is also told once, in its hook output at its next start or
 prompt (`Huddle: bob/api-codex (desk) also edited src/lib.rs in acme/api within the last 120 minutes.`). That is not a
-message: nothing is sent. Claude Code sessions are not told this way, because Huddle's Claude Code hooks print nothing.
+message: nothing is sent. It follows your `inbound` setting for that person: none if you refuse their messages, and
+without their session's name if you hold them. Claude Code sessions are not told this way, because Huddle's Claude Code hooks print nothing.
 
 **The digest** is worked out on your machine from the log, with no model call. Per person and per session: when it
 ran, whether it ended, prompts, tool calls by class, command kinds, and the ten files it edited most; then overlaps.
@@ -125,7 +126,7 @@ ran, whether it ended, prompts, tool calls by class, command kinds, and the ten 
 [activity]
 capture = true          # log this machine's sessions
 keep_days = 14          # how long events are kept, and how far back history is served
-max_events = 50000      # events kept at most; the earliest to arrive go first
+max_events = 50000      # events kept at most of this machine's, and as many of teammates'; the earliest go first
 overlap_minutes = 120   # how close in time two edits of one file must be to count as an overlap
 ```
 

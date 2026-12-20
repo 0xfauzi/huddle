@@ -67,6 +67,58 @@ pub const HISTORY_REPLY_EVENTS: usize = 2000;
 pub const FRAME_EVENTS: usize = 2000;
 /// A machine asks a teammate's for what it missed (a gap in a session's numbers) at most this often.
 pub const GAP_PULL_EVERY: Duration = Duration::from_secs(60);
+/// One history pull asks for at most this many pages. And a machine answers at most this many pulls of one teammate's
+/// machine in a row, then one per [`PULL_ANSWER_EVERY`].
+pub const PULL_PAGES: u32 = 64;
+pub const PULL_ANSWER_EVERY: Duration = Duration::from_secs(2);
+
+/// A history pull under way with one teammate's machine: how far the pages it was sent have gone, per session,
+/// whatever of them this machine kept (it may drop events it can't see, or older than it keeps), and how many pages
+/// it has had. So each page asks for what comes after the last, and the pull ends.
+#[derive(Debug, Default)]
+pub struct PullRound {
+    went: std::collections::HashMap<String, u64>,
+    pages: u32,
+}
+
+impl PullRound {
+    /// Takes in a page of events, with how far this machine has each session (`stored`). Returns whether to ask for
+    /// the next one: the page says there is more, went further than the round had, and the round is not at
+    /// [`PULL_PAGES`] yet.
+    pub fn page(&mut self, stored: &[Cursor], events: &[WireEvent], more: bool) -> bool {
+        let stored: std::collections::HashMap<&str, u64> =
+            stored.iter().map(|c| (c.session.as_str(), c.after)).collect();
+        let mut moved = false;
+        let mut seen: std::collections::HashMap<&str, u64> = std::collections::HashMap::new();
+        for e in events.iter().take(FRAME_EVENTS) {
+            let s = seen.entry(e.session.as_str()).or_default();
+            *s = (*s).max(e.seq);
+        }
+        for (session, seq) in seen {
+            let kept = stored.get(session).copied().unwrap_or(0);
+            let went = self.went.entry(session.to_string()).or_default();
+            moved |= seq > kept.max(*went);
+            *went = (*went).max(seq);
+        }
+        self.pages += 1;
+        more && moved && self.pages < PULL_PAGES
+    }
+
+    /// The cursors to ask with: how far this machine has each session (`stored`, most recently heard first), moved on
+    /// to where this round's pages went, those first.
+    pub fn cursors(&self, mut stored: Vec<Cursor>) -> Vec<Cursor> {
+        let mut first = Vec::new();
+        for (session, after) in &self.went {
+            match stored.iter_mut().find(|c| c.session == *session) {
+                Some(c) => c.after = c.after.max(*after),
+                None => first.push(Cursor { session: session.clone(), after: *after }),
+            }
+        }
+        first.sort_by(|x, y| x.session.cmp(&y.session));
+        first.extend(stored);
+        first
+    }
+}
 
 /// Every command kind [`command_kind`] can give.
 pub fn command_kinds() -> &'static BTreeSet<String> {
@@ -259,9 +311,18 @@ pub fn command_kind(cmd: &str) -> String {
 }
 
 /// The repository `cwd` is in: the nearest folder at or above it that holds `.git` (a folder, or a file in a worktree).
-/// Found without running git, to keep a hook fast.
+/// Found without running git, to keep a hook fast. Never the person's home folder or a folder above it (a repository
+/// of dotfiles there would make every file in the home one of its files): then there is none.
 pub fn repo_root(cwd: &Path) -> Option<PathBuf> {
-    normalize(cwd).ancestors().find(|a| a.join(".git").exists()).map(Path::to_path_buf)
+    repo_root_below(cwd, &crate::paths::user_home())
+}
+
+fn repo_root_below(cwd: &Path, home: &Path) -> Option<PathBuf> {
+    let root = normalize(cwd).ancestors().find(|a| a.join(".git").exists()).map(Path::to_path_buf)?;
+    let home = normalize(home);
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let covers_home = home.starts_with(&root) || real(&home).starts_with(real(&root));
+    (!covers_home).then_some(root)
 }
 
 /// `p` with `.` and `..` resolved as written, links not followed.
@@ -282,7 +343,7 @@ fn normalize(p: &Path) -> PathBuf {
 /// `path` relative to the root of the repository `cwd` is in, with `/` between folders. None if it is outside that
 /// repository, or isn't a plain relative path (see [`valid_path`]): the log never holds an absolute or home path.
 pub fn repo_relative(path: &str, cwd: &Path) -> Option<String> {
-    if path.is_empty() || path.chars().any(char::is_control) {
+    if path.is_empty() || path.chars().any(char::is_control) || path.contains("://") {
         return None;
     }
     let path = path.replace('\\', "/");
@@ -305,7 +366,8 @@ pub fn repo_relative(path: &str, cwd: &Path) -> Option<String> {
 }
 
 /// Whether `t` is a plain path relative to a repository's root: not empty, at most 256 bytes, no control character,
-/// not starting at a root or a drive letter, no backslash, and no `..` or `.` part.
+/// not starting at a root or a drive letter, no backslash, no `..` or `.` part, no `?`, and no part that ends in `:`
+/// (what a URL given as a path, `https://host/x?token=...`, leaves behind).
 fn valid_path(t: &str) -> bool {
     let b = t.as_bytes();
     let drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
@@ -314,8 +376,9 @@ fn valid_path(t: &str) -> bool {
         && !t.chars().any(char::is_control)
         && !t.starts_with('/')
         && !t.contains('\\')
+        && !t.contains('?')
         && !drive
-        && t.split('/').all(|part| !part.is_empty() && part != ".." && part != ".")
+        && t.split('/').all(|part| !part.is_empty() && part != ".." && part != "." && !part.ends_with(':'))
 }
 
 /// Whether the daemon keeps `t` as the target of an event of class `class`: a plain repo-relative path for a read,
@@ -507,6 +570,42 @@ mod tests {
         assert_eq!(repo_relative("", &sub), None);
         assert_eq!(repo_relative("..", &root), None);
         assert_eq!(repo_relative("x", &dir.join("outside")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_url_given_as_a_path_is_no_target() {
+        let dir = repo();
+        let sub = dir.join("repo/sub");
+        let url = "https://example.invalid/export?token=hdlSECRET123";
+        for (tool, key) in [("read_file", "absolute_path"), ("Read", "file_path"), ("view", "path")] {
+            let payload = json!({"tool_name": tool, "tool_input": {key: url}});
+            let reduced = reduce("gemini", "tool", &payload, Some(&sub)).unwrap();
+            assert!(reduced.targets.is_empty(), "{tool}: {:?}", reduced.targets);
+        }
+        // Nor does the daemon keep what such a path leaves behind, from a hook of an older build.
+        for t in ["sub/https:/example.invalid/export?token=hdlSECRET123", "a?b", "https:/x", "sub/c:/x"] {
+            assert!(!valid_target("read", t), "{t}");
+        }
+        assert!(valid_target("read", "sub/a.rs"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_repository_at_or_above_the_home_folder_is_none() {
+        let dir = repo();
+        let home = dir.join("home");
+        std::fs::create_dir_all(home.join(".git")).unwrap();
+        std::fs::create_dir_all(home.join("scratch")).unwrap();
+        std::fs::create_dir_all(home.join("code/.git")).unwrap();
+        // A repository of dotfiles in the home: none, from the home or below it.
+        assert_eq!(repo_root_below(&home.join("scratch"), &home), None);
+        assert_eq!(repo_root_below(&home, &home), None);
+        // One above the home: none either.
+        assert_eq!(repo_root_below(&home.join("scratch"), &home.join("scratch")), None);
+        // A repository inside the home is one.
+        assert_eq!(repo_root_below(&home.join("code"), &home), Some(home.join("code")));
+        assert_eq!(repo_root_below(&dir.join("repo/sub"), &home), Some(dir.join("repo")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -691,7 +691,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`huddle folder <path> off`, `on` undoes it) |
 | `activity.capture` | `true` | log what this machine's agent sessions do, metadata only (see Activity log); a value that can't be read turns it off |
 | `activity.keep_days` | `14` | how long events are kept, and how far back history is served and taken |
-| `activity.max_events` | `50000` | events kept at most; the earliest to arrive go first |
+| `activity.max_events` | `50000` | events kept at most of this machine's own, and as many of teammates'; the earliest to arrive go first |
 | `activity.overlap_minutes` | `120` | how close in time two people's sessions must edit one file to count as an overlap |
 
 A session in a folder that is off (by its own folder or any other its agent names, links followed) never registers:
@@ -741,7 +741,13 @@ the tool name and drops a target that isn't a plain relative path or a known com
 keeping at most 16. A machine that receives events checks each one the same way (`activity::tidy`).
 
 A session's label is the name it went by before any title renamed it (`Live::former`), so the title Claude Code writes
-from the prompt never reaches the log. Claude Code's hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse` with
+from the prompt never reaches the log. It is fixed with the session's activity id (`activity_sessions.label`) the
+first time the session logs something, or when a title renames it, whichever comes first, and kept for as long as the
+session is remembered: a chat that later loses its old name to another chat still logs by it. Targets are relative to
+the repository of the hook's own folder, so an event with targets is tagged with that repository, not the one the
+session started in. The person's home folder, or one above it, is never a repository for targets (a dotfiles
+repository there would make every file in the home a target), and a path that looks like a URL (`scheme://`, a `?`,
+or a part ending in `:`) is no target. Claude Code's hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse` with
 matcher `*`, `Stop`, `SessionEnd`, written by `huddle setup` into its `settings.json`) feed only this log: they print
 nothing and never register or reach a session. `PostToolUseFailure` is not installed, because whether an older Claude
 Code accepts a settings file with a hook event it doesn't know is unverified. Antigravity's prompt hook, which runs
@@ -762,9 +768,13 @@ origin's side). Events are scoped by the repository recorded on each event, not 
 
 Events are stored in SQLite (`activity`, with `AUTOINCREMENT` so a purge of the newest rows can't make an id come back
 and a watch cursor skip rows) and inserted with `INSERT OR IGNORE`, so a replayed history page changes nothing. The
-rule, run at daemon start and with presence's full resend once a minute: drop events older than `keep_days`, then the
-earliest to arrive beyond `max_events` (arrival order, so a clock that jumps can't evict real rows), then session ids
-and overlaps not heard of within `keep_days`. A received event's time is clamped to when it arrived.
+rule, run at daemon start and with presence's full resend once a minute: drop events older than `keep_days`, then
+beyond `max_events`, the earliest to arrive first (arrival order, so a clock that jumps can't evict real rows). This
+machine's own events have a limit of their own, `max_events`, because they are the only copy other machines can fetch
+as history; teammates' events share another `max_events`, taken first from the machines with the most, so one machine
+that sends a lot pushes out only its own share. Each time a teammate's events are taken in, that machine's are cut to
+`max_events` at once, so between runs no machine adds more than that. Then session ids not heard of within `keep_days`
+and no longer remembered as sessions, and overlaps not heard of within `keep_days`. A received event's time is clamped to when it arrived.
 
 ### Replication
 
@@ -783,8 +793,12 @@ field or ALPN changed.
   it may see as the team stands at that moment. A machine that may see none of them gets no frame.
 - **Pull.** A machine asks for history when it first hears the feature on a link, after any change to the team or its
   projects, and once per minute at most when a live event skips a number (`GAP_PULL_EVERY`). The origin answers from
-  its own rows within `keep_days`, in id order, skipping what the asker may not see, and stops before 2000 events or
-  1 MiB of JSON. The asker pulls again from where the page left off while pages bring something new.
+  its own rows within `keep_days`, in id order, reading only the repositories the asker may see, 2000 rows at a time
+  with the daemon's lock let go between reads, and stops before 2000 events or 1 MiB of JSON. The asker keeps how far
+  every page of this pull went (`activity::PullRound`), whether or not it kept the events (it may keep fewer days, or
+  see less), and pulls again from there while pages bring something new, for at most 64 pages (`PULL_PAGES`). The
+  origin answers at most 64 pulls of one machine in a row, then one every 2 s (`PULL_ANSWER_EVERY`); a pull beyond
+  that is not answered.
 - **Who is asked or answered at all.** Only a machine of the same person or one that shares a project
   (`Daemon::activity_peer`). Any other machine is never sent an activity frame, not even an empty pull or answer.
 - **Receive.** Each event is checked (`activity::tidy`): a ULID session, a number above 0, a known kind, a time within
@@ -857,7 +871,9 @@ delivery delay (alex's hook start to bob's watch line): min 13.88 ms, median 17.
 ```
 
 The delay includes the hook process's own time and the watch long-poll wake; both machines ran on one box over the
-local network, on one clock. Runs of an earlier build of this change on the same container gave a difference of
+local network, on one clock. The hook overhead was measured on a machine in no team: in a team, the hook's request
+also passes its events on to each teammate's machine that may see them before it answers, and that cost was not
+measured. Runs of an earlier build of this change on the same container gave a difference of
 medians of 1.02 ms (release) and -1.21 ms (debug), so a single run does not separate the cost of capture from the
 spread between runs. The capture map measured a release-build hook median of 14.51 ms before this change; that number
 is quoted here, not measured again.

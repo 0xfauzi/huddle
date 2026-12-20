@@ -8,6 +8,9 @@ builds only). Checks that:
 - alex's own `watch` shows his sessions' events, with only metadata as targets;
 - bob, added to the project later, gets the whole history (seq 1..n, no gaps), then new events as they happen;
 - carol's machine stores no event and is sent no activity frame at all, live or history;
+- once carol shares a second project with alex (acme/web), her machine gets alex's acme/web events only, never one
+  in acme/api, and an event from a hook whose folder is in acme/web is tagged acme/web, though its session started
+  in acme/api;
 - a file both alex's and bob's sessions write shows one overlap on both machines, none on carol's, and is in
   `huddle digest`;
 - once bob is taken out of the project, his copy of alex's events is purged and nothing new reaches him;
@@ -87,11 +90,11 @@ def hook(who, agent, event, payload):
     return r
 
 
-def repo(who):
-    """A checkout of acme/api on `who`'s machine."""
-    path = os.path.join(D, "work", who, "api")
+def repo(who, name="api"):
+    """A checkout of acme/<name> on `who`'s machine."""
+    path = os.path.join(D, "work", who, name)
     os.makedirs(os.path.join(path, "src"))
-    for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/api.git"]):
+    for args in (["init", "-q"], ["remote", "add", "origin", f"git@github.com:acme/{name}.git"]):
         subprocess.run(["git", "-C", path, *args], check=True, capture_output=True)
     return path
 
@@ -269,6 +272,39 @@ try:
                    and x["frame"].get("t") in ACTIVITY_FRAMES]
     check("the tap sees the frames alex's machine sends bob's (so the carol check can fail)", bool(sent_to_bob),
           str(len(tap_lines("alex"))))
+
+    # 7b. Carol shares another project with alex: web, for acme/web. Activity frames may go between their machines
+    # now, but only events in acme/web: none of alex's in acme/api. Alex's codex session, which started in his api
+    # checkout, writes a file in his web checkout: that event is in acme/web (its hook's folder), so carol gets it and
+    # bob, who is not in web, does not.
+    web = repo("alex", "web")
+    out = cli("alex", "project", "create", "web", "--repo", "acme/web")
+    check("alex creates project web for acme/web", "Created project web" in out, out)
+    out = cli("alex", "project", "add", "web", "carol")
+    check("alex adds carol to web", "alex, carol" in out, out)
+    hook("alex", "codex", "post-tool-use", {"session_id": "c1", "cwd": web, "hook_event_name": "PostToolUse",
+                                            "tool_name": "apply_patch", "tool_input": {
+                                                "input": "*** Begin Patch\n*** Add File: src/page.rs\n+x\n*** End Patch\n"}})
+
+    def carol_has_page():
+        return db_rows("carol", "SELECT repo, target FROM activity WHERE origin = ? AND target = 'src/page.rs'",
+                       (ids["alex"],)) == [("acme/web", "src/page.rs")]
+    check("carol's machine gets alex's event in acme/web, tagged with the repository of the hook's folder",
+          until(carol_has_page, 30), str(db_rows("carol", "SELECT repo, target FROM activity")))
+    tool("Write", {"file_path": os.path.join(api, "src", "while_carol_shares_web.rs"), "content": "x"})
+    check("bob's machine gets alex's next event in acme/api",
+          until(lambda: any(r.get("target") == "src/while_carol_shares_web.rs" for r in watch("bob")), 20))
+    time.sleep(3)
+    repos = db_rows("carol", "SELECT DISTINCT repo FROM activity")
+    check("carol's machine stores no event outside acme/web", repos == [("acme/web",)], str(repos))
+    to_carol = [x for x in tap_lines("alex") if x["dir"] == "out" and x["peer"] == ids["carol"]
+                and x["frame"].get("t") in ACTIVITY_FRAMES]
+    check("alex's machine sends carol's activity frames now", bool(to_carol), str(len(tap_lines("alex"))))
+    check("none of them names acme/api", not any("acme/api" in json.dumps(x["frame"]) for x in to_carol),
+          str([x for x in to_carol if "acme/api" in json.dumps(x["frame"])][:2]))
+    page_at_bob = db_rows("bob", "SELECT count(*) FROM activity WHERE target = 'src/page.rs'")
+    check("bob's machine, in no project for acme/web, does not get the acme/web event", page_at_bob == [(0,)],
+          str(page_at_bob))
 
     # 8. Overlap: bob's session writes the file alex's session wrote, while both are in core.
     def bob_tool(name, tool_input):

@@ -190,6 +190,10 @@ pub struct Net {
     activity_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
+    /// The history pull under way with each teammate's machine.
+    pull_rounds: Mutex<HashMap<EndpointId, activity::PullRound>>,
+    /// Each teammate's machine's pulls this one may still answer at once, as of when (see `activity::PULL_PAGES`).
+    pull_answers: Mutex<HashMap<EndpointId, (Instant, f64)>>,
 }
 
 /// How long a relay gets to answer one way (directly, or through the proxy) when the other way is still worth trying.
@@ -874,6 +878,8 @@ impl Net {
             next_link: AtomicU64::new(1),
             activity_links: Default::default(),
             gap_pulled: Default::default(),
+            pull_rounds: Default::default(),
+            pull_answers: Default::default(),
         });
         tokio::spawn(log_relay(net.endpoint.clone()));
         tokio::spawn(route_loop(Arc::downgrade(&net)));
@@ -1035,6 +1041,7 @@ impl Net {
         let Some(daemon) = self.daemon.upgrade() else { return };
         for (peer, tx) in self.activity_peers() {
             if daemon.activity_peer(&peer) {
+                self.pull_rounds.lock().unwrap().insert(peer, activity::PullRound::default());
                 let _ = tx.send(Wire::ActivityPull { cursors: daemon.activity_cursors(&peer) });
             }
         }
@@ -1272,7 +1279,7 @@ impl Net {
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
                 if first {
-                    self.activity_pull(&daemon, peer, link, tx, &[]);
+                    self.activity_pull(&daemon, peer, link, tx, true);
                 }
             }
             Wire::Msg { msg } => {
@@ -1291,32 +1298,31 @@ impl Net {
             }
             Wire::Activity { events } => {
                 if daemon.take_activity(peer, events, true) && self.gap_pull_due(&peer) {
-                    self.activity_pull(&daemon, peer, link, tx, &[]);
+                    self.activity_pull(&daemon, peer, link, tx, true);
                 }
             }
-            // A machine with no project in common with this one is not answered at all.
+            // A machine with no project in common with this one is not answered at all, nor one that asks too often.
             Wire::ActivityPull { mut cursors } if daemon.activity_peer(&peer) => {
+                if !self.pull_answer_due(&peer) {
+                    log(&format!("{} asks for activity history too often: not answered", peer.fmt_short()));
+                    return Ok(());
+                }
                 cursors.truncate(activity::MAX_PULL_CURSORS);
                 let (events, more) = daemon.serve_history(&peer, cursors);
                 let _ = tx.send(Wire::ActivityHistory { events, more });
             }
             Wire::ActivityHistory { events, more } => {
-                // How far this page went, whatever of it was kept here: the next pull starts after it, so a page
-                // this machine drops (it may not see those events) is not asked for again.
-                let mut seen: HashMap<String, u64> = HashMap::new();
-                for e in events.iter().take(activity::FRAME_EVENTS) {
-                    let s = seen.entry(e.session.clone()).or_default();
-                    *s = (*s).max(e.seq);
-                }
-                let had: HashMap<String, u64> =
-                    daemon.activity_cursors(&peer).into_iter().map(|c| (c.session, c.after)).collect();
+                // How far this page went, whatever of it was kept here: the next pull starts after it and after every
+                // page of this pull before it, so pages this machine drops (it may not see those events, or keeps
+                // fewer days) are not asked for again. Only while pages move on, and at most `PULL_PAGES` of them.
+                let stored = daemon.activity_cursors(&peer);
+                let next =
+                    self.pull_rounds.lock().unwrap().get_mut(&peer).is_some_and(|r| r.page(&stored, &events, more));
                 daemon.take_activity(peer, events, false);
-                // Only while pages move on: one that taught nothing new ends it.
-                let moved = seen.iter().any(|(s, n)| had.get(s).is_none_or(|h| n > h));
-                if more && moved {
-                    let seen: Vec<Cursor> =
-                        seen.into_iter().map(|(session, after)| Cursor { session, after }).collect();
-                    self.activity_pull(&daemon, peer, link, tx, &seen);
+                if next {
+                    self.activity_pull(&daemon, peer, link, tx, false);
+                } else {
+                    self.pull_rounds.lock().unwrap().remove(&peer);
                 }
             }
             Wire::ActivityPull { .. } => {}
@@ -1334,27 +1340,44 @@ impl Net {
         due
     }
 
-    /// Asks `peer` for its events after what this machine has of them and what it was just sent (`seen`), on this
-    /// link if `peer` announced it takes activity frames on it, and only if it shares a project with this machine
-    /// (or is this person's).
+    /// Whether a history pull of `peer`'s may be answered now: up to `activity::PULL_PAGES` in a row, then one per
+    /// `activity::PULL_ANSWER_EVERY`.
+    fn pull_answer_due(&self, peer: &EndpointId) -> bool {
+        let full = f64::from(activity::PULL_PAGES);
+        let mut answers = self.pull_answers.lock().unwrap();
+        let (at, left) = answers.entry(*peer).or_insert((Instant::now(), full));
+        let refilled = at.elapsed().as_secs_f64() / activity::PULL_ANSWER_EVERY.as_secs_f64();
+        *left = (*left + refilled).min(full);
+        *at = Instant::now();
+        if *left < 1.0 {
+            return false;
+        }
+        *left -= 1.0;
+        true
+    }
+
+    /// Asks `peer` for its events after what this machine has of them and what this pull's pages have gone past
+    /// (`fresh`: a new pull), on this link if `peer` announced it takes activity frames on it, and only if it shares a
+    /// project with this machine (or is this person's).
     fn activity_pull(
         &self,
         daemon: &Daemon,
         peer: EndpointId,
         link: u64,
         tx: &mpsc::UnboundedSender<Wire>,
-        seen: &[Cursor],
+        fresh: bool,
     ) {
         if self.activity_links.lock().unwrap().get(&peer) != Some(&link) || !daemon.activity_peer(&peer) {
             return;
         }
-        let mut cursors = daemon.activity_cursors(&peer);
-        for s in seen {
-            match cursors.iter_mut().find(|c| c.session == s.session) {
-                Some(c) => c.after = c.after.max(s.after),
-                None => cursors.insert(0, s.clone()),
+        let stored = daemon.activity_cursors(&peer);
+        let cursors = {
+            let mut rounds = self.pull_rounds.lock().unwrap();
+            if fresh {
+                rounds.insert(peer, activity::PullRound::default());
             }
-        }
+            rounds.entry(peer).or_default().cursors(stored)
+        };
         let _ = tx.send(Wire::ActivityPull { cursors });
     }
 }

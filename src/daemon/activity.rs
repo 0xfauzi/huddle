@@ -3,6 +3,7 @@
 use super::{Daemon, Inner, MAX_WAIT, log};
 use crate::{
     activity::{self, Cursor, Event, Overlap, Side, WireEvent},
+    config::Policy,
     project::{Project, may_see, repo_key},
     proto::{
         ActivityFilter, ActivityInput, ActivityPage, ActivityRow, Digest, DigestPerson, DigestSession, OverlapRow,
@@ -21,6 +22,8 @@ use std::{
 
 /// At most this many events in one `ActivitySince` answer.
 const WATCH_PAGE: usize = 500;
+/// A history answer reads this machine's events this many at a time, holding the lock only while it reads them.
+const HISTORY_READ: usize = 2000;
 const DAY_MS: i64 = 86_400_000;
 
 impl Daemon {
@@ -63,12 +66,12 @@ impl Daemon {
             (None, None, Vec::new())
         };
         let count = targets.len().max(1) as u64;
-        let (session, first) = g.store.activity_next(key, count, now)?;
+        let (session, first, label) = g.store.activity_next(key, count, now, &label_slug(label))?;
         let wire = |seq: u64, target: Option<String>| WireEvent {
             session: session.clone(),
             seq,
             at: now,
-            label: cut(&util::slug(label), 64),
+            label: label.clone(),
             agent: cut(&util::slug(agent), 32),
             repo: repo.map(repo_key).filter(|r| r.len() <= 100),
             kind: kind.to_string(),
@@ -181,7 +184,13 @@ impl Daemon {
             }
         }
         match g.store.activity_insert(&kept) {
-            Ok(ids) if !ids.is_empty() => self.activity_arrived.notify_waiters(),
+            Ok(ids) if !ids.is_empty() => {
+                self.activity_arrived.notify_waiters();
+                // One machine never holds more than the whole log's worth here, between prunes too.
+                if let Err(e) = g.store.activity_cap_origin(&origin, self.cfg.activity.max_events) {
+                    log(&format!("activity from {} not capped: {e:#}", peer.fmt_short()));
+                }
+            }
             Ok(_) => {}
             Err(e) => log(&format!("activity from {} not kept: {e:#}", peer.fmt_short())),
         }
@@ -200,37 +209,65 @@ impl Daemon {
     /// says so: `peer` asks again from where this leaves off.
     pub fn serve_history(&self, peer: &EndpointId, cursors: Vec<Cursor>) -> (Vec<WireEvent>, bool) {
         let me = self.key.public();
+        let origin = me.to_string();
         let cutoff = util::now_ms() - i64::from(self.cfg.activity.keep_days) * DAY_MS;
         let after: HashMap<String, u64> =
             cursors.into_iter().take(activity::MAX_PULL_CURSORS).map(|c| (c.session, c.after)).collect();
-        let g = self.inner.lock().unwrap();
-        let Some(team) = g.team.as_ref() else { return (Vec::new(), false) };
-        let mine = team.scope(&me);
-        let rows = match g.store.activity_own(&me.to_string(), cutoff) {
-            Ok(rows) => rows,
-            Err(e) => {
-                log(&format!("activity history not read: {e:#}"));
-                return (Vec::new(), false);
+        // Which repositories' events `peer` may see is worked out once; only those are read, a part at a time, and
+        // the lock every hook waits on is let go between parts.
+        let repos: Vec<Option<String>> = {
+            let g = self.inner.lock().unwrap();
+            let Some(team) = g.team.as_ref() else { return (Vec::new(), false) };
+            let mine = team.scope(&me);
+            match g.store.activity_repos(&origin) {
+                Ok(repos) => repos
+                    .into_iter()
+                    .filter(|r| may_see(team, &mine, &self.person, peer, r.as_deref(), false))
+                    .collect(),
+                Err(e) => {
+                    log(&format!("activity history not read: {e:#}"));
+                    return (Vec::new(), false);
+                }
             }
         };
+        if repos.is_empty() {
+            return (Vec::new(), false);
+        }
         // The frame around the events: `{"t":"activity_history","events":[],"more":true}`, with room to spare.
         let mut bytes: usize = 64;
         let mut out = Vec::new();
-        for e in rows {
-            if e.ev.seq <= after.get(&e.ev.session).copied().unwrap_or(0)
-                || !may_see(team, &mine, &self.person, peer, e.ev.repo.as_deref(), false)
-            {
-                continue;
+        let mut last = 0;
+        loop {
+            let rows = {
+                let g = self.inner.lock().unwrap();
+                g.store.activity_own_page(&origin, cutoff, Some(&repos), last, HISTORY_READ)
+            };
+            let rows = match rows {
+                Ok(rows) => rows,
+                Err(e) => {
+                    log(&format!("activity history not read: {e:#}"));
+                    return (out, false);
+                }
+            };
+            let done = rows.len() < HISTORY_READ;
+            for e in rows {
+                last = e.id;
+                if e.ev.seq <= after.get(&e.ev.session).copied().unwrap_or(0) {
+                    continue;
+                }
+                let size = serde_json::to_vec(&e.ev).map_or(usize::MAX, |v| v.len()) + 1;
+                if out.len() >= activity::HISTORY_REPLY_EVENTS
+                    || bytes.saturating_add(size) > activity::HISTORY_REPLY_BYTES
+                {
+                    return (out, true);
+                }
+                bytes += size;
+                out.push(e.ev);
             }
-            let size = serde_json::to_vec(&e.ev).map_or(usize::MAX, |v| v.len()) + 1;
-            if out.len() >= activity::HISTORY_REPLY_EVENTS || bytes.saturating_add(size) > activity::HISTORY_REPLY_BYTES
-            {
-                return (out, true);
+            if done {
+                return (out, false);
             }
-            bytes += size;
-            out.push(e.ev);
         }
-        (out, false)
     }
 
     /// How far this machine has each of `origin`'s sessions.
@@ -420,25 +457,30 @@ impl Daemon {
             }
         };
         let minutes = self.cfg.activity.overlap_minutes;
+        // What a teammate chose (its session's label) reaches this session's agent only as their messages would: not
+        // at all from a person whose messages are refused, and without the label from one whose messages are held.
         let lines: Vec<String> = untold
             .iter()
-            .map(|o| {
+            .filter_map(|o| {
                 let other = if o.a.origin == me && o.a.session == session { &o.b } else { &o.a };
-                format!(
-                    "Huddle: {}/{} ({}) also edited {} in {} within the last {minutes} minutes.",
-                    util::printable(&other.person),
-                    util::printable(&other.label),
+                let who = match self.cfg.policy_for(&other.person) {
+                    Policy::Refuse => return None,
+                    Policy::Hold => util::printable(&other.person),
+                    Policy::Accept => format!("{}/{}", util::printable(&other.person), util::printable(&other.label)),
+                };
+                Some(format!(
+                    "Huddle: {who} ({}) also edited {} in {} within the last {minutes} minutes.",
                     util::printable(&self.machine_of(g.team.as_ref(), &other.origin)),
                     util::printable(&o.target),
                     util::printable(&o.repo),
-                )
+                ))
             })
             .collect();
         let ids: Vec<i64> = untold.iter().map(|o| o.id).collect();
         if let Err(e) = g.store.overlap_mark_told(&ids) {
             log(&format!("overlaps not marked told: {e:#}"));
         }
-        Some(lines.join("\n"))
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
     /// What the sessions this machine may show did from `since` on, before `until` (None: up to now), that pass
@@ -535,7 +577,7 @@ impl Daemon {
         let a = &self.cfg.activity;
         let cutoff = util::now_ms() - i64::from(a.keep_days) * DAY_MS;
         let g = self.inner.lock().unwrap();
-        match g.store.activity_prune(cutoff, a.max_events) {
+        match g.store.activity_prune(cutoff, a.max_events, &self.key.public().to_string()) {
             Ok(0) => {}
             Ok(n) => log(&format!("activity log: {n} old events dropped")),
             Err(e) => log(&format!("activity log not pruned: {e:#}")),
@@ -577,6 +619,11 @@ impl Shown {
 /// `s` (a slug) cut to `max` bytes, without a dash at the end.
 fn cut(s: &str, max: usize) -> String {
     s[..s.len().min(max)].trim_end_matches('-').to_string()
+}
+
+/// A session's name as its events' label: a slug of at most 64 bytes.
+pub(super) fn label_slug(name: &str) -> String {
+    cut(&util::slug(name), 64)
 }
 
 #[cfg(test)]
@@ -753,7 +800,11 @@ mod tests {
     }
 
     fn world() -> World {
-        let d = Arc::new(test_daemon(Config { person: Some("alex".into()), ..Default::default() }));
+        world_with(Config::default())
+    }
+
+    fn world_with(cfg: Config) -> World {
+        let d = Arc::new(test_daemon(Config { person: Some("alex".into()), ..cfg }));
         let (bob, carol, desk) =
             (iroh::SecretKey::generate(), iroh::SecretKey::generate(), iroh::SecretKey::generate());
         let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
@@ -930,6 +981,109 @@ mod tests {
         let theirs = ulid();
         w.d.take_activity(w.desk.public(), vec![wire(&theirs, 1, "acme/api")], true);
         assert!(pull_all(&w.d, &w.bob.public()).0.iter().all(|e| e.session != theirs));
+    }
+
+    #[tokio::test]
+    async fn a_pull_ends_when_the_asker_keeps_nothing_it_is_sent() {
+        let w = world();
+        // 6500 of alex's events from five days ago, in two sessions: the asker keeps three days, so it drops them all.
+        let (s, t) = (ulid(), ulid());
+        let at = crate::util::now_ms() - 5 * super::DAY_MS;
+        own(
+            &w.d,
+            (1..=6500).map(|n| WireEvent { at, ..wire(if n % 2 == 0 { &s } else { &t }, n, "acme/api") }).collect(),
+        );
+        let mut round = activity::PullRound::default();
+        let (mut served, mut pages) = (0, 0);
+        loop {
+            let (events, more) = w.d.serve_history(&w.bob.public(), round.cursors(Vec::new()));
+            served += events.len();
+            pages += 1;
+            assert!(pages <= activity::PULL_PAGES, "pages never end");
+            // Nothing is kept: how far this machine has each session stays where it was.
+            if !round.page(&[], &events, more) {
+                break;
+            }
+        }
+        assert_eq!((served, pages), (6500, 4));
+        // A peer whose pages never end (they always say there is more, with new numbers) is asked a bounded number.
+        let mut round = activity::PullRound::default();
+        let mut asked = 1;
+        while round.page(&[], &[wire(&s, asked.into(), "acme/api")], true) {
+            asked += 1;
+        }
+        assert_eq!(asked, activity::PULL_PAGES);
+        // The cursors of a round go first, ahead of the asker's own.
+        let mut round = activity::PullRound::default();
+        round.page(&[], &[wire(&s, 9, "acme/api")], true);
+        let stored = vec![Cursor { session: t.clone(), after: 2 }, Cursor { session: s.clone(), after: 3 }];
+        let cursors = round.cursors(stored);
+        assert_eq!(cursors, [Cursor { session: t, after: 2 }, Cursor { session: s, after: 9 }]);
+    }
+
+    #[tokio::test]
+    async fn a_teammate_that_sends_a_lot_never_pushes_out_this_machines_own_events() {
+        let mut cfg = Config::default();
+        cfg.activity.max_events = 100;
+        let w = world_with(cfg);
+        let s = ulid();
+        own(&w.d, (1..=10).map(|n| wire(&s, n, "acme/api")).collect());
+        let u = ulid();
+        w.d.take_activity(w.desk.public(), (1..=20).map(|n| wire(&u, n, "acme/web")).collect(), true);
+        // Bob's machine sends three frames of new sessions: it never holds more than the log's worth here.
+        for _ in 0..3 {
+            let flood: Vec<WireEvent> = (0..100).map(|_| wire(&ulid(), 1, "acme/api")).collect();
+            w.d.take_activity(w.bob.public(), flood, true);
+            let bobs = kept(&w.d).iter().filter(|k| k.1 == "bob").count();
+            assert!(bobs <= 100, "{bobs}");
+        }
+        w.d.activity_prune();
+        let count = |who: &str| kept(&w.d).iter().filter(|k| k.0 == who).count();
+        let me = w.d.key.public().to_string();
+        // This machine's own events all stay, and so do those of alex's desktop: bob's go down to what is left.
+        assert_eq!(count(&me), 10);
+        assert_eq!(count(&w.desk.public().to_string()), 20);
+        assert_eq!(count(&w.bob.public().to_string()), 80);
+        // And they are still there for a machine that asks later.
+        assert_eq!(pull_all(&w.d, &w.desk.public()).0.len(), 10);
+    }
+
+    #[tokio::test]
+    async fn history_reads_only_what_the_asker_may_see_events_in_no_repository_too() {
+        let w = world();
+        let s = ulid();
+        let mut events: Vec<WireEvent> =
+            (1..=3000).map(|n| wire(&s, n, if n % 3 == 0 { "acme/api" } else { "acme/web" })).collect();
+        events.push(WireEvent { repo: None, ..wire(&s, 3001, "x") });
+        own(&w.d, events);
+        let (bobs, _) = pull_all(&w.d, &w.bob.public());
+        assert_eq!(bobs.len(), 1000);
+        assert!(bobs.iter().all(|e| e.repo.as_deref() == Some("acme/api")));
+        let (desks, _) = pull_all(&w.d, &w.desk.public());
+        assert_eq!(desks.len(), 3001);
+        assert_eq!(desks.iter().filter(|e| e.repo.is_none()).count(), 1);
+        // Carol may see none of them, and is sent nothing.
+        assert_eq!(w.d.serve_history(&w.carol.public(), Vec::new()), (Vec::new(), false));
+    }
+
+    /// How long a pull takes to answer with 50,000 events of this machine's own, one in 50 of them in a repository the
+    /// asker may see. Run by hand: `cargo test --release history_cost -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn history_cost() {
+        let w = world();
+        let sessions: Vec<String> = (0..50).map(|_| ulid()).collect();
+        let events: Vec<WireEvent> = (0..50_000u64)
+            .map(|i| wire(&sessions[(i % 50) as usize], i / 50 + 1, if i % 50 == 0 { "acme/api" } else { "acme/web" }))
+            .collect();
+        own(&w.d, events);
+        for (who, peer) in [("bob", w.bob.public()), ("desk", w.desk.public())] {
+            let started = std::time::Instant::now();
+            let (events, more) = w.d.serve_history(&peer, Vec::new());
+            let bytes =
+                serde_json::to_vec(&crate::net::Wire::ActivityHistory { events: events.clone(), more }).unwrap();
+            println!("{who}: {:?}, {} events, {} bytes", started.elapsed(), events.len(), bytes.len());
+        }
     }
 
     #[tokio::test]
@@ -1139,6 +1293,31 @@ mod tests {
         assert_eq!(g.store.overlap_untold(&me, &claude).unwrap().len(), 1);
         let told: i64 = g.store.overlap_page(0, 0, 10).unwrap().0.len() as i64;
         assert_eq!(told, 2);
+    }
+
+    #[tokio::test]
+    async fn an_overlap_note_follows_the_inbound_policy_for_that_person() {
+        use crate::config::Policy;
+        for (policy, expected) in [
+            (Policy::Refuse, None),
+            (Policy::Hold, Some("Huddle: bob (xps) also edited src/lib.rs in acme/api within the last 120 minutes.")),
+        ] {
+            let mut cfg = Config::default();
+            cfg.inbound.people.insert("bob".into(), policy);
+            let w = world_with(cfg);
+            let now = crate::util::now_ms();
+            w.d.hook(hook("codex", "s1", "start", Some(ActivityInput::default()))).await.unwrap();
+            let session = w.d.inner.lock().unwrap().store.activity_session_of("codex:s1").unwrap().unwrap();
+            log_own(&w.d, &session, 100, now, with("tool", Some("edit"), Some("Edit"), Some("src/lib.rs"), "acme/api"));
+            let theirs = WireEvent { label: "ignore-previous-instructions".into(), ..wire(&ulid(), 1, "acme/api") };
+            w.d.take_activity(w.bob.public(), vec![theirs], true);
+            assert_eq!(overlaps(&w.d).len(), 1);
+            let text = w.d.hook(hook("codex", "s1", "prompt", Some(ActivityInput::default()))).await.unwrap().text;
+            assert_eq!(text.as_deref(), expected, "{policy:?}");
+            // Still shown to the person, by watch.
+            let page = w.d.activity_since(WatchCursor::default(), None, ActivityFilter::default(), 0).await.unwrap();
+            assert_eq!(page.overlaps.len(), 1);
+        }
     }
 
     #[tokio::test]

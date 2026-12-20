@@ -408,6 +408,12 @@ impl Daemon {
         if let Some(n) = new_name
             && n != live.name
         {
+            // Named by its title, which comes from what the person asked: the activity log goes on calling it what it
+            // was called before, whatever happens to that name later.
+            if from_title {
+                let before = live.former.clone().unwrap_or_else(|| live.name.clone());
+                g.store.activity_pin_label(key, &super::activity::label_slug(&before), now)?;
+            }
             g.store.rename(&self.person, &live.name, &n, reclaim.then_some(key))?;
             live.attached |= reclaim;
             let old = std::mem::replace(&mut live.name, n);
@@ -477,6 +483,10 @@ impl Daemon {
             let (label, repo) = match known {
                 Some(k) => k,
                 None => (String::new(), self.git(h.cwd.as_deref().unwrap_or("/")).await.repo),
+            };
+            let repo = match self.targets_repo(&input, h.cwd.as_deref()).await {
+                Some(theirs) => theirs,
+                None => repo,
             };
             let mut g = self.inner.lock().unwrap();
             self.record_activity_quietly(
@@ -562,6 +572,10 @@ impl Daemon {
             }
             return Ok(HookReply::default());
         }
+        let targets_repo = match &activity {
+            Some(input) => self.targets_repo(input, cwd.as_deref()).await,
+            None => None,
+        };
         let known = self.inner.lock().unwrap().live.contains_key(&key);
         if known && key == TERMINAL {
             self.recheck_terminal(&self.my_names_elsewhere(now));
@@ -605,6 +619,7 @@ impl Daemon {
         else {
             return Ok(HookReply::default());
         };
+        let repo = targets_repo.unwrap_or(repo);
         if event != "doing"
             && let Some(input) = activity
         {
@@ -706,6 +721,17 @@ impl Daemon {
                 event == "start"
             };
         Ok(HookReply { address: Some(address), text, ids, intro: Some(intro) })
+    }
+
+    /// The repository a hook's targets belong to, when it has any and its working folder `cwd` is in a repository:
+    /// the hook made them relative to that one, which need not be the one the session started in (another checkout,
+    /// or a folder added to the session). None: the session's own.
+    async fn targets_repo(&self, input: &ActivityInput, cwd: Option<&str>) -> Option<Option<String>> {
+        if input.targets.is_empty() {
+            return None;
+        }
+        let root = crate::activity::repo_root(std::path::Path::new(cwd?))?;
+        Some(self.git(&root.display().to_string()).await.repo)
     }
 
     /// The name the activity log knows the session `key` by, and its repository: the live session's, else the one this
@@ -2162,6 +2188,60 @@ mod tests {
         let g = d.inner.lock().unwrap();
         assert_eq!(g.store.unread_count(&d.addr("api-claude")).unwrap(), 1);
         assert_eq!(g.store.unread_count(&d.addr(TITLED)).unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_hooks_targets_go_by_the_repository_of_its_own_folder_not_the_sessions() {
+        let d = Arc::new(super::super::test_daemon(Default::default()));
+        let git = GitInfo { root: Some("/work/api".into()), repo: Some("acme/api".into()), branch: None };
+        d.register_quiet(None, claude("a"), git).unwrap();
+        // The hook runs in another folder with a repository of its own (here one git can't read, so it has no name).
+        let elsewhere = std::env::temp_dir().join(format!("huddle-notes-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(elsewhere.join(".git")).unwrap();
+        let call = |cwd: &str, targets: Vec<String>| HookCall {
+            cwd: Some(cwd.into()),
+            activity: Some(ActivityInput { tool: Some("Edit".into()), targets }),
+            ..claude_hook("a", "tool")
+        };
+        d.hook(call(&elsewhere.display().to_string(), vec!["acquisition-plan.md".into()])).await.unwrap();
+        // In the session's own folder (or with no targets), the session's repository.
+        d.hook(call("/work/api", vec!["src/lib.rs".into()])).await.unwrap();
+        d.hook(call(&elsewhere.display().to_string(), Vec::new())).await.unwrap();
+        let rows = activity_of(&d);
+        let got: Vec<(Option<&str>, Option<&str>)> =
+            rows.iter().map(|e| (e.ev.repo.as_deref(), e.ev.target.as_deref())).collect();
+        assert_eq!(
+            got,
+            [(None, Some("acquisition-plan.md")), (Some("acme/api"), Some("src/lib.rs")), (Some("acme/api"), None)]
+        );
+        let _ = std::fs::remove_dir_all(&elsewhere);
+    }
+
+    #[tokio::test]
+    async fn a_titled_chat_whose_old_name_another_took_is_still_logged_by_that_name() {
+        let (mut d, _) = with_bob(memory_store(), false);
+        settled(&mut d);
+        let d = Arc::new(d);
+        let hook_only = || SessionReg { tier: Tier::Turn, ..claude("a") };
+        assert_eq!(d.register_quiet(None, hook_only(), GitInfo::default()).unwrap().0.name, "api-claude");
+        // Titled before it logged anything; it ends, and another chat takes its old name for good.
+        assert!(d.name_from_title("claude-code:a", TITLED.into()).unwrap().is_some());
+        leave(&d, "claude-code:a", 0);
+        assert_eq!(join(&d, claude("z")).name, "api-claude");
+        restart(&d);
+        // It comes back by its title's name, with no former name: its events still carry the one before the title.
+        assert_eq!(d.register_quiet(None, hook_only(), GitInfo::default()).unwrap().0.name, TITLED);
+        assert_eq!(d.inner.lock().unwrap().live["claude-code:a"].former, None);
+        for event in ["prompt", "tool"] {
+            d.hook(HookCall { activity: Some(ActivityInput::default()), ..claude_hook("a", event) }).await.unwrap();
+        }
+        let rows = activity_of(&d);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|e| e.ev.label == "api-claude"), "{rows:?}");
+        // And a remembered session keeps that label when the log's own record of it is old enough to prune.
+        d.inner.lock().unwrap().store.activity_prune(util::now_ms() + 1, 1000, &d.key.public().to_string()).unwrap();
+        d.hook(HookCall { activity: Some(ActivityInput::default()), ..claude_hook("a", "stop") }).await.unwrap();
+        assert!(activity_of(&d).iter().all(|e| e.ev.label == "api-claude"));
     }
 
     #[tokio::test]

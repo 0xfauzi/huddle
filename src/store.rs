@@ -162,11 +162,13 @@ CREATE TABLE IF NOT EXISTS activity (
 );
 CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
 CREATE INDEX IF NOT EXISTS activity_file ON activity (repo, target, at);
+CREATE INDEX IF NOT EXISTS activity_origin_repo ON activity (origin, repo, id);
 CREATE TABLE IF NOT EXISTS activity_sessions (
     key TEXT PRIMARY KEY,
     session TEXT NOT NULL UNIQUE,
     next_seq INTEGER NOT NULL,
-    last_at INTEGER NOT NULL
+    last_at INTEGER NOT NULL,
+    label TEXT
 );
 CREATE TABLE IF NOT EXISTS activity_overlaps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -364,6 +366,10 @@ impl Store {
         // entry has, so those machines show as changed until verified again.
         if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='entry'")?.exists([])? {
             db.execute("ALTER TABLE key_checks ADD COLUMN entry INTEGER NOT NULL DEFAULT 0", [])?;
+        }
+        // The label a session's events carry, fixed when it is first logged (see `activity_next`).
+        if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='label'")?.exists([])? {
+            db.execute("ALTER TABLE activity_sessions ADD COLUMN label TEXT", [])?;
         }
         if !db.prepare("SELECT 1 FROM pragma_table_info('send_keys') WHERE name='nonce'")?.exists([])? {
             // Empty preserves the identity derivation of an unfinished send from an earlier engine. New keys get a nonce.
@@ -991,32 +997,30 @@ impl Store {
 /// The activity log. `activity_sessions` maps a session's agent key (which holds the agent's own session id) to the
 /// opaque id its events go by: it stays on this machine.
 impl Store {
-    /// The activity id of the session `key` (made now if it has none), and the first of `count` numbers reserved for
-    /// its next events.
-    pub fn activity_next(&self, key: &str, count: u64, now: i64) -> Result<(String, u64)> {
+    /// The activity id of the session `key` (made now if it has none), the first of `count` numbers reserved for its
+    /// next events, and the label they carry: the first one that wasn't empty (`label` if none was), so a name the
+    /// session takes later (from its title) never reaches the log.
+    pub fn activity_next(&self, key: &str, count: u64, now: i64, label: &str) -> Result<(String, u64, String)> {
         let transaction = self.db.unchecked_transaction()?;
-        let found: Option<(String, i64)> = transaction
-            .query_row("SELECT session, next_seq FROM activity_sessions WHERE key = ?1", [key], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .optional()?;
-        let (session, first) = match found {
-            Some((session, next)) => (session, u64::try_from(next).unwrap_or(1)),
-            None => {
-                let session = ulid::Ulid::generate().to_string();
-                transaction.execute(
-                    "INSERT INTO activity_sessions (key, session, next_seq, last_at) VALUES (?1, ?2, 1, ?3)",
-                    params![key, session, now],
-                )?;
-                (session, 1)
-            }
-        };
+        let (session, first) = activity_session_in(&transaction, key, now, label)?;
         transaction.execute(
             "UPDATE activity_sessions SET next_seq = ?2, last_at = ?3 WHERE key = ?1",
             params![key, i64::try_from(first + count)?, now],
         )?;
+        let label: String =
+            transaction
+                .query_row("SELECT COALESCE(label, '') FROM activity_sessions WHERE key = ?1", [key], |r| r.get(0))?;
         transaction.commit()?;
-        Ok((session, first))
+        Ok((session, first, label))
+    }
+
+    /// Fixes the label of the session `key`'s events as `label` if it has none yet, making its activity id now if it
+    /// has none: called as a title renames the session, with the name it had before.
+    pub fn activity_pin_label(&self, key: &str, label: &str, now: i64) -> Result<()> {
+        let transaction = self.db.unchecked_transaction()?;
+        activity_session_in(&transaction, key, now, label)?;
+        transaction.commit()?;
+        Ok(())
     }
 
     /// Keeps these events, each once (by origin, session and number). Returns the ids of those that were new, in order.
@@ -1072,21 +1076,55 @@ impl Store {
         Ok((events, next))
     }
 
-    /// Drops events from before `cutoff`, then the earliest to arrive beyond `max_rows`, and sessions and overlaps
-    /// not heard of since `cutoff`. Returns how many events went.
-    pub fn activity_prune(&self, cutoff: i64, max_rows: u32) -> Result<usize> {
+    /// Drops events from before `cutoff`, then beyond `max_rows`, the earliest to arrive first: of this machine's own
+    /// (`me`), beyond `max_rows` of them; of other machines', beyond `max_rows` of them all, taken from the machines
+    /// with the most first, so one machine that sends a lot never pushes out this machine's own events or another
+    /// machine's fair share. Also sessions and overlaps not heard of since `cutoff`. Returns how many events went.
+    pub fn activity_prune(&self, cutoff: i64, max_rows: u32, me: &str) -> Result<usize> {
         let transaction = self.db.unchecked_transaction()?;
         let mut gone = transaction.execute("DELETE FROM activity WHERE at < ?1", [cutoff])?;
-        let count: i64 = transaction.query_row("SELECT COUNT(*) FROM activity", [], |r| r.get(0))?;
-        let over = count - i64::from(max_rows);
-        if over > 0 {
-            gone += transaction
-                .execute("DELETE FROM activity WHERE id IN (SELECT id FROM activity ORDER BY id LIMIT ?1)", [over])?;
+        let mut counts: Vec<(String, i64)> = {
+            let mut st = transaction.prepare("SELECT origin, COUNT(*) FROM activity GROUP BY origin")?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        let max = i64::from(max_rows);
+        let mut keep: Vec<(String, i64, i64)> = Vec::new();
+        if let Some(i) = counts.iter().position(|(o, _)| o == me) {
+            let (origin, n) = counts.remove(i);
+            keep.push((origin, n, max));
         }
-        transaction.execute("DELETE FROM activity_sessions WHERE last_at < ?1", [cutoff])?;
+        keep.extend(fair_shares(counts, max));
+        for (origin, n, share) in keep {
+            if n > share {
+                gone += transaction.execute(
+                    "DELETE FROM activity WHERE id IN (SELECT id FROM activity WHERE origin = ?1 ORDER BY id LIMIT ?2)",
+                    params![origin, n - share],
+                )?;
+            }
+        }
+        // A session still remembered keeps its id and label, whatever it is called now.
+        transaction.execute(
+            "DELETE FROM activity_sessions WHERE last_at < ?1
+             AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.key = activity_sessions.key)",
+            [cutoff],
+        )?;
         transaction.execute("DELETE FROM activity_overlaps WHERE at < ?1", [cutoff])?;
         transaction.commit()?;
         Ok(gone)
+    }
+
+    /// Drops `origin`'s earliest events to arrive beyond `max_rows` of them. Returns how many went.
+    pub fn activity_cap_origin(&self, origin: &str, max_rows: u32) -> Result<usize> {
+        let count: i64 =
+            self.db.query_row("SELECT COUNT(*) FROM activity WHERE origin = ?1", [origin], |r| r.get(0))?;
+        let over = count - i64::from(max_rows);
+        if over <= 0 {
+            return Ok(0);
+        }
+        Ok(self.db.execute(
+            "DELETE FROM activity WHERE id IN (SELECT id FROM activity WHERE origin = ?1 ORDER BY id LIMIT ?2)",
+            params![origin, over],
+        )?)
     }
 
     /// The highest number of `origin`'s session `session` kept here, or 0.
@@ -1111,11 +1149,56 @@ impl Store {
     }
 
     /// This machine's own events (`origin` is its id) from `cutoff` on, in id order.
+    #[cfg(test)]
     pub fn activity_own(&self, origin: &str, cutoff: i64) -> Result<Vec<Event>> {
-        let mut statement = self.db.prepare_cached(&format!(
-            "SELECT {ACTIVITY_COLS} FROM activity WHERE origin = ?1 AND at >= ?2 ORDER BY id"
+        self.activity_own_page(origin, cutoff, None, 0, usize::MAX)
+    }
+
+    /// The repositories `origin`'s events name (None: in no repository).
+    pub fn activity_repos(&self, origin: &str) -> Result<Vec<Option<String>>> {
+        let mut statement = self.db.prepare_cached("SELECT DISTINCT repo FROM activity WHERE origin = ?1")?;
+        let repos = statement.query_map([origin], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(repos)
+    }
+
+    /// Up to `limit` of `origin`'s events after id `after`, from `cutoff` on, in id order; with `repos`, only those in
+    /// one of them (None in it: those in no repository too).
+    pub fn activity_own_page(
+        &self,
+        origin: &str,
+        cutoff: i64,
+        repos: Option<&[Option<String>]>,
+        after: i64,
+        limit: usize,
+    ) -> Result<Vec<Event>> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut values: Vec<rusqlite::types::Value> =
+            vec![origin.to_string().into(), cutoff.into(), after.into(), limit.into()];
+        let filter = match repos {
+            None => String::new(),
+            Some(repos) => {
+                let named: Vec<&String> = repos.iter().flatten().collect();
+                let mut terms = Vec::new();
+                if !named.is_empty() {
+                    let marks: Vec<String> = (0..named.len()).map(|i| format!("?{}", values.len() + 1 + i)).collect();
+                    terms.push(format!("repo IN ({})", marks.join(", ")));
+                    values.extend(named.into_iter().map(|r| r.clone().into()));
+                }
+                if repos.iter().any(Option::is_none) {
+                    terms.push("repo IS NULL".into());
+                }
+                if terms.is_empty() {
+                    return Ok(Vec::new());
+                }
+                format!("AND ({})", terms.join(" OR "))
+            }
+        };
+        let mut statement = self.db.prepare(&format!(
+            "SELECT {ACTIVITY_COLS} FROM activity WHERE origin = ?1 AND at >= ?2 AND id > ?3 {filter} ORDER BY id LIMIT ?4"
         ))?;
-        let events = statement.query_map(params![origin, cutoff], activity_event)?.collect::<rusqlite::Result<_>>()?;
+        let events = statement
+            .query_map(rusqlite::params_from_iter(values), activity_event)?
+            .collect::<rusqlite::Result<_>>()?;
         Ok(events)
     }
 
@@ -1276,6 +1359,52 @@ fn orphaned_overlaps(db: &rusqlite::Connection) -> Result<()> {
         [],
     )?;
     Ok(())
+}
+
+/// How many events each machine keeps of `total` when `counts` (per machine) are more: each machine its share, and
+/// what a machine with less than its share leaves, shared among the rest. `(origin, count, share)`.
+fn fair_shares(mut counts: Vec<(String, i64)>, total: i64) -> Vec<(String, i64, i64)> {
+    counts.sort_by_key(|(_, n)| *n);
+    let mut left = total;
+    let mut machines = counts.len() as i64;
+    let mut out = Vec::new();
+    for (origin, n) in counts {
+        let share = (left / machines.max(1)).min(n);
+        left -= share;
+        machines -= 1;
+        out.push((origin, n, share));
+    }
+    out
+}
+
+/// The activity id of the session `key` and its next number, made now if it has none; its label set to `label` if it
+/// has none (an empty one counts as none).
+fn activity_session_in(tx: &rusqlite::Transaction, key: &str, now: i64, label: &str) -> Result<(String, u64)> {
+    let found: Option<(String, i64)> = tx
+        .query_row("SELECT session, next_seq FROM activity_sessions WHERE key = ?1", [key], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    let label = Some(label).filter(|l| !l.is_empty());
+    match found {
+        Some((session, next)) => {
+            if let Some(label) = label {
+                tx.execute(
+                    "UPDATE activity_sessions SET label = ?2 WHERE key = ?1 AND COALESCE(label, '') = ''",
+                    params![key, label],
+                )?;
+            }
+            Ok((session, u64::try_from(next).unwrap_or(1)))
+        }
+        None => {
+            let session = ulid::Ulid::generate().to_string();
+            tx.execute(
+                "INSERT INTO activity_sessions (key, session, next_seq, last_at, label) VALUES (?1, ?2, 1, ?3, ?4)",
+                params![key, session, now, label],
+            )?;
+            Ok((session, 1))
+        }
+    }
 }
 
 fn activity_event(r: &Row) -> rusqlite::Result<Event> {
@@ -1968,16 +2097,24 @@ mod tests {
     #[test]
     fn activity_sessions_keep_their_id_and_number_events_without_gaps() {
         let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
-        let (a, first) = store.activity_next("claude-code:a", 1, 10).unwrap();
-        assert_eq!((a.len(), first), (26, 1));
-        let (a2, next) = store.activity_next("claude-code:a", 3, 11).unwrap();
-        assert_eq!((a2.as_str(), next), (a.as_str(), 2));
-        assert_eq!(store.activity_next("claude-code:a", 1, 12).unwrap(), (a.clone(), 5));
-        let (b, first) = store.activity_next("codex:b", 2, 13).unwrap();
+        // No label yet (Claude Code's hook before its session is known): the first one given later is kept.
+        let (a, first, label) = store.activity_next("claude-code:a", 1, 10, "").unwrap();
+        assert_eq!((a.len(), first, label.as_str()), (26, 1, ""));
+        let (a2, next, label) = store.activity_next("claude-code:a", 3, 11, "api-claude").unwrap();
+        assert_eq!((a2.as_str(), next, label.as_str()), (a.as_str(), 2, "api-claude"));
+        // A name the session goes by later (its title) is not.
+        let (_, next, label) = store.activity_next("claude-code:a", 1, 12, "api-fix-the-login-bug").unwrap();
+        assert_eq!((next, label.as_str()), (5, "api-claude"));
+        let (b, first, _) = store.activity_next("codex:b", 2, 13, "api-codex").unwrap();
         assert_ne!(b, a);
         assert_eq!(first, 1);
         // The agent's key is never the id.
         assert!(!a.contains("claude") && !b.contains("codex"));
+        // Pinned before anything is logged: the first event has that label.
+        store.activity_pin_label("claude-code:c", "web-claude", 14).unwrap();
+        store.activity_pin_label("claude-code:c", "web-titled", 15).unwrap();
+        let (_, first, label) = store.activity_next("claude-code:c", 1, 16, "web-titled").unwrap();
+        assert_eq!((first, label.as_str()), (1, "web-claude"));
     }
 
     #[test]
@@ -2033,7 +2170,7 @@ mod tests {
         assert!(store.overlap_untold("o1", "s1").unwrap().is_empty());
         assert_eq!(store.overlap_range(100, Some(101)).unwrap().len(), 1);
         assert!(store.overlap_range(101, None).unwrap().is_empty());
-        store.activity_prune(101, 10).unwrap();
+        store.activity_prune(101, 10, "me").unwrap();
         assert!(store.overlap_page(0, 0, 10).unwrap().0.is_empty());
     }
 
@@ -2115,22 +2252,22 @@ mod tests {
             event("o", "s", 5, 200),
         ];
         store.activity_insert(&events).unwrap();
-        store.activity_next("k-old", 1, 10).unwrap();
-        store.activity_next("k-new", 1, 1000).unwrap();
+        store.activity_next("k-old", 1, 10, "").unwrap();
+        store.activity_next("k-new", 1, 1000, "").unwrap();
         store.db.execute(
             "INSERT INTO activity_overlaps (repo, target, a_origin, a_session, a_person, b_origin, b_session, b_person, at)
              VALUES ('r', 't', 'a', 'b', 'c', 'd', 'e', 'f', 10)",
             [],
         )
         .unwrap();
-        assert_eq!(store.activity_prune(100, 10).unwrap(), 1);
-        assert_eq!(store.activity_prune(100, 2).unwrap(), 2);
+        assert_eq!(store.activity_prune(100, 10, "me").unwrap(), 1);
+        assert_eq!(store.activity_prune(100, 2, "me").unwrap(), 2);
         let seqs: Vec<u64> = store.activity_page(0, 0, 10).unwrap().0.iter().map(|e| e.ev.seq).collect();
         assert_eq!(seqs, [4, 5]);
         let sessions: i64 = store.db.query_row("SELECT COUNT(*) FROM activity_sessions", [], |r| r.get(0)).unwrap();
         let overlaps: i64 = store.db.query_row("SELECT COUNT(*) FROM activity_overlaps", [], |r| r.get(0)).unwrap();
         assert_eq!((sessions, overlaps), (1, 0));
-        assert_eq!(store.activity_prune(100, 2).unwrap(), 0);
+        assert_eq!(store.activity_prune(100, 2, "me").unwrap(), 0);
     }
 
     fn temp_inbox() -> PathBuf {

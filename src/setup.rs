@@ -320,7 +320,16 @@ fn settle(v: &mut Value, exe: &str) {
 // ---- Claude Code ----
 
 fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
-    let Some(bin) = agent::find_bin("claude") else { return Ok(None) };
+    let Some(bin) = agent::find_bin("claude") else {
+        // No `claude` command (Claude Code through an IDE or the desktop app), but Huddle's hooks are in its settings:
+        // removed all the same, or they would run a program that is gone for every session from then on.
+        if remove && claude_hooks_left() {
+            let mut r = Report { agent: "Claude Code", ..Default::default() };
+            claude_settings(exe, true, dry, &mut r)?;
+            return Ok(Some(r));
+        }
+        return Ok(None);
+    };
     let mut r = Report { agent: "Claude Code", ..Default::default() };
     // A settings file it can't read is left alone: the rest of the setup still goes ahead.
     if let Err(e) = claude_settings(exe, remove, dry, &mut r) {
@@ -425,6 +434,15 @@ fn claude_settings_at(path: &Path, exe: &Path, remove: bool, dry: bool, r: &mut 
     }
     r.write_json(path, &v, dry)?;
     Ok(())
+}
+
+/// Whether Claude Code's settings hold a hook Huddle installed.
+fn claude_hooks_left() -> bool {
+    claude_hooks_in(&paths::claude_dir().join("settings.json"))
+}
+
+fn claude_hooks_in(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|t| t.contains(" hook claude-code "))
 }
 
 /// Whether Claude Code's settings turn every hook off (`disableAllHooks`), so its sessions log no activity.
@@ -1549,7 +1567,11 @@ pub async fn run(dry: bool, remove: bool, no_service: bool) -> Result<()> {
             "  no supported agents found (Claude Code, Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Copilot CLI, opencode, pi, DeepSeek Harness, Reason)"
         );
     }
-    let ids: Vec<&str> = found.iter().map(|f| f.id).collect();
+    let mut ids: Vec<&str> = found.iter().map(|f| f.id).collect();
+    // Claude Code without its command on this machine is not found, but hooks Huddle installed for it may be left.
+    if remove && !ids.contains(&"claude") && claude_hooks_left() {
+        ids.push("claude");
+    }
     let (install, removing): (&[&str], &[&str]) = if remove { (&[], &ids) } else { (&ids, &[]) };
     let out = apply(&exe, install, removing, (!no_service).then_some(!remove), dry).await;
     for l in &out.lines {
@@ -1753,8 +1775,11 @@ mod tests {
         let v = read_json(&path).unwrap();
         assert_eq!(v["permissions"]["allow"], json!(["mcp__huddle__ask_user"]));
         assert_eq!(v["hooks"].as_object().unwrap().len(), 5);
+        // What `setup --remove` goes by when Claude Code's command is not found.
+        assert!(claude_hooks_in(&path));
         claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
         assert_eq!(read_json(&path).unwrap(), json!({"model": "opus"}));
+        assert!(!claude_hooks_in(&path));
         // A dry run writes nothing.
         let mut r = Report::default();
         claude_settings_at(&path, &exe, false, true, &mut r).unwrap();
