@@ -4,6 +4,8 @@
 
 mod activity;
 mod antigravity;
+mod approvals;
+mod approver;
 mod ask;
 mod confirm;
 mod diagnostics;
@@ -12,6 +14,7 @@ mod grants;
 mod mail;
 mod notify;
 mod reason;
+mod record;
 mod sessions;
 mod teamops;
 mod verify;
@@ -73,6 +76,9 @@ pub async fn run(service: bool) -> Result<()> {
     // Outside a team (left while this daemon was down, say), teammates' events go.
     daemon.activity_rescope();
     daemon.grants_rescope();
+    if daemon.team_state().is_some() {
+        daemon.record_start();
+    }
     if daemon.team_state().is_some()
         && let Err(e) = daemon.start_net().await
     {
@@ -87,6 +93,7 @@ pub async fn run(service: bool) -> Result<()> {
     }
     tokio::spawn(daemon.clone().relays_loop());
     tokio::spawn(daemon.clone().grants_loop());
+    tokio::spawn(daemon.clone().approvals_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -158,6 +165,11 @@ pub struct Daemon {
     confirm_done: Notify,
     /// Watch-full state, in memory only (see `watchfull`).
     full: Mutex<watchfull::Full>,
+    /// Approval requests both ways, in memory (see `approvals` and `approver`). Taken before `inner`, never after.
+    approvals: Mutex<approvals::Approvals>,
+    /// A test's stand-in for how long the gate waits for an answer.
+    #[cfg(test)]
+    fake_gate_wait: Mutex<Option<Duration>>,
     /// A test's stand-in for the network, for watch-full frames.
     #[cfg(test)]
     fake_content: Mutex<Option<watchfull::FakeNet>>,
@@ -343,6 +355,9 @@ impl Daemon {
             confirms: Default::default(),
             confirm_done: Notify::new(),
             full: Default::default(),
+            approvals: Default::default(),
+            #[cfg(test)]
+            fake_gate_wait: Default::default(),
             #[cfg(test)]
             fake_content: Default::default(),
             #[cfg(test)]
@@ -580,6 +595,9 @@ impl Daemon {
                 Value::Null
             }
             Request::ActivityDigest { since, until, filter } => json!(self.activity_digest(since, until, filter)?),
+            Request::Approvals => json!(self.approvals_list()),
+            Request::ApprovalOpen { id } => json!(self.open_approval(id)?),
+            Request::ApprovalRefuse { id, note } => json!(self.refuse_approval(&id, &note)?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
                 self.restart_soon();

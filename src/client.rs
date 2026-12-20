@@ -39,6 +39,8 @@ fn patience(req: &Request) -> Duration {
         Request::Inbox { .. } | Request::Ask { .. } | Request::ActivitySince { .. } => Duration::from_secs(660),
         // A confirmation window is up for at most two minutes.
         Request::ConfirmWait { .. } => Duration::from_secs(300),
+        // An approval window is only started: the default.
+        Request::ApprovalOpen { .. } => Duration::from_secs(120),
         // Over the network.
         Request::CreateTeam { .. }
         | Request::Join { .. }

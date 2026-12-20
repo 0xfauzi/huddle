@@ -70,6 +70,11 @@ pub struct Project {
 }
 
 impl Project {
+    /// The entry the project derives from now.
+    pub fn head(&self) -> &Signed<ProjectEntry> {
+        &self.head
+    }
+
     pub fn has(&self, machine: &EndpointId) -> bool {
         self.people.values().any(|m| m.contains(machine))
     }

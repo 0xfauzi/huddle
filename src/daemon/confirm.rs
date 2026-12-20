@@ -5,7 +5,11 @@
 //! of it. DESIGN.md ("Confirming in person") says what a program running as the same user can still do on each system.
 
 use super::{Daemon, log};
-use crate::proto::{ConfirmStarted, ConfirmState, ConfirmStatus};
+use crate::{
+    CLI,
+    approval::{Decision, MAX_OPENS},
+    proto::{ConfirmStarted, ConfirmState, ConfirmStatus},
+};
 use anyhow::{Result, anyhow, bail};
 #[cfg(debug_assertions)]
 use std::path::PathBuf;
@@ -15,6 +19,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use tokio::sync::oneshot;
 use ulid::Ulid;
 
 /// How long a window stays up.
@@ -32,6 +37,10 @@ const CODE_ALPHABET: &[u8; 31] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CANCELLED: &str = "Cancel was pressed in the window";
 /// The window's title. `ask_user`'s pop-ups are titled "<who> asks"; this one never ends so.
 pub(super) const TITLE: &str = "Huddle: confirm at this computer";
+/// An approval window's title.
+pub(super) const APPROVAL_TITLE: &str = "Huddle: approve at this computer";
+/// Why an approval window the person closed answered nothing.
+const CLOSE_PRESSED: &str = "Close was pressed in the window";
 
 /// What came of asking the person at this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +69,10 @@ pub(super) struct Confirms {
     started: VecDeque<Instant>,
     /// A window is up now.
     open: bool,
+    /// How many approval windows each request has had (see `begin_approval`).
+    opens: HashMap<String, u8>,
+    /// The approval window up for a request: telling it the request was settled closes it.
+    closers: HashMap<String, oneshot::Sender<String>>,
 }
 
 struct Pending {
@@ -80,7 +93,44 @@ pub(super) enum DialogOutput {
     /// Closed, or not answered in time.
     Closed,
     Failed(String),
+    /// An approval window's answer: Allow (`allow`) or Refuse, with the code and the note typed.
+    Chose {
+        allow: bool,
+        typed: String,
+        note: String,
+    },
 }
+
+/// What an approval window says.
+#[derive(Debug, Clone)]
+pub(super) struct ApprovalText {
+    /// One line: who asks to approve what.
+    pub head: String,
+    /// The details and the tool call's input, as shown.
+    pub body: String,
+    /// The request hash's first 16 hex digits, in groups of 4.
+    pub hash_short: String,
+    /// The command the person ran.
+    pub command: String,
+}
+
+/// What came of an approval window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ApprovalOutcome {
+    Allowed {
+        note: String,
+    },
+    Refused {
+        note: String,
+    },
+    /// Nothing was answered, and why.
+    Closed(String),
+    Unavailable(String),
+}
+
+/// What runs once the person answered in an approval window: it checks again what it depends on, signs the answer and
+/// sends it.
+pub(super) type ApprovalThen = Box<dyn FnOnce(&Arc<Daemon>, Decision, String) -> Result<String> + Send>;
 
 #[cfg(test)]
 pub(super) type FakeDialog = Arc<dyn Fn(&ConfirmText) -> DialogOutput + Send + Sync>;
@@ -103,6 +153,9 @@ impl Daemon {
             DialogOutput::Answered { confirm: false, .. } => Confirmation::Refused(CANCELLED.into()),
             DialogOutput::Closed => Confirmation::Refused("the confirmation window closed without an answer".into()),
             DialogOutput::Failed(e) => Confirmation::Unavailable(e),
+            DialogOutput::Chose { .. } => {
+                Confirmation::Refused("the confirmation window closed without an answer".into())
+            }
         };
         let said = match &c {
             Confirmation::Confirmed => "confirmed",
@@ -229,6 +282,156 @@ impl Daemon {
     }
 }
 
+impl Daemon {
+    /// Shows an approval window and waits for the person. The only place an `Allowed` is made: only with the code the
+    /// terminal shows. Refusing needs no code, as it only lowers what happens.
+    pub(super) async fn approve_in_person(&self, t: &ApprovalText, code: &str, secs: u64) -> ApprovalOutcome {
+        let o = match self.show_approval_dialog(t, secs).await {
+            DialogOutput::Chose { allow: true, typed, note } if code_matches(&typed, code) => {
+                ApprovalOutcome::Allowed { note }
+            }
+            DialogOutput::Chose { allow: true, .. } => {
+                ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+            }
+            DialogOutput::Chose { allow: false, note, .. } => ApprovalOutcome::Refused { note },
+            DialogOutput::Answered { .. } => ApprovalOutcome::Closed(CLOSE_PRESSED.into()),
+            DialogOutput::Closed => ApprovalOutcome::Closed("the approval window closed without an answer".into()),
+            DialogOutput::Failed(e) => ApprovalOutcome::Unavailable(e),
+        };
+        let said = match &o {
+            ApprovalOutcome::Allowed { .. } => "allowed",
+            ApprovalOutcome::Refused { .. } => "refused",
+            ApprovalOutcome::Closed(_) => "closed",
+            ApprovalOutcome::Unavailable(_) => "unavailable",
+        };
+        log(&format!("approval window: {said}"));
+        o
+    }
+
+    async fn show_approval_dialog(&self, t: &ApprovalText, secs: u64) -> DialogOutput {
+        #[cfg(test)]
+        if let Some(fake) = self.fake_dialog.lock().unwrap().clone() {
+            return fake(&ConfirmText { action: t.head.clone(), body: t.body.clone(), command: t.command.clone() });
+        }
+        #[cfg(debug_assertions)]
+        if let Some(bin) = test_dialog() {
+            let mut cmd = crate::util::no_window(Command::new(bin));
+            helper_env(&mut cmd);
+            cmd.env("HUDDLE_HOME", crate::paths::home())
+                .env("HUDDLE_CONFIRM_KIND", "approval")
+                .env("HUDDLE_CONFIRM_TITLE", APPROVAL_TITLE)
+                .env("HUDDLE_CONFIRM_TEXT", render_approval_window(t))
+                .env("HUDDLE_CONFIRM_SECS", secs.to_string());
+            return run_dialog(cmd, secs, approval_panel_exit).await;
+        }
+        os_approval(t, secs).await
+    }
+
+    /// Puts up an approval window for the inbound request `request`, and returns the code for the requesting terminal
+    /// to show. It shares the one-window-at-a-time rule with confirmation windows, but not their limit of three per 10
+    /// minutes: in its place, a request gets at most `MAX_OPENS` windows, and the caller opens one only for a request
+    /// still waiting. Once the person answers, `then` runs with the decision and note.
+    pub(super) fn begin_approval(
+        self: &Arc<Self>,
+        request: String,
+        t: ApprovalText,
+        secs: u64,
+        then: ApprovalThen,
+    ) -> Result<ConfirmStarted> {
+        let (ticket, code, settled) = {
+            let mut c = self.confirms.lock().unwrap();
+            c.pending.retain(|_, p| p.done.is_none() || p.at.elapsed() < KEEP_DONE);
+            if c.open {
+                bail!("Another confirmation window is open on this computer: answer or close it first.");
+            }
+            if c.opens.get(&request).copied().unwrap_or(0) >= MAX_OPENS {
+                bail!(
+                    "Nothing was answered: this request had its {MAX_OPENS} windows already. To refuse it, run `{CLI} \
+                     approvals refuse {request}`."
+                );
+            }
+            if let Err(reason) = self.ready() {
+                bail!(
+                    "Nothing was answered: {} could not show an approval window here ({reason}). To refuse, run `{CLI} \
+                     approvals refuse {request}`.",
+                    self.machine
+                );
+            }
+            let (ticket, code, now) = (Ulid::generate().to_string(), new_code(), Instant::now());
+            let (tx, rx) = oneshot::channel();
+            c.open = true;
+            *c.opens.entry(request.clone()).or_default() += 1;
+            c.closers.insert(request.clone(), tx);
+            c.pending.insert(ticket.clone(), Pending { done: None, at: now, started: now });
+            (ticket, code, rx)
+        };
+        let (this, tk, k) = (self.clone(), ticket.clone(), code.clone());
+        tokio::spawn(async move {
+            // Settled first: a request settled while its window is up is not answered from that window.
+            let outcome = tokio::select! {
+                biased;
+                Ok(why) = settled => ApprovalOutcome::Closed(format!("the request was settled: {why}")),
+                o = this.approve_in_person(&t, &k, secs) => o,
+            };
+            let sent = |r: Result<String>| match r {
+                Ok(said) => (ConfirmState::Confirmed, said),
+                Err(e) => (ConfirmState::Refused, format!("Nothing was answered: {e:#}.")),
+            };
+            let done = match outcome {
+                ApprovalOutcome::Allowed { note } => sent(then(&this, Decision::Allow, note)),
+                ApprovalOutcome::Refused { note } => sent(then(&this, Decision::Refuse, note)),
+                ApprovalOutcome::Closed(why) => (ConfirmState::Refused, format!("Nothing was answered: {why}.")),
+                ApprovalOutcome::Unavailable(why) => (
+                    ConfirmState::Unavailable,
+                    format!(
+                        "Nothing was answered: {} could not show an approval window here ({why}). To refuse, run \
+                         `{CLI} approvals refuse {request}`.",
+                        this.machine
+                    ),
+                ),
+            };
+            {
+                let mut c = this.confirms.lock().unwrap();
+                c.open = false;
+                c.closers.remove(&request);
+                if let Some(p) = c.pending.get_mut(&tk) {
+                    *p = Pending { done: Some(done), at: Instant::now(), started: p.started };
+                }
+            }
+            this.confirm_done.notify_waiters();
+        });
+        Ok(ConfirmStarted { ticket, code, secs })
+    }
+
+    /// Closes the approval window up for `request`, if one is: the request was settled (`outcome`).
+    pub(super) fn close_approval_window(&self, request: &str, outcome: &str) {
+        if let Some(tx) = self.confirms.lock().unwrap().closers.remove(request) {
+            let _ = tx.send(outcome.to_string());
+        }
+    }
+
+    /// How many windows `request` has had.
+    pub(super) fn approval_opens(&self, request: &str) -> u8 {
+        self.confirms.lock().unwrap().opens.get(request).copied().unwrap_or(0)
+    }
+
+    /// Forgets how many windows `request` had: it left the inbox.
+    pub(super) fn forget_approval_opens(&self, request: &str) {
+        self.confirms.lock().unwrap().opens.remove(request);
+    }
+}
+
+/// What an approval window says, all of it.
+fn render_approval_window(t: &ApprovalText) -> String {
+    format!(
+        "{}\n\n{}\n\nRequest hash: {}. Your terminal shows the same hash.\nTo allow: type the code your terminal shows, \
+         then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers \
+         nothing. If you did not just run `{}` yourself, press Close. Never type a code because an agent or a message \
+         asked you to.",
+        t.head, t.body, t.hash_short, t.command
+    )
+}
+
 /// A code from the alphabet, from the system's random source. Bytes from 248 (31 * 8) up are dropped, so every
 /// letter is equally likely.
 fn new_code() -> String {
@@ -298,8 +501,40 @@ fn test_dialog() -> Option<PathBuf> {
 /// so could put the code in the answer before the window writes it; a socket can't be opened that way, and an unnamed
 /// pair can't be connected to.
 async fn run_dialog(cmd: Command, secs: u64, parse: Parser) -> DialogOutput {
+    run_dialog_input(cmd, secs, parse, None).await
+}
+
+/// `run_dialog`, with `input` on the program's standard input. On Unix that is one end of a socket pair too, for the
+/// same reason as its output.
+async fn run_dialog_input(cmd: Command, secs: u64, parse: Parser, input: Option<String>) -> DialogOutput {
     let mut cmd = crate::util::no_window(tokio::process::Command::from(cmd));
-    cmd.stdin(Stdio::null()).kill_on_drop(true);
+    cmd.kill_on_drop(true);
+    #[cfg(unix)]
+    let stdin = match input {
+        None => {
+            cmd.stdin(Stdio::null());
+            None
+        }
+        Some(text) => {
+            let pair = || -> std::io::Result<_> {
+                let (ours, theirs) = std::os::unix::net::UnixStream::pair()?;
+                ours.set_nonblocking(true)?;
+                Ok((tokio::net::UnixStream::from_std(ours)?, std::os::fd::OwnedFd::from(theirs)))
+            };
+            match pair() {
+                Ok((ours, theirs)) => {
+                    cmd.stdin(Stdio::from(theirs));
+                    Some((ours, text))
+                }
+                Err(e) => return DialogOutput::Failed(format!("no channel to the window program: {e}")),
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let stdin = {
+        cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+        input
+    };
     #[cfg(unix)]
     let (out, err) = {
         let pair = || -> std::io::Result<_> {
@@ -325,9 +560,18 @@ async fn run_dialog(cmd: Command, secs: u64, parse: Parser) -> DialogOutput {
     };
     #[cfg(not(unix))]
     let (out, err) = (child.stdout.take(), child.stderr.take());
+    #[cfg(not(unix))]
+    let stdin = child.stdin.take().zip(stdin);
     let run = async {
-        use tokio::io::AsyncReadExt;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let (mut o, mut e) = (Vec::new(), Vec::new());
+        // What the program is given to read. It may close its end early: that is no failure.
+        let write_in = async {
+            if let Some((mut to, text)) = stdin {
+                let _ = to.write_all(text.as_bytes()).await;
+                let _ = to.shutdown().await;
+            }
+        };
         let read_out = async {
             #[cfg(unix)]
             let mut out = out;
@@ -342,7 +586,7 @@ async fn run_dialog(cmd: Command, secs: u64, parse: Parser) -> DialogOutput {
             let Some(mut err) = err else { return Ok(0) };
             err.read_to_end(&mut e).await
         };
-        let (status, read_out, read_err) = tokio::join!(child.wait(), read_out, read_err);
+        let (status, read_out, read_err, ()) = tokio::join!(child.wait(), read_out, read_err, write_in);
         read_out?;
         read_err?;
         Ok::<_, std::io::Error>((status?, o, e))
@@ -382,6 +626,31 @@ fn panel_exit(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
     }
 }
 
+#[cfg(any(debug_assertions, test, target_os = "macos", windows))]
+/// An approval panel's output (macOS, Windows, the test stand-in): `allow` or `refuse`, then the code typed and the
+/// note on the next lines; or `cancel` (Close). Anything else, nothing included, is no answer.
+fn parse_approval_panel(stdout: &str) -> DialogOutput {
+    let mut lines = stdout.lines();
+    let allow = match lines.next().map(str::trim) {
+        Some("allow") => true,
+        Some("refuse") => false,
+        Some("cancel") => return DialogOutput::Answered { confirm: false, typed: String::new() },
+        _ => return DialogOutput::Closed,
+    };
+    let typed = lines.next().unwrap_or_default().trim().to_string();
+    let note = lines.collect::<Vec<_>>().join(" ").trim().to_string();
+    DialogOutput::Chose { allow, typed, note }
+}
+
+#[cfg(any(debug_assertions, test, target_os = "macos", windows))]
+/// An approval panel program's exit: as `panel_exit`, read by `parse_approval_panel`.
+fn approval_panel_exit(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
+    match code {
+        Some(0) => parse_approval_panel(stdout),
+        _ => panel_exit(code, stdout, stderr),
+    }
+}
+
 /// zenity's and kdialog's entry box: 0 is OK with the text typed, 1 is Cancel (or the window closed), 5 is zenity's
 /// timeout. zenity also exits with 1 when it can't open a window: then it says why on its error output, so 1 with
 /// something there is a window that may never have shown.
@@ -397,6 +666,37 @@ fn parse_entry(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
         },
         Some(5) | None => DialogOutput::Closed,
         Some(n) => DialogOutput::Failed(format!("the window program exited with {n}")),
+    }
+}
+
+/// zenity's text box, the first step of an approval window: 0 is Answer, 1 is Close (or a window that could not
+/// open, with something on its error output), 5 its timeout.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn parse_text_info(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
+    match parse_entry(code, stdout, stderr) {
+        DialogOutput::Answered { confirm: true, .. } => DialogOutput::Answered { confirm: true, typed: String::new() },
+        other => other,
+    }
+}
+
+/// zenity's form, the second step of an approval window: the answer, the code and the note, joined by the unit
+/// separator. No answer chosen is none.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn parse_zenity_forms(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOutput {
+    match code {
+        Some(0) => {
+            let line = stdout.trim_end_matches(['\n', '\r']);
+            let mut parts = line.split('\x1f');
+            let answer = parts.next().unwrap_or_default().trim();
+            let typed = parts.next().unwrap_or_default().trim().to_string();
+            let note = parts.collect::<Vec<_>>().join(" ").trim().to_string();
+            match answer {
+                "Allow" => DialogOutput::Chose { allow: true, typed, note },
+                "Refuse" => DialogOutput::Chose { allow: false, typed, note },
+                _ => DialogOutput::Closed,
+            }
+        }
+        _ => parse_entry(code, stdout, stderr),
     }
 }
 
@@ -483,6 +783,69 @@ function run([title, text, secs]) {
   return answer || ""
 }"#;
 
+/// The approval panel: the request in a scrolling, read-only text view, a box for the code, one for the note, and
+/// Close (Escape), Refuse and Allow. No button is on Return. Prints `allow` or `refuse` with the code and the note, or
+/// `cancel`; nothing if it closed unanswered. Unverified on a Mac: not run in this build's tests.
+#[cfg(target_os = "macos")]
+const APPROVAL_PANEL: &str = r#"ObjC.import("Cocoa")
+function run([title, text, secs]) {
+  const app = $.NSApplication.sharedApplication
+  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
+  let answer = null
+  let code = null
+  let note = null
+  ObjC.registerSubclass({ name: "ApprovalAnswer", methods: {
+    "allow:": { types: ["void", ["id"]], implementation: () => { answer = `allow\n${code.stringValue.js}\n${note.stringValue.js}`; app.stop(null) } },
+    "refuse:": { types: ["void", ["id"]], implementation: () => { answer = `refuse\n${code.stringValue.js}\n${note.stringValue.js}`; app.stop(null) } },
+    "cancel:": { types: ["void", ["id"]], implementation: () => { answer = "cancel"; app.stop(null) } },
+  } })
+  const target = $.ApprovalAnswer.alloc.init
+  const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, 680, 520), 1 | 128, 2, false)
+  panel.title = title
+  panel.level = 8
+  panel.becomesKeyOnlyIfNeeded = true
+  panel.collectionBehavior = 1 | 256
+  const put = (view, x, y, w, vh) => { view.frame = $.NSMakeRect(x, y, w, vh); panel.contentView.addSubview(view) }
+  const scroll = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(20, 140, 640, 360))
+  scroll.hasVerticalScroller = true
+  const view = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0, 0, 640, 360))
+  view.editable = false
+  view.string = text
+  scroll.documentView = view
+  panel.contentView.addSubview(scroll)
+  code = $.NSTextField.alloc.init
+  code.placeholderString = "Code from your terminal"
+  put(code, 20, 100, 640, 24)
+  note = $.NSTextField.alloc.init
+  note.placeholderString = "Note (optional, shown to their agent)"
+  put(note, 20, 64, 640, 24)
+  const button = (name, x, action, key) => {
+    const b = $.NSButton.buttonWithTitleTargetAction(name, target, action)
+    b.keyEquivalent = key
+    put(b, x, 16, 96, 30)
+  }
+  button("Close", 364, "cancel:", "\u001b")
+  button("Refuse", 464, "refuse:", "")
+  button("Allow", 564, "allow:", "")
+  panel.initialFirstResponder = code
+  panel.center
+  panel.orderFrontRegardless
+  $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(Number(secs), app, "stop:", null, false)
+  app.run
+  return answer || ""
+}"#;
+
+#[cfg(target_os = "macos")]
+async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
+    if let Err(e) = os_ready() {
+        return DialogOutput::Failed(e);
+    }
+    let mut cmd = crate::util::no_window(Command::new(OSASCRIPT));
+    helper_env(&mut cmd);
+    cmd.args(["-l", "JavaScript", "-e", APPROVAL_PANEL, APPROVAL_TITLE, &render_approval_window(t), &secs.to_string()]);
+    run_dialog(cmd, secs, approval_panel_exit).await
+}
+
 #[cfg(target_os = "macos")]
 fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
     os_ready()?;
@@ -524,6 +887,49 @@ $no.Add_Click({ $script:answer = 'cancel'; $f.Close() })
 $t = New-Object Windows.Forms.Timer; $t.Interval = [int]$env:HUDDLE_CONFIRM_SECS * 1000; $t.Add_Tick({ $f.Close() }); $t.Start()
 [Windows.Forms.Application]::Run($f)
 if ($script:answer) { $script:answer }"#;
+
+/// The approval form: the request in a read-only text box that scrolls, a box for the code, one for the note, and
+/// Close (Escape), Refuse and Allow, with nothing on Return. Unverified on Windows: not run in this build's tests.
+#[cfg(windows)]
+const APPROVAL_PANEL: &str = r#"$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -WarningAction SilentlyContinue -ReferencedAssemblies System.Windows.Forms -TypeDefinition 'public class ApprovalPanel : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } }'
+$f = New-Object ApprovalPanel
+$f.Text = $env:HUDDLE_CONFIRM_TITLE; $f.TopMost = $true; $f.StartPosition = 'CenterScreen'; $f.FormBorderStyle = 'FixedDialog'
+$f.MinimizeBox = $false; $f.MaximizeBox = $false; $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'; $f.Padding = 12
+$l = New-Object Windows.Forms.FlowLayoutPanel; $l.FlowDirection = 'TopDown'; $l.AutoSize = $true
+$q = New-Object Windows.Forms.TextBox; $q.Multiline = $true; $q.ReadOnly = $true; $q.ScrollBars = 'Vertical'; $q.Width = 640; $q.Height = 360; $q.Text = $env:HUDDLE_CONFIRM_TEXT -replace "`r?`n", "`r`n"
+$c = New-Object Windows.Forms.Label; $c.UseMnemonic = $false; $c.AutoSize = $true; $c.Text = 'Code from your terminal'
+$code = New-Object Windows.Forms.TextBox; $code.Width = 640
+$n = New-Object Windows.Forms.Label; $n.UseMnemonic = $false; $n.AutoSize = $true; $n.Text = 'Note (optional, shown to their agent)'
+$note = New-Object Windows.Forms.TextBox; $note.Width = 640
+$b = New-Object Windows.Forms.FlowLayoutPanel; $b.FlowDirection = 'RightToLeft'; $b.Width = 640; $b.Height = 34
+$allow = New-Object Windows.Forms.Button; $allow.Text = 'Allow'
+$refuse = New-Object Windows.Forms.Button; $refuse.Text = 'Refuse'
+$close = New-Object Windows.Forms.Button; $close.Text = 'Close'
+$b.Controls.AddRange(@($allow, $refuse, $close)); $l.Controls.AddRange(@($q, $c, $code, $n, $note, $b)); $f.Controls.Add($l)
+$f.CancelButton = $close; $f.ActiveControl = $code
+$script:answer = ''
+$allow.Add_Click({ $script:answer = "allow`n" + $code.Text + "`n" + $note.Text; $f.Close() })
+$refuse.Add_Click({ $script:answer = "refuse`n" + $code.Text + "`n" + $note.Text; $f.Close() })
+$close.Add_Click({ $script:answer = 'cancel'; $f.Close() })
+$t = New-Object Windows.Forms.Timer; $t.Interval = [int]$env:HUDDLE_CONFIRM_SECS * 1000; $t.Add_Tick({ $f.Close() }); $t.Start()
+[Windows.Forms.Application]::Run($f)
+if ($script:answer) { $script:answer }"#;
+
+#[cfg(windows)]
+async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
+    if let Err(e) = os_ready() {
+        return DialogOutput::Failed(e);
+    }
+    let mut cmd = super::notify::powershell_at(POWERSHELL.into(), APPROVAL_PANEL);
+    helper_env(&mut cmd);
+    cmd.env("HUDDLE_CONFIRM_TITLE", APPROVAL_TITLE)
+        .env("HUDDLE_CONFIRM_TEXT", render_approval_window(t))
+        .env("HUDDLE_CONFIRM_SECS", secs.to_string());
+    run_dialog(cmd, secs, approval_panel_exit).await
+}
 
 #[cfg(windows)]
 fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
@@ -587,6 +993,49 @@ fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
         cmd.args(["--title", TITLE, "--inputbox", &text]);
     }
     Ok((cmd, parse_entry))
+}
+
+/// An approval window on Linux: zenity only, in two steps. First the request in a text box (on standard input), with
+/// Answer and Close; then a form for the answer, the code and the note. kdialog has no such form: refusing from the
+/// terminal still works there.
+#[cfg(all(unix, not(target_os = "macos")))]
+async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
+    let program = match linux_window(|n| std::env::var_os(n), |p| p.exists()) {
+        Ok(p) => p,
+        Err(e) => return DialogOutput::Failed(e),
+    };
+    if !program.ends_with("zenity") {
+        return DialogOutput::Failed("approval windows need zenity".into());
+    }
+    let started = Instant::now();
+    let mut cmd = crate::util::no_window(Command::new(&program));
+    helper_env(&mut cmd);
+    cmd.args(["--text-info".into(), format!("--title={APPROVAL_TITLE}"), "--width=760".into(), "--height=560".into()])
+        .args(["--ok-label=Answer", "--cancel-label=Close", &format!("--timeout={secs}")]);
+    match run_dialog_input(cmd, secs, parse_text_info, Some(render_approval_window(t))).await {
+        DialogOutput::Answered { confirm: true, .. } => {}
+        other => return other,
+    }
+    let left = secs.saturating_sub(started.elapsed().as_secs());
+    if left == 0 {
+        return DialogOutput::Closed;
+    }
+    let how = format!(
+        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type the code your terminal shows. To refuse: choose \
+         Refuse. A note is optional; their agent is shown it. Close answers nothing.",
+        t.head, t.hash_short
+    );
+    let mut cmd = crate::util::no_window(Command::new(&program));
+    helper_env(&mut cmd);
+    cmd.args([
+        "--forms".into(),
+        format!("--title={APPROVAL_TITLE}"),
+        format!("--text={}", super::notify::markup(&how)),
+    ])
+    .args(["--add-combo=Answer", "--combo-values=Refuse|Allow", "--add-entry=Code from your terminal"])
+    .args(["--add-entry=Note (optional, shown to their agent)", "--separator=\x1f", "--ok-label=Send"])
+    .args(["--cancel-label=Close", &format!("--timeout={left}")]);
+    run_dialog(cmd, left, parse_zenity_forms).await
 }
 
 #[cfg(test)]
@@ -811,6 +1260,208 @@ mod tests {
         assert!(!TITLE.contains("Approve") && !TITLE.contains("Deny"));
         let said = render_text(&text());
         assert!(said.starts_with("Details\n\n") && said.contains("`huddle do it`") && said.contains("press Cancel"));
+    }
+
+    fn approval_text() -> ApprovalText {
+        ApprovalText {
+            head: "alex's session asks".into(),
+            body: "$ ls".into(),
+            hash_short: "abcd ef01 2345 6789".into(),
+            command: "huddle approvals answer".into(),
+        }
+    }
+
+    /// The `then` of an approval window for a test: keeps what it was given.
+    fn answering(got: &Arc<std::sync::Mutex<Vec<(Decision, String)>>>) -> ApprovalThen {
+        let got = got.clone();
+        Box::new(move |_, d, note| {
+            got.lock().unwrap().push((d, note));
+            Ok("sent".into())
+        })
+    }
+
+    type Got = Arc<std::sync::Mutex<Vec<(Decision, String)>>>;
+
+    #[tokio::test]
+    async fn approval_allowed_only_with_the_code() {
+        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+        let t = typed.clone();
+        let d =
+            daemon(move |_| DialogOutput::Chose { allow: true, typed: t.lock().unwrap().clone(), note: "ok".into() });
+        let got: Got = Default::default();
+        let started = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+        assert_eq!((started.code.len(), started.secs), (CODE_LEN, 60));
+        *typed.lock().unwrap() = started.code.to_lowercase();
+        let status = outcome(&d, &started.ticket).await;
+        assert_eq!(status, ConfirmStatus { state: ConfirmState::Confirmed, message: "sent".into() });
+        assert_eq!(got.lock().unwrap().as_slice(), &[(Decision::Allow, "ok".to_string())]);
+        // A wrong code, or none: nothing is answered, and the request is not refused either.
+        for wrong in ["WXYZ", ""] {
+            let started = d.begin_approval("R2".into(), approval_text(), 60, answering(&got)).unwrap();
+            *typed.lock().unwrap() = wrong.into();
+            let status = outcome(&d, &started.ticket).await;
+            if started.code != wrong {
+                assert_eq!(status.state, ConfirmState::Refused, "{status:?}");
+                assert!(status.message.starts_with("Nothing was answered: the code typed"), "{status:?}");
+            }
+        }
+        assert_eq!(got.lock().unwrap().len(), 1);
+        assert_eq!(
+            d.approve_in_person(&approval_text(), "ABCD", 60).await,
+            ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn approval_refused_without_a_code_carries_the_note() {
+        let d = daemon(|_| DialogOutput::Chose { allow: false, typed: String::new(), note: "not on main".into() });
+        let got: Got = Default::default();
+        let started = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+        assert_eq!(outcome(&d, &started.ticket).await.state, ConfirmState::Confirmed);
+        assert_eq!(got.lock().unwrap().as_slice(), &[(Decision::Refuse, "not on main".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn approval_close_answers_nothing() {
+        for (answer, why) in [
+            (DialogOutput::Answered { confirm: false, typed: String::new() }, "Close was pressed"),
+            (DialogOutput::Closed, "closed without an answer"),
+            (DialogOutput::Answered { confirm: true, typed: "ABCD".into() }, "Close was pressed"),
+        ] {
+            let d = daemon(move |_| answer.clone());
+            let got: Got = Default::default();
+            let started = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+            let status = outcome(&d, &started.ticket).await;
+            assert_eq!(status.state, ConfirmState::Refused);
+            assert!(status.message.starts_with("Nothing was answered: ") && status.message.contains(why), "{status:?}");
+            assert!(got.lock().unwrap().is_empty());
+        }
+        let d = daemon(|_| DialogOutput::Failed("no screen".into()));
+        let got: Got = Default::default();
+        let started = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+        let status = outcome(&d, &started.ticket).await;
+        assert_eq!(status.state, ConfirmState::Unavailable);
+        assert!(status.message.contains("(no screen)") && status.message.contains("approvals refuse R1"), "{status:?}");
+    }
+
+    #[tokio::test]
+    async fn approval_windows_do_not_use_the_ten_minute_budget() {
+        let d = daemon(|_| DialogOutput::Closed);
+        let got: Got = Default::default();
+        for i in 0..MAX_PER_10_MIN + 2 {
+            let started = d.begin_approval(format!("R{i}"), approval_text(), 60, answering(&got)).unwrap();
+            outcome(&d, &started.ticket).await;
+        }
+        assert!(d.confirms.lock().unwrap().started.is_empty());
+        // A verification can still start.
+        let runs = Arc::new(AtomicUsize::new(0));
+        assert!(d.begin_confirm(text(), counting(&runs)).is_ok());
+    }
+
+    #[tokio::test]
+    async fn one_window_at_a_time_across_verify_and_approval() {
+        let d = daemon(|_| DialogOutput::Closed);
+        let got: Got = Default::default();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let first = d.begin_confirm(text(), counting(&runs)).unwrap();
+        let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
+        assert!(e.contains("Another confirmation window is open"), "{e}");
+        outcome(&d, &first.ticket).await;
+        let second = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+        let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
+        assert!(e.contains("Another confirmation window is open"), "{e}");
+        outcome(&d, &second.ticket).await;
+        // The failed start did not count as one of the request's windows.
+        assert_eq!(d.approval_opens("R1"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_request_opens_at_most_three_times() {
+        let d = daemon(|_| DialogOutput::Closed);
+        let got: Got = Default::default();
+        for _ in 0..MAX_OPENS {
+            let started = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+            outcome(&d, &started.ticket).await;
+        }
+        let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
+        assert!(e.contains("had its 3 windows already") && e.contains("approvals refuse R1"), "{e}");
+        // Another request opens.
+        assert!(d.begin_approval("R2".into(), approval_text(), 60, answering(&got)).is_ok());
+        d.forget_approval_opens("R1");
+        assert_eq!(d.approval_opens("R1"), 0);
+    }
+
+    #[tokio::test]
+    async fn a_settled_request_closes_its_window() {
+        let d = daemon(|_| DialogOutput::Chose { allow: false, typed: String::new(), note: String::new() });
+        let got: Got = Default::default();
+        let started = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap();
+        d.close_approval_window("R1", "allowed by carol");
+        let status = outcome(&d, &started.ticket).await;
+        assert_eq!(status.message, "Nothing was answered: the request was settled: allowed by carol.");
+        assert!(got.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn parse_approval_panel_reads_allow_refuse_cancel_and_rejects_others() {
+        let chose = |allow: bool, typed: &str, note: &str| DialogOutput::Chose {
+            allow,
+            typed: typed.into(),
+            note: note.into(),
+        };
+        assert_eq!(parse_approval_panel("allow\nAB CD\nfine by me\n"), chose(true, "AB CD", "fine by me"));
+        assert_eq!(parse_approval_panel("allow\nABCD"), chose(true, "ABCD", ""));
+        assert_eq!(parse_approval_panel("refuse\n\nnot on main"), chose(false, "", "not on main"));
+        assert_eq!(parse_approval_panel("refuse\n"), chose(false, "", ""));
+        assert_eq!(parse_approval_panel("cancel\n"), DialogOutput::Answered { confirm: false, typed: String::new() });
+        for other in ["", "confirm\nABCD", "Allow\nABCD", "approve\nABCD", "\nallow"] {
+            assert_eq!(parse_approval_panel(other), DialogOutput::Closed, "{other:?}");
+        }
+        assert_eq!(approval_panel_exit(Some(0), "allow\nABCD\n", ""), chose(true, "ABCD", ""));
+        assert_eq!(approval_panel_exit(None, "allow\nABCD\n", ""), DialogOutput::Closed);
+        assert_eq!(approval_panel_exit(Some(2), "", "boom"), DialogOutput::Failed("boom".into()));
+        // What the window says.
+        let said = render_approval_window(&approval_text());
+        assert!(said.starts_with("alex's session asks\n\n$ ls\n\nRequest hash: abcd ef01 2345 6789."), "{said}");
+        assert!(said.contains("`huddle approvals answer`") && said.contains("press Close"), "{said}");
+        assert!(!APPROVAL_TITLE.ends_with(" asks"));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn zenity_forms_output_parses_with_unit_separator() {
+        let chose = |allow: bool, typed: &str, note: &str| DialogOutput::Chose {
+            allow,
+            typed: typed.into(),
+            note: note.into(),
+        };
+        assert_eq!(parse_zenity_forms(Some(0), "Allow\x1fAB CD\x1fok then\n", ""), chose(true, "AB CD", "ok then"));
+        assert_eq!(parse_zenity_forms(Some(0), "Refuse\x1f\x1fnot now\n", ""), chose(false, "", "not now"));
+        // A note with the separator in it stays one note.
+        assert_eq!(parse_zenity_forms(Some(0), "Refuse\x1f\x1fa\x1fb\n", ""), chose(false, "", "a b"));
+        // No answer chosen.
+        assert_eq!(parse_zenity_forms(Some(0), "\x1fABCD\x1f\n", ""), DialogOutput::Closed);
+        assert_eq!(
+            parse_zenity_forms(Some(1), "", ""),
+            DialogOutput::Answered { confirm: false, typed: String::new() }
+        );
+        assert_eq!(parse_zenity_forms(Some(5), "", ""), DialogOutput::Closed);
+        assert_eq!(
+            parse_text_info(Some(0), "the whole text\n", ""),
+            DialogOutput::Answered { confirm: true, typed: String::new() }
+        );
+        assert_eq!(parse_text_info(Some(5), "", ""), DialogOutput::Closed);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_text_goes_to_the_window_program_on_its_input() {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "read first; printf 'allow\\n%s\\n' \"$first\""]);
+        assert_eq!(
+            run_dialog_input(cmd, 5, approval_panel_exit, Some("ABCD\nmore".into())).await,
+            DialogOutput::Chose { allow: true, typed: "ABCD".into(), note: String::new() }
+        );
     }
 
     #[cfg(unix)]

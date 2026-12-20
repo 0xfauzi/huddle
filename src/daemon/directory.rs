@@ -430,6 +430,7 @@ impl Daemon {
                 crate::activity::FEATURE.into(),
                 crate::grant::FEATURE.into(),
                 crate::grant::WATCH_FEATURE.into(),
+                crate::approval::FEATURE.into(),
             ],
             places: Default::default(),
         }

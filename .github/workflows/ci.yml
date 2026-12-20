@@ -34,4 +34,6 @@ jobs:
           bin=target/release/huddle
           if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
           test -s "$bin"
-          if grep -a -q CONFIRM_BIN "$bin"; then echo "$bin contains CONFIRM_BIN"; exit 1; fi
+          for name in CONFIRM_BIN TEST_GATE_WAIT_MS TEST_APPROVAL_TAMPER; do
+            if grep -a -q "$name" "$bin"; then echo "$bin contains $name"; exit 1; fi
+          done

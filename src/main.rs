@@ -1,6 +1,7 @@
 mod activity;
 mod agent;
 mod antigravity;
+mod approval;
 mod bridge;
 mod claude;
 mod client;
@@ -78,6 +79,18 @@ pub fn invite_line(link: &str) -> String {
 struct Cli {
     #[command(subcommand)]
     cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum ApprovalsCmd {
+    /// Answer a request in a window on this computer's screen: the oldest deadline first, or the one named
+    Answer { id: Option<String> },
+    /// Refuse a request; the note is shown to the agent that asked
+    Refuse {
+        id: String,
+        #[arg(long)]
+        note: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -267,6 +280,13 @@ enum Cmd {
         /// Every live grant you gave or got
         #[arg(long)]
         all: bool,
+    },
+    /// Tool calls waiting for a teammate's approval: those you are asked to answer, and your sessions' own
+    Approvals {
+        #[command(subcommand)]
+        cmd: Option<ApprovalsCmd>,
+        #[arg(long)]
+        json: bool,
     },
     /// Remove a person (all their machines) or one machine from the team
     Remove { who: String },
@@ -841,6 +861,57 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             println!("{}", shown(&link.call::<String>(Request::GrantRevoke { id, to, right, all }).await?));
         }
+        Cmd::Approvals { cmd: None, json } => {
+            let list: ApprovalsList = link.call(Request::Approvals).await?;
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&list)?));
+            } else {
+                print!("{}", shown(&approvals_text(&list, util::now_ms())));
+            }
+        }
+        // Like verify: only a person at a terminal opens an approval window. A courtesy, not a boundary: what allows a
+        // call is the person typing the code shown here into the window the daemon shows.
+        Cmd::Approvals { cmd: Some(ApprovalsCmd::Answer { id }), .. } => {
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was answered: run `{CLI} approvals answer` in a terminal at this computer.");
+                return Ok(());
+            }
+            let opened: ApprovalOpened = match link.call(Request::ApprovalOpen { id }).await {
+                Ok(o) => o,
+                Err(e) => {
+                    println!("{}", shown(&format!("{e:#}")));
+                    return Ok(());
+                }
+            };
+            println!("{}", shown(&opened.text));
+            println!("\nRequest: {}   hash: {}", opened.id, groups(&opened.hash, 8));
+            println!(
+                "A Huddle window is open on this computer's screen. Check that it shows hash {}, then type this code \
+                 into it to allow: {}\nTo refuse, press Refuse in the window (a note is optional), or run `{CLI} \
+                 approvals refuse {} --note \"...\"`.\nWaiting for the window (up to {} minutes)...",
+                groups(&opened.hash[..16], 4),
+                opened.code,
+                opened.id,
+                opened.secs.div_ceil(60)
+            );
+            loop {
+                let req = Request::ConfirmWait { ticket: opened.ticket.clone(), wait_secs: 30 };
+                let status: ConfirmStatus = link.call(req).await?;
+                if status.state != ConfirmState::Pending {
+                    println!("{}", shown(&status.message));
+                    break;
+                }
+            }
+        }
+        // Refusing needs no window: it only lowers what happens.
+        Cmd::Approvals { cmd: Some(ApprovalsCmd::Refuse { id, note }), .. } => {
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was answered: run `{CLI} approvals refuse {id}` in a terminal at this computer.");
+                return Ok(());
+            }
+            let req = Request::ApprovalRefuse { id, note: note.unwrap_or_default() };
+            println!("{}", shown(&link.call::<String>(req).await?));
+        }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
         Cmd::Leave { force } => {
             println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));
@@ -1052,6 +1123,58 @@ fn person_reads() -> bool {
 }
 
 /// Whether an agent's variables are set: its shell, not a person's terminal.
+/// `s` in groups of `n` characters, with a space between them.
+fn groups(s: &str, n: usize) -> String {
+    s.as_bytes().chunks(n).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+/// `secs` as `M min S s`.
+fn min_s(secs: i64) -> String {
+    let secs = secs.max(0);
+    format!("{} min {} s", secs / 60, secs % 60)
+}
+
+/// What `huddle approvals` prints.
+fn approvals_text(list: &ApprovalsList, now: i64) -> String {
+    if list.inbound.is_empty() && list.outbound.is_empty() {
+        return "Nothing is waiting.\n".into();
+    }
+    let mut out = String::new();
+    if !list.inbound.is_empty() {
+        out.push_str("Waiting for your answer:\n");
+        for i in &list.inbound {
+            out.push_str(&format!(
+                "  {}  {}/{} ({})  {}  {}  answer by {} ({} left)\n    {CLI} approvals answer {}\n",
+                i.id,
+                i.owner,
+                i.label,
+                i.agent,
+                i.tool,
+                i.summary,
+                render::hhmmss(i.deadline),
+                min_s((i.deadline - now) / 1000),
+                i.id
+            ));
+        }
+    }
+    if !list.outbound.is_empty() {
+        out.push_str("Your sessions waiting for a teammate:\n");
+        for o in &list.outbound {
+            out.push_str(&format!(
+                "  {}  {}  {}  {}  asked {}  waiting {} of {}\n",
+                o.id,
+                o.label,
+                o.tool,
+                o.summary,
+                o.asked.join(", "),
+                min_s((now - o.created_at) / 1000),
+                min_s((o.deadline - o.created_at) / 1000)
+            ));
+        }
+    }
+    out
+}
+
 fn agent_shell() -> bool {
     agent::detect_env().is_some() || agent_vars(std::env::vars_os())
 }
@@ -1130,6 +1253,46 @@ pub async fn stop_daemon() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approvals_lists_both_sides_and_says_when_nothing_waits() {
+        let empty = ApprovalsList { inbound: vec![], outbound: vec![] };
+        assert_eq!(approvals_text(&empty, 0), "Nothing is waiting.\n");
+        let now = 1_000_000;
+        let list = ApprovalsList {
+            inbound: vec![InboundInfo {
+                id: "r1".into(),
+                owner: "bob".into(),
+                machine: "bob-laptop".into(),
+                agent: "claude".into(),
+                label: "api".into(),
+                tool: "Bash".into(),
+                summary: "git push".into(),
+                deadline: now + 125_000,
+                opens: 0,
+            }],
+            outbound: vec![OutboundInfo {
+                id: "r2".into(),
+                label: "web".into(),
+                tool: "Write".into(),
+                summary: "a.txt".into(),
+                asked: vec!["carol".into(), "dave".into()],
+                created_at: now - 61_000,
+                deadline: now + 239_000,
+            }],
+        };
+        let text = approvals_text(&list, now);
+        let by = render::hhmmss(now + 125_000);
+        assert_eq!(
+            text,
+            format!(
+                "Waiting for your answer:\n  r1  bob/api (claude)  Bash  git push  answer by {by} (2 min 5 s left)\n    \
+                 {CLI} approvals answer r1\nYour sessions waiting for a teammate:\n  r2  web  Write  a.txt  asked carol, \
+                 dave  waiting 1 min 1 s of 5 min 0 s\n"
+            )
+        );
+        assert_eq!(groups("abcdef", 4), "abcd ef");
+    }
 
     #[test]
     fn in_a_folder_that_is_off_the_terminal_goes_by_no_folder_and_an_agents_shell_gets_nothing() {

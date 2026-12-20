@@ -375,6 +375,21 @@ pub enum Request {
         #[serde(default)]
         filter: ActivityFilter,
     },
+    /// The approval requests waiting for this person's answer, and this machine's waiting for a teammate's. Replies
+    /// `ApprovalsList`.
+    Approvals,
+    /// Opens an approval window on this computer for the request `id`, or the one with the earliest deadline. Only the
+    /// window's answer allows anything. Replies `ApprovalOpened`; `ConfirmWait` waits on its ticket.
+    ApprovalOpen {
+        #[serde(default)]
+        id: Option<String>,
+    },
+    /// Refuses the request `id`, with an optional note shown to the requesting agent. Replies what was done.
+    ApprovalRefuse {
+        id: String,
+        #[serde(default)]
+        note: String,
+    },
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
         #[serde(default)]
@@ -666,6 +681,56 @@ pub enum ConfirmState {
     Refused,
     /// No window could be shown.
     Unavailable,
+}
+
+/// The approval requests `huddle approvals` lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalsList {
+    /// Waiting for this person's answer, earliest deadline first.
+    pub inbound: Vec<InboundInfo>,
+    /// This machine's, waiting for a teammate's answer.
+    pub outbound: Vec<OutboundInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InboundInfo {
+    pub id: String,
+    /// The session's person.
+    pub owner: String,
+    /// The gate machine's name.
+    pub machine: String,
+    pub agent: String,
+    pub label: String,
+    pub tool: String,
+    /// The first line of the call as shown, at most 80 characters.
+    pub summary: String,
+    pub deadline: i64,
+    /// How many windows were opened for it.
+    pub opens: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutboundInfo {
+    pub id: String,
+    pub label: String,
+    pub tool: String,
+    pub summary: String,
+    /// The people asked.
+    pub asked: Vec<String>,
+    pub created_at: i64,
+    pub deadline: i64,
+}
+
+/// An approval window that is up on this computer: the ticket to wait on, the code the terminal shows, and all of the
+/// request, as the terminal shows it, with its hash (64 hex digits).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalOpened {
+    pub ticket: String,
+    pub code: String,
+    pub secs: u64,
+    pub id: String,
+    pub text: String,
+    pub hash: String,
 }
 
 /// What came of a confirmation window, with what to tell the person.

@@ -5,6 +5,7 @@
 use super::{Daemon, Inner, confirm::ConfirmText, log, verify::shown};
 use crate::{
     CLI,
+    approval::Evidence,
     config::MAX_GRANT_HOURS,
     grant::{self, Ctx, Grant, GrantRevoke, Held, Pinned, Right, SessionRef, SessionScope},
     net::Wire,
@@ -525,7 +526,6 @@ impl Daemon {
 
     /// The one check every use of a right goes through: the id of a grant that gives `person`, asking from `machine`,
     /// `right` over `session` here, now. Phases that consume `approve` and `drive` call this and nothing else.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn may_use(
         &self,
         person: &str,
@@ -533,6 +533,32 @@ impl Daemon {
         right: Right,
         session: &SessionRef,
         now: i64,
+    ) -> Option<String> {
+        self.may_use_in(person, machine, right, session, now, None)
+    }
+
+    /// `may_use` with only the grant `grant` considered: whether that grant gives the right now. The same rules
+    /// (`grant::may_use`); there is no second rule set.
+    pub(super) fn may_use_under(
+        &self,
+        person: &str,
+        machine: &EndpointId,
+        right: Right,
+        session: &SessionRef,
+        now: i64,
+        grant: &str,
+    ) -> bool {
+        self.may_use_in(person, machine, right, session, now, Some(grant)).is_some()
+    }
+
+    fn may_use_in(
+        &self,
+        person: &str,
+        machine: &EndpointId,
+        right: Right,
+        session: &SessionRef,
+        now: i64,
+        only: Option<&str>,
     ) -> Option<String> {
         let g = self.inner.lock().unwrap();
         let team = g.team.as_ref()?;
@@ -543,10 +569,52 @@ impl Daemon {
             .ok()?
             .into_iter()
             .filter(|(s, ..)| s.body.grantee == person && s.body.right == right)
+            .filter(|(s, ..)| only.is_none_or(|id| s.body.id == id))
             .map(|(signed, received_at, reason)| Held { signed, received_at, revoked: reason.is_some() })
             .collect();
         let ctx = Ctx { team, domain: &domain, me: self.key.public(), my_person: &self.person };
         grant::may_use(&ctx, &held, person, machine, right, session, now).ok().map(|h| h.signed.body.id.clone())
+    }
+
+    /// What an answer row keeps so it can be checked offline: the grant `grant` as held here, the member entries of
+    /// the approver's machine, of the machine that signed the grant and of this one, the admissions from the founder to
+    /// each, and the entry the grant's project derives from now.
+    pub(super) fn evidence(&self, g: &Inner, grant: &str, approver: &EndpointId) -> Result<Evidence> {
+        let team = g.team.as_ref().ok_or_else(|| anyhow!("not in a team"))?;
+        let domain = grant::domain(team);
+        let (signed, received_at, _) =
+            g.store.grant_held(&domain, grant)?.ok_or_else(|| anyhow!("grant {grant} is not held here"))?;
+        let entry = |e: &EndpointId| {
+            team.members.get(&e.to_string()).cloned().ok_or_else(|| anyhow!("{} has no member entry", e.fmt_short()))
+        };
+        let me = self.key.public();
+        let (approver_entry, grantor_entry, gate_entry) = (entry(approver)?, entry(&signed.by)?, entry(&me)?);
+        let mut admissions: Vec<Signed<crate::team::Member>> = Vec::new();
+        for e in [approver, &signed.by, &me] {
+            let mut cur = *e;
+            for _ in 0..=team.admissions.len() {
+                let Some(a) = team.admissions.get(&cur.to_string()) else { break };
+                if !admissions.contains(a) {
+                    admissions.push(a.clone());
+                }
+                if a.by == cur {
+                    break;
+                }
+                cur = a.by;
+            }
+        }
+        let project = team.projects().into_iter().find(|p| p.id == signed.body.project).map(|p| p.head().clone());
+        Ok(Evidence {
+            team_id: team.id.clone(),
+            founder: team.founder,
+            grant: signed,
+            grant_received_at: received_at,
+            approver_entry,
+            grantor_entry,
+            gate_entry,
+            admissions,
+            project,
+        })
     }
 
     /// The session `key` here, as a grant names it: its activity id and repository.

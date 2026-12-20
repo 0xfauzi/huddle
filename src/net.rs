@@ -111,6 +111,30 @@ pub enum Wire {
     Content {
         content: Box<crate::grant::ContentEvent>,
     },
+    // Approval frames. An engine from before them can't read them: they go only on a link whose other end announced
+    // `approval::FEATURE` on it (see `Net::approval_tx`).
+    /// From a gate machine to an approver's machine that holds a live approve grant: a request, the grant it is asked
+    /// under, and the exact input its hash binds.
+    ApprovalAsk {
+        request: Box<Signed<crate::approval::ApprovalRequest>>,
+        grant: String,
+        input: String,
+    },
+    /// The approver's machine's receipt of a request: `queued`, `busy` or `refused`.
+    ApprovalReceived {
+        request: String,
+        state: String,
+    },
+    /// The approver's signed answer, to the gate machine.
+    ApprovalAnswer {
+        answer: Box<Signed<crate::approval::ApprovalAnswer>>,
+    },
+    /// From the gate machine to the machines it asked: how the request was settled (`allowed by NAME`, `refused by
+    /// NAME`, `timed out`, `withdrawn`).
+    ApprovalSettled {
+        request: String,
+        outcome: String,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -215,6 +239,9 @@ pub struct Net {
     /// Each teammate's machine that announced `grant::WATCH_FEATURE`, with the link it did so on: watch-full frames go
     /// on that link only.
     content_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `approval::FEATURE`, with the link it did so on: approval frames go on
+    /// that link only.
+    approval_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -906,6 +933,7 @@ impl Net {
             activity_links: Default::default(),
             grant_links: Default::default(),
             content_links: Default::default(),
+            approval_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1087,6 +1115,24 @@ impl Net {
             Some((id, tx)) if link.is_none_or(|l| l == id) => tx.send(w).is_ok(),
             _ => false,
         }
+    }
+
+    /// The link to `peer`, if approval frames may go on it: its other end announced `approval::FEATURE` on this very
+    /// link.
+    fn approval_tx(&self, peer: &EndpointId) -> Option<mpsc::UnboundedSender<Wire>> {
+        let links = self.links.lock().unwrap();
+        let l = links.get(peer)?;
+        announced(&self.approval_links.lock().unwrap(), peer, l.id).then(|| l.tx.clone())
+    }
+
+    /// Whether `peer` takes approval frames on the link it is on now.
+    pub fn approval_link(&self, peer: &EndpointId) -> bool {
+        self.approval_tx(peer).is_some()
+    }
+
+    /// Sends an approval frame to `peer`, if it takes them on the link it is on now.
+    pub fn send_approval_frame(&self, peer: &EndpointId, w: &Wire) -> bool {
+        self.approval_tx(peer).is_some_and(|tx| tx.send(w.clone()).is_ok())
     }
 
     fn activity_peers(&self) -> Vec<(EndpointId, mpsc::UnboundedSender<Wire>)> {
@@ -1312,6 +1358,10 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.approval_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         // Whatever it asked for on this link ends with it.
         if let Some(daemon) = self.daemon.upgrade() {
@@ -1369,6 +1419,12 @@ impl Net {
                     let has = rem.presence.has(crate::grant::WATCH_FEATURE);
                     note_feature(&mut self.content_links.lock().unwrap(), peer, link, current, has)
                 };
+                // Approval frames likewise; the first time, this machine sends the answers it could not deliver.
+                let approvals_first = {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let has = rem.presence.has(crate::approval::FEATURE);
+                    note_feature(&mut self.approval_links.lock().unwrap(), peer, link, current, has)
+                };
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
                 if first {
@@ -1381,6 +1437,11 @@ impl Net {
                 }
                 if content_first {
                     daemon.content_wanted_update();
+                }
+                if approvals_first {
+                    for w in daemon.approval_sync_for(&peer) {
+                        let _ = tx.send(w);
+                    }
                 }
             }
             Wire::Msg { msg } => {
@@ -1431,6 +1492,17 @@ impl Net {
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
+            Wire::ApprovalAsk { request, grant, input } => {
+                let reply = daemon.take_approval_ask(peer, *request, grant, input);
+                if announced(&self.approval_links.lock().unwrap(), &peer, link) {
+                    let _ = tx.send(reply);
+                }
+            }
+            Wire::ApprovalReceived { request, state } => daemon.take_approval_received(peer, request, state),
+            Wire::ApprovalAnswer { answer } => {
+                let _ = daemon.take_approval_answer(peer, *answer);
+            }
+            Wire::ApprovalSettled { request, outcome } => daemon.take_approval_settled(peer, request, outcome),
         }
         Ok(())
     }
@@ -2096,6 +2168,113 @@ mod tests {
         });
         assert!(note_feature(&mut capable, peer, 1, true, p.has(crate::grant::WATCH_FEATURE)));
         assert!(announced(&capable, &peer, 1) && !announced(&capable, &peer, 2));
+        let json = serde_json::to_string(&Wire::Presence { presence: p }).unwrap();
+        assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
+    }
+
+    #[test]
+    fn approval_frames_go_only_on_a_link_that_announced_approvals_v1() {
+        // The frame enum as it was before approvals.
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum OlderWire {
+            Hello { team: String, proto: u32 },
+            State { state: Box<TeamState> },
+            Presence { presence: Presence },
+            Msg { msg: Message },
+            Ack { id: String, state: String, note: String },
+            Activity { events: Vec<WireEvent> },
+            ActivityPull { cursors: Vec<Cursor> },
+            ActivityHistory { events: Vec<WireEvent>, more: bool },
+            Grant { grant: serde_json::Value },
+            GrantRevoke { revoke: serde_json::Value },
+            ContentWanted { grants: Vec<String> },
+            Content { content: serde_json::Value },
+        }
+        let key = iroh::SecretKey::generate();
+        let team = TeamState::found("acme", "alex", "laptop", &key);
+        let domain = crate::grant::domain(&team);
+        let input = r#"{"command":"ls"}"#.to_string();
+        let request = crate::approval::ApprovalRequest {
+            v: 1,
+            id: ulid::Ulid::generate().to_string(),
+            nonce: "ab".repeat(16),
+            owner: "alex".into(),
+            origin: key.public(),
+            session: ulid::Ulid::generate().to_string(),
+            label: "api".into(),
+            repo: None,
+            agent: "claude-code".into(),
+            subagent: None,
+            mode: "default".into(),
+            tool_use_id: "toolu_1".into(),
+            tool: "Bash".into(),
+            cwd: "/w".into(),
+            input_hash: crate::approval::input_hash(&input),
+            input_len: input.len() as u64,
+            project: "0".repeat(32),
+            rule: "all".into(),
+            policy_hash: "0".repeat(64),
+            created_at: 1,
+            deadline: 300_001,
+        };
+        let answer = crate::approval::ApprovalAnswer {
+            v: 1,
+            request: request.id.clone(),
+            hash: crate::approval::request_hash(&domain, &request),
+            nonce: request.nonce.clone(),
+            owner: "alex".into(),
+            origin: key.public(),
+            session: request.session.clone(),
+            grant: ulid::Ulid::generate().to_string(),
+            approver: "bob".into(),
+            decision: crate::approval::Decision::Allow,
+            note: String::new(),
+            at: 2,
+            expires_at: request.deadline,
+        };
+        let frames = [
+            Wire::ApprovalAsk {
+                request: Box::new(Signed::new(request.clone(), &key, &domain, crate::approval::REQUEST_KIND)),
+                grant: answer.grant.clone(),
+                input,
+            },
+            Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
+            Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
+            Wire::ApprovalSettled { request: request.id.clone(), outcome: "timed out".into() },
+        ];
+        let tags = ["approval_ask", "approval_received", "approval_answer", "approval_settled"];
+        for (w, tag) in frames.iter().zip(tags) {
+            let json = serde_json::to_string(w).unwrap();
+            assert!(json.starts_with(&format!("{{\"t\":\"{tag}\"")), "{json}");
+            // It would fail the whole frame, and the link with it: hence the per-link gate in `approval_tx`.
+            assert!(serde_json::from_str::<OlderWire>(&json).is_err(), "{json}");
+            let back: Wire = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), json);
+        }
+        // The older frames still read as they did.
+        let content: Wire = serde_json::from_str(r#"{"t":"content_wanted"}"#).unwrap();
+        assert!(matches!(content, Wire::ContentWanted { grants } if grants.is_empty()));
+        // The gate, as `approval_tx` keeps it: a machine that announced grants and watch-full but not approvals gets
+        // no approval frame; one that announced it gets them on that link only.
+        let peer = iroh::SecretKey::generate().public();
+        let mut capable = HashMap::new();
+        let p = tidy_presence(Presence {
+            features: vec![crate::grant::FEATURE.into(), crate::grant::WATCH_FEATURE.into()],
+            ..Default::default()
+        });
+        assert!(!note_feature(&mut capable, peer, 1, true, p.has(crate::approval::FEATURE)));
+        assert!(!announced(&capable, &peer, 1));
+        let p = tidy_presence(Presence { features: vec![crate::approval::FEATURE.into()], ..Default::default() });
+        assert!(p.has(crate::approval::FEATURE));
+        assert!(note_feature(&mut capable, peer, 1, true, p.has(crate::approval::FEATURE)));
+        assert!(announced(&capable, &peer, 1) && !announced(&capable, &peer, 2));
+        // Not on a link that is no longer current, and a later presence without it stops them.
+        assert!(!note_feature(&mut capable, peer, 2, false, true));
+        assert!(!announced(&capable, &peer, 2));
+        assert!(!note_feature(&mut capable, peer, 1, true, false));
+        assert!(!announced(&capable, &peer, 1));
         let json = serde_json::to_string(&Wire::Presence { presence: p }).unwrap();
         assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
     }

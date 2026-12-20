@@ -206,6 +206,26 @@ CREATE TABLE IF NOT EXISTS grant_revokes (
     reason TEXT NOT NULL,
     at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS approval_record (
+    seq INTEGER PRIMARY KEY,
+    team TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    request TEXT,
+    session TEXT,
+    call TEXT,
+    body TEXT NOT NULL,
+    prev TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    sig TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS approval_record_request ON approval_record (request);
+CREATE INDEX IF NOT EXISTS approval_record_call ON approval_record (session, call);
+CREATE INDEX IF NOT EXISTS approval_record_kind ON approval_record (kind, seq);
+CREATE TABLE IF NOT EXISTS approval_used (
+    request TEXT PRIMARY KEY,
+    at INTEGER NOT NULL
+);
 ";
 
 const ACTIVITY_COLS: &str =
@@ -1172,6 +1192,127 @@ impl Store {
         Ok(())
     }
 
+    /// One grant held in `team`, by id, as an approval answer's evidence takes it: the signed grant, when it arrived
+    /// here, and why it ended early, if it did.
+    pub fn grant_held(&self, team: &str, id: &str) -> Result<Option<GrantRow>> {
+        self.grant(team, id)
+    }
+}
+
+/// The approval record (see `crate::approval`): one append-only table of hash-chained rows, each sealed by this
+/// machine's key, and the request ids an answer was used for. Nothing here updates or deletes a row of either, and no
+/// other path does: leaving a team, `forget_grants` and `scrub` leave them alone.
+const RECORD_COLS: &str = "seq, team, kind, at, request, session, call, body, prev, hash, sig";
+
+fn record_row(r: &Row) -> rusqlite::Result<crate::approval::RecordRow> {
+    Ok(crate::approval::RecordRow {
+        seq: r.get::<_, i64>(0)? as u64,
+        team: r.get(1)?,
+        kind: r.get(2)?,
+        at: r.get(3)?,
+        request: r.get(4)?,
+        session: r.get(5)?,
+        call: r.get(6)?,
+        body: r.get(7)?,
+        prev: r.get(8)?,
+        hash: r.get(9)?,
+        sig: r.get(10)?,
+    })
+}
+
+impl Store {
+    /// The last row's number and hash.
+    pub fn record_last(&self) -> Result<Option<(u64, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT seq, hash FROM approval_record ORDER BY seq DESC LIMIT 1", [], |r| {
+                Ok((r.get::<_, i64>(0)? as u64, r.get(1)?))
+            })
+            .optional()?)
+    }
+
+    /// Appends `row`. With `used`, in the same transaction, first marks that request id used: if it already was,
+    /// nothing is written and the answer is false.
+    pub fn record_insert(&self, row: &crate::approval::RecordRow, used: Option<&str>) -> Result<bool> {
+        let transaction = self.db.unchecked_transaction()?;
+        if let Some(id) = used {
+            let n = transaction
+                .execute("INSERT OR IGNORE INTO approval_used (request, at) VALUES (?1, ?2)", params![id, row.at])?;
+            if n == 0 {
+                return Ok(false);
+            }
+        }
+        transaction.execute(
+            &format!(
+                "INSERT INTO approval_record ({RECORD_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
+            ),
+            params![
+                row.seq as i64,
+                row.team,
+                row.kind,
+                row.at,
+                row.request,
+                row.session,
+                row.call,
+                row.body,
+                row.prev,
+                row.hash,
+                row.sig
+            ],
+        )?;
+        transaction.commit()?;
+        Ok(true)
+    }
+
+    /// Up to `limit` rows from `from_seq` on, in order.
+    // Part C's export and verify read the record through this.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn record_rows(&self, from_seq: u64, limit: u32) -> Result<Vec<crate::approval::RecordRow>> {
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT {RECORD_COLS} FROM approval_record WHERE seq >= ?1 ORDER BY seq LIMIT ?2"
+        ))?;
+        let rows = st.query_map(params![from_seq as i64, limit], record_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Every row of `kind`, in order.
+    // Part B's gate and part C's verify read the record through this.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn record_kind(&self, kind: &str) -> Result<Vec<crate::approval::RecordRow>> {
+        let mut st = self
+            .db
+            .prepare_cached(&format!("SELECT {RECORD_COLS} FROM approval_record WHERE kind = ?1 ORDER BY seq"))?;
+        let rows = st.query_map([kind], record_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Every row about one tool call, in order.
+    // Part B's gate and part C's verify read the record through this.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn record_for_call(&self, session: &str, call: &str) -> Result<Vec<crate::approval::RecordRow>> {
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT {RECORD_COLS} FROM approval_record WHERE session = ?1 AND call = ?2 ORDER BY seq"
+        ))?;
+        let rows = st.query_map([session, call], record_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Every row about one request, in order.
+    pub fn record_for_request(&self, request: &str) -> Result<Vec<crate::approval::RecordRow>> {
+        let mut st = self
+            .db
+            .prepare_cached(&format!("SELECT {RECORD_COLS} FROM approval_record WHERE request = ?1 ORDER BY seq"))?;
+        let rows = st.query_map([request], record_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Whether an answer was already used for the request `id`.
+    pub fn approval_used(&self, id: &str) -> Result<bool> {
+        Ok(self.db.prepare_cached("SELECT 1 FROM approval_used WHERE request = ?1")?.exists([id])?)
+    }
+}
+
+impl Store {
     /// The agent key and label of this machine's session whose activity id is `session`.
     pub fn activity_session_key(&self, session: &str) -> Result<Option<(String, String)>> {
         Ok(self
