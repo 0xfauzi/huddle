@@ -61,8 +61,9 @@ pub fn words(d: &[u8; 32]) -> [&'static str; LEN] {
     let list = crate::invite::words();
     let n = list.len() as u128;
     let mut out = [""; LEN];
-    for (half, bytes) in d.chunks_exact(16).enumerate() {
-        let mut x = u128::from_be_bytes(bytes.try_into().expect("16 bytes"));
+    let (halves, _) = d.as_chunks::<16>();
+    for (half, bytes) in halves.iter().enumerate() {
+        let mut x = u128::from_be_bytes(*bytes);
         for slot in &mut out[half * LEN / 2..(half + 1) * LEN / 2] {
             *slot = list[(x % n) as usize];
             x /= n;
