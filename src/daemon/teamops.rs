@@ -110,6 +110,7 @@ impl Daemon {
         log(&format!("team {} · machine {}", team.shown_name(), net.id().fmt_short()));
         *self.net.write().unwrap() = Some(net.clone());
         self.activity_rescope();
+        self.grants_rescope();
         net.activity_resync();
         // Invite codes made here that are still good: listen for them again.
         let codes: Vec<(String, i64)> = {
@@ -189,12 +190,14 @@ impl Daemon {
             let _ = self.save_team(&g);
             let _ = g.store.delete_prefix("presence:");
             self.activity_forget_team(&g);
+            self.grants_forget_team(&g);
             let _ = g.store.scrub();
             drop(g);
             self.restart_soon();
         } else {
             // What this machine may see, and what teammates' machines may ask it for, may have changed.
             self.activity_rescope();
+            self.grants_rescope();
             if let Some(net) = self.net() {
                 net.activity_resync();
             }
@@ -649,6 +652,7 @@ impl Daemon {
             (said, state)
         };
         self.activity_rescope();
+        self.grants_rescope();
         if let Some(net) = self.net() {
             net.broadcast(&Wire::State { state: Box::new(state) });
             net.presence_changed();
@@ -737,6 +741,7 @@ impl Daemon {
             }
         }
         self.activity_rescope();
+        self.grants_rescope();
         let names: Vec<String> = removed.iter().map(|(_, p, m)| format!("{p} on {m}")).collect();
         Ok(format!("Removed {}. The team link changed too (`{CLI} link` shows the new one).", names.join(", ")))
     }
@@ -767,6 +772,7 @@ impl Daemon {
             self.save_team(&g)?;
             g.store.delete_prefix("presence:")?;
             self.activity_forget_team(&g);
+            self.grants_forget_team(&g);
         }
         self.restart_soon();
         Ok(format!("Left team {}.", state.shown_name()))

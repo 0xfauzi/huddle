@@ -601,7 +601,7 @@ a Reason sign-in proof), `project --json` gives each person's.
 ### Confirming in person
 
 **The mechanism.** `src/daemon/confirm.rs` is the one place the daemon learns that the person at this computer agrees
-to something that raises trust. Today that is key verification; issuing grants will use the same path. `huddle verify
+to something that raises trust: key verification, and issuing a grant (see Grants). `huddle verify
 bob` asks the daemon for the code (`verify_code`), prints the words, and, only on a terminal with no agent's variables
 set, sends `verify_start` with the digest it showed. The daemon checks the digest against the team, opens a window of
 its own on this computer's screen, and returns a ticket and a 4-character code (31 letters and digits, no I, L, O, 0
@@ -779,6 +779,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `activity.keep_days` | `14` | how long events are kept, and how far back history is served and taken |
 | `activity.max_events` | `50000` | events kept at most of this machine's own, and as many of teammates'; the earliest to arrive go first |
 | `activity.overlap_minutes` | `120` | how close in time two people's sessions must edit one file to count as an overlap |
+| `grants.max_hours` | `8` | the longest `huddle grant --for` this machine allows; at most 168 (7 days) whatever is set, and 1 if it can't be read |
 
 A session in a folder that is off (by its own folder or any other its agent names, links followed) never registers:
 its tools say its user turned Huddle off for the folder, its hooks print nothing, and its agent sends no files
@@ -963,6 +964,130 @@ measured. Runs of an earlier build of this change on the same container gave a d
 medians of 1.02 ms (release) and -1.21 ms (debug), so a single run does not separate the cost of capture from the
 spread between runs. The capture map measured a release-build hook median of 14.51 ms before this change; that number
 is quoted here, not measured again.
+
+## Grants
+
+A grant is how the person who owns a session gives one named teammate one right over it, for a while. Code:
+`src/grant.rs` (the type, its signed bytes and the checks) and `src/daemon/grants.rs` (issue, list, revoke, transport,
+voiding). This part builds the grant itself and the one check; what each right then lets the grantee do comes with the
+part that uses it.
+
+**Rights.** `watch-full`: see the content the metadata-only activity log leaves out. `approve`: answer approval
+requests from the session. `drive`: send prompts into the session. All three can be issued, listed, revoked and
+checked now. Nothing uses `approve` or `drive` yet.
+
+**The type.** `grant::Grant`, fields in this order, since the order fixes the signed bytes:
+
+| Field | |
+|---|---|
+| `v` | 1 |
+| `id` | a ULID |
+| `grantor`, `grantee` | person names (lower case letters, digits and `-`, 1 to 64), never the same |
+| `to` | the grantee's machines that get it: each an endpoint and the `ts` of its member entry on the issuing machine; sorted by key bytes, no repeats, 1 to 16 |
+| `right` | `watch-full`, `approve` or `drive` |
+| `project` | the project's id (32 hex digits) |
+| `session` | `null`: every session of the grantor's that the project covers; else the session's machine (`origin`) and its activity id (the `session` of `huddle watch --json`) |
+| `issued_at`, `expires_at` | ms; at least 1 minute and at most 7 days apart |
+
+**Signed bytes.** `Signed::new(grant, key, domain, "grant-v1")`, where `domain` is `<team id>/<founder>` (the key
+verification records use the same pair, since a copy of a team can take its id but not its founder). The signature
+covers `tincan/1/<team id>/<founder>/grant-v1/` followed by `serde_json::to_vec(grant)`. `Option` fields serialize as
+`null`; no field is skipped. A revoke (`GrantRevoke { v, grant, person, at }`) is signed the same way with the kind
+`grant-revoke-v1`, so neither signature passes as the other. The verifier re-serializes the body it parsed, so a body
+with a field this build does not know fails verification and is dropped. A later change to how any field serializes
+would make old grants fail too: that fails closed, but would end grants on upgrade without saying so.
+
+**Issuing.** `huddle grant bob watch-full --session api-claude --for 2h` (or `--project api` for every session in a
+project). The daemon checks, in this order, and refuses with a sentence that says which: this machine is in a team; bob
+is a teammate, not this person; at least 1 minute and at most `[grants] max_hours` (default 8, clamped to 168); bob's
+machine keys are verified on this machine in person (a mark from before confirmation windows does not count); this
+machine and a machine of bob's are in the project; the session runs on this machine (a session grant is issued on the
+session's own machine, by name, `person/name` or activity id) and the project lists its repository (with no
+`--project`, exactly one live project this machine and bob share must list it); the person has fewer than 64 live
+grants from this machine. `to` is then bob's active machines in that project, each with the member entry it has now:
+being verified means each was verified with that entry. Then the same window as key verification opens (Confirming in
+person), saying who gets which right over what, until when, which of bob's machines, and what the right means
+(for `watch-full`: that bob sees prompts, commands, file edits and tool output, secrets in them included). When the
+person confirms with the code, the daemon checks it all again; if bob's machines or the project changed while the
+window was up, nothing is given. Otherwise it signs the grant with this machine's key, keeps it, and sends it.
+
+**Where grants live, and why.** Point to point, with a local table on each machine that holds a copy. A grant goes to
+the grantor's own active machines (each enforces it for its own sessions) and to the grantee's pinned machines that are
+active (they need to know what to ask for and what to show): `grant::targets`, and never anyone else. The other option,
+putting grants in the replicated team state, would tell every member, people outside the project included, who may
+watch whom. On a link, grant frames (`grant`, `grant_revoke`, appended to the wire enum) go only if the other end
+announced `grants-v1` in its presence on that very link, the same gate as the activity log's, so an older engine is
+never sent a frame it can't read. The first time a link announces it, this machine sends that peer the live grants it
+is a target of (only a grantor's machine sends grants) and the revokes of those. A machine that gets a grant keeps it
+only if `grant::accept` passes: well formed, signature good, signed by an active machine of the grantor's, sent by
+this machine or an active machine of the grantor's, issued no more than 5 minutes ahead of this machine's clock, not
+expired, and for this machine (its session's origin, a machine of the grantor's, or one in `to`). A grantor's machine
+that keeps a new grant passes it on to the other targets.
+
+**The check.** `grant::may_use` is the one function a use of a right goes through, on the machine the session runs on
+(`Daemon::may_use`, which reads the store; phases that use `approve` and `drive` call it and nothing else). It returns
+the first held grant that passes `grant::check`, or the denial of the grant that got furthest. The rules, in order, each
+with the denial it gives:
+
+1. the grant is for this right and this person (`NoGrant`);
+2. it is not revoked or void here (`Revoked`);
+3. now is before its effective expiry, with no leeway (`Expired`);
+4. it was issued no more than 5 minutes after it arrived here (`Future`);
+5. its signature is good for this team and kind (`Signature`);
+6. it was signed by an active machine whose person is the grantor (`Signer`): a grantor machine removed from the team
+   ends the grants it signed;
+7. this machine is the grantor's and active: only the grantor's own machines enforce (`NotOwner`);
+8. for a session grant, this is the session's machine and the session it names (`Session`);
+9. the machine asking is active and is the grantee's (`Machine`);
+10. it is in `to` with the member entry it has now: a machine of the grantee's added later, or one that left and came
+    back, gets nothing (`NotPinned`);
+11. the project stands, is not archived, holds this machine and the asking machine, and lists the session's repository
+    (`Project`);
+12. `project::may_see` holds for the asking machine and the session's repository, so the one scope rule still decides
+    who may see a session at all (`Scope`).
+
+Rule 11 asks for everything `may_see` asks of another person's machine, so no team makes 11 pass and 12 fail. Rule 12
+is kept so that a later change to `may_see` still applies to grants; its test checks the rule itself where `may_see` is
+false. Each rule has a unit test in `src/grant.rs` that fails when the rule is taken out.
+
+**Clocks.** Expiry is decided only on the enforcing machine, on its own clock, with no leeway: a grant is live while
+`now < min(expires_at, received_at + (expires_at - issued_at))`. So a grant lasts no longer after it arrived than it was
+issued for, and an issuer clock that runs ahead cannot lengthen it. A grant issued more than 5 minutes ahead of the
+receiving clock (a policy choice), or already expired, is refused on receipt. The grantee's machine works out the same
+thing on its own clock for what it shows; that is not the enforcement. A rollback of the enforcing machine's clock
+lengthens a grant, and nothing guards against it.
+
+**Revoking.** `huddle revoke <id>` (or `--to <person>`, `--right <right>`, `--all`) takes back live grants given by or
+to this machine's person. It needs no window, since it only lowers rights. The machine signs a revoke, keeps it, and
+sends it to the grant's targets; every machine that keeps a new revoke passes it on to the grant's other targets. A
+revoke is kept from any team member whose machine signed it as themself (removed members too, since it only lowers
+rights) and, when the grant is known here, only from its grantor or grantee. A revoke for a grant not seen yet is kept
+as well, so the grant gives nothing when it comes. Revokes are kept for 7 days plus 5 minutes plus a day after they
+arrive (`TOMBSTONE_KEEP_MS`): a grant lasts at most 7 days from `issued_at`, which comes before any revoke of it, so a
+copy replayed after its revoke is gone has expired. Ended grants are listed by `huddle grants --all` for a day, then
+dropped; the daemon prunes every 60 seconds.
+
+**Offline.** Grants fail closed on delay: a machine that has not heard of a grant gives nothing. Revokes can be late. A
+session grant is issued on the session's own machine, and revoking it there stops it at once. A project grant revoked
+on another machine keeps working on the enforcing machine until that machine hears the revoke, from any grantor machine
+or from the grantee's, at worst until it expires; `huddle revoke` names the machines that have not heard yet.
+
+**Voiding.** After every change to the team or its projects (next to each activity log rescope), each machine voids the
+grants it holds that the team no longer allows: signed by a machine that is no longer the grantor's active machine; no
+pinned grantee machine left active with the entry it was pinned with; or a project that is gone, archived, or no longer
+holds a machine of the grantor's or a pinned machine of the grantee's. `may_use` already gives nothing for these; voiding
+writes a revoke row of its own (`void`, unsigned), so adding the person back to the project or the team never revives
+the grant. A machine that leaves the team, or is removed from it, drops all its grants and revokes.
+
+**Store.** `grants` (one row per grant: the signed JSON, when it arrived, its effective expiry here, and the fields
+lookups use) and `grant_revokes` (signed revoke or local void, reason, when it was kept). Content that a right makes
+visible is never put in either.
+
+**Limits.** A grant proves that this machine's key signed it after a window this daemon started was answered with the
+right code. A program running as the same user can still produce one by the routes in Confirming in person (it can read
+`machine.key` and sign one itself). A team member can send revokes for made-up grant ids; each is kept as a tombstone
+until it ages out, and nothing bounds how many. Engines without `grants-v1` never receive grants; a mixed team gets no
+grants between those machines. That was not tested with `tests/e2e/mixed_versions.py`.
 
 ## Troubleshooting
 

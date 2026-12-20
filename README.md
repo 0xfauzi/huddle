@@ -145,6 +145,27 @@ machines that already got them, until `keep_days` drops them.
 
 Full output, and the debug build's: [DESIGN.md](DESIGN.md#measured).
 
+## Grants
+
+```sh
+huddle grant bob watch-full --session api-claude --for 2h   # bob may watch that session of yours here, for 2 hours
+huddle grant bob approve --project api                       # every session of yours in project api, for 1 hour
+huddle grants                                                # what you gave and got (--all: those that ended today too)
+huddle revoke 01J...                                         # take one back (or --to bob, --right drive, --all)
+```
+
+- Rights: `watch-full` (see the prompts, commands, file edits and tool output of those sessions), `approve` (answer
+  their approval requests) and `drive` (send prompts into them). Nothing uses `approve` or `drive` yet.
+- Giving one needs bob's machine keys verified on this machine (`huddle verify bob`), a project you are both in that
+  covers the session, and you at this computer: a window opens and asks for the code the terminal shows.
+- A grant over one session is given on the machine that session runs on. It goes only to your machines and to bob's
+  machines in the project, and ends when it expires, when either of you revokes it, or when bob or you leave the
+  project or the team. Revoking needs no window.
+- `--for` defaults to `1h`. The longest this machine allows is `[grants] max_hours` in `~/.huddle/config.toml`
+  (default 8, at most 168).
+
+How it is built, and its limits: [DESIGN.md](DESIGN.md#grants).
+
 ## What you get
 
 - **Tools for every agent.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus

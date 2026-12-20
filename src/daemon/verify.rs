@@ -64,7 +64,7 @@ impl Daemon {
     }
 
     /// Whether this machine holds marks for `person` from before marks needed a window: they no longer count.
-    fn legacy(&self, team: &TeamState, person: &str) -> bool {
+    pub(super) fn legacy(&self, team: &TeamState, person: &str) -> bool {
         let key = verify::team_key(&team.id, &team.founder);
         self.inner.lock().unwrap().store.legacy_key_checks(&key, person).unwrap_or(false)
     }
@@ -161,7 +161,7 @@ fn endpoints(team: &TeamState, person: &str) -> Vec<EndpointId> {
 }
 
 /// `xps (1a2b3c4d5e)`: the machine's name, which can change, and the start of its key, which can't.
-fn shown(team: &TeamState, endpoints: &[EndpointId]) -> Vec<String> {
+pub(super) fn shown(team: &TeamState, endpoints: &[EndpointId]) -> Vec<String> {
     endpoints
         .iter()
         .map(|e| format!("{} ({})", team.member(e).map_or("?", |m| m.machine.as_str()), e.fmt_short()))

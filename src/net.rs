@@ -6,7 +6,7 @@ use crate::{
     activity::{self, Cursor, Event, WireEvent},
     daemon::Daemon,
     proto::{Message, SessionInfo, UdpPort},
-    team::TeamState,
+    team::{Signed, TeamState},
     util,
 };
 use anyhow::{Result, anyhow, bail};
@@ -89,6 +89,16 @@ pub enum Wire {
         events: Vec<WireEvent>,
         #[serde(default)]
         more: bool,
+    },
+    // Grants' frames. An engine from before them can't read them, and would drop the link: they go only on a link whose
+    // other end announced `grant::FEATURE` on it (see `Net::grant_tx`).
+    /// A grant, from a machine of its grantor to the grantor's other machines and the grantee's it names.
+    Grant {
+        grant: Box<Signed<crate::grant::Grant>>,
+    },
+    /// Takes back a grant: to the same machines as the grant.
+    GrantRevoke {
+        revoke: Box<Signed<crate::grant::GrantRevoke>>,
     },
 }
 
@@ -188,6 +198,9 @@ pub struct Net {
     /// Each teammate's machine that announced `activity::FEATURE`, with the link it did so on: activity frames go on
     /// that link only.
     activity_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `grant::FEATURE`, with the link it did so on: grant frames go on that
+    /// link only.
+    grant_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -877,6 +890,7 @@ impl Net {
             changed: Notify::new(),
             next_link: AtomicU64::new(1),
             activity_links: Default::default(),
+            grant_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1018,6 +1032,19 @@ impl Net {
         let links = self.links.lock().unwrap();
         let l = links.get(peer)?;
         (self.activity_links.lock().unwrap().get(peer) == Some(&l.id)).then(|| l.tx.clone())
+    }
+
+    /// The link to `peer`, if grant frames may go on it: its other end announced `grant::FEATURE` on this very link.
+    fn grant_tx(&self, peer: &EndpointId) -> Option<mpsc::UnboundedSender<Wire>> {
+        let links = self.links.lock().unwrap();
+        let l = links.get(peer)?;
+        announced(&self.grant_links.lock().unwrap(), peer, l.id).then(|| l.tx.clone())
+    }
+
+    /// Sends a grant frame to each of `to` that takes them on the link it is on now. Returns those it went to; the
+    /// others get it when they next connect (`Daemon::grant_sync_for`).
+    pub fn send_grant_frames(&self, to: &[EndpointId], w: &Wire) -> Vec<EndpointId> {
+        to.iter().filter(|peer| self.grant_tx(peer).is_some_and(|tx| tx.send(w.clone()).is_ok())).copied().collect()
     }
 
     fn activity_peers(&self) -> Vec<(EndpointId, mpsc::UnboundedSender<Wire>)> {
@@ -1235,6 +1262,10 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.grant_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
@@ -1276,10 +1307,21 @@ impl Net {
                         false
                     }
                 };
+                // Grant frames likewise; the first time, this machine sends the grants and revokes the peer should hold.
+                let grants_first = {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let has = rem.presence.has(crate::grant::FEATURE);
+                    note_feature(&mut self.grant_links.lock().unwrap(), peer, link, current, has)
+                };
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
                 if first {
                     self.activity_pull(&daemon, peer, link, tx, true);
+                }
+                if grants_first {
+                    for w in daemon.grant_sync_for(&peer) {
+                        let _ = tx.send(w);
+                    }
                 }
             }
             Wire::Msg { msg } => {
@@ -1326,6 +1368,8 @@ impl Net {
                 }
             }
             Wire::ActivityPull { .. } => {}
+            Wire::Grant { grant } => daemon.take_grant(peer, *grant),
+            Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
         }
         Ok(())
     }
@@ -1379,6 +1423,25 @@ impl Net {
             rounds.entry(peer).or_default().cursors(stored)
         };
         let _ = tx.send(Wire::ActivityPull { cursors });
+    }
+}
+
+/// Whether frames that need a feature may go to `peer` on the link `link`: its other end announced the feature on that
+/// very link (`capable`, as `note_feature` keeps it).
+fn announced(capable: &HashMap<EndpointId, u64>, peer: &EndpointId, link: u64) -> bool {
+    capable.get(peer) == Some(&link)
+}
+
+/// Keeps whether `peer` announced a feature (`has`) in a presence that came on `link`, if that is its link now
+/// (`current`). True the first time it says so on that link.
+fn note_feature(capable: &mut HashMap<EndpointId, u64>, peer: EndpointId, link: u64, current: bool, has: bool) -> bool {
+    if !current {
+        false
+    } else if has {
+        capable.insert(peer, link) != Some(link)
+    } else {
+        capable.remove(&peer);
+        false
     }
 }
 
@@ -1852,5 +1915,75 @@ mod tests {
         // A pull from an engine that leaves the cursors out asks for everything.
         let pull: Wire = serde_json::from_str(r#"{"t":"activity_pull"}"#).unwrap();
         assert!(matches!(pull, Wire::ActivityPull { cursors } if cursors.is_empty()));
+    }
+
+    #[test]
+    fn an_engine_from_before_grants_cant_read_their_frames_so_they_go_only_to_those_that_announced_them() {
+        // The frame enum as it was before grants.
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum OlderWire {
+            Hello { team: String, proto: u32 },
+            State { state: Box<TeamState> },
+            Presence { presence: Presence },
+            Msg { msg: Message },
+            Ack { id: String, state: String, note: String },
+            Activity { events: Vec<WireEvent> },
+            ActivityPull { cursors: Vec<Cursor> },
+            ActivityHistory { events: Vec<WireEvent>, more: bool },
+        }
+        let key = iroh::SecretKey::generate();
+        let team = TeamState::found("acme", "alex", "laptop", &key);
+        let domain = crate::grant::domain(&team);
+        let grant = crate::grant::Grant {
+            v: 1,
+            id: ulid::Ulid::generate().to_string(),
+            grantor: "alex".into(),
+            grantee: "bob".into(),
+            to: vec![crate::grant::Pinned { endpoint: iroh::SecretKey::generate().public(), entry: 1 }],
+            right: crate::grant::Right::WatchFull,
+            project: "0".repeat(32),
+            session: None,
+            issued_at: 1,
+            expires_at: 3_600_001,
+        };
+        let revoke = crate::grant::GrantRevoke { v: 1, grant: grant.id.clone(), person: "alex".into(), at: 2 };
+        for w in [
+            Wire::Grant { grant: Box::new(Signed::new(grant, &key, &domain, crate::grant::KIND)) },
+            Wire::GrantRevoke { revoke: Box::new(Signed::new(revoke, &key, &domain, crate::grant::REVOKE_KIND)) },
+        ] {
+            let json = serde_json::to_string(&w).unwrap();
+            // It would fail the whole frame, and the link with it: hence the per-link gate in `grant_tx`.
+            assert!(serde_json::from_str::<OlderWire>(&json).is_err(), "{json}");
+            let back: Wire = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), json);
+        }
+        assert!(
+            serde_json::to_string(&Wire::Hello { team: "t".into(), proto: PROTO }).unwrap().contains("\"t\":\"hello\"")
+        );
+        // The gate: a peer gets grant frames only on the link it announced grants-v1 on.
+        let peer = iroh::SecretKey::generate().public();
+        let mut capable = HashMap::new();
+        // Announced nothing: nothing goes.
+        assert!(!note_feature(&mut capable, peer, 1, true, false));
+        assert!(!announced(&capable, &peer, 1));
+        // Announced on a link that is no longer its current one: nothing goes.
+        assert!(!note_feature(&mut capable, peer, 1, false, true));
+        assert!(!announced(&capable, &peer, 1));
+        // Announced on its current link: frames go on that link, and the first time says so.
+        assert!(note_feature(&mut capable, peer, 2, true, true));
+        assert!(!note_feature(&mut capable, peer, 2, true, true));
+        assert!(announced(&capable, &peer, 2));
+        // Not on another link of it (it reconnected and has not said so there yet).
+        assert!(!announced(&capable, &peer, 3));
+        // A later presence on the link that leaves it out stops them.
+        assert!(!note_feature(&mut capable, peer, 2, true, false));
+        assert!(!announced(&capable, &peer, 2));
+        // A presence that says it takes them is read by the older engine as before.
+        let p = Presence { features: vec![crate::grant::FEATURE.into()], ..Default::default() };
+        let json = serde_json::to_string(&Wire::Presence { presence: p.clone() }).unwrap();
+        assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
+        assert!(tidy_presence(p).has(crate::grant::FEATURE));
     }
 }

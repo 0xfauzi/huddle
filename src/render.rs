@@ -297,6 +297,48 @@ fn keys(k: KeyCheck, person: &str) -> String {
 }
 
 /// `huddle verify <person>`: the code to compare, and what it covers.
+/// `huddle grants`: what was given by this machine's person, then what was given to them.
+pub fn grants(grants: &[GrantInfo]) -> String {
+    if grants.is_empty() {
+        return "No grants.\n".into();
+    }
+    let mut out = String::new();
+    for (mine, title) in [(true, "Given by you:"), (false, "Given to you:")] {
+        let these: Vec<&GrantInfo> = grants.iter().filter(|g| g.mine == mine).collect();
+        if these.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        let _ = writeln!(out, "{title}");
+        for g in these {
+            let who = if mine { g.grantee.clone() } else { format!("from {}", g.grantor) };
+            let scope = match &g.session {
+                Some(s) => format!(
+                    "session {} on {} (project {})",
+                    g.label.as_deref().unwrap_or(s),
+                    g.machine.as_deref().unwrap_or("?"),
+                    g.project
+                ),
+                None => format!("project {}", g.project),
+            };
+            let state = match g.state {
+                GrantState::Live => "live",
+                GrantState::Expired => "expired",
+                GrantState::Revoked => "revoked",
+                GrantState::Void => "void",
+            };
+            let _ = write!(out, "  {} {who} {} {scope} until {} {state}", g.id, g.right, hhmm(g.expires_at));
+            for w in &g.watching {
+                let _ = write!(out, ", {} watching from {} since {}", g.grantee, w.machine, hhmm(w.since));
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
 pub fn verify(v: &VerifyInfo) -> String {
     let mut out = String::new();
     let status = match v.status {
@@ -725,7 +767,7 @@ fn clock(ms: i64) -> String {
 }
 
 /// `ms` since the epoch as `HH:MM`.
-fn hhmm(ms: i64) -> String {
+pub(crate) fn hhmm(ms: i64) -> String {
     let (_, _, _, h, m, _) = local(ms);
     format!("{h:02}:{m:02}")
 }
@@ -871,6 +913,51 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn grants_are_listed_given_by_you_then_given_to_you() {
+        assert_eq!(grants(&[]), "No grants.\n");
+        let at = 1_800_000_000_000;
+        let given = GrantInfo {
+            id: "01J0000000000000000000000A".into(),
+            grantor: "alex".into(),
+            grantee: "bob".into(),
+            right: "watch-full".into(),
+            project: "api".into(),
+            session: Some("01J0000000000000000000000S".into()),
+            label: Some("api-claude".into()),
+            machine: Some("laptop".into()),
+            to: vec!["xps (1a2b3c4d5e)".into()],
+            issued_at: at,
+            expires_at: at + 3_600_000,
+            state: GrantState::Live,
+            mine: true,
+            watching: vec![WatchingInfo { machine: "xps".into(), since: at }],
+        };
+        let got = GrantInfo {
+            id: "01J0000000000000000000000B".into(),
+            grantor: "carol".into(),
+            grantee: "alex".into(),
+            right: "drive".into(),
+            session: None,
+            label: None,
+            machine: None,
+            state: GrantState::Revoked,
+            mine: false,
+            watching: Vec::new(),
+            ..given.clone()
+        };
+        let out = grants(&[got, given]);
+        let (until, since) = (hhmm(at + 3_600_000), hhmm(at));
+        assert_eq!(
+            out,
+            format!(
+                "Given by you:\n  01J0000000000000000000000A bob watch-full session api-claude on laptop (project api) \
+                 until {until} live, bob watching from xps since {since}\n\nGiven to you:\n  01J0000000000000000000000B \
+                 from carol drive project api until {until} revoked\n"
+            )
+        );
+    }
 
     #[test]
     fn a_verify_code_asks_both_people_to_check_each_others_machines() {

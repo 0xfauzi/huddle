@@ -58,7 +58,7 @@ impl Daemon {
         Ok(registered)
     }
 
-    fn register_quiet(
+    pub(super) fn register_quiet(
         &self,
         conn: Option<u64>,
         reg: SessionReg,

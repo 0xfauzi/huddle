@@ -8,6 +8,7 @@ mod ask;
 mod confirm;
 mod diagnostics;
 mod directory;
+mod grants;
 mod mail;
 mod notify;
 mod reason;
@@ -67,8 +68,10 @@ pub async fn run(service: bool) -> Result<()> {
     }
     log(&format!("listening on {} as {}@{}", paths::socket().display(), daemon.person, daemon.machine));
     daemon.activity_prune();
+    daemon.grants_prune();
     // Outside a team (left while this daemon was down, say), teammates' events go.
     daemon.activity_rescope();
+    daemon.grants_rescope();
     if daemon.team_state().is_some()
         && let Err(e) = daemon.start_net().await
     {
@@ -82,6 +85,7 @@ pub async fn run(service: bool) -> Result<()> {
         tokio::spawn(daemon.clone().reason_loop());
     }
     tokio::spawn(daemon.clone().relays_loop());
+    tokio::spawn(daemon.clone().grants_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -549,6 +553,11 @@ impl Daemon {
                 ));
             }
             Request::VerifyForget { person } => json!(self.verify_forget(&person)?),
+            Request::GrantIssue { to, right, session, project, minutes } => {
+                json!(self.grant_issue(&to, right, session, project, minutes)?)
+            }
+            Request::Grants { all } => json!(self.grants_list(all)?),
+            Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::ActivitySince { after, since, filter, wait_secs } => {
                 json!(self.activity_since(after, since, filter, wait_secs).await?)

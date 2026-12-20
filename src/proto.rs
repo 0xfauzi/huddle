@@ -309,6 +309,35 @@ pub enum Request {
     VerifyForget {
         person: String,
     },
+    /// Ask the person at this computer, in a window this daemon shows, to give `to` the right `right` over a session
+    /// of theirs here (`session`) or over every session of theirs in `project`, for `minutes`. Only the window's
+    /// answer gives anything. Replies `ConfirmStarted`.
+    GrantIssue {
+        to: String,
+        right: crate::grant::Right,
+        #[serde(default)]
+        session: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
+        minutes: u64,
+    },
+    /// The grants this machine holds: live ones, and with `all` those that ended in the last day. Replies
+    /// `Vec<GrantInfo>`.
+    Grants {
+        #[serde(default)]
+        all: bool,
+    },
+    /// Takes back live grants given by or to this machine's person: by id, by grantee, by right, or all of them.
+    GrantRevoke {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        to: Option<String>,
+        #[serde(default)]
+        right: Option<crate::grant::Right>,
+        #[serde(default)]
+        all: bool,
+    },
     Held,
     /// Activity events this machine may show, after `after`, waiting up to `wait_secs` for one (`huddle watch`).
     ActivitySince {
@@ -555,6 +584,51 @@ pub struct VerifyInfo {
     /// This machine holds a mark for the person made before marks needed a confirmation window. It no longer counts.
     #[serde(default)]
     pub legacy: bool,
+}
+
+/// A grant as `huddle grants` shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GrantInfo {
+    pub id: String,
+    pub grantor: String,
+    pub grantee: String,
+    pub right: String,
+    /// The project's name (its id's start, if this machine knows no project by that id).
+    pub project: String,
+    /// The session's activity id, for a grant over one session.
+    pub session: Option<String>,
+    /// The session's name, where this machine knows it.
+    pub label: Option<String>,
+    /// The name of the machine the session runs on.
+    pub machine: Option<String>,
+    /// The grantee's machines that get it, as `name (short key)`.
+    pub to: Vec<String>,
+    pub issued_at: i64,
+    /// When it ends on this machine.
+    pub expires_at: i64,
+    pub state: GrantState,
+    /// Given by this machine's person.
+    pub mine: bool,
+    /// Who is using it now (filled in for watch-full).
+    #[serde(default)]
+    pub watching: Vec<WatchingInfo>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantState {
+    Live,
+    Expired,
+    Revoked,
+    /// Ended here because the team changed: the grantee or grantor left the project or the team.
+    Void,
+}
+
+/// A grantee machine using a grant now, and since when.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchingInfo {
+    pub machine: String,
+    pub since: i64,
 }
 
 /// A confirmation window that is up on this computer: the ticket to wait on, and the code the requesting terminal shows

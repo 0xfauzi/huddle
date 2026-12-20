@@ -185,6 +185,27 @@ CREATE TABLE IF NOT EXISTS activity_overlaps (
     told INTEGER NOT NULL DEFAULT 0,
     UNIQUE (repo, target, a_origin, a_session, b_origin, b_session)
 );
+CREATE TABLE IF NOT EXISTS grants (
+    id TEXT PRIMARY KEY,
+    team TEXT NOT NULL,
+    grantor TEXT NOT NULL,
+    grantee TEXT NOT NULL,
+    right TEXT NOT NULL,
+    project TEXT NOT NULL,
+    origin TEXT,
+    session TEXT,
+    signed TEXT NOT NULL,
+    received_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS grants_lookup ON grants (team, grantee, right);
+CREATE TABLE IF NOT EXISTS grant_revokes (
+    grant_id TEXT PRIMARY KEY,
+    team TEXT NOT NULL,
+    signed TEXT,
+    reason TEXT NOT NULL,
+    at INTEGER NOT NULL
+);
 ";
 
 const ACTIVITY_COLS: &str =
@@ -1014,6 +1035,153 @@ impl Store {
         Ok(statement
             .query_map([since], |row| Ok((remembered(row)?, row.get(11)?)))?
             .collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+/// A grant as the store holds it: the signed grant, when it arrived here, and why it ended early (`revoked` or
+/// `void`), if it did.
+pub type GrantRow = (crate::team::Signed<crate::grant::Grant>, i64, Option<String>);
+
+/// Grants (see `crate::grant`): those this machine holds, and the revokes it heard of. `team` is `grant::domain`.
+/// `expires_at` is the grant's effective expiry on this machine. A revoke outlives its grant (`TOMBSTONE_KEEP_MS`), so
+/// a copy of the grant that comes again is not kept; a local void writes one too, so re-adding a person never revives
+/// a voided grant.
+impl Store {
+    /// Keeps a grant that arrived at `received_at`. False if it is here already, or was revoked or voided.
+    pub fn put_grant(
+        &self,
+        team: &str,
+        signed: &crate::team::Signed<crate::grant::Grant>,
+        received_at: i64,
+    ) -> Result<bool> {
+        let g = &signed.body;
+        let revoked: bool =
+            self.db.prepare_cached("SELECT 1 FROM grant_revokes WHERE grant_id = ?1")?.exists([&g.id])?;
+        if revoked {
+            return Ok(false);
+        }
+        let n = self.db.execute(
+            "INSERT OR IGNORE INTO grants (id, team, grantor, grantee, right, project, origin, session, signed,
+             received_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                g.id,
+                team,
+                g.grantor,
+                g.grantee,
+                g.right.as_str(),
+                g.project,
+                g.session.as_ref().map(|s| s.origin.to_string()),
+                g.session.as_ref().map(|s| s.session.clone()),
+                serde_json::to_string(signed)?,
+                received_at,
+                crate::grant::effective_expiry(g, received_at),
+            ],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Every grant held in `team`, with when it arrived and why it ended early, if it did. Oldest first.
+    pub fn grants(&self, team: &str) -> Result<Vec<GrantRow>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT g.signed, g.received_at, r.reason FROM grants g LEFT JOIN grant_revokes r ON r.grant_id = g.id
+              WHERE g.team = ?1 ORDER BY g.received_at, g.id",
+        )?;
+        let rows = st.query_map([team], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (signed, received_at, reason) = row?;
+            // A row this build can't read gives nothing.
+            if let Ok(signed) = serde_json::from_str(&signed) {
+                out.push((signed, received_at, reason));
+            }
+        }
+        Ok(out)
+    }
+
+    /// One grant held in `team`.
+    pub fn grant(&self, team: &str, id: &str) -> Result<Option<GrantRow>> {
+        let row: Option<(String, i64, Option<String>)> = self
+            .db
+            .query_row(
+                "SELECT g.signed, g.received_at, r.reason FROM grants g LEFT JOIN grant_revokes r ON r.grant_id = g.id
+                  WHERE g.team = ?1 AND g.id = ?2",
+                params![team, id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(s, at, reason)| Some((serde_json::from_str(&s).ok()?, at, reason))))
+    }
+
+    /// Records that the grant `id` ended early: `revoked` (with the signed revoke), or `void` here. True when new.
+    pub fn put_revoke(
+        &self,
+        team: &str,
+        id: &str,
+        signed: Option<&crate::team::Signed<crate::grant::GrantRevoke>>,
+        reason: &str,
+        at: i64,
+    ) -> Result<bool> {
+        let signed = signed.map(serde_json::to_string).transpose()?;
+        let n = self.db.execute(
+            "INSERT OR IGNORE INTO grant_revokes (grant_id, team, signed, reason, at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, team, signed, reason, at],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Every revoke kept in `team`, by grant id: the signed revoke, or `None` for a local void.
+    #[allow(clippy::type_complexity)]
+    pub fn revokes(&self, team: &str) -> Result<Vec<(String, Option<crate::team::Signed<crate::grant::GrantRevoke>>)>> {
+        let mut st =
+            self.db.prepare_cached("SELECT grant_id, signed FROM grant_revokes WHERE team = ?1 ORDER BY at")?;
+        let rows = st.query_map([team], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, signed) = row?;
+            out.push((id, signed.and_then(|s| serde_json::from_str(&s).ok())));
+        }
+        Ok(out)
+    }
+
+    /// Drops grants that ended more than `ENDED_KEEP_MS` ago, and revokes older than `TOMBSTONE_KEEP_MS`.
+    pub fn prune_grants(&self, now: i64) -> Result<()> {
+        use crate::grant::{ENDED_KEEP_MS, TOMBSTONE_KEEP_MS};
+        let transaction = self.db.unchecked_transaction()?;
+        transaction.execute("DELETE FROM grants WHERE expires_at < ?1", [now.saturating_sub(ENDED_KEEP_MS)])?;
+        transaction.execute(
+            "DELETE FROM grants WHERE id IN (SELECT grant_id FROM grant_revokes WHERE at < ?1)",
+            [now.saturating_sub(ENDED_KEEP_MS)],
+        )?;
+        transaction.execute("DELETE FROM grant_revokes WHERE at < ?1", [now.saturating_sub(TOMBSTONE_KEEP_MS)])?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Drops every grant and revoke of `team`, or of every team (`None`): this machine left, or was removed.
+    pub fn forget_grants(&self, team: Option<&str>) -> Result<()> {
+        let transaction = self.db.unchecked_transaction()?;
+        match team {
+            Some(t) => {
+                transaction.execute("DELETE FROM grants WHERE team = ?1", [t])?;
+                transaction.execute("DELETE FROM grant_revokes WHERE team = ?1", [t])?;
+            }
+            None => {
+                transaction.execute("DELETE FROM grants", [])?;
+                transaction.execute("DELETE FROM grant_revokes", [])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// The agent key and label of this machine's session whose activity id is `session`.
+    pub fn activity_session_key(&self, session: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT key, COALESCE(label, '') FROM activity_sessions WHERE session = ?1", [session], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?)
     }
 }
 

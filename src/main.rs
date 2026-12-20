@@ -11,6 +11,7 @@ mod debuglog;
 mod doing;
 mod files;
 mod git;
+mod grant;
 mod hook;
 mod invite;
 mod ipc;
@@ -225,6 +226,47 @@ enum Cmd {
         /// Print the code as JSON, and record nothing
         #[arg(long)]
         json: bool,
+    },
+    /// Give a teammate one right over your sessions on this machine (watch-full, approve or drive), for a while: you
+    /// confirm it in a window. Needs their keys verified (`huddle verify`)
+    #[command(group(clap::ArgGroup::new("which").required(true).multiple(true).args(["session", "project"])))]
+    Grant {
+        person: String,
+        /// watch-full, approve or drive
+        right: String,
+        /// One session of yours here, by name or by its id from `huddle watch --json`
+        #[arg(long)]
+        session: Option<String>,
+        /// Every session of yours in this project (with --session: the project the grant goes by)
+        #[arg(long)]
+        project: Option<String>,
+        /// How long it lasts: 30m, 2h, 1d (at most `[grants] max_hours` in config.toml)
+        #[arg(long = "for", default_value = "1h")]
+        for_: String,
+        /// Print the outcome as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the grants you gave and got that this machine holds
+    Grants {
+        /// Also those that ended in the last day
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Take back grants you gave, or got: by id, by teammate, by right, or all
+    Revoke {
+        id: Option<String>,
+        /// The teammate the grants were given to
+        #[arg(long)]
+        to: Option<String>,
+        /// Only grants of this right
+        #[arg(long)]
+        right: Option<String>,
+        /// Every live grant you gave or got
+        #[arg(long)]
+        all: bool,
     },
     /// Remove a person (all their machines) or one machine from the team
     Remove { who: String },
@@ -740,6 +782,64 @@ async fn cli(cmd: Cmd) -> Result<()> {
                     break;
                 }
             }
+        }
+        // Like verify: the terminal gate is a courtesy that cuts down on stray windows; what gives a right is the
+        // person typing the code shown here into the window the daemon shows.
+        Cmd::Grant { person, right, session, project, for_, json } => {
+            let right = grant::Right::parse(&right)?;
+            let minutes = u64::try_from(activity::parse_age(&for_)? / 60_000)?;
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was given: run `{CLI} grant ...` in a terminal at this computer.");
+                return Ok(());
+            }
+            let req = Request::GrantIssue { to: person, right, session, project, minutes };
+            let started: ConfirmStarted = match link.call(req).await {
+                Ok(s) => s,
+                Err(e) => {
+                    println!("{}", shown(&format!("{e:#}")));
+                    return Ok(());
+                }
+            };
+            let wait = format!(
+                "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
+                 {}\nWaiting for the window (up to {} minutes)...",
+                started.code,
+                started.secs / 60
+            );
+            if json {
+                eprintln!("{wait}");
+            } else {
+                println!("{wait}");
+            }
+            loop {
+                let req = Request::ConfirmWait { ticket: started.ticket.clone(), wait_secs: 30 };
+                let status: ConfirmStatus = link.call(req).await?;
+                if status.state != ConfirmState::Pending {
+                    if json {
+                        println!("{}", shown(&serde_json::to_string_pretty(&status)?));
+                    } else {
+                        println!("{}", shown(&status.message));
+                    }
+                    break;
+                }
+            }
+        }
+        Cmd::Grants { all, json } => {
+            let grants: Vec<GrantInfo> = link.call(Request::Grants { all }).await?;
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&grants)?));
+            } else {
+                print!("{}", shown(&render::grants(&grants)));
+            }
+        }
+        // Taking a right back needs no window: it only lowers trust.
+        Cmd::Revoke { id, to, right, all } => {
+            let right = right.as_deref().map(grant::Right::parse).transpose()?;
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was revoked: run `{CLI} revoke` in a terminal.");
+                return Ok(());
+            }
+            println!("{}", shown(&link.call::<String>(Request::GrantRevoke { id, to, right, all }).await?));
         }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
         Cmd::Leave { force } => {

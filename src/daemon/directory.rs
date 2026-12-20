@@ -428,6 +428,7 @@ impl Daemon {
                 crate::files::FEATURE.into(),
                 super::sessions::TERMINALS.into(),
                 crate::activity::FEATURE.into(),
+                crate::grant::FEATURE.into(),
             ],
             places: Default::default(),
         }

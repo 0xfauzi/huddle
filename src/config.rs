@@ -47,6 +47,25 @@ pub struct Config {
     pub folders: BTreeMap<String, String>,
     /// The session activity log (`huddle watch`): metadata of what agent sessions do, never their text.
     pub activity: ActivityConfig,
+    /// Grants this machine's person gives teammates (`huddle grant`).
+    pub grants: GrantConfig,
+}
+
+/// `[grants]`: how long a grant given on this machine may last.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GrantConfig {
+    /// The longest `huddle grant --for` this machine allows, in hours. At most 168 (7 days), whatever is set.
+    pub max_hours: u32,
+}
+
+/// The most `max_hours` counts as: `grant::MAX_GRANT_MS`.
+pub const MAX_GRANT_HOURS: u32 = 168;
+
+impl Default for GrantConfig {
+    fn default() -> Self {
+        GrantConfig { max_hours: 8 }
+    }
 }
 
 /// `[activity]`: whether this machine logs what its agent sessions do, and how much of the log it keeps.
@@ -114,6 +133,7 @@ impl Default for Config {
             inbound: Inbound::default(),
             folders: BTreeMap::new(),
             activity: ActivityConfig::default(),
+            grants: GrantConfig::default(),
         }
     }
 }
@@ -171,11 +191,18 @@ impl Config {
             share_unmanaged: false,
             inbound: Inbound { default: Policy::Hold, people: BTreeMap::new() },
             activity: ActivityConfig { capture: false, ..ActivityConfig::default() },
+            grants: GrantConfig { max_hours: 1 },
             ..Self::default()
         }
     }
 
     fn read_private(text: &str) -> Self {
+        let mut cfg = Self::read_unclamped(text);
+        cfg.grants.max_hours = cfg.grants.max_hours.min(MAX_GRANT_HOURS);
+        cfg
+    }
+
+    fn read_unclamped(text: &str) -> Self {
         if let Ok(cfg) = toml::from_str(text) {
             return cfg;
         }
@@ -209,6 +236,13 @@ impl Config {
             cfg.activity = value.clone().try_into().unwrap_or_else(|error| {
                 errors.push(format!("activity: {error}"));
                 ActivityConfig { capture: false, ..ActivityConfig::default() }
+            });
+        }
+        // Grants that can't be read fail toward shorter: an hour at most.
+        if let Some(value) = table.get("grants") {
+            cfg.grants = value.clone().try_into().unwrap_or_else(|error| {
+                errors.push(format!("grants: {error}"));
+                GrantConfig { max_hours: 1 }
             });
         }
         if let Some(value) = table.get("folders") {
@@ -523,6 +557,21 @@ mod tests {
             assert!(cfg.warning().is_some(), "{text}");
         }
         assert!(!Config::paused("x".into()).activity.capture);
+    }
+
+    #[test]
+    fn grants_max_hours_reads_falls_back_to_1_and_is_clamped() {
+        assert_eq!(Config::read_private("person = \"alex\"\n").grants.max_hours, 8);
+        assert_eq!(Config::read_private("[grants]\nmax_hours = 24\n").grants.max_hours, 24);
+        for text in ["[grants]\nmax_hours = \"lots\"\n", "grants = 3\n", "[grants]\nmax_hours = -2\n"] {
+            let cfg = Config::read_private(text);
+            assert_eq!(cfg.grants.max_hours, 1, "{text}");
+            assert!(cfg.warning().is_some(), "{text}");
+        }
+        assert_eq!(Config::read_private("[grants]\nmax_hours = 1000\n").grants.max_hours, 168);
+        // Clamped when another setting can't be read, too.
+        assert_eq!(Config::read_private("lan = 3\n[grants]\nmax_hours = 1000\n").grants.max_hours, 168);
+        assert_eq!(Config::paused("x".into()).grants.max_hours, 1);
     }
 
     #[test]
