@@ -666,6 +666,17 @@ impl Daemon {
             self.reached(g, &key);
         }
         let mut text = (!msgs.is_empty()).then(|| render::for_agent(&msgs, Some(&agent_kind), false));
+        // Another person's session edited a file this one did, close in time: said once, as it starts a turn. Claude
+        // Code's hooks print nothing, so its sessions see overlaps only in `huddle watch` and `huddle digest`.
+        if matches!(event, "start" | "prompt")
+            && agent != agent::CLAUDE_CODE
+            && let Some(note) = self.overlap_notes(g, &key)
+        {
+            text = Some(match text {
+                Some(t) => format!("{note}\n\n{t}"),
+                None => note,
+            });
+        }
         // Its title named it since it was told who it is: say the new name once, as it starts a turn (a stop's or a
         // tool's output may not reach the model, or would keep it going).
         if matches!(event, "start" | "prompt")

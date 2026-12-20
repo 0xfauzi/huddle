@@ -75,6 +75,75 @@ huddle project archive api             # end it
 
 How it is built, and its limits: [DESIGN.md](DESIGN.md#projects).
 
+## Activity
+
+```sh
+huddle watch                              # what agent sessions are doing, from an hour ago on, as it happens
+huddle watch --since 2h --person bob      # only bob's sessions, from two hours ago on
+huddle watch --project api --json --once  # only sessions project api covers, one JSON object per line, then exit
+huddle digest                             # what sessions did in the last day
+huddle digest --since 1w --person bob --json
+```
+
+`--since` takes `30m`, `2h`, `1d` or `1w` (`watch` defaults to `1h`, `digest` to `1d`). `--project` and `--person` work
+the same in both.
+
+**What is captured.** Each agent session's hooks log five kinds of event: `start`, `prompt`, `tool`, `stop` and `end`.
+A `prompt` event says only that a prompt was submitted. A `tool` event has the tool's name, its class (`read`, `edit`,
+`write`, `shell`, `search`, `web`, `subagent`, `mcp`, `todo` or `other`) and a target: for a file tool, the file's
+path relative to the repository root; for a shell tool, a command kind such as `git push`, `cargo test` or `other`.
+Other classes have no target. Each event also has the session's name from before any title renamed it, the agent, the
+repository and the time. Which agents send which events: [docs/agent-capabilities.md](docs/agent-capabilities.md#activity-capture-phase-1).
+
+**What is never captured:** prompt text, command lines, file contents, tool output, search patterns, URLs and queries,
+and paths outside the repository (such a call is logged with its class and no target). The names of files inside the
+repository are kept, so a file name that says something sensitive is in the log.
+
+**Who sees it.** The same rule as presence: your own machines see all of your sessions, and a teammate's machine sees
+one of your sessions only where a project you are both in lists its repository. No other machine is sent anything. A
+machine added later fetches the history it may see from each of your machines while that machine is online. A machine
+that loses sight of a session (taken out of the project, or of the team) drops what it had.
+
+**Overlap warnings.** When sessions of two different people edit or write the same file in the same repository within
+`overlap_minutes` of each other, each machine that may see both notes one overlap for that pair of sessions and that
+file. `huddle watch` prints it as
+
+```
+! overlap acme/api src/lib.rs: alex/api-claude (laptop) and bob/api-codex (desk), 14:02
+```
+
+and `huddle digest` lists it. A session on your machine is also told once, in its hook output at its next start or
+prompt (`Huddle: bob/api-codex (desk) also edited src/lib.rs in acme/api within the last 120 minutes.`). That is not a
+message: nothing is sent. Claude Code sessions are not told this way, because Huddle's Claude Code hooks print nothing.
+
+**The digest** is worked out on your machine from the log, with no model call. Per person and per session: when it
+ran, whether it ended, prompts, tool calls by class, command kinds, and the ten files it edited most; then overlaps.
+
+**Settings**, in `~/.huddle/config.toml` (these are the defaults):
+
+```toml
+[activity]
+capture = true          # log this machine's sessions
+keep_days = 14          # how long events are kept, and how far back history is served
+max_events = 50000      # events kept at most; the earliest to arrive go first
+overlap_minutes = 120   # how close in time two edits of one file must be to count as an overlap
+```
+
+**Turning capture off.** Set `capture = false`. Each hook reads it, so the next hook logs nothing; run `huddle stop` so
+the daemon reads it too. A value that can't be read also turns capture off. `huddle folder <path> off` keeps one
+folder's sessions out of the log (and off the network). Events logged before you turned it off stay, here and on the
+machines that already got them, until `keep_days` drops them.
+
+**Measured cost** (`tests/e2e/activity_bench.py`, run 2026-12-20 in a Linux container with 4 CPUs (Intel Xeon
+2.30GHz), release build, one run; other machines will differ):
+
+- A Claude Code `PostToolUse` hook, run 200 times each way: median 16.53 ms with capture on, 16.10 ms with capture
+  off.
+- From the start of alex's hook to bob's `huddle watch --json` printing the event, both machines on this one box over
+  the local network: median 8.01 ms, max 10.26 ms, n = 50, no timeouts.
+
+Full output, and the debug build's: [DESIGN.md](DESIGN.md#measured).
+
 ## What you get
 
 - **Tools for every agent.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus
@@ -94,9 +163,10 @@ How it is built, and its limits: [DESIGN.md](DESIGN.md#projects).
 - **An activity log.** Each session's hooks log what it does as metadata only: session start and end, that a prompt
   was submitted, each tool call with its tool name, its class (read, edit, shell, ...) and its target (a path inside the
   repository, or a command kind such as `cargo test`), and stops. Never prompt text, command lines, file contents or
-  tool output. `huddle watch` follows it (`--since 2h`, `--person`, `--project`, `--json`, `--once`). Teammates'
-  machines get the events of the sessions their projects let them see, history included, and drop them when they
-  lose sight of them. Set `[activity] capture = false` to log nothing.
+  tool output. `huddle watch` follows it and `huddle digest` sums it up, with a warning when two people's sessions
+  edit the same file. Teammates' machines get the events of the sessions their projects let them see, history
+  included, and drop them when they lose sight of them. Set `[activity] capture = false` to log nothing. See
+  [Activity](#activity).
 
 ```sh
 huddle who                                                    # who's around and what their sessions are doing
@@ -108,6 +178,7 @@ huddle listen --as terminal                                   # replies to what 
 huddle setup                                                  # which agents are on it, and how messages are handled
 huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
 huddle watch                                                  # what agent sessions are doing, as it happens
+huddle digest --since 1w                                      # what they did this week, and overlaps
 huddle doctor                                                 # check that everything works
 ```
 

@@ -2,14 +2,22 @@
 
 use super::{Daemon, Inner, MAX_WAIT, log};
 use crate::{
-    activity::{self, Cursor, Event, WireEvent},
-    project::{may_see, repo_key},
-    proto::{ActivityFilter, ActivityInput, ActivityPage, ActivityRow, WatchCursor},
+    activity::{self, Cursor, Event, Overlap, Side, WireEvent},
+    project::{Project, may_see, repo_key},
+    proto::{
+        ActivityFilter, ActivityInput, ActivityPage, ActivityRow, Digest, DigestPerson, DigestSession, OverlapRow,
+        Party, WatchCursor,
+    },
+    team::TeamState,
     util,
 };
 use anyhow::{Result, anyhow};
 use iroh::EndpointId;
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 /// At most this many events in one `ActivitySince` answer.
 const WATCH_PAGE: usize = 500;
@@ -89,6 +97,11 @@ impl Daemon {
             self.activity_arrived.notify_waiters();
             g.activity_out.extend(events.iter().cloned());
         }
+        for e in &events {
+            if let Err(e) = self.check_overlap(g, e) {
+                log(&format!("overlap not checked: {e:#}"));
+            }
+        }
         Ok(events)
     }
 
@@ -139,7 +152,7 @@ impl Daemon {
         if peer == me {
             return false;
         }
-        let g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap();
         let Some(team) = g.team.as_ref() else { return false };
         let Some(person) = team.member(&peer).filter(|_| team.is_active(&peer)).map(|m| m.person.clone()) else {
             return false;
@@ -171,6 +184,13 @@ impl Daemon {
             Ok(ids) if !ids.is_empty() => self.activity_arrived.notify_waiters(),
             Ok(_) => {}
             Err(e) => log(&format!("activity from {} not kept: {e:#}", peer.fmt_short())),
+        }
+        // Replayed events too: a pair is kept once, and one whose other side came later is found now.
+        for e in &kept {
+            if let Err(e) = self.check_overlap(&mut g, e) {
+                log(&format!("overlap not checked: {e:#}"));
+                break;
+            }
         }
         gap
     }
@@ -273,8 +293,8 @@ impl Daemon {
         }
     }
 
-    /// Events this machine may show after `after`, from `since` on while `after` is at the start, that pass `filter`.
-    /// With none yet, waits up to `wait_secs` for one.
+    /// Events and overlaps this machine may show after `after`, from `since` on while `after` is at the start, that
+    /// pass `filter`. With none yet, waits up to `wait_secs` for one.
     pub(super) async fn activity_since(
         self: &Arc<Self>,
         after: WatchCursor,
@@ -282,16 +302,9 @@ impl Daemon {
         filter: ActivityFilter,
         wait_secs: u64,
     ) -> Result<ActivityPage> {
-        let project = match &filter.project {
-            Some(p) => {
-                let team = self.team_state().ok_or_else(|| anyhow!("not in a team, so there is no project '{p}'"))?;
-                Some(team.project(p)?)
-            }
-            None => None,
-        };
-        let person = filter.person.as_deref().map(util::slug);
-        let since = if after.events == 0 { since.unwrap_or(0) } else { 0 };
-        let me = self.key.public().to_string();
+        let shown = self.shown(&filter)?;
+        let events_since = if after.events == 0 { since.unwrap_or(0) } else { 0 };
+        let overlaps_since = if after.overlaps == 0 { since.unwrap_or(0) } else { 0 };
         let deadline = tokio::time::Instant::now() + Duration::from_secs(wait_secs.min(MAX_WAIT));
         let mut cursor = after;
         loop {
@@ -299,61 +312,221 @@ impl Daemon {
             let arrived = self.activity_arrived.notified();
             tokio::pin!(arrived);
             arrived.as_mut().enable();
-            let (rows, team) = {
+            let (rows, overlaps, team) = {
                 let g = self.inner.lock().unwrap();
-                let (rows, next) = g.store.activity_page(cursor.events, since, WATCH_PAGE)?;
+                let (rows, next) = g.store.activity_page(cursor.events, events_since, WATCH_PAGE)?;
                 cursor.events = cursor.events.max(next);
-                (rows, g.team.clone())
+                let (overlaps, next) = g.store.overlap_page(cursor.overlaps, overlaps_since, WATCH_PAGE)?;
+                cursor.overlaps = cursor.overlaps.max(next);
+                (rows, overlaps, g.team.clone())
             };
-            let scanned = !rows.is_empty();
-            let events: Vec<ActivityRow> = rows
-                .into_iter()
-                .filter(|e| person.as_ref().is_none_or(|p| *p == e.person))
-                .filter(|e| {
-                    project.as_ref().is_none_or(|p| {
-                        p.lists(e.ev.repo.as_deref())
-                            && (e.origin == me || e.origin.parse::<EndpointId>().is_ok_and(|o| p.has(&o)))
-                    })
-                })
-                .map(|e| {
-                    let mine = e.origin == me;
-                    let machine = if mine {
-                        self.machine.clone()
-                    } else {
-                        let member = e
-                            .origin
-                            .parse::<EndpointId>()
-                            .ok()
-                            .and_then(|o| team.as_ref().and_then(|t| t.member(&o)).map(|m| m.machine.clone()));
-                        member.unwrap_or_else(|| e.origin.chars().take(10).collect())
-                    };
-                    ActivityRow {
-                        id: e.id,
-                        machine,
-                        mine,
-                        person: e.person,
-                        label: e.ev.label,
-                        agent: e.ev.agent,
-                        repo: e.ev.repo,
-                        session: e.ev.session,
-                        seq: e.ev.seq,
-                        at: e.ev.at,
-                        kind: e.ev.kind,
-                        tool: e.ev.tool,
-                        class: e.ev.class,
-                        target: e.ev.target,
-                    }
-                })
-                .collect();
-            if !events.is_empty() || tokio::time::Instant::now() >= deadline {
-                return Ok(ActivityPage { events, overlaps: Vec::new(), cursor });
+            let scanned = !rows.is_empty() || !overlaps.is_empty();
+            let events: Vec<ActivityRow> =
+                rows.into_iter().filter(|e| shown.event(e)).map(|e| self.activity_row(team.as_ref(), e)).collect();
+            let overlaps: Vec<OverlapRow> =
+                overlaps.into_iter().filter(|o| shown.overlap(o)).map(|o| self.overlap_row(team.as_ref(), o)).collect();
+            if !events.is_empty() || !overlaps.is_empty() || tokio::time::Instant::now() >= deadline {
+                return Ok(ActivityPage { events, overlaps, cursor });
             }
-            // Every event on that page was filtered out: there may be more after it.
+            // Everything on that page was filtered out: there may be more after it.
             if scanned {
                 continue;
             }
             let _ = tokio::time::timeout_at(deadline, arrived).await;
         }
+    }
+
+    /// What `filter` lets through, its project looked up once. An unknown project is an error.
+    fn shown(&self, filter: &ActivityFilter) -> Result<Shown> {
+        let project = match &filter.project {
+            Some(p) => {
+                let team = self.team_state().ok_or_else(|| anyhow!("not in a team, so there is no project '{p}'"))?;
+                Some(team.project(p)?)
+            }
+            None => None,
+        };
+        Ok(Shown { project, person: filter.person.as_deref().map(util::slug), me: self.key.public().to_string() })
+    }
+
+    /// The name of the machine `origin` (an endpoint id): this one's own, the roster's, or the start of its id.
+    fn machine_of(&self, team: Option<&TeamState>, origin: &str) -> String {
+        if origin == self.key.public().to_string() {
+            return self.machine.clone();
+        }
+        let member =
+            origin.parse::<EndpointId>().ok().and_then(|o| team.and_then(|t| t.member(&o)).map(|m| m.machine.clone()));
+        member.unwrap_or_else(|| origin.chars().take(10).collect())
+    }
+
+    fn activity_row(&self, team: Option<&TeamState>, e: Event) -> ActivityRow {
+        ActivityRow {
+            id: e.id,
+            machine: self.machine_of(team, &e.origin),
+            mine: e.origin == self.key.public().to_string(),
+            person: e.person,
+            label: e.ev.label,
+            agent: e.ev.agent,
+            repo: e.ev.repo,
+            session: e.ev.session,
+            seq: e.ev.seq,
+            at: e.ev.at,
+            kind: e.ev.kind,
+            tool: e.ev.tool,
+            class: e.ev.class,
+            target: e.ev.target,
+        }
+    }
+
+    fn overlap_row(&self, team: Option<&TeamState>, o: Overlap) -> OverlapRow {
+        let party = |s: Side| Party { machine: self.machine_of(team, &s.origin), person: s.person, label: s.label };
+        OverlapRow { id: o.id, repo: o.repo, target: o.target, a: party(o.a), b: party(o.b), at: o.at }
+    }
+
+    /// After an event is kept: if it edited or wrote a file of a repository, notes each session of another person
+    /// that edited or wrote the same file within `overlap_minutes` of it. A pair of sessions is noted once per file.
+    pub(super) fn check_overlap(&self, g: &mut Inner, ev: &Event) -> Result<()> {
+        let w = &ev.ev;
+        let (Some(repo), Some(target), Some("edit" | "write")) = (&w.repo, &w.target, w.class.as_deref()) else {
+            return Ok(());
+        };
+        let window = i64::from(self.cfg.activity.overlap_minutes) * 60_000;
+        let this = Side {
+            origin: ev.origin.clone(),
+            session: w.session.clone(),
+            person: ev.person.clone(),
+            label: w.label.clone(),
+        };
+        let mut new = false;
+        for (other, at) in g.store.overlap_candidates(repo, target, &ev.person, w.at, window)? {
+            new |= g.store.overlap_insert(repo, target, &this, &other, at.max(w.at))?.is_some();
+        }
+        if new {
+            self.activity_arrived.notify_waiters();
+        }
+        Ok(())
+    }
+
+    /// The overlaps this machine's session `key` has not been told of yet, one line each, now noted as told. Not the
+    /// message path: no message, receipt or wake comes of it.
+    pub(super) fn overlap_notes(&self, g: &mut Inner, key: &str) -> Option<String> {
+        let me = self.key.public().to_string();
+        let session = g.store.activity_session_of(key).ok().flatten()?;
+        let untold = match g.store.overlap_untold(&me, &session) {
+            Ok(untold) if !untold.is_empty() => untold,
+            Ok(_) => return None,
+            Err(e) => {
+                log(&format!("overlaps not read: {e:#}"));
+                return None;
+            }
+        };
+        let minutes = self.cfg.activity.overlap_minutes;
+        let lines: Vec<String> = untold
+            .iter()
+            .map(|o| {
+                let other = if o.a.origin == me && o.a.session == session { &o.b } else { &o.a };
+                format!(
+                    "Huddle: {}/{} ({}) also edited {} in {} within the last {minutes} minutes.",
+                    util::printable(&other.person),
+                    util::printable(&other.label),
+                    util::printable(&self.machine_of(g.team.as_ref(), &other.origin)),
+                    util::printable(&o.target),
+                    util::printable(&o.repo),
+                )
+            })
+            .collect();
+        let ids: Vec<i64> = untold.iter().map(|o| o.id).collect();
+        if let Err(e) = g.store.overlap_mark_told(&ids) {
+            log(&format!("overlaps not marked told: {e:#}"));
+        }
+        Some(lines.join("\n"))
+    }
+
+    /// What the sessions this machine may show did from `since` on, before `until` (None: up to now), that pass
+    /// `filter`: per person and per session, and the overlaps in that time. Worked out here; nothing is sent.
+    pub(super) fn activity_digest(&self, since: i64, until: Option<i64>, filter: ActivityFilter) -> Result<Digest> {
+        let shown = self.shown(&filter)?;
+        let (events, overlaps, team) = {
+            let g = self.inner.lock().unwrap();
+            (g.store.activity_range(since, until)?, g.store.overlap_range(since, until)?, g.team.clone())
+        };
+        let team = team.as_ref();
+        #[derive(Default)]
+        struct Acc {
+            s: DigestSession,
+            calls: HashSet<(i64, Option<String>, Option<String>)>,
+            edited: HashMap<String, u64>,
+        }
+        let mut people: BTreeMap<String, BTreeMap<(String, String), Acc>> = BTreeMap::new();
+        for e in events.into_iter().filter(|e| shown.event(e)) {
+            let w = e.ev;
+            let acc = people.entry(e.person).or_default().entry((e.origin.clone(), w.session)).or_insert_with(|| Acc {
+                s: DigestSession {
+                    machine: self.machine_of(team, &e.origin),
+                    first_at: w.at,
+                    last_at: w.at,
+                    ..DigestSession::default()
+                },
+                ..Acc::default()
+            });
+            let s = &mut acc.s;
+            s.label = w.label;
+            s.agent = w.agent;
+            if w.repo.is_some() {
+                s.repo = w.repo;
+            }
+            s.first_at = s.first_at.min(w.at);
+            s.last_at = s.last_at.max(w.at);
+            match w.kind.as_str() {
+                "prompt" => s.prompts += 1,
+                "end" => s.ended = true,
+                "tool" => {
+                    let class = w.class.clone().unwrap_or_else(|| "other".into());
+                    // One call with several targets is logged as several events at the same time.
+                    if acc.calls.insert((w.at, w.tool.clone(), w.class.clone())) {
+                        s.tools += 1;
+                        *s.by_class.entry(class.clone()).or_default() += 1;
+                        if class == "shell"
+                            && let Some(kind) = &w.target
+                        {
+                            *s.commands.entry(kind.clone()).or_default() += 1;
+                        }
+                    }
+                    if matches!(class.as_str(), "edit" | "write")
+                        && let Some(file) = w.target
+                    {
+                        *acc.edited.entry(file).or_default() += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let people = people
+            .into_iter()
+            .map(|(person, sessions)| {
+                let mut files = BTreeSet::new();
+                let mut sessions: Vec<DigestSession> = sessions
+                    .into_values()
+                    .map(|mut acc| {
+                        files.extend(acc.edited.keys().map(|f| (acc.s.repo.clone(), f.clone())));
+                        let mut edited: Vec<(String, u64)> = acc.edited.into_iter().collect();
+                        edited.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(&y.0)));
+                        edited.truncate(10);
+                        acc.s.edited = edited;
+                        acc.s
+                    })
+                    .collect();
+                sessions.sort_by(|x, y| x.first_at.cmp(&y.first_at).then_with(|| x.label.cmp(&y.label)));
+                DigestPerson {
+                    person,
+                    prompts: sessions.iter().map(|s| s.prompts).sum(),
+                    tools: sessions.iter().map(|s| s.tools).sum(),
+                    edited_files: files.len() as u64,
+                    sessions,
+                }
+            })
+            .collect();
+        let overlaps = overlaps.into_iter().filter(|o| shown.overlap(o)).map(|o| self.overlap_row(team, o)).collect();
+        Ok(Digest { since, until: until.unwrap_or_else(util::now_ms), people, overlaps })
     }
 
     /// Drops what the log keeps no longer: events older than `keep_days`, then the earliest to arrive beyond
@@ -367,6 +540,37 @@ impl Daemon {
             Ok(n) => log(&format!("activity log: {n} old events dropped")),
             Err(e) => log(&format!("activity log not pruned: {e:#}")),
         }
+    }
+}
+
+/// Which rows a filter lets through: those of one person, or of sessions one project covers.
+struct Shown {
+    project: Option<Project>,
+    person: Option<String>,
+    /// This machine's endpoint id.
+    me: String,
+}
+
+impl Shown {
+    fn in_project(p: &Project, me: &str, origin: &str) -> bool {
+        origin == me || origin.parse::<EndpointId>().is_ok_and(|o| p.has(&o))
+    }
+
+    fn event(&self, e: &Event) -> bool {
+        self.person.as_ref().is_none_or(|p| *p == e.person)
+            && self
+                .project
+                .as_ref()
+                .is_none_or(|p| p.lists(e.ev.repo.as_deref()) && Self::in_project(p, &self.me, &e.origin))
+    }
+
+    /// Either side passing is enough.
+    fn overlap(&self, o: &Overlap) -> bool {
+        self.person.as_ref().is_none_or(|p| *p == o.a.person || *p == o.b.person)
+            && self.project.as_ref().is_none_or(|p| {
+                p.lists(Some(&o.repo))
+                    && (Self::in_project(p, &self.me, &o.a.origin) || Self::in_project(p, &self.me, &o.b.origin))
+            })
     }
 }
 
@@ -807,5 +1011,236 @@ mod tests {
     fn presence_says_this_engine_takes_activity_frames() {
         let d = test_daemon(Config::default());
         assert!(d.presence_of(Vec::new()).has(activity::FEATURE));
+    }
+
+    /// Logs this machine's own event as a hook would (in `repo`, at `at`), with its overlap check.
+    fn log_own(d: &super::Daemon, session: &str, seq: u64, at: i64, ev: WireEvent) -> Event {
+        let mut e = Event {
+            id: 0,
+            origin: d.key.public().to_string(),
+            person: d.person.clone(),
+            received_at: at,
+            ev: WireEvent { session: session.into(), seq, at, ..ev },
+        };
+        let mut g = d.inner.lock().unwrap();
+        e.id = g.store.activity_insert(std::slice::from_ref(&e)).unwrap()[0];
+        d.check_overlap(&mut g, &e).unwrap();
+        e
+    }
+
+    fn overlaps(d: &super::Daemon) -> Vec<crate::activity::Overlap> {
+        d.inner.lock().unwrap().store.overlap_page(0, 0, 100).unwrap().0
+    }
+
+    fn with(kind: &str, class: Option<&str>, tool: Option<&str>, target: Option<&str>, repo: &str) -> WireEvent {
+        WireEvent {
+            kind: kind.into(),
+            class: class.map(Into::into),
+            tool: tool.map(Into::into),
+            target: target.map(Into::into),
+            ..wire("x", 1, repo)
+        }
+    }
+
+    #[tokio::test]
+    async fn two_peoples_sessions_writing_one_file_close_together_overlap_once_per_pair() {
+        let w = world();
+        let now = crate::util::now_ms();
+        let a = ulid();
+        log_own(&w.d, &a, 1, now, with("tool", Some("write"), Some("Write"), Some("src/lib.rs"), "acme/api"));
+        assert!(overlaps(&w.d).is_empty(), "one session alone");
+        // Bob's session edits the same file: one overlap, with alex's session and bob's.
+        let b = ulid();
+        w.d.take_activity(w.bob.public(), vec![wire(&b, 1, "acme/api")], true);
+        let found = overlaps(&w.d);
+        assert_eq!(found.len(), 1);
+        let o = &found[0];
+        assert_eq!((o.repo.as_str(), o.target.as_str()), ("acme/api", "src/lib.rs"));
+        let mut people = [o.a.person.as_str(), o.b.person.as_str()];
+        people.sort_unstable();
+        assert_eq!(people, ["alex", "bob"]);
+        assert!((&o.a.origin, &o.a.session) < (&o.b.origin, &o.b.session));
+        // The same person's other session (alex's desktop) never overlaps with alex.
+        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 1, "acme/api")], true);
+        let desk: Vec<_> = overlaps(&w.d).into_iter().filter(|o| o.a.person == o.b.person).collect();
+        assert!(desk.is_empty(), "{desk:?}");
+        let count = || overlaps(&w.d).iter().filter(|o| o.a.session == a || o.b.session == a).count();
+        assert_eq!(count(), 1, "alex's two sessions don't overlap with each other");
+        assert_eq!(overlaps(&w.d).len(), 2, "bob's session overlaps with each of alex's");
+        let before = overlaps(&w.d).len();
+        // A read of it is no overlap.
+        let read = WireEvent { class: Some("read".into()), tool: Some("Read".into()), ..wire(&ulid(), 1, "acme/api") };
+        w.d.take_activity(w.bob.public(), vec![read], true);
+        // Nor the same path in another repository.
+        w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 1, &long_repo())], true);
+        // Nor an edit outside the window.
+        let window = i64::from(w.d.cfg.activity.overlap_minutes) * 60_000;
+        let old = WireEvent { at: now - window - 60_000, ..wire(&ulid(), 1, "acme/api") };
+        w.d.take_activity(w.bob.public(), vec![old], true);
+        assert_eq!(overlaps(&w.d).len(), before);
+        // Again, by either side: no second row.
+        w.d.take_activity(w.bob.public(), vec![wire(&b, 2, "acme/api")], true);
+        log_own(&w.d, &a, 2, now, with("tool", Some("edit"), Some("Edit"), Some("src/lib.rs"), "acme/api"));
+        assert_eq!(overlaps(&w.d).len(), before);
+        // A third session makes a new pair.
+        let c = ulid();
+        w.d.take_activity(w.bob.public(), vec![wire(&c, 1, "acme/api")], true);
+        let third: Vec<_> = overlaps(&w.d).into_iter().filter(|o| o.a.session == c || o.b.session == c).collect();
+        assert_eq!(third.len(), 2, "with alex's session on the laptop and the one on the desktop: {third:?}");
+        // Shown by watch, both events and overlaps, with the cursor moving past both.
+        let page = w.d.activity_since(WatchCursor::default(), None, ActivityFilter::default(), 0).await.unwrap();
+        assert_eq!(page.overlaps.len(), overlaps(&w.d).len());
+        assert_eq!(page.cursor.overlaps, overlaps(&w.d).last().unwrap().id);
+        let lone = &page.overlaps[0];
+        let mut machines = [lone.a.machine.as_str(), lone.b.machine.as_str()];
+        machines.sort_unstable();
+        let mut expected = [w.d.machine.as_str(), "xps"];
+        expected.sort_unstable();
+        assert_eq!(machines, expected);
+        let next = w.d.activity_since(page.cursor, None, ActivityFilter::default(), 0).await.unwrap();
+        assert!(next.overlaps.is_empty() && next.events.is_empty());
+        // By person: either side.
+        let bobs = ActivityFilter { person: Some("bob".into()), ..Default::default() };
+        let page = w.d.activity_since(WatchCursor::default(), None, bobs, 0).await.unwrap();
+        assert!(page.overlaps.iter().all(|o| o.a.person == "bob" || o.b.person == "bob") && !page.overlaps.is_empty());
+        let carols = ActivityFilter { person: Some("carol".into()), ..Default::default() };
+        assert!(w.d.activity_since(WatchCursor::default(), None, carols, 0).await.unwrap().overlaps.is_empty());
+        // Gone with a session's last event.
+        w.d.inner.lock().unwrap().store.activity_delete(&w.bob.public().to_string(), Some("acme/api")).unwrap();
+        assert!(overlaps(&w.d).iter().all(|o| o.a.person != "bob" && o.b.person != "bob"));
+    }
+
+    #[tokio::test]
+    async fn a_session_is_told_of_its_overlaps_once_and_claude_code_never_through_a_hook() {
+        let w = world();
+        let now = crate::util::now_ms();
+        for agent in ["codex", "claude-code"] {
+            w.d.hook(hook(agent, "s1", "start", Some(ActivityInput::default()))).await.unwrap();
+            let key = format!("{agent}:s1");
+            let session = w.d.inner.lock().unwrap().store.activity_session_of(&key).unwrap().unwrap();
+            log_own(&w.d, &session, 100, now, with("tool", Some("edit"), Some("Edit"), Some("src/lib.rs"), "acme/api"));
+        }
+        w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 1, "acme/api")], true);
+        assert_eq!(overlaps(&w.d).len(), 2);
+        let text = w.d.hook(hook("codex", "s1", "prompt", Some(ActivityInput::default()))).await.unwrap().text;
+        let expected = "Huddle: bob/api-codex (xps) also edited src/lib.rs in acme/api within the last 120 minutes.";
+        assert_eq!(text.as_deref(), Some(expected));
+        // Once.
+        let again = w.d.hook(hook("codex", "s1", "prompt", Some(ActivityInput::default()))).await.unwrap().text;
+        assert!(again.is_none(), "{again:?}");
+        // Claude Code's hooks print nothing, and its overlap stays untold (it is shown by watch and digest).
+        let reply = w.d.hook(hook("claude-code", "s1", "prompt", Some(ActivityInput::default()))).await.unwrap();
+        assert!(reply.text.is_none());
+        let me = w.d.key.public().to_string();
+        let g = w.d.inner.lock().unwrap();
+        let codex = g.store.activity_session_of("codex:s1").unwrap().unwrap();
+        let claude = g.store.activity_session_of("claude-code:s1").unwrap().unwrap();
+        assert!(g.store.overlap_untold(&me, &codex).unwrap().is_empty());
+        assert_eq!(g.store.overlap_untold(&me, &claude).unwrap().len(), 1);
+        let told: i64 = g.store.overlap_page(0, 0, 10).unwrap().0.len() as i64;
+        assert_eq!(told, 2);
+    }
+
+    #[tokio::test]
+    async fn a_digest_counts_per_session_and_person_within_its_bounds() {
+        let w = world();
+        let now = crate::util::now_ms();
+        let api = "acme/api";
+        let s1 = ulid();
+        let mut seq = 0;
+        let mut own = |at: i64, ev: WireEvent| {
+            seq += 1;
+            log_own(&w.d, &s1, seq, at, ev);
+        };
+        own(now - 50_000, with("start", None, None, None, api));
+        own(now - 49_000, with("prompt", None, None, None, api));
+        own(now - 48_000, with("prompt", None, None, None, api));
+        // One call with two targets: one call.
+        own(now - 47_000, with("tool", Some("edit"), Some("apply_patch"), Some("src/lib.rs"), api));
+        own(now - 47_000, with("tool", Some("edit"), Some("apply_patch"), Some("src/a.rs"), api));
+        own(now - 46_000, with("tool", Some("shell"), Some("Bash"), Some("cargo test"), api));
+        own(now - 45_000, with("tool", Some("shell"), Some("Bash"), Some("cargo test"), api));
+        own(now - 44_000, with("tool", Some("shell"), Some("Bash"), Some("other"), api));
+        own(now - 43_000, with("tool", Some("read"), Some("Read"), Some("src/x.rs"), api));
+        own(now - 42_000, with("tool", Some("edit"), Some("Edit"), Some("src/lib.rs"), api));
+        own(now - 41_000, with("end", None, None, None, api));
+        // Two hours ago, another session: outside the last hour.
+        log_own(&w.d, &ulid(), 1, now - 7_200_000, with("prompt", None, None, None, api));
+        // A session with twelve files: the top ten, by count then name.
+        let s4 = ulid();
+        for (i, f) in (0..12).map(|i| format!("f{i:02}")).chain(["f11".into(), "f11".into()]).enumerate() {
+            log_own(
+                &w.d,
+                &s4,
+                i as u64 + 1,
+                now - 30_000 + i as i64,
+                with("tool", Some("write"), Some("Write"), Some(&f), api),
+            );
+        }
+        // Bob's, and one of alex's desktop in a repository the project doesn't list.
+        let b = ulid();
+        w.d.take_activity(
+            w.bob.public(),
+            vec![
+                WireEvent { kind: "prompt".into(), tool: None, class: None, target: None, ..wire(&b, 1, api) },
+                wire(&b, 2, api),
+            ],
+            true,
+        );
+        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 1, "acme/web")], true);
+
+        let d = w.d.activity_digest(now - 3_600_000, None, ActivityFilter::default()).unwrap();
+        assert_eq!(d.since, now - 3_600_000);
+        assert!(d.until >= now);
+        let people: Vec<&str> = d.people.iter().map(|p| p.person.as_str()).collect();
+        assert_eq!(people, ["alex", "bob"]);
+        let alex = &d.people[0];
+        assert_eq!(alex.sessions.len(), 3, "the laptop's two sessions and the desktop's one");
+        let first = alex.sessions.iter().find(|s| s.first_at == now - 50_000).unwrap();
+        assert_eq!((first.prompts, first.tools, first.ended), (2, 6, true));
+        assert_eq!((first.first_at, first.last_at), (now - 50_000, now - 41_000));
+        let by_class: Vec<(&str, u64)> = first.by_class.iter().map(|(k, n)| (k.as_str(), *n)).collect();
+        assert_eq!(by_class, [("edit", 2), ("read", 1), ("shell", 3)]);
+        let commands: Vec<(&str, u64)> = first.commands.iter().map(|(k, n)| (k.as_str(), *n)).collect();
+        assert_eq!(commands, [("cargo test", 2), ("other", 1)]);
+        assert_eq!(first.edited, [("src/lib.rs".to_string(), 2), ("src/a.rs".to_string(), 1)]);
+        assert_eq!(
+            (first.machine.as_str(), first.label.as_str(), first.repo.as_deref()),
+            (w.d.machine.as_str(), "api-codex", Some(api))
+        );
+        let many = alex.sessions.iter().find(|s| s.tools == 14).unwrap();
+        assert_eq!(many.edited.len(), 10);
+        assert_eq!(many.edited[0], ("f11".to_string(), 3));
+        assert_eq!(many.edited[1], ("f00".to_string(), 1));
+        assert!(!many.ended);
+        assert_eq!(alex.prompts, 2);
+        assert_eq!(
+            alex.edited_files,
+            2 + 12 + 1,
+            "src/lib.rs, src/a.rs, f00..f11, and the desktop's src/lib.rs in acme/web"
+        );
+        let bob = &d.people[1];
+        assert_eq!((bob.prompts, bob.tools, bob.edited_files), (1, 1, 1));
+        assert_eq!(bob.sessions[0].machine, "xps");
+        assert!(!d.overlaps.is_empty() && d.overlaps.iter().all(|o| o.target == "src/lib.rs"));
+        // Until: only the older session.
+        let earlier =
+            w.d.activity_digest(now - 3 * 3_600_000, Some(now - 3_600_000), ActivityFilter::default()).unwrap();
+        assert_eq!(earlier.until, now - 3_600_000);
+        assert_eq!(earlier.people.len(), 1);
+        assert_eq!((earlier.people[0].prompts, earlier.people[0].sessions.len()), (1, 1));
+        assert!(earlier.overlaps.is_empty());
+        // By person.
+        let bobs = ActivityFilter { person: Some("bob".into()), ..Default::default() };
+        let d = w.d.activity_digest(now - 3_600_000, None, bobs).unwrap();
+        assert_eq!(d.people.iter().map(|p| p.person.as_str()).collect::<Vec<_>>(), ["bob"]);
+        assert!(!d.overlaps.is_empty(), "an overlap with bob on either side");
+        // By project: the desktop's session in acme/web is not in it.
+        let project = ActivityFilter { project: Some("api".into()), ..Default::default() };
+        let d = w.d.activity_digest(now - 3_600_000, None, project).unwrap();
+        assert_eq!(d.people[0].sessions.len(), 2);
+        assert!(d.people[0].sessions.iter().all(|s| s.repo.as_deref() == Some(api)));
+        let unknown = ActivityFilter { project: Some("nope".into()), ..Default::default() };
+        assert!(w.d.activity_digest(0, None, unknown).is_err());
     }
 }

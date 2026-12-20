@@ -3,7 +3,7 @@
 //! folder per message, and go with their message.
 
 use crate::{
-    activity::{Cursor, Event, WireEvent},
+    activity::{Cursor, Event, Overlap, Side, WireEvent},
     files,
     proto::{Attachment, DayCount, Message, Tier},
 };
@@ -1146,6 +1146,125 @@ impl Store {
         transaction.commit()?;
         Ok(gone)
     }
+
+    /// Events from `since` on, before `until` (None: up to now and later), in id order.
+    pub fn activity_range(&self, since: i64, until: Option<i64>) -> Result<Vec<Event>> {
+        let mut statement = self
+            .db
+            .prepare_cached(&format!("SELECT {ACTIVITY_COLS} FROM activity WHERE at >= ?1 AND at < ?2 ORDER BY id"))?;
+        let events = statement
+            .query_map(params![since, until.unwrap_or(i64::MAX)], activity_event)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(events)
+    }
+
+    /// The activity id of the session `key`, if it has logged anything here.
+    pub fn activity_session_of(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT session FROM activity_sessions WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// The sessions of people other than `person` that edited or wrote `target` in `repo` within `window` ms of `at`:
+    /// each once, with the label of its latest such event and the latest time.
+    pub fn overlap_candidates(
+        &self,
+        repo: &str,
+        target: &str,
+        person: &str,
+        at: i64,
+        window: i64,
+    ) -> Result<Vec<(Side, i64)>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT origin, session, person, label, MAX(at) FROM activity
+              WHERE repo = ?1 AND target = ?2 AND class IN ('edit', 'write') AND person <> ?3
+                AND at BETWEEN ?4 AND ?5
+              GROUP BY origin, session",
+        )?;
+        let rows = statement
+            .query_map(params![repo, target, person, at.saturating_sub(window), at.saturating_add(window)], |r| {
+                Ok((Side { origin: r.get(0)?, session: r.get(1)?, person: r.get(2)?, label: r.get(3)? }, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Keeps the overlap of sessions `x` and `y` on `target` in `repo`, once per pair whichever comes first. Returns
+    /// its id when it is new.
+    pub fn overlap_insert(&self, repo: &str, target: &str, x: &Side, y: &Side, at: i64) -> Result<Option<i64>> {
+        let (a, b) = if (&x.origin, &x.session) <= (&y.origin, &y.session) { (x, y) } else { (y, x) };
+        let n = self.db.execute(
+            "INSERT OR IGNORE INTO activity_overlaps (repo, target, a_origin, a_session, a_person, b_origin, b_session,
+             b_person, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![repo, target, a.origin, a.session, a.person, b.origin, b.session, b.person, at],
+        )?;
+        Ok((n == 1).then(|| self.db.last_insert_rowid()))
+    }
+
+    /// Up to `limit` overlaps after id `after` (from `since` on), in id order, and the id to ask after next: the last
+    /// one here, or with none, the newest there is.
+    pub fn overlap_page(&self, after: i64, since: i64, limit: usize) -> Result<(Vec<Overlap>, i64)> {
+        let overlaps =
+            self.overlaps_where("id > ?1 AND at >= ?2 ORDER BY id LIMIT ?3", params![after, since, limit as i64])?;
+        let next = match overlaps.last() {
+            Some(o) => o.id,
+            None => self
+                .db
+                .query_row("SELECT COALESCE(MAX(id), 0) FROM activity_overlaps", [], |r| r.get::<_, i64>(0))?
+                .max(after),
+        };
+        Ok((overlaps, next))
+    }
+
+    /// Overlaps from `since` on, before `until` (None: up to now and later), in id order.
+    pub fn overlap_range(&self, since: i64, until: Option<i64>) -> Result<Vec<Overlap>> {
+        self.overlaps_where("at >= ?1 AND at < ?2 ORDER BY id", params![since, until.unwrap_or(i64::MAX)])
+    }
+
+    /// The overlaps of `origin`'s session `session` it has not been told of yet.
+    pub fn overlap_untold(&self, origin: &str, session: &str) -> Result<Vec<Overlap>> {
+        self.overlaps_where(
+            "told = 0 AND ((a_origin = ?1 AND a_session = ?2) OR (b_origin = ?1 AND b_session = ?2)) ORDER BY id",
+            params![origin, session],
+        )
+    }
+
+    /// Notes that the sessions involved were told of these overlaps.
+    pub fn overlap_mark_told(&self, ids: &[i64]) -> Result<()> {
+        let transaction = self.db.unchecked_transaction()?;
+        for id in ids {
+            transaction.execute("UPDATE activity_overlaps SET told = 1 WHERE id = ?1", [id])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    fn overlaps_where(&self, condition: &str, args: impl rusqlite::Params) -> Result<Vec<Overlap>> {
+        // Each side's label: that of its latest event kept here.
+        let label = |side: &str| {
+            format!(
+                "COALESCE((SELECT label FROM activity WHERE origin = {side}_origin AND session = {side}_session
+                  ORDER BY id DESC LIMIT 1), '')"
+            )
+        };
+        let mut statement = self.db.prepare_cached(&format!(
+            "SELECT id, repo, target, a_origin, a_session, a_person, {}, b_origin, b_session, b_person, {}, at
+               FROM activity_overlaps WHERE {condition}",
+            label("a"),
+            label("b")
+        ))?;
+        let overlaps = statement
+            .query_map(args, |r| {
+                Ok(Overlap {
+                    id: r.get(0)?,
+                    repo: r.get(1)?,
+                    target: r.get(2)?,
+                    a: Side { origin: r.get(3)?, session: r.get(4)?, person: r.get(5)?, label: r.get(6)? },
+                    b: Side { origin: r.get(7)?, session: r.get(8)?, person: r.get(9)?, label: r.get(10)? },
+                    at: r.get(11)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(overlaps)
+    }
 }
 
 /// Drops overlaps where either session has no event kept any more.
@@ -1887,6 +2006,35 @@ mod tests {
         assert_eq!(store.activity_page(0, 1_000, 10).unwrap(), (vec![], more[0]));
         // A page is at most `limit` long.
         assert_eq!(store.activity_page(0, 0, 1).unwrap().1, ids[0]);
+    }
+
+    #[test]
+    fn an_overlap_is_kept_once_per_pair_told_once_and_pruned_with_age() {
+        let store = Store::open(Path::new(":memory:"), std::env::temp_dir()).unwrap();
+        let side = |origin: &str, session: &str, person: &str| crate::activity::Side {
+            origin: origin.into(),
+            session: session.into(),
+            person: person.into(),
+            label: String::new(),
+        };
+        let (x, y) = (side("o2", "s2", "bob"), side("o1", "s1", "alex"));
+        let id = store.overlap_insert("acme/api", "src/lib.rs", &x, &y, 100).unwrap();
+        assert!(id.is_some());
+        // The other way round is the same pair.
+        assert_eq!(store.overlap_insert("acme/api", "src/lib.rs", &y, &x, 200).unwrap(), None);
+        let (page, next) = store.overlap_page(0, 0, 10).unwrap();
+        assert_eq!((page.len(), next), (1, id.unwrap()));
+        assert_eq!((page[0].a.origin.as_str(), page[0].b.origin.as_str()), ("o1", "o2"));
+        assert_eq!(store.overlap_page(next, 0, 10).unwrap(), (vec![], next));
+        assert!(store.overlap_page(0, 101, 10).unwrap().0.is_empty());
+        assert_eq!(store.overlap_untold("o2", "s2").unwrap().len(), 1);
+        assert!(store.overlap_untold("o2", "s1").unwrap().is_empty());
+        store.overlap_mark_told(&[id.unwrap()]).unwrap();
+        assert!(store.overlap_untold("o1", "s1").unwrap().is_empty());
+        assert_eq!(store.overlap_range(100, Some(101)).unwrap().len(), 1);
+        assert!(store.overlap_range(101, None).unwrap().is_empty());
+        store.activity_prune(101, 10).unwrap();
+        assert!(store.overlap_page(0, 0, 10).unwrap().0.is_empty());
     }
 
     #[test]

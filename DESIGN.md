@@ -649,8 +649,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
   Copilot (hooks), opencode (plugin); `setup [--remove]`, launchd/systemd service, `doctor`. Amp: MCP only, by hand.
 - **M3, ship** (done): GitHub Actions builds for macOS, Linux and Windows; upstream's installers and
   self-update, removed in Huddle.
-- **M4, team features**: file-overlap warnings ("bob/api-codex is also editing src/auth.rs", from
-  `PostToolUse` edit paths), anchor mailbox and history, hold/approve notifications, web dashboard.
+- **M4, team features**: file-overlap warnings (done in the activity log: see Overlap warnings), anchor mailbox and history, hold/approve notifications, web dashboard.
 
 ## Defaults (easy to change)
 
@@ -658,6 +657,9 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 - License: MIT OR Apache-2.0.
 - Inbound policy between teammates: `accept` (per-person `hold`/`refuse` available).
 - Teammates see repo@branch and the last component of the working directory; full paths are opt-in.
+- Activity capture is on, metadata only; events are kept 14 days and at most 50,000 of them.
+- Overlap window: 120 minutes. Overlaps count edits and writes only, between different people.
+- `huddle watch` starts an hour back; `huddle digest` covers the last day.
 
 ## Prior art
 
@@ -690,7 +692,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `activity.capture` | `true` | log what this machine's agent sessions do, metadata only (see Activity log); a value that can't be read turns it off |
 | `activity.keep_days` | `14` | how long events are kept, and how far back history is served and taken |
 | `activity.max_events` | `50000` | events kept at most; the earliest to arrive go first |
-| `activity.overlap_minutes` | `120` | not used yet |
+| `activity.overlap_minutes` | `120` | how close in time two people's sessions must edit one file to count as an overlap |
 
 A session in a folder that is off (by its own folder or any other its agent names, links followed) never registers:
 its tools say its user turned Huddle off for the folder, its hooks print nothing, and its agent sends no files
@@ -703,25 +705,66 @@ run (Codex before `/hooks` trusts them) is judged by the MCP process's folder.
 
 ## Activity log
 
-Each agent session's hooks log typed events: `start`, `prompt`, `tool`, `stop` and `end` (`src/activity.rs`). The hook
-process reduces its payload before anything leaves it (`activity::reduce`): it reads only the tool's name and input,
-and keeps the tool name, its class (`read`, `edit`, `write`, `shell`, `search`, `web`, `subagent`, `mcp`, `todo`,
-`other`) and targets. A file tool's target is its path relative to the repository root (found by walking up to `.git`);
-a path outside the repository gives none. A shell call's target is a command kind (`git push`, `cargo test`, `other`),
-never the command line. A prompt event carries nothing. The daemon checks again what it gets (the socket is open to
-any local process): it works out the class itself and drops a target that isn't a plain relative path or a known
-command kind.
+### Events and their one writer
 
-Events are stored in SQLite (`activity`, numbered per session by an opaque ULID that is never the agent's key) and
-pruned at daemon start by `keep_days` and then `max_events` in arrival order. A session's label is the name it went by
-before any title renamed it, so the title Claude Code writes from the prompt never reaches the log. Claude Code's hooks
-(`SessionStart`, `UserPromptSubmit`, `PostToolUse` with matcher `*`, `Stop`, `SessionEnd`, written by `huddle setup` into
-its `settings.json`) feed only this log: they print nothing and never register or reach a session. Antigravity's prompt
-hook, which runs before every model call, is not logged. Nothing is logged in a folder that is off, for `cli` sessions,
-or with `capture = false` in either the hook's or the daemon's config.
+Each agent session's hooks log typed events: `start`, `prompt`, `tool`, `stop` and `end` (`src/activity.rs`). Kinds and
+classes go between machines as strings checked against fixed lists (`KINDS`, `CLASSES`), not as enum variants, so a
+value an older reader doesn't know can't make it fail a whole frame. An event (`WireEvent`) has an opaque session id (a
+ULID made by the machine that hosts the session, never the agent's own key), a number per session, a time, a label,
+the agent, the repository, the kind, and for a tool call its tool name, class and target. No field holds free text.
 
-`huddle watch` long-polls the daemon (`ActivitySince`) and prints one line per event, or one JSON object with
-`--json`.
+Only the daemon that hosts a session gives it its id and numbers (`activity_sessions`, keyed by the agent key, which
+stays on that machine), so only that machine writes that session's log. An event names no origin and no person: the
+receiving machine sets the origin to the QUIC peer the event came from and the person to that peer's person in the
+roster. A peer can therefore author events only as itself, and since the uniqueness key is (origin, session, number),
+it can't write into another machine's session.
+
+Events are not signed. Signatures would matter only if a third machine relayed them, and they would do nothing for
+who may read them. Instead: a machine outside the team can't connect (`PeerProto::accept`, `on_wire`, `dial_loop`);
+only the origin serves its sessions' events, checking `may_see` for that peer against the team as it stands at every
+push and every history answer; and the receiver keeps an event only if it may see it from the origin's side. The cost:
+history is available only while the origin is online. A removed machine keeps what it already received; no design can
+take that back.
+
+### Redaction, and where it runs
+
+The hook process reduces its payload before anything leaves it (`activity::reduce`). It reads only the tool's name
+(`tool_name`, `toolName`, `toolCall.name` or `tool`) and its input (`tool_input`, `toolArgs`, `toolCall.args` or
+`args`), and keeps the tool name, its class (`read`, `edit`, `write`, `shell`, `search`, `web`, `subagent`, `mcp`,
+`todo`, `other`) and targets. A file tool's target is its path relative to the repository root (found by walking up to
+`.git`, with no git process); a path outside the repository gives none. For `apply_patch`, only the paths on its
+`*** Add/Update/Delete File:` lines are read. A shell call's target is a command kind (`git push`, `cargo test`,
+`other`), never the command line. Other classes get no target. A prompt event carries nothing: no text, length or hash.
+
+The daemon checks again what it gets (the socket is open to any local process): it works out the class itself from
+the tool name and drops a target that isn't a plain relative path or a known command kind (`activity::valid_target`),
+keeping at most 16. A machine that receives events checks each one the same way (`activity::tidy`).
+
+A session's label is the name it went by before any title renamed it (`Live::former`), so the title Claude Code writes
+from the prompt never reaches the log. Claude Code's hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse` with
+matcher `*`, `Stop`, `SessionEnd`, written by `huddle setup` into its `settings.json`) feed only this log: they print
+nothing and never register or reach a session. `PostToolUseFailure` is not installed, because whether an older Claude
+Code accepts a settings file with a hook event it doesn't know is unverified. Antigravity's prompt hook, which runs
+before every model call, is not logged, nor are opencode's and pi's mail checks (`poll` every few seconds while idle,
+and pi's `post-tool-use` at each turn's end), which say nothing about what the session did. Hermes sends its prompt, tool name, stop and end through the bridge. Nothing
+is logged in a folder that is off, for `cli` sessions, or with `capture = false` in either the hook's or the daemon's
+config.
+
+### Who may see an event
+
+`project::may_see(team, scope, owner, peer, repo, cli)` is the one rule for presence, mail and the activity log: the
+peer must be an active member, and then either belong to the session's own person or share a project with the
+session's machine that lists the repository. Presence (`Shared::for_peer`) and mail (`receive_to`) call it; the
+activity log calls it on push and on history answers (from this machine's side) and on receive and purge (from the
+origin's side). Events are scoped by the repository recorded on each event, not the session's current one.
+
+### Store and retention
+
+Events are stored in SQLite (`activity`, with `AUTOINCREMENT` so a purge of the newest rows can't make an id come back
+and a watch cursor skip rows) and inserted with `INSERT OR IGNORE`, so a replayed history page changes nothing. The
+rule, run at daemon start and with presence's full resend once a minute: drop events older than `keep_days`, then the
+earliest to arrive beyond `max_events` (arrival order, so a clock that jumps can't evict real rows), then session ids
+and overlaps not heard of within `keep_days`. A received event's time is clamped to when it arrived.
 
 ### Replication
 
@@ -758,6 +801,66 @@ field or ALPN changed.
 Debug builds write every frame a link sends and reads, before QUIC encrypts it, to the file `HUDDLE_WIRE_TAP` names
 (one JSON line per frame). `tests/e2e/activity.py` uses it to check that a machine outside the project is sent no
 activity frame, and that no planted secret appears in any frame, database, log or hook output.
+
+### huddle watch
+
+`huddle watch` long-polls the daemon (`ActivitySince`) with a cursor of the last event id and overlap id it printed,
+kept by the CLI, so a daemon restart loses nothing. The daemon answers with up to 500 rows after the cursor (`since`
+applies only to the first call), or waits up to `wait_secs` on `activity_arrived`, which every insert wakes. `--project`
+keeps the rows of repositories the project lists from machines in it; `--person` keeps one person's. An overlap passes
+either filter when either side does. A daemon from before `watch` answers "bad request", and the CLI says to run
+`huddle stop`.
+
+### Overlap warnings
+
+After each event is stored, logged here or received, `Daemon::check_overlap` looks at it if it edited or wrote a file
+in a repository: it finds the sessions of other people that edited or wrote the same file in the same repository
+within `overlap_minutes` of it, and keeps one row per pair in `activity_overlaps`, the pair ordered by (origin,
+session) so it is kept once whichever side comes first. Reads don't count, nor do two sessions of the same person. A
+third session makes a new pair. Each machine works out overlaps from the events it may see, so no other scope check is
+needed. Rows go when either session has no event left, or with age.
+
+An overlap shows in `huddle watch` (`! overlap acme/api src/lib.rs: alex/api-claude (laptop) and bob/api-codex (desk),
+14:02`), in `huddle digest`, and once to the session on this machine: at its next `start` or `prompt` hook, a line
+`Huddle: <person>/<label> (<machine>) also edited <file> in <repo> within the last <N> minutes.` goes before any other
+hook text, and the row is marked told. That is hook output, not a message: no message, receipt, reply or wake comes of
+it, so it can't loop between agents. Claude Code sessions are not told, because their hooks print nothing.
+
+### Digest
+
+`huddle digest` (`ActivityDigest`) is worked out in the daemon from the events and overlaps in the period that pass the
+same filters, with no model call and nothing sent. Per person: prompts, tool calls and distinct files edited. Per
+session: machine, label, agent, repository, first and last time, whether its end was logged, prompts, tool calls by
+class, shell calls by command kind and the ten files edited or written most. A tool call with several targets is
+logged as several events at the same time; the digest counts it once.
+
+### Measured
+
+`tests/e2e/activity_bench.py` times a Claude Code `PostToolUse` hook with capture on and off, and the delay from alex's
+hook to bob's `huddle watch` line. Its output on 2026-12-20, in this development container only (Linux 6.18, x86_64,
+4 CPUs, Intel Xeon Processor @ 2.30GHz), one run per build:
+
+```
+build: target/release/huddle
+hook overhead, capture = true: min 13.16 ms, median 16.53 ms, max 24.20 ms, n = 200
+hook overhead, capture = false: min 12.47 ms, median 16.10 ms, max 21.25 ms, n = 200
+difference of medians (calculated, capture on minus off): 0.43 ms
+delivery delay (alex's hook start to bob's watch line): min 7.44 ms, median 8.01 ms, max 10.26 ms, n = 50
+  timeouts (no line within 30 s): 0
+
+build: target/debug/huddle
+hook overhead, capture = true: min 15.86 ms, median 20.35 ms, max 25.41 ms, n = 200
+hook overhead, capture = false: min 14.19 ms, median 17.50 ms, max 40.77 ms, n = 200
+difference of medians (calculated, capture on minus off): 2.85 ms
+delivery delay (alex's hook start to bob's watch line): min 13.88 ms, median 17.14 ms, max 21.66 ms, n = 50
+  timeouts (no line within 30 s): 0
+```
+
+The delay includes the hook process's own time and the watch long-poll wake; both machines ran on one box over the
+local network, on one clock. Runs of an earlier build of this change on the same container gave a difference of
+medians of 1.02 ms (release) and -1.21 ms (debug), so a single run does not separate the cost of capture from the
+spread between runs. The capture map measured a release-build hook median of 14.51 ms before this change; that number
+is quoted here, not measured again.
 
 ## Troubleshooting
 

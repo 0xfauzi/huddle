@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// How quickly a session sees a message (ordered fastest first).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -307,6 +308,14 @@ pub enum Request {
         filter: ActivityFilter,
         #[serde(default)]
         wait_secs: u64,
+    },
+    /// A summary of the activity this machine may show from `since` on, before `until` (None: now) (`huddle digest`).
+    ActivityDigest {
+        since: i64,
+        #[serde(default)]
+        until: Option<i64>,
+        #[serde(default)]
+        filter: ActivityFilter,
     },
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
@@ -740,6 +749,49 @@ pub struct ActivityPage {
     #[serde(default)]
     pub overlaps: Vec<OverlapRow>,
     pub cursor: WatchCursor,
+}
+
+/// What `ActivityDigest` returns: per person and per session, what their sessions did in a period, and the overlaps.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Digest {
+    pub since: i64,
+    pub until: i64,
+    pub people: Vec<DigestPerson>,
+    #[serde(default)]
+    pub overlaps: Vec<OverlapRow>,
+}
+
+/// One person's sessions in a digest, with their totals.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DigestPerson {
+    pub person: String,
+    pub prompts: u64,
+    pub tools: u64,
+    /// Distinct files (by repository and path) edited or written, across the person's sessions.
+    pub edited_files: u64,
+    pub sessions: Vec<DigestSession>,
+}
+
+/// One session in a digest.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DigestSession {
+    pub machine: String,
+    pub label: String,
+    pub agent: String,
+    pub repo: Option<String>,
+    pub first_at: i64,
+    pub last_at: i64,
+    /// Its end was logged in the period.
+    pub ended: bool,
+    pub prompts: u64,
+    /// Tool calls: events of one call with several targets count once.
+    pub tools: u64,
+    /// Tool calls by class.
+    pub by_class: BTreeMap<String, u64>,
+    /// Shell calls by command kind.
+    pub commands: BTreeMap<String, u64>,
+    /// The 10 files edited or written most, with how many times: by count, then name.
+    pub edited: Vec<(String, u64)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

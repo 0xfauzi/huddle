@@ -558,15 +558,126 @@ pub fn activity_line(r: &ActivityRow) -> String {
 
 /// One activity event as a JSON object on one line: `{"type":"event", ...}`.
 pub fn activity_json(r: &ActivityRow) -> String {
-    let mut v = serde_json::json!({"type": "event"});
-    if let (Some(o), serde_json::Value::Object(row)) = (v.as_object_mut(), serde_json::json!(r)) {
+    tagged("event", serde_json::json!(r))
+}
+
+/// One overlap as a JSON object on one line: `{"type":"overlap", ...}`.
+pub fn overlap_json(o: &OverlapRow) -> String {
+    tagged("overlap", serde_json::json!(o))
+}
+
+fn tagged(kind: &str, row: serde_json::Value) -> String {
+    let mut v = serde_json::json!({"type": kind});
+    if let (Some(o), serde_json::Value::Object(row)) = (v.as_object_mut(), row) {
         o.extend(row);
     }
     v.to_string()
 }
 
-/// `ms` since the epoch as `HH:MM:SS`, local time where the system says what that is (UTC elsewhere).
-fn clock(ms: i64) -> String {
+/// A string from the log on one line, with no control character: labels and targets can come from a teammate.
+fn plain(s: &str) -> String {
+    util::printable(s).replace(['\n', '\t'], " ")
+}
+
+/// `person/label`, or the person alone for a session with no label.
+fn party(person: &str, label: &str) -> String {
+    if label.is_empty() { plain(person) } else { format!("{}/{}", plain(person), plain(label)) }
+}
+
+/// One overlap for `huddle watch`:
+/// `! overlap acme/api src/lib.rs: alex/api-claude (laptop) and bob/api-codex (desk), 14:02`.
+pub fn overlap_line(o: &OverlapRow) -> String {
+    format!(
+        "! overlap {} {}: {} ({}) and {} ({}), {}",
+        plain(&o.repo),
+        plain(&o.target),
+        party(&o.a.person, &o.a.label),
+        plain(&o.a.machine),
+        party(&o.b.person, &o.b.label),
+        plain(&o.b.machine),
+        hhmm(o.at)
+    )
+}
+
+/// `huddle digest` as text: a line for the period, then per person and per session what they did, then the overlaps.
+pub fn digest(d: &Digest) -> String {
+    let sessions: usize = d.people.iter().map(|p| p.sessions.len()).sum();
+    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let mut out = format!(
+        "Since {} ({}): {}, {}\n",
+        date_time(d.since),
+        age(d.until - d.since),
+        plural(d.people.len(), "person", "people"),
+        plural(sessions, "session", "sessions")
+    );
+    for p in &d.people {
+        let _ = writeln!(
+            out,
+            "{}: {}, {}, {}",
+            plain(&p.person),
+            plural(p.prompts as usize, "prompt", "prompts"),
+            plural(p.tools as usize, "tool call", "tool calls"),
+            plural(p.edited_files as usize, "file edited", "files edited")
+        );
+        for s in &p.sessions {
+            let _ = writeln!(
+                out,
+                "  {} ({}) {} {} {}-{}{}",
+                if s.label.is_empty() { "-".into() } else { plain(&s.label) },
+                plain(&s.machine),
+                s.repo.as_deref().map_or("-".into(), plain),
+                plain(&s.agent),
+                hhmm(s.first_at),
+                hhmm(s.last_at),
+                if s.ended { ", ended" } else { "" }
+            );
+            let mut line = format!(
+                "    {}, {}",
+                plural(s.prompts as usize, "prompt", "prompts"),
+                plural(s.tools as usize, "tool call", "tool calls")
+            );
+            if !s.by_class.is_empty() {
+                let _ = write!(line, ": {}", counted(s.by_class.iter().map(|(k, n)| (k.as_str(), *n))));
+            }
+            let _ = writeln!(out, "{line}");
+            if !s.commands.is_empty() {
+                let _ = writeln!(out, "    commands: {}", counted(s.commands.iter().map(|(k, n)| (k.as_str(), *n))));
+            }
+            if !s.edited.is_empty() {
+                let files: Vec<String> = s.edited.iter().map(|(f, n)| format!("{} ({n})", plain(f))).collect();
+                let _ = writeln!(out, "    edited: {}", files.join(", "));
+            }
+        }
+    }
+    if !d.overlaps.is_empty() {
+        out.push_str("overlaps\n");
+        for o in &d.overlaps {
+            let _ = writeln!(out, "  {}", overlap_line(o));
+        }
+    }
+    out
+}
+
+/// `edit 3, read 2`: most first, then by name.
+fn counted<'a>(items: impl Iterator<Item = (&'a str, u64)>) -> String {
+    let mut items: Vec<(&str, u64)> = items.collect();
+    items.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(y.0)));
+    items.iter().map(|(k, n)| format!("{} {n}", plain(k))).collect::<Vec<_>>().join(", ")
+}
+
+/// A length of time as the largest whole unit that fits: `1w`, `2d`, `3h`, `30m`.
+fn age(ms: i64) -> String {
+    let minutes = (ms.max(0) + 30_000) / 60_000;
+    for (unit, size) in [("w", 7 * 24 * 60), ("d", 24 * 60), ("h", 60)] {
+        if minutes >= size && minutes % size == 0 {
+            return format!("{}{unit}", minutes / size);
+        }
+    }
+    format!("{minutes}m")
+}
+
+/// The calendar date and time of `ms` since the epoch: local where the system says what that is, UTC elsewhere.
+fn local(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
     let secs = ms.div_euclid(1000);
     #[cfg(unix)]
     {
@@ -574,11 +685,46 @@ fn clock(ms: i64) -> String {
         // SAFETY: `localtime_r` writes only into `tm`, which outlives the call.
         let mut tm: libc::tm = unsafe { std::mem::zeroed() };
         if !unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
-            return format!("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec);
+            return (
+                i64::from(tm.tm_year) + 1900,
+                (tm.tm_mon + 1) as u32,
+                tm.tm_mday as u32,
+                tm.tm_hour as u32,
+                tm.tm_min as u32,
+                tm.tm_sec as u32,
+            );
         }
     }
-    let day = secs.rem_euclid(86_400);
-    format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60)
+    // Days since the epoch to a civil date (Howard Hinnant's algorithm).
+    let (days, day) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, (day / 3600) as u32, (day % 3600 / 60) as u32, (day % 60) as u32)
+}
+
+/// `ms` since the epoch as `HH:MM:SS`, local time where the system says what that is (UTC elsewhere).
+fn clock(ms: i64) -> String {
+    let (_, _, _, h, m, s) = local(ms);
+    format!("{h:02}:{m:02}:{s:02}")
+}
+
+/// `ms` since the epoch as `HH:MM`.
+fn hhmm(ms: i64) -> String {
+    let (_, _, _, h, m, _) = local(ms);
+    format!("{h:02}:{m:02}")
+}
+
+/// `ms` since the epoch as `YYYY-MM-DD HH:MM`.
+fn date_time(ms: i64) -> String {
+    let (y, mo, d, h, m, _) = local(ms);
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}")
 }
 
 #[cfg(test)]
@@ -621,6 +767,98 @@ mod tests {
             (Some("event"), Some("src/lib.rs"), Some(3))
         );
         assert!(!super::activity_json(&row).contains('\n'));
+    }
+
+    #[test]
+    fn an_overlap_line_and_a_digest_say_who_did_what_without_control_characters() {
+        let party = |person: &str, label: &str, machine: &str| super::Party {
+            person: person.into(),
+            label: label.into(),
+            machine: machine.into(),
+        };
+        let at = 1_700_000_000_000;
+        let o = super::OverlapRow {
+            id: 7,
+            repo: "acme/api".into(),
+            target: "src/lib.rs".into(),
+            a: party("alex", "api-claude", "laptop"),
+            b: party("bob", "api-codex", "desk"),
+            at,
+        };
+        let hhmm = super::hhmm(at);
+        assert_eq!(
+            super::overlap_line(&o),
+            format!("! overlap acme/api src/lib.rs: alex/api-claude (laptop) and bob/api-codex (desk), {hhmm}")
+        );
+        let v: serde_json::Value = serde_json::from_str(&super::overlap_json(&o)).unwrap();
+        assert_eq!((v["type"].as_str(), v["b"]["machine"].as_str()), (Some("overlap"), Some("desk")));
+        // A label from a teammate with a control character in it (tidy would have dropped it; the line never shows it).
+        let odd = super::OverlapRow { b: party("bob", "x\u{1b}[31my\nz", "desk"), ..o.clone() };
+        assert!(!super::overlap_line(&odd).chars().any(char::is_control));
+        let no_label = super::OverlapRow { b: party("bob", "", "desk"), ..o.clone() };
+        assert!(super::overlap_line(&no_label).contains(" and bob (desk), "));
+
+        let session = super::DigestSession {
+            machine: "laptop".into(),
+            label: "api-claude".into(),
+            agent: "claude-code".into(),
+            repo: Some("acme/api".into()),
+            first_at: at,
+            last_at: at + 3_600_000,
+            ended: true,
+            prompts: 3,
+            tools: 13,
+            by_class: [("edit".to_string(), 4), ("read".into(), 4), ("shell".into(), 5)].into(),
+            commands: [("cargo test".to_string(), 4), ("other".into(), 1)].into(),
+            edited: vec![("src/lib.rs".into(), 3), ("src/a.rs".into(), 1)],
+        };
+        let d = super::Digest {
+            since: at,
+            until: at + 86_400_000,
+            people: vec![super::DigestPerson {
+                person: "alex".into(),
+                prompts: 3,
+                tools: 13,
+                edited_files: 2,
+                sessions: vec![
+                    session.clone(),
+                    super::DigestSession {
+                        label: "\u{7}bell".into(),
+                        repo: None,
+                        ended: false,
+                        prompts: 1,
+                        tools: 0,
+                        by_class: Default::default(),
+                        commands: Default::default(),
+                        edited: Vec::new(),
+                        ..session.clone()
+                    },
+                ],
+            }],
+            overlaps: vec![o.clone()],
+        };
+        let (start, end) = (super::hhmm(at), super::hhmm(at + 3_600_000));
+        let expected = format!(
+            "Since {} (1d): 1 person, 2 sessions\n\
+             alex: 3 prompts, 13 tool calls, 2 files edited\n\
+             \x20 api-claude (laptop) acme/api claude-code {start}-{end}, ended\n\
+             \x20   3 prompts, 13 tool calls: shell 5, edit 4, read 4\n\
+             \x20   commands: cargo test 4, other 1\n\
+             \x20   edited: src/lib.rs (3), src/a.rs (1)\n\
+             \x20 {} (laptop) - claude-code {start}-{end}\n\
+             \x20   1 prompt, 0 tool calls\n\
+             overlaps\n\
+             \x20 {}\n",
+            super::date_time(at),
+            super::plain("\u{7}bell"),
+            super::overlap_line(&o)
+        );
+        let text = super::digest(&d);
+        assert_eq!(text, expected);
+        assert!(!text.replace('\n', "").chars().any(char::is_control));
+        assert_eq!(super::age(7 * 86_400_000), "1w");
+        assert_eq!(super::age(2 * 3_600_000), "2h");
+        assert_eq!(super::age(90 * 60_000), "90m");
     }
 
     use super::*;

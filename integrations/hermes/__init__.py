@@ -252,7 +252,8 @@ class Network:
     def before_turn(self, session_id="", platform="", **_):
         try:
             session = self.session(session_id, platform=platform)
-            self.hook(session, "prompt")
+            # Only that a prompt was submitted: never its text.
+            self.hook(session, "prompt", activity={})
             # Hook results can be discarded after a host timeout. Never acknowledge mail
             # here; an explicit inbox tool or accepted host queue is the delivery boundary.
             unread = session["bridge"].request("unread", key=session["key"])
@@ -272,7 +273,8 @@ class Network:
         session = self.current(session_id)
         if session and session["bridge"].alive:
             try:
-                self.hook(session, "tool")
+                # The tool's name alone, never its arguments: huddle classifies it and drops anything else.
+                self.hook(session, "tool", activity={"tool": str(tool_name)})
                 session["bridge"].request("set_status", key=session["key"], doing=str(tool_name)[:200])
             except Exception as exc:
                 log.debug("Reason activity update failed: %s", exc)
@@ -281,7 +283,7 @@ class Network:
         session = self.current(session_id)
         if session and session["bridge"].alive:
             try:
-                self.hook(session, "stop")
+                self.hook(session, "stop", activity={})
                 session["bridge"].request("set_status", key=session["key"], doing="")
             except Exception as exc:
                 log.debug("Reason idle update failed: %s", exc)
@@ -295,6 +297,11 @@ class Network:
                 session = self._sessions.pop(key, None)
                 self._turns.pop(key, None)
         if session:
+            if session["bridge"].alive:
+                try:
+                    self.hook(session, "end", activity={}, timeout=3)
+                except Exception as exc:
+                    log.debug("Reason end update failed: %s", exc)
             session["bridge"].close()
 
     def compacted(self, session_id="", old_session_id="", **_):

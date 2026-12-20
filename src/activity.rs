@@ -119,6 +119,28 @@ pub struct Event {
     pub ev: WireEvent,
 }
 
+/// One session's side of an overlap, as stored here: the machine it runs on, its id there, its person, and the
+/// label its latest event kept here carries.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Side {
+    pub origin: String,
+    pub session: String,
+    pub person: String,
+    pub label: String,
+}
+
+/// Two sessions of different people that edited or wrote the same file in one repository within the overlap window.
+/// `a` sorts before `b` by (origin, session), so a pair is kept once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overlap {
+    pub id: i64,
+    pub repo: String,
+    pub target: String,
+    pub a: Side,
+    pub b: Side,
+    pub at: i64,
+}
+
 /// How far an asker has a session's events.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cursor {

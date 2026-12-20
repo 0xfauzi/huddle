@@ -8,6 +8,8 @@ builds only). Checks that:
 - alex's own `watch` shows his sessions' events, with only metadata as targets;
 - bob, added to the project later, gets the whole history (seq 1..n, no gaps), then new events as they happen;
 - carol's machine stores no event and is sent no activity frame at all, live or history;
+- a file both alex's and bob's sessions write shows one overlap on both machines, none on carol's, and is in
+  `huddle digest`;
 - once bob is taken out of the project, his copy of alex's events is purged and nothing new reaches him;
 - no planted secret (in prompts, commands, file contents, tool output, patterns, URLs, MCP arguments, paths outside
   the repository, patch bodies) appears in any file under any machine's home, in any tap, or in any hook's output.
@@ -94,7 +96,7 @@ def repo(who):
     return path
 
 
-def watch(who):
+def watch(who, kind="event"):
     out = cli(who, "watch", "--once", "--json", "--since", "1h")
     rows = []
     for line in out.splitlines():
@@ -102,7 +104,11 @@ def watch(who):
             rows.append(json.loads(line))
         except ValueError:
             pass
-    return [r for r in rows if r.get("type") == "event"]
+    return [r for r in rows if r.get("type") == kind]
+
+
+def overlaps(who):
+    return [o for o in watch(who, "overlap") if (o["repo"], o["target"]) == ("acme/api", "src/lib.rs")]
 
 
 def db_rows(who, sql, args=()):
@@ -264,7 +270,43 @@ try:
     check("the tap sees the frames alex's machine sends bob's (so the carol check can fail)", bool(sent_to_bob),
           str(len(tap_lines("alex"))))
 
-    # 8. Bob is taken out: his copy is purged, and nothing new reaches him.
+    # 8. Overlap: bob's session writes the file alex's session wrote, while both are in core.
+    def bob_tool(name, tool_input):
+        return hook("bob", "claude-code", "post-tool-use", {"session_id": "b1", "cwd": work["bob"],
+                    "hook_event_name": "PostToolUse", "tool_name": name, "tool_input": tool_input})
+    bob_tool("Write", {"file_path": os.path.join(work["bob"], "src", "lib.rs"), "content": "bob's"})
+    for who in ("alex", "bob"):
+        check(f"{who}'s watch shows exactly one overlap on acme/api src/lib.rs",
+              until(lambda: len(overlaps(who)) == 1, 20) and len(overlaps(who)) == 1, json.dumps(overlaps(who)))
+    pair = overlaps("alex")[0] if overlaps("alex") else {}
+    check("between alex's session and bob's",
+          sorted([pair.get("a", {}).get("person"), pair.get("b", {}).get("person")]) == ["alex", "bob"], str(pair))
+    bob_tool("Edit", {"file_path": os.path.join(work["bob"], "src", "lib.rs"), "old_string": "a", "new_string": "b"})
+    tool("Edit", {"file_path": os.path.join(api, "src", "lib.rs"), "old_string": "c", "new_string": "d"})
+    check("bob's edit has reached alex's machine",
+          until(lambda: sum(1 for r in watch("alex") if r["person"] == "bob" and r.get("tool") == "Edit") == 1, 20))
+    time.sleep(2)
+    check("a second write by either side adds no other overlap",
+          [len(overlaps(w)) for w in ("alex", "bob")] == [1, 1], str([overlaps(w) for w in ("alex", "bob")]))
+    check("carol's watch shows no overlap", watch("carol", "overlap") == [], str(watch("carol", "overlap")))
+    try:
+        digest = json.loads(cli("alex", "digest", "--since", "1h", "--json"))
+    except ValueError:
+        digest = {}
+    people = {p["person"]: p for p in digest.get("people", [])}
+    check("alex's digest lists alex and bob", sorted(people) == ["alex", "bob"], json.dumps(digest)[:2000])
+    a1_digest = [s for s in people.get("alex", {}).get("sessions", []) if s["agent"] == "claude-code"]
+    check("with alex's session: its prompt, src/lib.rs edited and a curl command",
+          len(a1_digest) == 1 and a1_digest[0]["prompts"] >= 1
+          and "src/lib.rs" in [f for f, _ in a1_digest[0]["edited"]] and "curl" in a1_digest[0]["commands"],
+          json.dumps(a1_digest))
+    check("and the overlap", len([o for o in digest.get("overlaps", []) if o["target"] == "src/lib.rs"]) == 1,
+          json.dumps(digest.get("overlaps")))
+    text = cli("alex", "digest", "--since", "1h")
+    check("the text digest names both people and the overlap",
+          "alex:" in text and "bob:" in text and "! overlap acme/api src/lib.rs" in text, text)
+
+    # 9. Bob is taken out: his copy is purged, and nothing new reaches him.
     out = cli("alex", "project", "remove", "core", "bob")
     check("alex removes bob from core", out.startswith("Project core: alex ·"), out)
     check("bob's machine purges alex's events",
@@ -279,7 +321,7 @@ try:
     heard = [x for x in tap_lines("bob") if x["dir"] == "in" and "after_removal" in json.dumps(x["frame"])]
     check("and reads no frame naming it", not heard, str(heard[:2]))
 
-    # 9. No secret anywhere: stored (each home) or sent (each tap), nor printed by a hook.
+    # 10. No secret anywhere: stored (each home) or sent (each tap), nor printed by a hook.
     for who in PEOPLE:
         cli(who, "stop")
     places = []

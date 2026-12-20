@@ -521,6 +521,7 @@ impl Daemon {
             Request::ActivitySince { after, since, filter, wait_secs } => {
                 json!(self.activity_since(after, since, filter, wait_secs).await?)
             }
+            Request::ActivityDigest { since, until, filter } => json!(self.activity_digest(since, until, filter)?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
                 self.restart_soon();

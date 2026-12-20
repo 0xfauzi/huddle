@@ -51,7 +51,32 @@ Each point carries the weakest label of the cells it rests on.
    in DESIGN.md.
 4. **A Claude Code inbox message is a peer message, not the person's turn** (doc): it cannot approve anything and
    slash commands in it are not run.
-5. **DESIGN.md's Install UX line says Claude Code gets hooks; `src/setup.rs` installs none** (verified here).
+5. **Claude Code's hooks feed only the activity log** (verified here): `src/setup.rs` installs `SessionStart`,
+   `UserPromptSubmit`, `PostToolUse`, `Stop` and `SessionEnd` hooks that print nothing. Mail still goes through the
+   inbox socket. An earlier version of this page found that Huddle installed no Claude Code hooks; that is no longer
+   so.
+
+## Activity capture (Phase 1)
+
+Which of the activity log's five events (`start`, `prompt`, `tool`, `stop`, `end`) each agent's hooks give Huddle, and
+what a tool event can carry. Each cell has a label from the legend: **verified here** means read in this repository's
+code (`src/setup.rs` for the hooks installed, `src/hook.rs` and `src/activity.rs` for how they are read), or for
+Claude Code, Codex, Gemini CLI and Hermes also seen in `tests/e2e/activity.py` or a by-hand run with hand-made payloads
+(not a real agent session).
+
+| Agent | Events logged | Tool name and target | Gaps |
+|---|---|---|---|
+| Claude Code | **verified here**: all five. `huddle setup` installs `SessionStart`, `UserPromptSubmit`, `PostToolUse` (matcher `*`), `Stop` and `SessionEnd`. | **verified here** with hand-made payloads: `tool_name` and `tool_input` (`file_path`, `command`); **doc** [cc-hooks] for the field names. | **verified here**: no `PostToolUseFailure` hook is installed, so failed tool calls are not logged. **unverified**: whether subagent tool calls carry their own session ids. |
+| OpenAI Codex CLI | **verified here**: all five (`hooks.json`). | **doc (source)** [cx-post]: `tool_name`, `tool_input`. **unverified**: the field names inside `tool_input` (`cmd`, `command`, `input`) for `exec_command` and `apply_patch`; `tests/e2e/activity.py` uses hand-made payloads. | **unverified**: the `stop` is missing on interrupted turns. |
+| Gemini CLI | **verified here**: all five (`SessionStart`, `BeforeAgent`, `AfterTool`, `AfterAgent`, `SessionEnd`). | **doc** [gm-ref]: `tool_name`, `tool_input`. | None known. |
+| GitHub Copilot CLI | **verified here**: all five (camelCase hooks). | **doc** [cp-ref]: `toolName`, `toolArgs`. **unverified**: that `toolArgs` is a JSON string (Huddle parses it if so). | None known. |
+| Cursor | **verified here**: all five (`sessionStart`, `beforeSubmitPrompt`, `postToolUse`, `stop`, `sessionEnd`). | **unverified**: the payload's field names. | **unverified**: which events the CLI fires. |
+| Grok CLI | **verified here**: all five. | **unverified**: the payload. | None known. |
+| Command Code | **verified here**: `start`, `tool` and `stop`. | **unverified**: the payload. | **verified here**: no prompt or end hook is installed, so neither is logged. |
+| Google Antigravity | **verified here**: `start`, `tool` and `stop`. The prompt hook (`PreInvocation`) is not logged, because it runs before every model call (**doc** [ag-hooks]). | **doc** [ag-hooks]: `toolCall {name, args}`. | **verified here**: no end hook. |
+| opencode and pi | **verified here**: `prompt` when the session turns busy, `stop` when it turns idle (both from `status`), and `end`. The mail checks every few seconds (`poll`, and pi's `post-tool-use` at each turn's end) are not logged. | **verified here**: none: no tool events are captured. | **unverified**: a busy transition may not equal one submitted prompt. |
+| Hermes | **verified here** (a by-hand run of the plugin against the daemon, with a stand-in for Hermes's own module): `prompt`, `tool`, `stop` and `end`. | **verified here**: the tool's name only, which Huddle classifies; never its arguments, so no target. | **verified here**: no `start` event. |
+| Reason, DeepSeek Harness, ZCode | **verified here**: not captured. | | |
 
 ## Checking this on your computer
 

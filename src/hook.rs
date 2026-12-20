@@ -101,13 +101,11 @@ async fn handle(
         _ => return None,
     };
     // What the activity log takes of it: metadata only, and nothing at all in a folder that is off.
-    let activity =
-        if cfg.activity.capture && !off && agent != "cli" && matches!(ev, "start" | "prompt" | "tool" | "stop" | "end")
-        {
-            crate::activity::reduce(agent, ev, &v, cwd.as_deref().map(Path::new))
-        } else {
-            None
-        };
+    let activity = if cfg.activity.capture && !off && agent != "cli" && logs_activity(agent, event, ev) {
+        crate::activity::reduce(agent, ev, &v, cwd.as_deref().map(Path::new))
+    } else {
+        None
+    };
     let mail = !off
         && takes_mail(agent, event)
         && !(agent == "antigravity" && event == "stop" && v["terminationReason"] != "model_stop");
@@ -161,6 +159,15 @@ async fn handle(
 
 /// Claude Code's hooks print nothing (its mail goes to its inbox socket). Prompt-submit hooks in Cursor, Copilot and
 /// grok can't add context, grok drops what SessionStart prints, and
+/// Whether the hook `event` of `agent` (mapped to `ev`) is an event for the activity log. Not a `poll` (opencode and pi
+/// ask for mail every few seconds while idle: no turn stopped), nor pi's `post-tool-use` (it asks for mail at each
+/// turn's end, with no tool call in it).
+fn logs_activity(agent: &str, event: &str, ev: &str) -> bool {
+    matches!(ev, "start" | "prompt" | "tool" | "stop" | "end")
+        && event != "poll"
+        && !(agent == "pi" && event == "post-tool-use")
+}
+
 /// opencode's status call shows nothing.
 fn takes_mail(agent: &str, event: &str) -> bool {
     if agent == agent::CLAUDE_CODE {
@@ -225,7 +232,7 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{codex_home, format_for, grok_ignores, takes_mail};
+    use super::{codex_home, format_for, grok_ignores, logs_activity, takes_mail};
     use serde_json::json;
 
     #[test]
@@ -286,6 +293,11 @@ mod tests {
     #[test]
     fn grok_payloads() {
         assert!(!takes_mail("grok", "session-start"));
+        // The activity log: each agent's five kinds, but not a mail check.
+        assert!(logs_activity("codex", "stop", "stop") && logs_activity("opencode", "status", "prompt"));
+        assert!(logs_activity("claude-code", "post-tool-use", "tool"));
+        assert!(!logs_activity("opencode", "poll", "stop") && !logs_activity("pi", "poll", "stop"));
+        assert!(!logs_activity("pi", "post-tool-use", "tool") && !logs_activity("codex", "doing", "doing"));
         assert!(!takes_mail("grok", "user-prompt-submit"));
         assert!(takes_mail("grok", "post-tool-use"));
         assert!(takes_mail("grok", "stop"));

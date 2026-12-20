@@ -286,6 +286,21 @@ enum Cmd {
         #[arg(long)]
         once: bool,
     },
+    /// Summarize what agent sessions you may see did in a period (metadata only)
+    Digest {
+        /// How far back: 30m, 2h, 1d, 1w
+        #[arg(long, default_value = "1d")]
+        since: String,
+        /// Only sessions this project covers
+        #[arg(long)]
+        project: Option<String>,
+        /// Only this person's sessions
+        #[arg(long)]
+        person: Option<String>,
+        /// The digest as one JSON object
+        #[arg(long)]
+        json: bool,
+    },
     /// Check that everything is working
     Doctor,
     /// Called by agents' hooks
@@ -773,6 +788,23 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Setup { dry_run, remove, no_service } => setup::run(dry_run, remove, no_service).await?,
         Cmd::Doctor => setup::doctor().await?,
         Cmd::Watch { project, person, since, json, once } => watch(&link, project, person, &since, json, once).await?,
+        Cmd::Digest { since, project, person, json } => {
+            let since_ms = util::now_ms() - activity::parse_age(&since)?;
+            let req =
+                Request::ActivityDigest { since: since_ms, until: None, filter: ActivityFilter { project, person } };
+            let digest: Digest = match link.call(req).await {
+                Ok(d) => d,
+                Err(e) if e.to_string().starts_with("bad request") => {
+                    bail!("The running daemon predates huddle digest: run `{CLI} stop` and try again.")
+                }
+                Err(e) => return Err(e),
+            };
+            if json {
+                println!("{}", serde_json::to_string_pretty(&digest)?);
+            } else {
+                print!("{}", render::digest(&digest));
+            }
+        }
         Cmd::Stop => {
             if !stop_daemon().await {
                 println!("The daemon is not running.");
@@ -830,6 +862,9 @@ async fn watch(
         after = page.cursor;
         for r in &page.events {
             println!("{}", if json { render::activity_json(r) } else { render::activity_line(r) });
+        }
+        for o in &page.overlaps {
+            println!("{}", if json { render::overlap_json(o) } else { render::overlap_line(o) });
         }
         if once && done {
             return Ok(());
