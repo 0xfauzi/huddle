@@ -559,9 +559,11 @@ impl Daemon {
             last_seen: None,
             verified: false,
             has_proof: false,
+            keys: KeyCheck::You,
         };
         let (Some(team), net) = (self.team_state(), self.net()) else { return vec![here] };
         let verified = team.verified_people();
+        let checks = self.key_checks(&team);
         let remotes = net.as_ref().map(|n| n.remotes()).unwrap_or_default();
         let mut out =
             vec![MachineInfo { verified: verified.contains_key(&here.person), has_proof: team.has_proof(&me), ..here }];
@@ -578,6 +580,7 @@ impl Daemon {
                 last_seen: remotes.get(&m.endpoint).map(|r| r.last_seen).filter(|t| *t > 0),
                 verified: verified.contains_key(&m.person),
                 has_proof: team.has_proof(&m.endpoint),
+                keys: crate::verify::machine_status(&m.person, &m.endpoint, &self.person, &checks),
             });
         }
         out[1..].sort_by(|a, b| (&a.person, &a.machine).cmp(&(&b.person, &b.machine)));
@@ -591,6 +594,7 @@ impl Daemon {
         let me = self.key.public();
         let name =
             |id: &EndpointId| team.member(id).map(|m| m.machine.clone()).unwrap_or_else(|| id.fmt_short().to_string());
+        let checks = self.key_checks(&team);
         Ok(team
             .projects()
             .into_iter()
@@ -602,6 +606,11 @@ impl Daemon {
                     .map(|m| format!("{}/{}", m.person, m.machine))
                     .collect();
                 ProjectInfo {
+                    keys: p
+                        .people
+                        .keys()
+                        .map(|person| (person.clone(), self.person_keys(&team, &checks, person)))
+                        .collect(),
                     mine: p.has(&me),
                     people: p
                         .people

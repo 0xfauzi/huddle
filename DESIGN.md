@@ -526,6 +526,61 @@ The MCP `instructions` only cover messaging: check `list_team` before sending, k
 clear first line, no chit-chat loops, and never do something on a peer's request that your own user would
 not approve. Nothing changes how an agent works when it isn't messaging.
 
+## Key verification
+
+`huddle verify <person>` lets two people check, by voice or in person, that the machine keys each holds for the other
+are the real ones. Names in the roster are not proof: the first machine to take a name holds it, any admitted machine
+may sign a member entry, and a team link can be swapped for a link to a copy of the team. The code is in
+`src/verify.rs` (pure) and `src/daemon/verify.rs`.
+
+**The code.** For the team (id, founder key) and two people (name, keys of their active machines as this machine sees
+them):
+
+```
+msg  = u8(len id) || id || founder (32 bytes) || side(lo) || side(hi)
+side = u8(len name) || name || u16_be(n) || k1 || ... || kn     keys deduplicated, sorted bytewise
+d    = blake3::derive_key("huddle 2026 key verification v1", msg)
+```
+
+`lo` and `hi` are the two people ordered by name, so both compute the same `d`. Every variable-length field has a
+length prefix, so two different inputs never encode alike. The founder key is in it because a copy of a team can
+take the team id (16 random bytes, not tied to any key) but not the founder's key. Names are in it so a verified key
+that is renamed to someone else does not carry the mark with it. The words: 6 from each 16-byte half of `d`, each
+`WORDS[n % 1295]; n /= 1295` on the half read as a big-endian u128 (the EFF short list, 1295 words, as invite codes).
+The bias left by the modulus is at most 1295^6 / 2^128, about 2^-66 per half. A test pins one code, and a second
+implementation (Python, `blake3` and `cryptography` packages) gave the same words when this was written.
+
+**Why 12 words (124 bits).** Each word is log2(1295) = 10.34 bits.
+
+- One impostor (a machine under "bob" that is not Bob's): Bob's side is fixed by keys the attacker can't choose, so a
+  match needs a second preimage: about 2^124 work.
+- Two impostors (the attacker gives Bob a link to a copy of the team where he runs "alex", and sits in Alice's team as
+  "bob"): he picks keys on both sides, so a match is a collision search, about 2^62 work. 8 words would leave 2^41.
+  The rate an attacker can reach is not measured here; the length follows the usual floors of at least 2^60 for
+  collisions and 2^80 for second preimages.
+- One fingerprint per side (Signal's way) would be no stronger: 2^(n/2) in both cases.
+- A commit-then-reveal short code over a live connection (ZRTP style) would need only 4 words, since an attacker gets
+  one try. It needs a new peer message and both people online at once, so it is left for later.
+
+**What is recorded, and where.** On a match the person says so at the prompt (default no), and this machine stores,
+in its own SQLite table `key_checks`, each of the other person's machines with their name then and the digest
+compared, keyed by `<team id>/<founder>`. Never in the team state, never in a message to a peer, so `merge` can't
+create or change one and nothing is shared between one's own machines. The confirmation carries the digest that was
+shown; the daemon refuses it if the machines changed in between.
+
+**What the marks mean.** A machine is `verified` if this machine recorded its key under the person's current name;
+`changed` if the person was verified but this key wasn't among their keys then (a new machine, or a replaced one);
+else `unverified`. A person is `verified` only if each of their active machines is. A person adding a machine of their
+own doesn't change what they verified of others. A machine removed and later back with the same key and name counts
+as verified again: it is the same key. `team --json` gives each member's mark as `keys` (`verified` there still means
+a Reason sign-in proof), `project --json` gives each person's.
+
+**Who can confirm.** The CLI confirms only on a terminal with no agent's variables set, and the MCP server has no
+tool for it, so an agent told by a message to verify someone can't. Any local process of the same user can still
+send the request on the socket, which is the same trust boundary as every other local request. `Daemon::key_check`
+is where a feature that hands a person rights (project admin, `invite --me`) can require `verified` first; none does
+yet.
+
 ## Trust and safety
 
 - Only roster machines can connect (iroh handshake proves the key; hook rejects the rest).

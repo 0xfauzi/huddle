@@ -11,6 +11,7 @@ mod notify;
 mod reason;
 mod sessions;
 mod teamops;
+mod verify;
 
 use crate::{
     config::Config,
@@ -499,6 +500,9 @@ impl Daemon {
             Request::Projects => json!(self.projects()?),
             Request::ProjectCreate { name, repos } => json!(self.project_create(&name, &repos)?),
             Request::ProjectChange { project, change } => json!(self.project_change(&project, &change)?),
+            Request::VerifyCode { person } => json!(self.verify_code(&person)?),
+            Request::VerifyConfirm { person, digest } => json!(self.verify_confirm(&person, &digest)?),
+            Request::VerifyForget { person } => json!(self.verify_forget(&person)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {

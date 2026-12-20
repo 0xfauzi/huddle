@@ -246,7 +246,14 @@ pub fn projects(projects: &[ProjectInfo]) -> String {
                 ""
             };
             let on = if machines.is_empty() { "no machine in the team now".to_string() } else { machines.join(", ") };
-            let _ = writeln!(out, "  {person}{role}: {on}");
+            let keys = match p.keys.get(person) {
+                Some(KeyCheck::Verified) => " · keys verified",
+                Some(KeyCheck::Unverified) => " · keys not verified",
+                Some(KeyCheck::Changed) => " · keys changed",
+                // Your own, or an engine that doesn't say.
+                Some(KeyCheck::You) | None => "",
+            };
+            let _ = writeln!(out, "  {person}{role}: {on}{keys}");
         }
         if !p.left_out.is_empty() {
             let _ = writeln!(
@@ -268,9 +275,50 @@ pub fn team(t: &TeamInfo) -> String {
     let _ = writeln!(out, "team {} · relay: {relay}", crate::team::shown_name(&t.name));
     let pw = t.machines.iter().map(|m| person(m).chars().count()).max().unwrap_or(0);
     let mw = t.machines.iter().map(|m| m.machine.chars().count()).max().unwrap_or(0);
+    let lw = t.machines.iter().map(|m| link(m, now).chars().count()).max().unwrap_or(0);
     for m in &t.machines {
-        let _ = writeln!(out, "  {:pw$}  {:mw$}  {}", person(m), m.machine, link(m, now));
+        let line = format!("  {:pw$}  {:mw$}  {:lw$}  {}", person(m), m.machine, link(m, now), keys(m.keys, &m.person));
+        let _ = writeln!(out, "{}", line.trim_end());
     }
+    if t.machines.iter().any(|m| matches!(m.keys, KeyCheck::Unverified | KeyCheck::Changed)) {
+        let _ = writeln!(out, "`{} verify <person>` compares a code with them to verify their keys.", crate::CLI);
+    }
+    out
+}
+
+/// A machine's key mark in `team`: nothing for your own.
+fn keys(k: KeyCheck, person: &str) -> String {
+    match k {
+        KeyCheck::You => String::new(),
+        KeyCheck::Verified => "keys verified".into(),
+        KeyCheck::Unverified => "keys not verified".into(),
+        KeyCheck::Changed => format!("new key since you verified {person}: not verified"),
+    }
+}
+
+/// `huddle verify <person>`: the code to compare, and what it covers.
+pub fn verify(v: &VerifyInfo) -> String {
+    let mut out = String::new();
+    let status = match v.status {
+        KeyCheck::Verified => "verified on this machine",
+        KeyCheck::Changed => "changed since you verified them: not verified",
+        _ => "not verified",
+    };
+    let _ = writeln!(out, "{}'s keys: {status}\n", v.person);
+    let _ = writeln!(out, "Compare these {} words with {}:\n", v.words.len(), v.person);
+    for group in v.words.chunks(4) {
+        let _ = writeln!(out, "    {}", group.join(" "));
+    }
+    let _ = writeln!(out, "\nThey cover your machines: {}", v.mine.join(", "));
+    let _ = writeln!(out, "and {}'s: {}", v.person, v.theirs.join(", "));
+    let _ = writeln!(
+        out,
+        "\nAsk {} to run `{} verify` with your name and read you their words, by voice or in person: not through Huddle \
+         or a chat, which whoever is in the middle could change. All {} must match.",
+        v.person,
+        crate::CLI,
+        v.words.len()
+    );
     out
 }
 
@@ -509,6 +557,84 @@ mod tests {
     }
 
     #[test]
+    fn team_and_projects_show_whose_keys_are_verified() {
+        let m = |person: &str, machine: &str, keys| MachineInfo {
+            person: person.into(),
+            machine: machine.into(),
+            endpoint: String::new(),
+            is_me: machine == "mbp",
+            online: true,
+            link: Some("direct".into()),
+            rtt_ms: Some(4),
+            last_seen: None,
+            verified: false,
+            has_proof: false,
+            keys,
+        };
+        let t = TeamInfo {
+            id: "00112233445566778899aabbccddeeff".into(),
+            name: "vibes".into(),
+            team_name: "vibes".into(),
+            relay: None,
+            relay_connected: None,
+            person: "alex".into(),
+            machine: "mbp".into(),
+            machines: vec![
+                m("alex", "mbp", KeyCheck::You),
+                m("bob", "xps", KeyCheck::Verified),
+                m("bob", "tablet", KeyCheck::Changed),
+                m("carol", "air", KeyCheck::Unverified),
+            ],
+            features: Vec::new(),
+            messages: Vec::new(),
+            udp: None,
+        };
+        let out = team(&t);
+        let line = |machine: &str| out.lines().find(|l| l.contains(machine)).unwrap().to_string();
+        assert!(line("mbp").ends_with("this machine"), "{out}");
+        assert!(line("xps").ends_with("direct 4ms    keys verified"), "{out}");
+        assert!(line("tablet").ends_with("new key since you verified bob: not verified"), "{out}");
+        assert!(line("air").ends_with("keys not verified"), "{out}");
+        assert!(out.contains("huddle verify <person>"), "{out}");
+
+        let p = ProjectInfo {
+            id: "0123456789".into(),
+            name: "api".into(),
+            repos: vec!["acme/api".into()],
+            people: [("alex", "mbp"), ("bob", "xps"), ("carol", "air"), ("dan", "box")]
+                .into_iter()
+                .map(|(p, m)| (p.to_string(), vec![m.to_string()]))
+                .collect(),
+            admins: vec!["alex".into()],
+            owner: "alex".into(),
+            mine: true,
+            left_out: Vec::new(),
+            keys: [("alex", KeyCheck::You), ("bob", KeyCheck::Changed), ("carol", KeyCheck::Verified)]
+                .into_iter()
+                .map(|(p, k)| (p.to_string(), k))
+                .collect(),
+        };
+        let out = projects(&[p]);
+        assert!(out.contains("  alex (owner): mbp\n"), "{out}");
+        assert!(out.contains("  bob: xps · keys changed\n"), "{out}");
+        assert!(out.contains("  carol: air · keys verified\n"), "{out}");
+        // dan's mark is missing, as from an engine that doesn't give them: nothing is said.
+        assert!(out.contains("  dan: box\n"), "{out}");
+
+        let v = VerifyInfo {
+            person: "bob".into(),
+            words: (1..=12).map(|i| format!("w{i}")).collect(),
+            digest: "00".repeat(32),
+            status: KeyCheck::Unverified,
+            mine: vec!["mbp (aaaa)".into()],
+            theirs: vec!["xps (bbbb)".into()],
+        };
+        let out = verify(&v);
+        assert!(out.contains("    w1 w2 w3 w4\n    w5 w6 w7 w8\n    w9 w10 w11 w12\n"), "{out}");
+        assert!(out.contains("mbp (aaaa)") && out.contains("xps (bbbb)") && out.contains("in person"), "{out}");
+    }
+
+    #[test]
     fn doctor_says_which_udp_port_and_why() {
         use crate::proto::UdpPort;
         let u = |port, fixed, fell_back| udp_port(&UdpPort { port, fixed, fell_back });
@@ -533,6 +659,7 @@ mod tests {
             last_seen: None,
             verified: false,
             has_proof: false,
+            keys: KeyCheck::Unverified,
         };
         let session = SessionInfo {
             address: format!("{person}/web"),

@@ -267,6 +267,20 @@ pub enum Request {
         #[serde(flatten)]
         change: crate::project::Change,
     },
+    /// The 12-word code this machine and `person` compare to verify each other's machine keys.
+    VerifyCode {
+        person: String,
+    },
+    /// Record that `person`'s machines are verified on this machine. `digest` is the one `VerifyCode` gave with the
+    /// words that were compared: if the machines changed since, it is refused.
+    VerifyConfirm {
+        person: String,
+        digest: String,
+    },
+    /// Drop this machine's record that `person`'s machines are verified.
+    VerifyForget {
+        person: String,
+    },
     Held,
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
@@ -456,6 +470,40 @@ pub struct ProjectInfo {
     pub mine: bool,
     /// Machines (`person/machine`) of people in it that are not: their person or an admin adds them again.
     pub left_out: Vec<String>,
+    /// Each person in it, with whether this machine verified their machine keys (`huddle verify`). Older engines
+    /// leave it out.
+    #[serde(default)]
+    pub keys: std::collections::BTreeMap<String, KeyCheck>,
+}
+
+/// Whether this machine verified a person's machine keys with `huddle verify`. Kept on this machine only.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyCheck {
+    /// This machine's own person.
+    You,
+    /// Every machine the person has now was verified, under this name.
+    Verified,
+    /// Not verified, or not by this machine. An engine that doesn't check keys says nothing, which reads as this.
+    #[default]
+    Unverified,
+    /// The person was verified, and has a machine key since that wasn't: verify again.
+    Changed,
+}
+
+/// What `huddle verify <person>` shows: the code to compare, and the machines it covers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VerifyInfo {
+    pub person: String,
+    /// Twelve words, read as three groups of four.
+    pub words: Vec<String>,
+    /// The 64 hex digits the words come from. `VerifyConfirm` sends it back.
+    pub digest: String,
+    pub status: KeyCheck,
+    /// This machine's person's machines the code covers, as `name (short key)`.
+    pub mine: Vec<String>,
+    /// The other person's.
+    pub theirs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -476,6 +524,9 @@ pub struct MachineInfo {
     /// This machine carries such a proof itself.
     #[serde(default)]
     pub has_proof: bool,
+    /// Whether this machine verified the person's machine keys (`huddle verify`). Unrelated to `verified`.
+    #[serde(default)]
+    pub keys: KeyCheck,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

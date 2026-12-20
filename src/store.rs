@@ -133,6 +133,14 @@ CREATE TABLE IF NOT EXISTS counts (
     sent INTEGER NOT NULL DEFAULT 0,
     received INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS key_checks (
+    team TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    person TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (team, endpoint)
+);
 ";
 
 const MESSAGE_COLS: &str =
@@ -637,6 +645,46 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The machines this machine verified in `team` (`verify::team_key`), each with the name its person had then.
+    pub fn key_checks(&self, team: &str) -> Result<HashMap<iroh::EndpointId, String>> {
+        let mut st = self.db.prepare_cached("SELECT endpoint, person FROM key_checks WHERE team = ?1")?;
+        let rows = st.query_map([team], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (endpoint, person) = row?;
+            if let Ok(e) = endpoint.parse() {
+                out.insert(e, person);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Records `person`'s machines as verified in `team`, in place of whatever was recorded for them before.
+    pub fn put_key_checks(
+        &self,
+        team: &str,
+        person: &str,
+        endpoints: &[iroh::EndpointId],
+        digest: &str,
+        at: i64,
+    ) -> Result<()> {
+        let transaction = self.db.unchecked_transaction()?;
+        transaction.execute("DELETE FROM key_checks WHERE team = ?1 AND person = ?2", params![team, person])?;
+        for e in endpoints {
+            transaction.execute(
+                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![team, e.to_string(), person, digest, at],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Drops what was recorded for `person` in `team`; how many machines that was.
+    pub fn forget_key_checks(&self, team: &str, person: &str) -> Result<usize> {
+        Ok(self.db.execute("DELETE FROM key_checks WHERE team = ?1 AND person = ?2", params![team, person])?)
+    }
+
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
     }
@@ -939,6 +987,31 @@ mod tests {
     use super::*;
     use crate::util;
     use std::collections::HashMap;
+
+    #[test]
+    fn verified_keys_are_kept_per_team_and_per_person() {
+        let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        let k = |b: u8| iroh::SecretKey::from_bytes(&[b; 32]).public();
+        let (b1, b2, b3, c1) = (k(1), k(2), k(3), k(4));
+        store.put_key_checks("t/f", "bob", &[b1, b2], "d1", 1).unwrap();
+        store.put_key_checks("t/f", "carol", &[c1], "d2", 2).unwrap();
+        let got = store.key_checks("t/f").unwrap();
+        assert_eq!(got.len(), 3);
+        assert_eq!((got[&b1].as_str(), got[&b2].as_str(), got[&c1].as_str()), ("bob", "bob", "carol"));
+        // Verifying again replaces the person's whole set, and leaves others'.
+        store.put_key_checks("t/f", "bob", &[b3], "d3", 3).unwrap();
+        let got = store.key_checks("t/f").unwrap();
+        assert_eq!(got.keys().filter(|e| got[*e] == "bob").collect::<Vec<_>>(), vec![&b3]);
+        assert_eq!(got.get(&c1).map(String::as_str), Some("carol"));
+        // Another team (or a copy of this one under another founder) sees none of it.
+        assert!(store.key_checks("t/other").unwrap().is_empty());
+        store.put_key_checks("t/other", "bob", &[b1], "d4", 4).unwrap();
+        assert_eq!(store.key_checks("t/f").unwrap().get(&b1), None);
+        // Forgetting a person drops theirs only, in that team only.
+        assert_eq!(store.forget_key_checks("t/f", "bob").unwrap(), 1);
+        assert_eq!(store.key_checks("t/f").unwrap().len(), 1);
+        assert_eq!(store.key_checks("t/other").unwrap().len(), 1);
+    }
 
     #[test]
     fn a_failed_reclaim_keeps_the_sessions_and_their_unread_mail() {

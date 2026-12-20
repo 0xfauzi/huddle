@@ -121,8 +121,24 @@ and point the team at it:
 huddle relay https://relay.example.com   # the whole team switches; its computers then contact nothing else
 ```
 
-**Names are not verified.** A person is whoever joined under that name with the team link. The first machine to take
-a name holds it; another machine joins it only with `huddle invite --me` from a machine that already has it.
+**Verify the people you work with.** A person is whoever joined under that name with the team link. The first machine
+to take a name holds it; another machine joins it only with `huddle invite --me` from a machine that already has it.
+So a name alone proves nothing. To check that "bob" is Bob, compare a code with him by voice or in person:
+
+```sh
+huddle verify bob            # shows 12 words; Bob runs `huddle verify alex` and reads you his
+huddle verify bob --forget   # stop counting bob's keys as verified on this machine
+```
+
+The words come from the team and both people's machine keys, so they match only if each side holds the other's real
+keys. Say yes only if all 12 match. `huddle team` and `huddle project` then mark bob's keys as verified. Limits:
+
+- It is per pair and manual. Bob verifying you doesn't verify him for you, and each of your machines verifies on its
+  own (the record stays on the machine that made it).
+- When bob gets a machine whose key you haven't verified, his keys show as changed until you verify him again.
+- Only a person at a terminal can confirm. Agents and scripts see the marks (`team --json`, `project --json`) but
+  can't set them.
+- It marks keys; it doesn't yet restrict anything. Nothing stops an unverified person from being added to a project.
 
 Direct connections use a random UDP port each time the daemon starts. To open one port in a firewall instead, set it
 at the top of `~/.huddle/config.toml`, above any `[table]` section:

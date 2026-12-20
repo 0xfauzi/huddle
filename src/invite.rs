@@ -11,7 +11,8 @@ use iroh::SecretKey;
 const WORDS: &str = include_str!("words.txt");
 const LEN: usize = 4;
 
-fn words() -> Vec<&'static str> {
+/// The word list, also used for key verification codes (`verify`).
+pub(crate) fn words() -> Vec<&'static str> {
     WORDS.lines().filter(|w| !w.is_empty()).collect()
 }
 

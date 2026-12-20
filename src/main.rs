@@ -27,6 +27,7 @@ mod team;
 mod tray;
 mod usage;
 mod util;
+mod verify;
 mod wizard;
 
 use anyhow::{Result, bail};
@@ -211,6 +212,16 @@ enum Cmd {
     Project {
         #[command(subcommand)]
         cmd: Option<ProjectCmd>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify a teammate's machine keys: you both compare a 12-word code, by voice or in person
+    Verify {
+        person: String,
+        /// No longer count their keys as verified on this machine
+        #[arg(long)]
+        forget: bool,
+        /// Print the code as JSON, and record nothing
         #[arg(long)]
         json: bool,
     },
@@ -646,6 +657,38 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             println!("{}", shown(&link.call::<String>(req).await?));
         }
+        Cmd::Verify { person, forget: true, .. } => {
+            println!("{}", shown(&link.call::<String>(Request::VerifyForget { person }).await?))
+        }
+        Cmd::Verify { person, forget: false, json } => {
+            let v: VerifyInfo = link.call(Request::VerifyCode { person: person.clone() }).await?;
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&v)?));
+                return Ok(());
+            }
+            print!("{}", shown(&render::verify(&v)));
+            // Only a person at a terminal confirms: an agent told to by a message can't, even in a terminal of its own.
+            if !wizard::interactive() || agent_shell() {
+                println!(
+                    "\nNothing was recorded: run `{CLI} verify {person}` in a terminal to confirm the words match."
+                );
+                return Ok(());
+            }
+            println!();
+            let same = cliclack::confirm(format!("Does {person} see exactly these {} words?", v.words.len()))
+                .initial_value(false)
+                .interact()
+                .unwrap_or(false);
+            if same {
+                let req = Request::VerifyConfirm { person, digest: v.digest };
+                println!("{}", shown(&link.call::<String>(req).await?));
+            } else {
+                println!(
+                    "Nothing was recorded. If the words differ while `{CLI} team` shows the same machines on both sides, \
+                     one of these machines is not who it says it is."
+                );
+            }
+        }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
         Cmd::Leave { force } => {
             println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));
@@ -736,7 +779,7 @@ fn team_value(t: &TeamInfo, l: Option<&LinkInfo>, set_up_for: Option<Vec<&str>>)
         .iter()
         .map(|m| {
             serde_json::json!({"person": m.person, "machine": m.machine, "endpoint": m.endpoint,
-                               "verified": m.verified, "has_proof": m.has_proof, "is_me": m.is_me,
+                               "verified": m.verified, "has_proof": m.has_proof, "keys": m.keys, "is_me": m.is_me,
                                "online": m.is_me || m.online})
         })
         .collect();
@@ -929,6 +972,7 @@ mod tests {
             last_seen: None,
             verified: true,
             has_proof: true,
+            keys: KeyCheck::You,
         };
         let mut t = TeamInfo {
             id: String::new(),
@@ -956,6 +1000,7 @@ mod tests {
             (v["members"][0]["verified"].as_bool(), v["members"][0]["has_proof"].as_bool()),
             (Some(true), Some(true))
         );
+        assert_eq!(v["members"][0]["keys"], "you");
         assert_eq!(v["set_up_for"], serde_json::json!(["Claude Code"]));
         // `team --json`, which agents run: the team without its link, and its name as it is shown.
         t.name = format!("vibes {}", "z".repeat(100));
