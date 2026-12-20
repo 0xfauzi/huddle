@@ -41,7 +41,7 @@ jobs:
         run: |
           mkdir -p dist
           # On Linux, owned by root (0:0), not the runner's user: tar run as root otherwise tries to give the file to that
-          # user. (The macOS archives are replaced by signed ones, and the runners' bsdtar may not take these flags.)
+          # user. macOS skips these flags: the runners' bsdtar may not take them.
           tar ${{ runner.os == 'Linux' && '--owner=0 --group=0 --numeric-owner' || '' }} -czf dist/huddle-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release huddle
           cd dist && shasum -a 256 huddle-${{ matrix.target }}.tar.gz > huddle-${{ matrix.target }}.tar.gz.sha256
       - name: Package (Windows)

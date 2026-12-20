@@ -1233,30 +1233,6 @@ fn run_entry() -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// The Run entry a standalone tincan install made, if it still starts this binary or the tincan it replaced.
-#[cfg(windows)]
-pub fn legacy_run_entry(exe: &Path) -> bool {
-    crate::util::no_window(Command::new("reg"))
-        .args(["query", RUN_KEY, "/v", "dev.tincan.daemon"])
-        .stdin(std::process::Stdio::null())
-        .output()
-        .is_ok_and(|o| o.status.success() && ours(&String::from_utf8_lossy(&o.stdout), exe))
-}
-
-/// Moves that Run entry over to this binary (ours first, then the old one goes).
-#[cfg(windows)]
-pub fn move_legacy_run_entry(exe: &Path) {
-    let reg = |args: &[&str]| {
-        crate::util::no_window(Command::new("reg")).args(args).stdin(std::process::Stdio::null()).output()
-    };
-    if legacy_run_entry(exe) {
-        let command = format!("\"{}\" daemon --service", exe.display());
-        if reg(&["add", RUN_KEY, "/v", &service_name(), "/d", &command, "/f"]).is_ok_and(|o| o.status.success()) {
-            let _ = reg(&["delete", RUN_KEY, "/v", "dev.tincan.daemon", "/f"]);
-        }
-    }
-}
-
 #[cfg(windows)]
 async fn service(exe: &Path, remove: bool, dry: bool) -> Result<String> {
     let reg = |args: &[&str]| {
