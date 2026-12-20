@@ -46,6 +46,20 @@ impl Daemon {
     }
 }
 
+/// Shows a notice on this computer's desktop, with what the system has, and does not wait for it. Nothing happens
+/// where there is nothing to show one with. Tests show none.
+pub(super) fn notice(title: &str, body: &str) {
+    if cfg!(test) {
+        return;
+    }
+    let Some(mut cmd) = command(title, &util::one_line(body, 300)) else { return };
+    std::thread::spawn(move || match cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => log(&format!("notice failed: {}", String::from_utf8_lossy(&o.stderr).trim())),
+        Err(e) => log(&format!("notice failed: {e}")),
+    });
+}
+
 #[cfg(target_os = "macos")]
 fn command(title: &str, body: &str) -> Option<Command> {
     let mut cmd = crate::util::no_window(Command::new(agent::find_bin("osascript")?));

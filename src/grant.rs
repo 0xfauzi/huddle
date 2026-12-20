@@ -373,6 +373,68 @@ pub fn may_use<'a>(
     Err(best.map_or(Denied::NoGrant, |(_, d)| d))
 }
 
+// Watch in full: what a watch-full grant lets its grantee see, as it happens. DESIGN.md ("Watch in full").
+
+/// What a machine announces in its presence when it takes `Wire::ContentWanted` and `Wire::Content` frames.
+pub const WATCH_FEATURE: &str = "watch-full-v1";
+/// The most characters of each field of `Content` that leave the hook.
+pub const MAX_PROMPT: usize = 4000;
+pub const MAX_COMMAND: usize = 2000;
+pub const MAX_INPUT: usize = 4000;
+pub const MAX_OUTPUT: usize = 4000;
+/// A `ContentEvent` that serializes to more than this is dropped, not sent.
+pub const MAX_CONTENT_BYTES: usize = 20 * 1024;
+
+/// What the metadata-only activity log leaves out of one prompt or tool event. Never stored anywhere: it goes from
+/// the hook to the session's daemon and from there only to grantees' machines that asked for it under a live grant.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Content {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The tool input as compact JSON, without the command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    /// The tool output, as text or compact JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+}
+
+/// The content of one activity event, for one grant: from the session's machine to a grantee's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContentEvent {
+    /// The grant it is sent under.
+    pub grant: String,
+    /// The session's activity id, and the event's number in it.
+    pub session: String,
+    pub seq: u64,
+    pub at: i64,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    pub content: Content,
+}
+
+/// One field of content as it may be shown: printable, with no direction override or invisible character, no team
+/// link, and at most `max` characters (marked where it is cut). Empty is none.
+fn tidy_field(s: Option<String>, max: usize) -> Option<String> {
+    let t = crate::team::without_tickets(&crate::util::plain(&crate::util::printable(&s?)));
+    let t = if t.chars().count() > max { format!("{}…", t.chars().take(max).collect::<String>()) } else { t };
+    (!t.trim().is_empty()).then_some(t)
+}
+
+/// Content as it may leave the hook, be sent, and be shown. Run in the hook, on the session's machine and on the
+/// grantee's: each side holds to the caps whatever the other did.
+pub fn tidy_content(c: Content) -> Content {
+    Content {
+        prompt: tidy_field(c.prompt, MAX_PROMPT),
+        command: tidy_field(c.command, MAX_COMMAND),
+        input: tidy_field(c.input, MAX_INPUT),
+        output: tidy_field(c.output, MAX_OUTPUT),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

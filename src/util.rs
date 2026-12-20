@@ -293,6 +293,16 @@ pub fn printable(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect()
 }
 
+/// Text as the person should see it: without direction overrides, invisible spacers or tag characters, which could make
+/// what shows differ from what is there (joiners stay, for emoji and scripts that need them).
+pub fn plain(text: &str) -> String {
+    let hides = |c: &char| {
+        matches!(c, '\u{61C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}')
+            || matches!(c, '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
+    };
+    text.chars().filter(|c| !hides(c)).collect()
+}
+
 /// This program's path. After an update replaces the file, Linux reports the old one as `<path> (deleted)`; the
 /// new binary is at `<path>`. (Windows, where the update moves the old one aside, reports `<path>` as it was.)
 pub fn current_exe() -> std::io::Result<std::path::PathBuf> {

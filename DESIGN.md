@@ -823,6 +823,11 @@ The hook process reduces its payload before anything leaves it (`activity::reduc
 `*** Add/Update/Delete File:` lines are read. A shell call's target is a command kind (`git push`, `cargo test`,
 `other`), never the command line. Other classes get no target. A prompt event carries nothing: no text, length or hash.
 
+That is all the log ever holds. Content (a prompt's text, a command line, a tool's input and output) leaves the hook
+only under a live `watch-full` grant that a grantee is using right then: only in that case does the daemon hand the hook
+a one-use ticket, and only with one does the hook read the payload's text. It then goes to that grantee's machines and
+nowhere else, and is stored nowhere (Watch in full).
+
 The daemon checks again what it gets (the socket is open to any local process): it works out the class itself from
 the tool name and drops a target that isn't a plain relative path or a known command kind (`activity::valid_target`),
 keeping at most 16. A machine that receives events checks each one the same way (`activity::tidy`).
@@ -974,7 +979,7 @@ part that uses it.
 
 **Rights.** `watch-full`: see the content the metadata-only activity log leaves out. `approve`: answer approval
 requests from the session. `drive`: send prompts into the session. All three can be issued, listed, revoked and
-checked now. Nothing uses `approve` or `drive` yet.
+checked now. `watch-full` is used by Watch in full; nothing uses `approve` or `drive` yet.
 
 **The type.** `grant::Grant`, fields in this order, since the order fixes the signed bytes:
 
@@ -1081,13 +1086,89 @@ the grant. A machine that leaves the team, or is removed from it, drops all its 
 
 **Store.** `grants` (one row per grant: the signed JSON, when it arrived, its effective expiry here, and the fields
 lookups use) and `grant_revokes` (signed revoke or local void, reason, when it was kept). Content that a right makes
-visible is never put in either.
+visible is never put in either, nor in any other table (Watch in full).
 
 **Limits.** A grant proves that this machine's key signed it after a window this daemon started was answered with the
 right code. A program running as the same user can still produce one by the routes in Confirming in person (it can read
 `machine.key` and sign one itself). A team member can send revokes for made-up grant ids; each is kept as a tombstone
 until it ages out, and nothing bounds how many. Engines without `grants-v1` never receive grants; a mixed team gets no
 grants between those machines. That was not tested with `tests/e2e/mixed_versions.py`.
+
+## Watch in full
+
+The first use of a grant: with a live `watch-full` grant, the grantee's `huddle watch` shows, for the sessions it
+covers, what the activity log leaves out: the prompt's text, the command line, the tool's input (compact JSON, without
+the command) and its output. Code: `src/daemon/watchfull.rs` (both sides), `grant::Content` and `grant::tidy_content`,
+`activity::content` (what the hook reads), `Wire::ContentWanted` and `Wire::Content`.
+
+**The subscription.** A grantee's machine asks for content only while a `huddle watch` that follows (no `--once`) runs
+on it: the CLI asks `ActivitySince` with `content: true`, and the daemon notes that connection until it closes. When
+the first such watch starts, when the last ends, when a grant to this person arrives or is revoked, when a grantor's
+machine first announces `watch-full-v1` on a link, and every 60 seconds, the grantee's machine works out the grants it
+holds that are for its person, `watch-full`, not revoked, live on its own clock and that name this machine with its
+current member entry. It sends each active machine of each grantor that takes watch-full frames a `content_wanted`
+frame with that grantor's grant ids (at most 64). With no watch left it sends each an empty list and drops what it
+holds.
+
+The grantor's machine keeps, per grantee machine and per link, only the ids it holds that are its person's, live, not
+revoked, of `watch-full`, that name that machine with its current entry, and, for a session grant, are for a session on
+this machine. That set ends when the link closes, when the grantee asks for none, and when a grant in it is revoked,
+voided or ends (checked every 60 seconds).
+
+**Capture by ticket.** When a session's hook sends a `prompt` or `tool` event and the daemon logs it, the daemon looks
+for grantee machines that asked, on the link they take watch-full frames on now, under a grant that `Daemon::may_use`
+says gives their person this session now. Only if there is one does the hook's answer carry a one-use ticket
+(`HookReply::content`, a ULID, good for 30 seconds). Only with a ticket does the hook read the payload's text
+(`activity::content`): for a prompt, `prompt` or `lastUserInput`; for a tool call, the command (`command` or `cmd`, read
+as `reduce` reads it), the rest of the input as compact JSON, and the output (`tool_response`, its `llmContent`, or
+`toolResult`), as text or compact JSON. These keys are those of the payloads in `src/activity.rs`'s tests; other agents'
+payloads are unverified. The hook sends them back with the ticket (`HookContent`, waiting at most 2 seconds). The daemon
+takes the ticket once, runs `may_use` again (a grant may have been revoked since the ticket), and sends a `content`
+frame to each machine that still passes, naming the grant it goes under. Without a ticket nothing changes from before:
+no content is read, and nothing leaves the hook. A folder that is off never gets a ticket: the daemon returns before it
+logs anything. A request on the socket can't make content go anywhere it would not go anyway: a made-up ticket is
+refused, and a real one sends only to the machines that asked and that `may_use` allows.
+
+**Caps.** Each field is made printable, has direction overrides and invisible characters taken out, has team links
+replaced, and is cut to its cap with a trailing `…`: prompt 4,000 characters, command 2,000, input 4,000, output
+4,000. This runs in the hook, on the session's machine and on the grantee's, so each side holds to the caps whatever the
+other did. A content frame whose event serializes to more than 20 KiB is not sent.
+
+**On the grantee's machine.** A `content` frame is kept only while a watch asks for content, for a grant this machine
+holds that is for its person, names this machine with its current entry, is not revoked and is live on its clock, from
+an active machine of the grantor's, and, for a session grant, from that session's machine. Anything else is dropped,
+and the log line names only the machine it came from. What is kept is shown by `huddle watch` as `content` rows,
+checked against the grant again when they are read, with the session's label and repository from its activity event,
+or `?` before that arrived.
+
+**What is where, and for how long.** Content is never written to SQLite, to a file, to `daemon.log` or to the debug
+log, and never put in presence, session info, messages or any older frame. In memory:
+- on the session's machine: the tickets (an event's session, number, time, kind, tool and repository, never content),
+  at most 1,000, each for at most 30 seconds; the content itself only while the daemon sends it on;
+- on the grantee's machine: a buffer of at most 1,000 rows and about 4 MiB (the oldest goes first), only while a
+  following `huddle watch` runs there. When the last one ends its rows go, and when a grant is revoked or voided, the
+  rows that came under it go.
+
+What the grantee's terminal shows, and anything that records it (scrollback, a file `huddle watch` is piped into), is
+outside Huddle.
+
+**The debug tap.** Debug builds with `HUDDLE_WIRE_TAP` set write every frame a link sends and reads to that file,
+content frames included (`tests/e2e/grants.py` uses it to check where content went). Release builds have no tap.
+
+**The owner sees who is watching.** When a grantee machine starts asking under a grant, the grantor's machine shows a
+desktop notice, "Huddle: watched in full", saying who watches what from which machine and how to stop it (`huddle
+revoke <id>`). Each start and stop is a `watching` row in `huddle watch` (the last 200 are kept, in memory), and
+`huddle grants` lists who is watching under each grant now, from which machine and since when.
+
+**Wire.** `content_wanted` and `content` are appended to the frame enum and go only on a link whose other end announced
+`watch-full-v1` on that very link. An engine without it never receives either, so a mixed team gets no watch-full
+between those machines (not tested with `tests/e2e/mixed_versions.py`). `ActivitySince.content`, `HookReply.content`,
+the cursor's `content` and `notices`, and the page's `content` and `watching` all default to nothing, so older clients
+and daemons read each other as before.
+
+**Limits.** While a grant is watched, each prompt and tool hook makes one more local request; the added time was not
+measured. A grantee sees whatever the session's prompts and tools carry, secrets included; the window says so when the
+grant is given.
 
 ## Troubleshooting
 

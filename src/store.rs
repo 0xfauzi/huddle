@@ -1318,6 +1318,31 @@ impl Store {
         )?)
     }
 
+    /// The repository `origin`'s session `session` last logged an event in, if any.
+    pub fn activity_last_repo(&self, origin: &str, session: &str) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT repo FROM activity WHERE origin = ?1 AND session = ?2 AND repo IS NOT NULL
+                  ORDER BY seq DESC LIMIT 1",
+                params![origin, session],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// The label and repository of `origin`'s event `seq` of session `session`, if it is kept here.
+    pub fn activity_label(&self, origin: &str, session: &str, seq: u64) -> Result<Option<(String, Option<String>)>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT label, repo FROM activity WHERE origin = ?1 AND session = ?2 AND seq = ?3",
+                params![origin, session, seq as i64],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
     /// The highest number of `origin`'s session `session` kept here, or 0.
     pub fn activity_max_seq(&self, origin: &str, session: &str) -> Result<u64> {
         let max: i64 = self.db.query_row(
@@ -1664,6 +1689,38 @@ fn remembered(r: &Row) -> rusqlite::Result<Remembered> {
         attached: r.get(9)?,
         mailbox: r.get(10)?,
     })
+}
+
+#[cfg(test)]
+impl Store {
+    /// Every value of every table, as text: for tests that check something is stored nowhere.
+    pub fn all_text(&self) -> Vec<String> {
+        let tables: Vec<String> = {
+            let mut st = self.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().map(|t| t.unwrap()).collect()
+        };
+        let mut out = Vec::new();
+        for t in tables {
+            let mut st = self.db.prepare(&format!("SELECT * FROM \"{t}\"")).unwrap();
+            let n = st.column_count();
+            let rows = st
+                .query_map([], |r| {
+                    Ok((0..n)
+                        .map(|i| match r.get_ref(i).unwrap() {
+                            rusqlite::types::ValueRef::Text(b) | rusqlite::types::ValueRef::Blob(b) => {
+                                String::from_utf8_lossy(b).into_owned()
+                            }
+                            v => format!("{v:?}"),
+                        })
+                        .collect::<Vec<_>>())
+                })
+                .unwrap();
+            for row in rows {
+                out.extend(row.unwrap());
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]

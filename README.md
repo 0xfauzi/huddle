@@ -99,6 +99,17 @@ repository and the time. Which agents send which events: [docs/agent-capabilitie
 and paths outside the repository (such a call is logged with its class and no target). The names of files inside the
 repository are kept, so a file name that says something sensitive is in the log.
 
+**Watching in full.** For a session someone gave you a `watch-full` grant over ([Grants](#grants)), `huddle watch`
+(without `--once`) also shows the prompt's text, the command, the tool's input and its output, as they happen, on lines
+marked `full`. That content goes only to your machines the grant names, only while such a watch runs, and is never
+stored, on either side. The session's owner gets a desktop notice when you start, and their `huddle watch` and
+`huddle grants` show who is watching:
+
+```
+14:02:11 alex/api-claude (laptop) full tool Bash: command: cargo test; input: {"description":"run the tests"}; output: ok
+14:02:15 bob (xps) started watching your session api-claude in full
+```
+
 **Who sees it.** The same rule as presence: your own machines see all of your sessions, and a teammate's machine sees
 one of your sessions only where a project you are both in lists its repository. No other machine is sent anything. A
 machine added later fetches the history it may see from each of your machines while that machine is online. A machine
@@ -155,7 +166,8 @@ huddle revoke 01J...                                         # take one back (or
 ```
 
 - Rights: `watch-full` (see the prompts, commands, file edits and tool output of those sessions), `approve` (answer
-  their approval requests) and `drive` (send prompts into them). Nothing uses `approve` or `drive` yet.
+  their approval requests) and `drive` (send prompts into them). `watch-full` shows in `huddle watch` (see
+  [Activity](#activity)); nothing uses `approve` or `drive` yet.
 - Giving one needs bob's machine keys verified on this machine (`huddle verify bob`), a project you are both in that
   covers the session, and you at this computer: a window opens and asks for the code the terminal shows.
 - A grant over one session is given on the machine that session runs on. It goes only to your machines and to bob's

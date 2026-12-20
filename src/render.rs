@@ -617,6 +617,48 @@ pub fn overlap_json(o: &OverlapRow) -> String {
     tagged("overlap", serde_json::json!(o))
 }
 
+/// The content of one event under a watch-full grant, on one line:
+/// `14:02:11 alex/api-claude (laptop) full tool Bash: command: cargo test; output: ok`.
+pub fn content_line(r: &ContentRow) -> String {
+    let mut line =
+        format!("{} {} ({}) full {}", clock(r.at), party(&r.person, &r.label), plain(&r.machine), plain(&r.kind));
+    if let Some(tool) = &r.tool {
+        let _ = write!(line, " {}", plain(tool));
+    }
+    let fields: Vec<String> =
+        [("prompt", &r.prompt), ("command", &r.command), ("input", &r.input), ("output", &r.output)]
+            .iter()
+            .filter_map(|(name, v)| v.as_ref().map(|v| format!("{name}: {}", plain(&util::plain(v)))))
+            .collect();
+    if !fields.is_empty() {
+        let _ = write!(line, ": {}", fields.join("; "));
+    }
+    line
+}
+
+/// The content of one event as a JSON object on one line: `{"type":"content", ...}`.
+pub fn content_json(r: &ContentRow) -> String {
+    tagged("content", serde_json::json!(r))
+}
+
+/// A teammate starting or stopping to watch this person's sessions in full:
+/// `14:02:11 bob (xps) started watching your session api-claude in full`.
+pub fn watching_line(w: &WatchingRow) -> String {
+    format!(
+        "{} {} ({}) {} watching {} in full",
+        clock(w.since),
+        plain(&w.grantee),
+        plain(&w.machine),
+        if w.on { "started" } else { "stopped" },
+        plain(&w.label)
+    )
+}
+
+/// A watching notice as a JSON object on one line: `{"type":"watching", ...}`.
+pub fn watching_json(w: &WatchingRow) -> String {
+    tagged("watching", serde_json::json!(w))
+}
+
 fn tagged(kind: &str, row: serde_json::Value) -> String {
     let mut v = serde_json::json!({"type": kind});
     if let (Some(o), serde_json::Value::Object(row)) = (v.as_object_mut(), row) {
@@ -913,6 +955,50 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn content_and_watching_rows_are_one_printable_line() {
+        let row = ContentRow {
+            id: 1,
+            grant: "G".into(),
+            machine: "laptop".into(),
+            person: "alex".into(),
+            label: "api-claude".into(),
+            repo: Some("acme/api".into()),
+            session: "S".into(),
+            seq: 3,
+            at: 0,
+            kind: "tool".into(),
+            tool: Some("Bash".into()),
+            prompt: None,
+            command: Some("cargo test\n--all".into()),
+            input: Some("{\"description\":\"run\"}".into()),
+            output: Some("ok\x1b[2J\u{202E}done".into()),
+        };
+        let line = content_line(&row);
+        assert!(
+            line.ends_with(
+                "alex/api-claude (laptop) full tool Bash: command: cargo test --all; input: {\"description\":\"run\"}; \
+                 output: ok[2Jdone"
+            ),
+            "{line}"
+        );
+        assert!(!line.contains('\n') && !line.contains('\x1b'));
+        assert!(content_json(&row).starts_with("{\"type\":\"content\""));
+        let w = WatchingRow {
+            id: 1,
+            grant: "G".into(),
+            grantee: "bob".into(),
+            machine: "xps".into(),
+            label: "your session api-claude".into(),
+            since: 0,
+            on: true,
+        };
+        assert!(watching_line(&w).ends_with("bob (xps) started watching your session api-claude in full"));
+        let off = WatchingRow { on: false, ..w };
+        assert!(watching_line(&off).contains("stopped watching"));
+        assert!(watching_json(&off).starts_with("{\"type\":\"watching\""));
+    }
 
     #[test]
     fn grants_are_listed_given_by_you_then_given_to_you() {

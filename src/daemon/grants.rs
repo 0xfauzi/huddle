@@ -300,7 +300,7 @@ impl Daemon {
         let g = self.inner.lock().unwrap();
         if let Some((key, label)) = g.store.activity_session_key(s)? {
             let label = if label.is_empty() { name_of(&g, &key).unwrap_or_else(|| s.to_string()) } else { label };
-            let repo = repo_of(&g, &key);
+            let repo = self.repo_of_session(&g, &key, s);
             return Ok((key, s.to_string(), label, repo));
         }
         let name = match s.split_once('/') {
@@ -317,7 +317,7 @@ impl Daemon {
             .ok_or_else(not_here)?;
         g.store.activity_pin_label(&key, &super::activity::label_slug(name), util::now_ms())?;
         let id = g.store.activity_session_of(&key)?.ok_or_else(not_here)?;
-        let repo = repo_of(&g, &key);
+        let repo = self.repo_of_session(&g, &key, &id);
         Ok((key, id, name.to_string(), repo))
     }
 
@@ -368,6 +368,12 @@ impl Daemon {
                 mine: b.grantor == self.person,
                 watching: Vec::new(),
             });
+        }
+        drop(g);
+        for info in &mut out {
+            if info.mine && info.state == GrantState::Live {
+                info.watching = self.watching_of(&info.id);
+            }
         }
         Ok(out)
     }
@@ -451,6 +457,10 @@ impl Daemon {
         // Only a grantor's machine passes it on: the others' copies would be refused (`grant::accept`).
         if new && team.member(&me).is_some_and(|m| m.person == g.body.grantor) {
             self.send_grant(&team, &g.body, &Wire::Grant { grant: Box::new(g.clone()) }, Some(peer));
+        }
+        // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
+        if new && g.body.grantee == self.person {
+            self.content_wanted_update();
         }
     }
 
@@ -544,7 +554,14 @@ impl Daemon {
     pub(super) fn session_ref(&self, key: &str) -> Option<SessionRef> {
         let g = self.inner.lock().unwrap();
         let session = g.store.activity_session_of(key).ok()??;
-        Some(SessionRef { session, repo: repo_of(&g, key) })
+        let repo = self.repo_of_session(&g, key, &session);
+        Some(SessionRef { session, repo })
+    }
+
+    /// The repository the session `key` (activity id `id`) works in: as `repo_of` finds it, else the one its last
+    /// logged event names (a Claude Code session, which only its hooks know, is neither live nor remembered here).
+    fn repo_of_session(&self, g: &Inner, key: &str, id: &str) -> Option<String> {
+        repo_of(g, key).or_else(|| g.store.activity_last_repo(&self.key.public().to_string(), id).ok().flatten())
     }
 
     /// Voids, for good, the grants the team no longer allows: signed by a machine no longer the grantor's, with no
@@ -619,11 +636,27 @@ impl Daemon {
         loop {
             tokio::time::sleep(PRUNE_EVERY).await;
             self.grants_prune();
+            // Grants that ended drop out of what grantees ask for and what this machine sends.
+            self.content_tidy();
+            self.content_wanted_update();
         }
     }
+}
 
-    /// Stops whatever a grant is giving now. Nothing yet: watch-full content comes with its own part.
-    fn content_stop(&self, _grant: &str) {}
+#[cfg(test)]
+impl Daemon {
+    /// A grant given as if the person confirmed it in the window, for tests whose subject is not the window: its id.
+    pub(super) fn give_confirmed(
+        &self,
+        to: &str,
+        right: Right,
+        session: Option<&str>,
+        project: Option<&str>,
+    ) -> String {
+        let plan = self.validate_issue(to, right, session, project, 60).unwrap();
+        let said = self.give(&plan, right).unwrap();
+        said.split("(grant ").nth(1).and_then(|r| r.split(')').next()).unwrap().to_string()
+    }
 }
 
 fn minutes_ms(minutes: u64) -> i64 {

@@ -312,7 +312,8 @@ impl Daemon {
         }
     }
 
-    /// Logs a hook event, logging (not failing) when it can't: the activity log never breaks a hook.
+    /// Logs a hook event, logging (not failing) when it can't: the activity log never breaks a hook. Returns the
+    /// events it kept.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn record_activity_quietly(
         &self,
@@ -324,20 +325,35 @@ impl Daemon {
         label: &str,
         repo: Option<&str>,
         now: i64,
-    ) {
-        if let Err(e) = self.record_activity(g, key, agent, kind, input, label, repo, now) {
+    ) -> Vec<Event> {
+        self.record_activity(g, key, agent, kind, input, label, repo, now).unwrap_or_else(|e| {
             log(&format!("activity not logged: {e:#}"));
-        }
+            Vec::new()
+        })
     }
 
     /// Events and overlaps this machine may show after `after`, from `since` on while `after` is at the start, that
     /// pass `filter`. With none yet, waits up to `wait_secs` for one.
+    #[cfg(test)]
     pub(super) async fn activity_since(
         self: &Arc<Self>,
         after: WatchCursor,
         since: Option<i64>,
         filter: ActivityFilter,
         wait_secs: u64,
+    ) -> Result<ActivityPage> {
+        self.activity_since_with(after, since, filter, wait_secs, false).await
+    }
+
+    /// As `activity_since`; with `content`, also the content this machine holds under watch-full grants (see
+    /// `watchfull`), and in any case the watching notices of this machine's person's sessions.
+    pub(super) async fn activity_since_with(
+        self: &Arc<Self>,
+        after: WatchCursor,
+        since: Option<i64>,
+        filter: ActivityFilter,
+        wait_secs: u64,
+        content: bool,
     ) -> Result<ActivityPage> {
         let shown = self.shown(&filter)?;
         let events_since = if after.events == 0 { since.unwrap_or(0) } else { 0 };
@@ -362,8 +378,25 @@ impl Daemon {
                 rows.into_iter().filter(|e| shown.event(e)).map(|e| self.activity_row(team.as_ref(), e)).collect();
             let overlaps: Vec<OverlapRow> =
                 overlaps.into_iter().filter(|o| shown.overlap(o)).map(|o| self.overlap_row(team.as_ref(), o)).collect();
-            if !events.is_empty() || !overlaps.is_empty() || tokio::time::Instant::now() >= deadline {
-                return Ok(ActivityPage { events, overlaps, cursor });
+            let (rows, next) = if content {
+                self.content_after(cursor.content, |origin, r| shown.content(origin, r))
+            } else {
+                (Vec::new(), cursor.content)
+            };
+            let scanned = scanned || next > cursor.content;
+            cursor.content = next;
+            let notices_since = if after.notices == 0 { since.unwrap_or(0) } else { 0 };
+            let (watching, next) =
+                self.notices_after(cursor.notices, |n| n.since >= notices_since && shown.notice(&self.person));
+            let scanned = scanned || next > cursor.notices;
+            cursor.notices = next;
+            if !events.is_empty()
+                || !overlaps.is_empty()
+                || !rows.is_empty()
+                || !watching.is_empty()
+                || tokio::time::Instant::now() >= deadline
+            {
+                return Ok(ActivityPage { events, overlaps, cursor, content: rows, watching });
             }
             // Everything on that page was filtered out: there may be more after it.
             if scanned {
@@ -604,6 +637,17 @@ impl Shown {
                 .project
                 .as_ref()
                 .is_none_or(|p| p.lists(e.ev.repo.as_deref()) && Self::in_project(p, &self.me, &e.origin))
+    }
+
+    /// Content from the machine `origin`: by its person, and its repository and machine for a project.
+    fn content(&self, origin: &EndpointId, r: &crate::proto::ContentRow) -> bool {
+        self.person.as_ref().is_none_or(|p| *p == r.person)
+            && self.project.as_ref().is_none_or(|p| p.lists(r.repo.as_deref()) && p.has(origin))
+    }
+
+    /// Watching notices are about this person's own sessions (`me`).
+    fn notice(&self, me: &str) -> bool {
+        self.person.as_ref().is_none_or(|p| p == me)
     }
 
     /// Either side passing is enough.

@@ -15,6 +15,7 @@ mod reason;
 mod sessions;
 mod teamops;
 mod verify;
+mod watchfull;
 
 use crate::{
     config::Config,
@@ -155,6 +156,11 @@ pub struct Daemon {
     confirms: Mutex<confirm::Confirms>,
     /// Woken when a confirmation window has an outcome.
     confirm_done: Notify,
+    /// Watch-full state, in memory only (see `watchfull`).
+    full: Mutex<watchfull::Full>,
+    /// A test's stand-in for the network, for watch-full frames.
+    #[cfg(test)]
+    fake_content: Mutex<Option<watchfull::FakeNet>>,
     /// Agent CLIs a test runs in place of the ones on this machine.
     #[cfg(test)]
     fake_bins: Mutex<HashMap<&'static str, std::path::PathBuf>>,
@@ -336,6 +342,9 @@ impl Daemon {
             capped: Default::default(),
             confirms: Default::default(),
             confirm_done: Notify::new(),
+            full: Default::default(),
+            #[cfg(test)]
+            fake_content: Default::default(),
             #[cfg(test)]
             fake_bins: Default::default(),
             #[cfg(test)]
@@ -559,8 +568,16 @@ impl Daemon {
             Request::Grants { all } => json!(self.grants_list(all)?),
             Request::GrantRevoke { id, to, right, all } => json!(self.grant_revoke(id, to, right, all)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
-            Request::ActivitySince { after, since, filter, wait_secs } => {
-                json!(self.activity_since(after, since, filter, wait_secs).await?)
+            Request::ActivitySince { after, since, filter, wait_secs, content } => {
+                // Content is asked for, and kept, only while this connection's watch runs (`drop_conn` ends it).
+                if content {
+                    self.content_watch(conn, true);
+                }
+                json!(self.activity_since_with(after, since, filter, wait_secs, content).await?)
+            }
+            Request::HookContent { ticket, content } => {
+                self.hook_content(&ticket, content)?;
+                Value::Null
             }
             Request::ActivityDigest { since, until, filter } => json!(self.activity_digest(since, until, filter)?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),

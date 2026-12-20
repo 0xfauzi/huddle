@@ -488,23 +488,40 @@ impl Daemon {
                 Some(theirs) => theirs,
                 None => repo,
             };
-            let mut g = self.inner.lock().unwrap();
-            self.record_activity_quietly(
-                &mut g,
-                &key,
-                &h.agent,
-                &h.event,
-                input,
-                &label,
-                repo.as_deref(),
-                util::now_ms(),
-            );
+            let kept = {
+                let mut g = self.inner.lock().unwrap();
+                self.record_activity_quietly(
+                    &mut g,
+                    &key,
+                    &h.agent,
+                    &h.event,
+                    input,
+                    &label,
+                    repo.as_deref(),
+                    util::now_ms(),
+                )
+            };
+            // A grantee watching this session in full under a live grant: the hook gets a ticket for its content.
+            return Ok(HookReply { content: kept.first().and_then(|e| self.content_ticket(e)), ..Default::default() });
         }
         Ok(HookReply::default())
     }
 
-    /// A hook of an agent whose hooks keep its session alive and hand it mail.
+    /// A hook of an agent whose hooks keep its session alive and hand it mail; with a content ticket when a grantee
+    /// is watching it in full under a live grant.
     pub(super) async fn session_hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        let mut kept = Vec::new();
+        let mut reply = self.session_hook_now(h, &mut kept).await?;
+        reply.content = kept.first().and_then(|e| self.content_ticket(e));
+        Ok(reply)
+    }
+
+    /// `session_hook`, noting in `kept` the events the activity log kept.
+    async fn session_hook_now(
+        self: &Arc<Self>,
+        h: HookCall,
+        kept: &mut Vec<crate::activity::Event>,
+    ) -> Result<HookReply> {
         let HookCall {
             agent,
             event,
@@ -623,7 +640,7 @@ impl Daemon {
         if event != "doing"
             && let Some(input) = activity
         {
-            self.record_activity_quietly(g, &key, agent, event, input, &label, repo.as_deref(), now);
+            *kept = self.record_activity_quietly(g, &key, agent, event, input, &label, repo.as_deref(), now);
         }
         let Some(l) = g.live.get_mut(&key) else { return Ok(HookReply::default()) };
         if let Some(t) = transcript {
@@ -720,7 +737,7 @@ impl Daemon {
             } else {
                 event == "start"
             };
-        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro) })
+        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro), content: None })
     }
 
     /// The repository a hook's targets belong to, when it has any and its working folder `cwd` is in a repository:
@@ -801,6 +818,8 @@ impl Daemon {
     }
 
     pub(super) fn drop_conn(&self, conn: u64) {
+        // Its `huddle watch`, if it asked for content, ended.
+        self.content_watch(conn, false);
         let now = util::now_ms();
         let mut g = self.inner.lock().unwrap();
         g.conns.remove(&conn);

@@ -100,6 +100,17 @@ pub enum Wire {
     GrantRevoke {
         revoke: Box<Signed<crate::grant::GrantRevoke>>,
     },
+    // Watch-full frames. An engine from before them can't read them: they go only on a link whose other end announced
+    // `grant::WATCH_FEATURE` on it (see `Net::content_tx`).
+    /// From a grantee's machine to a grantor's: the watch-full grants it wants content under now (none: stop).
+    ContentWanted {
+        #[serde(default)]
+        grants: Vec<String>,
+    },
+    /// The content of one event, from the session's machine to a grantee's machine that asked for it.
+    Content {
+        content: Box<crate::grant::ContentEvent>,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -201,6 +212,9 @@ pub struct Net {
     /// Each teammate's machine that announced `grant::FEATURE`, with the link it did so on: grant frames go on that
     /// link only.
     grant_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `grant::WATCH_FEATURE`, with the link it did so on: watch-full frames go
+    /// on that link only.
+    content_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -891,6 +905,7 @@ impl Net {
             next_link: AtomicU64::new(1),
             activity_links: Default::default(),
             grant_links: Default::default(),
+            content_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1045,6 +1060,33 @@ impl Net {
     /// others get it when they next connect (`Daemon::grant_sync_for`).
     pub fn send_grant_frames(&self, to: &[EndpointId], w: &Wire) -> Vec<EndpointId> {
         to.iter().filter(|peer| self.grant_tx(peer).is_some_and(|tx| tx.send(w.clone()).is_ok())).copied().collect()
+    }
+
+    /// The link to `peer`, if watch-full frames may go on it: its other end announced `grant::WATCH_FEATURE` on this
+    /// very link. Its id with it.
+    fn content_tx(&self, peer: &EndpointId) -> Option<(u64, mpsc::UnboundedSender<Wire>)> {
+        let links = self.links.lock().unwrap();
+        let l = links.get(peer)?;
+        announced(&self.content_links.lock().unwrap(), peer, l.id).then(|| (l.id, l.tx.clone()))
+    }
+
+    /// The link `peer` takes watch-full frames on now, if any.
+    pub fn content_link(&self, peer: &EndpointId) -> Option<u64> {
+        self.content_tx(peer).map(|(id, _)| id)
+    }
+
+    /// The teammates' machines that take watch-full frames on their link now.
+    pub fn content_peers(&self) -> Vec<EndpointId> {
+        let ids: Vec<EndpointId> = self.content_links.lock().unwrap().keys().copied().collect();
+        ids.into_iter().filter(|id| self.content_tx(id).is_some()).collect()
+    }
+
+    /// Sends a watch-full frame to `peer`, on the link `link` only if that is still the one it takes them on.
+    pub fn send_content(&self, peer: &EndpointId, link: Option<u64>, w: Wire) -> bool {
+        match self.content_tx(peer) {
+            Some((id, tx)) if link.is_none_or(|l| l == id) => tx.send(w).is_ok(),
+            _ => false,
+        }
     }
 
     fn activity_peers(&self) -> Vec<(EndpointId, mpsc::UnboundedSender<Wire>)> {
@@ -1266,6 +1308,14 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.content_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
+        }
+        // Whatever it asked for on this link ends with it.
+        if let Some(daemon) = self.daemon.upgrade() {
+            daemon.content_link_closed(&peer, id);
         }
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
@@ -1313,6 +1363,12 @@ impl Net {
                     let has = rem.presence.has(crate::grant::FEATURE);
                     note_feature(&mut self.grant_links.lock().unwrap(), peer, link, current, has)
                 };
+                // Watch-full frames likewise; the first time, this machine tells it what it wants to watch.
+                let content_first = {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let has = rem.presence.has(crate::grant::WATCH_FEATURE);
+                    note_feature(&mut self.content_links.lock().unwrap(), peer, link, current, has)
+                };
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
                 if first {
@@ -1322,6 +1378,9 @@ impl Net {
                     for w in daemon.grant_sync_for(&peer) {
                         let _ = tx.send(w);
                     }
+                }
+                if content_first {
+                    daemon.content_wanted_update();
                 }
             }
             Wire::Msg { msg } => {
@@ -1370,6 +1429,8 @@ impl Net {
             Wire::ActivityPull { .. } => {}
             Wire::Grant { grant } => daemon.take_grant(peer, *grant),
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
+            Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
+            Wire::Content { content } => daemon.take_content(peer, *content),
         }
         Ok(())
     }
@@ -1985,5 +2046,57 @@ mod tests {
         let json = serde_json::to_string(&Wire::Presence { presence: p.clone() }).unwrap();
         assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
         assert!(tidy_presence(p).has(crate::grant::FEATURE));
+    }
+
+    #[test]
+    fn an_engine_from_before_watch_full_cant_read_its_frames_so_they_go_only_to_those_that_announced_it() {
+        // The frame enum as it was before watch-full.
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum OlderWire {
+            Hello { team: String, proto: u32 },
+            State { state: Box<TeamState> },
+            Presence { presence: Presence },
+            Msg { msg: Message },
+            Ack { id: String, state: String, note: String },
+            Activity { events: Vec<WireEvent> },
+            ActivityPull { cursors: Vec<Cursor> },
+            ActivityHistory { events: Vec<WireEvent>, more: bool },
+            Grant { grant: serde_json::Value },
+            GrantRevoke { revoke: serde_json::Value },
+        }
+        let ev = crate::grant::ContentEvent {
+            grant: ulid::Ulid::generate().to_string(),
+            session: ulid::Ulid::generate().to_string(),
+            seq: 1,
+            at: 1,
+            kind: "tool".into(),
+            tool: Some("Bash".into()),
+            content: crate::grant::Content { command: Some("ls".into()), ..Default::default() },
+        };
+        for w in [Wire::ContentWanted { grants: vec![ev.grant.clone()] }, Wire::Content { content: Box::new(ev) }] {
+            let json = serde_json::to_string(&w).unwrap();
+            assert!(serde_json::from_str::<OlderWire>(&json).is_err(), "{json}");
+            let back: Wire = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), json);
+        }
+        // A grant frame still reads as one: the new frames changed none of the older ones.
+        let wanted: Wire = serde_json::from_str(r#"{"t":"content_wanted"}"#).unwrap();
+        assert!(matches!(wanted, Wire::ContentWanted { grants } if grants.is_empty()));
+        // The gate, as `content_tx` keeps it: a machine that announced only grants-v1 gets no watch-full frame.
+        let peer = iroh::SecretKey::generate().public();
+        let mut capable = HashMap::new();
+        let p = tidy_presence(Presence { features: vec![crate::grant::FEATURE.into()], ..Default::default() });
+        assert!(!note_feature(&mut capable, peer, 1, true, p.has(crate::grant::WATCH_FEATURE)));
+        assert!(!announced(&capable, &peer, 1));
+        let p = tidy_presence(Presence {
+            features: vec![crate::grant::FEATURE.into(), crate::grant::WATCH_FEATURE.into()],
+            ..Default::default()
+        });
+        assert!(note_feature(&mut capable, peer, 1, true, p.has(crate::grant::WATCH_FEATURE)));
+        assert!(announced(&capable, &peer, 1) && !announced(&capable, &peer, 2));
+        let json = serde_json::to_string(&Wire::Presence { presence: p }).unwrap();
+        assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
     }
 }

@@ -422,17 +422,7 @@ pub fn reduce(agent: &str, ev: &str, payload: &Value, cwd: Option<&Path>) -> Opt
         .or_else(|| payload.get("toolCall")?.get("name")?.as_str())
         .or_else(|| str_at("tool"));
     let Some(tool) = raw.and_then(tool_name) else { return Some(ActivityInput::default()) };
-    let input: Value = match (payload.get("tool_input"), payload.get("toolArgs")) {
-        (Some(v), _) => v.clone(),
-        (None, Some(Value::String(s))) => serde_json::from_str(s).unwrap_or(Value::Null),
-        (None, Some(v)) => v.clone(),
-        (None, None) => payload
-            .get("toolCall")
-            .and_then(|c| c.get("args"))
-            .or_else(|| payload.get("args"))
-            .cloned()
-            .unwrap_or_default(),
-    };
+    let input = tool_input(payload);
     let class = classify(agent, &tool);
     let mut targets: Vec<String> = Vec::new();
     match class {
@@ -454,6 +444,58 @@ pub fn reduce(agent: &str, ev: &str, payload: &Value, cwd: Option<&Path>) -> Opt
         _ => {}
     }
     Some(ActivityInput { tool: Some(tool), targets })
+}
+
+/// A tool call's input, wherever the agent's hook payload puts it.
+fn tool_input(payload: &Value) -> Value {
+    match (payload.get("tool_input"), payload.get("toolArgs")) {
+        (Some(v), _) => v.clone(),
+        (None, Some(Value::String(s))) => serde_json::from_str(s).unwrap_or(Value::Null),
+        (None, Some(v)) => v.clone(),
+        (None, None) => payload
+            .get("toolCall")
+            .and_then(|c| c.get("args"))
+            .or_else(|| payload.get("args"))
+            .cloned()
+            .unwrap_or_default(),
+    }
+}
+
+/// What a watch-full grant shows of a hook event that `reduce` leaves out: a prompt's text, or a tool call's command,
+/// input and output. Read only in the hook, and only when the daemon handed it a content ticket (a grantee is watching
+/// under a live grant). The keys are those of the agents' payloads in this file's tests; others are unverified.
+pub fn content(_agent: &str, ev: &str, payload: &Value) -> Option<crate::grant::Content> {
+    let text = |v: &Value| match v {
+        Value::Null => None,
+        Value::String(s) => Some(s.clone()),
+        v => Some(v.to_string()),
+    };
+    let c = match ev {
+        "prompt" => crate::grant::Content {
+            prompt: ["prompt", "lastUserInput"].iter().find_map(|k| payload.get(k)?.as_str().map(str::to_string)),
+            ..Default::default()
+        },
+        "tool" => {
+            let mut input = tool_input(payload);
+            let command = shell_command(&input);
+            if let Value::Object(o) = &mut input {
+                o.remove("command");
+                o.remove("cmd");
+            }
+            let input = match &input {
+                Value::Object(o) if o.is_empty() => None,
+                v => text(v),
+            };
+            let output = payload
+                .get("tool_response")
+                .map(|r| r.get("llmContent").unwrap_or(r))
+                .or_else(|| payload.get("toolResult"))
+                .and_then(text);
+            crate::grant::Content { prompt: None, command, input, output }
+        }
+        _ => return None,
+    };
+    (c != crate::grant::Content::default()).then_some(c)
 }
 
 /// The text of an `apply_patch` call: the input itself, or its `input`, `patch` or `command` (a string, or a list of
@@ -738,6 +780,117 @@ mod tests {
         assert_eq!(reduce("claude-code", "prompt", &json!({"prompt": M}), None), Some(ActivityInput::default()));
         assert_eq!(reduce("claude-code", "doing", &json!({}), None), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn content_is_read_from_each_agents_payload() {
+        use crate::grant::Content;
+        let c = |agent: &str, ev: &str, payload: Value| content(agent, ev, &payload);
+        // Claude Code: a prompt; a shell call with its output; a file write, whose input is all there is.
+        assert_eq!(
+            c("claude-code", "prompt", json!({"hook_event_name": "UserPromptSubmit", "prompt": "fix it"})),
+            Some(Content { prompt: Some("fix it".into()), ..Default::default() })
+        );
+        assert_eq!(
+            c(
+                "claude-code",
+                "tool",
+                json!({"tool_name": "Bash", "tool_input": {"command": "cargo test", "description": "run"},
+                "tool_response": {"stdout": "ok", "stderr": ""}})
+            ),
+            Some(Content {
+                prompt: None,
+                command: Some("cargo test".into()),
+                input: Some(r#"{"description":"run"}"#.into()),
+                output: Some(r#"{"stdout":"ok","stderr":""}"#.into()),
+            })
+        );
+        assert_eq!(
+            c(
+                "claude-code",
+                "tool",
+                json!({"tool_name": "Write", "tool_input": {"file_path": "a.rs", "content": "x"},
+                "tool_response": "written"})
+            ),
+            Some(Content {
+                input: Some(r#"{"file_path":"a.rs","content":"x"}"#.into()),
+                output: Some("written".into()),
+                ..Default::default()
+            })
+        );
+        // Codex: an argument list, its shell line taken out.
+        let codex = c(
+            "codex",
+            "tool",
+            json!({"tool_name": "exec_command", "tool_input": {"cmd": ["bash", "-lc", "ls -la"],
+            "workdir": "/w"}}),
+        )
+        .unwrap();
+        assert_eq!((codex.command.as_deref(), codex.input.as_deref()), (Some("ls -la"), Some(r#"{"workdir":"/w"}"#)));
+        // Gemini: the output's llmContent.
+        let gemini = c(
+            "gemini",
+            "tool",
+            json!({"tool_name": "run_shell_command", "tool_input": {"command": "ls"},
+            "tool_response": {"llmContent": "a.rs", "returnDisplay": "a.rs"}}),
+        )
+        .unwrap();
+        assert_eq!(
+            (gemini.command.as_deref(), gemini.input, gemini.output.as_deref()),
+            (Some("ls"), None, Some("a.rs"))
+        );
+        // Copilot: arguments as a JSON string, the result as toolResult.
+        let copilot = c(
+            "copilot",
+            "tool",
+            json!({"toolName": "bash", "toolArgs": r#"{"command":"npm test"}"#,
+            "toolResult": "passed"}),
+        )
+        .unwrap();
+        assert_eq!((copilot.command.as_deref(), copilot.output.as_deref()), (Some("npm test"), Some("passed")));
+        // Antigravity: a prompt is its lastUserInput; a tool call's args.
+        assert_eq!(
+            c("antigravity", "prompt", json!({"lastUserInput": "hello"})).unwrap().prompt.as_deref(),
+            Some("hello")
+        );
+        let ag =
+            c("antigravity", "tool", json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "make"}}}));
+        assert_eq!(ag.unwrap().input.as_deref(), Some(r#"{"CommandLine":"make"}"#));
+        // Any other event, or nothing to show: none.
+        for ev in ["start", "stop", "end", "doing"] {
+            assert_eq!(c("claude-code", ev, json!({"prompt": "x", "tool_response": "y"})), None, "{ev}");
+        }
+        assert_eq!(c("claude-code", "tool", json!({"tool_name": "Bash"})), None);
+        assert_eq!(c("claude-code", "prompt", json!({})), None);
+    }
+
+    #[test]
+    fn content_is_capped_and_cleaned() {
+        use crate::grant::{Content, MAX_COMMAND, MAX_INPUT, MAX_OUTPUT, MAX_PROMPT, tidy_content};
+        let ticket = format!("hd1-{}", "A".repeat(80));
+        let c = tidy_content(Content {
+            prompt: Some(format!("rename \u{202E}dorp\u{202C} it\u{200B}\u{E0041} \x1b[31mred\x1b[0m\nnext {ticket}")),
+            command: Some("y".repeat(MAX_COMMAND + 10)),
+            input: Some("i".repeat(MAX_INPUT)),
+            output: Some("  \u{200B} ".into()),
+        });
+        let prompt = c.prompt.unwrap();
+        assert!(prompt.starts_with("rename dorp it [31mred[0m\nnext "), "{prompt}");
+        assert!(!prompt.contains(&ticket) && prompt.contains("(team link)"), "{prompt}");
+        let command = c.command.unwrap();
+        assert_eq!(command.chars().count(), MAX_COMMAND + 1);
+        assert!(command.ends_with('…'));
+        // Exactly at the cap: as it was.
+        assert_eq!(c.input.unwrap(), "i".repeat(MAX_INPUT));
+        // Nothing left to show: none.
+        assert_eq!(c.output, None);
+        let long = tidy_content(Content {
+            prompt: Some("p".repeat(MAX_PROMPT * 2)),
+            output: Some("o".repeat(MAX_OUTPUT * 3)),
+            ..Default::default()
+        });
+        assert_eq!(long.prompt.unwrap().chars().count(), MAX_PROMPT + 1);
+        assert_eq!(long.output.unwrap().chars().count(), MAX_OUTPUT + 1);
     }
 
     #[test]

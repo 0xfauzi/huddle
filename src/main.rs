@@ -946,6 +946,8 @@ async fn watch(
             since: Some(since),
             filter: filter.clone(),
             wait_secs: if once { 0 } else { 600 },
+            // Content under watch-full grants only while following: it is kept on this machine only while asked for.
+            content: !once,
         };
         let page: ActivityPage = match link.call(req).await {
             Ok(page) => page,
@@ -961,13 +963,20 @@ async fn watch(
             Err(e) => return Err(e),
         };
         failures = 0;
-        let done = page.events.is_empty() && page.overlaps.is_empty();
+        let done =
+            page.events.is_empty() && page.overlaps.is_empty() && page.content.is_empty() && page.watching.is_empty();
         after = page.cursor;
         for r in &page.events {
             println!("{}", if json { render::activity_json(r) } else { render::activity_line(r) });
         }
         for o in &page.overlaps {
             println!("{}", if json { render::overlap_json(o) } else { render::overlap_line(o) });
+        }
+        for c in &page.content {
+            println!("{}", if json { render::content_json(c) } else { render::content_line(c) });
+        }
+        for w in &page.watching {
+            println!("{}", if json { render::watching_json(w) } else { render::watching_line(w) });
         }
         if once && done {
             return Ok(());

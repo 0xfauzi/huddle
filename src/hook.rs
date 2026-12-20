@@ -130,6 +130,17 @@ async fn handle(
         activity,
     });
     let reply: HookReply = link.call(req).await.ok()?;
+    // A grantee is watching this session in full under a live grant: the daemon handed a ticket for this event's
+    // content. Without one, the payload's text is never read here.
+    if !off
+        && let Some(ticket) = reply.content.clone()
+        && let Some(c) = crate::activity::content(agent, ev, &v)
+    {
+        let content = crate::grant::tidy_content(c);
+        let _ =
+            tokio::time::timeout(Duration::from_secs(2), link.call::<Value>(Request::HookContent { ticket, content }))
+                .await;
+    }
     // Claude Code's hooks only feed the activity log: what SessionStart and UserPromptSubmit print would become the
     // model's context. Its mail goes to its inbox socket.
     if off || agent == agent::CLAUDE_CODE {

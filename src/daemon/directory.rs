@@ -429,6 +429,7 @@ impl Daemon {
                 super::sessions::TERMINALS.into(),
                 crate::activity::FEATURE.into(),
                 crate::grant::FEATURE.into(),
+                crate::grant::WATCH_FEATURE.into(),
             ],
             places: Default::default(),
         }

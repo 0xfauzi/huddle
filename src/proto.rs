@@ -329,7 +329,8 @@ pub enum Request {
     },
     /// Takes back live grants given by or to this machine's person: by id, by grantee, by right, or all of them.
     GrantRevoke {
-        #[serde(default)]
+        /// The grant's id, or its start. Named `grant` on the socket: a request's frame has an `id` of its own.
+        #[serde(default, rename = "grant")]
         id: Option<String>,
         #[serde(default)]
         to: Option<String>,
@@ -350,6 +351,17 @@ pub enum Request {
         filter: ActivityFilter,
         #[serde(default)]
         wait_secs: u64,
+        /// Also the content of sessions this machine's person holds a watch-full grant for (`huddle watch` without
+        /// `--once`). While a connection asks so, this machine asks the grantors' machines for it. Older clients leave
+        /// it out: metadata only.
+        #[serde(default)]
+        content: bool,
+    },
+    /// What a hook read of a prompt or tool event, for the content ticket the daemon gave it (`HookReply::content`).
+    /// Sent on only to grantees' machines that asked for it under a live watch-full grant; never stored. Replies null.
+    HookContent {
+        ticket: String,
+        content: crate::grant::Content,
     },
     /// A summary of the activity this machine may show from `since` on, before `until` (None: now) (`huddle digest`).
     ActivityDigest {
@@ -760,6 +772,10 @@ pub struct HookReply {
     /// Whether the hook should say who the session is on Huddle. `None` from older daemons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intro: Option<bool>,
+    /// A one-use ticket for the event's content (`Request::HookContent`): only while a grantee watches the session
+    /// under a live watch-full grant. Without it, the hook reads no content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -810,6 +826,11 @@ pub struct WatchCursor {
     pub events: i64,
     #[serde(default)]
     pub overlaps: i64,
+    /// The last content row (watch-full) and watching notice seen.
+    #[serde(default)]
+    pub content: u64,
+    #[serde(default)]
+    pub notices: u64,
 }
 
 /// Which activity to show: only sessions one project covers, or only one person's.
@@ -867,6 +888,50 @@ pub struct ActivityPage {
     #[serde(default)]
     pub overlaps: Vec<OverlapRow>,
     pub cursor: WatchCursor,
+    /// Content of sessions this machine's person holds a watch-full grant for, while it asked for it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub content: Vec<ContentRow>,
+    /// Teammates starting and stopping to watch this person's sessions in full.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub watching: Vec<WatchingRow>,
+}
+
+/// The content of one event of a teammate's session, under a watch-full grant this machine's person holds. Kept in
+/// memory only, while a `huddle watch` asks for it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContentRow {
+    pub id: u64,
+    pub grant: String,
+    /// The session's machine, and its person (the grantor).
+    pub machine: String,
+    pub person: String,
+    /// The session's name and repository, from its activity event, or "?" before that arrived.
+    pub label: String,
+    pub repo: Option<String>,
+    pub session: String,
+    pub seq: u64,
+    pub at: i64,
+    pub kind: String,
+    pub tool: Option<String>,
+    pub prompt: Option<String>,
+    pub command: Option<String>,
+    pub input: Option<String>,
+    pub output: Option<String>,
+}
+
+/// A teammate started (`on`) or stopped watching this person's sessions in full, on this machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchingRow {
+    pub id: u64,
+    pub grant: String,
+    pub grantee: String,
+    /// The grantee's machine.
+    pub machine: String,
+    /// What the grant covers, as text.
+    pub label: String,
+    /// When it started or stopped.
+    pub since: i64,
+    pub on: bool,
 }
 
 /// What `ActivityDigest` returns: per person and per session, what their sessions did in a period, and the overlaps.
@@ -921,6 +986,19 @@ pub struct Unread {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_with_an_id_of_their_own_read_back_through_a_frame() {
+        // A frame's own `id` sits next to the request's fields, so no request may have a field called `id`.
+        let req = Request::GrantRevoke { id: Some("01ARZ3".into()), to: None, right: None, all: false };
+        let line = serde_json::to_string(&Frame { id: 7, body: &req }).unwrap();
+        let back: Frame<Request> = serde_json::from_str(&line).unwrap();
+        assert_eq!(back.id, 7);
+        assert!(matches!(back.body, Request::GrantRevoke { id: Some(i), .. } if i == "01ARZ3"), "{line}");
+        let req = Request::HookContent { ticket: "t".into(), content: crate::grant::Content::default() };
+        let line = serde_json::to_string(&Frame { id: 8, body: &req }).unwrap();
+        assert!(matches!(serde_json::from_str::<Frame<Request>>(&line).unwrap().body, Request::HookContent { .. }));
+    }
 
     #[test]
     fn a_hook_names_its_codex_home_and_an_older_hook_leaves_it_out() {
