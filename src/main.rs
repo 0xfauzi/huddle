@@ -216,7 +216,7 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Verify a teammate's machine keys: you both compare a 12-word code, by voice or in person
+    /// Verify a teammate's machine keys: you both compare a 12-word code, by voice or in person, then confirm in a window
     Verify {
         person: String,
         /// No longer count their keys as verified on this machine
@@ -692,9 +692,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             println!("{}", shown(&link.call::<String>(req).await?));
         }
-        // Only a person at a terminal changes what this machine verified. This keeps an agent told by a message from
-        // doing it through the CLI by mistake; it is not a security boundary: any program running as this user, an
-        // agent's shell tool included, can send the same request to the daemon (DESIGN.md, "Who can confirm").
+        // Only a person at a terminal starts a verification or forgets one. That is a courtesy that cuts down on stray
+        // windows, not a boundary: what records a match is the person typing the code shown here into a window the
+        // daemon shows, which no request on its socket can answer (DESIGN.md, "Confirming in person").
         Cmd::Verify { person, forget: true, .. } => {
             if !wizard::interactive() || agent_shell() {
                 println!("Nothing was forgotten: run `{CLI} verify {person} --forget` in a terminal.");
@@ -705,7 +705,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Verify { person, forget: false, json } => {
             let v: VerifyInfo = link.call(Request::VerifyCode { person: person.clone() }).await?;
             if json {
-                // Without the digest the confirmation takes: what to compare, not what to send back.
+                // What to compare, not the digest a confirmation window is started with.
                 let mut out = serde_json::to_value(&v)?;
                 if let Some(o) = out.as_object_mut() {
                     o.remove("digest");
@@ -715,27 +715,30 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             print!("{}", shown(&render::verify(&v)));
             if !wizard::interactive() || agent_shell() {
-                println!(
-                    "\nNothing was recorded: run `{CLI} verify {person}` in a terminal to confirm the words match."
-                );
+                println!("\nNothing was recorded: run `{CLI} verify {person}` in a terminal at this computer.");
                 return Ok(());
             }
-            println!("\n{person}'s machines here: {}", v.theirs.join(", "));
-            let n = v.words.len();
-            let same =
-                cliclack::confirm(format!("Do all {n} words match, and is that list all of {person}'s machines?"))
-                    .initial_value(false)
-                    .interact()
-                    .unwrap_or(false);
-            if same {
-                let req = Request::VerifyConfirm { person, digest: v.digest };
-                println!("{}", shown(&link.call::<String>(req).await?));
-            } else {
-                println!(
-                    "Nothing was recorded. If the words differ while `{CLI} team` shows the same machines on both sides, \
-                     one of these machines is not who it says it is. If the words match but {person} doesn't have one \
-                     of the machines listed, that machine is someone else's under {person}'s name: `{CLI} remove` it."
-                );
+            let req = Request::VerifyStart { person: person.clone(), digest: v.digest };
+            let started: ConfirmStarted = match link.call(req).await {
+                Ok(s) => s,
+                Err(e) => {
+                    println!("\n{}", shown(&format!("{e:#}")));
+                    return Ok(());
+                }
+            };
+            println!(
+                "\nA Huddle window is open on this computer's screen. Check the words and machines there with {person}, \
+                 then type this code into it: {}\nWaiting for the window (up to {} minutes)...",
+                started.code,
+                started.secs / 60
+            );
+            loop {
+                let req = Request::ConfirmWait { ticket: started.ticket.clone(), wait_secs: 30 };
+                let status: ConfirmStatus = link.call(req).await?;
+                if status.state != ConfirmState::Pending {
+                    println!("{}", shown(&status.message));
+                    break;
+                }
             }
         }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),

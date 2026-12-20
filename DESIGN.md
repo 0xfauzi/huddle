@@ -581,7 +581,8 @@ whether the words match and whether the list holds all of the person's machines 
 - A commit-then-reveal short code over a live connection (ZRTP style) would need only 4 words, since an attacker gets
   one try. It needs a new peer message and both people online at once, so it is left for later.
 
-**What is recorded, and where.** On a match the person says so at the prompt (default no), and this machine stores,
+**What is recorded, and where.** On a match the person says so in a confirmation window this daemon shows, by typing
+the code their terminal shows (see "Confirming in person" below), and this machine stores,
 in its own SQLite table `key_checks`, each of the other person's machines with their name then, the `ts` of the
 member entry the team held for it then, and the digest compared, keyed by `<team id>/<founder>`. Never in the team state, never in a message to a peer, so `merge` can't
 create or change one and nothing is shared between one's own machines. The confirmation carries the digest that was
@@ -597,16 +598,101 @@ is revoked, and its key must not come back already trusted. Records made before 
 which matches none, so they show as `changed` until verified again. `team --json` gives each member's mark as `keys` (`verified` there still means
 a Reason sign-in proof), `project --json` gives each person's.
 
-**Who can confirm.** Any process running as the same user, an agent's shell tool included. The CLI confirms (and
-forgets) only on a terminal with no agent's variables set, `verify --json` leaves out the digest a confirmation takes,
-and the MCP server has no tool for it. Those stop an agent from doing it through Huddle's own commands by mistake.
-They are not a boundary: an agent can drop its variables (`env -i`), run the CLI on a pseudo-terminal, or send
-`verify_code` and then `verify_confirm` on the daemon's socket itself, which accepts any local client, as for every
-other local request. `tests/e2e/verify.py` does the last one, so this limit stays tested. A mark therefore means that
-someone using this account said the words matched. `Daemon::key_check` is where a feature that hands a person rights
-(project admin, `invite --me`) could require `verified`; none does, and none should until confirming needs something
-an agent's shell cannot produce, for example a native OS dialog. Which mechanism holds on each platform is not
-worked out yet.
+### Confirming in person
+
+**The mechanism.** `src/daemon/confirm.rs` is the one place the daemon learns that the person at this computer agrees
+to something that raises trust. Today that is key verification; issuing grants will use the same path. `huddle verify
+bob` asks the daemon for the code (`verify_code`), prints the words, and, only on a terminal with no agent's variables
+set, sends `verify_start` with the digest it showed. The daemon checks the digest against the team, opens a window of
+its own on this computer's screen, and returns a ticket and a 4-character code (31 letters and digits, no I, L, O, 0
+or 1: 31^4 = 923,521 codes, about 19.8 bits). The terminal prints the code. The window, titled "Huddle: confirm at
+this computer", shows the words, both people's machines and the command that started it, and has a box for the code,
+Cancel and Confirm. Only Confirm with the code that terminal printed records anything: the daemon then checks the
+digest against the team again (the machines may have changed while the window was up) and writes the rows with
+`confirmed = 1`. A wrong code, Cancel, closing the window, or two minutes without an answer records nothing; a window
+takes one answer and closes. The CLI waits with `confirm_wait`, which only reports what came of the window. One window
+is up at a time per machine, and at most three start in 10 minutes. The log says which action was confirmed, refused
+or unavailable, never the code. `verify --forget` needs no window: it only lowers trust, so it stays fast and works on
+a machine with no screen.
+
+The windows: on macOS a JavaScript-for-Automation panel run by `/usr/bin/osascript`, which floats on top without
+taking the keyboard until clicked; on Windows a Windows PowerShell form shown without activation, on top, run by
+`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`; on Linux and other Unix systems zenity's or kdialog's entry box
+from fixed system paths (`/usr/bin`, `/run/current-system/sw/bin`), on the daemon's `WAYLAND_DISPLAY` or `DISPLAY`, or
+else on `$XDG_RUNTIME_DIR/wayland-0` or X display `:0` if those exist. The window program gets a cleared environment
+on Unix: only the display, session bus, home and locale variables, and `PATH=/usr/bin:/bin`, so `LD_PRELOAD`,
+`LD_LIBRARY_PATH` and `DYLD_*` set for the daemon never reach it. On Windows it gets the system's own `PSModulePath`.
+Never used for a confirmation: the terminal prompt, a socket request, `ask_user`'s pop-up (titled "<who> asks", with
+Approve and Deny, which this title can't be mistaken for), or notify-send (a notification has no text box, and its text
+and answer travel on the session bus). A machine with no window to show (no display the daemon can find, or on Linux
+neither zenity nor kdialog) fails closed: nothing is recorded, and the message says to install zenity or run the
+command at the computer's screen.
+
+**What can no longer happen**, provided the daemon and its files were not altered:
+
+- A socket request that confirms. `verify_confirm` is still parsed, so older clients get an answer, but it is always
+  refused, and no request returns or accepts a window's answer.
+- The CLI confirming from a pseudo-terminal or with `env -i`. The CLI confirms nothing any more; it only shows a code.
+- An agent whose only tools are Huddle's commands, the MCP server or the socket confirming. It cannot type into the
+  window. The MCP server has no tool for any of this.
+- Answering through notify-send over D-Bus, by owning `org.freedesktop.Notifications`. Confirmations use no
+  notification.
+- A person confirming a window they did not start. They lack the code shown in the requesting terminal, and the window
+  tells them to press Cancel if they did not just run the command.
+
+`tests/e2e/verify.py` checks the first three against the real daemon: `verify_confirm` on the socket is refused,
+`verify_start` on the socket returns only a ticket and a code and records nothing until the window answers, and the CLI
+records nothing without a terminal, in an agent's terminal, or on a pseudo-terminal where nobody answers the window.
+
+**What a program running as the same user can still do**, on every system. A verified mark (and, later, a grant)
+means that a window this daemon started was answered with the code the requesting terminal showed. A program running
+as the same user can still produce one if it:
+
+1. writes Huddle's files or reads `machine.key`. It can insert `key_checks` rows with `confirmed = 1` into
+   `~/.huddle/network.db` (`tests/e2e/verify.py` does so on purpose, to keep this sentence tested), and the key file
+   is readable by the same user, so it could sign as this machine;
+2. replaces the `huddle` binary (for example `~/.cargo/bin/huddle`), or sends `shutdown` and starts the daemon again
+   with an environment it chooses: `LD_PRELOAD` for the daemon itself, a `DISPLAY` or `WAYLAND_DISPLAY` of its own (a
+   nested or headless display server it answers), or another `HOME`. The window program's own environment is cleared;
+   the daemon's is not;
+3. on Linux under X11 (XWayland windows included), sends keystrokes and clicks into the zenity or kdialog window with
+   XTEST, and reads the screen with `XGetImage`. Any client of the X server can. The process that started the request
+   already knows the code. Under X11 the window stops only programs that do not drive the display;
+4. on Windows, sends input or window messages at the same integrity level: the PowerShell window runs at the same
+   medium integrity as an agent's shell, so `SendInput`, window messages (setting the code box's text and clicking
+   Confirm), UI Automation and screen capture all work. This is documented behaviour, not tested here. Only
+   secure-desktop prompts (UAC, Windows Hello) are out of reach of such a program, and none is used yet;
+5. on macOS, holds the Accessibility permission (synthetic clicks and keys through `CGEventPost`, System Events or the
+   accessibility API) and, to read the window, Screen Recording. An agent started from a terminal app that already
+   holds Accessibility may inherit it: documented elsewhere, unverified here. `/usr/bin/osascript` is protected by
+   System Integrity Protection and ignores `DYLD_*`, but the `huddle` binary itself is writable by the user.
+
+On Linux under Wayland, with a native GTK or Qt window, other clients cannot inject input into it or capture it:
+injection needs `/dev/uinput` (root or the `input` group), and capture or remote control goes through
+xdg-desktop-portal, which asks the user. That is documented behaviour, not tested here. What remains there is the
+restart route in (2) and the file and key routes in (1). A program can also kill a window, which only stops a
+confirmation from happening.
+
+No Huddle command, MCP tool or socket request can produce a mark. A hardware-backed prompt (Touch ID or a Secure
+Enclave key, Windows Hello, a FIDO2 key) would close (1) to (5) for signing; it is left for later.
+
+**Marks made before confirmation windows.** Builds before this one recorded a match on a `verify_confirm` request
+from any local client, and nothing tells a mark an agent made from one a person made. Those rows stay in `key_checks`
+with `confirmed = 0` (the store adds the column with 0 to an older table) and count as unverified everywhere: the
+person's status, `huddle team`, `huddle project`, and anything that later checks `Daemon::key_check`. They are kept
+only so that `huddle verify <person>` can say the mark no longer counts. The cost: each person verifies their
+teammates once more after upgrading, and `huddle team` shows them unverified until then. `verify --forget` deletes
+rows of both kinds.
+
+**The test seam, and how CI proves a release build lacks it.** Debug builds read `HUDDLE_CONFIRM_BIN`: a program run
+in place of the window (with the window's title and text in `HUDDLE_CONFIRM_TITLE` and `HUDDLE_CONFIRM_TEXT`) whose
+output is read like the macOS and Windows panels' (`confirm` and the code typed, or `cancel`). `tests/e2e/verify.py`
+uses a script that stands in for the person. The function that reads the variable exists only under
+`debug_assertions`, with no release counterpart, and nothing else names it. CI runs, on all three systems,
+`cargo test --release --locked confirm::tests::release_` (a release test that sets the variable to an existing program
+and checks the window command is not that program) and then fails the job if the release binary contains the bytes
+`CONFIRM_BIN`. A debug binary does contain them, which shows the check can fail. The check assumes that literal reaches
+a binary only through `confirm.rs`.
 
 ## Trust and safety
 

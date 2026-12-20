@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS key_checks (
     digest TEXT NOT NULL,
     at INTEGER NOT NULL,
     entry INTEGER NOT NULL DEFAULT 0,
+    confirmed INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (team, endpoint)
 );
 CREATE TABLE IF NOT EXISTS activity (
@@ -366,6 +367,12 @@ impl Store {
         // entry has, so those machines show as changed until verified again.
         if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='entry'")?.exists([])? {
             db.execute("ALTER TABLE key_checks ADD COLUMN entry INTEGER NOT NULL DEFAULT 0", [])?;
+        }
+        // Whether the person confirmed the match in a window this daemon showed (see `daemon::confirm`). Rows made
+        // before confirmation windows could have been written by any local process through the socket, so they do
+        // not count: they get 0, and are kept only so `huddle verify` can say why the mark went away.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='confirmed'")?.exists([])? {
+            db.execute("ALTER TABLE key_checks ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0", [])?;
         }
         // The label a session's events carry, fixed when it is first logged (see `activity_next`).
         if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='label'")?.exists([])? {
@@ -700,24 +707,33 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The machines this machine verified in `team` (`verify::team_key`), each with the name its person had then and
-    /// the `ts` of the member entry that was verified.
-    pub fn key_checks(&self, team: &str) -> Result<HashMap<iroh::EndpointId, (String, i64)>> {
-        let mut st = self.db.prepare_cached("SELECT endpoint, person, entry FROM key_checks WHERE team = ?1")?;
-        let rows =
-            st.query_map([team], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?;
+    /// The machines this machine verified in `team` (`verify::team_key`), each with the name its person had then, the
+    /// `ts` of the member entry that was verified, and whether the person confirmed it in a window.
+    pub fn key_checks(&self, team: &str) -> Result<HashMap<iroh::EndpointId, (String, i64, bool)>> {
+        let mut st =
+            self.db.prepare_cached("SELECT endpoint, person, entry, confirmed FROM key_checks WHERE team = ?1")?;
+        let rows = st.query_map([team], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)? != 0))
+        })?;
         let mut out = HashMap::new();
         for row in rows {
-            let (endpoint, person, entry) = row?;
+            let (endpoint, person, entry, confirmed) = row?;
             if let Ok(e) = endpoint.parse() {
-                out.insert(e, (person, entry));
+                out.insert(e, (person, entry, confirmed));
             }
         }
         Ok(out)
     }
 
+    /// Whether `team` holds marks for `person` made before marks needed a confirmation window.
+    pub fn legacy_key_checks(&self, team: &str, person: &str) -> Result<bool> {
+        let mut st =
+            self.db.prepare_cached("SELECT 1 FROM key_checks WHERE team = ?1 AND person = ?2 AND confirmed = 0")?;
+        Ok(st.exists(params![team, person])?)
+    }
+
     /// Records `person`'s machines (each with its member entry's `ts`) as verified in `team`, in place of whatever was
-    /// recorded for them before.
+    /// recorded for them before. Only a confirmation window's answer leads here (`Daemon::verified_in_person`).
     pub fn put_key_checks(
         &self,
         team: &str,
@@ -730,13 +746,20 @@ impl Store {
         transaction.execute("DELETE FROM key_checks WHERE team = ?1 AND person = ?2", params![team, person])?;
         for (e, entry) in machines {
             transaction.execute(
-                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at, entry) VALUES (?1, ?2, ?3, ?4, \
-                 ?5, ?6)",
+                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at, entry, confirmed) VALUES (?1, \
+                 ?2, ?3, ?4, ?5, ?6, 1)",
                 params![team, e.to_string(), person, digest, at, entry],
             )?;
         }
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Marks every row for `person` in `team` as made before confirmation windows, as an upgraded store has them.
+    #[cfg(test)]
+    pub fn unconfirm_key_checks(&self, team: &str, person: &str) -> Result<usize> {
+        let sql = "UPDATE key_checks SET confirmed = 0 WHERE team = ?1 AND person = ?2";
+        Ok(self.db.execute(sql, params![team, person])?)
     }
 
     /// Drops what was recorded for `person` in `team`; how many machines that was.
@@ -1492,7 +1515,7 @@ mod tests {
         assert_eq!(got.len(), 3);
         assert_eq!(
             (&got[&b1], &got[&b2], &got[&c1]),
-            (&("bob".into(), 11), &("bob".into(), 12), &("carol".into(), 13))
+            (&("bob".into(), 11, true), &("bob".into(), 12, true), &("carol".into(), 13, true))
         );
         // Verifying again replaces the person's whole set, and leaves others'.
         store.put_key_checks("t/f", "bob", &[(b3, 14)], "d3", 3).unwrap();
@@ -2018,7 +2041,42 @@ mod tests {
             old.execute("INSERT INTO key_checks VALUES ('t/f', ?1, 'bob', 'd', 1)", [b1.to_string()]).unwrap();
         }
         let store = Store::open(&db, temp_inbox()).unwrap();
-        assert_eq!(store.key_checks("t/f").unwrap().get(&b1), Some(&("bob".to_string(), 0)));
+        assert_eq!(store.key_checks("t/f").unwrap().get(&b1), Some(&("bob".to_string(), 0, false)));
+        assert!(store.legacy_key_checks("t/f", "bob").unwrap());
+        assert!(!store.legacy_key_checks("t/f", "carol").unwrap());
+        // A mark made now replaces it and counts.
+        store.put_key_checks("t/f", "bob", &[(b1, 5)], "d2", 2).unwrap();
+        assert_eq!(store.key_checks("t/f").unwrap().get(&b1), Some(&("bob".to_string(), 5, true)));
+        assert!(!store.legacy_key_checks("t/f", "bob").unwrap());
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn key_checks_from_before_confirmation_windows_get_confirmed_0() {
+        let dir = std::env::temp_dir().join(format!("huddle-keychecks-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("network.db");
+        let b1 = iroh::SecretKey::from_bytes(&[1; 32]).public();
+        {
+            // The key_checks table as the builds before confirmation windows made it.
+            let old = Connection::open(&db).unwrap();
+            old.execute_batch(
+                "CREATE TABLE key_checks (team TEXT NOT NULL, endpoint TEXT NOT NULL, person TEXT NOT NULL,
+                 digest TEXT NOT NULL, at INTEGER NOT NULL, entry INTEGER NOT NULL DEFAULT 0,
+                 PRIMARY KEY (team, endpoint));",
+            )
+            .unwrap();
+            old.execute("INSERT INTO key_checks VALUES ('t/f', ?1, 'bob', 'd', 1, 7)", [b1.to_string()]).unwrap();
+        }
+        let store = Store::open(&db, temp_inbox()).unwrap();
+        let confirmed: i64 = store.db.query_row("SELECT confirmed FROM key_checks", [], |r| r.get(0)).unwrap();
+        assert_eq!(confirmed, 0);
+        assert_eq!(store.key_checks("t/f").unwrap().get(&b1), Some(&("bob".to_string(), 7, false)));
+        assert!(store.legacy_key_checks("t/f", "bob").unwrap());
+        // Forgetting drops rows of both kinds.
+        assert_eq!(store.forget_key_checks("t/f", "bob").unwrap(), 1);
+        assert!(!store.legacy_key_checks("t/f", "bob").unwrap());
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }

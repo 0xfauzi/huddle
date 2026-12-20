@@ -304,7 +304,16 @@ pub fn verify(v: &VerifyInfo) -> String {
         KeyCheck::Changed => "changed since you verified them: not verified",
         _ => "not verified",
     };
-    let _ = writeln!(out, "{}'s keys: {status}\n", v.person);
+    let _ = writeln!(out, "{}'s keys: {status}", v.person);
+    if v.legacy {
+        let _ = writeln!(
+            out,
+            "This machine marked {} verified before Huddle asked in a window. That mark no longer counts: compare the \
+             words again.",
+            v.person
+        );
+    }
+    out.push('\n');
     let _ = writeln!(out, "Compare these {} words with {}:\n", v.words.len(), v.person);
     for group in v.words.chunks(4) {
         let _ = writeln!(out, "    {}", group.join(" "));
@@ -872,6 +881,7 @@ mod tests {
             status: KeyCheck::Unverified,
             mine: vec!["laptop (1a2b3c4d5e)".into()],
             theirs: vec!["xps (5e4d3c2b1a)".into(), "mini (0011223344)".into()],
+            legacy: false,
         };
         let out = verify(&v);
         assert!(out.contains("w0 w1 w2 w3\n"), "{out}");
@@ -881,6 +891,16 @@ mod tests {
         assert!(out.contains("all 12 must match"), "{out}");
         // The digest the confirmation takes is never shown.
         assert!(!out.contains(&v.digest), "{out}");
+        assert!(!out.contains("no longer counts"), "{out}");
+        // A mark from before confirmation windows: said to no longer count.
+        let out = verify(&VerifyInfo { legacy: true, ..v });
+        assert!(
+            out.contains(
+                "This machine marked bob verified before Huddle asked in a window. That mark no longer counts: compare \
+                 the words again.\n"
+            ),
+            "{out}"
+        );
     }
 
     #[test]
@@ -975,6 +995,7 @@ mod tests {
             status: KeyCheck::Unverified,
             mine: vec!["mbp (aaaa)".into()],
             theirs: vec!["xps (bbbb)".into()],
+            legacy: false,
         };
         let out = verify(&v);
         assert!(out.contains("    w1 w2 w3 w4\n    w5 w6 w7 w8\n    w9 w10 w11 w12\n"), "{out}");

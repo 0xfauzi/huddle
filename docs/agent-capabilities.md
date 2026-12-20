@@ -55,6 +55,12 @@ Each point carries the weakest label of the cells it rests on.
    `UserPromptSubmit`, `PostToolUse`, `Stop` and `SessionEnd` hooks that print nothing. Mail still goes through the
    inbox socket. An earlier version of this page found that Huddle installed no Claude Code hooks; that is no longer
    so.
+6. **An agent cannot confirm a key verification** (verified here, `tests/e2e/verify.py`): a match is recorded only when
+   the code `huddle verify` prints in the person's terminal is typed into a window the daemon shows on the screen. No
+   request to the daemon's socket, MCP tool or command run without a person records one. Grants, when they exist,
+   will need the same window, so an agent will not be able to issue one either. An agent must not ask its person to
+   type a code into a Huddle window: a person types one only for a `huddle verify` they ran themselves. DESIGN.md
+   ("Confirming in person") lists what a program running as the same user can still do on each system.
 
 ## Activity capture (Phase 1)
 

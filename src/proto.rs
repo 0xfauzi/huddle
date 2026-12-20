@@ -286,8 +286,21 @@ pub enum Request {
     VerifyCode {
         person: String,
     },
-    /// Record that `person`'s machines are verified on this machine. `digest` is the one `VerifyCode` gave with the
-    /// words that were compared: if the machines changed since, it is refused.
+    /// Ask the person at this computer, in a window this daemon shows, to confirm that `person`'s machines are the
+    /// ones whose code they compared. `digest` is the one `VerifyCode` gave with the words that were compared. The
+    /// reply is a ticket and the code the window asks for: only the window's answer records anything.
+    VerifyStart {
+        person: String,
+        digest: String,
+    },
+    /// What came of a confirmation window started here, waiting up to `wait_secs` for it. Waiting confirms nothing.
+    ConfirmWait {
+        ticket: String,
+        #[serde(default)]
+        wait_secs: u64,
+    },
+    /// The request that once recorded a match on its own. Kept so older clients' requests still parse: it is always
+    /// refused now, since any program running as this user could send it (DESIGN.md, "Confirming in person").
     VerifyConfirm {
         person: String,
         digest: String,
@@ -532,13 +545,44 @@ pub struct VerifyInfo {
     pub person: String,
     /// Twelve words, read as three groups of four.
     pub words: Vec<String>,
-    /// The 64 hex digits the words come from. `VerifyConfirm` sends it back.
+    /// The 64 hex digits the words come from. `VerifyStart` sends it back.
     pub digest: String,
     pub status: KeyCheck,
     /// This machine's person's machines the code covers, as `name (short key)`.
     pub mine: Vec<String>,
     /// The other person's.
     pub theirs: Vec<String>,
+    /// This machine holds a mark for the person made before marks needed a confirmation window. It no longer counts.
+    #[serde(default)]
+    pub legacy: bool,
+}
+
+/// A confirmation window that is up on this computer: the ticket to wait on, and the code the requesting terminal shows
+/// for the person to type into the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfirmStarted {
+    pub ticket: String,
+    pub code: String,
+    /// How long the window stays up.
+    pub secs: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfirmState {
+    /// The window is still up.
+    Pending,
+    Confirmed,
+    Refused,
+    /// No window could be shown.
+    Unavailable,
+}
+
+/// What came of a confirmation window, with what to tell the person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfirmStatus {
+    pub state: ConfirmState,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

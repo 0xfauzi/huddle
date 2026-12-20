@@ -25,3 +25,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # The confirmation window's test seam (HUDDLE_CONFIRM_BIN) exists in debug builds only.
+      - run: cargo test --release --locked confirm::tests::release_
+      - run: cargo build --release --locked
+      - name: the release binary has no test seam
+        shell: bash
+        run: |
+          bin=target/release/huddle
+          if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
+          test -s "$bin"
+          if grep -a -q CONFIRM_BIN "$bin"; then echo "$bin contains CONFIRM_BIN"; exit 1; fi

@@ -1,26 +1,28 @@
 //! `huddle verify`: the code two people compare to check each other's machine keys, and what this machine records
 //! once they did. The records stay on this machine (see `crate::verify`).
 
-use super::Daemon;
+use super::{Daemon, confirm::ConfirmText};
 use crate::{
     CLI,
-    proto::{KeyCheck, VerifyInfo},
+    proto::{ConfirmStarted, KeyCheck, VerifyInfo},
     team::TeamState,
     util, verify,
 };
 use anyhow::{Result, anyhow, bail};
 use data_encoding::HEXLOWER;
 use iroh::EndpointId;
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 impl Daemon {
     /// What this machine verified in its current team, by endpoint: the name its person had then, and whether the
-    /// team still holds the member entry that was verified (see `verify::Record`).
+    /// team still holds the member entry that was verified (see `verify::Record`). Only marks the person confirmed in
+    /// a window count: older ones could have been written by any local process (DESIGN.md, "Confirming in person").
     pub(super) fn key_checks(&self, team: &TeamState) -> HashMap<EndpointId, verify::Record> {
         let key = verify::team_key(&team.id, &team.founder);
         let rows = self.inner.lock().unwrap().store.key_checks(&key).unwrap_or_default();
         rows.into_iter()
-            .map(|(e, (person, entry))| {
+            .filter(|(_, (_, _, confirmed))| *confirmed)
+            .map(|(e, (person, entry, _))| {
                 let current = team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
                 (e, verify::Record { person, current })
             })
@@ -57,11 +59,47 @@ impl Daemon {
             status: self.key_check(person),
             mine: shown(&team, &mine),
             theirs: shown(&team, &theirs),
+            legacy: self.legacy(&team, person),
         })
     }
 
+    /// Whether this machine holds marks for `person` from before marks needed a window: they no longer count.
+    fn legacy(&self, team: &TeamState, person: &str) -> bool {
+        let key = verify::team_key(&team.id, &team.founder);
+        self.inner.lock().unwrap().store.legacy_key_checks(&key, person).unwrap_or(false)
+    }
+
+    /// Puts up a window asking the person at this computer to confirm that the code for `digest` matched. Only their
+    /// answer there, with the code the terminal shows, records `person`'s machines as verified.
+    pub(super) fn verify_start(self: &Arc<Self>, person: &str, digest: &str) -> Result<ConfirmStarted> {
+        let team = self.verifiable(person)?;
+        let (now, mine, theirs) = self.code(&team, person)?;
+        if HEXLOWER.encode(&now) != digest {
+            bail!("the machines changed since the code was shown: run `{CLI} verify {person}` again");
+        }
+        let words: Vec<String> = verify::words(&now).chunks(4).map(|g| g.join(" ")).collect();
+        let text = ConfirmText {
+            action: format!("Mark {person}'s machine keys as verified"),
+            command: format!("{CLI} verify {person}"),
+            body: format!(
+                "Someone at this computer asked to mark {person}'s machine keys as verified on {}.\n\nGo on only if you \
+                 are comparing words with {person} right now, by voice or in person.\n\nThe words: {}\n{person}'s \
+                 machines: {}\nYour machines: {}",
+                self.machine,
+                words.join("  "),
+                shown(&team, &theirs).join(", "),
+                shown(&team, &mine).join(", ")
+            ),
+        };
+        let (person, digest) = (person.to_string(), digest.to_string());
+        // Checked again once the person answers: the team may have changed while the window was up.
+        self.begin_confirm(text, Box::new(move |d| d.verified_in_person(&person, &digest)))
+    }
+
     /// Records `person`'s machines as verified, if `digest` is still the code for the machines both people have now.
-    pub(super) fn verify_confirm(&self, person: &str, digest: &str) -> Result<String> {
+    /// Only a confirmation window the person answered with the right code leads here (`confirm::begin_confirm`): no
+    /// request reaches it.
+    pub(super) fn verified_in_person(&self, person: &str, digest: &str) -> Result<String> {
         let team = self.verifiable(person)?;
         let (now, _, theirs) = self.code(&team, person)?;
         if HEXLOWER.encode(&now) != digest {
@@ -157,13 +195,13 @@ mod tests {
         // bob gets another machine between showing the code and confirming it: refused.
         let tablet = SecretKey::generate();
         d.inner.lock().unwrap().team.as_mut().unwrap().put_member(&alex, tablet.public(), "bob", "tablet", true);
-        let e = d.verify_confirm("bob", &shown.digest).unwrap_err().to_string();
+        let e = d.verified_in_person("bob", &shown.digest).unwrap_err().to_string();
         assert!(e.contains("changed since the code was shown"), "{e}");
         assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
         // The code for the machines bob has now.
         let again = d.verify_code("bob").unwrap();
         assert_ne!(again.words, shown.words);
-        d.verify_confirm("bob", &again.digest).unwrap();
+        d.verified_in_person("bob", &again.digest).unwrap();
         assert_eq!(d.key_check("bob"), KeyCheck::Verified);
         assert_eq!(d.verify_code("bob").unwrap().status, KeyCheck::Verified);
         // Another machine of bob's later: verified no more, and said to be a change.
@@ -181,7 +219,7 @@ mod tests {
     #[test]
     fn a_machine_that_was_removed_and_came_back_is_not_verified() {
         let (d, alex, bob) = alex_and_bob();
-        d.verify_confirm("bob", &d.verify_code("bob").unwrap().digest).unwrap();
+        d.verified_in_person("bob", &d.verify_code("bob").unwrap().digest).unwrap();
         assert_eq!(d.key_check("bob"), KeyCheck::Verified);
         // `huddle remove bob`, then the same key joins again as bob (say from a stolen laptop's copy of ~/.huddle).
         let team = |d: &Daemon| d.inner.lock().unwrap().team.clone().unwrap();
@@ -193,7 +231,7 @@ mod tests {
         let marks: Vec<_> = d.machines().into_iter().map(|m| (m.machine, m.keys)).collect();
         assert!(marks.contains(&("xps".into(), KeyCheck::Changed)), "{marks:?}");
         // The same words as before, since the keys are the same; confirming them again counts the entry it has now.
-        d.verify_confirm("bob", &d.verify_code("bob").unwrap().digest).unwrap();
+        d.verified_in_person("bob", &d.verify_code("bob").unwrap().digest).unwrap();
         assert_eq!(d.key_check("bob"), KeyCheck::Verified);
     }
 
@@ -204,7 +242,98 @@ mod tests {
         assert!(d.verify_code("zoe").unwrap_err().to_string().contains("nobody called zoe"));
         d.inner.lock().unwrap().team.as_mut().unwrap().put_member(&alex, bob.public(), "bob", "xps", false);
         assert!(d.verify_code("bob").unwrap_err().to_string().contains("no machine in the team now"));
-        assert!(d.verify_confirm("bob", &"0".repeat(64)).is_err());
+        assert!(d.verified_in_person("bob", &"0".repeat(64)).is_err());
+    }
+
+    fn digest_of(d: &Daemon, person: &str) -> String {
+        d.verify_code(person).unwrap().digest
+    }
+
+    /// The person at the screen, typing what `typed` holds when the window shows.
+    fn at_the_screen(d: &Daemon) -> Arc<std::sync::Mutex<String>> {
+        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+        let t = typed.clone();
+        *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |_: &ConfirmText| {
+            super::super::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+        }));
+        typed
+    }
+
+    #[tokio::test]
+    async fn the_socket_confirm_is_refused() {
+        let (d, _, _) = alex_and_bob();
+        let d = Arc::new(d);
+        let typed = at_the_screen(&d);
+        let req = crate::proto::Request::VerifyConfirm { person: "bob".into(), digest: digest_of(&d, "bob") };
+        let e = d.handle(0, req).await.unwrap_err().to_string();
+        assert!(e.contains("only after the person confirms it in a window"), "{e}");
+        assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+        // Nor does waiting on a ticket, or a made-up one.
+        let req = crate::proto::Request::ConfirmWait { ticket: "01ARZ3NDEKTSV4RRFFQ69G5FAV".into(), wait_secs: 0 };
+        assert!(d.handle(0, req).await.is_err());
+        // verify_start on the socket gives a ticket and a code, and records nothing until the window answers.
+        let req = crate::proto::Request::VerifyStart { person: "bob".into(), digest: digest_of(&d, "bob") };
+        let started: crate::proto::ConfirmStarted = serde_json::from_value(d.handle(0, req).await.unwrap()).unwrap();
+        assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+        typed.lock().unwrap().clear();
+        let req = crate::proto::Request::ConfirmWait { ticket: started.ticket, wait_secs: 10 };
+        let status: crate::proto::ConfirmStatus = serde_json::from_value(d.handle(0, req).await.unwrap()).unwrap();
+        assert_eq!(status.state, crate::proto::ConfirmState::Refused);
+        assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+    }
+
+    #[tokio::test]
+    async fn verify_start_records_only_after_the_window() {
+        let (d, _, _) = alex_and_bob();
+        let d = Arc::new(d);
+        let typed = at_the_screen(&d);
+        let started = d.verify_start("bob", &digest_of(&d, "bob")).unwrap();
+        assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+        // A digest that is not the current code is refused before any window.
+        assert!(d.verify_start("bob", &"0".repeat(64)).unwrap_err().to_string().contains("changed since"));
+        *typed.lock().unwrap() = started.code.clone();
+        let status = d.confirm_wait(&started.ticket, 10).await.unwrap();
+        assert_eq!(status.state, crate::proto::ConfirmState::Confirmed, "{status:?}");
+        assert!(status.message.starts_with("Verified bob's 1 machine on this machine."), "{status:?}");
+        assert_eq!(d.key_check("bob"), KeyCheck::Verified);
+        let team = d.team_state().unwrap();
+        let rows = d.inner.lock().unwrap().store.key_checks(&verify::team_key(&team.id, &team.founder)).unwrap();
+        assert!(rows.values().all(|(person, _, confirmed)| person == "bob" && *confirmed), "{rows:?}");
+        assert!(!d.verify_code("bob").unwrap().legacy);
+    }
+
+    #[tokio::test]
+    async fn machines_changed_while_the_window_was_up_records_nothing() {
+        let (d, alex, _) = alex_and_bob();
+        let d = Arc::new(d);
+        let typed = at_the_screen(&d);
+        let started = d.verify_start("bob", &digest_of(&d, "bob")).unwrap();
+        *typed.lock().unwrap() = started.code.clone();
+        // bob gets another machine while the window is up.
+        let tablet = SecretKey::generate();
+        d.inner.lock().unwrap().team.as_mut().unwrap().put_member(&alex, tablet.public(), "bob", "tablet", true);
+        let status = d.confirm_wait(&started.ticket, 10).await.unwrap();
+        assert_eq!(status.state, crate::proto::ConfirmState::Refused, "{status:?}");
+        assert!(status.message.contains("changed since the code was shown"), "{status:?}");
+        assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+    }
+
+    #[test]
+    fn legacy_rows_count_as_unverified() {
+        let (d, _, _) = alex_and_bob();
+        d.verified_in_person("bob", &digest_of(&d, "bob")).unwrap();
+        assert_eq!(d.key_check("bob"), KeyCheck::Verified);
+        let team = d.team_state().unwrap();
+        let key = verify::team_key(&team.id, &team.founder);
+        assert_eq!(d.inner.lock().unwrap().store.unconfirm_key_checks(&key, "bob").unwrap(), 1);
+        assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+        let v = d.verify_code("bob").unwrap();
+        assert!(v.legacy && v.status == KeyCheck::Unverified, "{v:?}");
+        let marks: Vec<_> = d.machines().into_iter().map(|m| (m.machine, m.keys)).collect();
+        assert!(marks.contains(&("xps".into(), KeyCheck::Unverified)), "{marks:?}");
+        // verify --forget drops them too.
+        d.verify_forget("bob").unwrap();
+        assert!(!d.verify_code("bob").unwrap().legacy);
     }
 
     #[test]
@@ -217,7 +346,7 @@ mod tests {
         let keys = |d: &Daemon| d.projects().unwrap()[0].keys.clone();
         assert_eq!(keys(&d).get("alex"), Some(&KeyCheck::You));
         assert_eq!(keys(&d).get("bob"), Some(&KeyCheck::Unverified));
-        d.verify_confirm("bob", &d.verify_code("bob").unwrap().digest).unwrap();
+        d.verified_in_person("bob", &d.verify_code("bob").unwrap().digest).unwrap();
         assert_eq!(keys(&d).get("bob"), Some(&KeyCheck::Verified));
         // A machine bob has since, even one not in the project yet, is a change to bob's keys.
         let phone = SecretKey::generate();

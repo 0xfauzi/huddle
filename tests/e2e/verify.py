@@ -2,12 +2,15 @@
 
     cargo build && python3 tests/e2e/verify.py
 
-Checks that two people get the same 12 words and a third gets others, that the CLI records a match only for a person
-at a terminal, that the record is this machine's alone, and that a machine bob adds later is marked as a change. It
-also shows the documented limit: any local process of the same user can send the confirmation to the daemon's socket. Finds the
+Checks that two people get the same 12 words and a third gets others, that a match is recorded only when the person
+types the code their terminal shows into the window the daemon shows, that no request on the daemon's socket and no
+CLI run without a person records one, that the record is this machine's alone, and that a machine bob adds later is
+marked as a change. The window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`): a script that answers with what
+the test writes to `confirm-answer` in the machine's Huddle folder, the way the person would type it. It also shows the
+documented limit that is left: a process of the same user that writes the database can still mark keys. Finds the
 others on the local network, so it needs no internet (set HUDDLE_E2E_RELAYS=1 to use the default relays as well).
 """
-import json, os, pty, re, select, socket, subprocess, sys, tempfile, time
+import json, os, pty, re, select, socket, sqlite3, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -15,6 +18,8 @@ D = tempfile.mkdtemp(prefix="huddle-verify-")
 MACHINES = {"alex": "laptop", "bob": "xps", "carol": "air", "bob2": "mini"}
 H = {who: os.path.join(D, who) for who in MACHINES}
 FAKE_BIN = os.path.join(D, "bin")
+# carol's machine stands for one that can't show a window.
+NO_WINDOW = {"carol"}
 started = []
 results = []
 
@@ -27,16 +32,30 @@ def check(name, ok, detail=""):
 def env(who, agent=False):
     # No agent's variables: these commands stand for a person at a terminal (unless `agent`).
     agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE_AGENT", "TINCAN_AGENT", "CURSOR", "GEMINI", "COPILOT")
-    e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
+    e = {k: v for k, v in os.environ.items() if not k.startswith(agentish) and k != "HUDDLE_CONFIRM_BIN"}
     e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=MACHINES[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
              HUDDLE_NO_TRAY="1", HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
              CLAUDE_CONFIG_DIR=os.path.join(D, "claude-config"), DO_NOT_TRACK="1", TERM="xterm")
+    if who in NO_WINDOW:
+        # This machine's daemon has no window to show: no stand-in, and no display it can find.
+        for k in ("DISPLAY", "WAYLAND_DISPLAY"):
+            e.pop(k, None)
+        e["XDG_RUNTIME_DIR"] = os.path.join(D, "no-runtime")
+    else:
+        # The daemon (started by the first command) shows its confirmation windows with this stand-in.
+        e["HUDDLE_CONFIRM_BIN"] = os.path.join(FAKE_BIN, "fake-confirm")
     if agent:
         e["AI_AGENT"] = "some-agent"
     if not os.environ.get("HUDDLE_E2E_RELAYS"):
         # No relay answers here: machines find each other on the local network only.
         e["HUDDLE_RELAYS_URL"] = "http://127.0.0.1:9/none.json"
     return e
+
+
+def answer_window(who, answer):
+    """What the person types into the window on `who`'s screen, then presses: `confirm\n<code>` or `cancel`."""
+    with open(os.path.join(H[who], "confirm-answer"), "w") as f:
+        f.write(answer)
 
 
 def cli(who, *args, cwd=None):
@@ -47,12 +66,13 @@ def cli(who, *args, cwd=None):
     return (r.stdout + r.stderr).strip()
 
 
-def in_terminal(who, args, answer, agent=False):
-    """Runs the CLI on a terminal, answers its prompt with `answer` (bytes) once it shows; returns what it wrote."""
+def in_terminal(who, args, answer=None, agent=False):
+    """Runs the CLI on a terminal. Once it shows the code to type into the window, the person at the screen answers
+    the window with `answer(code)` (nothing if `answer` is None). Returns what the CLI wrote."""
     pid, fd = pty.fork()
     if pid == 0:
         os.execve(BIN, [BIN, *args], env(who, agent))
-    out, answered, end = b"", False, time.time() + 60
+    out, answered, end = b"", False, time.time() + 150
     while time.time() < end:
         r, _, _ = select.select([fd], [], [], 0.5)
         if r:
@@ -63,15 +83,24 @@ def in_terminal(who, args, answer, agent=False):
             if not chunk:
                 break
             out += chunk
-        if not answered and b"machines?" in out:
-            time.sleep(0.3)
-            os.write(fd, answer)
+        m = re.search(rb"type this code into it: (\w{4})", out)
+        if m and not answered:
             answered = True
+            if answer is not None:
+                answer_window(who, answer(m.group(1).decode()))
     try:
         os.waitpid(pid, 0)
     except ChildProcessError:
         pass
     return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out.decode(errors="replace"))
+
+
+def db_set_confirmed(who, value):
+    """What any process of the same user can do: write the daemon's database directly."""
+    db = sqlite3.connect(os.path.join(H[who], "network.db"), timeout=30)
+    with db:
+        db.execute("UPDATE key_checks SET confirmed = ?", (value,))
+    db.close()
 
 
 def rpc(who, op, **fields):
@@ -121,10 +150,21 @@ def until(what, limit=45):
 
 os.makedirs(FAKE_BIN)
 os.makedirs(os.path.join(D, "home"))
+os.makedirs(os.path.join(D, "no-runtime"))
 for name in ("open", "xdg-open", "osascript", "notify-send"):
     with open(os.path.join(FAKE_BIN, name), "w") as f:
         f.write("#!/bin/sh\n")
     os.chmod(os.path.join(FAKE_BIN, name), 0o755)
+# The stand-in for the window and the person at it: waits up to 30 s for an answer, prints it, and is gone.
+with open(os.path.join(FAKE_BIN, "fake-confirm"), "w") as f:
+    f.write('#!/bin/sh\nf="$HUDDLE_HOME/confirm-answer"\ni=0\n'
+            'while [ ! -f "$f" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done\n'
+            '[ -f "$f" ] || exit 0\ncat "$f"\nrm -f "$f"\n')
+os.chmod(os.path.join(FAKE_BIN, "fake-confirm"), 0o755)
+# Whether this host has a display or window program carol's daemon could still find on its own.
+HOST_WINDOW = os.path.exists("/tmp/.X11-unix/X0") and any(
+    os.path.exists(p) for p in ("/usr/bin/zenity", "/run/current-system/sw/bin/zenity", "/usr/bin/kdialog",
+                                "/run/current-system/sw/bin/kdialog"))
 
 try:
     out = cli("alex", "init", "acme", "--as", "alex", "--no-setup", "--json")
@@ -163,27 +203,63 @@ try:
     check("without a terminal, verify shows the words and records nothing",
           all(w in out for w in alex_bob.get("words", ["?"])) and "Nothing was recorded" in out
           and keys("alex", "xps") == "unverified", out)
-    out = in_terminal("alex", ["verify", "bob"], b"y\r", agent=True)
-    check("nor in an agent's terminal", "Nothing was recorded" in out and keys("alex", "xps") == "unverified", out)
-    # The CLI's terminal check is not a boundary: a program of the same user (an agent's shell tool, say) can send
-    # the confirmation on the socket itself. README and DESIGN say so; this keeps them honest.
-    r = rpc("alex", "verify_confirm", person="bob", digest=digest("alex", "bob"))
-    check("any local process can confirm on the socket (the documented limit)",
-          r.get("ok") and keys("alex", "xps") == "verified", str(r))
-    rpc("alex", "verify_forget", person="bob")
-    check("and forget on the socket", keys("alex", "xps") == "unverified", str(team("alex")))
-    out = in_terminal("alex", ["verify", "bob"], b"\r")
-    check("at a terminal, the default answer records nothing", "Nothing was recorded" in out
+    out = in_terminal("alex", ["verify", "bob"], agent=True)
+    check("nor in an agent's terminal", "Nothing was recorded" in out and "type this code" not in out
           and keys("alex", "xps") == "unverified", out)
-    out = in_terminal("alex", ["verify", "bob"], b"y\r")
-    check("alex confirms at a terminal, asked about bob's machines too",
-          "Verified bob's 1 machine" in out and "is that list all of bob's machines?" in out
-          and "bob's machines here: xps (" in out, out)
+
+    # The socket: what an agent's shell tool, or any program of this user, can send.
+    r = rpc("alex", "verify_confirm", person="bob", digest=digest("alex", "bob"))
+    check("the socket confirmation is refused", r.get("ok") is False and "in a window" in (r.get("error") or "")
+          and keys("alex", "xps") == "unverified", str(r))
+    r = rpc("bob", "verify_start", person="alex", digest=digest("bob", "alex"))
+    started_keys = sorted((r.get("result") or {}).keys())
+    recorded_before = keys("bob", "laptop")
+    answer_window("bob", "cancel")
+    ticket = (r.get("result") or {}).get("ticket", "?")
+    w = rpc("bob", "confirm_wait", ticket=ticket, wait_secs=60)
+    check("a verify_start on the socket returns only a ticket and code, and records nothing until the window answers",
+          r.get("ok") and started_keys == ["code", "secs", "ticket"] and recorded_before == "unverified"
+          and (w.get("result") or {}).get("state") == "refused" and keys("bob", "laptop") == "unverified",
+          f"{r} {w}")
+    w = rpc("bob", "confirm_wait", ticket="01ARZ3NDEKTSV4RRFFQ69G5FAV", wait_secs=1)
+    check("waiting on a ticket this machine did not start confirms nothing", w.get("ok") is False, str(w))
+    # A CLI on a pseudo-terminal with no agent's variables, as an agent could run it: the window comes up, but only
+    # the person at the screen can answer it, and nobody does.
+    out = in_terminal("bob", ["verify", "alex"])
+    check("a CLI run on a pseudo-terminal by no person: the window closes unanswered and nothing is recorded",
+          "type this code into it" in out and "closed without an answer" in out
+          and keys("bob", "laptop") == "unverified", out)
+
+    out = in_terminal("alex", ["verify", "bob"], lambda code: "cancel\n")
+    check("Cancel in the window records nothing", "Cancel was pressed in the window" in out
+          and keys("alex", "xps") == "unverified", out)
+    out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + ("ZZZZ" if code != "ZZZZ" else "YYYY"))
+    check("a wrong code in the window records nothing", "not the one shown in your terminal" in out
+          and keys("alex", "xps") == "unverified", out)
+    if HOST_WINDOW:
+        print("SKIP: no window program: this host has an X display and zenity or kdialog, which carol's daemon finds")
+    else:
+        out = in_terminal("carol", ["verify", "bob"], lambda code: "confirm\n" + code)
+        check("no window program: nothing recorded", "could not show a confirmation window" in out
+              and "type this code" not in out and keys("carol", "xps") == "unverified", out)
+    out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + code.lower())
+    check("alex confirms in the window", "Verified bob's 1 machine" in out and "A Huddle window is open" in out
+          and "bob's machines: xps (" in out, out)
     check("alex now shows bob's keys verified", keys("alex", "xps") == "verified", str(team("alex")))
     project = json.loads(cli("alex", "project", "--json") or "[]")
     check("in the project too", project and project[0].get("keys", {}).get("bob") == "verified", str(project))
     check("bob still shows alex unverified: the record is alex's machine's alone",
           keys("bob", "laptop") == "unverified", str(team("bob")))
+
+    db_set_confirmed("alex", 0)
+    out = cli("alex", "verify", "bob")
+    check("a row written before this change does not count", keys("alex", "xps") == "unverified"
+          and "That mark no longer counts" in out, out + str(team("alex")))
+    # The documented limit: a program running as this user can write the database itself (DESIGN.md, "Confirming
+    # in person"). This keeps that sentence honest.
+    db_set_confirmed("alex", 1)
+    check("a same-user process that writes the database can still mark keys (the documented limit)",
+          keys("alex", "xps") == "verified", str(team("alex")))
 
     out = cli("bob", "invite", "--me")
     ticket = re.search(r"(hd1-\S+)", out)
@@ -201,7 +277,7 @@ try:
     out = cli("alex", "verify", "bob", "--forget")
     check("without a terminal, forget changes nothing", "Nothing was forgotten" in out
           and keys("alex", "xps") == "verified", out)
-    out = in_terminal("alex", ["verify", "bob", "--forget"], b"")
+    out = in_terminal("alex", ["verify", "bob", "--forget"])
     check("forget drops it", keys("alex", "xps") == "unverified" and keys("alex", "mini") == "unverified",
           out + str(team("alex")))
 finally:

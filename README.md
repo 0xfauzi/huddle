@@ -205,7 +205,7 @@ to take a name holds it; another machine joins it only with `huddle invite --me`
 So a name alone proves nothing. To check that "bob" is Bob, compare a code with him by voice or in person:
 
 ```sh
-huddle verify bob            # shows 12 words; Bob runs `huddle verify alex` and reads you his
+huddle verify bob            # shows 12 words and a code; Bob runs `huddle verify alex` and reads you his
 huddle verify bob --forget   # stop counting bob's keys as verified on this machine
 ```
 
@@ -213,17 +213,23 @@ The words come from the team and the keys of both people's machines, so they mat
 the same machines for both of you. They don't show that each of those machines is really the person's: if someone
 else joined under bob's name (say with an invite Bob pasted in a chat), that machine is in both lists and the words
 still match. So you also each read out your own machines' names and short keys, which `huddle verify` lists, and
-check them against the list on your screen. Say yes only if all 12 words match and bob's list holds his machines and
-no others. `huddle team` and `huddle project` then mark bob's keys as verified. Limits:
+check them against the list on your screen. `huddle verify` then opens a Huddle window on your computer's screen with
+the words and machines again, and prints a 4-character code in your terminal. Type that code into the window and press
+Confirm only if all 12 words match and bob's list holds his machines and no others; Cancel otherwise. `huddle team` and
+`huddle project` then mark bob's keys as verified. On Linux the window needs zenity or kdialog and a desktop session
+the daemon can find; without them nothing is recorded, and the message says so. Limits:
 
 - It is per pair and manual. Bob verifying you doesn't verify him for you, and each of your machines verifies on its
   own (the record stays on the machine that made it).
 - When bob gets a machine whose key you haven't verified, or a machine of his is removed and joins again (even with
   the same key), his keys show as changed until you verify him again.
-- The CLI confirms, or forgets, only for a person at a terminal with no agent's variables set. That stops an agent
-  from doing it through the CLI by mistake, but it is not a security boundary: any program running as you, an
-  agent's shell tool included, can send the same request to the daemon itself. A mark means that someone using your
-  account said the words matched.
+- A mark is recorded only when the code from your terminal is typed into the window the daemon shows. No request to
+  the daemon and no command run without a person can record one, so an agent that only runs commands can't. A program
+  running as you that drives your screen (X11 on Linux, input at the same level on Windows, the Accessibility
+  permission on macOS) or writes Huddle's files still can: DESIGN.md ("Confirming in person") lists what is left on
+  each system.
+- Marks made by earlier builds, which recorded a match on a request any local program could send, no longer count:
+  verify each teammate once more after upgrading. `huddle verify bob` says when that is why bob shows unverified.
 - It marks keys; it doesn't yet restrict anything. Nothing stops an unverified person from being added to a project.
 
 Direct connections use a random UDP port each time the daemon starts. To open one port in a firewall instead, set it

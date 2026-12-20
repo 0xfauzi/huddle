@@ -5,6 +5,7 @@
 mod activity;
 mod antigravity;
 mod ask;
+mod confirm;
 mod diagnostics;
 mod directory;
 mod mail;
@@ -146,9 +147,19 @@ pub struct Daemon {
     capped: std::sync::atomic::AtomicBool,
     /// Until when Reason sessions are listed without `--fields`, which the installed `reason` refused.
     plain_until: Mutex<Option<Instant>>,
+    /// Confirmation windows started here (see `confirm`).
+    confirms: Mutex<confirm::Confirms>,
+    /// Woken when a confirmation window has an outcome.
+    confirm_done: Notify,
     /// Agent CLIs a test runs in place of the ones on this machine.
     #[cfg(test)]
     fake_bins: Mutex<HashMap<&'static str, std::path::PathBuf>>,
+    /// A test's stand-in for the person answering a confirmation window.
+    #[cfg(test)]
+    fake_dialog: Mutex<Option<confirm::FakeDialog>>,
+    /// A test's answer to whether a confirmation window can be shown here.
+    #[cfg(test)]
+    fake_ready: Mutex<Option<Result<(), String>>>,
 }
 
 struct Inner {
@@ -319,8 +330,14 @@ impl Daemon {
             startup_grace_ends: Instant::now() + sessions::HOOK_TTL,
             plain_until: Mutex::new(None),
             capped: Default::default(),
+            confirms: Default::default(),
+            confirm_done: Notify::new(),
             #[cfg(test)]
             fake_bins: Default::default(),
+            #[cfg(test)]
+            fake_dialog: Default::default(),
+            #[cfg(test)]
+            fake_ready: Default::default(),
         })
     }
 
@@ -383,7 +400,13 @@ impl Daemon {
                     continue;
                 }
             };
-            let wait = matches!(f.body, Request::Inbox { .. } | Request::Ask { .. } | Request::ActivitySince { .. });
+            let wait = matches!(
+                f.body,
+                Request::Inbox { .. }
+                    | Request::Ask { .. }
+                    | Request::ActivitySince { .. }
+                    | Request::ConfirmWait { .. }
+            );
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
             let task = async move {
@@ -515,7 +538,16 @@ impl Daemon {
             Request::ProjectCreate { name, repos } => json!(self.project_create(&name, &repos)?),
             Request::ProjectChange { project, change } => json!(self.project_change(&project, &change)?),
             Request::VerifyCode { person } => json!(self.verify_code(&person)?),
-            Request::VerifyConfirm { person, digest } => json!(self.verify_confirm(&person, &digest)?),
+            Request::VerifyStart { person, digest } => json!(self.verify_start(&person, &digest)?),
+            Request::ConfirmWait { ticket, wait_secs } => json!(self.confirm_wait(&ticket, wait_secs).await?),
+            // Any program running as this user can send a request: none of them records a match (see `confirm`).
+            Request::VerifyConfirm { person, .. } => {
+                return Err(anyhow!(
+                    "this machine records a match only after the person confirms it in a window it shows: run `{} \
+                     verify {person}` at this computer",
+                    crate::CLI
+                ));
+            }
             Request::VerifyForget { person } => json!(self.verify_forget(&person)?),
             Request::Held => json!(self.inner.lock().unwrap().store.held()?),
             Request::ActivitySince { after, since, filter, wait_secs } => {
