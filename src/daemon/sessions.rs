@@ -451,8 +451,15 @@ impl Daemon {
         Ok(Unread { count: msgs.len() as u32, from })
     }
 
-    /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject.
+    /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject. What it logged
+    /// goes to teammates' machines once it is done.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        let reply = self.hook_now(h).await;
+        self.flush_activity();
+        reply
+    }
+
+    async fn hook_now(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
         // Claude Code's hooks only feed the activity log: they never register, rename or reach a session (its MCP
         // server and inbox socket do that), and print nothing.
         if h.agent != agent::CLAUDE_CODE {

@@ -2,14 +2,14 @@
 
 use super::{Daemon, Inner, MAX_WAIT, log};
 use crate::{
-    activity::{self, Event, WireEvent},
-    project::repo_key,
+    activity::{self, Cursor, Event, WireEvent},
+    project::{may_see, repo_key},
     proto::{ActivityFilter, ActivityInput, ActivityPage, ActivityRow, WatchCursor},
     util,
 };
 use anyhow::{Result, anyhow};
 use iroh::EndpointId;
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 /// At most this many events in one `ActivitySince` answer.
 const WATCH_PAGE: usize = 500;
@@ -87,8 +87,172 @@ impl Daemon {
         events.truncate(ids.len());
         if !events.is_empty() {
             self.activity_arrived.notify_waiters();
+            g.activity_out.extend(events.iter().cloned());
         }
         Ok(events)
+    }
+
+    /// Passes on what this machine's sessions logged since last time, to each teammate's machine that may see it.
+    /// Called with no lock held.
+    pub(super) fn flush_activity(&self) {
+        let _in_order = self.activity_order.lock().unwrap();
+        let events = std::mem::take(&mut self.inner.lock().unwrap().activity_out);
+        if !events.is_empty()
+            && let Some(net) = self.net()
+        {
+            net.activity_push(self, &events);
+        }
+    }
+
+    /// Of this machine's own events, those `peer` may see now: by the repository each event names, as the team
+    /// stands at this moment.
+    pub fn activity_visible(&self, peer: &EndpointId, events: &[Event]) -> Vec<WireEvent> {
+        let me = self.key.public();
+        let origin = me.to_string();
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return Vec::new() };
+        let scope = team.scope(&me);
+        events
+            .iter()
+            .filter(|e| e.origin == origin && may_see(team, &scope, &self.person, peer, e.ev.repo.as_deref(), false))
+            .map(|e| e.ev.clone())
+            .collect()
+    }
+
+    /// Whether activity frames go between this machine and `peer` at all: it is one of this person's, or shares a
+    /// project with this machine. Any other machine is never asked for history, never answered and never sent an
+    /// event, not even an empty frame.
+    pub fn activity_peer(&self, peer: &EndpointId) -> bool {
+        let me = self.key.public();
+        let g = self.inner.lock().unwrap();
+        g.team.as_ref().is_some_and(|t| may_see(t, &t.scope(&me), &self.person, peer, None, true))
+    }
+
+    /// Takes in events that came from `peer`, as its own sessions' (`live`: as they happened, else history it was
+    /// asked for). The author is the machine they came from and its person in the roster, whatever they say; each is
+    /// checked by [`activity::tidy`], and kept only if this machine may see it as `peer`'s projects stand. Returns
+    /// whether a live event skipped a number this machine hasn't got: then it asks `peer` for what it missed.
+    pub fn take_activity(self: &Arc<Self>, peer: EndpointId, events: Vec<WireEvent>, live: bool) -> bool {
+        let now = util::now_ms();
+        let keep_ms = i64::from(self.cfg.activity.keep_days) * DAY_MS;
+        let me = self.key.public();
+        if peer == me {
+            return false;
+        }
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return false };
+        let Some(person) = team.member(&peer).filter(|_| team.is_active(&peer)).map(|m| m.person.clone()) else {
+            return false;
+        };
+        let theirs = team.scope(&peer);
+        let origin = peer.to_string();
+        let kept: Vec<Event> = events
+            .into_iter()
+            .take(activity::FRAME_EVENTS)
+            .filter_map(|e| activity::tidy(e, now, keep_ms))
+            .filter(|e| may_see(team, &theirs, &person, &me, e.repo.as_deref(), false))
+            .map(|ev| Event { id: 0, origin: origin.clone(), person: person.clone(), received_at: now, ev })
+            .collect();
+        let mut gap = false;
+        if live {
+            let mut order: Vec<(&str, u64)> = kept.iter().map(|e| (e.ev.session.as_str(), e.ev.seq)).collect();
+            order.sort_unstable();
+            let mut next: HashMap<&str, u64> = HashMap::new();
+            for (session, seq) in order {
+                let expected = match next.get(session) {
+                    Some(n) => *n,
+                    None => g.store.activity_max_seq(&origin, session).unwrap_or(0) + 1,
+                };
+                gap |= seq > expected;
+                next.insert(session, expected.max(seq + 1));
+            }
+        }
+        match g.store.activity_insert(&kept) {
+            Ok(ids) if !ids.is_empty() => self.activity_arrived.notify_waiters(),
+            Ok(_) => {}
+            Err(e) => log(&format!("activity from {} not kept: {e:#}", peer.fmt_short())),
+        }
+        gap
+    }
+
+    /// This machine's own events that `peer` asked for: after each session's cursor (a session not named: from its
+    /// first), only those `peer` may see now, in the order they were logged, up to a frame's worth. With more left,
+    /// says so: `peer` asks again from where this leaves off.
+    pub fn serve_history(&self, peer: &EndpointId, cursors: Vec<Cursor>) -> (Vec<WireEvent>, bool) {
+        let me = self.key.public();
+        let cutoff = util::now_ms() - i64::from(self.cfg.activity.keep_days) * DAY_MS;
+        let after: HashMap<String, u64> =
+            cursors.into_iter().take(activity::MAX_PULL_CURSORS).map(|c| (c.session, c.after)).collect();
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return (Vec::new(), false) };
+        let mine = team.scope(&me);
+        let rows = match g.store.activity_own(&me.to_string(), cutoff) {
+            Ok(rows) => rows,
+            Err(e) => {
+                log(&format!("activity history not read: {e:#}"));
+                return (Vec::new(), false);
+            }
+        };
+        // The frame around the events: `{"t":"activity_history","events":[],"more":true}`, with room to spare.
+        let mut bytes: usize = 64;
+        let mut out = Vec::new();
+        for e in rows {
+            if e.ev.seq <= after.get(&e.ev.session).copied().unwrap_or(0)
+                || !may_see(team, &mine, &self.person, peer, e.ev.repo.as_deref(), false)
+            {
+                continue;
+            }
+            let size = serde_json::to_vec(&e.ev).map_or(usize::MAX, |v| v.len()) + 1;
+            if out.len() >= activity::HISTORY_REPLY_EVENTS || bytes.saturating_add(size) > activity::HISTORY_REPLY_BYTES
+            {
+                return (out, true);
+            }
+            bytes += size;
+            out.push(e.ev);
+        }
+        (out, false)
+    }
+
+    /// How far this machine has each of `origin`'s sessions.
+    pub fn activity_cursors(&self, origin: &EndpointId) -> Vec<Cursor> {
+        self.inner.lock().unwrap().store.activity_cursors(&origin.to_string()).unwrap_or_default()
+    }
+
+    /// Drops teammates' events this machine may no longer see: of a machine no longer active in the team, or in a
+    /// repository no project it shares with that machine lists any more. Outside a team, all of them.
+    pub(super) fn activity_rescope(&self) {
+        let me = self.key.public();
+        let g = self.inner.lock().unwrap();
+        let gone = match g.team.as_ref() {
+            None => g.store.activity_delete_remote(&me.to_string()),
+            Some(team) => (|| {
+                let mut gone = 0;
+                let mut scopes = HashMap::new();
+                for (origin, repo) in g.store.activity_pairs(&me.to_string())? {
+                    let keep = origin.parse::<EndpointId>().ok().is_some_and(|o| {
+                        let Some(m) = team.member(&o).filter(|_| team.is_active(&o)) else { return false };
+                        let theirs = scopes.entry(o).or_insert_with(|| team.scope(&o));
+                        may_see(team, theirs, &m.person, &me, repo.as_deref(), false)
+                    });
+                    if !keep {
+                        gone += g.store.activity_delete(&origin, repo.as_deref())?;
+                    }
+                }
+                anyhow::Ok(gone)
+            })(),
+        };
+        match gone {
+            Ok(0) => {}
+            Ok(n) => log(&format!("activity log: {n} events of teammates' sessions no longer seen here dropped")),
+            Err(e) => log(&format!("activity log not rescoped: {e:#}")),
+        }
+    }
+
+    /// Drops every teammate's event: this machine left the team, or was removed from it.
+    pub(super) fn activity_forget_team(&self, g: &Inner) {
+        if let Err(e) = g.store.activity_delete_remote(&self.key.public().to_string()) {
+            log(&format!("teammates' activity not dropped: {e:#}"));
+        }
     }
 
     /// Logs a hook event, logging (not failing) when it can't: the activity log never breaks a hook.
@@ -194,7 +358,7 @@ impl Daemon {
 
     /// Drops what the log keeps no longer: events older than `keep_days`, then the earliest to arrive beyond
     /// `max_events`.
-    pub(super) fn activity_prune(&self) {
+    pub fn activity_prune(&self) {
         let a = &self.cfg.activity;
         let cutoff = util::now_ms() - i64::from(a.keep_days) * DAY_MS;
         let g = self.inner.lock().unwrap();
@@ -214,7 +378,9 @@ fn cut(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::test_daemon;
-    use crate::{config::Config, proto::*};
+    use super::{Cursor, Event, WireEvent, activity};
+    use crate::{config::Config, project::Change, proto::*, team::TeamState};
+    use iroh::SecretKey;
     use std::sync::Arc;
 
     fn hook(agent: &str, id: &str, event: &str, activity: Option<ActivityInput>) -> HookCall {
@@ -365,5 +531,281 @@ mod tests {
         // A project needs a team.
         let project = ActivityFilter { project: Some("api".into()), ..Default::default() };
         assert!(d.activity_since(WatchCursor::default(), None, project, 0).await.is_err());
+    }
+
+    /// Alex's machine in a team with bob, carol and alex's own desktop. The project `api` lists `acme/api` and a repo
+    /// with the longest name there can be, and has alex and bob in it; carol is in no project.
+    struct World {
+        d: Arc<super::Daemon>,
+        bob: iroh::SecretKey,
+        carol: iroh::SecretKey,
+        desk: iroh::SecretKey,
+    }
+
+    const LONG_REPO_OWNER: &str = "acme/";
+
+    fn long_repo() -> String {
+        format!("{LONG_REPO_OWNER}{}", "r".repeat(95))
+    }
+
+    fn world() -> World {
+        let d = Arc::new(test_daemon(Config { person: Some("alex".into()), ..Default::default() }));
+        let (bob, carol, desk) =
+            (iroh::SecretKey::generate(), iroh::SecretKey::generate(), iroh::SecretKey::generate());
+        let mut team = TeamState::found("acme", &d.person, &d.machine, &d.key);
+        team.put_member(&d.key, bob.public(), "bob", "xps", true);
+        team.put_member(&d.key, carol.public(), "carol", "air", true);
+        team.put_member(&d.key, desk.public(), "alex", "desk", true);
+        team.project_create(&d.key, "api", &["acme/api".into(), long_repo()]).unwrap();
+        team.project_change(&d.key, "api", &Change { add: vec!["bob".into()], ..Default::default() }).unwrap();
+        d.inner.lock().unwrap().team = Some(team);
+        World { d, bob, carol, desk }
+    }
+
+    fn change(w: &World, c: Change) {
+        let mut g = w.d.inner.lock().unwrap();
+        g.team.as_mut().unwrap().project_change(&w.d.key, "api", &c).unwrap();
+    }
+
+    fn wire(session: &str, seq: u64, repo: &str) -> WireEvent {
+        WireEvent {
+            session: session.into(),
+            seq,
+            at: crate::util::now_ms(),
+            label: "api-codex".into(),
+            agent: "codex".into(),
+            repo: Some(repo.into()),
+            kind: "tool".into(),
+            tool: Some("Edit".into()),
+            class: Some("edit".into()),
+            target: Some("src/lib.rs".into()),
+        }
+    }
+
+    fn ulid() -> String {
+        ulid::Ulid::generate().to_string()
+    }
+
+    /// Kept here, by machine and session: (origin, person, session, seq).
+    fn kept(d: &super::Daemon) -> Vec<(String, String, String, u64)> {
+        rows(d).into_iter().map(|e| (e.origin, e.person, e.ev.session, e.ev.seq)).collect()
+    }
+
+    #[tokio::test]
+    async fn events_from_a_teammate_are_theirs_and_only_what_this_machine_may_see() {
+        let w = world();
+        let (s, t) = (ulid(), ulid());
+        // A WireEvent names no origin and no person (the struct has no such fields): both come from the link and the
+        // roster.
+        assert!(!w.d.take_activity(w.bob.public(), vec![wire(&s, 1, "acme/api")], true));
+        assert_eq!(kept(&w.d), [(w.bob.public().to_string(), "bob".into(), s.clone(), 1)]);
+        // Bob's session in a repository no project of theirs lists: not this machine's to see.
+        w.d.take_activity(w.bob.public(), vec![wire(&t, 1, "acme/web")], true);
+        // Carol's machine says its event is in acme/api: carol is in no project with alex, so it is dropped.
+        w.d.take_activity(w.carol.public(), vec![wire(&ulid(), 1, "acme/api")], true);
+        // A machine outside the team.
+        w.d.take_activity(SecretKey::generate().public(), vec![wire(&ulid(), 1, "acme/api")], true);
+        assert_eq!(kept(&w.d).len(), 1);
+        // Alex's own desktop: every session, in any repository.
+        let u = ulid();
+        w.d.take_activity(w.desk.public(), vec![wire(&u, 1, "acme/web")], true);
+        assert_eq!(kept(&w.d)[1], (w.desk.public().to_string(), "alex".into(), u, 1));
+        // A gap: number 3 after 1. Not for a replay, nor for history, which is what fills it.
+        assert!(w.d.take_activity(w.bob.public(), vec![wire(&s, 3, "acme/api")], true));
+        assert!(!w.d.take_activity(w.bob.public(), vec![wire(&s, 1, "acme/api")], true));
+        assert!(!w.d.take_activity(w.bob.public(), vec![wire(&s, 3, "acme/api")], true));
+        assert!(!w.d.take_activity(w.bob.public(), vec![wire(&s, 2, "acme/api")], false));
+        assert!(!w.d.take_activity(w.bob.public(), vec![wire(&s, 4, "acme/api"), wire(&s, 5, "acme/api")], true));
+        // A new session that starts past 1: this machine missed its start.
+        assert!(w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 2, "acme/api")], true));
+        let bobs: Vec<u64> = kept(&w.d).into_iter().filter(|k| k.2 == s).map(|k| k.3).collect();
+        assert_eq!(bobs, [1, 3, 2, 4, 5]);
+        // Bad events are dropped, good ones in the same frame kept.
+        let mut bad = wire(&ulid(), 1, "acme/api");
+        bad.kind = "secret".into();
+        let before = kept(&w.d).len();
+        w.d.take_activity(w.bob.public(), vec![bad, wire(&ulid(), 1, "acme/api")], false);
+        assert_eq!(kept(&w.d).len(), before + 1);
+    }
+
+    /// This machine's own events, put straight in its log.
+    fn own(d: &super::Daemon, events: Vec<WireEvent>) {
+        let me = d.key.public().to_string();
+        let events: Vec<Event> = events
+            .into_iter()
+            .map(|ev| Event { id: 0, origin: me.clone(), person: d.person.clone(), received_at: ev.at, ev })
+            .collect();
+        d.inner.lock().unwrap().store.activity_insert(&events).unwrap();
+    }
+
+    /// The biggest event there can be, in `repo`.
+    fn biggest(session: &str, seq: u64, repo: &str) -> WireEvent {
+        WireEvent {
+            // As many digits as a number can have (the store keeps it as a signed 64-bit integer).
+            seq: i64::MAX as u64 - 10_000 + seq,
+            at: i64::MAX / 2,
+            label: "l".repeat(64),
+            agent: "a".repeat(32),
+            kind: "prompt".into(),
+            tool: Some("t".repeat(100)),
+            class: Some("subagent".into()),
+            target: Some(format!("{}/{}", "d".repeat(127), "f".repeat(128))),
+            ..wire(session, seq, repo)
+        }
+    }
+
+    /// Pulls everything `peer` may have, a page at a time, moving each cursor as the network does.
+    fn pull_all(d: &super::Daemon, peer: &iroh::EndpointId) -> (Vec<WireEvent>, usize) {
+        let mut cursors: Vec<Cursor> = Vec::new();
+        let mut all = Vec::new();
+        for pages in 1.. {
+            let (events, more) = d.serve_history(peer, cursors.clone());
+            let frame =
+                serde_json::to_vec(&crate::net::Wire::ActivityHistory { events: events.clone(), more }).unwrap();
+            assert!(events.len() <= activity::HISTORY_REPLY_EVENTS && frame.len() <= activity::HISTORY_REPLY_BYTES);
+            for e in &events {
+                match cursors.iter_mut().find(|c| c.session == e.session) {
+                    Some(c) => c.after = c.after.max(e.seq),
+                    None => cursors.push(Cursor { session: e.session.clone(), after: e.seq }),
+                }
+            }
+            all.extend(events);
+            if !more {
+                return (all, pages);
+            }
+            assert!(pages < 100, "pages never end");
+        }
+        unreachable!()
+    }
+
+    #[tokio::test]
+    async fn history_comes_in_pages_of_bounded_size_each_visible_event_once() {
+        let w = world();
+        let sessions: Vec<String> = (0..5).map(|_| ulid()).collect();
+        // 5000 events of the biggest size, sessions interleaved; every fifth in a repository bob may not see.
+        let mut events = Vec::new();
+        for i in 0..5000u64 {
+            let repo = if i % 5 == 0 { "acme/web".to_string() } else { long_repo() };
+            events.push(biggest(&sessions[(i % 5) as usize], i / 5 + 1, &repo));
+        }
+        // `at` as the origin wrote it, within the cutoff.
+        events.iter_mut().for_each(|e| e.at = crate::util::now_ms());
+        own(&w.d, events.clone());
+        let (got, pages) = pull_all(&w.d, &w.bob.public());
+        let visible: Vec<&WireEvent> = events.iter().filter(|e| e.repo.as_deref() != Some("acme/web")).collect();
+        assert_eq!(got.len(), visible.len());
+        let mut ids: Vec<(String, u64)> = got.iter().map(|e| (e.session.clone(), e.seq)).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), visible.len(), "each once");
+        assert!(got.iter().all(|e| e.repo.as_deref() != Some("acme/web")), "never a repository bob may not see");
+        // The size stopped each page, not the count.
+        let bytes: usize = visible.iter().map(|e| serde_json::to_vec(e).unwrap().len() + 1).sum();
+        assert!(pages > bytes / activity::HISTORY_REPLY_BYTES, "{pages} pages for {bytes} bytes");
+        assert!(w.d.serve_history(&w.bob.public(), Vec::new()).0.len() < activity::HISTORY_REPLY_EVENTS);
+        // Alex's own desktop sees all of them; carol and a stranger none.
+        assert_eq!(pull_all(&w.d, &w.desk.public()).0.len(), 5000);
+        assert_eq!(w.d.serve_history(&w.carol.public(), Vec::new()), (Vec::new(), false));
+        assert_eq!(w.d.serve_history(&SecretKey::generate().public(), Vec::new()), (Vec::new(), false));
+    }
+
+    #[tokio::test]
+    async fn history_of_small_events_stops_at_a_page_of_events() {
+        let w = world();
+        let s = ulid();
+        own(&w.d, (1..=5000).map(|n| wire(&s, n, "acme/api")).collect());
+        let (first, more) = w.d.serve_history(&w.bob.public(), Vec::new());
+        assert!(more);
+        assert_eq!(first.len(), activity::HISTORY_REPLY_EVENTS);
+        // After a cursor: only what comes after it.
+        let (rest, more) = w.d.serve_history(&w.bob.public(), vec![Cursor { session: s.clone(), after: 4990 }]);
+        assert_eq!((rest.len(), more), (10, false));
+        let (got, pages) = pull_all(&w.d, &w.bob.public());
+        assert_eq!((got.len(), pages), (5000, 3));
+        // Another machine's events kept here are never served: only the machine they are from serves them.
+        let theirs = ulid();
+        w.d.take_activity(w.desk.public(), vec![wire(&theirs, 1, "acme/api")], true);
+        assert!(pull_all(&w.d, &w.bob.public()).0.iter().all(|e| e.session != theirs));
+    }
+
+    #[tokio::test]
+    async fn what_this_machine_may_no_longer_see_goes() {
+        let w = world();
+        let (b, c) = (ulid(), ulid());
+        own(&w.d, vec![wire(&ulid(), 1, "acme/web")]);
+        w.d.take_activity(w.bob.public(), vec![wire(&b, 1, "acme/api")], true);
+        w.d.take_activity(w.desk.public(), vec![wire(&c, 1, "acme/web")], true);
+        w.d.activity_rescope();
+        assert_eq!(kept(&w.d).len(), 3, "nothing changed");
+        // Bob is taken out of the project: his events go, alex's desktop's stay.
+        change(&w, Change { remove: vec!["bob".into()], ..Default::default() });
+        w.d.activity_rescope();
+        let origins: Vec<String> = kept(&w.d).into_iter().map(|k| k.0).collect();
+        assert_eq!(origins, [w.d.key.public().to_string(), w.desk.public().to_string()]);
+        // Back in, and the project archived: his events go again.
+        change(&w, Change { add: vec!["bob".into()], ..Default::default() });
+        w.d.take_activity(w.bob.public(), vec![wire(&b, 2, "acme/api")], true);
+        assert_eq!(kept(&w.d).len(), 3);
+        change(&w, Change { archive: true, ..Default::default() });
+        w.d.activity_rescope();
+        assert_eq!(kept(&w.d).len(), 2);
+        // Leaving the team: every teammate's event goes, this machine's own stay.
+        w.d.inner.lock().unwrap().team = None;
+        w.d.activity_rescope();
+        assert_eq!(kept(&w.d).into_iter().map(|k| k.0).collect::<Vec<_>>(), [w.d.key.public().to_string()]);
+    }
+
+    #[tokio::test]
+    async fn a_machine_removed_from_the_team_loses_its_events_here() {
+        let w = world();
+        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 1, "acme/web")], true);
+        w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 1, "acme/api")], true);
+        {
+            let mut g = w.d.inner.lock().unwrap();
+            let t = g.team.as_mut().unwrap();
+            t.put_member(&w.d.key, w.desk.public(), "alex", "desk", false);
+        }
+        w.d.activity_rescope();
+        assert_eq!(kept(&w.d).into_iter().map(|k| k.1).collect::<Vec<_>>(), ["bob"]);
+        // And the event of a removed machine that comes anyway is not taken.
+        w.d.take_activity(w.desk.public(), vec![wire(&ulid(), 1, "acme/web")], true);
+        assert_eq!(kept(&w.d).len(), 1);
+        w.d.activity_forget_team(&w.d.inner.lock().unwrap());
+        assert!(kept(&w.d).is_empty());
+    }
+
+    #[tokio::test]
+    async fn new_events_go_only_to_the_machines_that_may_see_them() {
+        let w = world();
+        let me = w.d.key.public().to_string();
+        let ev = |repo: &str| Event {
+            id: 1,
+            origin: me.clone(),
+            person: "alex".into(),
+            received_at: 0,
+            ev: wire(&ulid(), 1, repo),
+        };
+        let events = [ev("acme/api"), ev("acme/web")];
+        let repos = |peer: &iroh::EndpointId| {
+            w.d.activity_visible(peer, &events).into_iter().map(|e| e.repo.unwrap()).collect::<Vec<_>>()
+        };
+        assert_eq!(repos(&w.bob.public()), ["acme/api"]);
+        assert_eq!(repos(&w.desk.public()), ["acme/api", "acme/web"]);
+        assert!(repos(&w.carol.public()).is_empty());
+        // Nor is carol's machine asked or answered at all, while bob's and alex's own are.
+        assert!(w.d.activity_peer(&w.bob.public()) && w.d.activity_peer(&w.desk.public()));
+        assert!(!w.d.activity_peer(&w.carol.public()) && !w.d.activity_peer(&SecretKey::generate().public()));
+        // Only this machine's own: another's event kept here is never passed on.
+        let theirs = Event { origin: w.desk.public().to_string(), ..ev("acme/api") };
+        assert!(w.d.activity_visible(&w.bob.public(), &[theirs]).is_empty());
+        // A hook's events wait for the lock to go, then are taken to be passed on.
+        w.d.hook(hook("codex", "t1", "start", Some(ActivityInput::default()))).await.unwrap();
+        assert!(w.d.inner.lock().unwrap().activity_out.is_empty());
+    }
+
+    #[test]
+    fn presence_says_this_engine_takes_activity_frames() {
+        let d = test_daemon(Config::default());
+        assert!(d.presence_of(Vec::new()).has(activity::FEATURE));
     }
 }

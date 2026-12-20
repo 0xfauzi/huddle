@@ -3,6 +3,7 @@
 //! of length-prefixed JSON frames carries team state, presence, messages and acks.
 
 use crate::{
+    activity::{self, Cursor, Event, WireEvent},
     daemon::Daemon,
     proto::{Message, SessionInfo, UdpPort},
     team::TeamState,
@@ -70,6 +71,24 @@ pub enum Wire {
         /// before this leaves it out, and ignores it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<String>,
+    },
+    // The activity log's frames. An engine from before them can't read them, and would drop the link: they go only on
+    // a link whose other end announced `activity::FEATURE` on it (see `Net::activity_tx`).
+    /// Events of the sender's own sessions, as they happen.
+    Activity {
+        events: Vec<WireEvent>,
+    },
+    /// Asks the receiver for its own sessions' events after these cursors. A session it has but did not list counts
+    /// as after 0.
+    ActivityPull {
+        #[serde(default)]
+        cursors: Vec<Cursor>,
+    },
+    /// The answer to `ActivityPull`. With `more`, the asker pulls again with its updated cursors.
+    ActivityHistory {
+        events: Vec<WireEvent>,
+        #[serde(default)]
+        more: bool,
     },
 }
 
@@ -166,6 +185,11 @@ pub struct Net {
     /// A local session came or went: announce it now, not at the next tick.
     changed: Notify,
     next_link: AtomicU64,
+    /// Each teammate's machine that announced `activity::FEATURE`, with the link it did so on: activity frames go on
+    /// that link only.
+    activity_links: Mutex<HashMap<EndpointId, u64>>,
+    /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
+    gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
 }
 
 /// How long a relay gets to answer one way (directly, or through the proxy) when the other way is still worth trying.
@@ -578,13 +602,20 @@ fn log(msg: &str) {
 }
 
 async fn write_frame<T: Serialize>(send: &mut SendStream, v: &T) -> Result<()> {
-    let data = serde_json::to_vec(v)?;
+    write_bytes(send, &serde_json::to_vec(v)?).await
+}
+
+async fn write_bytes(send: &mut SendStream, data: &[u8]) -> Result<()> {
     send.write_all(&(data.len() as u32).to_be_bytes()).await?;
-    send.write_all(&data).await?;
+    send.write_all(data).await?;
     Ok(())
 }
 
 async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T> {
+    Ok(serde_json::from_slice(&read_bytes(recv).await?)?)
+}
+
+async fn read_bytes(recv: &mut RecvStream) -> Result<Vec<u8>> {
     let mut len = [0u8; 4];
     recv.read_exact(&mut len).await?;
     let n = u32::from_be_bytes(len) as usize;
@@ -593,8 +624,30 @@ async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T> {
     }
     let mut buf = vec![0; n];
     recv.read_exact(&mut buf).await?;
-    Ok(serde_json::from_slice(&buf)?)
+    Ok(buf)
 }
+
+/// A debug build's record of every frame a link writes and reads, exactly as written to (or read from) the stream
+/// before QUIC encrypts it: one JSON line per frame, `{"dir":"out"|"in","peer":"<id>","frame":<frame>}`, appended to
+/// the file `HUDDLE_WIRE_TAP` names. Release builds have none.
+#[cfg(debug_assertions)]
+fn tap(dir: &str, peer: &EndpointId, frame: &[u8]) {
+    use std::io::Write;
+    static TAP: std::sync::OnceLock<Option<Mutex<std::fs::File>>> = std::sync::OnceLock::new();
+    let file = TAP.get_or_init(|| {
+        let path = crate::paths::env_var_os("WIRE_TAP")?;
+        std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(Mutex::new)
+    });
+    if let Some(f) = file {
+        let mut line = format!("{{\"dir\":\"{dir}\",\"peer\":\"{peer}\",\"frame\":").into_bytes();
+        line.extend_from_slice(frame);
+        line.extend_from_slice(b"}\n");
+        let _ = f.lock().unwrap().write_all(&line);
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn tap(_dir: &str, _peer: &EndpointId, _frame: &[u8]) {}
 
 /// How long a join waits on each machine on the link.
 const JOIN_WAIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 25 });
@@ -819,6 +872,8 @@ impl Net {
             wake: Notify::new(),
             changed: Notify::new(),
             next_link: AtomicU64::new(1),
+            activity_links: Default::default(),
+            gap_pulled: Default::default(),
         });
         tokio::spawn(log_relay(net.endpoint.clone()));
         tokio::spawn(route_loop(Arc::downgrade(&net)));
@@ -951,6 +1006,40 @@ impl Net {
         }
     }
 
+    /// The link to `peer`, if activity frames may go on it: its other end announced `activity::FEATURE` on this very
+    /// link. Never from what a stored presence said: an engine that can't read them would drop the link.
+    fn activity_tx(&self, peer: &EndpointId) -> Option<mpsc::UnboundedSender<Wire>> {
+        let links = self.links.lock().unwrap();
+        let l = links.get(peer)?;
+        (self.activity_links.lock().unwrap().get(peer) == Some(&l.id)).then(|| l.tx.clone())
+    }
+
+    fn activity_peers(&self) -> Vec<(EndpointId, mpsc::UnboundedSender<Wire>)> {
+        let ids: Vec<EndpointId> = self.activity_links.lock().unwrap().keys().copied().collect();
+        ids.into_iter().filter_map(|id| Some((id, self.activity_tx(&id)?))).collect()
+    }
+
+    /// Passes this machine's new events on to each teammate's machine that may see them, as the team stands now.
+    pub fn activity_push(&self, daemon: &Daemon, events: &[Event]) {
+        for (peer, tx) in self.activity_peers() {
+            let theirs = daemon.activity_visible(&peer, events);
+            for chunk in theirs.chunks(activity::FRAME_EVENTS) {
+                let _ = tx.send(Wire::Activity { events: chunk.to_vec() });
+            }
+        }
+    }
+
+    /// Asks every teammate's machine that keeps an activity log for what this one hasn't got: after a change to the
+    /// team, this machine may see more.
+    pub fn activity_resync(&self) {
+        let Some(daemon) = self.daemon.upgrade() else { return };
+        for (peer, tx) in self.activity_peers() {
+            if daemon.activity_peer(&peer) {
+                let _ = tx.send(Wire::ActivityPull { cursors: daemon.activity_cursors(&peer) });
+            }
+        }
+    }
+
     async fn dial_loop(self: Arc<Self>) {
         let mut next: HashMap<EndpointId, (Instant, Duration)> = HashMap::new();
         loop {
@@ -1049,6 +1138,7 @@ impl Net {
             }
             if again {
                 sent = Instant::now();
+                daemon.activity_prune();
             }
             if flushed.elapsed() > Duration::from_secs(30) {
                 flushed = Instant::now();
@@ -1093,7 +1183,10 @@ impl Net {
 
         let writer = tokio::spawn(async move {
             while let Some(w) = rx.recv().await {
-                if write_frame(&mut send, &w).await.is_err() {
+                // Serialized once: the tap holds exactly what is written.
+                let Ok(data) = serde_json::to_vec(&w) else { continue };
+                tap("out", &peer, &data);
+                if write_bytes(&mut send, &data).await.is_err() {
                     break;
                 }
             }
@@ -1110,9 +1203,13 @@ impl Net {
         drop(daemon);
 
         let res = loop {
-            match read_frame::<Wire>(&mut recv).await {
+            let frame = read_bytes(&mut recv).await.and_then(|data| {
+                tap("in", &peer, &data);
+                Ok(serde_json::from_slice::<Wire>(&data)?)
+            });
+            match frame {
                 Ok(w) => {
-                    if let Err(e) = self.on_wire(peer, &tx, w).await {
+                    if let Err(e) = self.on_wire(peer, id, &tx, w).await {
                         break Err(e);
                     }
                 }
@@ -1127,6 +1224,10 @@ impl Net {
             if links.get(&peer).is_some_and(|l| l.id == id) {
                 links.remove(&peer);
             }
+            let mut capable = self.activity_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
@@ -1137,7 +1238,7 @@ impl Net {
         res
     }
 
-    async fn on_wire(&self, peer: EndpointId, tx: &mpsc::UnboundedSender<Wire>, w: Wire) -> Result<()> {
+    async fn on_wire(&self, peer: EndpointId, link: u64, tx: &mpsc::UnboundedSender<Wire>, w: Wire) -> Result<()> {
         let daemon = self.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
         if !daemon.is_member(&peer) {
             bail!("{} is no longer a member", peer.fmt_short());
@@ -1154,8 +1255,25 @@ impl Net {
             Wire::State { state } => daemon.merge_state(&state),
             Wire::Presence { presence } => {
                 let rem = Remote { presence: tidy_presence(presence), last_seen: util::now_ms(), online: true };
+                // Activity frames go on this link from now on, and the first time it says so, this machine asks for
+                // what it missed: it is new, back, or reconnected.
+                let first = {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let mut capable = self.activity_links.lock().unwrap();
+                    if !current {
+                        false
+                    } else if rem.presence.has(activity::FEATURE) {
+                        capable.insert(peer, link) != Some(link)
+                    } else {
+                        capable.remove(&peer);
+                        false
+                    }
+                };
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
+                if first {
+                    self.activity_pull(&daemon, peer, link, tx, &[]);
+                }
             }
             Wire::Msg { msg } => {
                 let id = msg.id.clone();
@@ -1171,8 +1289,73 @@ impl Net {
                     let _ = waiter.send((state, note));
                 }
             }
+            Wire::Activity { events } => {
+                if daemon.take_activity(peer, events, true) && self.gap_pull_due(&peer) {
+                    self.activity_pull(&daemon, peer, link, tx, &[]);
+                }
+            }
+            // A machine with no project in common with this one is not answered at all.
+            Wire::ActivityPull { mut cursors } if daemon.activity_peer(&peer) => {
+                cursors.truncate(activity::MAX_PULL_CURSORS);
+                let (events, more) = daemon.serve_history(&peer, cursors);
+                let _ = tx.send(Wire::ActivityHistory { events, more });
+            }
+            Wire::ActivityHistory { events, more } => {
+                // How far this page went, whatever of it was kept here: the next pull starts after it, so a page
+                // this machine drops (it may not see those events) is not asked for again.
+                let mut seen: HashMap<String, u64> = HashMap::new();
+                for e in events.iter().take(activity::FRAME_EVENTS) {
+                    let s = seen.entry(e.session.clone()).or_default();
+                    *s = (*s).max(e.seq);
+                }
+                let had: HashMap<String, u64> =
+                    daemon.activity_cursors(&peer).into_iter().map(|c| (c.session, c.after)).collect();
+                daemon.take_activity(peer, events, false);
+                // Only while pages move on: one that taught nothing new ends it.
+                let moved = seen.iter().any(|(s, n)| had.get(s).is_none_or(|h| n > h));
+                if more && moved {
+                    let seen: Vec<Cursor> =
+                        seen.into_iter().map(|(session, after)| Cursor { session, after }).collect();
+                    self.activity_pull(&daemon, peer, link, tx, &seen);
+                }
+            }
+            Wire::ActivityPull { .. } => {}
         }
         Ok(())
+    }
+
+    /// Whether a gap in `peer`'s events may be asked about now (at most once per `activity::GAP_PULL_EVERY`).
+    fn gap_pull_due(&self, peer: &EndpointId) -> bool {
+        let mut pulled = self.gap_pulled.lock().unwrap();
+        let due = pulled.get(peer).is_none_or(|at| at.elapsed() >= activity::GAP_PULL_EVERY);
+        if due {
+            pulled.insert(*peer, Instant::now());
+        }
+        due
+    }
+
+    /// Asks `peer` for its events after what this machine has of them and what it was just sent (`seen`), on this
+    /// link if `peer` announced it takes activity frames on it, and only if it shares a project with this machine
+    /// (or is this person's).
+    fn activity_pull(
+        &self,
+        daemon: &Daemon,
+        peer: EndpointId,
+        link: u64,
+        tx: &mpsc::UnboundedSender<Wire>,
+        seen: &[Cursor],
+    ) {
+        if self.activity_links.lock().unwrap().get(&peer) != Some(&link) || !daemon.activity_peer(&peer) {
+            return;
+        }
+        let mut cursors = daemon.activity_cursors(&peer);
+        for s in seen {
+            match cursors.iter_mut().find(|c| c.session == s.session) {
+                Some(c) => c.after = c.after.max(s.after),
+                None => cursors.insert(0, s.clone()),
+            }
+        }
+        let _ = tx.send(Wire::ActivityPull { cursors });
     }
 }
 
@@ -1597,5 +1780,54 @@ mod tests {
         // Kept names are names like any other a teammate's machine sends.
         let p = tidy_presence(Presence { kept: vec!["<API Claude>".into(), "!!".into()], ..Default::default() });
         assert_eq!(p.kept, ["api-claude"]);
+    }
+
+    #[test]
+    fn an_engine_from_before_the_activity_log_cant_read_its_frames_so_they_go_only_to_those_that_can() {
+        // The frame enum as it was before the activity log.
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum OlderWire {
+            Hello { team: String, proto: u32 },
+            State { state: Box<TeamState> },
+            Presence { presence: Presence },
+            Msg { msg: Message },
+            Ack { id: String, state: String, note: String },
+        }
+        let event = WireEvent {
+            session: ulid::Ulid::generate().to_string(),
+            seq: 1,
+            at: 1,
+            label: "api-codex".into(),
+            agent: "codex".into(),
+            repo: Some("acme/api".into()),
+            kind: "start".into(),
+            tool: None,
+            class: None,
+            target: None,
+        };
+        let cursor = Cursor { session: event.session.clone(), after: 3 };
+        for w in [
+            Wire::Activity { events: vec![event.clone()] },
+            Wire::ActivityPull { cursors: vec![cursor] },
+            Wire::ActivityHistory { events: vec![event], more: true },
+        ] {
+            let json = serde_json::to_string(&w).unwrap();
+            // It would fail the whole frame, and the link with it: hence the per-link gate in `activity_tx`.
+            assert!(serde_json::from_str::<OlderWire>(&json).is_err(), "{json}");
+            // This engine reads it back.
+            let back: Wire = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), json);
+        }
+        // A presence that says it takes them is read by the older engine as before, and the word survives tidying.
+        let p =
+            Presence { features: vec![crate::files::FEATURE.into(), activity::FEATURE.into()], ..Default::default() };
+        let json = serde_json::to_string(&Wire::Presence { presence: p.clone() }).unwrap();
+        assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
+        assert!(tidy_presence(p).has(activity::FEATURE));
+        // A pull from an engine that leaves the cursors out asks for everything.
+        let pull: Wire = serde_json::from_str(r#"{"t":"activity_pull"}"#).unwrap();
+        assert!(matches!(pull, Wire::ActivityPull { cursors } if cursors.is_empty()));
     }
 }

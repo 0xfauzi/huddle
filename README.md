@@ -94,8 +94,9 @@ How it is built, and its limits: [DESIGN.md](DESIGN.md#projects).
 - **An activity log.** Each session's hooks log what it does as metadata only: session start and end, that a prompt
   was submitted, each tool call with its tool name, its class (read, edit, shell, ...) and its target (a path inside the
   repository, or a command kind such as `cargo test`), and stops. Never prompt text, command lines, file contents or
-  tool output. `huddle watch` follows it (`--since 2h`, `--person`, `--project`, `--json`, `--once`). Set
-  `[activity] capture = false` to log nothing.
+  tool output. `huddle watch` follows it (`--since 2h`, `--person`, `--project`, `--json`, `--once`). Teammates'
+  machines get the events of the sessions their projects let them see, history included, and drop them when they
+  lose sight of them. Set `[activity] capture = false` to log nothing.
 
 ```sh
 huddle who                                                    # who's around and what their sessions are doing

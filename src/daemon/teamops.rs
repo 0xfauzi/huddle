@@ -109,6 +109,8 @@ impl Daemon {
         let net = Net::start(self, endpoint, relay, remote);
         log(&format!("team {} · machine {}", team.shown_name(), net.id().fmt_short()));
         *self.net.write().unwrap() = Some(net.clone());
+        self.activity_rescope();
+        net.activity_resync();
         // Invite codes made here that are still good: listen for them again.
         let codes: Vec<(String, i64)> = {
             let g = self.inner.lock().unwrap();
@@ -186,12 +188,20 @@ impl Daemon {
             g.team = None;
             let _ = self.save_team(&g);
             let _ = g.store.delete_prefix("presence:");
+            self.activity_forget_team(&g);
             let _ = g.store.scrub();
             drop(g);
             self.restart_soon();
-        } else if relay_changed {
-            log("the team's relay changed; restarting to use it");
-            self.restart_soon();
+        } else {
+            // What this machine may see, and what teammates' machines may ask it for, may have changed.
+            self.activity_rescope();
+            if let Some(net) = self.net() {
+                net.activity_resync();
+            }
+            if relay_changed {
+                log("the team's relay changed; restarting to use it");
+                self.restart_soon();
+            }
         }
     }
 
@@ -638,9 +648,11 @@ impl Daemon {
             self.save_team(&g)?;
             (said, state)
         };
+        self.activity_rescope();
         if let Some(net) = self.net() {
             net.broadcast(&Wire::State { state: Box::new(state) });
             net.presence_changed();
+            net.activity_resync();
         }
         Ok(said)
     }
@@ -724,6 +736,7 @@ impl Daemon {
                 net.disconnect(id);
             }
         }
+        self.activity_rescope();
         let names: Vec<String> = removed.iter().map(|(_, p, m)| format!("{p} on {m}")).collect();
         Ok(format!("Removed {}. The team link changed too (`{CLI} link` shows the new one).", names.join(", ")))
     }
@@ -753,6 +766,7 @@ impl Daemon {
             g.team = None;
             self.save_team(&g)?;
             g.store.delete_prefix("presence:")?;
+            self.activity_forget_team(&g);
         }
         self.restart_soon();
         Ok(format!("Left team {}.", state.shown_name()))

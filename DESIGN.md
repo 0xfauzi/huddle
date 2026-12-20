@@ -688,7 +688,7 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 | `inbound` | accept | see above |
 | `folders` | none | folders whose sessions are never shared, e.g. `"~/personal" = "off"` (`huddle folder <path> off`, `on` undoes it) |
 | `activity.capture` | `true` | log what this machine's agent sessions do, metadata only (see Activity log); a value that can't be read turns it off |
-| `activity.keep_days` | `14` | how long events are kept |
+| `activity.keep_days` | `14` | how long events are kept, and how far back history is served and taken |
 | `activity.max_events` | `50000` | events kept at most; the earliest to arrive go first |
 | `activity.overlap_minutes` | `120` | not used yet |
 
@@ -721,7 +721,43 @@ hook, which runs before every model call, is not logged. Nothing is logged in a 
 or with `capture = false` in either the hook's or the daemon's config.
 
 `huddle watch` long-polls the daemon (`ActivitySince`) and prints one line per event, or one JSON object with
-`--json`. In this version events stay on the machine that logged them.
+`--json`.
+
+### Replication
+
+Events go to teammates' machines by the same rule as presence and mail, `project::may_see`: a machine sees all of its
+own person's sessions, and another person's only where a project both machines are in lists the repository recorded on
+the event (`Shared::for_peer` and `receive_to` call the same function). Only the machine that hosts a session numbers
+and serves its events; no other machine relays them, so history is available only while that machine is online.
+
+Three frames are appended to `Wire`: `activity` (new events, as they are logged), `activity_pull` (cursors: how far the
+asker has each session) and `activity_history` (the answer, with `more` when it stopped early). An engine from before
+them can't read them and would drop the link, so they go only on a link whose other end announced `activity-v1` in a
+presence received on that same link (`Net::activity_links`), never on what a stored presence said. No existing frame,
+field or ALPN changed.
+
+- **Push.** After a hook's events are stored and the lock is let go, the origin sends each capable machine the events
+  it may see as the team stands at that moment. A machine that may see none of them gets no frame.
+- **Pull.** A machine asks for history when it first hears the feature on a link, after any change to the team or its
+  projects, and once per minute at most when a live event skips a number (`GAP_PULL_EVERY`). The origin answers from
+  its own rows within `keep_days`, in id order, skipping what the asker may not see, and stops before 2000 events or
+  1 MiB of JSON. The asker pulls again from where the page left off while pages bring something new.
+- **Who is asked or answered at all.** Only a machine of the same person or one that shares a project
+  (`Daemon::activity_peer`). Any other machine is never sent an activity frame, not even an empty pull or answer.
+- **Receive.** Each event is checked (`activity::tidy`): a ULID session, a number above 0, a known kind, a time within
+  `keep_days` (clamped to now), slugs for label and agent, a plain tool name; an unknown class becomes `other` and a
+  target that fails the daemon's own check is dropped. Its author is the machine it came from and that machine's person
+  in the roster: an event names neither. It is kept only if this machine may see it as the origin's projects stand, so
+  a machine can't push events into a project it is not in.
+- **Removal.** After any change to the team or its projects, and at daemon and network start, each machine drops the
+  teammates' events it may no longer see (by origin and repository), with overlaps whose session has no event left.
+  Leaving the team, or being removed from it, drops every teammate's event. A removed machine keeps what it already
+  had if it does not run this code.
+- **Retention** runs at daemon start and with presence's full resend, once a minute.
+
+Debug builds write every frame a link sends and reads, before QUIC encrypts it, to the file `HUDDLE_WIRE_TAP` names
+(one JSON line per frame). `tests/e2e/activity.py` uses it to check that a machine outside the project is sent no
+activity frame, and that no planted secret appears in any frame, database, log or hook output.
 
 ## Troubleshooting
 

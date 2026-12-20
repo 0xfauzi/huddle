@@ -172,6 +172,15 @@ impl Scope {
     }
 }
 
+/// Whether `peer` may be told of, and reach, a session on the machine whose scope is `scope` and whose person is
+/// `owner`. This is the one rule that presence, mail and the activity log go by: an active member's machine sees all
+/// of its own person's sessions, and another person's only where a project both machines are in covers the session's
+/// repository (a person's own mailbox, `cli`: any project in common).
+pub fn may_see(team: &TeamState, scope: &Scope, owner: &str, peer: &EndpointId, repo: Option<&str>, cli: bool) -> bool {
+    let Some(m) = team.member(peer).filter(|_| team.is_active(peer)) else { return false };
+    m.person == owner || if cli { scope.shares_any(peer) } else { scope.covers(repo, peer) }
+}
+
 /// A change to a project, as asked for at the command line.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Change {
@@ -854,5 +863,43 @@ mod tests {
             assert_eq!(t.projects(), results[0], "round {round}: entry order changed the outcome");
             assert_eq!(results[0].len(), 1);
         }
+    }
+
+    #[test]
+    fn may_see_is_the_one_rule() {
+        let (mut t, alex, bob, carol) = team();
+        let desk = key();
+        t.put_member(&alex, desk.public(), "alex", "desk", true);
+        let mine = t.scope(&alex.public());
+        // The person's own machines see everything, with no project at all.
+        assert!(may_see(&t, &mine, "alex", &desk.public(), Some("acme/web"), false));
+        assert!(may_see(&t, &mine, "alex", &desk.public(), None, true));
+        // Nobody else does without a project.
+        assert!(!may_see(&t, &mine, "alex", &bob.public(), Some("acme/api"), false));
+        assert!(!may_see(&t, &mine, "alex", &bob.public(), None, true));
+        t.project_create(&alex, "api", &["acme/api".into()]).unwrap();
+        t.project_change(&alex, "api", &add(&["bob"])).unwrap();
+        let mine = t.scope(&alex.public());
+        // A member: the repositories the project lists, and the person's mailbox (any project in common).
+        assert!(may_see(&t, &mine, "alex", &bob.public(), Some("Acme/API.git"), false));
+        assert!(!may_see(&t, &mine, "alex", &bob.public(), Some("acme/web"), false));
+        assert!(!may_see(&t, &mine, "alex", &bob.public(), None, false));
+        assert!(may_see(&t, &mine, "alex", &bob.public(), None, true));
+        // An outsider: nothing.
+        assert!(!may_see(&t, &mine, "alex", &carol.public(), Some("acme/api"), false));
+        assert!(!may_see(&t, &mine, "alex", &carol.public(), None, true));
+        // A machine that is not in the team, whatever person it claims.
+        assert!(!may_see(&t, &mine, "alex", &key().public(), Some("acme/api"), false));
+        // `*`: every repository, and sessions outside any.
+        t.project_change(&alex, "api", &Change { add_repos: vec![EVERY.into()], ..Default::default() }).unwrap();
+        let mine = t.scope(&alex.public());
+        assert!(may_see(&t, &mine, "alex", &bob.public(), Some("acme/web"), false));
+        assert!(may_see(&t, &mine, "alex", &bob.public(), None, false));
+        // An inactive member: nothing, not even of their own person's sessions.
+        t.put_member(&alex, bob.public(), "bob", "xps", false);
+        t.put_member(&alex, desk.public(), "alex", "desk", false);
+        let mine = t.scope(&alex.public());
+        assert!(!may_see(&t, &mine, "alex", &bob.public(), Some("acme/api"), false));
+        assert!(!may_see(&t, &mine, "alex", &desk.public(), Some("acme/api"), false));
     }
 }

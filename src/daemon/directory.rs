@@ -67,7 +67,7 @@ impl Shared {
         if m.person == self.person {
             return self.full.clone();
         }
-        let seen = |repo: Option<&str>, cli: bool| if cli { scope.shares_any(peer) } else { scope.covers(repo, peer) };
+        let seen = |repo: Option<&str>, cli: bool| crate::project::may_see(team, scope, &self.person, peer, repo, cli);
         let sessions: Vec<SessionInfo> =
             self.full.sessions.iter().filter(|s| seen(s.repo.as_deref(), s.agent == "cli")).cloned().collect();
         let known: Vec<String> = self
@@ -424,7 +424,11 @@ impl Daemon {
             sessions,
             known: formers.into_iter().chain(known).take(PRESENCE_NAMES).collect(),
             kept: kept.into_iter().take(PRESENCE_NAMES).collect(),
-            features: vec![crate::files::FEATURE.into(), super::sessions::TERMINALS.into()],
+            features: vec![
+                crate::files::FEATURE.into(),
+                super::sessions::TERMINALS.into(),
+                crate::activity::FEATURE.into(),
+            ],
             places: Default::default(),
         }
     }

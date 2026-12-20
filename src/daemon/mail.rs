@@ -1025,11 +1025,11 @@ impl Daemon {
                 (None, Some(r)) => (r.repo.clone(), r.agent == "cli"),
                 (None, None) => (None, false),
             };
-            let in_scope = sender == self.person
-                || g.team.as_ref().is_some_and(|t| {
-                    let scope = t.scope(&self.key.public());
-                    if cli { scope.shares_any(&peer) } else { scope.covers(repo.as_deref(), &peer) }
-                });
+            // `sender` is the roster person of `peer` (looked up above, not taken from the message), so `may_see`'s
+            // own-person test is the one this made before.
+            let in_scope = g.team.as_ref().is_some_and(|t| {
+                crate::project::may_see(t, &t.scope(&self.key.public()), &self.person, &peer, repo.as_deref(), cli)
+            });
             if !in_scope
                 || key.is_none()
                     && remembered.as_ref().is_none_or(|r| {

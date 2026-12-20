@@ -3,7 +3,7 @@
 //! folder per message, and go with their message.
 
 use crate::{
-    activity::{Event, WireEvent},
+    activity::{Cursor, Event, WireEvent},
     files,
     proto::{Attachment, DayCount, Message, Tier},
 };
@@ -1088,6 +1088,75 @@ impl Store {
         transaction.commit()?;
         Ok(gone)
     }
+
+    /// The highest number of `origin`'s session `session` kept here, or 0.
+    pub fn activity_max_seq(&self, origin: &str, session: &str) -> Result<u64> {
+        let max: i64 = self.db.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM activity WHERE origin = ?1 AND session = ?2",
+            params![origin, session],
+            |r| r.get(0),
+        )?;
+        Ok(max.max(0) as u64)
+    }
+
+    /// How far this machine has each of `origin`'s sessions: the highest number kept, most recently heard first.
+    pub fn activity_cursors(&self, origin: &str) -> Result<Vec<Cursor>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT session, MAX(seq) FROM activity WHERE origin = ?1 GROUP BY session ORDER BY MAX(id) DESC",
+        )?;
+        let cursors = statement
+            .query_map([origin], |r| Ok(Cursor { session: r.get(0)?, after: r.get::<_, i64>(1)?.max(0) as u64 }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(cursors)
+    }
+
+    /// This machine's own events (`origin` is its id) from `cutoff` on, in id order.
+    pub fn activity_own(&self, origin: &str, cutoff: i64) -> Result<Vec<Event>> {
+        let mut statement = self.db.prepare_cached(&format!(
+            "SELECT {ACTIVITY_COLS} FROM activity WHERE origin = ?1 AND at >= ?2 ORDER BY id"
+        ))?;
+        let events = statement.query_map(params![origin, cutoff], activity_event)?.collect::<rusqlite::Result<_>>()?;
+        Ok(events)
+    }
+
+    /// Each machine other than `me` with each repository its kept events name.
+    pub fn activity_pairs(&self, me: &str) -> Result<Vec<(String, Option<String>)>> {
+        let mut statement = self.db.prepare_cached("SELECT DISTINCT origin, repo FROM activity WHERE origin <> ?1")?;
+        let pairs = statement.query_map([me], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(pairs)
+    }
+
+    /// Drops `origin`'s events in `repo` (None: those in no repository), and overlaps with sessions left with none.
+    /// Returns how many events went.
+    pub fn activity_delete(&self, origin: &str, repo: Option<&str>) -> Result<usize> {
+        let transaction = self.db.unchecked_transaction()?;
+        let gone =
+            transaction.execute("DELETE FROM activity WHERE origin = ?1 AND repo IS ?2", params![origin, repo])?;
+        orphaned_overlaps(&transaction)?;
+        transaction.commit()?;
+        Ok(gone)
+    }
+
+    /// Drops every event of a machine other than `me`, and overlaps with sessions left with none. Returns how many
+    /// events went.
+    pub fn activity_delete_remote(&self, me: &str) -> Result<usize> {
+        let transaction = self.db.unchecked_transaction()?;
+        let gone = transaction.execute("DELETE FROM activity WHERE origin <> ?1", [me])?;
+        orphaned_overlaps(&transaction)?;
+        transaction.commit()?;
+        Ok(gone)
+    }
+}
+
+/// Drops overlaps where either session has no event kept any more.
+fn orphaned_overlaps(db: &rusqlite::Connection) -> Result<()> {
+    db.execute(
+        "DELETE FROM activity_overlaps WHERE
+           NOT EXISTS (SELECT 1 FROM activity WHERE origin = a_origin AND session = a_session)
+           OR NOT EXISTS (SELECT 1 FROM activity WHERE origin = b_origin AND session = b_session)",
+        [],
+    )?;
+    Ok(())
 }
 
 fn activity_event(r: &Row) -> rusqlite::Result<Event> {
@@ -1818,6 +1887,72 @@ mod tests {
         assert_eq!(store.activity_page(0, 1_000, 10).unwrap(), (vec![], more[0]));
         // A page is at most `limit` long.
         assert_eq!(store.activity_page(0, 0, 1).unwrap().1, ids[0]);
+    }
+
+    #[test]
+    fn activity_is_dropped_by_origin_and_repo_and_overlaps_with_it() {
+        let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        let web = |mut e: Event| {
+            e.ev.repo = Some("acme/web".into());
+            e
+        };
+        let none = |mut e: Event| {
+            e.ev.repo = None;
+            e
+        };
+        store
+            .activity_insert(&[
+                event("me", "m", 1, 10),
+                event("bob", "b", 1, 11),
+                web(event("bob", "b", 2, 12)),
+                none(event("bob", "b", 3, 13)),
+                event("desk", "d", 1, 14),
+                event("bob", "b2", 4, 15),
+            ])
+            .unwrap();
+        let overlap = |a: &str, b: &str| {
+            store
+                .db
+                .execute(
+                    "INSERT INTO activity_overlaps (repo, target, a_origin, a_session, a_person, b_origin, b_session,
+                     b_person, at) VALUES ('acme/api', 'src/lib.rs', ?1, ?2, 'x', 'me', 'm', 'alex', 10)",
+                    params![a, b],
+                )
+                .unwrap()
+        };
+        overlap("bob", "b");
+        overlap("desk", "d");
+        let mut pairs = store.activity_pairs("me").unwrap();
+        pairs.sort();
+        assert_eq!(
+            pairs,
+            [
+                ("bob".to_string(), None),
+                ("bob".into(), Some("acme/api".into())),
+                ("bob".into(), Some("acme/web".into())),
+                ("desk".into(), Some("acme/api".into()))
+            ]
+        );
+        assert_eq!(store.activity_max_seq("bob", "b").unwrap(), 3);
+        assert_eq!(store.activity_max_seq("bob", "nothing").unwrap(), 0);
+        // Most recently heard first.
+        let cursors: Vec<(String, u64)> =
+            store.activity_cursors("bob").unwrap().into_iter().map(|c| (c.session, c.after)).collect();
+        assert_eq!(cursors, [("b2".to_string(), 4), ("b".into(), 3)]);
+        // Only what is in no repository; then only that repository's.
+        assert_eq!(store.activity_delete("bob", None).unwrap(), 1);
+        assert_eq!(store.activity_delete("bob", Some("acme/web")).unwrap(), 1);
+        let overlaps =
+            || store.db.query_row("SELECT COUNT(*) FROM activity_overlaps", [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(overlaps(), 2, "session b still has an event");
+        assert_eq!(store.activity_delete("bob", Some("acme/api")).unwrap(), 2);
+        assert_eq!(overlaps(), 1, "the overlap with session b went with its last event");
+        assert_eq!(store.activity_own("me", 0).unwrap().len(), 1);
+        assert!(store.activity_own("me", 11).unwrap().is_empty());
+        assert_eq!(store.activity_delete_remote("me").unwrap(), 1);
+        assert_eq!(overlaps(), 0);
+        let left: Vec<String> = store.activity_page(0, 0, 10).unwrap().0.into_iter().map(|e| e.origin).collect();
+        assert_eq!(left, ["me"]);
     }
 
     #[test]

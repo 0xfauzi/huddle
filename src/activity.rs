@@ -10,10 +10,10 @@ use std::{
     collections::BTreeSet,
     path::{Component, Path, PathBuf},
     sync::OnceLock,
+    time::Duration,
 };
 
 /// What a machine's presence says when its engine takes activity frames.
-#[allow(dead_code)] // Announced once events are replicated between machines.
 pub const FEATURE: &str = "activity-v1";
 
 /// What an event says happened. Strings on the wire, checked against this list: an unknown enum variant would make an
@@ -21,7 +21,6 @@ pub const FEATURE: &str = "activity-v1";
 pub const KINDS: [&str; 5] = ["start", "prompt", "tool", "stop", "end"];
 
 /// What sort of tool call an event is.
-#[allow(dead_code)] // Checked against once events come from other machines; `classify` gives only these.
 pub const CLASSES: [&str; 10] = ["read", "edit", "write", "shell", "search", "web", "subagent", "mcp", "todo", "other"];
 
 /// The programs a shell command's kind names; any other is `other`.
@@ -57,6 +56,17 @@ const WRAPPERS: [&str; 5] = ["sudo", "env", "time", "nohup", "npx"];
 pub const MAX_TARGETS: usize = 16;
 /// A target path's longest, in bytes.
 const MAX_PATH: usize = 256;
+
+/// At most this many cursors of one history pull are read; the rest count as not given.
+pub const MAX_PULL_CURSORS: usize = 4096;
+/// A history answer stops before its events pass this many bytes as JSON: a quarter of what a frame may be.
+pub const HISTORY_REPLY_BYTES: usize = 1_048_576;
+/// And at this many events.
+pub const HISTORY_REPLY_EVENTS: usize = 2000;
+/// At most this many events of one frame are read.
+pub const FRAME_EVENTS: usize = 2000;
+/// A machine asks a teammate's for what it missed (a gap in a session's numbers) at most this often.
+pub const GAP_PULL_EVERY: Duration = Duration::from_secs(60);
 
 /// Every command kind [`command_kind`] can give.
 pub fn command_kinds() -> &'static BTreeSet<String> {
@@ -110,11 +120,44 @@ pub struct Event {
 }
 
 /// How far an asker has a session's events.
-#[allow(dead_code)] // Used once events are replicated between machines.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cursor {
     pub session: String,
     pub after: u64,
+}
+
+/// An event from another machine as this one keeps it, or None to drop it: an id that is no ULID, a number of 0, a
+/// kind not in [`KINDS`], a time before the cutoff (`now - keep_ms`), a label or agent that is no short slug, a repo
+/// that is too long, or a tool name that isn't plain. A class not in [`CLASSES`] becomes `other`, and a target that
+/// doesn't pass [`valid_target`] for its class is dropped. The time is never later than `now`, so a clock that runs
+/// ahead can't keep an event from being pruned.
+pub fn tidy(mut ev: WireEvent, now: i64, keep_ms: i64) -> Option<WireEvent> {
+    let ulid = ulid::Ulid::from_string(&ev.session).ok()?;
+    let slug = |s: &str, max: usize| {
+        s.len() <= max && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    if ulid.to_string() != ev.session
+        || ev.seq == 0
+        || i64::try_from(ev.seq).is_err()
+        || !KINDS.contains(&ev.kind.as_str())
+        || ev.at < now.saturating_sub(keep_ms)
+        || !slug(&ev.label, 64)
+        || !slug(&ev.agent, 32)
+        || ev.repo.as_deref().is_some_and(|r| r.len() > 100 || crate::util::one_line(r, 100) != r)
+        || ev.tool.as_deref().is_some_and(|t| !plain_tool(t, 100))
+    {
+        return None;
+    }
+    ev.at = ev.at.min(now);
+    ev.repo = ev.repo.as_deref().map(crate::project::repo_key).filter(|r| !r.is_empty());
+    if ev.class.as_deref().is_some_and(|c| !CLASSES.contains(&c)) {
+        ev.class = Some("other".into());
+        ev.target = None;
+    }
+    if ev.target.as_deref().is_some_and(|t| !ev.class.as_deref().is_some_and(|c| valid_target(c, t))) {
+        ev.target = None;
+    }
+    Some(ev)
 }
 
 /// A tool's name as the log keeps it: `mcp:<server>:<tool>` for an MCP tool Claude Code names `mcp__<server>__<tool>`,
@@ -639,5 +682,74 @@ mod tests {
         for bad in ["", "h", "0h", "-1h", "1y", "1.5h", "99999999999999999w"] {
             assert!(parse_age(bad).is_err(), "{bad}");
         }
+    }
+
+    fn wire(seq: u64) -> WireEvent {
+        WireEvent {
+            session: ulid::Ulid::generate().to_string(),
+            seq,
+            at: 1_000_000,
+            label: "api-codex".into(),
+            agent: "codex".into(),
+            repo: Some("Acme/API.git".into()),
+            kind: "tool".into(),
+            tool: Some("Edit".into()),
+            class: Some("edit".into()),
+            target: Some("src/lib.rs".into()),
+        }
+    }
+
+    #[test]
+    fn tidy_keeps_only_what_a_well_formed_event_can_hold() {
+        let (now, keep) = (1_000_500, 1_000);
+        let ok = tidy(wire(1), now, keep).unwrap();
+        // The repository as projects list it.
+        assert_eq!(ok.repo.as_deref(), Some("acme/api"));
+        assert_eq!((ok.class.as_deref(), ok.target.as_deref()), (Some("edit"), Some("src/lib.rs")));
+        let bad = |f: &dyn Fn(&mut WireEvent)| {
+            let mut e = wire(1);
+            f(&mut e);
+            tidy(e, now, keep)
+        };
+        assert!(bad(&|e| e.session = "claude-code:abc".into()).is_none(), "an id that is no ULID");
+        assert!(bad(&|e| e.session = e.session.to_lowercase()).is_none(), "a ULID not as the origin writes it");
+        assert!(bad(&|e| e.seq = 0).is_none());
+        assert!(bad(&|e| e.seq = u64::MAX).is_none());
+        assert!(bad(&|e| e.kind = "prompt-text".into()).is_none(), "an unknown kind");
+        assert!(bad(&|e| e.tool = Some("x".repeat(101))).is_none(), "an over-long tool");
+        assert!(bad(&|e| e.tool = Some("rm -rf /".into())).is_none(), "a tool that isn't plain");
+        assert!(bad(&|e| e.at = now - keep - 1).is_none(), "older than the cutoff");
+        assert!(bad(&|e| e.label = "Fix the login bug".into()).is_none(), "a label that is no slug");
+        assert!(bad(&|e| e.agent = "a".repeat(33)).is_none());
+        assert!(bad(&|e| e.repo = Some("a".repeat(101))).is_none());
+        assert!(bad(&|e| e.repo = Some("acme/api\nx".into())).is_none(), "a repo of more than one line");
+        // A path with `..` for a read: the target goes, the event stays.
+        let up = bad(&|e| {
+            e.class = Some("read".into());
+            e.target = Some("../../home/alex/.ssh/id_ed25519".into());
+        })
+        .unwrap();
+        assert_eq!((up.class.as_deref(), up.target), (Some("read"), None));
+        // An absolute path, or a shell target that is no command kind.
+        assert_eq!(bad(&|e| e.target = Some("/etc/passwd".into())).unwrap().target, None);
+        let shell = bad(&|e| {
+            e.class = Some("shell".into());
+            e.target = Some("curl https://example.invalid/?token=x".into());
+        })
+        .unwrap();
+        assert_eq!(shell.target, None);
+        let shell = bad(&|e| {
+            e.class = Some("shell".into());
+            e.target = Some("cargo test".into());
+        })
+        .unwrap();
+        assert_eq!(shell.target.as_deref(), Some("cargo test"));
+        // An unknown class is `other`, with no target.
+        let other = bad(&|e| e.class = Some("exfiltrate".into())).unwrap();
+        assert_eq!((other.class.as_deref(), other.target), (Some("other"), None));
+        // A target with no class has nothing to be checked against.
+        assert_eq!(bad(&|e| e.class = None).unwrap().target, None);
+        // A clock ahead of ours: the event is kept at our time.
+        assert_eq!(bad(&|e| e.at = now + 10_000_000).unwrap().at, now);
     }
 }

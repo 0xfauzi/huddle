@@ -66,6 +66,8 @@ pub async fn run(service: bool) -> Result<()> {
     }
     log(&format!("listening on {} as {}@{}", paths::socket().display(), daemon.person, daemon.machine));
     daemon.activity_prune();
+    // Outside a team (left while this daemon was down, say), teammates' events go.
+    daemon.activity_rescope();
     if daemon.team_state().is_some()
         && let Err(e) = daemon.start_net().await
     {
@@ -125,6 +127,8 @@ pub struct Daemon {
     arrived: Notify,
     /// Woken on every event the activity log keeps, for `huddle watch`.
     activity_arrived: Notify,
+    /// Held while this machine's new events are taken from `Inner::activity_out` and passed on, so they go in order.
+    activity_order: Mutex<()>,
     git_cache: Mutex<HashMap<String, (Instant, GitInfo)>>,
     net: RwLock<Option<Arc<Net>>>,
     /// Held while the network starts, stops or is swapped, and while an invite is made: one at a time, so two networks
@@ -173,6 +177,9 @@ struct Inner {
     /// Codex sessions whose last `codex queue` failed: while they are offline, their mail waits for their hooks, until
     /// their next SessionStart or a `codex queue` that works.
     codex_failed: HashSet<String>,
+    /// Events of this machine's sessions logged and not yet passed on to teammates' machines (see
+    /// `Daemon::flush_activity`): sent once the lock is let go.
+    activity_out: Vec<crate::activity::Event>,
 }
 
 /// A session running on this machine.
@@ -298,9 +305,11 @@ impl Daemon {
                 off: HashMap::new(),
                 codex_watch: HashSet::new(),
                 codex_failed: HashSet::new(),
+                activity_out: Vec::new(),
             }),
             arrived: Notify::new(),
             activity_arrived: Notify::new(),
+            activity_order: Mutex::new(()),
             git_cache: Mutex::new(HashMap::new()),
             net: RwLock::new(None),
             net_lock: tokio::sync::Mutex::new(()),
