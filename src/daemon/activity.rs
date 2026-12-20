@@ -698,6 +698,7 @@ mod tests {
             keep: false,
             codex_home: None,
             activity,
+            seen: None,
         }
     }
 

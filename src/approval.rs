@@ -579,6 +579,43 @@ pub enum RecordBody {
     QueueFull {
         from: EndpointId,
     },
+    /// A project's policy was set, or cleared (`None`).
+    Policy {
+        project: String,
+        policy: Option<crate::gate::Policy>,
+        hash: Option<String>,
+    },
+    /// The gate was turned off on this machine: by `huddle gate off` with the daemon running, or (`offline`) with it
+    /// down, recorded at its next start.
+    GateOff {
+        offline: bool,
+        /// With `offline`: when `huddle gate off` ran, by this machine's clock.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<i64>,
+    },
+    GateOn {},
+    /// A call the gate denied here without asking anyone.
+    DeniedLocal {
+        tool: String,
+        input_hash: String,
+        why: String,
+    },
+    /// A call that ran after it was allowed, with the input that was approved.
+    Ran {
+        input_hash: String,
+        failed: bool,
+    },
+    /// A call that ran after it was allowed, with another input than was approved.
+    RanChanged {
+        approved: String,
+        ran: String,
+        failed: bool,
+    },
+    /// A call that ran though the gate did not allow it.
+    RanAfterDeny {
+        input_hash: String,
+        failed: bool,
+    },
 }
 
 impl RecordBody {

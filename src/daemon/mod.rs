@@ -10,6 +10,7 @@ mod ask;
 mod confirm;
 mod diagnostics;
 mod directory;
+mod gate;
 mod grants;
 mod mail;
 mod notify;
@@ -78,6 +79,7 @@ pub async fn run(service: bool) -> Result<()> {
     daemon.grants_rescope();
     if daemon.team_state().is_some() {
         daemon.record_start();
+        daemon.gate_start();
     }
     if daemon.team_state().is_some()
         && let Err(e) = daemon.start_net().await
@@ -167,6 +169,8 @@ pub struct Daemon {
     full: Mutex<watchfull::Full>,
     /// Approval requests both ways, in memory (see `approvals` and `approver`). Taken before `inner`, never after.
     approvals: Mutex<approvals::Approvals>,
+    /// The approval gate's policies and state, folded from the approval record (see `gate`).
+    gate: Mutex<gate::GateState>,
     /// A test's stand-in for how long the gate waits for an answer.
     #[cfg(test)]
     fake_gate_wait: Mutex<Option<Duration>>,
@@ -356,6 +360,7 @@ impl Daemon {
             confirm_done: Notify::new(),
             full: Default::default(),
             approvals: Default::default(),
+            gate: Default::default(),
             #[cfg(test)]
             fake_gate_wait: Default::default(),
             #[cfg(test)]
@@ -434,6 +439,7 @@ impl Daemon {
                     | Request::Ask { .. }
                     | Request::ActivitySince { .. }
                     | Request::ConfirmWait { .. }
+                    | Request::GateCheck(_)
             );
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
@@ -598,6 +604,14 @@ impl Daemon {
             Request::Approvals => json!(self.approvals_list()),
             Request::ApprovalOpen { id } => json!(self.open_approval(id)?),
             Request::ApprovalRefuse { id, note } => json!(self.refuse_approval(&id, &note)?),
+            Request::GateCheck(c) => json!(self.gate_check(c).await?),
+            Request::GateShow => json!(self.gate_shown()),
+            Request::GateSet { project, rules, approvers, wait_secs } => {
+                json!(self.gate_set(&project, &rules, &approvers, wait_secs)?)
+            }
+            Request::GateClear { project } => json!(self.gate_clear(&project)?),
+            Request::GateOff => json!(self.gate_turn(false)?),
+            Request::GateOn => json!(self.gate_turn(true)?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
                 self.restart_soon();

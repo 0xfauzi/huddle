@@ -43,7 +43,7 @@ fn codex_home(value: Option<std::ffi::OsString>) -> Option<String> {
 }
 
 /// The hook payload, without hanging if the agent never closes our stdin.
-fn read_stdin(limit: Duration) -> String {
+pub(crate) fn read_stdin(limit: Duration) -> String {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut s = String::new();
@@ -92,7 +92,7 @@ async fn handle(
     let ev = match (event, state.as_deref()) {
         ("session-start", _) => "start",
         ("user-prompt-submit", _) => "prompt",
-        ("post-tool-use", _) => "tool",
+        ("post-tool-use" | "post-tool-use-failure", _) => "tool",
         ("stop" | "poll", _) => "stop",
         ("session-end", _) => "end",
         ("status", Some("busy" | "retry")) => "prompt",
@@ -128,6 +128,7 @@ async fn handle(
         keep: false,
         codex_home: (agent == "codex").then(|| codex_home(std::env::var_os("CODEX_HOME"))).flatten(),
         activity,
+        seen: seen_call(agent, event, &v),
     });
     let reply: HookReply = link.call(req).await.ok()?;
     // A grantee is watching this session in full under a live grant: the daemon handed a ticket for this event's
@@ -166,6 +167,24 @@ async fn handle(
         text
     };
     Some((format_for(agent, event, ev, &text), key, ids))
+}
+
+/// A tool call that ran, for the approval record: from Claude Code's and Codex's post-tool hooks, whose payloads carry
+/// the call's id. Its input goes as canonical JSON when it fits, so the daemon can tell whether it ran as approved.
+fn seen_call(agent: &str, event: &str, v: &Value) -> Option<SeenCall> {
+    if !matches!(agent, "claude-code" | "codex") || !matches!(event, "post-tool-use" | "post-tool-use-failure") {
+        return None;
+    }
+    let s = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let input = v.get("tool_input").filter(|t| !t.is_null())?;
+    let canonical = crate::approval::canonical_json(input);
+    Some(SeenCall {
+        tool_use_id: s("tool_use_id")?,
+        tool: s("tool_name")?,
+        input_hash: crate::approval::input_hash(&canonical),
+        input: (canonical.len() <= crate::approval::MAX_INPUT_BYTES).then_some(canonical),
+        failed: event == "post-tool-use-failure",
+    })
 }
 
 /// Claude Code's hooks print nothing (its mail goes to its inbox socket). Prompt-submit hooks in Cursor, Copilot and
@@ -243,7 +262,7 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{codex_home, format_for, grok_ignores, logs_activity, takes_mail};
+    use super::{codex_home, format_for, grok_ignores, logs_activity, seen_call, takes_mail};
     use serde_json::json;
 
     #[test]
@@ -319,5 +338,23 @@ mod tests {
         assert!(!grok_ignores("session-end", &json!({ "reason": "shutdown" })));
         assert!(!grok_ignores("post-tool-use", &json!({ "subagentType": null })));
         assert!(grok_ignores("post-tool-use", &json!({ "subagentType": "general-purpose" })));
+    }
+
+    #[test]
+    fn post_tool_hooks_of_claude_code_and_codex_report_the_call_that_ran() {
+        let v = json!({"session_id": "s", "tool_name": "Bash", "tool_use_id": "toolu_1",
+                       "tool_input": {"description": "d", "command": "ls"}});
+        let s = seen_call("claude-code", "post-tool-use", &v).unwrap();
+        assert_eq!((s.tool_use_id.as_str(), s.tool.as_str(), s.failed), ("toolu_1", "Bash", false));
+        assert_eq!(s.input.as_deref(), Some(r#"{"command":"ls","description":"d"}"#));
+        assert_eq!(s.input_hash, crate::approval::input_hash(r#"{"command":"ls","description":"d"}"#));
+        assert!(seen_call("codex", "post-tool-use-failure", &v).unwrap().failed);
+        assert!(seen_call("gemini", "post-tool-use", &v).is_none());
+        assert!(seen_call("claude-code", "stop", &v).is_none());
+        assert!(seen_call("claude-code", "post-tool-use", &json!({"tool_name": "Bash", "tool_input": {}})).is_none());
+        // Too large to send: the hash only.
+        let big = json!({"tool_name": "Write", "tool_use_id": "t", "tool_input": {"content": "x".repeat(70_000)}});
+        let s = seen_call("claude-code", "post-tool-use", &big).unwrap();
+        assert!(s.input.is_none() && s.input_hash.len() == 64);
     }
 }

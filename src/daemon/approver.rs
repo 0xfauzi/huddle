@@ -44,7 +44,8 @@ pub(super) struct Inbound {
 
 /// Debug builds only: `HUDDLE_TEST_APPROVAL_TAMPER` makes this machine misbehave as an approver, for end-to-end tests
 /// of the gate's checks. `replay`: each answer is sent twice, and the last one again when the next request arrives.
-/// `hash`: answers are signed over a hash with its last hex digit changed. Release builds have no such path, and the
+/// `hash`: answers are signed over a hash with its last hex digit changed. `sig`: answers go with their signature's
+/// first hex digit changed, so the signature no longer matches. Release builds have no such path, and the
 /// name is not in a release binary (CI checks).
 #[cfg(debug_assertions)]
 fn tamper() -> Option<String> {
@@ -372,7 +373,13 @@ impl Daemon {
             at: now,
             expires_at: r.deadline,
         };
-        let signed = Signed::new(body, &self.key, &domain, ANSWER_KIND);
+        #[allow(unused_mut)]
+        let mut signed = Signed::new(body, &self.key, &domain, ANSWER_KIND);
+        #[cfg(debug_assertions)]
+        if tamper().as_deref() == Some("sig") {
+            let first = if signed.sig.starts_with('0') { "1" } else { "0" };
+            signed.sig.replace_range(..1, first);
+        }
         let more = {
             let mut ap = self.approvals.lock().unwrap();
             if ap.inbound.remove(id).is_none() {

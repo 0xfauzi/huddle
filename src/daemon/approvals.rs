@@ -350,12 +350,28 @@ impl Daemon {
         let id = a.body.request.clone();
         let mut ap = self.approvals.lock().unwrap();
         let Some(o) = ap.outbound.get(&id) else {
-            let used = self.inner.lock().unwrap().store.approval_used(&id).unwrap_or(false);
+            let (used, earlier) = {
+                let g = self.inner.lock().unwrap();
+                (g.store.approval_used(&id).unwrap_or(false), g.store.record_for_request(&id).unwrap_or_default())
+            };
             let why = if used {
                 "the request was answered already: an answer is used once"
             } else {
                 "no request of that id waits here"
             };
+            // A second answer to a request this machine asked and that was decided (a copy, or a replay): recorded
+            // against that request when its signer sent it, up to `MAX_REJECTED_ROWS` rows.
+            let rejected = earlier.iter().filter(|r| r.kind == "answer_rejected").count();
+            if used
+                && a.by == peer
+                && a.verify(&domain, ANSWER_KIND)
+                && rejected < MAX_REJECTED_ROWS as usize
+                && let Some(asked) = earlier.iter().find(|r| r.kind == "request")
+            {
+                let row = RecordBody::AnswerRejected { from: peer, why: why.into(), answer: Some(a.clone()) };
+                let refs = Refs { request: Some(&id), session: asked.session.as_deref(), call: asked.call.as_deref() };
+                self.record_now(&row, refs, None);
+            }
             log(&format!("approval answer from {} rejected: {why}", peer.fmt_short()));
             return Err(why.into());
         };
@@ -549,7 +565,12 @@ pub(super) mod tests {
     }
 
     pub(in super::super) fn world_with(grant: bool) -> World {
-        let a = Arc::new(super::super::test_daemon(Config { person: Some("alex".into()), ..Default::default() }));
+        world_cfg(grant, Config { person: Some("alex".into()), ..Default::default() })
+    }
+
+    /// `world_with`, alex's daemon running with `cfg`.
+    pub(in super::super) fn world_cfg(grant: bool, cfg: Config) -> World {
+        let a = Arc::new(super::super::test_daemon(cfg));
         let b = Arc::new(super::super::test_daemon(Config { person: Some("bob".into()), ..Default::default() }));
         let (air, tablet) = (SecretKey::generate(), SecretKey::generate());
         let mut team = TeamState::found("acme", &a.person, &a.machine, &a.key);
@@ -758,6 +779,10 @@ pub(super) mod tests {
         let e = w.a.take_approval_answer(w.b.key.public(), a).unwrap_err();
         assert!(e.contains("answered already"), "{e}");
         assert!(w.a.inner.lock().unwrap().store.approval_used(&req.body.id).unwrap());
+        // Recorded against the request it names.
+        let last = rows(&w.a).last().unwrap().clone();
+        assert_eq!((last.kind.as_str(), last.request.as_deref()), ("answer_rejected", Some(req.body.id.as_str())));
+        assert_eq!(last.call.as_deref(), Some("toolu_01"));
         // A refusal carries the note.
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, ..) = asked(&frames[0].1);

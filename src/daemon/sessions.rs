@@ -465,7 +465,11 @@ impl Daemon {
         reply
     }
 
-    async fn hook_now(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+    async fn hook_now(self: &Arc<Self>, mut h: HookCall) -> Result<HookReply> {
+        // A tool call that ran: tied to the approval the gate asked for it, if it asked.
+        if let Some(seen) = h.seen.take() {
+            self.gate_seen(&format!("{}:{}", h.agent, h.session_id), h.cwd.as_deref(), seen);
+        }
         // Claude Code's hooks only feed the activity log: they never register, rename or reach a session (its MCP
         // server and inbox socket do that), and print nothing.
         if h.agent != agent::CLAUDE_CODE {
@@ -537,6 +541,7 @@ impl Daemon {
             through_reason,
             codex_home,
             activity,
+            seen: _,
         } = h;
         let (agent, event) = (agent.as_str(), event.as_str());
         let key = format!("{agent}:{session_id}");
@@ -743,7 +748,7 @@ impl Daemon {
     /// The repository a hook's targets belong to, when it has any and its working folder `cwd` is in a repository:
     /// the hook made them relative to that one, which need not be the one the session started in (another checkout,
     /// or a folder added to the session). None: the session's own.
-    async fn targets_repo(&self, input: &ActivityInput, cwd: Option<&str>) -> Option<Option<String>> {
+    pub(super) async fn targets_repo(&self, input: &ActivityInput, cwd: Option<&str>) -> Option<Option<String>> {
         if input.targets.is_empty() {
             return None;
         }
@@ -1196,6 +1201,7 @@ mod tests {
             dirs: Vec::new(),
             keep: false,
             codex_home: None,
+            seen: None,
         };
         d.session_hook(doing).await.unwrap();
         let old = Remembered {
@@ -1243,6 +1249,7 @@ mod tests {
             dirs: Vec::new(),
             keep: false,
             codex_home: None,
+            seen: None,
         };
         // Its MCP server registered it; then it ends.
         assert_eq!(join(&d, claude("a")).name, "api-claude");
@@ -1274,6 +1281,7 @@ mod tests {
             codex_home: None,
             dirs: Vec::new(),
             keep: false,
+            seen: None,
         };
         let mut seen = Vec::new();
         for event in ["start", "prompt", "tool", "prompt", "stop", "prompt", "start"] {
@@ -1328,6 +1336,7 @@ mod tests {
                 dirs: Vec::new(),
                 keep: false,
                 codex_home: None,
+                seen: None,
             })
             .await
             .unwrap();
@@ -1512,6 +1521,7 @@ mod tests {
             dirs: Vec::new(),
             keep,
             codex_home: None,
+            seen: None,
         };
         // `huddle <who> "…"` waits for its answer at a session of its own; `listen --as review` is a mailbox.
         d.hook(cli("ask-1a2b3c", false)).await.unwrap();
@@ -1672,6 +1682,7 @@ mod tests {
             dirs: Vec::new(),
             keep: false,
             codex_home: None,
+            seen: None,
         };
         // A headless run: hooks only, never an MCP server, a push channel or a listen.
         assert_eq!(d.session_hook(call("p", "start")).await.unwrap().address, Some(d.addr("api-claude")));
@@ -1707,6 +1718,7 @@ mod tests {
             dirs: Vec::new(),
             keep: false,
             codex_home: None,
+            seen: None,
         }
     }
 
@@ -2065,6 +2077,7 @@ mod tests {
             name: None,
             dirs: Vec::new(),
             codex_home: None,
+            seen: None,
         }
     }
 
@@ -2664,6 +2677,7 @@ mod tests {
             dirs: Vec::new(),
             keep: false,
             codex_home: None,
+            seen: None,
         };
         assert_eq!(d.hook(call).await.unwrap().address, Some(d.addr("terminal")));
     }
@@ -2844,6 +2858,7 @@ mod tests {
             dirs: dirs.iter().map(|d| d.to_string()).collect(),
             keep: false,
             codex_home: None,
+            seen: None,
         };
         // Working in /work/api, with /work/private open too.
         let e = d.hook(call("c1", "prompt", &["/work/private"])).await.unwrap_err();

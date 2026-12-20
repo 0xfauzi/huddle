@@ -11,6 +11,8 @@ mod daemon;
 mod debuglog;
 mod doing;
 mod files;
+mod gate;
+mod gatehook;
 mod git;
 mod grant;
 mod hook;
@@ -91,6 +93,34 @@ enum ApprovalsCmd {
         #[arg(long)]
         note: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum GateCmd {
+    /// Show whether the gate is on here, and each project's policy
+    Show {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Make tool calls in a project wait for a teammate's approval: rules such as writes, class:shell, `command:git
+    /// push`, path:migrations/** or tool:mcp__github__*, terms joined by +
+    Set {
+        project: String,
+        #[arg(required = true)]
+        rules: Vec<String>,
+        /// Who may answer (repeat for more). Default: anyone you gave an approve grant
+        #[arg(long = "approver")]
+        approvers: Vec<String>,
+        /// How long a call waits for an answer: 30s to 540s, or 1m to 9m (default 5m)
+        #[arg(long)]
+        wait: Option<String>,
+    },
+    /// Take a project's policy away
+    Clear { project: String },
+    /// Let tool calls run without asking on this machine (kept in the approval record)
+    Off,
+    /// Turn the gate back on
+    On,
 }
 
 #[derive(Subcommand)]
@@ -288,6 +318,13 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// The approval gate: which of your sessions' tool calls wait for a teammate's approval
+    Gate {
+        #[command(subcommand)]
+        cmd: Option<GateCmd>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a person (all their machines) or one machine from the team
     Remove { who: String },
     /// Leave the team on this machine
@@ -377,6 +414,13 @@ enum Cmd {
         #[arg(long)]
         doing: Option<String>,
     },
+    /// The approval gate's pre-tool hook (Claude Code and Codex)
+    #[command(hide = true)]
+    GateHook {
+        agent: String,
+        #[arg(long, default_value_t = 320)]
+        budget: u64,
+    },
     /// Run the daemon in the foreground (normally started on demand or by the service)
     Daemon {
         /// Wait for a running daemon to exit instead of quitting (for service managers, and Windows' logon entry)
@@ -431,6 +475,11 @@ async fn main() -> Result<()> {
             // Don't wait on anything left behind (a stuck stdin read): the agent is waiting on us.
             std::process::exit(0)
         }
+        Some(Cmd::GateHook { agent, budget }) => {
+            let code = gatehook::run(&agent, budget.clamp(10, 600)).await;
+            // Don't wait on anything left behind (a stuck stdin read): the agent is waiting on us.
+            std::process::exit(code)
+        }
         Some(cmd) => {
             // With --json, every failure is JSON too.
             let json = matches!(
@@ -482,6 +531,7 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         dirs: Vec::new(),
         keep: true,
         codex_home: None,
+        seen: None,
     });
     link.call(req).await
 }
@@ -912,6 +962,95 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let req = Request::ApprovalRefuse { id, note: note.unwrap_or_default() };
             println!("{}", shown(&link.call::<String>(req).await?));
         }
+        Cmd::Gate { cmd: None, json } | Cmd::Gate { cmd: Some(GateCmd::Show { json }), .. } => {
+            let g: GateShown = link.call(Request::GateShow).await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&g)?);
+            } else {
+                print!("{}", gate_text(&g));
+            }
+        }
+        // Like grant: only at a terminal, and not in an agent's shell. A courtesy, not a boundary: the gate runs under
+        // this user's account, and a program running as this user can change its settings (DESIGN.md, "What the
+        // approval gate is and is not"). What it cannot make is a teammate's signed answer.
+        Cmd::Gate { cmd: Some(GateCmd::Set { project, rules, approvers, wait }), .. } => {
+            let wait_secs = wait.as_deref().map(parse_wait).transpose()?;
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was changed: run `{CLI} gate set ...` in a terminal at this computer.");
+                return Ok(());
+            }
+            let g: GateShown =
+                link.call(Request::GateSet { project: project.clone(), rules, approvers, wait_secs }).await?;
+            let p = g.policies.iter().find(|p| p.name == project || p.project == project).cloned();
+            let lines = if g.on { setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)? } else { Vec::new() };
+            if let Some(p) = p {
+                let who = if p.approvers.is_empty() {
+                    "the approval of anyone you gave an approve grant".to_string()
+                } else {
+                    format!("{}'s approval", p.approvers.join(" or "))
+                };
+                println!(
+                    "Tool calls in project {} matching {} now wait for {who} (up to {} s). Recorded in the approval \
+                     record.",
+                    p.name,
+                    p.rules.join("; "),
+                    p.wait_secs
+                );
+            }
+            gate_notes(g.on, &lines);
+        }
+        Cmd::Gate { cmd: Some(GateCmd::Clear { project }), .. } => {
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was changed: run `{CLI} gate clear {project}` in a terminal at this computer.");
+                return Ok(());
+            }
+            let g: GateShown = link.call(Request::GateClear { project: project.clone() }).await?;
+            let spec = if g.on { g.spec.as_ref() } else { None };
+            let lines = setup::write_gate(&setup::exe()?, spec, false)?;
+            println!(
+                "Project {project} has no policy now: its tool calls wait for nobody. Recorded in the approval record."
+            );
+            for l in lines {
+                println!("  {l}");
+            }
+        }
+        // Works with the daemon down: the entries go first, and the daemon records it when it can.
+        Cmd::Gate { cmd: Some(GateCmd::Off), .. } => {
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was changed: run `{CLI} gate off` in a terminal at this computer.");
+                return Ok(());
+            }
+            let lines = setup::write_gate(&setup::exe()?, None, false)?;
+            let told =
+                tokio::time::timeout(Duration::from_secs(5), Link::existing().call::<GateShown>(Request::GateOff))
+                    .await
+                    .is_ok_and(|r| r.is_ok());
+            if !told {
+                paths::ensure_home()?;
+                std::fs::write(gate::pending_off_path(), serde_json::json!({ "at": util::now_ms() }).to_string())?;
+            }
+            println!(
+                "The approval gate is off on this machine: tool calls run without asking a teammate. This is kept in \
+                 the approval record. Turn it back on with `{CLI} gate on`."
+            );
+            for l in lines {
+                println!("  {l}");
+            }
+        }
+        Cmd::Gate { cmd: Some(GateCmd::On), .. } => {
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was changed: run `{CLI} gate on` in a terminal at this computer.");
+                return Ok(());
+            }
+            let g: GateShown = link.call(Request::GateOn).await?;
+            let lines = setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)?;
+            if g.policies.is_empty() {
+                println!("The approval gate is on on this machine. No policy: no tool call needs approval.");
+            } else {
+                println!("The approval gate is on on this machine. Recorded in the approval record.");
+            }
+            gate_notes(true, &lines);
+        }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
         Cmd::Leave { force } => {
             println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));
@@ -989,6 +1128,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         | Cmd::Bridge
         | Cmd::AntigravitySidecar
         | Cmd::Hook { .. }
+        | Cmd::GateHook { .. }
         | Cmd::Tray
         | Cmd::Endpoint => {
             unreachable!("handled in main")
@@ -1173,6 +1313,66 @@ fn approvals_text(list: &ApprovalsList, now: i64) -> String {
         }
     }
     out
+}
+
+/// What `huddle gate` prints.
+fn gate_text(g: &GateShown) -> String {
+    let mut out = format!("Approval gate: {} on this machine\n", if g.on { "on" } else { "off" });
+    if g.policies.is_empty() {
+        out.push_str("No policy: no tool call needs approval.\n");
+    }
+    for p in &g.policies {
+        let who =
+            if p.approvers.is_empty() { "anyone with an approve grant".to_string() } else { p.approvers.join(", ") };
+        out.push_str(&format!(
+            "Project {} ({}): {}  approvers: {who}  wait {} s\n",
+            p.name,
+            &p.project[..p.project.len().min(8)],
+            p.rules.join("; "),
+            p.wait_secs
+        ));
+    }
+    match g.settings.iter().find(|s| s.agent == "claude-code") {
+        None => out.push_str("Claude Code entry: not checked yet\n"),
+        Some(s) => out.push_str(&format!(
+            "Claude Code entry: {}, onFailure {}, timeout {}, matcher {}\n",
+            if s.entry { "present" } else { "missing" },
+            if s.on_failure_block { "block" } else { "not set" },
+            s.timeout.map_or_else(|| "not set".to_string(), |t| format!("{t} s")),
+            s.matcher.as_deref().unwrap_or("not set")
+        )),
+    }
+    out
+}
+
+/// What `gate set` and `gate on` add: the settings files changed, and what the gate cannot do here.
+fn gate_notes(on: bool, lines: &[String]) {
+    for l in lines {
+        println!("  {l}");
+    }
+    if !on {
+        println!("The gate is off on this machine: run `{CLI} gate on` to apply it.");
+        return;
+    }
+    if let Some(w) = setup::claude_version_warning(setup::claude_version()) {
+        println!("{w}");
+    }
+    println!(
+        "Sessions of Gemini CLI, Antigravity and Copilot CLI are not gated: their hooks cannot block when Huddle fails."
+    );
+}
+
+/// A gate wait: `90s`, or an age `activity::parse_age` reads (`5m`), from 30 to 540 seconds.
+fn parse_wait(s: &str) -> Result<u64> {
+    let t = s.trim();
+    let secs = match t.strip_suffix('s').map(str::parse::<u64>) {
+        Some(Ok(n)) => n,
+        _ => u64::try_from(activity::parse_age(t)? / 1000)?,
+    };
+    if !(approval::MIN_WAIT_SECS..=approval::MAX_WAIT_SECS).contains(&secs) {
+        bail!("the wait is 30s to 540s (9m)");
+    }
+    Ok(secs)
 }
 
 fn agent_shell() -> bool {

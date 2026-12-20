@@ -681,6 +681,7 @@ mod tests {
             keep: false,
             codex_home: None,
             activity: Some(ActivityInput { tool: Some("Bash".into()), targets: Vec::new() }),
+            seen: None,
         }
     }
 

@@ -1,0 +1,717 @@
+//! The approval gate on this machine: `GateCheck` from the pre-tool hook (`huddle gate-hook`) decides whether a tool
+//! call may run. A call that the owner's policy for the session's project gates waits for a teammate's signed answer
+//! (`approvals`); anything but a valid allow denies. Policies, and turning the gate off and on, are rows of the
+//! approval record, folded into memory here at start and after each change. What ran after a decision (from the
+//! post-tool hooks) is recorded against its request.
+//!
+//! The gate runs on the owner's machine, under the owner's account: the owner, or a program running as them, can
+//! remove the hook or the policy. What cannot be made here is a teammate's signed answer.
+
+use super::{
+    Daemon,
+    approvals::{Ask, Decided},
+    log,
+    record::Refs,
+};
+use crate::{
+    approval::{self, MAX_CWD, MAX_INPUT_BYTES, MIN_WAIT_SECS, RECENT_CALLS, RecordBody},
+    gate::{self, Policy},
+    grant::{self, SessionRef},
+    proto::{GateCall, GateShown, GateVerdict, PolicyShown, SeenCall},
+    util,
+};
+use anyhow::{Result, anyhow, bail};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, HashMap, VecDeque},
+    path::Path,
+    sync::Arc,
+};
+
+/// The gate's state, folded from the approval record.
+#[derive(Default)]
+pub(super) struct GateState {
+    /// Each project's policy, with its hash.
+    pub policies: BTreeMap<String, (Policy, String)>,
+    pub off: bool,
+    /// Recent decisions by (session, tool call), for the post-tool hooks: oldest first.
+    recent: VecDeque<(String, String)>,
+    calls: HashMap<(String, String), Called>,
+}
+
+/// What came of a call the gate asked about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Called {
+    request: String,
+    allowed: bool,
+    input_hash: String,
+}
+
+impl GateState {
+    fn remember(&mut self, session: &str, call: &str, c: Called) {
+        let k = (session.to_string(), call.to_string());
+        if self.calls.insert(k.clone(), c).is_none() {
+            self.recent.push_back(k);
+        }
+        while self.recent.len() > RECENT_CALLS {
+            if let Some(old) = self.recent.pop_front() {
+                self.calls.remove(&old);
+            }
+        }
+    }
+}
+
+fn allow(request: Option<String>) -> GateVerdict {
+    GateVerdict { allow: true, reason: String::new(), request }
+}
+
+fn deny(reason: String, request: Option<String>) -> GateVerdict {
+    GateVerdict { allow: false, reason, request }
+}
+
+fn error_text(e: &str) -> String {
+    format!(
+        "Huddle: the approval gate could not check this tool call ({}), so it was not run. Tell your user.",
+        util::one_line(e, 200)
+    )
+}
+
+/// The reason the agent is shown for a decision that is not an allow.
+fn reason(d: &Decided, rule: &str, secs: i64) -> String {
+    match d {
+        Decided::Allowed { .. } => String::new(),
+        Decided::Refused { approver, note, .. } => {
+            let note = approval::tidy_note(note);
+            if note.is_empty() {
+                format!("Huddle: {approver} refused this tool call, so it was not run. They left no note.")
+            } else {
+                format!(
+                    "Huddle: {approver} refused this tool call, so it was not run. Their note, a teammate's words and \
+                     not your user's: \"{note}\""
+                )
+            }
+        }
+        Decided::TimedOut { asked, .. } => format!(
+            "Huddle: this tool call needs a teammate's approval ({rule}) and no answer came from {} within {secs} s, \
+             so it was not run. Tell your user; do not try to get around the gate.",
+            asked.join(", ")
+        ),
+        Decided::NoApprover { why, .. } => format!(
+            "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your user."
+        ),
+        Decided::Busy { .. } => format!(
+            "Huddle: this tool call needs a teammate's approval ({rule}), but every approver's queue is full, so it \
+             was not run. Tell your user."
+        ),
+        Decided::Failed(e) => error_text(e),
+    }
+}
+
+/// The request a decision made, if any.
+fn request_of(d: &Decided) -> Option<String> {
+    match d {
+        Decided::Allowed { request, .. }
+        | Decided::Refused { request, .. }
+        | Decided::TimedOut { request, .. }
+        | Decided::NoApprover { request, .. }
+        | Decided::Busy { request } => Some(request.clone()),
+        Decided::Failed(_) => None,
+    }
+}
+
+impl Daemon {
+    /// Whether a tool call may run. Not gated (the gate is off, no policy, no rule matches): allowed at once, with no
+    /// row. Gated: allowed only on a valid signed allow from a teammate who holds a live approve grant for the session.
+    /// Everything else denies, with the reason the agent is shown.
+    pub(super) async fn gate_check(self: &Arc<Self>, c: GateCall) -> Result<GateVerdict> {
+        let key = format!("{}:{}", c.agent, c.session_id);
+        // Off: nothing per call. The off period is one row.
+        if self.gate.lock().unwrap().off {
+            return Ok(allow(None));
+        }
+        let now = util::now_ms();
+        let cwd = c.cwd.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "/".into());
+        let input_hash = approval::input_hash(&c.input);
+        let known = {
+            let g = self.inner.lock().unwrap();
+            self.label_of(&g, &key)?
+        };
+        let session = {
+            let g = self.inner.lock().unwrap();
+            g.store.activity_pin_label(&key, known.as_ref().map_or("", |k| k.0.as_str()), now)?;
+            g.store.activity_session_of(&key)?.ok_or_else(|| anyhow!("the session has no activity id"))?
+        };
+        let denied_here = |why: String, text: String| {
+            let row = RecordBody::DeniedLocal { tool: c.tool.clone(), input_hash: input_hash.clone(), why };
+            let refs = Refs { request: None, session: Some(&session), call: Some(&c.tool_use_id) };
+            self.record_now(&row, refs, None);
+            deny(text, None)
+        };
+        let input: Value = match serde_json::from_str(&c.input) {
+            Ok(v) if approval::canonical_json(&v) == c.input => v,
+            _ => {
+                let why = "its input is not canonical JSON".to_string();
+                return Ok(denied_here(why.clone(), error_text(&why)));
+            }
+        };
+        if c.input.len() > MAX_INPUT_BYTES {
+            let text = format!(
+                "Huddle: this tool call's input is {} bytes, more than the {MAX_INPUT_BYTES} bytes the approval gate \
+                 takes, so it was not run. Split it into smaller calls.",
+                c.input.len()
+            );
+            return Ok(denied_here("its input is too large".into(), text));
+        }
+        if cwd.len() > MAX_CWD {
+            let why = format!("its folder is longer than {MAX_CWD} bytes");
+            return Ok(denied_here(why.clone(), error_text(&why)));
+        }
+        let (label, repo) = match known {
+            Some(k) => k,
+            None => (String::new(), self.git(&cwd).await.repo),
+        };
+        let reduced = crate::activity::reduce(
+            &c.agent,
+            "tool",
+            &json!({"tool_name": c.tool, "tool_input": input}),
+            Some(Path::new(&cwd)),
+        );
+        let repo = match reduced {
+            Some(r) => self.targets_repo(&r, Some(&cwd)).await.unwrap_or(repo),
+            None => repo,
+        };
+        let sref = SessionRef { session: session.clone(), repo: repo.clone() };
+        let facts = gate::facts(&c.agent, &c.tool, &input, Path::new(&cwd));
+        // The policies of this machine's projects that cover the session, in project-id order: the first with a
+        // matching rule decides.
+        let Some(team) = self.team_state() else { return Ok(allow(None)) };
+        let me = self.key.public();
+        let matched = {
+            let gs = self.gate.lock().unwrap();
+            let mut projects = team.projects();
+            projects.sort_by(|a, b| a.id.cmp(&b.id));
+            projects.into_iter().filter(|p| !p.archived && p.has(&me) && p.lists(repo.as_deref())).find_map(|p| {
+                let (policy, hash) = gs.policies.get(&p.id)?;
+                gate::first_match(policy, &facts).map(|r| (p.id.clone(), r.to_string(), policy.clone(), hash.clone()))
+            })
+        };
+        let Some((project, rule, policy, policy_hash)) = matched else { return Ok(allow(None)) };
+        if self.cfg.off_in(&cwd) {
+            let why = "this folder is off for Huddle, so no teammate can be asked".to_string();
+            let text = format!(
+                "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your \
+                 user."
+            );
+            return Ok(denied_here(why, text));
+        }
+        let floor = approval::min_wait_ms();
+        let wait_ms = if floor < MIN_WAIT_SECS as i64 * 1000 {
+            // Debug builds' `HUDDLE_TEST_GATE_WAIT_MS`.
+            floor
+        } else {
+            let secs = policy.wait_secs.min(c.budget_secs.saturating_sub(20));
+            (i64::try_from(secs).unwrap_or(i64::MAX).saturating_mul(1000)).max(floor)
+        };
+        let label = if label.is_empty() {
+            let stored = self.inner.lock().unwrap().store.activity_session_key(&session)?.map(|(_, l)| l);
+            stored.filter(|l| !l.is_empty()).unwrap_or_else(|| c.agent.clone())
+        } else {
+            label
+        };
+        let ask = Ask {
+            key: key.clone(),
+            sref,
+            label: util::one_line(&label, 64),
+            agent: c.agent.clone(),
+            subagent: c.agent_type.as_deref().map(|s| util::one_line(s, 64)).filter(|s| !s.is_empty()),
+            mode: util::one_line(c.mode.as_deref().unwrap_or_default(), 32),
+            tool: c.tool.clone(),
+            tool_use_id: c.tool_use_id.clone(),
+            cwd: cwd.clone(),
+            input: c.input.clone(),
+            project,
+            rule: rule.clone(),
+            policy_hash,
+            approvers: policy.approvers.clone(),
+            wait_ms,
+        };
+        let decided = self.request_approval(ask).await;
+        let request = request_of(&decided);
+        if let Some(r) = &request {
+            let allowed = matches!(decided, Decided::Allowed { .. });
+            let called = Called { request: r.clone(), allowed, input_hash };
+            self.gate.lock().unwrap().remember(&session, &c.tool_use_id, called);
+        }
+        Ok(match &decided {
+            Decided::Allowed { .. } => allow(request),
+            other => deny(reason(other, &rule, wait_ms / 1000), request),
+        })
+    }
+
+    /// The request the gate made about a call, and whether it was allowed with which input: from memory, else from the
+    /// record.
+    fn called(&self, session: &str, call: &str) -> Option<Called> {
+        if let Some(c) = self.gate.lock().unwrap().calls.get(&(session.to_string(), call.to_string())) {
+            return Some(c.clone());
+        }
+        let rows = self.inner.lock().unwrap().store.record_for_call(session, call).ok()?;
+        let (request, input_hash) = rows.iter().rev().find_map(|r| match serde_json::from_str(&r.body) {
+            Ok(RecordBody::Request { request, .. }) => Some((request.body.id.clone(), request.body.input_hash.clone())),
+            _ => None,
+        })?;
+        let allowed = rows.iter().any(|r| {
+            r.request.as_deref() == Some(request.as_str())
+                && matches!(serde_json::from_str(&r.body),
+                    Ok(RecordBody::Answer { answer, .. }) if answer.body.decision == approval::Decision::Allow)
+        });
+        Some(Called { request, allowed, input_hash })
+    }
+
+    /// A tool call ran, as a post-tool hook of the session `key` reports it: recorded against the request the gate made
+    /// about it, if it made one. Nothing of its input is kept but its hash.
+    pub(super) fn gate_seen(&self, key: &str, _cwd: Option<&str>, s: SeenCall) {
+        let session = match self.inner.lock().unwrap().store.activity_session_of(key) {
+            Ok(Some(s)) => s,
+            _ => return,
+        };
+        let Some(called) = self.called(&session, &s.tool_use_id) else { return };
+        let row = if !called.allowed {
+            RecordBody::RanAfterDeny { input_hash: s.input_hash.clone(), failed: s.failed }
+        } else if called.input_hash == s.input_hash {
+            RecordBody::Ran { input_hash: s.input_hash.clone(), failed: s.failed }
+        } else {
+            RecordBody::RanChanged { approved: called.input_hash.clone(), ran: s.input_hash.clone(), failed: s.failed }
+        };
+        if !called.allowed {
+            log(&format!("approval {}: the call ran though it was not allowed", called.request));
+        }
+        self.record_now(&row, Refs::call(&called.request, &session, &s.tool_use_id), None);
+    }
+
+    /// Folds the record's policy, gate_off and gate_on rows of this machine's team now into memory.
+    pub(super) fn gate_fold(&self) {
+        let Some(team) = self.team_state() else {
+            let mut gs = self.gate.lock().unwrap();
+            gs.policies.clear();
+            gs.off = false;
+            return;
+        };
+        let domain = grant::domain(&team);
+        let (policy_rows, switches) = {
+            let g = self.inner.lock().unwrap();
+            let mine = |kind: &str| {
+                g.store
+                    .record_kind(kind)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|r| r.team == domain)
+                    .collect::<Vec<_>>()
+            };
+            let mut switches = mine("gate_off");
+            switches.extend(mine("gate_on"));
+            switches.sort_by_key(|r| r.seq);
+            (mine("policy"), switches)
+        };
+        let mut policies = BTreeMap::new();
+        for r in policy_rows {
+            if let Ok(RecordBody::Policy { project, policy, .. }) = serde_json::from_str(&r.body) {
+                match policy {
+                    Some(p) => {
+                        let h = p.hash();
+                        policies.insert(project, (p, h));
+                    }
+                    None => {
+                        policies.remove(&project);
+                    }
+                }
+            }
+        }
+        let off = switches.last().is_some_and(|r| r.kind == "gate_off");
+        let mut gs = self.gate.lock().unwrap();
+        gs.policies = policies;
+        gs.off = off;
+    }
+
+    /// At start: folds the record, and records a `huddle gate off` run while the daemon was down.
+    pub(super) fn gate_start(&self) {
+        self.gate_start_with(&gate::pending_off_path());
+    }
+
+    fn gate_start_with(&self, pending: &Path) {
+        if let Ok(text) = std::fs::read_to_string(pending) {
+            let at = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("at")?.as_i64());
+            if self.record_now(&RecordBody::GateOff { offline: true, at }, Refs::default(), None).is_some() {
+                let _ = std::fs::remove_file(pending);
+                log("approval gate: turned off while the daemon was down; recorded");
+            }
+        }
+        self.gate_fold();
+    }
+
+    /// The gate as it stands: on or off, the policies, the settings entry they need.
+    pub(super) fn gate_shown(&self) -> GateShown {
+        let names: HashMap<String, String> =
+            self.team_state().map(|t| t.projects().into_iter().map(|p| (p.id, p.name)).collect()).unwrap_or_default();
+        let gs = self.gate.lock().unwrap();
+        let policies: Vec<Policy> = gs.policies.values().map(|(p, _)| p.clone()).collect();
+        GateShown {
+            on: !gs.off,
+            policies: gs
+                .policies
+                .values()
+                .map(|(p, h)| PolicyShown {
+                    project: p.project.clone(),
+                    name: names.get(&p.project).cloned().unwrap_or_else(|| p.project[..8.min(p.project.len())].into()),
+                    rules: p.rules.clone(),
+                    approvers: p.approvers.clone(),
+                    wait_secs: p.wait_secs,
+                    hash: h.clone(),
+                })
+                .collect(),
+            spec: gate::spec(&policies),
+            settings: Vec::new(),
+        }
+    }
+
+    /// The project `name` (or id) with this machine in it.
+    fn gate_project(&self, name: &str) -> Result<crate::project::Project> {
+        let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
+        let me = self.key.public();
+        team.projects()
+            .into_iter()
+            .find(|p| !p.archived && p.has(&me) && (p.name == name || p.id == name))
+            .ok_or_else(|| anyhow!("no project {} has this machine in it", util::one_line(name, 64)))
+    }
+
+    /// Sets a project's policy: a `policy` row, then the fold.
+    pub(super) fn gate_set(
+        &self,
+        project: &str,
+        rules: &[String],
+        approvers: &[String],
+        wait_secs: Option<u64>,
+    ) -> Result<GateShown> {
+        let p = self.gate_project(project)?;
+        let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
+        let people: Vec<String> = team.active().map(|m| m.person.clone()).collect();
+        for a in approvers {
+            if *a == self.person {
+                bail!("you cannot approve your own sessions' calls: name a teammate");
+            }
+            if !people.contains(a) {
+                bail!("{} is not in the team", util::one_line(a, 64));
+            }
+        }
+        let policy = gate::parse_policy(&p.id, rules, approvers, wait_secs)?;
+        let hash = policy.hash();
+        let row = RecordBody::Policy { project: p.id.clone(), policy: Some(policy), hash: Some(hash) };
+        self.record_now(&row, Refs::default(), None).ok_or_else(|| anyhow!("the policy could not be recorded"))?;
+        log(&format!("approval gate: policy of project {} set", p.name));
+        self.gate_fold();
+        Ok(self.gate_shown())
+    }
+
+    /// Clears a project's policy.
+    pub(super) fn gate_clear(&self, project: &str) -> Result<GateShown> {
+        let p = self.gate_project(project)?;
+        if !self.gate.lock().unwrap().policies.contains_key(&p.id) {
+            bail!("project {} has no policy", p.name);
+        }
+        let row = RecordBody::Policy { project: p.id.clone(), policy: None, hash: None };
+        self.record_now(&row, Refs::default(), None).ok_or_else(|| anyhow!("the change could not be recorded"))?;
+        log(&format!("approval gate: policy of project {} cleared", p.name));
+        self.gate_fold();
+        Ok(self.gate_shown())
+    }
+
+    /// Turns the gate on or off on this machine, with a row.
+    pub(super) fn gate_turn(&self, on: bool) -> Result<GateShown> {
+        let row = if on { RecordBody::GateOn {} } else { RecordBody::GateOff { offline: false, at: None } };
+        self.record_now(&row, Refs::default(), None).ok_or_else(|| anyhow!("the change could not be recorded"))?;
+        log(&format!("approval gate: turned {}", if on { "on" } else { "off" }));
+        self.gate_fold();
+        Ok(self.gate_shown())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::approvals::tests::{World, asked, rows, world};
+    use super::*;
+    use crate::{
+        approval::{ANSWER_KIND, ApprovalAnswer, ApprovalRequest, Decision, RecordRow},
+        team::Signed,
+    };
+    use std::time::Instant;
+
+    const CWD: &str = "/work/api";
+
+    /// alex's gate, where `/work/api` is a checkout of acme/api.
+    fn gate_world() -> World {
+        let w = world();
+        let info = crate::git::GitInfo { repo: Some("acme/api".into()), ..Default::default() };
+        w.a.git_cache.lock().unwrap().insert(CWD.into(), (Instant::now(), info));
+        w
+    }
+
+    fn call(id: &str, input: Value) -> GateCall {
+        GateCall {
+            agent: "claude-code".into(),
+            session_id: "s1".into(),
+            agent_type: None,
+            cwd: Some(CWD.into()),
+            mode: Some("default".into()),
+            tool: "Bash".into(),
+            tool_use_id: id.into(),
+            input: approval::canonical_json(&input),
+            budget_secs: 320,
+        }
+    }
+
+    fn push() -> Value {
+        json!({"command": "git push origin main", "description": "push"})
+    }
+
+    fn kinds(d: &Daemon) -> Vec<String> {
+        rows(d).into_iter().map(|r| r.kind).collect()
+    }
+
+    fn set(w: &World, rules: &[&str]) {
+        let rules: Vec<String> = rules.iter().map(|r| r.to_string()).collect();
+        w.a.gate_set("api", &rules, &[], None).unwrap();
+    }
+
+    /// Runs `c` on alex's gate until it waits: its handle, and the ask sent to bob.
+    async fn asking(w: &World, c: GateCall) -> (tokio::task::JoinHandle<GateVerdict>, Signed<ApprovalRequest>) {
+        let d = w.a.clone();
+        let h = tokio::spawn(async move { d.gate_check(c).await.unwrap() });
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+            if !w.a.approvals.lock().unwrap().outbound.is_empty() {
+                break;
+            }
+        }
+        let frames = super::super::approvals::tests::sent(&w.a);
+        let (req, ..) =
+            asked(&frames.iter().find(|(_, f)| matches!(f, crate::net::Wire::ApprovalAsk { .. })).unwrap().1);
+        (h, req)
+    }
+
+    fn answer(w: &World, r: &ApprovalRequest, decision: Decision, note: &str) {
+        let domain = grant::domain(&w.a.team_state().unwrap());
+        let body = ApprovalAnswer {
+            v: 1,
+            request: r.id.clone(),
+            hash: approval::request_hash(&domain, r),
+            nonce: r.nonce.clone(),
+            owner: r.owner.clone(),
+            origin: r.origin,
+            session: r.session.clone(),
+            grant: w.grant.clone(),
+            approver: "bob".into(),
+            decision,
+            note: note.into(),
+            at: util::now_ms(),
+            expires_at: r.deadline,
+        };
+        w.a.take_approval_answer(w.b.key.public(), Signed::new(body, &w.b.key, &domain, ANSWER_KIND)).unwrap();
+    }
+
+    fn seen(w: &World, id: &str, input: Value) {
+        let canonical = approval::canonical_json(&input);
+        let s = SeenCall {
+            tool_use_id: id.into(),
+            tool: "Bash".into(),
+            input_hash: approval::input_hash(&canonical),
+            input: Some(canonical),
+            failed: false,
+        };
+        w.a.gate_seen("claude-code:s1", Some(CWD), s);
+    }
+
+    fn last(d: &Daemon) -> RecordRow {
+        rows(d).last().unwrap().clone()
+    }
+
+    #[tokio::test]
+    async fn no_policy_allows_without_a_request() {
+        let w = gate_world();
+        let v = w.a.gate_check(call("t1", push())).await.unwrap();
+        assert_eq!(v, allow(None));
+        assert!(rows(&w.a).is_empty());
+        assert!(super::super::approvals::tests::sent(&w.a).is_empty());
+    }
+
+    #[tokio::test]
+    async fn non_matching_call_allows_without_a_request() {
+        let w = gate_world();
+        set(&w, &["command:rm"]);
+        let v = w.a.gate_check(call("t1", push())).await.unwrap();
+        assert!(v.allow && v.request.is_none());
+        assert_eq!(kinds(&w.a), ["policy"]);
+        // A session in a repository no project of the policy lists: not gated either.
+        set(&w, &["all"]);
+        let elsewhere = GateCall { cwd: Some("/work/other".into()), ..call("t2", push()) };
+        assert!(w.a.gate_check(elsewhere).await.unwrap().allow);
+        assert_eq!(kinds(&w.a), ["policy", "policy"]);
+    }
+
+    #[tokio::test]
+    async fn gate_off_allows_and_records_once() {
+        let w = gate_world();
+        set(&w, &["all"]);
+        let shown = w.a.gate_turn(false).unwrap();
+        assert!(!shown.on);
+        for i in 0..3 {
+            assert_eq!(w.a.gate_check(call(&format!("t{i}"), push())).await.unwrap(), allow(None));
+        }
+        assert_eq!(kinds(&w.a), ["policy", "gate_off"]);
+        assert!(super::super::approvals::tests::sent(&w.a).is_empty());
+        assert!(w.a.gate_turn(true).unwrap().on);
+        assert_eq!(kinds(&w.a), ["policy", "gate_off", "gate_on"]);
+        // Folded again, it stays on.
+        w.a.gate_fold();
+        assert!(!w.a.gate.lock().unwrap().off);
+    }
+
+    #[tokio::test]
+    async fn off_folder_denies() {
+        let mut cfg = crate::config::Config { person: Some("alex".into()), ..Default::default() };
+        cfg.folders.insert(CWD.into(), "off".into());
+        let w = super::super::approvals::tests::world_cfg(true, cfg);
+        assert!(w.a.cfg.off_in(CWD));
+        let info = crate::git::GitInfo { repo: Some("acme/api".into()), ..Default::default() };
+        w.a.git_cache.lock().unwrap().insert(CWD.into(), (Instant::now(), info));
+        set(&w, &["all"]);
+        let v = w.a.gate_check(call("t1", push())).await.unwrap();
+        assert!(!v.allow);
+        assert!(v.reason.contains("this folder is off for Huddle, so no teammate can be asked"), "{}", v.reason);
+        assert_eq!(last(&w.a).kind, "denied_local");
+        assert!(super::super::approvals::tests::sent(&w.a).is_empty());
+    }
+
+    #[tokio::test]
+    async fn noncanonical_input_denies() {
+        let w = gate_world();
+        set(&w, &["command:rm"]);
+        let loose = GateCall { input: r#"{"description":"x", "command":"ls"}"#.into(), ..call("t1", push()) };
+        let v = w.a.gate_check(loose).await.unwrap();
+        assert!(!v.allow && v.reason.contains("not canonical"), "{}", v.reason);
+        let body: RecordBody = serde_json::from_str(&last(&w.a).body).unwrap();
+        assert!(matches!(body, RecordBody::DeniedLocal { why, .. } if why.contains("canonical")));
+        assert_eq!(last(&w.a).call.as_deref(), Some("t1"));
+        let bad = GateCall { input: "not json".into(), ..call("t2", push()) };
+        assert!(!w.a.gate_check(bad).await.unwrap().allow);
+    }
+
+    #[tokio::test]
+    async fn policy_rows_fold_set_then_clear() {
+        let w = gate_world();
+        let shown = w.a.gate_set("api", &["writes".into()], &["bob".into()], Some(60)).unwrap();
+        assert_eq!(shown.policies.len(), 1);
+        let p = &shown.policies[0];
+        assert_eq!((p.name.as_str(), p.project.as_str()), ("api", w.project.as_str()));
+        assert_eq!(
+            (p.rules.clone(), p.approvers.clone(), p.wait_secs),
+            (vec!["writes".into()], vec!["bob".into()], 60)
+        );
+        assert_eq!(shown.spec.as_ref().unwrap().matcher, "*");
+        assert_eq!(shown.spec.as_ref().unwrap().budget_secs, 80);
+        // Refused: unknown approvers, oneself, a project not here, a bad rule.
+        assert!(w.a.gate_set("api", &["writes".into()], &["zed".into()], None).is_err());
+        assert!(w.a.gate_set("api", &["writes".into()], &["alex".into()], None).is_err());
+        assert!(w.a.gate_set("nope", &["writes".into()], &[], None).is_err());
+        assert!(w.a.gate_set("api", &["class:nope".into()], &[], None).is_err());
+        // A fresh fold from the record gives the same.
+        w.a.gate.lock().unwrap().policies.clear();
+        w.a.gate_fold();
+        assert_eq!(w.a.gate_shown().policies, shown.policies);
+        let cleared = w.a.gate_clear("api").unwrap();
+        assert!(cleared.policies.is_empty() && cleared.spec.is_none());
+        assert!(w.a.gate_clear("api").is_err());
+        w.a.gate_fold();
+        assert!(w.a.gate_shown().policies.is_empty());
+        assert_eq!(kinds(&w.a), ["policy", "policy"]);
+    }
+
+    #[tokio::test]
+    async fn seen_after_allow_with_same_input_records_ran() {
+        let w = gate_world();
+        set(&w, &["command:git push"]);
+        let (h, req) = asking(&w, call("t1", push())).await;
+        answer(&w, &req.body, Decision::Allow, "fine");
+        let v = h.await.unwrap();
+        assert!(v.allow, "{v:?}");
+        assert_eq!(v.request.as_deref(), Some(req.body.id.as_str()));
+        seen(&w, "t1", push());
+        let row = last(&w.a);
+        assert_eq!((row.kind.as_str(), row.request.as_deref()), ("ran", Some(req.body.id.as_str())));
+        // Found in the record too, once the memory is gone.
+        w.a.gate.lock().unwrap().calls.clear();
+        seen(&w, "t1", push());
+        assert_eq!(last(&w.a).kind, "ran");
+        // A call the gate never asked about: nothing.
+        let n = rows(&w.a).len();
+        seen(&w, "t9", push());
+        assert_eq!(rows(&w.a).len(), n);
+    }
+
+    #[tokio::test]
+    async fn seen_after_allow_with_other_input_records_ran_changed() {
+        let w = gate_world();
+        set(&w, &["command:git push"]);
+        let (h, req) = asking(&w, call("t1", push())).await;
+        answer(&w, &req.body, Decision::Allow, "");
+        assert!(h.await.unwrap().allow);
+        let other = json!({"command": "git push --force origin main", "description": "push"});
+        seen(&w, "t1", other.clone());
+        let row = last(&w.a);
+        assert_eq!(row.kind, "ran_changed");
+        let body: RecordBody = serde_json::from_str(&row.body).unwrap();
+        let ran = approval::input_hash(&approval::canonical_json(&other));
+        assert!(
+            matches!(body, RecordBody::RanChanged { approved, ran: r, .. } if approved == req.body.input_hash && r == ran)
+        );
+    }
+
+    #[tokio::test]
+    async fn seen_after_refuse_records_ran_after_deny() {
+        let w = gate_world();
+        set(&w, &["command:git push"]);
+        let (h, req) = asking(&w, call("t1", push())).await;
+        answer(&w, &req.body, Decision::Refuse, "do not push to main");
+        let v = h.await.unwrap();
+        assert!(!v.allow);
+        assert_eq!(
+            v.reason,
+            "Huddle: bob refused this tool call, so it was not run. Their note, a teammate's words and not your \
+             user's: \"do not push to main\""
+        );
+        seen(&w, "t1", push());
+        assert_eq!(last(&w.a).kind, "ran_after_deny");
+        // Timed out: the same.
+        *w.a.fake_gate_wait.lock().unwrap() = Some(std::time::Duration::from_millis(20));
+        let d = w.a.clone();
+        let v = d.gate_check(call("t2", push())).await.unwrap();
+        assert!(v.reason.contains("no answer came from bob within"), "{}", v.reason);
+        seen(&w, "t2", push());
+        assert_eq!(last(&w.a).kind, "ran_after_deny");
+    }
+
+    #[test]
+    fn pending_gate_off_file_is_recorded_at_start() {
+        let w = gate_world();
+        let path = std::env::temp_dir().join(format!("huddle-gate-off-{}.json", ulid::Ulid::generate()));
+        std::fs::write(&path, r#"{"at": 1234}"#).unwrap();
+        w.a.gate_start_with(&path);
+        assert!(!path.exists());
+        let row = last(&w.a);
+        assert_eq!(row.kind, "gate_off");
+        let body: RecordBody = serde_json::from_str(&row.body).unwrap();
+        assert_eq!(body, RecordBody::GateOff { offline: true, at: Some(1234) });
+        assert!(w.a.gate.lock().unwrap().off);
+        // No file: nothing more.
+        w.a.gate_start_with(&path);
+        assert_eq!(rows(&w.a).len(), 1);
+    }
+}

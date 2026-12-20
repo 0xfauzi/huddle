@@ -182,8 +182,18 @@ fn obj(v: &mut Value) -> Result<&mut Map<String, Value>> {
 /// Hook groups in the Claude Code style (`{matcher, hooks: [{type, command, ...}]}`), used by Codex and Gemini.
 /// Replaces any earlier groups of ours (or the upstream engine's) for `agent`, keeps everything else.
 fn merge_hook_groups(hooks: &mut Map<String, Value>, agent: &str, groups: Vec<(&str, Value)>, remove: bool) {
-    let marker = format!(" hook {agent} ");
-    let mine = |v: &Value| v.to_string().contains(&marker);
+    merge_marked_groups(hooks, &format!(" hook {agent} "), groups, remove);
+}
+
+/// The approval gate's groups (`gate-hook`), which `merge_hook_groups` never touches: its marker ` hook <agent> ` is not
+/// in ` gate-hook <agent> `, where a `-` comes before `hook`.
+fn merge_gate_groups(hooks: &mut Map<String, Value>, agent: &str, groups: Vec<(&str, Value)>, remove: bool) {
+    merge_marked_groups(hooks, &format!(" gate-hook {agent} "), groups, remove);
+}
+
+/// Hook groups whose handlers carry `marker` in their command line are ours: replaced by `groups`, or removed.
+fn merge_marked_groups(hooks: &mut Map<String, Value>, marker: &str, groups: Vec<(&str, Value)>, remove: bool) {
+    let mine = |v: &Value| v.to_string().contains(marker);
     for (_, list) in hooks.iter_mut() {
         if let Some(arr) = list.as_array_mut() {
             // In a group, drop only our handlers (someone may have added theirs to the same group).
@@ -421,10 +431,13 @@ fn claude_settings_at(path: &Path, exe: &Path, remove: bool, dry: bool, r: &mut 
     let group = |event: &str, timeout: u64| json!({ "hooks": [{ "type": "command", "command": shell_cmd(exe, &format!("hook claude-code {event}")), "timeout": timeout }] });
     let mut tool = group("post-tool-use", 10);
     tool["matcher"] = json!("*");
+    let mut failure = group("post-tool-use-failure", 10);
+    failure["matcher"] = json!("*");
     let groups = vec![
         ("SessionStart", group("session-start", 10)),
         ("UserPromptSubmit", group("user-prompt-submit", 10)),
         ("PostToolUse", tool),
+        ("PostToolUseFailure", failure),
         ("Stop", group("stop", 10)),
         ("SessionEnd", group("session-end", 3)),
     ];
@@ -449,6 +462,120 @@ fn claude_hooks_in(path: &Path) -> bool {
 fn claude_hooks_disabled() -> bool {
     read_json(&paths::claude_dir().join("settings.json"))
         .is_ok_and(|v| v.get("disableAllHooks").and_then(Value::as_bool) == Some(true))
+}
+
+// ---- The approval gate ----
+
+/// The approval gate's pre-tool entries: written while a policy exists and the gate is on (`spec`), removed otherwise.
+/// In Claude Code's settings, and in Codex's hooks when its folder exists. Each entry blocks the call if the hook fails
+/// or times out (`onFailure: "block"`). Returns what changed and what the person should know.
+pub fn write_gate(exe: &Path, spec: Option<&crate::gate::GateSpec>, dry: bool) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    let mut r = Report { agent: "Claude Code", ..Default::default() };
+    gate_entry_at(&paths::claude_dir().join("settings.json"), "claude-code", exe, spec, dry, &mut r)?;
+    let codex = codex_home();
+    if codex.exists() {
+        let mut c = Report { agent: "Codex", ..Default::default() };
+        let did = gate_entry_at(&codex.join("hooks.json"), "codex", exe, spec, dry, &mut c)?;
+        r.lines.extend(c.lines);
+        if did && spec.is_some() {
+            r.notes.push(
+                "Codex asks once to trust Huddle's hooks again: choose \"Trust all and continue\"; until then its \
+                 sessions are not gated."
+                    .into(),
+            );
+        }
+    }
+    out.extend(r.lines);
+    out.extend(r.notes);
+    Ok(out)
+}
+
+/// Writes or removes one agent's gate entry in the hooks file at `path`. Returns whether the file changed.
+fn gate_entry_at(
+    path: &Path,
+    agent: &str,
+    exe: &Path,
+    spec: Option<&crate::gate::GateSpec>,
+    dry: bool,
+    r: &mut Report,
+) -> Result<bool> {
+    let mut v = read_json(path)?;
+    let groups = match spec {
+        None => Vec::new(),
+        Some(s) => {
+            let command = shell_cmd(exe, &format!("gate-hook {agent} --budget {}", s.budget_secs));
+            let mut hook =
+                json!({ "type": "command", "command": command, "timeout": s.timeout_secs, "onFailure": "block" });
+            let matcher = if agent == "claude-code" {
+                hook["statusMessage"] = json!("Huddle: checking whether this call needs a teammate's approval");
+                s.matcher.clone()
+            } else {
+                "*".to_string()
+            };
+            vec![("PreToolUse", json!({ "matcher": matcher, "hooks": [hook] }))]
+        }
+    };
+    merge_gate_groups(obj(obj(&mut v)?.entry("hooks").or_insert_with(|| json!({})))?, agent, groups, spec.is_none());
+    if obj(&mut v)?.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
+        obj(&mut v)?.remove("hooks");
+    }
+    r.write_json(path, &v, dry)
+}
+
+/// The version `claude --version` prints, if it answers within 5 seconds.
+pub fn claude_version() -> Option<(u32, u32, u32)> {
+    let bin = agent::find_bin("claude")?;
+    let mut child = Command::new(bin)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(child.stdout.as_mut()?, &mut text).ok()?;
+    parse_version(&text)
+}
+
+/// The first `a.b.c` in `text`.
+fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
+    text.split(|c: char| !(c.is_ascii_digit() || c == '.')).find_map(|w| {
+        let mut parts = w.split('.');
+        let v = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+        Some(v)
+    })
+}
+
+/// The first Claude Code version that knows `onFailure` (docs/agent-capabilities.md).
+pub const CLAUDE_ON_FAILURE: (u32, u32, u32) = (2, 1, 295);
+
+/// What `gate set` and `gate on` say when Claude Code may not know `onFailure`: None when it does.
+pub fn claude_version_warning(v: Option<(u32, u32, u32)>) -> Option<String> {
+    match v {
+        Some(v) if v >= CLAUDE_ON_FAILURE => None,
+        Some((a, b, c)) => Some(format!(
+            "Claude Code {a}.{b}.{c} may not know onFailure: if huddle crashed or went missing, gated calls would then \
+             run. Update Claude Code."
+        )),
+        None => Some(
+            "Claude Code of unknown version may not know onFailure: if huddle crashed or went missing, gated calls \
+             would then run. Update Claude Code."
+                .into(),
+        ),
+    }
 }
 
 // ---- Codex ----
@@ -1577,6 +1704,13 @@ pub async fn run(dry: bool, remove: bool, no_service: bool) -> Result<()> {
     for l in &out.lines {
         println!("  {l}");
     }
+    // The approval gate's entries go too: `huddle setup` alone never touches them.
+    if remove {
+        match write_gate(&exe, None, dry) {
+            Ok(lines) => println!("  approval gate: {}", lines.join("; ")),
+            Err(e) => println!("  approval gate: skipped ({e:#})"),
+        }
+    }
     if !out.notes.is_empty() {
         println!();
         for n in &out.notes {
@@ -1737,6 +1871,7 @@ mod tests {
             ("SessionStart", "session-start", 10),
             ("UserPromptSubmit", "user-prompt-submit", 10),
             ("PostToolUse", "post-tool-use", 10),
+            ("PostToolUseFailure", "post-tool-use-failure", 10),
             ("Stop", "stop", 10),
             ("SessionEnd", "session-end", 3),
         ] {
@@ -1767,6 +1902,121 @@ mod tests {
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
+    fn spec() -> crate::gate::GateSpec {
+        crate::gate::GateSpec {
+            matcher: "Edit|MultiEdit|NotebookEdit|Bash".into(),
+            budget_secs: 320,
+            timeout_secs: 340,
+        }
+    }
+
+    /// The gate's handlers in a hooks file's PreToolUse groups, with their group's matcher.
+    fn gate_handlers(v: &Value, agent: &str) -> Vec<(Value, Value)> {
+        v["hooks"]["PreToolUse"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|g| g["hooks"].as_array().unwrap().iter().map(move |h| (g["matcher"].clone(), h.clone())))
+            .filter(|(_, h)| h["command"].as_str().unwrap().contains(&format!(" gate-hook {agent} ")))
+            .collect()
+    }
+
+    #[test]
+    fn gate_entry_has_on_failure_block_timeout_matcher_status() {
+        let exe = exe().unwrap();
+        let path = claude_settings_file();
+        gate_entry_at(&path, "claude-code", &exe, Some(&spec()), false, &mut Report::default()).unwrap();
+        let v = read_json(&path).unwrap();
+        let ours = gate_handlers(&v, "claude-code");
+        assert_eq!(ours.len(), 1, "{v}");
+        let (matcher, h) = &ours[0];
+        assert_eq!(matcher, "Edit|MultiEdit|NotebookEdit|Bash");
+        assert_eq!(h["type"], "command");
+        assert_eq!(h["command"], shell_cmd(&exe, "gate-hook claude-code --budget 320"));
+        assert_eq!(h["timeout"], 340);
+        assert_eq!(h["onFailure"], "block");
+        assert_eq!(h["statusMessage"], "Huddle: checking whether this call needs a teammate's approval");
+        // The person's own hooks stay; written again, one entry, with the new spec.
+        assert_eq!(v["hooks"]["Notification"][0]["hooks"][0]["command"], "their-notify");
+        let wider = crate::gate::GateSpec { matcher: "*".into(), ..spec() };
+        gate_entry_at(&path, "claude-code", &exe, Some(&wider), false, &mut Report::default()).unwrap();
+        let ours = gate_handlers(&read_json(&path).unwrap(), "claude-code");
+        assert_eq!(ours.len(), 1);
+        assert_eq!(ours[0].0, "*");
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        assert_eq!(claude_version_warning(Some((2, 1, 295))), None);
+        assert_eq!(claude_version_warning(Some((2, 2, 0))), None);
+        let w = claude_version_warning(Some((2, 1, 294))).unwrap();
+        assert!(w.starts_with("Claude Code 2.1.294 may not know onFailure"), "{w}");
+        assert!(claude_version_warning(None).unwrap().starts_with("Claude Code of unknown version"));
+        assert_eq!(parse_version("2.1.353 (Claude Code)"), Some((2, 1, 353)));
+        assert_eq!(parse_version("claude v10.0.1\n"), Some((10, 0, 1)));
+        assert_eq!(parse_version("no version"), None);
+    }
+
+    #[test]
+    fn setup_leaves_the_gate_entry_and_remove_takes_it_out() {
+        let exe = exe().unwrap();
+        let path = claude_settings_file();
+        gate_entry_at(&path, "claude-code", &exe, Some(&spec()), false, &mut Report::default()).unwrap();
+        // `huddle setup` writes its hooks: the gate's entry stays as it was.
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
+        assert_eq!(gate_handlers(&read_json(&path).unwrap(), "claude-code").len(), 1);
+        // Taking setup's hooks out leaves it too.
+        claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
+        let v = read_json(&path).unwrap();
+        assert_eq!(gate_handlers(&v, "claude-code").len(), 1);
+        assert!(!v.to_string().contains(" hook claude-code "));
+        // `setup --remove` also writes the gate with no spec: it goes, and no empty list is left.
+        gate_entry_at(&path, "claude-code", &exe, None, false, &mut Report::default()).unwrap();
+        let v = read_json(&path).unwrap();
+        assert!(gate_handlers(&v, "claude-code").is_empty());
+        assert!(v["hooks"].get("PreToolUse").is_none(), "{v}");
+        assert_eq!(v["hooks"]["Notification"][0]["hooks"][0]["command"], "their-notify");
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn post_tool_use_failure_is_installed() {
+        let exe = exe().unwrap();
+        let path = file("settings.json", "{}\n");
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
+        let v = read_json(&path).unwrap();
+        let g = &v["hooks"]["PostToolUseFailure"][0];
+        assert_eq!(g["matcher"], "*");
+        assert_eq!(g["hooks"][0]["command"], shell_cmd(&exe, "hook claude-code post-tool-use-failure"));
+        assert_eq!(g["hooks"][0]["timeout"], 10);
+        // Not a blocking entry: it only reports.
+        assert!(g["hooks"][0].get("onFailure").is_none());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn codex_gate_entry_written_only_with_a_policy() {
+        let exe = exe().unwrap();
+        let dir = std::env::temp_dir().join(format!("huddle-codex-gate-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hooks.json");
+        // No policy: no file is made.
+        let did = gate_entry_at(&path, "codex", &exe, None, false, &mut Report::default()).unwrap();
+        assert!(!did && !path.exists());
+        assert!(gate_entry_at(&path, "codex", &exe, Some(&spec()), false, &mut Report::default()).unwrap());
+        let v = read_json(&path).unwrap();
+        let ours = gate_handlers(&v, "codex");
+        assert_eq!(ours.len(), 1, "{v}");
+        let (matcher, h) = &ours[0];
+        assert_eq!(matcher, "*");
+        assert_eq!(h["command"], shell_cmd(&exe, "gate-hook codex --budget 320"));
+        assert_eq!((h["timeout"].clone(), h["onFailure"].clone()), (json!(340), json!("block")));
+        // Setup's own Codex hooks leave it alone; clearing takes it out.
+        let mut hooks = v["hooks"].as_object().unwrap().clone();
+        merge_hook_groups(&mut hooks, "codex", vec![], true);
+        assert_eq!(hooks["PreToolUse"].as_array().unwrap().len(), 1);
+        gate_entry_at(&path, "codex", &exe, None, false, &mut Report::default()).unwrap();
+        assert!(gate_handlers(&read_json(&path).unwrap(), "codex").is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn claude_settings_removed_leave_no_empty_hooks_or_permissions() {
         let exe = exe().unwrap();
@@ -1774,7 +2024,7 @@ mod tests {
         claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
         let v = read_json(&path).unwrap();
         assert_eq!(v["permissions"]["allow"], json!(["mcp__huddle__ask_user"]));
-        assert_eq!(v["hooks"].as_object().unwrap().len(), 5);
+        assert_eq!(v["hooks"].as_object().unwrap().len(), 6);
         // What `setup --remove` goes by when Claude Code's command is not found.
         assert!(claude_hooks_in(&path));
         claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();

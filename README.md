@@ -169,7 +169,7 @@ huddle revoke 01J...                                         # take one back (or
 
 - Rights: `watch-full` (see the prompts, commands, file edits and tool output of those sessions), `approve` (answer
   their approval requests) and `drive` (send prompts into them). `watch-full` shows in `huddle watch` (see
-  [Activity](#activity)); nothing uses `approve` or `drive` yet.
+  [Activity](#activity)), `approve` is used by the [approval gate](#approval-gate); nothing uses `drive` yet.
 - Giving one needs bob's machine keys verified on this machine (`huddle verify bob`), a project you are both in that
   covers the session, and you at this computer: a window opens and asks for the code the terminal shows.
 - A grant over one session is given on the machine that session runs on. It goes only to your machines and to bob's
@@ -179,6 +179,30 @@ huddle revoke 01J...                                         # take one back (or
   (default 8, at most 168).
 
 How it is built, and its limits: [DESIGN.md](DESIGN.md#grants).
+
+## Approval gate
+
+```sh
+huddle grant bob approve --project api                      # bob may answer for your sessions in project api
+huddle gate set api writes --approver bob                    # edits, writes, shell and MCP calls there wait for bob
+huddle gate set api 'command:git push' 'path:migrations/**'  # or only some: rules with terms joined by +
+huddle gate                                                  # what is gated here, and whether the hook is in place
+huddle approvals answer                                      # bob, at his terminal: opens the window to allow
+huddle gate off                                              # stop asking on this machine (kept in the record)
+```
+
+- A gated tool call of Claude Code or Codex waits (default 5 minutes, `--wait 30s` to `9m`) for an allow that the
+  approver types into a window on their own screen. Their machine signs the answer; yours runs the call only on a valid
+  signed allow from a teammate who holds a live approve grant. A refusal, no answer, no approver, or any error denies,
+  and the agent is told why.
+- Every request, answer, rejected answer, policy change and `gate off` or `gate on` is kept in this machine's approval
+  record, with what ran after an allow.
+- Gemini CLI, Antigravity and Copilot CLI sessions are not gated; opencode and Cursor have no gate.
+- What it is not: the gate runs on your machine, so you, or any program running as you, can remove the hook or the
+  policy. What nobody on your machine can forge is the approver's signed answer. The record shows when the gate was
+  off, as far as your machine can know it.
+
+How it is built, and its limits: [DESIGN.md](DESIGN.md#approval-gate).
 
 ## What you get
 

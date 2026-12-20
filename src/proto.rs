@@ -100,6 +100,92 @@ pub struct HookCall {
     /// daemons ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<ActivityInput>,
+    /// A tool call that ran, from Claude Code's and Codex's post-tool hooks, for the approval record to tie to its
+    /// approval. Sent whether or not the activity log is on; the daemon keeps no input from it. Older daemons ignore
+    /// it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<SeenCall>,
+}
+
+/// A tool call the agent ran, as its post-tool hook reports it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeenCall {
+    pub tool_use_id: String,
+    pub tool: String,
+    /// `approval::input_hash` of the input's canonical JSON.
+    pub input_hash: String,
+    /// The canonical JSON itself, when it fits `approval::MAX_INPUT_BYTES`.
+    #[serde(default)]
+    pub input: Option<String>,
+    /// It failed (`PostToolUseFailure`).
+    #[serde(default)]
+    pub failed: bool,
+}
+
+/// One tool call the approval gate is asked about, from `huddle gate-hook`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GateCall {
+    pub agent: String,
+    pub session_id: String,
+    #[serde(default)]
+    pub agent_type: Option<String>,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    /// The agent's permission mode.
+    #[serde(default)]
+    pub mode: Option<String>,
+    pub tool: String,
+    pub tool_use_id: String,
+    /// The input's canonical JSON (`approval::canonical_json`).
+    pub input: String,
+    /// How long the hook waits, from its start.
+    pub budget_secs: u64,
+}
+
+/// The gate's verdict on a call: allow, or deny with the reason the agent is shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GateVerdict {
+    pub allow: bool,
+    #[serde(default)]
+    pub reason: String,
+    /// The approval request made for it, if one was.
+    #[serde(default)]
+    pub request: Option<String>,
+}
+
+/// The approval gate on this machine: whether it is on, the policies, the settings entry they need, and what the
+/// agents' settings hold.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GateShown {
+    pub on: bool,
+    pub policies: Vec<PolicyShown>,
+    pub spec: Option<crate::gate::GateSpec>,
+    #[serde(default)]
+    pub settings: Vec<SettingsSeen>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PolicyShown {
+    /// The project's id.
+    pub project: String,
+    pub name: String,
+    pub rules: Vec<String>,
+    /// Empty: anyone with a live approve grant.
+    pub approvers: Vec<String>,
+    pub wait_secs: u64,
+    pub hash: String,
+}
+
+/// The gate's entry in one agent's settings, as last read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsSeen {
+    pub agent: String,
+    pub entry: bool,
+    pub on_failure_block: bool,
+    pub matcher: Option<String>,
+    pub timeout: Option<u64>,
+    pub disable_all_hooks: bool,
+    pub version: Option<String>,
 }
 
 /// What the activity log takes of one hook event: never a prompt, a command line, file contents or a tool's output.
@@ -381,15 +467,39 @@ pub enum Request {
     /// Opens an approval window on this computer for the request `id`, or the one with the earliest deadline. Only the
     /// window's answer allows anything. Replies `ApprovalOpened`; `ConfirmWait` waits on its ticket.
     ApprovalOpen {
-        #[serde(default)]
+        /// Named `request` on the socket: a request's frame has an `id` of its own.
+        #[serde(default, rename = "request")]
         id: Option<String>,
     },
     /// Refuses the request `id`, with an optional note shown to the requesting agent. Replies what was done.
     ApprovalRefuse {
+        /// Named `request` on the socket, as in `ApprovalOpen`.
+        #[serde(rename = "request")]
         id: String,
         #[serde(default)]
         note: String,
     },
+    /// Whether a tool call may run, from the approval gate's hook (`huddle gate-hook`). Replies `GateVerdict`; waits up
+    /// to the call's budget for a teammate's answer.
+    GateCheck(GateCall),
+    /// The approval gate on this machine. Replies `GateShown`.
+    GateShow,
+    /// Sets the policy of one project: which tool calls in it wait for whose approval. Replies `GateShown`.
+    GateSet {
+        project: String,
+        rules: Vec<String>,
+        #[serde(default)]
+        approvers: Vec<String>,
+        #[serde(default)]
+        wait_secs: Option<u64>,
+    },
+    /// Clears the policy of one project. Replies `GateShown`.
+    GateClear {
+        project: String,
+    },
+    /// Turns the gate off on this machine, or back on, with a row in the approval record. Replies `GateShown`.
+    GateOff,
+    GateOn,
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
         #[serde(default)]
@@ -1064,6 +1174,14 @@ mod tests {
         let back: Frame<Request> = serde_json::from_str(&line).unwrap();
         assert_eq!(back.id, 7);
         assert!(matches!(back.body, Request::GrantRevoke { id: Some(i), .. } if i == "01ARZ3"), "{line}");
+        let req = Request::ApprovalOpen { id: Some("01MAAT".into()) };
+        let line = serde_json::to_string(&Frame { id: 9, body: &req }).unwrap();
+        let back: Frame<Request> = serde_json::from_str(&line).unwrap();
+        assert!(matches!(back.body, Request::ApprovalOpen { id: Some(i) } if i == "01MAAT"), "{line}");
+        let req = Request::ApprovalRefuse { id: "01MAAT".into(), note: "no".into() };
+        let line = serde_json::to_string(&Frame { id: 10, body: &req }).unwrap();
+        let back: Frame<Request> = serde_json::from_str(&line).unwrap();
+        assert!(matches!(back.body, Request::ApprovalRefuse { id, .. } if id == "01MAAT"), "{line}");
         let req = Request::HookContent { ticket: "t".into(), content: crate::grant::Content::default() };
         let line = serde_json::to_string(&Frame { id: 8, body: &req }).unwrap();
         assert!(matches!(serde_json::from_str::<Frame<Request>>(&line).unwrap().body, Request::HookContent { .. }));

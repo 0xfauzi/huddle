@@ -39,6 +39,8 @@ fn patience(req: &Request) -> Duration {
         Request::Inbox { .. } | Request::Ask { .. } | Request::ActivitySince { .. } => Duration::from_secs(660),
         // A confirmation window is up for at most two minutes.
         Request::ConfirmWait { .. } => Duration::from_secs(300),
+        // The gate waits for a teammate's answer, within the hook's budget.
+        Request::GateCheck(c) => Duration::from_secs(c.budget_secs.saturating_add(30)),
         // An approval window is only started: the default.
         Request::ApprovalOpen { .. } => Duration::from_secs(120),
         // Over the network.

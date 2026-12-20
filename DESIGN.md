@@ -1015,7 +1015,7 @@ part that uses it.
 
 **Rights.** `watch-full`: see the content the metadata-only activity log leaves out. `approve`: answer approval
 requests from the session. `drive`: send prompts into the session. All three can be issued, listed, revoked and
-checked now. `watch-full` is used by Watch in full; nothing uses `approve` or `drive` yet.
+checked now. `watch-full` is used by Watch in full, `approve` by the approval gate; nothing uses `drive` yet.
 
 **The type.** `grant::Grant`, fields in this order, since the order fixes the signed bytes:
 
@@ -1221,6 +1221,89 @@ same rows back at once and ask again, without end.
 **Limits.** While a grant is watched, each prompt and tool hook makes one more local request; the added time was not
 measured. A grantee sees whatever the session's prompts and tools carry, secrets included; the window says so when the
 grant is given.
+
+## Approval gate
+
+The use of `approve` grants: a project's policy names which tool calls of its sessions wait for a named teammate's
+approval, and the gate lets such a call run only on that teammate's signed allow. Code: `src/approval.rs` (the
+request, the answer, their hashes and checks, the record's rows), `src/gate.rs` (the policy and how a call is matched),
+`src/gatehook.rs` (the hook the agent runs), `src/daemon/gate.rs` (the gate's side in the daemon),
+`src/daemon/approvals.rs` (asking and taking answers), `src/daemon/approver.rs` (the approver's side) and
+`src/daemon/record.rs` (the approval record).
+
+**Policy.** `huddle gate set PROJECT RULE... [--approver NAME]... [--wait 5m]` sets one project's policy; `huddle gate
+clear PROJECT` takes it away. A rule is terms joined by `+`, all of which must hold; a call is gated when any rule
+matches. Terms: `all`, `writes` (the classes `edit`, `write`, `shell`, `mcp` and `other`, so an unknown tool is
+gated), `tool:GLOB`, `class:CLASS` (a class of the activity log), `command:KIND` (a command kind of the activity log,
+such as `git push`) and `path:GLOB` (repository-relative, `**` across parts). `command:` is best effort: segments are split at `;`, `|`, `&` and newlines, and a command that runs text it
+is given (`sh -c`, `eval`, `xargs`, `$(...)`, backticks) is opaque and matches every `command:` term; `class:shell` is
+the sound rule for shell commands. The wait is 30 s to 540 s (default 300 s). With no `--approver`, anyone the owner
+gave an approve grant over the session may answer. A policy is a `policy` row of the owner's approval record, signed
+by the machine key; the daemon reads its policies from those rows at start. Policies apply on the machine that set
+them, to its own sessions in the project.
+
+**The call.** Claude Code runs `huddle gate-hook claude-code --budget B` as a `PreToolUse` hook with `onFailure:
+block`, a `timeout` and a `statusMessage`; Codex runs the same with `codex`. The hook reads the payload (at most 3 s),
+asks the daemon `GateCheck` and prints a deny (`permissionDecision: deny` and exit 2, the reason on stderr too) or
+nothing (allow). It denies, and never allows, on anything else: a payload it cannot read, an input over 65536 bytes, a
+daemon that does not answer within the budget less 2 s, an error, or a panic. The daemon: gate off, allow; else the
+session's project (by its repository, or `targets_repo`), the first matching rule of the first project, by id, with a
+policy, and the request: signed, sent only to machines of teammates for whom `Daemon::may_use` finds a live approve
+grant covering the session, and only on links that announced `approvals-v1`. A call in a folder the configuration
+turns off, an input that is not canonical JSON, or a working folder longer than 1024 bytes is denied here and recorded
+as `denied_local`. An allow is taken only from a valid signed answer over the request's hash (`approval::check_answer`)
+whose signer still holds such a grant, and only once per request (`approval_used`); every other answer is an
+`answer_rejected` row, and the call waits on. No answer within the wait denies, as does no approver.
+
+**Budget.** The entry's budget is the longest wait of any policy and 20 s; its timeout is that wait and 40 s, so the
+gate denies with its own reason before the agent cancels the hook. Claude Code's matcher is `*` when any term can reach any tool
+(`all`, `writes`, `class:mcp`, `class:other`), else the tool names the terms can reach; the gate decides per call.
+
+**What ran.** The post-tool hooks of Claude Code (`PostToolUse`, `PostToolUseFailure`) and Codex (`PostToolUse`) carry
+the call's id and input hash; for a call the gate decided, the record gets `ran` (the input approved), `ran_changed`
+(another input) or `ran_after_deny`.
+
+**Off and on.** `huddle gate off` takes the gate entries out of the agents' settings first, then tells the daemon,
+which records `gate_off`. With the daemon down it leaves `~/.huddle/gate-off-pending.json`, recorded as `gate_off`
+with `offline: true` and the time it was written at the daemon's next start. `huddle gate on` records `gate_on` and
+writes the entries back. `huddle gate` shows the policies and whether Claude Code's entry is present, with its
+`onFailure`, timeout and matcher. `huddle setup --remove` removes the entries too.
+
+**Other agents.** Only Claude Code and Codex are gated. Gemini CLI, Antigravity and Copilot CLI are not: their hooks
+do not block when the hook fails, so a crash would let a gated call run; `huddle gate set` says so. opencode and Cursor
+have no gate. The Codex entry was written to match Codex's hooks file as Huddle's other Codex hooks use it; whether
+Codex honours `onFailure` and a deny from `PreToolUse` was not checked against a running Codex (unverified), and Codex
+asks once to trust the changed hooks file, and gates nothing until it is trusted.
+
+**Wire.** No ALPN string and no existing frame changed. The gate's frames are the `approvals-v1` frames of the
+approvals layer; `HookCall.seen` and the `Gate*` requests are local socket fields that older clients omit.
+
+### What the approval gate is and is not
+
+The gate runs on the owner's machine, under the owner's account. The owner, or any program running as the owner (the
+agent included, if it is allowed to edit files or run commands outside the gate's rules), can remove the hook from the
+agent's settings, change the daemon's files, or stop the daemon. `huddle gate set`, `off` and `on` ask for a terminal
+and refuse an agent's shell, but that is a courtesy, not a boundary.
+
+What cannot be forged is the approver's answer: it is signed by a key on the approver's machine, over a hash of the
+exact request (tool, input, session, deadline and a nonce), and the owner's machine checks it. A record that shows an
+`answer` row shows that the approver's machine signed an allow for that input; nobody on the owner's machine can make
+one.
+
+The record shows when the gate was not in force, as far as the owner's machine can know it: `gate_off` and `gate_on`
+rows (including `huddle gate off` run with the daemon down), `daemon_start` rows after the daemon was not running,
+`ran_after_deny` and `ran_changed` rows when the post-tool hook saw a call run that was not allowed as it ran. What it
+cannot show: a hook entry removed by hand (with no `gate off`), and calls run while the post-tool hook was also
+removed or the daemon was down. The record is the owner's own file; it is hash-chained and signed, so an edit inside it
+shows, but deleting it, or all of `~/.huddle`, leaves nothing to show.
+
+**Cost of `onFailure: block`.** While a policy exists and the entry is in place, a gated call cannot run when huddle is
+missing, crashes, or the daemon cannot start: every call the matcher reaches is denied with the reason. `huddle gate
+off` is the way out; it works with the daemon down. Claude Code older than 2.1.295 may not know `onFailure`; `huddle
+gate set` and `gate on` warn when `claude --version` reports an older version or none.
+
+**Measured.** Not measured: the time a call the policy does not gate takes in the hook. `tests/e2e/approval.py` prints
+the time it saw for one such call, on one machine, as a check, not a benchmark.
 
 ## Troubleshooting
 
