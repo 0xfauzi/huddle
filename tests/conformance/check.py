@@ -5,9 +5,18 @@
     python3 tests/conformance/check.py --run           # also start short headless sessions (spends model tokens)
     python3 tests/conformance/check.py --run --agents claude,gemini --scenarios observe,deny
 
-Standard library only. It never edits an agent's real configuration: hooks go into a temporary work folder, through
-a per-run flag, a project folder inside the work folder, or an agent home folder pointed at by an environment variable.
-Before and after a run it hashes the agent configuration files in your home folder and reports any that changed.
+Standard library only. It writes nothing into an agent's own configuration in your home: hooks go into a temporary
+work folder, through a per-run flag, a project folder inside the work folder, or an agent home folder pointed at by an
+environment variable. The agents it starts may still write their own state in your home (Claude Code's ~/.claude.json
+or its transcripts, say). Before and after a run it hashes a fixed list of agent files in your home, and the entry
+names of a few agent folders, and reports any that changed; nothing off that list is checked.
+
+For Codex and Gemini CLI, the temporary agent home gets a copy of your sign-in files unless OPENAI_API_KEY or
+GEMINI_API_KEY is set. With --run the copies are deleted when the run ends, kept work folder or not. With --manual they
+stay in the work folder until --analyze for that agent (or a later --run with the same --workdir) deletes them, so a
+--workdir inside a git work tree is refused. Before a copy is deleted, if the agent changed it (refreshed its tokens,
+say) and your real file did not change meanwhile, the copy is written back over your real file, so a refresh token
+the agent was given in exchange is not lost.
 
 For each agent and scenario it starts one headless session with a fixed prompt that asks for one file read and one
 shell command (`echo huddle-conformance > shell-ran.txt`). The hooks record which events fired and the payload keys
@@ -137,8 +146,13 @@ class Claude(Agent):
                 "--strict-mcp-config", "--allowedTools", "Read,Bash", "--output-format", "text"]
 
     def real_config(self, home):
-        base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
-        return [os.path.join(base, "settings.json"), os.path.join(base, "settings.local.json")]
+        config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+        base = config_dir or os.path.join(home, ".claude")
+        # The global config (projects, trust) is ~/.claude.json; with CLAUDE_CONFIG_DIR set it is assumed to be in that
+        # folder instead (unverified), so both are watched.
+        globals_ = [os.path.join(home, ".claude.json")] + ([os.path.join(config_dir, ".claude.json")] if config_dir else [])
+        return [os.path.join(base, "settings.json"), os.path.join(base, "settings.local.json"), *globals_,
+                os.path.join(base, "projects")]
 
 
 class Codex(Agent):
@@ -164,15 +178,15 @@ class Codex(Agent):
         write_json(files[0], {"hooks": hooks})
         with open(files[1], "w") as f:
             f.write("[features]\nhooks = true\n")
-        notes = ["CODEX_HOME points at a temporary folder; your ~/.codex is not read or written."]
+        notes = ["CODEX_HOME points at a temporary folder; your ~/.codex is not read or written, except auth.json as "
+                 "below."]
         real_home = os.environ.get("CODEX_HOME") or os.path.join(real, ".codex")
         auth = os.path.join(real_home, "auth.json")
         if os.path.isfile(auth) and not os.environ.get("OPENAI_API_KEY"):
             if not dry:
-                shutil.copy2(auth, os.path.join(home, "auth.json"))
-                files.append(os.path.join(home, "auth.json"))
-            notes.append(f"{'Would copy' if dry else 'Copied'} {auth} into the temporary CODEX_HOME so the session can sign in; it is deleted with "
-                         "the work folder.")
+                files.append(copy_credential(work, auth, os.path.join(home, "auth.json")))
+            notes.append(f"{'Would copy' if dry else 'Copied'} {auth} into the temporary CODEX_HOME so the session can "
+                         f"sign in. {CREDENTIAL_NOTE} Set OPENAI_API_KEY to avoid the copy.")
         notes.append("Codex only runs hooks a person has trusted in /hooks (read from source, not run). If no event "
                      "fires, use --manual codex: start `codex` with the printed CODEX_HOME, trust the hooks in /hooks, "
                      "then rerun with --workdir pointing at the same folder. The hook commands are the same in every "
@@ -216,10 +230,9 @@ class Gemini(Agent):
             src = os.path.join(real_dir, name)
             if os.path.isfile(src) and not os.environ.get("GEMINI_API_KEY"):
                 if not dry:
-                    shutil.copy2(src, os.path.join(gdir, name))
-                    files.append(os.path.join(gdir, name))
-                notes.append(f"{'Would copy' if dry else 'Copied'} {src} into the temporary home so the session can sign in; deleted with the work "
-                             "folder.")
+                    files.append(copy_credential(work, src, os.path.join(gdir, name)))
+                notes.append(f"{'Would copy' if dry else 'Copied'} {src} into the temporary home so the session can "
+                             f"sign in. {CREDENTIAL_NOTE}")
         # Hooks and MCP only run in trusted folders; the format of this file is unverified.
         write_json(os.path.join(gdir, "trustedFolders.json"), {self.project(work): "TRUST_FOLDER"})
         write_json(os.path.join(gdir, "settings.json"), settings)
@@ -257,13 +270,15 @@ class Copilot(Agent):
             "touched. Copilot only runs repository hooks in folders it trusts: if no event fires, use --manual copilot "
             "and trust the folder when Copilot asks.",
             "Your user-level hooks in ~/.copilot/hooks (Huddle's included) also run in this session.",
+            "If you trust the temporary folder, Copilot may record it in ~/.copilot/config.json (watched below; where "
+            "Copilot keeps trusted folders is unverified). Remove it there afterwards: the folder is deleted.",
         ]
 
     def command(self, bin_path):
         return [bin_path, "-p", PROMPT, "--allow-all-tools"]
 
     def real_config(self, home):
-        return dir_files(os.path.join(home, ".copilot", "hooks"))
+        return dir_files(os.path.join(home, ".copilot", "hooks")) + [os.path.join(home, ".copilot", "config.json")]
 
 
 class Cursor(Agent):
@@ -424,6 +439,81 @@ def read_json(path):
         return v if isinstance(v, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+CREDENTIAL_NOTE = ("The copy is deleted when this run ends (with --manual: at --analyze for this agent); if the agent "
+                   "changed it meanwhile and your file did not change, it is written back over your file first.")
+
+
+def sha256(path):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def copy_credential(work, src, dst):
+    """Copies a sign-in file into the work folder, and lists it in credentials.json there for `settle_credentials`."""
+    path = os.path.join(work, "credentials.json")
+    listed = read_json(path).get("copies", [])
+    if any(c.get("copy") == dst for c in listed):
+        settle_credentials(work, only=dst)  # a copy from an earlier --manual: keep what the agent did with it
+        listed = read_json(path).get("copies", [])
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(src, dst)
+    os.chmod(dst, 0o600)
+    listed.append({"real": src, "copy": dst, "sha256": sha256(src)})
+    write_json(path, {"copies": listed})
+    return dst
+
+
+def settle_credentials(work, only=None):
+    """Deletes the sign-in files `copy_credential` made, after writing back any the agent changed (a token refresh) over
+    the real file, if the real file did not change since it was copied. Returns what was done, one line each."""
+    path = os.path.join(work, "credentials.json")
+    listed = read_json(path).get("copies", [])
+    kept, notes = [], []
+    for c in listed:
+        real, copy, at_copy = c.get("real"), c.get("copy"), c.get("sha256")
+        if only is not None and copy != only:
+            kept.append(c)
+            continue
+        now = sha256(copy) if copy else None
+        if now is not None and now != at_copy:
+            if sha256(real) == at_copy:
+                with open(copy, "rb") as f:
+                    data = f.read()
+                with open(real, "r+b") as f:  # in place, so the real file keeps its permissions
+                    f.write(data)
+                    f.truncate()
+                notes.append(f"The agent changed its copy of {real} (a token refresh, probably): written back over "
+                             "your file.")
+            else:
+                notes.append(f"WARNING: both {real} and the agent's copy of it changed during the run; your file was "
+                             "kept as it is and the copy deleted. If the agent stops signing in, sign in again.")
+        if copy and os.path.exists(copy):
+            os.remove(copy)
+            notes.append(f"Deleted the copy of {real}.")
+    if kept:
+        write_json(path, {"copies": kept})
+    elif os.path.exists(path):
+        os.remove(path)
+    return notes
+
+
+def inside_git_tree(path):
+    """Whether `path` (or the folder it would be made in) is inside a git work tree."""
+    d = os.path.abspath(path)
+    while not os.path.isdir(d):
+        parent = os.path.dirname(d)
+        if parent == d:
+            return False
+        d = parent
+    if not shutil.which("git"):
+        return False
+    r = subprocess.run(["git", "-C", d, "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
+    return r.returncode == 0 and r.stdout.strip() == "true"
 
 
 def dir_files(d):
@@ -712,6 +802,9 @@ def main():
             ap.error("--manual/--analyze need a known agent and --workdir")
         agent, work = AGENTS[key], os.path.abspath(a.workdir)
         if a.manual:
+            if inside_git_tree(work):
+                ap.error(f"{work} is inside a git work tree: sign-in files may be copied into it, so use a folder "
+                         "outside any repository")
             os.makedirs(work, exist_ok=True)
             files, env, notes = agent.prepare(work, real_home)
             set_state(work, agent, a.scenario)
@@ -730,6 +823,7 @@ def main():
         res = analyze(work, agent, a.scenario, since=state.get("since", 0) - 1, baseline_ran=read_json(saved).get("ran"))
         if a.scenario == "observe":
             write_json(saved, {"ran": res["shell_command_ran"]})
+        res["credentials"] = settle_credentials(work)
         print(json.dumps(res, indent=2))
         return 0
 
@@ -746,6 +840,9 @@ def main():
         scenarios.insert(0, "observe")
 
     made_work = not a.workdir
+    if a.workdir and a.run and inside_git_tree(a.workdir):
+        ap.error(f"{os.path.abspath(a.workdir)} is inside a git work tree: sign-in files may be copied into it, so use "
+                 "a folder outside any repository")
     work = os.path.abspath(a.workdir) if a.workdir else tempfile.mkdtemp(prefix="huddle-conformance-")
     os.makedirs(work, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
@@ -791,7 +888,9 @@ def main():
                 entry["manual_steps"] = [f"No hook fired. Run {q(sys.executable)} {q(SCRIPT)} --manual {key} --scenario "
                                          "observe --workdir <a folder to keep>; it prints the exact steps."]
     finally:
+        results["credentials"] = settle_credentials(work)
         after = snapshot(watched)
+        results["watched"] = watched
         results["real_config_changed"] = [p for p in watched if before.get(p) != after.get(p)]
         results["workdir"] = work if (a.keep or not made_work) else None
         with open(a.out, "w") as f:
@@ -837,10 +936,15 @@ def report(results, a):
     if not a.run:
         print("\nNothing was started. Rerun with --run to start one headless session per agent and scenario "
               f"({len(results['scenarios'])} each); each spends model tokens on your account.")
-    if results["real_config_changed"]:
-        print("\nWARNING: these files in your home changed during the run: " + ", ".join(results["real_config_changed"]))
+    for n in results.get("credentials", []):
+        print(f"\n{n}")
+    watched, changed = results.get("watched", []), results["real_config_changed"]
+    if changed:
+        print(f"\nWARNING: of the {len(watched)} watched paths in your home, these changed during the run: "
+              + ", ".join(changed))
     else:
-        print("\nNone of the agents' own config files in your home changed during the run.")
+        print(f"\nNone of the {len(watched)} watched paths in your home changed during the run (the list is under "
+              "\"watched\" in the results; for a folder only its entry names are compared). Nothing else was checked.")
     print(f"Results: {os.path.abspath(a.out)}")
 
 

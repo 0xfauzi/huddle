@@ -548,38 +548,65 @@ take the team id (16 random bytes, not tied to any key) but not the founder's ke
 that is renamed to someone else does not carry the mark with it. The words: 6 from each 16-byte half of `d`, each
 `WORDS[n % 1295]; n /= 1295` on the half read as a big-endian u128 (the EFF short list, 1295 words, as invite codes).
 The bias left by the modulus is at most 1295^6 / 2^128, about 2^-66 per half. A test pins one code, and a second
-implementation (Python, `blake3` and `cryptography` packages) gave the same words when this was written.
+implementation, `tests/crosscheck/verify_code.py` (Python, with `blake3` 1.0.12 and `cryptography` 51.0.1 from PyPI),
+gives the same words.
+
+**What a match proves.** That both machines see the same team and the same machines for both people. It does not
+prove that each machine listed under a name is that person's: a machine that is in the shared team state under
+"bob" (say Mallory redeemed the `invite --me` ticket Bob pasted in a chat before Bob did) is in both views, so both
+sides compute the same words. That is why `huddle verify` lists both people's machines with their short keys (the
+first 5 bytes of the key, as 10 hex digits) and the procedure has each person read out their own: the prompt asks
+whether the words match and whether the list holds all of the person's machines and no others.
 
 **Why 12 words (124 bits).** Each word is log2(1295) = 10.34 bits.
 
-- One impostor (a machine under "bob" that is not Bob's): Bob's side is fixed by keys the attacker can't choose, so a
-  match needs a second preimage: about 2^124 work.
+- One impostor that is in Alice's view and not in Bob's (a machine under "bob" in Alice's team, while Bob sees the
+  real team without it): Bob's side is fixed by keys the attacker can't choose, so a match needs a second preimage:
+  about 2^124 work. An impostor that both views hold is the case above: the words match, and only the machine lists
+  catch it.
 - Two impostors (the attacker gives Bob a link to a copy of the team where he runs "alex", and sits in Alice's team as
-  "bob"): he picks keys on both sides, so a match is a collision search, about 2^62 work. 8 words would leave 2^41.
-  The rate an attacker can reach is not measured here; the length follows the usual floors of at least 2^60 for
-  collisions and 2^80 for second preimages.
+  "bob"): he picks keys on both sides, so a match is a collision search, about 2^62 work. Everything else in the input
+  (the real team's id and founder, Alice's keys, the names) is known in advance, so the search runs offline before
+  the call. 2^62 is within reach of a well-funded attacker: the public SHA-1 collision of 2017 took about 2^63 SHA-1
+  computations by its authors' count (the SHAttered paper; not measured here, and blake3's cost per call against
+  SHA-1's is not compared here). 8 words would leave 2^41.
+- The machine lists raise that, if both people compare every short key: each key the attacker puts under "bob" in
+  Alice's team, and under "alex" in Bob's copy, must then start with the same 5 bytes as the real key it stands in
+  for, about 2^40 key generations each. The copy's team id and founder are still free and never shown, so the search
+  can take few costly keys on one side and many cheap team ids on the other: 2^42 keys against 2^82 team ids, about
+  2^83 work in all. This is a calculation, not a measurement, and it fails if people compare only machine names.
+- More words would raise the plain bound (14 words give about 2^72 for a collision) but change every code and make
+  them longer to read. The commit-then-reveal code below removes the offline search instead, and is the planned fix.
 - One fingerprint per side (Signal's way) would be no stronger: 2^(n/2) in both cases.
 - A commit-then-reveal short code over a live connection (ZRTP style) would need only 4 words, since an attacker gets
   one try. It needs a new peer message and both people online at once, so it is left for later.
 
 **What is recorded, and where.** On a match the person says so at the prompt (default no), and this machine stores,
-in its own SQLite table `key_checks`, each of the other person's machines with their name then and the digest
-compared, keyed by `<team id>/<founder>`. Never in the team state, never in a message to a peer, so `merge` can't
+in its own SQLite table `key_checks`, each of the other person's machines with their name then, the `ts` of the
+member entry the team held for it then, and the digest compared, keyed by `<team id>/<founder>`. Never in the team state, never in a message to a peer, so `merge` can't
 create or change one and nothing is shared between one's own machines. The confirmation carries the digest that was
 shown; the daemon refuses it if the machines changed in between.
 
-**What the marks mean.** A machine is `verified` if this machine recorded its key under the person's current name;
-`changed` if the person was verified but this key wasn't among their keys then (a new machine, or a replaced one);
-else `unverified`. A person is `verified` only if each of their active machines is. A person adding a machine of their
-own doesn't change what they verified of others. A machine removed and later back with the same key and name counts
-as verified again: it is the same key. `team --json` gives each member's mark as `keys` (`verified` there still means
+**What the marks mean.** A machine is `verified` if this machine recorded its key under the person's current name and
+the team still holds the member entry that was recorded; `changed` if the person was verified but this key wasn't
+among their keys then (a new machine, or a replaced one), or the key's entry is another one now; else `unverified`. A
+person is `verified` only if each of their active machines is. A person adding a machine of their own doesn't change
+what they verified of others. A machine gets a new active entry only by joining again, so a machine that was removed
+(or left) and is back, even with the same key and name, is `changed`: `huddle remove` is how a lost or stolen machine
+is revoked, and its key must not come back already trusted. Records made before entries were recorded have entry 0,
+which matches none, so they show as `changed` until verified again. `team --json` gives each member's mark as `keys` (`verified` there still means
 a Reason sign-in proof), `project --json` gives each person's.
 
-**Who can confirm.** The CLI confirms only on a terminal with no agent's variables set, and the MCP server has no
-tool for it, so an agent told by a message to verify someone can't. Any local process of the same user can still
-send the request on the socket, which is the same trust boundary as every other local request. `Daemon::key_check`
-is where a feature that hands a person rights (project admin, `invite --me`) can require `verified` first; none does
-yet.
+**Who can confirm.** Any process running as the same user, an agent's shell tool included. The CLI confirms (and
+forgets) only on a terminal with no agent's variables set, `verify --json` leaves out the digest a confirmation takes,
+and the MCP server has no tool for it. Those stop an agent from doing it through Huddle's own commands by mistake.
+They are not a boundary: an agent can drop its variables (`env -i`), run the CLI on a pseudo-terminal, or send
+`verify_code` and then `verify_confirm` on the daemon's socket itself, which accepts any local client, as for every
+other local request. `tests/e2e/verify.py` does the last one, so this limit stays tested. A mark therefore means that
+someone using this account said the words matched. `Daemon::key_check` is where a feature that hands a person rights
+(project admin, `invite --me`) could require `verified`; none does, and none should until confirming needs something
+an agent's shell cannot produce, for example a native OS dialog. Which mechanism holds on each platform is not
+worked out yet.
 
 ## Trust and safety
 

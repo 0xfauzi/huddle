@@ -14,10 +14,17 @@ use iroh::EndpointId;
 use std::collections::HashMap;
 
 impl Daemon {
-    /// What this machine verified in its current team: endpoint to the name its person had then.
-    pub(super) fn key_checks(&self, team: &TeamState) -> HashMap<EndpointId, String> {
+    /// What this machine verified in its current team, by endpoint: the name its person had then, and whether the
+    /// team still holds the member entry that was verified (see `verify::Record`).
+    pub(super) fn key_checks(&self, team: &TeamState) -> HashMap<EndpointId, verify::Record> {
         let key = verify::team_key(&team.id, &team.founder);
-        self.inner.lock().unwrap().store.key_checks(&key).unwrap_or_default()
+        let rows = self.inner.lock().unwrap().store.key_checks(&key).unwrap_or_default();
+        rows.into_iter()
+            .map(|(e, (person, entry))| {
+                let current = team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
+                (e, verify::Record { person, current })
+            })
+            .collect()
     }
 
     /// Whether this machine verified `person`'s machine keys. A feature that hands a person rights can require
@@ -31,7 +38,12 @@ impl Daemon {
     }
 
     /// `person`'s status from their active machines, given `checks`.
-    pub(super) fn person_keys(&self, team: &TeamState, checks: &HashMap<EndpointId, String>, person: &str) -> KeyCheck {
+    pub(super) fn person_keys(
+        &self,
+        team: &TeamState,
+        checks: &HashMap<EndpointId, verify::Record>,
+        person: &str,
+    ) -> KeyCheck {
         verify::person_status(person, &endpoints(team, person), &self.person, checks)
     }
 
@@ -56,7 +68,10 @@ impl Daemon {
             bail!("the machines changed since the code was shown: run `{CLI} verify {person}` again");
         }
         let key = verify::team_key(&team.id, &team.founder);
-        self.inner.lock().unwrap().store.put_key_checks(&key, person, &theirs, digest, util::now_ms())?;
+        // Each machine with the member entry it has now: if it leaves the team and comes back, it has another.
+        let machines: Vec<(EndpointId, i64)> =
+            theirs.iter().map(|e| (*e, team.members.get(&e.to_string()).map_or(0, |m| m.body.ts))).collect();
+        self.inner.lock().unwrap().store.put_key_checks(&key, person, &machines, digest, util::now_ms())?;
         let n = theirs.len();
         Ok(format!(
             "Verified {person}'s {n} machine{} on this machine. Your other machines verify on their own; {person} runs \
@@ -161,6 +176,25 @@ mod tests {
         assert!(marks.contains(&("laptop".into(), KeyCheck::You)), "{marks:?}");
         d.verify_forget("bob").unwrap();
         assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
+    }
+
+    #[test]
+    fn a_machine_that_was_removed_and_came_back_is_not_verified() {
+        let (d, alex, bob) = alex_and_bob();
+        d.verify_confirm("bob", &d.verify_code("bob").unwrap().digest).unwrap();
+        assert_eq!(d.key_check("bob"), KeyCheck::Verified);
+        // `huddle remove bob`, then the same key joins again as bob (say from a stolen laptop's copy of ~/.huddle).
+        let team = |d: &Daemon| d.inner.lock().unwrap().team.clone().unwrap();
+        d.inner.lock().unwrap().team.as_mut().unwrap().put_member(&alex, bob.public(), "bob", "xps", false);
+        assert!(!team(&d).is_active(&bob.public()));
+        d.inner.lock().unwrap().team.as_mut().unwrap().put_member(&alex, bob.public(), "bob", "xps", true);
+        assert!(team(&d).is_active(&bob.public()));
+        assert_eq!(d.key_check("bob"), KeyCheck::Changed);
+        let marks: Vec<_> = d.machines().into_iter().map(|m| (m.machine, m.keys)).collect();
+        assert!(marks.contains(&("xps".into(), KeyCheck::Changed)), "{marks:?}");
+        // The same words as before, since the keys are the same; confirming them again counts the entry it has now.
+        d.verify_confirm("bob", &d.verify_code("bob").unwrap().digest).unwrap();
+        assert_eq!(d.key_check("bob"), KeyCheck::Verified);
     }
 
     #[test]

@@ -2,11 +2,12 @@
 
     cargo build && python3 tests/e2e/verify.py
 
-Checks that two people get the same 12 words and a third gets others, that only a person at a terminal records a
-match, that the record is this machine's alone, and that a machine bob adds later is marked as a change. Finds the
+Checks that two people get the same 12 words and a third gets others, that the CLI records a match only for a person
+at a terminal, that the record is this machine's alone, and that a machine bob adds later is marked as a change. It
+also shows the documented limit: any local process of the same user can send the confirmation to the daemon's socket. Finds the
 others on the local network, so it needs no internet (set HUDDLE_E2E_RELAYS=1 to use the default relays as well).
 """
-import json, os, pty, re, select, subprocess, sys, tempfile, time
+import json, os, pty, re, select, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -62,7 +63,7 @@ def in_terminal(who, args, answer, agent=False):
             if not chunk:
                 break
             out += chunk
-        if not answered and b"words?" in out:
+        if not answered and b"machines?" in out:
             time.sleep(0.3)
             os.write(fd, answer)
             answered = True
@@ -71,6 +72,24 @@ def in_terminal(who, args, answer, agent=False):
     except ChildProcessError:
         pass
     return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out.decode(errors="replace"))
+
+
+def rpc(who, op, **fields):
+    """One request on the daemon's local socket, as any program running as this user could send it."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(30)
+    try:
+        s.connect(os.path.join(H[who], "network.sock"))
+        s.sendall((json.dumps({"id": 1, "op": op, **fields}) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        return json.loads(buf or b"{}")
+    finally:
+        s.close()
 
 
 def team(who):
@@ -120,9 +139,12 @@ try:
           cli("alex", "team"))
 
     alex_bob, bob_alex, carol_bob = code("alex", "bob"), code("bob", "alex"), code("carol", "bob")
+    digest = lambda who, person: (rpc(who, "verify_code", person=person).get("result") or {}).get("digest")
     check("alex and bob get the same 12 words",
           len(alex_bob.get("words", [])) == 12 and alex_bob.get("words") == bob_alex.get("words")
-          and alex_bob.get("digest") == bob_alex.get("digest"), f"{alex_bob} {bob_alex}")
+          and digest("alex", "bob") == digest("bob", "alex") is not None, f"{alex_bob} {bob_alex}")
+    check("verify --json leaves out the digest a confirmation takes", alex_bob and "digest" not in alex_bob,
+          str(alex_bob))
     check("carol's code with bob is another", carol_bob.get("words") and carol_bob["words"] != alex_bob.get("words"),
           str(carol_bob))
     out = cli("alex", "verify", "alex")
@@ -143,11 +165,20 @@ try:
           and keys("alex", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], b"y\r", agent=True)
     check("nor in an agent's terminal", "Nothing was recorded" in out and keys("alex", "xps") == "unverified", out)
+    # The CLI's terminal check is not a boundary: a program of the same user (an agent's shell tool, say) can send
+    # the confirmation on the socket itself. README and DESIGN say so; this keeps them honest.
+    r = rpc("alex", "verify_confirm", person="bob", digest=digest("alex", "bob"))
+    check("any local process can confirm on the socket (the documented limit)",
+          r.get("ok") and keys("alex", "xps") == "verified", str(r))
+    rpc("alex", "verify_forget", person="bob")
+    check("and forget on the socket", keys("alex", "xps") == "unverified", str(team("alex")))
     out = in_terminal("alex", ["verify", "bob"], b"\r")
     check("at a terminal, the default answer records nothing", "Nothing was recorded" in out
           and keys("alex", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], b"y\r")
-    check("alex confirms at a terminal", "Verified bob's 1 machine" in out, out)
+    check("alex confirms at a terminal, asked about bob's machines too",
+          "Verified bob's 1 machine" in out and "is that list all of bob's machines?" in out
+          and "bob's machines here: xps (" in out, out)
     check("alex now shows bob's keys verified", keys("alex", "xps") == "verified", str(team("alex")))
     project = json.loads(cli("alex", "project", "--json") or "[]")
     check("in the project too", project and project[0].get("keys", {}).get("bob") == "verified", str(project))
@@ -161,13 +192,16 @@ try:
     check("alex shows bob's new machine as a changed key, and the old one still verified",
           until(lambda: keys("alex", "mini") == "changed") and keys("alex", "xps") == "verified", str(team("alex")))
     out = cli("alex", "team")
-    check("team says so", "new key since you verified bob: not verified" in out, out)
+    check("team says so", "new or returning key since you verified bob: not verified" in out, out)
     check("project says bob's keys changed", until(lambda: "keys changed" in cli("alex", "project")),
           cli("alex", "project"))
     out = cli("alex", "verify", "bob", "--json")
     check("the code with bob is now another one", json.loads(out).get("words") != alex_bob.get("words"), out)
 
     out = cli("alex", "verify", "bob", "--forget")
+    check("without a terminal, forget changes nothing", "Nothing was forgotten" in out
+          and keys("alex", "xps") == "verified", out)
+    out = in_terminal("alex", ["verify", "bob", "--forget"], b"")
     check("forget drops it", keys("alex", "xps") == "unverified" and keys("alex", "mini") == "unverified",
           out + str(team("alex")))
 finally:

@@ -130,14 +130,21 @@ huddle verify bob            # shows 12 words; Bob runs `huddle verify alex` and
 huddle verify bob --forget   # stop counting bob's keys as verified on this machine
 ```
 
-The words come from the team and both people's machine keys, so they match only if each side holds the other's real
-keys. Say yes only if all 12 match. `huddle team` and `huddle project` then mark bob's keys as verified. Limits:
+The words come from the team and the keys of both people's machines, so they match only if your machine and Bob's see
+the same machines for both of you. They don't show that each of those machines is really the person's: if someone
+else joined under bob's name (say with an invite Bob pasted in a chat), that machine is in both lists and the words
+still match. So you also each read out your own machines' names and short keys, which `huddle verify` lists, and
+check them against the list on your screen. Say yes only if all 12 words match and bob's list holds his machines and
+no others. `huddle team` and `huddle project` then mark bob's keys as verified. Limits:
 
 - It is per pair and manual. Bob verifying you doesn't verify him for you, and each of your machines verifies on its
   own (the record stays on the machine that made it).
-- When bob gets a machine whose key you haven't verified, his keys show as changed until you verify him again.
-- Only a person at a terminal can confirm. Agents and scripts see the marks (`team --json`, `project --json`) but
-  can't set them.
+- When bob gets a machine whose key you haven't verified, or a machine of his is removed and joins again (even with
+  the same key), his keys show as changed until you verify him again.
+- The CLI confirms, or forgets, only for a person at a terminal with no agent's variables set. That stops an agent
+  from doing it through the CLI by mistake, but it is not a security boundary: any program running as you, an
+  agent's shell tool included, can send the same request to the daemon itself. A mark means that someone using your
+  account said the words matched.
 - It marks keys; it doesn't yet restrict anything. Nothing stops an unverified person from being added to a project.
 
 Direct connections use a random UDP port each time the daemon starts. To open one port in a firewall instead, set it

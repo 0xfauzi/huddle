@@ -65,8 +65,10 @@ temporary `CODEX_HOME` or `GEMINI_CLI_HOME`, or project hook files inside the wo
 opencode), runs a fixed prompt that asks for one file read and one shell command, and records which events fired and
 the payload keys with values replaced by their JSON type. Scenarios: `observe` (baseline), `deny`, `exit2`, `timeout`
 (the pre-tool hook sleeps past its timeout) and `crash` (the pre-tool hook exits 1). The verdict comes from whether the
-shell command's output file exists afterwards. It hashes each agent's own config files in your home before and after,
-and reports any change. Results go to `conformance-results.json` and a table.
+shell command's output file exists afterwards. Before and after, it hashes a fixed list of agent files in your home
+(for example Claude Code's settings files and `~/.claude.json`, Copilot's `~/.copilot/config.json`) and the entry
+names of a few agent folders (such as `~/.claude/projects`), and reports any change. Anything not on that list is not
+checked, and the agents it starts may write their own state there. Results go to `conformance-results.json` and a table.
 
 Limits that are known before anyone runs it:
 
@@ -76,8 +78,13 @@ Limits that are known before anyone runs it:
 - Antigravity is manual only: `--manual antigravity --scenario S --workdir DIR` prints the hook definition to add to
   `~/.gemini/config/hooks.json` by hand, and `--analyze antigravity --scenario S --workdir DIR` reads the result.
 - For Codex and Gemini CLI the temporary home needs sign-in files: the script copies `auth.json` (Codex) or
-  `oauth_creds.json` and `google_accounts.json` (Gemini CLI) into it and deletes them with the work folder, unless
-  `OPENAI_API_KEY` or `GEMINI_API_KEY` is set. Whether that is enough to sign in is unverified.
+  `oauth_creds.json` and `google_accounts.json` (Gemini CLI) into it, unless `OPENAI_API_KEY` or `GEMINI_API_KEY` is
+  set. With `--run` the copies are deleted when the run ends, whether or not the work folder is kept. With `--manual`
+  they stay in the work folder until `--analyze` for that agent, or a later `--run` with the same `--workdir`, deletes
+  them, so `--manual` (and `--run --workdir`) refuses a folder inside a git work tree. Before a copy is deleted, if the
+  agent changed it (a token refresh, for example) and your real file did not change meanwhile, the copy is written
+  back over your real file, so a rotated refresh token is not lost. Whether Codex or Gemini CLI rotate refresh tokens,
+  and whether the copies are enough to sign in, is unverified.
 - For Copilot, Cursor and opencode the user-level hooks and plugins, Huddle's included, also run in the test session.
 - The Claude Code flags (`-p`, `--settings`, `--setting-sources`, `--strict-mcp-config`, `--allowedTools`) were
   checked against `claude --help` of Claude Code 2.1.353, but no session was started. The other command lines

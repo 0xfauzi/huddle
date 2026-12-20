@@ -292,7 +292,7 @@ fn keys(k: KeyCheck, person: &str) -> String {
         KeyCheck::You => String::new(),
         KeyCheck::Verified => "keys verified".into(),
         KeyCheck::Unverified => "keys not verified".into(),
-        KeyCheck::Changed => format!("new key since you verified {person}: not verified"),
+        KeyCheck::Changed => format!("new or returning key since you verified {person}: not verified"),
     }
 }
 
@@ -309,15 +309,18 @@ pub fn verify(v: &VerifyInfo) -> String {
     for group in v.words.chunks(4) {
         let _ = writeln!(out, "    {}", group.join(" "));
     }
-    let _ = writeln!(out, "\nThey cover your machines: {}", v.mine.join(", "));
-    let _ = writeln!(out, "and {}'s: {}", v.person, v.theirs.join(", "));
+    let _ = writeln!(out, "\nYour machines: {}", v.mine.join(", "));
+    let _ = writeln!(out, "{}'s machines: {}", v.person, v.theirs.join(", "));
     let _ = writeln!(
         out,
-        "\nAsk {} to run `{} verify` with your name and read you their words, by voice or in person: not through Huddle \
-         or a chat, which whoever is in the middle could change. All {} must match.",
-        v.person,
-        crate::CLI,
-        v.words.len()
+        "\nAsk {p} to run `{cli} verify` with your name. Then, by voice or in person (not through Huddle or a chat, which \
+         whoever is in the middle could change):\n\
+         - {p} reads you their {n} words: all {n} must match.\n\
+         - You each read out your own machines' names and short keys, and the other checks them against the list here.\n\
+         Matching words show only that you both see the same machines. The lists show that each of them is really {p}'s.",
+        p = v.person,
+        cli = crate::CLI,
+        n = v.words.len()
     );
     out
 }
@@ -537,6 +540,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_verify_code_asks_both_people_to_check_each_others_machines() {
+        let v = VerifyInfo {
+            person: "bob".into(),
+            words: (0..12).map(|i| format!("w{i}")).collect(),
+            digest: "00".repeat(32),
+            status: KeyCheck::Unverified,
+            mine: vec!["laptop (1a2b3c4d5e)".into()],
+            theirs: vec!["xps (5e4d3c2b1a)".into(), "mini (0011223344)".into()],
+        };
+        let out = verify(&v);
+        assert!(out.contains("w0 w1 w2 w3\n"), "{out}");
+        assert!(out.contains("Your machines: laptop (1a2b3c4d5e)\n"), "{out}");
+        assert!(out.contains("bob's machines: xps (5e4d3c2b1a), mini (0011223344)\n"), "{out}");
+        assert!(out.contains("read out your own machines' names and short keys"), "{out}");
+        assert!(out.contains("all 12 must match"), "{out}");
+        // The digest the confirmation takes is never shown.
+        assert!(!out.contains(&v.digest), "{out}");
+    }
+
+    #[test]
     fn a_team_shows_its_relay_or_the_default() {
         let mut t = TeamInfo {
             id: "00112233445566778899aabbccddeeff".into(),
@@ -593,7 +616,7 @@ mod tests {
         let line = |machine: &str| out.lines().find(|l| l.contains(machine)).unwrap().to_string();
         assert!(line("mbp").ends_with("this machine"), "{out}");
         assert!(line("xps").ends_with("direct 4ms    keys verified"), "{out}");
-        assert!(line("tablet").ends_with("new key since you verified bob: not verified"), "{out}");
+        assert!(line("tablet").ends_with("new or returning key since you verified bob: not verified"), "{out}");
         assert!(line("air").ends_with("keys not verified"), "{out}");
         assert!(out.contains("huddle verify <person>"), "{out}");
 

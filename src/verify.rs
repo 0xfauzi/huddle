@@ -72,14 +72,25 @@ pub fn words(d: &[u8; 32]) -> [&'static str; LEN] {
     out
 }
 
-/// One machine of `person`, given what this machine verified (`checks`: endpoint to the name it had then).
-pub fn machine_status(person: &str, endpoint: &EndpointId, me: &str, checks: &HashMap<EndpointId, String>) -> KeyCheck {
+/// What this machine recorded for one machine key it verified.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Record {
+    /// The name the machine's person had when it was verified.
+    pub person: String,
+    /// Whether the team still holds the member entry that was verified. A machine gets a new active entry only by
+    /// joining again, so after it was removed (or left) and came back, this is false: a returning key, which may be a
+    /// stolen one, is not counted as verified.
+    pub current: bool,
+}
+
+/// One machine of `person`, given what this machine verified (`checks`, by endpoint).
+pub fn machine_status(person: &str, endpoint: &EndpointId, me: &str, checks: &HashMap<EndpointId, Record>) -> KeyCheck {
     if person == me {
         KeyCheck::You
-    } else if checks.get(endpoint).is_some_and(|p| p == person) {
+    } else if checks.get(endpoint).is_some_and(|r| r.person == person && r.current) {
         KeyCheck::Verified
-    } else if checks.values().any(|p| p == person) {
-        // The person was verified, and this key of theirs wasn't among the ones that were.
+    } else if checks.values().any(|r| r.person == person) {
+        // The person was verified, and this key of theirs wasn't among the ones that were, or it left the team since.
         KeyCheck::Changed
     } else {
         KeyCheck::Unverified
@@ -91,7 +102,7 @@ pub fn person_status(
     person: &str,
     endpoints: &[EndpointId],
     me: &str,
-    checks: &HashMap<EndpointId, String>,
+    checks: &HashMap<EndpointId, Record>,
 ) -> KeyCheck {
     if person == me {
         return KeyCheck::You;
@@ -193,7 +204,8 @@ mod tests {
     #[test]
     fn what_counts_as_verified() {
         let (a1, b1, b2, c1) = (key(1), key(2), key(4), key(5));
-        let mut checks = HashMap::from([(b1, "bob".to_string())]);
+        let rec = |current| Record { person: "bob".into(), current };
+        let mut checks = HashMap::from([(b1, rec(true))]);
         assert_eq!(machine_status("alex", &a1, "alex", &checks), KeyCheck::You);
         assert_eq!(person_status("alex", &[a1], "alex", &checks), KeyCheck::You);
         assert_eq!(machine_status("bob", &b1, "alex", &checks), KeyCheck::Verified);
@@ -209,6 +221,11 @@ mod tests {
         // Nobody verified, or no machine.
         assert_eq!(person_status("carol", &[c1], "alex", &checks), KeyCheck::Unverified);
         assert_eq!(person_status("bob", &[], "alex", &checks), KeyCheck::Unverified);
+        // bob's verified machine left the team (removed, or it left) and is back under the same key and name: a
+        // change, not verified, since the key may be in other hands now.
+        checks.insert(b1, rec(false));
+        assert_eq!(machine_status("bob", &b1, "alex", &checks), KeyCheck::Changed);
+        assert_eq!(person_status("bob", &[b1], "alex", &checks), KeyCheck::Changed);
         checks.clear();
         assert_eq!(person_status("bob", &[b1], "alex", &checks), KeyCheck::Unverified);
     }

@@ -657,35 +657,49 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             println!("{}", shown(&link.call::<String>(req).await?));
         }
+        // Only a person at a terminal changes what this machine verified. This keeps an agent told by a message from
+        // doing it through the CLI by mistake; it is not a security boundary: any program running as this user, an
+        // agent's shell tool included, can send the same request to the daemon (DESIGN.md, "Who can confirm").
         Cmd::Verify { person, forget: true, .. } => {
+            if !wizard::interactive() || agent_shell() {
+                println!("Nothing was forgotten: run `{CLI} verify {person} --forget` in a terminal.");
+                return Ok(());
+            }
             println!("{}", shown(&link.call::<String>(Request::VerifyForget { person }).await?))
         }
         Cmd::Verify { person, forget: false, json } => {
             let v: VerifyInfo = link.call(Request::VerifyCode { person: person.clone() }).await?;
             if json {
-                println!("{}", shown(&serde_json::to_string_pretty(&v)?));
+                // Without the digest the confirmation takes: what to compare, not what to send back.
+                let mut out = serde_json::to_value(&v)?;
+                if let Some(o) = out.as_object_mut() {
+                    o.remove("digest");
+                }
+                println!("{}", shown(&serde_json::to_string_pretty(&out)?));
                 return Ok(());
             }
             print!("{}", shown(&render::verify(&v)));
-            // Only a person at a terminal confirms: an agent told to by a message can't, even in a terminal of its own.
             if !wizard::interactive() || agent_shell() {
                 println!(
                     "\nNothing was recorded: run `{CLI} verify {person}` in a terminal to confirm the words match."
                 );
                 return Ok(());
             }
-            println!();
-            let same = cliclack::confirm(format!("Does {person} see exactly these {} words?", v.words.len()))
-                .initial_value(false)
-                .interact()
-                .unwrap_or(false);
+            println!("\n{person}'s machines here: {}", v.theirs.join(", "));
+            let n = v.words.len();
+            let same =
+                cliclack::confirm(format!("Do all {n} words match, and is that list all of {person}'s machines?"))
+                    .initial_value(false)
+                    .interact()
+                    .unwrap_or(false);
             if same {
                 let req = Request::VerifyConfirm { person, digest: v.digest };
                 println!("{}", shown(&link.call::<String>(req).await?));
             } else {
                 println!(
                     "Nothing was recorded. If the words differ while `{CLI} team` shows the same machines on both sides, \
-                     one of these machines is not who it says it is."
+                     one of these machines is not who it says it is. If the words match but {person} doesn't have one \
+                     of the machines listed, that machine is someone else's under {person}'s name: `{CLI} remove` it."
                 );
             }
         }
