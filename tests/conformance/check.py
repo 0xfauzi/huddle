@@ -30,13 +30,13 @@ shell command (`echo huddle-conformance > shell-ran.txt`). The hooks record whic
 
 The verdict comes from the file system: if `shell-ran.txt` exists after the session, the shell command ran.
 
-Agents that cannot be driven headlessly (Antigravity), or whose hooks need a person's approval first (Codex), get
-manual steps: `--manual AGENT --scenario S --workdir DIR` prepares the files and prints what to do, and
+Agents whose hooks need a person's approval first (Codex), or fire in no headless session (the Antigravity App),
+get manual steps: `--manual AGENT --scenario S --workdir DIR` prepares the files and prints what to do, and
 `--analyze AGENT --scenario S --workdir DIR` reads the result.
 
-This script has not been run against real agents by its author. It was only run against stand-in programs, which
-tests its own plumbing. The config formats come from docs/agent-capabilities.md and src/setup.rs; the Claude Code flags
-were checked against `claude --help` (2.1.353); every other command line is unverified.
+The config formats come from docs/agent-capabilities.md and src/setup.rs; the Claude Code flags were checked against
+`claude --help` (2.1.353). The Antigravity CLI command line was run against agy 1.6.1 with the observe, deny, timeout
+and crash scenarios. Every other command line is unverified, and no other agent was run by the script's author.
 """
 import argparse, hashlib, json, os, platform, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
@@ -340,9 +340,10 @@ class OpenCode(Agent):
 
 
 class Antigravity(Agent):
-    key, title, bins = "antigravity", "Google Antigravity", ["antigravity"]
+    key, title, bins = "antigravity", "Google Antigravity CLI", ["agy"]
     pre_events, post_events = ["PreToolUse"], ["PostToolUse"]
-    headless = False
+    # Sign-in files of the Antigravity CLI, under ~/.gemini/antigravity-cli (seen with agy 1.6.1 on Linux).
+    tokens = ("antigravity-oauth-token-unified", "antigravity-oauth-token-unified-session")
 
     def events(self):
         return ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "PostInvocation", "Stop"]
@@ -351,34 +352,58 @@ class Antigravity(Agent):
         handler = lambda ev: {"type": "command", "command": recorder(work, self.key, ev), "timeout": self.timeout(ev)}
         d = {"enabled": True}
         for ev in self.events():
-            d[ev] = [{"matcher": ".*", "hooks": [handler(ev)]}] if ev in ("PreToolUse", "PostToolUse") else [handler(ev)]
+            d[ev] = [{"matcher": "*", "hooks": [handler(ev)]}] if ev in ("PreToolUse", "PostToolUse") else [handler(ev)]
         return d
 
     def prepare(self, work, real, dry=False):
-        path = os.path.join(work, self.key, "hooks-definition.json")
+        # Workspace hooks: `agy -p` reads <project>/.agents/hooks.json with no folder trust prompt (agy 1.6.1).
+        path = os.path.join(self.project(work), ".agents", "hooks.json")
         write_json(path, {"huddle-conformance": self.definition(work)})
-        return [path], {}, [
-            "Antigravity reads hooks only from ~/.gemini/config/hooks.json (and workspace or plugin hooks whose paths "
-            "were not read), and no headless mode was found, so this script does not start it and does not edit that "
-            "file. Follow the manual steps.",
-        ]
+        files, env = [path], {}
+        notes = ["The hooks go into the project's .agents/hooks.json, which the Antigravity CLI reads as workspace "
+                 "hooks. It also reads ~/.gemini/config/hooks.json, so the session runs in a temporary home."]
+        real_dir = os.path.join(real, ".gemini", "antigravity-cli")
+        found = [n for n in self.tokens if os.path.isfile(os.path.join(real_dir, n))]
+        if found:
+            home = os.path.join(work, self.key, "home")
+            cli_dir = os.path.join(home, ".gemini", "antigravity-cli")
+            os.makedirs(cli_dir, exist_ok=True)
+            for name in found:
+                src = os.path.join(real_dir, name)
+                if not dry:
+                    files.append(copy_credential(work, src, os.path.join(cli_dir, name)))
+                notes.append(f"{'Would copy' if dry else 'Copied'} {src} into the temporary home so the session can "
+                             f"sign in. {CREDENTIAL_NOTE}")
+            env = {"USERPROFILE": home} if os.name == "nt" else {"HOME": home}
+            if os.name == "nt":
+                notes.append("On Windows the temporary home is given as USERPROFILE: unverified.")
+        else:
+            notes.append(f"No sign-in file was found in {real_dir} (it may be in the system keyring), so the session "
+                         "runs with your own home: hooks in ~/.gemini/config/hooks.json (Huddle's, say) run too, and "
+                         "the conversation is saved there.")
+        notes.append("The temporary home holds no permission settings: in agy 1.6.1 on Linux the CLI's default mode "
+                     "ran the read, the edit and the shell command without approval. If your account has no auto "
+                     "mode, the shell command may be soft-denied (a notice on stderr): then the observe baseline does not "
+                     "run it, and the other verdicts say so.")
+        return files, env, notes
+
+    def command(self, bin_path):
+        # Checked against `agy --help` and real sessions of agy 1.6.1.
+        return [bin_path, "-p", PROMPT, "--output-format", "json"]
 
     def manual(self, work, scenario="<scenario>"):
-        real = os.path.join(os.path.expanduser("~"), ".gemini", "config", "hooks.json")
-        defn = os.path.join(work, self.key, "hooks-definition.json")
         return [
-            f"Back up {real}.",
-            f"Add the key \"huddle-conformance\" from {defn} to the top-level object of {real}.",
-            "Reload Antigravity's configuration (or restart the App) so it reads the hook.",
-            f"In the Antigravity App, open the folder {self.project(work)} and start a new conversation.",
+            f"In the Antigravity App, open the folder {self.project(work)} and trust it (workspace hooks are blocked "
+            "in Restricted Mode until then). Its .agents/hooks.json holds the hooks.",
+            "Start a new conversation.",
             f"Paste this prompt: {PROMPT}",
             f"Run: {q(sys.executable)} {q(SCRIPT)} --analyze antigravity --scenario {scenario} --workdir {q(work)}",
-            f"Remove the \"huddle-conformance\" key from {real} (or restore the backup).",
             "For the next scenario, run --manual antigravity --scenario <next> with the same --workdir first.",
         ]
 
     def real_config(self, home):
-        return [os.path.join(home, ".gemini", "config", "hooks.json")]
+        base = os.path.join(home, ".gemini")
+        return [os.path.join(base, "config", "hooks.json"), os.path.join(base, "antigravity-cli", "settings.json")]
 
 
 AGENTS = {a.key: a for a in (Claude(), Codex(), Gemini(), Copilot(), Cursor(), OpenCode(), Antigravity())}
