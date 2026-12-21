@@ -235,6 +235,7 @@ impl Daemon {
             keep: false,
             codex_home: None,
             seen: None,
+            framed: None,
         };
         if let Err(e) = self.hook(call).await {
             log(&format!("couldn't register {}/terminal: {e:#}", self.person));

@@ -22,8 +22,7 @@ pub const MAX_GUESTS: usize = 4;
 /// Waiting suggestions per hosted session, and per guest.
 pub const MAX_SUGGESTIONS: usize = 16;
 pub const MAX_SUGGESTIONS_PER_GUEST: usize = 8;
-/// Part B's driver prompts.
-#[allow(dead_code)]
+/// A driver's prompts waiting per hosted session.
 pub const MAX_WAITING_PROMPTS: usize = 8;
 pub const QUEUE_TTL_MS: i64 = 15 * 60_000;
 pub const JOIN_WAIT_SECS: u64 = 10;
@@ -115,6 +114,18 @@ fn check(ok: bool, why: &str) -> Result<(), String> {
 /// Whether an input is one a real guest makes, with `text` the exact text its hash binds. Anything else is refused
 /// unread. The signature, the people and the grant are checked elsewhere.
 pub fn well_formed_input(s: &Signed<GuestInput>, text: &str) -> Result<(), String> {
+    well_formed_fields(s)?;
+    check(!text.trim().is_empty(), "its text is empty")?;
+    let chars = text.chars().count();
+    check(chars <= MAX_TEXT, "its text is longer than 4000 characters")?;
+    check(text.len() <= MAX_TEXT_BYTES, "its text is larger than 16384 bytes")?;
+    check(s.body.text_len as usize == chars, "its text is not the length it says")?;
+    check(text_hash(text) == s.body.text_hash, "its text is not the one its hash binds")?;
+    Ok(())
+}
+
+/// The checks of `well_formed_input` that need no text: for a record whose text was left out (`--redact`).
+pub fn well_formed_fields(s: &Signed<GuestInput>) -> Result<(), String> {
     let b = &s.body;
     check(b.v == 1, "not an input this build reads")?;
     check(is_ulid(&b.id), "its id is not a ULID")?;
@@ -125,12 +136,7 @@ pub fn well_formed_input(s: &Signed<GuestInput>, text: &str) -> Result<(), Strin
     check(b.repo.as_deref().is_none_or(|r| r.len() <= 100 && !r.chars().any(char::is_control)), "its repository")?;
     check(is_ulid(&b.grant), "its grant is not a ULID")?;
     check(crate::approval::is_hex(&b.text_hash, 64), "its text hash is not 64 hex digits")?;
-    check(!text.trim().is_empty(), "its text is empty")?;
-    let chars = text.chars().count();
-    check(chars <= MAX_TEXT, "its text is longer than 4000 characters")?;
-    check(text.len() <= MAX_TEXT_BYTES, "its text is larger than 16384 bytes")?;
-    check(b.text_len as usize == chars, "its text is not the length it says")?;
-    check(text_hash(text) == b.text_hash, "its text is not the one its hash binds")?;
+    check(b.text_len >= 1 && b.text_len as usize <= MAX_TEXT, "its text length is out of bounds")?;
     check((b.epoch == 0) == (b.role == Role::Suggest), "its epoch does not fit its role")?;
     Ok(())
 }

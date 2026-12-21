@@ -460,9 +460,13 @@ impl Daemon {
     /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject. What it logged
     /// goes to teammates' machines once it is done.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        // A hosted Claude Code session: whether it is in a turn, and the halt a take-back set (`drive`).
+        let halt = (h.agent == agent::CLAUDE_CODE)
+            .then(|| self.drive_hook(&format!("{}:{}", h.agent, h.session_id), &h.event, h.framed))
+            .flatten();
         let reply = self.hook_now(h).await;
         self.flush_activity();
-        reply
+        reply.map(|r| HookReply { halt, ..r })
     }
 
     async fn hook_now(self: &Arc<Self>, mut h: HookCall) -> Result<HookReply> {
@@ -546,6 +550,7 @@ impl Daemon {
             codex_home,
             activity,
             seen: _,
+            framed: _,
         } = h;
         let (agent, event) = (agent.as_str(), event.as_str());
         let key = format!("{agent}:{session_id}");
@@ -748,7 +753,7 @@ impl Daemon {
             } else {
                 event == "start"
             };
-        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro), content: None })
+        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro), content: None, halt: None })
     }
 
     /// The repository a hook's targets belong to, when it has any and its working folder `cwd` is in a repository:
@@ -1197,6 +1202,7 @@ mod tests {
         let doing = HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "claude-code".into(),
             event: "doing".into(),
             session_id: "b".into(),
@@ -1245,6 +1251,7 @@ mod tests {
         let call = |id: &str| HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "claude-code".into(),
             event: "start".into(),
             session_id: id.into(),
@@ -1277,6 +1284,7 @@ mod tests {
         let call = |event: &str| HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "antigravity".into(),
             event: event.into(),
             session_id: "c1".into(),
@@ -1332,6 +1340,7 @@ mod tests {
             d.hook(HookCall {
                 activity: None,
                 through_reason: Some(false),
+                framed: None,
                 agent: "hermes".into(),
                 event: event.into(),
                 session_id: "p:1".into(),
@@ -1517,6 +1526,7 @@ mod tests {
         let cli = |id: &str, keep: bool| HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "cli".into(),
             event: "stop".into(),
             session_id: id.into(),
@@ -1678,6 +1688,7 @@ mod tests {
         let call = |id: &str, event: &str| HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "claude-code".into(),
             event: event.into(),
             session_id: id.into(),
@@ -1714,6 +1725,7 @@ mod tests {
         HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "gemini".into(),
             event: event.into(),
             session_id: id.into(),
@@ -2073,6 +2085,7 @@ mod tests {
         HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
             session_id: id.into(),
@@ -2673,6 +2686,7 @@ mod tests {
         let call = HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "cli".into(),
             event: "stop".into(),
             session_id: "terminal".into(),
@@ -2854,6 +2868,7 @@ mod tests {
         let call = |id: &str, event: &str, dirs: &[&str]| HookCall {
             activity: None,
             through_reason: Some(false),
+            framed: None,
             agent: "cursor".into(),
             event: event.into(),
             session_id: id.into(),

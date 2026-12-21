@@ -135,6 +135,13 @@ pub fn socket_for(session_id: Option<&str>, pid: Option<u32>) -> Option<ClaudeSo
     Some(ClaudeSocket { path: c.messaging_socket_path?.into(), token: peer_token(c.pid) })
 }
 
+/// `socket_for` by session id, reading the registry of the Claude Code directory `dir` too: for tests.
+#[cfg(test)]
+pub fn socket_in(dir: &std::path::Path, session_id: &str) -> Option<ClaudeSocket> {
+    let c = scan_in(&[dir.to_path_buf()]).into_iter().find(|c| c.session_id.as_deref() == Some(session_id))?;
+    Some(ClaudeSocket { path: c.messaging_socket_path?.into(), token: peer_token(c.pid) })
+}
+
 /// The token a session's messaging socket wants from its peers, which Claude Code asks for on Windows only. It
 /// leaves it for them in `~/.claude/sessions/<pid>.<hash>.key`.
 pub fn peer_token(pid: u32) -> Option<String> {

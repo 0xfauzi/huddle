@@ -241,7 +241,8 @@ How it is built, what `verify` proves and what it cannot: [DESIGN.md](DESIGN.md#
 ## Joined sessions
 
 A teammate can join a Claude Code session of yours and work in it with you: they see it in full and send you
-suggestions, which reach the session only when you forward them. You are the host; they are a guest.
+suggestions, which reach the session only when you forward them, or, once you make them the driver, prompts. You are
+the host; they are a guest.
 
 ```sh
 huddle grant bob watch-full --session web-1 --for 2h   # bob may see that session in full (a window confirms it)
@@ -260,7 +261,18 @@ huddle join-session alice/web-1                        # bob, on his machine: jo
   guest is told either way.
 - **Ending.** Hosting ends when `huddle host` ends (`end`, Ctrl+C), when the session ends, or when the guest's grant
   ends or is revoked. A guest leaves with `:leave`, Ctrl+C or the end of input.
-- **Not built yet.** Passing the driver right to a guest (`pass`, `take`, `:p`): a guest's prompts are refused for now.
+- **Driving.** `huddle pass bob` (a window confirms it) makes bob the driver: his prompts (`:p TEXT` in his view)
+  wait in your host view, and you send each with `! huddle turn CODE`. With `--direct` (Claude Code only) they go in by
+  themselves whenever the session is idle, as a message from another session; your permission prompts and the gate
+  still apply. Only the driver's prompts get in, and a pass gives bob a drive grant over the session for `--for` (1
+  hour by default) unless he holds one.
+- **Taking it back.** `huddle take` (no window, from any terminal, or `take` in the host view) makes you the driver
+  again at once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next
+  tool call. `--revoke` also revokes bob's drive grant. bob gives it back with `:give-back`. It also comes back to you
+  when bob leaves, his grant ends, hosting ends or your daemon restarts. While bob drives he is not asked to approve
+  the session's tool calls.
+- **Checking.** Each driver change and each prompt sent in is a row in your approval record:
+  `huddle approvals verify --file alice.json --witness bob.json --guest bob=KEY` checks them.
 
 How it is built, what is signed, and what rests on Claude Code's documentation only:
 [DESIGN.md](DESIGN.md#joined-sessions).

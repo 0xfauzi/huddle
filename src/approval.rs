@@ -652,6 +652,45 @@ pub enum RecordBody {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         policy_cleared: bool,
     },
+    /// Who may send prompts into a hosted session changed (a joined session, `daemon::drive`). `driver` None: the
+    /// host. why: pass | take | take-revoke | left | replaced | grant-ended | session-ended | host-ended | restart.
+    DriverChange {
+        session: String,
+        driver: Option<String>,
+        machine: Option<EndpointId>,
+        grant: Option<String>,
+        epoch: u64,
+        mode: String,
+        why: String,
+    },
+    /// A guest's input released into the hosted session: the guest's signed input, its text (left out by `--redact`),
+    /// how it went in ("forward": the host ran `huddle turn`; "direct": this daemon posted it), and the evidence for
+    /// the grant it was sent under. `evidence.approver_entry` holds the guest machine's entry, `gate_entry` the host's.
+    GuestTurn {
+        turn: Signed<crate::joined::GuestInput>,
+        input: Option<String>,
+        release: String,
+        evidence: Evidence,
+    },
+    /// A driver's prompt this machine refused or dropped, and why.
+    GuestTurnRefused {
+        turn: Signed<crate::joined::GuestInput>,
+        why: String,
+    },
+    /// A released prompt this machine could not write into the session.
+    GuestTurnFailed {
+        why: String,
+    },
+    /// On a guest's machine: an input it signed and sent to a host.
+    GuestSent {
+        turn: Signed<crate::joined::GuestInput>,
+        input: Option<String>,
+    },
+    /// On a guest's machine: what the host's machine said finally became of an input it sent.
+    GuestOutcome {
+        state: String,
+        note: String,
+    },
 }
 
 impl RecordBody {
@@ -757,6 +796,26 @@ pub struct VerifyOpts {
     /// Approvers' machine keys the verifier knows from elsewhere (`--approver NAME=KEY`): an answer in a pinned
     /// person's name signed by any other key fails.
     pub approvers: Vec<(String, EndpointId)>,
+    /// Guests' machine keys the verifier knows from elsewhere (`--guest NAME=KEY`): a guest turn in a pinned person's
+    /// name signed by any other key fails.
+    pub guests: Vec<(String, EndpointId)>,
+}
+
+/// One guest turn in the record, and what ties its signing key to the guest's name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GuestTurnSeen {
+    pub seq: u64,
+    /// The input's id.
+    pub turn: String,
+    pub guest: String,
+    /// The full machine key that signed it.
+    pub machine: EndpointId,
+    /// "suggest" or "drive".
+    pub role: String,
+    /// "forward" or "direct".
+    pub release: String,
+    /// `pinned` (`--guest`), `witness` (in that machine's own bundle) or `evidence`.
+    pub identity: String,
 }
 
 /// One allow in the record, and what ties its signing key to the approver's name.
@@ -793,6 +852,18 @@ pub struct Counts {
     pub ran_after_deny: u64,
     pub ungated: u64,
     pub gate_off_periods: u64,
+    #[serde(default)]
+    pub guest_turns: u64,
+    #[serde(default)]
+    pub guest_forward: u64,
+    #[serde(default)]
+    pub guest_direct: u64,
+    #[serde(default)]
+    pub guest_refused: u64,
+    #[serde(default)]
+    pub guest_failed: u64,
+    #[serde(default)]
+    pub driver_changes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -809,6 +880,9 @@ pub struct VerifyReport {
     /// Every allow in the span, with its signer in full.
     #[serde(default)]
     pub allows: Vec<AllowSeen>,
+    /// Every guest turn in the span, with its signer in full.
+    #[serde(default)]
+    pub guest_turns: Vec<GuestTurnSeen>,
 }
 
 /// Findings as they are found: each with the time of its row, and whether `since` may leave it out.
@@ -1033,6 +1107,75 @@ pub fn check_grant_at(e: &Evidence, req: &ApprovalRequest, a: &ApprovalAnswer, a
     Ok(())
 }
 
+/// Grant rules 1 to 11, as `check_grant_at` checks them for an answer, for a guest turn at `at`, the host's clock when
+/// it released the turn: the grant is a drive grant (a prompt) or a watch-full grant (a suggestion) to the guest from
+/// the host, signed by an active machine of the host's, pinning the guest's machine, for the session and repository
+/// the input names, in a project that holds both machines. Rule 2 (revoked) and rule 12 are not checked.
+pub fn check_guest_grant_at(e: &Evidence, turn: &Signed<crate::joined::GuestInput>, at: i64) -> Result<(), String> {
+    let t = &turn.body;
+    let g = &e.grant;
+    let gb = &g.body;
+    let domain = crate::verify::team_key(&e.team_id, &e.founder);
+    let (ge_, gre, he) = (&e.approver_entry.body, &e.grantor_entry.body, &e.gate_entry.body);
+    let right = match t.role {
+        crate::joined::Role::Drive => Right::Drive,
+        crate::joined::Role::Suggest => Right::WatchFull,
+    };
+    check(gb.id == t.grant, "the grant in the row is not the one the turn names")?;
+    check(
+        gb.right == right && gb.grantee == t.guest && ge_.person == t.guest,
+        "rule 1: the grant does not give the guest the right this turn needs",
+    )?;
+    check(
+        at < grant::effective_expiry(gb, e.grant_received_at),
+        "rule 3: the grant had ended when the turn was released",
+    )?;
+    check(
+        gb.issued_at <= e.grant_received_at.saturating_add(grant::SKEW_MS),
+        "rule 4: the grant was issued later than it arrived",
+    )?;
+    check(grant::well_formed(g) && g.verify(&domain, grant::KIND), "rule 5: the grant's signature does not match")?;
+    check(
+        g.by == gre.endpoint && gre.person == gb.grantor && gre.active,
+        "rule 6: the grant is not signed by an active machine of the grantor",
+    )?;
+    check(
+        gb.grantor == t.host && he.person == gb.grantor && he.endpoint == t.origin && he.active,
+        "rule 7: the grantor is not the session's host on the host's machine",
+    )?;
+    check(
+        gb.session.as_ref().is_none_or(|s| s.origin == t.origin && s.session == t.session),
+        "rule 8: the grant covers another session",
+    )?;
+    check(ge_.active && ge_.person == t.guest, "rule 9: the guest's machine was not an active one of theirs")?;
+    check(
+        gb.to.iter().any(|p| p.endpoint == ge_.endpoint && p.entry == ge_.ts),
+        "rule 10: the grant does not pin the guest's machine with that member entry",
+    )?;
+    let p = e.project.as_ref().ok_or("rule 11: the row holds no project entry")?;
+    let pb = &p.body;
+    check(p.verify(&e.team_id, "project"), "rule 11: the project entry's signature does not match")?;
+    check(pb.project == gb.project, "rule 11: the project entry is another project")?;
+    check(
+        pb.admins.iter().any(|a| pb.members.get(a).is_some_and(|pins| project_machines(e, pins, a).contains(&p.by))),
+        "rule 11: the project entry is not signed by a machine of one of its admins",
+    )?;
+    check(!pb.archived, "rule 11: the project was archived")?;
+    let repo = t.repo.as_deref().map(crate::project::repo_key);
+    check(
+        pb.repos.iter().any(|r| r == crate::project::EVERY || Some(r) == repo.as_ref()),
+        "rule 11: the project does not list the session's repository",
+    )?;
+    let holds = |person: &str, m: &EndpointId| {
+        pb.members.get(person).is_some_and(|pins| project_machines(e, pins, person).contains(m))
+    };
+    check(
+        holds(&t.guest, &ge_.endpoint) && holds(&t.host, &t.origin),
+        "rule 11: the project does not hold both machines",
+    )?;
+    Ok(())
+}
+
 /// V9 for one witness: its own chain, then whether it and `b` tell the same story of every request `b`'s machine sent
 /// it. Findings carry the time of the row they are about, for `since`.
 pub fn compare_witness(b: &Bundle, w: &Bundle, since: Option<i64>) -> (Vec<Finding>, Vec<Finding>) {
@@ -1175,6 +1318,53 @@ pub fn compare_witness(b: &Bundle, w: &Bundle, since: Option<i64>) -> (Vec<Findi
             );
         }
     }
+    // Guest turns: each one the witness's machine signed must be one it sent, and each it was told was released must
+    // be in the record.
+    let mut sent: Vec<Signed<crate::joined::GuestInput>> = Vec::new();
+    let mut told_released: Vec<(&RecordRow, String)> = Vec::new();
+    for r in &w.rows {
+        match serde_json::from_str::<RecordBody>(&r.body) {
+            Ok(RecordBody::GuestSent { turn, .. }) => sent.push(turn),
+            Ok(RecordBody::GuestOutcome { state, .. }) if state == "released" => {
+                if let Some(id) = r.request.clone() {
+                    told_released.push((r, id));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut in_record: HashSet<String> = HashSet::new();
+    for r in &b.rows {
+        let Ok(RecordBody::GuestTurn { turn, .. }) = serde_json::from_str::<RecordBody>(&r.body) else { continue };
+        in_record.insert(turn.body.id.clone());
+        if turn.by != w.machine || !f.in_span(r.at) {
+            continue;
+        }
+        if !sent.contains(&turn) {
+            f.fail(
+                r,
+                "witness",
+                format!(
+                    "{label}the records disagree: the guest's machine holds no sent row with turn {}",
+                    turn.body.id
+                ),
+            );
+        }
+    }
+    for (r, id) in told_released {
+        let origin_is_b = sent.iter().any(|x| x.body.id == id && x.body.origin == b.machine);
+        if !origin_is_b || in_record.contains(&id) || !f.in_span(r.at) {
+            continue;
+        }
+        f.failures.push(Finding {
+            seq: None,
+            request: Some(id.clone()),
+            check: "witness".into(),
+            detail: format!(
+                "{label}the guest's machine was told turn {id} was released, but the host's record has no row for it"
+            ),
+        });
+    }
     (f.failures, f.warnings)
 }
 
@@ -1222,6 +1412,10 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
     let any_policy = |p: &HashMap<(String, String), Option<String>>| p.values().any(Option::is_some);
     let mut allows: Vec<AllowSeen> = Vec::new();
     let mut cleared_since: HashMap<(String, String), &RecordRow> = HashMap::new();
+    // Each session's driver, from the driver change rows so far: (person, machine, epoch, mode).
+    let mut drivers: HashMap<String, (Option<String>, Option<EndpointId>, u64, String)> = HashMap::new();
+    let mut guest_turns: HashMap<String, u32> = HashMap::new();
+    let mut turns_seen: Vec<GuestTurnSeen> = Vec::new();
     if let Some((id, founder)) = &o.team
         && b.team.as_ref().is_none_or(|t| t.id != *id || t.founder != *founder)
     {
@@ -1408,6 +1602,139 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                     });
                 }
             }
+            RecordBody::DriverChange { session, driver, machine, epoch, mode, .. } => {
+                if span {
+                    c.driver_changes += 1;
+                }
+                drivers.insert(session, (driver, machine, epoch, mode));
+            }
+            RecordBody::GuestTurnRefused { .. } if span => c.guest_refused += 1,
+            RecordBody::GuestTurnFailed { .. } if span => c.guest_failed += 1,
+            RecordBody::GuestTurn { turn, input, release, evidence } => {
+                let t = &turn.body;
+                if span {
+                    c.guest_turns += 1;
+                    match release.as_str() {
+                        "forward" => c.guest_forward += 1,
+                        "direct" => c.guest_direct += 1,
+                        _ => {}
+                    }
+                }
+                let n = guest_turns.entry(t.id.clone()).or_insert(0);
+                *n += 1;
+                if *n > 1 {
+                    f.fail(r, "single use", "a second guest turn row for one input");
+                }
+                if !(turn.by == evidence.approver_entry.body.endpoint
+                    && turn.verify(&r.team, crate::joined::INPUT_KIND))
+                {
+                    f.fail(r, "guest signature", "the turn is not signed by the guest machine the row names");
+                    continue;
+                }
+                if t.origin != b.machine || t.host != b.person {
+                    f.fail(r, "guest turn", "the turn is for another host or machine than the record's");
+                }
+                let formed = match &input {
+                    Some(i) => crate::joined::well_formed_input(&turn, i),
+                    None => {
+                        f.warn(r, "binding", "text not in the bundle: binding to the exact text not checked");
+                        crate::joined::well_formed_fields(&turn)
+                    }
+                };
+                if let Err(why) = formed {
+                    f.fail(r, "binding", why);
+                }
+                if r.request.as_deref() != Some(t.id.as_str()) || r.session.as_deref() != Some(t.session.as_str()) {
+                    f.fail(r, "guest turn", "the row's columns do not name its turn");
+                }
+                if !matches!(release.as_str(), "forward" | "direct") {
+                    f.fail(r, "guest turn", format!("it went in by an unknown way: {release}"));
+                }
+                if crate::verify::team_key(&evidence.team_id, &evidence.founder) != r.team {
+                    f.fail(r, "roster", "the row's evidence is of another team");
+                }
+                if let Err(why) = check_entries(&evidence) {
+                    f.fail(r, "roster", why);
+                }
+                if let Err(why) = check_guest_grant_at(&evidence, &turn, r.at) {
+                    f.fail(r, "grant", why);
+                }
+                if t.role == crate::joined::Role::Drive {
+                    let fits = match drivers.get(&t.session) {
+                        Some((Some(p), Some(m), e, mode)) => {
+                            *p == t.guest && *m == turn.by && *e == t.epoch && (release != "direct" || mode == "direct")
+                        }
+                        _ => false,
+                    };
+                    if !fits {
+                        f.fail(
+                            r,
+                            "driver",
+                            format!(
+                                "{}'s prompt was released while the record does not show {} as the driver at that \
+                                 epoch{}",
+                                t.guest,
+                                t.guest,
+                                if release == "direct" { " in direct mode" } else { "" }
+                            ),
+                        );
+                    }
+                }
+                if let Some((id, founder)) = &o.team
+                    && (evidence.team_id != *id || evidence.founder != *founder)
+                {
+                    f.fail(r, "team pin", "the row's evidence is not of the team given with --team");
+                }
+                let pins: Vec<&EndpointId> = o.guests.iter().filter(|(p, _)| *p == t.guest).map(|(_, k)| k).collect();
+                if !pins.is_empty() && !pins.contains(&&turn.by) {
+                    f.fail(
+                        r,
+                        "guest pin",
+                        format!(
+                            "the turn is in {}'s name, but {} signed it, which is not a key given for them with --guest",
+                            t.guest, turn.by
+                        ),
+                    );
+                }
+                if span {
+                    let witnessed = o.witnesses.iter().any(|w| {
+                        w.machine == turn.by
+                            && w.person == t.guest
+                            && w.rows.iter().any(|x| {
+                                matches!(serde_json::from_str::<RecordBody>(&x.body),
+                                    Ok(RecordBody::GuestSent { turn: s, .. }) if s == turn)
+                            })
+                    });
+                    let identity = if pins.contains(&&turn.by) {
+                        "pinned"
+                    } else if witnessed {
+                        "witness"
+                    } else {
+                        f.warn(
+                            r,
+                            "identity",
+                            format!(
+                                "only this record's own roster evidence says {} is {}'s: pin their key with --guest or \
+                                 give their bundle with --witness",
+                                turn.by, t.guest
+                            ),
+                        );
+                        "evidence"
+                    };
+                    turns_seen.push(GuestTurnSeen {
+                        seq: r.seq,
+                        turn: t.id.clone(),
+                        guest: t.guest.clone(),
+                        machine: turn.by,
+                        role: match t.role {
+                            crate::joined::Role::Drive => "drive".into(),
+                            crate::joined::Role::Suggest => "suggest".into(),
+                        },
+                        release: release.clone(),
+                        identity: identity.into(),
+                    });
+                }
+            }
             RecordBody::Timeout {} if span => c.timed_out += 1,
             RecordBody::NoApprover { .. } if span => c.no_approver += 1,
             RecordBody::Withdrawn { .. } if span => c.withdrawn += 1,
@@ -1508,6 +1835,7 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
         counts: c,
         team: b.team.as_ref().map(|t| (t.id.clone(), t.founder)),
         allows,
+        guest_turns: turns_seen,
     }
 }
 
@@ -1517,7 +1845,8 @@ pub const NOT_CHECKED: &str = "Not checked: grant rule 12 (whether the approver'
      the key and can delete it, or rebuild and reseal the chain: a witness bundle from each approver catches that for \
      answered requests); which machine is an approver's, for allows whose key is neither given with --approver nor \
      found in a --witness bundle (the record's own evidence names it, and its owner chose that evidence); and the \
-     gate's clock, whose word every time is.";
+     gate's clock, whose word every time is. For guest turns: whether Claude Code received a released text as sent, \
+     what it did with it and which tool calls it caused; who at the host's computer ran `huddle turn`.";
 
 #[cfg(test)]
 mod tests {
@@ -2413,5 +2742,193 @@ mod tests {
                 .any(|f| f.check == "grant" && f.detail.contains("not signed by a machine of one of its admins")),
             "{r:#?}"
         );
+    }
+
+    // Guest turns, over real records of a joined session (`daemon::drive_fixture`).
+
+    use crate::daemon::drive_fixture::{GuestScenario, guest_scenario};
+
+    fn guest_witness(s: &GuestScenario, b: &Bundle) -> VerifyReport {
+        let o = VerifyOpts { witnesses: vec![s.guest.clone()], ..Default::default() };
+        verify_bundle(b, &o, b.exported_at)
+    }
+
+    /// The indices of the rows of `kind`.
+    fn all_of(b: &Bundle, kind: &str) -> Vec<usize> {
+        b.rows.iter().enumerate().filter(|(_, r)| r.kind == kind).map(|(i, _)| i).collect()
+    }
+
+    fn has(r: &VerifyReport, check: &str) -> bool {
+        r.failures.iter().any(|f| f.check == check)
+    }
+
+    #[tokio::test]
+    async fn a_guest_turn_verifies() {
+        let s = guest_scenario().await;
+        let r = verify(&s.host);
+        assert!(r.ok && r.failures.is_empty(), "{r:#?}");
+        assert!(r.warnings.len() == 3 && r.warnings.iter().all(|w| w.check == "identity"), "{r:#?}");
+        let roles: Vec<&str> = r.guest_turns.iter().map(|t| t.role.as_str()).collect();
+        assert_eq!(roles, ["suggest", "drive", "drive"]);
+        assert!(r.guest_turns.iter().all(|t| t.guest == "bob" && t.release == "forward" && t.identity == "evidence"));
+        let c = &r.counts;
+        assert_eq!((c.guest_turns, c.guest_forward, c.guest_direct, c.driver_changes), (3, 3, 0, 1));
+        let r = guest_witness(&s, &s.host);
+        assert!(r.ok && r.warnings.is_empty(), "{r:#?}");
+        assert!(r.guest_turns.iter().all(|t| t.identity == "witness"), "{r:#?}");
+        let o = VerifyOpts { guests: vec![("bob".into(), s.guest_key.public())], ..Default::default() };
+        let r = verify_bundle(&s.host, &o, s.host.exported_at);
+        assert!(r.ok && r.warnings.is_empty() && r.guest_turns.iter().all(|t| t.identity == "pinned"), "{r:#?}");
+        // The guest's own record verifies too.
+        assert!(verify(&s.guest).ok, "{:#?}", verify(&s.guest));
+    }
+
+    #[tokio::test]
+    async fn changed_text_fails_binding() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "guest_turn")[1];
+        let RecordBody::GuestTurn { turn, release, evidence, .. } = body(&b.rows[i]) else { panic!() };
+        set_body(&mut b.rows[i], &RecordBody::GuestTurn { turn, input: Some("rm -rf /".into()), release, evidence });
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        assert!(failed(&r).contains(&(Some(b.rows[i].seq), "binding".into())), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn a_redacted_bundle_verifies_with_a_warning() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        redact(&mut b);
+        let r = verify(&b);
+        assert!(r.ok, "{r:#?}");
+        let unchecked = r.warnings.iter().filter(|w| w.check == "binding").count();
+        assert_eq!(unchecked, 3, "{r:#?}");
+        assert!(!verify_bundle(&b, &VerifyOpts { strict: true, ..Default::default() }, b.exported_at).ok);
+    }
+
+    #[tokio::test]
+    async fn a_turn_outside_the_driver_span_fails() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "driver_change")[0];
+        b.rows.remove(i);
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        let driver: Vec<_> = r.failures.iter().filter(|f| f.check == "driver").collect();
+        assert_eq!(driver.len(), 2, "{r:#?}");
+        assert!(driver[0].detail.contains("does not show bob as the driver at that epoch"), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn a_direct_turn_in_forward_mode_fails() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "guest_turn")[2];
+        let RecordBody::GuestTurn { turn, input, evidence, .. } = body(&b.rows[i]) else { panic!() };
+        set_body(&mut b.rows[i], &RecordBody::GuestTurn { turn, input, release: "direct".into(), evidence });
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        let f = r.failures.iter().find(|f| f.check == "driver").expect("a driver failure");
+        assert!(f.detail.ends_with("in direct mode"), "{r:#?}");
+        assert_eq!(f.seq, Some(b.rows[i].seq));
+    }
+
+    #[tokio::test]
+    async fn a_second_row_for_one_turn_fails() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "guest_turn")[1];
+        let copy = b.rows[i].clone();
+        b.rows.push(copy);
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        assert!(failed(&r).contains(&(Some(b.rows.last().unwrap().seq), "single use".into())), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn a_wrong_signer_fails() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "guest_turn")[1];
+        let RecordBody::GuestTurn { turn, input, release, evidence } = body(&b.rows[i]) else { panic!() };
+        let turn = Signed::new(turn.body, &s.air, &b.rows[i].team, crate::joined::INPUT_KIND);
+        set_body(&mut b.rows[i], &RecordBody::GuestTurn { turn, input, release, evidence });
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        assert!(failed(&r).contains(&(Some(b.rows[i].seq), "guest signature".into())), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn an_expired_drive_grant_at_row_time_fails() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "guest_turn")[2];
+        let RecordBody::GuestTurn { evidence, .. } = body(&b.rows[i]) else { panic!() };
+        b.rows[i].at = grant::effective_expiry(&evidence.grant.body, evidence.grant_received_at) + 1;
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        let f = r.failures.iter().find(|f| f.seq == Some(b.rows[i].seq) && f.check == "grant");
+        assert!(f.is_some_and(|f| f.detail.contains("rule 3")), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn a_watch_full_grant_cannot_carry_a_drive_turn() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        // The suggestion's row, its input turned into a driver's prompt and signed again by bob's machine.
+        let i = all_of(&b, "guest_turn")[0];
+        let RecordBody::GuestTurn { turn, input, release, evidence } = body(&b.rows[i]) else { panic!() };
+        let mut t = turn.body;
+        t.role = crate::joined::Role::Drive;
+        let turn = Signed::new(t, &s.guest_key, &b.rows[i].team, crate::joined::INPUT_KIND);
+        set_body(&mut b.rows[i], &RecordBody::GuestTurn { turn, input, release, evidence });
+        reseal(&mut b, &s.host_key);
+        let r = verify(&b);
+        let f = r.failures.iter().find(|f| f.seq == Some(b.rows[i].seq) && f.check == "grant");
+        assert!(f.is_some_and(|f| f.detail.contains("rule 1")), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn the_witness_misses_a_guest_sent() {
+        let s = guest_scenario().await;
+        let mut g = s.guest.clone();
+        let i = all_of(&g, "guest_sent")[1];
+        g.rows.remove(i);
+        reseal(&mut g, &s.guest_key);
+        let o = VerifyOpts { witnesses: vec![g], ..Default::default() };
+        let r = verify_bundle(&s.host, &o, s.host.exported_at);
+        let f: Vec<_> = r.failures.iter().filter(|f| f.check == "witness").collect();
+        assert!(f.len() == 1 && f[0].detail.contains("holds no sent row with turn"), "{r:#?}");
+        assert_eq!(f[0].seq, Some(s.host.rows[all_of(&s.host, "guest_turn")[1]].seq));
+    }
+
+    #[tokio::test]
+    async fn the_witness_was_told_released_and_the_host_has_no_row() {
+        let s = guest_scenario().await;
+        let mut b = s.host.clone();
+        let i = all_of(&b, "guest_turn")[2];
+        let RecordBody::GuestTurn { turn, .. } = body(&b.rows[i]) else { panic!() };
+        b.rows.remove(i);
+        reseal(&mut b, &s.host_key);
+        let r = guest_witness(&s, &b);
+        let f: Vec<_> = r.failures.iter().filter(|f| f.check == "witness").collect();
+        assert_eq!(f.len(), 1, "{r:#?}");
+        assert!(
+            f[0].detail.ends_with(&format!(
+                "the guest's machine was told turn {} was released, but the host's record has no row for it",
+                turn.body.id
+            )),
+            "{r:#?}"
+        );
+        assert_eq!((f[0].seq, f[0].request.as_deref()), (None, Some(turn.body.id.as_str())));
+    }
+
+    #[tokio::test]
+    async fn a_pinned_guest_key_mismatch_fails() {
+        let s = guest_scenario().await;
+        let o = VerifyOpts { guests: vec![("bob".into(), s.air.public())], ..Default::default() };
+        let r = verify_bundle(&s.host, &o, s.host.exported_at);
+        assert!(has(&r, "guest pin") && r.failures.iter().filter(|f| f.check == "guest pin").count() == 3, "{r:#?}");
     }
 }

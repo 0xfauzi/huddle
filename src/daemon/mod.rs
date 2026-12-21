@@ -10,6 +10,7 @@ mod ask;
 mod confirm;
 mod diagnostics;
 mod directory;
+mod drive;
 mod gate;
 mod grants;
 mod joined;
@@ -17,6 +18,8 @@ mod mail;
 mod notify;
 mod reason;
 mod record;
+#[cfg(test)]
+pub(crate) use drive::fixture as drive_fixture;
 #[cfg(test)]
 pub(crate) use record::fixture as record_fixture;
 mod sessions;
@@ -82,6 +85,7 @@ pub async fn run(service: bool) -> Result<()> {
     daemon.grants_rescope();
     if daemon.team_state().is_some() {
         daemon.record_start();
+        daemon.drive_restart();
         daemon.approvals_recover();
         daemon.gate_start();
     }
@@ -183,6 +187,11 @@ pub struct Daemon {
     joined: Mutex<joined::State>,
     /// Woken on every joined-session row, for `JoinedSince` long-polls.
     joined_changed: Notify,
+    /// Woken when a hosted session's hooks say it is idle, for direct releases (`drive`).
+    drive_idle: Notify,
+    /// A test's Claude Code directory, for the messaging socket of a hosted session.
+    #[cfg(test)]
+    fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
     /// A test's stand-in for the network, for joined-session frames.
     #[cfg(test)]
     fake_joined: Mutex<Option<watchfull::FakeNet>>,
@@ -379,6 +388,9 @@ impl Daemon {
             watch: Default::default(),
             joined: Default::default(),
             joined_changed: Notify::new(),
+            drive_idle: Notify::new(),
+            #[cfg(test)]
+            fake_claude_dir: Default::default(),
             #[cfg(test)]
             fake_joined: Default::default(),
             #[cfg(test)]
@@ -633,6 +645,10 @@ impl Daemon {
             Request::GuestSend { text, role } => json!(self.guest_send(&text, role)?),
             Request::Turn { code, claude_session } => json!(self.turn(&code, claude_session.as_deref())?),
             Request::Ignore { code } => json!(self.ignore(&code)?),
+            Request::Pass { person, session, minutes, direct } => {
+                json!(self.pass(&person, session.as_deref(), minutes, direct)?)
+            }
+            Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();
@@ -670,6 +686,8 @@ impl Daemon {
     fn restart_soon(self: &Arc<Self>) {
         let this = self.clone();
         tokio::spawn(async move {
+            // Guests of sessions hosted here hear why their join ends.
+            this.drive_shutdown();
             tokio::time::sleep(Duration::from_millis(150)).await;
             if let Some(net) = this.net() {
                 net.shutdown().await;

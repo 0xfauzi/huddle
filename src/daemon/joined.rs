@@ -36,60 +36,88 @@ const MAX_ROWS: usize = 500;
 /// The longest a `JoinedSince` waits.
 const MAX_WAIT_SECS: u64 = 600;
 
-/// Who may send prompts into a hosted session. Only the host in Part A.
+/// Who may send prompts into a hosted session: the host, or one guest the host passed the right to (`daemon::drive`).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Driver {
     Host,
+    Guest {
+        person: String,
+        machine: EndpointId,
+        /// The drive grant it drives under.
+        grant: String,
+        since: i64,
+    },
 }
 
-/// How a driver's prompts go in: each forwarded by the host (`huddle turn`), or posted by this daemon (Part B).
+impl Driver {
+    /// The guest who drives, if one does.
+    pub(super) fn person(&self) -> Option<&str> {
+        match self {
+            Driver::Host => None,
+            Driver::Guest { person, .. } => Some(person),
+        }
+    }
+}
+
+/// How a driver's prompts go in: each forwarded by the host (`huddle turn`), or posted by this daemon when the session
+/// is idle (`daemon::drive`, Claude Code only).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     Forward,
+    Direct,
 }
 
 impl Mode {
-    fn as_str(&self) -> &'static str {
+    pub(super) fn as_str(&self) -> &'static str {
         match self {
             Mode::Forward => "forward",
+            Mode::Direct => "direct",
         }
     }
 }
 
 /// A guest of a hosted session.
 #[derive(Debug, Clone)]
-struct Guest {
-    person: String,
+pub(super) struct Guest {
+    pub(super) person: String,
     /// The link its machine joined on: frames from any other are not its.
-    link: u64,
+    pub(super) link: u64,
     /// The watch-full grant it joined under.
-    watch_grant: String,
-    since: i64,
+    pub(super) watch_grant: String,
+    pub(super) since: i64,
 }
 
 /// A guest's input waiting for the host.
 #[derive(Debug, Clone)]
-struct Pending {
-    signed: Signed<GuestInput>,
-    text: String,
-    code: String,
-    arrived: i64,
+pub(super) struct Pending {
+    pub(super) signed: Signed<GuestInput>,
+    pub(super) text: String,
+    pub(super) code: String,
+    pub(super) arrived: i64,
 }
 
 /// A session this machine hosts.
 pub(super) struct Hosted {
-    key: String,
-    session: String,
-    label: String,
-    repo: Option<String>,
-    agent: String,
+    pub(super) key: String,
+    pub(super) session: String,
+    pub(super) label: String,
+    pub(super) repo: Option<String>,
+    pub(super) agent: String,
     /// The host view's connection: hosting lasts while it is open.
-    conn: u64,
-    driver: Driver,
-    mode: Mode,
-    epoch: u64,
-    guests: BTreeMap<EndpointId, Guest>,
-    waiting: VecDeque<Pending>,
+    pub(super) conn: u64,
+    pub(super) driver: Driver,
+    pub(super) mode: Mode,
+    pub(super) epoch: u64,
+    pub(super) guests: BTreeMap<EndpointId, Guest>,
+    pub(super) waiting: VecDeque<Pending>,
+    /// The id of a driver's prompt being written into the session now (direct mode).
+    pub(super) writing: Option<String>,
+    /// Set when the host takes the driver right back: Claude Code's post-tool hooks end the turn with it.
+    pub(super) halt: Option<String>,
+    /// Held by a direct release, so releases for a session run one at a time.
+    pub(super) release: Arc<tokio::sync::Mutex<()>>,
+    /// Whether the session is in a turn, from its hooks; None: not known (counted as idle).
+    pub(super) busy: Option<bool>,
 }
 
 /// This machine's join of a teammate's session. One at a time.
@@ -108,17 +136,21 @@ struct GuestSide {
 #[derive(Default)]
 pub(super) struct State {
     /// By the session's activity id.
-    hosted: HashMap<String, Hosted>,
+    pub(super) hosted: HashMap<String, Hosted>,
     as_guest: Option<GuestSide>,
-    rows: VecDeque<JoinRow>,
+    pub(super) rows: VecDeque<JoinRow>,
     next_row: u64,
     /// Input ids taken here, with when: a replay is refused.
     seen: HashMap<String, i64>,
     /// When rows about each guest machine's refused inputs were shown, for `MAX_REFUSED_ROWS_PER_MIN`.
     refused_rows: HashMap<EndpointId, VecDeque<i64>>,
+    /// The same, for record rows of refused prompts.
+    pub(super) refused_records: HashMap<EndpointId, VecDeque<i64>>,
+    /// This daemon is stopping: who drives stays as it is, for the record row the next start writes.
+    pub(super) stopping: bool,
 }
 
-fn row(kind: &str, session: &str, note: String) -> JoinRow {
+pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
     JoinRow {
         id: 0,
         at: 0,
@@ -133,7 +165,7 @@ fn row(kind: &str, session: &str, note: String) -> JoinRow {
 }
 
 impl State {
-    fn push(&mut self, mut r: JoinRow) {
+    pub(super) fn push(&mut self, mut r: JoinRow) {
         self.next_row += 1;
         r.id = self.next_row;
         r.at = util::now_ms();
@@ -145,20 +177,24 @@ impl State {
 
     /// Whether a row about a refused input of `peer`'s may be shown now.
     fn refused_row_due(&mut self, peer: &EndpointId, now: i64) -> bool {
-        let times = self.refused_rows.entry(*peer).or_default();
-        while times.front().is_some_and(|t| now - t > 60_000) {
-            times.pop_front();
-        }
-        if times.len() >= joined::MAX_REFUSED_ROWS_PER_MIN {
-            return false;
-        }
-        times.push_back(now);
-        true
+        due(self.refused_rows.entry(*peer).or_default(), now)
     }
 }
 
+/// Whether one more of a rate-limited kind of row may go in now, at most `MAX_REFUSED_ROWS_PER_MIN` a minute.
+pub(super) fn due(times: &mut VecDeque<i64>, now: i64) -> bool {
+    while times.front().is_some_and(|t| now - t > 60_000) {
+        times.pop_front();
+    }
+    if times.len() >= joined::MAX_REFUSED_ROWS_PER_MIN {
+        return false;
+    }
+    times.push_back(now);
+    true
+}
+
 /// A waiting input's code: unique among the codes waiting here.
-fn fresh_code(st: &State) -> String {
+pub(super) fn fresh_code(st: &State) -> String {
     loop {
         let code = confirm::new_code();
         if !st.hosted.values().flat_map(|h| &h.waiting).any(|p| p.code == code) {
@@ -168,7 +204,7 @@ fn fresh_code(st: &State) -> String {
 }
 
 /// The start of a ULID, for lines a person reads.
-fn short(id: &str) -> String {
+pub(super) fn short(id: &str) -> String {
     format!("{}...", id.chars().take(8).collect::<String>())
 }
 
@@ -190,7 +226,7 @@ impl Daemon {
     }
 
     /// Sends a joined-session frame to `peer`: on `link` only, if given.
-    fn send_joined(&self, peer: &EndpointId, link: Option<u64>, w: Wire) -> bool {
+    pub(super) fn send_joined(&self, peer: &EndpointId, link: Option<u64>, w: Wire) -> bool {
         #[cfg(test)]
         if let Some(f) = self.fake_joined.lock().unwrap().as_mut() {
             let ok = f.links.get(peer).is_some_and(|l| link.is_none_or(|w| w == *l));
@@ -202,7 +238,7 @@ impl Daemon {
         self.net().is_some_and(|n| n.send_joined(peer, link, w))
     }
 
-    fn joined_push(&self, r: JoinRow) {
+    pub(super) fn joined_push(&self, r: JoinRow) {
         self.joined.lock().unwrap().push(r);
         self.joined_changed.notify_waiters();
     }
@@ -235,6 +271,10 @@ impl Daemon {
                         epoch: util::now_ms().max(0) as u64,
                         guests: BTreeMap::new(),
                         waiting: VecDeque::new(),
+                        writing: None,
+                        halt: None,
+                        release: Arc::new(tokio::sync::Mutex::new(())),
+                        busy: None,
                     };
                     st.hosted.insert(id.clone(), h);
                     false
@@ -261,7 +301,7 @@ impl Daemon {
         };
         for id in ended {
             let why = |label: &str| format!("{} stopped hosting {label}", self.person);
-            self.end_hosting(&id, &why);
+            self.end_hosting(&id, &why, "host-ended");
         }
         let left = {
             let mut st = self.joined.lock().unwrap();
@@ -283,14 +323,16 @@ impl Daemon {
             st.hosted.values().filter(|h| h.key == key).map(|h| h.session.clone()).collect()
         };
         for id in ended {
-            self.end_hosting(&id, &|_| "the session ended".to_string());
+            self.end_hosting(&id, &|_| "the session ended".to_string(), "session-ended");
         }
     }
 
-    /// Ends hosting the session `id`: each guest is told why, and each waiting input of theirs is dropped.
-    fn end_hosting(&self, id: &str, why: &dyn Fn(&str) -> String) {
+    /// Ends hosting the session `id`: each guest is told why, and each waiting input of theirs is dropped. A guest who
+    /// drove it no longer does: a driver change row says so, with `code` as its why.
+    fn end_hosting(&self, id: &str, why: &dyn Fn(&str) -> String, code: &str) {
         let Some(h) = self.joined.lock().unwrap().hosted.remove(id) else { return };
         let why = why(&h.label);
+        self.drive_ended(&h, code, &why);
         for (peer, g) in &h.guests {
             let view = self.view_closed(&h, &why);
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
@@ -305,7 +347,7 @@ impl Daemon {
     }
 
     /// A view saying the guest is not (or no longer) joined, and why.
-    fn view_closed(&self, h: &Hosted, why: &str) -> JoinedView {
+    pub(super) fn view_closed(&self, h: &Hosted, why: &str) -> JoinedView {
         JoinedView {
             session: h.session.clone(),
             label: h.label.clone(),
@@ -327,7 +369,8 @@ impl Daemon {
     }
 
     /// The joined session as the guest `peer` is to see it.
-    fn view_for(&self, h: &Hosted, g: &Guest) -> JoinedView {
+    fn view_for(&self, h: &Hosted, peer: &EndpointId, g: &Guest) -> JoinedView {
+        let drives = matches!(&h.driver, Driver::Guest { machine, .. } if machine == peer);
         JoinedView {
             session: h.session.clone(),
             label: h.label.clone(),
@@ -337,25 +380,26 @@ impl Daemon {
             origin: self.key.public(),
             joined: true,
             why: None,
-            you: "navigator".into(),
-            driver: match h.driver {
-                Driver::Host => None,
-            },
+            you: if drives { "driver" } else { "navigator" }.into(),
+            driver: h.driver.person().map(str::to_string),
             mode: h.mode.as_str().into(),
             epoch: h.epoch,
             guests: h.guests.values().map(|g| g.person.clone()).collect(),
             watch_grant: g.watch_grant.clone(),
-            drive_grant: None,
+            drive_grant: match &h.driver {
+                Driver::Guest { grant, .. } if drives => Some(grant.clone()),
+                _ => None,
+            },
             replies: h.agent == crate::agent::CLAUDE_CODE,
         }
     }
 
     /// Tells each guest of the session `id` how it stands now.
-    fn broadcast_view(&self, id: &str) {
+    pub(super) fn broadcast_view(&self, id: &str) {
         let out: Vec<(EndpointId, u64, JoinedView)> = {
             let st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get(id) else { return };
-            h.guests.iter().map(|(p, g)| (*p, g.link, self.view_for(h, g))).collect()
+            h.guests.iter().map(|(p, g)| (*p, g.link, self.view_for(h, p, g))).collect()
         };
         for (peer, link, view) in out {
             self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
@@ -400,7 +444,7 @@ impl Daemon {
         };
         enum Answer {
             Closed(JoinedView),
-            Joined(Option<(EndpointId, u64, JoinedView)>),
+            Joined(Option<(EndpointId, u64, JoinedView)>, bool),
         }
         let answer = {
             let mut st = self.joined.lock().unwrap();
@@ -430,6 +474,8 @@ impl Daemon {
                 Some(h) => {
                     // The same person from another machine: that join ends.
                     let other = h.guests.iter().find(|(p, g)| **p != peer && g.person == person).map(|(p, _)| *p);
+                    let drove =
+                        other.is_some_and(|o| matches!(&h.driver, Driver::Guest { machine, .. } if *machine == o));
                     let replaced = other.and_then(|p| {
                         let g = h.guests.remove(&p)?;
                         h.waiting.retain(|w| w.signed.by != p);
@@ -442,7 +488,7 @@ impl Daemon {
                     let mut r = row("joined", &session, note);
                     r.person = Some(person.clone());
                     st.push(r);
-                    Answer::Joined(replaced)
+                    Answer::Joined(replaced, drove)
                 }
             }
         };
@@ -455,7 +501,10 @@ impl Daemon {
                 }
                 self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
             }
-            Answer::Joined(replaced) => {
+            Answer::Joined(replaced, drove) => {
+                if drove {
+                    self.driver_lost(&session, "replaced");
+                }
                 if let Some((p, l, view)) = replaced {
                     self.send_joined(&p, Some(l), Wire::JoinState { view: Box::new(view) });
                 }
@@ -483,7 +532,7 @@ impl Daemon {
         if self.joined_link_of(&peer) != Some(link) {
             return;
         }
-        if self.remove_guest(&session, &peer, Some(link), "left", None) {
+        if self.remove_guest(&session, &peer, Some(link), "left", None, "left") {
             self.broadcast_view(&session);
         }
     }
@@ -499,7 +548,7 @@ impl Daemon {
                 .collect()
         };
         for s in sessions {
-            if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None) {
+            if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "left") {
                 self.broadcast_view(&s);
             }
         }
@@ -508,17 +557,41 @@ impl Daemon {
             && let Some(v) = g.view.as_mut().filter(|v| v.joined)
         {
             v.joined = false;
-            v.why = Some("the link to the host's machine closed".into());
+            v.why = Some(format!("the link to {}'s machine closed: join again", g.host));
             let session = g.session.clone();
-            st.push(row("note", &session, "the link to the host's machine closed: you left".into()));
+            let note = format!(
+                "the link to {}'s machine closed: you left. Join again with `{} join-session`.",
+                g.host,
+                crate::CLI
+            );
+            st.push(row("note", &session, note));
             drop(st);
             self.joined_changed.notify_waiters();
         }
     }
 
     /// Takes the guest `peer` (joined on `link`, if given) out of the session `id`, its waiting inputs with it. With
-    /// `tell`, it is sent a view saying why. Whether it was a guest.
-    fn remove_guest(&self, id: &str, peer: &EndpointId, link: Option<u64>, what: &str, tell: Option<&str>) -> bool {
+    /// `tell`, it is sent a view saying why. If it drove, the host drives again (`lost` is the driver change's why).
+    /// Whether it was a guest.
+    fn remove_guest(
+        &self,
+        id: &str,
+        peer: &EndpointId,
+        link: Option<u64>,
+        what: &str,
+        tell: Option<&str>,
+        lost: &str,
+    ) -> bool {
+        let drove = {
+            let st = self.joined.lock().unwrap();
+            st.hosted.get(id).is_some_and(|h| {
+                h.guests.get(peer).is_some_and(|g| link.is_none_or(|l| l == g.link))
+                    && matches!(&h.driver, Driver::Guest { machine, .. } if machine == peer)
+            })
+        };
+        if drove {
+            self.driver_lost(id, lost);
+        }
         let (g, view) = {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(id) else { return false };
@@ -550,7 +623,7 @@ impl Daemon {
     /// session on this link; the input is signed by it, well formed and for this host, machine, session and repository
     /// (a failure so far gets no receipt); its person is the guest it names; it is fresh and new; and its role's grant
     /// gives it now, within the caps. Then it waits for the host, with a code.
-    pub fn take_guest_send(&self, peer: EndpointId, link: u64, s: Signed<GuestInput>, text: String) {
+    pub fn take_guest_send(self: &Arc<Self>, peer: EndpointId, link: u64, s: Signed<GuestInput>, text: String) {
         if self.joined_link_of(&peer) != Some(link) {
             return;
         }
@@ -643,13 +716,13 @@ impl Daemon {
                     Err(why) => refused(why),
                 }
             }
-            // (f) Part B makes this a driver's prompt.
-            Role::Drive => refused(format!("not the driver: {} drives", self.person)),
+            // (f) A driver's prompt (`daemon::drive`).
+            Role::Drive => self.take_drive_input(peer, link, &s, text, &session, repo, &guest, now),
         }
     }
 
     /// Tells the guest `peer` its input `id` was refused, and why; the host's view says so too, a few times a minute.
-    fn refuse_input(&self, peer: &EndpointId, link: u64, session: &str, guest: &str, id: &str, why: &str) {
+    pub(super) fn refuse_input(&self, peer: &EndpointId, link: u64, session: &str, guest: &str, id: &str, why: &str) {
         log(&format!("input from {guest} ({}) refused: {why}", peer.fmt_short()));
         let w = Wire::GuestReceipt { id: id.to_string(), state: "refused".into(), note: why.to_string() };
         self.send_joined(peer, Some(link), w);
@@ -664,7 +737,9 @@ impl Daemon {
     }
 
     /// The waiting input with this code, released into its session: the text `huddle turn` prints there. Only while
-    /// its guest is still a guest on the same link, under a grant that still gives it.
+    /// its guest is still a guest on the same link, under a grant that still gives it; a driver's prompt also only while
+    /// its guest still drives at the epoch it was sent under (`drive_fault`), in forward mode. Each release is written
+    /// to the approval record, once: a code whose input the record already holds is refused.
     pub(super) fn turn(&self, code: &str, claude_session: Option<&str>) -> Result<TurnText> {
         let found = {
             let st = self.joined.lock().unwrap();
@@ -692,53 +767,69 @@ impl Daemon {
             st.hosted.get(&session).and_then(|h| h.guests.get(&peer)).filter(|g| g.person == b.guest).map(|g| g.link)
         };
         let sref = SessionRef { session: session.clone(), repo };
-        let still = link.is_some()
-            && team.is_active(&peer)
-            && team.member(&peer).is_some_and(|m| m.person == b.guest)
-            && match b.role {
-                Role::Suggest => self.may_use_under(&b.guest, &peer, Right::WatchFull, &sref, now, &b.grant),
-                Role::Drive => false,
-            };
-        {
+        let right = match b.role {
+            Role::Suggest => Right::WatchFull,
+            Role::Drive => Right::Drive,
+        };
+        let person_ok =
+            link.is_some() && team.is_active(&peer) && team.member(&peer).is_some_and(|m| m.person == b.guest);
+        let grant_ok = person_ok && self.may_use_under(&b.guest, &peer, right, &sref, now, &b.grant);
+        let fault = {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(&session) else { bail!("{label} is no longer hosted here.") };
             let Some(i) = h.waiting.iter().position(|w| w.code == p.code) else {
                 bail!("No waiting suggestion or prompt has code {shown} here.");
             };
-            h.waiting.remove(i);
-            let mut r = if still {
-                row("receipt", &session, format!("you forwarded {}'s {} {}", b.guest, b.role.noun(), p.code))
+            if b.role == Role::Drive && h.mode == Mode::Direct && h.driver.person() == Some(b.guest.as_str()) {
+                bail!("{}'s prompt {shown} goes into the session by itself (direct mode).", b.guest);
+            }
+            let fault = if !person_ok {
+                Some(format!("{} may no longer send it: their join ended", b.guest))
+            } else if !grant_ok {
+                Some(format!("{} may no longer send it: their grant no longer gives them this session", b.guest))
+            } else if b.role == Role::Drive {
+                super::drive::drive_fault(h, &p.signed, &self.person)
+                    .or((h.mode != Mode::Forward).then(|| "the session is in direct mode now".to_string()))
             } else {
-                row(
-                    "receipt",
-                    &session,
-                    format!(
-                        "{}'s {} {} was dropped: {} may no longer send it",
-                        b.guest,
-                        b.role.noun(),
-                        p.code,
-                        b.guest
-                    ),
-                )
+                None
             };
-            (r.person, r.code, r.state) =
-                (Some(b.guest.clone()), Some(p.code.clone()), Some(if still { "released" } else { "dropped" }.into()));
-            st.push(r);
+            h.waiting.remove(i);
+            fault
+        };
+        let row_of = |note: String, state: &str| {
+            let mut r = row("receipt", &session, note);
+            (r.person, r.code, r.state) = (Some(b.guest.clone()), Some(p.code.clone()), Some(state.into()));
+            r
+        };
+        if let Some(why) = fault {
+            self.joined_push(row_of(
+                format!("{}'s {} {} was dropped: {why}", b.guest, b.role.noun(), p.code),
+                "dropped",
+            ));
+            let w = Wire::GuestReceipt { id: b.id.clone(), state: "dropped".into(), note: format!("not sent: {why}") };
+            self.send_joined(&peer, link, w);
+            if b.role == Role::Drive {
+                self.record_refused(&p.signed, &format!("dropped at release: {why}"));
+            }
+            bail!("{}'s {} {shown} can no longer be sent: {why}. It is dropped.", b.guest, b.role.noun());
+        }
+        if let Err(why) = self.record_guest_turn(&p.signed, &p.text, "forward") {
+            self.joined_push(row_of(
+                format!("{}'s {} {} was not sent: {why}", b.guest, b.role.noun(), p.code),
+                "failed",
+            ));
+            let w = Wire::GuestReceipt { id: b.id.clone(), state: "failed".into(), note: format!("not sent: {why}") };
+            self.send_joined(&peer, link, w);
+            bail!("{}'s {} {shown} was not sent: {why}.", b.guest, b.role.noun());
+        }
+        {
+            let mut st = self.joined.lock().unwrap();
+            if let Some(h) = st.hosted.get_mut(&session) {
+                h.halt = None;
+            }
+            st.push(row_of(format!("you forwarded {}'s {} {}", b.guest, b.role.noun(), p.code), "released"));
         }
         self.joined_changed.notify_waiters();
-        if !still {
-            let w = Wire::GuestReceipt {
-                id: b.id.clone(),
-                state: "dropped".into(),
-                note: "your grant or your join ended before it was sent".into(),
-            };
-            self.send_joined(&peer, link, w);
-            bail!(
-                "{}'s {} {shown} can no longer be sent: their join or grant ended. It is dropped.",
-                b.guest,
-                b.role.noun()
-            );
-        }
         let note = format!("{} forwarded it into the session", self.person);
         self.send_joined(&peer, link, Wire::GuestReceipt { id: b.id.clone(), state: "released".into(), note });
         log(&format!("{}'s {} forwarded into {label}", b.guest, b.role.noun()));
@@ -762,6 +853,9 @@ impl Daemon {
             p
         };
         self.joined_changed.notify_waiters();
+        if p.signed.body.role == Role::Drive {
+            self.record_refused(&p.signed, &format!("ignored by {}", self.person));
+        }
         let b = &p.signed.body;
         let note = format!("{} dropped it", self.person);
         self.send_joined(&p.signed.by, None, Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note });
@@ -809,15 +903,20 @@ impl Daemon {
                 note: "it waited too long".into(),
             };
             self.send_joined(&p.signed.by, None, w);
+            if p.signed.body.role == Role::Drive {
+                self.record_refused(&p.signed, "it waited too long");
+            }
         }
         if !expired.is_empty() {
             self.joined_changed.notify_waiters();
         }
+        self.drive_check_grants(None, now);
         self.joined_check_grants(None, now);
     }
 
-    /// A grant was revoked or voided here: guests in under it leave at once.
+    /// A grant was revoked or voided here: a driver under it no longer drives, and guests in under it leave, at once.
     pub(super) fn joined_grant_ended(&self, id: &str) {
+        self.drive_check_grants(Some(id), util::now_ms());
         self.joined_check_grants(Some(id), util::now_ms());
     }
 
@@ -839,7 +938,8 @@ impl Daemon {
             let sref = SessionRef { session: session.clone(), repo };
             if !self.may_use_under(&person, &peer, Right::WatchFull, &sref, now, &grant) {
                 let why = "your watch-full grant ended";
-                if self.remove_guest(&session, &peer, None, "left: their watch-full grant ended", Some(why)) {
+                let what = "left: their watch-full grant ended";
+                if self.remove_guest(&session, &peer, None, what, Some(why), "grant-ended") {
                     self.broadcast_view(&session);
                 }
             }
@@ -1019,14 +1119,15 @@ impl Daemon {
                 view.you,
                 view.driver.clone().unwrap_or_else(|| view.host.clone())
             )),
-            Some(b) if b.driver != view.driver || b.you != view.you => {
-                Some(format!("{} drives now", view.driver.clone().unwrap_or_else(|| view.host.clone())))
+            Some(b) if b.driver != view.driver || b.you != view.you || b.epoch != view.epoch => {
+                Some(driver_note(&view))
             }
             Some(b) if b.guests != view.guests => Some(format!("in the session now: {}", view.guests.join(", "))),
             _ => None,
         };
         if let Some(note) = note {
-            let kind = if before.is_some() && view.joined && note.ends_with("drives now") { "driver" } else { "note" };
+            let changed = before.as_ref().is_some_and(|b| b.driver != view.driver || b.you != view.you);
+            let kind = if before.is_some() && view.joined && changed { "driver" } else { "note" };
             st.push(row(kind, &view.session, note));
         }
         drop(st);
@@ -1077,10 +1178,14 @@ impl Daemon {
         let signed = joined::sign(body, &self.key, &grant::domain(&team));
         joined::well_formed_input(&signed, text).map_err(|why| anyhow!("Not sent: {why}."))?;
         let id = signed.body.id.clone();
-        let w = Wire::GuestSend { input: Box::new(signed), text: text.to_string() };
+        let w = Wire::GuestSend { input: Box::new(signed.clone()), text: text.to_string() };
         if !self.send_joined(&view.origin, None, w) {
             bail!("Not sent: {}'s machine is not connected now.", view.host);
         }
+        // This machine's own word that it sent it: a witness for the host's record (`huddle approvals verify`).
+        let refs = super::record::Refs { request: Some(&id), session: Some(&view.session), call: None };
+        let body = crate::approval::RecordBody::GuestSent { turn: signed, input: Some(text.to_string()) };
+        self.record_now(&body, refs, None);
         let r = {
             let mut st = self.joined.lock().unwrap();
             if let Some(g) = st.as_guest.as_mut() {
@@ -1112,16 +1217,24 @@ impl Daemon {
         let host = g.host.clone();
         let note = util::one_line(&note, 300);
         let said = match state.as_str() {
-            "queued" => format!("your {} {} is waiting for {host}", role.noun(), short(&id)),
+            "queued" if note.is_empty() => format!("your {} {} is waiting for {host}", role.noun(), short(&id)),
+            "queued" => format!("your {} {} is {note}", role.noun(), short(&id)),
+            "released" if note == DIRECT_RELEASED => {
+                format!("your {} {} went into the session", role.noun(), short(&id))
+            }
             "released" => format!("{host} forwarded your {} {} into the session", role.noun(), short(&id)),
             "ignored" => format!("{host} dropped your {} {}", role.noun(), short(&id)),
             other => format!("your {} {} was {other}: {note}", role.noun(), short(&id)),
         };
         let mut r = row("receipt", &session, said);
-        (r.code, r.state) = (Some(id), Some(state));
+        (r.code, r.state) = (Some(id.clone()), Some(state.clone()));
         st.push(r);
         drop(st);
         self.joined_changed.notify_waiters();
+        if matches!(state.as_str(), "released" | "refused" | "dropped" | "ignored" | "failed") {
+            let refs = super::record::Refs { request: Some(&id), session: Some(&session), call: None };
+            self.record_now(&crate::approval::RecordBody::GuestOutcome { state, note }, refs, None);
+        }
     }
 
     /// Rows after `after`, the sessions hosted here and this machine's join; with no row yet, waits up to `wait_secs`.
@@ -1152,6 +1265,28 @@ impl Daemon {
     }
 }
 
+/// The receipt note of a prompt this daemon posted into the session.
+pub(super) const DIRECT_RELEASED: &str = "it went into the session";
+
+/// What a guest's view says when who drives changed.
+fn driver_note(view: &JoinedView) -> String {
+    let host = &view.host;
+    if view.you == "driver" && view.mode == "direct" {
+        format!(
+            "you drive now (direct): each line you type goes into {host}'s session as a message from another session, \
+             attributed to you. It cannot approve anything there. {host} can take the right back at any time."
+        )
+    } else if view.you == "driver" {
+        format!(
+            "you drive now (forward): each line you type goes to {host}, who sends it in with one command. {host} can \
+             take the right back at any time."
+        )
+    } else {
+        let mode = if view.driver.is_some() { format!(" ({})", view.mode) } else { String::new() };
+        format!("{} drives now{mode}", view.driver.clone().unwrap_or_else(|| host.clone()))
+    }
+}
+
 /// A hosted session as its host sees it.
 fn hosted_view(h: &Hosted, team: Option<&TeamState>) -> HostedView {
     let machine = |p: &EndpointId| {
@@ -1162,9 +1297,7 @@ fn hosted_view(h: &Hosted, team: Option<&TeamState>) -> HostedView {
         label: h.label.clone(),
         repo: h.repo.clone(),
         agent: h.agent.clone(),
-        driver: match h.driver {
-            Driver::Host => None,
-        },
+        driver: h.driver.person().map(str::to_string),
         mode: h.mode.as_str().into(),
         epoch: h.epoch,
         guests: h
@@ -1173,7 +1306,12 @@ fn hosted_view(h: &Hosted, team: Option<&TeamState>) -> HostedView {
             .map(|(p, g)| GuestInfo {
                 person: g.person.clone(),
                 machine: machine(p),
-                role: "navigator".into(),
+                role: if matches!(&h.driver, Driver::Guest { machine, .. } if machine == p) {
+                    "driver"
+                } else {
+                    "navigator"
+                }
+                .into(),
                 since: g.since,
             })
             .collect(),
@@ -1187,15 +1325,20 @@ fn hosted_view(h: &Hosted, team: Option<&TeamState>) -> HostedView {
                 role: p.signed.body.role.noun().into(),
                 text: p.text.clone(),
                 at: p.arrived,
-                state: "waiting".into(),
+                state: if p.signed.body.role == Role::Drive && h.mode == Mode::Direct {
+                    "waiting for idle"
+                } else {
+                    "waiting"
+                }
+                .into(),
             })
             .collect(),
-        halt: false,
+        halt: h.halt.is_some(),
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::watchfull::FakeNet;
     use super::*;
     use crate::{
@@ -1212,24 +1355,24 @@ mod tests {
     /// alice's mbp (`a`, the host) and bob's xps (`b`, a guest), two daemons in one team, with carol's air (in the
     /// project, no grant unless a test gives one) and dave's mini (in the team only). Project web lists acme/web with
     /// bob and carol. Each daemon's stand-in network links it to the other; alice's also to carol's and dave's.
-    struct World {
-        a: Arc<Daemon>,
-        b: Arc<Daemon>,
-        air: SecretKey,
-        mini: SecretKey,
+    pub(crate) struct World {
+        pub(crate) a: Arc<Daemon>,
+        pub(crate) b: Arc<Daemon>,
+        pub(crate) air: SecretKey,
+        pub(crate) mini: SecretKey,
         /// alice's session: its key and activity id.
-        key: String,
-        id: String,
+        pub(crate) key: String,
+        pub(crate) id: String,
     }
 
-    const A_LINK: u64 = 1;
-    const B_LINK: u64 = 2;
-    const AIR_LINK: u64 = 3;
-    const MINI_LINK: u64 = 4;
-    const HOST_CONN: u64 = 9;
-    const JOIN_CONN: u64 = 5;
+    pub(crate) const A_LINK: u64 = 1;
+    pub(crate) const B_LINK: u64 = 2;
+    pub(crate) const AIR_LINK: u64 = 3;
+    pub(crate) const MINI_LINK: u64 = 4;
+    pub(crate) const HOST_CONN: u64 = 9;
+    pub(crate) const JOIN_CONN: u64 = 5;
 
-    fn world() -> World {
+    pub(crate) fn world() -> World {
         let a = Arc::new(super::super::test_daemon(Config { person: Some("alice".into()), ..Default::default() }));
         let b = Arc::new(super::super::test_daemon(Config { person: Some("bob".into()), ..Default::default() }));
         let (air, mini) = (SecretKey::generate(), SecretKey::generate());
@@ -1295,7 +1438,7 @@ mod tests {
     }
 
     /// A watch-full grant of alice's over project web to `to`, held by bob's machine too when it is his.
-    fn grant(w: &World, to: &str) -> String {
+    pub(crate) fn grant(w: &World, to: &str) -> String {
         let id = w.a.give_confirmed(to, Right::WatchFull, None, Some("web"));
         if to == "bob" {
             let team = w.a.team_state().unwrap();
@@ -1306,7 +1449,7 @@ mod tests {
     }
 
     /// Joined-session frames `d` sent to `to` since last time, taken out of its stand-in network.
-    fn take_sent(d: &Daemon, to: &EndpointId) -> Vec<Wire> {
+    pub(crate) fn take_sent(d: &Daemon, to: &EndpointId) -> Vec<Wire> {
         let mut f = d.fake_joined.lock().unwrap();
         let f = f.as_mut().unwrap();
         let (theirs, rest) = std::mem::take(&mut f.sent).into_iter().partition(|(p, _)| p == to);
@@ -1315,7 +1458,7 @@ mod tests {
     }
 
     /// Frames `from` sent to `to`, taken in by `to` as its network would. How many.
-    fn pump(from: &Daemon, to: &Daemon) -> usize {
+    pub(crate) fn pump(from: &Daemon, to: &Arc<Daemon>) -> usize {
         let frames = take_sent(from, &to.key.public());
         let link = to.fake_joined.lock().unwrap().as_ref().unwrap().links[&from.key.public()];
         let n = frames.len();
@@ -1334,7 +1477,7 @@ mod tests {
     }
 
     /// bob joins web-1 from his machine's `join_session`, with both networks pumped meanwhile.
-    async fn bob_joins(w: &World) -> Result<JoinedView> {
+    pub(crate) async fn bob_joins(w: &World) -> Result<JoinedView> {
         let b = w.b.clone();
         let task = tokio::spawn(async move { b.join_session(JOIN_CONN, "alice", "web-1").await });
         for _ in 0..200 {
@@ -1348,20 +1491,20 @@ mod tests {
         task.await.unwrap()
     }
 
-    fn hosting(w: &World) {
+    pub(crate) fn hosting(w: &World) {
         w.a.host(HOST_CONN, &w.id).unwrap();
     }
 
-    fn rows(d: &Daemon) -> Vec<JoinRow> {
+    pub(crate) fn rows(d: &Daemon) -> Vec<JoinRow> {
         d.joined.lock().unwrap().rows.iter().cloned().collect()
     }
 
-    fn waiting(w: &World) -> Vec<Pending> {
+    pub(crate) fn waiting(w: &World) -> Vec<Pending> {
         w.a.joined.lock().unwrap().hosted.get(&w.id).map(|h| h.waiting.iter().cloned().collect()).unwrap_or_default()
     }
 
     /// An input of `who`'s (signed by `key`) for alice's session, under `grant`.
-    fn input(w: &World, key: &SecretKey, who: &str, grant: &str, text: &str) -> Signed<GuestInput> {
+    pub(crate) fn input(w: &World, key: &SecretKey, who: &str, grant: &str, text: &str) -> Signed<GuestInput> {
         let body = GuestInput {
             v: 1,
             id: ulid::Ulid::generate().to_string(),
@@ -1381,7 +1524,7 @@ mod tests {
         joined::sign(body, key, &grant::domain(&w.a.team_state().unwrap()))
     }
 
-    fn receipts(frames: &[Wire]) -> Vec<(String, String, String)> {
+    pub(crate) fn receipts(frames: &[Wire]) -> Vec<(String, String, String)> {
         frames
             .iter()
             .filter_map(|f| match f {
@@ -1392,7 +1535,7 @@ mod tests {
     }
 
     /// bob joined, with a suggestion waiting: its code.
-    async fn suggested(w: &World, text: &str) -> String {
+    pub(crate) async fn suggested(w: &World, text: &str) -> String {
         grant(w, "bob");
         hosting(w);
         bob_joins(w).await.unwrap();
@@ -1689,7 +1832,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_drive_input_is_refused_in_part_a() {
+    async fn a_drive_input_from_a_navigator_is_refused() {
         let w = world();
         let g = grant(&w, "bob");
         hosting(&w);
@@ -1706,9 +1849,10 @@ mod tests {
         assert!(waiting(&w).is_empty());
     }
 
-    fn claude_hook(event: &str) -> HookCall {
+    pub(crate) fn claude_hook(event: &str) -> HookCall {
         HookCall {
             through_reason: Some(false),
+            framed: None,
             agent: "claude-code".into(),
             event: event.into(),
             session_id: "s1".into(),
@@ -1727,7 +1871,7 @@ mod tests {
     }
 
     /// Content frames `d` sent, taken out of its stand-in network.
-    fn content_sent(d: &Daemon) -> Vec<(EndpointId, Wire)> {
+    pub(crate) fn content_sent(d: &Daemon) -> Vec<(EndpointId, Wire)> {
         std::mem::take(&mut d.fake_content.lock().unwrap().as_mut().unwrap().sent)
     }
 

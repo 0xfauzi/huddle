@@ -129,6 +129,9 @@ async fn handle(
         codex_home: (agent == "codex").then(|| codex_home(std::env::var_os("CODEX_HOME"))).flatten(),
         activity,
         seen: seen_call(agent, event, &v),
+        // Worked out here, so no text leaves the hook: whether the prompt is a frame Huddle put there.
+        framed: (agent == agent::CLAUDE_CODE && event == "user-prompt-submit")
+            .then(|| v["prompt"].as_str().unwrap_or_default().trim_start().starts_with("<huddle-")),
     });
     let reply: HookReply = link.call(req).await.ok()?;
     // A grantee is watching this session in full under a live grant: the daemon handed a ticket for this event's
@@ -143,9 +146,13 @@ async fn handle(
                 .await;
     }
     // Claude Code's hooks only feed the activity log: what SessionStart and UserPromptSubmit print would become the
-    // model's context. Its mail goes to its inbox socket.
-    if off || agent == agent::CLAUDE_CODE {
+    // model's context. Its mail goes to its inbox socket. The one exception: a post-tool hook of a hosted session whose
+    // host took the driver right back ends the turn.
+    if off {
         return None;
+    }
+    if agent == agent::CLAUDE_CODE {
+        return claude_halt(ev, reply.halt.as_deref()).map(|out| (out, key, Vec::new()));
     }
     let ids = reply.ids;
     // An older daemon doesn't say: then at session start, as before.
@@ -167,6 +174,13 @@ async fn handle(
         text
     };
     Some((format_for(agent, event, ev, &text), key, ids))
+}
+
+/// What a Claude Code hook prints: nothing, but for a post-tool hook given a halt, which ends the turn there
+/// (`continue: false`, Claude Code's hooks documentation; not checked against a real session here).
+fn claude_halt(ev: &str, halt: Option<&str>) -> Option<String> {
+    let r = halt.filter(|_| ev == "tool")?;
+    Some(json!({ "continue": false, "stopReason": format!("Huddle: {r}. Your next prompt clears this.") }).to_string())
 }
 
 /// What a hook reads for a content ticket: the content of a prompt or tool event, or at the end of a Claude Code turn
@@ -273,7 +287,9 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{codex_home, format_for, grok_ignores, logs_activity, seen_call, takes_mail, ticket_content};
+    use super::{
+        claude_halt, codex_home, format_for, grok_ignores, logs_activity, seen_call, takes_mail, ticket_content,
+    };
     use serde_json::json;
 
     #[test]
@@ -289,6 +305,19 @@ mod tests {
         // A prompt is read as before.
         let p = ticket_content("claude-code", "prompt", &json!({"prompt": "hi"})).unwrap();
         assert_eq!((p.prompt.as_deref(), p.reply), (Some("hi"), None));
+    }
+
+    #[test]
+    fn hook_prints_continue_false_only_with_halt() {
+        let r = "alice took back the driver right";
+        assert_eq!(
+            claude_halt("tool", Some(r)).unwrap(),
+            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right. Your next prompt clears this."}"#
+        );
+        assert_eq!(claude_halt("tool", None), None);
+        for ev in ["start", "prompt", "stop", "end"] {
+            assert_eq!(claude_halt(ev, Some(r)), None, "{ev}");
+        }
     }
 
     #[test]

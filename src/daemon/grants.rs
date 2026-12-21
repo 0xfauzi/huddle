@@ -24,13 +24,13 @@ const PRUNE_EVERY: Duration = Duration::from_secs(60);
 
 /// A grant as `validate_issue` worked it out, before the person confirmed it.
 #[derive(Debug, Clone, PartialEq)]
-struct Plan {
-    grantee: String,
-    to: Vec<Pinned>,
-    project: Project,
+pub(super) struct Plan {
+    pub(super) grantee: String,
+    pub(super) to: Vec<Pinned>,
+    pub(super) project: Project,
     /// The session, its label and its repository.
-    session: Option<(SessionScope, String, Option<String>)>,
-    minutes: u64,
+    pub(super) session: Option<(SessionScope, String, Option<String>)>,
+    pub(super) minutes: u64,
 }
 
 /// `90m`, `2h` or `3d`: a length of time as `--for` takes it.
@@ -130,7 +130,7 @@ impl Daemon {
     }
 
     /// Works out the grant `huddle grant` asks for, or says why it can't be given.
-    fn validate_issue(
+    pub(super) fn validate_issue(
         &self,
         to: &str,
         _right: Right,
@@ -242,6 +242,20 @@ impl Daemon {
     /// Gives what `plan` says, now: only the person's answer in a confirmation window leads here
     /// (`confirm::begin_confirm`), and tests.
     fn give(&self, plan: &Plan, right: Right) -> Result<String> {
+        let g = self.give_grant(plan, right)?;
+        Ok(format!(
+            "Gave {} {} over {} until {} (grant {}). `{CLI} revoke {}` takes it back.",
+            g.grantee,
+            g.right.as_str(),
+            self.scope_text(plan),
+            hhmm(g.expires_at),
+            g.id,
+            g.id
+        ))
+    }
+
+    /// `give`: the grant given.
+    pub(super) fn give_grant(&self, plan: &Plan, right: Right) -> Result<Grant> {
         let team = self.team_state().ok_or_else(|| anyhow!("Nothing was given: not in a team"))?;
         let domain = grant::domain(&team);
         let (me, now) = (self.key.public(), util::now_ms());
@@ -261,16 +275,7 @@ impl Daemon {
         grant::accept(&team, &domain, &signed, &me, &me, now).map_err(|e| anyhow!("Nothing was given: {e}"))?;
         self.inner.lock().unwrap().store.put_grant(&domain, &signed, now)?;
         self.send_grant(&team, &signed.body, &Wire::Grant { grant: Box::new(signed.clone()) }, None);
-        let g = &signed.body;
-        Ok(format!(
-            "Gave {} {} over {} until {} (grant {}). `{CLI} revoke {}` takes it back.",
-            g.grantee,
-            g.right.as_str(),
-            self.scope_text(plan),
-            hhmm(g.expires_at),
-            g.id,
-            g.id
-        ))
+        Ok(signed.body)
     }
 
     /// Sends a grant frame to the machines `g` goes to, but this one and `except`. Returns those that got it now and

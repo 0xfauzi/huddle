@@ -105,6 +105,10 @@ pub struct HookCall {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<SeenCall>,
+    /// Claude Code's UserPromptSubmit only: whether the prompt starts with a `<huddle-` frame, worked out in the hook
+    /// (no text leaves it). `Some(false)`: the person typed it. Older daemons ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framed: Option<bool>,
 }
 
 /// A tool call the agent ran, as its post-tool hook reports it.
@@ -554,6 +558,25 @@ pub enum Request {
     Ignore {
         code: String,
     },
+    /// Makes a guest of a session hosted here its driver: puts up a confirmation window, and gives the guest a drive
+    /// grant over the session for `minutes` if it holds no live one. `direct`: its prompts go in without the host
+    /// (Claude Code only). Replies `ConfirmStarted`.
+    Pass {
+        person: String,
+        #[serde(default)]
+        session: Option<String>,
+        minutes: u64,
+        #[serde(default)]
+        direct: bool,
+    },
+    /// Takes the driver right back at once, with no window; `revoke` also revokes the guest's drive grant. Replies a
+    /// line of text.
+    Take {
+        #[serde(default)]
+        session: Option<String>,
+        #[serde(default)]
+        revoke: bool,
+    },
 }
 
 fn day() -> u64 {
@@ -1002,6 +1025,10 @@ pub struct HookReply {
     /// under a live watch-full grant. Without it, the hook reads no content.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// Claude Code's post-tool hooks of a hosted session whose host took the driver right back: end the turn, for
+    /// this reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub halt: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,0 +1,1467 @@
+//! Driving a joined session: the host passes the right to send prompts into a session hosted here (`daemon::joined`)
+//! to one guest at a time (`pass`, in a confirmation window), and takes it back at once (`take`, no window). The
+//! driver's prompts wait here; in forward mode the host sends each in with `huddle turn CODE`, in direct mode (Claude
+//! Code only) this daemon posts each into the session's inbox socket once the session is idle (`drive_pump`).
+//!
+//! Every check that lets a prompt in, and every release, runs under the joined-session lock that `take` takes, so a
+//! take-back voids every prompt not yet released; a prompt whose socket write already began is named, not recalled.
+//! The host's machine is the only enforcer: the guest's own view of who drives is a courtesy. Each driver change and
+//! each release is a row in the approval record, sealed by this machine. DESIGN.md ("Joined sessions") says what is
+//! signed by whom and what is not.
+
+use super::{
+    Daemon,
+    confirm::ConfirmText,
+    grants::Plan,
+    joined::{self as jd, DIRECT_RELEASED, Driver, Hosted, Mode, Pending, row, short},
+    log,
+    record::Refs,
+};
+use crate::{
+    CLI,
+    approval::RecordBody,
+    grant::{self, Right, SessionRef},
+    joined::{self, GuestInput, Role},
+    net::Wire,
+    proto::ConfirmStarted,
+    render::hhmm,
+    team::Signed,
+    util,
+};
+use anyhow::{Result, anyhow, bail};
+use iroh::EndpointId;
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+/// The store key that holds the sessions a guest drives, so a restart can record that they no longer do.
+const DRIVERS_KEY: &str = "joined_drivers";
+
+/// What `DRIVERS_KEY` holds for one session.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Saved {
+    person: String,
+    machine: EndpointId,
+    epoch: u64,
+}
+
+/// A new driver epoch: later than the last, and than now in ms.
+fn new_epoch(prev: u64) -> u64 {
+    prev.saturating_add(1).max(util::now_ms().max(0) as u64)
+}
+
+/// Whether a driver's prompt may go in as things stand in `h`: its guest is the driver from the machine that signed
+/// it, at the epoch it was signed under, under the drive grant it names. The guest-facing reason if not. The grant
+/// itself (`may_use_under`) is checked by the caller.
+pub(super) fn drive_fault(h: &Hosted, s: &Signed<GuestInput>, host: &str) -> Option<String> {
+    match &h.driver {
+        Driver::Guest { person, machine, grant, .. } if *person == s.body.guest && *machine == s.by => {
+            if s.body.epoch != h.epoch {
+                Some("your driver right changed: send it again if you still drive".into())
+            } else if s.body.grant != *grant {
+                Some("your drive grant no longer gives you this session".into())
+            } else {
+                None
+            }
+        }
+        Driver::Guest { person, .. } => Some(format!("not the driver: {person} drives")),
+        Driver::Host => Some(format!("not the driver: {host} drives")),
+    }
+}
+
+/// The grant a pass uses: the guest's live drive grant, or one to give once the host confirms.
+enum GrantUse {
+    Live { id: String, ends: i64 },
+    Issue(Box<Plan>),
+}
+
+/// What a return of the driver right to the host took away.
+struct Back {
+    label: String,
+    person: String,
+    grant: String,
+    dropped: Vec<Pending>,
+    writing: Option<String>,
+    halted: bool,
+}
+
+impl Daemon {
+    /// The session hosted here that `session` names (its activity id, label, or a start of its id of 6 characters or
+    /// more), or the only one: its activity id and label.
+    fn hosted_one(&self, session: Option<&str>) -> Result<(String, String)> {
+        let st = self.joined.lock().unwrap();
+        let all: Vec<(&String, &String)> = st.hosted.values().map(|h| (&h.session, &h.label)).collect();
+        match session {
+            Some(s) => {
+                let up = s.to_uppercase();
+                let found: Vec<_> = all
+                    .iter()
+                    .filter(|(id, label)| **label == s || **id == up || (up.len() >= 6 && id.starts_with(&up)))
+                    .collect();
+                match found.as_slice() {
+                    [(id, label)] => Ok(((*id).clone(), (*label).clone())),
+                    [] => bail!("You do not host {s} here: run `{CLI} host {s}` first."),
+                    _ => bail!("{s} names more than one session you host: use its id."),
+                }
+            }
+            None => match all.as_slice() {
+                [(id, label)] => Ok(((*id).clone(), (*label).clone())),
+                [] => bail!("You host no session here: run `{CLI} host SESSION` first."),
+                more => {
+                    let labels: Vec<&str> = more.iter().map(|(_, l)| l.as_str()).collect();
+                    bail!("You host more than one session here ({}): say which with --session.", labels.join(", "))
+                }
+            },
+        }
+    }
+
+    /// When the grant `id` held here ends.
+    fn grant_end(&self, id: &str) -> Option<i64> {
+        let team = self.team_state()?;
+        let g = self.inner.lock().unwrap();
+        let (signed, received_at, _) = g.store.grant(&grant::domain(&team), id).ok().flatten()?;
+        Some(grant::effective_expiry(&signed.body, received_at))
+    }
+
+    /// `huddle pass PERSON`: puts up a window asking the host to make the guest `person` the driver of a session hosted
+    /// here. Only the host's answer there, with the code the terminal shows, makes them the driver; a drive grant over
+    /// the session for `minutes` is given then if the guest holds no live one.
+    pub(super) fn pass(
+        self: &Arc<Self>,
+        person: &str,
+        session: Option<&str>,
+        minutes: u64,
+        direct: bool,
+    ) -> Result<ConfirmStarted> {
+        let person = person.trim().to_string();
+        let (id, label) = self.hosted_one(session)?;
+        let (machine, agent, key, repo) = {
+            let st = self.joined.lock().unwrap();
+            let h = st.hosted.get(&id).ok_or_else(|| anyhow!("{label} is no longer hosted here."))?;
+            let machine = h.guests.iter().find(|(_, g)| g.person == person).map(|(p, _)| *p);
+            (machine, h.agent.clone(), h.key.clone(), h.repo.clone())
+        };
+        let Some(machine) = machine else {
+            bail!("{person} has not joined {label}: {person} runs `{CLI} join-session {}/{label}` first.", self.person);
+        };
+        if direct && agent != crate::agent::CLAUDE_CODE {
+            bail!(
+                "Direct drive is built only for Claude Code here; pass without --direct and forward {person}'s prompts \
+                 with `{CLI} turn`."
+            );
+        }
+        let sref = SessionRef { session: id.clone(), repo };
+        let use_ = match self.may_use(&person, &machine, Right::Drive, &sref, util::now_ms()) {
+            Some(g) => GrantUse::Live { ends: self.grant_end(&g).unwrap_or(0), id: g },
+            None => GrantUse::Issue(Box::new(self.validate_issue(&person, Right::Drive, Some(&id), None, minutes)?)),
+        };
+        let mut body = if direct {
+            format!(
+                "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each as \
+                 a message from another session, it cannot answer your permission prompts, and slash commands in it \
+                 do not run. Your permission prompts still appear in your terminal."
+            )
+        } else {
+            format!(
+                "{person}'s prompts will wait in `{CLI} host` until you send each with `! {CLI} turn CODE` in Claude \
+                 Code."
+            )
+        };
+        body.push_str("\n\n");
+        body.push_str(&match &use_ {
+            GrantUse::Live { id, ends } => format!("Uses {person}'s drive grant {id} (ends {}).", hhmm(*ends)),
+            GrantUse::Issue(plan) => format!(
+                "Gives {person} a drive grant over {label} for {}.",
+                if plan.minutes.is_multiple_of(60) {
+                    let h = plan.minutes / 60;
+                    format!("{h} hour{}", if h == 1 { "" } else { "s" })
+                } else {
+                    format!("{} minutes", plan.minutes)
+                }
+            ),
+        });
+        if direct && let Some(note) = crate::claude::held_note(key.strip_prefix("claude-code:")) {
+            body.push_str(&format!("\n\nEach prompt will be {note}."));
+        }
+        body.push_str(&format!("\n\nTake it back at once with `{CLI} take` (no window)."));
+        let text = ConfirmText {
+            action: format!("Make {person} the driver of {label}"),
+            body,
+            command: format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" }),
+        };
+        self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
+    }
+
+    /// The host confirmed a pass in the window: checked again, then `person` on `machine` drives the session `id`.
+    fn pass_confirmed(
+        &self,
+        id: &str,
+        person: &str,
+        machine: EndpointId,
+        direct: bool,
+        minutes: u64,
+        use_: GrantUse,
+    ) -> Result<String> {
+        let joined_here = |d: &Daemon| {
+            let st = d.joined.lock().unwrap();
+            st.hosted
+                .get(id)
+                .map(|h| (h.label.clone(), h.repo.clone(), h.guests.get(&machine).is_some_and(|g| g.person == person)))
+        };
+        let Some((label, repo, true)) = joined_here(self) else {
+            bail!("Nothing changed: {person} is no longer in the session, or it is no longer hosted here.");
+        };
+        let grant = match use_ {
+            GrantUse::Live { id, .. } => id,
+            GrantUse::Issue(plan) => {
+                let again = self
+                    .validate_issue(person, Right::Drive, Some(id), None, minutes)
+                    .map_err(|e| anyhow!("Nothing changed: {e:#}"))?;
+                if again.to != plan.to || again.project.id != plan.project.id {
+                    bail!("Nothing changed: the team changed while the window was up. Run the command again.");
+                }
+                self.give_grant(&again, Right::Drive)?.id
+            }
+        };
+        let sref = SessionRef { session: id.to_string(), repo };
+        if !self.may_use_under(person, &machine, Right::Drive, &sref, util::now_ms(), &grant) {
+            bail!("Nothing changed: the drive grant {} does not give {person} {label} now.", short(&grant));
+        }
+        let mode = if direct { Mode::Direct } else { Mode::Forward };
+        let (dropped, epoch) = {
+            let mut st = self.joined.lock().unwrap();
+            let Some(h) = st.hosted.get_mut(id) else { bail!("Nothing changed: {label} is no longer hosted here.") };
+            if !h.guests.get(&machine).is_some_and(|g| g.person == person) {
+                bail!("Nothing changed: {person} is no longer in {label}.");
+            }
+            let dropped = drain_prompts(h);
+            h.driver =
+                Driver::Guest { person: person.to_string(), machine, grant: grant.clone(), since: util::now_ms() };
+            h.mode = mode;
+            h.epoch = new_epoch(h.epoch);
+            h.halt = None;
+            let note = if direct {
+                format!(
+                    "{person} drives now (direct, peer authority): {person}'s prompts go into the session without you, \
+                     as messages from another session"
+                )
+            } else {
+                format!(
+                    "{person} drives now (forward): {person}'s prompts wait here; each goes in only when you type ! \
+                     {CLI} turn CODE"
+                )
+            };
+            let mut r = row("driver", id, note);
+            r.person = Some(person.to_string());
+            st.push(r);
+            (dropped, st.hosted[id].epoch)
+        };
+        self.joined_changed.notify_waiters();
+        self.drop_prompts(&dropped, &format!("dropped: {person} became the driver"));
+        self.save_driver(id, Some(Saved { person: person.to_string(), machine, epoch }));
+        let change = RecordBody::DriverChange {
+            session: id.to_string(),
+            driver: Some(person.to_string()),
+            machine: Some(machine),
+            grant: Some(grant.clone()),
+            epoch,
+            mode: mode.as_str().into(),
+            why: "pass".into(),
+        };
+        self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None);
+        self.broadcast_view(id);
+        log(&format!("{person} drives {label} now ({})", mode.as_str()));
+        Ok(format!(
+            "{person} drives {label} now ({}), under drive grant {grant}. Take it back at once with `{CLI} take`.",
+            mode.as_str()
+        ))
+    }
+
+    /// `huddle take`: the host drives the session again, at once. Every waiting prompt is dropped; a prompt being
+    /// written into the session as this runs is named. With `revoke`, the guest's drive grant is revoked too.
+    pub(super) fn take(&self, session: Option<&str>, revoke: bool) -> Result<String> {
+        let (id, label) = self.hosted_one(session)?;
+        let Some(b) = self.back_to_host(&id, if revoke { "take-revoke" } else { "take" }, true) else {
+            return Ok(format!("You drive {label} already: nobody else may send prompts into it."));
+        };
+        let mut out = format!(
+            "You drive {} again: {} can no longer send prompts into it. {} waiting prompt(s) dropped.",
+            b.label,
+            b.person,
+            b.dropped.len()
+        );
+        if revoke {
+            let said = self.grant_revoke(Some(b.grant.clone()), None, None, false)?;
+            out.push('\n');
+            out.push_str(&said);
+        }
+        if let Some(w) = &b.writing {
+            out.push_str(&format!(
+                "\nOne prompt ({w}) was being written into the session as you took back: it may arrive."
+            ));
+        }
+        if b.halted {
+            out.push_str("\nThe running turn ends after its next tool call; press Esc in Claude Code to stop it now.");
+        }
+        Ok(out)
+    }
+
+    /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason.
+    pub(super) fn driver_lost(&self, id: &str, why: &str) {
+        self.back_to_host(id, why, false);
+    }
+
+    /// Returns the driver right of the session `id` to the host, if a guest holds it: a new epoch, every waiting prompt
+    /// dropped with a receipt and a record row, a driver change row, and every guest told. With `halt` (a take-back in
+    /// a Claude Code session), the running turn ends after its next tool call.
+    fn back_to_host(&self, id: &str, why: &str, halt: bool) -> Option<Back> {
+        let back = {
+            let mut st = self.joined.lock().unwrap();
+            if st.stopping {
+                return None;
+            }
+            let me = self.person.clone();
+            let h = st.hosted.get_mut(id)?;
+            let Driver::Guest { person, grant, .. } = std::mem::replace(&mut h.driver, Driver::Host) else {
+                return None;
+            };
+            h.epoch = new_epoch(h.epoch);
+            h.mode = Mode::Forward;
+            let dropped = drain_prompts(h);
+            let writing = h.writing.clone();
+            let halted = halt && h.agent == crate::agent::CLAUDE_CODE;
+            if halted {
+                h.halt = Some(format!("{me} took back the driver right"));
+            }
+            let n = dropped.len();
+            let note = match why {
+                "take" | "take-revoke" => {
+                    let mut n = format!(
+                        "you took back the driver right: {n} waiting prompt{} dropped.",
+                        if n == 1 { "" } else { "s" }
+                    );
+                    if halted {
+                        n.push_str(
+                            " The running turn ends after its next tool call; press Esc in Claude Code to stop it now.",
+                        );
+                    }
+                    n
+                }
+                "left" => format!("{person} left: you drive again"),
+                "replaced" => format!("{person} joined from another machine: you drive again"),
+                "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
+                other => format!("{person} no longer drives ({other}): you drive again"),
+            };
+            let mut r = row("driver", id, note);
+            r.person = Some(person.clone());
+            st.push(r);
+            Back { label: st.hosted[id].label.clone(), person, grant, dropped, writing, halted }
+        };
+        self.joined_changed.notify_waiters();
+        self.drive_idle.notify_waiters();
+        let said = match why {
+            "take" | "take-revoke" => format!("{} took back the driver right: it was not sent", self.person),
+            "left" => "dropped: you left".into(),
+            "replaced" => "dropped: you joined from another machine".into(),
+            "grant-ended" => "dropped: your drive grant ended".into(),
+            other => format!("dropped: {other}"),
+        };
+        self.drop_prompts(&back.dropped, &said);
+        let epoch = self.joined.lock().unwrap().hosted.get(id).map_or(0, |h| h.epoch);
+        self.save_driver(id, None);
+        let change = RecordBody::DriverChange {
+            session: id.to_string(),
+            driver: None,
+            machine: None,
+            grant: None,
+            epoch,
+            mode: Mode::Forward.as_str().into(),
+            why: why.into(),
+        };
+        self.record_now(&change, Refs { session: Some(id), ..Default::default() }, None);
+        self.broadcast_view(id);
+        log(&format!("{} no longer drives {} ({why})", back.person, back.label));
+        Some(back)
+    }
+
+    /// Hosting the session `h` ended (`why`, for its record row `code`): a guest who drove it no longer does.
+    pub(super) fn drive_ended(&self, h: &Hosted, code: &str, why: &str) {
+        for p in h.waiting.iter().filter(|p| p.signed.body.role == Role::Drive) {
+            self.record_refused(&p.signed, &format!("dropped: {why}"));
+        }
+        if matches!(h.driver, Driver::Host) {
+            return;
+        }
+        self.save_driver(&h.session, None);
+        let change = RecordBody::DriverChange {
+            session: h.session.clone(),
+            driver: None,
+            machine: None,
+            grant: None,
+            epoch: new_epoch(h.epoch),
+            mode: Mode::Forward.as_str().into(),
+            why: code.into(),
+        };
+        self.record_now(&change, Refs { session: Some(&h.session), ..Default::default() }, None);
+    }
+
+    /// Tells the guests of each dropped prompt, with `note`, and records each as refused.
+    fn drop_prompts(&self, dropped: &[Pending], note: &str) {
+        for p in dropped {
+            let w = Wire::GuestReceipt { id: p.signed.body.id.clone(), state: "dropped".into(), note: note.into() };
+            self.send_joined(&p.signed.by, None, w);
+            self.record_refused(&p.signed, "dropped at take-back");
+        }
+    }
+
+    /// Keeps (or with `None`, forgets) who drives the session `id`, for the record row a restart writes.
+    fn save_driver(&self, id: &str, saved: Option<Saved>) {
+        let g = self.inner.lock().unwrap();
+        let mut all: BTreeMap<String, Saved> =
+            g.store.get(DRIVERS_KEY).ok().flatten().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+        match saved {
+            Some(s) => {
+                all.insert(id.to_string(), s);
+            }
+            None => {
+                all.remove(id);
+            }
+        }
+        let r = if all.is_empty() {
+            g.store.delete_prefix(DRIVERS_KEY)
+        } else {
+            g.store.set(DRIVERS_KEY, &serde_json::to_string(&all).unwrap_or_default())
+        };
+        if let Err(e) = r {
+            log(&format!("who drives was not kept: {e:#}"));
+        }
+    }
+
+    /// At start: guests who drove a session here when this daemon stopped no longer do. Hosting is memory only, so
+    /// nothing is hosted now; each gets a driver change row (why "restart").
+    pub(super) fn drive_restart(&self) {
+        let all: BTreeMap<String, Saved> = {
+            let g = self.inner.lock().unwrap();
+            g.store.get(DRIVERS_KEY).ok().flatten().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+        };
+        for (session, s) in &all {
+            let change = RecordBody::DriverChange {
+                session: session.clone(),
+                driver: None,
+                machine: None,
+                grant: None,
+                epoch: new_epoch(s.epoch),
+                mode: Mode::Forward.as_str().into(),
+                why: "restart".into(),
+            };
+            self.record_now(&change, Refs { session: Some(session), ..Default::default() }, None);
+            log(&format!("{} no longer drives a session here: this daemon restarted", s.person));
+        }
+        if !all.is_empty() {
+            let _ = self.inner.lock().unwrap().store.delete_prefix(DRIVERS_KEY);
+        }
+    }
+
+    /// This daemon is stopping: each guest is told to join again once it is back. From now on nothing returns the
+    /// driver right here, so the next start records why it ended ("restart").
+    pub(super) fn drive_shutdown(&self) {
+        let out: Vec<(EndpointId, u64, joined::JoinedView)> = {
+            let mut st = self.joined.lock().unwrap();
+            st.stopping = true;
+            let why = format!("{}'s machine restarted: join again", self.person);
+            st.hosted
+                .values()
+                .flat_map(|h| h.guests.iter().map(|(p, g)| (*p, g.link, self.view_closed(h, &why))).collect::<Vec<_>>())
+                .collect()
+        };
+        for (peer, link, view) in out {
+            self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
+        }
+    }
+
+    /// Whether `person` drives the session `session` hosted here now: they are not asked to approve its tool calls,
+    /// and their answers for it are rejected.
+    pub(super) fn drives(&self, session: &str, person: &str) -> bool {
+        self.joined.lock().unwrap().hosted.get(session).is_some_and(|h| h.driver.person() == Some(person))
+    }
+
+    /// Drivers (under the grant `only`, if given) whose drive grant no longer gives them their session: the host
+    /// drives again.
+    pub(super) fn drive_check_grants(&self, only: Option<&str>, now: i64) {
+        let drivers: Vec<(String, Option<String>, String, EndpointId, String)> = {
+            let st = self.joined.lock().unwrap();
+            st.hosted
+                .values()
+                .filter_map(|h| match &h.driver {
+                    Driver::Guest { person, machine, grant, .. } if only.is_none_or(|g| g == grant) => {
+                        Some((h.session.clone(), h.repo.clone(), person.clone(), *machine, grant.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        for (session, repo, person, machine, grant) in drivers {
+            let sref = SessionRef { session: session.clone(), repo };
+            if !self.may_use_under(&person, &machine, Right::Drive, &sref, now, &grant) {
+                self.driver_lost(&session, "grant-ended");
+            }
+        }
+    }
+
+    /// A driver's prompt from the guest `peer` for the session `session` hosted here, after `take_guest_send`'s checks
+    /// of link, signature, form, person and freshness: it must come from the driver, at the current epoch, under the
+    /// drive grant it drives under, which must still give it the session. Then it waits: for the host (forward), or for
+    /// the session to be idle (direct).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn take_drive_input(
+        self: &Arc<Self>,
+        peer: EndpointId,
+        link: u64,
+        s: &Signed<GuestInput>,
+        text: String,
+        session: &str,
+        repo: Option<String>,
+        guest: &str,
+        now: i64,
+    ) {
+        let sref = SessionRef { session: session.to_string(), repo };
+        let grant_ok = self.may_use_under(guest, &peer, Right::Drive, &sref, now, &s.body.grant);
+        enum Out {
+            Refused(String, bool),
+            Queued(Mode),
+        }
+        let out = {
+            let mut st = self.joined.lock().unwrap();
+            let code = jd::fresh_code(&st);
+            let Some(h) = st.hosted.get_mut(session) else { return };
+            let waiting = h.waiting.iter().filter(|w| w.signed.body.role == Role::Drive).count();
+            match drive_fault(h, s, &self.person) {
+                Some(why) => Out::Refused(why, false),
+                None if !grant_ok => Out::Refused("your drive grant no longer gives you this session".into(), true),
+                None if waiting >= joined::MAX_WAITING_PROMPTS => {
+                    Out::Refused(format!("{} prompts are waiting already", joined::MAX_WAITING_PROMPTS), false)
+                }
+                None => {
+                    let mode = h.mode;
+                    let p = Pending { signed: s.clone(), text: text.clone(), code: code.clone(), arrived: now };
+                    h.waiting.push_back(p);
+                    let mut r = match mode {
+                        Mode::Forward => {
+                            let mut r = row("prompt", session, format!("prompt from {guest} [{code}]"));
+                            r.code = Some(code.clone());
+                            r
+                        }
+                        Mode::Direct => {
+                            row("prompt", session, format!("prompt from {guest}, waiting for the session to be idle"))
+                        }
+                    };
+                    (r.person, r.text, r.state) = (Some(guest.to_string()), Some(text), Some("waiting".into()));
+                    st.push(r);
+                    Out::Queued(mode)
+                }
+            }
+        };
+        match out {
+            Out::Refused(why, lost) => {
+                self.refuse_input(&peer, link, session, guest, &s.body.id, &why);
+                self.record_refused(s, &why);
+                if lost {
+                    self.driver_lost(session, "grant-ended");
+                }
+            }
+            Out::Queued(mode) => {
+                let note = match mode {
+                    Mode::Forward => format!("waiting for {}", self.person),
+                    Mode::Direct => "waiting for the session to be idle".into(),
+                };
+                let w = Wire::GuestReceipt { id: s.body.id.clone(), state: "queued".into(), note };
+                self.send_joined(&peer, Some(link), w);
+                self.joined_changed.notify_waiters();
+                if mode == Mode::Direct {
+                    tokio::spawn(self.clone().drive_pump(session.to_string()));
+                }
+            }
+        }
+    }
+
+    /// A refused or dropped driver's prompt, in the approval record: at most `MAX_REFUSED_ROWS_PER_MIN` a minute per
+    /// guest machine.
+    pub(super) fn record_refused(&self, s: &Signed<GuestInput>, why: &str) {
+        let due = {
+            let mut st = self.joined.lock().unwrap();
+            jd::due(st.refused_records.entry(s.by).or_default(), util::now_ms())
+        };
+        if due {
+            let refs = Refs { request: Some(&s.body.id), session: Some(&s.body.session), call: None };
+            let body = RecordBody::GuestTurnRefused { turn: s.clone(), why: util::one_line(why, 300) };
+            self.record_now(&body, refs, None);
+        }
+    }
+
+    /// The approval record's row for a released input: the signed input, its text, how it went in and the evidence
+    /// for its grant, marked used in the same write. Err: not written, and the input must not go in ("already
+    /// released" if the record holds it).
+    pub(super) fn record_guest_turn(&self, s: &Signed<GuestInput>, text: &str, release: &str) -> Result<u64, String> {
+        let mut g = self.inner.lock().unwrap();
+        let domain = grant::domain(g.team.as_ref().ok_or("not in a team")?);
+        let evidence = self.evidence(&g, &s.body.grant, &s.by).map_err(|e| format!("{e:#}"))?;
+        let body =
+            RecordBody::GuestTurn { turn: s.clone(), input: Some(text.to_string()), release: release.into(), evidence };
+        let refs = Refs { request: Some(&s.body.id), session: Some(&s.body.session), call: None };
+        match self.record(&mut g, &domain, &body, refs, Some(&s.body.id)) {
+            Ok(Some(seq)) => Ok(seq),
+            Ok(None) => Err("already released".into()),
+            Err(e) => Err(format!("the approval record could not be written: {e:#}")),
+        }
+    }
+
+    /// A Claude Code hook of the session `key`: whether a hosted session is busy, and the halt its post-tool hooks
+    /// answer with. A prompt the person typed (`framed` false) clears the halt.
+    pub(super) fn drive_hook(&self, key: &str, event: &str, framed: Option<bool>) -> Option<String> {
+        let (halt, idle) = {
+            let mut st = self.joined.lock().unwrap();
+            let mut halt = None;
+            let mut idle = false;
+            let mut rows = Vec::new();
+            for h in st.hosted.values_mut().filter(|h| h.key == key) {
+                match event {
+                    "prompt" => {
+                        h.busy = Some(true);
+                        if framed == Some(false) && h.halt.take().is_some() {
+                            rows.push(row("halt", &h.session, "your own prompt cleared the halt".into()));
+                        }
+                    }
+                    "tool" => {
+                        h.busy = Some(true);
+                        if let Some(r) = &h.halt {
+                            halt = Some(r.clone());
+                            rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
+                        }
+                    }
+                    "stop" | "start" | "end" => {
+                        h.busy = Some(false);
+                        idle = true;
+                    }
+                    _ => {}
+                }
+            }
+            for r in rows {
+                st.push(r);
+            }
+            (halt, idle)
+        };
+        if idle {
+            self.drive_idle.notify_waiters();
+        }
+        self.joined_changed.notify_waiters();
+        halt
+    }
+
+    /// The messaging socket of the Claude Code session `id`.
+    fn drive_socket(&self, id: &str) -> Option<crate::agent::ClaudeSocket> {
+        #[cfg(test)]
+        if let Some(dir) = self.fake_claude_dir.lock().unwrap().clone() {
+            return crate::claude::socket_in(&dir, id);
+        }
+        crate::claude::socket_for(Some(id), None)
+    }
+
+    /// Direct mode: posts the waiting prompts of the session `session` into it, one at a time, each once the session
+    /// is idle. The check that a prompt may still go in and its removal from the queue are one step under the
+    /// joined-session lock, the same lock `take` holds while it voids the queue; the socket write follows it.
+    pub(super) async fn drive_pump(self: Arc<Self>, session: String) {
+        let Some(lock) = self.joined.lock().unwrap().hosted.get(&session).map(|h| h.release.clone()) else { return };
+        let _held = lock.lock_owned().await;
+        loop {
+            let next = {
+                let st = self.joined.lock().unwrap();
+                let Some(h) = st.hosted.get(&session) else { return };
+                h.waiting
+                    .iter()
+                    .find(|p| p.signed.body.role == Role::Drive)
+                    .map(|p| (p.signed.body.id.clone(), h.key.clone(), h.repo.clone(), h.mode))
+            };
+            let Some((id, key, repo, Mode::Direct)) = next else { return };
+            // Wait for the session to be idle, as its hooks say.
+            loop {
+                let idle = self.drive_idle.notified();
+                tokio::pin!(idle);
+                idle.as_mut().enable();
+                let (busy, there) = {
+                    let st = self.joined.lock().unwrap();
+                    let Some(h) = st.hosted.get(&session) else { return };
+                    (h.busy, h.waiting.iter().any(|p| p.signed.body.id == id))
+                };
+                if !there || busy != Some(true) {
+                    break;
+                }
+                let _ = tokio::time::timeout(Duration::from_secs(joined::TICK_SECS), idle).await;
+            }
+            let Some(p) = ({
+                let st = self.joined.lock().unwrap();
+                st.hosted.get(&session).and_then(|h| h.waiting.iter().find(|p| p.signed.body.id == id).cloned())
+            }) else {
+                continue;
+            };
+            let b = &p.signed.body;
+            let sref = SessionRef { session: session.clone(), repo };
+            let grant_ok = self.may_use_under(&b.guest, &p.signed.by, Right::Drive, &sref, util::now_ms(), &b.grant);
+            let fault = {
+                let mut st = self.joined.lock().unwrap();
+                let Some(h) = st.hosted.get_mut(&session) else { return };
+                let Some(i) = h.waiting.iter().position(|w| w.signed.body.id == id) else { continue };
+                let fault = drive_fault(h, &p.signed, &self.person)
+                    .or_else(|| (!grant_ok).then(|| "your drive grant no longer gives you this session".to_string()))
+                    .or_else(|| (h.mode != Mode::Direct).then(|| "the session is in forward mode now".to_string()));
+                h.waiting.remove(i);
+                if fault.is_none() {
+                    h.writing = Some(id.clone());
+                }
+                fault
+            };
+            if let Some(why) = fault {
+                let w = Wire::GuestReceipt { id: id.clone(), state: "refused".into(), note: why.clone() };
+                self.send_joined(&p.signed.by, None, w);
+                self.record_refused(&p.signed, &why);
+                if !grant_ok {
+                    self.driver_lost(&session, "grant-ended");
+                }
+                self.joined_changed.notify_waiters();
+                continue;
+            }
+            if let Err(why) = self.record_guest_turn(&p.signed, &p.text, "direct") {
+                self.set_writing(&session, None);
+                let w = Wire::GuestReceipt { id: id.clone(), state: "failed".into(), note: format!("not sent: {why}") };
+                self.send_joined(&p.signed.by, None, w);
+                continue;
+            }
+            let mut r = row("prompt", &session, format!("prompt from {}, going into the session now", b.guest));
+            (r.person, r.text, r.state) = (Some(b.guest.clone()), Some(p.text.clone()), Some("released".into()));
+            self.joined_push(r);
+            let text = crate::render::guest_drive_text(b, &p.text);
+            let sock = self.drive_socket(key.strip_prefix("claude-code:").unwrap_or(&key));
+            let posted = match sock {
+                Some(sock) => tokio::task::spawn_blocking(move || crate::agent::post_to_claude(&sock, &text))
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| e.to_string())),
+                None => Err("the session has no messaging socket now".into()),
+            };
+            self.set_writing(&session, posted.as_ref().ok().map(|_| ()));
+            match posted {
+                Ok(()) => {
+                    log(&format!("{}'s prompt went into a hosted session", b.guest));
+                    let w = Wire::GuestReceipt { id, state: "released".into(), note: DIRECT_RELEASED.into() };
+                    self.send_joined(&p.signed.by, None, w);
+                }
+                Err(why) => {
+                    log(&format!("{}'s prompt could not be written into a hosted session: {why}", b.guest));
+                    let refs = Refs { request: Some(&id), session: Some(&session), call: None };
+                    self.record_now(&RecordBody::GuestTurnFailed { why: why.clone() }, refs, None);
+                    let mut r = row("receipt", &session, format!("{}'s prompt could not be written: {why}", b.guest));
+                    (r.person, r.state) = (Some(b.guest.clone()), Some("failed".into()));
+                    self.joined_push(r);
+                    let w = Wire::GuestReceipt { id, state: "failed".into(), note: why };
+                    self.send_joined(&p.signed.by, None, w);
+                }
+            }
+        }
+    }
+
+    /// The write of a prompt into the session `session` ended (`Some`: it was written, so a turn starts).
+    fn set_writing(&self, session: &str, written: Option<()>) {
+        let mut st = self.joined.lock().unwrap();
+        if let Some(h) = st.hosted.get_mut(session) {
+            h.writing = None;
+            if written.is_some() {
+                h.busy = Some(true);
+            }
+        }
+    }
+}
+
+/// Takes every waiting driver's prompt out of `h`.
+fn drain_prompts(h: &mut Hosted) -> Vec<Pending> {
+    let (prompts, rest): (Vec<Pending>, Vec<Pending>) =
+        std::mem::take(&mut h.waiting).into_iter().partition(|p| p.signed.body.role == Role::Drive);
+    h.waiting = rest.into();
+    prompts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::confirm::{ConfirmText, DialogOutput};
+    use super::super::joined::tests::*;
+    use super::*;
+    use crate::{
+        grant::GrantRevoke,
+        proto::{ConfirmState, ConfirmStatus},
+    };
+    use std::sync::Mutex;
+
+    fn sref(w: &World) -> SessionRef {
+        SessionRef { session: w.id.clone(), repo: Some("acme/web".into()) }
+    }
+
+    /// The approval record of `d`: each row's kind and body.
+    fn record(d: &Daemon) -> Vec<RecordBody> {
+        let rows = d.inner.lock().unwrap().store.record_rows(1, 1000).unwrap();
+        rows.iter().map(|r| serde_json::from_str(&r.body).unwrap()).collect()
+    }
+
+    fn driver_changes(d: &Daemon) -> Vec<(Option<String>, String, u64)> {
+        record(d)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::DriverChange { driver, why, epoch, .. } => Some((driver, why, epoch)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn refused(d: &Daemon) -> Vec<String> {
+        record(d)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::GuestTurnRefused { why, .. } => Some(why),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// bob joined alice's hosted web-1 under a watch-full grant.
+    async fn joined(w: &World) {
+        grant(w, "bob");
+        hosting(w);
+        bob_joins(w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+    }
+
+    /// carol joins too, from her air.
+    fn carol_joins(w: &World) {
+        grant(w, "carol");
+        w.a.take_join_ask(w.air.public(), AIR_LINK, w.id.clone());
+        take_sent(&w.a, &w.air.public());
+    }
+
+    /// As if alice confirmed `huddle pass person` in the window: the guest's live drive grant, else a new one.
+    fn pass_now(w: &World, person: &str, machine: EndpointId, direct: bool) -> Result<String> {
+        let use_ = match w.a.may_use(person, &machine, Right::Drive, &sref(w), util::now_ms()) {
+            Some(id) => GrantUse::Live { id, ends: 0 },
+            None => GrantUse::Issue(Box::new(w.a.validate_issue(person, Right::Drive, Some(&w.id), None, 60)?)),
+        };
+        let said = w.a.pass_confirmed(&w.id, person, machine, direct, 60, use_)?;
+        pump(&w.a, &w.b);
+        Ok(said)
+    }
+
+    fn driver_of(w: &World) -> Driver {
+        w.a.joined.lock().unwrap().hosted[&w.id].driver.clone()
+    }
+
+    fn epoch(w: &World) -> u64 {
+        w.a.joined.lock().unwrap().hosted[&w.id].epoch
+    }
+
+    fn drive_grant(w: &World) -> String {
+        match driver_of(w) {
+            Driver::Guest { grant, .. } => grant,
+            Driver::Host => panic!("the host drives"),
+        }
+    }
+
+    /// A driver's prompt of `who`'s, signed by `key`, under `grant` at `epoch`.
+    fn prompt(w: &World, key: &iroh::SecretKey, who: &str, grant: &str, epoch: u64, text: &str) -> Signed<GuestInput> {
+        let mut b = input(w, key, who, grant, text).body;
+        (b.role, b.epoch) = (Role::Drive, epoch);
+        joined::sign(b, key, &grant::domain(&w.a.team_state().unwrap()))
+    }
+
+    /// bob's machine sends a driver's prompt, taken in by alice's: the receipts bob's machine gets.
+    fn bob_drives(w: &World, text: &str) -> Vec<(String, String, String)> {
+        w.b.guest_send(text, Role::Drive).unwrap();
+        pump(&w.b, &w.a);
+        receipts(&take_sent(&w.a, &w.b.key.public()))
+    }
+
+    /// A window that answers with whatever `typed` holds then, and keeps what it showed.
+    fn at_the_screen(d: &Daemon) -> (Arc<Mutex<String>>, Arc<Mutex<Option<ConfirmText>>>) {
+        let typed = Arc::new(Mutex::new(String::new()));
+        let shown = Arc::new(Mutex::new(None));
+        let (t, s) = (typed.clone(), shown.clone());
+        *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |text: &ConfirmText| {
+            *s.lock().unwrap() = Some(text.clone());
+            let typed = t.lock().unwrap().clone();
+            DialogOutput::Answered { confirm: typed != "cancel", typed }
+        }));
+        (typed, shown)
+    }
+
+    async fn pass_in_window(w: &World, person: &str, direct: bool, typed: &str) -> (ConfirmStatus, ConfirmText) {
+        let (t, shown) = at_the_screen(&w.a);
+        let started = w.a.pass(person, None, 60, direct).unwrap();
+        *t.lock().unwrap() = if typed.is_empty() { started.code.clone() } else { typed.into() };
+        let status = w.a.confirm_wait(&started.ticket, 10).await.unwrap();
+        let text = shown.lock().unwrap().clone().unwrap();
+        (status, text)
+    }
+
+    #[tokio::test]
+    async fn pass_needs_the_window_and_a_joined_guest() {
+        let w = world();
+        grant(&w, "bob");
+        hosting(&w);
+        let e = w.a.pass("bob", None, 60, false).unwrap_err().to_string();
+        assert_eq!(e, format!("bob has not joined web-1: bob runs `{CLI} join-session alice/web-1` first."));
+        bob_joins(&w).await.unwrap();
+        // Cancelled in the window: nothing changes.
+        let (status, _) = pass_in_window(&w, "bob", false, "cancel").await;
+        assert_ne!(status.state, ConfirmState::Confirmed);
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert!(!w.a.drives(&w.id, "bob"));
+        let (status, text) = pass_in_window(&w, "bob", false, "").await;
+        assert_eq!(status.state, ConfirmState::Confirmed, "{}", status.message);
+        assert_eq!(text.action, "Make bob the driver of web-1");
+        assert!(text.body.contains("wait in `huddle host`"), "{}", text.body);
+        assert!(text.body.contains("Take it back at once with `huddle take` (no window)."), "{}", text.body);
+        assert!(w.a.drives(&w.id, "bob"));
+        pump(&w.a, &w.b);
+        let v = w.b.joined_since(0, 0).await.joined.unwrap();
+        assert_eq!((v.you.as_str(), v.driver.as_deref()), ("driver", Some("bob")));
+    }
+
+    #[tokio::test]
+    async fn pass_issues_a_session_drive_grant_when_none_is_live() {
+        let w = world();
+        joined(&w).await;
+        let (status, text) = pass_in_window(&w, "bob", false, "").await;
+        assert_eq!(status.state, ConfirmState::Confirmed, "{}", status.message);
+        assert!(text.body.contains("Gives bob a drive grant over web-1 for 1 hour."), "{}", text.body);
+        let team = w.a.team_state().unwrap();
+        let grants = w.a.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap();
+        let drive: Vec<_> = grants.iter().filter(|(s, ..)| s.body.right == Right::Drive).collect();
+        assert_eq!(drive.len(), 1);
+        let g = &drive[0].0.body;
+        assert_eq!((g.grantee.as_str(), g.session.as_ref().map(|s| s.session.as_str())), ("bob", Some(w.id.as_str())));
+        assert_eq!(drive_grant(&w), g.id);
+        let changes = driver_changes(&w.a);
+        assert_eq!(changes, vec![(Some("bob".to_string()), "pass".to_string(), epoch(&w))]);
+    }
+
+    #[tokio::test]
+    async fn pass_uses_a_live_grant() {
+        let w = world();
+        joined(&w).await;
+        let plan = w.a.validate_issue("bob", Right::Drive, Some(&w.id), None, 30).unwrap();
+        let id = w.a.give_grant(&plan, Right::Drive).unwrap().id;
+        let (status, text) = pass_in_window(&w, "bob", false, "").await;
+        assert_eq!(status.state, ConfirmState::Confirmed, "{}", status.message);
+        assert!(text.body.contains(&format!("Uses bob's drive grant {id}")), "{}", text.body);
+        assert_eq!(drive_grant(&w), id);
+        let team = w.a.team_state().unwrap();
+        let grants = w.a.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap();
+        assert_eq!(grants.iter().filter(|(s, ..)| s.body.right == Right::Drive).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn pass_direct_is_refused_for_other_agents() {
+        let w = world();
+        joined(&w).await;
+        w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "codex".into();
+        let e = w.a.pass("bob", None, 60, true).unwrap_err().to_string();
+        assert_eq!(
+            e,
+            "Direct drive is built only for Claude Code here; pass without --direct and forward bob's prompts with \
+             `huddle turn`."
+        );
+        // Forward is fine.
+        at_the_screen(&w.a);
+        assert!(w.a.pass("bob", None, 60, false).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_drive_input_needs_driver_epoch_grant_and_link() {
+        let w = world();
+        joined(&w).await;
+        // The host drives: refused, said so.
+        let g0 = grant(&w, "bob");
+        let s = prompt(&w, &w.b.key, "bob", &g0, epoch(&w), "x");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "x".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r[0].2, "not the driver: alice drives");
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let (g, e) = (drive_grant(&w), epoch(&w));
+        let r = bob_drives(&w, "run the tests");
+        assert_eq!((r[0].1.as_str(), r[0].2.as_str()), ("queued", "waiting for alice"), "{r:?}");
+        assert_eq!(waiting(&w).len(), 1);
+        // Another epoch.
+        let s = prompt(&w, &w.b.key, "bob", &g, e - 1, "x");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "x".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r[0].2, "your driver right changed: send it again if you still drive");
+        // Another grant (bob's watch-full one).
+        let s = prompt(&w, &w.b.key, "bob", &g0, e, "x");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "x".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r[0].2, "your drive grant no longer gives you this session");
+        // Another link: nothing waits.
+        let s = prompt(&w, &w.b.key, "bob", &g, e, "x");
+        w.a.take_guest_send(w.b.key.public(), 77, s, "x".into());
+        assert_eq!(waiting(&w).len(), 1);
+        assert_eq!(refused(&w.a).len(), 3);
+    }
+
+    #[tokio::test]
+    async fn only_the_driver_gets_in_with_two_guests() {
+        let w = world();
+        joined(&w).await;
+        carol_joins(&w);
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let (g, e) = (drive_grant(&w), epoch(&w));
+        // carol signs with bob's grant and epoch: still not the driver.
+        let s = prompt(&w, &w.air, "carol", &g, e, "rm -rf");
+        w.a.take_guest_send(w.air.public(), AIR_LINK, s, "rm -rf".into());
+        let r = receipts(&take_sent(&w.a, &w.air.public()));
+        assert_eq!((r[0].1.as_str(), r[0].2.as_str()), ("refused", "not the driver: bob drives"));
+        assert!(bob_drives(&w, "go")[0].1 == "queued");
+        let w8 = waiting(&w);
+        assert_eq!(w8.len(), 1);
+        assert_eq!(w8[0].signed.body.guest, "bob");
+    }
+
+    #[tokio::test]
+    async fn passing_to_a_second_guest_voids_the_first() {
+        let w = world();
+        joined(&w).await;
+        carol_joins(&w);
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let code = {
+            bob_drives(&w, "first");
+            waiting(&w)[0].code.clone()
+        };
+        pass_now(&w, "carol", w.air.public(), false).unwrap();
+        let r = rows(&w.b);
+        assert!(
+            r.iter().any(|r| r.state.as_deref() == Some("dropped") && r.note.contains("carol became the driver")),
+            "{r:?}"
+        );
+        assert!(w.a.turn(&code, None).is_err());
+        assert!(!w.a.drives(&w.id, "bob") && w.a.drives(&w.id, "carol"));
+        // bob's machine was told: it no longer signs prompts.
+        let e = w.b.guest_send("again", Role::Drive).unwrap_err().to_string();
+        assert!(e.contains("You are not the driver: carol drives"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn take_needs_no_window_bumps_the_epoch_and_drops_waiting_prompts() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        bob_drives(&w, "one");
+        bob_drives(&w, "two");
+        let codes: Vec<String> = waiting(&w).iter().map(|p| p.code.clone()).collect();
+        let before = epoch(&w);
+        // No window: a dialog here would fail the test.
+        *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(|_: &ConfirmText| panic!("take put up a window")));
+        let out = w.a.take(None, false).unwrap();
+        assert!(
+            out.starts_with(
+                "You drive web-1 again: bob can no longer send prompts into it. 2 waiting prompt(s) dropped."
+            ),
+            "{out}"
+        );
+        assert!(out.contains("The running turn ends after its next tool call"), "{out}");
+        assert!(epoch(&w) > before);
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert!(waiting(&w).is_empty());
+        for c in &codes {
+            assert!(w.a.turn(c, None).is_err());
+        }
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(
+            r.iter()
+                .filter(|(_, s, n)| s == "dropped" && n == "alice took back the driver right: it was not sent")
+                .count(),
+            2,
+            "{r:?}"
+        );
+        assert_eq!(refused(&w.a), ["dropped at take-back", "dropped at take-back"]);
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "take");
+        // Taking again: nothing to take.
+        assert!(w.a.take(None, false).unwrap().starts_with("You drive web-1 already"));
+    }
+
+    #[tokio::test]
+    async fn take_names_a_prompt_being_written() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().writing = Some("01JWRITING".into());
+        let out = w.a.take(None, false).unwrap();
+        assert!(out.contains("One prompt (01JWRITING) was being written into the session as you took back"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn take_revoke_revokes_only_that_grant() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let g = drive_grant(&w);
+        let out = w.a.take(None, true).unwrap();
+        assert!(out.contains("0 waiting prompt(s) dropped"), "{out}");
+        let team = w.a.team_state().unwrap();
+        let grants = w.a.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap();
+        for (s, _, reason) in &grants {
+            assert_eq!(reason.is_some(), s.body.id == g, "{}", s.body.id);
+        }
+        // bob is still in the session, as a navigator.
+        assert!(w.a.hosted_has_guests(&w.id));
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "take-revoke");
+    }
+
+    #[tokio::test]
+    async fn an_input_signed_under_an_old_epoch_is_refused_after_a_new_pass() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let (g, e1) = (drive_grant(&w), epoch(&w));
+        let old = prompt(&w, &w.b.key, "bob", &g, e1, "old");
+        w.a.take(None, false).unwrap();
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        assert!(epoch(&w) > e1);
+        take_sent(&w.a, &w.b.key.public());
+        w.a.take_guest_send(w.b.key.public(), A_LINK, old, "old".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r[0].2, "your driver right changed: send it again if you still drive");
+        assert!(waiting(&w).is_empty());
+    }
+
+    #[tokio::test]
+    async fn direct_release_waits_for_idle_and_take_drops_it() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        // alice's session is in a turn.
+        assert_eq!(w.a.drive_hook(&w.key, "prompt", Some(false)), None);
+        let r = bob_drives(&w, "go on");
+        assert_eq!(r[0].2, "waiting for the session to be idle");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(waiting(&w).len(), 1, "released while busy");
+        w.a.take(None, false).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(waiting(&w).is_empty());
+        assert!(!record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurn { .. })));
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert!(r.iter().any(|(_, s, _)| s == "dropped") && !r.iter().any(|(_, s, _)| s == "released"), "{r:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn direct_release_writes_the_drive_frame_to_the_inbox() {
+        use std::io::BufRead;
+        let w = world();
+        joined(&w).await;
+        // A stand-in Claude Code session s1, listening on its inbox socket.
+        let dir = std::env::temp_dir().join(format!("hc-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(dir.join("sessions")).unwrap();
+        let sock = dir.join("in.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let entry = serde_json::json!({
+            "pid": std::process::id(), "sessionId": "s1", "messagingSocketPath": sock.to_string_lossy(),
+        });
+        std::fs::write(dir.join("sessions/s1.json"), entry.to_string()).unwrap();
+        *w.a.fake_claude_dir.lock().unwrap() = Some(dir.clone());
+        let got = std::thread::spawn(move || {
+            let (c, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(c).read_line(&mut line).unwrap();
+            line
+        });
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.drive_hook(&w.key, "stop", None);
+        bob_drives(&w, "echo one");
+        let line = tokio::task::spawn_blocking(move || got.join().unwrap()).await.unwrap();
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let text = v["message"]["content"].as_str().unwrap();
+        assert!(text.starts_with("<huddle-drive from=\"bob\" host=\"alice\" id=\""), "{text}");
+        assert!(text.contains(" verified>\necho one\n</huddle-drive>"), "{text}");
+        for _ in 0..100 {
+            if record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurn { .. }))
+                && !receipts(&take_sent(&w.a, &w.b.key.public())).is_empty()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let rel: Vec<_> = record(&w.a)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::GuestTurn { release, input, .. } => Some((release, input)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rel, vec![("direct".to_string(), Some("echo one".to_string()))]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn halt_is_set_on_take_and_cleared_by_the_hosts_own_prompt_or_turn() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        w.a.take(None, false).unwrap();
+        let halt = Some("alice took back the driver right".to_string());
+        assert_eq!(w.a.hook(claude_hook("tool")).await.unwrap().halt, halt);
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        // A framed prompt (a forwarded one, or a message from another session) leaves it.
+        w.a.drive_hook(&w.key, "prompt", Some(true));
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        // alice's own prompt clears it.
+        w.a.drive_hook(&w.key, "prompt", Some(false));
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        // So does a turn she sends in.
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        w.a.take(None, false).unwrap();
+        w.b.guest_send("a hint", Role::Suggest).unwrap();
+        pump(&w.b, &w.a);
+        let code = waiting(&w)[0].code.clone();
+        w.a.turn(&code, None).unwrap();
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        // And a pass.
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        w.a.take(None, false).unwrap();
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+    }
+
+    #[tokio::test]
+    async fn expiry_or_guest_revoke_returns_the_driver_to_the_host() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        bob_drives(&w, "x");
+        // The grant ends (an hour on): the next check returns the driver right.
+        w.a.drive_check_grants(None, util::now_ms() + 2 * 3_600_000);
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "grant-ended");
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert!(r.iter().any(|(_, s, n)| s == "dropped" && n == "dropped: your drive grant ended"), "{r:?}");
+        // bob revokes his own drive grant (`:give-back`).
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let g = drive_grant(&w);
+        let team = w.a.team_state().unwrap();
+        let body = GrantRevoke { v: 1, grant: g, person: "bob".into(), at: util::now_ms() };
+        let signed = Signed::new(body, &w.b.key, &grant::domain(&team), grant::REVOKE_KIND);
+        w.a.take_revoke(w.b.key.public(), signed);
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "grant-ended");
+        assert!(w.a.hosted_has_guests(&w.id));
+    }
+
+    #[tokio::test]
+    async fn link_close_and_host_view_close_return_the_driver() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        w.a.joined_link_closed(&w.b.key.public(), A_LINK);
+        assert!(!w.a.drives(&w.id, "bob"));
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "left");
+        // Back in, driving, then the host view closes.
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        w.a.drop_conn(HOST_CONN);
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "host-ended");
+        // And the session ending.
+        hosting(&w);
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        w.a.joined_session_ended(&w.key);
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "session-ended");
+    }
+
+    #[tokio::test]
+    async fn restart_writes_driver_change_restart() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let e = epoch(&w);
+        take_sent(&w.a, &w.b.key.public());
+        w.a.drive_shutdown();
+        let sent = take_sent(&w.a, &w.b.key.public());
+        assert!(
+            sent.iter().any(|f| matches!(f, Wire::JoinState { view }
+            if !view.joined && view.why.as_deref() == Some("alice's machine restarted: join again"))),
+            "{sent:?}"
+        );
+        // bob's view ends as it hears that, and his machine leaves: still no driver change before the restart.
+        w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "pass");
+        // The next start.
+        w.a.drive_restart();
+        let last = driver_changes(&w.a).last().unwrap().clone();
+        assert!(last.0.is_none() && last.1 == "restart" && last.2 > e, "{last:?}");
+        let n = driver_changes(&w.a).len();
+        w.a.drive_restart();
+        assert_eq!(driver_changes(&w.a).len(), n);
+    }
+
+    #[tokio::test]
+    async fn guest_turn_row_holds_the_signed_input_and_evidence_once() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        bob_drives(&w, "run the tests");
+        let p = waiting(&w)[0].clone();
+        let t = w.a.turn(&p.code, None).unwrap();
+        assert!(t.text.contains("run the tests"), "{}", t.text);
+        let rows: Vec<_> = record(&w.a)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::GuestTurn { turn, input, release, evidence } => Some((turn, input, release, evidence)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows.len(), 1);
+        let (turn, input, release, evidence) = &rows[0];
+        assert_eq!(turn, &p.signed);
+        assert_eq!((input.as_deref(), release.as_str()), (Some("run the tests"), "forward"));
+        assert_eq!(evidence.grant.body.id, drive_grant(&w));
+        assert_eq!(w.a.record_guest_turn(&p.signed, &p.text, "forward"), Err("already released".to_string()));
+        assert!(w.a.turn(&p.code, None).is_err());
+    }
+
+    #[tokio::test]
+    async fn refused_and_dropped_rows() {
+        let w = world();
+        joined(&w).await;
+        carol_joins(&w);
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        let (g, e) = (drive_grant(&w), epoch(&w));
+        for i in 0..joined::MAX_REFUSED_ROWS_PER_MIN + 4 {
+            let t = format!("carol {i}");
+            w.a.take_guest_send(w.air.public(), AIR_LINK, prompt(&w, &w.air, "carol", &g, e, &t), t);
+        }
+        assert_eq!(refused(&w.a).len(), joined::MAX_REFUSED_ROWS_PER_MIN);
+        assert!(refused(&w.a).iter().all(|r| r == "not the driver: bob drives"));
+        // bob's dropped prompt is counted for his machine, not carol's.
+        bob_drives(&w, "x");
+        let code = waiting(&w)[0].code.clone();
+        w.a.ignore(&code).unwrap();
+        assert_eq!(refused(&w.a).len(), joined::MAX_REFUSED_ROWS_PER_MIN + 1);
+    }
+
+    #[tokio::test]
+    async fn guest_side_sent_and_outcome_rows() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        bob_drives(&w, "run it");
+        let p = waiting(&w)[0].clone();
+        let sent: Vec<_> = record(&w.b)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::GuestSent { turn, input } => Some((turn, input)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, vec![(p.signed.clone(), Some("run it".to_string()))]);
+        w.a.turn(&p.code, None).unwrap();
+        pump(&w.a, &w.b);
+        let outcomes: Vec<String> = record(&w.b)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::GuestOutcome { state, .. } => Some(state),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(outcomes, ["released"]);
+    }
+
+    #[tokio::test]
+    async fn the_driver_is_not_asked_and_its_answer_is_rejected() {
+        use super::super::approvals::tests as ap;
+        use super::super::joined::{Hosted, Mode};
+        let w = ap::world();
+        let hosted = |driver: Driver| Hosted {
+            key: "claude-code:s1".into(),
+            session: w.sref().session,
+            label: "api-claude".into(),
+            repo: Some("acme/api".into()),
+            agent: "claude-code".into(),
+            conn: 1,
+            driver,
+            mode: Mode::Forward,
+            epoch: 1,
+            guests: Default::default(),
+            waiting: Default::default(),
+            writing: None,
+            halt: None,
+            release: Default::default(),
+            busy: None,
+        };
+        let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
+        // bob asked first, then made the driver: his answer is rejected.
+        let (h, frames) = ap::start(&w.a, w.ask()).await;
+        let (req, ..) = ap::asked(&frames[0].1);
+        w.a.joined.lock().unwrap().hosted.insert(w.sref().session, hosted(bob.clone()));
+        let a = ap::answer(&w, &req.body, &ap::b_key(&w), crate::approval::Decision::Allow);
+        let e = w.a.take_approval_answer(w.b.key.public(), a).unwrap_err();
+        assert!(e.contains("the approver drives this session now"), "{e}");
+        h.abort();
+        // While he drives, he is not asked at all.
+        let (h, frames) = ap::start(&w.a, w.ask()).await;
+        assert!(frames.iter().all(|(_, f)| !matches!(f, Wire::ApprovalAsk { .. })), "{frames:?}");
+        let _ = h.await;
+        let unsent = record(&w.a).into_iter().rev().find_map(|b| match b {
+            RecordBody::Request { unsent, .. } => Some(unsent),
+            _ => None,
+        });
+        assert_eq!(unsent, Some(vec![("bob".to_string(), "drives this session now".to_string())]));
+    }
+}
+
+/// Real records of a joined session, for `approval::verify_bundle`'s tests: alice hosts web-1, bob joins and suggests
+/// one thing she forwards, then she makes him the driver and forwards two of his prompts.
+#[cfg(test)]
+pub(crate) mod fixture {
+    use super::super::joined::tests::*;
+    use super::*;
+    use crate::approval::Bundle;
+
+    pub struct GuestScenario {
+        pub host: Bundle,
+        pub guest: Bundle,
+        pub host_key: iroh::SecretKey,
+        pub guest_key: iroh::SecretKey,
+        /// carol's air: in the team and the project.
+        pub air: iroh::SecretKey,
+    }
+
+    pub async fn guest_scenario() -> GuestScenario {
+        let w = world();
+        grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        w.b.guest_send("look at api_test.rs", Role::Suggest).unwrap();
+        pump(&w.b, &w.a);
+        let code = waiting(&w)[0].code.clone();
+        w.a.turn(&code, None).unwrap();
+        let plan = w.a.validate_issue("bob", Right::Drive, Some(&w.id), None, 60).unwrap();
+        w.a.pass_confirmed(&w.id, "bob", w.b.key.public(), false, 60, GrantUse::Issue(Box::new(plan))).unwrap();
+        pump(&w.a, &w.b);
+        for text in ["run the tests", "fix the failing one"] {
+            w.b.guest_send(text, Role::Drive).unwrap();
+            pump(&w.b, &w.a);
+            let code = waiting(&w)[0].code.clone();
+            w.a.turn(&code, None).unwrap();
+        }
+        pump(&w.a, &w.b);
+        GuestScenario {
+            host: w.a.approval_export(false).unwrap(),
+            guest: w.b.approval_export(false).unwrap(),
+            host_key: w.a.key.clone(),
+            guest_key: w.b.key.clone(),
+            air: w.air.clone(),
+        }
+    }
+}

@@ -695,6 +695,7 @@ mod tests {
     fn hook(agent: &str, id: &str, event: &str, activity: Option<ActivityInput>) -> HookCall {
         HookCall {
             through_reason: Some(false),
+            framed: None,
             agent: agent.into(),
             event: event.into(),
             session_id: id.into(),

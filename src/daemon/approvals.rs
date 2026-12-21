@@ -263,8 +263,16 @@ impl Daemon {
         let hash = approval::request_hash(&domain, &request.body);
         // Who may answer: those `may_use` gives approve over this session now, and no one else.
         let mut holders: Vec<Sent> = Vec::new();
+        // A guest who drives this session now is not asked: they would approve what their own prompts cause.
+        let mut driving: Vec<(String, String)> = Vec::new();
         for m in team.active() {
             if m.person == self.person || (!ask.approvers.is_empty() && !ask.approvers.contains(&m.person)) {
+                continue;
+            }
+            if self.drives(&ask.sref.session, &m.person) {
+                if !driving.iter().any(|(p, _)| *p == m.person) {
+                    driving.push((m.person.clone(), "drives this session now".into()));
+                }
                 continue;
             }
             if let Some(g) = self.may_use(&m.person, &m.endpoint, Right::Approve, &ask.sref, now) {
@@ -284,6 +292,7 @@ impl Daemon {
                 };
                 (s.person.clone(), why)
             })
+            .chain(driving)
             .collect();
         let r = &request.body;
         let refs = Refs::call(&id, &r.session, &r.tool_use_id);
@@ -385,6 +394,9 @@ impl Daemon {
         }
         if !(team.is_active(&a.by) && team.member(&a.by).is_some_and(|m| m.person == b.approver)) {
             return Some("it is not signed by an active machine of the approver".into());
+        }
+        if self.drives(&o.sref.session, &b.approver) {
+            return Some("the approver drives this session now".into());
         }
         if !o.sent.iter().any(|s| s.person == b.approver && s.endpoint == a.by) {
             return Some("the request was not sent to that machine".into());
@@ -702,7 +714,7 @@ pub(super) mod tests {
         d.inner.lock().unwrap().store.record_rows(1, 1000).unwrap()
     }
 
-    fn kinds(d: &Daemon) -> Vec<String> {
+    pub(in super::super) fn kinds(d: &Daemon) -> Vec<String> {
         rows(d).into_iter().map(|r| r.kind).collect()
     }
 
@@ -731,7 +743,12 @@ pub(super) mod tests {
     }
 
     /// An answer to `r` as `by` (bob's) would sign it.
-    fn answer(w: &World, r: &ApprovalRequest, by: &SecretKey, decision: Decision) -> Signed<ApprovalAnswer> {
+    pub(in super::super) fn answer(
+        w: &World,
+        r: &ApprovalRequest,
+        by: &SecretKey,
+        decision: Decision,
+    ) -> Signed<ApprovalAnswer> {
         let domain = grant::domain(&w.a.team_state().unwrap());
         let body = ApprovalAnswer {
             v: 1,
@@ -751,7 +768,7 @@ pub(super) mod tests {
         Signed::new(body, by, &domain, ANSWER_KIND)
     }
 
-    fn b_key(w: &World) -> SecretKey {
+    pub(in super::super) fn b_key(w: &World) -> SecretKey {
         w.b.key.clone()
     }
 

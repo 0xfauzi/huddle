@@ -137,6 +137,10 @@ enum ApprovalsCmd {
         /// name signed by any other key fails
         #[arg(long = "approver")]
         approvers: Vec<String>,
+        /// A guest's machine key you know from elsewhere, as NAME=KEY (repeat for more): a guest turn in that name
+        /// signed by any other key fails
+        #[arg(long = "guest")]
+        guests: Vec<String>,
     },
 }
 
@@ -463,10 +467,36 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Send a guest's waiting suggestion into this Claude Code session: type `! huddle turn CODE` in it
+    /// Send a guest's waiting suggestion or prompt into this Claude Code session: type `! huddle turn CODE` in it
     Turn { code: String },
-    /// Drop a guest's waiting suggestion; they are told
+    /// Drop a guest's waiting suggestion or prompt; they are told
     Ignore { code: String },
+    /// Make a guest of a session you host its driver, after you confirm in a window: their prompts wait for you to
+    /// send each with `huddle turn` (or, with --direct, go in by themselves)
+    Pass {
+        /// The guest
+        person: String,
+        /// Their prompts go into the session without you, as messages from another session (Claude Code only)
+        #[arg(long)]
+        direct: bool,
+        /// How long a drive grant lasts, if one is given: 30m, 1h, 8h
+        #[arg(long = "for", default_value = "1h")]
+        for_: String,
+        /// The hosted session, when you host more than one
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Take the driver right back at once: the guest can no longer send prompts into the session
+    Take {
+        /// Revoke their drive grant too
+        #[arg(long)]
+        revoke: bool,
+        /// The hosted session, when you host more than one
+        #[arg(long)]
+        session: Option<String>,
+    },
     /// Check that everything is working
     Doctor,
     /// Called by agents' hooks
@@ -617,6 +647,7 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         keep: true,
         codex_home: None,
         seen: None,
+        framed: None,
     });
     link.call(req).await
 }
@@ -955,29 +986,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                     return Ok(());
                 }
             };
-            let wait = format!(
-                "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
-                 {}\nWaiting for the window (up to {} minutes)...",
-                started.code,
-                started.secs / 60
-            );
-            if json {
-                eprintln!("{wait}");
-            } else {
-                println!("{wait}");
-            }
-            loop {
-                let req = Request::ConfirmWait { ticket: started.ticket.clone(), wait_secs: 30 };
-                let status: ConfirmStatus = link.call(req).await?;
-                if status.state != ConfirmState::Pending {
-                    if json {
-                        println!("{}", shown(&serde_json::to_string_pretty(&status)?));
-                    } else {
-                        println!("{}", shown(&status.message));
-                    }
-                    break;
-                }
-            }
+            confirm_flow(&link, started, json).await?;
         }
         Cmd::Grants { all, json } => {
             let grants: Vec<GrantInfo> = link.call(Request::Grants { all }).await?;
@@ -1079,10 +1088,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
         }
         Cmd::Approvals {
-            cmd: Some(ApprovalsCmd::Verify { since, json, file, witnesses, strict, team, approvers }),
+            cmd: Some(ApprovalsCmd::Verify { since, json, file, witnesses, strict, team, approvers, guests }),
             ..
         } => {
-            let code = approvals_verify(&link, since, json, file, witnesses, strict, Pins { team, approvers }).await;
+            let pins = Pins { team, approvers, guests };
+            let code = approvals_verify(&link, since, json, file, witnesses, strict, pins).await;
             std::process::exit(code);
         }
         Cmd::Gate { cmd: None, json } | Cmd::Gate { cmd: Some(GateCmd::Show { json }), .. } => {
@@ -1238,6 +1248,19 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Ignore { code } => {
             let said: String = link.call(Request::Ignore { code }).await?;
             println!("{said}");
+        }
+        // Passing raises trust: only the window gives it, which refuses in an agent's shell by itself (nobody there
+        // types the code). Taking back lowers it: no window, from any shell.
+        Cmd::Pass { person, direct, for_, session, json } => {
+            let minutes = u64::try_from(activity::parse_age(&for_)? / 60_000)?;
+            let req = Request::Pass { person, session, minutes, direct };
+            match link.call::<ConfirmStarted>(req).await {
+                Ok(started) => confirm_flow(&link, started, json).await?,
+                Err(e) => println!("{}", shown(&format!("{e:#}"))),
+            }
+        }
+        Cmd::Take { revoke, session } => {
+            println!("{}", shown(&link.call::<String>(Request::Take { session, revoke }).await?));
         }
         Cmd::Doctor => setup::doctor().await?,
         Cmd::Watch { project, person, since, json, once } => watch(&link, project, person, &since, json, once).await?,
@@ -1472,7 +1495,7 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
              see your prompts, tool calls and Claude's replies in this session.",
             me.person, v.label
         );
-        println!("Type: ignore CODE | end   (pass and take come with driving)");
+        println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | ignore CODE | end");
     }
     let rows = {
         let (link, id, label) = (link.clone(), id.clone(), v.label.clone());
@@ -1514,7 +1537,7 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
         }
     };
     let keys = {
-        let link = link.clone();
+        let (link, id) = (link.clone(), id.clone());
         async move {
             let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(tokio::io::stdin()));
             while let Some(line) = lines.next_line().await? {
@@ -1528,8 +1551,38 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
                             Err(e) => eprintln!("{e}"),
                         }
                     }
-                    (Some("pass" | "take"), _) => println!("Passing and taking the driver right are not built yet."),
-                    _ => println!("Type: ignore CODE | end"),
+                    (Some("take"), more) => {
+                        let revoke = more == Some("--revoke") || line.split_whitespace().any(|w| w == "--revoke");
+                        match link.call::<String>(Request::Take { session: Some(id.clone()), revoke }).await {
+                            Ok(said) => println!("{}", shown(&said)),
+                            Err(e) => eprintln!("{e}"),
+                        }
+                    }
+                    (Some("pass"), Some(person)) => {
+                        let words: Vec<&str> = line.split_whitespace().collect();
+                        let direct = words.contains(&"--direct");
+                        let for_ = words.iter().position(|w| *w == "--for").and_then(|i| words.get(i + 1)).copied();
+                        let minutes = match activity::parse_age(for_.unwrap_or("1h")) {
+                            Ok(ms) => u64::try_from(ms / 60_000).unwrap_or(60),
+                            Err(e) => {
+                                eprintln!("{e}");
+                                continue;
+                            }
+                        };
+                        let req = Request::Pass { person: person.into(), session: Some(id.clone()), minutes, direct };
+                        match link.call::<ConfirmStarted>(req).await {
+                            Ok(started) => {
+                                let (link, json) = (link.clone(), json);
+                                tokio::spawn(async move {
+                                    if let Err(e) = confirm_flow(&link, started, json).await {
+                                        eprintln!("{e}");
+                                    }
+                                });
+                            }
+                            Err(e) => eprintln!("{}", shown(&format!("{e:#}"))),
+                        }
+                    }
+                    _ => println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | ignore CODE | end"),
                 }
             }
             Ok::<(), anyhow::Error>(())
@@ -1576,10 +1629,11 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
         );
     }
     let role = std::sync::Arc::new(std::sync::Mutex::new(v.you.clone()));
+    let drive_grant = std::sync::Arc::new(std::sync::Mutex::new(v.drive_grant.clone()));
     let tty = std::io::IsTerminal::is_terminal(&std::io::stdin()) && !json;
     let marker = |role: &str| if role == "driver" { "drive> " } else { "suggest> " };
     let rows = {
-        let (link, id, role) = (link.clone(), v.session.clone(), role.clone());
+        let (link, id, role, drive_grant) = (link.clone(), v.session.clone(), role.clone(), drive_grant.clone());
         async move {
             let mut after = join_cursor(&link).await?;
             let mut failures = 0u32;
@@ -1605,6 +1659,7 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                 match page.joined.filter(|j| j.session == id) {
                     Some(j) if j.joined => {
                         *role.lock().unwrap() = j.you.clone();
+                        *drive_grant.lock().unwrap() = j.drive_grant.clone();
                         if json && last.as_ref() != Some(&j) {
                             println!("{}", typed("state", serde_json::json!(j)));
                         }
@@ -1624,7 +1679,7 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
         }
     };
     let keys = {
-        let (link, role) = (link.clone(), role.clone());
+        let (link, role, drive_grant) = (link.clone(), role.clone(), drive_grant.clone());
         async move {
             let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(tokio::io::stdin()));
             loop {
@@ -1636,8 +1691,22 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                 let Some(line) = typed_line(&mut lines).await? else { return Ok::<(), anyhow::Error>(()) };
                 let (send, text) = match line.trim_start() {
                     ":leave" => return Ok(()),
+                    // The grantee may revoke its own grant: the host's machine then drives again.
                     ":give-back" => {
-                        println!("Giving the driver right back is not built yet.");
+                        let grant = drive_grant.lock().unwrap().clone();
+                        let said = match grant {
+                            Some(g) => {
+                                let req = Request::GrantRevoke { id: Some(g), to: None, right: None, all: false };
+                                link.call::<String>(req).await.map_err(|e| e.to_string())
+                            }
+                            None => Err("You are not the driver: there is nothing to give back.".into()),
+                        };
+                        match said {
+                            Ok(s) if json => println!("{}", typed("note", serde_json::json!({ "note": s }))),
+                            Ok(s) => println!("{}", shown(&s)),
+                            Err(e) if json => println!("{}", typed("error", serde_json::json!({ "error": e }))),
+                            Err(e) => eprintln!("{e}"),
+                        }
                         continue;
                     }
                     t if t.starts_with(":s ") => (crate::joined::Role::Suggest, t[3..].to_string()),
@@ -1906,6 +1975,25 @@ fn log_line(r: &approval::RecordRow, labels: &std::collections::HashMap<String, 
                     ""
                 }
             ),
+            B::DriverChange { driver, mode, why, .. } => match driver {
+                Some(d) => format!("{d} drives ({mode}): {why}"),
+                None => format!("the host drives: {why}"),
+            },
+            B::GuestTurn { turn, release, .. } => {
+                format!("{}'s {} released ({release})", turn.body.guest, turn.body.role.noun())
+            }
+            B::GuestTurnRefused { turn, why } => {
+                format!("{}'s {} refused: {why}", turn.body.guest, turn.body.role.noun())
+            }
+            B::GuestTurnFailed { why } => format!("a released prompt could not be written: {why}"),
+            B::GuestSent { turn, .. } => format!("{} sent to {}", turn.body.role.noun(), turn.body.host),
+            B::GuestOutcome { state, note } => {
+                if note.is_empty() {
+                    state
+                } else {
+                    format!("{state}: {note}")
+                }
+            }
         },
     };
     let label = r.session.as_ref().and_then(|s| labels.get(s)).map_or("-", String::as_str);
@@ -1949,7 +2037,7 @@ async fn approvals_verify(
     strict: bool,
     pins: Pins,
 ) -> i32 {
-    let Pins { team, approvers } = pins;
+    let Pins { team, approvers, guests } = pins;
     let team = match team.as_deref().map(parse_team_pin).transpose() {
         Ok(t) => t,
         Err(e) => {
@@ -1957,7 +2045,14 @@ async fn approvals_verify(
             return 2;
         }
     };
-    let approvers = match approvers.iter().map(|a| parse_approver_pin(a)).collect::<anyhow::Result<Vec<_>>>() {
+    let approvers = match approvers.iter().map(|a| parse_pin(a, "--approver")).collect::<anyhow::Result<Vec<_>>>() {
+        Ok(a) => a,
+        Err(e) => {
+            println!("{e:#}");
+            return 2;
+        }
+    };
+    let guests = match guests.iter().map(|a| parse_pin(a, "--guest")).collect::<anyhow::Result<Vec<_>>>() {
         Ok(a) => a,
         Err(e) => {
             println!("{e:#}");
@@ -1991,7 +2086,7 @@ async fn approvals_verify(
             None => return 2,
         }
     }
-    let o = approval::VerifyOpts { since, strict, witnesses: ws, team, approvers };
+    let o = approval::VerifyOpts { since, strict, witnesses: ws, team, approvers, guests };
     let report = approval::verify_bundle(&b, &o, util::now_ms());
     if json {
         println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
@@ -2001,10 +2096,11 @@ async fn approvals_verify(
     if report.ok { 0 } else { 1 }
 }
 
-/// `huddle approvals verify`'s `--team` and `--approver`, as given.
+/// `huddle approvals verify`'s `--team`, `--approver` and `--guest`, as given.
 struct Pins {
     team: Option<String>,
     approvers: Vec<String>,
+    guests: Vec<String>,
 }
 
 /// `--team ID/FOUNDER_KEY`.
@@ -2017,14 +2113,41 @@ fn parse_team_pin(s: &str) -> anyhow::Result<(String, iroh::EndpointId)> {
     Ok((id.to_string(), founder))
 }
 
-/// `--approver NAME=KEY`.
-fn parse_approver_pin(s: &str) -> anyhow::Result<(String, iroh::EndpointId)> {
-    let (name, key) = s.trim().split_once('=').ok_or_else(|| anyhow::anyhow!("--approver takes NAME=KEY"))?;
-    let key = key.parse().map_err(|_| anyhow::anyhow!("--approver: '{}' is not a machine key", shown(key)))?;
+/// `--approver NAME=KEY` or `--guest NAME=KEY` (`flag`).
+fn parse_pin(s: &str, flag: &str) -> anyhow::Result<(String, iroh::EndpointId)> {
+    let (name, key) = s.trim().split_once('=').ok_or_else(|| anyhow::anyhow!("{flag} takes NAME=KEY"))?;
+    let key = key.parse().map_err(|_| anyhow::anyhow!("{flag}: '{}' is not a machine key", shown(key)))?;
     if name.is_empty() {
-        anyhow::bail!("--approver takes NAME=KEY");
+        anyhow::bail!("{flag} takes NAME=KEY");
     }
     Ok((name.to_string(), key))
+}
+
+/// Shows the code for a confirmation window, and what came of it.
+async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<()> {
+    let wait = format!(
+        "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
+         {}\nWaiting for the window (up to {} minutes)...",
+        started.code,
+        started.secs / 60
+    );
+    if json {
+        eprintln!("{wait}");
+    } else {
+        println!("{wait}");
+    }
+    loop {
+        let req = Request::ConfirmWait { ticket: started.ticket.clone(), wait_secs: 30 };
+        let status: ConfirmStatus = link.call(req).await?;
+        if status.state != ConfirmState::Pending {
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&status)?));
+            } else {
+                println!("{}", shown(&status.message));
+            }
+            return Ok(());
+        }
+    }
 }
 
 /// What `huddle approvals verify` prints.
@@ -2081,6 +2204,31 @@ fn verify_text(r: &approval::VerifyReport, b: &approval::Bundle) -> String {
         out.push_str(&format!(
             "Inputs: {redacted} requests' input not in the bundle: binding to the exact input not checked for them.\n"
         ));
+    }
+    if c.guest_turns + c.guest_refused + c.guest_failed + c.driver_changes > 0 || !r.guest_turns.is_empty() {
+        out.push_str(&format!(
+            "Guest turns {}: forwarded {}, direct {}. Refused or dropped {}, failed to write {}. Driver changes {}.\n",
+            c.guest_turns, c.guest_forward, c.guest_direct, c.guest_refused, c.guest_failed, c.driver_changes
+        ));
+    }
+    if !r.guest_turns.is_empty() {
+        out.push_str("Guest turns, with the full key that signed each:\n");
+        for t in &r.guest_turns {
+            let how = match t.identity.as_str() {
+                "pinned" => "key given with --guest",
+                "witness" => "in that machine's own bundle",
+                _ => "named only by this record's own evidence",
+            };
+            out.push_str(&format!(
+                "  row {}: {}'s {} {} ({}) on machine {} ({how})\n",
+                t.seq,
+                t.guest,
+                if t.role == "drive" { "prompt" } else { "suggestion" },
+                t.turn,
+                t.release,
+                t.machine
+            ));
+        }
     }
     if !r.allows.is_empty() {
         out.push_str("Allows, with the full key that signed each:\n");
@@ -2283,6 +2431,7 @@ mod tests {
                 machine: b.machine,
                 identity: "evidence".into(),
             }],
+            guest_turns: Vec::new(),
         };
         let text = verify_text(&report, &b);
         assert!(text.contains(&format!("Team {}, founded by machine {}.", "t".repeat(32), b.machine)), "{text}");

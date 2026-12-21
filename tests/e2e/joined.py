@@ -1,4 +1,4 @@
-"""Joined sessions over the real network layer, navigator part: five machines in one team.
+"""Joined sessions over the real network layer: five machines in one team.
 
     cargo build && python3 tests/e2e/joined.py
 
@@ -19,6 +19,21 @@ in the project. Checks that:
 - bob's prompt (`:p`) is refused: alice drives;
 - with carol's daemon restarted as if it were an older Huddle (`HUDDLE_TEST_NO_FEATURE=joined-v1`), her join fails
   with "older than joined sessions", and alice's machine sends her no joined-session frame.
+Then driving (carol's daemon back as it was):
+- `huddle pass bob --direct --for 30m`, confirmed in the window, makes bob the driver; his `:p RUN: echo one` goes
+  into the session by itself as a <huddle-drive from="bob" ... verified> frame, and its RUN line runs;
+- carol's `:p` is refused: bob drives;
+- `huddle take` while alice's own three-step turn runs, with a prompt of bob's waiting for the session to be idle: the
+  turn halts before its third step, bob's prompt never reaches the session, and take says 1 waiting prompt dropped;
+- alice's daemon restarting while bob drives tells bob to join again, and the record says why the driver changed;
+- forward mode: bob's prompt waits for `! huddle turn CODE`; after `huddle take --revoke` a waiting prompt's code fails;
+- a pass under a 1-minute drive grant ends by itself when the grant does (about 65 seconds);
+- passing to carol while bob drives shuts bob out; stopping bob's daemon while he drives returns the right (bob left);
+- alice's and bob's exported records verify with `huddle approvals verify --witness --guest`, and cutting a guest turn
+  row out of alice's fails it, the witness naming the turn bob was told was released;
+- dave's and erin's taps hold no joined-session frame or content from alice, carol's never holds bob's ignored
+  suggestion nor his dropped prompt, and alice's machine sends joined-session frames only to machines whose last
+  presence announced joined-v1.
 The confirmation window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as in grants.py. A daemon opens at most
 3 windows in 10 minutes, a count it keeps in memory: alice's daemon is restarted between batches of windows. Finds the
 others on the local network, so it needs no internet.
@@ -35,7 +50,7 @@ FAKE_BIN = os.path.join(D, "bin")
 REPO = os.path.join(D, "work", "web")
 FAKE_LOG = os.path.join(D, "fake-claude.log")
 CLAUDE_ID = str(uuid.uuid4())
-MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in ("S1", "S2", "P1")}
+MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in ("S1", "S2", "P1", "D1", "D2", "D3", "F1", "F2", "C1", "B1")}
 procs = {}
 results = []
 
@@ -124,6 +139,7 @@ def restart(who, **extra):
     cli(who, "team", **extra)
     check(f"{who}'s daemon is back{' with ' + str(extra) if extra else ''} and connected", until(connected, 90),
           cli(who, "team"))
+    time.sleep(5)  # Both ends may dial each other after a start: let the links settle, as a join is tied to one.
 
 
 def tap_lines(who):
@@ -233,7 +249,7 @@ try:
 
     # alice's session: the stand-in for Claude Code.
     start("fake", "alice", ["fake-claude-session", "--session-id", CLAUDE_ID, "--cwd", REPO, "--log", FAKE_LOG,
-                            "--step-ms", "100"])
+                            "--step-ms", "1500"])
     check("the fake session starts", until(lambda: any("started" in r for r in fake_log()), 30), text_of(FAKE_LOG))
 
     def own_session():
@@ -403,6 +419,250 @@ try:
     check("bob's view says alice stopped hosting", until(lambda: any(
         r.get("joined") is False and "stopped hosting" in (r.get("why") or "") for r in rows("bob", "state")), 30),
         text_of(procs["bob"][2]))
+    stop("bob")
+
+    # Driving. carol's daemon is as it was again, and alice's starts from no windows.
+    restart("carol")
+    restart("alice")
+    tap_mark = {w: len(tap_lines(w)) for w in PEOPLE}
+
+    def host_rows(name, kind=None):
+        return [r for r in rows(name, "row") if kind is None or r.get("kind") == kind]
+
+    def view(name):
+        st = rows(name, "state")
+        return st[-1] if st else {}
+
+    def join(name, who):
+        start(name, who, ["join-session", f"alice/{S}", "--json"])
+        return until(lambda: view(name).get("joined") is True, 45)
+
+    def hosting(name, *guests_):
+        start(name, "alice", ["host", S, "--json"])
+        ok = until(lambda: any(r.get("session") == S for r in rows(name, "state")), 30)
+        for g in guests_:
+            ok = join(f"{name}-{g}", g) and ok
+        time.sleep(3)
+        st = [r for r in rows(name, "state") if r.get("session") == S]
+        return ok and st and sorted(g["person"] for g in st[-1].get("guests", [])) == sorted(guests_)
+
+    def pass_to(who, *args):
+        return in_terminal("alice", ["pass", who, *args], lambda code: "confirm\n" + code)
+
+    def receipts_for(name, marker):
+        sent_ = [r for r in rows(name, "row") if r.get("kind") == "prompt" and marker in (r.get("text") or "")]
+        ids_ = {r.get("code") for r in sent_}
+        return [r for r in rows(name, "row") if r.get("kind") == "receipt" and r.get("code") in ids_]
+
+    def errors(name):
+        return [r.get("error") or "" for r in rows(name, "error")]
+
+    check("batch 1: alice hosts, bob and carol join", hosting("h1", "bob", "carol"), text_of(os.path.join(D, "h1.out")))
+    out = pass_to("bob", "--direct", "--for", "30m")
+    m = re.search(r"bob drives \S+ now \(direct\), under drive grant ([0-9A-Z]{26})", out)
+    check("1. alice makes bob the driver, direct, in the window", m is not None, out)
+    drive30 = m.group(1) if m else "?"
+    check("bob's view says he drives, direct", until(lambda: view("h1-bob").get("you") == "driver"
+                                                     and view("h1-bob").get("mode") == "direct", 20), str(view("h1-bob")))
+
+    # 2. bob's prompt goes in by itself.
+    type_into("h1-bob", f":p RUN: echo one {MARK['D1']}")
+
+    def inbox_turn(marker):
+        return [r for r in fake_log() if r.get("source") == "inbox" and marker in (r.get("text") or "")]
+    check("2. bob's prompt reaches the session through its inbox", until(lambda: inbox_turn(MARK["D1"]), 30),
+          text_of(FAKE_LOG)[-2000:])
+    t = (inbox_turn(MARK["D1"]) or [{}])[0].get("text", "")
+    check("in a huddle-drive frame naming bob, alice and the epoch, marked verified",
+          re.match(r'<huddle-drive from="bob" host="alice" id="[0-9A-Z]{26}" epoch="\d+" verified>\n', t) is not None
+          and "</huddle-drive>\nbob is the driver of this session" in t, t)
+    check("and its RUN line runs as a tool call", until(lambda: any(
+        r.get("command") == f"echo one {MARK['D1']}" for r in fake_log()), 20), text_of(FAKE_LOG)[-2000:])
+    check("bob hears it went in", until(lambda: any(r.get("state") == "released" for r in receipts_for("h1-bob", MARK["D1"])), 20),
+          str(rows("h1-bob", "row")[-5:]))
+
+    # 3. carol is not the driver.
+    type_into("h1-carol", f":p rm -rf / {MARK['C1']}")
+    check("3. carol's prompt is refused: bob drives", until(lambda: any(
+        "You are not the driver: bob drives" in e for e in errors("h1-carol")), 20), text_of(os.path.join(D, "h1-carol.out")))
+    time.sleep(2)
+    check("and goes nowhere", MARK["C1"] not in text_of(FAKE_LOG))
+
+    # 4. take-back while alice's own turn runs, with bob's next prompt waiting for the session to be idle.
+    type_into("fake", "type RUN: a\\nRUN: b\\nRUN: c")
+    check("alice's own three-step turn starts", until(lambda: any(
+        r.get("source") == "typed" and (r.get("text") or "").startswith("RUN: a") for r in fake_log()), 20))
+    time.sleep(0.4)
+    type_into("h1-bob", f":p RUN: echo two {MARK['D2']}")
+    check("bob's second prompt waits for the session to be idle", until(lambda: any(
+        r.get("state") == "queued" for r in receipts_for("h1-bob", MARK["D2"])), 20), str(rows("h1-bob", "row")[-5:]))
+    out = cli("alice", "take")
+    check("4. huddle take needs no window and drops the waiting prompt",
+          re.search(r"You drive \S+ again: bob can no longer send prompts into it\. 1 waiting prompt\(s\) dropped\.", out)
+          is not None, out)
+    check("and says the running turn ends after its next tool call", "ends after its next tool call" in out, out)
+    check("the turn halts with Huddle's reason", until(lambda: any(
+        r.get("halted") == "Huddle: alice took back the driver right. Your next prompt clears this." for r in fake_log()), 30),
+        text_of(FAKE_LOG)[-2000:])
+    check("before its third step", not any(r.get("command") == "c" for r in fake_log()), text_of(FAKE_LOG)[-2000:])
+    check("bob hears his prompt was not sent", until(lambda: any(
+        r.get("state") == "dropped" and "took back the driver right: it was not sent" in (r.get("note") or "")
+        for r in receipts_for("h1-bob", MARK["D2"])), 20), str(rows("h1-bob", "row")[-5:]))
+    time.sleep(4)
+    check("and it never reaches the session", MARK["D2"] not in text_of(FAKE_LOG))
+    check("bob's view says alice drives", view("h1-bob").get("you") == "navigator", str(view("h1-bob")))
+    type_into("fake", "type hello")
+    check("alice's own prompt clears the halt", until(lambda: any(
+        r.get("kind") == "halt" and "cleared" in (r.get("note") or "") for r in host_rows("h1")), 20),
+        str(host_rows("h1")[-5:]))
+
+    # 5. bob drives (forward this time) when alice's daemon restarts.
+    out = pass_to("bob")
+    check("alice passes to bob again, under his live drive grant",
+          re.search(rf"bob drives \S+ now \(forward\), under drive grant {drive30}", out) is not None, out)
+    check("bob's view says he drives", until(lambda: view("h1-bob").get("you") == "driver", 20))
+    cli("alice", "stop")
+    check("5. alice's daemon stopping tells bob to join again", until(lambda: any(
+        r.get("joined") is False and r.get("why") == "alice's machine restarted: join again"
+        for r in rows("h1-bob", "state")), 20), text_of(os.path.join(D, "h1-bob.out"))[-1500:])
+    for name in ("h1", "h1-bob", "h1-carol"):
+        stop(name)
+    restart("alice")
+
+    # 6. forward mode, then take --revoke, then a grant that ends by itself.
+    check("batch 2: alice hosts, bob joins", hosting("h2", "bob"), text_of(os.path.join(D, "h2.out")))
+    out = pass_to("bob")
+    check("6. alice passes to bob, forward", re.search(r"bob drives \S+ now \(forward\)", out) is not None, out)
+    check("bob's view says he drives, forward", until(lambda: view("h2-bob").get("you") == "driver"
+                                                      and view("h2-bob").get("mode") == "forward", 20))
+    type_into("h2-bob", f":p {MARK['F1']}")
+
+    def waiting_prompt(marker):
+        for r in host_rows("h2", "prompt"):
+            if marker in (r.get("text") or "") and r.get("code"):
+                return r["code"]
+        return None
+    check("bob's prompt waits in alice's view with a code", until(lambda: waiting_prompt(MARK["F1"]), 20),
+          str(host_rows("h2")[-5:]))
+    check("and not in the session", MARK["F1"] not in text_of(FAKE_LOG))
+    type_into("fake", f"shell {BIN} turn {waiting_prompt(MARK['F1'])}")
+
+    def shell_turn(marker):
+        return [r for r in fake_log() if r.get("source") == "shell" and marker in (r.get("text") or "")]
+    check("huddle turn sends it in", until(lambda: shell_turn(MARK["F1"]), 30), text_of(FAKE_LOG)[-2000:])
+    t = (shell_turn(MARK["F1"]) or [{}])[0].get("text", "")
+    check("as a huddle-turn frame naming bob as driver", t.startswith('<huddle-turn from="bob" role="driver" host="alice"'), t)
+    type_into("h2-bob", f":p {MARK['F2']}")
+    check("bob's next prompt waits", until(lambda: waiting_prompt(MARK["F2"]), 20))
+    code2 = waiting_prompt(MARK["F2"]) or "?"
+    out = cli("alice", "take", "--revoke")
+    check("take --revoke drops it and revokes the drive grant",
+          "1 waiting prompt(s) dropped" in out and "evoked" in out, out)
+    out = cli("alice", "turn", code2)
+    check("its code no longer works", "No waiting suggestion or prompt has code" in out, out)
+    grants_ = cli("alice", "grants", "--json")
+    check("bob's watch-full grant is untouched",
+          any(g["id"] == grants["bob"] and g["state"] == "live" for g in json.loads(grants_)), grants_)
+
+    out = pass_to("bob", "--for", "1m")
+    m = re.search(r"under drive grant ([0-9A-Z]{26})", out)
+    check("alice passes to bob under a new 1-minute drive grant", m is not None and m.group(1) != drive30, out)
+    t0 = time.time()
+    check("7. it ends by itself with the grant", until(lambda: any(
+        r.get("kind") == "driver" and "drive grant ended" in (r.get("note") or "") for r in host_rows("h2")), 120, 1),
+        str(host_rows("h2")[-5:]))
+    print(f"      (the driver right came back {time.time() - t0:.0f} s after the pass)")
+    check("bob's view says alice drives again", until(lambda: view("h2-bob").get("you") == "navigator", 20),
+          str(view("h2-bob")))
+    for name in ("h2", "h2-bob"):
+        stop(name)
+    restart("alice")
+
+    # 8. passing to carol while bob drives; bob's daemon stopping while he drives.
+    check("batch 3: alice hosts, bob and carol join", hosting("h3", "bob", "carol"), text_of(os.path.join(D, "h3.out")))
+    out = pass_to("bob")
+    check("alice passes to bob", "bob drives" in out, out)
+    check("bob's view says he drives", until(lambda: view("h3-bob").get("you") == "driver", 20))
+    out = pass_to("carol")
+    check("alice passes to carol while bob drives", "carol drives" in out, out)
+    check("8. bob's view says carol drives", until(lambda: view("h3-bob").get("driver") == "carol"
+                                                   and view("h3-bob").get("you") == "navigator", 20), str(view("h3-bob")))
+    type_into("h3-bob", f":p {MARK['B1']}")
+    check("bob's prompt is refused", until(lambda: any("You are not the driver: carol drives" in e
+                                                      for e in errors("h3-bob")), 20))
+    check("carol's view says she drives", until(lambda: view("h3-carol").get("you") == "driver", 20))
+    out = pass_to("bob")
+    check("alice passes back to bob", "bob drives" in out, out)
+    check("bob drives again", until(lambda: view("h3-bob").get("you") == "driver", 20))
+    cli("bob", "stop")
+    check("9. bob's daemon stopping while he drives returns the right: bob left", until(lambda: any(
+        r.get("kind") == "driver" and "bob left: you drive again" in (r.get("note") or "") for r in host_rows("h3")), 30),
+        str(host_rows("h3")[-5:]))
+    for name in ("h3", "h3-bob", "h3-carol"):
+        stop(name)
+    cli("bob", "team")
+    check("bob's daemon is back and connected", until(connected, 90))
+
+    # 10. The records: alice's, with bob's as witness.
+    a_file, b_file = os.path.join(D, "alice.json"), os.path.join(D, "bob.json")
+    cli("alice", "approvals", "export", "--out", a_file)
+    cli("bob", "approvals", "export", "--out", b_file)
+    bundle = json.load(open(a_file))
+    bodies = [json.loads(r["body"]) for r in bundle["rows"]]
+    whys = [b.get("why") for b in bodies if b.get("kind") == "driver_change"]
+    check("alice's record holds each driver change and why",
+          all(w in whys for w in ("pass", "take", "restart", "take-revoke", "grant-ended", "left")), str(whys))
+    turns = [b for b in bodies if b.get("kind") == "guest_turn"]
+    check("and the guest turns: bob's prompts sent in directly and forwarded, none of the dropped ones",
+          any(b["release"] == "direct" and MARK["D1"] in (b.get("input") or "") for b in turns)
+          and any(b["release"] == "forward" and MARK["F1"] in (b.get("input") or "") for b in turns)
+          and not any(MARK["D2"] in (b.get("input") or "") or MARK["F2"] in (b.get("input") or "") for b in turns),
+          str([(b["release"], (b.get("input") or "")[:40]) for b in turns]))
+
+    def verify(*args):
+        r = subprocess.run([BIN, "approvals", "verify", *args], env=env("carol"), capture_output=True, text=True,
+                           timeout=120, stdin=subprocess.DEVNULL)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    rc, out = verify("--file", a_file, "--witness", b_file)
+    check("huddle approvals verify with bob's record as witness exits 0", rc == 0, out[-3000:])
+    check("and names bob's machine for each turn, from his own bundle",
+          "in that machine's own bundle" in out and ids["bob"] in out, out[-3000:])
+    rc, out = verify("--file", a_file, "--witness", b_file, "--guest", f"bob={ids['bob']}")
+    check("with bob's key pinned too: exit 0", rc == 0 and "key given with --guest" in out, out[-3000:])
+    rc, out = verify("--file", a_file, "--guest", f"bob={ids['carol']}")
+    check("a wrong key pinned for bob fails", rc == 1 and "guest pin" in out, out[-3000:])
+    cut = dict(bundle)
+    gone = [i for i, r in enumerate(bundle["rows"]) if r["kind"] == "guest_turn"
+            and MARK["F1"] in (json.loads(r["body"]).get("input") or "")]
+    gone_id = bundle["rows"][gone[0]]["request"] if gone else "?"
+    cut["rows"] = [r for i, r in enumerate(bundle["rows"]) if i not in gone]
+    cut_file = os.path.join(D, "alice-cut.json")
+    json.dump(cut, open(cut_file, "w"))
+    rc, out = verify("--file", cut_file, "--witness", b_file)
+    check("cutting that guest turn row out fails the chain", rc == 1 and "chain" in out, out[-3000:])
+    check("and the witness names the turn bob was told was released",
+          f"the guest's machine was told turn {gone_id} was released, but the host's record has no row for it" in out,
+          out[-3000:])
+
+    # Wire taps since driving began.
+    joined_t = ("join_ask", "join_state", "join_leave", "guest_send", "guest_receipt")
+    for who in ("dave", "erin"):
+        bad = [x["frame"].get("t") for x in tap_lines(who) if x["peer"] == ids["alice"]
+               and x["frame"].get("t") in joined_t + ("content",)]
+        check(f"{who}'s tap holds no joined-session or content frame from or to alice", not bad, str(bad))
+    carol_tap = tap_lines("carol")
+    check("carol's tap never holds bob's ignored suggestion nor his dropped prompts",
+          not any(MARK[k].encode() in x["raw"] for x in carol_tap for k in ("S2", "D2", "F2")))
+    features = {}
+    wrong = []
+    for x in tap_lines("alice"):
+        t_ = x["frame"].get("t")
+        if x["dir"] == "in" and t_ == "presence":
+            features[x["peer"]] = x["frame"]["presence"].get("features", [])
+        elif x["dir"] == "out" and t_ in joined_t and "joined-v1" not in features.get(x["peer"], []):
+            wrong.append((t_, x["peer"][:8]))
+    check("alice's machine sent joined-session frames only to machines whose last presence announced joined-v1",
+          not wrong, str(wrong[:5]))
 finally:
     for name in list(procs):
         try:

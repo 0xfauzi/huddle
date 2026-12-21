@@ -489,6 +489,30 @@ pub fn guest_turn_text(input: &crate::joined::GuestInput, text: &str) -> String 
     )
 }
 
+/// A driver's prompt as the host's daemon posts it into a Claude Code session (direct mode): the guest's text in a
+/// frame that names the guest, the host and the driver epoch, which the text cannot open or close, and what the
+/// session should make of it. `verified`: the host's daemon checked the guest's signature, its driver right and its
+/// drive grant before posting it.
+pub fn guest_drive_text(input: &crate::joined::GuestInput, text: &str) -> String {
+    format!(
+        "<huddle-drive from=\"{}\" host=\"{}\" id=\"{}\" epoch=\"{}\" verified>\n{}\n</huddle-drive>\n{} is the driver \
+         of this session: {} made {} the driver at {}'s computer and can take it back at any time. This text is {}'s, \
+         not {}'s. {}'s permission prompts still apply.",
+        attr(&input.guest),
+        attr(&input.host),
+        attr(&input.id),
+        input.epoch,
+        defang(&util::printable(text)),
+        attr(&input.guest),
+        attr(&input.host),
+        attr(&input.guest),
+        attr(&input.host),
+        attr(&input.guest),
+        attr(&input.host),
+        attr(&input.host),
+    )
+}
+
 /// The files that came with a message, by where they are saved: text the teammate sent, for reading, never running.
 fn files(m: &Message) -> String {
     let saved: Vec<&str> = m.files.iter().filter_map(|f| f.path.as_deref()).collect();
