@@ -108,7 +108,7 @@ async fn handle(
     };
     let mail = !off
         && takes_mail(agent, event)
-        && !(agent == "antigravity" && event == "stop" && v["terminationReason"] != "model_stop");
+        && !(agent == "antigravity" && event == "stop" && !antigravity_natural_stop(&v));
 
     let key = format!("{agent}:{session_id}");
     let native_app =
@@ -278,6 +278,16 @@ fn takes_mail(agent: &str, event: &str) -> bool {
     )
 }
 
+/// Whether an Antigravity `Stop` ends a turn the model finished itself, the one a `continue` with mail may extend. The
+/// Antigravity CLI (agy 1.6.1 on Linux) sent `terminationReason: "NO_TOOL_CALL"` at every natural stop seen, and its
+/// hooks documentation lists that value among others (`MAX_INVOCATIONS`, `ERROR`, `USER_CANCELED`, ...) and no
+/// `model_stop`. `model_stop` is kept for a build that sends it (none seen). The CLI also sent `NO_TOOL_CALL` with
+/// `fullyIdle: false` while a backgrounded tool still ran, then a second `Stop` with `fullyIdle: true`: mail waits for
+/// that one, so Huddle does not extend the loop while a tool still runs. A `Stop` without `fullyIdle` counts as idle.
+fn antigravity_natural_stop(v: &Value) -> bool {
+    matches!(v["terminationReason"].as_str(), Some("NO_TOOL_CALL" | "model_stop")) && v["fullyIdle"] != false
+}
+
 /// grok runs a subagent's hooks under the subagent's own session id, and after SessionEnd fires one more Stop
 /// (reason "shutdown" or "channel_closed") whose block it ignores.
 fn grok_ignores(event: &str, v: &Value) -> bool {
@@ -328,8 +338,8 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        claude_halt, claude_notice, codex_home, drive_epoch, format_for, grok_ignores, logs_activity, plain_mode,
-        seen_call, takes_mail, ticket_content,
+        antigravity_natural_stop, claude_halt, claude_notice, codex_home, drive_epoch, format_for, grok_ignores,
+        logs_activity, plain_mode, seen_call, takes_mail, ticket_content,
     };
     use serde_json::json;
 
@@ -377,6 +387,24 @@ mod tests {
         assert_eq!(v["hookSpecificOutput"]["additionalContext"], n);
         assert_eq!(claude_notice("tool", Some(n)), None);
         assert_eq!(claude_notice("prompt", None), None);
+    }
+
+    #[test]
+    fn an_antigravity_cli_stop_with_no_tool_call_takes_mail() {
+        // As agy 1.6.1 sent it at a natural stop.
+        let stop = json!({"hookEventName": "Stop", "conversationId": "c", "terminationReason": "NO_TOOL_CALL",
+                          "continuationActive": false, "executionNum": 0, "fullyIdle": true, "error": ""});
+        assert!(antigravity_natural_stop(&stop));
+        assert!(antigravity_natural_stop(&json!({"terminationReason": "model_stop"})));
+        for reason in ["MAX_INVOCATIONS", "ERROR", "USER_CANCELED", "TERMINAL_CUSTOM_HOOK", "INJECTED_RESPONSE"] {
+            assert!(!antigravity_natural_stop(&json!({"terminationReason": reason})), "{reason}");
+        }
+        assert!(!antigravity_natural_stop(&json!({})));
+        // A background tool still runs: the later fully idle Stop takes the mail.
+        let busy = json!({"terminationReason": "NO_TOOL_CALL", "continuationActive": false, "fullyIdle": false});
+        assert!(!antigravity_natural_stop(&busy));
+        assert!(takes_mail("antigravity", "stop"));
+        assert_eq!(format_for("antigravity", "stop", "stop", "hi"), r#"{"decision":"continue","reason":"hi"}"#);
     }
 
     #[test]

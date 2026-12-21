@@ -213,10 +213,13 @@ try:
     def codex(event, **extra):
         return hook("alex", "codex", event, {"session_id": "c1", "cwd": api, **extra})
     codex("session-start", hook_event_name="SessionStart")
-    codex("post-tool-use", hook_event_name="PostToolUse", tool_name="exec_command",
-          tool_input={"cmd": ["bash", "-lc", f"git push origin {m['cmd_first']}x"]})
-    codex("post-tool-use", hook_event_name="PostToolUse", tool_name="apply_patch",
-          tool_input={"input": f"*** Begin Patch\n*** Add File: src/patched.rs\n+{m['patch_body']}\n*** End Patch\n"})
+    # Shaped as codex-cli 0.179.0 sent them: the shell tool is Bash with the command a string, and apply_patch has the
+    # patch in "command"; the output is a string.
+    codex("post-tool-use", hook_event_name="PostToolUse", tool_name="Bash", tool_use_id="call_1", turn_id="t1",
+          tool_input={"command": f"git push origin {m['cmd_first']}x"}, tool_response="Everything up-to-date")
+    codex("post-tool-use", hook_event_name="PostToolUse", tool_name="apply_patch", tool_use_id="call_2", turn_id="t1",
+          tool_target_is_remote=False, tool_response="Success.",
+          tool_input={"command": f"*** Begin Patch\n*** Add File: src/patched.rs\n+{m['patch_body']}\n*** End Patch\n"})
     gemini = {"session_id": "g1", "cwd": api}
     hook("alex", "gemini", "session-start", {**gemini, "hook_event_name": "SessionStart"})
     hook("alex", "gemini", "post-tool-use", {**gemini, "hook_event_name": "AfterTool", "tool_name": "run_shell_command",
@@ -234,7 +237,7 @@ try:
           any(r["tool"] == "Write" and r.get("target") is None for r in a1), json.dumps(a1, indent=1))
     others = {(r["agent"], r.get("tool"), r.get("target")) for r in rows if r["agent"] != "claude-code"}
     check("codex and gemini tool calls are logged by command kind and patch path",
-          {("codex", "exec_command", "git push"), ("codex", "apply_patch", "src/patched.rs"),
+          {("codex", "Bash", "git push"), ("codex", "apply_patch", "src/patched.rs"),
            ("gemini", "run_shell_command", "cargo test")} <= others, str(others))
 
     # 5. Bob joins the project late: he gets the whole history from alex's machine.

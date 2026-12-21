@@ -4,8 +4,10 @@ use super::*;
 fn config_dir() -> PathBuf {
     home().join(".gemini/config")
 }
+/// The App's config folder, or a binary: `antigravity`, or the CLI's `agy` (agy 1.6.1 makes no `~/.gemini/config`
+/// before its first run, and reads hooks from there once it is there).
 pub(super) fn installed() -> bool {
-    config_dir().exists() || agent::find_bin("antigravity").is_some()
+    config_dir().exists() || ["antigravity", "agy"].iter().any(|b| agent::find_bin(b).is_some())
 }
 pub(super) fn wired(exe: &Path) -> bool {
     ["mcp_config.json", "hooks.json"].iter().all(|p| has(config_dir().join(p), &me(exe)))

@@ -224,12 +224,14 @@ huddle gate off                                                # the way out: st
   ID/FOUNDER` pin keys you know from elsewhere (the `machine`, `team.id` and `team.founder` of the approver's own
   export). Without a witness or a pinned key, only the record's own evidence says which machine is bob's, and the
   record's owner chose that evidence: verify warns of it and prints the full key that signed each allow.
-- **Which agents.** Claude Code (checked against Claude Code 2.1.353 on Linux: allow, refusal, no answer and a missing
-  `huddle` all behave as above) and Codex (unverified at runtime). In Codex, what an agent writes later to a
-  process it started (`write_stdin`) fires no pre-tool hook, by Codex's source (unverified at runtime): a
+- **Which agents.** Claude Code and Codex. With Claude Code 2.1.353 and with Codex 0.179.0, both on Linux, an
+  approver's allow, a refusal and a missing `huddle` binary each did what they should (Claude Code also with no
+  answer). Codex asks once to trust the gate's hook, and gates nothing until then. In Codex, what an agent writes
+  later to a process it started (`write_stdin`) fires no pre-tool hook, by Codex's source (unverified at runtime): a
   process started with a terminal counts as matching every `command:` rule, and the approver is told that what is
   written to it later is not gated. Gemini CLI, Antigravity and Copilot CLI are not gated: their hooks do not block
-  when the hook fails. opencode and Cursor have no gate.
+  when the hook fails. In the Antigravity CLI 1.6.1 a hook's deny did block, but a hook that crashed or timed out let
+  the call run, so a gate there could not be trusted. opencode and Cursor have no gate.
 - **The boundary.** The gate runs on your machine, under your account. You, or any program running as you, your agent
   included, can remove the hook or the policy, turn hooks off, stop the daemon, or delete the record. What nobody on
   your machine can forge is the approver's signed answer, bound to that one call and its exact input. The record shows
@@ -271,9 +273,11 @@ under "Another Claude session sent a message:" with its own note that it did not
 permission prompts (checked with Claude Code 2.1.353), slash commands in it do not run (Claude Code's documentation),
 and your permission mode and the approval gate still apply. Claude Code 2.1.353 started in auto permission mode in
 our test environment, and auto mode can let a call run without asking you, so set the mode you want (Shift+Tab) before
-you pass; the pass window names auto or bypassPermissions mode when the session's hooks report it. Codex, opencode and the Antigravity App also take direct
-prompts, by routes that are unverified against a running session; Gemini CLI, Copilot, Cursor and other agents are
-forward mode only.
+you pass; the pass window names auto or bypassPermissions mode when the session's hooks report it. Codex takes direct
+prompts through `codex queue` while its session runs (checked with a live Codex 0.179.0 session: each arrives as a
+user turn, after the turn in progress). opencode and the Antigravity App also take direct prompts, by routes that are
+unverified against a running session. The Antigravity CLI, Gemini CLI, Copilot, Cursor and other agents are forward
+mode only.
 
 - **Who can join.** Only a teammate whose machine holds a live watch-full grant for the session. A machine without one
   gets no answer from yours at all.

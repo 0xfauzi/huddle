@@ -477,8 +477,9 @@ enum Cmd {
     Pass {
         /// The guest
         person: String,
-        /// Their prompts go into the session without you: Claude Code (as messages from another session); Codex,
-        /// opencode and the Antigravity App by routes not checked against a running session (unverified)
+        /// Their prompts go into the session without you: Claude Code (as messages from another session); Codex
+        /// (`codex queue`, checked with Codex 0.179.0); opencode and the Antigravity App by routes not checked against
+        /// a running session (unverified)
         #[arg(long)]
         direct: bool,
         /// How long a drive grant lasts, if one is given: 30m, 1h, 8h
@@ -661,6 +662,11 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
     link.call(req).await
 }
 
+/// Whether `--from` names the terminal session: its key, its name, or an address ending in it (`<you>/terminal`).
+fn names_terminal(from: &str) -> bool {
+    from == "cli:terminal" || from == "terminal" || from.ends_with("/terminal")
+}
+
 /// The folder `<you>/terminal` goes by. Folders that are off are about agent sessions, not the person at the terminal:
 /// in one, theirs goes by no folder. An agent's shell there is an agent's session, and gets nothing.
 fn terminal_cwd(cwd: String, off: Option<String>, agent: bool) -> Result<String> {
@@ -748,11 +754,17 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             let explicit = from.is_some();
             let r: SendResult = match from.or_else(current_session) {
-                Some(f) => match link.call(send(f)).await {
+                Some(f) => match link.call(send(f.clone())).await {
                     Err(e) if !explicit && e.to_string().contains("isn't registered") => {
                         as_terminal()?;
                         cli_session(&link, "terminal", "stop").await?;
                         link.call(send("cli:terminal".into())).await?
+                    }
+                    // `--from <you>/terminal` (the hint above) names the terminal session, which only a send
+                    // registers: register it, then send as named.
+                    Err(e) if names_terminal(&f) && e.to_string().contains("isn't registered") => {
+                        cli_session(&link, "terminal", "stop").await?;
+                        link.call(send(f)).await?
                     }
                     r => r?,
                 },
@@ -2397,6 +2409,16 @@ pub async fn stop_daemon() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_names_the_terminal_session() {
+        for f in ["ann/terminal", "terminal", "cli:terminal"] {
+            assert!(names_terminal(f), "{f}");
+        }
+        for f in ["ann/work", "ann/terminal-2", "cli:terminalx"] {
+            assert!(!names_terminal(f), "{f}");
+        }
+    }
 
     #[test]
     fn host_view_refuses_in_an_agent_shell() {
