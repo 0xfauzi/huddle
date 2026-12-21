@@ -54,7 +54,8 @@ fn explain(right: Right, grantee: &str) -> String {
     match right {
         Right::WatchFull => format!(
             "watch-full: {grantee} sees the prompts, commands, file edits and tool output of those sessions as they \
-             happen, including any secrets in them. Huddle keeps none of it on disk."
+             happen, including any secrets in them. Huddle keeps none of it on disk. While you host a session with \
+             `huddle host`, guests also see Claude's replies in it."
         ),
         Right::Approve => format!("approve: {grantee} may answer approval requests from those sessions."),
         Right::Drive => format!("drive: {grantee} may send prompts into those sessions."),
@@ -291,7 +292,7 @@ impl Daemon {
 
     /// A session of this machine's person here, by its activity id, its address (`person/name`) or its name: its key,
     /// activity id, label and repository.
-    fn resolve_session(&self, s: &str) -> Result<(String, String, String, Option<String>)> {
+    pub(super) fn resolve_session(&self, s: &str) -> Result<(String, String, String, Option<String>)> {
         let not_here = || {
             anyhow!(
                 "{s} is not a session of yours on this machine: grant it on the machine it runs on, or give every \
@@ -415,6 +416,7 @@ impl Daemon {
             self.inner.lock().unwrap().store.put_revoke(&domain, &g.id, Some(&signed), "revoked", now)?;
             let (_, missed) = self.send_grant(&team, &g, &Wire::GrantRevoke { revoke: Box::new(signed) }, None);
             self.content_stop(&g.id);
+            self.joined_grant_ended(&g.id);
             // The machines that enforce it and have not heard yet.
             let enforcers: Vec<String> = missed
                 .iter()
@@ -488,6 +490,7 @@ impl Daemon {
                 self.send_grant(&team, g, &Wire::GrantRevoke { revoke: Box::new(r.clone()) }, Some(peer));
             }
             self.content_stop(&r.body.grant);
+            self.joined_grant_ended(&r.body.grant);
         }
     }
 
@@ -630,7 +633,7 @@ impl Daemon {
 
     /// The repository the session `key` (activity id `id`) works in: as `repo_of` finds it, else the one its last
     /// logged event names (a Claude Code session, which only its hooks know, is neither live nor remembered here).
-    fn repo_of_session(&self, g: &Inner, key: &str, id: &str) -> Option<String> {
+    pub(super) fn repo_of_session(&self, g: &Inner, key: &str, id: &str) -> Option<String> {
         repo_of(g, key).or_else(|| g.store.activity_last_repo(&self.key.public().to_string(), id).ok().flatten())
     }
 
@@ -685,6 +688,7 @@ impl Daemon {
         }
         for id in voided {
             self.content_stop(&id);
+            self.joined_grant_ended(&id);
         }
     }
 

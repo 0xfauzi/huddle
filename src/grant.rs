@@ -399,6 +399,9 @@ pub struct Content {
     /// The tool output, as text or compact JSON.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// Claude's last message of a turn, from a stop event: sent only to the guests of a hosted session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
 }
 
 /// The content of one activity event, for one grant: from the session's machine to a grantee's.
@@ -432,6 +435,7 @@ pub fn tidy_content(c: Content) -> Content {
         command: tidy_field(c.command, MAX_COMMAND),
         input: tidy_field(c.input, MAX_INPUT),
         output: tidy_field(c.output, MAX_OUTPUT),
+        reply: tidy_field(c.reply, crate::joined::MAX_REPLY),
     }
 }
 

@@ -434,7 +434,7 @@ fn render_approval_window(t: &ApprovalText) -> String {
 
 /// A code from the alphabet, from the system's random source. Bytes from 248 (31 * 8) up are dropped, so every
 /// letter is equally likely.
-fn new_code() -> String {
+pub(super) fn new_code() -> String {
     let mut out = String::with_capacity(CODE_LEN);
     while out.len() < CODE_LEN {
         let mut buf = [0u8; 16];
@@ -449,7 +449,7 @@ fn new_code() -> String {
 }
 
 /// Whether what was typed is the code: case, spaces and dashes don't matter.
-fn code_matches(typed: &str, code: &str) -> bool {
+pub(super) fn code_matches(typed: &str, code: &str) -> bool {
     let typed: String = typed.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
     !code.is_empty() && typed.to_uppercase() == code
 }

@@ -1578,6 +1578,111 @@ on the local network; it includes no human reaction time and no network beyond t
 build, a real approval window, machines on different networks, a daemon that has to start, and how long people take
 to answer.
 
+## Joined sessions
+
+A teammate (a guest) joins a session its owner (the host) runs on the host's machine, sees it in full, and sends
+suggestions the host reads and may forward into it. This section describes the navigator part, which is built; the
+driver part (passing the right to send prompts to a guest, and taking it back) is not built yet. Code:
+`src/joined.rs` (the signed input, its checks, the guest's view), `src/daemon/joined.rs` (both sides),
+`render::guest_turn_text` (the frame the agent sees), `src/fakeclaude.rs` (the test stand-in for Claude Code), and the
+`huddle host`, `huddle join-session`, `huddle turn` and `huddle ignore` views in `src/main.rs`.
+
+**Words.** The host owns the session, on the machine it runs on. A guest is a teammate who joined. A navigator is a
+guest who is not the driver; in this part every guest is a navigator and the host is the driver. A suggestion is a
+navigator's input. A hosted session is one the host runs `huddle host` for.
+
+**Hosting.** `huddle host SESSION` hosts a session of this machine's person, found as `huddle grant --session` finds
+it (by activity id, address or name), while the view's connection to the daemon is open. A second `huddle host` for
+the same session takes it over. It refuses in an agent's shell ("Hosting shows teammates' prompts and their codes"), a
+courtesy like `huddle watch`'s: any program running as the host's user can read the codes and the guests' text from
+the daemon's socket, the agent's own shell tool included, so an agent could run `huddle turn CODE` itself. Hosting is
+kept in memory only: after a restart nothing is hosted. It ends when the view's connection closes, when the session's
+`end` hook fires, or on a restart; each guest is told why (`alice stopped hosting web-1`, `the session ended`), and each
+waiting input is dropped with a receipt to its guest.
+
+**Joining.** `huddle join-session PERSON/SESSION` finds the session in this machine's activity log (the latest event of
+each of that person's sessions; by label, by activity id, or by a unique start of one of 6 characters or more), checks
+as a courtesy that this machine holds a live watch-full grant from the host that covers it, and that the host's
+machine takes joined-session frames on its link now, then sends `join_ask` and waits up to 10 seconds. One join per
+guest machine at a time. On the host's machine the checks run in this order: the asking machine is an active member
+(person P); `Daemon::may_use(P, machine, watch-full, session)` gives a grant (if not: a log line and, when the session
+is hosted, a `refused-join` row on the host's view, at most 8 a minute per machine, and no frame of any kind back, so a
+machine without a grant learns nothing of the session, not even whether it is hosted); the session is hosted (if not:
+`join_state` with `joined: false`, "alice is not hosting web-1 now"); fewer than 4 guests; the same person from another
+machine is moved to this one. Then the guest is in, under that grant, and each guest gets a `join_state` with the
+guests, the driver and its grant.
+
+**Leaving.** A guest leaves with `:leave`, Ctrl+C or the end of input (its view's connection closes and its machine sends
+`join_leave`), when its link to the host's machine closes, or when its watch-full grant no longer gives it the session:
+checked every 2 seconds, and at once when a grant is revoked or voided on the host's machine. Its waiting inputs go
+with it.
+
+**Suggestions.** A line the guest types becomes a `GuestInput`, signed by the guest's machine key and sent with the
+exact text in `guest_send`. The host's machine checks, in order: the sender is a guest of that hosted session on the
+link it joined on; the input is signed by the machine that sent it, with kind `guest-input-v1` over the team's domain,
+is well formed (`joined::well_formed_input`: ULID id, 32 hex nonce, plain names, guest not host, non-empty text of at
+most 4,000 characters and 16,384 bytes whose length and keyed hash match, epoch 0 for a suggestion) and names this
+host, this machine, this session and its repository (a failure so far is logged and gets no receipt: it is forged or
+malformed); the sending machine's person is the guest the input names; its clock is within 5 minutes of the host's,
+and its id is neither seen in the last 10 minutes nor in the approval record's single-use table; the watch-full grant
+it names still gives this guest the session; at most 16 suggestions wait per session and 8 per guest. Then it waits,
+shown only on the host's view with a four-character code (the confirmation window's alphabet, unique among waiting
+codes), and the guest gets a `queued` receipt. Any later failure gets a `refused` receipt with the reason. A suggestion
+waits at most 15 minutes. Nothing a guest sends reaches the agent without the host.
+
+**Forwarding.** The host types `! huddle turn CODE` into Claude Code. Shell mode runs the command, adds its output to
+the conversation and has Claude respond to it (Claude Code's interactive-mode documentation; documentation only, not
+checked against a real session here). `huddle turn` prints exactly the frame and nothing else:
+`<huddle-turn from="bob" role="navigator" host="alice" id="ID">`, the guest's text with control characters removed and
+every `<huddle-...>` frame opening or closing defanged (`render::defang`), `</huddle-turn>`, and a line saying who wrote
+it and that the host forwarded it. Attribute values are escaped. Before releasing it the host's daemon checks again that
+the guest is still in on the same link, is still its machine's person, and that the grant still gives it the session;
+the code then is used up, and the guest gets a `released` receipt. If `CLAUDE_CODE_SESSION_ID` is set (whether shell
+mode sets it is unverified) and names another Claude Code session, the code is refused there. `ignore CODE` in the host
+view drops it and tells the guest. How much weight the model gives command output, compared with text the user typed,
+is model behaviour and not checked. If the host set `respondToBashCommands` to false, Claude does not respond until the
+host types a prompt (documented).
+
+**Claude's replies.** While a session is hosted with a guest in it, its Claude Code `Stop` hook also gets a content
+ticket, and the hook reads the payload's `last_assistant_message` (documented in Claude Code's hooks reference; that it
+is there at runtime is unverified) into `Content.reply`, at most 4,000 characters, tidied like the other fields. It goes
+only to the guests of that hosted session that asked for content under a live watch-full grant, and a `stop` row
+carries nothing but the reply; a prompt or tool row never carries one. So while a session is hosted, watch-full shows
+its guests more than it did before this part: the watch-full window says so ("while you host a session with `huddle
+host`, guests also see Claude's replies in it"). Grants given before this build were confirmed under a window that did
+not say it.
+
+**What is signed by whom.** The `GuestInput` is signed by the guest's machine key, kind `guest-input-v1`, over the team
+domain: the bytes are `tincan/1/` + domain + `/guest-input-v1/` + the body's JSON in field order. It binds the id,
+nonce, role, guest, host, the host's machine, the session, the repository, the grant it is sent under, the epoch, the
+text's hash (blake3 keyed with "huddle guest input v1" over the exact UTF-8 text), its length in characters and the
+guest's clock. `join_state` and `guest_receipt` frames are not signed; only the encrypted link vouches for them. Nothing
+of a joined session is written to the approval record in this part. Not signed or provable: that Claude Code received
+the forwarded text as printed, what the model did with it, that the host's screen showed it, that a person rather than
+another program running as the host's user ran `huddle turn`, and the host's clock.
+
+**Wire.** `join_ask`, `join_state`, `join_leave`, `guest_send` and `guest_receipt` are appended to the frame enum and go
+only on a link whose other end announced `joined-v1` on that very link (`Net::joined_tx`); each is ignored if it comes
+on any other. An older engine never receives them, and `huddle join-session` to a host whose engine is older says so.
+The ALPN strings and every earlier frame are unchanged (`net::tests::existing_wire_tags_unchanged`). Debug builds take
+`HUDDLE_TEST_NO_FEATURE=joined-v1`, which makes a machine neither announce the feature nor send its frames, to stand
+in for an older engine (`tests/e2e/joined.py`); release builds have no such path, and CI checks the name is not in the
+release binary.
+
+**The stand-in for Claude Code.** `huddle fake-claude-session` (debug builds on Unix only, hidden) registers in Claude
+Code's session registry with a messaging socket, runs Huddle's hooks for each turn, sends each `RUN: ` line of a turn
+through the gate hook and the post-tool hook, and ends each turn with a Stop hook whose `last_assistant_message` is
+`fake reply to: ` and the turn's first 60 characters. It takes turns from its inbox socket and from stdin (`type TEXT`,
+`shell CMD` as shell mode, `quit`), one at a time in arrival order, which simplifies Claude Code's reading of messages
+between tool calls. It never contacts a model. What it shows is Huddle's side only; real Claude Code behaviour is
+checked by people (`docs/two-person-test.md`, to come).
+
+**Limits.** The bounds above (4 guests, 16 and 8 waiting suggestions, 15 minutes, 10 seconds to join, a 2-second
+check) are policy choices, not measurements. Hosting lasts only while `huddle host` runs, and a join only while its
+view runs and its link holds: a network blip ends a join, and the guest joins again. Joining needs the guest's
+activity log to hold an event of the host's session; before one arrives, the session is unknown there. The time any
+of this adds was not measured.
+
 ## Troubleshooting
 
 - **`huddle doctor`** checks the daemon, the team connection (direct or relayed, per machine) and every agent.

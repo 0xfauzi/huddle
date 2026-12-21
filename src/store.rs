@@ -1596,6 +1596,19 @@ impl Store {
         Ok(events)
     }
 
+    /// Each session of `person`'s this machine has events of, by its latest event: its machine, activity id, label,
+    /// repository and agent, the most recent first.
+    #[allow(clippy::type_complexity)]
+    pub fn activity_sessions_of(&self, person: &str) -> Result<Vec<(String, String, String, Option<String>, String)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT a.origin, a.session, a.label, a.repo, a.agent FROM activity a
+               JOIN (SELECT MAX(id) AS id FROM activity WHERE person = ?1 GROUP BY origin, session) l ON a.id = l.id
+              ORDER BY a.id DESC",
+        )?;
+        let rows = st.query_map([person], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The activity id of the session `key`, if it has logged anything here.
     pub fn activity_session_of(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT session FROM activity_sessions WHERE key = ?1", [key], |r| r.get(0)).optional()?)

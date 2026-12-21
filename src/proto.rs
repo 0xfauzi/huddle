@@ -519,6 +519,41 @@ pub enum Request {
         release: bool,
     },
     Shutdown,
+    /// Hosts a session of this machine's person (by activity id, address or name) while this connection lasts: guests
+    /// with a live watch-full grant for it can join. Replies `HostedView`.
+    Host {
+        session: String,
+    },
+    /// Joins `host`'s session `session` (a label, or an activity id or a unique start of one) while this connection
+    /// lasts. Replies `JoinedView`.
+    JoinSession {
+        host: String,
+        session: String,
+    },
+    /// Joined-session rows after `after`, with the hosted sessions here and the join of this machine, waiting up to
+    /// `wait_secs` for a row. Replies `JoinedPage`.
+    JoinedSince {
+        #[serde(default)]
+        after: u64,
+        #[serde(default)]
+        wait_secs: u64,
+    },
+    /// Sends a line to the session this machine joined: a suggestion, or (Part B) a driver's prompt. Replies `JoinRow`.
+    GuestSend {
+        text: String,
+        role: crate::joined::Role,
+    },
+    /// Releases the waiting suggestion or prompt with this code into the session: what `huddle turn` prints there.
+    /// Replies `TurnText`.
+    Turn {
+        code: String,
+        #[serde(default)]
+        claude_session: Option<String>,
+    },
+    /// Drops the waiting suggestion or prompt with this code; its guest is told. Replies a line of text.
+    Ignore {
+        code: String,
+    },
 }
 
 fn day() -> u64 {
@@ -1024,13 +1059,92 @@ pub struct WatchCursor {
     pub notices: u64,
 }
 
-/// Which activity to show: only sessions one project covers, or only one person's.
+/// Which activity to show: only sessions one project covers, only one person's, or only one session (by activity id).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActivityFilter {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+}
+
+/// One line of a joined session's views (`huddle host`, `huddle join-session`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JoinRow {
+    pub id: u64,
+    pub at: i64,
+    /// joined | left | refused-join | suggestion | prompt | receipt | driver | halt | note
+    pub kind: String,
+    /// The session's activity id.
+    pub session: String,
+    #[serde(default)]
+    pub person: Option<String>,
+    #[serde(default)]
+    pub code: Option<String>,
+    /// The input's text: only in the host's rows and in the guest's rows about its own inputs.
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+    pub note: String,
+}
+
+/// A guest of a hosted session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GuestInfo {
+    pub person: String,
+    pub machine: String,
+    /// "navigator" or "driver".
+    pub role: String,
+    pub since: i64,
+}
+
+/// A guest's input waiting for the host.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub code: String,
+    pub id: String,
+    pub person: String,
+    /// "suggestion" or "prompt".
+    pub role: String,
+    pub text: String,
+    pub at: i64,
+    pub state: String,
+}
+
+/// A session this machine hosts, as its host sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HostedView {
+    pub session: String,
+    pub label: String,
+    pub repo: Option<String>,
+    pub agent: String,
+    /// None: the host drives.
+    pub driver: Option<String>,
+    pub mode: String,
+    pub epoch: u64,
+    pub guests: Vec<GuestInfo>,
+    pub waiting: Vec<Waiting>,
+    pub halt: bool,
+}
+
+/// What `JoinedSince` returns.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct JoinedPage {
+    pub rows: Vec<JoinRow>,
+    pub hosted: Vec<HostedView>,
+    pub joined: Option<crate::joined::JoinedView>,
+    pub cursor: u64,
+}
+
+/// What `huddle turn` prints into the session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TurnText {
+    pub session: String,
+    pub label: String,
+    pub text: String,
 }
 
 /// One activity event, as `huddle watch` shows it.
@@ -1108,6 +1222,9 @@ pub struct ContentRow {
     pub command: Option<String>,
     pub input: Option<String>,
     pub output: Option<String>,
+    /// Claude's reply at the end of a turn: only for a hosted session's guests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
 }
 
 /// A teammate started (`on`) or stopped watching this person's sessions in full, on this machine.

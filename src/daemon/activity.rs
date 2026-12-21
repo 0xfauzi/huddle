@@ -419,7 +419,12 @@ impl Daemon {
             }
             None => None,
         };
-        Ok(Shown { project, person: filter.person.as_deref().map(util::slug), me: self.key.public().to_string() })
+        Ok(Shown {
+            project,
+            person: filter.person.as_deref().map(util::slug),
+            session: filter.session.clone(),
+            me: self.key.public().to_string(),
+        })
     }
 
     /// The name of the machine `origin` (an endpoint id): this one's own, the roster's, or the start of its id.
@@ -626,6 +631,8 @@ impl Daemon {
 struct Shown {
     project: Option<Project>,
     person: Option<String>,
+    /// One session's activity id.
+    session: Option<String>,
     /// This machine's endpoint id.
     me: String,
 }
@@ -637,6 +644,7 @@ impl Shown {
 
     fn event(&self, e: &Event) -> bool {
         self.person.as_ref().is_none_or(|p| *p == e.person)
+            && self.session.as_ref().is_none_or(|s| *s == e.ev.session)
             && self
                 .project
                 .as_ref()
@@ -646,17 +654,19 @@ impl Shown {
     /// Content from the machine `origin`: by its person, and its repository and machine for a project.
     fn content(&self, origin: &EndpointId, r: &crate::proto::ContentRow) -> bool {
         self.person.as_ref().is_none_or(|p| *p == r.person)
+            && self.session.as_ref().is_none_or(|s| *s == r.session)
             && self.project.as_ref().is_none_or(|p| p.lists(r.repo.as_deref()) && p.has(origin))
     }
 
     /// Watching notices are about this person's own sessions (`me`).
     fn notice(&self, me: &str) -> bool {
-        self.person.as_ref().is_none_or(|p| p == me)
+        self.session.is_none() && self.person.as_ref().is_none_or(|p| p == me)
     }
 
     /// Either side passing is enough.
     fn overlap(&self, o: &Overlap) -> bool {
         self.person.as_ref().is_none_or(|p| *p == o.a.person || *p == o.b.person)
+            && self.session.as_ref().is_none_or(|s| *s == o.a.session || *s == o.b.session)
             && self.project.as_ref().is_none_or(|p| {
                 p.lists(Some(&o.repo))
                     && (Self::in_project(p, &self.me, &o.a.origin) || Self::in_project(p, &self.me, &o.b.origin))

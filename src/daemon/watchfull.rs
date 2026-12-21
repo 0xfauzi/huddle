@@ -135,7 +135,9 @@ impl Daemon {
     /// A content ticket for `e`, an event this machine just logged: only when a grantee's machine asked for content
     /// under a grant that `may_use` says gives it this session now. The hook reads the event's content only then.
     pub(super) fn content_ticket(&self, e: &Event) -> Option<String> {
-        if !matches!(e.ev.kind.as_str(), "prompt" | "tool") {
+        // A turn's end only for a hosted session with guests: its content is Claude's reply, for them.
+        let stop = e.ev.kind == "stop" && self.hosted_has_guests(&e.ev.session);
+        if !matches!(e.ev.kind.as_str(), "prompt" | "tool") && !stop {
             return None;
         }
         if self.content_targets(&e.ev.session, e.ev.repo.as_deref()).is_empty() {
@@ -193,7 +195,19 @@ impl Daemon {
         let t = self.full.lock().unwrap().tickets.remove(ticket).filter(|t| t.made.elapsed() < TICKET_TTL);
         let t = t.ok_or_else(|| anyhow!("no content ticket {} here", util::one_line(ticket, 40)))?;
         let c = grant::tidy_content(c);
-        for (peer, link, id) in self.content_targets(&t.session, t.repo.as_deref()) {
+        let mut targets = self.content_targets(&t.session, t.repo.as_deref());
+        // Claude's reply goes only to the guests of the hosted session, and nothing else of a turn's end goes at all.
+        let c = if t.kind == "stop" {
+            let guests = self.hosted_guests(&t.session);
+            targets.retain(|(peer, ..)| guests.contains(peer));
+            Content { reply: c.reply, ..Default::default() }
+        } else {
+            Content { reply: None, ..c }
+        };
+        if c == Content::default() {
+            return Ok(());
+        }
+        for (peer, link, id) in targets {
             let ev = ContentEvent {
                 grant: id,
                 session: t.session.clone(),
@@ -552,6 +566,7 @@ impl Daemon {
                 command: c.command,
                 input: c.input,
                 output: c.output,
+                reply: c.reply,
             };
             f.buf_bytes += row_bytes(&row);
             f.buf.push_back((peer, row));
@@ -731,6 +746,7 @@ mod tests {
             command: Some(format!("echo {marker}")),
             input: Some(format!("{{\"description\":\"{marker}\"}}")),
             output: Some(marker.into()),
+            reply: None,
         }
     }
 

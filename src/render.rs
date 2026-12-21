@@ -472,6 +472,23 @@ pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
     out
 }
 
+/// A guest's input as `huddle turn` prints it into the host's session (forward mode): the guest's text in a frame that
+/// names the guest, which the text cannot open or close, and who put it there.
+pub fn guest_turn_text(input: &crate::joined::GuestInput, text: &str) -> String {
+    format!(
+        "<huddle-turn from=\"{}\" role=\"{}\" host=\"{}\" id=\"{}\">\n{}\n</huddle-turn>\n{} wrote this in {}'s joined \
+         session. {} forwarded it into this conversation by running `{ENGINE} turn`.",
+        attr(&input.guest),
+        input.role.as_role(),
+        attr(&input.host),
+        attr(&input.id),
+        defang(&util::printable(text)),
+        attr(&input.guest),
+        attr(&input.host),
+        attr(&input.host),
+    )
+}
+
 /// The files that came with a message, by where they are saved: text the teammate sent, for reading, never running.
 fn files(m: &Message) -> String {
     let saved: Vec<&str> = m.files.iter().filter_map(|f| f.path.as_deref()).collect();
@@ -620,6 +637,15 @@ pub fn overlap_json(o: &OverlapRow) -> String {
 /// The content of one event under a watch-full grant, on one line:
 /// `14:02:11 alex/api-claude (laptop) full tool Bash: command: cargo test; output: ok`.
 pub fn content_line(r: &ContentRow) -> String {
+    // Claude's reply at the end of a turn, shown to a hosted session's guests.
+    if let Some(reply) = &r.reply {
+        return format!(
+            "{} [reply] Claude in {}: {}",
+            clock(r.at),
+            party(&r.person, &r.label),
+            plain(&util::plain(reply))
+        );
+    }
     let mut line =
         format!("{} {} ({}) full {}", clock(r.at), party(&r.person, &r.label), plain(&r.machine), plain(&r.kind));
     if let Some(tool) = &r.tool {
@@ -986,6 +1012,7 @@ mod tests {
             command: Some("cargo test\n--all".into()),
             input: Some("{\"description\":\"run\"}".into()),
             output: Some("ok\x1b[2J\u{202E}done".into()),
+            reply: None,
         };
         let line = content_line(&row);
         assert!(

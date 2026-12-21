@@ -135,6 +135,33 @@ pub enum Wire {
         request: String,
         outcome: String,
     },
+    // Joined-session frames. An engine from before them can't read them: they go only on a link whose other end
+    // announced `joined::FEATURE` on it (see `Net::joined_tx`).
+    /// From a guest's machine to the host's: join the hosted session `session` (its activity id).
+    JoinAsk {
+        session: String,
+    },
+    /// From the host's machine to a guest's: the joined session as the guest is to see it now, or that it is not
+    /// joined (`view.joined` false, with why). Not signed: only the link vouches for it.
+    JoinState {
+        view: Box<crate::joined::JoinedView>,
+    },
+    /// From a guest's machine to the host's: leave the joined session.
+    JoinLeave {
+        session: String,
+    },
+    /// From a guest's machine to the host's: a signed suggestion or prompt, with the exact text its hash binds.
+    GuestSend {
+        input: Box<Signed<crate::joined::GuestInput>>,
+        text: String,
+    },
+    /// From the host's machine to a guest's: what became of its input `id` (`queued`, `released`, `refused`,
+    /// `dropped`, `ignored`, `failed`). Not signed.
+    GuestReceipt {
+        id: String,
+        state: String,
+        note: String,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -242,6 +269,9 @@ pub struct Net {
     /// Each teammate's machine that announced `approval::FEATURE`, with the link it did so on: approval frames go on
     /// that link only.
     approval_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `joined::FEATURE`, with the link it did so on: joined-session frames go
+    /// on that link only.
+    joined_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -934,6 +964,7 @@ impl Net {
             grant_links: Default::default(),
             content_links: Default::default(),
             approval_links: Default::default(),
+            joined_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1133,6 +1164,27 @@ impl Net {
     /// Sends an approval frame to `peer`, if it takes them on the link it is on now.
     pub fn send_approval_frame(&self, peer: &EndpointId, w: &Wire) -> bool {
         self.approval_tx(peer).is_some_and(|tx| tx.send(w.clone()).is_ok())
+    }
+
+    /// The link to `peer`, if joined-session frames may go on it: its other end announced `joined::FEATURE` on this very
+    /// link. Its id with it.
+    fn joined_tx(&self, peer: &EndpointId) -> Option<(u64, mpsc::UnboundedSender<Wire>)> {
+        let links = self.links.lock().unwrap();
+        let l = links.get(peer)?;
+        announced(&self.joined_links.lock().unwrap(), peer, l.id).then(|| (l.id, l.tx.clone()))
+    }
+
+    /// The link `peer` takes joined-session frames on now, if any.
+    pub fn joined_link(&self, peer: &EndpointId) -> Option<u64> {
+        self.joined_tx(peer).map(|(id, _)| id)
+    }
+
+    /// Sends a joined-session frame to `peer`, on the link `link` only if that is still the one it takes them on.
+    pub fn send_joined(&self, peer: &EndpointId, link: Option<u64>, w: Wire) -> bool {
+        match self.joined_tx(peer) {
+            Some((id, tx)) if link.is_none_or(|l| l == id) => tx.send(w).is_ok(),
+            _ => false,
+        }
     }
 
     fn activity_peers(&self) -> Vec<(EndpointId, mpsc::UnboundedSender<Wire>)> {
@@ -1362,10 +1414,15 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.joined_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         // Whatever it asked for on this link ends with it.
         if let Some(daemon) = self.daemon.upgrade() {
             daemon.content_link_closed(&peer, id);
+            daemon.joined_link_closed(&peer, id);
         }
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
@@ -1425,6 +1482,13 @@ impl Net {
                     let has = rem.presence.has(crate::approval::FEATURE);
                     note_feature(&mut self.approval_links.lock().unwrap(), peer, link, current, has)
                 };
+                // Joined-session frames likewise.
+                {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let has = rem.presence.has(crate::joined::FEATURE)
+                        && !crate::paths::test_no_feature(crate::joined::FEATURE);
+                    note_feature(&mut self.joined_links.lock().unwrap(), peer, link, current, has);
+                }
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
                 if first {
@@ -1503,6 +1567,16 @@ impl Net {
                 let _ = daemon.take_approval_answer(peer, *answer);
             }
             Wire::ApprovalSettled { request, outcome } => daemon.take_approval_settled(peer, request, outcome),
+            // Each needs the feature announced on this very link; anything else is ignored.
+            _ if !announced(&self.joined_links.lock().unwrap(), &peer, link) => log(&format!(
+                "joined-session frame from {} on a link that does not take them: ignored",
+                peer.fmt_short()
+            )),
+            Wire::JoinAsk { session } => daemon.take_join_ask(peer, link, session),
+            Wire::JoinState { view } => daemon.take_join_state(peer, *view),
+            Wire::JoinLeave { session } => daemon.take_join_leave(peer, link, session),
+            Wire::GuestSend { input, text } => daemon.take_guest_send(peer, link, *input, text),
+            Wire::GuestReceipt { id, state, note } => daemon.take_guest_receipt(peer, id, state, note),
         }
         Ok(())
     }
@@ -2277,5 +2351,141 @@ mod tests {
         assert!(!announced(&capable, &peer, 1));
         let json = serde_json::to_string(&Wire::Presence { presence: p }).unwrap();
         assert!(matches!(serde_json::from_str::<OlderWire>(&json).unwrap(), OlderWire::Presence { .. }));
+    }
+
+    #[test]
+    fn joined_frames_need_the_feature_on_that_link() {
+        let peer = iroh::SecretKey::generate().public();
+        let mut capable = HashMap::new();
+        // A machine that announced every earlier feature but not joined sessions gets no joined frame.
+        let p = tidy_presence(Presence {
+            features: vec![
+                crate::grant::FEATURE.into(),
+                crate::grant::WATCH_FEATURE.into(),
+                crate::approval::FEATURE.into(),
+            ],
+            ..Default::default()
+        });
+        assert!(!note_feature(&mut capable, peer, 1, true, p.has(crate::joined::FEATURE)));
+        assert!(!announced(&capable, &peer, 1));
+        let p = tidy_presence(Presence { features: vec![crate::joined::FEATURE.into()], ..Default::default() });
+        assert!(p.has("joined-v1"));
+        assert!(note_feature(&mut capable, peer, 1, true, p.has(crate::joined::FEATURE)));
+        assert!(announced(&capable, &peer, 1) && !announced(&capable, &peer, 2));
+        // Not on a link that is no longer current, and a later presence without it stops them.
+        assert!(!note_feature(&mut capable, peer, 2, false, true));
+        assert!(!announced(&capable, &peer, 2));
+        assert!(!note_feature(&mut capable, peer, 1, true, false));
+        assert!(!announced(&capable, &peer, 1));
+        // The five frames, with their tags; an engine from before them can't read any of them.
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum OlderWire {
+            Presence { presence: Presence },
+            ApprovalSettled { request: String, outcome: String },
+        }
+        let key = iroh::SecretKey::generate();
+        let input = crate::joined::tests::input(key.public(), "hi");
+        let view = crate::joined::JoinedView {
+            session: input.session.clone(),
+            label: "web-1".into(),
+            repo: None,
+            agent: "claude-code".into(),
+            host: "alice".into(),
+            origin: key.public(),
+            joined: true,
+            why: None,
+            you: "navigator".into(),
+            driver: None,
+            mode: "forward".into(),
+            epoch: 1,
+            guests: vec!["bob".into()],
+            watch_grant: input.grant.clone(),
+            drive_grant: None,
+            replies: true,
+        };
+        let frames = [
+            Wire::JoinAsk { session: input.session.clone() },
+            Wire::JoinState { view: Box::new(view) },
+            Wire::JoinLeave { session: input.session.clone() },
+            Wire::GuestSend { input: Box::new(crate::joined::sign(input.clone(), &key, "d")), text: "hi".into() },
+            Wire::GuestReceipt { id: input.id.clone(), state: "queued".into(), note: "waiting for alice".into() },
+        ];
+        let tags = ["join_ask", "join_state", "join_leave", "guest_send", "guest_receipt"];
+        for (w, tag) in frames.iter().zip(tags) {
+            let json = serde_json::to_string(w).unwrap();
+            assert!(json.starts_with(&format!("{{\"t\":\"{tag}\"")), "{json}");
+            assert!(serde_json::from_str::<OlderWire>(&json).is_err(), "{json}");
+            let back: Wire = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), json);
+        }
+    }
+
+    #[test]
+    fn existing_wire_tags_unchanged() {
+        let key = iroh::SecretKey::generate();
+        let tag = |w: &Wire| serde_json::to_value(w).unwrap()["t"].as_str().unwrap().to_string();
+        let msg = Message {
+            id: "m1".into(),
+            from: "alex/api".into(),
+            from_agent: None,
+            from_repo: None,
+            to: "bob/web".into(),
+            via: None,
+            reply_to: None,
+            body: "hi".into(),
+            wake: false,
+            notify: false,
+            sent_at: 0,
+            approval: None,
+            files: Vec::new(),
+        };
+        assert_eq!(tag(&Wire::Msg { msg }), "msg");
+        let g = crate::grant::Grant {
+            v: 1,
+            id: ulid::Ulid::generate().to_string(),
+            grantor: "alex".into(),
+            grantee: "bob".into(),
+            to: vec![crate::grant::Pinned { endpoint: key.public(), entry: 1 }],
+            right: crate::grant::Right::WatchFull,
+            project: "0".repeat(32),
+            session: None,
+            issued_at: 1,
+            expires_at: 3_600_001,
+        };
+        let signed = Signed::new(g, &key, "d", crate::grant::KIND);
+        assert_eq!(tag(&Wire::Grant { grant: Box::new(signed) }), "grant");
+        let request = crate::approval::ApprovalRequest {
+            v: 1,
+            id: ulid::Ulid::generate().to_string(),
+            nonce: "ab".repeat(16),
+            owner: "alex".into(),
+            origin: key.public(),
+            session: ulid::Ulid::generate().to_string(),
+            label: "api".into(),
+            repo: None,
+            agent: "claude-code".into(),
+            subagent: None,
+            mode: "default".into(),
+            tool_use_id: "toolu_1".into(),
+            tool: "Bash".into(),
+            cwd: "/w".into(),
+            input_hash: "0".repeat(64),
+            input_len: 2,
+            project: "0".repeat(32),
+            rule: "all".into(),
+            policy_hash: "0".repeat(64),
+            created_at: 1,
+            deadline: 300_001,
+        };
+        let ask = Wire::ApprovalAsk {
+            request: Box::new(Signed::new(request, &key, "d", crate::approval::REQUEST_KIND)),
+            grant: "g".into(),
+            input: "{}".into(),
+        };
+        assert_eq!(tag(&ask), "approval_ask");
+        // The ALPN strings, as earlier builds speak them.
+        assert_eq!((ALPN, JOIN_ALPN), (&b"tincan-projects/1"[..], &b"tincan-projects/join/1"[..]));
     }
 }

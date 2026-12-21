@@ -135,7 +135,7 @@ async fn handle(
     // content. Without one, the payload's text is never read here.
     if !off
         && let Some(ticket) = reply.content.clone()
-        && let Some(c) = crate::activity::content(agent, ev, &v)
+        && let Some(c) = ticket_content(agent, ev, &v)
     {
         let content = crate::grant::tidy_content(c);
         let _ =
@@ -167,6 +167,17 @@ async fn handle(
         text
     };
     Some((format_for(agent, event, ev, &text), key, ids))
+}
+
+/// What a hook reads for a content ticket: the content of a prompt or tool event, or at the end of a Claude Code turn
+/// (only a hosted session with guests gets a ticket for one) Claude's last message, `last_assistant_message` in the
+/// Stop payload. Claude Code's hooks reference documents that key; that it is there at runtime is unverified.
+fn ticket_content(agent: &str, ev: &str, v: &Value) -> Option<crate::grant::Content> {
+    if agent == agent::CLAUDE_CODE && ev == "stop" {
+        let reply = v.get("last_assistant_message")?.as_str().filter(|s| !s.trim().is_empty())?;
+        return Some(crate::grant::Content { reply: Some(reply.to_string()), ..Default::default() });
+    }
+    crate::activity::content(agent, ev, v)
 }
 
 /// A tool call that ran, for the approval record: from Claude Code's and Codex's post-tool hooks, whose payloads carry
@@ -262,8 +273,23 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{codex_home, format_for, grok_ignores, logs_activity, seen_call, takes_mail};
+    use super::{codex_home, format_for, grok_ignores, logs_activity, seen_call, takes_mail, ticket_content};
     use serde_json::json;
+
+    #[test]
+    fn stop_with_ticket_reads_last_assistant_message() {
+        let v =
+            json!({"session_id": "s", "hook_event_name": "Stop", "last_assistant_message": "The test fails because"});
+        let c = ticket_content("claude-code", "stop", &v).unwrap();
+        assert_eq!(c.reply.as_deref(), Some("The test fails because"));
+        assert_eq!((c.prompt, c.command, c.input, c.output), (None, None, None, None));
+        // Without the key, or for another agent: nothing.
+        assert!(ticket_content("claude-code", "stop", &json!({"session_id": "s"})).is_none());
+        assert!(ticket_content("codex", "stop", &v).is_none());
+        // A prompt is read as before.
+        let p = ticket_content("claude-code", "prompt", &json!({"prompt": "hi"})).unwrap();
+        assert_eq!((p.prompt.as_deref(), p.reply), (Some("hi"), None));
+    }
 
     #[test]
     fn formats() {

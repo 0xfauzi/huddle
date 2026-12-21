@@ -238,6 +238,33 @@ huddle gate off                                                # the way out: st
 
 How it is built, what `verify` proves and what it cannot: [DESIGN.md](DESIGN.md#approval-gate).
 
+## Joined sessions
+
+A teammate can join a Claude Code session of yours and work in it with you: they see it in full and send you
+suggestions, which reach the session only when you forward them. You are the host; they are a guest.
+
+```sh
+huddle grant bob watch-full --session web-1 --for 2h   # bob may see that session in full (a window confirms it)
+huddle host web-1                                      # you, in your own terminal: host it while this runs
+huddle join-session alice/web-1                        # bob, on his machine: join it while this runs
+! huddle turn K7QM                                     # you, typed into Claude Code: forward bob's suggestion K7QM
+```
+
+- **Who can join.** Only a teammate whose machine holds a live watch-full grant for the session. A machine without one
+  gets no answer from yours at all.
+- **What a guest sees.** The session's prompts, tool calls and their output (as watch-full shows them), and Claude's
+  reply at the end of each turn (only while you host). The host sees who joined.
+- **Suggestions.** Each line a guest types goes to your `huddle host` view, with a four-character code, and nowhere
+  else: not to the other guests, not to the session. Type `! huddle turn CODE` in Claude Code to send it in (it goes in
+  as a `<huddle-turn from="bob" ...>` frame that names who wrote it), or `ignore CODE` in the host view to drop it. The
+  guest is told either way.
+- **Ending.** Hosting ends when `huddle host` ends (`end`, Ctrl+C), when the session ends, or when the guest's grant
+  ends or is revoked. A guest leaves with `:leave`, Ctrl+C or the end of input.
+- **Not built yet.** Passing the driver right to a guest (`pass`, `take`, `:p`): a guest's prompts are refused for now.
+
+How it is built, what is signed, and what rests on Claude Code's documentation only:
+[DESIGN.md](DESIGN.md#joined-sessions).
+
 ## What you get
 
 - **Tools for every agent.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus
@@ -348,6 +375,7 @@ huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall hud
 ```sh
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
+cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
 ```
 
 The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows

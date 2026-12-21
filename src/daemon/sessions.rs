@@ -476,6 +476,10 @@ impl Daemon {
             return self.session_hook(h).await;
         }
         let key = format!("{}:{}", h.agent, h.session_id);
+        if h.event == "end" {
+            // Hosting it ends with it.
+            self.joined_session_ended(&key);
+        }
         if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg.off_in(d)) {
             return Ok(HookReply::default());
         }
@@ -572,6 +576,8 @@ impl Daemon {
         // Only in folders that are on (again): it left the one that is off.
         self.inner.lock().unwrap().off.remove(&key);
         if event == "end" {
+            // Hosting it ends with it.
+            self.joined_session_ended(&key);
             let mut g = self.inner.lock().unwrap();
             // Logged while the session is still known here, by the name it went by.
             if let Some(input) = activity
@@ -825,6 +831,8 @@ impl Daemon {
     pub(super) fn drop_conn(&self, conn: u64) {
         // Its `huddle watch`, if it asked for content, ended.
         self.content_watch(conn, false);
+        // So did hosting through it, and a join tied to it.
+        self.joined_conn_closed(conn);
         let now = util::now_ms();
         let mut g = self.inner.lock().unwrap();
         g.conns.remove(&conn);

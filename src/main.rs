@@ -10,6 +10,8 @@ mod config;
 mod daemon;
 mod debuglog;
 mod doing;
+#[cfg(all(debug_assertions, unix))]
+mod fakeclaude;
 mod files;
 mod gate;
 mod gatehook;
@@ -18,6 +20,7 @@ mod grant;
 mod hook;
 mod invite;
 mod ipc;
+mod joined;
 mod mcp;
 mod net;
 mod paths;
@@ -442,6 +445,28 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Host a session of yours here: teammates with a live watch-full grant for it can join it, see it in full, and
+    /// send you suggestions, which reach the session only if you forward them. Hosting lasts while this runs
+    Host {
+        /// The session, by name or by its id from `huddle watch --json`
+        session: String,
+        /// One JSON object per line
+        #[arg(long)]
+        json: bool,
+    },
+    /// Join a teammate's hosted session (`person/session`): see it in full, and send them suggestions. You stay in
+    /// it while this runs
+    JoinSession {
+        /// `person/session`: the session by its name or id
+        target: String,
+        /// One JSON object per line
+        #[arg(long)]
+        json: bool,
+    },
+    /// Send a guest's waiting suggestion into this Claude Code session: type `! huddle turn CODE` in it
+    Turn { code: String },
+    /// Drop a guest's waiting suggestion; they are told
+    Ignore { code: String },
     /// Check that everything is working
     Doctor,
     /// Called by agents' hooks
@@ -491,6 +516,19 @@ enum Cmd {
     /// The menu bar icon (macOS; the background service starts it)
     #[command(hide = true)]
     Tray,
+    /// Debug builds only: stands in for one Claude Code session, for end-to-end tests. Never contacts a model
+    #[cfg(all(debug_assertions, unix))]
+    #[command(hide = true)]
+    FakeClaudeSession {
+        #[arg(long)]
+        session_id: String,
+        #[arg(long)]
+        cwd: String,
+        #[arg(long)]
+        log: String,
+        #[arg(long, default_value_t = 300)]
+        step_ms: u64,
+    },
 }
 
 #[tokio::main]
@@ -521,6 +559,11 @@ async fn main() -> Result<()> {
             let code = gatehook::run(&agent, budget.clamp(10, 600)).await;
             // Don't wait on anything left behind (a stuck stdin read): the agent is waiting on us.
             std::process::exit(code)
+        }
+        #[cfg(all(debug_assertions, unix))]
+        Some(Cmd::FakeClaudeSession { session_id, cwd, log, step_ms }) => {
+            fakeclaude::run(&session_id, &cwd, &log, step_ms);
+            std::process::exit(0)
         }
         Some(cmd) => {
             // With --json, every failure is JSON too.
@@ -1184,12 +1227,27 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("Dropped {n}.");
         }
         Cmd::Setup { dry_run, remove, no_service } => setup::run(dry_run, remove, no_service).await?,
+        Cmd::Host { session, json } => host_view(&link, &session, json).await?,
+        Cmd::JoinSession { target, json } => join_view(&link, &target, json).await?,
+        Cmd::Turn { code } => {
+            // Printed into the session by Claude Code's shell mode: the frame and nothing else.
+            let claude_session = std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|s| !s.is_empty());
+            let t: TurnText = link.call(Request::Turn { code, claude_session }).await?;
+            println!("{}", t.text);
+        }
+        Cmd::Ignore { code } => {
+            let said: String = link.call(Request::Ignore { code }).await?;
+            println!("{said}");
+        }
         Cmd::Doctor => setup::doctor().await?,
         Cmd::Watch { project, person, since, json, once } => watch(&link, project, person, &since, json, once).await?,
         Cmd::Digest { since, project, person, json } => {
             let since_ms = util::now_ms() - activity::parse_age(&since)?;
-            let req =
-                Request::ActivityDigest { since: since_ms, until: None, filter: ActivityFilter { project, person } };
+            let req = Request::ActivityDigest {
+                since: since_ms,
+                until: None,
+                filter: ActivityFilter { project, person, session: None },
+            };
             let digest: Digest = match link.call(req).await {
                 Ok(d) => d,
                 Err(e) if e.to_string().starts_with("bad request") => {
@@ -1218,6 +1276,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
         | Cmd::Endpoint => {
             unreachable!("handled in main")
         }
+        #[cfg(all(debug_assertions, unix))]
+        Cmd::FakeClaudeSession { .. } => unreachable!("handled in main"),
     }
     Ok(())
 }
@@ -1233,7 +1293,7 @@ async fn watch(
     once: bool,
 ) -> Result<()> {
     let since = util::now_ms() - activity::parse_age(since)?;
-    let filter = ActivityFilter { project, person };
+    let filter = ActivityFilter { project, person, session: None };
     let mut after = WatchCursor::default();
     let mut failures = 0u32;
     if !once && agent_shell() {
@@ -1284,6 +1344,323 @@ async fn watch(
         if once && done {
             return Ok(());
         }
+    }
+}
+
+/// Why `huddle host` does not run here: in an agent's shell, which would see guests' text and the codes that send it.
+fn host_refusal(agent: bool) -> Option<String> {
+    agent.then(|| format!("Hosting shows teammates' prompts and their codes: run `{CLI} host` in your own terminal."))
+}
+
+/// A view's row as JSON: `{"type": kind, ...}`.
+fn typed(kind: &str, v: serde_json::Value) -> String {
+    let mut out = serde_json::json!({ "type": kind });
+    if let (Some(o), serde_json::Value::Object(v)) = (out.as_object_mut(), v) {
+        o.extend(v);
+    }
+    out.to_string()
+}
+
+/// A teammate's text as a person's terminal shows it: no escape sequences or invisible characters.
+fn clean(text: &str) -> String {
+    util::plain(&util::printable(text))
+}
+
+/// One row of a joined session's view, for a person.
+fn join_row_line(r: &JoinRow, host: bool) -> String {
+    let at = render::hhmm(r.at);
+    match (r.kind.as_str(), &r.code, &r.text) {
+        ("suggestion" | "prompt", Some(code), Some(text)) if host => format!(
+            "{at} {}: {}\n      to forward it, type in Claude Code:  ! {CLI} turn {code}      to drop it: ignore {code}",
+            clean(&r.note),
+            clean(text)
+        ),
+        ("suggestion" | "prompt", _, Some(text)) => format!("{at} {}: {}", clean(&r.note), clean(text)),
+        _ => format!("{at} {}", clean(&r.note)),
+    }
+}
+
+/// Whether a call failed because the daemon went away (it restarted, say).
+fn closed(e: &anyhow::Error) -> bool {
+    e.to_string().contains("connection closed")
+}
+
+/// The joined-session cursor to start from: the newest row there is.
+async fn join_cursor(link: &std::sync::Arc<Link>) -> Result<u64> {
+    let page: JoinedPage = link.call(Request::JoinedSince { after: u64::MAX, wait_secs: 0 }).await?;
+    Ok(page.cursor)
+}
+
+/// One session's events, as they come, from `since` on: `person`'s session `session`, with its content (watch-full)
+/// when asked for.
+async fn follow_session(
+    link: &std::sync::Arc<Link>,
+    person: String,
+    session: String,
+    content: bool,
+    json: bool,
+) -> Result<()> {
+    let filter = ActivityFilter { project: None, person: Some(person), session: Some(session) };
+    let since = util::now_ms() - 10 * 60_000;
+    let mut after = WatchCursor::default();
+    let mut failures = 0u32;
+    loop {
+        let req = Request::ActivitySince {
+            after,
+            since: Some(since),
+            filter: filter.clone(),
+            wait_secs: 600,
+            content,
+            notices: false,
+        };
+        let page: ActivityPage = match link.call(req).await {
+            Ok(p) => p,
+            Err(e) if failures < 30 && closed(&e) => {
+                failures += 1;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        failures = 0;
+        after = page.cursor;
+        for r in &page.events {
+            println!("{}", if json { typed("activity", serde_json::json!(r)) } else { render::activity_line(r) });
+        }
+        for c in &page.content {
+            println!("{}", if json { typed("content", serde_json::json!(c)) } else { render::content_line(c) });
+        }
+    }
+}
+
+/// Lines typed on stdin, one at a time; a line ending in `\` goes on with the next. None at the end of input.
+async fn typed_line(lines: &mut tokio::io::Lines<tokio::io::BufReader<tokio::io::Stdin>>) -> Result<Option<String>> {
+    let mut out = String::new();
+    loop {
+        let Some(line) = lines.next_line().await? else {
+            return Ok((!out.is_empty()).then_some(out));
+        };
+        match line.strip_suffix('\\') {
+            Some(more) => {
+                out.push_str(more);
+                out.push('\n');
+            }
+            None => {
+                out.push_str(&line);
+                return Ok(Some(out));
+            }
+        }
+    }
+}
+
+/// `huddle host`: hosts a session of this person's while it runs, and shows its guests, their suggestions with the
+/// codes that forward them, and the session's own events. Takes `ignore CODE` and `end` (Part B: `pass`, `take`).
+async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Result<()> {
+    if let Some(why) = host_refusal(agent_shell()) {
+        bail!(why);
+    }
+    let me: TeamInfo = link.call(Request::Team).await?;
+    let v: HostedView = link.call(Request::Host { session: session.into() }).await?;
+    let id = v.session.clone();
+    if json {
+        println!("{}", typed("state", serde_json::json!(v)));
+    } else {
+        let repo = v.repo.as_deref().map(|r| format!(", {r}")).unwrap_or_default();
+        println!("Hosting {} ({}{repo}) on {}. You drive.", v.label, v.agent, me.machine);
+        println!(
+            "Teammates with a live watch-full grant for this session can join with `{CLI} join-session {}/{}`. Guests \
+             see your prompts, tool calls and Claude's replies in this session.",
+            me.person, v.label
+        );
+        println!("Type: ignore CODE | end   (pass and take come with driving)");
+    }
+    let rows = {
+        let (link, id, label) = (link.clone(), id.clone(), v.label.clone());
+        async move {
+            let mut after = join_cursor(&link).await?;
+            let mut failures = 0u32;
+            let mut last: Option<HostedView> = None;
+            loop {
+                let page: JoinedPage = match link.call(Request::JoinedSince { after, wait_secs: 600 }).await {
+                    Ok(p) => p,
+                    Err(e) if failures < 30 && closed(&e) => {
+                        // The daemon restarted: hosting starts again, from its newest row.
+                        failures += 1;
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        if link.call::<HostedView>(Request::Host { session: id.clone() }).await.is_ok() {
+                            after = join_cursor(&link).await.unwrap_or(0);
+                        }
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+                failures = 0;
+                after = page.cursor;
+                for r in page.rows.iter().filter(|r| r.session == id) {
+                    println!("{}", if json { typed("row", serde_json::json!(r)) } else { join_row_line(r, true) });
+                }
+                let now = page.hosted.into_iter().find(|h| h.session == id);
+                if json && now.is_some() && now != last {
+                    println!("{}", typed("state", serde_json::json!(now)));
+                }
+                if now.is_none() {
+                    if !json {
+                        println!("No longer hosting {label}.");
+                    }
+                    return Ok(());
+                }
+                last = now;
+            }
+        }
+    };
+    let keys = {
+        let link = link.clone();
+        async move {
+            let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(tokio::io::stdin()));
+            while let Some(line) = lines.next_line().await? {
+                let mut words = line.split_whitespace();
+                match (words.next(), words.next()) {
+                    (None, _) => {}
+                    (Some("end"), _) => return Ok(()),
+                    (Some("ignore"), Some(code)) => {
+                        match link.call::<String>(Request::Ignore { code: code.into() }).await {
+                            Ok(said) => println!("{said}"),
+                            Err(e) => eprintln!("{e}"),
+                        }
+                    }
+                    (Some("pass" | "take"), _) => println!("Passing and taking the driver right are not built yet."),
+                    _ => println!("Type: ignore CODE | end"),
+                }
+            }
+            Ok::<(), anyhow::Error>(())
+        }
+    };
+    let events = follow_session(link, me.person.clone(), id, false, json);
+    tokio::select! {
+        r = rows => r,
+        r = keys => r,
+        r = events => r,
+    }
+}
+
+/// `huddle join-session person/session`: joins a teammate's hosted session while it runs, shows it in full, and sends
+/// each line typed as a suggestion (`:s TEXT`; `:p TEXT` is a driver's prompt; `:leave` or the end of input leaves).
+async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Result<()> {
+    let Some((host, session)) = target.split_once('/') else {
+        bail!("Name the session as person/session, e.g. alice/web-1.");
+    };
+    let ask = Request::JoinSession { host: host.into(), session: session.into() };
+    let v: crate::joined::JoinedView = link.call(ask.clone()).await?;
+    let team: TeamInfo = link.call(Request::Team).await?;
+    let machine = team
+        .machines
+        .iter()
+        .find(|m| m.endpoint == v.origin.to_string())
+        .map_or_else(|| v.origin.fmt_short().to_string(), |m| m.machine.clone());
+    if json {
+        println!("{}", typed("state", serde_json::json!(v)));
+    } else {
+        let repo = v.repo.as_deref().map(|r| format!(", {r}")).unwrap_or_default();
+        println!(
+            "Joined {}'s session {} ({}{repo}) on {machine} as {}. {} drives.",
+            v.host,
+            v.label,
+            v.agent,
+            v.you,
+            v.driver.clone().unwrap_or_else(|| v.host.clone())
+        );
+        println!(
+            "Each line you type goes to {} as a suggestion; {} sees it and may forward it to Claude. :s TEXT suggestion  \
+             :p TEXT prompt (driver only)  :give-back  :leave",
+            v.host, v.host
+        );
+    }
+    let role = std::sync::Arc::new(std::sync::Mutex::new(v.you.clone()));
+    let tty = std::io::IsTerminal::is_terminal(&std::io::stdin()) && !json;
+    let marker = |role: &str| if role == "driver" { "drive> " } else { "suggest> " };
+    let rows = {
+        let (link, id, role) = (link.clone(), v.session.clone(), role.clone());
+        async move {
+            let mut after = join_cursor(&link).await?;
+            let mut failures = 0u32;
+            let mut last = None;
+            loop {
+                let page: JoinedPage = match link.call(Request::JoinedSince { after, wait_secs: 600 }).await {
+                    Ok(p) => p,
+                    Err(e) if failures < 30 && closed(&e) => {
+                        failures += 1;
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        if link.call::<crate::joined::JoinedView>(ask.clone()).await.is_ok() {
+                            after = join_cursor(&link).await.unwrap_or(0);
+                        }
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+                failures = 0;
+                after = page.cursor;
+                for r in page.rows.iter().filter(|r| r.session == id) {
+                    println!("{}", if json { typed("row", serde_json::json!(r)) } else { join_row_line(r, false) });
+                }
+                match page.joined.filter(|j| j.session == id) {
+                    Some(j) if j.joined => {
+                        *role.lock().unwrap() = j.you.clone();
+                        if json && last.as_ref() != Some(&j) {
+                            println!("{}", typed("state", serde_json::json!(j)));
+                        }
+                        last = Some(j);
+                    }
+                    Some(j) => {
+                        if json {
+                            println!("{}", typed("state", serde_json::json!(j)));
+                        } else {
+                            println!("You left the session: {}", j.why.unwrap_or_default());
+                        }
+                        return Ok(());
+                    }
+                    None => return Ok(()),
+                }
+            }
+        }
+    };
+    let keys = {
+        let (link, role) = (link.clone(), role.clone());
+        async move {
+            let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(tokio::io::stdin()));
+            loop {
+                if tty {
+                    use std::io::Write;
+                    print!("{}", marker(&role.lock().unwrap()));
+                    let _ = std::io::stdout().flush();
+                }
+                let Some(line) = typed_line(&mut lines).await? else { return Ok::<(), anyhow::Error>(()) };
+                let (send, text) = match line.trim_start() {
+                    ":leave" => return Ok(()),
+                    ":give-back" => {
+                        println!("Giving the driver right back is not built yet.");
+                        continue;
+                    }
+                    t if t.starts_with(":s ") => (crate::joined::Role::Suggest, t[3..].to_string()),
+                    t if t.starts_with(":p ") => (crate::joined::Role::Drive, t[3..].to_string()),
+                    t if t.trim().is_empty() => continue,
+                    _ if *role.lock().unwrap() == "driver" => (crate::joined::Role::Drive, line.clone()),
+                    _ => (crate::joined::Role::Suggest, line.clone()),
+                };
+                if let Err(e) = link.call::<JoinRow>(Request::GuestSend { text, role: send }).await {
+                    if json {
+                        println!("{}", typed("error", serde_json::json!({ "error": e.to_string() })));
+                    } else {
+                        eprintln!("{e}");
+                    }
+                }
+            }
+        }
+    };
+    let events = follow_session(link, v.host.clone(), v.session.clone(), wants_content(false, agent_shell()), json);
+    tokio::select! {
+        r = rows => r,
+        r = keys => r,
+        r = events => r,
     }
 }
 
@@ -1833,6 +2210,14 @@ pub async fn stop_daemon() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_view_refuses_in_an_agent_shell() {
+        let why = host_refusal(true).unwrap();
+        assert!(why.starts_with("Hosting shows teammates' prompts and their codes"), "{why}");
+        assert!(why.contains("in your own terminal"), "{why}");
+        assert_eq!(host_refusal(false), None);
+    }
 
     #[test]
     fn approvals_log_is_one_line_a_row_and_verify_text_lists_findings_and_what_was_not_checked() {

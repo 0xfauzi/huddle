@@ -12,6 +12,7 @@ mod diagnostics;
 mod directory;
 mod gate;
 mod grants;
+mod joined;
 mod mail;
 mod notify;
 mod reason;
@@ -100,6 +101,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().grants_loop());
     tokio::spawn(daemon.clone().approvals_loop());
     tokio::spawn(daemon.clone().settings_loop());
+    tokio::spawn(daemon.clone().joined_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -177,6 +179,13 @@ pub struct Daemon {
     gate: Mutex<gate::GateState>,
     /// The settings watch (see `record`). Taken before `inner`, never after.
     watch: Mutex<record::Watch>,
+    /// Joined sessions, both sides, in memory only (see `joined`). Never held while `inner` is taken.
+    joined: Mutex<joined::State>,
+    /// Woken on every joined-session row, for `JoinedSince` long-polls.
+    joined_changed: Notify,
+    /// A test's stand-in for the network, for joined-session frames.
+    #[cfg(test)]
+    fake_joined: Mutex<Option<watchfull::FakeNet>>,
     /// A test's stand-in for how long the gate waits for an answer.
     #[cfg(test)]
     fake_gate_wait: Mutex<Option<Duration>>,
@@ -368,6 +377,10 @@ impl Daemon {
             approvals: Default::default(),
             gate: Default::default(),
             watch: Default::default(),
+            joined: Default::default(),
+            joined_changed: Notify::new(),
+            #[cfg(test)]
+            fake_joined: Default::default(),
             #[cfg(test)]
             fake_gate_wait: Default::default(),
             #[cfg(test)]
@@ -447,6 +460,8 @@ impl Daemon {
                     | Request::ActivitySince { .. }
                     | Request::ConfirmWait { .. }
                     | Request::GateCheck(_)
+                    | Request::JoinSession { .. }
+                    | Request::JoinedSince { .. }
             );
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
@@ -612,6 +627,12 @@ impl Daemon {
             Request::ApprovalOpen { id } => json!(self.open_approval(id)?),
             Request::ApprovalRefuse { id, note } => json!(self.refuse_approval(&id, &note)?),
             Request::GateCheck(c) => json!(self.gate_check(c).await?),
+            Request::Host { session } => json!(self.host(conn, &session)?),
+            Request::JoinSession { host, session } => json!(self.join_session(conn, &host, &session).await?),
+            Request::JoinedSince { after, wait_secs } => json!(self.joined_since(after, wait_secs).await),
+            Request::GuestSend { text, role } => json!(self.guest_send(&text, role)?),
+            Request::Turn { code, claude_session } => json!(self.turn(&code, claude_session.as_deref())?),
+            Request::Ignore { code } => json!(self.ignore(&code)?),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

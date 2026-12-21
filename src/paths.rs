@@ -18,6 +18,18 @@ pub fn env_var_os(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(format!("HUDDLE_{name}"))
 }
 
+/// Whether an end-to-end test turned the feature `name` off on this machine (`HUDDLE_TEST_NO_FEATURE=<name>`), so that
+/// it stands in for an older Huddle: it neither announces the feature nor sends its frames. Debug builds only: release
+/// builds have no such path, and the name is not in a release binary (CI checks).
+pub fn test_no_feature(name: &str) -> bool {
+    #[cfg(debug_assertions)]
+    if let Some(off) = env_var_os("TEST_NO_FEATURE") {
+        return off.to_str() == Some(name);
+    }
+    let _ = name;
+    false
+}
+
 pub fn home() -> PathBuf {
     env_var_os("HOME").map_or_else(|| user_home().join(".huddle"), PathBuf::from)
 }

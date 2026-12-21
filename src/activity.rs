@@ -491,7 +491,7 @@ pub fn content(_agent: &str, ev: &str, payload: &Value) -> Option<crate::grant::
                 .map(|r| r.get("llmContent").unwrap_or(r))
                 .or_else(|| payload.get("toolResult"))
                 .and_then(text);
-            crate::grant::Content { prompt: None, command, input, output }
+            crate::grant::Content { prompt: None, command, input, output, reply: None }
         }
         _ => return None,
     };
@@ -803,6 +803,7 @@ mod tests {
                 command: Some("cargo test".into()),
                 input: Some(r#"{"description":"run"}"#.into()),
                 output: Some(r#"{"stdout":"ok","stderr":""}"#.into()),
+                reply: None,
             })
         );
         assert_eq!(
@@ -873,7 +874,9 @@ mod tests {
             command: Some("y".repeat(MAX_COMMAND + 10)),
             input: Some("i".repeat(MAX_INPUT)),
             output: Some("  \u{200B} ".into()),
+            reply: Some(format!("r{}", "e".repeat(crate::joined::MAX_REPLY + 5))),
         });
+        assert_eq!(c.reply.as_ref().map(|r| r.chars().count()), Some(crate::joined::MAX_REPLY + 1));
         let prompt = c.prompt.unwrap();
         assert!(prompt.starts_with("rename dorp it [31mred[0m\nnext "), "{prompt}");
         assert!(!prompt.contains(&ticket) && prompt.contains("(team link)"), "{prompt}");

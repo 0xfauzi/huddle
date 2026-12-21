@@ -420,18 +420,22 @@ impl Daemon {
                 kept.len()
             ));
         }
+        let mut features: Vec<String> = vec![
+            crate::files::FEATURE.into(),
+            super::sessions::TERMINALS.into(),
+            crate::activity::FEATURE.into(),
+            crate::grant::FEATURE.into(),
+            crate::grant::WATCH_FEATURE.into(),
+            crate::approval::FEATURE.into(),
+            crate::joined::FEATURE.into(),
+        ];
+        // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
+        features.retain(|f| !crate::paths::test_no_feature(f));
         Presence {
             sessions,
             known: formers.into_iter().chain(known).take(PRESENCE_NAMES).collect(),
             kept: kept.into_iter().take(PRESENCE_NAMES).collect(),
-            features: vec![
-                crate::files::FEATURE.into(),
-                super::sessions::TERMINALS.into(),
-                crate::activity::FEATURE.into(),
-                crate::grant::FEATURE.into(),
-                crate::grant::WATCH_FEATURE.into(),
-                crate::approval::FEATURE.into(),
-            ],
+            features,
             places: Default::default(),
         }
     }
