@@ -92,7 +92,7 @@ impl Inner {
 
 /// The command that hands `text` to `program` (`args` end with its message flag). With `codex_home`, it talks to that
 /// home's Codex app-server, not the one of the daemon's own `CODEX_HOME`.
-fn handoff_command(
+pub(super) fn handoff_command(
     program: std::process::Command,
     args: &[String],
     text: &str,
@@ -112,7 +112,7 @@ type Handoff = (Vec<String>, String);
 /// The most text one command to an agent's CLI carries, in bytes. It is one command-line argument, and Windows takes
 /// about 32,000 characters for a whole command line, half as many where the text is full of quotes (each needs a
 /// backslash).
-const HANDOFF_MAX: usize = if cfg!(windows) { 15_000 } else { 100_000 };
+pub(super) const HANDOFF_MAX: usize = if cfg!(windows) { 15_000 } else { 100_000 };
 
 const TOO_LONG_NOTE: &str = "queued: too long to hand to the session in one go; it is there when the session checks \
                              its inbox";
@@ -163,7 +163,7 @@ impl std::fmt::Display for Unavailable {
 }
 
 /// `codex queue`'s arguments for `thread`, up to its message flag.
-fn codex_queue(thread: &str) -> Vec<String> {
+pub(super) fn codex_queue(thread: &str) -> Vec<String> {
     vec!["queue".into(), "--thread".into(), thread.into(), "--message".into()]
 }
 

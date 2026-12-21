@@ -1,7 +1,9 @@
 //! Driving a joined session: the host passes the right to send prompts into a session hosted here (`daemon::joined`)
 //! to one guest at a time (`pass`, in a confirmation window), and takes it back at once (`take`, no window). The
-//! driver's prompts wait here; in forward mode the host sends each in with `huddle turn CODE`, in direct mode (Claude
-//! Code only) this daemon posts each into the session's inbox socket once the session is idle (`drive_pump`).
+//! driver's prompts wait here; in forward mode the host sends each in with `huddle turn CODE`, in direct mode this
+//! daemon writes each into the session once it is idle (`drive_pump`, `drive_write`): Claude Code through its inbox
+//! socket; Codex (`codex queue`), opencode (Huddle's plugin) and the Antigravity App (its sidecar) by routes that are
+//! unverified against a running session. Every other agent is forward mode only.
 //!
 //! Every check that lets a prompt in, and every release, runs under the joined-session lock that `take` takes, so a
 //! take-back voids every prompt not yet released; a prompt whose socket write already began is named, not recalled.
@@ -42,6 +44,91 @@ struct Saved {
     person: String,
     machine: EndpointId,
     epoch: u64,
+}
+
+/// How long a session's adapter has to answer for a prompt handed to it (Antigravity, opencode).
+const ACK_SECS: u64 = 60;
+/// How long `codex queue` may take.
+const CODEX_SECS: u64 = 30;
+
+/// What came of writing a released prompt into a hosted session (`Daemon::drive_write`).
+pub(super) enum DriveWrite {
+    Written,
+    Failed(String),
+    /// Handed to the session's adapter, which answers `Delivered` (written) or `PushFailed` with the turn id.
+    Waiting(Ack),
+}
+
+/// The adapter's answer for a handed prompt.
+pub(super) type Ack = tokio::sync::oneshot::Receiver<Result<(), String>>;
+
+/// The session a released prompt is written into.
+pub(super) struct Target {
+    pub(super) key: String,
+    pub(super) agent: String,
+    /// The prompt's turn id.
+    pub(super) id: String,
+}
+
+/// How a running session of an agent takes a prompt from this daemon in direct mode.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Route {
+    /// Claude Code: its messaging socket (Claude Code's cross-session messaging documentation).
+    ClaudeInbox,
+    /// Codex, unverified: `codex queue`.
+    CodexQueue,
+    /// The Antigravity App, unverified: a `Deliver` event to its sidecar, which runs `agentapi send-message`.
+    Deliver,
+    /// opencode, unverified: Huddle's plugin polls for it and hands it to `promptAsync`.
+    OpencodePoll,
+}
+
+impl Route {
+    /// What the pass window says of a route other than Claude Code's.
+    fn unverified(&self) -> &'static str {
+        match self {
+            Route::ClaudeInbox => "",
+            Route::CodexQueue => {
+                "UNVERIFIED: Huddle runs `codex queue --thread ID --message TEXT` for each (its flags are in Codex's \
+                 source); whether Codex makes it a user turn, and when it runs against a turn in progress, has not \
+                 been checked. Whether it can answer Codex's approval prompts is not known."
+            }
+            Route::Deliver => {
+                "UNVERIFIED: Huddle's Antigravity sidecar hands each to `agentapi send-message` (Antigravity's \
+                 documentation); this has not been checked against a running session. Whether it can answer \
+                 Antigravity's approval prompts is not known."
+            }
+            Route::OpencodePoll => {
+                "UNVERIFIED: Huddle's opencode plugin takes each when the session is idle and hands it to opencode's \
+                 promptAsync (opencode's types); this has not been checked against a running session. Whether it can \
+                 answer opencode's permission prompts is not known."
+            }
+        }
+    }
+}
+
+/// The direct-drive route of `agent`, if it has one. Every other agent (Gemini CLI, Copilot, Cursor and the rest) has
+/// no documented way to put a prompt into a running session: forward mode only.
+pub(super) fn direct_route(agent: &str) -> Option<Route> {
+    match agent {
+        crate::agent::CLAUDE_CODE => Some(Route::ClaudeInbox),
+        "codex" => Some(Route::CodexQueue),
+        "antigravity" => Some(Route::Deliver),
+        "opencode" => Some(Route::OpencodePoll),
+        _ => None,
+    }
+}
+
+/// How the host sends a waiting prompt in, in forward mode.
+pub(super) fn forward_how(agent: &str) -> String {
+    if agent == crate::agent::CLAUDE_CODE {
+        format!("type `! {CLI} turn CODE` in Claude Code")
+    } else {
+        format!(
+            "run `{CLI} turn CODE` in a terminal and paste what it prints into {} yourself",
+            crate::agent::display_name(agent)
+        )
+    }
 }
 
 /// A new driver epoch: later than the last, and than now in ms.
@@ -143,10 +230,12 @@ impl Daemon {
         let Some(machine) = machine else {
             bail!("{person} has not joined {label}: {person} runs `{CLI} join-session {}/{label}` first.", self.person);
         };
-        if direct && agent != crate::agent::CLAUDE_CODE {
+        let route = direct_route(&agent);
+        if direct && route.is_none() {
             bail!(
-                "Direct drive is built only for Claude Code here; pass without --direct and forward {person}'s prompts \
-                 with `{CLI} turn`."
+                "no documented way to put a prompt into a running {} session: forward mode only (pass without \
+                 --direct).",
+                crate::agent::display_name(&agent)
             );
         }
         let sref = SessionRef { session: id.clone(), repo };
@@ -154,17 +243,17 @@ impl Daemon {
             Some(g) => GrantUse::Live { ends: self.grant_end(&g).unwrap_or(0), id: g },
             None => GrantUse::Issue(Box::new(self.validate_issue(&person, Right::Drive, Some(&id), None, minutes)?)),
         };
-        let mut body = if direct {
-            format!(
+        let mut body = match route.filter(|_| direct) {
+            Some(Route::ClaudeInbox) => format!(
                 "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each as \
                  a message from another session, it cannot answer your permission prompts, and slash commands in it \
                  do not run. Your permission prompts still appear in your terminal."
-            )
-        } else {
-            format!(
-                "{person}'s prompts will wait in `{CLI} host` until you send each with `! {CLI} turn CODE` in Claude \
-                 Code."
-            )
+            ),
+            Some(r) => format!(
+                "{person}'s prompts will go into {label} as soon as it is idle, without you. {}",
+                r.unverified()
+            ),
+            None => format!("{person}'s prompts will wait in `{CLI} host` until you {}.", forward_how(&agent)),
         };
         body.push_str("\n\n");
         body.push_str(&match &use_ {
@@ -227,6 +316,7 @@ impl Daemon {
             bail!("Nothing changed: the drive grant {} does not give {person} {label} now.", short(&grant));
         }
         let mode = if direct { Mode::Direct } else { Mode::Forward };
+        let agent = self.joined.lock().unwrap().hosted.get(id).map(|h| h.agent.clone()).unwrap_or_default();
         let (dropped, epoch) = {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(id) else { bail!("Nothing changed: {label} is no longer hosted here.") };
@@ -239,15 +329,21 @@ impl Daemon {
             h.mode = mode;
             h.epoch = new_epoch(h.epoch);
             h.halt = None;
-            let note = if direct {
+            let note = if direct && agent == crate::agent::CLAUDE_CODE {
                 format!(
                     "{person} drives now (direct, peer authority): {person}'s prompts go into the session without you, \
                      as messages from another session"
                 )
+            } else if direct {
+                format!(
+                    "{person} drives now (direct, unverified route): {person}'s prompts go into the {} session without \
+                     you",
+                    crate::agent::display_name(&agent)
+                )
             } else {
                 format!(
-                    "{person} drives now (forward): {person}'s prompts wait here; each goes in only when you type ! \
-                     {CLI} turn CODE"
+                    "{person} drives now (forward): {person}'s prompts wait here; each goes in only when you {}",
+                    forward_how(&agent)
                 )
             };
             let mut r = row("driver", id, note);
@@ -327,8 +423,22 @@ impl Daemon {
             h.epoch = new_epoch(h.epoch);
             h.mode = Mode::Forward;
             let dropped = drain_prompts(h);
-            let writing = h.writing.clone();
+            let mut writing = h.writing.clone();
             let halted = halt && h.agent == crate::agent::CLAUDE_CODE;
+            let key = h.key.clone();
+            // A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn: it was
+            // never written.
+            if let Some(w) = writing.clone()
+                && st.drive_offers.get(&key).is_some_and(|(o, _)| *o == w)
+            {
+                st.drive_offers.remove(&key);
+                if let Some((_, tx)) = st.drive_in_flight.remove(&w) {
+                    let _ =
+                        tx.send(Err("withdrawn: the driver right was taken back before the session took it".into()));
+                }
+                writing = None;
+            }
+            let h = st.hosted.get_mut(id)?;
             if halted {
                 h.halt = Some(format!("{me} took back the driver right"));
             }
@@ -665,8 +775,127 @@ impl Daemon {
         crate::claude::socket_for(Some(id), None)
     }
 
-    /// Direct mode: posts the waiting prompts of the session `session` into it, one at a time, each once the session
-    /// is idle. The check that a prompt may still go in and its removal from the queue are one step under the
+    /// Writes a released prompt's frame `text` into the hosted session `t`, by the route its agent has
+    /// (`direct_route`). Only Claude Code's rests on its own documentation; the others are unverified.
+    pub(super) async fn drive_write(self: &Arc<Self>, t: &Target, text: String) -> DriveWrite {
+        match direct_route(&t.agent) {
+            Some(Route::ClaudeInbox) => {
+                let Some(sock) = self.drive_socket(t.key.strip_prefix("claude-code:").unwrap_or(&t.key)) else {
+                    return DriveWrite::Failed("the session has no messaging socket now".into());
+                };
+                match tokio::task::spawn_blocking(move || crate::agent::post_to_claude(&sock, &text)).await {
+                    Ok(Ok(())) => DriveWrite::Written,
+                    Ok(Err(e)) => DriveWrite::Failed(e.to_string()),
+                    Err(e) => DriveWrite::Failed(e.to_string()),
+                }
+            }
+            Some(Route::CodexQueue) => self.codex_drive(t, &text).await,
+            Some(Route::Deliver) => self.deliver_drive(t, text),
+            Some(Route::OpencodePoll) => self.offer_drive(t, text),
+            None => DriveWrite::Failed(format!(
+                "no documented way to put a prompt into a running {} session",
+                crate::agent::display_name(&t.agent)
+            )),
+        }
+    }
+
+    /// Codex (unverified): `codex queue --thread ID --message FRAME`, as mail uses it, against the `CODEX_HOME` the
+    /// session's hooks named. Exit 0 counts as written.
+    async fn codex_drive(&self, t: &Target, text: &str) -> DriveWrite {
+        let Some(thread) = t.key.strip_prefix("codex:").filter(|s| !s.is_empty()) else {
+            return DriveWrite::Failed("the session has no Codex thread id".into());
+        };
+        if text.len() > super::mail::HANDOFF_MAX {
+            return DriveWrite::Failed("too long to hand to `codex queue` in one command".into());
+        }
+        let Some(bin) = self.agent_bin("codex") else {
+            return DriveWrite::Failed("codex is not installed here".into());
+        };
+        let home = {
+            let g = self.inner.lock().unwrap();
+            g.live.get(&t.key).and_then(|l| l.codex_home.clone()).or_else(|| g.store.codex_home(&t.key).ok().flatten())
+        };
+        let args = super::mail::codex_queue(thread);
+        let run = super::mail::handoff_command(crate::agent::command_at(&bin), &args, text, home.as_deref()).output();
+        match tokio::time::timeout(Duration::from_secs(CODEX_SECS), run).await {
+            Ok(Ok(o)) if o.status.success() => DriveWrite::Written,
+            Ok(Ok(o)) => DriveWrite::Failed(format!(
+                "`codex queue` failed: {}",
+                util::one_line(String::from_utf8_lossy(&o.stderr).trim(), 200)
+            )),
+            Ok(Err(e)) => DriveWrite::Failed(format!("`codex queue` did not run: {e}")),
+            Err(_) => DriveWrite::Failed(format!("`codex queue` did not finish within {CODEX_SECS} s")),
+        }
+    }
+
+    /// The Antigravity App (unverified): a `Deliver` event with the turn id on the session's adapter connection, which
+    /// its sidecar hands to `agentapi send-message`. Written once the sidecar answers `Delivered` with that id.
+    fn deliver_drive(&self, t: &Target, text: String) -> DriveWrite {
+        let tx = {
+            let g = self.inner.lock().unwrap();
+            g.live.get(&t.key).filter(|l| l.mcp_push).and_then(|l| l.conn).and_then(|c| g.conns.get(&c).cloned())
+        };
+        let Some(tx) = tx else {
+            return DriveWrite::Failed("no delivery adapter is connected for this session".into());
+        };
+        let (ack_tx, ack) = tokio::sync::oneshot::channel();
+        self.joined.lock().unwrap().drive_in_flight.insert(t.id.clone(), (t.key.clone(), ack_tx));
+        let ev = crate::proto::Event::Deliver { key: t.key.clone(), ids: vec![t.id.clone()], text };
+        if tx.send(serde_json::to_string(&ev).expect("event serializes")).is_err() {
+            self.drive_forget(t);
+            return DriveWrite::Failed("the session's delivery adapter went away".into());
+        }
+        DriveWrite::Waiting(ack)
+    }
+
+    /// opencode (unverified): offered to the session; Huddle's opencode plugin takes it with its next poll (`drive_poll`)
+    /// and hands it to `promptAsync`. Written once the poll answers `Delivered` with the turn id.
+    fn offer_drive(&self, t: &Target, text: String) -> DriveWrite {
+        let (ack_tx, ack) = tokio::sync::oneshot::channel();
+        let mut st = self.joined.lock().unwrap();
+        st.drive_in_flight.insert(t.id.clone(), (t.key.clone(), ack_tx));
+        st.drive_offers.insert(t.key.clone(), (t.id.clone(), text));
+        DriveWrite::Waiting(ack)
+    }
+
+    /// The handoff of `t` is over: no answer for it is waited for, and it is no longer offered.
+    fn drive_forget(&self, t: &Target) {
+        let mut st = self.joined.lock().unwrap();
+        st.drive_in_flight.remove(&t.id);
+        if st.drive_offers.get(&t.key).is_some_and(|(id, _)| *id == t.id) {
+            st.drive_offers.remove(&t.key);
+        }
+    }
+
+    /// An opencode session's poll: the direct-mode prompt offered to it, if any, as its frame and turn id. From now on
+    /// it waits for the poll's `Delivered`.
+    pub(super) fn drive_poll(&self, key: &str) -> Option<(String, String)> {
+        self.joined.lock().unwrap().drive_offers.remove(key).map(|(id, text)| (text, id))
+    }
+
+    /// An adapter's answer for the session `key` (`Delivered`: `ok`; `PushFailed`: not): the ids among `ids` that are
+    /// direct-mode prompts handed to it are answered here and left out of what is returned, which is mail.
+    pub(super) fn drive_answer(&self, key: &str, ids: Vec<String>, ok: bool) -> Vec<String> {
+        let mut st = self.joined.lock().unwrap();
+        if st.drive_in_flight.is_empty() {
+            return ids;
+        }
+        let mut mail = Vec::new();
+        for id in ids {
+            match st.drive_in_flight.get(&id) {
+                Some((k, _)) if k == key => {
+                    let (_, tx) = st.drive_in_flight.remove(&id).expect("just found");
+                    let _ =
+                        tx.send(if ok { Ok(()) } else { Err("the session's adapter could not hand it over".into()) });
+                }
+                _ => mail.push(id),
+            }
+        }
+        mail
+    }
+
+    /// Direct mode: writes the waiting prompts of the session `session` into it (`drive_write`), one at a time, each
+    /// once the session is idle. The check that a prompt may still go in and its removal from the queue are one step under the
     /// joined-session lock, the same lock `take` holds while it voids the queue; the socket write follows it.
     pub(super) async fn drive_pump(self: Arc<Self>, session: String) {
         let Some(lock) = self.joined.lock().unwrap().hosted.get(&session).map(|h| h.release.clone()) else { return };
@@ -678,9 +907,9 @@ impl Daemon {
                 h.waiting
                     .iter()
                     .find(|p| p.signed.body.role == Role::Drive)
-                    .map(|p| (p.signed.body.id.clone(), h.key.clone(), h.repo.clone(), h.mode))
+                    .map(|p| (p.signed.body.id.clone(), h.key.clone(), h.agent.clone(), h.repo.clone(), h.mode))
             };
-            let Some((id, key, repo, Mode::Direct)) = next else { return };
+            let Some((id, key, agent, repo, Mode::Direct)) = next else { return };
             // Wait for the session to be idle, as its hooks say.
             loop {
                 let idle = self.drive_idle.notified();
@@ -738,13 +967,19 @@ impl Daemon {
             (r.person, r.text, r.state) = (Some(b.guest.clone()), Some(p.text.clone()), Some("released".into()));
             self.joined_push(r);
             let text = crate::render::guest_drive_text(b, &p.text);
-            let sock = self.drive_socket(key.strip_prefix("claude-code:").unwrap_or(&key));
-            let posted = match sock {
-                Some(sock) => tokio::task::spawn_blocking(move || crate::agent::post_to_claude(&sock, &text))
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r.map_err(|e| e.to_string())),
-                None => Err("the session has no messaging socket now".into()),
+            let target = Target { key, agent, id: id.clone() };
+            let posted = match self.drive_write(&target, text).await {
+                DriveWrite::Written => Ok(()),
+                DriveWrite::Failed(why) => Err(why),
+                DriveWrite::Waiting(ack) => {
+                    let answer = tokio::time::timeout(Duration::from_secs(ACK_SECS), ack).await;
+                    self.drive_forget(&target);
+                    match answer {
+                        Ok(Ok(r)) => r,
+                        Ok(Err(_)) => Err("the session's adapter went away".into()),
+                        Err(_) => Err(format!("the session's adapter did not answer within {ACK_SECS} s")),
+                    }
+                }
             };
             self.set_writing(&session, posted.as_ref().ok().map(|_| ()));
             match posted {
@@ -794,7 +1029,7 @@ mod tests {
     use super::*;
     use crate::{
         grant::GrantRevoke,
-        proto::{ConfirmState, ConfirmStatus},
+        proto::{ConfirmState, ConfirmStatus, Request},
     };
     use std::sync::Mutex;
 
@@ -963,19 +1198,191 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pass_direct_is_refused_for_other_agents() {
+    async fn unknown_agent_direct_refused() {
         let w = world();
         joined(&w).await;
-        w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "codex".into();
-        let e = w.a.pass("bob", None, 60, true).unwrap_err().to_string();
-        assert_eq!(
-            e,
-            "Direct drive is built only for Claude Code here; pass without --direct and forward bob's prompts with \
-             `huddle turn`."
+        for (agent, name) in [("gemini", "Gemini CLI"), ("copilot", "Copilot"), ("cursor", "Cursor"), ("grok", "Grok")]
+        {
+            w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = agent.into();
+            let e = w.a.pass("bob", None, 60, true).unwrap_err().to_string();
+            assert_eq!(
+                e,
+                format!(
+                    "no documented way to put a prompt into a running {name} session: forward mode only (pass \
+                     without --direct)."
+                )
+            );
+        }
+        // Forward is fine, and says how the host forwards without shell mode.
+        let body = pass_in_window(&w, "bob", false, "cancel").await.1.body;
+        assert!(
+            body.contains("run `huddle turn CODE` in a terminal and paste what it prints into Grok yourself"),
+            "{body}"
         );
-        // Forward is fine.
-        at_the_screen(&w.a);
-        assert!(w.a.pass("bob", None, 60, false).is_ok());
+        // The documented-elsewhere routes are offered, with the label.
+        w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "codex".into();
+        let body = pass_in_window(&w, "bob", true, "cancel").await.1.body;
+        assert!(body.contains("UNVERIFIED: Huddle runs `codex queue --thread ID --message TEXT`"), "{body}");
+    }
+
+    /// Waits until `f` holds, for up to 5 s.
+    async fn until(mut f: impl FnMut() -> bool) {
+        for _ in 0..250 {
+            if f() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("never happened");
+    }
+
+    /// The direct releases in alice's record: how each went in, and its text.
+    fn direct_turns(w: &World) -> Vec<Option<String>> {
+        record(&w.a)
+            .into_iter()
+            .filter_map(|b| match b {
+                RecordBody::GuestTurn { release, input, .. } if release == "direct" => Some(input),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// alice's hosted session is now `agent`'s session `key`, idle.
+    fn hosted_as(w: &World, agent: &str, key: &str) {
+        let mut st = w.a.joined.lock().unwrap();
+        let h = st.hosted.get_mut(&w.id).unwrap();
+        (h.agent, h.key, h.busy) = (agent.into(), key.into(), Some(false));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn codex_drive_runs_queue_with_the_frame() {
+        use std::os::unix::fs::PermissionsExt;
+        let w = world();
+        joined(&w).await;
+        hosted_as(&w, "codex", "codex:t1");
+        // A fake `codex` that keeps its arguments and CODEX_HOME.
+        let dir = std::env::temp_dir().join(format!("huddle-drive-codex-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (bin, log) = (dir.join("codex"), dir.join("args"));
+        let script = format!("#!/bin/sh\nprintf '%s|%s' \"${{CODEX_HOME:-default}}\" \"$*\" > '{}'\n", log.display());
+        std::fs::write(&bin, script).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        w.a.fake_bins.lock().unwrap().insert("codex", bin);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        bob_drives(&w, "run the tests");
+        until(|| !direct_turns(&w).is_empty() && log.exists()).await;
+        let args = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            args.starts_with("default|queue --thread t1 --message <huddle-drive from=\"bob\" host=\"alice\""),
+            "{args}"
+        );
+        assert!(args.contains(" verified>\nrun the tests\n</huddle-drive>"), "{args}");
+        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(_, s, _)| s == "released")).await;
+        assert_eq!(direct_turns(&w), vec![Some("run the tests".to_string())]);
+        // A failing `codex queue` is a failed write, in the record too.
+        std::fs::write(dir.join("codex"), "#!/bin/sh\necho 'no app-server' >&2\nexit 1\n").unwrap();
+        w.a.drive_hook("codex:t1", "stop", None);
+        bob_drives(&w, "again");
+        until(|| record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurnFailed { .. }))).await;
+        let failed = record(&w.a).into_iter().find_map(|b| match b {
+            RecordBody::GuestTurnFailed { why } => Some(why),
+            _ => None,
+        });
+        assert_eq!(failed.as_deref(), Some("`codex queue` failed: no app-server"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn deliver_drive_id_ack_releases() {
+        let w = world();
+        joined(&w).await;
+        // An Antigravity App conversation, with its sidecar on connection 7.
+        let key = "antigravity:c1";
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        w.a.inner.lock().unwrap().conns.insert(7, tx);
+        let reg = crate::proto::SessionReg {
+            key: "codex:c1".into(),
+            agent: "codex".into(),
+            cwd: "/work".into(),
+            agent_session_id: Some("c1".into()),
+            pid: None,
+            tier: crate::proto::Tier::Push,
+            name: None,
+            claude_dir: None,
+        };
+        // Registered as another agent, then made the App's: an App binding needs its hooks first.
+        w.a.register(Some(7), reg, crate::git::GitInfo::default()).unwrap();
+        {
+            let mut g = w.a.inner.lock().unwrap();
+            let mut l = g.live.remove("codex:c1").unwrap();
+            (l.reg.key, l.reg.agent, l.mcp_push, l.conn) = (key.into(), "antigravity".into(), true, Some(7));
+            g.live.insert(key.into(), l);
+        }
+        hosted_as(&w, "antigravity", key);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        bob_drives(&w, "list the files");
+        let mut line = None;
+        until(|| {
+            line = line.take().or_else(|| rx.try_recv().ok());
+            line.is_some()
+        })
+        .await;
+        let crate::proto::Event::Deliver { key: to, ids, text } = serde_json::from_str(&line.unwrap()).unwrap();
+        assert_eq!(to, key);
+        assert!(text.starts_with("<huddle-drive from=\"bob\""), "{text}");
+        // Not released until the sidecar says so; being written meanwhile, so a take-back would name it.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let sent = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert!(!sent.iter().any(|(_, s, _)| s == "released"), "{sent:?}");
+        assert_eq!(w.a.joined.lock().unwrap().hosted[&w.id].writing.as_ref(), Some(&ids[0]));
+        // An answer for another session is not this one's.
+        w.a.handle(7, Request::Delivered { key: "antigravity:other".into(), ids: ids.clone() }).await.unwrap();
+        assert!(w.a.joined.lock().unwrap().drive_in_flight.contains_key(&ids[0]));
+        w.a.handle(7, Request::Delivered { key: key.into(), ids: ids.clone() }).await.unwrap();
+        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(i, s, _)| *i == ids[0] && s == "released"))
+            .await;
+        assert_eq!(direct_turns(&w), vec![Some("list the files".to_string())]);
+        assert!(w.a.joined.lock().unwrap().hosted[&w.id].writing.is_none());
+        // PushFailed counts as failed, and leaves the sidecar's mail delivery as it is.
+        w.a.drive_hook(key, "stop", None);
+        bob_drives(&w, "and again");
+        let mut line = None;
+        until(|| {
+            line = line.take().or_else(|| rx.try_recv().ok());
+            line.is_some()
+        })
+        .await;
+        let crate::proto::Event::Deliver { ids, .. } = serde_json::from_str(&line.unwrap()).unwrap();
+        w.a.handle(7, Request::PushFailed { key: key.into(), ids }).await.unwrap();
+        until(|| record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurnFailed { .. }))).await;
+        assert!(w.a.inner.lock().unwrap().live[key].mcp_push);
+    }
+
+    #[tokio::test]
+    async fn opencode_poll_takes_the_offer_and_take_withdraws_one_not_taken() {
+        let w = world();
+        joined(&w).await;
+        let key = "opencode:o1";
+        hosted_as(&w, "opencode", key);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        bob_drives(&w, "fix it");
+        until(|| w.a.joined.lock().unwrap().drive_offers.contains_key(key)).await;
+        let (frame, id) = w.a.drive_poll(key).unwrap();
+        assert!(frame.contains("\nfix it\n</huddle-drive>"), "{frame}");
+        assert!(w.a.drive_poll(key).is_none(), "taken once");
+        w.a.handle(0, Request::Delivered { key: key.into(), ids: vec![id.clone()] }).await.unwrap();
+        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(i, s, _)| *i == id && s == "released"))
+            .await;
+        until(|| w.a.joined.lock().unwrap().hosted[&w.id].writing.is_none()).await;
+        // Offered, not yet polled for: a take-back withdraws it, and take does not say it may arrive.
+        w.a.drive_hook(key, "stop", None);
+        bob_drives(&w, "second");
+        until(|| w.a.joined.lock().unwrap().drive_offers.contains_key(key)).await;
+        let said = w.a.take(None, false).unwrap();
+        assert!(!said.contains("may arrive"), "{said}");
+        assert!(w.a.drive_poll(key).is_none());
+        until(|| record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurnFailed { .. }))).await;
     }
 
     #[tokio::test]

@@ -284,6 +284,19 @@ pub fn label(agent: &str) -> &str {
     }
 }
 
+/// An agent as a person reads its name: "Claude Code", "Codex", "Gemini CLI".
+pub fn display_name(agent: &str) -> &str {
+    match agent {
+        CLAUDE_CODE => "Claude Code",
+        "opencode" => "opencode",
+        "antigravity" => "Antigravity",
+        "gemini" => "Gemini CLI",
+        "copilot" => "Copilot",
+        "cursor" => "Cursor",
+        a => label(a),
+    }
+}
+
 /// The repo's or directory's name, e.g. `api`, which a session's name starts with.
 fn folder(cwd: &str, git: &GitInfo) -> String {
     let dir = git.root.as_deref().unwrap_or(cwd);

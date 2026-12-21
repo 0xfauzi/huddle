@@ -467,7 +467,8 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Send a guest's waiting suggestion or prompt into this Claude Code session: type `! huddle turn CODE` in it
+    /// Print a guest's waiting suggestion or prompt for the hosted session: in Claude Code type `! huddle turn CODE`
+    /// at its prompt; for other agents run it in a terminal and paste what it prints into the agent
     Turn { code: String },
     /// Drop a guest's waiting suggestion or prompt; they are told
     Ignore { code: String },
@@ -476,7 +477,8 @@ enum Cmd {
     Pass {
         /// The guest
         person: String,
-        /// Their prompts go into the session without you, as messages from another session (Claude Code only)
+        /// Their prompts go into the session without you: Claude Code (as messages from another session); Codex,
+        /// opencode and the Antigravity App by routes not checked against a running session (unverified)
         #[arg(long)]
         direct: bool,
         /// How long a drive grant lasts, if one is given: 30m, 1h, 8h
@@ -1390,15 +1392,24 @@ fn clean(text: &str) -> String {
 }
 
 /// One row of a joined session's view, for a person.
-fn join_row_line(r: &JoinRow, host: bool) -> String {
+/// `host` is the hosted session's agent on the host's view, None on a guest's.
+fn join_row_line(r: &JoinRow, host: Option<&str>) -> String {
     let at = render::hhmm(r.at);
-    match (r.kind.as_str(), &r.code, &r.text) {
-        ("suggestion" | "prompt", Some(code), Some(text)) if host => format!(
+    match (r.kind.as_str(), &r.code, &r.text, host) {
+        ("suggestion" | "prompt", Some(code), Some(text), Some(agent::CLAUDE_CODE)) => format!(
             "{at} {}: {}\n      to forward it, type in Claude Code:  ! {CLI} turn {code}      to drop it: ignore {code}",
             clean(&r.note),
             clean(text)
         ),
-        ("suggestion" | "prompt", _, Some(text)) => format!("{at} {}: {}", clean(&r.note), clean(text)),
+        // No shell mode is claimed for other agents: the host pastes the frame in.
+        ("suggestion" | "prompt", Some(code), Some(text), Some(other)) => format!(
+            "{at} {}: {}\n      to forward it, run `{CLI} turn {code}` in a terminal and paste what it prints into {} \
+             yourself      to drop it: ignore {code}",
+            clean(&r.note),
+            clean(text),
+            agent::display_name(other)
+        ),
+        ("suggestion" | "prompt", _, Some(text), _) => format!("{at} {}: {}", clean(&r.note), clean(text)),
         _ => format!("{at} {}", clean(&r.note)),
     }
 }
@@ -1498,7 +1509,7 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
         println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | ignore CODE | end");
     }
     let rows = {
-        let (link, id, label) = (link.clone(), id.clone(), v.label.clone());
+        let (link, id, label, agent) = (link.clone(), id.clone(), v.label.clone(), v.agent.clone());
         async move {
             let mut after = join_cursor(&link).await?;
             let mut failures = 0u32;
@@ -1520,7 +1531,10 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
                 failures = 0;
                 after = page.cursor;
                 for r in page.rows.iter().filter(|r| r.session == id) {
-                    println!("{}", if json { typed("row", serde_json::json!(r)) } else { join_row_line(r, true) });
+                    println!(
+                        "{}",
+                        if json { typed("row", serde_json::json!(r)) } else { join_row_line(r, Some(&agent)) }
+                    );
                 }
                 let now = page.hosted.into_iter().find(|h| h.session == id);
                 if json && now.is_some() && now != last {
@@ -1654,7 +1668,7 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                 failures = 0;
                 after = page.cursor;
                 for r in page.rows.iter().filter(|r| r.session == id) {
-                    println!("{}", if json { typed("row", serde_json::json!(r)) } else { join_row_line(r, false) });
+                    println!("{}", if json { typed("row", serde_json::json!(r)) } else { join_row_line(r, None) });
                 }
                 match page.joined.filter(|j| j.session == id) {
                     Some(j) if j.joined => {

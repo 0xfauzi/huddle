@@ -460,13 +460,22 @@ impl Daemon {
     /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject. What it logged
     /// goes to teammates' machines once it is done.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
-        // A hosted Claude Code session: whether it is in a turn, and the halt a take-back set (`drive`).
-        let halt = (h.agent == agent::CLAUDE_CODE)
-            .then(|| self.drive_hook(&format!("{}:{}", h.agent, h.session_id), &h.event, h.framed))
-            .flatten();
+        // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
+        let key = format!("{}:{}", h.agent, h.session_id);
+        let halt = self.drive_hook(&key, &h.event, h.framed).filter(|_| h.agent == agent::CLAUDE_CODE);
+        // An opencode plugin's poll takes a direct-mode prompt offered to its session (unverified route).
+        let poll = h.agent == "opencode" && h.event == "stop" && h.mail;
         let reply = self.hook_now(h).await;
         self.flush_activity();
-        reply.map(|r| HookReply { halt, ..r })
+        let mut reply = reply.map(|r| HookReply { halt, ..r })?;
+        if poll && let Some((frame, id)) = self.drive_poll(&key) {
+            reply.text = Some(match reply.text.take() {
+                Some(mail) => format!("{frame}\n\n{mail}"),
+                None => frame,
+            });
+            reply.ids.push(id);
+        }
+        Ok(reply)
     }
 
     async fn hook_now(self: &Arc<Self>, mut h: HookCall) -> Result<HookReply> {

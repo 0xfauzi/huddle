@@ -60,7 +60,7 @@ impl Driver {
 }
 
 /// How a driver's prompts go in: each forwarded by the host (`huddle turn`), or posted by this daemon when the session
-/// is idle (`daemon::drive`, Claude Code only).
+/// is idle (`daemon::drive`: Claude Code, and Codex, opencode and the Antigravity App by unverified routes).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     Forward,
@@ -148,6 +148,12 @@ pub(super) struct State {
     pub(super) refused_records: HashMap<EndpointId, VecDeque<i64>>,
     /// This daemon is stopping: who drives stays as it is, for the record row the next start writes.
     pub(super) stopping: bool,
+    /// Direct-mode prompts handed to a session's adapter (`daemon::drive`), by turn id: the session's key, and who
+    /// waits for the adapter's `Delivered` or `PushFailed` with that id.
+    pub(super) drive_in_flight: HashMap<String, (String, tokio::sync::oneshot::Sender<Result<(), String>>)>,
+    /// A direct-mode prompt waiting for an opencode session's plugin to poll for it, by the session's key: its turn id
+    /// and the frame.
+    pub(super) drive_offers: HashMap<String, (String, String)>,
 }
 
 pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
@@ -1271,7 +1277,14 @@ pub(super) const DIRECT_RELEASED: &str = "it went into the session";
 /// What a guest's view says when who drives changed.
 fn driver_note(view: &JoinedView) -> String {
     let host = &view.host;
-    if view.you == "driver" && view.mode == "direct" {
+    if view.you == "driver" && view.mode == "direct" && view.agent != crate::agent::CLAUDE_CODE {
+        format!(
+            "you drive now (direct, unverified route): each line you type goes into {host}'s {} session by itself, \
+             attributed to you. How {} treats it has not been checked. {host} can take the right back at any time.",
+            crate::agent::display_name(&view.agent),
+            crate::agent::display_name(&view.agent)
+        )
+    } else if view.you == "driver" && view.mode == "direct" {
         format!(
             "you drive now (direct): each line you type goes into {host}'s session as a message from another session, \
              attributed to you. It cannot approve anything there. {host} can take the right back at any time."

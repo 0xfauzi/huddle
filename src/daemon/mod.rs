@@ -546,6 +546,8 @@ impl Daemon {
                 Value::Null
             }
             Request::Delivered { key, ids } => {
+                // A direct-mode prompt handed to this session's adapter is written now (`drive`); the rest is mail.
+                let ids = self.drive_answer(&key, ids, true);
                 let mut g = self.inner.lock().unwrap();
                 let changed = g.store.mark_read(&ids, util::now_ms())?;
                 // Hosted relays acknowledge a handover to a server inbox, not agent consumption.
@@ -567,7 +569,12 @@ impl Daemon {
                 Value::Null
             }
             Request::PushFailed { key, ids } => {
-                self.push_failed(&key, &ids);
+                let all = ids.len();
+                let ids = self.drive_answer(&key, ids, false);
+                // Only a direct-mode prompt failed: the adapter's mail delivery is left as it is.
+                if all == 0 || !ids.is_empty() {
+                    self.push_failed(&key, &ids);
+                }
                 Value::Null
             }
             Request::Hook(h) => json!(self.hook(h).await?),

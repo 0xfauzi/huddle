@@ -1036,7 +1036,8 @@ part that uses it.
 
 **Rights.** `watch-full`: see the content the metadata-only activity log leaves out. `approve`: answer approval
 requests from the session. `drive`: send prompts into the session. All three can be issued, listed, revoked and
-checked now. `watch-full` is used by Watch in full, `approve` by the approval gate; nothing uses `drive` yet.
+checked now. `watch-full` is used by Watch in full and to join a session (Joined sessions), `approve` by the
+approval gate, and `drive` by passing the driver right of a joined session.
 
 **The type.** `grant::Grant`, fields in this order, since the order fixes the signed bytes:
 
@@ -1238,6 +1239,16 @@ between those machines (not tested with `tests/e2e/mixed_versions.py`). `Activit
 `watching` all default to nothing, so older clients and daemons read each other as before. A daemon sends `watching`
 rows only to a client that sets `notices`: an older `huddle watch` drops the cursor's `notices`, so it would get the
 same rows back at once and ask again, without end.
+
+**Replies while hosted.** While a Claude Code session is hosted (`huddle host`, Joined sessions) with a guest in it,
+its `Stop` hook also gets a ticket, and the hook reads Claude's last message from the payload's
+`last_assistant_message` (Claude Code's hooks reference; that it is there at runtime is unverified) into
+`Content.reply`, capped at 4,000 characters like the other fields. The `content` frame of a `stop` event carries the
+reply and nothing else, and goes only to that hosted session's guests that asked under a live grant; `huddle watch`
+shows it as a `[reply]` row. So while a session is hosted, a watch-full grant shows its guests more than it did
+before: the window that gives the grant says so ("While you host a session with `huddle host`, guests also see
+Claude's replies in it."). Grants given before this build were confirmed under a window that did not say it. A session
+that is not hosted, or hosted with no guest, gets no ticket at `Stop`, as before.
 
 **Limits.** While a grant is watched, each prompt and tool hook makes one more local request; the added time was not
 measured. A grantee sees whatever the session's prompts and tools carry, secrets included; the window says so when the
@@ -1586,22 +1597,30 @@ driver), and take it back at once. Code: `src/joined.rs` (the signed input, its 
 `src/daemon/joined.rs` (both sides), `src/daemon/drive.rs` (passing, taking back, releasing a driver's prompts),
 `render::guest_turn_text` and `render::guest_drive_text` (the frames the agent sees), `src/fakeclaude.rs` (the test
 stand-in for Claude Code), and the `huddle host`, `huddle join-session`, `huddle turn`, `huddle ignore`, `huddle pass`
-and `huddle take` commands in `src/main.rs`.
+and `huddle take` commands in `src/main.rs`. The exit test, a real two-person session on two computers, has not been
+run; `docs/two-person-test.md` is its runbook.
+
+### Roles and state
 
 **Words.** The host owns the session, on the machine it runs on. A guest is a teammate who joined. A navigator is a
-guest who is not the driver. The driver is the host, or the one guest the host passed the right to send prompts to.
-A suggestion is a navigator's input; a prompt is the driver's. A hosted session is one the host runs `huddle host`
-for. The epoch is a number the host's machine raises at each change of driver; a prompt names the epoch it was signed
-under.
+guest who is not the driver. The driver is the one person whose prompts may go in: the host by default, or the one
+guest the host passed the right to. A suggestion is a navigator's input; a prompt is the driver's. A hosted session is
+one the host runs `huddle host` for. To pass is to hand the driver right to a guest; to take is to take it back. An
+input is released when it leaves the host's daemon for the session. The mode is `forward` or `direct`. The epoch is a
+number the host's daemon sets anew at every driver change, `max(previous + 1, now in ms)`; a prompt names the epoch it
+was signed under.
+
+**State.** All of it is in memory on each daemon (`daemon::joined::State`, never held while the daemon's `inner` is
+taken): on the host's machine, each hosted session with its driver, mode, epoch, guests (at most 4), waiting inputs,
+the id of a prompt being written, the halt and a release lock; on the guest's machine, its one join and the inputs it
+sent. After a restart nothing is hosted or joined. The one thing kept in the store is who drove each session when the
+daemon stopped (`joined_drivers`), only so the next start can write the `restart` row.
 
 **Hosting.** `huddle host SESSION` hosts a session of this machine's person, found as `huddle grant --session` finds
-it (by activity id, address or name), while the view's connection to the daemon is open. A second `huddle host` for
-the same session takes it over. It refuses in an agent's shell ("Hosting shows teammates' prompts and their codes"), a
-courtesy like `huddle watch`'s: any program running as the host's user can read the codes and the guests' text from
-the daemon's socket, the agent's own shell tool included, so an agent could run `huddle turn CODE` itself. Hosting is
-kept in memory only: after a restart nothing is hosted. It ends when the view's connection closes, when the session's
-`end` hook fires, or on a restart; each guest is told why (`alice stopped hosting web-1`, `the session ended`), and each
-waiting input is dropped with a receipt to its guest.
+it (by activity id, address or name), while the view's connection to the daemon is open: hosting lasts while `huddle
+host` runs. A second `huddle host` for the same session takes it over. It ends when the view's connection closes, when
+the session's `end` hook fires, or on a restart; each guest is told why (`alice stopped hosting web-1`, `the session
+ended`), and each waiting input is dropped with a receipt to its guest.
 
 **Joining.** `huddle join-session PERSON/SESSION` finds the session in this machine's activity log (the latest event of
 each of that person's sessions; by label, by activity id, or by a unique start of one of 6 characters or more), checks
@@ -1613,12 +1632,9 @@ is hosted, a `refused-join` row on the host's view, at most 8 a minute per machi
 machine without a grant learns nothing of the session, not even whether it is hosted); the session is hosted (if not:
 `join_state` with `joined: false`, "alice is not hosting web-1 now"); fewer than 4 guests; the same person from another
 machine is moved to this one. Then the guest is in, under that grant, and each guest gets a `join_state` with the
-guests, the driver and its grant.
-
-**Leaving.** A guest leaves with `:leave`, Ctrl+C or the end of input (its view's connection closes and its machine sends
-`join_leave`), when its link to the host's machine closes, or when its watch-full grant no longer gives it the session:
-checked every 2 seconds, and at once when a grant is revoked or voided on the host's machine. Its waiting inputs go
-with it.
+guests, the driver and its grant. A guest leaves with `:leave`, Ctrl+C or the end of input, when its link to the host's
+machine closes, or when its watch-full grant no longer gives it the session (checked every 2 seconds, and at once when
+a grant is revoked or voided on the host's machine). Its waiting inputs go with it.
 
 **Suggestions.** A line the guest types becomes a `GuestInput`, signed by the guest's machine key and sent with the
 exact text in `guest_send`. The host's machine checks, in order: the sender is a guest of that hosted session on the
@@ -1631,98 +1647,238 @@ and its id is neither seen in the last 10 minutes nor in the approval record's s
 it names still gives this guest the session; at most 16 suggestions wait per session and 8 per guest. Then it waits,
 shown only on the host's view with a four-character code (the confirmation window's alphabet, unique among waiting
 codes), and the guest gets a `queued` receipt. Any later failure gets a `refused` receipt with the reason. A suggestion
-waits at most 15 minutes. Nothing a guest sends reaches the agent without the host.
-
-**Forwarding.** The host types `! huddle turn CODE` into Claude Code. Shell mode runs the command, adds its output to
-the conversation and has Claude respond to it (Claude Code's interactive-mode documentation; documentation only, not
-checked against a real session here). `huddle turn` prints exactly the frame and nothing else:
-`<huddle-turn from="bob" role="navigator" host="alice" id="ID">`, the guest's text with control characters removed and
-every `<huddle-...>` frame opening or closing defanged (`render::defang`), `</huddle-turn>`, and a line saying who wrote
-it and that the host forwarded it. Attribute values are escaped. Before releasing it the host's daemon checks again that
-the guest is still in on the same link, is still its machine's person, and that the grant still gives it the session;
-the code then is used up, and the guest gets a `released` receipt. If `CLAUDE_CODE_SESSION_ID` is set (whether shell
-mode sets it is unverified) and names another Claude Code session, the code is refused there. `ignore CODE` in the host
-view drops it and tells the guest. How much weight the model gives command output, compared with text the user typed,
-is model behaviour and not checked. If the host set `respondToBashCommands` to false, Claude does not respond until the
-host types a prompt (documented).
+waits at most 15 minutes. Nothing a navigator sends reaches the agent without the host.
 
 **Claude's replies.** While a session is hosted with a guest in it, its Claude Code `Stop` hook also gets a content
 ticket, and the hook reads the payload's `last_assistant_message` (documented in Claude Code's hooks reference; that it
 is there at runtime is unverified) into `Content.reply`, at most 4,000 characters, tidied like the other fields. It goes
 only to the guests of that hosted session that asked for content under a live watch-full grant, and a `stop` row
-carries nothing but the reply; a prompt or tool row never carries one. So while a session is hosted, watch-full shows
-its guests more than it did before this part: the watch-full window says so ("while you host a session with `huddle
-host`, guests also see Claude's replies in it"). Grants given before this build were confirmed under a window that did
-not say it.
+carries nothing but the reply. Watch in full says what this changes for watch-full.
 
-**What is signed by whom.** The `GuestInput` is signed by the guest's machine key, kind `guest-input-v1`, over the team
-domain: the bytes are `tincan/1/` + domain + `/guest-input-v1/` + the body's JSON in field order. It binds the id,
-nonce, role, guest, host, the host's machine, the session, the repository, the grant it is sent under, the epoch, the
-text's hash (blake3 keyed with "huddle guest input v1" over the exact UTF-8 text), its length in characters and the
-guest's clock. `join_state` and `guest_receipt` frames are not signed; only the encrypted link vouches for them. The
-host's approval record holds, sealed by the host's machine: each driver change (`driver_change`: session, driver,
-machine, grant, epoch, mode, and why: `pass`, `take`, `take-revoke`, `left`, `replaced`, `grant-ended`, `host-ended`,
-`session-ended`, `restart`), each released input (`guest_turn`: the guest's signed input, its text, `forward` or
-`direct`, and the evidence for its grant, marked used in the same write), each refused or dropped prompt
-(`guest_turn_refused`, at most 8 a minute per guest machine) and each prompt that could not be written
-(`guest_turn_failed`). The guest's record holds each input it sent (`guest_sent`) and what it was finally told
-(`guest_outcome`). Not signed or provable: that Claude Code received the released text as sent, what the model did with
-it and which tool calls it caused, that the host's screen showed it, that a person rather than another program running
-as the host's user ran `huddle turn`, and the host's clock.
+### The drive path and whose authority it carries
 
-**Passing.** `huddle pass PERSON [--direct] [--for 1h] [--session S]`, or `pass NAME` in the host view, needs a guest
-who joined the hosted session and puts up the confirmation window ("Make bob the driver of web-1"), so a program
-running as the host's user cannot pass by itself. The window says how the prompts will go in, which drive grant is
-used (the guest's live drive grant, else one over this session for `--for`, given only on confirming) and that
-`huddle take` takes it back with no window. On confirming, the host's machine checks again that the guest is in and
-that the grant gives them the session (`may_use_under`), then under the joined-session lock drops every waiting
-prompt of the previous driver ("dropped: bob became the driver"), sets the driver, raises the epoch, writes the
-`driver_change` row and tells every guest. Only the guest's view of who drives changes on their side, and it is a
-courtesy: the host's machine is the only enforcer.
+The question for each path is whose authority the text carries when it reaches the agent: the host's (the person at
+the session's own keyboard) or a peer's (text the agent is told came from elsewhere).
 
-**Driving.** The driver's machine signs each prompt with role `drive`, the epoch it was told and the drive grant. The
-host's machine runs the checks a suggestion gets (link, signature, form, person, clock, single use), then, under the
-joined-session lock: the signer is the driver at this epoch under this grant ("not the driver: alice drives", "your
-driver right changed: send it again if you still drive", "your drive grant no longer gives you this session"), the
-grant still gives them the session (checked just before the lock), and at most 8 prompts wait. A failing grant
-returns the driver right to the host (`grant-ended`). In forward mode the prompt waits with a code, and the host
-sends it with `! huddle turn CODE` as a suggestion; the frame then says `role="driver"`. In direct mode (`--direct`,
-Claude Code only) the host's daemon writes each prompt into the session's messaging socket once its hooks say it is
-idle (a `stop`, `start` or `end` since the last `prompt` or tool event), one at a time: the check that the prompt may
-still go in and its removal from the queue are one step under the lock, then the `guest_turn` row is written, then
-the socket. Claude Code shows it as a message from another session: `<huddle-drive from="bob" host="alice" id="ID"
-epoch="E" verified>`, the defanged text, `</huddle-drive>`, and a line saying whose text it is. Such a message cannot
-answer permission prompts and slash commands in it do not run (Claude Code's documentation; not checked against a real
-session here). The session's own permission prompts and Huddle's approval gate apply to every tool call either way.
-Direct mode is peer authority: the host agreed in the window to let the guest's text in without reading it first.
+**Forward mode** (the default, and how every suggestion goes in). The input waits on the host's view with its code.
+In Claude Code the host types `! huddle turn CODE` at the session's own prompt. Claude Code's documentation says shell
+mode does this: "Run a command directly, add its output to the session, and have Claude respond to it"
+(interactive-mode.md L101), and "Claude responds to the command output automatically once it lands in the transcript
+... The response costs the same as sending a normal prompt" (L375). Documentation only: not checked against a real
+session here. `huddle turn` prints exactly the frame and nothing else: `<huddle-turn from="bob" role="navigator|driver"
+host="alice" id="ID">`, the guest's text with control characters removed and every `<huddle-...>` frame opening or
+closing defanged (`render::defang`), `</huddle-turn>`, and a line saying who wrote it and that the host forwarded it.
+Attribute values are escaped. Before releasing it the host's daemon checks again that the guest is still in on the same
+link, is still its machine's person, that the grant still gives it the session, and for a prompt that the guest still
+drives at that epoch in forward mode; the code then is used up, and the guest gets a `released` receipt. If
+`CLAUDE_CODE_SESSION_ID` is set (whether shell mode sets it is unverified) and names another Claude Code session, the
+code is refused there. `ignore CODE` drops it and tells the guest. The authority is the host's keypress at their own
+keyboard, the strongest documented option. Its limits: the text is the output of a command the host ran, not text the
+host typed, and how much weight the model gives it is model behaviour (unverified); if the host set
+`respondToBashCommands` to false, Claude does not respond until the host types a prompt (documented, L375). For agents
+other than Claude Code the host view says "run `huddle turn CODE` in a terminal and paste what it prints into <agent>
+yourself"; no shell-mode claim is made for them.
 
-**Taking back.** `huddle take [--revoke] [--session S]`, `take` in the host view, needs no window: it only lowers
-trust. Under the joined-session lock the host drives again, the epoch rises and every waiting prompt is dropped, so a
-prompt not yet released can never go in after `take` returns; each guest is told ("alice took back the driver right:
-it was not sent"). A prompt whose socket write had begun is named ("One prompt (ID) was being written into the session
-as you took back: it may arrive."). For Claude Code, the running turn ends after its next tool call: the post-tool hook
+**Direct mode** (`huddle pass bob --direct`, which only the pass window can turn on, for that one pass). The host's
+daemon writes each of the driver's prompts into the session once its hooks say it is idle (a `stop`, `start` or `end`
+since the last `prompt` or tool event), one at a time (`drive_pump`, `drive_write`). For Claude Code it posts
+`{"type":"user",...}` to the session's messaging socket (`claude::socket_for` and `agent::post_to_claude`), from the
+daemon, not through the session's own `huddle mcp`: the result of the write is then known inside the daemon, under the
+release lock `take` also uses. Claude Code shows the text as a one-line preview, `> Message from ...`, with the frame
+`<huddle-drive from="bob" host="alice" id="ID" epoch="E" verified>`, the defanged text, `</huddle-drive>`, and a line
+saying whose text it is. Claude Code's cross-session messaging documentation says the receiving Claude is told the
+message "came from another session, not from you", that it "can't approve anything", and that commands in it "arrive
+as plain text" (cross-session-messaging.md L171 to L175); a daemon post is not a verified own-child post, so a session
+in `bypassPermissions` holds each such message for the host's approval unless `crossSessionInbound` is `accept`
+(L276; the pass window shows `claude::held_note` then). Documentation only: not checked against a real session here.
+This is peer authority: the host agreed in the window to let the guest's text in without reading it first, and the
+agent is told the text is the guest's, not the host's.
+
+**What is missing for direct driving with user authority.** A documented interface through which a process outside a
+running interactive Claude Code session can submit a turn that Claude Code treats as the user's own, with a documented
+way to cancel it while it is queued. The Agent SDK has both (a user message, and interrupt), but only for sessions the
+SDK process hosts; `claude --resume <id> "prompt"` is for background sessions, from a terminal; Remote Control is for
+the host's own account; channels are not user authority; keystroke injection (for example tmux `send-keys`) is not
+documented. So Huddle offers forward mode (the host's authority, one keypress per input) and direct mode (peer
+authority, labelled so everywhere), and nothing in between.
+
+### Handover and take-back
+
+**Pass.** `huddle pass PERSON [--direct] [--for 1h] [--session S]`, or `pass NAME` in the host view, needs a guest who
+joined the hosted session and puts up the confirmation window ("Make bob the driver of web-1"), so a program running
+as the host's user cannot pass by itself. The window says how the prompts will go in (and, for an agent other than
+Claude Code in direct mode, that the route is unverified), which drive grant is used (the guest's live drive grant,
+else one over this session for `--for`, given only on confirming) and that `huddle take` takes it back with no window.
+On confirming, the host's machine checks again that the guest is in and that the grant gives them the session
+(`may_use_under`), then under the joined-session lock drops every waiting prompt of the previous driver ("dropped: bob
+became the driver"), sets the driver and mode, sets a new epoch, clears the halt, writes the `driver_change` row and
+tells every guest. The guest's view of who drives is a courtesy: the host's machine is the only enforcer. Every pass
+is a window, and a daemon opens at most 3 windows in 10 minutes.
+
+**A driver's prompt.** The driver's machine signs each prompt with role `drive`, the epoch it was told and the drive
+grant. The host's machine runs the checks a suggestion gets (link, signature, form, person, clock, single use), then,
+under the joined-session lock: the signer is the driver at this epoch under this grant ("not the driver: alice
+drives", "your driver right changed: send it again if you still drive", "your drive grant no longer gives you this
+session"), the grant still gives them the session (checked just before the lock), and at most 8 prompts wait. A
+failing grant returns the driver right to the host (`grant-ended`).
+
+**The release critical section.** The check that a prompt may still go in (driver, epoch, grant, mode) and its removal
+from the waiting queue are one step under the joined-session lock, the lock `take` holds while it voids the queue.
+Then the `guest_turn` row is written, then the write into the session begins (`writing` names the prompt meanwhile).
+So once `take` returns, no prompt that had not reached that step can go in.
+
+**Take.** `huddle take [--revoke] [--session S]`, or `take` in the host view, needs no window: it only lowers trust,
+and it works from any terminal. Under the joined-session lock the host drives again, the mode returns to forward, a new
+epoch is set and every waiting prompt is dropped; each guest is told ("alice took back the driver right: it was not
+sent"). A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn too, so it is
+never written. `--revoke` also revokes the drive grant, and only that grant. The guest gives the right back with
+`:give-back`, which revokes their own drive grant.
+
+**Halt.** For Claude Code, after a take the running turn ends after its next tool call: the session's post-tool hook
 prints `{"continue":false,"stopReason":"Huddle: alice took back the driver right. Your next prompt clears this."}`
-(Claude Code's hooks documentation; not checked against a real session here; Esc stops it at once). The halt clears
-when the host types a prompt of their own (the hook sends whether the prompt starts with a `<huddle-` frame, never the
-text), on a successful `huddle turn`, or on the next pass. `--revoke` also revokes the drive grant, and only that grant.
-The guest gives the right back with `:give-back`, which revokes their own drive grant.
+(Claude Code's hooks documentation, hooks.md L1156; not checked against a real session here; Esc stops the turn at
+once). The halt clears when the host types a prompt of their own (the hook sends only whether the prompt starts with a
+`<huddle-` frame, never the text), on a successful `huddle turn`, or on the next pass. Other agents get no halt.
+
+**What cannot be recalled once written.** A prompt whose write into the session had begun when `take` ran may still
+arrive: take names it ("One prompt (ID) was being written into the session as you took back: it may arrive."). Once
+Claude Code has accepted a message on its socket (or `codex queue` exited 0, or an adapter answered `Delivered`),
+nothing documented lets Huddle take it back, and the halt ends the turn it starts only at its next tool call. An adapter that does not answer within 60 s counts as a failed write (`guest_turn_failed`), though the text may
+have reached the session all the same.
 
 **When the driver right ends by itself.** The host drives again, with a `driver_change` row, when the driver leaves or
 their link closes (`left`), joins from another machine (`replaced`), their drive grant ends or is revoked by either
 side (`grant-ended`, checked every 2 seconds and at once on a revoke), hosting ends (`host-ended`, `session-ended`), or
-the host's daemon restarts (`restart`: who drives is kept in the store only for this row; the guests are told "alice's
-machine restarted: join again" as it stops). While a guest drives, they are not asked to approve the session's tool
-calls (the request row lists them as unsent: "drives this session now"), and an answer of theirs is rejected ("the
-approver drives this session now"): they would approve what their own prompts cause.
+the host's daemon restarts (`restart`; the guests are told "alice's machine restarted: join again" as it stops).
 
-**Checking it later.** `huddle approvals verify` checks each `guest_turn` row: single use, the guest's signature over
-the input and that its key is the guest machine in the evidence, that it names this host and machine and the row's
-columns, the binding of the text (a warning if `--redact` left it out), the evidence's roster and the grant at the
-row's time (a drive grant for a driver's prompt, watch-full for a suggestion), and for a driver's prompt that the
-record's last `driver_change` before it names that guest, machine and epoch (and direct mode for a direct release).
-`--guest NAME=KEY` pins a guest's machine key; `--witness` with the guest's own bundle checks that each turn it signed
-is one it sent, and that each turn it was told was released has a row in the host's record. Older builds report the
-new row kinds as `body` failures.
+### Attribution, signatures and the record
+
+**The signed bytes.** Each input is a `GuestInput`, signed by the guest's machine key, kind `guest-input-v1`, over the
+team domain: the bytes are `tincan/1/` + domain + `/guest-input-v1/` + the body's JSON in field order (`v`, `id`,
+`nonce`, `role`, `guest`, `host`, `origin`, `session`, `repo`, `grant`, `epoch`, `text_hash`, `text_len`, `sent_at`).
+It binds the id, nonce, role, guest, host, the host's machine, the session, the repository, the grant it is sent
+under, the epoch, the text's hash (blake3 keyed with "huddle guest input v1" over the exact UTF-8 text), its length in
+characters and the guest's clock. The drive grant is signed by the host's machine key (`grant-v1`) and confirmed in the
+pass window. `join_state` and `guest_receipt` frames are not signed; only the encrypted link vouches for them.
+
+**Who sees the attribution.** The agent sees the guest's name in the frame (`from="bob"`) and in the line after it.
+The host sees each input in full on the host view before it is sent (forward) or as it is sent (direct: "prompt from
+bob, going into the session now"). The record keeps a signed entry for each.
+
+**The row kinds.** The host's approval record holds, sealed by the host's machine (`approval-record-v1`): each driver
+change (`driver_change`: session, driver, machine, grant, epoch, mode, and why: `pass`, `take`, `take-revoke`, `left`,
+`replaced`, `grant-ended`, `host-ended`, `session-ended`, `restart`), each released input (`guest_turn`: the guest's
+signed input, its text, `forward` or `direct`, and the evidence for its grant, marked used in the same write, so it is
+single use across restarts), each refused or dropped prompt (`guest_turn_refused`, at most 8 a minute per guest
+machine) and each prompt that could not be written (`guest_turn_failed`: no socket, `codex queue` failing, an adapter
+answering `PushFailed` or not within 60 s, or a withdrawn offer). These are the host's word for when the driver changed
+and when and how an input was released. The guest's record holds, sealed by the guest's machine, each input it sent
+(`guest_sent`) and what it was finally told (`guest_outcome`).
+
+**V10, guest turns in `huddle approvals verify`.** Each `guest_turn` row: single use; the guest's signature over the
+input, and that its key is the guest machine in the evidence; that it names this host and machine and the row's
+columns; the binding of the text (a warning if `--redact` left it out); the evidence's roster and the grant at the
+row's time (a drive grant for a prompt, watch-full for a suggestion); and for a prompt, that the record's last
+`driver_change` before it names that guest, machine and epoch (and direct mode for a direct release). `--guest
+NAME=KEY` pins a guest's machine key, and the text output's "Guest turns" section lists each released turn with the
+key that signed it and how that key is tied to the name (`pinned`, `witness` or `evidence`). `--witness` with the
+guest's own bundle checks both ways: each turn the guest signed is one it sent, and each turn it was told was released
+has a row in the host's record.
+
+**Older builds.** An older Huddle's `huddle approvals verify` does not know these row kinds and reports each as a
+`body` failure.
+
+**Not signed or provable.** That the agent received a released text as sent; what the model did with it and which tool
+calls it caused; that the host's screen showed it; that a person, rather than another program running as the host's
+user, ran `huddle turn`; and the host's clock.
+
+### Fail closed
+
+Every one of these leaves the host driving and nothing of the guest's going in:
+
+- the host view closes, the session ends, or the host's daemon restarts: hosting ends, waiting inputs are dropped;
+- the guest's join view closes, or their link to the host's machine closes: the guest leaves (`left`);
+- the guest joins from another machine (`replaced`);
+- the guest's watch-full grant stops giving them the session: they leave; their drive grant does: the host drives
+  (`grant-ended`);
+- a prompt signed under an old epoch, another grant, by a machine that is not the driver's, with a bad signature or
+  form, too old, or seen before: refused;
+- the host's daemon cannot write the `guest_turn` row: the input is not released;
+- a direct write fails or its adapter does not answer within 60 s: `guest_turn_failed`, and the guest is told;
+- an agent with no direct route: `pass --direct` is refused before any window;
+- a machine whose engine does not announce `joined-v1` on that link: no joined-session frame goes to it, and frames
+  from it are ignored.
+
+### Gate during drive
+
+No approval path where the host approves their own session for the guest's turns was built, for these reasons. In
+forward mode the host reads every prompt before it goes in, so a host approval adds nothing. In direct mode Claude
+Code's own permission prompts still fire at the host's terminal for every call the host's settings do not allow, and
+a guest's inbox text cannot answer them (documented, cross-session-messaging.md L173 to L175). What a host-as-approver
+gate would add is a sealed row of the host's own decision for calls the host's settings auto-allow; that row would be
+signed by the same key that runs the gate and seals the record, so it is the owner's word, not an independent
+approval, and the host gets the same protection by not auto-allowing those calls or by staying in forward mode. It
+would also need a second, owner-first stage in the gate, which would weaken a Phase 3 policy that names teammate
+approvers if the owner's allow replaced theirs.
+
+What is kept: while a person drives a session, the gate does not send that session's requests to them (the request row
+lists them as unsent: "drives this session now"), and an answer of theirs for it is rejected ("the approver drives
+this session now"); they would approve what their own prompts cause. Phase 3 is otherwise unchanged: teammate
+approvers under a real approve grant remain the only independent signature. Claude Code's own permission prompts apply
+to every call a guest's prompt causes, at the host's terminal.
+
+### Other agents
+
+Direct mode is built where `docs/agent-capabilities.md` shows a way to put a turn into a running session; each route
+other than Claude Code's is unverified, and the pass window says so (`drive::Route`):
+
+- **Claude Code**: the messaging socket, as above (documentation only).
+- **Codex** (unverified): `codex queue --thread <thread id> --message <frame>`, run by the host's daemon as a child
+  process with a 30 s limit and the `CODEX_HOME` the session's hooks named, as mail runs it; exit 0 counts as written.
+  The flags are from Codex's source; whether the text becomes a user-role turn, and when it runs against a TUI turn in
+  progress, are unverified.
+- **The Antigravity App** (unverified): a `Deliver` event with the turn id on the session's adapter connection, which
+  Huddle's sidecar hands to `agentapi send-message` (documented by Antigravity); written when the sidecar answers
+  `Delivered` with that id, failed on `PushFailed`. The sidecar passes the text as it is. The Antigravity CLI runs no
+  sidecar, so its sessions fail the write.
+- **opencode** (unverified): Huddle's opencode plugin has no adapter connection that takes `Deliver`; it polls `huddle
+  hook opencode poll` every few seconds while a session is idle and hands what the poll prints to `promptAsync`
+  (opencode's types). So the prompt is offered to the session, the next poll takes it with the mail, and it is written
+  when that poll answers `Delivered` with the turn id. The plugin passes the text as it is.
+- **Gemini CLI, Copilot, Cursor and every agent not named**: `pass --direct` is refused with "no documented way to put
+  a prompt into a running <agent> session: forward mode only".
+
+Whether a session of these agents is idle is read from its hooks, which now feed the driver state for every agent. The
+halt after a take is Claude Code's only.
+
+### What a joined session is and is not
+
+It is a way for the host to let a teammate watch a session and type into it, with the host's daemon as the single
+point that checks, holds, attributes, records and releases what the guest sends, and with the host able to take the
+driver right back at once.
+
+It is not a boundary against programs on the host's own computer. Codes and guests' text can be read from the daemon's
+socket by any program running as the host's user, the agent's own shell tool included, so an agent could run `huddle
+turn CODE` itself. `huddle host` refusing in an agent's shell ("Hosting shows teammates' prompts and their codes: run
+`huddle host` in your own terminal.") is a courtesy, like `huddle watch`'s. Passing needs the window, so such a program
+cannot pass by itself, but it can forward a waiting input.
+
+The host's record is the host's word: its rows are sealed by the host's machine, and the guest's own record, given as
+`--witness`, is what checks it from the other side. Neither proves what the agent did.
+
+It is not tested with real Claude Code or any real agent yet: every behaviour above that rests on an agent was tested
+only with `huddle fake-claude-session` (debug builds on Unix only, hidden), which registers in Claude Code's session
+registry with a messaging socket, runs Huddle's hooks for each turn, sends each `RUN: ` line of a turn through the gate
+hook and the post-tool hook, ends each turn with a Stop hook, takes turns from its inbox socket and from stdin (`type
+TEXT`, `shell CMD` as shell mode, `quit`), one at a time in arrival order, and never contacts a model.
+
+**Limits.** The bounds above (4 guests, 16 and 8 waiting suggestions, 8 waiting prompts, 15 minutes, 10 seconds to
+join, a 2-second check, 8 refused rows a minute, 30 s for `codex queue`, 60 s for an adapter's answer) are policy
+choices, not measurements. A join lasts only while its view runs and its link holds: a network blip ends a join, the
+guest joins again, and the host passes again (another window). Joining needs the guest's activity log to hold an event
+of the host's session; before one arrives, the session is unknown there. On Windows a direct post to Claude Code needs
+the peer token from `<pid>.<hash>.key`, which huddle reads without documentation (`claude.rs`); the direct path was
+only compiled and linted for Windows, not run.
 
 **Wire.** `join_ask`, `join_state`, `join_leave`, `guest_send` and `guest_receipt` are appended to the frame enum and go
 only on a link whose other end announced `joined-v1` on that very link (`Net::joined_tx`); each is ignored if it comes
@@ -1732,21 +1888,51 @@ The ALPN strings and every earlier frame are unchanged (`net::tests::existing_wi
 in for an older engine (`tests/e2e/joined.py`); release builds have no such path, and CI checks the name is not in the
 release binary.
 
-**The stand-in for Claude Code.** `huddle fake-claude-session` (debug builds on Unix only, hidden) registers in Claude
-Code's session registry with a messaging socket, runs Huddle's hooks for each turn, sends each `RUN: ` line of a turn
-through the gate hook and the post-tool hook, and ends each turn with a Stop hook whose `last_assistant_message` is
-`fake reply to: ` and the turn's first 60 characters. It takes turns from its inbox socket and from stdin (`type TEXT`,
-`shell CMD` as shell mode, `quit`), one at a time in arrival order, which simplifies Claude Code's reading of messages
-between tool calls. It never contacts a model. What it shows is Huddle's side only; real Claude Code behaviour is
-checked by people (`docs/two-person-test.md`, to come).
+### Measured
 
-**Limits.** The bounds above (4 guests, 16 and 8 waiting suggestions, 8 waiting prompts, 15 minutes, 10 seconds to
-join, a 2-second check, 8 refused rows a minute) are policy choices, not measurements. Direct mode is built for Claude
-Code only, and halting a turn only for Claude Code sessions; whether the session is idle is read from its hooks, which
-this daemon sees for Claude Code only. Hosting lasts only while `huddle host` runs, and a join only while its
-view runs and its link holds: a network blip ends a join, and the guest joins again. Joining needs the guest's
-activity log to hold an event of the host's session; before one arrives, the session is unknown there. The time any
-of this adds was not measured.
+Measured on this container only (Linux 6.18.44-fc-v3140 x86_64, 4 CPUs, Intel Xeon @ 2.30GHz), with the debug build,
+by `tests/e2e/joined_bench.py`, whose docstring says exactly how each time is taken. Two runs of the script, on
+2026-12-21, as it printed them (n is the sample count of each line):
+
+```
+run 1
+Joined-session timings, measured 2026-12-21 on Linux 6.18.44-fc-v3140 x86_64, 4 CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz, debug build at /home/user/huddle/target/debug/huddle:
+  M1 direct prompt delivery (guest view stdin to the session's inbox turn): min 30.0 ms, median 31.1 ms, max 47.7 ms, n 20
+  M2 forward delivery (huddle turn start to the session's shell turn): min 18.3 ms, median 20.9 ms, max 22.6 ms, n 20
+  M3a huddle take, process start to exit: min 11.0 ms, median 13.4 ms, max 18.0 ms, n 10
+  M3b take start to the guest view printing the driver change: min 11.0 ms, median 12.8 ms, max 17.2 ms, n 10
+  M3c take start to the halt of a running turn (500 ms steps): min 546.8 ms, median 551.5 ms, max 556.6 ms, n 10
+run 2
+Joined-session timings, measured 2026-12-21 on Linux 6.18.44-fc-v3140 x86_64, 4 CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz, debug build at /home/user/huddle/target/debug/huddle:
+  M1 direct prompt delivery (guest view stdin to the session's inbox turn): min 28.8 ms, median 30.8 ms, max 36.8 ms, n 20
+  M2 forward delivery (huddle turn start to the session's shell turn): min 19.0 ms, median 20.9 ms, max 25.1 ms, n 20
+  M3a huddle take, process start to exit: min 10.0 ms, median 13.2 ms, max 17.1 ms, n 10
+  M3b take start to the guest view printing the driver change: min 10.2 ms, median 13.2 ms, max 17.1 ms, n 10
+  M3c take start to the halt of a running turn (500 ms steps): min 545.9 ms, median 551.0 ms, max 557.1 ms, n 10
+```
+
+What each time includes:
+
+- M1, direct delivery: from just before the script writes `:p TEXT` to the guest view's stdin to the stand-in
+  session's log line for the inbox turn. It includes the guest's view and daemon signing and sending, the link between
+  the two daemons, the host daemon's checks, the `guest_turn` record write and the socket write, and the stand-in
+  reading the line. The session was idle each time (each prompt was sent after the previous turn ended).
+- M2, forward delivery: from a stamp taken just before `huddle turn CODE` starts (run by the stand-in's shell mode) to
+  the stand-in's log line for the shell turn: the process, the host daemon's checks and record write, and the stand-in
+  reading the output. The time before the host acts is not in it.
+- M3a, `huddle take` from process start to exit. M3b, from the same start to the guest view printing that who drives
+  changed (read by a thread of the script). M3c, from the same start to the stand-in logging the halt of a running
+  turn. The take ran as soon as the script saw the turn start, during the turn's first 500 ms step, and the halt ends a
+  turn only at its next tool call, so M3c includes most of that step and the gate and post-tool hook processes.
+- Every take was preceded by a pass in the window stand-in; the script restarted the host's daemon after each third
+  window.
+- No human reaction time, and no network beyond this machine: the two daemons found each other on the local network
+  of one container. The script's own polls (every 20 ms) do not enter the times: each end is the stand-in's own stamp
+  or the reading thread's.
+
+Not measured: real Claude Code (the stand-in reads its inbox and runs hooks one turn at a time and never contacts a
+model), a release build, two computers, relays, and human reaction time. The routes for Codex, opencode and the
+Antigravity App were not timed.
 
 ## Troubleshooting
 

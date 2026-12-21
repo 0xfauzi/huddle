@@ -240,42 +240,56 @@ How it is built, what `verify` proves and what it cannot: [DESIGN.md](DESIGN.md#
 
 ## Joined sessions
 
-A teammate can join a Claude Code session of yours and work in it with you: they see it in full and send you
-suggestions, which reach the session only when you forward them, or, once you make them the driver, prompts. You are
-the host; they are a guest.
+A teammate can join a session of yours and work in it with you: they see it in full and send you suggestions, which
+reach the session only when you forward them, or, once you make them the driver, prompts. You are the host; they are a
+guest. Built for Claude Code first; what it does for other agents is below.
 
 ```sh
-huddle grant bob watch-full --session web-1 --for 2h   # bob may see that session in full (a window confirms it)
+huddle grant bob watch-full --session web-1 --for 2h   # you: bob may see that session in full (a window confirms it)
 huddle host web-1                                      # you, in your own terminal: host it while this runs
 huddle join-session alice/web-1                        # bob, on his machine: join it while this runs
-! huddle turn K7QM                                     # you, typed into Claude Code: forward bob's suggestion K7QM
+! huddle turn K7QM                                     # you, typed into Claude Code: send in bob's suggestion K7QM
+huddle ignore K7QM                                     # you: drop it instead (or `ignore K7QM` in the host view)
+huddle pass bob [--direct] [--for 1h]                  # you: make bob the driver (a window confirms it)
+huddle take [--revoke]                                 # you: take the driver right back at once (no window)
+huddle approvals verify --file alice.json --witness bob.json --guest bob=KEY   # later: check the guest turns
 ```
+
+**Forward mode** (the default after `huddle pass bob`). bob's prompts (`:p TEXT` in his view) wait in your host view
+with a code, exactly like a navigator's suggestions, and nothing reaches the agent until you send it: in Claude Code you
+type `! huddle turn CODE` at its prompt, which runs the command in Claude Code's shell mode and has Claude respond to
+its output, a `<huddle-turn from="bob" ...>` frame naming who wrote it. The authority is your own keypress at your own
+keyboard. For any other agent the host view says: run `huddle turn CODE` in a terminal and paste what it prints into
+the agent yourself.
+
+**Direct mode** (`huddle pass bob --direct`, which only the window can turn on, for that one pass). bob's prompts go in
+by themselves whenever the session is idle, without you reading them first: this is peer authority, not yours. In
+Claude Code each arrives as a message from another session, attributed to bob; it cannot answer your permission
+prompts, slash commands in it do not run, and your permission prompts and the approval gate still apply (Claude Code's
+documentation; not yet checked against a real session). Codex, opencode and the Antigravity App also take direct
+prompts, by routes that are unverified against a running session; Gemini CLI, Copilot, Cursor and other agents are
+forward mode only.
 
 - **Who can join.** Only a teammate whose machine holds a live watch-full grant for the session. A machine without one
   gets no answer from yours at all.
 - **What a guest sees.** The session's prompts, tool calls and their output (as watch-full shows them), and Claude's
   reply at the end of each turn (only while you host). The host sees who joined.
-- **Suggestions.** Each line a guest types goes to your `huddle host` view, with a four-character code, and nowhere
-  else: not to the other guests, not to the session. Type `! huddle turn CODE` in Claude Code to send it in (it goes in
-  as a `<huddle-turn from="bob" ...>` frame that names who wrote it), or `ignore CODE` in the host view to drop it. The
-  guest is told either way.
-- **Ending.** Hosting ends when `huddle host` ends (`end`, Ctrl+C), when the session ends, or when the guest's grant
-  ends or is revoked. A guest leaves with `:leave`, Ctrl+C or the end of input.
-- **Driving.** `huddle pass bob` (a window confirms it) makes bob the driver: his prompts (`:p TEXT` in his view)
-  wait in your host view, and you send each with `! huddle turn CODE`. With `--direct` (Claude Code only) they go in by
-  themselves whenever the session is idle, as a message from another session; your permission prompts and the gate
-  still apply. Only the driver's prompts get in, and a pass gives bob a drive grant over the session for `--for` (1
-  hour by default) unless he holds one.
-- **Taking it back.** `huddle take` (no window, from any terminal, or `take` in the host view) makes you the driver
-  again at once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next
-  tool call. `--revoke` also revokes bob's drive grant. bob gives it back with `:give-back`. It also comes back to you
-  when bob leaves, his grant ends, hosting ends or your daemon restarts. While bob drives he is not asked to approve
-  the session's tool calls.
-- **Checking.** Each driver change and each prompt sent in is a row in your approval record:
-  `huddle approvals verify --file alice.json --witness bob.json --guest bob=KEY` checks them.
+- **Suggestions.** Each line a navigator types goes to your `huddle host` view, with a four-character code, and nowhere
+  else: not to the other guests, not to the session. The guest is told whether you sent it in or dropped it.
+- **Hosting lasts while `huddle host` runs.** It also ends when the session ends. A guest stays joined while their
+  `huddle join-session` runs; they leave with `:leave`, Ctrl+C or the end of input, or when their grant ends.
+- **Take needs no window, pass does.** `huddle pass` puts up the confirmation window, and a computer opens at most 3
+  windows per 10 minutes. `huddle take` (from any terminal, or `take` in the host view) makes you the driver again at
+  once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next tool call.
+  `--revoke` also revokes bob's drive grant; bob gives it back with `:give-back`. It also comes back to you when bob
+  leaves, his grant ends, hosting ends or your daemon restarts.
+- **The gate while a guest drives.** bob is not asked to approve the session's tool calls while he drives, and an
+  answer of his is rejected; teammate approvers are unchanged.
+- **Checking.** Each driver change and each prompt sent in is a row in your approval record, sealed by your machine,
+  and each prompt carries bob's signature: `huddle approvals verify ... --guest bob=KEY` checks them.
 
-How it is built, what is signed, and what rests on Claude Code's documentation only:
-[DESIGN.md](DESIGN.md#joined-sessions).
+To try it with a teammate on two computers, follow [docs/two-person-test.md](docs/two-person-test.md). How it is built,
+what is signed, and what rests on Claude Code's documentation only: [DESIGN.md](DESIGN.md#joined-sessions).
 
 ## What you get
 
