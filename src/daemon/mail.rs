@@ -674,7 +674,8 @@ impl Daemon {
     }
 
     /// Mail for a session here that is offline waits for it, except wake mail for a Codex thread seen within the last
-    /// day: that goes to `codex queue`, which holds it until the thread is resumed and then starts a turn with it. In
+    /// day: that goes to `codex queue`, which leaves it waiting on the thread (it ran once `codex queue --resume`
+    /// resumed the thread; whether a person's own `codex resume` runs it is unverified, codex-cli 0.179.0). In
     /// flight meanwhile, so the hooks of that turn don't show it again; if `codex queue` fails, they show it instead,
     /// and that thread's mail waits for them until its next SessionStart or a `codex queue` that works. Never for a
     /// thread in a folder that is off.

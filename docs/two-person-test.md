@@ -49,7 +49,8 @@ side by side, not two computers), and their parts are not claims under test here
   Huddle refuses a direct prompt for a Codex session whose process is gone, because `codex queue` then exits 0 and runs
   nothing.
 - **Antigravity CLI 1.6.1.** Huddle's hooks fed the activity log (file targets and command kinds) and mail reached the
-  model at a pre-invocation hook and at a natural stop. The CLI has no safe way for Huddle to put a prompt into a running
+  model at a natural stop. At the pre-invocation hook a probe hook's text and Huddle's identity notice reached the
+  model; mail there is unverified. The CLI has no safe way for Huddle to put a prompt into a running
   session, so `pass --direct` refuses an Antigravity CLI session: forward mode only. It is not gated.
 
 If you host a Codex session instead of Claude Code in step 11, record whether <guest>'s prompt appeared in H's Codex as a

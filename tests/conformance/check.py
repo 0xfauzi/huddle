@@ -179,8 +179,8 @@ class Codex(Agent):
         write_json(files[0], {"hooks": hooks})
         with open(files[1], "w") as f:
             f.write("[features]\nhooks = true\n")
-        notes = ["CODEX_HOME points at a temporary folder; your ~/.codex is not read or written, except auth.json as "
-                 "below."]
+        notes = ["CODEX_HOME points at a temporary folder, for `codex --version` too; your ~/.codex is not read or "
+                 "written, except auth.json as below."]
         real_home = os.environ.get("CODEX_HOME") or os.path.join(real, ".codex")
         auth = os.path.join(real_home, "auth.json")
         if os.path.isfile(auth) and not os.environ.get("OPENAI_API_KEY"):
@@ -472,7 +472,8 @@ def read_json(path):
 
 
 CREDENTIAL_NOTE = ("The copy is deleted when this run ends (with --manual: at --analyze for this agent); if the agent "
-                   "changed it meanwhile and your file did not change, it is written back over your file first.")
+                   "changed it meanwhile and your file did not change, it is written back over your file first (for a JSON "
+                   "file, fields only your file has are kept).")
 
 
 def sha256(path):
@@ -498,6 +499,33 @@ def copy_credential(work, src, dst):
     return dst
 
 
+def merged_back(real, copy):
+    """What to write over a real sign-in file whose copy the agent changed. A JSON object copy that dropped fields of the
+    real file (the Antigravity CLI 1.6.1 rewrote its token file without `tier_display_name`) is merged into it: the
+    copy's values win, fields only the real file has stay. Anything else is the copy as it is. Returns (bytes, how many
+    fields were kept from the real file)."""
+    try:
+        old, new = json.loads(real), json.loads(copy)
+    except ValueError:
+        return copy, 0
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return copy, 0
+    kept = [0]
+
+    def merge(a, b):
+        out = dict(b)
+        for k, v in a.items():
+            if k not in b:
+                out[k] = v
+                kept[0] += 1
+            elif isinstance(v, dict) and isinstance(b[k], dict):
+                out[k] = merge(v, b[k])
+        return out
+
+    merged = merge(old, new)
+    return (copy, 0) if not kept[0] else ((json.dumps(merged, indent=2) + "\n").encode(), kept[0])
+
+
 def settle_credentials(work, only=None):
     """Deletes the sign-in files `copy_credential` made, after writing back any the agent changed (a token refresh) over
     the real file, if the real file did not change since it was copied. Returns what was done, one line each."""
@@ -514,11 +542,13 @@ def settle_credentials(work, only=None):
             if sha256(real) == at_copy:
                 with open(copy, "rb") as f:
                     data = f.read()
+                with open(real, "rb") as f:
+                    data, dropped = merged_back(f.read(), data)
                 with open(real, "r+b") as f:  # in place, so the real file keeps its permissions
                     f.write(data)
                     f.truncate()
                 notes.append(f"The agent changed its copy of {real} (a token refresh, probably): written back over "
-                             "your file.")
+                             "your file" + (f", keeping {dropped} field(s) the copy no longer had." if dropped else "."))
             else:
                 notes.append(f"WARNING: both {real} and the agent's copy of it changed during the run; your file was "
                              "kept as it is and the copy deleted. If the agent stops signing in, sign in again.")
@@ -671,9 +701,10 @@ def record(agent_key, event, work):
 # ---------------------------------------------------------------- the driver side
 
 
-def version(bin_path):
+def version(bin_path, env):
     try:
-        r = subprocess.run([bin_path, "--version"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+        r = subprocess.run([bin_path, "--version"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL,
+                           env=env)
         text = (r.stdout or r.stderr).strip().splitlines()
         return text[0][:120] if text else f"(exit {r.returncode}, no output)"
     except (OSError, subprocess.SubprocessError) as e:
@@ -889,8 +920,13 @@ def main():
             results["agents"][key] = entry
             if not found:
                 continue
-            entry["version"] = version(found)
             files, env_add, notes = agent.prepare(work, real_home, dry=not a.run)
+            # A session of an agent started from inside another one (say, this script run from a Claude Code
+            # terminal) must not look like its child: drop the parent's session variables, keep config and keys.
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
+            env.update(env_add)
+            # In the temporary home too: any codex run, even --version, rewrites $CODEX_HOME/tmp (codex-cli 0.179.0).
+            entry["version"] = version(found, env)
             entry["isolation"] = {"files": files, "env": env_add, "notes": notes}
             entry["command"] = agent.command(found) if agent.headless else None
             if not agent.headless:
@@ -898,10 +934,6 @@ def main():
                                          "--workdir <a folder to keep>; it prints the exact steps."]
             if not a.run or not agent.headless:
                 continue
-            # A session of an agent started from inside another one (say, this script run from a Claude Code
-            # terminal) must not look like its child: drop the parent's session variables, keep config and keys.
-            env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
-            env.update(env_add)
             entry["scenarios"] = {}
             baseline = None
             for s in scenarios:

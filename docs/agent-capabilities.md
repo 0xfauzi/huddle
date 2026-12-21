@@ -62,7 +62,9 @@ Each point carries the weakest label of the cells it rests on.
 3. **Claude Code, Codex, opencode and the Antigravity App have a way to put a turn into a running session from
    outside** (doc for Claude Code, opencode and the App). Codex's `codex queue` starts a user turn in a live
    interactive session, at once when it is idle and after the running turn otherwise (verified here, Codex 0.179.0,
-   Linux); into a thread no Codex process runs it is held until the thread is resumed. The Antigravity CLI has none
+   Linux). Into a thread no Codex process runs, `codex queue` exits 0 and runs nothing; the messages ran when
+   `codex queue --resume` had Codex resume the thread (verified here), and whether a person's own `codex resume` runs
+   them is unverified. The Antigravity CLI has none
    that is safe (verified here, Antigravity CLI 1.6.1, Linux: `agy -p --conversation` into a conversation open in an
    interactive CLI never reached that CLI). Gemini CLI, Copilot CLI and Cursor document none for a running
    interactive session, which matches the "turn" tier in DESIGN.md.
@@ -104,8 +106,13 @@ Each point carries the weakest label of the cells it rests on.
    - Codex: `codex queue --thread <id> --message <frame>`, run by the host's daemon with a 30 s limit and the
      `CODEX_HOME` the session's hooks named, only while the process its hooks named runs; exit 0 counts as written.
      **verified here, Codex 0.179.0, Linux**: a guest's prompt went into a live interactive session as a user turn and
-     the model answered it. Because `codex queue` exits 0 for a thread no Codex process runs and then runs nothing, the
-     daemon refuses that case as a failed write (a unit test; not run against a real ended session through Huddle).
+     the model answered it. That run predates the check that the session's process still runs, and the full drive
+     path has not been run again since; the hooks of an interactive session were seen to run as children of the
+     interactive `codex` process, the pid the check uses. Because `codex queue` exits 0 for a thread no Codex process
+     runs and then runs nothing, the daemon refuses that case as a failed write (a unit test; not run against a real
+     ended session through Huddle). Limit, **unverified**: for a session hosted by a long-lived Codex app-server
+     (`codex app-server` or `codex remote-control`, which `codex --help` lists), that pid can outlive the thread, so
+     `codex queue` would count as written while nothing runs.
    - Antigravity App: a `Deliver` event to Huddle's sidecar, which runs `agentapi send-message` (**doc** [ag-sidecars]);
      **unverified** against a running conversation. The CLI runs no sidecar and has no safe way in (point 3), so `huddle
      pass --direct` refuses an Antigravity conversation for which no App hook was seen.
@@ -176,9 +183,13 @@ Limits:
   they stay in the work folder until `--analyze` for that agent, or a later `--run` with the same `--workdir`, deletes
   them, so `--manual` (and `--run --workdir`) refuses a folder inside a git work tree. Before a copy is deleted, if the
   agent changed it (a token refresh, for example) and your real file did not change meanwhile, the copy is written
-  back over your real file, so a rotated refresh token is not lost. The copies were enough to sign in for Codex 0.179.0
-  and the Antigravity CLI 1.6.1 on Linux, and neither changed its copy in these runs (verified here); whether they
-  rotate refresh tokens at other times, and Gemini CLI, are unverified.
+  back over your real file, so a rotated refresh token is not lost; for a JSON file, fields that only your file has are
+  kept. The copies were enough to sign in for Codex 0.179.0 and the Antigravity CLI 1.6.1 on Linux. Codex did not
+  change its copy in these runs. The Antigravity CLI did in one later run: it refreshed the access token and its
+  expiry, kept the refresh token, and dropped `tier_display_name` (verified here). The script now keeps such a field
+  when it writes back (checked with a made-up file, not in a real run). Whether either
+  rotates refresh tokens at other times, and Gemini CLI, are unverified. Every agent command the script runs,
+  `--version` included, runs with the temporary home: any `codex` run rewrites `$CODEX_HOME/tmp`.
 - For Copilot, Cursor and opencode the user-level hooks and plugins, Huddle's included, also run in the test session.
 - The Claude Code flags (`-p`, `--settings`, `--setting-sources`, `--strict-mcp-config`, `--allowedTools`) were
   checked against `claude --help` of Claude Code 2.1.353, but no session was started. The `codex exec` and `agy -p`

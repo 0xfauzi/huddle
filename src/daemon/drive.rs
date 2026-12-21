@@ -905,12 +905,15 @@ impl Daemon {
             let home = live.and_then(|l| l.codex_home.clone()).or_else(|| g.store.codex_home(&t.key).ok().flatten());
             (home, live.is_some_and(|l| l.reg.pid.is_none_or(util::pid_alive)))
         };
-        // For a thread no Codex process runs, `codex queue` exits 0 and runs nothing until someone resumes the thread
-        // (codex-cli 0.179.0): that would count as written and is not.
+        // For a thread no Codex process runs, `codex queue` exits 0 and runs nothing (codex-cli 0.179.0; it ran once
+        // `codex queue --resume` resumed the thread): that would count as written and is not. The pid is the process
+        // the hooks ran under: the interactive `codex` for a TUI session (seen). For a thread hosted by a long-lived
+        // app-server (`codex app-server`, `codex remote-control`) it can outlive the thread, and this check then
+        // passes: unverified.
         if !running {
             return DriveWrite::Failed(
-                "the Codex session is not running here: `codex queue` would only hold the prompt until the thread is \
-                 resumed"
+                "the Codex session is not running here: `codex queue` would leave the prompt waiting with nothing to \
+                 run it"
                     .into(),
             );
         }
@@ -1452,8 +1455,8 @@ mod tests {
         assert_eq!(
             failed.as_deref(),
             Some(
-                "the Codex session is not running here: `codex queue` would only hold the prompt until the thread is \
-                 resumed"
+                "the Codex session is not running here: `codex queue` would leave the prompt waiting with nothing to \
+                 run it"
             )
         );
         assert!(!log.exists(), "`codex queue` was not run");
