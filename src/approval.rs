@@ -6,14 +6,16 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 use crate::{
-    grant::{self, Grant},
+    grant::{self, Grant, Right},
     project::ProjectEntry,
-    team::{self, Member, Signed},
+    proto::SettingsSeen,
+    team::{self, Member, Signed, TeamState},
     util,
 };
 use iroh::EndpointId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What a machine announces in its presence when it takes the approval frames.
 pub const FEATURE: &str = "approvals-v1";
@@ -21,7 +23,6 @@ pub const FEATURE: &str = "approvals-v1";
 pub const REQUEST_KIND: &str = "approval-request-v1";
 pub const ANSWER_KIND: &str = "approval-answer-v1";
 pub const RECORD_KIND: &str = "approval-record-v1";
-#[allow(dead_code)] // Parts B and C.
 pub const HEAD_KIND: &str = "approval-record-head-v1";
 /// The contexts blake3 derives each hash's key from.
 pub const INPUT_CONTEXT: &str = "huddle tool input v1";
@@ -268,6 +269,17 @@ fn check(ok: bool, why: &str) -> Result<(), String> {
 
 /// Whether a request is one a real gate makes, with `input` the exact input it binds. Anything else is refused unread.
 pub fn well_formed_request(r: &Signed<ApprovalRequest>, input: &str) -> Result<(), String> {
+    well_formed_fields(r)?;
+    let b = &r.body;
+    check(input.len() <= MAX_INPUT_BYTES, "its input is larger than the gate takes")?;
+    check(b.input_len == input.len() as u64, "its input is not the length it says")?;
+    check(is_canonical(input), "its input is not canonical JSON")?;
+    check(input_hash(input) == b.input_hash, "its input is not the one its hash binds")?;
+    Ok(())
+}
+
+/// `well_formed_request` without the input: for a request whose input a redacted bundle leaves out.
+pub fn well_formed_fields(r: &Signed<ApprovalRequest>) -> Result<(), String> {
     let b = &r.body;
     check(b.v == 1, "not a request this build reads")?;
     check(is_ulid(&b.id), "its id is not a ULID")?;
@@ -298,10 +310,7 @@ pub fn well_formed_request(r: &Signed<ApprovalRequest>, input: &str) -> Result<(
         wait.is_some_and(|w| (min_wait_ms()..=MAX_WAIT_SECS as i64 * 1000).contains(&w)),
         "its wait is outside 30 to 540 seconds",
     )?;
-    check(input.len() <= MAX_INPUT_BYTES, "its input is larger than the gate takes")?;
-    check(b.input_len == input.len() as u64, "its input is not the length it says")?;
-    check(is_canonical(input), "its input is not canonical JSON")?;
-    check(input_hash(input) == b.input_hash, "its input is not the one its hash binds")?;
+    check(b.input_len <= MAX_INPUT_BYTES as u64, "its input is larger than the gate takes")?;
     Ok(())
 }
 
@@ -616,6 +625,24 @@ pub enum RecordBody {
         input_hash: String,
         failed: bool,
     },
+    /// The gate's entries in the agents' user settings, as the settings watch read them, when they changed.
+    Settings {
+        settings: Vec<SettingsSeen>,
+    },
+    /// The same, every `HEARTBEAT_SECS` while a policy exists: the daemon was running.
+    Heartbeat {
+        settings: Vec<SettingsSeen>,
+    },
+    /// A call that a post-tool hook reported, that a policy here matches, and that the gate made no request for: the
+    /// pre-tool hook did not run for it (a bypass mode, hooks taken out), or the gate was off (`gate_off`).
+    Ungated {
+        tool: String,
+        input_hash: String,
+        project: String,
+        rule: String,
+        failed: bool,
+        gate_off: bool,
+    },
 }
 
 impl RecordBody {
@@ -627,6 +654,662 @@ impl RecordBody {
             .unwrap_or_default()
     }
 }
+
+/// A row's body as its hash covers it: with the tool call's `input` (request and received rows) left out, so that a
+/// redacted bundle keeps every hash and seal. The input is bound all the same, through the signed request's
+/// `input_hash`, which `verify_bundle` checks against the input wherever the bundle holds it.
+pub fn sealed_body(body: &str) -> String {
+    match serde_json::from_str::<Value>(body) {
+        Ok(Value::Object(mut o)) if o.get("input").is_some_and(|i| !i.is_null()) => {
+            o.insert("input".into(), Value::Null);
+            canonical_json(&Value::Object(o))
+        }
+        _ => body.to_string(),
+    }
+}
+
+/// The hash a row's columns give.
+pub fn row_hash_of(r: &RecordRow) -> String {
+    row_hash(
+        &r.team,
+        r.seq,
+        &r.kind,
+        r.at,
+        r.request.as_deref(),
+        r.session.as_deref(),
+        r.call.as_deref(),
+        &sealed_body(&r.body),
+        &r.prev,
+    )
+}
+
+// Export and offline checks: `huddle approvals export` and `huddle approvals verify`.
+
+/// What a bundle's `kind` says.
+pub const BUNDLE_KIND: &str = "huddle-approval-record";
+
+/// The last row of a record when it was exported: signed with `HEAD_KIND` under the team of the export, so rows cut
+/// from the end show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordHead {
+    pub v: u32,
+    /// 0 for an empty record.
+    pub seq: u64,
+    /// `GENESIS` for an empty record.
+    pub hash: String,
+    pub exported_at: i64,
+}
+
+/// One machine's approval record, as `huddle approvals export` writes it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bundle {
+    pub v: u32,
+    /// `BUNDLE_KIND`.
+    pub kind: String,
+    /// The machine whose key seals the rows.
+    pub machine: EndpointId,
+    pub person: String,
+    pub exported_at: i64,
+    /// The team now, without its link, invites, projects or sign-in proofs (`TeamState::without_secrets`).
+    pub team: Option<TeamState>,
+    pub rows: Vec<RecordRow>,
+    pub head: Option<Signed<RecordHead>>,
+}
+
+/// The team a bundle may carry: who is in it, and nothing that lets anyone in.
+pub fn bundle_team(t: &TeamState) -> TeamState {
+    let mut t = t.without_secrets();
+    t.attestations.clear();
+    t
+}
+
+/// The bundle with every tool call's input taken out (`--redact`). Hashes and seals still hold (`sealed_body`).
+pub fn redact(b: &mut Bundle) {
+    for r in &mut b.rows {
+        if let Ok(Value::Object(mut o)) = serde_json::from_str::<Value>(&r.body)
+            && o.get("input").is_some_and(|i| !i.is_null())
+        {
+            o.insert("input".into(), Value::Null);
+            r.body = canonical_json(&Value::Object(o));
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct VerifyOpts {
+    /// Report findings and counts only of rows from this time on (ms). The chain is checked whole all the same.
+    pub since: Option<i64>,
+    /// Warnings fail too.
+    pub strict: bool,
+    /// Approvers' own bundles, to compare with.
+    pub witnesses: Vec<Bundle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    pub seq: Option<u64>,
+    pub request: Option<String>,
+    pub check: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Counts {
+    pub requests: u64,
+    pub allowed: u64,
+    pub refused: u64,
+    pub timed_out: u64,
+    pub no_approver: u64,
+    pub withdrawn: u64,
+    pub ran: u64,
+    pub ran_changed: u64,
+    pub ran_after_deny: u64,
+    pub ungated: u64,
+    pub gate_off_periods: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyReport {
+    pub ok: bool,
+    pub rows: u64,
+    pub checked_since: Option<i64>,
+    pub failures: Vec<Finding>,
+    pub warnings: Vec<Finding>,
+    pub counts: Counts,
+}
+
+/// Findings as they are found: each with the time of its row, and whether `since` may leave it out.
+struct Findings {
+    since: Option<i64>,
+    failures: Vec<Finding>,
+    warnings: Vec<Finding>,
+}
+
+impl Findings {
+    /// Whether a row at `at` is in the span reported.
+    fn in_span(&self, at: i64) -> bool {
+        self.since.is_none_or(|s| at >= s)
+    }
+
+    fn put(&mut self, fail: bool, always: bool, row: Option<&RecordRow>, check: &str, detail: String) {
+        if !always
+            && let Some(r) = row
+            && !self.in_span(r.at)
+        {
+            return;
+        }
+        let f = Finding {
+            seq: row.map(|r| r.seq),
+            request: row.and_then(|r| r.request.clone()),
+            check: check.into(),
+            detail,
+        };
+        if fail { self.failures.push(f) } else { self.warnings.push(f) }
+    }
+
+    fn fail(&mut self, row: &RecordRow, check: &str, detail: impl Into<String>) {
+        self.put(true, false, Some(row), check, detail.into());
+    }
+
+    fn warn(&mut self, row: &RecordRow, check: &str, detail: impl Into<String>) {
+        self.put(false, false, Some(row), check, detail.into());
+    }
+}
+
+/// V1 and V2: every row sealed by the bundle's machine, the head signed and naming the last row, one unbroken chain
+/// from row 1, every hash as the columns give it. Never limited by `since`.
+fn check_chain(b: &Bundle, f: &mut Findings, label: &str) {
+    let fail = |f: &mut Findings, row: Option<&RecordRow>, check: &str, detail: String| {
+        f.put(true, true, row, check, format!("{label}{detail}"));
+    };
+    if b.v != 1 || b.kind != BUNDLE_KIND {
+        fail(f, None, "bundle", "it is not an approval record bundle this build reads".into());
+    }
+    let mut prev = GENESIS.to_string();
+    let mut expected = 1u64;
+    for r in &b.rows {
+        let seal =
+            Signed { body: RowSeal { v: 1, seq: r.seq, hash: r.hash.clone() }, by: b.machine, sig: r.sig.clone() };
+        if !seal.verify(&r.team, RECORD_KIND) {
+            fail(f, Some(r), "seal", "its seal is not the machine's signature over its seq and hash".into());
+        }
+        if r.seq != expected {
+            fail(
+                f,
+                Some(r),
+                "chain",
+                format!("row {} follows row {}: rows are missing or out of order", r.seq, expected - 1),
+            );
+        }
+        if r.prev != prev {
+            fail(f, Some(r), "chain", "its prev is not the previous row's hash".into());
+        }
+        if row_hash_of(r) != r.hash {
+            fail(f, Some(r), "hash", "its hash does not match its columns: the row was changed".into());
+        }
+        if !is_canonical(&r.body)
+            || serde_json::from_str::<RecordBody>(&r.body).map(|b| b.kind()).ok().as_deref() != Some(r.kind.as_str())
+        {
+            fail(f, Some(r), "body", "its body is not a row body of its kind".into());
+        }
+        prev = r.hash.clone();
+        expected = r.seq.saturating_add(1);
+    }
+    let (last_seq, last_hash) = b.rows.last().map_or((0, GENESIS.to_string()), |r| (r.seq, r.hash.clone()));
+    match (&b.head, &b.team) {
+        (Some(h), Some(t)) => {
+            if !(h.by == b.machine && h.verify(&grant::domain(t), HEAD_KIND)) {
+                fail(f, None, "head", "its head is not signed by the machine under the bundle's team".into());
+            } else if h.body.seq != last_seq || h.body.hash != last_hash || h.body.exported_at != b.exported_at {
+                fail(
+                    f,
+                    None,
+                    "head",
+                    format!(
+                        "its signed head names row {}, but the last row is {last_seq}: rows were cut or added",
+                        h.body.seq
+                    ),
+                );
+            }
+        }
+        (None, Some(_)) => fail(f, None, "head", "it has no signed head".into()),
+        (_, None) => {
+            f.put(false, true, None, "head", format!("{label}the machine was in no team at export: no head to check"))
+        }
+    }
+}
+
+/// V1 and V2 alone, for `huddle doctor`: the failures, in row order.
+pub fn chain_failures(b: &Bundle) -> Vec<Finding> {
+    let mut f = Findings { since: None, failures: Vec::new(), warnings: Vec::new() };
+    check_chain(b, &mut f, "");
+    f.failures
+}
+
+/// The admissions on the way from the founder, and the three member entries, as `TeamState` takes them.
+fn check_entries(e: &Evidence) -> Result<(), String> {
+    let id = &e.team_id;
+    let mut admitted: HashSet<EndpointId> = HashSet::new();
+    loop {
+        let before = admitted.len();
+        for a in &e.admissions {
+            let ep = a.body.endpoint;
+            if admitted.contains(&ep) || !a.body.active || !a.verify(id, "member") {
+                continue;
+            }
+            let vouched = if a.by == ep { ep == e.founder } else { admitted.contains(&a.by) };
+            if vouched {
+                admitted.insert(ep);
+            }
+        }
+        if admitted.len() == before {
+            break;
+        }
+    }
+    for (what, m) in [("approver's", &e.approver_entry), ("grantor's", &e.grantor_entry), ("gate's", &e.gate_entry)] {
+        check(m.verify(id, "member"), &format!("the {what} member entry does not verify"))?;
+        check(
+            admitted.contains(&m.body.endpoint),
+            &format!("the {what} machine is not admitted back to the founder by the admissions the record holds"),
+        )?;
+        check(
+            admitted.contains(&m.by) && !(m.by == m.body.endpoint && m.by != e.founder),
+            &format!("the {what} member entry is not signed by an admitted machine"),
+        )?;
+        check(m.body.active, &format!("the {what} machine was not active"))?;
+    }
+    Ok(())
+}
+
+/// The machines of `person` a project entry holds: those it pins, and those they admitted for the same person.
+fn project_machines(e: &Evidence, pins: &[EndpointId], person: &str) -> HashSet<EndpointId> {
+    let mut set: HashSet<EndpointId> = pins.iter().copied().collect();
+    loop {
+        let before = set.len();
+        for a in &e.admissions {
+            if a.by != a.body.endpoint && a.body.person == person && set.contains(&a.by) {
+                set.insert(a.body.endpoint);
+            }
+        }
+        if set.len() == before {
+            return set;
+        }
+    }
+}
+
+/// Grant rules 1 to 11 (`grant::may_use`) at `at`, the gate's clock when it took the answer, from what the answer row
+/// holds. Rule 2 (revoked) cannot be known offline past what the gate had received, and rule 12 is not checked.
+pub fn check_grant_at(e: &Evidence, req: &ApprovalRequest, a: &ApprovalAnswer, at: i64) -> Result<(), String> {
+    let g = &e.grant;
+    let gb = &g.body;
+    let domain = crate::verify::team_key(&e.team_id, &e.founder);
+    let (ae, gre, ge) = (&e.approver_entry.body, &e.grantor_entry.body, &e.gate_entry.body);
+    check(gb.id == a.grant, "the grant in the row is not the one the answer names")?;
+    check(
+        gb.right == Right::Approve && gb.grantee == a.approver && ae.person == a.approver,
+        "rule 1: the grant is not an approve grant for the approver",
+    )?;
+    check(at < grant::effective_expiry(gb, e.grant_received_at), "rule 3: the grant had ended at decided_at")?;
+    check(
+        gb.issued_at <= e.grant_received_at.saturating_add(grant::SKEW_MS),
+        "rule 4: the grant was issued later than it arrived",
+    )?;
+    check(grant::well_formed(g) && g.verify(&domain, grant::KIND), "rule 5: the grant's signature does not match")?;
+    check(
+        g.by == gre.endpoint && gre.person == gb.grantor && gre.active,
+        "rule 6: the grant is not signed by an active machine of the grantor",
+    )?;
+    check(
+        gb.grantor == req.owner && ge.person == gb.grantor && ge.endpoint == req.origin && ge.active,
+        "rule 7: the grantor is not the session's owner on the gate machine",
+    )?;
+    check(
+        gb.session.as_ref().is_none_or(|s| s.origin == req.origin && s.session == req.session),
+        "rule 8: the grant covers another session",
+    )?;
+    check(ae.active && ae.person == a.approver, "rule 9: the approver's machine was not an active one of theirs")?;
+    check(
+        gb.to.iter().any(|p| p.endpoint == ae.endpoint && p.entry == ae.ts),
+        "rule 10: the grant does not pin the approver's machine with that member entry",
+    )?;
+    let p = e.project.as_ref().ok_or("rule 11: the row holds no project entry")?;
+    let pb = &p.body;
+    check(p.verify(&e.team_id, "project"), "rule 11: the project entry's signature does not match")?;
+    check(pb.project == gb.project && pb.project == req.project, "rule 11: the project entry is another project")?;
+    check(!pb.archived, "rule 11: the project was archived")?;
+    let repo = req.repo.as_deref().map(crate::project::repo_key);
+    check(
+        pb.repos.iter().any(|r| r == crate::project::EVERY || Some(r) == repo.as_ref()),
+        "rule 11: the project does not list the session's repository",
+    )?;
+    let holds = |person: &str, m: &EndpointId| {
+        pb.members.get(person).is_some_and(|pins| project_machines(e, pins, person).contains(m))
+    };
+    check(
+        holds(&a.approver, &ae.endpoint) && holds(&req.owner, &req.origin),
+        "rule 11: the project does not hold both machines",
+    )?;
+    Ok(())
+}
+
+/// V9 for one witness: its own chain, then whether it and `b` tell the same story of every request `b`'s machine sent
+/// it. Findings carry the time of the row they are about, for `since`.
+pub fn compare_witness(b: &Bundle, w: &Bundle, since: Option<i64>) -> (Vec<Finding>, Vec<Finding>) {
+    let label = format!("witness {}: ", w.machine.fmt_short());
+    let mut f = Findings { since, failures: Vec::new(), warnings: Vec::new() };
+    check_chain(w, &mut f, &label);
+    let mut requests: HashSet<&str> = HashSet::new();
+    let mut settled: HashSet<&str> = HashSet::new();
+    for r in &b.rows {
+        let Some(id) = r.request.as_deref() else { continue };
+        match r.kind.as_str() {
+            "request" => {
+                requests.insert(id);
+            }
+            "answer" | "answer_rejected" | "timeout" | "withdrawn" => {
+                settled.insert(id);
+            }
+            _ => {}
+        }
+    }
+    let mut answered: Vec<&Signed<ApprovalAnswer>> = Vec::new();
+    let mut witness_rows: Vec<(&RecordRow, Signed<ApprovalAnswer>)> = Vec::new();
+    for r in &w.rows {
+        if let Ok(RecordBody::Answered { answer, .. }) = serde_json::from_str::<RecordBody>(&r.body) {
+            witness_rows.push((r, answer));
+        }
+    }
+    for (r, a) in &witness_rows {
+        answered.push(a);
+        if a.body.origin != b.machine || a.by != w.machine {
+            continue;
+        }
+        let id = a.body.request.as_str();
+        let detail = if !requests.contains(id) {
+            Some(format!(
+                "the records disagree: {} answered request {id}, which this record does not hold",
+                a.body.approver
+            ))
+        } else if !settled.contains(id) {
+            Some(format!(
+                "the records disagree: {} answered request {id}, and this record holds no answer, rejection, timeout or \
+                 withdrawal for it",
+                a.body.approver
+            ))
+        } else {
+            None
+        };
+        if let Some(d) = detail
+            && since.is_none_or(|s| r.at >= s)
+        {
+            f.failures.push(Finding {
+                seq: None,
+                request: Some(id.into()),
+                check: "witness".into(),
+                detail: format!("{label}{d}"),
+            });
+        }
+    }
+    for r in &b.rows {
+        let Ok(RecordBody::Answer { answer, .. }) = serde_json::from_str::<RecordBody>(&r.body) else { continue };
+        if answer.body.decision != Decision::Allow || answer.by != w.machine || !f.in_span(r.at) {
+            continue;
+        }
+        if !answered.iter().any(|x| **x == answer) {
+            f.fail(
+                r,
+                "witness",
+                format!(
+                    "{label}the records disagree: the approver's record holds no answered row with this signed allow"
+                ),
+            );
+        }
+    }
+    (f.failures, f.warnings)
+}
+
+/// The gate's agents' settings that say a gated call could run unasked: its entry missing, not set to block on
+/// failure, or every hook off.
+fn settings_off(s: &[SettingsSeen]) -> Vec<String> {
+    let mut out = Vec::new();
+    for x in s {
+        if x.disable_all_hooks {
+            out.push(format!("{}: disableAllHooks is on (hooks reported off)", x.agent));
+        } else if !x.entry {
+            out.push(format!("{}: the gate's entry is missing (hooks reported off)", x.agent));
+        } else if !x.on_failure_block {
+            out.push(format!("{}: the gate's entry does not block when the hook fails", x.agent));
+        }
+    }
+    out
+}
+
+/// Checks a bundle offline: V1 to V9 (DESIGN.md, "The approval record and `huddle approvals verify`"). Pure: what it
+/// knows is in the bundle and the witnesses.
+pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
+    let mut f = Findings { since: o.since, failures: Vec::new(), warnings: Vec::new() };
+    check_chain(b, &mut f, "");
+    if b.exported_at > now.saturating_add(grant::SKEW_MS) {
+        f.put(false, true, None, "clock", "it says it was exported later than this computer's clock allows".into());
+    }
+    let domain = b.team.as_ref().map(grant::domain);
+    let mut c = Counts::default();
+    // (team, project) to the hash of the latest policy row, None once cleared.
+    let mut policies: HashMap<(String, String), Option<String>> = HashMap::new();
+    let mut requests: HashMap<String, ApprovalRequest> = HashMap::new();
+    let mut answers: HashMap<String, u32> = HashMap::new();
+    let mut allowed_calls: HashMap<(String, String), u32> = HashMap::new();
+    let mut off_since: Option<&RecordRow> = None;
+    let mut last: Option<&RecordRow> = None;
+    let mut other_teams: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    let gap_ms = 2 * HEARTBEAT_SECS as i64 * 1000;
+    let any_policy = |p: &HashMap<(String, String), Option<String>>| p.values().any(Option::is_some);
+    for r in &b.rows {
+        let span = f.in_span(r.at);
+        if let Some(l) = last
+            && any_policy(&policies)
+            && r.at - l.at > gap_ms
+        {
+            f.warn(r, "heartbeat", format!(
+                "no row for {} h before this one while a policy existed: the daemon was not running, or rows were cut",
+                (r.at - l.at) / 3_600_000
+            ));
+        }
+        last = Some(r);
+        if domain.as_deref() != Some(r.team.as_str()) && span {
+            other_teams.entry(r.team.clone()).or_insert((r.seq, 0)).1 += 1;
+        }
+        let Ok(body) = serde_json::from_str::<RecordBody>(&r.body) else { continue };
+        match body {
+            RecordBody::Policy { project, policy, hash } => {
+                let h = policy.as_ref().map(policy_hash);
+                if hash != h {
+                    f.fail(r, "policy", "the policy row's hash is not its policy's");
+                }
+                policies.insert((r.team.clone(), project), h);
+            }
+            RecordBody::Request { request, input, .. } => {
+                if span {
+                    c.requests += 1;
+                }
+                let rb = &request.body;
+                if !request.verify(&r.team, REQUEST_KIND) {
+                    f.fail(r, "request", "its signature does not match");
+                }
+                if request.by != b.machine || rb.origin != b.machine {
+                    f.fail(r, "request", "it is not signed by the gate machine as its origin");
+                }
+                let formed = match &input {
+                    Some(i) => well_formed_request(&request, i),
+                    None => {
+                        f.warn(r, "binding", "input not in the bundle: binding to the exact input not checked");
+                        well_formed_fields(&request)
+                    }
+                };
+                if let Err(why) = formed {
+                    f.fail(r, "request", why);
+                }
+                if r.request.as_deref() != Some(rb.id.as_str())
+                    || r.session.as_deref() != Some(rb.session.as_str())
+                    || r.call.as_deref() != Some(rb.tool_use_id.as_str())
+                {
+                    f.fail(r, "request", "the row's columns do not name its request");
+                }
+                match policies.get(&(r.team.clone(), rb.project.clone())) {
+                    Some(Some(h)) if *h == rb.policy_hash => {}
+                    _ => f.fail(r, "policy", "policy changed outside `huddle gate`: the request was judged under a policy no policy row before it holds"),
+                }
+                requests.insert(rb.id.clone(), rb.clone());
+            }
+            RecordBody::Received { request, input, .. } => {
+                if let Some(i) = &input
+                    && let Err(why) = well_formed_request(&request, i)
+                {
+                    f.fail(r, "received", why);
+                }
+            }
+            RecordBody::Answer { answer, decided_at, evidence } => {
+                let ab = &answer.body;
+                let n = answers.entry(ab.request.clone()).or_insert(0);
+                *n += 1;
+                if *n > 1 {
+                    f.fail(r, "single use", "a second answer row for one request");
+                }
+                if r.request.as_deref() != Some(ab.request.as_str()) {
+                    f.fail(r, "binding", "the row's request column is not the request the answer names");
+                }
+                let Some(req) = requests.get(&ab.request) else {
+                    f.fail(r, "single use", "an answer with no earlier request row");
+                    continue;
+                };
+                if ab.decision == Decision::Allow {
+                    let k = allowed_calls.entry((req.session.clone(), req.tool_use_id.clone())).or_insert(0);
+                    *k += 1;
+                    if *k > 1 {
+                        f.fail(r, "single use", "a second allowed answer for one tool call");
+                    }
+                }
+                if span {
+                    match ab.decision {
+                        Decision::Allow => c.allowed += 1,
+                        Decision::Refuse => c.refused += 1,
+                    }
+                }
+                if !(answer.by == evidence.approver_entry.body.endpoint && answer.verify(&r.team, ANSWER_KIND)) {
+                    f.fail(r, "approver signature", "the answer is not signed by the approver machine the row names");
+                    continue;
+                }
+                if let Err(why) = check_answer(&r.team, req, &answer, decided_at) {
+                    f.fail(r, "binding", why);
+                }
+                if crate::verify::team_key(&evidence.team_id, &evidence.founder) != r.team {
+                    f.fail(r, "roster", "the row's evidence is of another team");
+                }
+                if let Err(why) = check_entries(&evidence) {
+                    f.fail(r, "roster", why);
+                }
+                if let Err(why) = check_grant_at(&evidence, req, ab, decided_at) {
+                    f.fail(r, "grant", why);
+                }
+            }
+            RecordBody::Timeout {} if span => c.timed_out += 1,
+            RecordBody::NoApprover { .. } if span => c.no_approver += 1,
+            RecordBody::Withdrawn {} if span => c.withdrawn += 1,
+            RecordBody::Ran { .. } if span => c.ran += 1,
+            RecordBody::RanChanged { .. } => {
+                if span {
+                    c.ran_changed += 1;
+                }
+                f.fail(r, "ran changed", "the call ran with another input than was approved");
+            }
+            RecordBody::RanAfterDeny { .. } => {
+                if span {
+                    c.ran_after_deny += 1;
+                }
+                f.fail(r, "ran after deny", "the call ran though the gate did not allow it");
+            }
+            RecordBody::Ungated { tool, rule, gate_off, .. } => {
+                if span {
+                    c.ungated += 1;
+                }
+                let why = if gate_off {
+                    "the gate was off (`huddle gate off`) when it ran"
+                } else {
+                    "the pre-tool hook did not ask the gate (a bypass mode, or hooks taken out)"
+                };
+                f.fail(r, "ungated", format!("a {tool} call that the rule {rule} gates ran with no request: {why}"));
+            }
+            RecordBody::GateOff { .. } => {
+                if off_since.is_none() {
+                    off_since = Some(r);
+                    if span {
+                        c.gate_off_periods += 1;
+                    }
+                }
+            }
+            RecordBody::GateOn {} => {
+                if let Some(start) = off_since.take() {
+                    f.warn(start, "gate off", format!("the gate was off from row {} to row {}", start.seq, r.seq));
+                }
+            }
+            RecordBody::Settings { settings } if off_since.is_none() && any_policy(&policies) => {
+                for s in settings_off(&settings) {
+                    f.warn(r, "settings", s);
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(start) = off_since {
+        f.warn(start, "gate off", format!("the gate was off from row {} to the end of the record", start.seq));
+    }
+    if let Some(l) = last
+        && any_policy(&policies)
+        && b.exported_at - l.at > gap_ms
+    {
+        f.warn(
+            l,
+            "heartbeat",
+            format!(
+                "no row for {} h after this one while a policy existed, up to the export",
+                (b.exported_at - l.at) / 3_600_000
+            ),
+        );
+    }
+    for (team, (seq, n)) in other_teams {
+        f.warnings.push(Finding {
+            seq: Some(seq),
+            request: None,
+            check: "team".into(),
+            detail: format!(
+                "{n} rows of another team ({}): roster checks unknown",
+                team.split('/').next().unwrap_or_default()
+            ),
+        });
+    }
+    for w in &o.witnesses {
+        let (fails, warns) = compare_witness(b, w, o.since);
+        f.failures.extend(fails);
+        f.warnings.extend(warns);
+    }
+    f.failures.sort_by_key(|x| x.seq);
+    f.warnings.sort_by_key(|x| x.seq);
+    let ok = f.failures.is_empty() && !(o.strict && !f.warnings.is_empty());
+    VerifyReport {
+        ok,
+        rows: b.rows.len() as u64,
+        checked_since: o.since,
+        failures: f.failures,
+        warnings: f.warnings,
+        counts: c,
+    }
+}
+
+/// What `huddle approvals verify` cannot check, in plain words.
+pub const NOT_CHECKED: &str = "Not checked: grant rule 12 (whether the approver's machine could see the session under \
+     the team's scope at that time); revokes the gate never received; whether the record is complete (its owner holds \
+     the key and can delete it, or rebuild and reseal the chain: a witness bundle from each approver catches that for \
+     answered requests); and the gate's clock, whose word every time is.";
 
 #[cfg(test)]
 mod tests {
@@ -1029,5 +1712,384 @@ mod tests {
         assert_eq!(p, policy_hash(&Q { rules: vec!["all".into()], v: 1 }));
         assert_ne!(p, policy_hash(&P { v: 1, rules: vec!["writes".into()] }));
         assert!(is_hex(&p, 64));
+    }
+
+    // `verify_bundle`, over real records: alex's gate and bob's approver as two test daemons (`daemon::record_fixture`).
+
+    use crate::daemon::record_fixture::{Extra, Scenario, scenario};
+
+    fn verify(b: &Bundle) -> VerifyReport {
+        verify_bundle(b, &VerifyOpts::default(), b.exported_at)
+    }
+
+    fn with_witness(s: &Scenario, b: &Bundle) -> VerifyReport {
+        let o = VerifyOpts { witnesses: vec![s.approver.clone()], ..Default::default() };
+        verify_bundle(b, &o, b.exported_at)
+    }
+
+    /// (seq, check) of each failure.
+    fn failed(r: &VerifyReport) -> Vec<(Option<u64>, String)> {
+        r.failures.iter().map(|f| (f.seq, f.check.clone())).collect()
+    }
+
+    fn body(r: &RecordRow) -> RecordBody {
+        serde_json::from_str(&r.body).unwrap()
+    }
+
+    fn set_body(r: &mut RecordRow, b: &RecordBody) {
+        r.body = canonical_json(&serde_json::to_value(b).unwrap());
+    }
+
+    /// The index of the `n`th row of `kind`.
+    fn nth(b: &Bundle, kind: &str, n: usize) -> usize {
+        b.rows.iter().enumerate().filter(|(_, r)| r.kind == kind).nth(n).unwrap().0
+    }
+
+    /// What the gate machine's owner can do with its key: number the rows again from 1, chain and seal them, and sign
+    /// a new head.
+    fn reseal(b: &mut Bundle, key: &SecretKey) {
+        let mut prev = GENESIS.to_string();
+        for (i, r) in b.rows.iter_mut().enumerate() {
+            r.seq = i as u64 + 1;
+            r.prev = prev.clone();
+            r.hash = row_hash_of(r);
+            r.sig = Signed::new(RowSeal { v: 1, seq: r.seq, hash: r.hash.clone() }, key, &r.team, RECORD_KIND).sig;
+            prev = r.hash.clone();
+        }
+        let last = b.rows.last().unwrap();
+        let head = RecordHead { v: 1, seq: last.seq, hash: last.hash.clone(), exported_at: b.exported_at };
+        b.head = Some(Signed::new(head, key, &grant::domain(b.team.as_ref().unwrap()), HEAD_KIND));
+    }
+
+    #[tokio::test]
+    async fn a_clean_record_verifies() {
+        let s = scenario(Extra::default()).await;
+        let r = verify(&s.gate);
+        assert!(r.ok && r.failures.is_empty() && r.warnings.is_empty(), "{r:#?}");
+        assert_eq!(r.rows, s.gate.rows.len() as u64);
+        let c = &r.counts;
+        assert_eq!((c.requests, c.allowed, c.refused, c.ran, c.ungated), (3, 2, 1, 1, 0));
+        let r = with_witness(&s, &s.gate);
+        assert!(r.ok, "{r:#?}");
+        // The approver's own bundle verifies too.
+        assert!(verify(&s.approver).ok, "{:#?}", verify(&s.approver));
+    }
+
+    #[tokio::test]
+    async fn editing_a_row_body_fails_hash_at_that_row() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "answer", 0);
+        let RecordBody::Answer { answer, decided_at, evidence } = body(&b.rows[i]) else { panic!() };
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at: decided_at + 1, evidence });
+        let r = verify(&b);
+        let seq = b.rows[i].seq;
+        assert!(!r.ok);
+        assert!(failed(&r).contains(&(Some(seq), "hash".into())), "{r:#?}");
+        // The next row still chains to the stored hash.
+        assert!(!failed(&r).contains(&(Some(seq + 1), "chain".into())), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn editing_a_row_and_recomputing_its_hash_fails_the_seal_and_next_prev() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "request", 1);
+        b.rows[i].at += 1;
+        b.rows[i].hash = row_hash_of(&b.rows[i]);
+        let seq = b.rows[i].seq;
+        let r = verify(&b);
+        let f = failed(&r);
+        assert!(f.contains(&(Some(seq), "seal".into())), "{r:#?}");
+        assert!(f.contains(&(Some(seq + 1), "chain".into())), "{r:#?}");
+        assert!(!f.contains(&(Some(seq), "hash".into())), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn dropping_a_row_fails_with_a_seq_gap_and_prev_mismatch() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "answer", 1);
+        let next = b.rows[i + 1].seq;
+        b.rows.remove(i);
+        let r = verify(&b);
+        let chain: Vec<&Finding> = r.failures.iter().filter(|f| f.seq == Some(next) && f.check == "chain").collect();
+        assert!(chain.iter().any(|f| f.detail.contains("rows are missing")), "{r:#?}");
+        assert!(chain.iter().any(|f| f.detail.contains("prev")), "{r:#?}");
+        // Cut from the end instead: the signed head names a later row.
+        let mut b = s.gate.clone();
+        b.rows.pop();
+        let r = verify(&b);
+        assert!(r.failures.iter().any(|f| f.check == "head" && f.detail.contains("rows were cut")), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn swapping_two_answers_fails_binding_and_chain() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let (i, j) = (nth(&b, "answer", 0), nth(&b, "answer", 1));
+        let (
+            RecordBody::Answer { answer: x, decided_at: dx, evidence: ex },
+            RecordBody::Answer { answer: y, decided_at: dy, evidence: ey },
+        ) = (body(&b.rows[i]), body(&b.rows[j]))
+        else {
+            panic!()
+        };
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer: y, decided_at: dx, evidence: ex });
+        set_body(&mut b.rows[j], &RecordBody::Answer { answer: x, decided_at: dy, evidence: ey });
+        let r = verify(&b);
+        let f = failed(&r);
+        for k in [i, j] {
+            assert!(f.contains(&(Some(b.rows[k].seq), "hash".into())), "{r:#?}");
+            assert!(f.contains(&(Some(b.rows[k].seq), "binding".into())), "{r:#?}");
+        }
+        // Resealed by the gate's key, the chain holds, and the binding still fails.
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        assert!(r.failures.iter().all(|f| f.check != "hash" && f.check != "seal"), "{r:#?}");
+        assert!(failed(&r).contains(&(Some(b.rows[j].seq), "binding".into())), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn rebuilding_and_resealing_the_chain_without_an_answer_passes_alone_but_fails_against_the_witness() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        // The first allow, and the ran row after it, taken out; the chain built again with the gate's key.
+        let i = nth(&b, "answer", 0);
+        let request = b.rows[i].request.clone();
+        b.rows.retain(|r| !(r.request == request && (r.kind == "answer" || r.kind == "ran")));
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        assert!(r.ok && r.failures.is_empty(), "{r:#?}");
+        assert_eq!(r.counts.allowed, 1);
+        let r = with_witness(&s, &b);
+        assert!(!r.ok);
+        assert!(
+            r.failures
+                .iter()
+                .any(|f| f.check == "witness" && f.request == request && f.detail.contains("the records disagree")),
+            "{r:#?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_fabricated_allow_fails_the_approver_signature() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = b
+            .rows
+            .iter()
+            .position(
+                |r| matches!(body(r), RecordBody::Answer { answer, .. } if answer.body.decision == Decision::Refuse),
+            )
+            .unwrap();
+        let RecordBody::Answer { mut answer, decided_at, evidence } = body(&b.rows[i]) else { panic!() };
+        answer.body.decision = Decision::Allow;
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        assert!(failed(&r).contains(&(Some(b.rows[i].seq), "approver signature".into())), "{r:#?}");
+        // Signed by the gate's own key instead: still not the approver's.
+        let RecordBody::Answer { mut answer, decided_at, evidence } = body(&b.rows[i]) else { panic!() };
+        let domain = grant::domain(b.team.as_ref().unwrap());
+        answer = Signed::new(answer.body, &s.gate_key, &domain, ANSWER_KIND);
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        reseal(&mut b, &s.gate_key);
+        assert!(failed(&verify(&b)).contains(&(Some(b.rows[i].seq), "approver signature".into())));
+    }
+
+    #[tokio::test]
+    async fn an_answer_under_an_expired_grant_at_decided_at_fails() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "answer", 0);
+        let RecordBody::Answer { answer, evidence, .. } = body(&b.rows[i]) else { panic!() };
+        let end = grant::effective_expiry(&evidence.grant.body, evidence.grant_received_at);
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at: end, evidence });
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        let f = r.failures.iter().find(|f| f.seq == Some(b.rows[i].seq) && f.check == "grant");
+        assert!(f.is_some_and(|f| f.detail.starts_with("rule 3")), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn an_answer_by_a_machine_not_pinned_fails() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let team = b.team.clone().unwrap();
+        let domain = grant::domain(&team);
+        let i = nth(&b, "answer", 0);
+        let RecordBody::Answer { answer, decided_at, mut evidence } = body(&b.rows[i]) else { panic!() };
+        // bob's tablet signs the same answer: it is bob's, active and in the project, but the grant does not pin it.
+        let tablet = s.tablet.public();
+        let answer = Signed::new(answer.body, &s.tablet, &domain, ANSWER_KIND);
+        evidence.approver_entry = team.members[&tablet.to_string()].clone();
+        evidence.admissions.push(team.admissions[&tablet.to_string()].clone());
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        let f = r.failures.iter().find(|f| f.seq == Some(b.rows[i].seq) && f.check == "grant");
+        assert!(f.is_some_and(|f| f.detail.starts_with("rule 10")), "{r:#?}");
+        assert!(r.failures.iter().all(|f| f.check != "approver signature" && f.check != "roster"), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn two_accepted_answers_for_one_request_fail_single_use() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "answer", 0);
+        let copy = b.rows[i].clone();
+        b.rows.insert(i + 1, copy);
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        let seq = b.rows[i + 1].seq;
+        assert!(failed(&r).contains(&(Some(seq), "single use".into())), "{r:#?}");
+        assert!(r.failures.iter().any(|f| f.detail == "a second answer row for one request"));
+        assert!(r.failures.iter().any(|f| f.detail == "a second allowed answer for one tool call"));
+    }
+
+    #[tokio::test]
+    async fn an_ungated_row_fails_and_names_gate_off() {
+        let s = scenario(Extra { ungated: true, ungated_gate_off: true, ..Default::default() }).await;
+        let r = verify(&s.gate);
+        let ungated: Vec<&Finding> = r.failures.iter().filter(|f| f.check == "ungated").collect();
+        assert_eq!(ungated.len(), 2, "{r:#?}");
+        assert!(ungated[0].detail.contains("did not ask the gate"), "{r:#?}");
+        assert!(ungated[1].detail.contains("the gate was off"), "{r:#?}");
+        assert_eq!((r.counts.ungated, r.counts.gate_off_periods), (2, 1));
+        assert!(r.warnings.iter().any(|w| w.check == "gate off" && w.detail.contains("to the end")), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn ran_changed_and_ran_after_deny_fail() {
+        let s = scenario(Extra { ran_changed: true, ran_after_deny: true, ..Default::default() }).await;
+        let r = verify(&s.gate);
+        let f: Vec<String> = r.failures.iter().map(|f| f.check.clone()).collect();
+        assert_eq!(f, ["ran changed", "ran after deny"], "{r:#?}");
+        assert_eq!((r.counts.ran_changed, r.counts.ran_after_deny), (1, 1));
+    }
+
+    #[tokio::test]
+    async fn a_policy_row_edited_breaks_the_chain_and_a_request_policy_hash_mismatch_fails() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "policy", 0);
+        let RecordBody::Policy { project, policy: Some(mut p), hash } = body(&b.rows[i]) else { panic!() };
+        p.rules = vec!["command:rm".into()];
+        set_body(&mut b.rows[i], &RecordBody::Policy { project: project.clone(), policy: Some(p.clone()), hash });
+        let r = verify(&b);
+        let f = failed(&r);
+        assert!(f.contains(&(Some(b.rows[i].seq), "hash".into())), "{r:#?}");
+        assert!(f.contains(&(Some(b.rows[i].seq), "policy".into())), "{r:#?}");
+        // Its hash made to match, and the chain resealed: every request was judged under another policy.
+        let hash = Some(p.hash());
+        set_body(&mut b.rows[i], &RecordBody::Policy { project, policy: Some(p), hash });
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        let mismatched: Vec<&Finding> = r.failures.iter().filter(|f| f.check == "policy").collect();
+        assert_eq!(mismatched.len(), 3, "{r:#?}");
+        assert!(mismatched[0].detail.contains("policy changed outside `huddle gate`"));
+        assert!(r.failures.iter().all(|f| f.check == "policy"), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn heartbeat_gap_warns_and_fails_with_strict() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let gap = 3 * 3_600_000;
+        let i = nth(&b, "request", 1);
+        for r in &mut b.rows[i..] {
+            r.at += gap;
+        }
+        b.exported_at += gap;
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        assert!(r.ok, "{r:#?}");
+        let w = r.warnings.iter().find(|w| w.check == "heartbeat");
+        assert!(w.is_some_and(|w| w.seq == Some(b.rows[i].seq) && w.detail.contains("no row for 3 h")), "{r:#?}");
+        let strict = verify_bundle(&b, &VerifyOpts { strict: true, ..Default::default() }, b.exported_at);
+        assert!(!strict.ok && strict.failures.is_empty());
+    }
+
+    #[tokio::test]
+    async fn since_limits_findings_but_the_chain_is_checked_whole() {
+        let s = scenario(Extra { ran_changed: true, ..Default::default() }).await;
+        let mut b = s.gate.clone();
+        b.rows[1].at += 1;
+        let all = verify(&b);
+        assert!(failed(&all).contains(&(Some(2), "hash".into())), "{all:#?}");
+        assert!(all.failures.iter().any(|f| f.check == "ran changed"), "{all:#?}");
+        let after = b.exported_at + 1;
+        let r = verify_bundle(&b, &VerifyOpts { since: Some(after), ..Default::default() }, b.exported_at);
+        assert_eq!(r.checked_since, Some(after));
+        assert!(failed(&r).contains(&(Some(2), "hash".into())), "{r:#?}");
+        assert!(r.failures.iter().all(|f| f.check != "ran changed"), "{r:#?}");
+        assert_eq!(r.counts, Counts::default());
+        // Only the late span: the clean copy passes.
+        let r = verify_bundle(&s.gate, &VerifyOpts { since: Some(after), ..Default::default() }, b.exported_at);
+        assert!(r.ok, "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn redacted_bundle_verifies_signatures_and_reports_binding_unchecked() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        redact(&mut b);
+        for r in b.rows.iter().filter(|r| r.kind == "request") {
+            assert!(matches!(body(r), RecordBody::Request { input: None, .. }), "{}", r.body);
+        }
+        assert_ne!(b.rows, s.gate.rows);
+        let r = verify(&b);
+        assert!(r.ok && r.failures.is_empty(), "{r:#?}");
+        let unchecked: Vec<&Finding> = r.warnings.iter().filter(|w| w.check == "binding").collect();
+        assert_eq!(unchecked.len(), 3, "{r:#?}");
+        assert_eq!(unchecked[0].detail, "input not in the bundle: binding to the exact input not checked");
+        // The approver's received rows hold the input too: redacted, its bundle verifies.
+        let mut a = s.approver.clone();
+        redact(&mut a);
+        assert!(!a.body_text().contains("rm -rf build"));
+        assert!(with_witness(&Scenario { approver: a, ..s }, &b).ok);
+    }
+
+    impl Bundle {
+        fn body_text(&self) -> String {
+            self.rows.iter().map(|r| r.body.as_str()).collect()
+        }
+    }
+
+    #[tokio::test]
+    async fn export_never_holds_the_team_link_or_invites() {
+        let s = scenario(Extra::default()).await;
+        for b in [&s.gate, &s.approver] {
+            let team = b.team.as_ref().unwrap();
+            assert!(team.link.is_none() && team.invites.is_empty() && team.projects.is_empty());
+            assert!(team.attestations.is_empty());
+            let text = serde_json::to_string(b).unwrap();
+            assert!(!text.contains(&s.link_secret), "the team link's secret is in the bundle");
+            assert!(!text.contains(&crate::team::hash(&s.link_secret)), "the link's invite is in the bundle");
+            let back: Bundle = serde_json::from_str(&text).unwrap();
+            assert_eq!(&back, b);
+        }
+    }
+
+    #[tokio::test]
+    async fn rows_of_another_team_are_reported_unknown() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let mut other = b.rows.last().unwrap().clone();
+        other.team = format!("{}/{}", "f".repeat(32), SecretKey::generate().public());
+        other.kind = "timeout".into();
+        other.body = canonical_json(&serde_json::to_value(RecordBody::Timeout {}).unwrap());
+        b.rows.insert(1, other);
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        assert!(r.ok, "{r:#?}");
+        let w = r.warnings.iter().find(|w| w.check == "team");
+        assert!(
+            w.is_some_and(|w| w.seq == Some(2)
+                && w.detail.contains("roster checks unknown")
+                && w.detail.contains(&"f".repeat(32))),
+            "{r:#?}"
+        );
     }
 }

@@ -820,6 +820,12 @@ pub(crate) fn hhmmss(ms: i64) -> String {
     format!("{h:02}:{m:02}:{s:02}")
 }
 
+/// `ms` since the epoch as `HH:MM:SS YYYY-MM-DD`, local time.
+pub(crate) fn hms_date(ms: i64) -> String {
+    let (y, mo, d, h, m, s) = local(ms);
+    format!("{h:02}:{m:02}:{s:02} {y:04}-{mo:02}-{d:02}")
+}
+
 /// `ms` since the epoch as `YYYY-MM-DD HH:MM`.
 fn date_time(ms: i64) -> String {
     let (y, mo, d, h, m, _) = local(ms);

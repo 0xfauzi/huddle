@@ -185,17 +185,9 @@ impl Daemon {
         // The policies of this machine's projects that cover the session, in project-id order: the first with a
         // matching rule decides.
         let Some(team) = self.team_state() else { return Ok(allow(None)) };
-        let me = self.key.public();
-        let matched = {
-            let gs = self.gate.lock().unwrap();
-            let mut projects = team.projects();
-            projects.sort_by(|a, b| a.id.cmp(&b.id));
-            projects.into_iter().filter(|p| !p.archived && p.has(&me) && p.lists(repo.as_deref())).find_map(|p| {
-                let (policy, hash) = gs.policies.get(&p.id)?;
-                gate::first_match(policy, &facts).map(|r| (p.id.clone(), r.to_string(), policy.clone(), hash.clone()))
-            })
+        let Some((project, rule, policy, policy_hash)) = self.policy_match(&team, repo.as_deref(), &facts) else {
+            return Ok(allow(None));
         };
-        let Some((project, rule, policy, policy_hash)) = matched else { return Ok(allow(None)) };
         if self.cfg.off_in(&cwd) {
             let why = "this folder is off for Huddle, so no teammate can be asked".to_string();
             let text = format!(
@@ -248,6 +240,25 @@ impl Daemon {
         })
     }
 
+    /// The policy rule that gates a call with `facts` in a session in `repo`: of this machine's projects that cover the
+    /// session, in project-id order, the first whose policy has a matching rule decides. With the project, the policy
+    /// and its hash.
+    fn policy_match(
+        &self,
+        team: &crate::team::TeamState,
+        repo: Option<&str>,
+        facts: &gate::CallFacts,
+    ) -> Option<(String, String, Policy, String)> {
+        let me = self.key.public();
+        let gs = self.gate.lock().unwrap();
+        let mut projects = team.projects();
+        projects.sort_by(|a, b| a.id.cmp(&b.id));
+        projects.into_iter().filter(|p| !p.archived && p.has(&me) && p.lists(repo)).find_map(|p| {
+            let (policy, hash) = gs.policies.get(&p.id)?;
+            gate::first_match(policy, facts).map(|r| (p.id.clone(), r.to_string(), policy.clone(), hash.clone()))
+        })
+    }
+
     /// The request the gate made about a call, and whether it was allowed with which input: from memory, else from the
     /// record.
     fn called(&self, session: &str, call: &str) -> Option<Called> {
@@ -269,12 +280,14 @@ impl Daemon {
 
     /// A tool call ran, as a post-tool hook of the session `key` reports it: recorded against the request the gate made
     /// about it, if it made one. Nothing of its input is kept but its hash.
-    pub(super) fn gate_seen(&self, key: &str, _cwd: Option<&str>, s: SeenCall) {
+    pub(super) fn gate_seen(&self, key: &str, cwd: Option<&str>, s: SeenCall) {
         let session = match self.inner.lock().unwrap().store.activity_session_of(key) {
             Ok(Some(s)) => s,
             _ => return,
         };
-        let Some(called) = self.called(&session, &s.tool_use_id) else { return };
+        let Some(called) = self.called(&session, &s.tool_use_id) else {
+            return self.seen_ungated(key, &session, cwd, &s);
+        };
         let row = if !called.allowed {
             RecordBody::RanAfterDeny { input_hash: s.input_hash.clone(), failed: s.failed }
         } else if called.input_hash == s.input_hash {
@@ -286,6 +299,50 @@ impl Daemon {
             log(&format!("approval {}: the call ran though it was not allowed", called.request));
         }
         self.record_now(&row, Refs::call(&called.request, &session, &s.tool_use_id), None);
+    }
+
+    /// A call that ran and that the gate made no request for. Denied here without asking (`denied_local`): it ran after
+    /// a deny. Else, if a policy here gates it, an `ungated` row: the pre-tool hook did not ask (a bypass mode, hooks
+    /// taken out), or the gate was off. Its facts come from the input the post-tool hook sent, or from the tool name
+    /// alone when the input was too large to send.
+    fn seen_ungated(&self, key: &str, session: &str, cwd: Option<&str>, s: &SeenCall) {
+        let Some(team) = self.team_state() else { return };
+        let refs = Refs { request: None, session: Some(session), call: Some(&s.tool_use_id) };
+        let earlier = self.inner.lock().unwrap().store.record_for_call(session, &s.tool_use_id).unwrap_or_default();
+        if earlier.iter().any(|r| r.kind == "denied_local") {
+            log(&format!("approval gate: a call denied here ran ({})", util::one_line(&s.tool, 64)));
+            let row = RecordBody::RanAfterDeny { input_hash: s.input_hash.clone(), failed: s.failed };
+            self.record_now(&row, refs, None);
+            return;
+        }
+        let agent = key.split(':').next().unwrap_or_default();
+        let cwd = cwd.filter(|d| !d.is_empty()).unwrap_or("/");
+        let input: Value = s.input.as_deref().and_then(|i| serde_json::from_str(i).ok()).unwrap_or(Value::Null);
+        let mut facts = gate::facts(agent, &s.tool, &input, Path::new(cwd));
+        // A shell call whose command was not sent: unknown, so every command rule matches it, as an opaque one.
+        if s.input.is_none() && facts.class == "shell" {
+            facts.opaque = true;
+        }
+        let repo = self
+            .session_ref(key)
+            .and_then(|r| r.repo)
+            .or_else(|| self.git_cache.lock().unwrap().get(cwd).and_then(|(_, info)| info.repo.clone()));
+        let Some((project, rule, ..)) = self.policy_match(&team, repo.as_deref(), &facts) else { return };
+        let gate_off = self.gate.lock().unwrap().off;
+        log(&format!(
+            "approval gate: a {} call the policy gates ran with no request{}",
+            util::one_line(&s.tool, 64),
+            if gate_off { " (the gate is off)" } else { "" }
+        ));
+        let row = RecordBody::Ungated {
+            tool: s.tool.clone(),
+            input_hash: s.input_hash.clone(),
+            project,
+            rule,
+            failed: s.failed,
+            gate_off,
+        };
+        self.record_now(&row, refs, None);
     }
 
     /// Folds the record's policy, gate_off and gate_on rows of this machine's team now into memory.
@@ -369,7 +426,7 @@ impl Daemon {
                 })
                 .collect(),
             spec: gate::spec(&policies),
-            settings: Vec::new(),
+            settings: self.watch.lock().unwrap().seen.clone(),
         }
     }
 
@@ -650,10 +707,9 @@ mod tests {
         w.a.gate.lock().unwrap().calls.clear();
         seen(&w, "t1", push());
         assert_eq!(last(&w.a).kind, "ran");
-        // A call the gate never asked about: nothing.
-        let n = rows(&w.a).len();
+        // A call the gate never asked about, that the policy gates: ungated.
         seen(&w, "t9", push());
-        assert_eq!(rows(&w.a).len(), n);
+        assert_eq!(last(&w.a).kind, "ungated");
     }
 
     #[tokio::test]
@@ -713,5 +769,51 @@ mod tests {
         // No file: nothing more.
         w.a.gate_start_with(&path);
         assert_eq!(rows(&w.a).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn seen_without_request_matching_policy_records_ungated() {
+        let w = gate_world();
+        set(&w, &["command:git push"]);
+        // The session is known (its first call asked nothing: not gated).
+        assert!(w.a.gate_check(call("t0", json!({"command": "ls"}))).await.unwrap().allow);
+        let n = rows(&w.a).len();
+        // A call the policy does not gate ran: nothing.
+        seen(&w, "t1", json!({"command": "ls -la"}));
+        assert_eq!(rows(&w.a).len(), n);
+        // One it gates, that the pre-tool hook never asked about (a bypass mode): ungated.
+        seen(&w, "t2", push());
+        let row = last(&w.a);
+        assert_eq!((row.kind.as_str(), row.request.as_deref(), row.call.as_deref()), ("ungated", None, Some("t2")));
+        let body: RecordBody = serde_json::from_str(&row.body).unwrap();
+        assert!(
+            matches!(&body, RecordBody::Ungated { tool, rule, project, gate_off: false, failed: false, .. }
+                if tool == "Bash" && rule == "command:git push" && *project == w.project),
+            "{body:?}"
+        );
+        // Its input too large to send: judged by the tool name alone (its command unknown, it matches as an opaque one).
+        let s = SeenCall {
+            tool_use_id: "t3".into(),
+            tool: "Bash".into(),
+            input_hash: "0".repeat(64),
+            input: None,
+            failed: true,
+        };
+        w.a.gate_seen("claude-code:s1", Some(CWD), s);
+        assert_eq!(last(&w.a).call.as_deref(), Some("t3"));
+        // With the gate off: ungated, and it says so.
+        w.a.gate_turn(false).unwrap();
+        seen(&w, "t4", push());
+        let body: RecordBody = serde_json::from_str(&last(&w.a).body).unwrap();
+        assert!(matches!(body, RecordBody::Ungated { gate_off: true, .. }), "{body:?}");
+        // Denied here without asking, then run: ran_after_deny.
+        w.a.gate_turn(true).unwrap();
+        let big = GateCall {
+            input: approval::canonical_json(&json!({"command": "git push", "x": "y".repeat(70_000)})),
+            ..call("t5", push())
+        };
+        assert!(!w.a.gate_check(big).await.unwrap().allow);
+        seen(&w, "t5", push());
+        assert_eq!(last(&w.a).kind, "ran_after_deny");
     }
 }

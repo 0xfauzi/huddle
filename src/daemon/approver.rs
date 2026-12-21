@@ -334,7 +334,7 @@ impl Daemon {
 
     /// Signs this person's answer to the request `id` and sends it to the gate machine; kept to send when it connects,
     /// until the deadline, if it is not connected now. The request leaves the inbox.
-    fn answer_approval(&self, id: &str, decision: Decision, note: &str) -> Result<String> {
+    pub(super) fn answer_approval(&self, id: &str, decision: Decision, note: &str) -> Result<String> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
         let domain = grant::domain(&team);
         let now = util::now_ms();

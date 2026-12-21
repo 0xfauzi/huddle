@@ -93,6 +93,41 @@ enum ApprovalsCmd {
         #[arg(long)]
         note: Option<String>,
     },
+    /// This machine's approval record, one row a line
+    Log {
+        /// Only rows this recent (30m, 2h, 7d)
+        #[arg(long)]
+        since: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write this machine's approval record, signed, for `huddle approvals verify` anywhere
+    Export {
+        /// The file to write (mode 0600); stdout without it
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+        /// Leave every tool call's input out: signatures still verify, the binding to the exact input is not checked
+        #[arg(long)]
+        redact: bool,
+    },
+    /// Check an approval record offline: its chain, signatures, grants and single use (exit 0 ok, 1 failures, 2
+    /// unreadable)
+    Verify {
+        /// Report findings of rows this recent only (the chain is checked whole)
+        #[arg(long)]
+        since: Option<String>,
+        #[arg(long)]
+        json: bool,
+        /// A bundle from `huddle approvals export`; without it, this machine's record
+        #[arg(long)]
+        file: Option<std::path::PathBuf>,
+        /// An approver's own bundle to compare with (repeat for more)
+        #[arg(long = "witness")]
+        witnesses: Vec<std::path::PathBuf>,
+        /// Warnings fail too
+        #[arg(long)]
+        strict: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -962,6 +997,41 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let req = Request::ApprovalRefuse { id, note: note.unwrap_or_default() };
             println!("{}", shown(&link.call::<String>(req).await?));
         }
+        Cmd::Approvals { cmd: Some(ApprovalsCmd::Log { since, json }), .. } => {
+            let since = since.as_deref().map(activity::parse_age).transpose()?.map(|age| util::now_ms() - age);
+            let b: approval::Bundle = link.call(Request::ApprovalExport { redact: false }).await?;
+            let rows: Vec<&approval::RecordRow> = b.rows.iter().filter(|r| since.is_none_or(|s| r.at >= s)).collect();
+            if json {
+                println!("{}", shown(&serde_json::to_string_pretty(&rows)?));
+            } else if rows.is_empty() {
+                println!("No rows.");
+            } else {
+                let labels = session_labels(&b.rows);
+                for r in rows {
+                    println!("{}", shown(&log_line(r, &labels)));
+                }
+            }
+        }
+        Cmd::Approvals { cmd: Some(ApprovalsCmd::Export { out, redact }), .. } => {
+            let b: approval::Bundle = link.call(Request::ApprovalExport { redact }).await?;
+            let text = serde_json::to_string_pretty(&b)? + "\n";
+            match out {
+                Some(path) => {
+                    util::write_private(&path, text.as_bytes())?;
+                    println!(
+                        "Wrote {} rows of this machine's approval record to {}{}.",
+                        b.rows.len(),
+                        path.display(),
+                        if redact { ", without tool call inputs" } else { "" }
+                    );
+                }
+                None => print!("{text}"),
+            }
+        }
+        Cmd::Approvals { cmd: Some(ApprovalsCmd::Verify { since, json, file, witnesses, strict }), .. } => {
+            let code = approvals_verify(&link, since, json, file, witnesses, strict).await;
+            std::process::exit(code);
+        }
         Cmd::Gate { cmd: None, json } | Cmd::Gate { cmd: Some(GateCmd::Show { json }), .. } => {
             let g: GateShown = link.call(Request::GateShow).await?;
             if json {
@@ -971,8 +1041,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
         }
         // Like grant: only at a terminal, and not in an agent's shell. A courtesy, not a boundary: the gate runs under
-        // this user's account, and a program running as this user can change its settings (DESIGN.md, "What the
-        // approval gate is and is not"). What it cannot make is a teammate's signed answer.
+        // this user's account, and a program running as this user can change its settings (DESIGN.md, "What the gate
+        // is and is not"). What it cannot make is a teammate's signed answer.
         Cmd::Gate { cmd: Some(GateCmd::Set { project, rules, approvers, wait }), .. } => {
             let wait_secs = wait.as_deref().map(parse_wait).transpose()?;
             if !wizard::interactive() || agent_shell() {
@@ -983,6 +1053,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 link.call(Request::GateSet { project: project.clone(), rules, approvers, wait_secs }).await?;
             let p = g.policies.iter().find(|p| p.name == project || p.project == project).cloned();
             let lines = if g.on { setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)? } else { Vec::new() };
+            settings_seen().await;
             if let Some(p) = p {
                 let who = if p.approvers.is_empty() {
                     "the approval of anyone you gave an approve grant".to_string()
@@ -1007,6 +1078,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let g: GateShown = link.call(Request::GateClear { project: project.clone() }).await?;
             let spec = if g.on { g.spec.as_ref() } else { None };
             let lines = setup::write_gate(&setup::exe()?, spec, false)?;
+            settings_seen().await;
             println!(
                 "Project {project} has no policy now: its tool calls wait for nobody. Recorded in the approval record."
             );
@@ -1025,7 +1097,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 tokio::time::timeout(Duration::from_secs(5), Link::existing().call::<GateShown>(Request::GateOff))
                     .await
                     .is_ok_and(|r| r.is_ok());
-            if !told {
+            if told {
+                settings_seen().await;
+            } else {
                 paths::ensure_home()?;
                 std::fs::write(gate::pending_off_path(), serde_json::json!({ "at": util::now_ms() }).to_string())?;
             }
@@ -1044,6 +1118,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             let g: GateShown = link.call(Request::GateOn).await?;
             let lines = setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)?;
+            settings_seen().await;
             if g.policies.is_empty() {
                 println!("The approval gate is on on this machine. No policy: no tool call needs approval.");
             } else {
@@ -1345,6 +1420,235 @@ fn gate_text(g: &GateShown) -> String {
     out
 }
 
+/// Has the daemon's settings watch read the agents' settings now, after `gate` changed them: so the record shows the
+/// change at once. A daemon that does not answer leaves it to the next poll.
+async fn settings_seen() {
+    let _ = tokio::time::timeout(Duration::from_secs(15), Link::existing().call::<GateShown>(Request::GateShow)).await;
+}
+
+/// Each session's label, from the request and received rows that name it.
+fn session_labels(rows: &[approval::RecordRow]) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    for r in rows {
+        if let Ok(approval::RecordBody::Request { request, .. } | approval::RecordBody::Received { request, .. }) =
+            serde_json::from_str(&r.body)
+        {
+            out.insert(request.body.session.clone(), request.body.label.clone());
+        }
+    }
+    out
+}
+
+/// One row of `huddle approvals log`: seq, time, kind, request, session label, and a short detail.
+fn log_line(r: &approval::RecordRow, labels: &std::collections::HashMap<String, String>) -> String {
+    use approval::RecordBody as B;
+    let decision = |d: approval::Decision| match d {
+        approval::Decision::Allow => "allow",
+        approval::Decision::Refuse => "refuse",
+    };
+    let settings = |s: &[SettingsSeen]| {
+        s.iter()
+            .map(|x| {
+                let state = if x.disable_all_hooks {
+                    "every hook off"
+                } else if !x.entry {
+                    "no entry"
+                } else if x.on_failure_block {
+                    "entry, blocks on failure"
+                } else {
+                    "entry, does not block on failure"
+                };
+                format!("{}: {state}", x.agent)
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let detail = match serde_json::from_str::<B>(&r.body) {
+        Err(_) => "(unreadable body)".to_string(),
+        Ok(b) => match b {
+            B::DaemonStart { version } => format!("daemon {version} started"),
+            B::Request { request, sent, .. } => {
+                let to: Vec<&str> = sent.iter().map(|s| s.person.as_str()).collect();
+                let to = if to.is_empty() { "nobody".to_string() } else { to.join(", ") };
+                format!("{} call ({}), asked {to}", request.body.tool, request.body.rule)
+            }
+            B::Sent { to } => format!("sent to {}", to.person),
+            B::Answer { answer, .. } => {
+                let note = if answer.body.note.is_empty() { String::new() } else { format!(": {}", answer.body.note) };
+                format!("{} by {}{note}", decision(answer.body.decision), answer.body.approver)
+            }
+            B::AnswerRejected { why, .. } => format!("answer rejected: {why}"),
+            B::Timeout {} => "no answer in time".into(),
+            B::NoApprover { why } => format!("no approver: {why}"),
+            B::Busy {} => "every approver's queue was full".into(),
+            B::Withdrawn {} => "withdrawn: the hook stopped waiting".into(),
+            B::Received { request, .. } => format!("{}'s {} call", request.body.owner, request.body.tool),
+            B::Answered { answer, delivered } => format!(
+                "{}{}",
+                decision(answer.body.decision),
+                if delivered { ", sent" } else { ", not delivered yet" }
+            ),
+            B::ExpiredUnanswered {} => "expired unanswered".into(),
+            B::QueueFull { .. } => "turned away: the queue was full".into(),
+            B::Policy { project, policy: Some(p), .. } => {
+                format!("project {}: {}", &project[..project.len().min(8)], p.rules.join("; "))
+            }
+            B::Policy { project, policy: None, .. } => format!("project {}: cleared", &project[..project.len().min(8)]),
+            B::GateOff { offline, .. } => {
+                if offline {
+                    "gate off (while the daemon was down)".into()
+                } else {
+                    "gate off".into()
+                }
+            }
+            B::GateOn {} => "gate on".into(),
+            B::DeniedLocal { tool, why, .. } => format!("{tool} denied here: {why}"),
+            B::Ran { failed, .. } => format!("ran with the approved input{}", if failed { ", failed" } else { "" }),
+            B::RanChanged { .. } => "ran with another input than was approved".into(),
+            B::RanAfterDeny { .. } => "ran though not allowed".into(),
+            B::Settings { settings: s } => settings(&s),
+            B::Heartbeat { settings: s } => format!("heartbeat: {}", settings(&s)),
+            B::Ungated { tool, rule, gate_off, .. } => {
+                format!("{tool} call ({rule}) ran with no request{}", if gate_off { ", the gate was off" } else { "" })
+            }
+        },
+    };
+    let label = r.session.as_ref().and_then(|s| labels.get(s)).map_or("-", String::as_str);
+    format!(
+        "{}  {}  {}  {}  {}  {}",
+        r.seq,
+        render::hms_date(r.at),
+        r.kind,
+        r.request.as_deref().unwrap_or("-"),
+        label,
+        util::one_line(&detail, 160)
+    )
+}
+
+/// Reads a bundle file: `None`, with what was wrong printed, when it cannot be read or parsed.
+fn read_bundle(path: &std::path::Path) -> Option<approval::Bundle> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            println!("{} could not be read: {e}", path.display());
+            return None;
+        }
+    };
+    match serde_json::from_str(&text) {
+        Ok(b) => Some(b),
+        Err(e) => {
+            println!("{} is not an approval record bundle: {e}", path.display());
+            None
+        }
+    }
+}
+
+/// `huddle approvals verify`: the exit code. 0 ok, 1 failures (or warnings with `strict`), 2 a bundle that cannot be
+/// read.
+async fn approvals_verify(
+    link: &std::sync::Arc<Link>,
+    since: Option<String>,
+    json: bool,
+    file: Option<std::path::PathBuf>,
+    witnesses: Vec<std::path::PathBuf>,
+    strict: bool,
+) -> i32 {
+    let since = match since.as_deref().map(activity::parse_age).transpose() {
+        Ok(age) => age.map(|a| util::now_ms() - a),
+        Err(e) => {
+            println!("{e:#}");
+            return 2;
+        }
+    };
+    let b = match &file {
+        Some(path) => match read_bundle(path) {
+            Some(b) => b,
+            None => return 2,
+        },
+        None => match link.call::<approval::Bundle>(Request::ApprovalExport { redact: false }).await {
+            Ok(b) => b,
+            Err(e) => {
+                println!("This machine's approval record could not be read: {}", shown(&format!("{e:#}")));
+                return 2;
+            }
+        },
+    };
+    let mut ws = Vec::new();
+    for w in &witnesses {
+        match read_bundle(w) {
+            Some(b) => ws.push(b),
+            None => return 2,
+        }
+    }
+    let report = approval::verify_bundle(&b, &approval::VerifyOpts { since, strict, witnesses: ws }, util::now_ms());
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+    } else {
+        print!("{}", shown(&verify_text(&report, &b)));
+    }
+    if report.ok { 0 } else { 1 }
+}
+
+/// What `huddle approvals verify` prints.
+fn verify_text(r: &approval::VerifyReport, b: &approval::Bundle) -> String {
+    let since = r.checked_since.map_or_else(|| "the start".to_string(), render::hms_date);
+    let mut out = format!(
+        "Checked {} rows of {}'s record on machine {} (chain from row 1; findings since {since}).\n",
+        r.rows,
+        b.person,
+        b.machine.fmt_short()
+    );
+    let line = |f: &approval::Finding| match f.seq {
+        Some(seq) => format!("  row {seq}: {}: {}\n", f.check, f.detail),
+        None => format!("  {}: {}\n", f.check, f.detail),
+    };
+    if r.failures.is_empty() {
+        out.push_str("Failures: none.\n");
+    } else {
+        out.push_str("Failures:\n");
+        r.failures.iter().for_each(|f| out.push_str(&line(f)));
+    }
+    if r.warnings.is_empty() {
+        out.push_str("Warnings: none.\n");
+    } else {
+        out.push_str("Warnings:\n");
+        r.warnings.iter().for_each(|f| out.push_str(&line(f)));
+    }
+    let c = &r.counts;
+    out.push_str(&format!(
+        "Requests {}: allowed {}, refused {}, timed out {}, no approver {}, withdrawn {}. Ran {}, ran changed {}, ran \
+         after deny {}, ungated {}. Gate off periods {}.\n",
+        c.requests,
+        c.allowed,
+        c.refused,
+        c.timed_out,
+        c.no_approver,
+        c.withdrawn,
+        c.ran,
+        c.ran_changed,
+        c.ran_after_deny,
+        c.ungated,
+        c.gate_off_periods
+    ));
+    let redacted = b
+        .rows
+        .iter()
+        .filter(|r| matches!(serde_json::from_str(&r.body), Ok(approval::RecordBody::Request { input: None, .. })))
+        .count();
+    if redacted > 0 {
+        out.push_str(&format!(
+            "Inputs: {redacted} requests' input not in the bundle: binding to the exact input not checked for them.\n"
+        ));
+    }
+    out.push_str(&format!("\n{}\n", approval::NOT_CHECKED));
+    out.push_str(
+        "Not gated agents: sessions of Gemini CLI, Antigravity and Copilot CLI are not gated, and this record shows \
+         nothing of their tool calls.\n",
+    );
+    out.push_str(if r.ok { "Result: ok.\n" } else { "Result: failed.\n" });
+    out
+}
+
 /// What `gate set` and `gate on` add: the settings files changed, and what the gate cannot do here.
 fn gate_notes(on: bool, lines: &[String]) {
     for l in lines {
@@ -1453,6 +1757,72 @@ pub async fn stop_daemon() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approvals_log_is_one_line_a_row_and_verify_text_lists_findings_and_what_was_not_checked() {
+        let row = |seq: u64, body: approval::RecordBody| approval::RecordRow {
+            seq,
+            team: "t".into(),
+            kind: body.kind(),
+            at: 1_800_000_000_000,
+            request: (seq == 2).then(|| "01MAAT".to_string()),
+            session: Some("01SESS".into()),
+            call: None,
+            body: approval::canonical_json(&serde_json::to_value(&body).unwrap()),
+            prev: approval::GENESIS.into(),
+            hash: approval::GENESIS.into(),
+            sig: String::new(),
+        };
+        let labels = std::collections::HashMap::from([("01SESS".to_string(), "api-claude".to_string())]);
+        let line = log_line(&row(2, approval::RecordBody::Timeout {}), &labels);
+        let parts: Vec<&str> = line.split("  ").collect();
+        assert_eq!(parts[0], "2");
+        assert_eq!(&parts[2..], ["timeout", "01MAAT", "api-claude", "no answer in time"], "{line}");
+        let ungated = approval::RecordBody::Ungated {
+            tool: "Bash".into(),
+            input_hash: "0".repeat(64),
+            project: "p".repeat(32),
+            rule: "writes".into(),
+            failed: false,
+            gate_off: true,
+        };
+        let line = log_line(&row(3, ungated), &std::collections::HashMap::new());
+        assert!(line.contains("  ungated  -  -  Bash call (writes) ran with no request, the gate was off"), "{line}");
+        assert!(!line.contains('\n'));
+
+        let b = approval::Bundle {
+            v: 1,
+            kind: approval::BUNDLE_KIND.into(),
+            machine: iroh::SecretKey::generate().public(),
+            person: "alex".into(),
+            exported_at: 0,
+            team: None,
+            rows: Vec::new(),
+            head: None,
+        };
+        let finding = |seq, check: &str| approval::Finding {
+            seq,
+            request: None,
+            check: check.into(),
+            detail: "it was so".into(),
+        };
+        let report = approval::VerifyReport {
+            ok: false,
+            rows: 7,
+            checked_since: None,
+            failures: vec![finding(Some(4), "ungated")],
+            warnings: vec![finding(None, "head")],
+            counts: Default::default(),
+        };
+        let text = verify_text(&report, &b);
+        assert!(text.starts_with("Checked 7 rows of alex's record"), "{text}");
+        assert!(text.contains("(chain from row 1; findings since the start)."), "{text}");
+        assert!(text.contains("Failures:\n  row 4: ungated: it was so\n"), "{text}");
+        assert!(text.contains("Warnings:\n  head: it was so\n"), "{text}");
+        assert!(text.contains("grant rule 12") && text.contains("revokes the gate never received"), "{text}");
+        assert!(text.contains("whether the record is complete") && text.contains("the gate's clock"), "{text}");
+        assert!(text.ends_with("Result: failed.\n"), "{text}");
+    }
 
     #[test]
     fn approvals_lists_both_sides_and_says_when_nothing_waits() {

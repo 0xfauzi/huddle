@@ -523,6 +523,45 @@ fn gate_entry_at(
     r.write_json(path, &v, dry)
 }
 
+/// The gate's entry in each agent's user settings, as the settings watch reads it: Claude Code's settings, and Codex's
+/// hooks when its folder exists. `version` is Claude Code's. Project, local and managed settings, and flags a session
+/// starts with, are not seen.
+pub fn gate_settings_seen(version: Option<String>) -> Vec<crate::proto::SettingsSeen> {
+    let mut out = vec![gate_seen_in(
+        &read_json(&paths::claude_dir().join("settings.json")).unwrap_or(Value::Null),
+        "claude-code",
+        version,
+    )];
+    let codex = codex_home();
+    if codex.exists() {
+        out.push(gate_seen_in(&read_json(&codex.join("hooks.json")).unwrap_or(Value::Null), "codex", None));
+    }
+    out
+}
+
+/// The gate's entry for `agent` in one hooks file's JSON.
+pub fn gate_seen_in(v: &Value, agent: &str, version: Option<String>) -> crate::proto::SettingsSeen {
+    let marker = format!(" gate-hook {agent} ");
+    let ours = v
+        .pointer("/hooks/PreToolUse")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(|g| {
+            g.get("hooks").and_then(Value::as_array).into_iter().flatten().map(move |h| (g.get("matcher"), h))
+        })
+        .find(|(_, h)| h.get("command").and_then(Value::as_str).is_some_and(|c| c.contains(&marker)));
+    crate::proto::SettingsSeen {
+        agent: agent.into(),
+        entry: ours.is_some(),
+        on_failure_block: ours.is_some_and(|(_, h)| h.get("onFailure").and_then(Value::as_str) == Some("block")),
+        matcher: ours.and_then(|(m, _)| m?.as_str().map(str::to_string)),
+        timeout: ours.and_then(|(_, h)| h.get("timeout")?.as_u64()),
+        disable_all_hooks: v.get("disableAllHooks").and_then(Value::as_bool) == Some(true),
+        version,
+    }
+}
+
 /// The version `claude --version` prints, if it answers within 5 seconds.
 pub fn claude_version() -> Option<(u32, u32, u32)> {
     let bin = agent::find_bin("claude")?;
@@ -1827,6 +1866,11 @@ pub async fn doctor() -> Result<()> {
         println!("  ! Claude Code hooks are disabled (disableAllHooks): activity is not captured");
     }
     gemini::doctor(&exe, &link).await;
+    if let Ok(lines) = link.call::<Vec<String>>(Request::ApprovalDoctor).await {
+        for l in lines {
+            println!("{}", crate::shown(&l));
+        }
+    }
     Ok(())
 }
 

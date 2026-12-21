@@ -1,5 +1,5 @@
 use super::Daemon;
-use crate::util;
+use crate::{CLI, approval, util};
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -22,5 +22,52 @@ impl Daemon {
         }
         // These snapshots leave the machine: no names, paths, conversation ids, or message contents.
         Ok(json!({"observedAt": now, "sessions": sessions, "truncated": g.live.len() > 64}))
+    }
+
+    /// `huddle doctor`'s lines on the approval gate and the approval record. They stay on this machine.
+    pub(super) fn approval_doctor(&self) -> Vec<String> {
+        let (n, off) = {
+            let gs = self.gate.lock().unwrap();
+            (gs.policies.len(), gs.off)
+        };
+        let mut out = Vec::new();
+        if off {
+            out.push(format!("Approval gate: off on this machine ({n} policies): run `{CLI} gate on`"));
+        } else if n > 0 {
+            let seen = crate::setup::gate_settings_seen(None);
+            let claude = seen.iter().find(|s| s.agent == "claude-code");
+            let missing = match claude {
+                Some(s) if s.disable_all_hooks => Some("Claude Code has every hook off (disableAllHooks)"),
+                Some(s) if s.entry && s.on_failure_block => None,
+                Some(s) if s.entry => Some("Claude Code entry present without onFailure block"),
+                _ => Some("Claude Code entry missing"),
+            };
+            out.push(match missing {
+                None => format!("Approval gate: {n} policies, Claude Code entry present with onFailure block"),
+                Some(m) => format!("Approval gate: {n} policies, {m}: run `{CLI} gate on`"),
+            });
+        } else {
+            out.push("Approval gate: no policy".into());
+        }
+        match self.approval_export(false) {
+            Ok(b) if b.rows.is_empty() => out.push("Approval record: no rows".into()),
+            Ok(b) => {
+                let fails = approval::chain_failures(&b);
+                let n = b.rows.len();
+                match fails.first() {
+                    None => out.push(format!(
+                        "Approval record: {n} rows, chain intact through row {}",
+                        b.rows.last().map_or(0, |r| r.seq)
+                    )),
+                    Some(f) => out.push(format!(
+                        "Approval record: {n} rows, chain broken at row {}: {}",
+                        f.seq.map_or_else(|| "head".to_string(), |s| s.to_string()),
+                        f.detail
+                    )),
+                }
+            }
+            Err(e) => out.push(format!("Approval record: not read ({e:#})")),
+        }
+        out
     }
 }

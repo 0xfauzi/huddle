@@ -500,6 +500,13 @@ pub enum Request {
     /// Turns the gate off on this machine, or back on, with a row in the approval record. Replies `GateShown`.
     GateOff,
     GateOn,
+    /// The whole approval record of this machine, with its signed head. Replies `approval::Bundle`.
+    ApprovalExport {
+        #[serde(default)]
+        redact: bool,
+    },
+    /// The approval gate's and record's lines for `huddle doctor`. Replies `Vec<String>`.
+    ApprovalDoctor,
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
         #[serde(default)]

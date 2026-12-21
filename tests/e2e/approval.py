@@ -12,7 +12,10 @@ answers under an approve grant from alice; carol (air) is in web with verified k
 - a stopped daemon, and a daemon that cannot start, deny;
 - a call the policy does not gate passes at once, and an input over the gate's limit is denied unsent;
 - the post-tool hook ties a call that ran to its approval (ran, ran_changed);
-- `huddle gate off` takes the entry out of Claude Code's settings and is in the approval record.
+- `huddle gate off` takes the entry out of Claude Code's settings and is in the approval record, and a call that ran
+  while it was off is an ungated row;
+- `huddle approvals verify`, with no daemon, finds the failures cases 13 and 14 left, passes the span after them, and
+  fails copies of the record that were edited, cut or had answers swapped or changed; a redacted export verifies.
 The approval window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as in grants.py. Every machine runs with
 `HUDDLE_TEST_GATE_WAIT_MS=25000`: an approver's machine opens no window for a request with less than 20 s left, so a
 shorter wait would allow nothing. Finds the others on the local network, so it needs no internet.
@@ -558,13 +561,26 @@ try:
     check("the entry is gone from Claude Code's settings", not gate_entries(), json.dumps(settings()))
     check("a gate_off row is in alice's record", any(r["kind"] == "gate_off" for r in record("alice")))
     mark = len(tap_lines("alice"))
-    g = gate(payload())
+    P14 = payload()
+    g = gate(P14)
     code, stdout, stderr, took = done(g)
     check("the gate passes the call", code == 0 and stdout == "" and not frames(
         "alice", "approval_ask", tap_lines("alice")[mark:]), f"{code} {stdout!r}")
+    off_rows = [r for r in record("alice") if r["kind"] == "settings"]
+    check("the settings watch recorded the entry gone", off_rows and not off_rows[-1]["body"]["settings"][0]["entry"],
+          str(off_rows[-1:]))
+    post(P14, P14["tool_input"])
+    ungated = lambda: [r for r in rows_for("alice", P14["tool_use_id"]) if r["kind"] == "ungated"]  # noqa: E731
+    check("the call ran with the gate off: an ungated row that says so", until(lambda: ungated(), 10)
+          and ungated()[0]["body"]["gate_off"] is True, str(rows_for("alice", P14["tool_use_id"])))
     out = in_terminal("alice", ["gate", "on"])
     check("huddle gate on puts the entry back, with a gate_on row", "is on" in out and len(gate_entries()) == 1
           and any(r["kind"] == "gate_on" for r in record("alice")), out)
+    on_rows = [r for r in record("alice") if r["kind"] == "settings"]
+    check("and the settings watch recorded it back, with onFailure block", on_rows
+          and on_rows[-1]["body"]["settings"][0]["entry"] and on_rows[-1]["body"]["settings"][0]["on_failure_block"]
+          and on_rows[-1]["body"]["settings"][0]["version"] == "2.1.300", str(on_rows[-1:]))
+    after_14 = time.time()
 
     # 15. Over the whole run.
     asks = [x for x in frames("alice", "approval_ask") if x["dir"] == "out"]
@@ -578,6 +594,97 @@ try:
               if x["dir"] == "out" and x["peer"] == ids["bob"]]
     check("no approval_ask went to bob while he held no live grant", not during and len(no_live_grant) == 3,
           f"{len(during)} {no_live_grant}")
+
+    # C. The record, checked offline. Cases 13 (ran_changed) and 14 (a call that ran with the gate off) left failures
+    # in alice's record by design; from a minute after them on, it verifies.
+    out_a, out_b = os.path.join(D, "alice.json"), os.path.join(D, "bob.json")
+    said = cli("alice", "approvals", "export", "--out", out_a) + cli("bob", "approvals", "export", "--out", out_b)
+    check("alice and bob export their records", os.path.exists(out_a) and os.path.exists(out_b)
+          and oct(os.stat(out_a).st_mode & 0o777) == "0o600", said)
+    log = cli("alice", "approvals", "log")
+    check("huddle approvals log prints one line a row", len(log.splitlines()) == len(record("alice"))
+          and " request " in log and " answer " in log, log[-600:])
+    clean = os.path.join(D, "verifier")
+    os.makedirs(clean)
+
+    def verify(*args):
+        e = env("alice", HUDDLE_HOME=clean)
+        r = subprocess.run([BIN, "approvals", "verify", *args], env=e, capture_output=True, text=True, timeout=120,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+
+    code, out = verify("--file", out_a, "--witness", out_b, "--json")
+    try:
+        report = json.loads(out)
+    except ValueError:
+        report = {}
+    checks = sorted({f["check"] for f in report.get("failures", [])})
+    check("verify of alice's record with bob's as witness, with no daemon: exit 1, only cases 13 and 14 fail",
+          code == 1 and checks == ["ran changed", "ungated"], f"{code} {checks} {out[-3000:]}")
+    check("no daemon was started for it", not os.path.exists(os.path.join(clean, "network.sock")))
+    code, out = verify("--file", out_a, "--witness", out_b)
+    check("its text names them and says what it did not check", code == 1 and "Failures:" in out
+          and "ran changed" in out and "the gate was off" in out and "grant rule 12" in out, out[-2000:])
+    time.sleep(max(0, after_14 + 62 - time.time()))  # A chosen wait: --since takes minutes.
+    code, out = verify("--file", out_a, "--witness", out_b, "--since", "1m")
+    check("with --since after cases 13 and 14: exit 0", code == 0 and "Failures: none." in out, out[-3000:])
+
+    def tampered(name, change):
+        bundle = json.load(open(out_a))
+        change(bundle["rows"])
+        path = os.path.join(D, f"tampered-{name}.json")
+        with open(path, "w") as f:
+            json.dump(bundle, f)
+        code, out = verify("--file", path, "--witness", out_b, "--since", "1m")
+        check(f"a copy with {name}: exit 1", code == 1, f"{code} {out[-1500:]}")
+
+    def canonical(v):
+        return json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+    def answer_rows(rows, allowed=None):
+        out = [r for r in rows if r["kind"] == "answer"]
+        if allowed is not None:
+            out = [r for r in out if (json.loads(r["body"])["answer"]["body"]["decision"] == "allow") == allowed]
+        return out
+
+    def edit_body(rows):
+        r = answer_rows(rows)[0]
+        v = json.loads(r["body"])["decided_at"]
+        r["body"] = r["body"].replace(f'"decided_at":{v}', f'"decided_at":{v + 1}')
+
+    def delete_row(rows):
+        del rows[len(rows) // 2]
+
+    def swap_answers(rows):
+        x, y = answer_rows(rows)[:2]
+        bx, by = json.loads(x["body"]), json.loads(y["body"])
+        bx["answer"], by["answer"] = by["answer"], bx["answer"]
+        x["body"], y["body"] = canonical(bx), canonical(by)
+
+    def to_refuse(rows):
+        r = answer_rows(rows, allowed=True)[0]
+        b = json.loads(r["body"])
+        b["answer"]["body"]["decision"] = "refuse"
+        r["body"] = canonical(b)
+
+    tampered("a row's body text edited", edit_body)
+    tampered("a row deleted", delete_row)
+    tampered("the answer bodies of two answer rows swapped", swap_answers)
+    tampered("an allowed answer changed to refuse", to_refuse)
+    junk = os.path.join(D, "junk.json")
+    with open(junk, "w") as f:
+        f.write("this is not JSON")
+    code, out = verify("--file", junk)
+    check("a file that is not JSON: exit 2", code == 2, f"{code} {out}")
+    out_r = os.path.join(D, "alice-redacted.json")
+    cli("alice", "approvals", "export", "--redact", "--out", out_r)
+    redacted = json.load(open(out_r))
+    check("the redacted export holds no tool call input", all(
+        json.loads(r["body"]).get("input") is None for r in redacted["rows"]) and "git push" not in json.dumps(
+        [json.loads(r["body"]).get("input") for r in redacted["rows"]]))
+    code, out = verify("--file", out_r, "--witness", out_b, "--since", "1m")
+    check("the redacted export verifies for the clean span, and says the binding is unchecked",
+          code == 0 and "binding to the exact input not checked" in out, out[-2000:])
 finally:
     for who in ("bob", "carol"):
         subprocess.run([BIN, "stop"], env=env(who), capture_output=True, timeout=30)

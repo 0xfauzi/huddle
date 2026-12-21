@@ -16,6 +16,8 @@ mod mail;
 mod notify;
 mod reason;
 mod record;
+#[cfg(test)]
+pub(crate) use record::fixture as record_fixture;
 mod sessions;
 mod teamops;
 mod verify;
@@ -96,6 +98,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().relays_loop());
     tokio::spawn(daemon.clone().grants_loop());
     tokio::spawn(daemon.clone().approvals_loop());
+    tokio::spawn(daemon.clone().settings_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -171,6 +174,8 @@ pub struct Daemon {
     approvals: Mutex<approvals::Approvals>,
     /// The approval gate's policies and state, folded from the approval record (see `gate`).
     gate: Mutex<gate::GateState>,
+    /// The settings watch (see `record`). Taken before `inner`, never after.
+    watch: Mutex<record::Watch>,
     /// A test's stand-in for how long the gate waits for an answer.
     #[cfg(test)]
     fake_gate_wait: Mutex<Option<Duration>>,
@@ -361,6 +366,7 @@ impl Daemon {
             full: Default::default(),
             approvals: Default::default(),
             gate: Default::default(),
+            watch: Default::default(),
             #[cfg(test)]
             fake_gate_wait: Default::default(),
             #[cfg(test)]
@@ -605,7 +611,14 @@ impl Daemon {
             Request::ApprovalOpen { id } => json!(self.open_approval(id)?),
             Request::ApprovalRefuse { id, note } => json!(self.refuse_approval(&id, &note)?),
             Request::GateCheck(c) => json!(self.gate_check(c).await?),
-            Request::GateShow => json!(self.gate_shown()),
+            Request::GateShow => {
+                // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
+                let this = self.clone();
+                let _ = tokio::task::spawn_blocking(move || this.settings_watch()).await;
+                json!(self.gate_shown())
+            }
+            Request::ApprovalExport { redact } => json!(self.approval_export(redact)?),
+            Request::ApprovalDoctor => json!(self.approval_doctor()),
             Request::GateSet { project, rules, approvers, wait_secs } => {
                 json!(self.gate_set(&project, &rules, &approvers, wait_secs)?)
             }

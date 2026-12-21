@@ -6,12 +6,33 @@
 
 use super::{Daemon, Inner};
 use crate::{
-    approval::{self, GENESIS, RECORD_KIND, RecordBody, RecordRow, RowSeal},
+    approval::{
+        self, BUNDLE_KIND, Bundle, GENESIS, HEAD_KIND, HEARTBEAT_SECS, RECORD_KIND, RecordBody, RecordHead, RecordRow,
+        RowSeal, SETTINGS_POLL_SECS,
+    },
     grant,
+    proto::SettingsSeen,
     team::Signed,
     util,
 };
 use anyhow::Result;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+/// What the settings watch last read and last wrote.
+#[derive(Default)]
+pub(super) struct Watch {
+    /// The gate's entries in the agents' settings, as last read.
+    pub seen: Vec<SettingsSeen>,
+    /// Those of the last settings or heartbeat row; `None` until read from the record.
+    written: Option<Vec<SettingsSeen>>,
+    /// When the last settings or heartbeat row was written, or the watch first ran.
+    heartbeat_at: Option<Instant>,
+    /// Claude Code's version, asked at most once an hour.
+    version: Option<(Instant, Option<String>)>,
+}
 
 /// The request, session and tool call a row is about, for the columns that find it.
 #[derive(Debug, Clone, Copy, Default)]
@@ -47,7 +68,8 @@ impl Daemon {
             None => (1, GENESIS.to_string()),
         };
         let at = util::now_ms();
-        let hash = approval::row_hash(team, seq, &kind, at, refs.request, refs.session, refs.call, &body_json, &prev);
+        let sealed = approval::sealed_body(&body_json);
+        let hash = approval::row_hash(team, seq, &kind, at, refs.request, refs.session, refs.call, &sealed, &prev);
         let sig = Signed::new(RowSeal { v: 1, seq, hash: hash.clone() }, &self.key, team, RECORD_KIND).sig;
         let row = RecordRow {
             seq,
@@ -81,6 +103,250 @@ impl Daemon {
     /// The row a daemon writes when it starts in a team.
     pub(super) fn record_start(&self) {
         self.record_now(&RecordBody::DaemonStart { version: env!("CARGO_PKG_VERSION").into() }, Refs::default(), None);
+    }
+
+    /// The whole record as a bundle (`huddle approvals export`), with its head signed under the team now. With
+    /// `redact`, every tool call's input is left out; hashes and seals still hold.
+    pub(super) fn approval_export(&self, redact: bool) -> Result<Bundle> {
+        const PAGE: u32 = 5000;
+        let (mut rows, team) = {
+            let g = self.inner.lock().unwrap();
+            let mut rows: Vec<RecordRow> = Vec::new();
+            loop {
+                let page = g.store.record_rows(rows.last().map_or(1, |r| r.seq + 1), PAGE)?;
+                let n = page.len();
+                rows.extend(page);
+                if n < PAGE as usize {
+                    break;
+                }
+            }
+            (rows, g.team.clone())
+        };
+        // Rows are read under the lock and the head names the last of them: rows written after are not in it.
+        rows.sort_by_key(|r| r.seq);
+        let exported_at = util::now_ms();
+        let head = team.as_ref().map(|t| {
+            let (seq, hash) = rows.last().map_or((0, GENESIS.to_string()), |r| (r.seq, r.hash.clone()));
+            Signed::new(RecordHead { v: 1, seq, hash, exported_at }, &self.key, &grant::domain(t), HEAD_KIND)
+        });
+        let mut b = Bundle {
+            v: 1,
+            kind: BUNDLE_KIND.into(),
+            machine: self.key.public(),
+            person: self.person.clone(),
+            exported_at,
+            team: team.as_ref().map(approval::bundle_team),
+            rows,
+            head,
+        };
+        if redact {
+            approval::redact(&mut b);
+        }
+        Ok(b)
+    }
+
+    /// Claude Code's version, asked at most once an hour.
+    fn claude_version_cached(&self) -> Option<String> {
+        if let Some((at, v)) = &self.watch.lock().unwrap().version
+            && at.elapsed() < Duration::from_secs(3600)
+        {
+            return v.clone();
+        }
+        let v = crate::setup::claude_version().map(|(a, b, c)| format!("{a}.{b}.{c}"));
+        self.watch.lock().unwrap().version = Some((Instant::now(), v.clone()));
+        v
+    }
+
+    /// The settings watch: reads the gate's entries in the agents' user settings. While a policy exists, writes a
+    /// settings row when they changed, and a heartbeat row every `HEARTBEAT_SECS`. Blocking: reads files, and may run
+    /// `claude --version`.
+    pub(super) fn settings_watch(&self) {
+        let policies = !self.gate.lock().unwrap().policies.is_empty();
+        let version = if policies { self.claude_version_cached() } else { None };
+        self.settings_note(crate::setup::gate_settings_seen(version), Instant::now());
+    }
+
+    /// What the settings watch does with what it read at `now`.
+    pub(super) fn settings_note(&self, seen: Vec<SettingsSeen>, now: Instant) {
+        let policies = !self.gate.lock().unwrap().policies.is_empty();
+        let mut w = self.watch.lock().unwrap();
+        w.seen = seen.clone();
+        let Some(team) = self.team_state() else { return };
+        if !policies {
+            return;
+        }
+        if w.written.is_none() {
+            let domain = grant::domain(&team);
+            let g = self.inner.lock().unwrap();
+            let mut last: Option<RecordRow> = None;
+            for kind in ["settings", "heartbeat"] {
+                for r in g.store.record_kind(kind).unwrap_or_default() {
+                    if r.team == domain && last.as_ref().is_none_or(|l| r.seq > l.seq) {
+                        last = Some(r);
+                    }
+                }
+            }
+            w.written = Some(match last.and_then(|r| serde_json::from_str::<RecordBody>(&r.body).ok()) {
+                Some(RecordBody::Settings { settings } | RecordBody::Heartbeat { settings }) => settings,
+                _ => Vec::new(),
+            });
+        }
+        let since = *w.heartbeat_at.get_or_insert(now);
+        let body = if w.written.as_ref() != Some(&seen) {
+            RecordBody::Settings { settings: seen.clone() }
+        } else if now.saturating_duration_since(since) >= Duration::from_secs(HEARTBEAT_SECS) {
+            RecordBody::Heartbeat { settings: seen.clone() }
+        } else {
+            return;
+        };
+        drop(w);
+        if self.record_now(&body, Refs::default(), None).is_some() {
+            let mut w = self.watch.lock().unwrap();
+            w.written = Some(seen);
+            w.heartbeat_at = Some(now);
+        }
+    }
+
+    /// Runs the settings watch now, then every `SETTINGS_POLL_SECS`.
+    pub(super) async fn settings_loop(self: Arc<Self>) {
+        loop {
+            let this = self.clone();
+            let _ = tokio::task::spawn_blocking(move || this.settings_watch()).await;
+            tokio::time::sleep(Duration::from_secs(SETTINGS_POLL_SECS)).await;
+        }
+    }
+}
+
+/// Real records for the tests of `approval::verify_bundle`: alex's gate and bob's approver as two test daemons
+/// (`approvals::tests::world`), with policy class:shell on project api and three gated calls: allowed and run,
+/// refused, allowed.
+#[cfg(test)]
+pub(crate) mod fixture {
+    use super::super::{
+        Daemon,
+        approvals::tests::{asked, sent, world},
+    };
+    use crate::{
+        approval::{self, Bundle, Decision},
+        net::Wire,
+        proto::{GateCall, SeenCall},
+    };
+    use iroh::SecretKey;
+    use serde_json::{Value, json};
+    use std::{sync::Arc, time::Instant};
+
+    pub const CWD: &str = "/work/api";
+    const KEY: &str = "claude-code:s1";
+
+    /// What else happens after the three calls.
+    #[derive(Default, Clone, Copy)]
+    pub struct Extra {
+        /// The third call runs with another input.
+        pub ran_changed: bool,
+        /// The refused call runs.
+        pub ran_after_deny: bool,
+        /// A gated call runs with no request.
+        pub ungated: bool,
+        /// The gate is turned off, and a gated call runs.
+        pub ungated_gate_off: bool,
+    }
+
+    pub struct Scenario {
+        pub gate: Bundle,
+        pub approver: Bundle,
+        /// alex's laptop: the gate machine, which also signed the grant.
+        pub gate_key: SecretKey,
+        /// bob's tablet: in the team and the project, not pinned by the grant.
+        pub tablet: SecretKey,
+        pub link_secret: String,
+    }
+
+    fn call(id: &str, input: &Value) -> GateCall {
+        GateCall {
+            agent: "claude-code".into(),
+            session_id: "s1".into(),
+            agent_type: None,
+            cwd: Some(CWD.into()),
+            mode: Some("default".into()),
+            tool: "Bash".into(),
+            tool_use_id: id.into(),
+            input: approval::canonical_json(input),
+            budget_secs: 320,
+        }
+    }
+
+    pub fn seen(d: &Daemon, id: &str, input: &Value) {
+        let canonical = approval::canonical_json(input);
+        let s = SeenCall {
+            tool_use_id: id.into(),
+            tool: "Bash".into(),
+            input_hash: approval::input_hash(&canonical),
+            input: Some(canonical),
+            failed: false,
+        };
+        d.gate_seen(KEY, Some(CWD), s);
+    }
+
+    /// One gated call on `a`, answered on `b` by its person with `decision`: whether the gate allowed it.
+    async fn gated(a: &Arc<Daemon>, b: &Arc<Daemon>, id: &str, input: &Value, decision: Decision) -> bool {
+        let d = a.clone();
+        let c = call(id, input);
+        let h = tokio::spawn(async move { d.gate_check(c).await.unwrap() });
+        for _ in 0..500 {
+            tokio::task::yield_now().await;
+            if !a.approvals.lock().unwrap().outbound.is_empty() {
+                break;
+            }
+        }
+        let frames = sent(a);
+        let ask = &frames.iter().find(|(_, f)| matches!(f, Wire::ApprovalAsk { .. })).expect("an ask").1;
+        let (req, grant, input) = asked(ask);
+        let id = req.body.id.clone();
+        b.take_approval_ask(a.key.public(), req, grant, input);
+        b.answer_approval(&id, decision, "checked").unwrap();
+        let answer = sent(b)
+            .into_iter()
+            .find_map(|(_, f)| match f {
+                Wire::ApprovalAnswer { answer } => Some(*answer),
+                _ => None,
+            })
+            .expect("an answer frame");
+        a.take_approval_answer(b.key.public(), answer).unwrap();
+        h.await.unwrap().allow
+    }
+
+    pub async fn scenario(extra: Extra) -> Scenario {
+        let w = world();
+        let info = crate::git::GitInfo { repo: Some("acme/api".into()), ..Default::default() };
+        w.a.git_cache.lock().unwrap().insert(CWD.into(), (Instant::now(), info));
+        w.a.gate_set("api", &["class:shell".into()], &[], None).unwrap();
+        let push = json!({"command": "git push origin main", "description": "push"});
+        let clean = json!({"command": "rm -rf build"});
+        assert!(gated(&w.a, &w.b, "t1", &push, Decision::Allow).await);
+        seen(&w.a, "t1", &push);
+        assert!(!gated(&w.a, &w.b, "t2", &clean, Decision::Refuse).await);
+        assert!(gated(&w.a, &w.b, "t3", &clean, Decision::Allow).await);
+        if extra.ran_changed {
+            seen(&w.a, "t3", &json!({"command": "rm -rf /"}));
+        }
+        if extra.ran_after_deny {
+            seen(&w.a, "t2", &clean);
+        }
+        if extra.ungated {
+            seen(&w.a, "t9", &push);
+        }
+        if extra.ungated_gate_off {
+            w.a.gate_turn(false).unwrap();
+            seen(&w.a, "t10", &push);
+        }
+        let link_secret = w.a.team_state().unwrap().link_secret().unwrap().to_string();
+        Scenario {
+            gate: w.a.approval_export(false).unwrap(),
+            approver: w.b.approval_export(false).unwrap(),
+            gate_key: w.a.key.clone(),
+            tablet: w.tablet.clone(),
+            link_secret,
+        }
     }
 }
 
@@ -120,17 +386,7 @@ mod tests {
             assert_eq!(r.seq, i as u64 + 1);
             assert_eq!(r.prev, prev);
             assert_eq!(r.team, domain);
-            let h = approval::row_hash(
-                &r.team,
-                r.seq,
-                &r.kind,
-                r.at,
-                r.request.as_deref(),
-                r.session.as_deref(),
-                r.call.as_deref(),
-                &r.body,
-                &r.prev,
-            );
+            let h = approval::row_hash_of(r);
             assert_eq!(h, r.hash);
             let seal = Signed {
                 body: RowSeal { v: 1, seq: r.seq, hash: r.hash.clone() },
@@ -207,5 +463,68 @@ mod tests {
         // And out of a team, nothing more is written.
         d.record_start();
         assert_eq!(rows(&d).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn settings_watch_records_entry_removed_and_disable_all_hooks() {
+        use serde_json::json;
+        let w = super::super::approvals::tests::world();
+        let seen = |v: serde_json::Value| vec![crate::setup::gate_seen_in(&v, "claude-code", Some("2.1.300".into()))];
+        let entry = |extra: serde_json::Value| {
+            let mut v = json!({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
+                "command": "'/bin/huddle' gate-hook claude-code --budget 320", "timeout": 340, "onFailure": "block"}]}]}});
+            if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+                o.extend(e.clone());
+            }
+            v
+        };
+        let kinds = |d: &Daemon| rows(d).into_iter().map(|r| r.kind).collect::<Vec<_>>();
+        let t0 = Instant::now();
+        // No policy: read, and nothing written.
+        w.a.settings_note(seen(entry(json!({}))), t0);
+        assert!(rows(&w.a).is_empty());
+        assert!(w.a.watch.lock().unwrap().seen[0].entry);
+        w.a.gate_set("api", &["writes".into()], &[], None).unwrap();
+        w.a.settings_note(seen(entry(json!({}))), t0);
+        assert_eq!(kinds(&w.a), ["policy", "settings"]);
+        let s = &w.a.watch.lock().unwrap().seen[0].clone();
+        assert!(s.entry && s.on_failure_block && !s.disable_all_hooks);
+        assert_eq!((s.matcher.as_deref(), s.timeout, s.version.as_deref()), (Some("*"), Some(340), Some("2.1.300")));
+        // The same again: nothing, until an hour has passed: a heartbeat.
+        w.a.settings_note(seen(entry(json!({}))), t0 + Duration::from_secs(60));
+        assert_eq!(rows(&w.a).len(), 2);
+        w.a.settings_note(seen(entry(json!({}))), t0 + Duration::from_secs(HEARTBEAT_SECS));
+        assert_eq!(kinds(&w.a).last().unwrap(), "heartbeat");
+        // The entry taken out, then every hook turned off: a settings row each.
+        w.a.settings_note(seen(json!({"hooks": {}})), t0 + Duration::from_secs(HEARTBEAT_SECS + 60));
+        w.a.settings_note(
+            seen(entry(json!({"disableAllHooks": true}))),
+            t0 + Duration::from_secs(HEARTBEAT_SECS + 120),
+        );
+        assert_eq!(kinds(&w.a), ["policy", "settings", "heartbeat", "settings", "settings"]);
+        let all = rows(&w.a);
+        let body = |i: usize| match serde_json::from_str::<RecordBody>(&all[i].body).unwrap() {
+            RecordBody::Settings { settings } => settings[0].clone(),
+            other => panic!("{other:?}"),
+        };
+        assert!(!body(3).entry && !body(3).on_failure_block);
+        assert!(body(4).entry && body(4).disable_all_hooks);
+        // A fresh watch reads the last row back: the same settings write nothing.
+        *w.a.watch.lock().unwrap() = Watch::default();
+        w.a.settings_note(seen(entry(json!({"disableAllHooks": true}))), t0);
+        assert_eq!(rows(&w.a).len(), 5);
+        // verify reports both as hooks off while a policy existed.
+        let b = w.a.approval_export(false).unwrap();
+        let r = approval::verify_bundle(&b, &Default::default(), b.exported_at);
+        assert!(r.ok, "{r:#?}");
+        let said: Vec<&str> = r.warnings.iter().filter(|f| f.check == "settings").map(|f| f.detail.as_str()).collect();
+        assert_eq!(
+            said,
+            [
+                "claude-code: the gate's entry is missing (hooks reported off)",
+                "claude-code: disableAllHooks is on (hooks reported off)"
+            ],
+            "{r:#?}"
+        );
     }
 }

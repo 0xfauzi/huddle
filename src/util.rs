@@ -253,6 +253,21 @@ pub fn chmod(path: &Path, mode: u32) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
+/// Writes `content` to `path`, readable by this user only (mode 0600 on unix): a new file is made so, and an existing
+/// one is set so before it is written.
+pub fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    let mut f = opts.open(path)?;
+    #[cfg(unix)]
+    chmod(path, 0o600)?;
+    f.set_len(0)?;
+    f.write_all(content)
+}
+
 /// Writes `content` to `path` whole or not at all: to a file beside it, which is then renamed over it, so a crash or a
 /// full disk can't leave a half-written file where the real one was (`std::fs::write` empties the file first). The
 /// file keeps its permissions, and a symlink is written through, so it stays one. A write that fails leaves `path` as

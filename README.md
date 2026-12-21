@@ -169,7 +169,7 @@ huddle revoke 01J...                                         # take one back (or
 
 - Rights: `watch-full` (see the prompts, commands, file edits and tool output of those sessions), `approve` (answer
   their approval requests) and `drive` (send prompts into them). `watch-full` shows in `huddle watch` (see
-  [Activity](#activity)), `approve` is used by the [approval gate](#approval-gate); nothing uses `drive` yet.
+  [Activity](#activity)), `approve` is used by [approvals](#approvals); nothing uses `drive` yet.
 - Giving one needs bob's machine keys verified on this machine (`huddle verify bob`), a project you are both in that
   covers the session, and you at this computer: a window opens and asks for the code the terminal shows.
 - A grant over one session is given on the machine that session runs on. It goes only to your machines and to bob's
@@ -180,29 +180,49 @@ huddle revoke 01J...                                         # take one back (or
 
 How it is built, and its limits: [DESIGN.md](DESIGN.md#grants).
 
-## Approval gate
+## Approvals
+
+Some tool calls of your agent can wait for a named teammate's approval. You set a policy per project; your teammate
+answers in a window on their own screen; every request and answer is kept in a signed record that anyone can check.
 
 ```sh
-huddle grant bob approve --project api                      # bob may answer for your sessions in project api
-huddle gate set api writes --approver bob                    # edits, writes, shell and MCP calls there wait for bob
-huddle gate set api 'command:git push' 'path:migrations/**'  # or only some: rules with terms joined by +
-huddle gate                                                  # what is gated here, and whether the hook is in place
-huddle approvals answer                                      # bob, at his terminal: opens the window to allow
-huddle gate off                                              # stop asking on this machine (kept in the record)
+huddle grant bob approve --project web --for 8h               # bob may answer for your sessions in project web
+huddle gate set web writes --approver bob                      # edits, writes, shell and MCP calls there wait for bob
+huddle gate set web 'command:git push' 'path:migrations/**'    # or only some: rules with terms joined by +
+huddle gate                                                    # what is gated here, and whether the hook is in place
+huddle approvals answer                                        # bob, at his terminal: shows the call, opens the window
+huddle approvals verify --since 7d                             # check this machine's record (exit 0 ok, 1 failures)
+huddle gate off                                                # the way out: stop asking on this machine (recorded)
 ```
 
-- A gated tool call of Claude Code or Codex waits (default 5 minutes, `--wait 30s` to `9m`) for an allow that the
-  approver types into a window on their own screen. Their machine signs the answer; yours runs the call only on a valid
-  signed allow from a teammate who holds a live approve grant. A refusal, no answer, no approver, or any error denies,
-  and the agent is told why.
-- Every request, answer, rejected answer, policy change and `gate off` or `gate on` is kept in this machine's approval
-  record, with what ran after an allow.
-- Gemini CLI, Antigravity and Copilot CLI sessions are not gated; opencode and Cursor have no gate.
-- What it is not: the gate runs on your machine, so you, or any program running as you, can remove the hook or the
-  policy. What nobody on your machine can forge is the approver's signed answer. The record shows when the gate was
-  off, as far as your machine can know it.
+- **Setting a policy.** `huddle gate set PROJECT RULE...` takes rules such as `writes`, `all`, `class:shell`,
+  `command:git push`, `path:migrations/**` or `tool:mcp__github__*`, terms joined by `+`. `--approver` names who may
+  answer (repeat for more; none means anyone you gave an approve grant), `--wait` how long a call waits (30s to 9m,
+  default 5m). It writes a `PreToolUse` entry into Claude Code's settings (and Codex's hooks) that blocks the call if
+  the hook fails. `huddle gate clear PROJECT` takes a policy away.
+- **What the approver sees.** A notification, then, after `huddle approvals answer`, the whole request on their
+  terminal and in a window: whose session, the repository and folder, the rule, the deadline, the call (a diff for
+  edits, the command for shell) and every field of its input exactly, with a request hash that the terminal shows too.
+  Allow needs the code their terminal printed; Refuse needs none, and a note goes to your agent. `huddle approvals
+  refuse ID --note "..."` refuses from the terminal.
+- **What your agent sees.** Nothing on an allow: the call runs (your own permission prompt still applies). On a
+  refusal, no answer within the wait, no teammate holding a live grant, or any error, the call is denied and the agent
+  is told why, with the approver's note.
+- **Checking the record.** `huddle approvals log` lists the rows. `huddle approvals export --out FILE` writes them
+  signed, `--redact` without the inputs. `huddle approvals verify --file FILE` checks a bundle anywhere, with no
+  daemon: the hash chain and seals, each allow's signature, the grant it was given under at the time, single use, the
+  policy each request was judged under, and calls that ran changed, after a deny, or with no request. `--witness
+  BOB.json` compares with the approver's own record, which catches answered requests cut from yours.
+- **Which agents.** Claude Code and Codex (Codex unverified at runtime). Gemini CLI, Antigravity and Copilot CLI are
+  not gated: their hooks do not block when the hook fails. opencode and Cursor have no gate.
+- **The boundary.** The gate runs on your machine, under your account. You, or any program running as you, your agent
+  included, can remove the hook or the policy, turn hooks off, stop the daemon, or delete the record. What nobody on
+  your machine can forge is the approver's signed answer, bound to that one call and its exact input. The record shows
+  when the gate was off, as far as your machine can see it (`gate off`, the settings it watches, calls that ran with
+  no request); it cannot show calls run while every hook was off. It is a control you place on your own agent and a
+  record for others to check, not a lock against you.
 
-How it is built, and its limits: [DESIGN.md](DESIGN.md#approval-gate).
+How it is built, what `verify` proves and what it cannot: [DESIGN.md](DESIGN.md#approval-gate).
 
 ## What you get
 

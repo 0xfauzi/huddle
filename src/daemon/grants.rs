@@ -590,7 +590,9 @@ impl Daemon {
         let me = self.key.public();
         let (approver_entry, grantor_entry, gate_entry) = (entry(approver)?, entry(&signed.by)?, entry(&me)?);
         let mut admissions: Vec<Signed<crate::team::Member>> = Vec::new();
-        for e in [approver, &signed.by, &me] {
+        // The paths of the three machines, and of the machines that signed their entries.
+        let signers = [approver_entry.by, grantor_entry.by, gate_entry.by];
+        for e in [approver, &signed.by, &me].into_iter().chain(&signers) {
             let mut cur = *e;
             for _ in 0..=team.admissions.len() {
                 let Some(a) = team.admissions.get(&cur.to_string()) else { break };

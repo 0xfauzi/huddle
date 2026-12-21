@@ -709,6 +709,17 @@ window is open" or the 10-minute limit. Cancelling its windows frees their place
 start one, but the program can start the next as soon as the last closes. The count can't tell the person's requests
 from the program's: both come from the same user. Stopping that program is the fix.
 
+**Approval windows.** `huddle approvals answer` opens a window of the same kind, titled "Huddle: approve at this
+computer", for one request a teammate's gate sent: the terminal prints the whole request, its hash and a code, and the
+window shows the request, the first 16 hex digits of its hash, and Allow, Refuse and Close. Only Allow with the code
+the terminal printed signs an allow; Refuse needs no code, since it only lowers what happens, like `verify --forget`.
+Approval windows share the one-window-at-a-time rule but not the three per 10 minutes: a request gets at most 3
+windows, a window opens only for a request still waiting with 20 s or more left, and the window closes when the
+request is settled. Everything above about what a program running as the same user can still do applies to them: on
+the approver's machine such a program can open windows and refuse, and it can allow only where (1) to (6) let it type
+or read the code, or if the person types a code for a request they did not open themselves, which the window warns
+against.
+
 No Huddle command, MCP tool or socket request can produce a mark. A hardware-backed prompt (Touch ID or a Secure
 Enclave key, Windows Hello, a FIDO2 key) would close (1) to (6) for signing; it is left for later.
 
@@ -782,6 +793,16 @@ opencode plugin + MCP, Copilot `mcp-config.json` + hooks, `~/.grok/config.toml` 
 - Activity capture is on, metadata only; events are kept 14 days and at most 50,000 of them.
 - Overlap window: 120 minutes. Overlaps count edits and writes only, between different people.
 - `huddle watch` starts an hour back; `huddle digest` covers the last day.
+- Approval gate (policy choices, not measurements; `src/approval.rs` and `src/gate.rs`): a gated call waits 300 s by
+  default, 30 s to 540 s; the hook's budget is the longest wait and 20 s, the settings timeout the longest wait and
+  40 s. Inputs up to 65,536 bytes; the window shows up to 16,000 characters; notes up to 500 characters; working
+  folders up to 1024 bytes; tool call ids up to 128 characters. An approver's machine keeps up to 32 requests, 8 per
+  gate machine, and opens up to 3 windows per request; a gate keeps up to 16 requests waiting and records up to 8
+  rejected answers per request; it remembers the last 1024 decided calls for the post-tool hooks. The settings watch
+  reads every 60 s; a heartbeat row is written every 3600 s while a policy exists, and `verify` warns at a gap of more
+  than twice that. Policies: up to 32 rules, 8 terms a rule, 200 characters a term, 16 approvers. The 300 s default
+  leaves the approver time to see the notification, reach a terminal and use a 120 s window, under Claude Code's
+  documented 600 s hook default; how long people take was not measured.
 
 ## Prior art
 
@@ -1225,85 +1246,268 @@ grant is given.
 ## Approval gate
 
 The use of `approve` grants: a project's policy names which tool calls of its sessions wait for a named teammate's
-approval, and the gate lets such a call run only on that teammate's signed allow. Code: `src/approval.rs` (the
-request, the answer, their hashes and checks, the record's rows), `src/gate.rs` (the policy and how a call is matched),
-`src/gatehook.rs` (the hook the agent runs), `src/daemon/gate.rs` (the gate's side in the daemon),
-`src/daemon/approvals.rs` (asking and taking answers), `src/daemon/approver.rs` (the approver's side) and
-`src/daemon/record.rs` (the approval record).
+approval, and the gate lets such a call run only on that teammate's signed allow. Every request and answer is kept in
+a hash-chained approval record that `huddle approvals verify` checks offline. Code: `src/approval.rs` (the request,
+the answer, their hashes and checks, the record's rows, the bundle and its offline checks), `src/gate.rs` (the policy
+and how a call is matched), `src/gatehook.rs` (the hook the agent runs), `src/daemon/gate.rs` (the gate's side in the
+daemon), `src/daemon/approvals.rs` (asking and taking answers), `src/daemon/approver.rs` (the approver's side) and
+`src/daemon/record.rs` (the record, its export, the settings watch and heartbeats).
 
-**Policy.** `huddle gate set PROJECT RULE... [--approver NAME]... [--wait 5m]` sets one project's policy; `huddle gate
-clear PROJECT` takes it away. A rule is terms joined by `+`, all of which must hold; a call is gated when any rule
-matches. Terms: `all`, `writes` (the classes `edit`, `write`, `shell`, `mcp` and `other`, so an unknown tool is
-gated), `tool:GLOB`, `class:CLASS` (a class of the activity log), `command:KIND` (a command kind of the activity log,
-such as `git push`) and `path:GLOB` (repository-relative, `**` across parts). `command:` is best effort: segments are split at `;`, `|`, `&` and newlines, and a command that runs text it
-is given (`sh -c`, `eval`, `xargs`, `$(...)`, backticks) is opaque and matches every `command:` term; `class:shell` is
-the sound rule for shell commands. The wait is 30 s to 540 s (default 300 s). With no `--approver`, anyone the owner
-gave an approve grant over the session may answer. A policy is a `policy` row of the owner's approval record, signed
-by the machine key; the daemon reads its policies from those rows at start. Policies apply on the machine that set
-them, to its own sessions in the project.
+### Policy
 
-**The call.** Claude Code runs `huddle gate-hook claude-code --budget B` as a `PreToolUse` hook with `onFailure:
-block`, a `timeout` and a `statusMessage`; Codex runs the same with `codex`. The hook reads the payload (at most 3 s),
-asks the daemon `GateCheck` and prints a deny (`permissionDecision: deny` and exit 2, the reason on stderr too) or
-nothing (allow). It denies, and never allows, on anything else: a payload it cannot read, an input over 65536 bytes, a
-daemon that does not answer within the budget less 2 s, an error, or a panic. The daemon: gate off, allow; else the
-session's project (by its repository, or `targets_repo`), the first matching rule of the first project, by id, with a
-policy, and the request: signed, sent only to machines of teammates for whom `Daemon::may_use` finds a live approve
-grant covering the session, and only on links that announced `approvals-v1`. A call in a folder the configuration
-turns off, an input that is not canonical JSON, or a working folder longer than 1024 bytes is denied here and recorded
-as `denied_local`. An allow is taken only from a valid signed answer over the request's hash (`approval::check_answer`)
-whose signer still holds such a grant, and only once per request (`approval_used`); every other answer is an
-`answer_rejected` row, and the call waits on. No answer within the wait denies, as does no approver.
+`huddle gate set PROJECT RULE... [--approver NAME]... [--wait 5m]` sets one project's policy; `huddle gate clear
+PROJECT` takes it away. A rule is terms joined by `+`, all of which must hold; a call is gated when any rule matches.
+Terms: `all`, `writes` (the classes `edit`, `write`, `shell`, `mcp` and `other`, so an unknown tool is gated),
+`tool:GLOB` (the raw tool name, case-sensitive), `class:CLASS` (a class of the activity log), `command:KIND` (a command
+kind of the activity log, such as `git push`) and `path:GLOB` (repository-relative, `*` within a part, `**` across
+parts, `?` one character). Limits: 32 rules, 8 terms a rule, 200 characters a term, 16 approvers.
 
-**Budget.** The entry's budget is the longest wait of any policy and 20 s; its timeout is that wait and 40 s, so the
-gate denies with its own reason before the agent cancels the hook. Claude Code's matcher is `*` when any term can reach any tool
-(`all`, `writes`, `class:mcp`, `class:other`), else the tool names the terms can reach; the gate decides per call.
+`command:` is best effort: segments are split at `&&`, `||`, `;`, `|`, `&` and newlines, quotes and a leading
+backslash are taken off the program, and `command` and `builtin` are skipped as wrappers. A command that runs text it
+is given (`sh -c`, `eval`, `xargs`, `$(...)`, backticks, a `$` in the program) is opaque and matches every `command:`
+term. `class:shell` is the sound rule for shell commands. `path:` sees `file_path`, `notebook_path` and `path` in the
+input and the files a Codex `apply_patch` names; paths inside shell commands are never seen.
 
-**What ran.** The post-tool hooks of Claude Code (`PostToolUse`, `PostToolUseFailure`) and Codex (`PostToolUse`) carry
-the call's id and input hash; for a call the gate decided, the record gets `ran` (the input approved), `ran_changed`
-(another input) or `ran_after_deny`.
+The wait is 30 s to 540 s (default 300 s). With no `--approver`, anyone the owner gave an approve grant over the
+session may answer. Which policy applies: of this machine's projects that are not archived, hold this machine and list
+the session's repository, in project-id order, the first whose policy has a matching rule decides the rule, the
+approvers and the wait.
 
-**Off and on.** `huddle gate off` takes the gate entries out of the agents' settings first, then tells the daemon,
-which records `gate_off`. With the daemon down it leaves `~/.huddle/gate-off-pending.json`, recorded as `gate_off`
-with `offline: true` and the time it was written at the daemon's next start. `huddle gate on` records `gate_on` and
-writes the entries back. `huddle gate` shows the policies and whether Claude Code's entry is present, with its
-`onFailure`, timeout and matcher. `huddle setup --remove` removes the entries too.
+Where it lives: a policy is a `policy` row of the owner's approval record, sealed by the machine key, and the daemon
+folds the latest row per project into memory at start and after each change. Not `config.toml`, which an agent can
+edit without a trace: an edit to a policy row breaks the record's hash chain, and each request carries the hash of the
+policy it was judged under (`policy_hash`, blake3 with the context `huddle gate policy v1` over the policy's canonical
+JSON), which `huddle approvals verify` checks against the latest policy row before it. Per project, because approve
+grants are per project or per session within a project (grant rule 11).
 
-**Other agents.** Only Claude Code and Codex are gated. Gemini CLI, Antigravity and Copilot CLI are not: their hooks
-do not block when the hook fails, so a crash would let a gated call run; `huddle gate set` says so. opencode and Cursor
-have no gate. The Codex entry was written to match Codex's hooks file as Huddle's other Codex hooks use it; whether
-Codex honours `onFailure` and a deny from `PreToolUse` was not checked against a running Codex (unverified), and Codex
-asks once to trust the changed hooks file, and gates nothing until it is trusted.
+### Request and answer
 
-**Wire.** No ALPN string and no existing frame changed. The gate's frames are the `approvals-v1` frames of the
-approvals layer; `HookCall.seen` and the `Gate*` requests are local socket fields that older clients omit.
+The request, signed by the gate machine with the kind `approval-request-v1` under the team's domain (`{id}/{founder}`):
+`v`, `id` (a ULID), `nonce` (16 random bytes as hex), `owner`, `origin` (the gate machine), `session` (the activity
+id), `label`, `repo`, `agent`, `subagent`, `mode` (the permission mode), `tool_use_id`, `tool`, `cwd` (exact, at most
+1024 bytes), `input_hash`, `input_len` (at most 65536), `project`, `rule`, `policy_hash`, `created_at` and `deadline`
+(the gate's clock). The input itself travels beside the signed body, as canonical JSON: every object's keys sorted by
+their UTF-8 bytes, compact, as serde_json writes strings and numbers. The hook computes it once; the daemon requires
+that re-parsing and re-writing the bytes gives the same bytes, else it denies. An integer beyond 64 bits is read as a
+float, and the hash binds the rounded value.
 
-### What the approval gate is and is not
+Hashes, each blake3 in derive-key mode with its own context: `input_hash` (`huddle tool input v1`, over the canonical
+input) and `request_hash` (`huddle approval request v1`, over the domain, id, nonce, owner, origin, session, agent,
+tool_use_id, tool, cwd and input_hash, each with its length first, then `created_at` and `deadline`).
 
-The gate runs on the owner's machine, under the owner's account. The owner, or any program running as the owner (the
-agent included, if it is allowed to edit files or run commands outside the gate's rules), can remove the hook from the
-agent's settings, change the daemon's files, or stop the daemon. `huddle gate set`, `off` and `on` ask for a terminal
-and refuse an agent's shell, but that is a courtesy, not a boundary.
+The answer, signed by the approver's machine with `approval-answer-v1`: `v`, `request`, `hash` (the request's
+`request_hash`), `nonce`, `owner`, `origin`, `session`, `grant` (the approve grant it is given under), `approver`,
+`decision` (`allow` or `refuse`), `note` (one line, at most 500 characters, tidied), `at` (the approver's clock,
+information only) and `expires_at` (the request's deadline). The gate takes an answer only if: it came from the
+machine that signed it; that machine is an active one of the approver; a request of that id waits; the request was
+sent to that machine; `check_answer` passes (well formed, signature, request, nonce, origin, owner and session equal,
+the hash recomputed, the deadline equal and not passed on the gate's clock, `at` within 5 minutes); `may_use` finds the
+named grant still gives the approver approve over the session; and the request id is not used yet (`approval_used`,
+written in the same transaction as the answer row). A retried identical call gets a new id, nonce and time, so a new
+hash: an answer is used once. Every other answer is an `answer_rejected` row (at most 8 per request), and the call
+waits on.
 
-What cannot be forged is the approver's answer: it is signed by a key on the approver's machine, over a hash of the
-exact request (tool, input, session, deadline and a nonce), and the owner's machine checks it. A record that shows an
-`answer` row shows that the approver's machine signed an allow for that input; nobody on the owner's machine can make
-one.
+Requests go only to machines of teammates for whom `Daemon::may_use` finds a live approve grant covering the session,
+and only on links that announced `approvals-v1`. The frames are `approval_ask`, `approval_received`,
+`approval_answer` and `approval_settled`; no ALPN string and no existing frame changed.
 
-The record shows when the gate was not in force, as far as the owner's machine can know it: `gate_off` and `gate_on`
-rows (including `huddle gate off` run with the daemon down), `daemon_start` rows after the daemon was not running,
-`ran_after_deny` and `ran_changed` rows when the post-tool hook saw a call run that was not allowed as it ran. What it
-cannot show: a hook entry removed by hand (with no `gate off`), and calls run while the post-tool hook was also
-removed or the daemon was down. The record is the owner's own file; it is hash-chained and signed, so an edit inside it
-shows, but deleting it, or all of `~/.huddle`, leaves nothing to show.
+### The gate in Claude Code and Codex
 
-**Cost of `onFailure: block`.** While a policy exists and the entry is in place, a gated call cannot run when huddle is
-missing, crashes, or the daemon cannot start: every call the matcher reaches is denied with the reason. `huddle gate
-off` is the way out; it works with the daemon down. Claude Code older than 2.1.295 may not know `onFailure`; `huddle
-gate set` and `gate on` warn when `claude --version` reports an older version or none.
+Claude Code runs `huddle gate-hook claude-code --budget B` as a `PreToolUse` hook with `onFailure: "block"`, a
+`timeout`, a `statusMessage` and the matcher; Codex runs the same with `codex`, matcher `*`. The entry is written only
+while a policy exists and the gate is on. The hook reads the payload (at most 3 s), asks the daemon `GateCheck`, and
+prints nothing and exits 0 to allow (silence leaves the person's own permission prompt in place; the gate never prints
+"allow"), or prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",
+"permissionDecisionReason":R}}`, writes R on stderr and exits 2. The reasons name the approver and their note (marked
+as a teammate's words, not the user's), or say that no answer came, that no teammate holds a live grant, that every
+approver's queue is full, that the input is too large, or that the gate could not check the call. No reason mentions
+`huddle gate off`.
 
-**Measured.** Not measured: the time a call the policy does not gate takes in the hook. `tests/e2e/approval.py` prints
-the time it saw for one such call, on one machine, as a check, not a benchmark.
+Timing ladder, from the policy wait W and the largest wait Wmax among the policies: the request's deadline is
+`created_at + min(W, budget - 20 s)`; the hook's own deadline is the budget, `Wmax + 20 s`, from its start; the
+settings timeout is `Wmax + 40 s`. So the gate denies with its own reason before the agent cancels the hook, and Wmax
++ 40 s is at most 580 s, under the daemon's 600 s limit on a waiting request.
+
+Fail closed: the hook denies on an unreadable or empty payload, a missing `session_id`, `tool_name`, `tool_input` or
+`tool_use_id`, an input over 65536 bytes or not canonical, an error on the socket, no verdict within the budget, an
+older daemon that does not know `GateCheck`, and a panic (its panic hook prints the deny and exits 2). An older huddle
+binary that does not know `gate-hook` exits 2, which blocks. The daemon denies a call in a folder the configuration
+turns off (no teammate can be asked), and a working folder longer than 1024 bytes, as `denied_local` rows.
+
+The cost of `onFailure: "block"`: while a policy exists, a missing, moved or crashing huddle, or a daemon that cannot
+start, denies every call the matcher reaches, in every Claude Code session of this user, including in repositories
+with no policy (matching needs the daemon), and Claude cannot repair it. The ways out: `huddle gate off` at a terminal
+(it removes the gate entries itself, so it works with the daemon down, and is recorded as `gate_off`, or as `gate_off
+{offline: true}` at the daemon's next start from `~/.huddle/gate-off-pending.json`); `huddle setup --remove`; starting
+`claude --settings '{"disableAllHooks": true}'`; editing `~/.claude/settings.json`. The last two are not recorded as
+such: the settings watch and ungated rows show them where they can (below). Claude Code older than 2.1.295 may not
+know `onFailure`; `huddle gate set` and `gate on` warn when `claude --version` reports an older version or none (the
+cutoff is from documentation, unverified).
+
+What ran: the post-tool hooks of Claude Code (`PostToolUse`, `PostToolUseFailure`) and Codex (`PostToolUse`) carry
+the call's id, tool, input hash and canonical input (when it fits 65536 bytes). For a call the gate decided, the
+record gets `ran` (the approved input), `ran_changed` (another input) or `ran_after_deny`; for one it denied here
+without asking, `ran_after_deny`; for one it made no request for and a policy gates, `ungated` (below).
+
+Other agents: only Claude Code and Codex are gated. Gemini CLI, Antigravity and Copilot CLI are not, because a failing
+or timed-out hook does not block there, so a crash would let a gated call run; `huddle gate set` says so, and so does
+`huddle approvals verify`. Their post-tool hooks send nothing to the gate in this phase, so the record shows nothing of
+them. opencode and Cursor have no gate. The Codex entry follows Codex's documented hooks file; whether Codex honours
+`onFailure` and a deny from `PreToolUse` was not checked against a running Codex (unverified). Codex asks once to
+trust the changed hooks, and gates nothing until they are trusted.
+
+### Approving at the approver's computer
+
+The approver's machine checks an `approval_ask` before it keeps it: well formed, signed by the origin, which is an
+active machine of the owner, under a grant held here that gives this person approve (the grantor is the owner, signed
+by an active machine of theirs, this machine pinned with its current entry, not revoked, not ended, a session scope
+that covers the request), created not after its clock allows, not past its deadline, and not seen before. It answers
+`approval_received` with `queued`, `busy` (at most 32 waiting, 8 per origin) or `refused`, and keeps a `received` row
+with the signed request and its input. A notification says whose session asks for which tool and until when; it never
+carries the input.
+
+`huddle approvals` lists what waits; `huddle approvals answer [ID]` (earliest deadline first) prints the whole request
+on the terminal and opens the approval window, titled "Huddle: approve at this computer": the session, repository,
+folder, permission mode, rule and deadline, the input as `render_input` gives it (a diff for edits, `$ command` for
+shell, every field exactly after), at most 16,000 characters with a mark for what is not shown, and the first 16 hex
+digits of the request hash, which the terminal shows too. Allow needs the code the terminal printed; Refuse needs no
+code, like `verify --forget`, since it only lowers what happens; a note is optional and the agent is shown it. Close
+answers nothing. A request gets at most 3 windows, a window opens only with 20 s or more left, and the window closes
+when the request is settled elsewhere. `huddle approvals refuse ID [--note ...]` refuses from the terminal. The
+answer is signed, recorded as `answered` and sent; if the gate is not connected it is kept and sent when it next
+announces `approvals-v1`, until the deadline.
+
+Away: requests that pass their deadline leave the queue as `expired_unanswered`, and the gate denies on its own
+timeout. Owners cover absences by naming several approvers, or none, which means anyone with a live grant.
+
+### The approval record and `huddle approvals verify`
+
+Each machine keeps one append-only table of rows for both roles, never pruned in this phase, and kept through `leave`,
+`forget_grants` and `scrub`. A row has `seq`, `team` (the domain it was written in), `kind`, `at`, the request,
+session and call it is about, `body` (canonical JSON of the row kind's fields), `prev` (the previous row's hash, 64
+zeros for the first), `hash` (blake3 with `huddle approval record v1` over the columns, each with its length first,
+then `seq` and `at`) and `sig` (the machine key's signature over `{v, seq, hash}` with the kind
+`approval-record-v1`). The hash covers the body with its tool call `input` left out, so that a redacted export keeps
+every hash and seal; the input is bound all the same through the signed request's `input_hash`, which verify checks
+wherever the input is present. No row is written outside a team.
+
+Row kinds: `daemon_start`, `heartbeat`, `settings`, `policy`, `gate_off`, `gate_on`; on the gate `request`, `sent`,
+`answer` (with the evidence below), `answer_rejected`, `timeout`, `no_approver`, `busy`, `withdrawn`, `denied_local`,
+`ran`, `ran_changed`, `ran_after_deny`, `ungated`; on the approver `received`, `answered`, `expired_unanswered`,
+`queue_full`. An `answer` row carries what checks it offline, since the store keeps no past roster or grant state: the
+team id and founder, the signed grant and when it arrived, the member entries of the approver's machine, the grant's
+signer and the gate machine, the admissions from the founder to each of them and to the machines that signed their
+entries, and the project entry the grant's project derived from.
+
+Gate-off detection. The settings watch runs every 60 s, and right after `huddle gate set`, `clear`, `on` and `off`
+(which ask the daemon once they have written the files). It reads `~/.claude/settings.json` and, when Codex's folder
+exists, Codex's `hooks.json`: whether the ` gate-hook <agent> ` entry is under `PreToolUse`, whether it has `onFailure:
+"block"`, its matcher and timeout, whether `disableAllHooks` is true, and Claude Code's version (asked at most once an
+hour). While a policy exists it writes a `settings` row when that differs from the last such row, and a `heartbeat`
+row every 3600 s with the same data. What it cannot see: project or local settings, `--settings`, `--bare`,
+`--safe-mode`, `--restricted`, `--setting-sources`, managed `allowManagedHooksOnly`, and mods that approve a call the
+hook denied. A post-tool hook that reports a call the gate made no request for, and that a policy here gates
+(rebuilt from the input it sent, or, when the input was too large to send, from the tool name alone, a shell call
+then counting as opaque), is an `ungated` row with `gate_off` set when the gate was off. That is how a skipped
+`PreToolUse` shows: a bypass mode, or a run without the pre-tool entry that still ran `PostToolUse`. When every hook is
+off, neither fires: the record shows only what the settings watch saw, and heartbeats with no `ran` rows.
+
+`huddle approvals export [--out FILE] [--redact]` writes the whole record as a bundle: `{v, kind:
+"huddle-approval-record", machine, person, exported_at, team, rows, head}`, where `team` is the team without its link,
+invites, projects or sign-in proofs, and `head` is `{v, seq, hash, exported_at}` of the last row, signed with
+`approval-record-head-v1` under the team now. With `--out` the file is mode 0600. `--redact` sets every `input` to
+null; signatures and hashes still verify, and verify says the binding to the exact input is not checked.
+
+`huddle approvals verify [--since AGE] [--json] [--file BUNDLE] [--witness BUNDLE]... [--strict]` (without `--file`,
+this machine's record, exported first) runs `approval::verify_bundle`, which is pure and needs no daemon:
+
+- V1: every row's seal verifies under its team with the bundle's machine; the head verifies and names the last row.
+- V2: rows start at 1, `seq` is contiguous, each `prev` is the previous hash, each hash recomputes. V1 and V2 run over
+  the whole bundle always; `--since` only limits which later findings and counts are reported.
+- V3: each request is signed by the bundle's machine as its origin, well formed, and its input hashes to
+  `input_hash` when present.
+- V4: each answer is signed by the approver machine its evidence names, passes `check_answer` against the matching
+  request at `decided_at`, its evidence's team is the row's team, the member entries and admissions verify as
+  `TeamState` verifies them and lead from the founder, and grant rules 1 and 3 to 11 hold at `decided_at` from the
+  evidence (`check_grant_at`, rule 11 against the embedded project entry). Rule 2 (revoked) is known only as far as
+  the gate knew it; rule 12 is not checked offline.
+- V5: at most one answer row per request, at most one allow per tool call, and every answer after its request.
+- V6: each request's `policy_hash` is the latest policy row's for its project before it; else "policy changed outside
+  `huddle gate`".
+- V7: `ran_changed`, `ran_after_deny` and `ungated` rows fail; an ungated row with `gate_off` says the gate was off.
+- V8, warnings (failures with `--strict`): gate-off periods; settings rows showing the entry missing, not blocking, or
+  every hook off while a policy existed ("hooks reported off"); gaps of more than 7200 s between rows while a policy
+  existed (the daemon was not running, or rows were cut); rows of another team.
+- V9, with `--witness` (approvers' own bundles): each witness's V1 and V2; every request the witness answered from
+  this machine must be in the record with an answer, rejection, timeout or withdrawal; every allow in the record from
+  a witness's machine must be in that witness's record, signed the same. A miss is "the records disagree".
+
+Exit codes: 0 when nothing failed, 1 on a failure (or a warning with `--strict`), 2 when a bundle cannot be read. The
+text ends with what was not checked: grant rule 12, revokes the gate never received, whether the record is complete,
+and the gate's clock. `huddle approvals log [--since AGE] [--json]` prints the rows, one a line. `huddle doctor` says
+how many policies there are and whether Claude Code's entry is present with `onFailure: "block"`, and how many rows
+the record has with its chain checked (V1 and V2).
+
+### What the gate is and is not
+
+Where it runs: on the session owner's machine, inside the owner's own agent, under the owner's user account.
+
+What the owner can do. The owner, and any program running as the owner (an agent that turned against them included),
+can remove the `PreToolUse` entry or the policy; set `disableAllHooks`, or start the agent with `--settings`, `--bare`,
+`--safe-mode`, `--restricted` or `--setting-sources`; stop the daemon; edit or delete the whole approval record; and
+use a mod that approves a call the hook denied (documented for Claude Code without managed settings). `huddle gate
+set`, `off` and `on` ask for a terminal and refuse an agent's shell, but that is a courtesy, not a boundary. The gate is
+a control the owner places on their own agent, and a record for others to check. It is not a lock against the owner.
+
+What cannot be forged from the owner's machine: an approver's signed answer; that answer's binding to one request id,
+nonce and hash of the session, tool_use_id, tool, cwd and the exact input; and an approver's own record of what they
+answered. A rebuilt record can leave rows out, but it cannot contain an allow that the approver did not sign.
+
+What `huddle approvals verify` proves about a bundle: the rows form one unbroken chain from row 1, each sealed by the
+gate machine's key; every allow was signed by a machine the embedded roster entries name as that person, admitted
+back to the founder; it was signed under an approve grant from the owner that, by the gate's clock at `decided_at`,
+was live, pinned to that machine entry and covered the session; it answered exactly that request and input; no request
+or tool call was allowed twice; each call that `PostToolUse` reported after an allow ran with the approved input; and
+each policy-matching call that `PostToolUse` reported without a request is listed as a failure.
+
+What it cannot prove: that the record is complete (the owner can delete it, or rebuild and reseal the chain, since they
+hold the key); that the gate was in force between rows (heartbeats and the settings watch show what the daemon saw in
+user settings, not per-run flags or project settings); anything when every hook was off; revokes the gate had not
+received; grant rule 12 offline; times, which are the gate clock's word; and that the person named in the roster truly
+holds that machine (an owner who removes a teammate's machines and admits one under their name could sign answers;
+key verification and the approver's witness bundle are the check for that).
+
+Witness bundles: comparing with approvers' own bundles (`--witness`) turns deleted or rebuilt rows about answered
+requests into failures. Requests that never reached an approver leave no witness.
+
+What the gate cannot cover: what a command reads at run time (a script's contents); calls `PreToolUse` does not fire
+for (injected skill shell commands, @-referenced files); input changed after the gate by another hook's
+`updatedInput`, which shows afterwards as `ran_changed` only when `PostToolUse` fires.
+
+The approver's machine: a program running as the approver can open approval windows and refuse. It can allow only if
+the person types the code from their terminal, with the same limits "Confirming in person" lists per system.
+
+### Measured
+
+Measured on this container only (Linux 6.18.44-fc-v3140 x86_64, 4 CPUs, Intel Xeon @ 2.30GHz), with the debug build,
+by `tests/e2e/approval_bench.py`, which says how each time is taken. Two runs of the script, on 2026-12-20, as it
+printed them:
+
+```
+run 1
+  gate hook, call that needs no approval (Read under policy writes): min 7.6 ms, median 7.8 ms, max 16.2 ms, n 50
+  gate hook, call allowed at once by the test seam (Bash under policy writes): min 274.7 ms, median 285.1 ms, max 288.4 ms, n 10
+run 2
+  gate hook, call that needs no approval (Read under policy writes): min 7.7 ms, median 7.8 ms, max 16.4 ms, n 50
+  gate hook, call allowed at once by the test seam (Bash under policy writes): min 281.9 ms, median 286.5 ms, max 290.3 ms, n 10
+```
+
+The first is the hook's whole run, from process start to exit, which is what the gate adds to a call it does not gate.
+The second is from the hook's start to its allow, with the approver's side driven by the script as soon as it can be
+(polls every 0.2 s and 0.1 s, a terminal process, the window stand-in), both machines on this one container and found
+on the local network; it includes no human reaction time and no network beyond this machine. Not measured: a release
+build, a real approval window, machines on different networks, a daemon that has to start, and how long people take
+to answer.
 
 ## Troubleshooting
 
