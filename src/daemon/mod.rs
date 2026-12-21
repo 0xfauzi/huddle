@@ -8,6 +8,7 @@ mod approvals;
 mod approver;
 mod ask;
 mod confirm;
+pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
 mod drive;
@@ -189,6 +190,8 @@ pub struct Daemon {
     joined_changed: Notify,
     /// Woken when a hosted session's hooks say it is idle, for direct releases (`drive`).
     drive_idle: Notify,
+    /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
+    hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
     #[cfg(test)]
     fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
@@ -389,6 +392,7 @@ impl Daemon {
             joined: Default::default(),
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
+            hooks_seen: Default::default(),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
             #[cfg(test)]
@@ -595,6 +599,7 @@ impl Daemon {
                 report
             }
             Request::Diagnostics => self.diagnostics()?,
+            Request::Doctor { peer } => json!(self.doctor(peer).await),
             Request::DeliveryStatus { from, ids } => {
                 json!(self.inner.lock().unwrap().store.delivery_status(&from, &ids)?)
             }

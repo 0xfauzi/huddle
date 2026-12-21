@@ -508,6 +508,175 @@ pub async fn check_relay(key: SecretKey, url: &str) -> Result<()> {
     Ok(())
 }
 
+// ---- For `huddle doctor`: checks that change nothing ----
+
+/// The relays this machine would use with no team running: the team's own (`relay`), else the list kept here (or the
+/// built-in one). Never fetches the list.
+pub fn relays_known(relay: Option<&str>) -> Vec<RelayUrl> {
+    match relay {
+        Some(url) => url.parse().into_iter().collect(),
+        None => crate::relays::current(),
+    }
+}
+
+/// The proxy relay connections to `host` would be tried through, and the variable it came from (as [`proxy_for`]).
+pub fn proxy_from_env(host: &str) -> Option<(&'static str, RelayUrl)> {
+    proxy_named(|name| std::env::var(name).ok(), host)
+}
+
+fn proxy_named(var: impl Fn(&str) -> Option<String>, host: &str) -> Option<(&'static str, RelayUrl)> {
+    // The same one `proxy_in` takes: the first of these that is set.
+    let name = ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]
+        .into_iter()
+        .find(|n| var(n).is_some_and(|v| !v.trim().is_empty()))?;
+    proxy_in(var, &[host]).map(|url| (name, url))
+}
+
+/// "through the proxy at host:port", or "directly" (no user name or password: those never show).
+pub fn way_shown(proxy: Option<&RelayUrl>) -> String {
+    way(&proxy.cloned())
+}
+
+/// Whether a TCP connection to `host:port` opens within `limit`, directly. The error says why not.
+pub async fn tcp_reach(host: &str, port: u16, limit: Duration) -> Result<(), String> {
+    match tokio::time::timeout(limit, tokio::net::TcpStream::connect((host, port))).await {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(e)) => Err(io_reason(&e)),
+        Err(_) => Err(format!("no answer within {} s", limit.as_secs())),
+    }
+}
+
+fn io_reason(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    // A name that doesn't resolve comes back as an "other" error whose text names the resolver.
+    if text.contains("failed to lookup address")
+        || text.contains("Name or service not known")
+        || text.contains("No such host")
+    {
+        return "the name could not be looked up".into();
+    }
+    match e.kind() {
+        std::io::ErrorKind::ConnectionRefused => "connection refused".into(),
+        std::io::ErrorKind::TimedOut => "timed out".into(),
+        _ => text.replace("closed", "ended"),
+    }
+}
+
+/// Whether `proxy` (an http one) opens a tunnel to `host:port` with CONNECT within `limit`: `Ok` on a 2xx answer, else
+/// the proxy's status line or why it could not be reached. An https proxy is not checked here (`Err`).
+pub async fn connect_through(proxy: &RelayUrl, host: &str, port: u16, limit: Duration) -> Result<(), String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    if proxy.scheme() != "http" {
+        return Err("an https proxy is not checked by huddle doctor".into());
+    }
+    let (Some(phost), Some(pport)) = (proxy.host_str(), proxy.port_or_known_default()) else {
+        return Err("the proxy setting has no host".into());
+    };
+    let phost = phost.trim_start_matches('[').trim_end_matches(']').to_string();
+    let ask = async {
+        let mut s = tokio::net::TcpStream::connect((phost.as_str(), pport))
+            .await
+            .map_err(|e| format!("the proxy could not be reached: {}", io_reason(&e)))?;
+        let mut req = format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n");
+        if !proxy.username().is_empty() {
+            let user = pct_decode(proxy.username());
+            let pass = pct_decode(proxy.password().unwrap_or(""));
+            let creds = data_encoding::BASE64.encode(format!("{user}:{pass}").as_bytes());
+            req.push_str(&format!("Proxy-Authorization: Basic {creds}\r\n"));
+        }
+        req.push_str("\r\n");
+        s.write_all(req.as_bytes()).await.map_err(|e| format!("the proxy ended the connection: {}", io_reason(&e)))?;
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while head.len() < 512 && !head.ends_with(b"\r\n") {
+            match s.read(&mut byte).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => head.push(byte[0]),
+            }
+        }
+        let line = String::from_utf8_lossy(&head).trim().to_string();
+        let code = line.split_whitespace().nth(1).unwrap_or("");
+        if code.starts_with('2') {
+            Ok(())
+        } else if line.is_empty() {
+            Err("the proxy gave no answer".into())
+        } else {
+            let line: String = line.chars().filter(|c| !c.is_control()).take(80).collect();
+            Err(format!("the proxy refused: {line}"))
+        }
+    };
+    match tokio::time::timeout(limit, ask).await {
+        Ok(r) => r,
+        Err(_) => Err(format!("the proxy gave no answer within {} s", limit.as_secs())),
+    }
+}
+
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether `url` answers as an iroh relay, the `proxy` way, within 10 s: asked by a throwaway endpoint with a new key
+/// that publishes nothing and looks nothing up (this machine's own endpoint and key are not used).
+pub async fn relay_answers(url: &RelayUrl, proxy: Option<RelayUrl>) -> bool {
+    reaches(std::slice::from_ref(url), &proxy).await
+}
+
+impl Net {
+    /// Each relay the network uses, with whether this machine is on it now and its last error.
+    pub fn relay_states(&self) -> Vec<crate::proto::RelayState> {
+        let status = self.endpoint.home_relay_status().get();
+        let mut out: Vec<crate::proto::RelayState> = status
+            .iter()
+            .map(|s| crate::proto::RelayState {
+                url: s.url().to_string(),
+                connected: s.is_connected(),
+                error: s.last_error().map(|e| e.to_string().replace("closed", "ended")),
+            })
+            .collect();
+        for r in &self.relays {
+            if !out.iter().any(|s| s.url == r.as_str()) {
+                out.push(crate::proto::RelayState { url: r.to_string(), connected: false, error: None });
+            }
+        }
+        out
+    }
+
+    /// How the network reaches its relays: "directly" or "through the proxy at host:port".
+    pub fn way(&self) -> String {
+        way(&self.proxy)
+    }
+
+    /// Dials `peer` now, if it isn't connected, and waits up to `limit` for it to be: whether it is, how, and after
+    /// how long. The dial is the one the network makes anyway, only sooner.
+    pub async fn probe(self: &Arc<Self>, peer: &EndpointId, limit: Duration) -> (bool, Option<LinkInfo>, u64) {
+        let start = Instant::now();
+        let dial = !self.is_online(peer) && self.dialing.lock().unwrap().insert(*peer);
+        if dial {
+            tokio::spawn(self.clone().dial(*peer));
+        }
+        while !self.is_online(peer) && start.elapsed() < limit {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let waited = start.elapsed().as_millis() as u64;
+        (self.is_online(peer), self.link_info(peer), waited)
+    }
+}
+
 /// The HTTP proxy relay connections may go through, picked as curl picks one for an https address: the first of
 /// `https_proxy`, `HTTPS_PROXY`, `all_proxy`, `ALL_PROXY` that is set (a bare `host:port` is an http one; SOCKS, which
 /// iroh doesn't speak, is none), unless `no_proxy` / `NO_PROXY` covers every relay in `relays`. Relay connections are
@@ -1737,6 +1906,25 @@ mod tests {
         std::fs::write(&file, "the relays last answered through the proxy\n").unwrap();
         assert!(!proxied(&file, &default), "an earlier build's file names no relay");
         let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn doctor_names_the_variable_the_proxy_came_from() {
+        let pick = |vars: &'static [(&'static str, &'static str)], host: &str| {
+            proxy_named(|name| vars.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string()), host)
+                .map(|(n, u)| (n, u.to_string()))
+        };
+        let both: &[(&str, &str)] = &[("ALL_PROXY", "http://all:1"), ("https_proxy", "http://https:2")];
+        assert_eq!(pick(both, "relay.example.com"), Some(("https_proxy", "http://https:2/".into())));
+        let only_all: &[(&str, &str)] = &[("ALL_PROXY", "http://all:1"), ("NO_PROXY", "example.com")];
+        assert_eq!(pick(only_all, "relay.example.com"), None, "NO_PROXY covers it");
+        assert_eq!(pick(only_all, "relay.other.org"), Some(("ALL_PROXY", "http://all:1/".into())));
+        assert_eq!(pick(&[], "relay.example.com"), None);
+        // Shown without what signs in to it.
+        let url: RelayUrl = "http://me:pw@proxy.corp:3128".parse().unwrap();
+        assert_eq!(way_shown(Some(&url)), "through the proxy at proxy.corp:3128");
+        assert_eq!(pct_decode("a%40b%3Ac"), "a@b:c");
+        assert_eq!(pct_decode("100%"), "100%");
     }
 
     #[test]

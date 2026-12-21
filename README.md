@@ -344,7 +344,7 @@ huddle setup                                                  # which agents are
 huddle folder ~/personal off                                  # sessions in ~/personal stay off the network
 huddle watch                                                  # what agent sessions are doing, as it happens
 huddle digest --since 1w                                      # what they did this week, and overlaps
-huddle doctor                                                 # check that everything works
+huddle doctor                                                 # what is wrong on this machine (changes nothing)
 ```
 
 ## How it works
@@ -408,6 +408,31 @@ only and without message text, links or keys. See [DESIGN.md](DESIGN.md#troubles
 
 The daemon keeps aggregate usage counters in `~/.huddle/usage.sqlite`. Nothing in Huddle uploads them.
 
+## When something does not work
+
+```sh
+huddle doctor                   # what is wrong on this machine: each check ok, PROBLEM or unknown, and what to do
+huddle doctor --peer bob        # also dial bob's machines now and say whether they answer
+huddle doctor --relay URL       # also check a relay, say before `huddle relay URL`
+huddle doctor --report          # also write the report to ~/huddle-doctor.txt (or --report FILE) to send a teammate
+```
+
+It checks: this program's and the daemon's versions; each relay Huddle would use (reached directly, through the proxy
+in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), the address lookup service, local-network
+discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); each agent found here
+(its program and version, whether Huddle's hooks and MCP entry are what `huddle setup` writes today, Codex's hook
+trust, the approval gate); the last hook event of each agent and, where its hooks say, which program hosted that session
+(a terminal, `claude -p`, `codex exec`; other hosts show as unknown); and which program would show a confirmation
+window. It exits 1 when there is a problem.
+
+It changes nothing: it does not start the daemon (any other command does), set anything up or repair anything. It runs
+each agent's `--version` with a throwaway home folder, so the agent cannot write into its real settings. The report has
+no keys beyond the short machine id, no prompts, no file contents and no account name or email, and paths under your
+home folder are shortened to `~`; it does name your team, its people and machines. Read it before you send it.
+
+To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
+run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).
+
 ## Uninstall
 
 ```sh
@@ -420,6 +445,7 @@ huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall hud
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
+cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 ```
 
 The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows

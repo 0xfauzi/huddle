@@ -124,6 +124,11 @@ fn active_root(base: &Path) -> PathBuf {
 }
 
 /// A Hermes that can run the plugin, or one it is already in (so it can be updated or removed).
+/// Whether Hermes is here, by its home or its program, without asking it anything (for `doctor`).
+pub(super) fn present() -> bool {
+    base().exists() || agent::find_bin("hermes").is_some()
+}
+
 pub(super) fn installed() -> bool {
     (root().exists() || agent::find_bin("hermes").is_some()) && (root().join("plugins/huddle").exists() || supported())
 }

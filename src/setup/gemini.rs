@@ -1,6 +1,6 @@
 use super::*;
 
-fn gaps(exe: &Path, value: &Value) -> Vec<String> {
+pub(super) fn gaps(exe: &Path, value: &Value) -> Vec<String> {
     let mut gaps = Vec::new();
     // A path is the same whatever its case on Windows: the settings say `D:\program files\…` when that is how the
     // program was started, and `doctor` may be run as `D:\Program Files\…`.
@@ -43,44 +43,6 @@ fn gaps(exe: &Path, value: &Value) -> Vec<String> {
 
 pub(super) fn wired(exe: &Path) -> bool {
     read_json(&gemini_home().join("settings.json")).is_ok_and(|v| gaps(exe, &v).is_empty())
-}
-
-pub(super) async fn doctor(exe: &Path, link: &std::sync::Arc<Link>) {
-    if !gemini_home().exists() && agent::find_bin("gemini").is_none() {
-        return;
-    }
-    match read_json(&gemini_home().join("settings.json")) {
-        Ok(value) => {
-            for gap in gaps(exe, &value) {
-                println!("! Gemini CLI: {gap}");
-            }
-        }
-        Err(_) => println!("! Gemini CLI: settings could not be read"),
-    }
-    // Project/system settings and runtime folder trust can override user settings; never claim to have verified them.
-    println!("  Gemini CLI: confirm the project is trusted in /permissions and hooks are enabled in /hooks panel.");
-    println!("  Active sessions receive mail at a tool/turn boundary; idle sessions wait for the next prompt.");
-    if let Ok(health) = link.call::<Value>(Request::Diagnostics).await {
-        let sessions =
-            health["sessions"].as_array().into_iter().flatten().filter(|s| s["agent"] == "gemini").collect::<Vec<_>>();
-        if sessions.is_empty() {
-            println!("  Gemini CLI: no live session observed; hook execution is unverified.");
-        }
-        for session in sessions {
-            println!(
-                "  Gemini CLI: {} / {}; session linked: {}; last hook: {}; unread: {}",
-                session["status"].as_str().unwrap_or("unknown"),
-                session["tier"].as_str().unwrap_or("unknown"),
-                session["sessionLinked"],
-                session["hookAgeMs"]
-                    .as_i64()
-                    .map_or_else(|| "never observed".into(), |age| format!("{}s ago", age / 1000)),
-                session["unread"]
-            );
-        }
-    } else {
-        println!("  Gemini CLI: this daemon cannot report hook health; update/restart Huddle.");
-    }
 }
 
 #[cfg(test)]

@@ -1,12 +1,12 @@
 //! `setup`: wires Huddle into every agent on this machine (MCP server, plus hooks where the agent has them) and
 //! installs the daemon as a login service. `setup --remove` undoes it. Every file it edits
-//! is backed up once, as `<file>.bak-reason`. Also `doctor`.
+//! is backed up once, as `<file>.bak-reason`. Also what `doctor` says of each agent (`checks`).
 //!
 //! Earlier builds wired agents in under `LEGACY_NAME`. Each step here also takes out what this binary's path put
 //! there under that name, so an update moves an agent over and leaves nothing behind; another program of that name
 //! (at another path) keeps its wiring.
 
-use crate::{AGENT_NAME, CLI, LEGACY_NAME, agent, client::Link, config::Config, paths, proto::*, render};
+use crate::{AGENT_NAME, CLI, LEGACY_NAME, agent, config::Config, paths};
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Map, Value, json};
 use std::{
@@ -15,9 +15,12 @@ use std::{
 };
 
 mod antigravity;
+mod checks;
 mod gemini;
 mod hermes;
 mod zcode;
+
+pub use checks::agent_checks;
 
 /// The service's name. A non-default `HUDDLE_HOME` gets its own, so a second instance (or a test) can never
 /// replace the real one.
@@ -1844,98 +1847,6 @@ fn out_of_date(a: &Agent, exe: &Path) -> bool {
         _ => (a.apply)(exe, false, true),
     };
     matches!(report, Ok(Some(r)) if r.would_change(exe))
-}
-
-/// What `doctor` says of each of the agents on this machine.
-fn agent_lines(agents: &[Agent], exe: &Path) -> Vec<String> {
-    agents
-        .iter()
-        .filter(|a| (a.installed)())
-        .map(|a| {
-            let name = a.name;
-            if !(a.wired)(exe) {
-                format!("- {name}: installed, not on Huddle (`{CLI} setup`)")
-            } else if out_of_date(a, exe) {
-                // An update doesn't redo what setup wrote, so a release that writes more reaches an agent only this way.
-                format!(
-                    "! {name}: wired up, but out of date (`{CLI} setup`; `{CLI} setup --dry-run` shows what it would change)"
-                )
-            } else {
-                format!("✓ {name}: wired up")
-            }
-        })
-        .collect()
-}
-
-/// Read-only checks, one line each.
-pub async fn doctor() -> Result<()> {
-    let exe = exe()?;
-    println!("huddle {} at {}", env!("CARGO_PKG_VERSION"), crate::util::tilde(&exe.display().to_string()));
-    let link = Link::new(None);
-    match link.call::<TeamInfo>(Request::Team).await {
-        Ok(t) => {
-            let online = t.machines.iter().filter(|m| !m.is_me && m.online).count();
-            let others = t.machines.len().saturating_sub(1);
-            let team = crate::shown(&crate::team::shown_name(&t.name));
-            println!("✓ daemon running; team {team} with {others} other machine(s), {online} connected");
-            print!("{}", crate::shown(&render::team(&t)).lines().skip(1).map(|l| format!("{l}\n")).collect::<String>());
-            if let Some(u) = &t.udp {
-                println!("  {}", render::udp_port(u));
-            }
-            if t.relay_connected == Some(false) {
-                let relay = crate::shown(&t.relay.clone().unwrap_or_else(render::default_relays));
-                println!(
-                    "  ! can't reach the team's relay {relay}: until it's up, teammates are only found on this network"
-                );
-            }
-            if others > 0 && online == 0 {
-                println!(
-                    "  ! no teammate connected: check your internet, or that their machines are on (`{CLI} doctor` there)"
-                );
-                // Nothing tells a machine that was off when the team changed relays where the team went.
-                println!(
-                    "  ! if the team changed relays while this machine was off, set the same one here: `{CLI} relay <url>`"
-                );
-                println!("    (or `default` for Reason's); `{CLI} team` on a teammate's machine shows which");
-            }
-        }
-        Err(e) if e.to_string().contains("not in a team") => {
-            println!("✓ daemon running");
-            println!("- not in a team yet: run `{CLI}`");
-        }
-        Err(e) => println!("✗ daemon: {}", crate::shown(&format!("{e:#}"))),
-    }
-    let cfg = crate::config::Config::load();
-    if let Some(warning) = cfg.warning() {
-        println!("! {warning}");
-    }
-    let (odd, off): (Vec<_>, Vec<_>) = cfg.folders.iter().partition(|e| cfg.odd_folders().contains(e));
-    if !off.is_empty() {
-        println!("- Huddle is off in {}", off.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", "));
-    }
-    for (k, v) in odd {
-        let why = if v == "off" { "not a full path" } else { "\"off\" is the only setting so far" };
-        println!("  ! folders: \"{k}\" = \"{v}\" is ignored: {why}");
-    }
-    let svc = service_installed();
-    println!(
-        "{} login service: {}",
-        if svc { "✓" } else { "-" },
-        if svc { "installed".into() } else { format!("not installed (`{CLI} setup`)") }
-    );
-    for line in agent_lines(&AGENTS, &exe) {
-        println!("{line}");
-    }
-    if agent::find_bin("claude").is_some() && claude_hooks_disabled() {
-        println!("  ! Claude Code hooks are disabled (disableAllHooks): activity is not captured");
-    }
-    gemini::doctor(&exe, &link).await;
-    if let Ok(lines) = link.call::<Vec<String>>(Request::ApprovalDoctor).await {
-        for l in lines {
-            println!("{}", crate::shown(&l));
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -114,6 +114,22 @@ pub struct HookCall {
     /// the subagent runs in the background (checked against the real program). Older daemons ignore it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub subagent: bool,
+    /// What the hook could tell of the program that hosts the session (see `HostHint`), for `huddle doctor`. Older
+    /// daemons ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<Box<HostHint>>,
+}
+
+/// What a hook can tell of the program a session runs in, from its own environment and, for Codex, the first line of
+/// the session's transcript. Short tokens only, never a path or any other text: Claude Code's `CLAUDE_CODE_ENTRYPOINT`
+/// (`cli` in a terminal, `sdk-cli` for `claude -p`, seen with Claude Code 2.1.353), Codex's `source/originator`
+/// (`exec/codex_exec` for `codex exec`, seen with Codex 0.179.0), and the terminal's `TERM_PROGRAM`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostHint {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
 }
 
 /// What a Claude Code hook tells the daemon for a hosted session's drive, beyond the event.
@@ -537,6 +553,13 @@ pub enum Request {
     },
     /// The approval gate's and record's lines for `huddle doctor`. Replies `Vec<String>`.
     ApprovalDoctor,
+    /// What `huddle doctor` asks of the daemon: its version, its network, teammates' machines, the hooks it has seen,
+    /// and the confirmation window. Changes nothing; with `peer`, also dials that person's machines now (as the daemon
+    /// does anyway) and says whether they answered. Replies `DoctorInfo`.
+    Doctor {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        peer: Option<String>,
+    },
     /// Approve (`release`) or drop held messages; no ids means all of them.
     Settle {
         #[serde(default)]
@@ -998,6 +1021,100 @@ pub struct TeamInfo {
     /// The UDP port the network is on (`None` while it isn't up). Older engines leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub udp: Option<UdpPort>,
+}
+
+/// The daemon's side of `huddle doctor`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DoctorInfo {
+    pub version: String,
+    pub pid: u32,
+    /// The team's name, if this machine is in one.
+    #[serde(default)]
+    pub team: Option<String>,
+    /// Whether the network runs (it runs only in a team).
+    #[serde(default)]
+    pub network_up: bool,
+    /// The relays the network uses, each with whether it is connected now.
+    #[serde(default)]
+    pub relays: Vec<RelayState>,
+    /// The team runs its own relay (then nothing of n0's is used, its address lookup included).
+    #[serde(default)]
+    pub own_relay: bool,
+    /// How the relays are reached: "directly" or "through the proxy at host:port".
+    #[serde(default)]
+    pub way: Option<String>,
+    /// Local-network discovery (mDNS) is on.
+    #[serde(default)]
+    pub lan: bool,
+    #[serde(default)]
+    pub udp: Option<UdpPort>,
+    #[serde(default)]
+    pub machines: Vec<MachineInfo>,
+    /// The last hook event of each agent on this machine.
+    #[serde(default)]
+    pub hooks: Vec<HookSeen>,
+    #[serde(default)]
+    pub window: Option<WindowCheck>,
+    #[serde(default)]
+    pub peer: Option<PeerProbe>,
+    /// The approval gate's and record's lines (as `ApprovalDoctor`).
+    #[serde(default)]
+    pub gate: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayState {
+    pub url: String,
+    pub connected: bool,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// The last hook event of one agent here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookSeen {
+    pub agent: String,
+    pub event: String,
+    pub at: i64,
+    #[serde(default)]
+    pub host: Option<HostHint>,
+    /// Seen by this daemon since it started (else read from the activity log, which keeps no host).
+    #[serde(default)]
+    pub live: bool,
+}
+
+/// Which program would show a confirmation window, as the daemon (which shows it) finds it. No window is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowCheck {
+    /// zenity, kdialog, osascript, PowerShell, or a test's stand-in.
+    pub helper: String,
+    /// Where it was found, if it was.
+    #[serde(default)]
+    pub found: Option<String>,
+    /// Why no window could be shown now; `None` when one could.
+    #[serde(default)]
+    pub not_ready: Option<String>,
+}
+
+/// One person's machines, dialed now for `huddle doctor --peer`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PeerProbe {
+    pub asked: String,
+    pub machines: Vec<PeerReach>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeerReach {
+    pub person: String,
+    pub machine: String,
+    pub reached: bool,
+    /// `direct` or `relay`.
+    #[serde(default)]
+    pub link: Option<String>,
+    #[serde(default)]
+    pub rtt_ms: Option<u64>,
+    /// How long it took to answer, or how long was waited.
+    pub waited_ms: u64,
 }
 
 /// The UDP port direct paths come in on, and the one `port` in the config asked for, if any.

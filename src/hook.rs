@@ -140,6 +140,7 @@ async fn handle(
             })
         }),
         subagent: agent == agent::CLAUDE_CODE && str_at("agent_id").is_some(),
+        host: host_hint(agent, event, &v, |k| std::env::var(k).ok()).map(Box::new),
     });
     let reply: HookReply = link.call(req).await.ok()?;
     // A grantee is watching this session in full under a live grant: the daemon handed a ticket for this event's
@@ -183,6 +184,50 @@ async fn handle(
         text
     };
     Some((format_for(agent, event, ev, &text), key, ids))
+}
+
+/// What this hook can tell of the program that hosts the session, for `huddle doctor` (see `HostHint`). Short tokens
+/// of letters, digits, `.`, `_`, `-` and `/` only.
+fn host_hint(agent: &str, event: &str, v: &Value, var: impl Fn(&str) -> Option<String>) -> Option<HostHint> {
+    let entrypoint = match agent {
+        // Set by Claude Code for its hooks: `cli` in a terminal, `sdk-cli` for `claude -p` (Claude Code 2.1.353). A
+        // value Claude Code finds already set is kept, so a session started inside another one shows the outer one's.
+        agent::CLAUDE_CODE => var("CLAUDE_CODE_ENTRYPOINT").as_deref().and_then(token),
+        // Codex says nothing of it in a hook's payload or environment; its transcript's first line does
+        // (`session_meta`: `source` and `originator`, `exec` and `codex_exec` for `codex exec`, Codex 0.179.0).
+        "codex" if matches!(event, "session-start" | "user-prompt-submit") => {
+            v.get("transcript_path").and_then(Value::as_str).and_then(|p| codex_origin(Path::new(p)))
+        }
+        _ => None,
+    };
+    let terminal = var("TERM_PROGRAM").as_deref().and_then(token);
+    (entrypoint.is_some() || terminal.is_some()).then_some(HostHint { entrypoint, terminal })
+}
+
+/// `text` if it is a short token: at most 40 of letters, digits, `.`, `_`, `-` and `/`; anything else is none.
+fn token(text: &str) -> Option<String> {
+    let t = text.trim();
+    (!t.is_empty() && t.len() <= 40 && t.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c)))
+        .then(|| t.to_string())
+}
+
+/// `source/originator` from the `session_meta` line a Codex transcript starts with. Only those two fields are read
+/// from the first line (at most 256 KB of it); nothing else of the file.
+fn codex_origin(path: &Path) -> Option<String> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(path).ok()?;
+    let mut line = Vec::new();
+    std::io::BufReader::new(file).take(256 << 10).read_until(b'\n', &mut line).ok()?;
+    let first: Value = serde_json::from_slice(&line).ok()?;
+    if first.get("type").and_then(Value::as_str) != Some("session_meta") {
+        return None;
+    }
+    let field = |k: &str| first.pointer(&format!("/payload/{k}")).and_then(Value::as_str).and_then(token);
+    let (source, originator) = (field("source"), field("originator"));
+    if source.is_none() && originator.is_none() {
+        return None;
+    }
+    token(&format!("{}/{}", source.unwrap_or_default(), originator.unwrap_or_default()))
 }
 
 /// The epoch of the `<huddle-drive` frame a prompt holds (`epoch="N"` in its opening tag), if it holds one. Anywhere
@@ -338,10 +383,60 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        antigravity_natural_stop, claude_halt, claude_notice, codex_home, drive_epoch, format_for, grok_ignores,
-        logs_activity, plain_mode, seen_call, takes_mail, ticket_content,
+        antigravity_natural_stop, claude_halt, claude_notice, codex_home, codex_origin, drive_epoch, format_for,
+        grok_ignores, host_hint, logs_activity, plain_mode, seen_call, takes_mail, ticket_content, token,
     };
+    use crate::proto::HostHint;
     use serde_json::json;
+
+    #[test]
+    fn a_claude_code_hook_names_its_entrypoint_and_terminal_as_short_tokens_only() {
+        let vars = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+        };
+        // What Claude Code 2.1.353 set for its hooks: `cli` in a terminal (here tmux), `sdk-cli` for `claude -p`.
+        let h = host_hint(
+            "claude-code",
+            "session-start",
+            &json!({}),
+            vars(&[("CLAUDE_CODE_ENTRYPOINT", "cli"), ("TERM_PROGRAM", "tmux")]),
+        );
+        assert_eq!(h, Some(HostHint { entrypoint: Some("cli".into()), terminal: Some("tmux".into()) }));
+        let h = host_hint("claude-code", "stop", &json!({}), vars(&[("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")]));
+        assert_eq!(h, Some(HostHint { entrypoint: Some("sdk-cli".into()), terminal: None }));
+        // Anything that isn't a short token is left out, as is another agent's variable.
+        let h = host_hint(
+            "claude-code",
+            "stop",
+            &json!({}),
+            vars(&[("CLAUDE_CODE_ENTRYPOINT", "a b"), ("TERM_PROGRAM", "/home/x/My Term")]),
+        );
+        assert_eq!(h, None);
+        assert_eq!(host_hint("gemini", "stop", &json!({}), vars(&[("CLAUDE_CODE_ENTRYPOINT", "cli")])), None);
+        assert_eq!(token(&"x".repeat(41)), None);
+        assert_eq!(token("exec/codex_exec").as_deref(), Some("exec/codex_exec"));
+    }
+
+    #[test]
+    fn a_codex_hook_reads_only_source_and_originator_from_the_transcripts_first_line() {
+        let dir = std::env::temp_dir().join(format!("huddle-origin-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rollout.jsonl");
+        // As Codex 0.179.0 wrote it for `codex exec` (other fields cut).
+        let meta = json!({"type": "session_meta", "payload": {"id": "t1", "source": "exec", "originator": "codex_exec",
+            "base_instructions": {"text": "long instructions"}, "cwd": "/home/x/work"}});
+        std::fs::write(&path, format!("{meta}\n{{\"type\":\"response_item\"}}\n")).unwrap();
+        assert_eq!(codex_origin(&path).as_deref(), Some("exec/codex_exec"));
+        let v = json!({"transcript_path": path.display().to_string()});
+        let h = host_hint("codex", "user-prompt-submit", &v, |_| None).unwrap();
+        assert_eq!(h.entrypoint.as_deref(), Some("exec/codex_exec"));
+        // Only at a session's start or a prompt; and not from another kind of first line, or a missing file.
+        assert_eq!(host_hint("codex", "post-tool-use", &v, |_| None), None);
+        std::fs::write(&path, "{\"type\":\"response_item\",\"payload\":{\"source\":\"exec\"}}\n").unwrap();
+        assert_eq!(codex_origin(&path), None);
+        assert_eq!(codex_origin(&dir.join("missing.jsonl")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn stop_with_ticket_reads_last_assistant_message() {

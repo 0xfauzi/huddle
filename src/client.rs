@@ -43,6 +43,9 @@ fn patience(req: &Request) -> Duration {
         Request::ConfirmWait { .. } => Duration::from_secs(300),
         // The gate waits for a teammate's answer, within the hook's budget.
         Request::GateCheck(c) => Duration::from_secs(c.budget_secs.saturating_add(30)),
+        // `huddle doctor`: an older daemon never answers it, so not long; with a peer to dial, as long as that takes.
+        Request::Doctor { peer: None } => Duration::from_secs(10),
+        Request::Doctor { peer: Some(_) } => Duration::from_secs(60),
         // An approval window is only started: the default.
         Request::ApprovalOpen { .. } => Duration::from_secs(120),
         // Over the network.

@@ -472,6 +472,46 @@ fn dialog_ready() -> Result<(), String> {
     os_ready()
 }
 
+/// Which program would show a confirmation window here and whether one could be shown now, for `huddle doctor`. Opens
+/// no window.
+pub(crate) fn window_check() -> crate::proto::WindowCheck {
+    #[cfg(debug_assertions)]
+    if let Some(bin) = test_dialog() {
+        return crate::proto::WindowCheck {
+            helper: "a test's stand-in".into(),
+            found: Some(bin.display().to_string()),
+            not_ready: None,
+        };
+    }
+    os_window_check()
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn os_window_check() -> crate::proto::WindowCheck {
+    let found = PROGRAMS.iter().map(std::path::PathBuf::from).find(|p| p.exists());
+    let helper = match &found {
+        Some(p) if p.ends_with("kdialog") => "kdialog",
+        _ => "zenity",
+    };
+    crate::proto::WindowCheck {
+        helper: format!("{helper} (zenity, else kdialog)"),
+        found: found.map(|p| p.display().to_string()),
+        not_ready: os_ready().err(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn os_window_check() -> crate::proto::WindowCheck {
+    let found = std::path::Path::new(OSASCRIPT).is_file().then(|| OSASCRIPT.to_string());
+    crate::proto::WindowCheck { helper: "osascript".into(), found, not_ready: os_ready().err() }
+}
+
+#[cfg(windows)]
+fn os_window_check() -> crate::proto::WindowCheck {
+    let found = std::path::Path::new(POWERSHELL).is_file().then(|| POWERSHELL.to_string());
+    crate::proto::WindowCheck { helper: "PowerShell".into(), found, not_ready: os_ready().err() }
+}
+
 /// The window program to run for `text`, and how to read what it says.
 fn dialog_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
     #[cfg(debug_assertions)]

@@ -1075,6 +1075,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
             session_id: "a".into(),

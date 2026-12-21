@@ -208,22 +208,26 @@ mod tests {
         SCRATCH.with(|s| *s.borrow_mut() = h.clone());
         let [(native, _), _] = files(&h);
         let exe = Path::new("/opt/huddle");
-        let line = || agent_lines(&[IN_SCRATCH], exe).remove(0);
-        assert_eq!(line(), format!("- ZCode Desktop: installed, not on Huddle (`{CLI} setup`)"));
+        use crate::doctor::State;
+        let line = || {
+            let c = super::super::checks::wiring(&IN_SCRATCH, exe);
+            (c.state, c.detail)
+        };
+        assert_eq!(line(), (State::Problem, "not installed".to_string()));
         apply_in(&h, exe, false, false).unwrap();
-        assert_eq!(line(), "✓ ZCode Desktop: wired up");
+        assert_eq!(line(), (State::Ok, "installed and current".to_string()));
         // Another tool saves the file its own way: nothing for setup to do.
         let ours = read(&native);
         std::fs::write(&native, ours.to_string()).unwrap();
-        assert_eq!(line(), "✓ ZCode Desktop: wired up");
+        assert_eq!(line(), (State::Ok, "installed and current".to_string()));
         // An earlier version wrote less: it says so, and writes nothing.
         let mut earlier = ours;
         earlier["mcp"]["servers"][AGENT_NAME].as_object_mut().unwrap().remove("env");
         put(&native, &earlier.to_string());
-        assert!(line().starts_with("! ZCode Desktop: wired up, but out of date (`"), "{}", line());
+        assert_eq!(line(), (State::Problem, "installed, but not what setup writes today".to_string()));
         assert_eq!(read(&native), earlier);
         apply_in(&h, exe, false, false).unwrap();
-        assert_eq!(line(), "✓ ZCode Desktop: wired up");
+        assert_eq!(line(), (State::Ok, "installed and current".to_string()));
         std::fs::remove_dir_all(h).unwrap();
     }
 

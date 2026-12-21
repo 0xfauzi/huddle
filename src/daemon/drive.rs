@@ -1456,6 +1456,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "codex".into(),
             event: "start".into(),
             session_id: thread.into(),

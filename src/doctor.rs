@@ -1,0 +1,771 @@
+//! `huddle doctor`: what is wrong on this machine. Checks only. It starts nothing (not even the daemon, which every
+//! other command starts when it isn't running: a person running `doctor` may be finding out why it doesn't start), sets
+//! nothing up, repairs nothing and writes nothing of Huddle's or an agent's. What it does do: ask the daemon, if it
+//! runs; read agents' settings files; run each agent's `--version` with a throwaway home; open test connections to the
+//! relays (and with `--peer`, have the daemon dial that person's machines now, as it does anyway); and with
+//! `--report`, write the report file.
+//!
+//! The report holds no secrets, no key beyond the short machine id Huddle already shows, no file contents, no prompts,
+//! and no account name or email; paths under the home folder are shortened to `~`. It does name the team, and the
+//! people and machines in it, by the names Huddle shows for them.
+
+use crate::{CLI, client::Link, net, proto::*, render, setup, util};
+use anyhow::Result;
+use std::{path::PathBuf, time::Duration};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Ok,
+    Problem,
+    Unknown,
+    /// A fact, neither good nor bad.
+    Info,
+}
+
+impl State {
+    fn label(self) -> &'static str {
+        match self {
+            State::Ok => "ok",
+            State::Problem => "PROBLEM",
+            State::Unknown => "unknown",
+            State::Info => "-",
+        }
+    }
+}
+
+/// One line of the report, and for a problem or an unknown, one line saying what to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Check {
+    pub state: State,
+    pub what: String,
+    pub detail: String,
+    pub todo: Option<String>,
+}
+
+impl Check {
+    pub fn ok(what: &str, detail: &str) -> Check {
+        Check { state: State::Ok, what: what.into(), detail: detail.into(), todo: None }
+    }
+    pub fn problem(what: &str, detail: &str, todo: &str) -> Check {
+        Check { state: State::Problem, what: what.into(), detail: detail.into(), todo: Some(todo.into()) }
+    }
+    pub fn unknown(what: &str, detail: &str, todo: &str) -> Check {
+        Check { state: State::Unknown, what: what.into(), detail: detail.into(), todo: Some(todo.into()) }
+    }
+    pub fn info(what: &str, detail: &str) -> Check {
+        Check { state: State::Info, what: what.into(), detail: detail.into(), todo: None }
+    }
+}
+
+pub struct Section {
+    pub title: String,
+    pub checks: Vec<Check>,
+}
+
+pub struct Options {
+    /// Write the report to this file; `Some("")` for the default one.
+    pub report: Option<String>,
+    /// Dial this person's machines now (`bob`, or `bob/laptop`).
+    pub peer: Option<String>,
+    /// Relays to check besides the ones Huddle uses.
+    pub relays: Vec<String>,
+}
+
+/// How long one way to a relay or the lookup service gets.
+const TCP_WAIT: Duration = Duration::from_secs(5);
+
+/// The lookup service iroh uses with the default relays (n0's): addresses are published there over HTTPS.
+const LOOKUP: &str = "dns.iroh.link";
+
+/// Where `--report` writes when given no file.
+pub fn default_report() -> PathBuf {
+    crate::paths::user_home().join("huddle-doctor.txt")
+}
+
+/// Runs the checks, prints the report, and writes it if asked. Exit code 1 if there is a problem.
+pub async fn run(opts: Options) -> Result<i32> {
+    let sections = checks(&opts).await;
+    let text = scrub(&render(&sections, util::now_ms()), &Scrub::here());
+    print!("{text}");
+    if let Some(file) = &opts.report {
+        let path = if file.is_empty() { default_report() } else { PathBuf::from(file) };
+        std::fs::write(&path, &text)?;
+        println!("Report written to {} (read it before you send it).", util::tilde(&path.display().to_string()));
+    }
+    Ok(if sections.iter().flat_map(|s| &s.checks).any(|c| c.state == State::Problem) { 1 } else { 0 })
+}
+
+/// What the daemon said, or why it said nothing.
+enum Daemon {
+    Answered(Box<DoctorInfo>),
+    /// It runs and answers, but not this question: an older version.
+    Older,
+    NotRunning,
+    NoAnswer(String),
+}
+
+async fn ask_daemon(peer: Option<String>) -> Daemon {
+    let link = Link::existing();
+    match link.call::<DoctorInfo>(Request::Doctor { peer }).await {
+        Ok(info) => Daemon::Answered(Box::new(info)),
+        Err(e) if e.to_string().contains("isn't running") => Daemon::NotRunning,
+        Err(e) => {
+            // An older daemon fails a request it doesn't know without saying which: ask it something every version
+            // knows, briefly.
+            let older = tokio::time::timeout(
+                Duration::from_secs(5),
+                Link::existing().call::<serde_json::Value>(Request::Diagnostics),
+            )
+            .await
+            .is_ok_and(|r| r.is_ok());
+            if older { Daemon::Older } else { Daemon::NoAnswer(format!("{e:#}")) }
+        }
+    }
+}
+
+async fn checks(opts: &Options) -> Vec<Section> {
+    let daemon = ask_daemon(opts.peer.clone()).await;
+    let info = match &daemon {
+        Daemon::Answered(i) => Some(i.as_ref()),
+        _ => None,
+    };
+    let mut out = vec![huddle_section(&daemon)];
+    out.push(network_section(info, opts).await);
+    out.push(agents_section(info));
+    out.push(sessions_section(info));
+    out.push(window_section(info));
+    out
+}
+
+fn huddle_section(daemon: &Daemon) -> Section {
+    let mine = env!("CARGO_PKG_VERSION");
+    let mut c =
+        vec![Check::info("version", &format!("huddle {mine} on {} {}", std::env::consts::OS, std::env::consts::ARCH))];
+    if let Ok(exe) = setup::exe() {
+        c.push(Check::info("program", &util::tilde(&exe.display().to_string())));
+    }
+    match daemon {
+        Daemon::Answered(i) => {
+            c.push(Check::ok("daemon", "running, and it answers"));
+            c.push(if i.version == mine {
+                Check::ok("daemon version", &format!("{} (the same as this command)", i.version))
+            } else {
+                Check::problem(
+                    "daemon version",
+                    &format!("{} (this command is {mine})", i.version),
+                    &format!("run `{CLI} stop`; the next command starts this version"),
+                )
+            });
+        }
+        Daemon::Older => {
+            c.push(Check::ok("daemon", "running, and it answers"));
+            c.push(Check::problem(
+                "daemon version",
+                &format!("older than this command ({mine}): it does not know doctor's question"),
+                &format!("run `{CLI} stop`; the next command starts this version"),
+            ));
+        }
+        Daemon::NotRunning => c.push(Check::problem(
+            "daemon",
+            "not running (doctor does not start it)",
+            &format!("run `{CLI} who` to start it; if it does not start, see ~/.huddle/daemon.log"),
+        )),
+        Daemon::NoAnswer(e) => c.push(Check::problem(
+            "daemon",
+            &format!("running, but it did not answer: {e}"),
+            &format!("run `{CLI} stop` and try again; see ~/.huddle/daemon.log"),
+        )),
+    }
+    let svc = setup::service_installed();
+    c.push(if svc {
+        Check::ok("login service", "installed")
+    } else {
+        Check::problem(
+            "login service",
+            "not installed: the daemon does not start at login",
+            &format!("run `{CLI} setup`"),
+        )
+    });
+    let cfg = crate::config::Config::load();
+    if let Some(w) = cfg.warning() {
+        c.push(Check::problem("config.toml", &w, "fix ~/.huddle/config.toml"));
+    }
+    let odd = cfg.odd_folders();
+    let off = cfg.folders.keys().filter(|k| !odd.iter().any(|(o, _)| o == k)).count();
+    if off > 0 {
+        c.push(Check::info("folders off", &format!("{off} folder(s) kept off the network")));
+    }
+    if !odd.is_empty() {
+        c.push(Check::problem(
+            "folders",
+            &format!("{} entries in [folders] are ignored (not a full path, or not \"off\")", odd.len()),
+            "fix [folders] in ~/.huddle/config.toml",
+        ));
+    }
+    Section { title: "Huddle".into(), checks: c }
+}
+
+/// One way to a host on port 443: directly, and through the proxy the environment names for it, if any.
+struct Ways {
+    direct: Result<(), String>,
+    /// The proxy's variable, where it is, and what it said.
+    proxy: Option<(&'static str, String, Result<(), String>, iroh::RelayUrl)>,
+}
+
+impl Ways {
+    /// The way to use for a relay check: the proxy if it got through, else directly if that did.
+    fn working(&self) -> Option<Option<iroh::RelayUrl>> {
+        if let Some((_, _, Ok(()), url)) = &self.proxy {
+            return Some(Some(url.clone()));
+        }
+        self.direct.is_ok().then_some(None)
+    }
+
+    fn said(&self) -> String {
+        let direct = match &self.direct {
+            Ok(()) => "directly: reached".to_string(),
+            Err(e) => format!("directly: {e}"),
+        };
+        match &self.proxy {
+            None => format!("{direct}; no proxy set"),
+            Some((var, at, r, _)) => {
+                let via = match r {
+                    Ok(()) => "reached".to_string(),
+                    Err(e) => e.clone(),
+                };
+                format!("{direct}; {at} (from {var}): {via}")
+            }
+        }
+    }
+}
+
+async fn ways_to(host: &str, port: u16) -> Ways {
+    let (direct, proxy) = tokio::join!(net::tcp_reach(host, port, TCP_WAIT), async {
+        match net::proxy_from_env(host) {
+            Some((var, url)) => {
+                let r = net::connect_through(&url, host, port, TCP_WAIT).await;
+                Some((var, net::way_shown(Some(&url)), r, url))
+            }
+            None => None,
+        }
+    });
+    Ways { direct, proxy }
+}
+
+/// What to do when no way reaches `host`.
+fn unreached_todo(host: &str, ways: &Ways) -> String {
+    match &ways.proxy {
+        Some((_, at, Err(e), _)) if e.starts_with("the proxy refused") => format!(
+            "the proxy {} refuses {host}: ask whoever runs it to allow {host}:443, or have the team use a relay it \
+             allows (`{CLI} relay <url>`)",
+            at.trim_start_matches("through the proxy at ")
+        ),
+        Some(_) => format!("check the proxy setting and that this computer reaches {host}:443"),
+        None => format!(
+            "check the internet connection and any firewall for {host}:443; if the internet is reached only through \
+             a proxy, set HTTPS_PROXY where the daemon runs"
+        ),
+    }
+}
+
+async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
+    let mut c = Vec::new();
+    let in_team = info.is_some_and(|i| i.team.is_some());
+    // The relays to check: those the running network uses, else those this machine would use.
+    let mut relays: Vec<String> = match info {
+        Some(i) if i.network_up => i.relays.iter().map(|r| r.url.clone()).collect(),
+        _ => net::relays_known(None).iter().map(|r| r.to_string()).collect(),
+    };
+    if info.is_none() {
+        c.push(Check::unknown(
+            "relays in use",
+            "the daemon did not answer, so the team's own relay (if it has one) is not known: checking the default ones",
+            &format!("start the daemon (`{CLI} who`) and run `{CLI} doctor` again"),
+        ));
+    }
+    for r in &opts.relays {
+        if !relays.contains(r) {
+            relays.push(r.clone());
+        }
+    }
+    // Side by side: each has its own time limits.
+    let checks: Vec<_> = relays.iter().map(|url| tokio::spawn(relay_check(url.clone()))).collect();
+    for (url, check) in relays.iter().zip(checks) {
+        c.push(check.await.unwrap_or_else(|e| Check::unknown(&format!("relay {url}"), &e.to_string(), "run it again")));
+    }
+    if let Some(i) = info.filter(|i| i.network_up) {
+        let on: Vec<&RelayState> = i.relays.iter().filter(|r| r.connected).collect();
+        let way = i.way.clone().unwrap_or_default();
+        c.push(match on.first() {
+            Some(r) => Check::ok("daemon's relay", &format!("on {} ({way})", r.url)),
+            None => {
+                let why = i.relays.iter().find_map(|r| r.error.clone()).unwrap_or_else(|| "no answer yet".into());
+                Check::problem(
+                    "daemon's relay",
+                    &format!("on no relay ({way}): {why}. Teammates are then found only on this network"),
+                    "see the relay lines above for why",
+                )
+            }
+        });
+    }
+    // The lookup service: with the default relays only.
+    if info.is_some_and(|i| i.own_relay) {
+        c.push(Check::info("lookup service", "not used: the team runs its own relay"));
+    } else {
+        let ways = ways_to(LOOKUP, 443).await;
+        c.push(match ways.working() {
+            Some(way) => Check::ok(
+                "lookup service",
+                &format!("{LOOKUP} reached {} ({})", net::way_shown(way.as_ref()), ways.said()),
+            ),
+            None => Check::problem(
+                "lookup service",
+                &format!(
+                    "{LOOKUP} not reached ({}). Teammates' machines are then found through the relays and this network \
+                     only, and four-word invite codes do not work",
+                    ways.said()
+                ),
+                &unreached_todo(LOOKUP, &ways),
+            ),
+        });
+    }
+    let lan = info.map_or_else(|| crate::config::Config::load().lan(), |i| i.lan);
+    c.push(if lan {
+        Check::ok("local-network discovery", "on")
+    } else {
+        Check::problem(
+            "local-network discovery",
+            "off: teammates on this network are reached only through a relay",
+            "remove `lan = false` from ~/.huddle/config.toml (and unset HUDDLE_NO_MDNS), then `huddle stop`",
+        )
+    });
+    if let Some(u) = info.and_then(|i| i.udp) {
+        c.push(if u.fell_back {
+            Check::problem(
+                "UDP port",
+                &render::udp_port(&u),
+                "free that port, or change `port` in ~/.huddle/config.toml",
+            )
+        } else {
+            Check::ok("UDP port", &render::udp_port(&u))
+        });
+    }
+    match info {
+        Some(i) if in_team => {
+            let others: Vec<&MachineInfo> = i.machines.iter().filter(|m| !m.is_me).collect();
+            let me = i.machines.iter().find(|m| m.is_me);
+            let id = me.map(|m| short_id(&m.endpoint)).unwrap_or_default();
+            c.push(Check::info(
+                "team",
+                &format!(
+                    "{} (this machine: {}/{}, id {id}); {} other machine(s)",
+                    i.team.clone().unwrap_or_default(),
+                    me.map(|m| m.person.as_str()).unwrap_or(""),
+                    me.map(|m| m.machine.as_str()).unwrap_or(""),
+                    others.len()
+                ),
+            ));
+            let now = util::now_ms();
+            for m in others {
+                let who = format!("{}/{}", m.person, m.machine);
+                c.push(if m.online {
+                    let rtt = m.rtt_ms.map(|r| format!(", {r} ms")).unwrap_or_default();
+                    Check::ok(&who, &format!("connected now, {}{rtt}", m.link.as_deref().unwrap_or("path unknown")))
+                } else {
+                    let seen = m.last_seen.map_or("never seen by this machine".into(), |t| {
+                        format!("last seen {} ago", util::ago(t, now))
+                    });
+                    Check::problem(
+                        &who,
+                        &format!("not connected; {seen}"),
+                        &format!("check that their computer is on and runs `{CLI} doctor` without problems"),
+                    )
+                });
+            }
+        }
+        Some(_) => c.push(Check::info("team", &format!("not in a team yet (`{CLI} init` or `{CLI} join`)"))),
+        None => c.push(Check::unknown("team", "the daemon did not answer", &format!("start it with `{CLI} who`"))),
+    }
+    if let Some(asked) = &opts.peer {
+        match info.and_then(|i| i.peer.as_ref()) {
+            Some(p) if p.machines.is_empty() => c.push(Check::problem(
+                &format!("peer {asked}"),
+                if info.is_some_and(|i| i.network_up) { "no such teammate's machine" } else { "the network is not up" },
+                &format!("`{CLI} team` lists the names"),
+            )),
+            Some(p) => {
+                for m in &p.machines {
+                    let who = format!("peer {}/{}", m.person, m.machine);
+                    let secs = m.waited_ms as f64 / 1000.0;
+                    c.push(if m.reached {
+                        let rtt = m.rtt_ms.map(|r| format!(", {r} ms")).unwrap_or_default();
+                        Check::ok(
+                            &who,
+                            &format!(
+                                "answered after {secs:.1} s, {}{rtt}",
+                                m.link.as_deref().unwrap_or("path unknown")
+                            ),
+                        )
+                    } else {
+                        Check::problem(
+                            &who,
+                            &format!("no answer within {secs:.0} s"),
+                            "have them run `huddle doctor` and compare the relay lines",
+                        )
+                    });
+                }
+            }
+            None => c.push(Check::unknown(
+                &format!("peer {asked}"),
+                "not asked: the daemon did not answer",
+                &format!("start it with `{CLI} who`"),
+            )),
+        }
+    }
+    Section { title: "Network".into(), checks: c }
+}
+
+/// Whether a relay can be reached, by which way, and whether it answers as a relay.
+async fn relay_check(url: String) -> Check {
+    let what = format!("relay {url}");
+    let Ok(parsed) = url.parse::<iroh::RelayUrl>() else {
+        return Check::problem(&what, "not a relay address", "give a URL such as https://relay.example.com");
+    };
+    let Some(host) = parsed.host_str().map(str::to_string) else {
+        return Check::problem(&what, "no host in it", "give a URL such as https://relay.example.com");
+    };
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let ways = ways_to(&host, port).await;
+    match ways.working() {
+        None => Check::problem(&what, &format!("not reached ({})", ways.said()), &unreached_todo(&host, &ways)),
+        Some(way) => {
+            let how = net::way_shown(way.as_ref());
+            if net::relay_answers(&parsed, way).await {
+                Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said()))
+            } else {
+                Check::problem(
+                    &what,
+                    &format!("reached {how}, but it did not answer as a relay within 10 s ({})", ways.said()),
+                    "check the address: is an iroh relay running there?",
+                )
+            }
+        }
+    }
+}
+
+fn short_id(endpoint: &str) -> String {
+    endpoint.chars().take(10).collect()
+}
+
+fn agents_section(info: Option<&DoctorInfo>) -> Section {
+    let mut c = Vec::new();
+    let Ok(exe) = setup::exe() else {
+        c.push(Check::unknown("agents", "this program's own path is not known", "run huddle by its full path"));
+        return Section { title: "Agents".into(), checks: c };
+    };
+    let (found, missing) = setup::agent_checks(&exe, true);
+    if found.is_empty() {
+        c.push(Check::problem(
+            "agents",
+            "no supported agent found on this machine",
+            "install one (Claude Code, Codex, ...), then run `huddle setup`",
+        ));
+    }
+    for a in found {
+        for mut check in a.checks {
+            check.what = format!("{}: {}", a.name, check.what);
+            c.push(check);
+        }
+    }
+    if !missing.is_empty() {
+        c.push(Check::info("not found here", &missing.join(", ")));
+    }
+    match info {
+        Some(i) => {
+            for line in &i.gate {
+                let bad = ["broken", "run `", "missing", "not read", "without onFailure", "off on this machine"]
+                    .iter()
+                    .any(|w| line.contains(w));
+                let (what, detail) = line.split_once(": ").unwrap_or(("approval gate", line));
+                c.push(if bad {
+                    Check::problem(what, detail, &format!("run `{CLI} gate` for the details"))
+                } else {
+                    Check::ok(what, detail)
+                });
+            }
+        }
+        None => c.push(Check::unknown(
+            "approval gate",
+            "not checked: the daemon did not answer",
+            &format!("start it with `{CLI} who`"),
+        )),
+    }
+    Section { title: "Agents".into(), checks: c }
+}
+
+/// What a hook's `HostHint` says of the program the session runs in.
+pub fn host_shown(agent: &str, host: Option<&HostHint>) -> (State, String) {
+    let entry = host.and_then(|h| h.entrypoint.as_deref());
+    let terminal =
+        host.and_then(|h| h.terminal.as_deref()).map(|t| format!(", terminal program {t}")).unwrap_or_default();
+    let class = match (agent, entry) {
+        ("claude-code", Some("cli")) => Some("a terminal (Claude Code's command line)"),
+        ("claude-code", Some("sdk-cli")) => Some("headless or the SDK (`claude -p`)"),
+        ("claude-code", Some("claude-desktop")) => Some("the desktop app (by Claude Code's name for it; unverified)"),
+        ("claude-code", Some("claude-vscode")) => {
+            Some("an editor extension (by Claude Code's name for it; unverified)")
+        }
+        ("claude-code", Some("sdk-ts" | "sdk-py")) => Some("the SDK (by Claude Code's name for it; unverified)"),
+        ("codex", Some("exec/codex_exec")) => Some("headless (`codex exec`)"),
+        _ => None,
+    };
+    match (class, entry) {
+        (Some(c), Some(e)) => (State::Ok, format!("{c} [{e}{terminal}]")),
+        (None, Some(e)) => (State::Unknown, format!("unknown [{e}{terminal}]")),
+        _ if !terminal.is_empty() => (State::Unknown, format!("unknown [{}]", terminal.trim_start_matches(", "))),
+        _ => (State::Unknown, "unknown: nothing in this agent's hooks says".into()),
+    }
+}
+
+fn agent_name(agent: &str) -> &str {
+    match agent {
+        "claude-code" => "Claude Code",
+        "codex" => "Codex",
+        "gemini" => "Gemini CLI",
+        "antigravity" => "Antigravity",
+        "copilot" => "Copilot CLI",
+        "cursor" => "Cursor",
+        "cmd" => "Command Code",
+        "grok" => "Grok CLI",
+        "opencode" => "opencode",
+        "pi" => "pi",
+        other => other,
+    }
+}
+
+fn sessions_section(info: Option<&DoctorInfo>) -> Section {
+    let mut c = Vec::new();
+    let now = util::now_ms();
+    match info {
+        None => c.push(Check::unknown(
+            "hook events",
+            "not checked: the daemon did not answer",
+            &format!("start it with `{CLI} who`"),
+        )),
+        Some(i) if i.hooks.is_empty() => c.push(Check::unknown(
+            "hook events",
+            "none seen from any agent on this machine",
+            "send one prompt in the agent (or app) you want to check, then run `huddle doctor` again",
+        )),
+        Some(i) => {
+            for h in &i.hooks {
+                let name = agent_name(&h.agent);
+                c.push(Check::ok(
+                    &format!("{name}: last hook"),
+                    &format!("{} event {} ago", h.event, util::ago(h.at, now)),
+                ));
+                let (state, said) = if h.live {
+                    host_shown(&h.agent, h.host.as_ref())
+                } else {
+                    (State::Unknown, "unknown: seen before the daemon last started, which keeps no host".into())
+                };
+                c.push(Check {
+                    state,
+                    what: format!("{name}: hosted by"),
+                    detail: said,
+                    todo: (state != State::Ok).then(|| "nothing to fix: send a prompt there to see it again".into()),
+                });
+            }
+        }
+    }
+    Section { title: "Sessions seen".into(), checks: c }
+}
+
+fn window_section(info: Option<&DoctorInfo>) -> Section {
+    let (w, whose) = match info.and_then(|i| i.window.clone()) {
+        Some(w) => (w, "as the daemon sees it"),
+        None => {
+            let mut w = crate::daemon::window_check();
+            // Worked out here, so with this terminal's variables, not the daemon's.
+            w.not_ready = w.not_ready.map(|why| why.replace("the daemon has", "this terminal has"));
+            (w, "as this terminal sees it (the daemon did not answer)")
+        }
+    };
+    let found = w.found.as_deref().map(|p| format!("found at {p}")).unwrap_or_else(|| "not found".into());
+    let check = match (&w.found, &w.not_ready) {
+        (Some(_), None) => Check::ok("helper", &format!("{}, {found}, {whose}; no window was opened", w.helper)),
+        (_, Some(why)) => Check::problem(
+            "helper",
+            &format!("{}, {found}, {whose}: {why}", w.helper),
+            "without it `huddle verify`, grants and approvals cannot be confirmed here",
+        ),
+        (None, None) => Check::problem(&w.helper, &format!("{found}, {whose}"), "install it"),
+    };
+    Section { title: "Confirmation window".into(), checks: vec![check] }
+}
+
+/// The report as text.
+pub fn render(sections: &[Section], now: i64) -> String {
+    let mut out =
+        format!("huddle doctor, {}: checks only; nothing was started, set up or changed\n", render::hms_date(now));
+    let (mut problems, mut unknown) = (0, 0);
+    for s in sections {
+        out.push_str(&format!("\n{}\n", s.title));
+        for c in &s.checks {
+            out.push_str(&format!("  {:<8} {}: {}\n", c.state.label(), c.what, c.detail));
+            if let Some(t) = &c.todo
+                && matches!(c.state, State::Problem | State::Unknown)
+            {
+                out.push_str(&format!("           -> {t}\n"));
+            }
+            match c.state {
+                State::Problem => problems += 1,
+                State::Unknown => unknown += 1,
+                _ => {}
+            }
+        }
+    }
+    out.push_str(&format!(
+        "\n{problems} problem(s), {unknown} unknown. `{CLI} doctor --report` writes this to {} to send to a teammate.\n",
+        util::tilde(&default_report().display().to_string())
+    ));
+    out
+}
+
+/// What is taken out of the report: the home folder, the account's name, and anything shaped like an email address.
+pub struct Scrub {
+    pub home: String,
+    pub user: Option<String>,
+}
+
+impl Scrub {
+    fn here() -> Scrub {
+        let user = ["USER", "USERNAME", "LOGNAME"].iter().find_map(|k| std::env::var(k).ok()).filter(|u| !u.is_empty());
+        Scrub { home: crate::paths::user_home().display().to_string(), user }
+    }
+}
+
+pub fn scrub(text: &str, s: &Scrub) -> String {
+    let mut t = text.to_string();
+    if s.home.len() > 1 {
+        t = t.replace(&s.home, "~");
+    }
+    let words: Vec<String> = t
+        .split_inclusive(|c: char| c.is_whitespace())
+        .map(|w| {
+            let core = w.trim_end();
+            let tail = &w[core.len()..];
+            let bare = core.trim_matches(|c: char| "()[]<>,;\"'`".contains(c));
+            if let Some((name, domain)) = bare.split_once('@')
+                && !name.is_empty()
+                && domain.contains('.')
+                && !domain.starts_with('.')
+            {
+                return format!("{}{tail}", core.replace(bare, "<email>"));
+            }
+            w.to_string()
+        })
+        .collect();
+    t = words.concat();
+    // The account name, as a whole word (not `root`, which says nothing of anyone).
+    if let Some(user) = s.user.as_deref().filter(|u| u.len() >= 3 && *u != "root") {
+        let mut out = String::new();
+        let mut rest = t.as_str();
+        while let Some(at) = rest.find(user) {
+            let before = rest[..at].chars().next_back();
+            let after = rest[at + user.len()..].chars().next();
+            let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-');
+            out.push_str(&rest[..at]);
+            out.push_str(if word(before) || word(after) { user } else { "<user>" });
+            rest = &rest[at + user.len()..];
+        }
+        out.push_str(rest);
+        t = out;
+    }
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_report_holds_no_home_path_account_name_or_email() {
+        let s = Scrub { home: "/home/alexj".into(), user: Some("alexj".into()) };
+        let text = "program: /home/alexj/.cargo/bin/huddle\nsigned in as alexj@example.com (alexj)\nalexjones stays\n";
+        let out = scrub(text, &s);
+        assert_eq!(out, "program: ~/.cargo/bin/huddle\nsigned in as <email> (<user>)\nalexjones stays\n");
+        // `root` is no one's name.
+        let s = Scrub { home: "/root".into(), user: Some("root".into()) };
+        assert_eq!(scrub("/root/x and the repository root", &s), "~/x and the repository root");
+        // Not an address: no dot after the @, or nothing before it.
+        let s = Scrub { home: "/h".into(), user: None };
+        assert_eq!(scrub("a@b and @scope/pkg", &s), "a@b and @scope/pkg");
+    }
+
+    #[test]
+    fn every_problem_and_unknown_says_what_to_do_and_the_count_adds_up() {
+        let sections = vec![Section {
+            title: "Network".into(),
+            checks: vec![
+                Check::ok("relay https://r.example", "answers as a relay, directly"),
+                Check::problem("lookup service", "not reached", "allow it"),
+                Check::unknown("team", "the daemon did not answer", "start it"),
+                Check::info("team", "a fact"),
+            ],
+        }];
+        let text = render(&sections, 0);
+        assert!(text.contains("\n  ok       relay https://r.example: answers as a relay, directly\n"), "{text}");
+        assert!(text.contains("\n  PROBLEM  lookup service: not reached\n           -> allow it\n"), "{text}");
+        assert!(text.contains("\n  unknown  team: the daemon did not answer\n           -> start it\n"), "{text}");
+        assert!(text.contains("1 problem(s), 1 unknown."), "{text}");
+    }
+
+    #[test]
+    fn the_host_program_is_named_only_from_what_was_seen() {
+        let hint = |e: &str, t: Option<&str>| HostHint { entrypoint: Some(e.into()), terminal: t.map(Into::into) };
+        let (s, said) = host_shown("claude-code", Some(&hint("cli", Some("tmux"))));
+        assert_eq!(
+            (s, said.as_str()),
+            (State::Ok, "a terminal (Claude Code's command line) [cli, terminal program tmux]")
+        );
+        assert_eq!(host_shown("claude-code", Some(&hint("sdk-cli", None))).0, State::Ok);
+        assert_eq!(host_shown("codex", Some(&hint("exec/codex_exec", None))).0, State::Ok);
+        // A value no run showed is passed on, as unknown.
+        let (s, said) = host_shown("claude-code", Some(&hint("remote_desktop", None)));
+        assert_eq!((s, said.as_str()), (State::Unknown, "unknown [remote_desktop]"));
+        let (s, said) = host_shown("gemini", None);
+        assert_eq!((s, said.as_str()), (State::Unknown, "unknown: nothing in this agent's hooks says"));
+        let terminal_only = HostHint { entrypoint: None, terminal: Some("vscode".into()) };
+        assert_eq!(host_shown("gemini", Some(&terminal_only)).1, "unknown [terminal program vscode]");
+    }
+
+    #[tokio::test]
+    async fn a_relay_that_refuses_connections_is_a_problem_that_says_why() {
+        // A port nothing listens on, on this machine: refused at once.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let c = relay_check(format!("http://127.0.0.1:{port}")).await;
+        assert_eq!(c.state, State::Problem, "{c:?}");
+        assert!(c.detail.contains("connection refused"), "{c:?}");
+        assert!(c.todo.is_some());
+        assert_eq!(relay_check("not a url".into()).await.state, State::Problem);
+    }
+
+    #[tokio::test]
+    async fn a_proxy_that_refuses_the_tunnel_is_named_with_its_answer() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf).await;
+            s.write_all(b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n").await.unwrap();
+        });
+        let proxy: iroh::RelayUrl = format!("http://user:secret@{at}").parse().unwrap();
+        let e = net::connect_through(&proxy, "relay.example.com", 443, Duration::from_secs(5)).await.unwrap_err();
+        assert_eq!(e, "the proxy refused: HTTP/1.1 403 Forbidden");
+        // How it is shown never has the user name or password.
+        assert_eq!(net::way_shown(Some(&proxy)), format!("through the proxy at 127.0.0.1:{}", at.port()));
+    }
+}

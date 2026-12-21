@@ -9,6 +9,7 @@ mod codex;
 mod config;
 mod daemon;
 mod debuglog;
+mod doctor;
 mod doing;
 #[cfg(all(debug_assertions, unix))]
 mod fakeclaude;
@@ -506,8 +507,18 @@ enum Cmd {
         #[arg(long)]
         session: Option<String>,
     },
-    /// Check that everything is working
-    Doctor,
+    /// What is wrong on this machine: checks the daemon, the network, the agents and the hooks seen, and changes nothing
+    Doctor {
+        /// Also write the report to a file to send to a teammate (default: ~/huddle-doctor.txt)
+        #[arg(long, num_args = 0..=1, default_missing_value = "", value_name = "FILE")]
+        report: Option<String>,
+        /// Have the daemon dial this person's machines now and say whether they answer (`bob` or `bob/laptop`)
+        #[arg(long, value_name = "PERSON")]
+        peer: Option<String>,
+        /// Also check this relay (repeat for more)
+        #[arg(long, value_name = "URL")]
+        relay: Vec<String>,
+    },
     /// Called by agents' hooks
     #[command(hide = true)]
     Hook {
@@ -658,6 +669,7 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         seen: None,
         claude: None,
         subagent: false,
+        host: None,
     });
     link.call(req).await
 }
@@ -1286,7 +1298,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Resume { session } => {
             println!("{}", shown(&link.call::<String>(Request::Resume { session }).await?));
         }
-        Cmd::Doctor => setup::doctor().await?,
+        Cmd::Doctor { report, peer, relay } => {
+            let code = doctor::run(doctor::Options { report, peer, relays: relay }).await?;
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
         Cmd::Watch { project, person, since, json, once } => watch(&link, project, person, &since, json, once).await?,
         Cmd::Digest { since, project, person, json } => {
             let since_ms = util::now_ms() - activity::parse_age(&since)?;

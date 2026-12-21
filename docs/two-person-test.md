@@ -102,9 +102,18 @@ git checkout <branch>
 cargo install --path . --locked
 huddle --version
 claude --version
+huddle doctor
 ```
 
-- Pass if both print a version. Write all four lines in the report.
+- Pass if both print a version. Write all four version lines in the report.
+- `huddle doctor` checks this computer and changes nothing on it. Before step 1 it says the daemon is not running and
+  there is no team: that is expected (`huddle init` and `huddle join` start it). Look at its Network section: each
+  relay line should say `ok ... answers as a relay`. A `PROBLEM` line there says why not (for example, a proxy that
+  refuses the relay) and what to do; fix that first, or the two computers may only find each other on the same Wi-Fi.
+- Later, to learn whether Claude Code's desktop app (or an editor extension) runs Huddle's hooks: send one prompt
+  there, then run `huddle doctor`. Its "Sessions seen" section shows the last hook event of each agent and, where the
+  hooks say so, which program hosted the session. No event from that agent after the prompt means its hooks did not
+  run.
 
 Result: ______
 
@@ -113,8 +122,10 @@ Result: ______
 H: `huddle init --as <host>` then `huddle link`, and sends the link to G privately. G: `huddle join <link> --as
 <guest>`. Both: `huddle team`.
 
-- Pass if each computer lists both machines as online within 2 minutes. If not, run `huddle doctor` on both and
-  attach the output.
+- Pass if each computer lists both machines as online within 2 minutes. If not, run `huddle doctor --peer <the other
+  person>` on both: it dials the other person's machines and says whether they answered, and its relay lines say
+  whether each computer reaches the relays. Attach both reports (`huddle doctor --report` writes one to
+  `~/huddle-doctor.txt`).
 
 Result: ______
 
@@ -339,6 +350,11 @@ Result: ______
 Fill in this template as a plain text file and give it to the user's Claude Code session. Remove any team link before
 sharing it. Do not include keys other than G's endpoint in step 13.
 
+At the end, on each computer, run `huddle doctor --report`. It writes `~/huddle-doctor.txt`: the same report it
+prints, with paths under your home folder shortened to `~`, no keys beyond the short machine id Huddle already shows,
+no prompts or file contents, and no account name or email. It does name the team, its people and their machines. Read
+it, then paste each one under "huddle doctor on H" and "huddle doctor on G" below (or attach the two files).
+
 ```
 Two-person test report
 Date:
@@ -370,9 +386,9 @@ Exact text Claude Code showed:
  step 9 (the huddle-turn frame and the start of Claude's answer):
  step 11 (the reason Claude Code showed for the gated call):
 
-huddle doctor on H:
+huddle doctor on H (the whole of ~/huddle-doctor.txt):
 
-huddle doctor on G:
+huddle doctor on G (the whole of ~/huddle-doctor.txt):
 
 Anything unexpected:
 ```

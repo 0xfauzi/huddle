@@ -1457,6 +1457,16 @@ impl Store {
         )?)
     }
 
+    /// The last event `origin` logged for each agent: the agent, the event's kind and when (for `huddle doctor`).
+    pub fn activity_last_by_agent(&self, origin: &str) -> Result<Vec<(String, String, i64)>> {
+        // SQLite takes the bare `kind` from the row that has the greatest `at`.
+        let mut st = self.db.prepare_cached(
+            "SELECT agent, kind, MAX(at) FROM activity WHERE origin = ?1 GROUP BY agent ORDER BY agent",
+        )?;
+        let rows = st.query_map(params![origin], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     /// The repository `origin`'s session `session` last logged an event in, if any.
     pub fn activity_last_repo(&self, origin: &str, session: &str) -> Result<Option<String>> {
         Ok(self
@@ -2550,6 +2560,24 @@ mod tests {
         store.activity_pin_label("claude-code:c", "web-titled", 15).unwrap();
         let (_, first, label) = store.activity_next("claude-code:c", 1, 16, "web-titled").unwrap();
         assert_eq!((first, label.as_str()), (1, "web-claude"));
+    }
+
+    #[test]
+    fn the_last_event_of_each_agent_is_this_machines_latest() {
+        let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        let mut codex = event("me", "s2", 1, 150);
+        codex.ev.agent = "codex".into();
+        codex.ev.kind = "prompt".into();
+        let mut stop = event("me", "s1", 2, 200);
+        stop.ev.kind = "stop".into();
+        // A teammate's later event doesn't count for this machine.
+        let theirs = event("peer", "s9", 1, 900);
+        store.activity_insert(&[event("me", "s1", 1, 100), stop, codex, theirs]).unwrap();
+        assert_eq!(
+            store.activity_last_by_agent("me").unwrap(),
+            [("claude-code".to_string(), "stop".to_string(), 200), ("codex".to_string(), "prompt".to_string(), 150)]
+        );
+        assert!(store.activity_last_by_agent("nobody").unwrap().is_empty());
     }
 
     #[test]

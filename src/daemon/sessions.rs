@@ -460,6 +460,7 @@ impl Daemon {
     /// A hook fired in an agent: keep its session alive, track busy/idle, hand back mail to inject. What it logged
     /// goes to teammates' machines once it is done.
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        self.saw_hook(&h);
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
         // A subagent's tool call says nothing of whether the session's own turn runs (it can run in the background
@@ -573,6 +574,7 @@ impl Daemon {
             seen: _,
             claude: _,
             subagent: _,
+            host: _,
         } = h;
         let (agent, event) = (agent.as_str(), event.as_str());
         let key = format!("{agent}:{session_id}");
@@ -1226,6 +1228,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "claude-code".into(),
             event: "doing".into(),
             session_id: "b".into(),
@@ -1276,6 +1279,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "claude-code".into(),
             event: "start".into(),
             session_id: id.into(),
@@ -1310,6 +1314,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "antigravity".into(),
             event: event.into(),
             session_id: "c1".into(),
@@ -1367,6 +1372,7 @@ mod tests {
                 through_reason: Some(false),
                 claude: None,
                 subagent: false,
+                host: None,
                 agent: "hermes".into(),
                 event: event.into(),
                 session_id: "p:1".into(),
@@ -1554,6 +1560,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "cli".into(),
             event: "stop".into(),
             session_id: id.into(),
@@ -1717,6 +1724,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "claude-code".into(),
             event: event.into(),
             session_id: id.into(),
@@ -1755,6 +1763,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "gemini".into(),
             event: event.into(),
             session_id: id.into(),
@@ -2116,6 +2125,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
             session_id: id.into(),
@@ -2718,6 +2728,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "cli".into(),
             event: "stop".into(),
             session_id: "terminal".into(),
@@ -2901,6 +2912,7 @@ mod tests {
             through_reason: Some(false),
             claude: None,
             subagent: false,
+            host: None,
             agent: "cursor".into(),
             event: event.into(),
             session_id: id.into(),

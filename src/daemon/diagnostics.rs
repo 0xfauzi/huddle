@@ -1,9 +1,113 @@
 use super::Daemon;
-use crate::{CLI, approval, util};
+use crate::{CLI, approval, proto::*, util};
 use anyhow::Result;
 use serde_json::{Value, json};
+use std::{sync::Arc, time::Duration};
+
+/// How long `huddle doctor --peer` waits for each of that person's machines to answer.
+const PEER_WAIT: Duration = Duration::from_secs(20);
 
 impl Daemon {
+    /// Keeps the last hook event of each agent, for `huddle doctor`.
+    pub(super) fn saw_hook(&self, h: &HookCall) {
+        if h.agent == "cli" || h.event == "doing" {
+            return;
+        }
+        let seen = HookSeen {
+            agent: h.agent.clone(),
+            event: h.event.clone(),
+            at: util::now_ms(),
+            host: h.host.as_deref().cloned(),
+            live: true,
+        };
+        self.hooks_seen.lock().unwrap().insert(h.agent.clone(), seen);
+    }
+
+    /// The daemon's side of `huddle doctor`. Changes nothing (it counts no usage either); `peer` dials that person's
+    /// machines now and waits for them.
+    pub(super) async fn doctor(self: &Arc<Self>, peer: Option<String>) -> DoctorInfo {
+        let team = self.team_state();
+        let net = self.net();
+        let mut hooks: Vec<HookSeen> = self.hooks_seen.lock().unwrap().values().cloned().collect();
+        let me = self.key.public().to_string();
+        let stored = self.inner.lock().unwrap().store.activity_last_by_agent(&me).unwrap_or_default();
+        for (agent, kind, at) in stored {
+            match hooks.iter_mut().find(|h| h.agent == agent) {
+                Some(h) if h.at >= at => {}
+                Some(h) => {
+                    h.at = at;
+                    h.event = kind;
+                }
+                None => hooks.push(HookSeen { agent, event: kind, at, host: None, live: false }),
+            }
+        }
+        hooks.sort_by(|a, b| a.agent.cmp(&b.agent));
+        let peer = match (peer, &net) {
+            (Some(asked), Some(net)) => Some(self.probe_person(net, asked).await),
+            (Some(asked), None) => Some(PeerProbe { asked, machines: Vec::new() }),
+            (None, _) => None,
+        };
+        DoctorInfo {
+            version: env!("CARGO_PKG_VERSION").into(),
+            pid: std::process::id(),
+            team: team.as_ref().map(|t| t.whole_name()),
+            network_up: net.is_some(),
+            relays: net.as_ref().map(|n| n.relay_states()).unwrap_or_default(),
+            own_relay: team.as_ref().is_some_and(|t| t.meta.body.relay.is_some()),
+            way: net.as_ref().map(|n| n.way()),
+            lan: self.cfg.lan(),
+            udp: net.as_ref().map(|n| n.udp()),
+            machines: self.machines(),
+            hooks,
+            window: Some(super::confirm::window_check()),
+            peer,
+            gate: self.approval_doctor(),
+        }
+    }
+
+    /// Dials each machine of the person `asked` names (`bob`, or `bob/laptop` for one machine) and waits for each.
+    async fn probe_person(&self, net: &Arc<crate::net::Net>, asked: String) -> PeerProbe {
+        let (person, machine) = match asked.split_once('/') {
+            Some((p, m)) => (p.to_string(), Some(m.to_string())),
+            None => (asked.clone(), None),
+        };
+        let me = self.key.public();
+        let targets: Vec<(String, String, iroh::EndpointId)> = self
+            .team_state()
+            .map(|t| {
+                t.active()
+                    .filter(|m| m.endpoint != me && m.person == person)
+                    .filter(|m| machine.as_ref().is_none_or(|want| &m.machine == want))
+                    .map(|m| (m.person.clone(), m.machine.clone(), m.endpoint))
+                    .collect()
+            })
+            .unwrap_or_default();
+        // At once, each on its own: one person's machines answer or not side by side.
+        let probes: Vec<_> = targets
+            .into_iter()
+            .map(|(person, machine, id)| {
+                let net = net.clone();
+                tokio::spawn(async move {
+                    let (reached, link, waited_ms) = net.probe(&id, PEER_WAIT).await;
+                    PeerReach {
+                        person,
+                        machine,
+                        reached,
+                        link: link.as_ref().map(|l| if l.relay { "relay" } else { "direct" }.to_string()),
+                        rtt_ms: link.map(|l| l.rtt_ms),
+                        waited_ms,
+                    }
+                })
+            })
+            .collect();
+        let mut machines = Vec::new();
+        for p in probes {
+            if let Ok(m) = p.await {
+                machines.push(m);
+            }
+        }
+        PeerProbe { asked, machines }
+    }
     pub(super) fn diagnostics(&self) -> Result<Value> {
         let mut g = self.inner.lock().unwrap();
         self.prune(&mut g);
@@ -76,5 +180,61 @@ impl Daemon {
             Err(e) => out.push(format!("Approval record: not read ({e:#})")),
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hook(agent: &str, event: &str, host: Option<HostHint>) -> HookCall {
+        HookCall {
+            through_reason: Some(false),
+            agent: agent.into(),
+            event: event.into(),
+            session_id: "s1".into(),
+            cwd: Some("/work/api".into()),
+            pid: None,
+            mail: false,
+            transcript: None,
+            doing: None,
+            keep: false,
+            name: None,
+            dirs: Vec::new(),
+            codex_home: None,
+            activity: None,
+            seen: None,
+            claude: None,
+            subagent: false,
+            host: host.map(Box::new),
+        }
+    }
+
+    #[tokio::test]
+    async fn doctor_gets_the_last_hook_of_each_agent_with_its_host_and_changes_nothing() {
+        let d = Arc::new(super::super::test_daemon(Default::default()));
+        let cli = HostHint { entrypoint: Some("cli".into()), terminal: Some("tmux".into()) };
+        d.saw_hook(&hook("claude-code", "start", Some(cli.clone())));
+        d.saw_hook(&hook("claude-code", "prompt", Some(cli.clone())));
+        d.saw_hook(&hook("codex", "start", None));
+        // The terminal's own mailbox and a status-only call are no agent's hook events.
+        d.saw_hook(&hook("cli", "start", None));
+        d.saw_hook(&hook("gemini", "doing", None));
+        let before = d.inner.lock().unwrap().store.activity_page(0, 0, 10).unwrap().0.len();
+        let info = d.doctor(None).await;
+        assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(info.pid, std::process::id());
+        let seen: Vec<(&str, &str, bool)> =
+            info.hooks.iter().map(|h| (h.agent.as_str(), h.event.as_str(), h.live)).collect();
+        assert_eq!(seen, [("claude-code", "prompt", true), ("codex", "start", true)]);
+        assert_eq!(info.hooks[0].host, Some(cli));
+        // Outside a team: no network, no relays, no team; the window check is there.
+        assert!(!info.network_up && info.relays.is_empty() && info.team.is_none());
+        assert!(info.window.is_some());
+        assert_eq!(info.machines.len(), 1, "only this machine");
+        assert_eq!(d.inner.lock().unwrap().store.activity_page(0, 0, 10).unwrap().0.len(), before);
+        // A person to dial with no network: nothing dialed, said as no machines.
+        let info = d.doctor(Some("bob".into())).await;
+        assert!(info.peer.is_some_and(|p| p.asked == "bob" && p.machines.is_empty()));
     }
 }

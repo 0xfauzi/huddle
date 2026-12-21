@@ -2093,9 +2093,9 @@ on Linux, the guest's prompt was released 0.1 s after it was queued.
 
 ## Troubleshooting
 
-- **`huddle doctor`** checks the daemon, the team connection (direct or relayed, per machine) and every agent.
-  An update doesn't redo what `setup` wrote into an agent, so `doctor` runs `setup` as a dry run for each agent that is
-  wired and says when it would change something; `huddle setup` brings it up to date.
+- **`huddle doctor`** says what is wrong on this machine, and changes nothing (see below). An update doesn't redo
+  what `setup` wrote into an agent, so `doctor` runs `setup` as a dry run for each agent that is wired and says when it
+  would change something; `huddle setup` brings it up to date.
 - **An agent doesn't have the Huddle tools:** restart that session; agents load MCP servers at startup.
 - **A teammate shows as offline:** their machine is asleep or Huddle isn't running there (`huddle doctor` on
   their side). Messages wait in your outbox and go out when they're back. If it was off while the team changed
@@ -2121,3 +2121,94 @@ on Linux, the guest's prompt was released 0.1 s after it was queued.
   computer, readable only by you, and starts over past 4 MB, keeping the previous one as `debug.log.1`. It never holds
   message text, files, team links, invite codes or keys; it does hold computer ids and IP addresses, so look it over
   before you share it. Remove the line and stop the daemon again to turn it off.
+
+### `huddle doctor`
+
+One question: what is wrong on this machine. Each check prints `ok`, `PROBLEM` or `unknown` (or `-` for a plain
+fact), and a problem or an unknown has one more line saying what to do. It exits 1 when there is a problem.
+`--report [FILE]` writes the same text to a file (default `~/huddle-doctor.txt`) for a teammate.
+
+**It changes nothing.** Every other command starts the daemon when it isn't running; `doctor` does not (it connects
+with `Link::existing`). Someone running it may be finding out why the daemon doesn't start, and a daemon started by
+the check would hide that and change what the next check sees. It sets nothing up and repairs nothing. The daemon's
+side is one request, `Doctor`, which only reads (unlike `Team`, it counts no usage). What it does do: run each agent's
+`--version` (below), open test connections to the relays and the lookup service, and, with `--peer bob`, have the daemon
+dial bob's machines now. That dial is the one the network makes anyway, only sooner. Claude Code is not run for its MCP
+entry (`claude mcp get` starts Huddle's MCP server, and with it the daemon): the entry is read from Claude Code's own
+`.claude.json` (`mcpServers.huddle` only), and its hooks from its `settings.json`.
+
+**Checks.**
+
+- *Huddle*: this program's version, OS and architecture; whether the daemon runs and answers; whether its version is
+  this command's (an older daemon does not answer `Doctor`, and is told apart from a stuck one by asking it
+  `Diagnostics`, which every version knows); the login service; config warnings.
+- *Network*: for each relay the running network uses (else those this machine would use: the kept list or the built-in
+  one, never fetched; with no daemon, a team's own relay is not known and doctor says so), a TCP connection to port
+  443 directly, and an HTTP `CONNECT` through the proxy the environment names for that host (picked as the daemon picks
+  it: `https_proxy`, `HTTPS_PROXY`, `all_proxy`, `ALL_PROXY`, minus `NO_PROXY`). A proxy's answer other than 2xx is
+  shown as it came (`the proxy refused: HTTP/1.1 403 Forbidden ...`); the proxy's user name and password never are.
+  Then, the way that got through, a throwaway iroh endpoint (new key, no publishing, no lookups) checks that the host
+  answers as a relay within 10 s. Then whether the daemon's own endpoint is on a relay now, and its last error. The
+  lookup service (`dns.iroh.link`, where iroh publishes addresses over HTTPS with the default relays) is checked the
+  same two ways, and is "not used" for a team with its own relay. Then local-network discovery, the UDP port, and each
+  teammate's machine: connected now (direct or relayed, rtt) or when last seen. `--peer bob` (or `bob/laptop`) dials
+  now and waits up to 20 s each. An https proxy is not checked (`CONNECT` through TLS to the proxy is not written).
+- *Agents*: for each agent found (by its program or its settings folder), the program and its first `--version` line;
+  whether Huddle's hooks and MCP entry are there and the same as `setup` would write today; for Claude Code
+  `disableAllHooks`; for Codex whether `config.toml` holds a trust entry (`[hooks.state."<hooks.json>:<event>:<group>:
+  <handler>"] trusted_hash`, events in snake case, as Codex 0.179.0 wrote them when a person chose "Trust all and
+  continue") for each of Huddle's hooks at its position now. The hash is Codex's and is not worked out here (it did
+  not match a SHA-256 of the handler or group JSON in a few obvious forms), so a hook that changed since it was trusted
+  still shows as trusted; Codex then asks again. The approval gate's and record's lines come from the daemon, as
+  before (the gate entry is checked in Claude Code's settings).
+- *Sessions seen*: the last hook event of each agent on this machine and when, from the daemon's memory since it
+  started, else from the activity log (which keeps no host). And which program hosted that session, where the hooks
+  say (below).
+- *Confirmation window*: which helper the daemon would use (zenity, else kdialog, on Linux; osascript on macOS;
+  PowerShell on Windows), where it was found, and whether a window could be shown now (on Linux, whether the daemon
+  has `WAYLAND_DISPLAY` or `DISPLAY`). Asked of the daemon, since its environment is the one that counts; with no
+  daemon, of the terminal's, and it says so. No window is opened.
+
+**Version probes.** `<program> --version`, its first line, at most 10 s, with `HOME` (and `USERPROFILE`, `APPDATA`,
+`LOCALAPPDATA`), `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`, `GROK_HOME` and the XDG folders pointing at a new
+empty folder that is deleted afterwards, and without the variables of an agent session it may run in
+(`CLAUDE_CODE_*`, `CLAUDECODE`) or Huddle's own. Any `codex` run, `--version` included, rewrites `$CODEX_HOME/tmp`
+(Codex 0.179.0); this keeps such writes out of the person's settings, as `tests/conformance/check.py` does. Hermes is
+found by its home or its program only: its usual check can run `hermes --version` with the real home.
+
+**Which program hosted a session.** Looked for in real hook payloads and hook environments (2026-12-21, Linux, each
+with a throwaway config folder; a stand-in hook recorded payload keys, a few scalar fields, the names of variables the
+agent added, and the values of a fixed list):
+
+- Claude Code 2.1.353 hook payloads are the same in a terminal and in `claude -p` (same keys; `SessionStart` has
+  `source: "startup"` in both). The environment differs: Claude Code sets `CLAUDE_CODE_ENTRYPOINT` for its hooks, `cli`
+  in an interactive terminal session and `sdk-cli` for `claude -p` (verified here). A value already set when Claude
+  Code starts is kept (verified here: `inherited-test` came through), so a session started from inside another
+  session's terminal shows the outer one's. `TERM_PROGRAM` comes from the terminal (`tmux` here). In the Claude Code
+  cloud session this work was done in, the value was `remote_desktop` (what host program that name stands for is
+  unverified); doctor shows that as unknown. `claude-desktop`, `claude-vscode`, `sdk-ts` and `sdk-py` are names
+  Claude Code is said to use for the desktop app, the VS Code extension and the SDKs: unverified, and doctor labels
+  them so.
+- Codex 0.179.0 hook payloads and environment are the same for `codex exec` and the interactive app as far as seen:
+  `SessionStart` has `source: "startup"`, and the hook's environment adds only `CODEX_MANAGED_BY_NPM`,
+  `CODEX_MANAGED_PACKAGE_ROOT` and `LC_CTYPE`. The session's transcript (`transcript_path`) starts with a
+  `session_meta` line whose `source` and `originator` were `exec` and `codex_exec` for `codex exec` (verified here).
+  Codex's hook reads only those two fields of that first line (at most 256 KB of it), at `SessionStart` and
+  `UserPromptSubmit`. The interactive app's and the editor extension's values were not seen (unverified), and show as
+  unknown.
+- Other agents: not looked at. Their sessions show "unknown: nothing in this agent's hooks says".
+
+What the hook keeps is a `HostHint`: short tokens only (letters, digits, `.`, `_`, `-`, `/`, at most 40), sent to the
+daemon with the hook call and held in memory. So a person can learn whether a desktop app loads Huddle's hooks: send one
+prompt in the app and run `huddle doctor`. A new hook event from that agent means its hooks ran; the host line may
+still say unknown.
+
+**The report** holds no secrets, no key beyond the first 10 characters of this machine's id (as `huddle team` shows),
+no file contents and no prompts. Before it is printed or written, the home folder's path is replaced with `~`, the
+account's name (from `USER`, `USERNAME` or `LOGNAME`, as a whole word, unless it is `root`) with `<user>`, and anything
+shaped like an email address with `<email>`. It does name the team, the people in it and their machines, as Huddle
+shows them, and the relays' and the proxy's addresses.
+
+Checked by `tests/e2e/doctor.py` (two machines on one box: healthy, hooks missing, a relay refused and one a proxy
+refuses, daemon stopped) and unit tests. Not checked: macOS and Windows, an https proxy, a team with its own relay, a
+relay that answers (the only ones tried were blocked by this container's proxy), and the hosts named unverified above.
