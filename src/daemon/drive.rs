@@ -2,8 +2,9 @@
 //! to one guest at a time (`pass`, in a confirmation window), and takes it back at once (`take`, no window). The
 //! driver's prompts wait here; in forward mode the host sends each in with `huddle turn CODE`, in direct mode this
 //! daemon writes each into the session once it is idle (`drive_pump`, `drive_write`): Claude Code through its inbox
-//! socket; Codex (`codex queue`), opencode (Huddle's plugin) and the Antigravity App (its sidecar) by routes that are
-//! unverified against a running session. Every other agent is forward mode only.
+//! socket; Codex through `codex queue` (seen to work with a live Codex 0.179.0 session on Linux); opencode (Huddle's
+//! plugin) and the Antigravity App (its sidecar) by routes that are unverified against a running session. Every other
+//! agent, and the Antigravity CLI, is forward mode only.
 //!
 //! Every check that lets a prompt in, and every release, runs under the joined-session lock that `take` takes, so a
 //! take-back voids every prompt not yet released; a prompt whose socket write already began is named, not recalled.
@@ -82,7 +83,7 @@ pub(super) struct Target {
 pub(super) enum Route {
     /// Claude Code: its messaging socket (Claude Code's cross-session messaging documentation).
     ClaudeInbox,
-    /// Codex, unverified: `codex queue`.
+    /// Codex: `codex queue`, seen to start a user turn in a live TUI session (codex-cli 0.179.0, Linux).
     CodexQueue,
     /// The Antigravity App, unverified: a `Deliver` event to its sidecar, which runs `agentapi send-message`.
     Deliver,
@@ -96,9 +97,9 @@ impl Route {
         match self {
             Route::ClaudeInbox => "",
             Route::CodexQueue => {
-                "UNVERIFIED: Huddle runs `codex queue --thread ID --message TEXT` for each (its flags are in Codex's \
-                 source); whether Codex makes it a user turn, and when it runs against a turn in progress, has not \
-                 been checked. Whether it can answer Codex's approval prompts is not known."
+                "Huddle runs `codex queue --thread ID --message TEXT` for each. Checked with Codex 0.179.0 on Linux: a \
+                 running interactive session takes it as a user turn once its turn in progress ends, or at once when \
+                 idle. UNVERIFIED: whether it can answer Codex's approval prompts, and other Codex versions."
             }
             Route::Deliver => {
                 "UNVERIFIED: Huddle's Antigravity sidecar hands each to `agentapi send-message` (Antigravity's \
@@ -243,6 +244,18 @@ impl Daemon {
                 "no documented way to put a prompt into a running {} session: forward mode only (pass without \
                  --direct).",
                 crate::agent::display_name(&agent)
+            );
+        }
+        // Only the App runs sidecars. A CLI conversation has no documented way in from outside, and `agy -p
+        // --conversation` into one open in a terminal was seen to report success while that terminal never got the
+        // turn (agy 1.6.1).
+        if direct
+            && route == Some(Route::Deliver)
+            && self.inner.lock().unwrap().store.native_app_roots(&key).ok().flatten().is_none()
+        {
+            bail!(
+                "no documented way to put a prompt into a running Antigravity CLI session (only the Antigravity App \
+                 runs Huddle's sidecar): forward mode only (pass without --direct)."
             );
         }
         let sref = SessionRef { session: id.clone(), repo };
@@ -851,7 +864,7 @@ impl Daemon {
     }
 
     /// Writes a released prompt's frame `text` into the hosted session `t`, by the route its agent has
-    /// (`direct_route`). Only Claude Code's rests on its own documentation; the others are unverified.
+    /// (`direct_route`). Claude Code's rests on its own documentation, Codex's on a real run; the others are unverified.
     pub(super) async fn drive_write(self: &Arc<Self>, t: &Target, text: String) -> DriveWrite {
         match direct_route(&t.agent) {
             Some(Route::ClaudeInbox) => {
@@ -874,8 +887,8 @@ impl Daemon {
         }
     }
 
-    /// Codex (unverified): `codex queue --thread ID --message FRAME`, as mail uses it, against the `CODEX_HOME` the
-    /// session's hooks named. Exit 0 counts as written.
+    /// Codex: `codex queue --thread ID --message FRAME`, as mail uses it, against the `CODEX_HOME` the session's hooks
+    /// named, and only while a Codex process runs the session. Exit 0 counts as written.
     async fn codex_drive(&self, t: &Target, text: &str) -> DriveWrite {
         let Some(thread) = t.key.strip_prefix("codex:").filter(|s| !s.is_empty()) else {
             return DriveWrite::Failed("the session has no Codex thread id".into());
@@ -886,10 +899,21 @@ impl Daemon {
         let Some(bin) = self.agent_bin("codex") else {
             return DriveWrite::Failed("codex is not installed here".into());
         };
-        let home = {
+        let (home, running) = {
             let g = self.inner.lock().unwrap();
-            g.live.get(&t.key).and_then(|l| l.codex_home.clone()).or_else(|| g.store.codex_home(&t.key).ok().flatten())
+            let live = g.live.get(&t.key);
+            let home = live.and_then(|l| l.codex_home.clone()).or_else(|| g.store.codex_home(&t.key).ok().flatten());
+            (home, live.is_some_and(|l| l.reg.pid.is_none_or(util::pid_alive)))
         };
+        // For a thread no Codex process runs, `codex queue` exits 0 and runs nothing until someone resumes the thread
+        // (codex-cli 0.179.0): that would count as written and is not.
+        if !running {
+            return DriveWrite::Failed(
+                "the Codex session is not running here: `codex queue` would only hold the prompt until the thread is \
+                 resumed"
+                    .into(),
+            );
+        }
         let args = super::mail::codex_queue(thread);
         let run = super::mail::handoff_command(crate::agent::command_at(&bin), &args, text, home.as_deref()).output();
         match tokio::time::timeout(Duration::from_secs(CODEX_SECS), run).await {
@@ -1297,7 +1321,37 @@ mod tests {
         // The documented-elsewhere routes are offered, with the label.
         w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "codex".into();
         let body = pass_in_window(&w, "bob", true, "cancel").await.1.body;
-        assert!(body.contains("UNVERIFIED: Huddle runs `codex queue --thread ID --message TEXT`"), "{body}");
+        assert!(body.contains("Huddle runs `codex queue --thread ID --message TEXT` for each."), "{body}");
+        assert!(body.contains("UNVERIFIED: whether it can answer Codex's approval prompts"), "{body}");
+        // An Antigravity CLI conversation (no App hooks seen for it): forward mode only.
+        w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "antigravity".into();
+        let e = w.a.pass("bob", None, 60, true).unwrap_err().to_string();
+        assert!(e.starts_with("no documented way to put a prompt into a running Antigravity CLI session"), "{e}");
+        assert!(w.a.pass("bob", None, 60, false).is_ok());
+    }
+
+    /// The Codex session `key` runs here, in this process as far as the daemon can tell.
+    #[cfg(unix)]
+    async fn codex_running(w: &World, thread: &str, pid: u32) {
+        let call = crate::proto::HookCall {
+            activity: None,
+            through_reason: Some(false),
+            framed: None,
+            agent: "codex".into(),
+            event: "start".into(),
+            session_id: thread.into(),
+            cwd: Some("/work".into()),
+            pid: Some(pid),
+            mail: false,
+            transcript: None,
+            doing: None,
+            keep: false,
+            name: None,
+            dirs: Vec::new(),
+            codex_home: None,
+            seen: None,
+        };
+        w.a.hook(call).await.unwrap();
     }
 
     /// Waits until `f` holds, for up to 5 s.
@@ -1336,6 +1390,7 @@ mod tests {
         let w = world();
         joined(&w).await;
         hosted_as(&w, "codex", "codex:t1");
+        codex_running(&w, "t1", std::process::id()).await;
         // A fake `codex` that keeps its arguments and CODEX_HOME.
         let dir = std::env::temp_dir().join(format!("huddle-drive-codex-{}", ulid::Ulid::generate()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1365,6 +1420,43 @@ mod tests {
             _ => None,
         });
         assert_eq!(failed.as_deref(), Some("`codex queue` failed: no app-server"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn codex_drive_fails_for_a_thread_no_codex_process_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let w = world();
+        joined(&w).await;
+        hosted_as(&w, "codex", "codex:t2");
+        // A `codex queue` that takes anything, as codex-cli 0.179.0 did for an ended thread: exit 0, nothing runs.
+        let dir = std::env::temp_dir().join(format!("huddle-drive-codex-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (bin, log) = (dir.join("codex"), dir.join("args"));
+        std::fs::write(&bin, format!("#!/bin/sh\necho \"$*\" > '{}'\necho 'Queued message'\n", log.display())).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        w.a.fake_bins.lock().unwrap().insert("codex", bin);
+        // The process its hooks named is gone: a child that has exited and been waited for.
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let gone = child.id();
+        child.wait().unwrap();
+        codex_running(&w, "t2", gone).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        bob_drives(&w, "run the tests");
+        until(|| record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurnFailed { .. }))).await;
+        let failed = record(&w.a).into_iter().find_map(|b| match b {
+            RecordBody::GuestTurnFailed { why } => Some(why),
+            _ => None,
+        });
+        assert_eq!(
+            failed.as_deref(),
+            Some(
+                "the Codex session is not running here: `codex queue` would only hold the prompt until the thread is \
+                 resumed"
+            )
+        );
+        assert!(!log.exists(), "`codex queue` was not run");
         let _ = std::fs::remove_dir_all(dir);
     }
 

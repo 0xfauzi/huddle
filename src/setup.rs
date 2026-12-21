@@ -191,9 +191,24 @@ fn merge_gate_groups(hooks: &mut Map<String, Value>, agent: &str, groups: Vec<(&
     merge_marked_groups(hooks, &format!(" gate-hook {agent} "), groups, remove);
 }
 
-/// Hook groups whose handlers carry `marker` in their command line are ours: replaced by `groups`, or removed.
+/// Hook groups whose handlers carry `marker` in their command line are ours: replaced by `groups`, or removed. A new
+/// group goes where the first group of ours under that event was, so a rerun leaves every group at its index: Codex
+/// keys a hook's trust on the file, the event and the group's and handler's index (codex-cli 0.179.0 asked for trust
+/// again for a group that moved), so moving ours would also make a person trust their own hooks again.
 fn merge_marked_groups(hooks: &mut Map<String, Value>, marker: &str, groups: Vec<(&str, Value)>, remove: bool) {
     let mine = |v: &Value| v.to_string().contains(marker);
+    // Per event, how many groups that stay come before the first group that is only ours.
+    let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (event, list) in hooks.iter() {
+        let Some(arr) = list.as_array() else { continue };
+        let only_ours = |g: &Value| match g.get("hooks").and_then(Value::as_array) {
+            Some(inner) => !inner.is_empty() && inner.iter().all(mine),
+            None => mine(g),
+        };
+        if let Some(i) = arr.iter().position(only_ours) {
+            at.insert(event.clone(), arr[..i].iter().filter(|g| !only_ours(g)).count());
+        }
+    }
     for (_, list) in hooks.iter_mut() {
         if let Some(arr) = list.as_array_mut() {
             // In a group, drop only our handlers (someone may have added theirs to the same group).
@@ -215,7 +230,13 @@ fn merge_marked_groups(hooks: &mut Map<String, Value>, marker: &str, groups: Vec
     for (event, group) in groups {
         let list = hooks.entry(event.to_string()).or_insert_with(|| json!([]));
         if let Some(arr) = list.as_array_mut() {
-            arr.push(group);
+            match at.get_mut(event) {
+                Some(i) if *i <= arr.len() => {
+                    arr.insert(*i, group);
+                    *i += 1;
+                }
+                _ => arr.push(group),
+            }
         }
     }
 }
@@ -2256,6 +2277,32 @@ mod tests {
         merge_hook_groups(&mut hooks, "codex", vec![], true);
         assert_eq!(hooks["Stop"].as_array().unwrap().len(), 1);
         assert!(!hooks.contains_key("PostToolUse"));
+    }
+
+    #[test]
+    fn a_rerun_keeps_every_hook_group_at_its_index() {
+        // Codex keys trust on the event and the group's index: ours first, then the person's own, under Stop.
+        let ours = |e: &str, bin: &str| json!({ "hooks": [{ "type": "command", "command": format!("{bin} hook codex {e} "), "timeout": 10 }] });
+        let theirs = json!({ "hooks": [{ "type": "command", "command": "other-tool stop" }] });
+        let before = serde_json::from_value::<Map<String, Value>>(json!({
+            "Stop": [ours("stop", "/x/huddle"), theirs.clone()],
+            "PostToolUse": [theirs.clone(), ours("post-tool-use", "/x/huddle"), theirs.clone()],
+        }))
+        .unwrap();
+        let mut hooks = before.clone();
+        let again = vec![("Stop", ours("stop", "/x/huddle")), ("PostToolUse", ours("post-tool-use", "/x/huddle"))];
+        merge_hook_groups(&mut hooks, "codex", again, false);
+        assert_eq!(hooks, before, "the same hooks again: nothing moves");
+        // A new binary path: ours changes in place, the person's groups keep their index.
+        let moved = vec![("Stop", ours("stop", "/y/huddle")), ("PostToolUse", ours("post-tool-use", "/y/huddle"))];
+        merge_hook_groups(&mut hooks, "codex", moved, false);
+        assert_eq!(hooks["Stop"][0], ours("stop", "/y/huddle"));
+        assert_eq!(hooks["Stop"][1], theirs);
+        assert_eq!(hooks["PostToolUse"][1], ours("post-tool-use", "/y/huddle"));
+        assert_eq!((hooks["PostToolUse"][0].clone(), hooks["PostToolUse"][2].clone()), (theirs.clone(), theirs));
+        // An event with none of ours yet: added at the end.
+        merge_hook_groups(&mut hooks, "codex", vec![("SessionEnd", ours("session-end", "/y/huddle"))], false);
+        assert_eq!(hooks["SessionEnd"].as_array().unwrap().len(), 1);
     }
 
     const DSH_PATCH: &str = "# Your patch layer\n\n- id: agent-loop\n  config:\n    maxParallelToolCalls: 20\n";

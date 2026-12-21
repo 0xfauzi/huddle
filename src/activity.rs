@@ -267,9 +267,8 @@ pub fn classify(_agent: &str, tool: &str) -> &'static str {
         "edit" | "multiedit" | "notebookedit" | "replace" | "edit_file" | "str_replace" | "search_replace"
         | "apply_patch" => "edit",
         "write" | "write_file" | "create_file" => "write",
-        "bash" | "exec_command" | "shell" | "local_shell" | "run_shell_command" | "run_terminal_cmd" | "terminal" => {
-            "shell"
-        }
+        "bash" | "exec_command" | "shell" | "local_shell" | "run_shell_command" | "run_terminal_cmd" | "terminal"
+        | "run_command" => "shell",
         "grep"
         | "glob"
         | "ls"
@@ -403,8 +402,9 @@ pub fn patch_paths(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The keys a file tool's input names its file by.
-const PATH_KEYS: [&str; 6] = ["file_path", "notebook_path", "path", "absolute_path", "filePath", "target_file"];
+/// The keys a file tool's input names its file by. `Path` is the Antigravity CLI's (`read_file`, `edit_file`; seen in
+/// agy 1.6.1's hook payloads).
+const PATH_KEYS: [&str; 7] = ["file_path", "notebook_path", "path", "absolute_path", "filePath", "target_file", "Path"];
 
 /// What the activity log takes of a hook event: for a tool call, its name and targets; for any other event, nothing
 /// but that it happened. `ev` is the event as the hook maps it (`start`, `prompt`, `tool`, `stop`, `end`). Reads only
@@ -481,6 +481,7 @@ pub fn content(_agent: &str, ev: &str, payload: &Value) -> Option<crate::grant::
             if let Value::Object(o) = &mut input {
                 o.remove("command");
                 o.remove("cmd");
+                o.remove("CommandLine");
             }
             let input = match &input {
                 Value::Object(o) if o.is_empty() => None,
@@ -490,6 +491,8 @@ pub fn content(_agent: &str, ev: &str, payload: &Value) -> Option<crate::grant::
                 .get("tool_response")
                 .map(|r| r.get("llmContent").unwrap_or(r))
                 .or_else(|| payload.get("toolResult"))
+                // The Antigravity CLI's PostToolUse: `result`, a string, and `error`, empty on success.
+                .or_else(|| payload.get("result"))
                 .and_then(text);
             crate::grant::Content { prompt: None, command, input, output, reply: None }
         }
@@ -514,10 +517,10 @@ fn patch_texts(input: &Value) -> Vec<String> {
     ["input", "patch", "command"].iter().filter_map(|k| input.get(k)).flat_map(texts).collect()
 }
 
-/// The command line a shell tool runs: `command` or `cmd`, a string, or a list of arguments (`bash -c <line>` is the
-/// line).
+/// The command line a shell tool runs: `command` or `cmd` (or the Antigravity CLI's `CommandLine`), a string, or a list
+/// of arguments (`bash -c <line>` is the line). Codex 0.179.0 sends its shell tool as `Bash` with `command` a string.
 fn shell_command(input: &Value) -> Option<String> {
-    let v = input.get("command").or_else(|| input.get("cmd"))?;
+    let v = input.get("command").or_else(|| input.get("cmd")).or_else(|| input.get("CommandLine"))?;
     match v {
         Value::String(s) => Some(s.clone()),
         Value::Array(a) => {
@@ -757,6 +760,41 @@ mod tests {
                 "lastUserInput": M}),
             ),
             ("antigravity", "prompt", json!({"lastUserInput": M})),
+            // Shaped as real sessions sent them (codex-cli 0.179.0 and agy 1.6.1 on Linux): Codex's shell tool is
+            // `Bash` with `command` a string, its `apply_patch` has the patch in `command`; the Antigravity CLI names
+            // a file in `Path` and a command in `CommandLine`.
+            (
+                "codex",
+                "tool",
+                json!({"tool_name": "Bash", "tool_use_id": "call_1", "turn_id": "t",
+                "tool_input": {"command": format!("cargo test {M}")}, "tool_response": M}),
+            ),
+            (
+                "codex",
+                "tool",
+                json!({"tool_name": "apply_patch", "tool_target_is_remote": false, "tool_input": {"command":
+                format!("*** Begin Patch\n*** Update File: a.rs\n@@\n-{M}\n+{M}\n*** End Patch\n")},
+                "tool_response": M}),
+            ),
+            (
+                "antigravity",
+                "tool",
+                json!({"stepIdx": 2, "toolCall": {"id": "call_1", "name": "read_file",
+                "args": {"Path": sub.join("a.rs").display().to_string()}}, "result": M, "error": ""}),
+            ),
+            (
+                "antigravity",
+                "tool",
+                json!({"stepIdx": 3, "toolCall": {"id": "call_2", "name": "edit_file",
+                "args": {"Path": sub.join("a.rs").display().to_string(), "Target": M, "Replacement": M}}}),
+            ),
+            (
+                "antigravity",
+                "tool",
+                json!({"stepIdx": 4, "toolCall": {"id": "call_3", "name": "run_command",
+                "args": {"CommandLine": format!("cargo test {M}"), "WaitMsBeforeAsync": 5000, "toolSummary": M}},
+                "result": M, "error": ""}),
+            ),
         ];
         let mut targets = Vec::new();
         for (agent, ev, payload) in &fixtures {
@@ -774,6 +812,12 @@ mod tests {
         assert_eq!(targets[13], ["sub/a.rs"]);
         assert_eq!(targets[16], ["npm test"]);
         assert_eq!(targets[17], ["sub/a.rs"]);
+        assert_eq!(targets[18], ["other"], "an Antigravity command is a shell call");
+        assert_eq!(targets[20], ["cargo test"]);
+        assert_eq!(targets[21], ["sub/a.rs"]);
+        assert_eq!(targets[22], ["sub/a.rs"]);
+        assert_eq!(targets[23], ["sub/a.rs"]);
+        assert_eq!(targets[24], ["cargo test"]);
         let mcp = reduce("claude-code", "tool", &fixtures[10].2, Some(&sub)).unwrap();
         assert_eq!(mcp.tool.as_deref(), Some("mcp:x:y"));
         // Anything but a tool call carries nothing; an event the log doesn't know, not even that.
@@ -854,9 +898,28 @@ mod tests {
             c("antigravity", "prompt", json!({"lastUserInput": "hello"})).unwrap().prompt.as_deref(),
             Some("hello")
         );
-        let ag =
-            c("antigravity", "tool", json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "make"}}}));
-        assert_eq!(ag.unwrap().input.as_deref(), Some(r#"{"CommandLine":"make"}"#));
+        let ag = c(
+            "antigravity",
+            "tool",
+            json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "make", "WaitMsBeforeAsync": 5000}},
+            "result": "Command exited with code 0.", "error": ""}),
+        )
+        .unwrap();
+        assert_eq!(
+            (ag.command.as_deref(), ag.input.as_deref(), ag.output.as_deref()),
+            (Some("make"), Some(r#"{"WaitMsBeforeAsync":5000}"#), Some("Command exited with code 0."))
+        );
+        // Codex 0.179.0: `Bash` with the command as a string, and its output a string.
+        let codex = c(
+            "codex",
+            "tool",
+            json!({"tool_name": "Bash", "tool_input": {"command": "cat notes.txt"}, "tool_response": "red"}),
+        )
+        .unwrap();
+        assert_eq!(
+            (codex.command.as_deref(), codex.input, codex.output.as_deref()),
+            (Some("cat notes.txt"), None, Some("red"))
+        );
         // Any other event, or nothing to show: none.
         for ev in ["start", "stop", "end", "doing"] {
             assert_eq!(c("claude-code", ev, json!({"prompt": "x", "tool_response": "y"})), None, "{ev}");
@@ -909,6 +972,7 @@ mod tests {
             ("Bash", "shell"),
             ("exec_command", "shell"),
             ("run_terminal_cmd", "shell"),
+            ("run_command", "shell"),
             ("Grep", "search"),
             ("Glob", "search"),
             ("WebFetch", "web"),

@@ -426,7 +426,7 @@ The hard part. Each session advertises a **delivery tier** so senders know when 
 | Agent | Tier | Mechanism |
 |---|---|---|
 | Claude Code | push | MCP child posts to the session's own inbox socket (`CLAUDE_CODE_MESSAGING_SOCKET`, `{"type":"user",…}` frame): delivered between tool calls, starts a turn if idle. Fallbacks: `asyncRewake` hook (documented idle wake), channels (`notifications/claude/channel`, needs a dev flag until allowlisted). |
-| Codex | push | While a turn runs (its rollout, the transcript its hooks name, records `task_started` and no end yet), however long: `PostToolUse` `additionalContext` at the next tool call, or Stop `decision:block`. If the turn ends without Stop (interrupted or failed), mail no hook took goes to `codex queue` within seconds. Otherwise (idle, or no rollout known): `codex queue --thread <id>` / app-server `turn/start` (default daemon mode). Limit: if the daemon restarts while mail waits for a running turn, and the turn then ends without Stop before any of its hooks runs, the mail waits until the next prompt. Offline (a resumed thread fires no hook until its first turn) and seen within the last day, at send time: wake mail goes to `codex queue --thread <id>` too, which starts a turn when the thread is resumed; that turn's SessionStart registers it, and the mail counts as delivered once `codex queue` takes it (if that fails, the hooks show it, and its later offline mail waits for them until its next SessionStart or a `codex queue` that works). `codex queue` and thread names use the `CODEX_HOME` the session's hooks ran with. Hooks need one-time approval in `/hooks`. |
+| Codex | push | While a turn runs (its rollout, the transcript its hooks name, records `task_started` and no end yet), however long: `PostToolUse` `additionalContext` at the next tool call, or Stop `decision:block`. If the turn ends without Stop (interrupted or failed), mail no hook took goes to `codex queue` within seconds. Otherwise (idle, or no rollout known): `codex queue --thread <id>` / app-server `turn/start` (default daemon mode). Limit: if the daemon restarts while mail waits for a running turn, and the turn then ends without Stop before any of its hooks runs, the mail waits until the next prompt. Offline (a resumed thread fires no hook until its first turn) and seen within the last day, at send time: wake mail goes to `codex queue --thread <id>` too, which holds it for the thread: Codex 0.179.0 ran nothing for a thread no process ran until `codex queue --resume` had its background server resume the thread, which then ran each queued message as a user turn (whether a person's own `codex resume` runs it too is unverified); that turn's SessionStart registers it, and the mail counts as delivered once `codex queue` takes it (if that fails, the hooks show it, and its later offline mail waits for them until its next SessionStart or a `codex queue` that works). `codex queue` and thread names use the `CODEX_HOME` the session's hooks ran with. Hooks need one-time approval in `/hooks` (or the start-up prompt's "Trust all and continue"); Codex keys that trust on the hooks file, the event and each hook's index, so `huddle setup` puts its groups back where they were. Seen with Codex 0.179.0 on Linux: `codex queue` into a live interactive session starts a user turn at once when idle and after the running turn otherwise. |
 | opencode | push | Plugin (one file for 1.x and 2.x): `client.session.promptAsync` (1.x), `ctx.session.prompt` (2.x, where busy/idle come from `session.execution.*` events). |
 | pi | push | Extension (`~/.pi/agent/extensions/huddle.ts`): registers the MCP server per session (`deferred`, with `HUDDLE_SESSION`), `sendUserMessage` (`deliverAs: "steer"` mid-run, a new turn when idle), busy/idle from `agent_start`/`agent_settled`, the session name as `doing`. |
 | Hermes | pull by default; optional push | Native profile plugin over `huddle bridge`. Explicit wake uses Hermes's permission-checked input queue and captured conversation route. Requires the companion, unreleased Hermes session APIs; see [setup and delivery](integrations/hermes/README.md). Queue acceptance acknowledges delivery, without claiming model completion; rejection leaves mail unread. |
@@ -434,7 +434,7 @@ The hard part. Each session advertises a **delivery tier** so senders know when 
 | Amp | push | Plugin: `thread.appendUserMessage(…, {steer:true})`. |
 | Cursor | turn | `postToolUse` `additional_context`; `stop` `followup_message`. Idle: background `huddle wait`. |
 | Gemini CLI | turn | `BeforeAgent` / `AfterTool` `additionalContext`; `AfterAgent` deny continues with mail. Idle waits for the next prompt. |
-| Antigravity | App: push; CLI: turn | Native `conversationId` hooks inject `userMessage` steps before an invocation, or continue a natural Stop with pending mail. The App-managed sidecar subscribes to daemon delivery events and invokes `agentapi send-message` for that existing conversation; acknowledgment follows command acceptance. `session_id` identifies concurrent chats independently of their shared project. |
+| Antigravity | App: push; CLI: turn | Native `conversationId` hooks inject `userMessage` steps before an invocation, or continue a natural Stop with pending mail (`terminationReason` `NO_TOOL_CALL`, what the CLI 1.6.1 sent at every natural stop seen; both routes seen to reach the model in the CLI). The App-managed sidecar subscribes to daemon delivery events and invokes `agentapi send-message` for that existing conversation; acknowledgment follows command acceptance. `session_id` identifies concurrent chats independently of their shared project. |
 | Command Code | turn | `SessionStart` context; `PostToolUse` `additionalContext`; `Stop` `decision:block`. The MCP server follows the session registered by its hooks. |
 | Copilot CLI | turn | `postToolUse` `additionalContext`; `agentStop` block; `notification` hook. |
 | Grok CLI | turn | `PostToolUse` `additionalContext`; `Stop` (`end_turn`) block. SessionStart and prompt-submit output are dropped; subagents' hooks are ignored. |
@@ -1390,10 +1390,17 @@ without asking, `ran_after_deny`; for one it made no request for and a policy ga
 
 Other agents: only Claude Code and Codex are gated. Gemini CLI, Antigravity and Copilot CLI are not, because a failing
 or timed-out hook does not block there, so a crash would let a gated call run; `huddle gate set` says so, and so does
-`huddle approvals verify`. Their post-tool hooks send nothing to the gate in this phase, so the record shows nothing of
-them. opencode and Cursor have no gate. The Codex entry follows Codex's documented hooks file; whether Codex honours
-`onFailure` and a deny from `PreToolUse` was not checked against a running Codex (unverified). Codex asks once to
-trust the changed hooks, and gates nothing until they are trusted.
+`huddle approvals verify`. For the Antigravity CLI this was checked (1.6.1, Linux): its deny blocked every call it was
+given, but a pre-tool hook that exited 1 or ran past its timeout let the call run, and only organization-required
+hooks can fail closed, which Huddle cannot install; a gate there would allow what it could not check, so there is
+none. Their post-tool hooks send nothing to the gate in this phase, so the record shows nothing of them. opencode and
+Cursor have no gate. The Codex entry was checked against Codex 0.179.0 on Linux: Codex reads `onFailure: "block"` (a
+crashed or timed-out pre-tool hook then blocks), an approver's allow let the call run, a refusal blocked it with the
+note, and a missing `huddle` binary blocked it. Codex shows its shell tool to hooks as `Bash` with the command as a
+string, and `apply_patch` with the patch in `command`; the gate reads both. Codex asks once to trust the changed
+hooks (the new `PreToolUse` entry asked for trust; the five already trusted stayed trusted), and `codex exec` runs an
+untrusted hook not at all, without a word, so a session gates nothing until it is trusted (inferred from that; a gated
+call before trust was not run).
 
 ### Approving at the approver's computer
 
@@ -1869,14 +1876,19 @@ Direct mode is built where `docs/agent-capabilities.md` shows a way to put a tur
 other than Claude Code's is unverified, and the pass window says so (`drive::Route`):
 
 - **Claude Code**: the messaging socket, as above (documentation only).
-- **Codex** (unverified): `codex queue --thread <thread id> --message <frame>`, run by the host's daemon as a child
-  process with a 30 s limit and the `CODEX_HOME` the session's hooks named, as mail runs it; exit 0 counts as written.
-  The flags are from Codex's source; whether the text becomes a user-role turn, and when it runs against a TUI turn in
-  progress, are unverified.
+- **Codex**: `codex queue --thread <thread id> --message <frame>`, run by the host's daemon as a child process with a
+  30 s limit and the `CODEX_HOME` the session's hooks named, as mail runs it; exit 0 counts as written. Seen with Codex
+  0.179.0 on Linux: a guest's prompt went into a live interactive session as a user turn and was answered; a queued
+  message waits for a running turn to end and starts the next. For a thread no Codex process runs, `codex queue` exits
+  0 and runs nothing, so the daemon writes only while the process the session's hooks named is alive, and otherwise
+  fails the write ("the Codex session is not running here"). Whether it can answer Codex's approval prompts is
+  unverified.
 - **The Antigravity App** (unverified): a `Deliver` event with the turn id on the session's adapter connection, which
   Huddle's sidecar hands to `agentapi send-message` (documented by Antigravity); written when the sidecar answers
   `Delivered` with that id, failed on `PushFailed`. The sidecar passes the text as it is. The Antigravity CLI runs no
-  sidecar, so its sessions fail the write.
+  sidecar and has no safe way in (`agy -p --conversation` into a conversation open in a terminal reported success
+  while that terminal never got the turn, CLI 1.6.1), so `pass --direct` refuses a conversation for which no App hook
+  was seen.
 - **opencode** (unverified): Huddle's opencode plugin has no adapter connection that takes `Deliver`; it polls `huddle
   hook opencode poll` every few seconds while a session is idle and hands what the poll prints to `promptAsync`
   (opencode's types). So the prompt is offered to the session, the next poll takes it with the mail, and it is written
@@ -1971,8 +1983,9 @@ What each time includes:
   or the reading thread's.
 
 Not measured: real Claude Code (the stand-in reads its inbox and runs hooks one turn at a time and never contacts a
-model), a release build, two computers, relays, and human reaction time. The routes for Codex, opencode and the
-Antigravity App were not timed.
+model), a release build, two computers, relays, and human reaction time. The routes for opencode and the Antigravity
+App were not timed. For Codex there is one sample, not a timing: in a run with a live interactive Codex 0.179.0 session
+on Linux, the guest's prompt was released 0.1 s after it was queued.
 
 ## Troubleshooting
 
@@ -1995,7 +2008,8 @@ Antigravity App were not timed.
   and sign out and in). Proxy credentials in the URL are sent base64url-encoded, so a proxy may reject ones whose
   base64 has `+` or `/`.
 - **Codex sessions don't show up until they use a Huddle tool:** Codex hasn't been told to trust the hooks yet;
-  run `/hooks` in Codex.
+  run `/hooks` in Codex (or choose "Trust all and continue" when it starts). `codex exec` skips untrusted hooks
+  without a word. Codex asks again for a hook whose command, timeout, matcher or position changed.
 - Logs: `~/.huddle/daemon.log`.
 - **Connections drop or keep switching to a relay:** set `debug_log = true` at the top of `config.toml` and run
   `huddle stop` (the service starts it again). The daemon then also writes iroh's own events (path changes,

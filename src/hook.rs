@@ -108,7 +108,7 @@ async fn handle(
     };
     let mail = !off
         && takes_mail(agent, event)
-        && !(agent == "antigravity" && event == "stop" && v["terminationReason"] != "model_stop");
+        && !(agent == "antigravity" && event == "stop" && !antigravity_natural_stop(&v));
 
     let key = format!("{agent}:{session_id}");
     let native_app =
@@ -245,6 +245,14 @@ fn takes_mail(agent: &str, event: &str) -> bool {
     )
 }
 
+/// Whether an Antigravity `Stop` ends a turn the model finished itself, the one a `continue` with mail may extend. The
+/// Antigravity CLI (agy 1.6.1 on Linux) sent `terminationReason: "NO_TOOL_CALL"` at every natural stop seen, and its
+/// hooks documentation lists that value among others (`MAX_INVOCATIONS`, `ERROR`, `USER_CANCELED`, ...) and no
+/// `model_stop`. `model_stop` is kept for a build that sends it (none seen).
+fn antigravity_natural_stop(v: &Value) -> bool {
+    matches!(v["terminationReason"].as_str(), Some("NO_TOOL_CALL" | "model_stop"))
+}
+
 /// grok runs a subagent's hooks under the subagent's own session id, and after SessionEnd fires one more Stop
 /// (reason "shutdown" or "channel_closed") whose block it ignores.
 fn grok_ignores(event: &str, v: &Value) -> bool {
@@ -295,8 +303,8 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        claude_halt, codex_home, format_for, framed_prompt, grok_ignores, logs_activity, seen_call, takes_mail,
-        ticket_content,
+        antigravity_natural_stop, claude_halt, codex_home, format_for, framed_prompt, grok_ignores, logs_activity,
+        seen_call, takes_mail, ticket_content,
     };
     use serde_json::json;
 
@@ -313,6 +321,21 @@ mod tests {
         // A prompt is read as before.
         let p = ticket_content("claude-code", "prompt", &json!({"prompt": "hi"})).unwrap();
         assert_eq!((p.prompt.as_deref(), p.reply), (Some("hi"), None));
+    }
+
+    #[test]
+    fn an_antigravity_cli_stop_with_no_tool_call_takes_mail() {
+        // As agy 1.6.1 sent it at a natural stop.
+        let stop = json!({"hookEventName": "Stop", "conversationId": "c", "terminationReason": "NO_TOOL_CALL",
+                          "continuationActive": false, "executionNum": 0, "fullyIdle": true, "error": ""});
+        assert!(antigravity_natural_stop(&stop));
+        assert!(antigravity_natural_stop(&json!({"terminationReason": "model_stop"})));
+        for reason in ["MAX_INVOCATIONS", "ERROR", "USER_CANCELED", "TERMINAL_CUSTOM_HOOK", "INJECTED_RESPONSE"] {
+            assert!(!antigravity_natural_stop(&json!({"terminationReason": reason})), "{reason}");
+        }
+        assert!(!antigravity_natural_stop(&json!({})));
+        assert!(takes_mail("antigravity", "stop"));
+        assert_eq!(format_for("antigravity", "stop", "stop", "hi"), r#"{"decision":"continue","reason":"hi"}"#);
     }
 
     #[test]

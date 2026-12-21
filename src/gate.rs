@@ -266,7 +266,8 @@ pub fn place(path: &str, cwd: &Path) -> Option<(std::path::PathBuf, Option<Strin
     Some((root, rel))
 }
 
-/// The command a shell call runs: `command`, else `cmd` (Codex; key names unverified), a string or an array of words.
+/// The command a shell call runs: `command`, else `cmd`, a string or an array of words. Codex 0.179.0 sends its shell
+/// tool as `Bash` with `command` a string (seen on Linux); `cmd` is the `exec_command` input in Codex's source.
 pub fn shell_command(input: &Value) -> Option<String> {
     let v = input.get("command").or_else(|| input.get("cmd"))?;
     match v {
@@ -794,6 +795,10 @@ mod tests {
         // Codex's `cmd` as an array of words.
         let f = facts("codex", "exec_command", &json!({ "cmd": ["git", "push"] }), Path::new("/"));
         assert!(gated(&["command:git push"], &f));
+        // As codex-cli 0.179.0 sent it: `Bash`, the command a string.
+        let f = facts("codex", "Bash", &json!({ "command": "git push origin main" }), Path::new("/"));
+        assert!(gated(&["command:git push"], &f) && gated(&["class:shell"], &f));
+        assert!(!gated(&["command:git push"], &facts("codex", "Bash", &json!({ "command": "ls" }), Path::new("/"))));
     }
 
     #[test]
@@ -865,6 +870,9 @@ mod tests {
         assert!(gated(&["path:c/*"], &f));
         let f = facts("codex", "apply_patch", &json!(patch), &dir);
         assert_eq!(f.paths.len(), 4);
+        // As codex-cli 0.179.0 sent it: the patch in `command`, a string.
+        let f = facts("codex", "apply_patch", &json!({ "command": patch }), &dir);
+        assert_eq!((f.class, f.paths.len()), ("edit", 4));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

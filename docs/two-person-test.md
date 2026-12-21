@@ -38,6 +38,23 @@ These rest on documentation only so far. Each step that checks one names it.
 - **U10** `huddle verify`, grants, hosting and joining work between two computers on different networks (until now
   only two daemons on one computer were tested).
 
+## Other agents
+
+This runbook uses Claude Code. Two other agents were run for real on one Linux computer on 2026-12-21 (two daemons
+side by side, not two computers), and their parts are not claims under test here:
+
+- **Codex CLI 0.179.0.** Huddle's hooks fed the activity log once trusted; the approval gate allowed, refused and
+  failed closed with a missing `huddle` binary; and `pass --direct` put a guest's prompt into a live interactive Codex
+  session as a user turn (`codex queue`). A prompt queued while a turn runs starts the next turn when that one ends.
+  Huddle refuses a direct prompt for a Codex session whose process is gone, because `codex queue` then exits 0 and runs
+  nothing.
+- **Antigravity CLI 1.6.1.** Huddle's hooks fed the activity log (file targets and command kinds) and mail reached the
+  model at a pre-invocation hook and at a natural stop. The CLI has no safe way for Huddle to put a prompt into a running
+  session, so `pass --direct` refuses an Antigravity CLI session: forward mode only. It is not gated.
+
+If you host a Codex session instead of Claude Code in step 11, record whether <guest>'s prompt appeared in H's Codex as a
+user message, and whether it waited for a running turn to end (optional; write "Codex" next to step 11 in the report).
+
 ## Steps
 
 Each step says who runs it, the command, what H shows, what G shows, and a result line. Fill in each result line as

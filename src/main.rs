@@ -477,8 +477,9 @@ enum Cmd {
     Pass {
         /// The guest
         person: String,
-        /// Their prompts go into the session without you: Claude Code (as messages from another session); Codex,
-        /// opencode and the Antigravity App by routes not checked against a running session (unverified)
+        /// Their prompts go into the session without you: Claude Code (as messages from another session); Codex
+        /// (`codex queue`, checked with Codex 0.179.0); opencode and the Antigravity App by routes not checked against
+        /// a running session (unverified)
         #[arg(long)]
         direct: bool,
         /// How long a drive grant lasts, if one is given: 30m, 1h, 8h
