@@ -30,6 +30,52 @@ use std::{sync::Arc, time::Duration};
 /// How often requests whose deadline passed leave the inbox.
 const TICK: Duration = Duration::from_secs(5);
 
+/// What one gate machine may make this machine take: asks a minute, and bytes of input an hour. Past either, an ask
+/// is answered `busy`. Policy choices, not measurements.
+pub(super) const ASKS_PER_MINUTE: usize = 20;
+pub(super) const INPUT_BYTES_PER_HOUR: usize = 4 * 1024 * 1024;
+/// At most one `queue_full` row, and one notification, per gate machine in this long (ms).
+pub(super) const QUIET_MS: i64 = 60_000;
+
+/// What one gate machine asked of this one lately.
+#[derive(Debug, Default)]
+pub(super) struct Asked {
+    /// (when, input bytes) of each ask taken in the last hour.
+    taken: std::collections::VecDeque<(i64, usize)>,
+    full_row_at: Option<i64>,
+    notified_at: Option<i64>,
+}
+
+impl Asked {
+    /// Whether one more ask of `bytes` fits, at `now`.
+    fn fits(&mut self, now: i64, bytes: usize) -> bool {
+        while self.taken.front().is_some_and(|(at, _)| now - at >= 3_600_000) {
+            self.taken.pop_front();
+        }
+        let last_minute = self.taken.iter().filter(|(at, _)| now - at < 60_000).count();
+        let hour_bytes: usize = self.taken.iter().map(|(_, b)| b).sum();
+        last_minute < ASKS_PER_MINUTE && hour_bytes.saturating_add(bytes) <= INPUT_BYTES_PER_HOUR
+    }
+
+    /// Whether a `queue_full` row is due, at `now`; if so, it counts as written.
+    fn full_row_due(&mut self, now: i64) -> bool {
+        let due = self.full_row_at.is_none_or(|at| now - at >= QUIET_MS);
+        if due {
+            self.full_row_at = Some(now);
+        }
+        due
+    }
+
+    /// Whether a notification is due, at `now`; if so, it counts as shown.
+    fn notice_due(&mut self, now: i64) -> bool {
+        let due = self.notified_at.is_none_or(|at| now - at >= QUIET_MS);
+        if due {
+            self.notified_at = Some(now);
+        }
+        due
+    }
+}
+
 /// A request waiting for this person's answer.
 #[derive(Debug, Clone)]
 pub(super) struct Inbound {
@@ -177,10 +223,16 @@ impl Daemon {
                 return reply("refused");
             }
             let from_origin = ap.inbound.values().filter(|i| i.from == peer).count();
-            if ap.inbound.len() >= MAX_INBOX || from_origin >= MAX_INBOX_PER_ORIGIN {
-                self.record_now(&RecordBody::QueueFull { from: peer }, refs, None);
+            let full = ap.inbound.len() >= MAX_INBOX || from_origin >= MAX_INBOX_PER_ORIGIN;
+            let asked = ap.asked_by.entry(peer).or_default();
+            if full || !asked.fits(now, input.len()) {
+                // One row a while per gate machine: a machine that keeps asking cannot grow the record without end.
+                if asked.full_row_due(now) {
+                    self.record_now(&RecordBody::QueueFull { from: peer }, refs, None);
+                }
                 return reply("busy");
             }
+            asked.taken.push_back((now, input.len()));
             let row = RecordBody::Received {
                 request: r.clone(),
                 input: Some(input.clone()),
@@ -189,6 +241,10 @@ impl Daemon {
             };
             self.record_now(&row, refs, None);
             ap.inbound.insert(id.clone(), Inbound { request: r.clone(), input, grant, from: peer });
+            // At most one notification a while per gate machine: `huddle approvals` lists every request that waits.
+            if !ap.asked_by.get_mut(&peer).is_some_and(|a| a.notice_due(now)) {
+                return reply("queued");
+            }
         }
         // Never the input: only who asks, about which tool, and by when.
         notify::notice(
@@ -276,6 +332,13 @@ impl Daemon {
         body.push(format!("Answer by: {} ({left} s left)", hhmmss(r.deadline)));
         body.push(String::new());
         let v = serde_json::from_str(&i.input).unwrap_or(serde_json::Value::Null);
+        if crate::gate::interactive(&v) {
+            body.push(
+                "Interactive: this starts a process with a terminal. What the agent writes to it later is not \
+                 gated and will not be shown to you."
+                    .into(),
+            );
+        }
         body.push(approval::shown_marked(&approval::render_input(&r.tool, &v), max));
         let domain = grant::domain(team);
         ApprovalText {
@@ -649,5 +712,35 @@ mod tests {
         old.body.expires_at = util::now_ms() - 1;
         w.b.approvals.lock().unwrap().undelivered.push(old);
         assert!(w.b.approval_sync_for(&w.a.key.public()).is_empty());
+    }
+
+    /// A gate machine that asks and settles without end: at most `ASKS_PER_MINUTE` asks are taken a minute, and one
+    /// `queue_full` row a while is written however often it is turned away.
+    #[tokio::test]
+    async fn a_gate_that_keeps_asking_is_turned_away_with_one_row_a_while() {
+        let w = world();
+        let mut queued = 0;
+        for _ in 0..200 {
+            let (r, input) = request(&w, &w.a.key);
+            let id = r.body.id.clone();
+            if ask_b(&w, r, input) == "queued" {
+                queued += 1;
+            }
+            w.b.take_approval_settled(w.a.key.public(), id, "withdrawn".into());
+        }
+        assert_eq!(queued, ASKS_PER_MINUTE);
+        let kinds: Vec<String> = rows(&w.b).into_iter().map(|r| r.kind).collect();
+        assert_eq!(kinds.iter().filter(|k| *k == "received").count(), ASKS_PER_MINUTE);
+        assert_eq!(kinds.iter().filter(|k| *k == "queue_full").count(), 1, "{kinds:?}");
+        // A minute later (the clock moved back), asks are taken again.
+        let peer = w.a.key.public();
+        let mut ap = w.b.approvals.lock().unwrap();
+        let a = ap.asked_by.get_mut(&peer).unwrap();
+        for t in a.taken.iter_mut() {
+            t.0 -= 61_000;
+        }
+        assert!(a.fits(util::now_ms(), 10));
+        // And the hour's bytes are bounded too.
+        assert!(!a.fits(util::now_ms(), INPUT_BYTES_PER_HOUR));
     }
 }

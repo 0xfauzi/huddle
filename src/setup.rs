@@ -526,21 +526,56 @@ fn gate_entry_at(
 /// The gate's entry in each agent's user settings, as the settings watch reads it: Claude Code's settings, and Codex's
 /// hooks when its folder exists. `version` is Claude Code's. Project, local and managed settings, and flags a session
 /// starts with, are not seen.
-pub fn gate_settings_seen(version: Option<String>) -> Vec<crate::proto::SettingsSeen> {
-    let mut out = vec![gate_seen_in(
+/// With `spec` (the policies now), each entry is also compared with the one `write_gate` would write (`exact`).
+pub fn gate_settings_seen(
+    version: Option<String>,
+    spec: Option<&crate::gate::GateSpec>,
+) -> Vec<crate::proto::SettingsSeen> {
+    let exe = exe().ok();
+    let expect = |agent: &str| -> Option<GateExpected> {
+        let s = spec?;
+        Some(GateExpected {
+            command: shell_cmd(exe.as_deref()?, &format!("gate-hook {agent} --budget {}", s.budget_secs)),
+            matcher: if agent == "claude-code" { s.matcher.clone() } else { "*".into() },
+            timeout: s.timeout_secs,
+        })
+    };
+    let mut out = vec![gate_seen_expecting(
         &read_json(&paths::claude_dir().join("settings.json")).unwrap_or(Value::Null),
         "claude-code",
         version,
+        expect("claude-code").as_ref(),
     )];
     let codex = codex_home();
     if codex.exists() {
-        out.push(gate_seen_in(&read_json(&codex.join("hooks.json")).unwrap_or(Value::Null), "codex", None));
+        let v = read_json(&codex.join("hooks.json")).unwrap_or(Value::Null);
+        out.push(gate_seen_expecting(&v, "codex", None, expect("codex").as_ref()));
     }
     out
 }
 
+/// The gate's entry as `write_gate` writes it for one agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateExpected {
+    pub command: String,
+    pub matcher: String,
+    pub timeout: u64,
+}
+
 /// The gate's entry for `agent` in one hooks file's JSON.
+#[cfg(test)]
 pub fn gate_seen_in(v: &Value, agent: &str, version: Option<String>) -> crate::proto::SettingsSeen {
+    gate_seen_expecting(v, agent, version, None)
+}
+
+/// `gate_seen_in`, and with `expect`, whether the entry is exactly that one (`exact`). An entry that only mentions
+/// ` gate-hook <agent> ` in its command, with another command, matcher or timeout, is not.
+pub fn gate_seen_expecting(
+    v: &Value,
+    agent: &str,
+    version: Option<String>,
+    expect: Option<&GateExpected>,
+) -> crate::proto::SettingsSeen {
     let marker = format!(" gate-hook {agent} ");
     let ours = v
         .pointer("/hooks/PreToolUse")
@@ -559,6 +594,13 @@ pub fn gate_seen_in(v: &Value, agent: &str, version: Option<String>) -> crate::p
         timeout: ours.and_then(|(_, h)| h.get("timeout")?.as_u64()),
         disable_all_hooks: v.get("disableAllHooks").and_then(Value::as_bool) == Some(true),
         version,
+        exact: expect.map(|e| {
+            ours.is_some_and(|(m, h)| {
+                h.get("command").and_then(Value::as_str) == Some(e.command.as_str())
+                    && m.and_then(Value::as_str) == Some(e.matcher.as_str())
+                    && h.get("timeout").and_then(Value::as_u64) == Some(e.timeout)
+            })
+        }),
     }
 }
 
@@ -1987,6 +2029,22 @@ mod tests {
         let ours = gate_handlers(&read_json(&path).unwrap(), "claude-code");
         assert_eq!(ours.len(), 1);
         assert_eq!(ours[0].0, "*");
+        // The settings watch finds it exactly as written; a changed command or matcher is not.
+        let v = read_json(&path).unwrap();
+        let expect = GateExpected {
+            command: shell_cmd(&exe, "gate-hook claude-code --budget 320"),
+            matcher: "*".into(),
+            timeout: 340,
+        };
+        assert_eq!(gate_seen_expecting(&v, "claude-code", None, Some(&expect)).exact, Some(true));
+        assert_eq!(gate_seen_expecting(&v, "claude-code", None, None).exact, None);
+        let mut faked = v.clone();
+        faked["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = json!("true # gate-hook claude-code --budget 320");
+        let s = gate_seen_expecting(&faked, "claude-code", None, Some(&expect));
+        assert!(s.entry && s.on_failure_block && s.exact == Some(false));
+        let mut narrowed = v.clone();
+        narrowed["hooks"]["PreToolUse"][0]["matcher"] = json!("Read");
+        assert_eq!(gate_seen_expecting(&narrowed, "claude-code", None, Some(&expect)).exact, Some(false));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
         assert_eq!(claude_version_warning(Some((2, 1, 295))), None);
         assert_eq!(claude_version_warning(Some((2, 2, 0))), None);

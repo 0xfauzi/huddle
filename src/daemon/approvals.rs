@@ -85,6 +85,10 @@ pub(super) struct Approvals {
     pub(super) outbound: HashMap<String, Outbound>,
     pub(super) inbound: BTreeMap<String, super::approver::Inbound>,
     pub(super) undelivered: Vec<Signed<ApprovalAnswer>>,
+    /// Per gate machine: the asks it made of this machine lately (when, and the input's size), when a `queue_full`
+    /// row was last written about it, and when it last caused a notification. Bounds what one machine can make this
+    /// one record and show (`approver::ASKS_PER_MINUTE`, `INPUT_BYTES_PER_HOUR`, `QUIET_MS`).
+    pub(super) asked_by: HashMap<iroh::EndpointId, super::approver::Asked>,
     /// The last answer sent, for the debug build's replay tamper (`approver::tamper`).
     #[cfg(debug_assertions)]
     pub(super) last_answer: Option<Signed<ApprovalAnswer>>,
@@ -98,6 +102,33 @@ struct Waiting {
     done: bool,
 }
 
+impl Daemon {
+    /// At start: a `withdrawn` row, marked `abandoned`, for each request of this team's that has no outcome row, the
+    /// ones a daemon was waiting on when it stopped. No request waits across a restart.
+    pub(super) fn approvals_recover(&self) {
+        let Some(team) = self.team_state() else { return };
+        let domain = grant::domain(&team);
+        let (requests, settled) = {
+            let g = self.inner.lock().unwrap();
+            let requests = g.store.record_kind("request").unwrap_or_default();
+            let mut settled: HashSet<String> = HashSet::new();
+            for kind in ["answer", "timeout", "no_approver", "busy", "withdrawn"] {
+                settled.extend(g.store.record_kind(kind).unwrap_or_default().into_iter().filter_map(|r| r.request));
+            }
+            (requests, settled)
+        };
+        for r in requests.iter().filter(|r| r.team == domain) {
+            let Some(id) = r.request.as_deref() else { continue };
+            if settled.contains(id) {
+                continue;
+            }
+            let refs = Refs { request: Some(id), session: r.session.as_deref(), call: r.call.as_deref() };
+            self.record_now(&RecordBody::Withdrawn { abandoned: true }, refs, None);
+            log(&format!("approval {id}: the daemon stopped while it waited; recorded as withdrawn"));
+        }
+    }
+}
+
 impl Drop for Waiting {
     fn drop(&mut self) {
         if self.done {
@@ -105,7 +136,11 @@ impl Drop for Waiting {
         }
         let Some(o) = self.d.approvals.lock().unwrap().outbound.remove(&self.id) else { return };
         let r = &o.request.body;
-        self.d.record_now(&RecordBody::Withdrawn {}, Refs::call(&r.id, &r.session, &r.tool_use_id), None);
+        self.d.record_now(
+            &RecordBody::Withdrawn { abandoned: false },
+            Refs::call(&r.id, &r.session, &r.tool_use_id),
+            None,
+        );
         self.d.approval_settle(&r.id, &o.sent, None, "withdrawn");
         log(&format!("approval {}: withdrawn", r.id));
     }
@@ -137,6 +172,15 @@ impl Daemon {
             return f.links.contains_key(peer);
         }
         self.net().is_some_and(|n| n.approval_link(peer))
+    }
+
+    /// Whether `peer` is connected at all, approval frames or not.
+    fn peer_connected(&self, peer: &EndpointId) -> bool {
+        #[cfg(test)]
+        if let Some(f) = self.fake_content.lock().unwrap().as_ref() {
+            return f.links.contains_key(peer) || f.older.contains(peer);
+        }
+        self.net().is_some_and(|n| n.is_online(peer))
     }
 
     /// Sends an approval frame to `peer`, if it takes them on its link now.
@@ -233,7 +277,12 @@ impl Daemon {
             .iter()
             .map(|s| {
                 let machine = team.member(&s.endpoint).map_or("?", |m| m.machine.as_str());
-                (s.person.clone(), format!("{machine} is not connected"))
+                let why = if self.peer_connected(&s.endpoint) {
+                    format!("{machine} is connected, but its Huddle is older than approvals")
+                } else {
+                    format!("{machine} is not connected")
+                };
+                (s.person.clone(), why)
             })
             .collect();
         let r = &request.body;
@@ -252,7 +301,18 @@ impl Daemon {
                 let why = if holders.is_empty() {
                     "no teammate holds a live approve grant for this session".to_string()
                 } else {
-                    format!("{} hold one, but none of their machines is connected", names(&holders).join(", "))
+                    let who = names(&holders);
+                    let older = offline.iter().any(|s| self.peer_connected(&s.endpoint));
+                    format!(
+                        "{} {} one, but none of their machines {}",
+                        who.join(", "),
+                        if who.len() == 1 { "holds" } else { "hold" },
+                        if older {
+                            "can take approval requests now (one that is connected runs a Huddle older than approvals)"
+                        } else {
+                            "is connected"
+                        }
+                    )
                 };
                 self.record_now(&RecordBody::NoApprover { why: why.clone() }, refs, None);
                 log(&format!("approval {id} for {}: no approver", ask.key));
@@ -354,16 +414,19 @@ impl Daemon {
                 let g = self.inner.lock().unwrap();
                 (g.store.approval_used(&id).unwrap_or(false), g.store.record_for_request(&id).unwrap_or_default())
             };
+            let asked_here = earlier.iter().any(|r| r.kind == "request");
             let why = if used {
                 "the request was answered already: an answer is used once"
+            } else if asked_here {
+                "the request no longer waits here: it was settled, or this daemon stopped while it waited"
             } else {
                 "no request of that id waits here"
             };
-            // A second answer to a request this machine asked and that was decided (a copy, or a replay): recorded
-            // against that request when its signer sent it, up to `MAX_REJECTED_ROWS` rows.
+            // An answer to a request this machine asked and that no longer waits (a copy, a replay, or an answer
+            // that came after a restart): recorded against that request when its signer sent it, up to
+            // `MAX_REJECTED_ROWS` rows.
             let rejected = earlier.iter().filter(|r| r.kind == "answer_rejected").count();
-            if used
-                && a.by == peer
+            if a.by == peer
                 && a.verify(&domain, ANSWER_KIND)
                 && rejected < MAX_REJECTED_ROWS as usize
                 && let Some(asked) = earlier.iter().find(|r| r.kind == "request")
@@ -596,7 +659,7 @@ pub(super) mod tests {
         let links = |peers: Vec<EndpointId>| {
             Some(super::super::watchfull::FakeNet {
                 links: peers.into_iter().enumerate().map(|(i, p)| (p, i as u64 + 1)).collect(),
-                sent: Vec::new(),
+                ..Default::default()
             })
         };
         *a.fake_content.lock().unwrap() = links(vec![b.key.public(), air.public(), tablet.public()]);
@@ -744,12 +807,26 @@ pub(super) mod tests {
         assert!(frames.is_empty());
         let d = h.await.unwrap();
         assert!(
-            matches!(&d, Decided::NoApprover { why, .. } if why == "bob hold one, but none of their machines is connected"),
+            matches!(&d, Decided::NoApprover { why, .. } if why == "bob holds one, but none of their machines is connected"),
             "{d:?}"
         );
         let body: RecordBody = serde_json::from_str(&rows(&w.a)[0].body).unwrap();
         assert!(
             matches!(&body, RecordBody::Request { unsent, .. } if unsent == &[("bob".to_string(), "xps is not connected".to_string())])
+        );
+        // Connected, but running a Huddle from before approvals: said so.
+        w.a.fake_content.lock().unwrap().as_mut().unwrap().older.insert(w.b.key.public());
+        let (h, _) = start(&w.a, w.ask()).await;
+        let d = h.await.unwrap();
+        assert!(
+            matches!(&d, Decided::NoApprover { why, .. } if why.contains("runs a Huddle older than approvals")),
+            "{d:?}"
+        );
+        let body: RecordBody =
+            serde_json::from_str(&rows(&w.a).iter().rev().find(|r| r.kind == "request").unwrap().body).unwrap();
+        assert!(
+            matches!(&body, RecordBody::Request { unsent, .. } if unsent == &[("bob".to_string(), "xps is connected, but its Huddle is older than approvals".to_string())]),
+            "{body:?}"
         );
     }
 
@@ -975,5 +1052,46 @@ pub(super) mod tests {
         for ext in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
         }
+    }
+
+    /// The gate's daemon stops while a request waits, and bob allows it afterwards: the next start writes the request
+    /// off as abandoned, the late answer is an `answer_rejected` row, and the records agree.
+    #[tokio::test]
+    async fn a_request_waiting_when_the_daemon_stopped_is_written_off_and_a_late_answer_kept() {
+        let w = world();
+        let (h, frames) = start(&w.a, w.ask()).await;
+        let (req, grant, input) = asked(&frames[0].1);
+        let id = req.body.id.clone();
+        w.b.take_approval_ask(w.a.key.public(), req, grant, input);
+        // As a crash: the waiting map is gone, and no row is written.
+        w.a.approvals.lock().unwrap().outbound.clear();
+        h.abort();
+        let _ = h.await;
+        assert_eq!(kinds(&w.a).last().map(String::as_str), Some("request"));
+        w.a.approvals_recover();
+        let last = rows(&w.a).last().unwrap().clone();
+        assert_eq!((last.kind.as_str(), last.request.as_deref()), ("withdrawn", Some(id.as_str())));
+        assert!(last.body.contains("abandoned"));
+        // Only once.
+        w.a.approvals_recover();
+        assert_eq!(kinds(&w.a).iter().filter(|k| *k == "withdrawn").count(), 1);
+        w.b.answer_approval(&id, Decision::Allow, "").unwrap();
+        let ans = sent(&w.b)
+            .into_iter()
+            .find_map(|(_, f)| match f {
+                Wire::ApprovalAnswer { answer } => Some(*answer),
+                _ => None,
+            })
+            .unwrap();
+        assert!(w.a.take_approval_answer(w.b.key.public(), ans).unwrap_err().contains("stopped while it waited"));
+        assert_eq!(kinds(&w.a).last().map(String::as_str), Some("answer_rejected"));
+        let (ga, ap) = (w.a.approval_export(false).unwrap(), w.b.approval_export(false).unwrap());
+        let r = approval::verify_bundle(
+            &ga,
+            &approval::VerifyOpts { witnesses: vec![ap], ..Default::default() },
+            ga.exported_at,
+        );
+        assert!(!r.failures.iter().any(|f| f.check == "witness"), "{r:#?}");
+        assert_eq!(r.counts.withdrawn, 1);
     }
 }

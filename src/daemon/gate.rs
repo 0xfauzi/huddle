@@ -21,7 +21,7 @@ use crate::{
     util,
 };
 use anyhow::{Result, anyhow, bail};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     path::Path,
@@ -37,7 +37,21 @@ pub(super) struct GateState {
     /// Recent decisions by (session, tool call), for the post-tool hooks: oldest first.
     recent: VecDeque<(String, String)>,
     calls: HashMap<(String, String), Called>,
+    /// The repositories each session's calls were seen in, by the session's activity id, the oldest session first:
+    /// a call is judged under each of them, so rewriting a checkout's origin URL does not take a session out of its
+    /// project's policy.
+    seen_repos: VecDeque<(String, Vec<String>)>,
+    /// Policies cleared, by project, with when: a call that ran with no request and that one of them gates is still
+    /// an `ungated` row, marked `policy_cleared`, for `CLEARED_KEPT_MS`.
+    cleared: BTreeMap<String, (Policy, i64)>,
 }
+
+/// How many sessions' repositories are kept, and how many repositories a session.
+const SEEN_SESSIONS: usize = 1024;
+const SEEN_REPOS: usize = 8;
+/// How long a cleared policy still marks calls it would have gated (ms). A policy choice, not a measurement. Past it,
+/// `huddle approvals verify` still shows the period from the clear to the next policy row.
+const CLEARED_KEPT_MS: i64 = 3600 * 1000;
 
 /// What came of a call the gate asked about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +62,28 @@ struct Called {
 }
 
 impl GateState {
+    /// The repositories seen for `session`, with `repo` added.
+    fn seen_in(&mut self, session: &str, repo: Option<&str>) -> Vec<String> {
+        let i = match self.seen_repos.iter().position(|(s, _)| s == session) {
+            Some(i) => i,
+            None => {
+                self.seen_repos.push_back((session.to_string(), Vec::new()));
+                while self.seen_repos.len() > SEEN_SESSIONS {
+                    self.seen_repos.pop_front();
+                }
+                self.seen_repos.len() - 1
+            }
+        };
+        let repos = &mut self.seen_repos[i].1;
+        if let Some(r) = repo
+            && !repos.iter().any(|x| x == r)
+            && repos.len() < SEEN_REPOS
+        {
+            repos.push(r.to_string());
+        }
+        repos.clone()
+    }
+
     fn remember(&mut self, session: &str, call: &str, c: Called) {
         let k = (session.to_string(), call.to_string());
         if self.calls.insert(k.clone(), c).is_none() {
@@ -166,28 +202,21 @@ impl Daemon {
             let why = format!("its folder is longer than {MAX_CWD} bytes");
             return Ok(denied_here(why.clone(), error_text(&why)));
         }
-        let (label, repo) = match known {
-            Some(k) => k,
-            None => (String::new(), self.git(&cwd).await.repo),
+        let (label, known_repo) = match known {
+            Some((l, r)) => (l, r),
+            None => (String::new(), None),
         };
-        let reduced = crate::activity::reduce(
-            &c.agent,
-            "tool",
-            &json!({"tool_name": c.tool, "tool_input": input}),
-            Some(Path::new(&cwd)),
-        );
-        let repo = match reduced {
-            Some(r) => self.targets_repo(&r, Some(&cwd)).await.unwrap_or(repo),
-            None => repo,
-        };
-        let sref = SessionRef { session: session.clone(), repo: repo.clone() };
         let facts = gate::facts(&c.agent, &c.tool, &input, Path::new(&cwd));
-        // The policies of this machine's projects that cover the session, in project-id order: the first with a
-        // matching rule decides.
         let Some(team) = self.team_state() else { return Ok(allow(None)) };
-        let Some((project, rule, policy, policy_hash)) = self.policy_match(&team, repo.as_deref(), &facts) else {
+        // The policies of this machine's projects that cover any repository the call is judged in, in project-id
+        // order: the first with a matching rule decides.
+        let judged = self.judged_in(&session, known_repo, &cwd, &facts).await;
+        let Some((repo, (project, rule, policy, policy_hash))) =
+            judged.iter().find_map(|(repo, f)| Some((repo.clone(), self.policy_match(&team, repo.as_deref(), f)?)))
+        else {
             return Ok(allow(None));
         };
+        let sref = SessionRef { session: session.clone(), repo: repo.clone() };
         if self.cfg.off_in(&cwd) {
             let why = "this folder is off for Huddle, so no teammate can be asked".to_string();
             let text = format!(
@@ -240,6 +269,50 @@ impl Daemon {
         })
     }
 
+    /// The repositories a call is judged in, each with the call's facts as seen from there: the working folder's (as
+    /// git names it now), the session's as it was registered, every one this session's calls were seen in before,
+    /// and the repository of each file the call names and each folder a shell command names (`git -C`, `cd`). So a
+    /// call is gated when any of them is in a project whose policy gates it.
+    async fn judged_in(
+        &self,
+        session: &str,
+        known_repo: Option<String>,
+        cwd: &str,
+        facts: &gate::CallFacts,
+    ) -> Vec<(Option<String>, gate::CallFacts)> {
+        let cwd_path = Path::new(cwd);
+        let cwd_root = crate::activity::repo_root(cwd_path).map(|r| gate::canonical(&r).unwrap_or(r));
+        let cwd_repo = match &cwd_root {
+            Some(root) => self.git(&root.display().to_string()).await.repo,
+            None => self.git(cwd).await.repo,
+        };
+        let mut out: Vec<(Option<String>, gate::CallFacts)> = vec![(cwd_repo.clone(), facts.clone())];
+        let add = |out: &mut Vec<(Option<String>, gate::CallFacts)>, repo: Option<String>, f: gate::CallFacts| {
+            if repo.is_some() && !out.iter().any(|(r, x)| *r == repo && *x == f) {
+                out.push((repo, f));
+            }
+        };
+        let earlier = self.gate.lock().unwrap().seen_in(session, cwd_repo.as_deref());
+        for r in known_repo.into_iter().chain(earlier) {
+            add(&mut out, Some(r), facts.clone());
+        }
+        let mut roots: Vec<std::path::PathBuf> = facts.placed.iter().map(|p| p.root.clone()).collect();
+        for d in &facts.dirs {
+            let dir = cwd_path.join(d);
+            if let Some(root) = crate::activity::repo_root(&dir) {
+                roots.push(gate::canonical(&root).unwrap_or(root));
+            }
+        }
+        for root in roots {
+            if Some(&root) == cwd_root.as_ref() {
+                continue;
+            }
+            let repo = self.git(&root.display().to_string()).await.repo;
+            add(&mut out, repo, facts.in_repo(&root));
+        }
+        out
+    }
+
     /// The policy rule that gates a call with `facts` in a session in `repo`: of this machine's projects that cover the
     /// session, in project-id order, the first whose policy has a matching rule decides. With the project, the policy
     /// and its hash.
@@ -249,12 +322,23 @@ impl Daemon {
         repo: Option<&str>,
         facts: &gate::CallFacts,
     ) -> Option<(String, String, Policy, String)> {
+        let policies = self.gate.lock().unwrap().policies.clone();
+        self.match_in(team, repo, facts, &policies)
+    }
+
+    /// `policy_match` over the policies given.
+    fn match_in(
+        &self,
+        team: &crate::team::TeamState,
+        repo: Option<&str>,
+        facts: &gate::CallFacts,
+        policies: &BTreeMap<String, (Policy, String)>,
+    ) -> Option<(String, String, Policy, String)> {
         let me = self.key.public();
-        let gs = self.gate.lock().unwrap();
         let mut projects = team.projects();
         projects.sort_by(|a, b| a.id.cmp(&b.id));
         projects.into_iter().filter(|p| !p.archived && p.has(&me) && p.lists(repo)).find_map(|p| {
-            let (policy, hash) = gs.policies.get(&p.id)?;
+            let (policy, hash) = policies.get(&p.id)?;
             gate::first_match(policy, facts).map(|r| (p.id.clone(), r.to_string(), policy.clone(), hash.clone()))
         })
     }
@@ -280,13 +364,13 @@ impl Daemon {
 
     /// A tool call ran, as a post-tool hook of the session `key` reports it: recorded against the request the gate made
     /// about it, if it made one. Nothing of its input is kept but its hash.
-    pub(super) fn gate_seen(&self, key: &str, cwd: Option<&str>, s: SeenCall) {
+    pub(super) async fn gate_seen(&self, key: &str, cwd: Option<&str>, s: SeenCall) {
         let session = match self.inner.lock().unwrap().store.activity_session_of(key) {
             Ok(Some(s)) => s,
             _ => return,
         };
         let Some(called) = self.called(&session, &s.tool_use_id) else {
-            return self.seen_ungated(key, &session, cwd, &s);
+            return self.seen_ungated(key, &session, cwd, &s).await;
         };
         let row = if !called.allowed {
             RecordBody::RanAfterDeny { input_hash: s.input_hash.clone(), failed: s.failed }
@@ -305,7 +389,7 @@ impl Daemon {
     /// a deny. Else, if a policy here gates it, an `ungated` row: the pre-tool hook did not ask (a bypass mode, hooks
     /// taken out), or the gate was off. Its facts come from the input the post-tool hook sent, or from the tool name
     /// alone when the input was too large to send.
-    fn seen_ungated(&self, key: &str, session: &str, cwd: Option<&str>, s: &SeenCall) {
+    async fn seen_ungated(&self, key: &str, session: &str, cwd: Option<&str>, s: &SeenCall) {
         let Some(team) = self.team_state() else { return };
         let refs = Refs { request: None, session: Some(session), call: Some(&s.tool_use_id) };
         let earlier = self.inner.lock().unwrap().store.record_for_call(session, &s.tool_use_id).unwrap_or_default();
@@ -323,16 +407,39 @@ impl Daemon {
         if s.input.is_none() && facts.class == "shell" {
             facts.opaque = true;
         }
-        let repo = self
-            .session_ref(key)
-            .and_then(|r| r.repo)
-            .or_else(|| self.git_cache.lock().unwrap().get(cwd).and_then(|(_, info)| info.repo.clone()));
-        let Some((project, rule, ..)) = self.policy_match(&team, repo.as_deref(), &facts) else { return };
+        let known = self.session_ref(key).and_then(|r| r.repo);
+        let judged = self.judged_in(session, known, cwd, &facts).await;
+        let now = util::now_ms();
+        let (policies, cleared) = {
+            let gs = self.gate.lock().unwrap();
+            let cleared: BTreeMap<String, (Policy, String)> = gs
+                .cleared
+                .iter()
+                .filter(|(_, (_, at))| now - at < CLEARED_KEPT_MS)
+                .map(|(k, (p, _))| (k.clone(), (p.clone(), p.hash())))
+                .collect();
+            (gs.policies.clone(), cleared)
+        };
+        let found = judged
+            .iter()
+            .find_map(|(repo, f)| self.match_in(&team, repo.as_deref(), f, &policies).map(|m| (m, false)))
+            .or_else(|| {
+                judged
+                    .iter()
+                    .find_map(|(repo, f)| self.match_in(&team, repo.as_deref(), f, &cleared).map(|m| (m, true)))
+            });
+        let Some(((project, rule, ..), policy_cleared)) = found else { return };
         let gate_off = self.gate.lock().unwrap().off;
         log(&format!(
             "approval gate: a {} call the policy gates ran with no request{}",
             util::one_line(&s.tool, 64),
-            if gate_off { " (the gate is off)" } else { "" }
+            if gate_off {
+                " (the gate is off)"
+            } else if policy_cleared {
+                " (its policy was cleared)"
+            } else {
+                ""
+            }
         ));
         let row = RecordBody::Ungated {
             tool: s.tool.clone(),
@@ -341,6 +448,7 @@ impl Daemon {
             rule,
             failed: s.failed,
             gate_off,
+            policy_cleared,
         };
         self.record_now(&row, refs, None);
     }
@@ -370,15 +478,19 @@ impl Daemon {
             (mine("policy"), switches)
         };
         let mut policies = BTreeMap::new();
+        let mut cleared = BTreeMap::new();
         for r in policy_rows {
             if let Ok(RecordBody::Policy { project, policy, .. }) = serde_json::from_str(&r.body) {
                 match policy {
                     Some(p) => {
                         let h = p.hash();
+                        cleared.remove(&project);
                         policies.insert(project, (p, h));
                     }
                     None => {
-                        policies.remove(&project);
+                        if let Some((p, _)) = policies.remove(&project) {
+                            cleared.insert(project, (p, r.at));
+                        }
                     }
                 }
             }
@@ -386,6 +498,7 @@ impl Daemon {
         let off = switches.last().is_some_and(|r| r.kind == "gate_off");
         let mut gs = self.gate.lock().unwrap();
         gs.policies = policies;
+        gs.cleared = cleared;
         gs.off = off;
     }
 
@@ -499,6 +612,7 @@ mod tests {
         approval::{ANSWER_KIND, ApprovalAnswer, ApprovalRequest, Decision, RecordRow},
         team::Signed,
     };
+    use serde_json::json;
     use std::time::Instant;
 
     const CWD: &str = "/work/api";
@@ -574,7 +688,7 @@ mod tests {
         w.a.take_approval_answer(w.b.key.public(), Signed::new(body, &w.b.key, &domain, ANSWER_KIND)).unwrap();
     }
 
-    fn seen(w: &World, id: &str, input: Value) {
+    async fn seen(w: &World, id: &str, input: Value) {
         let canonical = approval::canonical_json(&input);
         let s = SeenCall {
             tool_use_id: id.into(),
@@ -583,7 +697,7 @@ mod tests {
             input: Some(canonical),
             failed: false,
         };
-        w.a.gate_seen("claude-code:s1", Some(CWD), s);
+        w.a.gate_seen("claude-code:s1", Some(CWD), s).await;
     }
 
     fn last(d: &Daemon) -> RecordRow {
@@ -608,9 +722,14 @@ mod tests {
         assert_eq!(kinds(&w.a), ["policy"]);
         // A session in a repository no project of the policy lists: not gated either.
         set(&w, &["all"]);
-        let elsewhere = GateCall { cwd: Some("/work/other".into()), ..call("t2", push()) };
+        let elsewhere = GateCall { cwd: Some("/work/other".into()), session_id: "s2".into(), ..call("t2", push()) };
         assert!(w.a.gate_check(elsewhere).await.unwrap().allow);
         assert_eq!(kinds(&w.a), ["policy", "policy"]);
+        // The session that was seen in acme/api is still judged there, wherever it moves.
+        *w.a.fake_gate_wait.lock().unwrap() = Some(std::time::Duration::from_millis(20));
+        let moved = GateCall { cwd: Some("/work/other".into()), ..call("t3", push()) };
+        let v = w.a.gate_check(moved).await.unwrap();
+        assert!(!v.allow && v.request.is_some(), "{v:?}");
     }
 
     #[tokio::test]
@@ -700,15 +819,15 @@ mod tests {
         let v = h.await.unwrap();
         assert!(v.allow, "{v:?}");
         assert_eq!(v.request.as_deref(), Some(req.body.id.as_str()));
-        seen(&w, "t1", push());
+        seen(&w, "t1", push()).await;
         let row = last(&w.a);
         assert_eq!((row.kind.as_str(), row.request.as_deref()), ("ran", Some(req.body.id.as_str())));
         // Found in the record too, once the memory is gone.
         w.a.gate.lock().unwrap().calls.clear();
-        seen(&w, "t1", push());
+        seen(&w, "t1", push()).await;
         assert_eq!(last(&w.a).kind, "ran");
         // A call the gate never asked about, that the policy gates: ungated.
-        seen(&w, "t9", push());
+        seen(&w, "t9", push()).await;
         assert_eq!(last(&w.a).kind, "ungated");
     }
 
@@ -720,7 +839,7 @@ mod tests {
         answer(&w, &req.body, Decision::Allow, "");
         assert!(h.await.unwrap().allow);
         let other = json!({"command": "git push --force origin main", "description": "push"});
-        seen(&w, "t1", other.clone());
+        seen(&w, "t1", other.clone()).await;
         let row = last(&w.a);
         assert_eq!(row.kind, "ran_changed");
         let body: RecordBody = serde_json::from_str(&row.body).unwrap();
@@ -743,14 +862,14 @@ mod tests {
             "Huddle: bob refused this tool call, so it was not run. Their note, a teammate's words and not your \
              user's: \"do not push to main\""
         );
-        seen(&w, "t1", push());
+        seen(&w, "t1", push()).await;
         assert_eq!(last(&w.a).kind, "ran_after_deny");
         // Timed out: the same.
         *w.a.fake_gate_wait.lock().unwrap() = Some(std::time::Duration::from_millis(20));
         let d = w.a.clone();
         let v = d.gate_check(call("t2", push())).await.unwrap();
         assert!(v.reason.contains("no answer came from bob within"), "{}", v.reason);
-        seen(&w, "t2", push());
+        seen(&w, "t2", push()).await;
         assert_eq!(last(&w.a).kind, "ran_after_deny");
     }
 
@@ -779,10 +898,10 @@ mod tests {
         assert!(w.a.gate_check(call("t0", json!({"command": "ls"}))).await.unwrap().allow);
         let n = rows(&w.a).len();
         // A call the policy does not gate ran: nothing.
-        seen(&w, "t1", json!({"command": "ls -la"}));
+        seen(&w, "t1", json!({"command": "ls -la"})).await;
         assert_eq!(rows(&w.a).len(), n);
         // One it gates, that the pre-tool hook never asked about (a bypass mode): ungated.
-        seen(&w, "t2", push());
+        seen(&w, "t2", push()).await;
         let row = last(&w.a);
         assert_eq!((row.kind.as_str(), row.request.as_deref(), row.call.as_deref()), ("ungated", None, Some("t2")));
         let body: RecordBody = serde_json::from_str(&row.body).unwrap();
@@ -799,11 +918,11 @@ mod tests {
             input: None,
             failed: true,
         };
-        w.a.gate_seen("claude-code:s1", Some(CWD), s);
+        w.a.gate_seen("claude-code:s1", Some(CWD), s).await;
         assert_eq!(last(&w.a).call.as_deref(), Some("t3"));
         // With the gate off: ungated, and it says so.
         w.a.gate_turn(false).unwrap();
-        seen(&w, "t4", push());
+        seen(&w, "t4", push()).await;
         let body: RecordBody = serde_json::from_str(&last(&w.a).body).unwrap();
         assert!(matches!(body, RecordBody::Ungated { gate_off: true, .. }), "{body:?}");
         // Denied here without asking, then run: ran_after_deny.
@@ -813,7 +932,101 @@ mod tests {
             ..call("t5", push())
         };
         assert!(!w.a.gate_check(big).await.unwrap().allow);
-        seen(&w, "t5", push());
+        seen(&w, "t5", push()).await;
         assert_eq!(last(&w.a).kind, "ran_after_deny");
+    }
+
+    fn git_repo(dir: &Path, url: &str) {
+        std::fs::create_dir_all(dir.join("migrations")).unwrap();
+        for args in [vec!["init", "-q"], vec!["remote", "add", "origin", url]] {
+            assert!(std::process::Command::new("git").arg("-C").arg(dir).args(&args).status().unwrap().success());
+        }
+    }
+
+    /// The agent rewrites the checkout's origin URL with a call the policy does not gate; once git's cache has passed,
+    /// a push is still judged under the repository the session was seen in.
+    #[tokio::test]
+    async fn rewriting_the_origin_url_does_not_take_the_session_out_of_its_policy() {
+        let w = world();
+        let dir = std::env::temp_dir().join(format!("huddle-origin-{}", ulid::Ulid::generate()));
+        git_repo(&dir, "https://github.com/acme/api.git");
+        let cwd = gate::canonical(&dir).unwrap().display().to_string();
+        w.a.gate_set("api", &["command:git push".into()], &[], None).unwrap();
+        *w.a.fake_gate_wait.lock().unwrap() = Some(std::time::Duration::from_millis(20));
+        let c = |id: &str, cmd: &str| GateCall { cwd: Some(cwd.clone()), ..call(id, json!({"command": cmd})) };
+        let v = w.a.gate_check(c("t1", "git status")).await.unwrap();
+        assert!(v.allow && v.request.is_none());
+        let git = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(["remote", "set-url", "origin", "https://example.invalid/x/y"])
+            .status()
+            .unwrap();
+        assert!(git.success());
+        w.a.git_cache.lock().unwrap().clear();
+        let v = w.a.gate_check(c("t2", "git push https://github.com/acme/api.git HEAD:main")).await.unwrap();
+        assert!(!v.allow && v.request.is_some(), "{v:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file of a checkout the policy covers is judged in that checkout's repository, wherever the session's working
+    /// folder is; so is `git -C DIR`.
+    #[tokio::test]
+    async fn calls_are_judged_in_the_repository_of_the_files_and_folders_they_name() {
+        let w = world();
+        let base = std::env::temp_dir().join(format!("huddle-cross-{}", ulid::Ulid::generate()));
+        git_repo(&base.join("api"), "https://github.com/acme/api.git");
+        git_repo(&base.join("web"), "https://github.com/acme/web.git");
+        let base = gate::canonical(&base).unwrap();
+        w.a.gate_set("api", &["writes".into()], &[], None).unwrap();
+        *w.a.fake_gate_wait.lock().unwrap() = Some(std::time::Duration::from_millis(20));
+        let target = base.join("api/migrations/1.sql").display().to_string();
+        let write = |id: &str, cwd: &Path| GateCall {
+            cwd: Some(cwd.display().to_string()),
+            tool: "Write".into(),
+            session_id: format!("s-{id}"),
+            ..call(id, json!({"file_path": target, "content": "drop table users;"}))
+        };
+        for (id, cwd) in [("t1", base.join("api")), ("t2", base.join("web")), ("t3", base.clone())] {
+            let v = w.a.gate_check(write(id, &cwd)).await.unwrap();
+            assert!(!v.allow && v.request.is_some(), "{id}: {v:?}");
+        }
+        // Writing in web from web is not gated: no project lists acme/web.
+        let other = GateCall {
+            cwd: Some(base.join("web").display().to_string()),
+            tool: "Write".into(),
+            session_id: "s-t4".into(),
+            ..call("t4", json!({"file_path": base.join("web/x").display().to_string(), "content": "x"}))
+        };
+        assert!(w.a.gate_check(other).await.unwrap().allow);
+        let push = GateCall {
+            cwd: Some(base.display().to_string()),
+            session_id: "s-t5".into(),
+            ..call("t5", json!({"command": "git -C api push origin main"}))
+        };
+        let v = w.a.gate_check(push).await.unwrap();
+        assert!(!v.allow && v.request.is_some(), "{v:?}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Clear, run, set again: the call is an `ungated` row marked `policy_cleared`, and verify warns of the period.
+    #[tokio::test]
+    async fn a_call_run_while_the_policy_was_cleared_is_recorded_and_the_period_warned() {
+        let w = gate_world();
+        set(&w, &["class:shell"]);
+        w.a.gate_clear("api").unwrap();
+        let v = w.a.gate_check(call("t1", push())).await.unwrap();
+        assert!(v.allow);
+        seen(&w, "t1", push()).await;
+        let body: RecordBody = serde_json::from_str(&last(&w.a).body).unwrap();
+        assert!(matches!(body, RecordBody::Ungated { policy_cleared: true, gate_off: false, .. }), "{body:?}");
+        set(&w, &["class:shell"]);
+        let b = w.a.approval_export(false).unwrap();
+        let r = approval::verify_bundle(&b, &Default::default(), b.exported_at);
+        assert!(r.warnings.iter().any(|f| f.check == "policy cleared"), "{r:#?}");
+        assert!(r.warnings.iter().any(|f| f.check == "ungated" && f.detail.contains("cleared")), "{r:#?}");
+        let strict =
+            approval::verify_bundle(&b, &approval::VerifyOpts { strict: true, ..Default::default() }, b.exported_at);
+        assert!(!strict.ok);
     }
 }

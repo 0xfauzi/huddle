@@ -468,7 +468,7 @@ impl Daemon {
     async fn hook_now(self: &Arc<Self>, mut h: HookCall) -> Result<HookReply> {
         // A tool call that ran: tied to the approval the gate asked for it, if it asked.
         if let Some(seen) = h.seen.take() {
-            self.gate_seen(&format!("{}:{}", h.agent, h.session_id), h.cwd.as_deref(), seen);
+            self.gate_seen(&format!("{}:{}", h.agent, h.session_id), h.cwd.as_deref(), seen).await;
         }
         // Claude Code's hooks only feed the activity log: they never register, rename or reach a session (its MCP
         // server and inbox socket do that), and print nothing.

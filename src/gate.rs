@@ -161,8 +161,109 @@ pub struct CallFacts {
     pub commands: Vec<String>,
     /// A shell call whose command runs something not seen here (a substitution, another shell, eval).
     pub opaque: bool,
-    /// The repository-relative paths of the files it names.
+    /// The repository-relative paths of the files it names in the repository it is judged in (the working folder's,
+    /// in what `facts` gives).
     pub paths: Vec<String>,
+    /// It names a file in that repository that cannot be written as a plain relative path (a name that is not UTF-8
+    /// or has a control character): it counts as matching every `path:` term.
+    pub any_path: bool,
+    /// The files it names, by the repository each is in, the working folder's among them.
+    pub placed: Vec<Placed>,
+    /// Folders a shell command names for git (`git -C`, `--work-tree=`) or moves to (`cd`), as written.
+    pub dirs: Vec<String>,
+}
+
+/// The files a call names in one repository.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Placed {
+    /// The repository's root, links resolved.
+    pub root: std::path::PathBuf,
+    pub paths: Vec<String>,
+    pub any_path: bool,
+}
+
+impl CallFacts {
+    /// The facts as judged in the repository at `root`: its paths only.
+    pub fn in_repo(&self, root: &Path) -> CallFacts {
+        let p = self.placed.iter().find(|p| p.root == root);
+        CallFacts {
+            paths: p.map(|p| p.paths.clone()).unwrap_or_default(),
+            any_path: p.is_some_and(|p| p.any_path),
+            ..self.clone()
+        }
+    }
+}
+
+/// `p` with `.` and `..` resolved as written.
+fn lexical(p: &Path) -> std::path::PathBuf {
+    let mut out = std::path::PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// `p` with links resolved, if it exists. On Windows without the `\\?\` prefix the resolved form of a disk path has,
+/// which git and other programs do not all take.
+pub fn canonical(p: &Path) -> Option<std::path::PathBuf> {
+    let real = std::fs::canonicalize(p).ok()?;
+    if cfg!(windows)
+        && let Some(rest) = real.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return Some(std::path::PathBuf::from(rest));
+    }
+    Some(real)
+}
+
+/// `p` with links resolved as far as it exists: the longest part of it that exists, resolved, and the rest as written.
+/// So a new file through a linked folder is placed where it will be written.
+fn resolved(p: &Path) -> std::path::PathBuf {
+    let mut rest: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut at = p;
+    loop {
+        if let Some(real) = canonical(at) {
+            let mut out = real;
+            out.extend(rest.iter().rev());
+            return out;
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                at = parent;
+            }
+            _ => return p.to_path_buf(),
+        }
+    }
+}
+
+/// Where a path a call names is: the root of the repository it is in, and its path there, or None (`any_path`) when
+/// it cannot be written as a plain relative path. None at all when it is in no repository.
+pub fn place(path: &str, cwd: &Path) -> Option<(std::path::PathBuf, Option<String>)> {
+    if path.is_empty() || path.contains("://") {
+        return None;
+    }
+    let path = if cfg!(windows) { path.replace('\\', "/") } else { path.to_string() };
+    let given = Path::new(&path);
+    let full = resolved(&lexical(&if given.is_absolute() { given.to_path_buf() } else { cwd.join(given) }));
+    let root = activity::repo_root(&full)?;
+    let root = canonical(&root).unwrap_or(root);
+    let rel = full.strip_prefix(&root).ok()?;
+    let parts: Option<Vec<&str>> = rel
+        .components()
+        .map(|c| match c {
+            std::path::Component::Normal(s) => s.to_str().filter(|s| !s.chars().any(char::is_control)),
+            _ => None,
+        })
+        .collect();
+    let rel = parts.filter(|p| !p.is_empty()).map(|p| p.join("/"));
+    Some((root, rel))
 }
 
 /// The command a shell call runs: `command`, else `cmd` (Codex; key names unverified), a string or an array of words.
@@ -182,69 +283,210 @@ fn segments(cmd: &str) -> Vec<&str> {
     cmd.split([';', '\n', '|', '&']).map(str::trim).filter(|s| !s.is_empty()).collect()
 }
 
-/// A word without surrounding quotes and a leading backslash.
-fn unquoted(w: &str) -> &str {
-    let w = w.strip_prefix('\\').unwrap_or(w);
-    for q in ['"', '\''] {
-        if let Some(inner) = w.strip_prefix(q).and_then(|x| x.strip_suffix(q)) {
-            return inner;
+/// A word as the shell reads it, quotes and backslash escapes taken off: `g''it` and `gi\t` are `git`.
+fn dequoted(w: &str) -> String {
+    let mut out = String::with_capacity(w.len());
+    let mut chars = w.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' => {}
+            '\\' => out.extend(chars.next()),
+            _ => out.push(c),
         }
     }
-    w.trim_matches(['"', '\''])
+    out
 }
 
-/// Programs that run text they are given as a command: what they run is not seen here.
-const OPAQUE: [&str; 10] = ["sh", "bash", "zsh", "dash", "fish", "eval", "exec", "source", ".", "xargs"];
+/// Programs that run code they are given, or code from a file, that is not seen here: what they run could be any
+/// command, so a segment that starts one matches every `command:` term.
+const OPAQUE: [&str; 33] = [
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "fish",
+    "ksh",
+    "csh",
+    "tcsh",
+    "busybox",
+    "eval",
+    "exec",
+    "source",
+    ".",
+    "xargs",
+    "watch",
+    "parallel",
+    "script",
+    "python",
+    "python2",
+    "python3",
+    "perl",
+    "ruby",
+    "node",
+    "nodejs",
+    "deno",
+    "bun",
+    "php",
+    "lua",
+    "pwsh",
+    "powershell",
+    "osascript",
+    "tclsh",
+    "Rscript",
+];
 
-/// The words of a segment, unquoted, without leading `command` and `builtin`.
-fn words(seg: &str) -> Vec<String> {
-    let mut w: Vec<String> = seg.split_ascii_whitespace().map(|t| unquoted(t).to_string()).collect();
-    while w.first().is_some_and(|f| f == "command" || f == "builtin") {
-        w.remove(0);
-        while w.first().is_some_and(|f| f.starts_with('-')) {
-            w.remove(0);
-        }
-    }
-    w
+/// awk and its kin run commands through `system()` and pipes: opaque too.
+const AWKS: [&str; 4] = ["awk", "gawk", "mawk", "nawk"];
+
+/// Shell words that may stand before a command: grouping, negation, and the keywords of compound commands.
+const KEYWORDS: [&str; 11] = ["!", "{", "}", "if", "then", "elif", "else", "do", "while", "until", "time"];
+
+/// Commands that run the command after them, with the options of each that take a value, and how many plain words
+/// they take before that command.
+const WRAPPERS: [(&str, &[&str], usize); 15] = [
+    ("command", &[], 0),
+    ("builtin", &[], 0),
+    ("sudo", &["-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U", "-T", "-R"], 0),
+    ("doas", &["-u", "-C"], 0),
+    ("env", &["-u", "-C", "--unset", "--chdir"], 0),
+    ("time", &["-f", "-o", "--format", "--output"], 0),
+    ("nohup", &[], 0),
+    ("npx", &["-p", "--package", "-c"], 0),
+    ("nice", &["-n", "--adjustment"], 0),
+    ("ionice", &["-c", "-n", "-p", "-P", "-u", "--class", "--classdata"], 0),
+    ("stdbuf", &["-i", "-o", "-e", "--input", "--output", "--error"], 0),
+    ("setsid", &[], 0),
+    ("timeout", &["-s", "-k", "--signal", "--kill-after"], 1),
+    ("taskset", &[], 1),
+    ("chrt", &[], 1),
+];
+
+/// git's options before its subcommand that take a value as the next word.
+const GIT_VALUE_OPTIONS: [&str; 6] = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"];
+
+/// What one segment of a shell command runs, as far as can be seen here.
+#[derive(Debug, Default)]
+struct Segment {
+    /// Its command kinds: the program's (`activity::command_kind`), and `rm` for `find -delete`.
+    kinds: Vec<String>,
+    opaque: bool,
+    /// Folders it names for git (`git -C DIR`) or moves to (`cd DIR`).
+    dirs: Vec<String>,
 }
 
-/// The program a segment runs, past assignments and the wrappers `command_kind` skips, and whether `env -S` came first.
-fn program(words: &[String]) -> (Option<String>, bool) {
+fn segment(seg: &str) -> Segment {
     let assignment = |t: &str| {
         t.split_once('=').is_some_and(|(n, _)| {
             n.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
                 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         })
     };
-    let mut split = false;
-    let mut it = words.iter().peekable();
-    while it.next_if(|t| assignment(t)).is_some() {}
-    while let Some(w) = it.next_if(|t| ["sudo", "env", "time", "nohup", "npx"].contains(&t.as_str())) {
-        while let Some(o) = it.next_if(|t| t.starts_with('-') || assignment(t)) {
-            if w == "env" && (o.starts_with("-S") || o.starts_with("--split-string")) {
-                split = true;
+    // Subshell parentheses are taken as spaces: `(git push)` runs git.
+    let spaced = seg.replace(['(', ')'], " ");
+    let words: Vec<String> = spaced.split_ascii_whitespace().map(dequoted).collect();
+    let mut out = Segment::default();
+    let mut i = 0;
+    loop {
+        while i < words.len() && (assignment(&words[i]) || KEYWORDS.contains(&words[i].as_str())) {
+            i += 1;
+        }
+        let Some((name, valued, plain)) = words.get(i).and_then(|w| WRAPPERS.iter().find(|(n, ..)| *n == w.as_str()))
+        else {
+            break;
+        };
+        i += 1;
+        while let Some(w) = words.get(i) {
+            if *name == "env" && (w.starts_with("-S") || w.starts_with("--split-string")) {
+                // `env -S` splits its argument into a command line: not seen here.
+                out.opaque = true;
+            }
+            if valued.contains(&w.as_str()) {
+                i += 2;
+            } else if w.starts_with('-') || assignment(w) {
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        i += plain;
+    }
+    let rest = &words[i.min(words.len())..];
+    let Some(first) = rest.first() else {
+        out.kinds.push("other".into());
+        return out;
+    };
+    let prog = first.rsplit(['/', '\\']).next().unwrap_or(first).to_string();
+    if prog.contains('$')
+        || OPAQUE.contains(&prog.as_str())
+        || prog.starts_with("python")
+        || AWKS.contains(&prog.as_str())
+        || (prog == "find" && rest.iter().any(|w| w.starts_with("-exec") || w.starts_with("-ok")))
+    {
+        out.opaque = true;
+    }
+    if prog == "cd"
+        && let Some(d) = rest.get(1)
+    {
+        out.dirs.push(d.clone());
+    }
+    let mut line: Vec<&str> = vec![prog.as_str()];
+    if prog == "git" {
+        // git's own options before the subcommand: `git -C dir --no-pager push` pushes.
+        let mut j = 1;
+        while let Some(w) = rest.get(j) {
+            if GIT_VALUE_OPTIONS.contains(&w.as_str()) {
+                if w == "-C"
+                    && let Some(d) = rest.get(j + 1)
+                {
+                    out.dirs.push(d.clone());
+                }
+                j += 2;
+            } else if let Some(d) = w.strip_prefix("--work-tree=") {
+                out.dirs.push(d.to_string());
+                j += 1;
+            } else if w.starts_with('-') {
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        line.extend(rest.iter().skip(j).map(String::as_str));
+    } else {
+        line.extend(rest.iter().skip(1).map(String::as_str));
+    }
+    out.kinds.push(activity::command_kind(&line.join(" ")));
+    // `find -delete` removes files as `rm` does.
+    if prog == "find" && rest.iter().any(|w| w == "-delete") {
+        out.kinds.push("rm".into());
+    }
+    out
+}
+
+/// The kinds of a shell command's segments, whether it is opaque, and the folders it names.
+fn shell_facts(cmd: &str) -> (Vec<String>, bool, Vec<String>) {
+    let mut opaque = ["`", "$(", "<(", ">("].iter().any(|m| cmd.contains(m));
+    let mut kinds = Vec::new();
+    let mut dirs = Vec::new();
+    for seg in segments(cmd) {
+        let s = segment(seg);
+        opaque |= s.opaque;
+        for k in s.kinds {
+            if !kinds.contains(&k) {
+                kinds.push(k);
+            }
+        }
+        for d in s.dirs {
+            if !dirs.contains(&d) {
+                dirs.push(d);
             }
         }
     }
-    (it.next().map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_string()), split)
+    (kinds, opaque, dirs)
 }
 
-/// The kinds of a shell command's segments, and whether it is opaque.
-fn shell_facts(cmd: &str) -> (Vec<String>, bool) {
-    let mut opaque = ["`", "$(", "<(", ">("].iter().any(|m| cmd.contains(m));
-    let mut kinds = Vec::new();
-    for seg in segments(cmd) {
-        let w = words(seg);
-        let (prog, split) = program(&w);
-        if split || prog.as_deref().is_some_and(|p| p.contains('$') || OPAQUE.contains(&p)) {
-            opaque = true;
-        }
-        let kind = activity::command_kind(&w.join(" "));
-        if !kinds.contains(&kind) {
-            kinds.push(kind);
-        }
-    }
-    (kinds, opaque)
+/// Whether a shell call starts a process that takes input later: `tty: true` in its input.
+pub fn interactive(input: &Value) -> bool {
+    input.get("tty").and_then(Value::as_bool) == Some(true)
 }
 
 /// The texts a Codex `apply_patch` call carries its patch in.
@@ -289,7 +531,12 @@ pub fn facts(agent: &str, tool: &str, input: &Value, cwd: &Path) -> CallFacts {
     if class == "shell"
         && let Some(cmd) = shell_command(input)
     {
-        (f.commands, f.opaque) = shell_facts(&cmd);
+        (f.commands, f.opaque, f.dirs) = shell_facts(&cmd);
+    }
+    // A process started with a terminal (Codex `exec_command` with `tty`) takes input later through `write_stdin`,
+    // which no pre-tool hook sees (docs/agent-capabilities.md): what it will run is not seen here.
+    if class == "shell" && interactive(input) {
+        f.opaque = true;
     }
     let mut named: Vec<String> = Vec::new();
     if tool.eq_ignore_ascii_case("apply_patch") {
@@ -300,10 +547,24 @@ pub fn facts(agent: &str, tool: &str, input: &Value, cwd: &Path) -> CallFacts {
             named.push(p.to_string());
         }
     }
-    for p in named.iter().filter_map(|p| activity::repo_relative(p, cwd)) {
-        if !f.paths.contains(&p) {
-            f.paths.push(p);
+    for (root, rel) in named.iter().filter_map(|p| place(p, cwd)) {
+        let i = match f.placed.iter().position(|p| p.root == root) {
+            Some(i) => i,
+            None => {
+                f.placed.push(Placed { root, ..Default::default() });
+                f.placed.len() - 1
+            }
+        };
+        let p = &mut f.placed[i];
+        match rel {
+            Some(r) if !p.paths.contains(&r) => p.paths.push(r),
+            Some(_) => {}
+            None => p.any_path = true,
         }
+    }
+    if let Some(root) = activity::repo_root(&resolved(&lexical(cwd))) {
+        let root = canonical(&root).unwrap_or(root);
+        return f.in_repo(&root);
     }
     f
 }
@@ -341,6 +602,15 @@ pub fn path_matches(glob: &str, path: &str) -> bool {
     segs_match(&glob.split('/').collect::<Vec<_>>(), &path.split('/').collect::<Vec<_>>())
 }
 
+/// Whether paths are compared without regard to case: on macOS and Windows, whose usual file systems do not tell
+/// `Migrations/x` from `migrations/x`.
+const CASE_FOLDS: bool = cfg!(any(target_os = "macos", windows));
+
+/// `path_matches`, with both sides lower-cased when `fold`.
+pub fn path_matches_folded(glob: &str, path: &str, fold: bool) -> bool {
+    if fold { path_matches(&glob.to_lowercase(), &path.to_lowercase()) } else { path_matches(glob, path) }
+}
+
 fn term_holds(t: &Term, f: &CallFacts) -> bool {
     match t {
         Term::All => true,
@@ -350,7 +620,7 @@ fn term_holds(t: &Term, f: &CallFacts) -> bool {
         Term::Command(k) => {
             f.class == "shell" && (f.opaque || f.commands.iter().any(|c| c == k || c.starts_with(&format!("{k} "))))
         }
-        Term::Path(g) => f.paths.iter().any(|p| path_matches(g, p)),
+        Term::Path(g) => f.any_path || f.paths.iter().any(|p| path_matches_folded(g, p, CASE_FOLDS)),
     }
 }
 
@@ -391,7 +661,8 @@ fn reach(t: &Term) -> Option<Vec<String>> {
         Term::Class("subagent") => names("Task|Agent"),
         Term::Class("todo") => names("TodoWrite"),
         Term::Class(_) => None,
-        Term::Path(_) => names("Read|Edit|MultiEdit|Write|NotebookEdit|NotebookRead|Grep|Glob|LS"),
+        // Any tool's input may name a file (`path`, `file_path`, `notebook_path`), MCP tools' included.
+        Term::Path(_) => None,
         Term::Tool(g) => Some(vec![g.replace('*', ".*")]),
     }
 }
@@ -647,5 +918,142 @@ mod tests {
         assert_eq!(q.hash(), h);
         assert_eq!(h, approval::policy_hash(&p));
         assert_ne!(policy(&["all"]).hash(), h);
+    }
+
+    #[test]
+    fn command_rules_see_through_grouping_keywords_wrappers_git_options_and_quotes() {
+        for cmd in [
+            "git push",
+            "git -C . push origin main",
+            "git --no-pager push",
+            "git -c core.x=y push",
+            "git --git-dir .git --work-tree=. push",
+            "(git push)",
+            "{ git push; }",
+            "if true; then git push; fi",
+            "for r in x; do git push; done",
+            "while true; do git push; done",
+            "! git push",
+            "nice git push",
+            "nice -n 10 git push",
+            "timeout 60 git push",
+            "timeout -k 5 60 git push",
+            "stdbuf -oL git push",
+            "sudo -u bob git push",
+            "doas git push",
+            "setsid git push",
+            "g''it push",
+            "gi\\t push",
+            "\"git\" push",
+        ] {
+            assert!(gated(&["command:git push"], &shell(cmd)), "{cmd}");
+        }
+        for cmd in ["git status", "git -C . status", "nice ls"] {
+            assert!(!gated(&["command:git push"], &shell(cmd)), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn interpreters_awk_and_find_exec_are_opaque_and_find_delete_is_rm() {
+        for cmd in [
+            "perl -e 'unlink q(x)'",
+            "python3 -c 'import os; os.remove(\"x\")'",
+            "python3.12 script.py",
+            "node -e 'require(1)'",
+            "ruby -e 1",
+            "awk 'BEGIN { system(\"rm x\") }'",
+            "find . -exec rm {} +",
+            "watch git push",
+        ] {
+            let f = shell(cmd);
+            assert!(f.opaque, "{cmd}");
+            assert!(gated(&["command:rm"], &f) && gated(&["command:git push"], &f), "{cmd}");
+        }
+        let f = shell("find . -name '*.tmp' -delete");
+        assert!(!f.opaque && gated(&["command:rm"], &f) && gated(&["command:find"], &f));
+        assert!(!gated(&["command:git push"], &f));
+    }
+
+    #[test]
+    fn shell_commands_report_the_folders_they_name_for_git_and_cd() {
+        assert_eq!(shell("git -C api push origin main").dirs, ["api"]);
+        assert_eq!(shell("cd ../web && git push").dirs, ["../web"]);
+        assert_eq!(shell("git --work-tree=/x/y status").dirs, ["/x/y"]);
+        assert!(shell("git push").dirs.is_empty());
+    }
+
+    fn repo(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("huddle-gate-{name}-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::create_dir_all(dir.join("migrations")).unwrap();
+        canonical(&dir).unwrap()
+    }
+
+    fn write(path: &Path, cwd: &Path) -> CallFacts {
+        facts("claude-code", "Write", &json!({"file_path": path.display().to_string(), "content": "x"}), cwd)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn path_rules_follow_links_to_new_files_and_take_names_the_activity_log_would_refuse() {
+        let dir = repo("paths");
+        std::os::unix::fs::symlink(dir.join("migrations"), dir.join("m")).unwrap();
+        let long = format!("migrations/{}.sql", "a".repeat(250));
+        for p in ["migrations/new.sql", "m/new.sql", "migrations/x?.sql", "migrations/a:", long.as_str()] {
+            assert!(gated(&["path:migrations/**"], &write(&dir.join(p), &dir)), "{p}");
+        }
+        assert!(!gated(&["path:migrations/**"], &write(&dir.join("src/x.rs"), &dir)));
+        // A name with a control character cannot be written as a plain path: it matches every path term.
+        let f = write(&dir.join("src/a\u{1}b"), &dir);
+        assert!(f.any_path && gated(&["path:migrations/**"], &f));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn path_matching_folds_case_where_the_file_system_does() {
+        assert!(path_matches_folded("migrations/**", "Migrations/new.sql", true));
+        assert!(!path_matches_folded("migrations/**", "Migrations/new.sql", false));
+        assert_eq!(CASE_FOLDS, cfg!(any(target_os = "macos", windows)));
+    }
+
+    #[test]
+    fn files_in_another_repository_are_placed_in_that_one() {
+        let (api, web) = (repo("api"), repo("web"));
+        let parent = api.parent().unwrap().to_path_buf();
+        let target = api.join("migrations/1.sql");
+        for cwd in [&web, &parent] {
+            let f = write(&target, cwd);
+            assert!(!gated(&["path:migrations/**"], &f), "judged in the working folder's repository");
+            let p = f.placed.iter().find(|p| p.root == api).unwrap();
+            assert_eq!(p.paths, ["migrations/1.sql"]);
+            assert!(gated(&["path:migrations/**"], &f.in_repo(&api)));
+        }
+        let _ = std::fs::remove_dir_all(&api);
+        let _ = std::fs::remove_dir_all(&web);
+    }
+
+    #[test]
+    fn a_path_rule_makes_the_claude_matcher_every_tool_so_mcp_file_tools_reach_the_gate() {
+        let p = policy(&["path:migrations/**"]);
+        assert_eq!(claude_matcher(std::slice::from_ref(&p)), "*");
+        let dir = repo("mcp");
+        let f = facts(
+            "claude-code",
+            "mcp__filesystem__write_file",
+            &json!({"path": dir.join("migrations/1.sql").display().to_string(), "content": "x"}),
+            &dir,
+        );
+        assert_eq!(first_match(&p, &f), Some("path:migrations/**"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_shell_call_with_a_terminal_is_opaque() {
+        let f = facts("codex", "exec_command", &json!({"cmd": "python3", "tty": true}), Path::new("/nonexistent"));
+        assert!(f.opaque && gated(&["command:git push"], &f));
+        let f = facts("codex", "exec_command", &json!({"cmd": "ls", "tty": true}), Path::new("/nonexistent"));
+        assert!(f.opaque);
+        let f = facts("codex", "exec_command", &json!({"cmd": "ls"}), Path::new("/nonexistent"));
+        assert!(!f.opaque);
     }
 }

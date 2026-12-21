@@ -127,6 +127,13 @@ enum ApprovalsCmd {
         /// Warnings fail too
         #[arg(long)]
         strict: bool,
+        /// The team you know the record must be of, as ID/FOUNDER_KEY
+        #[arg(long)]
+        team: Option<String>,
+        /// An approver's machine key you know from elsewhere, as NAME=KEY (repeat for more): an answer in that
+        /// name signed by any other key fails
+        #[arg(long = "approver")]
+        approvers: Vec<String>,
     },
 }
 
@@ -1028,8 +1035,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 None => print!("{text}"),
             }
         }
-        Cmd::Approvals { cmd: Some(ApprovalsCmd::Verify { since, json, file, witnesses, strict }), .. } => {
-            let code = approvals_verify(&link, since, json, file, witnesses, strict).await;
+        Cmd::Approvals {
+            cmd: Some(ApprovalsCmd::Verify { since, json, file, witnesses, strict, team, approvers }),
+            ..
+        } => {
+            let code = approvals_verify(&link, since, json, file, witnesses, strict, Pins { team, approvers }).await;
             std::process::exit(code);
         }
         Cmd::Gate { cmd: None, json } | Cmd::Gate { cmd: Some(GateCmd::Show { json }), .. } => {
@@ -1481,7 +1491,8 @@ fn log_line(r: &approval::RecordRow, labels: &std::collections::HashMap<String, 
             B::Timeout {} => "no answer in time".into(),
             B::NoApprover { why } => format!("no approver: {why}"),
             B::Busy {} => "every approver's queue was full".into(),
-            B::Withdrawn {} => "withdrawn: the hook stopped waiting".into(),
+            B::Withdrawn { abandoned: false } => "withdrawn: the hook stopped waiting".into(),
+            B::Withdrawn { abandoned: true } => "withdrawn: the daemon stopped while it waited".into(),
             B::Received { request, .. } => format!("{}'s {} call", request.body.owner, request.body.tool),
             B::Answered { answer, delivered } => format!(
                 "{}{}",
@@ -1508,9 +1519,16 @@ fn log_line(r: &approval::RecordRow, labels: &std::collections::HashMap<String, 
             B::RanAfterDeny { .. } => "ran though not allowed".into(),
             B::Settings { settings: s } => settings(&s),
             B::Heartbeat { settings: s } => format!("heartbeat: {}", settings(&s)),
-            B::Ungated { tool, rule, gate_off, .. } => {
-                format!("{tool} call ({rule}) ran with no request{}", if gate_off { ", the gate was off" } else { "" })
-            }
+            B::Ungated { tool, rule, gate_off, policy_cleared, .. } => format!(
+                "{tool} call ({rule}) ran with no request{}",
+                if gate_off {
+                    ", the gate was off"
+                } else if policy_cleared {
+                    ", its policy was cleared"
+                } else {
+                    ""
+                }
+            ),
         },
     };
     let label = r.session.as_ref().and_then(|s| labels.get(s)).map_or("-", String::as_str);
@@ -1552,7 +1570,23 @@ async fn approvals_verify(
     file: Option<std::path::PathBuf>,
     witnesses: Vec<std::path::PathBuf>,
     strict: bool,
+    pins: Pins,
 ) -> i32 {
+    let Pins { team, approvers } = pins;
+    let team = match team.as_deref().map(parse_team_pin).transpose() {
+        Ok(t) => t,
+        Err(e) => {
+            println!("{e:#}");
+            return 2;
+        }
+    };
+    let approvers = match approvers.iter().map(|a| parse_approver_pin(a)).collect::<anyhow::Result<Vec<_>>>() {
+        Ok(a) => a,
+        Err(e) => {
+            println!("{e:#}");
+            return 2;
+        }
+    };
     let since = match since.as_deref().map(activity::parse_age).transpose() {
         Ok(age) => age.map(|a| util::now_ms() - a),
         Err(e) => {
@@ -1580,13 +1614,40 @@ async fn approvals_verify(
             None => return 2,
         }
     }
-    let report = approval::verify_bundle(&b, &approval::VerifyOpts { since, strict, witnesses: ws }, util::now_ms());
+    let o = approval::VerifyOpts { since, strict, witnesses: ws, team, approvers };
+    let report = approval::verify_bundle(&b, &o, util::now_ms());
     if json {
         println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
     } else {
         print!("{}", shown(&verify_text(&report, &b)));
     }
     if report.ok { 0 } else { 1 }
+}
+
+/// `huddle approvals verify`'s `--team` and `--approver`, as given.
+struct Pins {
+    team: Option<String>,
+    approvers: Vec<String>,
+}
+
+/// `--team ID/FOUNDER_KEY`.
+fn parse_team_pin(s: &str) -> anyhow::Result<(String, iroh::EndpointId)> {
+    let (id, founder) = s.trim().rsplit_once('/').ok_or_else(|| anyhow::anyhow!("--team takes ID/FOUNDER_KEY"))?;
+    let founder = founder.parse().map_err(|_| anyhow::anyhow!("--team: '{}' is not a machine key", shown(founder)))?;
+    if id.is_empty() {
+        anyhow::bail!("--team takes ID/FOUNDER_KEY");
+    }
+    Ok((id.to_string(), founder))
+}
+
+/// `--approver NAME=KEY`.
+fn parse_approver_pin(s: &str) -> anyhow::Result<(String, iroh::EndpointId)> {
+    let (name, key) = s.trim().split_once('=').ok_or_else(|| anyhow::anyhow!("--approver takes NAME=KEY"))?;
+    let key = key.parse().map_err(|_| anyhow::anyhow!("--approver: '{}' is not a machine key", shown(key)))?;
+    if name.is_empty() {
+        anyhow::bail!("--approver takes NAME=KEY");
+    }
+    Ok((name.to_string(), key))
 }
 
 /// What `huddle approvals verify` prints.
@@ -1598,6 +1659,10 @@ fn verify_text(r: &approval::VerifyReport, b: &approval::Bundle) -> String {
         b.person,
         b.machine.fmt_short()
     );
+    match &r.team {
+        Some((id, founder)) => out.push_str(&format!("Team {id}, founded by machine {founder}.\n")),
+        None => out.push_str("Team: none in the bundle.\n"),
+    }
     let line = |f: &approval::Finding| match f.seq {
         Some(seq) => format!("  row {seq}: {}: {}\n", f.check, f.detail),
         None => format!("  {}: {}\n", f.check, f.detail),
@@ -1639,6 +1704,17 @@ fn verify_text(r: &approval::VerifyReport, b: &approval::Bundle) -> String {
         out.push_str(&format!(
             "Inputs: {redacted} requests' input not in the bundle: binding to the exact input not checked for them.\n"
         ));
+    }
+    if !r.allows.is_empty() {
+        out.push_str("Allows, with the full key that signed each:\n");
+        for a in &r.allows {
+            let how = match a.identity.as_str() {
+                "pinned" => "key given with --approver",
+                "witness" => "in that machine's own bundle",
+                _ => "named only by this record's own evidence",
+            };
+            out.push_str(&format!("  row {}: {} on machine {} ({how})\n", a.seq, a.approver, a.machine));
+        }
     }
     out.push_str(&format!("\n{}\n", approval::NOT_CHECKED));
     out.push_str(
@@ -1785,6 +1861,7 @@ mod tests {
             rule: "writes".into(),
             failed: false,
             gate_off: true,
+            policy_cleared: false,
         };
         let line = log_line(&row(3, ungated), &std::collections::HashMap::new());
         assert!(line.contains("  ungated  -  -  Bash call (writes) ran with no request, the gate was off"), "{line}");
@@ -1813,8 +1890,21 @@ mod tests {
             failures: vec![finding(Some(4), "ungated")],
             warnings: vec![finding(None, "head")],
             counts: Default::default(),
+            team: Some(("t".repeat(32), b.machine)),
+            allows: vec![approval::AllowSeen {
+                seq: 3,
+                request: "r".into(),
+                approver: "bob".into(),
+                machine: b.machine,
+                identity: "evidence".into(),
+            }],
         };
         let text = verify_text(&report, &b);
+        assert!(text.contains(&format!("Team {}, founded by machine {}.", "t".repeat(32), b.machine)), "{text}");
+        assert!(
+            text.contains(&format!("  row 3: bob on machine {} (named only by this record's own evidence)", b.machine)),
+            "{text}"
+        );
         assert!(text.starts_with("Checked 7 rows of alex's record"), "{text}");
         assert!(text.contains("(chain from row 1; findings since the start)."), "{text}");
         assert!(text.contains("Failures:\n  row 4: ungated: it was so\n"), "{text}");

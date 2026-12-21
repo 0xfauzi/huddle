@@ -80,6 +80,8 @@ pub(super) struct Full {
 #[derive(Default)]
 pub(super) struct FakeNet {
     pub links: HashMap<EndpointId, u64>,
+    /// Machines connected whose links do not take these frames (an older Huddle).
+    pub older: std::collections::HashSet<EndpointId>,
     pub sent: Vec<(EndpointId, Wire)>,
 }
 
@@ -641,8 +643,10 @@ mod tests {
         a.inner.lock().unwrap().team = Some(team.clone());
         b.inner.lock().unwrap().team = Some(team);
         // On alex's laptop, bob's xps is on link 1; on bob's xps, alex's laptop is on link 2.
-        *a.fake_content.lock().unwrap() = Some(FakeNet { links: [(b.key.public(), A_LINK)].into(), sent: Vec::new() });
-        *b.fake_content.lock().unwrap() = Some(FakeNet { links: [(a.key.public(), B_LINK)].into(), sent: Vec::new() });
+        *a.fake_content.lock().unwrap() =
+            Some(FakeNet { links: [(b.key.public(), A_LINK)].into(), ..Default::default() });
+        *b.fake_content.lock().unwrap() =
+            Some(FakeNet { links: [(a.key.public(), B_LINK)].into(), ..Default::default() });
         a.verified_in_person("bob", &a.verify_code("bob").unwrap().digest).unwrap();
         World { a, b, air }
     }

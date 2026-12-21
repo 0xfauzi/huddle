@@ -186,6 +186,11 @@ pub struct SettingsSeen {
     pub timeout: Option<u64>,
     pub disable_all_hooks: bool,
     pub version: Option<String>,
+    /// Whether the entry is exactly the one `huddle gate` writes for the policies now: its command, matcher and
+    /// timeout. None where that was not compared (no policy). Left out when None, so rows written before it existed
+    /// keep their bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact: Option<bool>,
 }
 
 /// What the activity log takes of one hook event: never a prompt, a command line, file contents or a tool's output.

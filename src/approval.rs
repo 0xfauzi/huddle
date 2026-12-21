@@ -573,7 +573,12 @@ pub enum RecordBody {
         why: String,
     },
     Busy {},
-    Withdrawn {},
+    Withdrawn {
+        /// Written at the daemon's next start for a request it was waiting on when it stopped. Left out when false,
+        /// so rows written before it existed keep their bytes.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        abandoned: bool,
+    },
     Received {
         request: Signed<ApprovalRequest>,
         input: Option<String>,
@@ -642,6 +647,10 @@ pub enum RecordBody {
         rule: String,
         failed: bool,
         gate_off: bool,
+        /// The policy that gates it had been cleared (`huddle gate clear`) when it ran. Left out when false, so rows
+        /// written before it existed keep their bytes.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        policy_cleared: bool,
     },
 }
 
@@ -743,6 +752,24 @@ pub struct VerifyOpts {
     pub strict: bool,
     /// Approvers' own bundles, to compare with.
     pub witnesses: Vec<Bundle>,
+    /// The team the verifier knows: its id and founder. Rows and evidence of any other team fail.
+    pub team: Option<(String, EndpointId)>,
+    /// Approvers' machine keys the verifier knows from elsewhere (`--approver NAME=KEY`): an answer in a pinned
+    /// person's name signed by any other key fails.
+    pub approvers: Vec<(String, EndpointId)>,
+}
+
+/// One allow in the record, and what ties its signing key to the approver's name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllowSeen {
+    pub seq: u64,
+    pub request: String,
+    pub approver: String,
+    /// The full machine key that signed it.
+    pub machine: EndpointId,
+    /// `pinned` (a key given with `--approver`), `witness` (in that machine's own bundle, given with `--witness`) or
+    /// `evidence` (only the record's own roster evidence names it: the gate's owner chose that evidence).
+    pub identity: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -776,6 +803,12 @@ pub struct VerifyReport {
     pub failures: Vec<Finding>,
     pub warnings: Vec<Finding>,
     pub counts: Counts,
+    /// The team the bundle says it is of: its id and founder, in full.
+    #[serde(default)]
+    pub team: Option<(String, EndpointId)>,
+    /// Every allow in the span, with its signer in full.
+    #[serde(default)]
+    pub allows: Vec<AllowSeen>,
 }
 
 /// Findings as they are found: each with the time of its row, and whether `since` may leave it out.
@@ -886,7 +919,10 @@ pub fn chain_failures(b: &Bundle) -> Vec<Finding> {
     f.failures
 }
 
-/// The admissions on the way from the founder, and the three member entries, as `TeamState` takes them.
+/// The admissions on the way from the founder, and the three member entries: signed, admitted back to the founder,
+/// active. `TeamState::may_take` (who may give a person's name to a machine) is not checked: it depends on which
+/// other machines held the name at the time, which the evidence, chosen by the gate's owner, cannot show. Keys pinned
+/// with `VerifyOpts::approvers` and witness bundles are the check for who an approver's machine is.
 fn check_entries(e: &Evidence) -> Result<(), String> {
     let id = &e.team_id;
     let mut admitted: HashSet<EndpointId> = HashSet::new();
@@ -976,6 +1012,11 @@ pub fn check_grant_at(e: &Evidence, req: &ApprovalRequest, a: &ApprovalAnswer, a
     let pb = &p.body;
     check(p.verify(&e.team_id, "project"), "rule 11: the project entry's signature does not match")?;
     check(pb.project == gb.project && pb.project == req.project, "rule 11: the project entry is another project")?;
+    // Only an admin's machine signs a project entry. Offline, the admins are this entry's, not the replaced one's.
+    check(
+        pb.admins.iter().any(|a| pb.members.get(a).is_some_and(|pins| project_machines(e, pins, a).contains(&p.by))),
+        "rule 11: the project entry is not signed by a machine of one of its admins",
+    )?;
     check(!pb.archived, "rule 11: the project was archived")?;
     let repo = req.repo.as_deref().map(crate::project::repo_key);
     check(
@@ -998,6 +1039,75 @@ pub fn compare_witness(b: &Bundle, w: &Bundle, since: Option<i64>) -> (Vec<Findi
     let label = format!("witness {}: ", w.machine.fmt_short());
     let mut f = Findings { since, failures: Vec::new(), warnings: Vec::new() };
     check_chain(w, &mut f, &label);
+    // Who the witness is, by its own copy of the team: its machine must be its person's there, and that copy must be
+    // of the record's team.
+    let wteam = w.team.as_ref();
+    if wteam.and_then(|t| t.member(&w.machine)).is_none_or(|m| m.person != w.person) {
+        f.put(
+            true,
+            true,
+            None,
+            "witness",
+            format!("{label}its own team copy does not hold its machine as {}", w.person),
+        );
+    }
+    let same_team = match (wteam, b.team.as_ref()) {
+        (Some(x), Some(y)) => x.id == y.id && x.founder == y.founder,
+        _ => false,
+    };
+    if !same_team {
+        f.put(true, true, None, "witness", format!("{label}it is not of the record's team"));
+    }
+    // Every answer in the record checked against the witness's copy of the team: a key that copy holds as another
+    // person's, or as nobody's, cannot have answered in the approver's name.
+    for r in &b.rows {
+        let Ok(RecordBody::Answer { answer, .. }) = serde_json::from_str::<RecordBody>(&r.body) else { continue };
+        let ab = &answer.body;
+        let held = wteam.filter(|_| same_team).and_then(|t| t.member(&answer.by)).map(|m| m.person.clone());
+        let key = answer.by;
+        if ab.approver == w.person && answer.by != w.machine {
+            match held.as_deref() {
+                Some(p) if p == w.person => f.warn(
+                    r,
+                    "witness",
+                    format!(
+                        "{label}{}'s answer was signed by another of their machines ({key}): give that machine's \
+                         bundle too to check it",
+                        w.person
+                    ),
+                ),
+                _ => f.fail(
+                    r,
+                    "witness",
+                    format!(
+                        "{label}the records disagree: the answer is in {}'s name, but {key} signed it, which {}'s own \
+                         team copy does not hold as theirs",
+                        w.person, w.person
+                    ),
+                ),
+            }
+        } else if same_team && ab.approver != w.person {
+            match held.as_deref() {
+                Some(p) if p == ab.approver => {}
+                Some(p) => f.fail(
+                    r,
+                    "witness",
+                    format!(
+                        "{label}the answer is in {}'s name, but the witness's team holds {key} as {p}'s",
+                        ab.approver
+                    ),
+                ),
+                None => f.warn(
+                    r,
+                    "witness",
+                    format!(
+                        "{label}the witness's copy of the team does not hold {key}, which signed {}'s answer",
+                        ab.approver
+                    ),
+                ),
+            }
+        }
+    }
     let mut requests: HashSet<&str> = HashSet::new();
     let mut settled: HashSet<&str> = HashSet::new();
     for r in &b.rows {
@@ -1079,6 +1189,12 @@ fn settings_off(s: &[SettingsSeen]) -> Vec<String> {
             out.push(format!("{}: the gate's entry is missing (hooks reported off)", x.agent));
         } else if !x.on_failure_block {
             out.push(format!("{}: the gate's entry does not block when the hook fails", x.agent));
+        } else if x.exact == Some(false) {
+            out.push(format!(
+                "{}: the gate's entry is not the one `huddle gate` writes: its command, matcher or timeout was changed \
+                 (hooks reported off)",
+                x.agent
+            ));
         }
     }
     out
@@ -1104,6 +1220,13 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
     let mut other_teams: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     let gap_ms = 2 * HEARTBEAT_SECS as i64 * 1000;
     let any_policy = |p: &HashMap<(String, String), Option<String>>| p.values().any(Option::is_some);
+    let mut allows: Vec<AllowSeen> = Vec::new();
+    let mut cleared_since: HashMap<(String, String), &RecordRow> = HashMap::new();
+    if let Some((id, founder)) = &o.team
+        && b.team.as_ref().is_none_or(|t| t.id != *id || t.founder != *founder)
+    {
+        f.put(true, true, None, "team pin", "the bundle is not of the team given with --team".into());
+    }
     for r in &b.rows {
         let span = f.in_span(r.at);
         if let Some(l) = last
@@ -1126,7 +1249,29 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                 if hash != h {
                     f.fail(r, "policy", "the policy row's hash is not its policy's");
                 }
-                policies.insert((r.team.clone(), project), h);
+                let k = (r.team.clone(), project);
+                match (&h, policies.get(&k)) {
+                    (None, Some(Some(_))) => {
+                        cleared_since.insert(k.clone(), r);
+                    }
+                    (Some(_), _) => {
+                        if let Some(start) = cleared_since.remove(&k) {
+                            f.warn(
+                                start,
+                                "policy cleared",
+                                format!(
+                                    "the policy of project {} was cleared from row {} to row {}: nothing it covers was \
+                                     gated in between",
+                                    &k.1[..8.min(k.1.len())],
+                                    start.seq,
+                                    r.seq
+                                ),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                policies.insert(k, h);
             }
             RecordBody::Request { request, input, .. } => {
                 if span {
@@ -1211,10 +1356,61 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                 if let Err(why) = check_grant_at(&evidence, req, ab, decided_at) {
                     f.fail(r, "grant", why);
                 }
+                if let Some((id, founder)) = &o.team
+                    && (evidence.team_id != *id || evidence.founder != *founder)
+                {
+                    f.fail(r, "team pin", "the row's evidence is not of the team given with --team");
+                }
+                let pins: Vec<&EndpointId> =
+                    o.approvers.iter().filter(|(p, _)| *p == ab.approver).map(|(_, k)| k).collect();
+                if !pins.is_empty() && !pins.contains(&&answer.by) {
+                    f.fail(
+                        r,
+                        "approver pin",
+                        format!(
+                            "the answer is in {}'s name, but {} signed it, which is not a key given for them with \
+                             --approver",
+                            ab.approver, answer.by
+                        ),
+                    );
+                }
+                if ab.decision == Decision::Allow && span {
+                    let witnessed = o.witnesses.iter().any(|w| {
+                        w.machine == answer.by
+                            && w.person == ab.approver
+                            && w.rows.iter().any(|x| {
+                                matches!(serde_json::from_str::<RecordBody>(&x.body),
+                                    Ok(RecordBody::Answered { answer: a, .. }) if a == answer)
+                            })
+                    });
+                    let identity = if pins.contains(&&answer.by) {
+                        "pinned"
+                    } else if witnessed {
+                        "witness"
+                    } else {
+                        f.warn(
+                            r,
+                            "identity",
+                            format!(
+                                "only this record's own roster evidence says {} is {}'s: pin their key with \
+                                 --approver or give their bundle with --witness",
+                                answer.by, ab.approver
+                            ),
+                        );
+                        "evidence"
+                    };
+                    allows.push(AllowSeen {
+                        seq: r.seq,
+                        request: ab.request.clone(),
+                        approver: ab.approver.clone(),
+                        machine: answer.by,
+                        identity: identity.into(),
+                    });
+                }
             }
             RecordBody::Timeout {} if span => c.timed_out += 1,
             RecordBody::NoApprover { .. } if span => c.no_approver += 1,
-            RecordBody::Withdrawn {} if span => c.withdrawn += 1,
+            RecordBody::Withdrawn { .. } if span => c.withdrawn += 1,
             RecordBody::Ran { .. } if span => c.ran += 1,
             RecordBody::RanChanged { .. } => {
                 if span {
@@ -1228,9 +1424,17 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                 }
                 f.fail(r, "ran after deny", "the call ran though the gate did not allow it");
             }
-            RecordBody::Ungated { tool, rule, gate_off, .. } => {
+            RecordBody::Ungated { tool, rule, gate_off, policy_cleared, .. } => {
                 if span {
                     c.ungated += 1;
+                }
+                if policy_cleared && !gate_off {
+                    f.warn(
+                        r,
+                        "ungated",
+                        format!("a {tool} call that the rule {rule} gated ran while that policy was cleared"),
+                    );
+                    continue;
                 }
                 let why = if gate_off {
                     "the gate was off (`huddle gate off`) when it ran"
@@ -1302,6 +1506,8 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
         failures: f.failures,
         warnings: f.warnings,
         counts: c,
+        team: b.team.as_ref().map(|t| (t.id.clone(), t.founder)),
+        allows,
     }
 }
 
@@ -1309,7 +1515,9 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
 pub const NOT_CHECKED: &str = "Not checked: grant rule 12 (whether the approver's machine could see the session under \
      the team's scope at that time); revokes the gate never received; whether the record is complete (its owner holds \
      the key and can delete it, or rebuild and reseal the chain: a witness bundle from each approver catches that for \
-     answered requests); and the gate's clock, whose word every time is.";
+     answered requests); which machine is an approver's, for allows whose key is neither given with --approver nor \
+     found in a --witness bundle (the record's own evidence names it, and its owner chose that evidence); and the \
+     gate's clock, whose word every time is.";
 
 #[cfg(test)]
 mod tests {
@@ -1765,12 +1973,30 @@ mod tests {
     async fn a_clean_record_verifies() {
         let s = scenario(Extra::default()).await;
         let r = verify(&s.gate);
-        assert!(r.ok && r.failures.is_empty() && r.warnings.is_empty(), "{r:#?}");
+        // Alone, each allow's signer is named only by the record's own evidence: a warning per allow.
+        assert!(r.ok && r.failures.is_empty(), "{r:#?}");
+        assert!(r.warnings.len() == 2 && r.warnings.iter().all(|w| w.check == "identity"), "{r:#?}");
+        assert!(r.allows.iter().all(|a| a.identity == "evidence" && a.machine == s.approver.machine), "{r:#?}");
         assert_eq!(r.rows, s.gate.rows.len() as u64);
         let c = &r.counts;
         assert_eq!((c.requests, c.allowed, c.refused, c.ran, c.ungated), (3, 2, 1, 1, 0));
         let r = with_witness(&s, &s.gate);
-        assert!(r.ok, "{r:#?}");
+        assert!(r.ok && r.failures.is_empty() && r.warnings.is_empty(), "{r:#?}");
+        assert!(r.allows.len() == 2 && r.allows.iter().all(|a| a.identity == "witness"), "{r:#?}");
+        // With bob's key and the team pinned: nothing to warn of either.
+        let t = s.gate.team.as_ref().unwrap();
+        let o = VerifyOpts {
+            team: Some((t.id.clone(), t.founder)),
+            approvers: vec![("bob".into(), s.approver.machine)],
+            ..Default::default()
+        };
+        let r = verify_bundle(&s.gate, &o, s.gate.exported_at);
+        assert!(r.ok && r.warnings.is_empty() && r.allows.iter().all(|a| a.identity == "pinned"), "{r:#?}");
+        assert_eq!(r.team, Some((t.id.clone(), t.founder)));
+        // Another team pinned: fails.
+        let o = VerifyOpts { team: Some(("x".repeat(32), t.founder)), ..Default::default() };
+        let r = verify_bundle(&s.gate, &o, s.gate.exported_at);
+        assert!(!r.ok && r.failures.iter().any(|f| f.check == "team pin"), "{r:#?}");
         // The approver's own bundle verifies too.
         assert!(verify(&s.approver).ok, "{:#?}", verify(&s.approver));
     }
@@ -2089,6 +2315,102 @@ mod tests {
             w.is_some_and(|w| w.seq == Some(2)
                 && w.detail.contains("roster checks unknown")
                 && w.detail.contains(&"f".repeat(32))),
+            "{r:#?}"
+        );
+    }
+
+    /// The owner, with only their own machine key, makes up a machine for bob (its member entry, admission, a grant
+    /// pinned to it and a project entry naming it) and has it sign an allow for the call bob really refused.
+    #[tokio::test]
+    async fn an_allow_forged_by_the_owner_under_a_made_up_machine_fails_with_a_witness_or_a_pinned_key() {
+        use crate::grant::Pinned;
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let domain = grant::domain(b.team.as_ref().unwrap());
+        let i = b
+            .rows
+            .iter()
+            .position(
+                |r| matches!(body(r), RecordBody::Answer { answer, .. } if answer.body.decision == Decision::Refuse),
+            )
+            .unwrap();
+        let RecordBody::Answer { answer, decided_at, mut evidence } = body(&b.rows[i]) else { panic!() };
+        let fake = SecretKey::generate();
+        let alex = &s.gate_key;
+        let team_id = evidence.team_id.clone();
+        let m = Member {
+            endpoint: fake.public(),
+            person: "bob".into(),
+            machine: "xps".into(),
+            active: true,
+            ts: decided_at - 10_000,
+        };
+        let entry = Signed::new(m, alex, &team_id, "member");
+        evidence.admissions.push(entry.clone());
+        evidence.approver_entry = entry.clone();
+        let g0 = &evidence.grant.body;
+        let g = Grant {
+            v: 1,
+            id: ulid::Ulid::generate().to_string(),
+            grantor: "alex".into(),
+            grantee: "bob".into(),
+            to: vec![Pinned { endpoint: fake.public(), entry: entry.body.ts }],
+            right: Right::Approve,
+            project: g0.project.clone(),
+            session: None,
+            issued_at: decided_at - 5_000,
+            expires_at: decided_at + 3_600_000,
+        };
+        evidence.grant = Signed::new(g, alex, &crate::verify::team_key(&team_id, &evidence.founder), grant::KIND);
+        evidence.grant_received_at = decided_at - 4_000;
+        let mut pe = evidence.project.clone().unwrap().body;
+        pe.members.insert("bob".into(), vec![fake.public()]);
+        evidence.project = Some(Signed::new(pe, alex, &team_id, "project"));
+        let mut ab = answer.body.clone();
+        ab.decision = Decision::Allow;
+        ab.grant = evidence.grant.body.id.clone();
+        ab.note = String::new();
+        let forged = Signed::new(ab, &fake, &domain, ANSWER_KIND);
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer: forged, decided_at, evidence });
+        reseal(&mut b, &s.gate_key);
+        let seq = b.rows[i].seq;
+        // Alone, the record cannot tell: but the allow is listed with its full key, named by evidence only, and warned.
+        let r = verify(&b);
+        let a = r.allows.iter().find(|a| a.seq == seq).unwrap();
+        assert_eq!((a.machine, a.identity.as_str()), (fake.public(), "evidence"));
+        assert!(r.warnings.iter().any(|w| w.seq == Some(seq) && w.check == "identity"), "{r:#?}");
+        assert!(!verify_bundle(&b, &VerifyOpts { strict: true, ..Default::default() }, b.exported_at).ok);
+        // bob's own bundle as witness: his team copy does not hold that key as his.
+        let r = with_witness(&s, &b);
+        assert!(!r.ok, "{r:#?}");
+        assert!(
+            r.failures.iter().any(|f| f.check == "witness" && f.detail.contains(&fake.public().to_string())),
+            "{r:#?}"
+        );
+        // bob's key pinned: fails too.
+        let o = VerifyOpts { approvers: vec![("bob".into(), s.approver.machine)], ..Default::default() };
+        let r = verify_bundle(&b, &o, b.exported_at);
+        assert!(!r.ok && r.failures.iter().any(|f| f.seq == Some(seq) && f.check == "approver pin"), "{r:#?}");
+    }
+
+    #[tokio::test]
+    async fn a_project_entry_signed_by_a_machine_of_no_admin_fails_rule_11() {
+        let s = scenario(Extra::default()).await;
+        let mut b = s.gate.clone();
+        let i = nth(&b, "answer", 0);
+        let RecordBody::Answer { answer, decided_at, mut evidence } = body(&b.rows[i]) else { panic!() };
+        let mut pe = evidence.project.clone().unwrap().body;
+        pe.admins.retain(|a| a != "alex");
+        pe.admins.push("bob".into());
+        pe.admins.sort();
+        evidence.project = Some(Signed::new(pe, &s.gate_key, &evidence.team_id, "project"));
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        reseal(&mut b, &s.gate_key);
+        let r = verify(&b);
+        assert!(
+            r.failures
+                .iter()
+                .any(|f| f.check == "grant" && f.detail.contains("not signed by a machine of one of its admins")),
             "{r:#?}"
         );
     }

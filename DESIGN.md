@@ -1262,16 +1262,44 @@ Terms: `all`, `writes` (the classes `edit`, `write`, `shell`, `mcp` and `other`,
 kind of the activity log, such as `git push`) and `path:GLOB` (repository-relative, `*` within a part, `**` across
 parts, `?` one character). Limits: 32 rules, 8 terms a rule, 200 characters a term, 16 approvers.
 
-`command:` is best effort: segments are split at `&&`, `||`, `;`, `|`, `&` and newlines, quotes and a leading
-backslash are taken off the program, and `command` and `builtin` are skipped as wrappers. A command that runs text it
-is given (`sh -c`, `eval`, `xargs`, `$(...)`, backticks, a `$` in the program) is opaque and matches every `command:`
-term. `class:shell` is the sound rule for shell commands. `path:` sees `file_path`, `notebook_path` and `path` in the
-input and the files a Codex `apply_patch` names; paths inside shell commands are never seen.
+`command:` is best effort: segments are split at `&&`, `||`, `;`, `|`, `&` and newlines, and subshell parentheses
+are read as spaces. Each word loses its quotes and backslash escapes as the shell would take them off (`g''it` is
+`git`). Before the program, assignments, the shell words `!`, `{`, `}`, `if`, `then`, `elif`, `else`, `do`, `while`,
+`until` and `time`, and the wrappers `command`, `builtin`, `sudo`, `doas`, `env`, `nohup`, `npx`, `nice`, `ionice`,
+`stdbuf`, `setsid`, `timeout`, `taskset` and `chrt` (with their options, the values those take, and the duration or
+mask the last three take) are skipped. git's own options before its subcommand (`-C DIR`, `-c X=Y`, `--git-dir`,
+`--work-tree`, `--no-pager`, ...) are skipped too. `find -delete` counts as `rm` as well as `find`. A segment is opaque,
+and matches every `command:` term, when the command holds `$(...)`, backticks, `<(` or `>(`, the program has a `$`,
+`env -S` comes first, or the program runs code that is not seen here: a shell (`sh`, `bash`, `zsh`, ...), `eval`,
+`exec`, `source`, `.`, `xargs`, `watch`, `parallel`, `script`, `busybox`, an interpreter (`python*`, `perl`, `ruby`,
+`node`, `deno`, `bun`, `php`, `lua`, `pwsh`, `osascript`, `tclsh`, `Rscript`), `awk` and its kin, or `find` with
+`-exec` or `-ok`. A shell call whose input has `tty: true` (a process that takes input later) is opaque as well. What
+stays outside: any other program can run any command itself (a build script under `cargo build`, a `make` target, an
+npm script), and an alias or function the shell defines is not known here. Treating every program not on a short list
+as opaque was not done: it would make `command:git push` gate nearly every shell call, which `class:shell` already
+does. `class:shell` is the sound rule for shell commands.
+
+`path:` sees `file_path`, `notebook_path` and `path` in any tool's input (MCP tools' too) and the files a Codex
+`apply_patch` names; paths inside shell commands are never seen. Each path is placed with links resolved as far as it
+exists (the longest part that exists is resolved, the rest taken as written), so a new file written through a linked
+folder is placed where it lands. A path inside a repository that cannot be written as a plain relative path (a part
+that is not UTF-8 or holds a control character) matches every `path:` term. Globs are compared without regard to
+case on macOS and Windows, whose usual file systems do not tell `Migrations` from `migrations`, and with regard to
+case elsewhere.
+A policy with a `path:` term makes Claude Code's matcher `*`, since any tool can name a file.
 
 The wait is 30 s to 540 s (default 300 s). With no `--approver`, anyone the owner gave an approve grant over the
-session may answer. Which policy applies: of this machine's projects that are not archived, hold this machine and list
-the session's repository, in project-id order, the first whose policy has a matching rule decides the rule, the
-approvers and the wait.
+session may answer. Which policy applies: a call is judged in several repositories, in this order: the working
+folder's (its root's `origin` URL, as git reports it, cached 30 s), the session's as it was registered, every one this
+session's calls were seen in before on this daemon (up to 8 a session, for the last 1024 sessions, in memory), the
+repository of each file the call names (judged with its paths there), and the repository of each folder a shell
+command names with `git -C`, `--work-tree=` or `cd`. For each in turn, of this machine's projects that are not
+archived, hold this machine and list that repository, in project-id order, the first whose policy has a matching rule
+decides the rule, the approvers, the wait and the repository the request names. So rewriting a checkout's origin URL
+does not take a session that was seen in it out of its policy, and an edit of a covered checkout from a sibling or a
+parent folder is gated. What stays outside: a repository is named by its origin URL, which the agent can change; a
+session whose first call in a checkout comes after such a change, or a daemon restart, is judged by the new URL. A
+repository that no project lists is not gated, whatever the call does there.
 
 Where it lives: a policy is a `policy` row of the owner's approval record, sealed by the machine key, and the daemon
 folds the latest row per project into memory at start and after each change. Not `config.toml`, which an agent can
@@ -1362,9 +1390,14 @@ The approver's machine checks an `approval_ask` before it keeps it: well formed,
 active machine of the owner, under a grant held here that gives this person approve (the grantor is the owner, signed
 by an active machine of theirs, this machine pinned with its current entry, not revoked, not ended, a session scope
 that covers the request), created not after its clock allows, not past its deadline, and not seen before. It answers
-`approval_received` with `queued`, `busy` (at most 32 waiting, 8 per origin) or `refused`, and keeps a `received` row
-with the signed request and its input. A notification says whose session asks for which tool and until when; it never
-carries the input.
+`approval_received` with `queued`, `busy` (at most 32 waiting, 8 per origin; and from one gate machine at most 20
+asks a minute and 4 MiB of input an hour) or `refused`, and keeps a `received` row with the signed request and its
+input. A `busy` writes a `queue_full` row at most once a minute per gate machine. A notification says whose session
+asks for which tool and until when, at most once a minute per gate machine (`huddle approvals` lists every request that
+waits); it never carries the input. These bounds are policy choices: a gate machine, or a program running as its
+owner, that keeps asking and withdrawing can still add up to 20 `received` rows a minute, and the record is never
+pruned. When the input has `tty: true`, the window and terminal say that what the agent writes to that process later
+is not gated and will not be shown.
 
 `huddle approvals` lists what waits; `huddle approvals answer [ID]` (earliest deadline first) prints the whole request
 on the terminal and opens the approval window, titled "Huddle: approve at this computer": the session, repository,
@@ -1378,7 +1411,13 @@ answer is signed, recorded as `answered` and sent; if the gate is not connected 
 announces `approvals-v1`, until the deadline.
 
 Away: requests that pass their deadline leave the queue as `expired_unanswered`, and the gate denies on its own
-timeout. Owners cover absences by naming several approvers, or none, which means anyone with a live grant.
+timeout.
+
+The gate's daemon stopping: no request waits across a restart. At its next start the daemon writes a `withdrawn` row
+marked `abandoned` for each request of its team that has no `answer`, `timeout`, `no_approver`, `busy` or `withdrawn`
+row. An answer that arrives for a request this machine made and that no longer waits (decided, withdrawn, or abandoned)
+is an `answer_rejected` row when its signer sent it, at most 8 per request, so the approver's record and the gate's
+agree. Owners cover absences by naming several approvers, or none, which means anyone with a live grant.
 
 ### The approval record and `huddle approvals verify`
 
@@ -1408,7 +1447,11 @@ row every 3600 s with the same data. What it cannot see: project or local settin
 `--safe-mode`, `--restricted`, `--setting-sources`, managed `allowManagedHooksOnly`, and mods that approve a call the
 hook denied. A post-tool hook that reports a call the gate made no request for, and that a policy here gates
 (rebuilt from the input it sent, or, when the input was too large to send, from the tool name alone, a shell call
-then counting as opaque), is an `ungated` row with `gate_off` set when the gate was off. That is how a skipped
+then counting as opaque), is an `ungated` row with `gate_off` set when the gate was off. A call that a policy cleared
+in the last hour would have gated is an `ungated` row marked `policy_cleared`. The settings watch also compares the
+entry with the one `huddle gate` writes for the policies now (the whole command, with this daemon's own binary path,
+the matcher and the timeout) and records whether it is exactly that (`exact`); an entry that only mentions
+` gate-hook <agent> ` counts as present but not exact. That is how a skipped
 `PreToolUse` shows: a bypass mode, or a run without the pre-tool entry that still ran `PostToolUse`. When every hook is
 off, neither fires: the record shows only what the settings watch saw, and heartbeats with no `ran` rows.
 
@@ -1418,7 +1461,8 @@ invites, projects or sign-in proofs, and `head` is `{v, seq, hash, exported_at}`
 `approval-record-head-v1` under the team now. With `--out` the file is mode 0600. `--redact` sets every `input` to
 null; signatures and hashes still verify, and verify says the binding to the exact input is not checked.
 
-`huddle approvals verify [--since AGE] [--json] [--file BUNDLE] [--witness BUNDLE]... [--strict]` (without `--file`,
+`huddle approvals verify [--since AGE] [--json] [--file BUNDLE] [--witness BUNDLE]... [--team ID/FOUNDER]
+[--approver NAME=KEY]... [--strict]` (without `--file`,
 this machine's record, exported first) runs `approval::verify_bundle`, which is pure and needs no daemon:
 
 - V1: every row's seal verifies under its team with the bundle's machine; the head verifies and names the last row.
@@ -1429,18 +1473,32 @@ this machine's record, exported first) runs `approval::verify_bundle`, which is 
 - V4: each answer is signed by the approver machine its evidence names, passes `check_answer` against the matching
   request at `decided_at`, its evidence's team is the row's team, the member entries and admissions verify as
   `TeamState` verifies them and lead from the founder, and grant rules 1 and 3 to 11 hold at `decided_at` from the
-  evidence (`check_grant_at`, rule 11 against the embedded project entry). Rule 2 (revoked) is known only as far as
-  the gate knew it; rule 12 is not checked offline.
+  evidence (`check_grant_at`, rule 11 against the embedded project entry, which must be signed by a machine of one
+  of its admins). Rule 2 (revoked) is known only as far as the gate knew it; rule 12 is not checked offline. The
+  member entries verify and lead from the founder, but `TeamState::may_take` (who may give a person's name to a
+  machine) is not applied: it depends on which machines held the name at the time, which the evidence cannot show.
+  With `--team ID/FOUNDER`, the bundle and every answer's evidence must be of that team. With `--approver NAME=KEY`
+  (repeat for more), an answer in that name signed by any other key fails ("approver pin"). Every allow in the span is
+  listed with the full key that signed it and how that key is tied to the name: `pinned`, `witness` (the answer is in
+  that machine's own bundle) or `evidence` (only this record's evidence, which the record's owner chose; a warning,
+  "identity").
 - V5: at most one answer row per request, at most one allow per tool call, and every answer after its request.
 - V6: each request's `policy_hash` is the latest policy row's for its project before it; else "policy changed outside
   `huddle gate`".
 - V7: `ran_changed`, `ran_after_deny` and `ungated` rows fail; an ungated row with `gate_off` says the gate was off.
-- V8, warnings (failures with `--strict`): gate-off periods; settings rows showing the entry missing, not blocking, or
-  every hook off while a policy existed ("hooks reported off"); gaps of more than 7200 s between rows while a policy
+  An `ungated` row marked `policy_cleared` (and not `gate_off`) is a warning.
+- V8, warnings (failures with `--strict`): gate-off periods; each period from a policy row that clears a project's
+  policy to the next policy row for it ("policy cleared"); settings rows showing the entry missing, not blocking, not
+  exactly the one `huddle gate` writes, or every hook off while a policy existed ("hooks reported off"); gaps of more than 7200 s between rows while a policy
   existed (the daemon was not running, or rows were cut); rows of another team.
-- V9, with `--witness` (approvers' own bundles): each witness's V1 and V2; every request the witness answered from
-  this machine must be in the record with an answer, rejection, timeout or withdrawal; every allow in the record from
-  a witness's machine must be in that witness's record, signed the same. A miss is "the records disagree".
+- V9, with `--witness` (approvers' own bundles): each witness's V1 and V2; the witness's own team copy must hold its
+  machine as its person and be of the record's team; every request the witness answered from this machine must be in
+  the record with an answer, rejection, timeout or withdrawal; every allow in the record from a witness's machine must
+  be in that witness's record, signed the same; every answer in the witness's person's name must be signed by the
+  witness's machine (a failure when the witness's team copy does not hold the signing key as that person's, a warning
+  when it is another of their machines); and every other answer's signing key must be held as the named person's in
+  the witness's team copy (a failure when it is held as someone else's, a warning when it is not held at all). A miss
+  is "the records disagree".
 
 Exit codes: 0 when nothing failed, 1 on a failure (or a warning with `--strict`), 2 when a bundle cannot be read. The
 text ends with what was not checked: grant rule 12, revokes the gate never received, whether the record is complete,
@@ -1461,11 +1519,17 @@ a control the owner places on their own agent, and a record for others to check.
 
 What cannot be forged from the owner's machine: an approver's signed answer; that answer's binding to one request id,
 nonce and hash of the session, tool_use_id, tool, cwd and the exact input; and an approver's own record of what they
-answered. A rebuilt record can leave rows out, but it cannot contain an allow that the approver did not sign.
+answered. A rebuilt record can leave rows out. It can also hold an allow signed by a key the owner made up, with
+member entries, admissions, a grant and a project entry, all signed by the owner's own admitted machine, that name
+that key as the approver's: the record alone cannot tell it from a real one, since the owner chooses the evidence.
+What catches it is a key known from elsewhere: the approver's own bundle (`--witness`), whose team copy does not hold
+the made-up key as theirs, or their key given with `--approver`. Verify warns of every allow tied to its name by the
+record's evidence only, and prints the full key.
 
 What `huddle approvals verify` proves about a bundle: the rows form one unbroken chain from row 1, each sealed by the
 gate machine's key; every allow was signed by a machine the embedded roster entries name as that person, admitted
-back to the founder; it was signed under an approve grant from the owner that, by the gate's clock at `decided_at`,
+back to the founder (that the machine is that person's is proven only for allows whose key is pinned or found in a
+witness bundle); it was signed under an approve grant from the owner that, by the gate's clock at `decided_at`,
 was live, pinned to that machine entry and covered the session; it answered exactly that request and input; no request
 or tool call was allowed twice; each call that `PostToolUse` reported after an allow ran with the approved input; and
 each policy-matching call that `PostToolUse` reported without a request is listed as a failure.
@@ -1481,7 +1545,12 @@ Witness bundles: comparing with approvers' own bundles (`--witness`) turns delet
 requests into failures. Requests that never reached an approver leave no witness.
 
 What the gate cannot cover: what a command reads at run time (a script's contents); calls `PreToolUse` does not fire
-for (injected skill shell commands, @-referenced files); input changed after the gate by another hook's
+for (injected skill shell commands, @-referenced files; in Codex, `write_stdin`, which by Codex's source as
+docs/agent-capabilities.md records it fires no `PreToolUse`, so input written to a process that `exec_command` started
+is never seen: unverified at runtime; a call with `tty: true` is therefore opaque to `command:` rules, and under
+`class:shell` the approver who allows it allows whatever is written to it later); a program that runs another one the
+command line does not name (`command:` rules); a repository whose origin URL the agent changed before the session's
+first call there; input changed after the gate by another hook's
 `updatedInput`, which shows afterwards as `ran_changed` only when `PostToolUse` fires.
 
 The approver's machine: a program running as the approver can open approval windows and refuse. It can allow only if

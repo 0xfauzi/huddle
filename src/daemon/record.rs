@@ -161,9 +161,12 @@ impl Daemon {
     /// settings row when they changed, and a heartbeat row every `HEARTBEAT_SECS`. Blocking: reads files, and may run
     /// `claude --version`.
     pub(super) fn settings_watch(&self) {
-        let policies = !self.gate.lock().unwrap().policies.is_empty();
-        let version = if policies { self.claude_version_cached() } else { None };
-        self.settings_note(crate::setup::gate_settings_seen(version), Instant::now());
+        let spec = {
+            let gs = self.gate.lock().unwrap();
+            crate::gate::spec(&gs.policies.values().map(|(p, _)| p.clone()).collect::<Vec<_>>())
+        };
+        let version = if spec.is_some() { self.claude_version_cached() } else { None };
+        self.settings_note(crate::setup::gate_settings_seen(version, spec.as_ref()), Instant::now());
     }
 
     /// What the settings watch does with what it read at `now`.
@@ -275,7 +278,7 @@ pub(crate) mod fixture {
         }
     }
 
-    pub fn seen(d: &Daemon, id: &str, input: &Value) {
+    pub async fn seen(d: &Daemon, id: &str, input: &Value) {
         let canonical = approval::canonical_json(input);
         let s = SeenCall {
             tool_use_id: id.into(),
@@ -284,7 +287,7 @@ pub(crate) mod fixture {
             input: Some(canonical),
             failed: false,
         };
-        d.gate_seen(KEY, Some(CWD), s);
+        d.gate_seen(KEY, Some(CWD), s).await;
     }
 
     /// One gated call on `a`, answered on `b` by its person with `decision`: whether the gate allowed it.
@@ -323,21 +326,21 @@ pub(crate) mod fixture {
         let push = json!({"command": "git push origin main", "description": "push"});
         let clean = json!({"command": "rm -rf build"});
         assert!(gated(&w.a, &w.b, "t1", &push, Decision::Allow).await);
-        seen(&w.a, "t1", &push);
+        seen(&w.a, "t1", &push).await;
         assert!(!gated(&w.a, &w.b, "t2", &clean, Decision::Refuse).await);
         assert!(gated(&w.a, &w.b, "t3", &clean, Decision::Allow).await);
         if extra.ran_changed {
-            seen(&w.a, "t3", &json!({"command": "rm -rf /"}));
+            seen(&w.a, "t3", &json!({"command": "rm -rf /"})).await;
         }
         if extra.ran_after_deny {
-            seen(&w.a, "t2", &clean);
+            seen(&w.a, "t2", &clean).await;
         }
         if extra.ungated {
-            seen(&w.a, "t9", &push);
+            seen(&w.a, "t9", &push).await;
         }
         if extra.ungated_gate_off {
             w.a.gate_turn(false).unwrap();
-            seen(&w.a, "t10", &push);
+            seen(&w.a, "t10", &push).await;
         }
         let link_secret = w.a.team_state().unwrap().link_secret().unwrap().to_string();
         Scenario {
@@ -445,7 +448,11 @@ mod tests {
         let d = in_team();
         d.record_start();
         let id = ulid::Ulid::generate().to_string();
-        d.record_now(&RecordBody::Withdrawn {}, Refs { request: Some(&id), ..Default::default() }, Some(&id));
+        d.record_now(
+            &RecordBody::Withdrawn { abandoned: false },
+            Refs { request: Some(&id), ..Default::default() },
+            Some(&id),
+        );
         let before = rows(&d);
         // What leaving and being removed do to the store.
         {
@@ -524,6 +531,23 @@ mod tests {
                 "claude-code: the gate's entry is missing (hooks reported off)",
                 "claude-code: disableAllHooks is on (hooks reported off)"
             ],
+            "{r:#?}"
+        );
+        // An entry that names the gate but is not the one the gate writes: recorded, and warned.
+        let expect = crate::setup::GateExpected {
+            command: "'/bin/huddle' gate-hook claude-code --budget 320".into(),
+            matcher: "*".into(),
+            timeout: 340,
+        };
+        let mut faked = entry(json!({}));
+        faked["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = json!("true # gate-hook claude-code --budget 320");
+        let seen = crate::setup::gate_seen_expecting(&faked, "claude-code", None, Some(&expect));
+        assert!(seen.entry && seen.on_failure_block && seen.exact == Some(false));
+        w.a.settings_note(vec![seen], t0 + Duration::from_secs(HEARTBEAT_SECS + 180));
+        let b = w.a.approval_export(false).unwrap();
+        let r = approval::verify_bundle(&b, &Default::default(), b.exported_at);
+        assert!(
+            r.warnings.iter().any(|f| f.check == "settings" && f.detail.contains("not the one `huddle gate` writes")),
             "{r:#?}"
         );
     }

@@ -34,10 +34,17 @@ impl Daemon {
         if off {
             out.push(format!("Approval gate: off on this machine ({n} policies): run `{CLI} gate on`"));
         } else if n > 0 {
-            let seen = crate::setup::gate_settings_seen(None);
+            let spec = {
+                let gs = self.gate.lock().unwrap();
+                crate::gate::spec(&gs.policies.values().map(|(p, _)| p.clone()).collect::<Vec<_>>())
+            };
+            let seen = crate::setup::gate_settings_seen(None, spec.as_ref());
             let claude = seen.iter().find(|s| s.agent == "claude-code");
             let missing = match claude {
                 Some(s) if s.disable_all_hooks => Some("Claude Code has every hook off (disableAllHooks)"),
+                Some(s) if s.entry && s.exact == Some(false) => {
+                    Some("Claude Code entry is not the one the gate writes (command, matcher or timeout changed)")
+                }
                 Some(s) if s.entry && s.on_failure_block => None,
                 Some(s) if s.entry => Some("Claude Code entry present without onFailure block"),
                 _ => Some("Claude Code entry missing"),

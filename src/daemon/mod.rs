@@ -81,6 +81,7 @@ pub async fn run(service: bool) -> Result<()> {
     daemon.grants_rescope();
     if daemon.team_state().is_some() {
         daemon.record_start();
+        daemon.approvals_recover();
         daemon.gate_start();
     }
     if daemon.team_state().is_some()

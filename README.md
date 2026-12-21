@@ -200,6 +200,13 @@ huddle gate off                                                # the way out: st
   answer (repeat for more; none means anyone you gave an approve grant), `--wait` how long a call waits (30s to 9m,
   default 5m). It writes a `PreToolUse` entry into Claude Code's settings (and Codex's hooks) that blocks the call if
   the hook fails. `huddle gate clear PROJECT` takes a policy away.
+- **`command:` rules are best effort.** They read the command line, not what it runs. Shells, `eval`, `xargs`,
+  interpreters (`python3`, `perl`, `node`, ...), `awk`, `find -exec`, `$(...)` and a process started with a terminal
+  match every `command:` rule, but any other program can still run `git push` itself (a build script, a `make`
+  target, an npm script). Use `class:shell` to gate every shell call.
+- **Which repository.** A call is judged in the repository of its working folder (as its `origin` URL names it), in
+  every repository the session was seen in before, and in the repositories of the files and the `git -C` or `cd`
+  folders it names.
 - **What the approver sees.** A notification, then, after `huddle approvals answer`, the whole request on their
   terminal and in a window: whose session, the repository and folder, the rule, the deadline, the call (a diff for
   edits, the command for shell) and every field of its input exactly, with a request hash that the terminal shows too.
@@ -212,9 +219,16 @@ huddle gate off                                                # the way out: st
   signed, `--redact` without the inputs. `huddle approvals verify --file FILE` checks a bundle anywhere, with no
   daemon: the hash chain and seals, each allow's signature, the grant it was given under at the time, single use, the
   policy each request was judged under, and calls that ran changed, after a deny, or with no request. `--witness
-  BOB.json` compares with the approver's own record, which catches answered requests cut from yours.
-- **Which agents.** Claude Code and Codex (Codex unverified at runtime). Gemini CLI, Antigravity and Copilot CLI are
-  not gated: their hooks do not block when the hook fails. opencode and Cursor have no gate.
+  BOB.json` compares with the approver's own record, which catches answered requests cut from yours and an allow
+  signed by a machine the approver's own team copy does not hold as theirs. `--approver bob=KEY` and `--team
+  ID/FOUNDER` pin keys you know from elsewhere (the `machine`, `team.id` and `team.founder` of the approver's own
+  export). Without a witness or a pinned key, only the record's own evidence says which machine is bob's, and the
+  record's owner chose that evidence: verify warns of it and prints the full key that signed each allow.
+- **Which agents.** Claude Code and Codex (Codex unverified at runtime). In Codex, what an agent writes later to a
+  process it started (`write_stdin`) fires no pre-tool hook, by Codex's source (unverified at runtime): a
+  process started with a terminal counts as matching every `command:` rule, and the approver is told that what is
+  written to it later is not gated. Gemini CLI, Antigravity and Copilot CLI are not gated: their hooks do not block
+  when the hook fails. opencode and Cursor have no gate.
 - **The boundary.** The gate runs on your machine, under your account. You, or any program running as you, your agent
   included, can remove the hook or the policy, turn hooks off, stop the daemon, or delete the record. What nobody on
   your machine can forge is the approver's signed answer, bound to that one call and its exact input. The record shows
