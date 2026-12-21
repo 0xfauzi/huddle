@@ -8,7 +8,7 @@ when Huddle's hooks are missing from Claude Code's settings, and when a relay ca
 a proxy). Claude Code is a stand-in script on PATH; no agent's real settings are read or written (each machine has its
 own temporary HOME and CLAUDE_CONFIG_DIR). Finds the other machine on the local network, so it needs no internet.
 """
-import json, os, socket, subprocess, sys, tempfile, threading, time
+import json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -241,5 +241,12 @@ finally:
         if not all(results) and os.path.exists(log):
             print(f"--- {who} daemon.log (tail)\n" + "".join(open(log).readlines()[-15:]))
 
+passed = bool(results) and all(results)
 print(f"\n{sum(results)}/{len(results)} passed")
-sys.exit(0 if results and all(results) else 1)
+# D holds each machine's key, home and the report: removed when every check passes (unless HUDDLE_E2E_KEEP=1), kept
+# on a failure for a look.
+if not passed:
+    print(f"Kept for a look: {D}", flush=True)
+elif os.environ.get("HUDDLE_E2E_KEEP") != "1":
+    shutil.rmtree(D, ignore_errors=True)
+sys.exit(0 if passed else 1)

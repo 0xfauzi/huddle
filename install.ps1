@@ -1,4 +1,4 @@
-# Installs huddle from a GitHub release of 0xfauzi/huddle, for Windows (PowerShell 5.1 or 7).
+# Installs huddle from a GitHub release of 0xfauzi/huddle, for Windows (written for PowerShell 5.1 and 7; run in neither yet).
 #
 #   powershell -ExecutionPolicy Bypass -File install.ps1               the latest release
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.1.0
@@ -13,6 +13,8 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Repo = "0xfauzi/huddle"
+# Windows PowerShell 5.1 on an older .NET may not offer TLS 1.2 by default, which GitHub needs (unverified on Windows).
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 function Fail($msg) {
     Write-Host "huddle install: $msg"
@@ -46,22 +48,35 @@ try {
     } catch {
         $gh = Get-Command gh -ErrorAction SilentlyContinue
         $signedIn = $false
-        if ($gh) { & gh auth status *> $null; $signedIn = ($LASTEXITCODE -eq 0) }
+        if ($gh) {
+            # In Windows PowerShell 5.1 a native program's redirected stderr becomes an error record, which "Stop" would
+            # turn into a terminating error: only the exit code is wanted here.
+            $ErrorActionPreference = "Continue"
+            try { & gh auth status *> $null } catch {}
+            $signedIn = ($LASTEXITCODE -eq 0)
+            $ErrorActionPreference = "Stop"
+        }
         if (-not $signedIn) {
             Fail ("could not download $asset ($Version) from github.com/$Repo.`n" +
-                "  The repository is private, so a plain download is refused. Either:`n" +
+                "  A plain download did not work: while the repository is private it is refused, and it also needs a network`n" +
+                "  that reaches github.com. Either:`n" +
                 "  - install the GitHub CLI (https://cli.github.com), run ``gh auth login`` with an account that can see $Repo, and run this again; or`n" +
                 "  - download $asset and $asset.sha256 from the release page in your browser, compare`n" +
                 "    (Get-FileHash $asset).Hash with the first word of the .sha256 file, unzip it, and put huddle.exe in a folder on your PATH; or`n" +
                 "  - build from source (README.md).")
         }
-        Write-Host "A plain download was refused (the repository is private); using the GitHub CLI you are signed in to."
+        Write-Host "A plain download did not work (while the repository is private it is refused); using the GitHub CLI you are signed in to."
         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $tmp $asset), (Join-Path $tmp "$asset.sha256")
         $ghArgs = @("release", "download")
         if ($Version -ne "latest") { $ghArgs += $Version }
         $ghArgs += @("--repo", $Repo, "--dir", $tmp, "--pattern", $asset, "--pattern", "$asset.sha256")
+        $ErrorActionPreference = "Continue"
         & gh @ghArgs
+        $ErrorActionPreference = "Stop"
         if ($LASTEXITCODE -ne 0) { Fail "gh could not download $asset from $Repo ($Version). Check that the release exists and that your GitHub account can see $Repo (gh release list --repo $Repo)." }
+        if (-not ((Test-Path (Join-Path $tmp $asset)) -and (Test-Path (Join-Path $tmp "$asset.sha256")))) {
+            Fail "gh did not download both $asset and $asset.sha256 from $Repo ($Version): nothing was installed"
+        }
         $how = "with gh"
     }
 
@@ -97,7 +112,9 @@ try {
         Write-Host "$Dir is on your PATH."
     } else {
         Write-Host "$Dir is not on your PATH. To add it for your account, run this and open a new terminal:"
-        Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$Dir', 'User')"
+        # Inside single quotes an apostrophe is written twice (a folder such as C:\Users\O'Brien).
+        $quotedDir = $Dir -replace "'", "''"
+        Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$quotedDir', 'User')"
     }
     Write-Host "Next: ``huddle init <team> --as <you>`` to start a team, or ``huddle join <link> --as <you>`` to join one."
 } finally {

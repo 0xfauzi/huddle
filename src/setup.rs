@@ -493,14 +493,33 @@ fn status_line_cmd(exe: &Path) -> Option<String> {
     }
 }
 
-/// Whether a `statusLine` entry is one Huddle wrote: a command that is a `huddle` program (at any path) or this one,
-/// and `statusline`, nothing else.
+/// Whether a `statusLine` entry is one Huddle wrote: a command that is one shell word naming a `huddle` program (at any
+/// path) or this one, then `statusline`, nothing else. A command of the person's own that merely ends that way (a
+/// pipeline or a list, say) is theirs.
 pub(crate) fn status_line_ours(entry: &Value, exe: &Path) -> bool {
     let Some(cmd) = entry.get("command").and_then(Value::as_str) else { return false };
     let Some(prog) = cmd.trim().strip_suffix(" statusline") else { return false };
-    let prog = prog.trim().trim_start_matches("& ").trim_matches(|c| c == '\'' || c == '"');
-    let file = prog.rsplit(['/', '\\']).next().unwrap_or(prog).to_ascii_lowercase();
-    file == "huddle" || file == "huddle.exe" || same_path(prog, exe) || same_path(&prog.replace('/', "\\"), exe)
+    let Some(prog) = one_shell_word(prog.trim()) else { return false };
+    let file = prog.rsplit(['/', '\\']).next().unwrap_or(&prog).to_ascii_lowercase();
+    file == "huddle" || file == "huddle.exe" || same_path(&prog, exe) || same_path(&prog.replace('/', "\\"), exe)
+}
+
+/// The path a command word names, if `word` is exactly one word as `shell_cmd` writes it: bare with no character a
+/// shell treats specially, or in one pair of single quotes (POSIX `'\''` or PowerShell `''` for a quote inside, and
+/// PowerShell's `& ` before it), or in one pair of double quotes with nothing a shell expands inside.
+fn one_shell_word(word: &str) -> Option<String> {
+    let word = word.strip_prefix("& ").map(str::trim_start).unwrap_or(word);
+    if let Some(inner) = word.strip_prefix('\'').and_then(|w| w.strip_suffix('\'')) {
+        let inner = inner.replace("'\\''", "\0").replace("''", "\0");
+        return (!inner.contains('\'')).then(|| inner.replace('\0', "'"));
+    }
+    if let Some(inner) = word.strip_prefix('"').and_then(|w| w.strip_suffix('"')) {
+        return (!inner.contains(['"', '$', '`', '\n', '\r'])).then(|| inner.to_string());
+    }
+    word.chars()
+        .all(|c| c.is_alphanumeric() || "/\\:._-~+@%,".contains(c))
+        .then(|| word.to_string())
+        .filter(|w| !w.is_empty())
 }
 
 /// Huddle's status line in Claude Code's settings: written only where none is set, kept up to date where it is
@@ -2032,6 +2051,18 @@ mod tests {
         let mut r = Report::default();
         claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
         assert!(r.notes.is_empty(), "{:?}", r.notes);
+        // Theirs that ends in a path to a `huddle` program and `statusline`, after their own output: kept by setup and
+        // by remove.
+        let compound = json!({ "type": "command", "command": "input=$(cat); printf '%s' \"$(git branch --show-current) \"; \
+                                printf '%s' \"$input\" | ~/.local/bin/huddle statusline" });
+        let mut v = read_json(&path).unwrap();
+        v["statusLine"] = compound.clone();
+        std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
+        assert_eq!(read_json(&path).unwrap()["statusLine"], compound);
+        claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
+        assert_eq!(read_json(&path).unwrap()["statusLine"], compound);
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
         // A check of the hooks alone (doctor) neither writes it nor counts it as a change.
         let mut v = read_json(&path).unwrap();
         v.as_object_mut().unwrap().remove("statusLine");
@@ -2050,6 +2081,9 @@ mod tests {
             "C:/Users/al/AppData/Local/Programs/huddle/huddle.exe statusline",
             "& 'C:\\Users\\Al Smith\\huddle.exe' statusline",
             "huddle statusline",
+            "'/home/o'\\''brien/bin/huddle' statusline",
+            "& 'C:\\Users\\O''Brien\\huddle.exe' statusline",
+            "\"/opt/my tools/huddle\" statusline",
         ] {
             assert!(status_line_ours(&json!({ "command": cmd }), Path::new("/x/y")), "{cmd}");
         }
@@ -2058,6 +2092,13 @@ mod tests {
             "huddle statusline; echo mine",
             "sh -c 'huddle statusline'",
             "/usr/bin/nothuddle statusline",
+            "input=$(cat); printf '%s' \"$(git branch --show-current) \"; printf '%s' \"$input\" | ~/.local/bin/huddle statusline",
+            "git branch --show-current; /usr/local/bin/huddle statusline",
+            "cat | /usr/local/bin/huddle statusline",
+            "echo hi && huddle statusline",
+            "$(echo /tmp/huddle) statusline",
+            "'/a'; rm -rf x; '/b/huddle' statusline",
+            "\"/a/$(id)/huddle\" statusline",
             "huddle who",
         ] {
             assert!(!status_line_ours(&json!({ "command": cmd }), Path::new("/x/y")), "{cmd}");

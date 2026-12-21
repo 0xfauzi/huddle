@@ -471,10 +471,13 @@ trust, the approval gate); the last hook event of each agent and, where its hook
 (a terminal, `claude -p`, `codex exec`; other hosts show as unknown); and which program would show a confirmation
 window. It exits 1 when there is a problem.
 
-It changes nothing: it does not start the daemon (any other command does), set anything up or repair anything. It runs
-each agent's `--version` with a throwaway home folder, so the agent cannot write into its real settings. The report has
-no keys beyond the short machine id, no prompts, no file contents and no account name or email, and paths under your
-home folder are shortened to `~`; it does name your team, its people and machines. Read it before you send it.
+It changes nothing: it does not start the daemon (any other command does), set anything up or repair anything. With
+`--peer` the daemon dials that teammate's machines now, and `--report` writes the report file. It runs each agent's
+`--version` with a throwaway home folder, so the agent does not write into its real settings (checked on Linux only).
+The report has no keys beyond the short machine id, no prompts, no file contents and no account name or email, and
+paths under your home folder are shortened to `~`; it does name your team, its people and machines. The name you chose
+with `--as` and machine names (by default, the computer's host name) may identify you or a teammate. Read it before you
+send it.
 
 To see whether an app (Claude Code's desktop app, an editor extension) runs Huddle's hooks: send one prompt there, then
 run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.md#troubleshooting).

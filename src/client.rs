@@ -31,8 +31,9 @@ struct Conn {
     unmatched: Arc<Mutex<Option<String>>>,
 }
 
-/// How long a call waits for the daemon's answer, at most: an older daemon never answers a request it doesn't know
-/// (it fails it under no id), and the caller mustn't wait for good. Calls that wait on purpose get that long, and more.
+/// How long a call waits for the daemon's answer, at most: an older daemon fails a request it doesn't know under no id
+/// (the call is then told at once, through `unmatched`), and a stuck daemon never answers; the caller mustn't wait for
+/// good. Calls that wait on purpose get that long, and more.
 fn patience(req: &Request) -> Duration {
     match req {
         // Up to 10 minutes each, for a message or the person's answer.
@@ -43,10 +44,10 @@ fn patience(req: &Request) -> Duration {
         Request::ConfirmWait { .. } => Duration::from_secs(300),
         // The gate waits for a teammate's answer, within the hook's budget.
         Request::GateCheck(c) => Duration::from_secs(c.budget_secs.saturating_add(30)),
-        // `huddle doctor`: an older daemon never answers it, so not long; with a peer to dial, as long as that takes.
+        // `huddle doctor`: not long, for a stuck daemon; with a peer to dial, as long as that takes.
         Request::Doctor { peer: None } => Duration::from_secs(10),
         Request::Doctor { peer: Some(_) } => Duration::from_secs(60),
-        // The status line: an older daemon never answers it, and Claude Code waits for the line.
+        // The status line: Claude Code waits for the line, so not long, for a stuck daemon.
         Request::StatusLine { .. } => Duration::from_secs(2),
         // An approval window is only started: the default.
         Request::ApprovalOpen { .. } => Duration::from_secs(120),

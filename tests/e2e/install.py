@@ -7,10 +7,12 @@ stand-in versions, serves them from 127.0.0.1, and checks that install.sh:
 - installs the archive for this computer into the folder asked for (or ~/.local/bin), and the program runs;
 - says whether that folder is on PATH, and touches nothing outside it (the temporary HOME holds only that folder);
 - refuses an archive whose checksum does not match, and a .sha256 file that names another archive, installing nothing;
+- reads a .sha256 file with Windows line ends, and takes `--dir=~/bin` as the home folder's bin;
 - fails with a plain message for a version that does not exist;
 - through a file:// URL too;
 - falls back to `gh release download` (a stand-in `gh` on PATH) when a plain download is refused, with the version
-  named or not, and checks that download the same way; with gh not signed in, says what to do.
+  named or not, and checks that download the same way (and says so when it lacks the .sha256); with gh not signed in,
+  says what to do.
 Runs install.sh with `sh` (dash where /bin/sh is dash) and with bash. macOS is not covered here.
 """
 import hashlib, http.server, os, platform, shutil, subprocess, sys, tarfile, tempfile, threading
@@ -66,6 +68,12 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 good = release("v9.9.9")
 release("v9.9.8", sha="0" * 64)
 release("v9.9.7", named="huddle-other.tar.gz")
+# v9.9.6: the good archive, its .sha256 with Windows line ends. v9.9.5: the good archive, no .sha256.
+for v in ("v9.9.6", "v9.9.5"):
+    os.makedirs(os.path.join(REL, v))
+    shutil.copy(os.path.join(REL, "v9.9.9", ASSET), os.path.join(REL, v, ASSET))
+with open(os.path.join(REL, "v9.9.6", ASSET + ".sha256"), "w", newline="") as f:
+    f.write(f"{good}  {ASSET}\r\n")
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 URL = f"http://127.0.0.1:{server.server_address[1]}"
@@ -104,6 +112,13 @@ try:
     check("a version that is not one is refused", code != 0 and "a version looks like v0.1.0" in out, out)
     check("none of them installed anything", files_under(home) == [], str(files_under(home)))
 
+    home = os.path.join(D, "home-crlf")
+    os.makedirs(home)
+    code, out = run(home, "v9.9.6", "--dir=~/bin", HUDDLE_DOWNLOAD_URL=URL)
+    check("a .sha256 file with Windows line ends is read", code == 0 and "Checksum ok" in out, out)
+    check("--dir=~/bin is the home folder's bin", files_under(home) == ["bin/huddle"]
+          and f'export PATH="{home}/bin:' in out, str(files_under(home)) + out)
+
     home = os.path.join(D, "home-file")
     os.makedirs(home)
     code, out = run(home, "v9.9.9", HUDDLE_DOWNLOAD_URL="file://" + REL)
@@ -122,7 +137,10 @@ shift 2
 tag=v9.9.9; dir=; pats=
 while [ $# -gt 0 ]; do case "$1" in --repo) shift 2;; --dir) dir=$2; shift 2;; --pattern) pats="$pats $2"; shift 2;;
   *) tag=$1; shift;; esac; done
-for p in $pats; do cp "{REL}/$tag/$p" "$dir/" || exit 1; done
+# As the real one: a pattern that matches no file of the release is skipped, as long as one matches.
+got=0
+for p in $pats; do cp "{REL}/$tag/$p" "$dir/" 2>/dev/null && got=1; done
+[ $got = 1 ]
 """)
     os.chmod(os.path.join(fake, "gh"), 0o755)
     # curl and wget that always fail stand in for github.com refusing a private repository.
@@ -145,6 +163,10 @@ for p in $pats; do cp "{REL}/$tag/$p" "$dir/" || exit 1; done
           and "does not match its checksum" in out, out)
     check("gh was asked for that version", "release download v9.9.8 --repo 0xfauzi/huddle" in open(log).read(),
           open(log).read())
+    code, out = run(os.path.join(D, "home-gh3"), "v9.9.5", path=path)
+    check("a gh download without the .sha256 says so and installs nothing", code != 0
+          and "did not download both" in out and "nothing was installed" in out
+          and not os.path.exists(os.path.join(D, "home-gh3", ".local", "bin", "huddle")), out)
     no_gh = os.path.join(D, "nogh")
     os.makedirs(no_gh)
     for name in ("curl", "wget"):

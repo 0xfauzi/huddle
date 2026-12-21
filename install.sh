@@ -32,6 +32,7 @@ while [ $# -gt 0 ]; do
 		shift 2
 		;;
 	--dir=*)
+		# The shell expands a leading ~ only for `--dir ~/bin`, not for `--dir=~/bin`: done below.
 		dir="${1#--dir=}"
 		shift
 		;;
@@ -46,6 +47,14 @@ while [ $# -gt 0 ]; do
 		;;
 	esac
 done
+
+[ -n "$dir" ] || fail "--dir needs a folder"
+case "$dir" in
+"~") dir="$HOME" ;;
+"~/"*) dir="$HOME/${dir#"~/"}" ;;
+/*) ;;
+*) dir="$(pwd)/$dir" ;;
+esac
 
 case "$version" in
 latest | v[0-9]*) ;;
@@ -83,14 +92,23 @@ else
 fi
 
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t huddle)
-trap 'rm -rf "$tmp"' EXIT INT TERM
+trap 'rm -rf "$tmp"' EXIT
+# An interrupt ends the script (and so runs the EXIT trap): a trap alone would carry on after it.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # A plain download of one file into $tmp; fails quietly.
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
 		curl -fsSL --proto "$proto" --retry 2 -o "$tmp/$2" "$1" 2>/dev/null
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O "$tmp/$2" "$1"
+		# HTTPS only, as with curl, where this wget can be told so (BusyBox's cannot; it is then not used).
+		if [ "$proto" = '=https' ]; then
+			wget --help 2>&1 | grep -q -- --https-only || return 1
+			wget -q --https-only -O "$tmp/$2" "$1"
+		else
+			wget -q -O "$tmp/$2" "$1"
+		fi
 	else
 		return 1
 	fi
@@ -117,19 +135,22 @@ if fetch "$url/$asset" "$asset" && fetch "$url/$asset.sha256" "$asset.sha256"; t
 	:
 elif [ -z "$base" ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 	rm -f "$tmp/$asset" "$tmp/$asset.sha256"
-	say "A plain download was refused (the repository is private); using the GitHub CLI you are signed in to."
+	say "A plain download did not work (while the repository is private it is refused); using the GitHub CLI you are signed in to."
 	tag=""
 	[ "$version" = latest ] || tag="$version"
 	# shellcheck disable=SC2086 # $tag is empty for the latest release, or one word
 	gh release download $tag --repo "$REPO" --dir "$tmp" --pattern "$asset" --pattern "$asset.sha256" ||
 		fail "gh could not download $asset from $REPO ($version). Check that the release exists and that your GitHub account can see $REPO (gh release list --repo $REPO)."
+	[ -s "$tmp/$asset" ] && [ -s "$tmp/$asset.sha256" ] ||
+		fail "gh did not download both $asset and $asset.sha256 from $REPO ($version): nothing was installed"
 	how="with gh"
 else
 	if [ -n "$base" ]; then
 		fail "could not download $url/$asset (or its .sha256)"
 	fi
 	fail "could not download $asset ($version) from github.com/$REPO.
-  The repository is private, so a plain download is refused. Either:
+  A plain download did not work: while the repository is private it is refused, and it also needs curl or wget
+  and a network that reaches github.com. Either:
   - install the GitHub CLI (https://cli.github.com), run \`gh auth login\` with an account that can see $REPO, and run this again; or
   - download $asset and $asset.sha256 from the release page in your browser, check the archive with
     \`shasum -a 256 -c $asset.sha256\`, unpack it with \`tar -xzf $asset\`, and move \`huddle\` into a folder on your PATH; or
@@ -137,7 +158,9 @@ else
 fi
 
 # Check before unpacking: the .sha256 file names this archive and holds its hash.
-line=$(head -n 1 "$tmp/$asset.sha256")
+[ -s "$tmp/$asset.sha256" ] || fail "$asset.sha256 is missing or empty: nothing was installed"
+# A file saved on Windows may end its line with a carriage return.
+line=$(head -n 1 "$tmp/$asset.sha256" | tr -d '\r')
 want=$(printf '%s\n' "$line" | cut -d' ' -f1 | tr 'A-F' 'a-f')
 named=$(printf '%s\n' "$line" | sed 's/^[0-9a-fA-F]* [ *]\{0,1\}//')
 [ "$named" = "$asset" ] || fail "$asset.sha256 is for \"$named\", not $asset: nothing was installed"

@@ -82,8 +82,10 @@ def in_terminal(who, args, answer=None, code_re=rb"type this code into it(?: to 
         if m and not answered:
             answered = True
             if answer is not None:
-                with open(os.path.join(H[who], "confirm-answer"), "w") as f:
+                # Written whole, then put in place: the stand-in window must never read it half written.
+                with open(os.path.join(H[who], "confirm-answer.part"), "w") as f:
                     f.write(answer(m.group(1).decode()))
+                os.replace(os.path.join(H[who], "confirm-answer.part"), os.path.join(H[who], "confirm-answer"))
     try:
         os.waitpid(pid, 0)
     except ChildProcessError:

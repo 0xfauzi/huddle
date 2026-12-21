@@ -798,10 +798,15 @@ running one cannot be overwritten). It says whether the folder is on PATH and pr
 no shell profile, PATH, service or agent: `init` and `join` do the setting up. No sudo, and nothing is piped into a
 shell. While the repository is private, github.com refuses a plain download; the script then uses `gh release
 download` if `gh auth status` says the person is signed in, and otherwise says what to do (sign in to gh, download in
-the browser and check by hand, or build from source). `HUDDLE_DOWNLOAD_URL` points install.sh at a mirror or a local
-stand-in; plain HTTP and `file://` are allowed only then. `tests/e2e/install.py` runs install.sh against a local
+the browser and check by hand, or build from source). A `.sha256` line with a Windows line end is read as
+the same line; after a gh download, both files must be there. `HUDDLE_DOWNLOAD_URL` points install.sh at a mirror or a
+local stand-in; plain HTTP and `file://` are allowed only then (curl is told `--proto =https` otherwise, and wget
+`--https-only`, or wget is not used where it cannot be told so). `--dir` is made absolute, with a leading `~` taken as
+the home folder (a shell does not expand it in `--dir=~/bin`). An interrupt ends the script and removes its
+temporary folder. `tests/e2e/install.py` runs install.sh against a local
 stand-in release (with sh and bash: a good archive, a wrong checksum, a checksum file for another archive, a missing
-version, `file://`, and gh standing in for a refused download). Not checked: a real GitHub release (none exists),
+version, a `.sha256` with Windows line ends, `--dir=~/bin`, `file://`, and gh standing in for a refused download,
+also one that lacks the `.sha256`). Not checked: a real GitHub release (none exists),
 macOS, and install.ps1 at all (no PowerShell here).
 
 **Unsigned builds.** Not signed or notarized. On macOS, Gatekeeper checks files that carry the quarantine mark, which
@@ -2158,13 +2163,15 @@ the guests' names, the driver and mode, and whether a halt is set. No prompt, se
 it, and the line shows teammates' names with control characters removed. So the line is `huddle: on | bob, carol
 joined | bob drives (direct)`, or `... | you drive | halted: run huddle resume`. A daemon that is not running gives
 `huddle: not running (huddle doctor says why)`: the command never starts one (`Link::existing`), as `doctor` doesn't.
-Any other failure (bad JSON, an older daemon that doesn't know the request, more than 1.5 s) prints nothing, and it
+Any other failure (bad JSON, an older daemon that doesn't know the request and fails it at once, no answer within
+1.5 s) prints nothing, and it
 always exits 0: a status line must never get in the session's way. The daemon learns a Claude Code session from its
 hooks (they register nothing), so it keeps, in memory, the keys of the sessions whose hooks it heard (at most 4096).
 
 **Setup.** `huddle setup` writes `statusLine` into Claude Code's `settings.json` only when there is none, with
 `refreshInterval: 5` so a join, a pass or a halt shows within seconds while the session is idle. An entry whose command
-is a `huddle` program and `statusline` is Huddle's: kept up to date (another path, after a reinstall), and the only one
+is one shell word naming a `huddle` program (bare or in one pair of quotes, as setup writes it), then `statusline`, is
+Huddle's: kept up to date (another path, after a reinstall), and the only one
 `setup --remove` takes out. Anyone else's is left alone, and setup says how to add Huddle's part (pass the JSON on to
 `huddle statusline`; README.md has an example), unless it already runs `huddle statusline`. On Windows, Claude Code
 runs the command through Git Bash or PowerShell, and Git Bash drops backslashes: the path is written with `/`, and a
@@ -2185,8 +2192,9 @@ seconds with no message sent (so `refreshInterval` is honoured). The JSON on std
 the session's hooks), `transcript_path`, `cwd`, `scratchpad_dir`, `effort`, `model`, `workspace`, `version`,
 `output_style`, `cost`, `context_window`, `exceeds_200k_tokens`, `fast_mode`, `thinking` and `rate_limits`.
 `huddle setup --remove` took the entry out. The joined, driver and halt parts were checked against the fake Claude
-Code only (`tests/e2e/joined.py`); an older daemon (it never answers the request: the line is empty after 1.5 s) was
-not run.
+Code only (`tests/e2e/joined.py`). Against an older daemon (a build of the Phase 6 merge, which does not know the
+request and fails it at once) the line was empty and the command did not wait (one run in the Phase 7 review; not
+run again here).
 
 ## Troubleshooting
 
@@ -2229,16 +2237,17 @@ fact), and a problem or an unknown has one more line saying what to do. It exits
 with `Link::existing`). Someone running it may be finding out why the daemon doesn't start, and a daemon started by
 the check would hide that and change what the next check sees. It sets nothing up and repairs nothing. The daemon's
 side is one request, `Doctor`, which only reads (unlike `Team`, it counts no usage). What it does do: run each agent's
-`--version` (below), open test connections to the relays and the lookup service, and, with `--peer bob`, have the daemon
-dial bob's machines now. That dial is the one the network makes anyway, only sooner. Claude Code is not run for its MCP
-entry (`claude mcp get` starts Huddle's MCP server, and with it the daemon): the entry is read from Claude Code's own
+`--version` (below), open test connections to the relays and the lookup service, with `--peer bob` have the daemon
+dial bob's machines now, and with `--report` write the report file. That dial is the one the network makes anyway, only
+sooner. The report's first line says which of these two it did. Claude Code is run only for `claude --version`, with a
+throwaway home (below), and not for its MCP entry (`claude mcp get` starts Huddle's MCP server, and with it the daemon): the entry is read from Claude Code's own
 `.claude.json` (`mcpServers.huddle` only), and its hooks from its `settings.json`.
 
 **Checks.**
 
 - *Huddle*: this program's version, OS and architecture; whether the daemon runs and answers; whether its version is
-  this command's (an older daemon does not answer `Doctor`, and is told apart from a stuck one by asking it
-  `Diagnostics`, which every version knows); the login service; config warnings.
+  this command's (an older daemon fails `Doctor` as a request it does not know, and is told apart from other failures
+  by asking it `Diagnostics`, which every version knows); the login service; config warnings.
 - *Network*: for each relay the running network uses (else those this machine would use: the kept list or the built-in
   one, never fetched; with no daemon, a team's own relay is not known and doctor says so), a TCP connection to port
   443 directly, and an HTTP `CONNECT` through the proxy the environment names for that host (picked as the daemon picks
@@ -2269,7 +2278,9 @@ entry (`claude mcp get` starts Huddle's MCP server, and with it the daemon): the
 **Version probes.** `<program> --version`, its first line, at most 10 s, with `HOME` (and `USERPROFILE`, `APPDATA`,
 `LOCALAPPDATA`), `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`, `GROK_HOME` and the XDG folders pointing at a new
 empty folder that is deleted afterwards, and without the variables of an agent session it may run in
-(`CLAUDE_CODE_*`, `CLAUDECODE`) or Huddle's own. Any `codex` run, `--version` included, rewrites `$CODEX_HOME/tmp`
+(`CLAUDE_CODE_*`, `CLAUDECODE`) or Huddle's own. That the agent then writes nothing into its real settings was checked
+on Linux only: on Windows, a program that finds its folders through the known-folder API rather than these variables
+could still write there (unverified). Any `codex` run, `--version` included, rewrites `$CODEX_HOME/tmp`
 (Codex 0.179.0); this keeps such writes out of the person's settings, as `tests/conformance/check.py` does. Hermes is
 found by its home or its program only: its usual check can run `hermes --version` with the real home.
 

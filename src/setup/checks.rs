@@ -111,7 +111,8 @@ fn other_checks(a: &Agent, exe: &Path) -> Vec<Check> {
     out
 }
 
-/// Claude Code, without running it: `claude mcp get` would start Huddle's MCP server, and with it the daemon. The MCP
+/// Claude Code, without running it for its MCP entry (`claude --version` runs, with a throwaway home: see `version_of`):
+/// `claude mcp get` would start Huddle's MCP server, and with it the daemon. The MCP
 /// entry is read from Claude Code's own file (`~/.claude.json`, or `.claude.json` in `CLAUDE_CONFIG_DIR`), the
 /// `mcpServers` entry only.
 fn claude_checks(exe: &Path) -> Vec<Check> {
@@ -154,7 +155,16 @@ fn claude_status_line_check(settings: &Path, exe: &Path) -> Check {
     let entry = read_json(settings).ok().and_then(|v| v.get("statusLine").cloned());
     match entry {
         None => Check::info(what, &format!("not set (`{CLI} setup` sets Huddle's where none is set)")),
-        Some(e) if status_line_ours(&e, exe) => Check::info(what, "Huddle's (`huddle statusline`)"),
+        Some(e) if status_line_ours(&e, exe) => {
+            if e.get("command").and_then(serde_json::Value::as_str).map(str::trim) == status_line_cmd(exe).as_deref() {
+                Check::info(what, "Huddle's (`huddle statusline`)")
+            } else {
+                Check::info(
+                    what,
+                    &format!("Huddle's, but for another huddle path (`{CLI} setup` brings it up to date)"),
+                )
+            }
+        }
         Some(e) if e.to_string().contains("huddle") && e.to_string().contains(" statusline") => {
             Check::info(what, "your own, and it runs `huddle statusline`")
         }
