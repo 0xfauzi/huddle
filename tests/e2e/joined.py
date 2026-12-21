@@ -46,7 +46,7 @@ The confirmation window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as
 3 windows in 10 minutes, a count it keeps in memory: alice's daemon is restarted between batches of windows. Finds the
 others on the local network, so it needs no internet.
 """
-import json, os, pty, re, select, subprocess, sys, tempfile, time, uuid
+import json, os, pty, re, select, shutil, subprocess, sys, tempfile, time, uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -64,6 +64,30 @@ MARK = {k: "hdlmark" + uuid.uuid4().hex[:12]
         for k in ("S1", "S2", "P1", "D1", "D2", "D3", "F1", "F2", "C1", "B1", "A1", "A2")}
 procs = {}
 results = []
+
+
+class Tee:
+    """What this script prints goes to output.log in D as well."""
+
+    def __init__(self, *outs):
+        self.outs = outs
+
+    def write(self, s):
+        for o in self.outs:
+            o.write(s)
+        return len(s)
+
+    def flush(self):
+        for o in self.outs:
+            o.flush()
+
+
+# D is removed when every check passes (unless HUDDLE_E2E_KEEP=1). On a failure it is kept whole, so the failure can be looked into afterwards:
+# output.log (all this script printed), each machine's folder with its full daemon.log, the wire taps.
+OUTPUT_LOG = open(os.path.join(D, "output.log"), "w")
+sys.stdout = Tee(sys.__stdout__, OUTPUT_LOG)
+sys.stderr = Tee(sys.__stderr__, OUTPUT_LOG)
+print(f"Working folder (kept if a check fails): {D}", flush=True)
 
 
 def check(name, ok, detail=""):
@@ -150,7 +174,6 @@ def restart(who, **extra):
     cli(who, "team", **extra)
     check(f"{who}'s daemon is back{' with ' + str(extra) if extra else ''} and connected", until(connected, 90),
           cli(who, "team"))
-    time.sleep(5)  # Both ends may dial each other after a start: let the links settle, as a join is tied to one.
 
 
 def tap_lines(who):
@@ -363,6 +386,7 @@ try:
         return sorted(g["person"] for g in st[-1].get("guests", [])) if st else []
     check("bob and carol are in: alice's view lists them", until(lambda: guests() == ["bob", "carol"], 45),
           text_of(procs["host"][2]))
+    until(lambda: any(r.get("joined") for r in rows("bob", "state")), 20)
     joined = [r for r in rows("bob", "state") if r.get("joined")]
     check("bob's view says he joined as navigator, alice driving",
           joined and joined[0]["you"] == "navigator" and joined[0]["driver"] is None and joined[0]["host"] == "alice",
@@ -566,7 +590,8 @@ try:
         for r in receipts_for("h1-bob", MARK["D2"])), 20), str(rows("h1-bob", "row")[-5:]))
     time.sleep(4)
     check("and it never reaches the session", MARK["D2"] not in text_of(FAKE_LOG))
-    check("bob's view says alice drives", view("h1-bob").get("you") == "navigator", str(view("h1-bob")))
+    check("bob's view says alice drives", until(lambda: view("h1-bob").get("you") == "navigator", 20),
+          str(view("h1-bob")))
 
     # 4b. As a real Claude Code 2.1.353 session did: no Stop hook after the halt. alice passes the right again; bob's
     # prompt goes in without waiting for a prompt of alice's, and its frame says the right was passed again.
@@ -579,9 +604,10 @@ try:
           until(lambda: inbox_turn(MARK["D3"]), 30), text_of(FAKE_LOG)[-2000:])
     t = (inbox_turn(MARK["D3"]) or [{}])[0].get("text", "")
     check("its frame says alice made bob the driver since", "has since made bob the driver: this prompt" in t, t)
-    check("and its prompt hook tells the model so, on that prompt", sum(
+    # The fake logs the prompt first, then what its prompt hook added (seen 0.47 s later under CPU load).
+    check("and its prompt hook tells the model so, on that prompt", until(lambda: sum(
         1 for r in fake_log() if (r.get("context") or "").startswith("Huddle: alice passed the driver right to bob again")) == 1,
-        text_of(FAKE_LOG)[-2000:])
+        20), text_of(FAKE_LOG)[-2000:])
     check("and its RUN line runs", until(lambda: any(
         r.get("command") == f"echo three {MARK['D3']}" for r in fake_log()), 20), text_of(FAKE_LOG)[-2000:])
     def ended_after(command):
@@ -784,5 +810,12 @@ finally:
                 print(f"--- {who} daemon.log (tail)\n" + "".join(open(log, errors="replace").readlines()[-25:]))
         print("--- fake log\n" + text_of(FAKE_LOG)[-3000:])
 
+passed = bool(results) and all(results)
 print(f"\n{sum(results)}/{len(results)} passed")
-sys.exit(0 if results and all(results) else 1)
+if not passed:
+    print(f"Kept for a look: {D} (output.log, and each machine's folder with its daemon.log)", flush=True)
+elif os.environ.get("HUDDLE_E2E_KEEP") != "1":
+    sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
+    OUTPUT_LOG.close()
+    shutil.rmtree(D, ignore_errors=True)
+sys.exit(0 if passed else 1)

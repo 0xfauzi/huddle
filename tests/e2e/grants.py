@@ -18,7 +18,7 @@ The confirmation window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as
 3 windows in 10 minutes, a count it keeps in memory: alex's daemon is restarted between batches of windows. Finds the
 others on the local network, so it needs no internet.
 """
-import glob, json, os, pty, re, select, socket, sqlite3, subprocess, sys, tempfile, time, uuid
+import glob, json, os, pty, re, select, shutil, socket, sqlite3, subprocess, sys, tempfile, time, uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -32,6 +32,30 @@ M = {f"M{i}": "hdlsecret" + uuid.uuid4().hex for i in range(7)}
 M.update({k: "hdlsecret" + uuid.uuid4().hex for k in ("M1b", "M3a", "M3b", "M5a", "M5b")})
 watchers = {}
 results = []
+
+
+class Tee:
+    """What this script prints goes to output.log in D as well."""
+
+    def __init__(self, *outs):
+        self.outs = outs
+
+    def write(self, s):
+        for o in self.outs:
+            o.write(s)
+        return len(s)
+
+    def flush(self):
+        for o in self.outs:
+            o.flush()
+
+
+# D is removed when every check passes (unless HUDDLE_E2E_KEEP=1). On a failure it is kept whole, so the failure can be looked into afterwards:
+# output.log (all this script printed), each machine's folder with its full daemon.log, the wire taps.
+OUTPUT_LOG = open(os.path.join(D, "output.log"), "w")
+sys.stdout = Tee(sys.__stdout__, OUTPUT_LOG)
+sys.stderr = Tee(sys.__stderr__, OUTPUT_LOG)
+print(f"Working folder (kept if a check fails): {D}", flush=True)
 
 
 def check(name, ok, detail=""):
@@ -489,5 +513,12 @@ finally:
             if os.path.exists(log):
                 print(f"--- {who} daemon.log (tail)\n" + "".join(open(log, errors="replace").readlines()[-25:]))
 
+passed = bool(results) and all(results)
 print(f"\n{sum(results)}/{len(results)} passed")
-sys.exit(0 if results and all(results) else 1)
+if not passed:
+    print(f"Kept for a look: {D} (output.log, and each machine's folder with its daemon.log)", flush=True)
+elif os.environ.get("HUDDLE_E2E_KEEP") != "1":
+    sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
+    OUTPUT_LOG.close()
+    shutil.rmtree(D, ignore_errors=True)
+sys.exit(0 if passed else 1)

@@ -498,6 +498,10 @@ cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what 
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
 ```
 
+When a check in `grants.py` or `joined.py` fails, the script keeps its working folder and prints its path last:
+`output.log` holds all it printed, each machine's folder its full `daemon.log`, and the wire taps are beside them.
+When every check passes the folder is removed (`HUDDLE_E2E_KEEP=1` keeps it).
+
 The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows
 builds are not yet checked either.
 

@@ -273,6 +273,19 @@ machine can no longer connect, but it is not made cryptographically powerless: t
 **Gate.** Incoming connections on the team protocol are dropped unless the peer is an active member. A machine
 that was removed while away is first sent the state that says so; strangers learn nothing.
 
+**One link per teammate.** Each machine dials every teammate it has no link to (`dial_loop`), so after a start both
+ends often dial each other. A connection this machine dialed is dropped when a link to that teammate came in while the
+dial ran: it is closed before anything is written on it, so the teammate never sees it, and both ends keep the link
+that came in. When the two dials cross (each end opened its own before the other's arrived), both keep the one the
+smaller endpoint id dialed; one that comes in after the link has been up 5 s replaces it, as the teammate has lost its
+end (`keeps_old` and `is_duplicate` in `src/net.rs`). Replacing a working link cuts off what runs on it: a joined
+session ends ("the link closed: join again") and a watch-full stream loses the content sent while the grantee's watch
+moves to the new link. Before this rule a machine's own dial that ended a second or two after the teammate's had come
+in replaced that link. That is what made `tests/e2e/grants.py` and `tests/e2e/joined.py` fail now and then: in 15 runs
+of the two on the earlier code (2026-12-21, idle and under CPU load, 4 CPUs), the daemon logs show 210 links replaced
+over 157 daemon starts; in 18 runs with this rule, none. Crossing dials can still replace the larger id's own link a
+moment after it started; how often that happens was not measured.
+
 **Invites.** The main way in is the **team link**, a bare ticket `hd1-…` that packs the
 team id, the team link's secret, the inviting machine's relay and LAN address hints, and up to six members' keys.
 The link secret is a reusable invite in the team state (any member can show the link and any online member can

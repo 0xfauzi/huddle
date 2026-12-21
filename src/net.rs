@@ -1504,7 +1504,8 @@ impl Net {
         let team = daemon.team_id().ok_or_else(|| anyhow!("not in a team"))?;
         let (mut send, mut recv) = if outgoing { conn.open_bi().await? } else { conn.accept_bi().await? };
 
-        // Both sides may dial at once. Both keep the connection dialed by the smaller id.
+        // Both sides may dial at once. Both keep the connection dialed by the smaller id, unless one side's dial ends
+        // after the other's has come in: then it keeps that one (see `keeps_old`).
         let dialer = if outgoing { self.me } else { peer };
         let (tx, mut rx) = mpsc::unbounded_channel::<Wire>();
         let id = self.next_link.fetch_add(1, Ordering::Relaxed);
@@ -1512,7 +1513,7 @@ impl Net {
             let mut links = self.links.lock().unwrap();
             if let Some(old) = links.get(&peer) {
                 let old_alive = old.conn.close_reason().is_none();
-                if old_alive && is_duplicate(old.dialer, old.since.elapsed(), dialer, self.me.min(peer)) {
+                if old_alive && keeps_old(outgoing, old.dialer, old.since.elapsed(), dialer, self.me.min(peer)) {
                     conn.close(0u32.into(), b"duplicate connection");
                     return Ok(());
                 }
@@ -1819,6 +1820,22 @@ fn note_feature(capable: &mut HashMap<EndpointId, u64>, peer: EndpointId, link: 
         capable.remove(&peer);
         false
     }
+}
+
+/// Whether a new connection to a teammate is dropped, and the live link to it kept. One this machine dialed always is:
+/// it dialed while it had no link, so the live one came in during the dial and is fresh. Dropped before anything is
+/// written on it, it never reaches the teammate (a stream shows only once written to), so both sides keep the link
+/// that came in. Replacing it instead would cut off what ran on it a moment after it started: a teammate's live
+/// watch-full stream, a joined session (seen in `tests/e2e/grants.py` and `joined.py`, when the dial ended a second or
+/// two after the teammate's had come in). A connection that comes in follows `is_duplicate`.
+fn keeps_old(
+    outgoing: bool,
+    old_dialer: EndpointId,
+    old_age: Duration,
+    new_dialer: EndpointId,
+    keep: EndpointId,
+) -> bool {
+    outgoing || is_duplicate(old_dialer, old_age, new_dialer, keep)
 }
 
 /// Whether a new connection to a teammate is the second of two opened at once, and so to be dropped. Both sides keep the
@@ -2213,6 +2230,20 @@ mod tests {
         // The same side dialing again is a reconnect, not a race.
         assert!(!is_duplicate(small, new, small, small));
         assert!(!is_duplicate(large, new, large, small));
+    }
+
+    #[test]
+    fn a_dial_that_ends_after_the_teammates_came_in_keeps_the_link_that_came_in() {
+        let (a, b) = (SecretKey::generate().public(), SecretKey::generate().public());
+        let (small, large) = (a.min(b), a.max(b));
+        let new = Duration::from_secs(1);
+        // The smaller id's own dial ends after the larger id's has come in: the one that came in is kept, though the
+        // smaller id dialed the new one.
+        assert!(keeps_old(true, large, new, small, small));
+        assert!(keeps_old(true, small, new, large, small));
+        // A connection that comes in follows is_duplicate, as before.
+        assert!(!keeps_old(false, small, new, small, small));
+        assert!(keeps_old(false, small, new, large, small));
     }
 
     #[test]
