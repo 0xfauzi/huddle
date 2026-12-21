@@ -2151,45 +2151,56 @@ itself instead of through the agent's inbox or a printed code:
   host's session, and the host and the guests use the page. When it ends, the host reopens the session in normal
   Claude Code with `claude --resume`.
 - **Codex** (D2): Huddle connects to the live session through Codex's app-server control socket. The host stays in
-  their own Codex terminal; the page is for the guests, and for the host's controls.
-- **The view** (D3) is a local web page served by the daemon.
+  their own Codex terminal; the page is for the guests, and for the host's controls and answers.
+- **The view** (D3) is a local web page served by the daemon. What it shows, its words, layout and colours are the
+  owner's page specification; "The page" below says which event or action stands behind each thing it shows or does,
+  and which of its rules this design changed and why.
 - **Every other agent** (D4), and Claude Code and Codex when the host does not go live, stay on the joined-session
   modes of "Joined sessions" (forward, and direct where it exists).
 
 Facts below marked "measured" were measured on 2026-12-21 in this container (Linux 6.18.44-fc-v3140 x86_64) with
 Claude Code 2.1.354 (the version its `init` message and `claude --version` reported) and Codex 0.179.0, each child run
-with its own temporary home and configuration and the smallest model. The scripts are listed under "Measured" at the
-end of this section. Nothing here was run on macOS or Windows; nothing here has been built.
+with its own temporary home and configuration and the smallest model, once unless a count is given. Facts marked
+"Phase 7" were measured in the Phase 7 runs (Claude Code 2.1.353, Codex 0.179.0). The scripts are listed under
+"Measured" at the end of this section. Nothing here was run on macOS or Windows; nothing here has been built.
 
 ### Parts and where each lives
 
 New files:
 
 - `src/live.rs`: the shared types. `live::Event` (one item of a transcript as a page shows it), `live::Info` (agent,
-  permission mode, model, folder name, who drives, whether the host's page is bound), `live::Answer`, the limits, and
-  `FEATURE = "live-v1"`.
+  permission mode, model, folder, who drives and the state version, the people and their colours, whether a host page
+  acts), `live::Answer`, the limits, the rules for a guest's text, and `FEATURE = "live-v1"`.
 - `src/daemon/live.rs`: both sides of a live session. On the host's machine: start, the turn queue, the agent's
-  permission requests, interrupt, end, the open-session watch, and the failure cases. On a guest's machine: the
-  events it received and its page.
+  permission requests, turns the agent starts by itself, interrupt, end, the open-session watch, and the failure
+  cases. On a guest's machine: the events it received and its page.
 - `src/daemon/live_claude.rs`: the Claude Code engine (runs the process, speaks stream-json on a socket pair).
 - `src/daemon/live_codex.rs`: the Codex engine (a WebSocket client on the app-server control socket).
-- `src/daemon/web.rs`: the loopback web server, the launch file, the page tokens and every check on a request.
-- `src/web/live.html`, `src/web/live.js`, `src/web/live.css`: the page, built into the binary with `include_str!`.
+- `src/daemon/web.rs`: the loopback web server, the launch file, the page tokens, the binding, and every check on a
+  request.
+- `src/web/`: the page (`live.html`, `live.js`, `live.css`) and the start page, and two subset fonts with their
+  licence (`fonts/*.woff2`, `fonts/OFL.txt`), built into the binary with `include_str!` and `include_bytes!`.
 
 Changed files, reused rather than duplicated:
 
-- `src/joined.rs`: unchanged. A guest's suggestion or prompt is the same signed `GuestInput`, with the same checks.
+- `src/joined.rs`: unchanged. A guest's suggestion or prompt is the same signed `GuestInput`, with the same checks;
+  the live route adds its own checks on the text at release (see "What a guest's text may hold").
 - `src/daemon/joined.rs`: `Hosted` gains `live: Option<LiveKey>`; joining, guests, waiting inputs, epochs and the
   receipts work as they do now.
-- `src/daemon/drive.rs`: a new `Route::Live`, used by `pass --direct` and by the host's release of a forwarded input
-  when the session is live; `take` and `back_to_host` call the engine's interrupt when the turn running is a guest's.
-- `src/claude.rs`: `open_holders(session_id)` (the registry check below) and the last permission mode and model of a
-  transcript. `src/codex.rs`: the control socket of a `CODEX_HOME`.
-- `src/net.rs` (four frames), `src/proto.rs` (the requests), `src/main.rs` (the `huddle live` commands), `src/mcp.rs`
-  (the tools), `src/render.rs` (unchanged frames: a guest's prompt reaches the agent as `guest_drive_text` writes it),
-  `src/skill.md` (what the agent is told about live sessions).
+- `src/daemon/drive.rs`: a new `Route::Live`, used for a pass in a live session and for the host's release of a
+  waiting suggestion; `take` and `back_to_host` ask the engine to stop the running turn when it is a guest's or one the
+  agent started by itself while a guest drove.
+- `src/claude.rs`: `open_holders(config_dir, session_id)` (the registry check below) and the last permission mode and
+  model of a transcript. `src/codex.rs`: the control socket of a `CODEX_HOME`.
+- `src/daemon/gate.rs`: tells `daemon::live` when a gate request for a live session is made and settled, so the page
+  can show it.
+- `src/net.rs` (three frames), `src/proto.rs` (the requests), `src/main.rs` (`huddle live`), `src/mcp.rs` (one
+  tool), `src/render.rs` (unchanged: a guest's prompt reaches either agent as `guest_drive_text` writes it, a
+  suggestion the host sends as `guest_turn_text` writes it), `src/skill.md` (what the agent is told about live
+  sessions).
 - `Cargo.toml`: `hyper`, `hyper-util` and `http-body-util` as direct dependencies, and the `client` feature of
   `tokio-websockets`; see "The web server" for why no new crate is compiled.
+- The approval record is unchanged: no new row kind and no new release value (see "Attribution and the record").
 
 ### One engine interface
 
@@ -2207,259 +2218,417 @@ impl Engine {
     async fn open(spec: &Spec, events: mpsc::Sender<live::Event>) -> Result<Engine, String>;
     /// Puts one turn in. Called only while the session is idle: the daemon keeps the queue.
     async fn turn(&self, text: &str) -> Result<(), String>;
-    /// Answers one of the agent's own permission requests. The caller has checked it comes from the host's bound page.
+    /// Answers one of the agent's own permission requests. The caller has checked it comes from the acting host page.
     async fn answer(&self, request: &str, answer: live::Answer) -> Result<(), String>;
     /// Stops the running turn and the commands it started.
     async fn interrupt(&self) -> Result<(), String>;
+    /// Sets the permission mode back (Claude Code only; see "Plans and the mode").
+    async fn set_mode(&self, mode: &str) -> Result<(), String>;
     /// Ends Huddle's part: Claude Code exits; Codex is let go and keeps running in the host's terminal.
     async fn close(self) -> live::Ended;
-    /// Whether the host types prompts in the page (Claude Code) or in their own terminal (Codex).
-    fn host_prompts_in_page(&self) -> bool;
 }
 ```
 
-`live::Event` is one of: `Info`, `TurnStarted { turn, by }`, `Text { turn, text }`, `Tool { turn, call, name, input }`,
-`ToolDone { call, output, error }`, `Ask { request, kind, name, input }` (a permission request; `kind` is `tool`,
-`question` or `plan`), `Answered { request, outcome, by }`, `TurnEnded { turn, how }` (`done`, `interrupted`,
-`failed`), `Waiting { items }`, `Notice { text }` and `Ended { why, reopen }`. `by` is the host, a named guest, or
-`terminal` (a Codex turn the host typed in their own terminal). `live::Answer` is `Allow { answers }` (`answers` only
-for a question) or `Deny { message }`. There is no answer that changes permission rules, and no "allow always".
+`live::Event` is one of: `Info`; `TurnStarted { turn, by, suggested_by, at }`, where `by` is the host, a named guest,
+`terminal` (a Codex turn the host typed in their own terminal) or `self` (a turn the agent started by itself), and
+`suggested_by` names the guest whose suggestion the host sent; `Text { turn, text }` (a finished assistant message,
+not each token; thinking is never sent); `Tool { turn, call, name, input }`; `ToolDone { call, output, error }`; `Ask {
+request, kind, tool, shown, hash, by }` (a permission request: `kind` is `tool`, `question` or `plan`; `shown` is the
+whole input as the page draws it, see "Permission requests"); `Answered { request, outcome, by }` (`by` is the host,
+`terminal`, `elsewhere` or `cancelled`); `Gate { request, tool, shown, approvers, rule, deadline }` and `GateSettled {
+request, outcome }`; `TurnEnded { turn, how }` (`done`, `interrupted`, `failed`); `Waiting { items }` (the host's
+waiting suggestions); `Passing { to }` and `PassDone { outcome }`; `Notice { kind, text }` (`mode-restored`,
+`self-stopped`, `still-running`, `open-elsewhere`, `open-closed`, `refused`, `not-kept`); and `Ended { why, reopen }`.
+`live::Answer` is `Allow { answers }` (`answers` only for a question) or `Deny { message }`. There is no answer that
+changes permission rules, and no "allow always".
 
 ### Starting
 
+A host starts from the start page (`huddle live`, or the MCP tool `live_open` for a desktop-app user with no
+terminal; both only open the page) by pressing "Go live" on a session, or from a terminal with `huddle live SESSION`
+(SESSION is a Claude Code session id, an activity id or a name). The agent is the session's own. Either way the daemon
+gets `LiveStart` with the session and, from a terminal, the command's environment (held in memory only, to start the
+process with). From the start page the environment is the daemon's own, minus the variables listed in step 8.
+
 **Claude Code**, in this order:
 
-1. The host runs `huddle live claude [SESSION]` in a terminal, or a desktop-app user asks their agent, which calls the
-   MCP tool `live_start`. SESSION is a Claude Code session id, an activity id or a name; the default is the newest
-   session of the current folder. The command sends `LiveStart` with the agent, the session, the folder and its own
-   environment (held in memory only, to start the process with; it is the environment the host would have run
-   `claude` with).
-2. The host's daemon finds the transcript and reads the last permission mode and model in it.
-3. Open check (R4): the daemon reads Claude Code's session registry (`<config dir>/sessions/<pid>.json`) and looks for
-   an entry with this `sessionId` whose process is alive and, on Linux, whose `procStart` equals field 22 of
-   `/proc/<pid>/stat`. If there is one it refuses: "Claude Code (pid N, in FOLDER) has this session open. Type /exit
-   there, then run huddle live claude again." `--after-exit` (and the tool's `after_exit`) instead waits for that
-   entry to go, at most 5 minutes (a choice), for a person who starts this from inside the session they want to share.
-4. Mode check (R6): `bypassPermissions` is refused ("Huddle does not run a shared session that skips permission
-   prompts"). `auto` is allowed only through step 6, where the window names it and the host confirms it explicitly.
-   A transcript with no readable mode starts in `default`. The reason for the split: in `bypassPermissions` no call
-   waits for anyone, so a guest's prompt would run whatever it asks with nothing for the host to answer; in `auto`
-   Claude Code still decides per call, and the host chose that mode for their own session, so Huddle makes the choice
-   explicit (the window says that guests' prompts then run the calls `auto` allows without asking) instead of forcing
-   a mode change. What `auto` allows was not measured here.
-5. The daemon starts the web server if it is not running, makes a launch code, writes the launch file and replies
-   with its path; the command (or the MCP server) opens it in the default browser. The page claims the code and shows
-   a 4-character binding code.
-6. The daemon puts up a confirmation window (`src/daemon/confirm.rs`, the same window, limits and failure rules as
-   verification and grants): "Start a live session of SESSION", with the folder, the permission mode, the model, that
-   turns the host's guests send use the host's own plan, and a box for the code the page shows. The host types the
-   code from the page. Only that binds the page: from then on it may send prompts and answer the agent's permission
-   requests. A wrong code, Cancel, or two minutes without an answer starts nothing; the launch file and page are
-   discarded.
-7. The daemon starts `claude -p --input-format stream-json --output-format stream-json --verbose
+1. The host's daemon finds the transcript, the Claude Code configuration folder it belongs to (`CLAUDE_CONFIG_DIR`
+   from the session's hooks, else `~/.claude`), and the last permission mode and model in the transcript.
+2. Open check (R4): the daemon reads that folder's session registry (`sessions/<pid>.json`) and looks for an entry
+   with this `sessionId` whose process is alive and, on Linux, whose `procStart` equals field 22 of `/proc/<pid>/stat`.
+   If there is one it refuses: "Claude Code (pid N, in FOLDER) has this session open. Type /exit there, then go live
+   again." The start page shows the same as the session's state, with "Check again". There is no waiting mode: a
+   desktop-app user who asked their agent to open the page closes that session and presses "Check again".
+3. Mode check (R6): `bypassPermissions` is refused ("Huddle does not run a shared session that skips permission
+   prompts"). `auto` is allowed only through the window in step 5, which names it. A transcript with no readable mode
+   starts in `default`. The reason for the split: in `bypassPermissions` no call waits for anyone, so a guest's prompt
+   would run whatever it asks with nothing for the host to answer; in `auto` Claude Code still decides per call, and
+   the host chose that mode for their own session, so Huddle makes the choice explicit instead of forcing a mode
+   change. What `auto` allows was not measured here.
+4. The daemon starts the web server if it is not running. From a terminal it writes a launch file and the command
+   opens it in the default browser; from the start page the page already open is used. The page shows a 4-character
+   binding code (see "Binding").
+5. The daemon puts up one confirmation window (`src/daemon/confirm.rs`, the same window, limits and failure rules as
+   verification and grants): "Start a live session of SESSION", with the folder, the permission mode, the model, the
+   `claude` program it will run (its full path), that turns the host's guests send use the host's own plan, that calls
+   the host's settings allow (and, in `auto`, calls `auto` allows) run in a guest's turn without asking, and a box for
+   the code the page shows. Only Confirm with that code starts anything, and it also binds that page. A wrong code,
+   Cancel, or two minutes without an answer starts nothing.
+6. The open check of step 2 runs again (the window may have been up for two minutes), and a `live_running` row is
+   written to the store with the session id and folder, before any process is started.
+7. A kept halt of this session (see "Halt" in Joined sessions) is cleared: it belongs to the interactive process that
+   step 2 found closed, and in a live session the daemon stops turns itself.
+8. The daemon starts `claude -p --input-format stream-json --output-format stream-json --verbose
    --permission-prompt-tool stdio --resume ID --permission-mode MODE --model MODEL --settings
-   '{"crossSessionInbound":"refuse"}'` in the transcript's folder, with the starter's environment minus
-   `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_REMOTE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET` and
+   '{"crossSessionInbound":"refuse"}'` in the transcript's folder, with the environment minus `CLAUDECODE`,
+   `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_REMOTE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET` and
    `CLAUDE_CODE_MESSAGING_TOKEN`, with standard input and output one end of a socket pair (Unix) and standard error
-   kept, cut to 64 KiB (a choice).
-8. It waits at most 30 s (a choice) for the `system`/`init` message and checks that its `session_id`, `permissionMode`
-   and `cwd` are the ones it asked for; any difference ends the process and the start.
-9. It writes a `live_running` row in the store (session id, pid, `procStart`, folder), hosts the session as `huddle
-   host` would (its guests' watch-full grants decide who may join), and tells joined guests with `live_state`.
+   kept, cut to 64 KiB (a choice). The pid and `procStart` are added to the row.
+9. It waits at most 30 s (a choice) for the `system`/`init` message and checks that its `session_id`, `permissionMode`
+   and `cwd` are the ones it asked for; then that the registry holds no other live entry with this session id than
+   its own process (the open check a third time, now that its own entry exists). Any difference ends the process and
+   the start.
+10. It hosts the session as `huddle host` would (its guests' watch-full grants decide who may join), and sends
+    `live_state` to the machines that may join it.
 
 Why each flag: without `--permission-mode`, a resumed stream-json session started in `default` although the
 transcript's last mode was `acceptEdits`, and its new transcript rows recorded `default` (measured), so the host's mode
 would be lost both in the live session and when the host reopens it. `--model` because the model of the resumed
 stream without the flag was not measured. `crossSessionInbound` because a post to the streamed process's own inbox
-socket started a turn that the model answered, and with the setting nothing arrived in 40 s (measured, one run each).
-The socket pair because a same-user process could write into the agent's standard input through `/proc/<pid>/fd/0`
-when it was a pipe, and could not when it was a socket (`ENXIO`, measured). The folder's hooks still ran with
-`--settings` given (`SessionStart` seen, one run), and `PreToolUse` hooks ran in stream-json mode with the mode Huddle
-passed (measured).
+socket started a turn that the model answered, and with the setting nothing arrived in 40 s (measured); with the
+user's own settings file saying `"crossSessionInbound": "accept"` and the flag saying `refuse`, a post again started
+nothing in 40 s (measured), so the flag wins over the user's file. The socket pair because a same-user process could
+write into the agent's standard input through `/proc/<pid>/fd/0` when it was a pipe, and could not when it was a
+socket (`ENXIO`, measured); the same holds for standard output, which a writer could otherwise fill with made-up
+`result` or `can_use_tool` lines. The folder's hooks still ran with `--settings` given (`SessionStart` seen), and
+`PreToolUse` and `UserPromptSubmit` hooks ran in stream-json mode with the mode Huddle passed (measured).
 
 **Codex**, in this order:
 
-1. The host runs Codex in their own terminal as usual, then `huddle live codex [SESSION]` in another terminal, or a
-   desktop-app user's agent calls `live_start` with `agent: "codex"`. (Not from a command Codex runs for the agent:
-   Codex's default sandbox refused such a command a connection to a Unix socket, measured for its own control socket;
-   whether a `!` line typed in Codex runs in that sandbox was not checked.)
+1. The host runs Codex in their own terminal as usual, then goes live from the start page or with `huddle live
+   SESSION` in another terminal. (Not from a command Codex runs for the agent: Codex's default sandbox refused such a
+   command a connection to a Unix socket, measured for its own control socket; whether a `!` line typed in Codex runs
+   in that sandbox was not checked.)
 2. The daemon takes the session's thread id and `CODEX_HOME` from the session's hooks: the hook payload's
    `session_id` is the thread id, and the hook's environment has `CODEX_HOME` (measured). The socket is
    `$CODEX_HOME/app-server-control/app-server-control.sock` (measured: a symbolic link to a socket under
-   `/tmp/codex-daemon-0/`, run as root; that the 0 is the user id is inferred). No socket: "this Codex runs without its app-server daemon: forward mode only".
+   `/tmp/codex-daemon-0/`, run as root; that the 0 is the user id is inferred). No socket: "this Codex runs without
+   its app-server daemon: forward mode only".
 3. It connects (WebSocket on the Unix socket), sends `initialize`, checks that `thread/loaded/list` holds the thread
    (measured: it did, beside a second thread of unknown origin, so the thread is chosen by the hooks' id, never from
-   the list), and sends `thread/resume` (measured to work from a second client on a thread the terminal had loaded; it
-   returned `approvalPolicy`, `sandbox`, `model`, `cwd` and `approvalsReviewer`).
+   the list), and sends `thread/resume` with the thread id and nothing else (measured to work from a second client on
+   a thread the terminal had loaded; it returned `approvalPolicy`, `sandbox`, `model`, `cwd` and `approvalsReviewer`).
+   A client that has resumed a thread gets every turn's events, including turns typed in the terminal, and every
+   approval request of the thread (Phase 7).
 4. Mode check (R6): `approvalPolicy: "never"` is refused. A `dangerFullAccess` sandbox, or an `approvalsReviewer` other
    than `user` (the protocol schema says `auto_review` has a subagent approve or deny requests, and that eligible
    sessions default to it; this session had `user`), is allowed only through the window, which names it, for the
    same reason as `auto` above.
 5. Gate check (R3): `hooks/list` with the thread id gives each hook's `trustStatus` (measured: `trusted` for the four
    entries after trust). If a gate policy covers the project and Huddle's gate entry is not `trusted` or `managed`,
-   the session goes live for watching and suggestions only: `pass` is refused with "Codex has not trusted Huddle's gate
-   hook for this session; trust it in Codex, then pass again". It is checked again before every guest turn.
-6. Launch file, page and window as steps 5 and 6 for Claude Code.
-7. `live_state` to joined guests. No row in the store: Huddle runs no process for Codex.
+   the session goes live for watching and suggestions only: the page has no "Let drive", and `huddle pass` is refused
+   with "Codex has not trusted Huddle's gate hook for this session; trust it in Codex, then pass again". It is
+   checked again before every guest turn.
+6. Page and window as steps 4 and 5 for Claude Code.
+7. `live_state` to the machines that may join. A `live_running` row is not written: Huddle runs no process for Codex.
+
+**The gate in a Claude Code live session (R3).** If a gate policy covers the project, `pass` is refused while the
+gate is off, and until the daemon has had a hook event from the live process for this session (its `SessionStart` or
+`UserPromptSubmit`, which Huddle's own hook entries send): a live process whose settings turned hooks off
+(`disableAllHooks`) would run a guest's calls past a gate that never ran. Both are checked again before every guest
+turn. The host's own prompts are not held back by this, as in any session of theirs.
+
+### What a guest's text may hold
+
+Checked by the host's daemon when it releases a guest's text into a live session (a driver's prompt, or a suggestion
+the host sends), after the checks of "Joined sessions"; the guest's page says the same before it sends, and keeps the
+text when it refuses. Each is a choice, made for the reason given:
+
+- **Not starting with `/` or `!`** ("slash commands and shell lines are the host's"). A message that starts with `/` is
+  run as a command by Claude Code itself (Phase 7: a project command ran from a streamed `/marker hello`); the
+  `<huddle-drive>` frame keeps a guest's text from being first in the message, so this rule is for clarity on the
+  page, and for Codex, where the meaning of a leading `/` or `!` in `turn/start` text was not checked. A message
+  starting with `!` was not shell mode in stream-json: it went to the model as text, which asked for a `Bash` call
+  (measured).
+- **No `@` that starts a word**: an `@` is refused unless it stands between two letters or digits (so `bob@example.com`
+  passes, `@path`, ` @~/x` and `(@/x` do not). Measured: a message holding `@` and an absolute path outside the
+  session's folder attached that file's content to the turn, and the model quoted it, with no permission request, no
+  `PreToolUse` hook and no tool call; the same happened with the `@` inside the `<huddle-drive>` frame and with the
+  message sent as a content-block array (3 runs, one per form). So a guest could otherwise read any file the host's
+  user can read (a key, `~/.huddle/machine.key`), past the host's answer and past the approval gate, and the content
+  would then reach every guest's page. Whether `@` attaches in Codex `turn/start` text was not checked; Codex's
+  protocol has separate input items for mentions and skills, and Huddle sends one text item with no `text_elements`.
+  Whether an `@` in a message posted to an interactive session's inbox (the direct mode of "Joined sessions")
+  attaches a file was not checked.
+- The checks of `joined::well_formed_input` already refuse hidden characters, so what the host and guests see is what
+  the agent gets, apart from `render::defang`.
+
+A slash command can still run through the model: a guest's text that named a project command inside the frame made
+the model call the `Skill` tool for it, which the host's settings allowed without a request (measured). That is the
+same as asking the model in words to run it, which a driver may do; the host's settings decide whether `Skill` asks.
 
 ### Turns
 
 The driver is the host unless the host passed (see "Handover and take-back"); the epoch, the grants and the checks
 are those of joined sessions.
 
-1. A prompt comes from the host's bound page (`POST /api/prompt`, Claude Code only; a Codex host types in their own
+1. A prompt comes from the acting host page (`POST /api/prompt`, Claude Code only; a Codex host types in their own
    terminal), or a driver's signed prompt comes over the link (`guest_send`, unchanged), or the host sends a waiting
-   suggestion or forwarded prompt from the page (`POST /api/send`, the page's form of `huddle turn CODE`).
-2. A guest's input is checked as now (epoch, grant, signature, age, replay, form). A guest's text that starts with `/`
-   or `!` is refused ("slash commands and shell lines are the host's"; a choice). The host's `guest_turn` record row
-   is written before the input leaves the host's daemon, as now; if it cannot be written the input is not released.
+   suggestion from the page (`POST /api/send`, the page's form of `huddle turn CODE`). Each page action carries the
+   state version the page showed (`seen`); if the driver changed since, the daemon refuses it ("the driver changed:
+   look again") and the page keeps the text.
+2. A guest's input is checked as now (epoch, grant, signature, age, replay, form) and as in "What a guest's text may
+   hold". The host's `guest_turn` record row is written before the input leaves the host's daemon, as now; if it
+   cannot be written the input is not released.
 3. The daemon queues it (8 waiting prompts, as now). It sends the next turn only when the session is idle: for Claude
-   Code after the previous `result`, for Codex after `turn/completed` or the session's `Stop` hook. The reason: two
-   messages sent to Claude Code during a running turn were merged into that same turn and answered with one result
-   (measured), so a guest's prompt sent mid-turn would join a turn it did not start.
-4. Just before sending, the daemon checks again that the sender is still the driver at that epoch and that no
-   open-session warning is up (see "Open elsewhere").
+   Code after the previous `result`, for Codex after `turn/completed`. The reason: two messages sent to Claude Code
+   during a running turn were merged into that same turn and answered with one result (measured), so a guest's prompt
+   sent mid-turn would join a turn it did not start.
+4. Just before sending, under the release lock that `take` also holds, the daemon checks again that the sender is
+   still the driver at that epoch, that the grant still gives them the session, and that no open-session warning is
+   up, then marks the turn as being written by that guest at that epoch.
 5. Claude Code: a `user` message on the socket pair; a guest's text in the `<huddle-drive>` frame of
-   `render::guest_drive_text`, the host's as typed (`/compact` and `/clear` work in stream-json mode, measured).
-   Codex: `turn/start` with the thread id and one text input, and nothing else: never `approvalPolicy`, `sandbox`,
-   `permissions`, `model`, `cwd` or `approvalsReviewer`, which `turn/start` would accept as overrides.
+   `render::guest_drive_text`, a suggestion in the `<huddle-turn>` frame of `render::guest_turn_text`, the host's as
+   typed (`/compact` and `/clear` work in stream-json mode, measured). Codex: `turn/start` with the thread id and one
+   text input holding the same frame, and nothing else: never `approvalPolicy`, `sandbox`, `permissions`, `model`,
+   `cwd` or `approvalsReviewer`, which `turn/start` would accept as overrides.
 6. Items stream to the host's page and, as `live_event`, to each joined guest that announced `live-v1`.
 
-**Attribution.** Claude Code's model gets the frame that says whose text it is. Codex shows a turn started on the
-socket in the host's terminal as an ordinary prompt line with the text as sent (measured: the line read `[from bob,
-via Huddle] Reply with only the word KESTREL.`); `turnTrigger` and `clientUserMessageId` were not shown. So the frame
-is the only attribution the host's terminal shows, and anyone who types the same words gets the same line; the
-record's `guest_turn` row is what says who sent it.
+**Attribution.** Both agents' models get the frame that says whose text it is. Codex shows a turn started on the
+socket in the host's terminal as an ordinary prompt line with the text as sent (measured with the prefix `[from bob,
+via Huddle]`); `turnTrigger` and `clientUserMessageId` were not shown. So in the terminal the frame is the only
+attribution, and anyone who types the same words gets the same line; the page and the record's `guest_turn` row say
+who sent it.
+
+### Turns the agent starts by itself
+
+Claude Code starts turns of its own: measured in stream-json mode, a command the model ran in the background ended
+3.5 s after the turn's `result`, and Claude Code then sent a new `init`, a tool call (it asked to read the task's
+output file outside the folder, which the controller denied) and a `result`, with no message from the controller; its
+`UserPromptSubmit` hook got a prompt beginning `<task-notification>`. Interactive sessions do the same for a session
+cron or a wakeup ("Joined sessions", "Halt"). A driver can set these up (a background command, a cron) so that the
+model acts on their words after the driver right has gone back to the host.
+
+So the daemon counts as a self-started turn any `init` or output that comes while it has no turn of its own running,
+and treats it so (a choice, made for R2 and R7):
+
+- while a guest drives, it belongs to that guest: shown as "Claude, by itself", stoppable by the guest, and stopped by
+  a take-back like their own turn;
+- while the host drives and no guest has driven since the host's last own prompt (from the acting page, or for
+  Codex typed in the terminal), it runs, as in the host's own Claude Code;
+- while the host drives and a guest has driven since the host's last own prompt, it is interrupted at once (see
+  "Interrupt") and the page says "Claude started a turn by itself after bob drove, and it was stopped. Send a prompt
+  to go on." The host's own prompt from the acting page ends this state.
+
+A self-started turn can begin in the same instant as the daemon writes a queued turn, and Claude Code would then merge
+the two; the daemon only writes after a `result` and with no self-started output since, which narrows this but cannot
+rule it out. For Codex, turns the host types in the terminal come as `terminal`; whether Codex starts turns by itself
+was not checked.
 
 ### Permission requests
 
 1. The agent's hooks run first, the gate among them, as for any session; the gate still fails closed
-   (`onFailure: "block"`). Calls the host's settings allow raise no request (measured: none for a command allowed by
-   the folder's settings).
+   (`onFailure: "block"`). While a gate request for the session waits, the daemon sends `Gate` to every page (who must
+   approve, the rule, the deadline after which no answer counts as no) and `GateSettled` when it ends; no page has
+   buttons for it. Calls the host's settings allow raise no request (measured: none for a command allowed by the
+   folder's settings).
 2. Claude Code sends `control_request` `can_use_tool` with `tool_name`, `input`, `tool_use_id` and
    `permission_suggestions`; questions (`AskUserQuestion`) and plan approval (`ExitPlanMode`) come the same way with
-   `requires_user_interaction` (measured). For Codex, see the limit below.
-3. The daemon keeps it pending and sends `Ask` to the host's page, with Allow and Deny (and the choices of a
-   question), and to the guests' pages, with no buttons and "waiting for HOST".
-4. Only `POST /api/answer` from the host's bound page answers it. Allow sends the call's own input back unchanged
-   (with the chosen answers for a question, measured to reach the model), never `updatedPermissions`, so nothing is
-   allowed beyond the one call. Deny sends the host's message.
+   `requires_user_interaction` (measured). Codex sends `item/commandExecution/requestApproval` and its kin to every
+   client of the thread, Huddle's connection and the host's terminal alike; any one may answer, the first answer
+   wins and every client then gets `serverRequest/resolved` (Phase 7, with two protocol clients and with the terminal:
+   pressing `y` there resolved a request of a turn another client started).
+3. The daemon keeps it pending and sends `Ask` to every page. `shown` is the whole input, never cut, with each
+   character that `util::hidden_char` reports replaced by a mark such as `[U+200B]` at its place and counted, and for
+   an edit the change as `+` and `-` lines with the file path first; `hash` is blake3 (context `huddle live ask v1`)
+   over the request id, the tool and the canonical input. The host's page shows Allow once and Deny (and the choices of
+   a question); a guest's page shows the same text with no buttons. An input larger than 1 MiB (a choice) is not sent
+   whole: the host's page says it is too large to show, and Allow is refused for it. A guest's copy follows the
+   watch-full caps (see "What guests see").
+4. Only `POST /api/answer` from a host page answers it (an allow or a question's answer only from the acting page, a
+   deny from any host page of the session), and the daemon takes it only if the request still waits, the `hash` the page
+   sends equals the request's, and at least 700 ms (a choice) have passed since the daemon put that `Ask` on the page's
+   stream. Allow sends the call's own input back unchanged (with the chosen answers for a question, measured to reach
+   the model), never `updatedPermissions`, so nothing is allowed beyond the one call. Deny sends the host's reason, from
+   a bound page only (see "Binding"). For Codex only `accept` or `decline` is ever sent, never a decision for the whole
+   session; if the host answered in the terminal first, the page gets `Answered { by: terminal }` (the daemon cannot
+   tell the terminal from another client; it says "answered in your Codex terminal").
 5. Nothing answers it otherwise. There is no time limit: it stays pending until the host answers, the turn is
-   interrupted, or the session ends. An interrupt made Claude Code withdraw the request (`control_cancel_request`)
-   and a late allow then ran nothing (measured once). If the socket pair closes, Claude Code fails the call with
-   "Tool permission request failed: AbortError: Stream closed" (measured).
+   interrupted, or the session ends (Phase 7: none timed out in 180 s for Claude Code or 120 s for Codex). An
+   interrupt made Claude Code withdraw the request (`control_cancel_request`) and a late allow then ran nothing
+   (measured once). If the socket pair closes, Claude Code fails the call with "Tool permission request failed:
+   AbortError: Stream closed" (measured).
 6. No frame carries an answer from a guest's machine; the guest's daemon has no route to one, and the host's daemon
-   has no socket request that answers one.
+   has no socket request that answers one. Questions (`AskUserQuestion`) asked in a guest's turn are the host's to
+   answer too (a choice: they come through the same request, and R3 gives requests to the host); the driver can say
+   in a suggestion what they would answer.
 
-**Codex.** Whether Codex sends an approval request for a turn Huddle started to Huddle's connection or to the host's
-terminal is unverified: in eight turns Huddle started, none came (commands the workspace sandbox allowed needed none;
-one it forbade, a Unix socket connection, failed with "Operation not permitted" and no request). If one comes to Huddle, it follows steps 3 to 6 above;
-only `accept` or `decline` is ever sent, never a decision for the whole session, and closing, interrupting or ending
-declines it. If it goes to the terminal, the host answers there and the guests' pages do not show it pending.
+**Plans and the mode.** The model can enter and leave plan mode itself. Measured: with the session set to `plan`
+through the `set_permission_mode` control request (which answered with the mode), allowing `ExitPlanMode` was
+followed by a `Write` that asked for permission, and the next turn's `init` said `default`, the mode before plan.
+Whether a session started in another mode goes back to that mode was not measured. So after every `init` the daemon
+compares `permissionMode` with the mode the live session started in; if it is looser (in the order `plan`, `default`,
+`acceptEdits`, `auto`, `bypassPermissions`), it sends `set_permission_mode` with the start mode before it releases
+anything more, and the pages get `Notice { mode-restored }`. A tighter mode is left as it is.
 
 ### Interrupt
 
 - **Claude Code**: `control_request` `interrupt`. Measured twice during `sleep 20 && touch FILE`: the response came in
   at most 0.01 s (`still_queued: []`), the `sleep` was gone 1 s later, the turn ended with
-  `error_during_execution` about 1 s after the interrupt, and the file was never made.
+  `error_during_execution` about 1 s after the interrupt, and the file was never made. But an interrupt written in the
+  same write as the user message it should stop did nothing: the turn ran and answered, and the response was
+  `still_queued: []` (measured once). So a stop that is wanted while a turn is being written or has not yet sent its
+  `init` is kept, and the daemon sends `interrupt` again at each message of that turn until its `result` comes.
 - **Codex**: `turn/interrupt` with the turn id, then `thread/backgroundTerminals/list` with the thread id and
   `thread/backgroundTerminals/terminate` for each process it lists. Measured: `turn/interrupt` alone marked the turn
   `interrupted` but the command kept running and made its file, 3 runs of 3; the command ran under the app-server's
   own process tree (`codex-linux-sandbox`, `bwrap`), not under any process of the host's terminal. With `terminate`
   added the command was gone within 1 s and the file was never made, 1 run of 1; the terminal showed it as `exit -1`.
-  `processId` in the list is Codex's own id, not an operating-system pid (`osPid` was null).
-- **Who**: the host's page at any time; the driver, for a turn of theirs only, with `live_stop`; take-back; the end.
-  A Codex host can also press Esc in their terminal, which may leave the command running as above (unverified for
-  Esc).
+  `processId` in the list is Codex's own id, not an operating-system pid (`osPid` was null). If the list still shows
+  a process after `terminate`, the pages get `Notice { still-running }` ("The command is still running on alice's
+  computer.").
+- **Who**: the host's page at any time ("Stop Claude"); the driver, for a turn of theirs (or a self-started one while
+  they drive), with `live_stop` naming that turn: the host's daemon stops it only if the running turn is that one and
+  still theirs; take-back; the driver right leaving a guest for any reason; the end. A Codex host can also press Esc
+  in their terminal, which may leave the command running as above (unverified for Esc).
 
-### Take-back and pass
+### Handover and take-back
 
-`huddle take` (or the page's Take, which sends the same request) does what it does now: a new epoch, the host drives,
-the guest's waiting prompts are dropped and the guests are told. In a live session it also interrupts the running
-turn if it is the guest's, which withdraws any permission request of that turn. There is no halt: the halt exists for
-the inbox route, where Huddle cannot stop a turn; here it can. `huddle resume` on a live session says there is
-nothing to resume.
+`huddle take` (or the page's "Take back", which sends the same request) does what it does now: a new epoch, the host
+drives, the guest's waiting prompts are dropped and the guests are told. In a live session it also stops the running
+turn if it is the guest's or a self-started one of theirs, which withdraws any permission request of that turn. The
+same happens whenever the driver right leaves a guest by itself (they leave, their link closes, their grant ends or
+is revoked, they join from another machine, the host's page is gone; "When something dies"). A grant that ends is
+found within 2 seconds (the joined-session check), so up to that long of a turn can run after it ended. There is no
+halt: the halt exists for the inbox route, where Huddle cannot stop a turn; here it can. `huddle resume` on a live
+session says there is nothing to resume.
 
-`huddle pass` (or the page's Pass) puts up the same window as now. Without `--direct` the driver's prompts wait for
-the host's Send on the page; with `--direct` they go into the queue at once (`Route::Live`). Either way the host sees
-every prompt and every item of the transcript as it happens and can interrupt or take back.
+"Take back and send" on the host's page is one request: take, then the host's prompt is queued. If the take is
+refused (the state version changed), nothing is sent and the page keeps the text.
+
+**Pass.** `huddle pass` (or the page's "Let drive", which sends the same request) puts up the same window as now. In a
+live session a pass is always direct: the driver's prompts go into the queue at once (`Route::Live`), and the window
+says so. The forward pass, where a driver's prompts wait for the host's Send, is not offered in a live session: the
+page has no state for it, and a navigator's suggestion already waits for the host. Either way the host sees every
+prompt and every item of the transcript as it happens and can stop or take back.
+
+### Attribution and the record
+
+The record keeps its meaning (R2): each driver change is a `driver_change` row as now, with one new reason,
+`host-page-gone` (see "When something dies"); `approvals verify` reads a row's driver, machine, epoch and mode, not its
+reason, so older builds read it as before. A driver's prompt released into a live session is a `guest_turn` row
+with release `direct`, and a suggestion the host sent from the page is a `guest_turn` row with release `forward` (the
+host's act, as `huddle turn`). A new release value such as `live` would fail `huddle approvals verify`, which accepts
+only `forward` and `direct`, in this build and in older ones. The host's permission answers are in the activity log,
+not in the sealed approval record: adding a row kind there would change what older `approvals verify` reads.
 
 ### Ending
 
-- **Claude Code**: the page's End, or `huddle live end`. The daemon stops taking inputs and drops the queue (each
-  guest gets a `dropped` receipt), interrupts a running turn, closes its side of the socket pair, waits 10 s (a
-  choice) for the process to exit, then sends SIGTERM (measured: exit within 0.5 s, the running command killed, the
-  `SessionEnd` hook ran), then SIGKILL after 5 s (a choice). It removes the `live_running` row, ends hosting, and tells
-  the host: "Reopen it in Claude Code: cd FOLDER && claude --resume ID", with the id the stream reported last (`/clear`
-  gives a new id, measured). An interactive `claude --resume` takes the permission mode from the transcript (measured
-  for `acceptEdits`), so the host should get their mode back because step 7 passed it (inferred: the rows of a run with the flag were not
-  read).
-- **Codex**: the daemon interrupts a guest's running turn, then closes its connection. The host's terminal keeps the
+- **Claude Code**: the page's "End live session", or `huddle live end`. The daemon stops taking inputs and drops the
+  queue (each guest gets a `dropped` receipt), interrupts a running turn, closes its side of the socket pair, waits
+  10 s (a choice) for the process to exit, then sends SIGTERM (measured: exit within 0.5 s, the running command
+  killed, the `SessionEnd` hook ran), then SIGKILL after 5 s (a choice). It removes the `live_running` row, ends
+  hosting, and tells the host: "Reopen it in Claude Code: cd FOLDER && claude --resume ID", with the id the stream
+  reported last (`/clear` gives a new id, measured). An interactive `claude --resume` takes the permission mode from the
+  transcript (measured for `acceptEdits`), so the host should get their mode back because step 8 passed it (inferred:
+  the rows of a run with the flag were not read). Whether the Claude desktop app can reopen a session in this way is
+  not known; the page shows the command and nothing else.
+- **Codex**: the daemon stops a guest's running turn, then closes its connection. The host's terminal keeps the
   session. Whether a turn Huddle started goes on after Huddle's connection closes is unverified, which is why the end
-  interrupts first.
+  stops it first.
 
 ### State and its owner
 
 All of it is in memory on the daemon that owns it, as for joined sessions:
 
 - **Host's daemon** (`daemon::live::State`, keyed by the hosted session): the engine, the agent, the session id it
-  follows, the mode, model and folder it started with, the queue, the running turn and who sent it, the pending
-  permission requests, the last 2,000 events with their sequence numbers (a choice), the launch code and the bound
-  page's token, and any open-session warning. Driver, epoch, guests and waiting inputs stay in
-  `daemon::joined::State`. The one row in the store is `live_running` (Claude Code only), so a restarted daemon knows
-  a process it started may still run.
-- **Guest's daemon**: its one live join, the events it received (2,000, a choice), the last sequence number, and its
-  page's token.
+  follows, the mode, model and folder it started with, the queue, the turn running and who it belongs to (host, a
+  guest at an epoch, `terminal`, or `self`), whether a stop is wanted for it, whether a guest drove since the host's
+  last own prompt, the pending permission requests with the time each was put on each page's stream, the last 2,000
+  events with their sequence numbers and at most 8 MiB of them (choices), the page tokens and which one acts, and any
+  open-session warning. Driver, epoch, guests and waiting inputs stay in `daemon::joined::State`; the state version a
+  page sends as `seen` is bumped at every driver change. The one row in the store is `live_running` (Claude Code
+  only), so a restarted daemon knows a process it started may still run.
+- **Guest's daemon**: its one live join, the events it received (the same limits), the last sequence number, its page
+  tokens, and the link's state. It keeps the events after the session ends until its page closes, so an ended page
+  can still be read; nothing is written to disk.
 - **Claude Code** owns the transcript and the registry entry; **Codex's app-server** owns the thread. Huddle never
   writes either.
-- The host's daemon is the only releaser (R2): a guest's daemon and both pages only ask.
+- The host's daemon is the only releaser (R2): a guest's daemon and every page only ask.
 
 ### Open elsewhere
 
-At start, step 3 above. During a live Claude Code session the daemon looks for a second holder in two ways: a
-`SessionStart` from Huddle's own hook naming the same session id with a process that is not the one it runs, and a
-registry check every 2 s (a choice) for another live entry with the session id it follows. Either puts up a warning on
-both pages and stops releasing guest turns until the host chooses Continue or End on the page. Claude Code itself
-tells the other terminal "This conversation is also open in another terminal" (measured). The limits: a process whose
-registry entry is left from a SIGKILL is skipped by the pid and `procStart` check, as it should be; a second holder
-that runs without Huddle's hooks is found only by the 2-second check; on macOS and Windows `procStart` is not checked
-(its form there is unverified), only that the pid is alive. Two processes writing one transcript is Claude Code's
-behaviour, not something Huddle can stop.
+At start, steps 2, 6 and 9 above. During a live Claude Code session the daemon looks for a second holder in two ways:
+a `SessionStart` from Huddle's own hook naming the same session id from a process that is not the one it runs, and a
+registry check every 2 s (a choice) for another live entry with the session id it follows. Either stops releasing
+anything into the session, the host's own prompts included (a second writer splits the transcript whoever writes),
+and puts a warning on every page: "Claude Code (pid N) has opened this session too. Type /exit there; until then
+nothing is sent." When the other entry is gone, sending resumes by itself and the pages say so. There is no
+"continue anyway": two processes writing one transcript split it (Phase 7), and the turns of one branch drop out of a
+later resume. Claude Code itself tells the other terminal "This conversation is also open in another terminal"
+(measured). The limits: a process whose registry entry is left from a SIGKILL is skipped by the pid and `procStart`
+check, as it should be; a second holder that runs without Huddle's hooks is found only by the 2-second check, so a
+turn typed there within those 2 s splits the transcript; on macOS and Windows `procStart` is not checked (its form
+there is unverified), only that the pid is alive. Two processes writing one transcript is Claude Code's behaviour, not
+something Huddle can stop.
 
 ### When something dies (R7)
 
 | What dies | What happens | What the host is told |
 | --- | --- | --- |
-| Host's daemon, Claude Code | The socket pair closes. No new turn can arrive. A running turn whose calls need no answer finishes and Claude Code exits by itself (measured: 22.5 s after, the allowed command done); a call that needs an answer fails ("Stream closed") and Claude Code exits (measured: 12.0 s after, nothing ran). | After restart, from `live_running`: "Claude Code (pid N) started for SESSION may still be finishing a turn; when `huddle live status` shows it gone, reopen it with claude --resume ID." Guests lose the link and their pages say the host's machine is gone. |
-| Host's daemon, Codex | The connection closes; the host's terminal goes on. Whether a turn Huddle started goes on is unverified; the host sees it in the terminal and can press Esc. | After restart nothing is live; `huddle live codex` again. |
+| Host's daemon, Claude Code | The socket pair closes. No new turn can arrive. A running turn whose calls need no answer finishes and Claude Code exits by itself (measured: 22.5 s after, the allowed command done); a call that needs an answer fails ("Stream closed") and Claude Code exits (measured: 12.0 s after, nothing ran). Waiting prompts were in memory only and are gone. | After restart, from `live_running` and the registry: "Claude Code (pid N) started for SESSION may still be finishing a turn; when `huddle live status` shows it gone, reopen it with claude --resume ID." Guests lose the link and their pages say the host's computer is gone. |
+| Host's daemon, Codex | The connection closes; the host's terminal goes on. Whether a turn Huddle started goes on is unverified; the host sees it in the terminal and can press Esc. | After restart nothing is live; go live again. |
 | Claude Code exits or crashes | End of stream: `Ended` with the exit code; the queue is dropped with `dropped` receipts; pending requests go with it. | "Claude Code exited (CODE). Reopen it with claude --resume ID." |
 | Codex's app-server stops | The connection closes: `Ended`. | "Codex's app-server stopped; your Codex terminal shows its state." |
-| The host's page closes or loses its stream | After 30 s (a choice, for a reload or a sleeping laptop): the host drives (as take-back, interrupting a guest's turn), no guest input is released, pending requests stay pending, the agent stays running. After 15 minutes with no page (a choice, the same as the queue's limit): the end sequence. | On the terminal or tool that started it, and by `huddle live status`: "no page is open: huddle live open" (another window). |
-| A guest's page closes | After 30 s: the guest leaves (`join_leave`), as when a join view closes. | The host's page shows who left. |
-| The link, or a guest's daemon | As now (`left`, `grant-ended`); in addition the guest's waiting prompts are dropped and their running turn is interrupted. | The host's page shows it; the guest's page says to join again. |
-| No confirmation window can be shown | Nothing starts and no page binds. | The window's own reason, as for verification. |
+| Every host page closes or loses its stream | After 30 s (a choice, for a reload or a sleeping laptop): the driver right comes back to the host (`host-page-gone`, stopping a guest's turn), no guest input is released, pending requests stay pending, the agent stays running. After 15 minutes with no host page (a choice, the same as the queue's limit): the end sequence. | On the terminal that started it, and by `huddle live status`: "no page is open: run huddle live". |
+| A guest's page closes | After 30 s with no page of that join open: the guest leaves (`join_leave`), as when a join view closes. | The host's page shows who left. |
+| The link, or a guest's daemon | As now (`left`, `grant-ended`); in addition the guest's waiting prompts are dropped and their running turn is stopped. | The host's page shows it; the guest's page says the connection is gone, keeps the unsent text, and offers "Join again". |
+| A guest's grant ends during their turn | Found within 2 s; the driver right comes back to the host and the turn is stopped. | The host's page shows it. |
+| No confirmation window can be shown | Nothing starts and no page binds; an unbound page can still watch, take back, stop and end. | The window's own reason, as for verification. |
 
-In every row nothing a guest sent runs after their right ends, no answer is given in the host's place, and nothing
-waits as if live: a page with no stream says so and offers nothing.
+A crash at each step of a Claude Code start: before the window is answered, nothing has started and the launch file
+is removed at the daemon's next start (it removes everything in `~/.huddle/live`); after the window and before the
+process starts, the `live_running` row without a pid makes the restarted daemon check the registry for the session id
+and say what it found; after the process started, its standard input closes, and a process that has had no message is
+expected to exit (inferred from the first row, not measured). A page of a daemon that stopped sees its stream end
+without `Ended`, and says "Huddle on this computer stopped" with the next step, and its text box goes off.
+
+In every row nothing a guest sent runs after their right ends, apart from up to 2 s of a turn when a grant ends; no
+answer is given in the host's place; and nothing waits as if live: a page with no stream says so and offers nothing
+that acts.
 
 ### The wire frames added
 
-Four frames appended to the frame enum, sent only on a link whose other end announced `live-v1` on that link (a
+Three frames appended to the frame enum, sent only on a link whose other end announced `live-v1` on that link (a
 `Net::live_tx` like `Net::joined_tx`) and ignored from any other:
 
 - `live_state { session, info }` (host to guest): the hosted session is live, with `live::Info`, or (`info` absent) no
-  longer.
-- `live_event { session, seq, event }` (host to guest): one item. Each text field is cut to 16 KiB with a marker, and a
-  frame is at most 64 KiB (choices).
-- `live_since { session, after }` (guest to host): send the items after `after` again, from the last 2,000; older ones
-  come as one `Notice` with how many were not kept.
+  longer. It goes to every active machine of a person whom `Daemon::may_use` gives watch-full over the session, not
+  only to joined guests, so their start page can say "alice is live in SESSION"; a machine without such a grant gets
+  nothing, as for joining. To a machine not joined it carries only the label, repository, agent and the names of the
+  guests.
+- `live_event { session, seq, event }` (host to joined guest): one item, cut as "What guests see" says; a frame is at
+  most 64 KiB (a choice). On a join the host sends the events it keeps, oldest first, and a `Notice { not-kept }` with
+  how many were not kept.
 - `live_stop { session, turn }` (guest to host): the driver asks to stop a turn of theirs.
 
-Guests' inputs and receipts stay `guest_send` and `guest_receipt`, unchanged. Every earlier frame and the ALPN strings
-stay as they are (`net::tests::existing_wire_tags_unchanged`). A guest whose engine has no `live-v1` joins as today
-and gets the joined view and, through its watch-full grant, the content frames, since the hooks still run in a live
-session; a host whose engine has none answers a live join as an ordinary join, and the guest's command says so. Debug
-builds take `HUDDLE_TEST_NO_FEATURE=live-v1`, as for `joined-v1`.
+No frame asks for events again: the link is one ordered stream, and a link that breaks ends the join, after which a
+new join gets the kept events again. Guests' inputs and receipts stay `guest_send` and `guest_receipt`, unchanged.
+Every earlier frame and the ALPN strings stay as they are (`net::tests::existing_wire_tags_unchanged`). A guest whose
+engine has no `live-v1` joins as today and gets the joined view and, through its watch-full grant, the content frames,
+since the hooks still run in a live session; a host whose engine has none answers a live join as an ordinary join,
+and the guest's command says so. Debug builds take `HUDDLE_TEST_NO_FEATURE=live-v1`, as for `joined-v1`.
+
+### What guests see
+
+A watch-full grant keeps its meaning (R2): a guest sees the prompt's text, the command, the tool's input and output,
+and Claude's replies, as "Watch in full" says, now in a page. Each text field of an event bound for a guest goes
+through the same tidying as content (printable, team links replaced) with the same caps: prompt 4,000 characters,
+command 2,000, input 4,000, output 4,000, and each of the agent's messages 4,000, as a reply is now; a cut field ends
+with a marker the page shows as "shortened: alice sees it whole". One difference: a hidden character is shown as a
+mark such as `[U+200B]` instead of being taken out, so a guest sees that it is there. The host's own page gets every
+field whole (it never leaves the host's computer). Thinking is never sent. Absolute paths under the host's home
+folder are shown with `~` in its place to guests.
 
 ### The web server
 
@@ -2474,139 +2643,263 @@ newline-separated JSON and actions go as `POST` with JSON, which hyper serves wi
 Unix socket. Both claims are read from the lock file and the crate sources; they are confirmed only when the first
 step is built with `--locked`.
 
-**Where it listens.** One server per daemon, started when the first live session or live join on this machine needs
-it and stopped when the last ends, on `127.0.0.1` and a port the system picks. Never `0.0.0.0` or `::`; the guest's
+**Where it listens.** One server per daemon, started when the first page on this machine needs it and stopped when
+the last page and live session end, on `127.0.0.1` and a port the system picks. Never `0.0.0.0` or `::`; the guest's
 page is served by the guest's own daemon from what came over the link, so no web port is ever reached from another
 machine (R1).
 
-**Launch and token.** The daemon writes `~/.huddle/live/<id>.html` (mode 600, directory 700): a form with a 128-bit
-launch code, posted to `http://127.0.0.1:PORT/claim` by a script in the file. The code is single use and good for 60
-s (a choice); the file is deleted when it is claimed. The answer is the page, with a 128-bit session token in its
-script and nowhere else: not in the address (which stays `/claim`), not in a cookie (cookies on `127.0.0.1` are shared
-by every port), not in storage. A reload re-posts a used code and is refused ("open it again with huddle live open").
-Each request after that carries the token in an `X-Huddle-Token` header. Measured in Chromium (the browser installed
-here): the form post from the file arrived with `Origin: null`, `Sec-Fetch-Site: cross-site` and no `Referer`; the page
-read its stream and built 3 items; the address after it was `/claim`.
+**Launch and token.** `huddle live` (or `live_open`) asks the daemon for a launch, at most one waiting at a time (a
+choice). The daemon writes `~/.huddle/live/<id>.html` (mode 600, directory 700): a form with a 128-bit launch code,
+posted to `http://127.0.0.1:PORT/claim` by a script in the file. The code is single use and good for 60 s (a choice);
+the file is deleted when it is claimed. The answer is the page, with a 128-bit page token in its script and nowhere
+else: not in the address (which stays `/claim`), not in a cookie (cookies on `127.0.0.1` are shared by every port),
+not in storage. A reload re-posts a used code and is refused ("open it again with huddle live"); the page asks before
+it is closed or reloaded. Each request after that carries the token in an `X-Huddle-Token` header. A token is of one
+kind: the start page, a host page of one live session, or a guest page of one join. Measured in Chromium (the browser
+installed here): the form post from the file arrived with `Origin: null`, `Sec-Fetch-Site: cross-site` and no
+`Referer`; the page read its stream and built 3 items; the address after it was `/claim`.
+
+**Binding.** A host page acts (sends a prompt, sends a suggestion, allows a request or answers a question) only once it
+is bound: the host typed the 4-character code it shows into the daemon's own confirmation window. At a start the one
+window of step 5 does both. A page opened for a session that is already live is a view at once, with its code and a
+window "Let this page act for you in the live session of SESSION". Actions that only lower what happens need no binding
+and work from any host page of the session: stop, take back, deny, dismiss a suggestion, end; "Let drive" puts up the
+pass window, which decides. A deny from a page that is not bound carries no reason of the host's (the model is told only
+"The host denied this."), since a reason reaches the model as the host's words. A guest's page needs no binding:
+everything it can do, a program running as the guest's user can already do through the daemon's socket (sign and send as
+the guest), so a window would protect nothing there.
+
+Weighed, as the owner asked: what the window protects is the one thing that separates the person from the agent on
+the host's computer. Without it, a program running as the host's user, the agent's own shell among them, that claims
+the launch file first, or asks for a page with `live_open`, would get a page that answers the agent's permission
+requests: the agent would approve itself. The token, the launch file and the daemon's socket are all reachable by
+such a program; the window is not, short of driving the screen ("Confirming in person", (1) to (6)). At a start the
+window is needed anyway, for R6 and to show that a person, not an agent calling `live_open`, started it; binding adds
+a code box to it. On a reopen it is the only protection, and a reopen is rare (a closed tab or a reload). The cost: a
+reload loses the page's rights (the token is in memory only) and takes a new window, and windows count toward the
+three in 10 minutes, so a fourth reload in 10 minutes leaves no acting page until the count allows; meanwhile
+permission requests wait, a driver's prompts go in as before, and an unbound page can still stop, take back and end.
+Kept for both.
+
+A second claim of a used launch code means that two programs claimed one launch and one of them was not the host's
+browser: the daemon closes that launch's window, binds nothing for it, and the page of that launch stays a view. A
+program that read and removed the launch file before the browser claimed it leaves no second claim; the host's browser
+then shows that the file is missing, the window asks for a code the host does not have, and its text says to type only a
+code shown on a page the host just opened.
+
+**More than one tab.** Every claimed page of a session is a view. The newest bound host page acts; when another is
+bound, the older one stays a view and its raising actions are refused with "another page acts now". Each token has at
+most 2 event streams (a choice).
 
 **Every request is checked**, and refused with an empty 403 or 404 otherwise:
 
 - `Host` is exactly `127.0.0.1:PORT` (a DNS-rebinding name or `localhost` is refused);
 - `/claim`: `Origin` is `null` or absent, a form body of at most 256 bytes, a live unused code;
 - everything else: the token, an exact `Origin: http://127.0.0.1:PORT` on every `POST`, `Content-Type:
-  application/json`, a body of at most 32 KiB, headers of at most 8 KiB, and only the routes the page uses
-  (`GET /events`, `POST /api/prompt`, `/api/send`, `/api/ignore`, `/api/answer`, `/api/interrupt`, `/api/pass`,
-  `/api/take`, `/api/end`, `/api/continue`);
+  application/json`, a body of at most 32 KiB, headers of at most 8 KiB, and only the routes of the token's kind:
+  start page `GET /api/sessions`, `POST /api/start`, `/api/join`; host page `GET /events`, `POST /api/prompt`,
+  `/api/send`, `/api/dismiss`, `/api/answer`, `/api/stop`, `/api/pass`, `/api/take`, `/api/end`; guest page `GET
+  /events`, `POST /api/input`, `/api/stop`, `/api/leave`, `/api/join`; and the static files and fonts;
 - `OPTIONS` is always refused, so no cross-origin request with the token header can be made. Measured: a page on
   another origin that tried a `fetch` with that header sent only the preflight, which was refused, and the request
   never came; a plain `no-cors` post from it did arrive, without the token and with its own `Origin`, which the checks
   above refuse;
-- at most 32 connections, 2 event streams per token, one bound host page per live session and one page per guest join
-  (a new claim ends the previous page's token), and 10 s to send the headers. Every size and count in this list is
-  a choice.
+- at most 32 connections and 10 s to send the headers. Every size and count in this list is a choice.
 
-**Every response** has `Content-Security-Policy: default-src 'none'; script-src 'nonce-N'; style-src 'nonce-N';
-connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` with a fresh nonce per page,
+**Every response** has `Content-Security-Policy: default-src 'none'; script-src 'nonce-N'; style-src 'self'; font-src
+'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` with a fresh nonce per page,
 `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
-and `Cross-Origin-Opener-Policy: same-origin`. Measured: an image from outside and an inline script without the nonce
-were both blocked, and the script with the nonce ran. The page loads nothing from outside.
+and `Cross-Origin-Opener-Policy: same-origin`. The stylesheet and the two fonts are the daemon's own files; the page
+sets a person's colour from its script, never through a `style` attribute. Measured: an image from outside and an
+inline script without the nonce were both blocked, and the script with the nonce ran; with `style-src 'self'`, a
+`style` attribute and an inline `<style>` were blocked, a stylesheet from the server applied, and a colour the
+script set through `element.style` applied (one run each). The page loads nothing from outside.
 
 **Text is inserted as text.** The page builds every node with `createElement` and `textContent`; there is no
 `innerHTML`, `insertAdjacentHTML` or `document.write` in it, and a unit test reads the embedded files to keep it so.
-Measured: an item whose text was `<img src=x onerror=alert(1)> line N` showed as that text and made no `img` element.
+No link is made clickable. Measured: an item whose text was `<img src=x onerror=alert(1)> line N` showed as that text
+and made no `img` element. The page draws a person's turn, the agent's text, a tool row, a quiet line, the request and
+the driver strip in different elements, and only the daemon's own events make a quiet line, a request or the strip;
+text from a guest, the model or a tool, whatever it says ("alice took driving back"), stays inside its own element.
+In every field on every page the characters `util::hidden_char` reports are drawn as marks, so a direction override
+in a model's or a tool's output cannot reorder what the page shows.
 
 **What it does not protect against.** Programs running as the same user as the daemon: they can read `~/.huddle`, the
-launch file before it is claimed, the daemon's socket and, on systems that allow it, the browser's memory. Browser
-extensions that may read `127.0.0.1` pages. An administrator. A browser that ignores these headers. Another user on a
-shared computer can open a connection to the port but has neither a code nor a token.
+launch file before it is claimed, the daemon's socket and, on systems that allow it, the browser's memory; and any
+program that can send input to the screen (X11's XTEST, Windows `SendInput` at the same integrity level, a macOS app
+with the Accessibility permission) can press "Allow once" in the browser as it can type a code into the window; the
+700 ms wait does not stop a program. Browser extensions that may read `127.0.0.1` pages. An administrator. A browser
+that ignores these headers. Another user on a shared computer can open a connection to the port but has neither a
+code nor a token.
 
 **The agent answering its own permission request (R5).** What makes it hard:
 
-- No request on the daemon's socket answers a live permission request or sends a host prompt; only the bound page can,
-  and binding needs the code the page shows typed into the daemon's own window at this computer.
+- No request on the daemon's socket answers a live permission request, sends a host prompt or binds a page; only a
+  bound page can answer or prompt, and binding needs the code the page shows typed into the daemon's own window.
 - Claude Code's tool commands get `/dev/null` as standard input and a file as output, not the socket pair (measured);
   a same-user process cannot open the socket pair through `/proc` (measured, Linux); the inbox socket is closed to
-  other sessions by the setting above.
+  other sessions by the setting above, whatever the user's own settings file says (measured).
 - The page token lives only in the page's memory.
+- A guest's text cannot attach a file with `@` (see "What a guest's text may hold").
 
-What is left: the agent's shell can read the launch file in its 60 s and claim it first. The host's own page then says
-the code was used, and the stolen page has no right to answer or prompt, because it was not bound in the window; the
-daemon tells the host and binds no page for that launch. A same-user program that can read the browser's memory can
-take a bound token. An agent with a tool that drives the screen could type the code into the window, as it could for
-`pass`. The agent can kill or restart Claude Code, which the open-session check and the failure rows cover. For Codex,
-the default workspace sandbox refused a connection to the app-server socket (measured once), but a session with full
-access could connect and start turns or answer requests itself; that is why `dangerFullAccess` needs the host's
-explicit confirmation, and the window says so. On Windows there is no socket pair; the engine uses anonymous pipes,
-which a same-user process with handle access can write to (unverified there; Windows was not run).
+What is left: the agent's shell can claim a launch file in its 60 s, which gives it a view that can watch, stop, take
+back and end, never one that answers or prompts. It can ask the person in its reply to type a code into the window;
+the window says to type only a code shown on a page the person just opened. A same-user program that can read the
+browser's memory can take a bound token. A program that can send input to the screen can press Allow, as above. The
+agent can kill or restart Claude Code, which the open-session check and the failure rows cover. For Codex, the
+default workspace sandbox refused a connection to the app-server socket (measured once), but a session with full
+access could connect and start turns or answer requests itself, since any client of the thread may answer (Phase 7);
+that is why `dangerFullAccess` needs the host's explicit confirmation, and the window says so.
 
-### What the page shows
+**Windows.** Nothing here was run on Windows. There is no socket pair: the engine would use the pipes the standard
+library makes for a child process, whose exposure to other processes of the same user is unverified. The launch file's
+mode is not used there; the folder's access list is the user profile's. The confirmation window there is open to
+`SendInput` from any program of the same user ("Confirming in person", 5), so binding protects less there than on
+Linux under Wayland. Claude Code's registry and `procStart` there, and Codex's control socket there, are
+unverified, so a Codex session on Windows stays in forward mode.
 
-**Host, on a laptop (wider than 900 px, a choice):** a top bar with the session's name, the agent, the folder, the
-permission mode and model, the state (idle, running, waiting for your answer) and the connection. On the left, the
-transcript: each turn headed by who sent it (you, a guest by name, or "your terminal" for Codex), the agent's text,
-each tool call with its input and, folded, its output, and permission requests as cards with Allow and Deny (and the
-choices of a question), pinned until answered. On the right, 300 px: the people (guests, who drives, Pass and Take)
-and the waiting inputs (each suggestion or forwarded prompt with Send and Ignore). At the bottom, for Claude Code, the
-prompt box with Send, Interrupt and End; for Codex, Interrupt and End only, with "type your prompts in your Codex
-terminal". Before the page is bound it shows the binding code and nothing else that acts.
+### The page
 
-**Guest, on a laptop:** the same transcript and top bar. A permission request is a card with "waiting for HOST", no
-buttons. The input box is labelled Suggest (navigator) or Prompt (driver), and each sent input shows its receipt
-(queued, released, refused, dropped, ignored, failed). A driver gets Stop for a turn of theirs.
+The owner's page specification decides what the page shows, its words, layout, colours and behaviour. This part says
+what stands behind each thing in it, which states the daemon tells apart, where its safety rules are enforced, what
+it lacked, and which of its rules this design changed.
 
-**In a narrow window (900 px or less):** one column. The people and the waiting inputs fold into a bar above the input
-box that shows their counts and opens over the transcript; a pending permission card stays above the input box; tool
-outputs start folded. Nothing is hidden that the wide layout has; it is reached in one more press.
+**What stands behind each part.**
+
+| The page shows or does | Behind it |
+| --- | --- |
+| Header: session name, project, agent, whose computer; "People" (with "2 waiting" for the host) | `Info` (label, repository, agent, host's name), `Waiting` |
+| "End live session" (host), "Leave" (guest) | `POST /api/end`, `/api/leave` |
+| A person's turn: square in their colour, name, time, text; "suggested, alice sent it" | `TurnStarted` (`by`, `suggested_by`, `at`, the text); colours from `Info` |
+| The agent's text; tool rows (Read, Search, Edit, Run or the tool's name, target, short result) | `Text`; `Tool` and `ToolDone` |
+| Quiet lines: driver changes, joining, leaving, stops, refusals, the mode set back, a self-started turn stopped | the joined-session state changes carried in `Info`, `TurnEnded`, `Notice` |
+| "Claude is working, 0:42" and "Stop Claude" | `TurnStarted.at`, `TurnEnded`; `POST /api/stop` (host page; guest page, which sends `live_stop`) |
+| "The command is still running on alice's computer." (Codex) | `Notice { still-running }` |
+| The permission request: what is asked, whose turn, the whole input with marks, folder and computer, "1 of 3" | `Ask` (`kind`, `tool`, `by`, `shown`), `Info.folder`, the pending count |
+| "Allow once", "Deny" with an optional reason, a question's choices | `POST /api/answer` with the request id and `hash` |
+| "priya must approve this first", the reason, the time after which it counts as no | `Gate` (`approvers`, `rule`, `deadline`), `GateSettled` |
+| "Answer here or in your Codex terminal"; the request goes when answered there | `Answered { by: terminal }` |
+| The driver strip, "Take back" | `Info.driver`, `Info.version`; `POST /api/take` |
+| The text box and its button: "Send to Claude", "Suggest to alice", "Take back and send" | `POST /api/prompt` (with `take` for the last), `/api/input` on a guest's page; each with `seen` |
+| A refusal beside the box | the action's answer, or a `refused` receipt with its reason |
+| People: Driving, Can suggest, Owns this session, Not connected; "Let drive" and its waiting line | `Info.people`; `POST /api/pass`, `Passing`, `PassDone`; "Not connected" from the guest's own link state |
+| Suggestions (host) with "Send to Claude" and "Dismiss" | `Waiting`; `POST /api/send`, `/api/dismiss` |
+| The guest's own suggestions: waiting, sent, dismissed | `guest_receipt`: `queued`, `released`, `ignored` (and `refused` or `dropped` with the reason) |
+| Ended (host): the command to reopen, with a copy button | `Ended { why, reopen }` |
+| Ended (guest): can read until the page closes | the guest's daemon keeps the events until its page closes |
+| "The connection to alice's computer is gone.", "Driving went back to alice.", "Join again" | the guest's daemon's link state; `POST /api/join` |
+| Daemon or agent gone | the stream ending without `Ended`; `Ended` with an exit code |
+| Start page: "alice is live in SESSION", what you may do and until when, "Join alice" | `live_state` from that host; the guest's own grants; `POST /api/join` |
+| Start page: your sessions and their state, "Go live", "Check again" | `GET /api/sessions` (ready, open elsewhere with the pid and folder, Codex, not possible with the reason); `POST /api/start` |
+| Start page: who can join | the host's own grants |
+
+**States the daemon tells apart.** For a host page: bound and acting, bound but another page acts, or not bound (with
+its code); who drives, at which state version; idle, or a turn running and whose (`host`, a guest, `terminal`,
+`self`); permission requests pending (how many, which kind) or a gate request pending; a pass window up; another
+holder of the session open; a self-started turn stopped and waiting for the host's prompt; ended (with the reason and
+the reopen command). For a guest page: navigator or driver, and the receipts of its inputs; the link up or gone;
+ended. The page cannot tell a daemon that stopped from a broken loopback connection; both look like a stream that
+ended without `Ended`, and the page says the same for both.
+
+**Where its safety rules are enforced.**
+
+- The hash of the shown request: the daemon makes `shown` and `hash` and refuses an answer with another `hash` or for a
+  request no longer waiting. The page echoes the hash it got with the request it drew; it computes nothing.
+- The short wait before buttons work: the page ignores presses for 700 ms after a request appears or changes, and the
+  daemon refuses an answer less than 700 ms after it put that request on the page's stream, so a page with a broken
+  timer still cannot answer at once. The same 700 ms after a driver change is the page's; the daemon's guard there is
+  `seen`.
+- No answer by a key: the page has no keyboard shortcut for Allow or Deny, never moves focus to them, and Enter in the
+  text box makes a new line. The daemon cannot tell a click from a key; this rule is the page's alone.
+- "Scroll to the end to allow": the page's alone; the daemon cannot know what was scrolled.
+- Hidden characters: the daemon marks them in `shown` with the same rule that refuses them in a guest's text
+  (`util::hidden_char`), so the page draws marks and never decides what is hidden.
+
+**What the specification lacked, now part of the design.**
+
+- The binding state, on the start page after "Go live" and on a reopened page: the 4-character code, large; one
+  sentence, "Type this code into the window huddle opened on your computer." (the specification's words for a pass);
+  and what works until then: at a start, "Nothing has started yet."; on a reopened page, "Until then this page can
+  watch, stop Claude, take back and end. Sending and allowing need the code."
+- Before a guest sends: a guest's text that starts with `/` or `!`, or holds an `@` that starts a word, is refused on
+  the page with one sentence ("Text starting with / or ! is for alice to type." or "A word starting with @ would
+  attach a file from alice's computer. Write it without the @."), and the text stays.
+- A view page: "Another page acts for you now. This one can watch, stop Claude, take back and end."
+- A host page with another holder open: the strip says "Claude Code has this session open in another terminal (pid
+  N). Type /exit there; until then nothing is sent." and the button does nothing.
+- A self-started turn that was stopped, and a mode that was set back: one quiet line each.
+- A question (`AskUserQuestion`): its choices as buttons for the host, with the same wait and hash; a plan
+  (`ExitPlanMode`): the plan as the request's text.
+- A request too large to show whole: "This request is too large to show here. Deny it, or end the live session and
+  answer it in Claude Code." with Allow off.
+- A Codex host's page has no text box: the host writes in their Codex terminal (D2), and the page says so where the
+  text box would be; "Take back", "Stop Codex", "Let drive", the suggestions and the requests are there.
+- A Codex session whose gate hook is not trusted: no "Let drive", and the people column says why.
+
+**Rules of the specification changed, and why.**
+
+- "Guest: the same text without buttons": a guest's copy of a long request may be shortened, with a marker, because a
+  watch-full grant shows content under its caps (R2; "What guests see"). The host's copy is never shortened.
+- "Stop Claude ... for a guest only during the guest's own turn": also during a turn Claude started by itself while
+  that guest drives, which take-back stops too.
+- "Second tab: ... choose and document": every tab is a view; the newest bound host page acts; lowering actions work
+  from any host page.
+- "Ended, host: ... for a desktop app the words for that app if known": not known (whether the Claude desktop app can
+  reopen such a session was not checked), so only the command is shown.
+- "Use the agent's real name": "Send to Claude" becomes "Send to Codex" for Codex; and for a Codex host there is no
+  text box, as above.
+- Fonts: the page's policy needs `font-src 'self'` for them; their added size was not measured (nothing is built).
 
 ### Commands and MCP tools
 
 Commands:
 
-- `huddle live claude [SESSION] [--after-exit]` and `huddle live codex [SESSION]`: start, as above.
-- `huddle live open [SESSION]`: a new launch file and page for this machine's person, host or guest (for the host,
-  another binding window).
-- `huddle join-session HOST SESSION --web`: join as now and open the guest's page; the join then lasts while the page
-  does (30 s after it closes), not while the command runs.
+- `huddle live`: opens this person's page: the session page if something is live or joined here, else the start page.
+- `huddle live SESSION`: starts a live session of SESSION, as above, and opens its page; for a session that is
+  already live, opens a new page for it (a view until bound).
+- `huddle join-session HOST/SESSION --web`: join as now and open the guest's page; the join then lasts while a page of
+  it is open (30 s after the last closes), not while the command runs.
 - `huddle live end [SESSION]` and `huddle live status` (live sessions here, live joins, a `live_running` process left
   from before a restart).
-- `huddle pass`, `take`, `turn`, `ignore` work on a live session as on any hosted one.
+- `huddle pass`, `take`, `turn`, `ignore` work on a live session as on any hosted one (a pass there is direct).
 
-MCP tools, for desktop-app users with no terminal: `live_start { agent, session?, after_exit? }`, `live_open {
-session? }`, `live_join { host, session }`, `live_end { session? }` and `live_status {}`. Their replies carry the launch
-file's path and what the window will ask, never a code or a token. Nothing these tools do gives a page any right
-before the person types the page's code into the window. `src/skill.md` tells the agent to call them only when its
-user asked in their own words, and never to type or repeat a binding code. Whether the Claude desktop app runs its
-sessions through the same registry and hooks was not checked.
+One MCP tool, for desktop-app users with no terminal: `live_open {}`, which opens the same page as `huddle live` and
+answers with the launch file's path, never a code or a token. Starting and joining happen on the page; starting and
+binding need the window. `src/skill.md` tells the agent to call it only when its user asked in their own words, and
+never to type or repeat a binding code. Whether the Claude desktop app runs its sessions through the same registry
+and hooks was not checked.
 
 ### How it relates to the joined-session commands
 
 - `huddle host`: a live start hosts the session; `huddle host` is not needed and, on a live session, says it is
   already hosted.
 - `huddle join-session`: unchanged; `--web` adds the page. Joining still needs a live watch-full grant.
-- `huddle turn CODE` and `huddle ignore CODE`: still work; the page's Send and Ignore are the same actions.
-- `huddle pass` and `huddle take`: same windows and epochs; take also interrupts a guest's running turn.
+- `huddle turn CODE` and `huddle ignore CODE`: still work; the page's "Send to Claude" and "Dismiss" are the same
+  actions.
+- `huddle pass` and `huddle take`: same windows and epochs; in a live session a pass is direct and take also stops a
+  guest's running turn.
 - `huddle resume`: has nothing to do in a live session (no halt).
 
 ### What stays in forward mode
 
 The Antigravity App and CLI, opencode, Gemini CLI, Copilot, Cursor and every agent not named; a Claude Code session the
 host keeps in their own terminal; a Codex session whose terminal runs without the app-server daemon (`--no-daemon`);
-and any session on a machine whose engine predates `live-v1`. Forward mode and the direct routes of "Joined sessions"
-stay available for Claude Code and Codex too.
+a Codex session on Windows; and any session on a machine whose engine predates `live-v1`. Forward mode and the direct
+routes of "Joined sessions" stay available for Claude Code and Codex too.
 
 ### Limits, stated plainly
 
 - Live mode for Claude Code runs a second program in the host's place: the host's prompts are typed in the page, not
   in Claude Code's own terminal interface, and terminal-only features of Claude Code (its own screens, keyboard
-  shortcuts, the status line) are not in the page.
+  shortcuts, the status line, a `!` shell line) are not in the page.
 - Slash commands other than `/compact` and `/clear` were not tried in stream-json mode.
-- Which mode follows a host's Allow on plan approval in stream-json mode was not measured.
-- Whether Codex sends Huddle's connection the notifications of turns the host types in the terminal, where Codex
-  sends approval requests for turns Huddle starts, and what happens to such a turn when Huddle's connection closes:
-  unverified. Codex's control socket on macOS and Windows: unverified (the program's strings name the socket file and
-  a `/tmp/codex-daemon-` directory and nothing about Windows pipes that could be read).
-- Whether a user setting `crossSessionInbound: "accept"` overrides the flag's `refuse`: unverified.
-- The host's permission answers are in the activity log, not in the sealed approval record: adding a row kind there
-  would change what older `approvals verify` reads, and this design keeps the record as it is.
+- Which mode follows an allowed plan in a session that started in a mode other than `default` was not measured; the
+  daemon sets a looser mode back either way.
+- What happens to a turn Huddle started when Huddle's Codex connection closes, whether `!` and `@` mean anything in
+  Codex `turn/start` text, and Codex's control socket on macOS and Windows: unverified (the program's strings name the
+  socket file and a `/tmp/codex-daemon-` directory and nothing about Windows pipes that could be read).
+- A self-started Claude Code turn can begin as the daemon writes a queued turn, and the two would merge.
+- Up to 2 s of a guest's turn can run after their grant ends.
 - Every limit above marked "a choice" is policy, not measurement.
 
 **Subscriptions.** Live mode starts the unmodified `claude` program, signed in as the host signed it in, on the host's
@@ -2626,19 +2919,22 @@ tells the host that guests' turns use the host's plan. OpenAI's Codex terms coul
 ### Build plan
 
 1. **Claude Code engine and commands.** `src/live.rs`, `src/daemon/live.rs`, `src/daemon/live_claude.rs`, the
-   registry check in `src/claude.rs`, `Route::Live` in `src/daemon/drive.rs`, the requests, the four frames with
-   `live-v1`, `huddle live claude|end|status`, `join-session --web` (without the page yet: the guest's terminal view
-   prints the events), and a debug-only stand-in, `huddle fake-claude-stream`, that speaks stream-json (init, text,
-   `can_use_tool`, interrupt, cancel, result) without a model. Tests: unit tests for the queue, the permission rules
-   and the frames; `tests/e2e/live.py` for start, refusal when open, turns, a pending request a guest cannot answer,
-   interrupt, take-back, end, and each failure row.
-2. **The web page.** `src/daemon/web.rs`, the three page files, the launch file and binding window, `huddle live
-   open`, the page actions and the MCP tools. Tests: unit tests for every request check; a Playwright script (with
-   `--trace off`, using the installed browser) for launch, binding, streaming, the host-only buttons, the narrow
-   layout, the cross-origin and reload refusals, and the no-`innerHTML` rule.
+   registry check in `src/claude.rs`, `Route::Live` in `src/daemon/drive.rs`, the text rules, self-started turns, the
+   mode check after each `init`, the requests, the three frames with `live-v1`, `huddle live SESSION|end|status`,
+   `join-session --web` (without the page yet: the guest's terminal view prints the events), and a debug-only
+   stand-in, `huddle fake-claude-stream`, that speaks stream-json (init, text, `can_use_tool`, interrupt, cancel,
+   `set_permission_mode`, result, a self-started turn, an interrupt that comes before the turn's `init`) without a
+   model. Tests: unit tests for the queue, the text rules, the permission rules and the frames; `tests/e2e/live.py`
+   for start, refusal when open, turns, a pending request a guest cannot answer, interrupt, take-back racing a turn
+   being written, a self-started turn after take-back, end, and each failure row.
+2. **The web page.** `src/daemon/web.rs`, the page files and fonts, the launch file and binding window, the start
+   page, the page actions and `live_open`. Tests: unit tests for every request check; a Playwright script (with
+   `--trace off`, using the installed browser) for launch, binding, a second tab, streaming, the host-only buttons,
+   the 700 ms refusal, a stale hash, the narrow layout, the cross-origin and reload refusals, and the no-`innerHTML`
+   rule, at the sizes and in the cases the page specification lists.
 3. **The Codex engine.** `src/daemon/live_codex.rs` on the control socket: attach, the mode and trust checks, turns,
-   interrupt with terminate, approvals if they come, end. Tests: a stand-in app-server on a Unix socket for the e2e
-   script, and one run against a real Codex terminal session, as measured here.
+   interrupt with terminate, approvals answered from the page or the terminal, end. Tests: a stand-in app-server on a
+   Unix socket for the e2e script, and one run against a real Codex terminal session, as measured here.
 
 ### Measured
 
@@ -2656,18 +2952,32 @@ Scripts and logs are in the session's scratch folder, not the repository; each w
 - Controller killed: with an allowed command running, Claude Code finished it and exited 22.52 s later; with the next
   call needing an answer, it failed the call twice ("Stream closed") and exited 12.0 s later; SIGTERM to Claude Code
   ended it within 0.5 s with exit 143.
+- Review checks, one stream-json process in the default mode, every permission request denied unless the check needed
+  one allowed: a message `!echo BANG > bang.txt` went to the model, which asked for `Bash` (denied; no file); a
+  project command named on its own line inside the `<huddle-drive>` frame was run by the model through `Skill`, with
+  no request (`permission_decision` source `config`); `@` and an absolute path outside the folder attached the file
+  as a string message, inside the frame, and as a content-block array (each answered with the file's line, no
+  request, no `PreToolUse` hook); a user message and an `interrupt` in one write: the turn ran and answered, the
+  interrupt's response was `still_queued: []`; `set_permission_mode` answered with the mode, for `acceptEdits`,
+  `default` and `plan`; a background command ended 3.5 s after its turn's `result` and Claude Code started a turn by
+  itself (`init`, a `Read` request, `result`; its prompt hook got `<task-notification>`); after `ExitPlanMode` was
+  allowed in `plan`, a `Write` asked for permission and the next `init` said `default`; with the user's settings file
+  saying `crossSessionInbound: "accept"` and the flag `refuse`, a post to the inbox socket started nothing in 40 s.
+  10 turns on the smallest model (counted by their `result` messages), one of them started by Claude Code itself.
 - Codex, against a terminal session started in tmux with its own `CODEX_HOME`: the hook facts, socket, loaded list,
   `thread/resume`, `hooks/list`, attribution, interrupt (3 runs `turn/interrupt` only, 1 run with an outside kill of
   the process group, 1 run with `terminate`; one more run in which the model ran no command) and the sandboxed
-  connection refusal cited above.
-- Chromium: the launch, stream, CSP, cross-origin and text facts cited above, one run with a Python stand-in server.
+  connection refusal cited above. In those runs no approval request came (the workspace sandbox allowed what the model
+  ran); where approval requests go is Phase 7's measurement.
+- Chromium: the launch, stream, CSP, cross-origin and text facts cited above, one run with a Python stand-in server;
+  the `style-src 'self'` facts, one run with pages served from the test script.
 - A side effect seen: Codex's sandbox left empty `.git`, `.codex`, `.aws` and `.agents` folders in `/tmp` and in the
   work folder (all made in the same second of one run). The empty `/tmp/.git` made Huddle's unit test
   `activity::tests::repo_relative_paths` fail until it was removed, since the test's folder under `/tmp` then looked
   like part of a repository.
-- Child sessions: 9 Claude Code processes (7 of which called the model), 1 Codex terminal session (9 turns, 8 of them
-  started on its socket), and 2 Codex app-server processes on standard input and output used only to mark hooks
-  trusted (no model call).
+- Child sessions: for the first draft, 10 Claude Code processes (8 of which called the model), 1 Codex terminal
+  session (9 turns, 8 of them started on its socket), and 2 Codex app-server processes on standard input and output
+  used only to mark hooks trusted (no model call); for the review checks, 1 Claude Code process and no Codex session.
 
 ## Status line
 
