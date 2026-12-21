@@ -1571,7 +1571,7 @@ the person types the code from their terminal, with the same limits "Confirming 
 
 ### Checked against real Claude Code
 
-On 2026-12-21, Claude Code 2.1.353 on Linux, haiku, each case once, with the debug build's window stand-in answering
+On 2026-12-21, Claude Code 2.1.353 on Linux, a small model, each case once, with the debug build's window stand-in answering
 for the approver: the `PreToolUse` entry as `write_gate` writes it (with `onFailure: "block"` on the hook entry) ran;
 an approver's allow let the call run; a refusal denied it and the model was given the note; no answer within the wait
 denied it after the wait; a missing `huddle` program denied it (`failed; blocking because onFailure is "block"`); and
@@ -1616,11 +1616,13 @@ suggestions the host reads and may forward into it; the host may also pass one g
 driver), and take it back at once. Code: `src/joined.rs` (the signed input, its checks, the guest's view),
 `src/daemon/joined.rs` (both sides), `src/daemon/drive.rs` (passing, taking back, releasing a driver's prompts),
 `render::guest_turn_text` and `render::guest_drive_text` (the frames the agent sees), `src/fakeclaude.rs` (the test
-stand-in for Claude Code), and the `huddle host`, `huddle join-session`, `huddle turn`, `huddle ignore`, `huddle pass`
-and `huddle take` commands in `src/main.rs`. Every Claude Code behaviour this section rests on was checked on
-2026-12-21 against a real Claude Code 2.1.353 session on Linux, once each, with both people's daemons on one computer
-("Checked against real Claude Code" below). What still needs two computers (a real network between them, the macOS
-and Windows windows, other models) is in `docs/two-person-test.md`.
+stand-in for Claude Code), and the `huddle host`, `huddle join-session`, `huddle turn`, `huddle ignore`, `huddle pass`,
+`huddle take` and `huddle resume` commands in `src/main.rs`. The Claude Code behaviours listed under "Checked against real Claude
+Code" below were checked on 2026-12-21 against a real Claude Code 2.1.353 session on Linux, once each, with both
+people's daemons on one computer; the same list names what was not run. The changes made after that run (idle after a
+halt, the prompt hook's notice, the drive frame's line, `huddle resume`, the join label, the activity-id label) were
+tested against the fake Claude Code only. What still needs two computers (a real network between them, the macOS and
+Windows windows, other models), and the cases not yet run with the real program, are in `docs/two-person-test.md`.
 
 ### Roles and state
 
@@ -1702,8 +1704,8 @@ drives at that epoch in forward mode; the code then is used up, and the guest ge
 second session was not run against the real program) and names another Claude Code session, the code is refused
 there. `ignore CODE` drops it and tells the guest. The authority is the host's keypress at their own
 keyboard, the strongest documented option. Its limits: the text is the output of a command the host ran, not text the
-host typed, and how much weight the model gives it is model behaviour: haiku and sonnet both acted on a forwarded
-frame, and neither named the guest in its reply (one run each); if the host set
+host typed, and how much weight the model gives it is model behaviour: a small and a larger model both acted on a
+forwarded frame, and neither named the guest in its reply (one run each); if the host set
 `respondToBashCommands` to false, Claude does not respond until the host types a prompt (documented, L375). For agents
 other than Claude Code the host view says "run `huddle turn CODE` in a terminal and paste what it prints into <agent>
 yourself"; no shell-mode claim is made for them.
@@ -1730,8 +1732,11 @@ in `bypassPermissions` holds each such message for the host's approval unless `c
 (L276; the pass window shows `claude::held_note` then). Checked with Claude Code 2.1.353 (default permission mode):
 a post started a turn while idle, was accepted without the socket's token on Linux, and posts sent while a permission
 dialog was up waited in the queue and did not answer it; `bypassPermissions` holding was not run. Claude Code 2.1.353
-starts interactive sessions in auto permission mode by default, so whether the host is asked about a driver's call at
-all is that mode's decision (the pass window says so); Huddle's approval gate applies whatever the mode.
+started interactive sessions in auto permission mode in Huddle's test environment (whether that is its default
+elsewhere is unverified), and in auto mode a call can run without the host being asked (a review run saw `CronCreate`
+"Allowed by auto mode"). So whether the host is asked about a driver's call is that mode's decision. The pass window
+says so, and for a direct pass it names auto or bypassPermissions mode when the session's hooks last reported it
+(`permission_mode` in the payload; `drive::mode_warning`). Huddle's approval gate applies whatever the mode.
 This is peer authority: the host agreed in the window to let the guest's text in without reading it first, and the
 agent is told the text is the guest's, not the host's.
 
@@ -1777,48 +1782,59 @@ never written. `--revoke` also revokes the drive grant, and only that grant. The
 
 **Halt.** For Claude Code, after a take the running turn ends after its next tool call: the session's post-tool hook
 prints `{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until
-the host types a prompt of their own or passes the driver right again, each tool call ends the turn the same way."}`
+the host runs `huddle resume` or passes the driver right again, each tool call ends the turn the same way."}`
 (Claude Code's hooks documentation, hooks.md L1156; verified with Claude Code 2.1.353: the call already running
 finished, no new one started, and Esc was not needed; Esc stops the turn at once). No `Stop` hook runs after a halt,
-so the daemon counts the session idle from the halting post-tool hook on; before this was known, a direct prompt sent
-after a new pass waited for the host's next prompt. A subagent's post-tool hook gets the halt too; what
-`continue: false` does there is unverified. A halt is set on every take, and whenever the driver right comes back to the host from a guest who drove a
+so the daemon counts the session idle from the halting `PostToolUse` hook on (tested against the fake Claude Code
+only); before this was known, a direct prompt sent after a new pass waited for the host's next prompt. A halting
+`PostToolUseFailure` hook leaves the session busy until a `Stop`: whether `continue: false` ends the turn there was not
+checked. A subagent's post-tool hook gets the halt too; a review run saw it stop a background subagent after its
+running call (once, in `-p` mode); in a foreground subagent it was not run. A halt is set on every take, and whenever the driver right comes back to the host from a guest who drove a
 Claude Code session in direct mode, since a prompt of theirs may be running: their drive grant ended or was revoked
 (`bob's drive grant ended`), they left or their link closed (`bob left while driving`), they joined from another
 machine, hosting ended (the host view closed or the session ended: `alice stopped hosting web-1 while bob drove`), or
 the host's daemon stopped (set at its next start: `alice's Huddle restarted while bob drove`). The halt is kept by the
 session's key, apart from hosting, so it outlives the host view, and in the store, so it outlives a restart. It clears
-only when the host types a prompt of their own, on a successful `huddle turn`, or on the next pass. Other agents get no
-halt.
+only on `huddle resume` (or `resume` in the host view), a successful `huddle turn`, or the next pass. Other agents get
+no halt.
 
-Which prompt counts as the host's own rests on what Claude Code 2.1.353 was seen to do: it runs `UserPromptSubmit`
-for an inbox message with exactly the posted text as `prompt`, and for a turn it starts itself when a background task
-(a subagent, say) ends, with a `prompt` that begins with a `<task-notification>` block. The hook sends the daemon only
-whether the prompt holds a `<huddle-` frame anywhere in it or begins with `<task-notification>` (never the text), and
-such a prompt never clears a halt. A prompt the host types that contains `<huddle-` does not clear it either; the next
-pass or a `huddle turn` does.
+No prompt clears a halt. An earlier version cleared it on a prompt that held no `<huddle-` frame, taken to be one the
+host typed. But Claude Code also starts turns itself, and their `UserPromptSubmit` payloads say nothing of where the
+prompt came from. Seen with Claude Code 2.1.353: an inbox message's `prompt` is exactly the posted text (so a local
+process posting unframed text to the inbox socket, which needs no token on Linux, looks like the host typing); a turn
+started when a background task ends has a `prompt` that begins with `<task-notification>`; and a turn a session cron
+starts has the cron's text as `prompt` with the same keys as a typed prompt (a review run: `CronCreate` from the model,
+allowed by auto mode, fired a turn that ran Bash). A driver in direct mode can ask the model to set up such a cron, so
+a prompt clearing the halt would let the driver's words run after the take, without the peer frame. Other self-started
+turns (`ScheduleWakeup`, `Monitor`, a background Bash command ending) were not checked and are taken to look the same.
+So only an explicit act of the host clears it: `huddle resume`, a `huddle turn`, or a pass. The price: after a take,
+the host's own prompts are halted at their first tool call until they run `huddle resume`; `take` says so.
 
-**After a halt, the model.** In the real run, after the host took the right back and later passed it again, haiku
-refused the guest's next direct prompts ("I can't tell whether bob has the role again") until the host confirmed in a
-prompt of their own. A second real check (Claude Code 2.1.353, haiku, stand-in hook scripts printing exactly Huddle's
-texts, a direct post to the session's inbox socket, one run of each) narrowed it down:
+**After a halt, the model.** In the real run, after the host took the right back and later passed it again, a small
+model refused the guest's next direct prompts ("I can't tell whether bob has the role again") until the host confirmed
+in a prompt of their own. A second real check (Claude Code 2.1.353, a small model, stand-in hook scripts printing
+exactly Huddle's texts, a direct post to the session's inbox socket, one run of each) narrowed it down:
 
 1. With the halt text then in use ("... Your next prompt clears this.") and a drive frame that says the host passed the
-   right again, haiku refused: the notice "stays in effect until your next prompt", and "it's a peer message, so it
+   right again, the model refused: the notice "stays in effect until your next prompt", and "it's a peer message, so it
    can't clear the notice".
-2. With the halt text above ("Until the host types a prompt of their own or passes the driver right again ...") and the
-   same frame, haiku still refused: "The hook is the more reliable signal".
-3. With, in addition, the prompt hook's `additionalContext` saying the host passed the right again, haiku ran the
+2. With a halt text saying it holds "until the host types a prompt of their own or passes the driver right again" and
+   the same frame, the model still refused: "The hook is the more reliable signal".
+3. With, in addition, the prompt hook's `additionalContext` saying the host passed the right again, the model ran the
    prompt.
 
-So Huddle now does all three: the halt text above; a drive frame that says, once the host took the right back during
-this hosting (or a halt was kept from before it), that the host has since made the guest the driver again
-(`Hosted::taken_back`); and, on a pass after a halt, a notice (`drive::notice_text`: "Huddle: alice passed the driver
+So Huddle now does all three: a halt text that names a pass as one way out; a drive frame that says, once the host took
+the right back during this hosting (or a halt was kept from before it), that the host has since made the guest the
+driver (`Hosted::taken_back`, which is not reset, so the line says the right was passed since the take, maybe to
+another guest); and, on a direct pass after a halt, a notice (`drive::notice_text`: "Huddle: alice passed the driver
 right to bob again, so the earlier Huddle notice that ended a turn no longer applies. bob's prompts arrive as messages
-from another Claude session.") that the session's next `UserPromptSubmit` hook prints once as `additionalContext`
-(not a subagent's; a take before then drops it). This is the one other output of Huddle's Claude Code hooks besides the
-halt. That the notice works was seen once, on haiku, with stand-in hooks, not through Huddle's own binary in a real
-session; other models are runbook step 8.
+from another Claude session.") that the session's `UserPromptSubmit` hook prints as `additionalContext`. It goes only
+with a prompt that holds the `<huddle-drive` frame of the current epoch (the hook sends the daemon that frame's epoch,
+never the text), so a prompt the host types, a turn the session starts itself, or a subagent's prompt neither gets nor
+uses it up; each drive prompt gets it until the next take. A forward-mode pass sets none. This is the one other output
+of Huddle's Claude Code hooks besides the halt. That the notice works was seen once, on a small model, with stand-in
+hooks, not through Huddle's own binary in a real session (and the halt text has changed since); through Huddle it ran
+only against the fake Claude Code. Other models are runbook step 8.
 
 **What cannot be recalled once written.** A prompt whose write into the session had begun when `take` ran may still
 arrive: take names it ("One prompt (ID) was being written into the session as you took back: it may arrive."). Once
@@ -1990,8 +2006,9 @@ release binary.
 
 ### Checked against real Claude Code
 
-On 2026-12-21, Claude Code 2.1.353 on Linux, haiku (one forwarded turn on sonnet), with both people's daemons on one
-computer, the debug build's window stand-in answering for the approver, and each behaviour seen once:
+On 2026-12-21, Claude Code 2.1.353 on Linux, a small model (one forwarded turn on a larger one), with both people's
+daemons on one computer, the debug build's window stand-in answering for the approver, and each behaviour seen once.
+What follows "now handled" below was changed after the run and tested against the fake Claude Code only:
 
 - Held: `! huddle turn CODE` makes Claude answer the frame with no further prompt, and `CLAUDE_CODE_SESSION_ID` is set
   for the command; the `Stop` payload carries `last_assistant_message`, so guests saw each reply; the inbox socket
@@ -1999,18 +2016,21 @@ computer, the debug build's window stand-in answering for the approver, and each
   with the posted text; a post-tool `continue: false` ends the turn after the running call; a message posted while a
   permission dialog is up does not answer it.
 - Did not hold, now handled: no `Stop` runs after a halt (the daemon now counts the halting post-tool hook as the end of
-  the turn); after a halt the model refused the re-passed driver's prompts (the halt text, the frame and a one-time
-  prompt-hook notice now say the right was passed again; see "After a halt, the model"); the name `huddle who` showed, which comes from the session's title, could not be used to join, because a
-  title never reaches the activity log (`huddle host` now names the session by the label guests' logs know, and
-  `join-session`'s refusal says so); Claude Code starts turns itself with a `<task-notification>` prompt (it no longer
-  counts as the host's own and so does not clear a halt); a subagent's tool hooks run under the parent's session id
-  after the parent's `Stop` (they no longer mark the session busy).
+  the turn); after a halt the model refused the re-passed driver's prompts (the halt text, the frame and a prompt-hook
+  notice now say the right was passed again; see "After a halt, the model"); the name `huddle who` showed, which comes
+  from the session's title, could not be used to join, because a title never reaches the activity log (`huddle host`
+  now names the session by the label guests' logs know, and `join-session`'s refusal says so); Claude Code starts turns
+  itself (a `<task-notification>` prompt; in a later review run, a session cron's text), which a prompt check cannot
+  tell from the host's own, so no prompt clears a halt now and `huddle resume` does; a subagent's tool hooks run under
+  the parent's session id after the parent's `Stop` (they no longer mark the session busy).
 - Did not hold, docs changed: Claude Code shows a peer message in full with its own caution paragraph, not as a dim
-  one-line preview; interactive sessions start in auto permission mode by default; the model acted on a forwarded
-  frame but did not name the guest.
-- Not run with the real program: a code typed in the wrong session, forward-mode pass and take with prompts waiting,
-  a take while a direct prompt is being written, the gate while a guest drives, the "daemon stopped" and "daemon
-  cannot start" gate cases, and two computers on different networks.
+  one-line preview; interactive sessions started in auto permission mode in this environment; the model acted on a
+  forwarded frame but did not name the guest.
+- Not run with the real program: every change above, through Huddle's own binaries; `huddle resume`; a code typed in
+  the wrong session; forward-mode pass and take with prompts waiting; a take while a direct prompt is being written;
+  the gate while a guest drives; the "daemon stopped" and "daemon cannot start" gate cases; `continue: false` from
+  `PostToolUseFailure` or a foreground subagent; two computers on different networks. The runbook keeps steps for
+  them.
 
 ### Measured
 

@@ -656,6 +656,7 @@ impl Daemon {
                 json!(self.pass(&person, session.as_deref(), minutes, direct)?)
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
+            Request::Resume { session } => json!(self.resume(session.as_deref())?),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

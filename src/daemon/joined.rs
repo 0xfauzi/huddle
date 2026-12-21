@@ -127,6 +127,8 @@ pub(super) struct Hosted {
     /// The host took the driver right back while hosting it and a halt was set: from then on a direct-mode prompt's
     /// frame says the right was passed again (`render::guest_drive_text`).
     pub(super) taken_back: bool,
+    /// The permission mode the session's Claude Code hooks last named (`auto`, `default`, ...), if any.
+    pub(super) permission_mode: Option<String>,
 }
 
 /// This machine's join of a teammate's session. One at a time.
@@ -313,6 +315,7 @@ impl Daemon {
                         release: Arc::new(tokio::sync::Mutex::new(())),
                         busy: None,
                         taken_back,
+                        permission_mode: None,
                     };
                     st.hosted.insert(id.clone(), h);
                     false
@@ -1973,7 +1976,7 @@ pub(crate) mod tests {
     pub(crate) fn claude_hook(event: &str) -> HookCall {
         HookCall {
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "claude-code".into(),
             event: event.into(),

@@ -228,11 +228,11 @@ impl Daemon {
     ) -> Result<ConfirmStarted> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
-        let (machine, agent, key, repo) = {
+        let (machine, agent, key, repo, perm) = {
             let st = self.joined.lock().unwrap();
             let h = st.hosted.get(&id).ok_or_else(|| anyhow!("{label} is no longer hosted here."))?;
             let machine = h.guests.iter().find(|(_, g)| g.person == person).map(|(p, _)| *p);
-            (machine, h.agent.clone(), h.key.clone(), h.repo.clone())
+            (machine, h.agent.clone(), h.key.clone(), h.repo.clone(), h.permission_mode.clone())
         };
         let Some(machine) = machine else {
             bail!("{person} has not joined {label}: {person} runs `{CLI} join-session {}/{label}` first.", self.person);
@@ -254,8 +254,9 @@ impl Daemon {
             Some(Route::ClaudeInbox) => format!(
                 "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each in \
                  full as a message from another Claude session, it cannot answer your permission prompts, and slash \
-                 commands in it do not run. Your own permission mode decides what you are asked: Claude Code \
-                 2.1.353 starts in auto mode by default, and Shift+Tab in Claude Code changes it."
+                 commands in it do not run. Your own permission mode decides what you are asked (Claude Code \
+                 2.1.353 started in auto mode in Huddle's test environment; Shift+Tab in Claude Code changes it).{}",
+                mode_warning(perm.as_deref())
             ),
             Some(r) => format!(
                 "{person}'s prompts will go into {label} as soon as it is idle, without you. {}",
@@ -342,7 +343,9 @@ impl Daemon {
             {
                 h.taken_back = true;
             }
-            if st.hosted.get(id).is_some_and(|h| h.taken_back) && agent == crate::agent::CLAUDE_CODE {
+            // Only a direct pass: in forward mode the guest's prompts go in through the host, not as messages from
+            // another session, and each `huddle turn` clears the halt itself.
+            if direct && st.hosted.get(id).is_some_and(|h| h.taken_back) && agent == crate::agent::CLAUDE_CODE {
                 st.notices.insert(key.clone(), notice_text(&self.person, person));
             } else {
                 st.notices.remove(&key);
@@ -415,7 +418,11 @@ impl Daemon {
             ));
         }
         if b.halted {
-            out.push_str("\nThe running turn ends after its next tool call; press Esc in Claude Code to stop it now.");
+            out.push_str(&format!(
+                "\nThe running turn ends after its next tool call; press Esc in Claude Code to stop it now. Until you \
+                 run `{CLI} resume`, each tool call in the session ends its turn: no prompt clears that, not even \
+                 one you type."
+            ));
         }
         Ok(out)
     }
@@ -482,7 +489,8 @@ impl Daemon {
                     );
                     if halted {
                         n.push_str(
-                            " The running turn ends after its next tool call; press Esc in Claude Code to stop it now.",
+                            " The running turn ends after its next tool call; press Esc in Claude Code to stop it now. \
+                             Run `resume` to let the session use tools again.",
                         );
                     }
                     n
@@ -494,7 +502,8 @@ impl Daemon {
             };
             let note = if halted && !matches!(why, "take" | "take-revoke") {
                 format!(
-                    "{note}. The running turn ends after its next tool call; press Esc in Claude Code to stop it now."
+                    "{note}. The running turn ends after its next tool call; press Esc in Claude Code to stop it now. \
+                     Run `resume` to let the session use tools again."
                 )
             } else {
                 note
@@ -805,31 +814,32 @@ impl Daemon {
     }
 
     /// A Claude Code hook of the session `key`: whether a hosted session is busy, and the halt its post-tool hooks
-    /// answer with, hosted or not. A prompt with no Huddle frame in it (`framed` false: the person typed it) clears the
-    /// halt.
-    pub(super) fn drive_hook(&self, key: &str, event: &str, framed: Option<bool>) -> Option<String> {
-        let (halt, idle, cleared) = {
+    /// answer with, hosted or not. No prompt clears the halt: a prompt the host typed and a turn a session cron started
+    /// (which a driver may have set up) give the same payload. Only `huddle resume`, a pass, or `huddle turn` clears
+    /// it.
+    pub(super) fn drive_hook(
+        &self,
+        key: &str,
+        event: &str,
+        facts: Option<&crate::proto::ClaudeFacts>,
+    ) -> Option<String> {
+        let tool_failed = facts.is_some_and(|f| f.tool_failed);
+        let mode = facts.and_then(|f| f.permission_mode.clone()).filter(|m| !m.is_empty());
+        let (halt, idle) = {
             let mut st = self.joined.lock().unwrap();
-            let mut halt = None;
+            let halt = if event == "tool" { st.halts.get(key).cloned() } else { None };
             let mut idle = false;
-            let mut cleared = false;
-            match event {
-                "prompt" if framed == Some(false) => cleared = st.halts.remove(key).is_some(),
-                "tool" => halt = st.halts.get(key).cloned(),
-                _ => {}
-            }
             let mut rows = Vec::new();
             for h in st.hosted.values_mut().filter(|h| h.key == key) {
+                if mode.is_some() {
+                    h.permission_mode.clone_from(&mode);
+                }
                 match event {
-                    "prompt" => {
-                        h.busy = Some(true);
-                        if cleared {
-                            rows.push(row("halt", &h.session, "your own prompt cleared the halt".into()));
-                        }
-                    }
-                    // A post-tool hook answered with a halt ends the turn, and Claude Code 2.1.353 runs no Stop hook
-                    // after it (checked against the real program): the session is idle from here.
-                    "tool" if halt.is_some() => {
+                    "prompt" => h.busy = Some(true),
+                    // A PostToolUse hook answered with a halt ends the turn, and Claude Code 2.1.353 runs no Stop hook
+                    // after it (checked against the real program): the session is idle from here. A halting
+                    // PostToolUseFailure was not checked, so it leaves the session busy until a Stop.
+                    "tool" if halt.is_some() && !tool_failed => {
                         h.busy = Some(false);
                         idle = true;
                         rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
@@ -845,11 +855,8 @@ impl Daemon {
             for r in rows {
                 st.push(r);
             }
-            (halt, idle, cleared)
+            (halt, idle)
         };
-        if cleared {
-            self.save_halts();
-        }
         if idle {
             self.drive_idle.notify_waiters();
         }
@@ -857,10 +864,63 @@ impl Daemon {
         halt
     }
 
-    /// The notice the prompt hook of the session `key` gives the model, once: the host passed the driver right again
-    /// after a halt. Only for the session's own prompt events, not a subagent's.
-    pub(super) fn drive_notice(&self, key: &str, event: &str) -> Option<String> {
-        (event == "prompt").then(|| self.joined.lock().unwrap().notices.remove(key)).flatten()
+    /// The notice the prompt hook of the session `key` gives the model: the host passed the driver right again, in
+    /// direct mode, after a halt. Only for a prompt that holds the drive frame of the current epoch (`drive_epoch`), so
+    /// a prompt the host typed, a turn the session started itself, or a stale frame does not get it; every such prompt
+    /// gets it, until the next take. Only for the session's own prompt events, not a subagent's.
+    pub(super) fn drive_notice(&self, key: &str, event: &str, drive_epoch: Option<u64>) -> Option<String> {
+        let epoch = drive_epoch.filter(|_| event == "prompt")?;
+        let st = self.joined.lock().unwrap();
+        let current = st.hosted.values().any(|h| {
+            h.key == key && h.epoch == epoch && h.mode == Mode::Direct && matches!(h.driver, Driver::Guest { .. })
+        });
+        st.notices.get(key).filter(|_| current).cloned()
+    }
+
+    /// `huddle resume`: clears the halt a take-back left on the Claude Code session `session` names (or the only
+    /// halted one), so its tool calls run again. The host's explicit act: no prompt clears a halt.
+    pub(super) fn resume(&self, session: Option<&str>) -> Result<String> {
+        let (key, label) = match session {
+            Some(s) => match self.hosted_one(Some(s)) {
+                Ok((id, label)) => {
+                    let st = self.joined.lock().unwrap();
+                    (st.hosted.get(&id).map(|h| h.key.clone()).unwrap_or_default(), label)
+                }
+                Err(_) => {
+                    let (key, _, label, _) = self.resolve_session(s)?;
+                    (key, label)
+                }
+            },
+            None => {
+                let st = self.joined.lock().unwrap();
+                let keys: Vec<&String> = st.halts.keys().collect();
+                match keys.as_slice() {
+                    [] => return Ok("No session here has a halt: nothing to resume.".into()),
+                    [k] => {
+                        let label = st.hosted.values().find(|h| &h.key == *k).map(|h| h.label.clone());
+                        ((*k).clone(), label.unwrap_or_else(|| "the session".into()))
+                    }
+                    _ => bail!("More than one session here has a halt: say which with --session."),
+                }
+            }
+        };
+        let cleared = {
+            let mut st = self.joined.lock().unwrap();
+            let cleared = st.halts.remove(&key).is_some();
+            if cleared {
+                let ids: Vec<String> = st.hosted.values().filter(|h| h.key == key).map(|h| h.session.clone()).collect();
+                for id in ids {
+                    st.push(row("halt", &id, "you resumed: the halt is cleared".into()));
+                }
+            }
+            cleared
+        };
+        if !cleared {
+            return Ok(format!("{label} has no halt: nothing to resume."));
+        }
+        self.save_halts();
+        self.joined_changed.notify_waiters();
+        Ok(format!("{label} runs tool calls again: the halt is cleared."))
     }
 
     /// The halt the post-tool hook of a subagent of the session `key` answers with: busy and idle are left as they are.
@@ -1126,9 +1186,25 @@ fn drain_prompts(h: &mut Hosted) -> Vec<Pending> {
 }
 
 /// What a Claude Code session's next prompt hook tells the model after `host` passed the driver right to `guest` again
-/// following a halt. In a real Claude Code 2.1.353 session (haiku), after a halt the model refused a re-passed driver's
+/// following a halt. In a real Claude Code 2.1.353 session (a small model), after a halt the model refused a re-passed driver's
 /// prompts, also when the prompt's own frame said the right was passed again (the frame came from a peer, the halt from
 /// a hook); with this text as the prompt hook's `additionalContext` it ran the prompt.
+/// What a direct pass says of the session's permission mode, as its hooks last named it: in auto mode Claude Code
+/// decides a call itself, and in bypassPermissions mode nothing asks, so the host is not asked about the guest's
+/// calls.
+fn mode_warning(mode: Option<&str>) -> String {
+    match mode {
+        Some("auto") => " This session is in auto mode now (its hooks say so): auto mode, not you, decides whether \
+                         each of the driver's tool calls runs, and you may not be asked."
+            .into(),
+        Some("bypassPermissions") => " This session runs with permissions bypassed now (its hooks say so): nothing \
+                                      asks you before the driver's tool calls run; only Huddle's approval gate, if on, \
+                                      does."
+            .into(),
+        _ => String::new(),
+    }
+}
+
 pub(super) fn notice_text(host: &str, guest: &str) -> String {
     format!(
         "Huddle: {host} passed the driver right to {guest} again, so the earlier Huddle notice that ended a turn no \
@@ -1662,7 +1738,7 @@ mod tests {
         joined(&w).await;
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         // alice's session is in a turn.
-        assert_eq!(w.a.drive_hook(&w.key, "prompt", Some(false)), None);
+        assert_eq!(w.a.drive_hook(&w.key, "prompt", None), None);
         let r = bob_drives(&w, "go on");
         assert_eq!(r[0].2, "waiting for the session to be idle");
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -1750,7 +1826,7 @@ mod tests {
         });
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         // bob's earlier prompt is running: a tool call, then alice takes the right back.
-        w.a.drive_hook(&w.key, "prompt", Some(true));
+        w.a.drive_hook(&w.key, "prompt", None);
         w.a.drive_hook(&w.key, "tool", None);
         w.a.take(None, false).unwrap();
         let halt = Some("alice took back the driver right".to_string());
@@ -1762,7 +1838,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&line).unwrap();
         let text = v["message"]["content"].as_str().unwrap();
         assert!(text.contains(" verified>\necho nine\n</huddle-drive>"), "{text}");
-        assert!(text.contains("has since made bob the driver again"), "{text}");
+        assert!(text.contains("has since made bob the driver: this prompt comes after that"), "{text}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1783,33 +1859,47 @@ mod tests {
         assert_eq!(busy(), Some(false));
     }
 
+    /// A prompt hook of the hosted session that holds the drive frame of `epoch`.
+    fn framed_prompt(epoch: u64) -> crate::proto::HookCall {
+        let claude = crate::proto::ClaudeFacts { drive_epoch: Some(epoch), ..Default::default() };
+        crate::proto::HookCall { claude: Some(Box::new(claude)), ..claude_hook("prompt") }
+    }
+
     #[tokio::test]
-    async fn only_a_pass_after_a_take_says_passed_again() {
+    async fn only_a_direct_pass_after_a_take_gives_the_notice_and_only_to_its_drive_prompts() {
         let w = world();
         joined(&w).await;
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         assert!(!w.a.joined.lock().unwrap().hosted.values().any(|h| h.taken_back));
-        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
+        assert_eq!(w.a.hook(framed_prompt(epoch(&w))).await.unwrap().notice, None);
         w.a.take(None, false).unwrap();
         assert!(w.a.joined.lock().unwrap().hosted.values().all(|h| h.taken_back));
-        // Passed again after the halt: the session's next prompt hook tells the model, once; a subagent's does not
-        // take it.
+        // A forward pass after the halt: no notice (the guest's prompts go in through alice).
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        assert_eq!(w.a.hook(framed_prompt(epoch(&w))).await.unwrap().notice, None);
+        w.a.take(None, false).unwrap();
+        // A direct pass: each prompt that holds the drive frame of this epoch gets it. A prompt alice typed, a turn
+        // the session started itself (a cron, a task notification), a subagent's prompt, a tool hook or a frame of an
+        // older epoch do not, and do not use it up.
+        let old = epoch(&w);
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
-        let sub = crate::proto::HookCall { subagent: true, ..claude_hook("prompt") };
+        let now = epoch(&w);
+        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
+        let sub = crate::proto::HookCall { subagent: true, ..framed_prompt(now) };
         assert_eq!(w.a.hook(sub).await.unwrap().notice, None);
         assert_eq!(w.a.hook(claude_hook("tool")).await.unwrap().notice, None);
-        let n = w.a.hook(claude_hook("prompt")).await.unwrap().notice.unwrap();
-        assert!(n.starts_with("Huddle: alice passed the driver right to bob again"), "{n}");
-        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
-        // A take before it is used drops it.
+        assert_eq!(w.a.hook(framed_prompt(old)).await.unwrap().notice, None);
+        for _ in 0..2 {
+            let n = w.a.hook(framed_prompt(now)).await.unwrap().notice.unwrap();
+            assert!(n.starts_with("Huddle: alice passed the driver right to bob again"), "{n}");
+        }
+        // A take ends it.
         w.a.take(None, false).unwrap();
-        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
-        w.a.take(None, false).unwrap();
-        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
+        assert_eq!(w.a.hook(framed_prompt(now)).await.unwrap().notice, None);
     }
 
     #[tokio::test]
-    async fn halt_is_set_on_take_and_cleared_by_the_hosts_own_prompt_or_turn() {
+    async fn no_prompt_clears_a_halt_only_resume_a_turn_or_a_pass() {
         let w = world();
         joined(&w).await;
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
@@ -1818,12 +1908,15 @@ mod tests {
         let halt = Some("alice took back the driver right".to_string());
         assert_eq!(w.a.hook(claude_hook("tool")).await.unwrap().halt, halt);
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
-        // A framed prompt (a forwarded one, or a message from another session) leaves it.
-        w.a.drive_hook(&w.key, "prompt", Some(true));
+        // No prompt clears it: a framed one, one alice typed, and a turn a session cron started look alike to the
+        // hook (as in a real Claude Code 2.1.353 session), and a driver could have set up the cron.
+        w.a.hook(framed_prompt(epoch(&w))).await.unwrap();
+        w.a.hook(claude_hook("prompt")).await.unwrap();
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
-        // alice's own prompt clears it.
-        w.a.drive_hook(&w.key, "prompt", Some(false));
+        // `huddle resume` clears it.
+        assert!(w.a.resume(None).unwrap().contains("runs tool calls again"));
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        assert!(w.a.resume(None).unwrap().contains("nothing to resume"));
         // So does a turn she sends in.
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.take(None, false).unwrap();
@@ -1837,6 +1930,40 @@ mod tests {
         w.a.take(None, false).unwrap();
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+    }
+
+    /// Whether `continue: false` from PostToolUseFailure ends a turn was not checked against the real program: a halt
+    /// there still goes out, but the session stays busy until a Stop.
+    #[tokio::test]
+    async fn a_halting_tool_failure_leaves_the_session_busy() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.drive_hook(&w.key, "prompt", None);
+        w.a.take(None, false).unwrap();
+        let failed = crate::proto::ClaudeFacts { tool_failed: true, ..Default::default() };
+        let halt = Some("alice took back the driver right".to_string());
+        assert_eq!(w.a.drive_hook(&w.key, "tool", Some(&failed)), halt);
+        let busy = || w.a.joined.lock().unwrap().hosted.values().map(|h| h.busy).next().flatten();
+        assert_eq!(busy(), Some(true));
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        assert_eq!(busy(), Some(false));
+    }
+
+    #[tokio::test]
+    async fn a_direct_pass_names_auto_or_bypass_mode_from_the_hooks() {
+        let w = world();
+        joined(&w).await;
+        let mode = |m: &str| crate::proto::ClaudeFacts { permission_mode: Some(m.into()), ..Default::default() };
+        w.a.drive_hook(&w.key, "stop", Some(&mode("auto")));
+        let (_, text) = pass_in_window(&w, "bob", true, "").await;
+        assert!(text.body.contains("This session is in auto mode now"), "{}", text.body);
+        w.a.drive_hook(&w.key, "stop", Some(&mode("bypassPermissions")));
+        let (_, text) = pass_in_window(&w, "bob", true, "").await;
+        assert!(text.body.contains("runs with permissions bypassed now"), "{}", text.body);
+        w.a.drive_hook(&w.key, "stop", Some(&mode("default")));
+        let (_, text) = pass_in_window(&w, "bob", true, "").await;
+        assert!(!text.body.contains(" now (its hooks say so)"), "{}", text.body);
     }
 
     #[tokio::test]
@@ -1855,10 +1982,10 @@ mod tests {
         w.a.joined.lock().unwrap().halts.clear();
         w.a.drive_restart();
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
-        // A framed prompt leaves it; her own clears it, kept cleared after a restart.
-        w.a.drive_hook(&w.key, "prompt", Some(true));
+        // No prompt clears it; `huddle resume` does, with nothing hosted, and it stays cleared after a restart.
+        w.a.drive_hook(&w.key, "prompt", None);
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
-        w.a.drive_hook(&w.key, "prompt", Some(false));
+        assert!(w.a.resume(None).unwrap().contains("runs tool calls again"));
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
         w.a.drive_restart();
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
@@ -1875,12 +2002,12 @@ mod tests {
         assert_eq!(driver_of(&w), Driver::Host);
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), Some("bob's drive grant ended".to_string()));
         assert!(rows(&w.a).iter().any(|r| r.kind == "driver" && r.note.contains("The running turn ends")));
-        w.a.drive_hook(&w.key, "prompt", Some(false));
+        w.a.resume(None).unwrap();
         // bob leaves while driving in direct mode.
         pass_now(&w, "bob", w.b.key.public(), true).unwrap();
         w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
         assert_eq!(w.a.drive_hook(&w.key, "tool", None), Some("bob left while driving".to_string()));
-        w.a.drive_hook(&w.key, "prompt", Some(false));
+        w.a.resume(None).unwrap();
         // Hosting ends while bob drives in direct mode.
         w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
         take_sent(&w.a, &w.b.key.public());
@@ -1890,7 +2017,7 @@ mod tests {
             w.a.drive_hook(&w.key, "tool", None),
             Some("alice stopped hosting web-1 while bob drove".to_string())
         );
-        w.a.drive_hook(&w.key, "prompt", Some(false));
+        w.a.resume(None).unwrap();
         // In forward mode the host sent each prompt in: a leave does not halt.
         hosting(&w);
         w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
@@ -2091,6 +2218,7 @@ mod tests {
             release: Default::default(),
             busy: None,
             taken_back: false,
+            permission_mode: None,
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
         // bob asked first, then made the driver: his answer is rejected.

@@ -1554,7 +1554,7 @@ mod tests {
         HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "codex".into(),
             event: event.into(),

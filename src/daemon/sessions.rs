@@ -464,9 +464,17 @@ impl Daemon {
         let key = format!("{}:{}", h.agent, h.session_id);
         // A subagent's tool call says nothing of whether the session's own turn runs (it can run in the background
         // while the session is idle); its post-tool hook still gets a halt.
-        let halt = if h.subagent { self.drive_halt(&key, &h.event) } else { self.drive_hook(&key, &h.event, h.framed) }
-            .filter(|_| h.agent == agent::CLAUDE_CODE);
-        let notice = if h.subagent || h.agent != agent::CLAUDE_CODE { None } else { self.drive_notice(&key, &h.event) };
+        let halt = if h.subagent {
+            self.drive_halt(&key, &h.event)
+        } else {
+            self.drive_hook(&key, &h.event, h.claude.as_deref())
+        }
+        .filter(|_| h.agent == agent::CLAUDE_CODE);
+        let notice = if h.subagent || h.agent != agent::CLAUDE_CODE {
+            None
+        } else {
+            self.drive_notice(&key, &h.event, h.claude.as_deref().and_then(|c| c.drive_epoch))
+        };
         // An opencode plugin's poll takes a direct-mode prompt offered to its session (unverified route).
         let poll = h.agent == "opencode" && h.event == "stop" && h.mail;
         let reply = self.hook_now(h).await;
@@ -563,7 +571,7 @@ impl Daemon {
             codex_home,
             activity,
             seen: _,
-            framed: _,
+            claude: _,
             subagent: _,
         } = h;
         let (agent, event) = (agent.as_str(), event.as_str());
@@ -1216,7 +1224,7 @@ mod tests {
         let doing = HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "claude-code".into(),
             event: "doing".into(),
@@ -1266,7 +1274,7 @@ mod tests {
         let call = |id: &str| HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "claude-code".into(),
             event: "start".into(),
@@ -1300,7 +1308,7 @@ mod tests {
         let call = |event: &str| HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "antigravity".into(),
             event: event.into(),
@@ -1357,7 +1365,7 @@ mod tests {
             d.hook(HookCall {
                 activity: None,
                 through_reason: Some(false),
-                framed: None,
+                claude: None,
                 subagent: false,
                 agent: "hermes".into(),
                 event: event.into(),
@@ -1544,7 +1552,7 @@ mod tests {
         let cli = |id: &str, keep: bool| HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "cli".into(),
             event: "stop".into(),
@@ -1707,7 +1715,7 @@ mod tests {
         let call = |id: &str, event: &str| HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "claude-code".into(),
             event: event.into(),
@@ -1745,7 +1753,7 @@ mod tests {
         HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "gemini".into(),
             event: event.into(),
@@ -2106,7 +2114,7 @@ mod tests {
         HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
@@ -2708,7 +2716,7 @@ mod tests {
         let call = HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "cli".into(),
             event: "stop".into(),
@@ -2891,7 +2899,7 @@ mod tests {
         let call = |id: &str, event: &str, dirs: &[&str]| HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "cursor".into(),
             event: event.into(),

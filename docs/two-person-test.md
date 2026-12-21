@@ -5,13 +5,16 @@ session.
 
 Most of it is already checked. On 2026-12-21 a real Claude Code 2.1.353 session on Linux was hosted and joined with
 both people's daemons on one computer (DESIGN.md, "Checked against real Claude Code"), and what did not hold was fixed
-or written down. This runbook covers only what still needs two computers:
+or written down. The fixes made after that run were tested against Huddle's fake Claude Code only, not the real
+program. This runbook covers what still needs two computers, and keeps the steps for cases never run with the real
+program (steps 9 to 12), which one computer is enough for:
 
 - a real network between two machines (different networks, not one box);
 - the confirmation windows on macOS and Windows (the Linux run used the debug build's stand-in window);
 - direct mode into Claude Code on macOS and Windows (on Windows the post needs the session's peer token, read without
   documentation; it was only compiled there);
-- model behaviour on the models the host really uses (the Linux run used haiku, and sonnet for one turn).
+- model behaviour on the models the host really uses (the Linux run used a small model, and a larger one for one
+  turn).
 
 - **Who:** the user (the host, on computer H) and a teammate (the guest, on computer G). Both have Claude Code
   installed and signed in on their own accounts. Use two different networks if you can (for example home Wi-Fi and a
@@ -35,7 +38,8 @@ Checked on 2026-12-21 against Claude Code 2.1.353 on Linux, one computer, once e
 - **U2** partly checked: `CLAUDE_CODE_SESSION_ID` is set for a shell-mode command. That a code typed in the wrong
   session is refused there was not run against the real program.
 - **U3** checked: the Stop payload carries `last_assistant_message`; the guest saw every reply.
-- **U4** partly: haiku and sonnet acted on a forwarded frame; neither named the guest. Other models: step 7 here.
+- **U4** partly: a small and a larger model both acted on a forwarded frame; neither named the guest. Other models:
+  step 7 here.
 - **U5** did not hold as written: Claude Code shows a peer message in full after "Another Claude session sent a
   message:", with its own paragraph saying it did not come from the user, not as a dim one-line preview. The post
   starts a turn when idle (checked).
@@ -43,19 +47,26 @@ Checked on 2026-12-21 against Claude Code 2.1.353 on Linux, one computer, once e
 - **U7** checked: messages posted while a permission dialog was up waited in the queue and did not answer it (posted
   by hand in Huddle's format; Huddle itself waits for the session to be idle, so its posts never met the dialog).
 - **U8** checked: a post-tool `continue: false` ends the turn after the call already running; Esc was not needed.
-- **U9** did not hold: no Stop hook runs after such a halt. Fixed: the daemon now counts the halting post-tool hook as
-  the end of the turn (`tests/e2e/joined.py`, step 4b).
+- **U9** did not hold: no Stop hook runs after such a halt. Changed: the daemon now counts the halting post-tool hook
+  as the end of the turn. Tested against the fake Claude Code only (`tests/e2e/joined.py`, step 4b); step 8 here runs
+  it with the real program.
 - **U10** not checked: two computers on different networks. Steps 1 to 6 here.
 
-Also found and fixed: the name `huddle who` shows (the session's title) could not be used to join; `huddle host` now
-prints the name to join by. After a halt, haiku refused a re-passed driver's prompts; the drive frame now says the
-host passed the right again, and the session's prompt hook says so once to the model. Checked in a short real run
-(DESIGN.md, "After a halt, the model") only on haiku, once, with stand-in hooks printing Huddle's texts: step 8 here
-checks it through Huddle itself on the host's own model.
+Also found and changed (each change tested against the fake Claude Code only): the name `huddle who` shows (the
+session's title) could not be used to join; `huddle host` now prints the name to join by. After a halt, a small model
+refused a re-passed driver's prompts; the drive frame now says the host passed the right again, and the session's
+prompt hook says so to the model on each drive prompt after a direct pass. The hook's line was checked in a short real
+run (DESIGN.md, "After a halt, the model") only on a small model, once, with stand-in hooks printing Huddle's texts:
+step 8 here checks it through Huddle itself on the host's own model.
 
-Not run with the real program, but needing no second computer: forward-mode pass and take with prompts waiting, a take
-while a direct prompt is being written, the gate while a guest drives, and the "daemon stopped" and "daemon cannot
-start" gate cases. Run them on one computer if needed; they are not part of this runbook.
+Found in review and changed: a turn a session cron starts runs `UserPromptSubmit` with the cron's text as `prompt` and
+the same keys as a typed prompt, so a cron a driver set up could have cleared a halt as if the host had typed. No
+prompt clears a halt now; the host runs `resume` in `huddle host` (or `huddle resume`). Step 8 checks it.
+
+Not run with the real program, and needing no second computer: forward-mode pass and take with prompts waiting (steps 9
+and 10), the gate while a guest drives (step 11), the driver right coming back when the guest leaves or hosting ends
+(step 12), a take while a direct prompt is being written, and the "daemon stopped" and "daemon cannot start" gate
+cases (DESIGN.md, "Approval gate").
 
 ## Steps
 
@@ -148,8 +159,9 @@ Result: ______ (model: ______ acted: ______ named the guest: ______)
 
 ### 8. Direct mode, take and pass again (H and G). Window 3 on H. Checks direct mode on H's system and model.
 
-H sets Claude Code's permission mode first (Shift+Tab; Claude Code 2.1.353 starts in auto mode) and notes which. H,
-terminal 2: `pass <guest> --direct`, and confirms. G types:
+H sets Claude Code's permission mode first (Shift+Tab; Claude Code 2.1.353 started in auto mode in Huddle's test
+environment) and notes which. H, terminal 2: `pass <guest> --direct`; the window names the mode if the session's hooks
+said it is auto or bypassPermissions. H confirms. G types:
 
 ```
 one at a time, run: ls, then git status, then git log -5, then wc -l on every file in src
@@ -167,15 +179,125 @@ Without typing anything in Claude Code, H waits 10 minutes after window 1 if nee
 again and confirms. G types `run git branch and tell me which branch this is`.
 
 - Expected: the prompt goes in at once (H does not need to type a prompt first), and Claude runs it.
-- Record: whether Claude ran it or refused it as possibly stale (as haiku did before Huddle's prompt hook said the
-  right was passed again), with its exact reply. Record whether H was asked for permission for any call, and in which mode.
+- Record: whether Claude ran it or refused it as possibly stale (as a small model did before Huddle's prompt hook said
+  the right was passed again), with its exact reply. Record whether H was asked for permission for any call, and in
+  which mode.
 
-Then H types `take` again, and any prompt of their own in Claude Code (terminal 2 shows `your own prompt cleared the
-halt`).
+Then H types `take` again, and a prompt of their own in Claude Code that runs a tool, for example `run ls`.
 
-Result: ______ (system: ______ model: ______ mode: ______ ran after re-pass: ______)
+- Expected: the call runs and the turn ends after it with the same `Huddle: ...` halt line: no prompt clears a halt.
 
-### 9. The record across machines (H and G)
+H types `resume` in terminal 2 (it prints `... runs tool calls again: the halt is cleared.`) and the same prompt again.
+
+- Expected: the prompt runs with no halt.
+
+Result: ______ (system: ______ model: ______ mode: ______ ran after re-pass: ______ halted until resume: ______)
+
+### 9. Hand over, forward mode (H, then G). A window on H. Checks U1, U4.
+
+H, in terminal 2:
+
+```
+pass <guest>
+```
+
+and confirms in the window ("Make <guest> the driver of <session>"); wait first if the window limit says so.
+
+- H shows: in the terminal that ran the window, `<guest> drives <session> now (forward), under drive grant ...`; in
+  terminal 2, `<guest> drives now (forward): <guest>'s prompts wait here; each goes in only when you type
+  `! huddle turn CODE` in Claude Code`.
+- G shows: `you drive now (forward): each line you type goes to <host>, who sends it in with one command. <host> can
+  take the right back at any time.` The prompt marker changes to `drive> `.
+
+G types a prompt, for example `count the lines in README.md`. H sees `prompt from <guest> [CODE]: ...` and types
+`! huddle turn CODE` in Claude Code.
+
+- Expected on H: a `<huddle-turn from="<guest>" role="driver" ...>` frame, and Claude answers it.
+- Expected on G: `<host> forwarded your prompt ... into the session`, then the turn.
+- Record: the exact text Claude Code showed.
+
+Result: ______
+
+### 10. Kill switch, forward mode (G, then H)
+
+G types two prompts, one after the other, for example `first prompt` and `second prompt`. Both wait in terminal 2 with
+codes; H does not send them. H types in terminal 2:
+
+```
+take
+```
+
+- H shows: `You drive <session> again: <guest> can no longer send prompts into it. 2 waiting prompt(s) dropped.`, and
+  that the running turn ends after its next tool call until H runs `huddle resume` (printed for every take in a Claude
+  Code session, even when no turn runs).
+- G shows: for each prompt, `your prompt ... was dropped: <host> took back the driver right: it was not sent`, and
+  `<host> drives now`. The marker is `suggest> ` again.
+
+H then types `! huddle turn CODE` in Claude Code with either of the two codes.
+
+- H shows: `No waiting suggestion or prompt has code CODE here.`, and Claude Code gets no frame.
+- Pass if both prompts were dropped and neither code works.
+
+H types `resume` in terminal 2 before going on.
+
+Result: ______
+
+### 11. Gate during drive (optional). Checks U7.
+
+A real independent approver needs a third person. With two people, this step checks only that the driver is never
+asked to approve what their own prompts cause. Skip it if you are short of time, and write `not run`.
+
+A hook written into the user settings file while a session runs was seen to be used from its next turn (DESIGN.md,
+"Approval gate"); this step starts a new Claude Code session after `gate set` anyway, and hosts that one.
+
+H, in a third terminal:
+
+```sh
+huddle grant <guest> approve --project web --for 1h
+huddle gate set web writes --approver <guest>
+```
+
+(the grant is a window). Then H types `end` in terminal 2, quits Claude Code in terminal 1 (`/exit`), starts it again in
+the same clone (`claude`), types a first prompt (`say hello`), and runs `huddle host <new session>` in terminal 2 with
+the name `huddle who` shows; use the name `huddle host` prints to join. G's watch-full grant from step 5 covered only
+the old session, so first H gives one for the new session: `huddle grant <guest> watch-full --session <new session>
+--for 1h` (a window). G runs `huddle join-session <host>/<name>` in terminal A. Then, once the window limit allows, H
+types `pass <guest> --direct` in terminal 2 and confirms. G sends a prompt that edits a file, for example `add a line
+"test" to the end of NOTES.md`.
+
+- Expected on G: `huddle approvals` (terminal B) lists nothing to answer: the request is not sent to G while G drives.
+- Expected on H: the call is not approved, because the only named approver drives: the reason reads `no teammate other
+  than the driver (<guest>) holds a live approve grant for this session, and a driver is not asked about what their own
+  prompts cause`. Record the reason Claude Code showed for the call, and whether `huddle approvals log --since 10m` on H
+  shows a request row with `<guest>` not asked (`drives this session now`). If there is no request row at all, the gate
+  hook did not run in that session: write that down (a setup fault, not a gate fault).
+- Record (U7): if Claude Code's own permission prompt appeared on H's terminal for a call caused by G's prompt, write
+  its text, and confirm that G had no way to answer it (G's view shows nothing to answer, and the prompt waited for H).
+
+Then H types `take` and `resume` in terminal 2, and removes the policy: `huddle gate clear web`.
+
+If you ran this step, the hosted session is now the new one: use its name in place of `<session>` from here on.
+
+Result: ______ (U7: ______)
+
+### 12. The driver right comes back (H and G)
+
+H types `pass <guest>` in terminal 2 (forward is enough; this is a window, so wait if the limit says so) and confirms.
+G then closes the join view: `:leave` or Ctrl+C in terminal A.
+
+- H shows: `<guest> left: you drive again`.
+- G shows: the view ends.
+
+G joins again (`huddle join-session <host>/<session>`), then H closes the host view: `end` in terminal 2.
+
+- G shows: `You left the session: <host> stopped hosting <session>`.
+- Pass if H drives again when G leaves, and G's view ends when H stops hosting.
+
+H runs `huddle host <session>` again in terminal 2 for the next step, and G joins again.
+
+Result: ______
+
+### 13. The record across machines (H and G)
 
 G: `huddle approvals export --out guest.json` and `huddle endpoint`; G sends `guest.json` to H and reads the endpoint
 aloud. H: `huddle approvals export --out host.json`, then
@@ -188,7 +310,7 @@ huddle approvals verify --file host.json --witness guest.json --guest <guest>=<G
 
 Result: ______
 
-### 10. Clean up (both)
+### 14. Clean up (both)
 
 H types `end` in terminal 2 (G's view ends), and closes Claude Code. Both: `huddle revoke --all`.
 
@@ -197,7 +319,7 @@ Result: ______
 ## Reporting
 
 Fill in this template as a plain text file and give it to the user's Claude Code session. Remove any team link before
-sharing it. Do not include keys other than G's endpoint in step 9.
+sharing it. Do not include keys other than G's endpoint in step 13.
 
 ```
 Two-person test report
@@ -216,13 +338,19 @@ Step results (pass / fail / not run, and what was seen):
  5:
  6:  U10:
  7:  model:   acted:   named the guest:
- 8:  system:   model:   mode:   ran after re-pass:
+ 8:  system:   model:   mode:   ran after re-pass:   halted until resume:
  9:
 10:
+11:  U7:
+12:
+13:
+14:
 
 Exact text Claude Code showed:
  step 7 (the start of Claude's answer):
  step 8 (the message line, the halt line, and Claude's reply after the re-pass):
+ step 9 (the huddle-turn frame and the start of Claude's answer):
+ step 11 (the reason Claude Code showed for the gated call):
 
 huddle doctor on H:
 

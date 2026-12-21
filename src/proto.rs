@@ -105,15 +105,31 @@ pub struct HookCall {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<SeenCall>,
-    /// Claude Code's UserPromptSubmit only: whether the prompt starts with a `<huddle-` frame, worked out in the hook
-    /// (no text leaves it). `Some(false)`: the person typed it. Older daemons ignore it.
+    /// Claude Code only: what the joined-session drive needs of this event, worked out in the hook (no text leaves
+    /// it). Older daemons ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub framed: Option<bool>,
+    pub claude: Option<Box<ClaudeFacts>>,
     /// Claude Code only: the event is a subagent's (its payload has `agent_id`). Claude Code 2.1.353 runs PreToolUse
     /// and PostToolUse for a subagent's tool calls under the parent's `session_id`, also while the parent is idle and
     /// the subagent runs in the background (checked against the real program). Older daemons ignore it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub subagent: bool,
+}
+
+/// What a Claude Code hook tells the daemon for a hosted session's drive, beyond the event.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClaudeFacts {
+    /// UserPromptSubmit only: the epoch of the `<huddle-drive` frame the prompt holds, if it holds one. Nothing about
+    /// a prompt without one says who wrote it: a prompt the person typed, a turn a session cron started and an
+    /// unframed inbox post all look the same to the hook (checked against Claude Code 2.1.353).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive_epoch: Option<u64>,
+    /// The event is PostToolUseFailure, not PostToolUse.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tool_failed: bool,
+    /// The payload's `permission_mode` (`default`, `auto`, `acceptEdits`, `plan`, `bypassPermissions`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
 }
 
 /// A tool call the agent ran, as its post-tool hook reports it.
@@ -581,6 +597,12 @@ pub enum Request {
         session: Option<String>,
         #[serde(default)]
         revoke: bool,
+    },
+    /// Clears the halt a take-back left on a Claude Code session of this machine, so its tool calls run again. Replies
+    /// a line of text.
+    Resume {
+        #[serde(default)]
+        session: Option<String>,
     },
 }
 

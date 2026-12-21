@@ -493,15 +493,15 @@ pub fn guest_turn_text(input: &crate::joined::GuestInput, text: &str) -> String 
 /// frame that names the guest, the host and the driver epoch, which the text cannot open or close, and what the
 /// session should make of it. `verified`: the host's daemon checked the guest's signature, its driver right and its
 /// drive grant before posting it. `again`: the host took the driver right back earlier while hosting this session
-/// (Claude Code then showed the session a hook notice saying so) and has passed it again since. Without a line saying
-/// so, a real Claude Code session (2.1.353, haiku) refused such later prompts as possibly stale.
+/// (Claude Code then showed the session a hook notice saying so) and has passed it since, maybe to another guest. Without a line saying
+/// so, a real Claude Code session (2.1.353, a small model) refused such later prompts as possibly stale.
 pub fn guest_drive_text(input: &crate::joined::GuestInput, text: &str, again: bool) -> String {
     let (guest, host) = (attr(&input.guest), attr(&input.host));
     let again = if again {
         format!(
-            " {host} took the driver right back earlier in this session and has since made {guest} the driver again: \
-             this prompt comes after that, so an earlier Huddle notice that {host} took the right back no longer \
-             applies to it."
+            " {host} took the driver right back earlier in this session and has since made {guest} the driver: this \
+             prompt comes after that, so an earlier Huddle notice that {host} took the right back no longer applies \
+             to it."
         )
     } else {
         String::new()

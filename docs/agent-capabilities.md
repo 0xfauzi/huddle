@@ -4,11 +4,13 @@ What each coding agent's hook system can do, for Huddle's purposes: block a tool
 or broken hook, see a tool's result, react to a prompt, and take a new user turn from outside.
 
 **Status of this page.** It was written on 2026-12-20 from the agents' documentation and, for Codex, its source code.
-On 2026-12-21 the Claude Code row was checked against the real program, Claude Code 2.1.353 on Linux, with the haiku
-model (one interactive turn on sonnet): `tests/conformance/check.py --run` (all five scenarios, unchanged), short
+On 2026-12-21 the Claude Code row was checked against the real program, Claude Code 2.1.353 on Linux, with a small
+model (one interactive turn on a larger one): `tests/conformance/check.py --run` (all five scenarios, unchanged), short
 probe sessions with stand-in hook scripts, and runs of Huddle's own debug build (setup, activity, the approval gate,
 joined sessions with one interactive session in tmux). Each behaviour was seen in one run; repeat rates were not
-measured. No other agent has been run: their cells rest on documentation, and `check.py` was only exercised against
+measured. A cell labelled "verified here, Claude Code 2.1.353, Linux" says only what was seen in that program; what
+Huddle changed in its own code after those runs was tested against Huddle's fake Claude Code only, and is labelled so.
+No other agent has been run: their cells rest on documentation, and `check.py` was only exercised against
 stand-ins for them.
 
 ## Legend
@@ -62,8 +64,9 @@ Each point carries the weakest label of the cells it rests on.
    in DESIGN.md.
 4. **A Claude Code inbox message is a peer message, not the person's turn** (verified here, 2.1.353, Linux: shown
    after "Another Claude session sent a message:" with Claude Code's own caution paragraph, and it did not answer a
-   permission dialog; doc for slash commands not running). Claude Code 2.1.353 starts interactive sessions in auto
-   permission mode by default, so which calls a person is asked about at all depends on that mode, not on Huddle.
+   permission dialog; doc for slash commands not running). Claude Code 2.1.353 started interactive sessions in auto
+   permission mode in the test environment (whether it does elsewhere is unverified), and auto mode let a call run
+   without asking; so which calls a person is asked about at all depends on that mode, not on Huddle.
 5. **Claude Code's hooks feed the activity log and the approval record** (verified here): `src/setup.rs` installs
    `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `SessionEnd` hooks that print
    nothing; the only hook that can change what Claude Code does is the approval gate's `PreToolUse` entry, written
@@ -73,11 +76,13 @@ Each point carries the weakest label of the cells it rests on.
    (DESIGN.md, "Joined sessions"), that session's `PostToolUse` hook prints
    `{"continue":false,"stopReason":"Huddle: ... took back the driver right, so this turn was ended here. ..."}`, which
    ends the turn (verified here, 2.1.353, Linux: the call already running finished and no new one started). No `Stop`
-   hook runs after it, so the daemon counts the session idle from that post-tool hook on. A second exception: when the
-   host passes the driver right again after such a halt, the session's next `UserPromptSubmit` hook prints the notice
-   that the right was passed again as `additionalContext`, once (verified here, 2.1.353, Linux, haiku, one run with a
-   stand-in hook printing the same text: without it the model refused the re-passed driver's prompt, with it the
-   model ran it). It prints nothing otherwise.
+   hook runs after it (verified here, 2.1.353, Linux), so the daemon counts the session idle from that `PostToolUse`
+   hook on (tested against the fake Claude Code only). A second exception: when the host passes the driver right again
+   in direct mode after such a halt, the session's `UserPromptSubmit` hook prints a notice that the right was passed
+   again as `additionalContext`, for each prompt that holds the drive frame of the current epoch (tested against the
+   fake Claude Code only). That such a line works was seen once with a stand-in hook printing the same text, on a small
+   model: without it the model refused the re-passed driver's prompt, with it the model ran it (verified here, 2.1.353,
+   Linux, one run). It prints nothing otherwise.
 6. **An agent cannot confirm a key verification** (verified here, `tests/e2e/verify.py`): a match is recorded only when
    the code `huddle verify` prints in the person's terminal is typed into a window the daemon shows on the screen. No
    request to the daemon's socket, MCP tool or command run without a person records one. Grants need the same window
@@ -99,10 +104,13 @@ Each point carries the weakest label of the cells it rests on.
    into the agent, and no shell-mode claim is made. Direct mode (`huddle pass --direct`), where the host's daemon writes
    each prompt in by itself:
    - Claude Code: the inbox socket (verified here, 2.1.353, Linux); arrives as a message from another session, not the
-     person's turn (point 4). `UserPromptSubmit` runs for it with the posted frame as `prompt`, so it never clears a
-     halt; nor does a turn Claude Code starts itself (`<task-notification>`). After a halt, haiku refused later
-     direct prompts of a guest the host had passed the right to again, also when the frame said so; it ran one once
-     the prompt hook said so (point 5; DESIGN.md, "After a halt, the model").
+     person's turn (point 4). `UserPromptSubmit` runs for it with the posted text as `prompt` (verified here). A turn
+     Claude Code starts itself has a `UserPromptSubmit` too: after a background task, with a `prompt` that begins
+     `<task-notification>`; from a session cron, with the cron's text and the same keys as a typed prompt (verified
+     here, 2.1.353, Linux, one review run each). So a hook cannot tell the host's own prompt from those, and no prompt
+     clears Huddle's halt: `huddle resume`, `huddle turn` or a pass does (DESIGN.md, "Halt"). After a halt, a small
+     model refused later direct prompts of a guest the host had passed the right to again, also when the frame said so;
+     it ran one once a stand-in prompt hook said so (point 5; DESIGN.md, "After a halt, the model").
    - Codex: `codex queue --thread <id> --message <frame>`, run by the host's daemon with a 30 s limit and the
      `CODEX_HOME` the session's hooks named; exit 0 counts as written. **doc (source)** [cx-queue] for the flags;
      **unverified**: whether the text becomes a user-role turn, and when it runs against a TUI turn in progress.
@@ -123,7 +131,7 @@ Claude Code, Codex, Gemini CLI and Hermes also seen in `tests/e2e/activity.py` o
 
 | Agent | Events logged | Tool name and target | Gaps |
 |---|---|---|---|
-| Claude Code | **verified here, Claude Code 2.1.353, Linux**: all five, from `huddle setup`'s hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse` (matcher `*`), `PostToolUseFailure`, `Stop`, `SessionEnd`) in real `-p` sessions; no planted secret reached the Huddle home. | **verified here, Claude Code 2.1.353, Linux**: `Read` and `Edit` with the file name, `Bash` with target `other`. | **verified here, Claude Code 2.1.353, Linux**: a subagent's tool calls carry the parent's `session_id` (plus `agent_id`), so they are logged as the parent session's tool events, and a background subagent's can come after the parent's `stop`; a `prompt` event can be a turn Claude Code started itself; a shell-mode turn has no `prompt` event; a call Claude Code's own permission check refused leaves no event; until Claude Code names a session, its rows show the start of the activity id in place of a name. |
+| Claude Code | **verified here, Claude Code 2.1.353, Linux**: all five, from `huddle setup`'s hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse` (matcher `*`), `PostToolUseFailure`, `Stop`, `SessionEnd`) in real `-p` sessions; no planted secret reached the Huddle home. | **verified here, Claude Code 2.1.353, Linux**: `Read` and `Edit` with the file name, `Bash` with target `other`. | **verified here, Claude Code 2.1.353, Linux**: a subagent's tool hooks carry the parent's `session_id` (plus `agent_id`), and a background subagent's can come after the parent's `Stop` (seen with stand-in hooks); a `prompt` event can be a turn Claude Code started itself; a shell-mode turn has no `prompt` event; a call Claude Code's own permission check refused leaves no event. **unverified** (follows from those payloads, not seen in Huddle's activity log): subagent calls are logged as the parent session's tool events. **Tested against the fake Claude Code only**: until Claude Code names a session, its rows show the start of the activity id in place of a name (the real run showed an empty name, before this change). |
 | OpenAI Codex CLI | **verified here**: all five (`hooks.json`). | **doc (source)** [cx-post]: `tool_name`, `tool_input`. **unverified**: the field names inside `tool_input` (`cmd`, `command`, `input`) for `exec_command` and `apply_patch`; `tests/e2e/activity.py` uses hand-made payloads. | **unverified**: the `stop` is missing on interrupted turns. |
 | Gemini CLI | **verified here**: all five (`SessionStart`, `BeforeAgent`, `AfterTool`, `AfterAgent`, `SessionEnd`). | **doc** [gm-ref]: `tool_name`, `tool_input`. | None known. |
 | GitHub Copilot CLI | **verified here**: all five (camelCase hooks). | **doc** [cp-ref]: `toolName`, `toolArgs`. **unverified**: that `toolArgs` is a JSON string (Huddle parses it if so). | None known. |
@@ -169,10 +177,14 @@ Limits that are known before anyone runs it:
   and whether the copies are enough to sign in, is unverified.
 - For Copilot, Cursor and opencode the user-level hooks and plugins, Huddle's included, also run in the test session.
 - The Claude Code command line (`-p`, `--settings`, `--setting-sources`, `--strict-mcp-config`, `--allowedTools`)
-  ran as written against Claude Code 2.1.353 on Linux (2026-12-21, all five scenarios, `ANTHROPIC_MODEL=haiku`):
+  ran as written against Claude Code 2.1.353 on Linux (2026-12-21, all five scenarios, `ANTHROPIC_MODEL` set to a
+  small model):
   `observe` saw PostToolUse, PreToolUse, SessionEnd, SessionStart, Stop and UserPromptSubmit; `deny` and `exit2`
   blocked; `timeout` and `crash` failed open. That run reported `~/.claude.json` and `~/.claude/projects` changed: it
-  runs sessions against the real home folder, so expect Claude Code's own state there to change. The other command
+  runs sessions against the real home folder, so expect Claude Code's own state there to change. To keep it out of
+  your real home on Linux, run the script with `HOME` and `CLAUDE_CONFIG_DIR` pointing at a temporary folder that
+  holds a copy of `.credentials.json` (mode 600, deleted afterwards); a review run used that setup for its own probe
+  sessions, not for `check.py` itself (unverified for `check.py`; on macOS the sign-in is not in that file). The other command
   lines
   (`codex exec`, `gemini -p --yolo`, `copilot -p --allow-all-tools`, `cursor-agent -p --force`, `opencode run`) and
   the project-level hook locations for Copilot, Cursor and opencode are unverified.

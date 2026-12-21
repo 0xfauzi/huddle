@@ -687,7 +687,7 @@ mod tests {
     fn hook_call(id: &str, event: &str) -> HookCall {
         HookCall {
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: "codex".into(),
             event: event.into(),

@@ -1073,7 +1073,7 @@ mod tests {
         let hook = |event: &str| crate::proto::HookCall {
             activity: None,
             through_reason: Some(false),
-            framed: None,
+            claude: None,
             subagent: false,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),

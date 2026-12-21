@@ -253,6 +253,7 @@ huddle join-session alice/web-1                        # bob, on his machine: jo
 huddle ignore K7QM                                     # you: drop it instead (or `ignore K7QM` in the host view)
 huddle pass bob [--direct] [--for 1h]                  # you: make bob the driver (a window confirms it)
 huddle take [--revoke]                                 # you: take the driver right back at once (no window)
+huddle resume                                          # you: let the session run tool calls again after a take
 huddle approvals verify --file alice.json --witness bob.json --guest bob=KEY   # later: check the guest turns
 ```
 
@@ -268,8 +269,9 @@ by themselves whenever the session is idle, without you reading them first: this
 Claude Code each arrives as a message from another session, attributed to bob: Claude Code 2.1.353 shows it in full
 under "Another Claude session sent a message:" with its own note that it did not come from you. It cannot answer your
 permission prompts (checked with Claude Code 2.1.353), slash commands in it do not run (Claude Code's documentation),
-and your permission mode and the approval gate still apply. Claude Code 2.1.353 starts in auto permission mode by
-default, so set the mode you want (Shift+Tab) before you pass. Codex, opencode and the Antigravity App also take direct
+and your permission mode and the approval gate still apply. Claude Code 2.1.353 started in auto permission mode in
+our test environment, and auto mode can let a call run without asking you, so set the mode you want (Shift+Tab) before
+you pass; the pass window names auto or bypassPermissions mode when the session's hooks report it. Codex, opencode and the Antigravity App also take direct
 prompts, by routes that are unverified against a running session; Gemini CLI, Copilot, Cursor and other agents are
 forward mode only.
 
@@ -286,9 +288,11 @@ forward mode only.
   once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next tool call.
   `--revoke` also revokes bob's drive grant; bob gives it back with `:give-back`. It also comes back to you when bob
   leaves, his grant ends, hosting ends or your daemon restarts; if he drove a Claude Code session in direct mode, a
-  running turn then ends after its next tool call too, until you type a prompt of your own or pass again. When you
-  pass again after such a halt, Huddle tells the session so (in the next drive frame and once through its prompt
-  hook): in a real run on haiku, without the hook's line, the model refused the re-passed driver's prompts.
+  running turn then ends after its next tool call too, and so does every later tool call in that session, yours
+  included, until you run `huddle resume` (or `resume` in `huddle host`), send a turn in, or pass again. No prompt
+  clears it: Claude Code also starts turns itself (a session cron, say) that its hooks cannot tell from yours. When you
+  pass again in direct mode after such a halt, Huddle tells the session so (in each drive frame and through its prompt
+  hook): in a real run on a small model, without the hook's line, the model refused the re-passed driver's prompts.
 - **Which name to join by.** `huddle host` prints the name guests join by. Once Claude Code titles a session,
   `huddle who` shows the title, which never reaches teammates' activity logs, so a guest cannot join by it.
 - **Text you can read.** A guest's text with characters a terminal does not show (direction overrides, zero-width or

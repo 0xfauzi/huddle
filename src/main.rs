@@ -499,6 +499,12 @@ enum Cmd {
         #[arg(long)]
         session: Option<String>,
     },
+    /// Let a Claude Code session run tool calls again after a take-back ended its turn (no prompt clears that halt)
+    Resume {
+        /// The session, when more than one has a halt
+        #[arg(long)]
+        session: Option<String>,
+    },
     /// Check that everything is working
     Doctor,
     /// Called by agents' hooks
@@ -649,7 +655,7 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         keep: true,
         codex_home: None,
         seen: None,
-        framed: None,
+        claude: None,
         subagent: false,
     });
     link.call(req).await
@@ -1265,6 +1271,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Take { revoke, session } => {
             println!("{}", shown(&link.call::<String>(Request::Take { session, revoke }).await?));
         }
+        Cmd::Resume { session } => {
+            println!("{}", shown(&link.call::<String>(Request::Resume { session }).await?));
+        }
         Cmd::Doctor => setup::doctor().await?,
         Cmd::Watch { project, person, since, json, once } => watch(&link, project, person, &since, json, once).await?,
         Cmd::Digest { since, project, person, json } => {
@@ -1513,7 +1522,7 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
              see your prompts, tool calls and Claude's replies in this session.",
             me.person, v.label
         );
-        println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | ignore CODE | end");
+        println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | resume | ignore CODE | end");
     }
     let rows = {
         let (link, id, label, agent) = (link.clone(), id.clone(), v.label.clone(), v.agent.clone());
@@ -1579,6 +1588,12 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
                             Err(e) => eprintln!("{e}"),
                         }
                     }
+                    (Some("resume"), _) => {
+                        match link.call::<String>(Request::Resume { session: Some(id.clone()) }).await {
+                            Ok(said) => println!("{}", shown(&said)),
+                            Err(e) => eprintln!("{e}"),
+                        }
+                    }
                     (Some("pass"), Some(person)) => {
                         let words: Vec<&str> = line.split_whitespace().collect();
                         let direct = words.contains(&"--direct");
@@ -1603,7 +1618,9 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
                             Err(e) => eprintln!("{}", shown(&format!("{e:#}"))),
                         }
                     }
-                    _ => println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | ignore CODE | end"),
+                    _ => {
+                        println!("Type: pass NAME [--direct] [--for 1h] | take [--revoke] | resume | ignore CODE | end")
+                    }
                 }
             }
             Ok::<(), anyhow::Error>(())

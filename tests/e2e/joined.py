@@ -26,7 +26,9 @@ Then driving (carol's daemon back as it was):
 - `huddle take` while alice's own three-step turn runs, with a prompt of bob's waiting for the session to be idle: the
   turn halts before its third step, bob's prompt never reaches the session, and take says 1 waiting prompt dropped;
 - after that halt (no Stop hook follows it, as in real Claude Code), a new direct pass lets bob's next prompt in at once,
-  in a frame that says alice made him the driver again, and its prompt hook tells the model so once;
+  in a frame that says alice made him the driver since, and its prompt hook tells the model so;
+- after a second take, a prompt alice types does not clear the halt (a cron's turn would look the same to the hook):
+  its tool call is halted; `huddle resume` clears it, and her next prompt's tool calls run;
 - alice's daemon restarting while bob drives tells bob to join again, and the record says why the driver changed;
 - forward mode: bob's prompt waits for `! huddle turn CODE`; after `huddle take --revoke` a waiting prompt's code fails;
 - a pass under a 1-minute drive grant ends by itself when the grant does (about 65 seconds);
@@ -52,9 +54,10 @@ FAKE_BIN = os.path.join(D, "bin")
 REPO = os.path.join(D, "work", "web")
 FAKE_LOG = os.path.join(D, "fake-claude.log")
 CLAUDE_ID = str(uuid.uuid4())
-HALT_TAIL = (", so this turn was ended here. Until the host types a prompt of their own or passes the driver right "
+HALT_TAIL = (", so this turn was ended here. Until the host runs `huddle resume` or passes the driver right "
              "again, each tool call ends the turn the same way.")
-MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in ("S1", "S2", "P1", "D1", "D2", "D3", "F1", "F2", "C1", "B1")}
+MARK = {k: "hdlmark" + uuid.uuid4().hex[:12]
+        for k in ("S1", "S2", "P1", "D1", "D2", "D3", "F1", "F2", "C1", "B1", "A1", "A2")}
 procs = {}
 results = []
 
@@ -526,8 +529,8 @@ try:
     check("bob's prompt goes in with no Stop after the halt and no prompt of alice's",
           until(lambda: inbox_turn(MARK["D3"]), 30), text_of(FAKE_LOG)[-2000:])
     t = (inbox_turn(MARK["D3"]) or [{}])[0].get("text", "")
-    check("its frame says alice made bob the driver again", "has since made bob the driver again" in t, t)
-    check("and its prompt hook tells the model so, once", sum(
+    check("its frame says alice made bob the driver since", "has since made bob the driver: this prompt" in t, t)
+    check("and its prompt hook tells the model so, on that prompt", sum(
         1 for r in fake_log() if (r.get("context") or "").startswith("Huddle: alice passed the driver right to bob again")) == 1,
         text_of(FAKE_LOG)[-2000:])
     check("and its RUN line runs", until(lambda: any(
@@ -540,10 +543,28 @@ try:
     out = cli("alice", "take")
     check("alice takes it back again", "bob can no longer send prompts into it" in out, out)
 
-    type_into("fake", "type hello")
-    check("alice's own prompt clears the halt", until(lambda: any(
-        r.get("kind") == "halt" and "cleared" in (r.get("note") or "") for r in host_rows("h1")), 20),
+    check("and says no prompt clears the halt until huddle resume", "Until you run `huddle resume`" in out, out)
+
+    # 4c. No prompt clears a halt: a turn a session cron starts gives the hook the same payload as one alice types.
+    halts_before = sum(1 for r in fake_log() if r.get("halted"))
+    contexts_before = sum(1 for r in fake_log() if r.get("context"))
+    type_into("fake", f"type RUN: echo mine {MARK['A1']}\\nRUN: echo more {MARK['A1']}")
+    check("4c. alice's own prompt does not clear the halt: its first tool call is halted", until(lambda: sum(
+        1 for r in fake_log() if r.get("halted")) > halts_before, 30), text_of(FAKE_LOG)[-2000:])
+    check("before its second step", not any(r.get("command") == f"echo more {MARK['A1']}" for r in fake_log()),
+          text_of(FAKE_LOG)[-2000:])
+    check("and its prompt hook gives no notice", sum(1 for r in fake_log() if r.get("context")) == contexts_before,
+          text_of(FAKE_LOG)[-2000:])
+    out = cli("alice", "resume")
+    check("huddle resume clears it", "runs tool calls again: the halt is cleared" in out, out)
+    check("alice's view says so", until(lambda: any(
+        r.get("kind") == "halt" and "you resumed" in (r.get("note") or "") for r in host_rows("h1")), 20),
         str(host_rows("h1")[-5:]))
+    halts_before = sum(1 for r in fake_log() if r.get("halted"))
+    type_into("fake", f"type RUN: echo mine {MARK['A2']}\\nRUN: echo more {MARK['A2']}")
+    check("and alice's next prompt runs every tool call", until(lambda: any(
+        r.get("command") == f"echo more {MARK['A2']}" for r in fake_log()), 30), text_of(FAKE_LOG)[-2000:])
+    check("with no halt", sum(1 for r in fake_log() if r.get("halted")) == halts_before, text_of(FAKE_LOG)[-2000:])
 
     # 5. bob drives (forward this time) when alice's daemon restarts.
     out = pass_to("bob")

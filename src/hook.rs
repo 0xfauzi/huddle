@@ -129,10 +129,16 @@ async fn handle(
         codex_home: (agent == "codex").then(|| codex_home(std::env::var_os("CODEX_HOME"))).flatten(),
         activity,
         seen: seen_call(agent, event, &v),
-        // Worked out here, so no text leaves the hook: whether the prompt holds a frame Huddle put there. Anywhere in
-        // it, not only at its start: how Claude Code presents an inbox message to this hook (a wrapper or a prefix
-        // around the posted text) is not documented, and a prompt counted as typed by the person clears a halt.
-        framed: (agent == agent::CLAUDE_CODE && event == "user-prompt-submit").then(|| framed_prompt(&v["prompt"])),
+        // Worked out here, so no text leaves the hook.
+        claude: (agent == agent::CLAUDE_CODE).then(|| {
+            Box::new(crate::proto::ClaudeFacts {
+                drive_epoch: (event == "user-prompt-submit")
+                    .then(|| v["prompt"].as_str().and_then(drive_epoch))
+                    .flatten(),
+                tool_failed: event == "post-tool-use-failure",
+                permission_mode: str_at("permission_mode").map(|m| plain_mode(&m)),
+            })
+        }),
         subagent: agent == agent::CLAUDE_CODE && str_at("agent_id").is_some(),
     });
     let reply: HookReply = link.call(req).await.ok()?;
@@ -179,26 +185,28 @@ async fn handle(
     Some((format_for(agent, event, ev, &text), key, ids))
 }
 
-/// Whether a prompt is not one the person typed: it holds a frame Huddle puts into a session (`<huddle-drive`,
-/// `<huddle-turn`, `<huddle-message`, ...), or Claude Code started the turn itself. Claude Code 2.1.353 runs
-/// `UserPromptSubmit` for a turn it starts when a background task (such as a subagent) finishes, with a prompt that
-/// begins with a `<task-notification>` block (checked against the real program). A prompt that is not text counts
-/// as framed too. None of these clears a halt.
-fn framed_prompt(prompt: &Value) -> bool {
-    prompt.as_str().is_none_or(|p| p.contains("<huddle-") || started_by_agent(p))
+/// The epoch of the `<huddle-drive` frame a prompt holds (`epoch="N"` in its opening tag), if it holds one. Anywhere
+/// in it, not only at its start: Claude Code may wrap or prefix an inbox message. The guest's text inside a frame is
+/// defanged, so it cannot open one of its own.
+fn drive_epoch(prompt: &str) -> Option<u64> {
+    let tag = &prompt[prompt.find("<huddle-drive ")?..];
+    let tag = &tag[..tag.find('>')?];
+    let at = &tag[tag.find(" epoch=\"")? + 8..];
+    at[..at.find('"')?].parse().ok()
 }
 
-/// A prompt Claude Code wrote itself to start a turn: one that begins with a `<task-notification>` tag.
-fn started_by_agent(prompt: &str) -> bool {
-    let p = prompt.trim_start();
-    p.starts_with("<task-notification>") || p.starts_with("<\\task-notification>")
+/// A permission mode as the daemon keeps it: short, and only the characters a mode name has.
+fn plain_mode(m: &str) -> String {
+    m.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(32).collect()
 }
 
-/// What follows the halt's reason. It speaks to the model as much as to the host: with "Your next prompt clears this."
-/// in its place, a real Claude Code 2.1.353 session (haiku) went on refusing a driver's prompts after the host passed the
-/// right again, as only the host's own prompt could clear the notice.
-const HALT_TAIL: &str = ", so this turn was ended here. Until the host types a prompt of their own or passes \
-                                    the driver right again, each tool call ends the turn the same way.";
+/// What follows the halt's reason. It speaks to the model as much as to the host. Only an explicit act of the host
+/// clears a halt: nothing in a UserPromptSubmit payload tells a prompt the host typed from a turn a session cron (which
+/// a driver could have set up) started, so a prompt clearing it would let such a turn clear it. With "Your next prompt
+/// clears this." in its place, a real Claude Code 2.1.353 session on a small model went on refusing a driver's prompts
+/// after the host passed the right again; the prompt hook's notice covers that case now.
+const HALT_TAIL: &str = ", so this turn was ended here. Until the host runs `huddle resume` or passes the driver \
+                                    right again, each tool call ends the turn the same way.";
 
 /// What a Claude Code prompt hook prints when the daemon gives it a notice (the host passed the driver right again
 /// after a halt): the notice as `additionalContext`, which Claude Code adds to the model's context.
@@ -320,8 +328,8 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        claude_halt, claude_notice, codex_home, format_for, framed_prompt, grok_ignores, logs_activity, seen_call,
-        takes_mail, ticket_content,
+        claude_halt, claude_notice, codex_home, drive_epoch, format_for, grok_ignores, logs_activity, plain_mode,
+        seen_call, takes_mail, ticket_content,
     };
     use serde_json::json;
 
@@ -341,23 +349,24 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_claude_code_started_itself_counts_as_framed() {
-        // As a real Claude Code 2.1.353 session sent it after a background subagent finished.
-        let notice = "<task-notification>\n<task-id>a449c60ab184de292</task-id>\n<tool-use-id>toolu_01</tool-use-id>";
-        assert!(framed_prompt(&json!(notice)));
-        assert!(framed_prompt(&json!(format!("\n {notice}"))));
-        // The person typing about one is still the person.
-        assert!(!framed_prompt(&json!("what does <task-notification> mean?")));
-        assert!(!framed_prompt(&json!("say ok")));
+    fn a_drive_frame_anywhere_in_the_prompt_gives_its_epoch() {
+        let f = "<huddle-drive from=\"bob\" host=\"alice\" id=\"01J\" epoch=\"1766300000123\" verified>\nx\n</huddle-drive>";
+        assert_eq!(drive_epoch(f), Some(1766300000123));
+        // Wrapped or prefixed by the agent: still found.
+        assert_eq!(drive_epoch(&format!("Message from another session:\n{f}")), Some(1766300000123));
+        // A prompt the person typed, a cron's prompt, a task notification, another frame: none.
+        assert_eq!(drive_epoch("run the tests"), None);
+        assert_eq!(drive_epoch("<task-notification>\n<task-id>a4</task-id>"), None);
+        assert_eq!(drive_epoch("<huddle-turn from=\"bob\" epoch=\"5\">x</huddle-turn>"), None);
+        assert_eq!(drive_epoch("<huddle-drive from=\"bob\">x</huddle-drive> epoch=\"5\""), None);
+        assert_eq!(drive_epoch("<huddle-drive epoch=\"5"), None);
     }
 
     #[test]
-    fn a_frame_anywhere_in_the_prompt_counts_as_framed() {
-        assert!(framed_prompt(&json!("<huddle-drive from=\"bob\">x</huddle-drive>")));
-        // Wrapped or prefixed by the agent: still framed, so it does not clear a halt.
-        assert!(framed_prompt(&json!("Message from another session:\n<huddle-drive from=\"bob\">x</huddle-drive>")));
-        assert!(framed_prompt(&json!(null)));
-        assert!(!framed_prompt(&json!("run the tests")));
+    fn a_permission_mode_is_kept_short_and_plain() {
+        assert_eq!(plain_mode("bypassPermissions"), "bypassPermissions");
+        assert_eq!(plain_mode("auto\u{1b}[31m"), "auto31m");
+        assert_eq!(plain_mode(&"x".repeat(100)).len(), 32);
     }
 
     #[test]
@@ -375,7 +384,7 @@ mod tests {
         let r = "alice took back the driver right";
         assert_eq!(
             claude_halt("tool", Some(r)).unwrap(),
-            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until the host types a prompt of their own or passes the driver right again, each tool call ends the turn the same way."}"#
+            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until the host runs `huddle resume` or passes the driver right again, each tool call ends the turn the same way."}"#
         );
         assert_eq!(claude_halt("tool", None), None);
         for ev in ["start", "prompt", "stop", "end"] {

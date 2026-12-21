@@ -235,7 +235,7 @@ impl Daemon {
             keep: false,
             codex_home: None,
             seen: None,
-            framed: None,
+            claude: None,
             subagent: false,
         };
         if let Err(e) = self.hook(call).await {
