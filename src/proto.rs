@@ -627,6 +627,13 @@ pub enum Request {
         #[serde(default)]
         session: Option<String>,
     },
+    /// What `huddle statusline` shows for one agent session of this machine (`agent`'s session `session_id`, as its
+    /// hooks name it): whether the daemon sees it, who joined it, who drives and whether it is halted. Only reads.
+    /// Replies `StatusLineInfo`.
+    StatusLine {
+        agent: String,
+        session_id: String,
+    },
 }
 
 fn day() -> u64 {
@@ -1302,6 +1309,29 @@ pub struct HostedView {
     pub epoch: u64,
     pub guests: Vec<GuestInfo>,
     pub waiting: Vec<Waiting>,
+    pub halt: bool,
+}
+
+/// What `StatusLine` returns. Holds no prompt, no session name, no path: only what the status line shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatusLineInfo {
+    /// This machine is in a team.
+    pub team: bool,
+    /// `live`: the daemon sees the session now (its hooks ran); `off`: its hooks say it is in a folder that is off;
+    /// `unknown`: no hook of it has reached the daemon.
+    pub seen: String,
+    /// The session is hosted (`huddle host` runs for it).
+    pub hosted: bool,
+    /// The people who joined it, in name order.
+    #[serde(default)]
+    pub guests: Vec<String>,
+    /// The guest who drives; None: the host does.
+    #[serde(default)]
+    pub driver: Option<String>,
+    /// `forward` or `direct`, while a guest drives.
+    #[serde(default)]
+    pub mode: Option<String>,
+    /// A take-back left a halt on it: its tool calls end the turn until `huddle resume`.
     pub halt: bool,
 }
 

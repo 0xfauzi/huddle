@@ -24,6 +24,7 @@ pub(crate) use drive::fixture as drive_fixture;
 #[cfg(test)]
 pub(crate) use record::fixture as record_fixture;
 mod sessions;
+mod statusline;
 mod teamops;
 mod verify;
 mod watchfull;
@@ -192,6 +193,9 @@ pub struct Daemon {
     drive_idle: Notify,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
+    /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
+    /// off. For `huddle statusline` (see `statusline`).
+    heard: Mutex<HashMap<String, bool>>,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
     #[cfg(test)]
     fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
@@ -393,6 +397,7 @@ impl Daemon {
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
             hooks_seen: Default::default(),
+            heard: Default::default(),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
             #[cfg(test)]
@@ -662,6 +667,7 @@ impl Daemon {
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),
+            Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.
                 let this = self.clone();

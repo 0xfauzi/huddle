@@ -1,0 +1,138 @@
+//! `huddle statusline`: one short line for Claude Code's status line (its `statusLine` setting runs it, with the
+//! session's JSON on stdin). It says whether Huddle sees this session, who joined it, who drives, and, when a take-back
+//! halted it, what to run. It never starts the daemon, prints no prompt, name or path, and never fails the session: on
+//! any error it prints nothing and exits 0.
+
+use crate::{
+    client::Link,
+    proto::{Request, StatusLineInfo},
+};
+use serde_json::Value;
+use std::time::Duration;
+use tokio::io::AsyncReadExt;
+
+/// The longest the whole command takes; past it, it prints nothing.
+const BUDGET: Duration = Duration::from_millis(1500);
+/// The most of stdin read: Claude Code's JSON is a few KB.
+const MAX_INPUT: u64 = 1 << 20;
+
+pub async fn run() {
+    if let Ok(Some(line)) = tokio::time::timeout(BUDGET, line()).await {
+        println!("{line}");
+    }
+}
+
+async fn line() -> Option<String> {
+    let mut input = Vec::new();
+    tokio::io::stdin().take(MAX_INPUT).read_to_end(&mut input).await.ok()?;
+    let id = session_id(&input)?;
+    let link = Link::existing();
+    let req = Request::StatusLine { agent: crate::agent::CLAUDE_CODE.into(), session_id: id };
+    match link.call::<StatusLineInfo>(req).await {
+        Ok(info) => Some(render(&info)),
+        Err(e) if e.to_string().contains(crate::client::NOT_RUNNING) => Some(DOWN.into()),
+        Err(_) => None,
+    }
+}
+
+/// What the line says while the daemon is not running.
+pub const DOWN: &str = "huddle: not running (huddle doctor says why)";
+
+/// The session id in Claude Code's JSON, if it looks like one: letters, digits, `-` and `_`, at most 128.
+pub fn session_id(input: &[u8]) -> Option<String> {
+    let v: Value = serde_json::from_slice(input).ok()?;
+    let id = v.get("session_id")?.as_str()?;
+    let fine =
+        !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    fine.then(|| id.to_string())
+}
+
+/// A teammate's name as the line shows it: printable characters only, at most 24.
+fn name(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(24).collect()
+}
+
+pub fn render(i: &StatusLineInfo) -> String {
+    if !i.team {
+        return "huddle: not in a team".into();
+    }
+    let mut parts = vec![match i.seen.as_str() {
+        "live" => "huddle: on".to_string(),
+        "off" => "huddle: off (this folder is off the network)".to_string(),
+        _ => "huddle: does not see this session yet".to_string(),
+    }];
+    if i.hosted {
+        parts.push(if i.guests.is_empty() {
+            "hosting, nobody joined".to_string()
+        } else {
+            format!("{} joined", i.guests.iter().map(|g| name(g)).collect::<Vec<_>>().join(", "))
+        });
+        parts.push(match (&i.driver, &i.mode) {
+            (Some(d), Some(m)) => format!("{} drives ({m})", name(d)),
+            (Some(d), None) => format!("{} drives", name(d)),
+            (None, _) => "you drive".to_string(),
+        });
+    }
+    if i.halt {
+        parts.push("halted: run huddle resume".into());
+    }
+    parts.join(" | ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(seen: &str) -> StatusLineInfo {
+        StatusLineInfo { team: true, seen: seen.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn session_id_only_from_json_and_only_plain() {
+        assert_eq!(session_id(br#"{"session_id":"0b6f-4c1e_9"}"#).as_deref(), Some("0b6f-4c1e_9"));
+        assert_eq!(session_id(b"not json"), None);
+        assert_eq!(session_id(b"{}"), None);
+        assert_eq!(session_id(br#"{"session_id":42}"#), None);
+        assert_eq!(session_id(br#"{"session_id":""}"#), None);
+        assert_eq!(session_id(br#"{"session_id":"../x"}"#), None);
+        assert_eq!(session_id(br#"{"session_id":"a\u001b[2J"}"#), None);
+        assert_eq!(session_id(format!(r#"{{"session_id":"{}"}}"#, "a".repeat(129)).as_bytes()), None);
+    }
+
+    #[test]
+    fn plain_states() {
+        assert_eq!(render(&StatusLineInfo::default()), "huddle: not in a team");
+        assert_eq!(render(&info("live")), "huddle: on");
+        assert_eq!(render(&info("off")), "huddle: off (this folder is off the network)");
+        assert_eq!(render(&info("unknown")), "huddle: does not see this session yet");
+    }
+
+    #[test]
+    fn hosted_joined_driver_halt() {
+        let mut i = info("live");
+        i.hosted = true;
+        assert_eq!(render(&i), "huddle: on | hosting, nobody joined | you drive");
+        i.guests = vec!["bob".into(), "carol".into()];
+        assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive");
+        i.driver = Some("bob".into());
+        i.mode = Some("direct".into());
+        assert_eq!(render(&i), "huddle: on | bob, carol joined | bob drives (direct)");
+        i.driver = None;
+        i.mode = None;
+        i.halt = true;
+        assert_eq!(render(&i), "huddle: on | bob, carol joined | you drive | halted: run huddle resume");
+        // A halt outlives hosting.
+        let mut j = info("live");
+        j.halt = true;
+        assert_eq!(render(&j), "huddle: on | halted: run huddle resume");
+    }
+
+    #[test]
+    fn names_lose_control_characters() {
+        let mut i = info("live");
+        i.hosted = true;
+        i.guests = vec!["bo\u{1b}[31mb".into()];
+        assert_eq!(render(&i), "huddle: on | bo[31mb joined | you drive");
+        assert!(!render(&i).chars().any(char::is_control));
+    }
+}

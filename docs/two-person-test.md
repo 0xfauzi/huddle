@@ -93,19 +93,61 @@ Each step says who runs it, the command, what each side shows, and a result line
 
 ### 0. Install (both)
 
-On H and on G (needs git and a Rust toolchain), from the branch the user names:
+**First choice: the install script**, when the user has published a release (the user names its version, `<version>`,
+for example `v0.1.0`). The repository is private, so on macOS and Linux get the script with the GitHub CLI, signed in
+(`gh auth login`) with an account that can see it, read it, then run it:
+
+```sh
+gh api -H "Accept: application/vnd.github.raw" "repos/0xfauzi/huddle/contents/install.sh?ref=<branch>" > install.sh
+sh install.sh <version>
+```
+
+On Windows, in PowerShell:
+
+```powershell
+gh api -H "Accept: application/vnd.github.raw" "repos/0xfauzi/huddle/contents/install.ps1?ref=<branch>" > install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version <version>
+```
+
+The script picks the archive for the computer, downloads it and its checksum from the release (through `gh` when a
+plain download is refused, as it is while the repository is private), checks the checksum before unpacking, and puts
+`huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH and
+changes nothing else. If it says the folder is not on PATH, do what it prints and open a new terminal. A release still
+in draft is not found; a test release (`v0.1.0-rc.1`) must be named, since "latest" skips it. Neither was tried
+against a real release (none exists yet): unverified. install.ps1 has not been run at all: unverified.
+
+The builds are not signed. What to expect the first time:
+
+- macOS: a download by the script (curl) is not marked as downloaded from the internet, so Gatekeeper should not
+  stop it (unverified). An archive downloaded in a browser is marked: the first run of `huddle` is then refused with
+  a message that Apple could not check it for malicious software. Open System Settings, Privacy & Security, scroll to
+  Security, and click "Open Anyway" for huddle, then run it again and confirm. (Apple's support pages describe this
+  for apps; the exact wording for a command-line program was not seen: unverified.) Or, in Terminal, remove the mark:
+  `xattr -d com.apple.quarantine ~/.local/bin/huddle`.
+- Windows: Microsoft Defender SmartScreen checks files that carry the "downloaded from the internet" mark, which
+  browsers add. A file the script downloads should not carry it (unverified). If Windows shows "Windows protected your
+  PC", click "More info", then "Run anyway". If Smart App Control is on (Windows 11), it can block an unsigned program
+  with no way to run it anyway; then build from source, or ask the user. None of this was seen on a real Windows
+  computer: unverified.
+
+**Second choice: build from source** (needs git and a Rust toolchain), from the branch the user names:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle
 cd huddle
 git checkout <branch>
 cargo install --path . --locked
+```
+
+Then, either way:
+
+```sh
 huddle --version
 claude --version
 huddle doctor
 ```
 
-- Pass if both print a version. Write all four version lines in the report.
+- Pass if both print a version. Write all four version lines in the report, and which way you installed.
 - `huddle doctor` checks this computer and changes nothing on it. Before step 1 it says the daemon is not running and
   there is no team: that is expected (`huddle init` and `huddle join` start it). Look at its Network section: each
   relay line should say `ok ... answers as a relay`. A `PROBLEM` line there says why not (for example, a proxy that
@@ -219,6 +261,10 @@ Then H types `take` again, and a prompt of their own in Claude Code that runs a 
 H types `resume` in terminal 2 (it prints `... runs tool calls again: the halt is cleared.`) and the same prompt again.
 
 - Expected: the prompt runs with no halt.
+- Optional, H: if `huddle setup` set Huddle's status line (it does only when Claude Code had none; `huddle doctor`
+  says which), the line under Claude Code's prompt shows `huddle: on | <guest> joined | ...`: `<guest> drives
+  (direct)` after the pass, `you drive | halted: run huddle resume` after the take, and no `halted` after `resume`. It
+  refreshes every 5 seconds. Record what it showed, or "no status line".
 
 Result: ______ (system: ______ model: ______ mode: ______ ran after re-pass: ______ halted until resume: ______)
 
@@ -372,7 +418,7 @@ Step results (pass / fail / not run, and what was seen):
  5:
  6:  U10:
  7:  model:   acted:   named the guest:
- 8:  system:   model:   mode:   ran after re-pass:   halted until resume:
+ 8:  system:   model:   mode:   ran after re-pass:   halted until resume:   status line:
  9:
 10:
 11:  U7:

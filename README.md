@@ -19,7 +19,26 @@ It does not connect to Reason Network builds.
 
 ## Get started
 
-There are no releases yet: build from source (Rust 1.85 or later).
+**Install script** (macOS, Linux, Windows), once a release is published. It picks the archive for your computer,
+downloads it and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a
+folder of your own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on
+your PATH and changes nothing else. The repository is private for now, so a plain download is refused and the script
+uses the GitHub CLI (`gh auth login` first) instead; get the script itself the same way, and read it before you run it:
+
+```sh
+gh api -H "Accept: application/vnd.github.raw" repos/0xfauzi/huddle/contents/install.sh > install.sh
+sh install.sh                # the latest release; or name one: sh install.sh v0.1.0
+```
+
+```powershell
+gh api -H "Accept: application/vnd.github.raw" repos/0xfauzi/huddle/contents/install.ps1 > install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
+```
+
+No release has been published yet, and install.ps1 has not been run on Windows: until then, build from source.
+Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
+
+**From source** (Rust 1.85 or later):
 
 ```sh
 cargo install --path .       # puts `huddle` in ~/.cargo/bin
@@ -32,7 +51,7 @@ huddle init acme --as alex   # creates the team, wires up the agents found here,
 huddle link                  # prints: huddle join hd1-...
 ```
 
-Send that line to a teammate. They build Huddle too, then run it:
+Send that line to a teammate. They install Huddle too, then run it:
 
 ```sh
 huddle join hd1-... --as bob
@@ -408,6 +427,33 @@ only and without message text, links or keys. See [DESIGN.md](DESIGN.md#troubles
 
 The daemon keeps aggregate usage counters in `~/.huddle/usage.sqlite`. Nothing in Huddle uploads them.
 
+## Status line
+
+In a terminal, Claude Code can show a line under its prompt drawn by a command (its `statusLine` setting). `huddle
+setup` sets it to `huddle statusline` when Claude Code has none, refreshed every 5 seconds:
+
+```
+huddle: on | bob, carol joined | bob drives (direct)
+huddle: on | bob joined | you drive | halted: run huddle resume
+```
+
+It says whether Huddle sees this session (`on`, `off` for a folder that is off, or `does not see this session yet`),
+and, while you host it, who joined and who drives; and when a take-back halted it, the command that clears the halt.
+It never starts the daemon (it says `not running` instead), took 6 to 13 ms in our measurements (DESIGN.md), prints no prompt, session name or path,
+and on any error prints nothing and exits 0, so it never gets in the session's way. It is a terminal-only extra:
+Claude Code's desktop app and editor extensions don't show it.
+
+If you already have a status line, `huddle setup` leaves it alone and says so. To add Huddle's part to yours, pass the
+same JSON on to `huddle statusline` and print what it prints, for example in a shell script:
+
+```sh
+input=$(cat)
+echo "your own line"
+printf '%s' "$input" | huddle statusline
+```
+
+`huddle setup --remove` takes out Huddle's status line, never yours.
+
 ## When something does not work
 
 ```sh
@@ -439,6 +485,9 @@ run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.m
 huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall huddle
 ```
 
+Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on Windows, delete
+`%LOCALAPPDATA%\Programs\huddle`).
+
 ## Build and test
 
 ```sh
@@ -446,6 +495,7 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 tests/e2e/projects.py   # three machines on one box: what each is told, who can message whom
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
+cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
 ```
 
 The other scripts in `tests/e2e` come from upstream and have not been run against Huddle yet. macOS and Windows

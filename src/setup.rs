@@ -51,6 +51,8 @@ struct Report {
     writes: Vec<(PathBuf, String)>,
     /// Whether a dry run found a change that is no file's (a server added through the agent's own command).
     other: bool,
+    /// Leave Claude Code's status line out: a check of the hooks that `doctor` and `out_of_date` make.
+    hooks_only: bool,
 }
 
 pub fn exe() -> Result<PathBuf> {
@@ -470,8 +472,77 @@ fn claude_settings_at(path: &Path, exe: &Path, remove: bool, dry: bool, r: &mut 
     if obj(&mut v)?.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
         obj(&mut v)?.remove("hooks");
     }
+    if !r.hooks_only
+        && let Some(note) = claude_status_line(obj(&mut v)?, exe, remove)
+    {
+        r.notes.push(note);
+    }
     r.write_json(path, &v, dry)?;
     Ok(())
+}
+
+/// The command Claude Code runs for Huddle's status line. On Windows Claude Code runs it through Git Bash, which drops
+/// backslashes, or PowerShell: the path is written with forward slashes, and only one that needs no quotes in either
+/// is used (unverified on Windows).
+fn status_line_cmd(exe: &Path) -> Option<String> {
+    if cfg!(windows) {
+        let p = exe.display().to_string().replace('\\', "/");
+        p.chars().all(|c| c.is_ascii_alphanumeric() || "/:._-".contains(c)).then(|| format!("{p} statusline"))
+    } else {
+        Some(shell_cmd(exe, "statusline"))
+    }
+}
+
+/// Whether a `statusLine` entry is one Huddle wrote: a command that is a `huddle` program (at any path) or this one,
+/// and `statusline`, nothing else.
+pub(crate) fn status_line_ours(entry: &Value, exe: &Path) -> bool {
+    let Some(cmd) = entry.get("command").and_then(Value::as_str) else { return false };
+    let Some(prog) = cmd.trim().strip_suffix(" statusline") else { return false };
+    let prog = prog.trim().trim_start_matches("& ").trim_matches(|c| c == '\'' || c == '"');
+    let file = prog.rsplit(['/', '\\']).next().unwrap_or(prog).to_ascii_lowercase();
+    file == "huddle" || file == "huddle.exe" || same_path(prog, exe) || same_path(&prog.replace('/', "\\"), exe)
+}
+
+/// Huddle's status line in Claude Code's settings: written only where none is set, kept up to date where it is
+/// Huddle's, and never put in place of the person's own. Remove takes out only Huddle's. Returns what the person should
+/// know.
+fn claude_status_line(settings: &mut Map<String, Value>, exe: &Path, remove: bool) -> Option<String> {
+    let ours = settings.get("statusLine").map(|e| status_line_ours(e, exe));
+    if remove {
+        if ours == Some(true) {
+            settings.remove("statusLine");
+        }
+        return None;
+    }
+    let Some(cmd) = status_line_cmd(exe) else {
+        return (ours != Some(true)).then(|| {
+            "Claude Code's status line: not set, as Huddle's path has a space or other character the status line's \
+             shell may not take; see README.md, \"Status line\""
+                .to_string()
+        });
+    };
+    match ours {
+        None => {
+            settings.insert("statusLine".into(), json!({ "type": "command", "command": cmd, "refreshInterval": 5 }));
+            None
+        }
+        Some(true) => {
+            let entry = settings.get_mut("statusLine").and_then(Value::as_object_mut)?;
+            entry.insert("command".into(), json!(cmd));
+            None
+        }
+        Some(false) => {
+            let theirs = settings.get("statusLine").map(Value::to_string).unwrap_or_default();
+            // Theirs may run Huddle's already, inside their own script.
+            (!(theirs.contains("huddle") && theirs.contains(" statusline"))).then(|| {
+                format!(
+                    "Claude Code already has a status line of yours, so Huddle left it as it is. To show Huddle's part \
+                     too, have your status line command pass its stdin to `{cmd}` and print what that prints (one \
+                     line). README.md, \"Status line\", has an example."
+                )
+            })
+        }
+    }
 }
 
 /// Whether Claude Code's settings hold a hook Huddle installed.
@@ -1839,7 +1910,7 @@ fn out_of_date(a: &Agent, exe: &Path) -> bool {
     let report = match a.id {
         // `wired` has asked Claude Code about the server, which starts it and takes a second: its settings are left.
         "claude" => {
-            let mut r = Report { agent: a.name, ..Default::default() };
+            let mut r = Report { agent: a.name, hooks_only: true, ..Default::default() };
             claude_settings(exe, false, true, &mut r).map(|()| Some(r))
         }
         // `wired` compares its plugin with what setup writes; the dry run would also run `hermes --version`.
@@ -1919,6 +1990,79 @@ mod tests {
         let v = read_json(&path).unwrap();
         assert_eq!(v, read_json(&backup).unwrap());
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn status_line_set_only_where_none_is_and_removed_only_if_ours() {
+        let exe = exe().unwrap();
+        let cmd = status_line_cmd(&exe).unwrap();
+        // None set: Huddle's goes in, with a refresh so a join or a halt shows while the session is idle.
+        let path = claude_settings_file();
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
+        let v = read_json(&path).unwrap();
+        assert_eq!(v["statusLine"], json!({ "type": "command", "command": cmd, "refreshInterval": 5 }));
+        assert!(r.notes.is_empty(), "{:?}", r.notes);
+        // An earlier install at another path is Huddle's too: brought up to date, the person's other keys kept.
+        let mut v = read_json(&path).unwrap();
+        v["statusLine"] = json!({ "type": "command", "command": "'/old place/huddle' statusline", "padding": 1 });
+        std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+        claude_settings_at(&path, &exe, false, false, &mut Report::default()).unwrap();
+        let v = read_json(&path).unwrap();
+        assert_eq!(v["statusLine"], json!({ "type": "command", "command": cmd, "padding": 1 }));
+        // Remove takes out Huddle's.
+        claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
+        assert!(read_json(&path).unwrap().get("statusLine").is_none());
+        // The person's own: kept, set up or removed, with a note on how to add Huddle's part.
+        let theirs = json!({ "type": "command", "command": "~/.claude/statusline.sh" });
+        let mut v = read_json(&path).unwrap();
+        v["statusLine"] = theirs.clone();
+        std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
+        assert_eq!(read_json(&path).unwrap()["statusLine"], theirs);
+        assert_eq!(r.notes.len(), 1, "{:?}", r.notes);
+        assert!(r.notes[0].contains("left it as it is") && r.notes[0].contains(&cmd), "{:?}", r.notes);
+        claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
+        assert_eq!(read_json(&path).unwrap()["statusLine"], theirs);
+        // Theirs that runs Huddle's already: no note.
+        let mut v = read_json(&path).unwrap();
+        v["statusLine"] = json!({ "type": "command", "command": "sh -c 'x=$(cat); echo \"$x\" | huddle statusline'" });
+        std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+        let mut r = Report::default();
+        claude_settings_at(&path, &exe, false, false, &mut r).unwrap();
+        assert!(r.notes.is_empty(), "{:?}", r.notes);
+        // A check of the hooks alone (doctor) neither writes it nor counts it as a change.
+        let mut v = read_json(&path).unwrap();
+        v.as_object_mut().unwrap().remove("statusLine");
+        std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+        let mut r = Report { hooks_only: true, ..Default::default() };
+        claude_settings_at(&path, &exe, false, true, &mut r).unwrap();
+        assert!(!r.would_change(&exe));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn status_line_ours_is_huddle_statusline_and_nothing_else() {
+        for cmd in [
+            "/usr/local/bin/huddle statusline",
+            "'/home/a b/.local/bin/huddle' statusline",
+            "C:/Users/al/AppData/Local/Programs/huddle/huddle.exe statusline",
+            "& 'C:\\Users\\Al Smith\\huddle.exe' statusline",
+            "huddle statusline",
+        ] {
+            assert!(status_line_ours(&json!({ "command": cmd }), Path::new("/x/y")), "{cmd}");
+        }
+        for cmd in [
+            "~/.claude/statusline.sh",
+            "huddle statusline; echo mine",
+            "sh -c 'huddle statusline'",
+            "/usr/bin/nothuddle statusline",
+            "huddle who",
+        ] {
+            assert!(!status_line_ours(&json!({ "command": cmd }), Path::new("/x/y")), "{cmd}");
+        }
+        assert!(!status_line_ours(&json!({ "type": "command" }), Path::new("/x/y")));
     }
 
     fn spec() -> crate::gate::GateSpec {

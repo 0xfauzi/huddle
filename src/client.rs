@@ -46,6 +46,8 @@ fn patience(req: &Request) -> Duration {
         // `huddle doctor`: an older daemon never answers it, so not long; with a peer to dial, as long as that takes.
         Request::Doctor { peer: None } => Duration::from_secs(10),
         Request::Doctor { peer: Some(_) } => Duration::from_secs(60),
+        // The status line: an older daemon never answers it, and Claude Code waits for the line.
+        Request::StatusLine { .. } => Duration::from_secs(2),
         // An approval window is only started: the default.
         Request::ApprovalOpen { .. } => Duration::from_secs(120),
         // Over the network.
@@ -234,12 +236,15 @@ fn holder(path: &std::path::Path) -> Option<u32> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
+/// What a call says when no daemon runs and the client may not start one (`Link::existing`).
+pub const NOT_RUNNING: &str = "the network daemon isn't running";
+
 async fn connect_or_start(start: bool) -> Result<ipc::Stream> {
     if let Ok(s) = ipc::connect().await {
         return Ok(s);
     }
     if !start {
-        bail!("the network daemon isn't running");
+        bail!(NOT_RUNNING);
     }
     // One is running (it may be starting or restarting): wait for it rather than start another.
     let mut child = None;

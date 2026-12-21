@@ -31,6 +31,7 @@ mod proto;
 mod relays;
 mod render;
 mod setup;
+mod statusline;
 mod store;
 mod team;
 mod tray;
@@ -519,6 +520,9 @@ enum Cmd {
         #[arg(long, value_name = "URL")]
         relay: Vec<String>,
     },
+    /// One short line for Claude Code's status line: reads the session's JSON on stdin and says whether Huddle sees
+    /// it, who joined, who drives, and when it is halted. Prints nothing on any error
+    Statusline,
     /// Called by agents' hooks
     #[command(hide = true)]
     Hook {
@@ -603,6 +607,11 @@ async fn main() -> Result<()> {
         Some(Cmd::Hook { agent, event, session, state, doing }) => {
             hook::run(&agent, &event, session, state, doing).await;
             // Don't wait on anything left behind (a stuck stdin read): the agent is waiting on us.
+            std::process::exit(0)
+        }
+        Some(Cmd::Statusline) => {
+            statusline::run().await;
+            // Never fails the session, and doesn't wait on anything left behind.
             std::process::exit(0)
         }
         Some(Cmd::GateHook { agent, budget }) => {
@@ -1336,6 +1345,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         | Cmd::AntigravitySidecar
         | Cmd::Hook { .. }
         | Cmd::GateHook { .. }
+        | Cmd::Statusline
         | Cmd::Tray
         | Cmd::Endpoint => {
             unreachable!("handled in main")

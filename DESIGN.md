@@ -221,6 +221,7 @@ subcommands:
   conversation, registers its profile-scoped identity and working directory, and uses it for messaging and activity.
   The bridge confines attachment paths and accepts acknowledgements only for messages it gave that session.
 - `huddle hook <agent>`: hook handler (status, context injection, stop-continuation, wake).
+- `huddle statusline`: Claude Code's status line in a terminal (see "Status line").
 - `huddle who | send | listen | status | init | invite | join | setup | doctor`: the CLI. `send` goes out as
   the agent session whose shell runs it, `--from <session>`, or from a plain terminal as `<you>/terminal`;
   `listen --as <name>` waits for the next message to `<you>/<name>`.
@@ -764,8 +765,39 @@ a binary only through `confirm.rs`.
 
 ## Install UX
 
-There is no installer and no release: build from source, then `huddle init <team> --as <you>` or
-`huddle join <link> --as <you>`. Upstream's install scripts, its website hand-off and self-update were removed.
+Two ways in: the install scripts (`install.sh` for macOS and Linux, `install.ps1` for Windows) or a build from source,
+then `huddle init <team> --as <you>` or `huddle join <link> --as <you>`. Upstream's install scripts, its website
+hand-off and self-update were removed; these are new and smaller.
+
+**Releases.** `.github/workflows/release.yml` builds six targets (macOS arm64 and x86_64, Linux musl x86_64 and arm64,
+Windows MSVC x86_64 and arm64) and packages each as `huddle-<target>.tar.gz` (Windows: `.zip`) with a
+`huddle-<target>.<ext>.sha256` file in `shasum` format. A pushed `v*` tag also makes a GitHub release (a draft, or a
+prerelease for a tag with a `-`). A run by hand (`workflow_dispatch`) builds and packages only, and keeps the archives
+and checksums as the run's artifacts: the release job runs only for a pushed tag, and only it may write to the
+repository. No release exists yet.
+
+**The scripts.** Each picks the archive for the computer (on a Mac whose shell runs under Rosetta, the arm64 build),
+downloads it and its `.sha256` from the release (the latest, or a version named), refuses a checksum file that names
+another archive, checks the hash before anything is unpacked, and puts `huddle` in a folder of the person's own
+(`~/.local/bin`, `%LOCALAPPDATA%\Programs\huddle`, or the one named), by copying it beside the old one and renaming it
+over, so a running daemon is not cut off mid-write (Windows: the old `.exe` is renamed out of the way first, since a
+running one cannot be overwritten). It says whether the folder is on PATH and prints the line to add if not; it edits
+no shell profile, PATH, service or agent: `init` and `join` do the setting up. No sudo, and nothing is piped into a
+shell. While the repository is private, github.com refuses a plain download; the script then uses `gh release
+download` if `gh auth status` says the person is signed in, and otherwise says what to do (sign in to gh, download in
+the browser and check by hand, or build from source). `HUDDLE_DOWNLOAD_URL` points install.sh at a mirror or a local
+stand-in; plain HTTP and `file://` are allowed only then. `tests/e2e/install.py` runs install.sh against a local
+stand-in release (with sh and bash: a good archive, a wrong checksum, a checksum file for another archive, a missing
+version, `file://`, and gh standing in for a refused download). Not checked: a real GitHub release (none exists),
+macOS, and install.ps1 at all (no PowerShell here).
+
+**Unsigned builds.** Not signed or notarized. On macOS, Gatekeeper checks files that carry the quarantine mark, which
+browsers add and curl does not (so a script install should not be stopped: unverified); Apple's support pages say a
+blocked app is opened with System Settings, Privacy & Security, "Open Anyway" (macOS 15 dropped the Control-click way).
+On Windows, SmartScreen checks files with the Mark of the Web, which browsers add (Invoke-WebRequest should not:
+unverified), and offers "More info", "Run anyway"; Smart App Control on Windows 11 blocks unsigned programs without
+that choice. These come from search results quoting Apple's and Microsoft's pages, which could not be opened from here;
+none was seen on a real Mac or Windows computer. docs/two-person-test.md (step 0) gives the steps to a person.
 
 `join`/`init` run `setup`, which detects installed agents and wires each one (backing up every file it
 edits): Claude Code plugin or `claude mcp add --scope user` + hooks, `~/.codex/config.toml` + `hooks.json`,
@@ -2090,6 +2122,58 @@ Not measured: real Claude Code (the stand-in reads its inbox and runs hooks one 
 model), a release build, two computers, relays, and human reaction time. The routes for opencode and the Antigravity
 App were not timed. For Codex there is one sample, not a timing: in a run with a live interactive Codex 0.179.0 session
 on Linux, the guest's prompt was released 0.1 s after it was queued.
+
+## Status line
+
+A terminal-only extra for Claude Code: `huddle statusline` draws one line under the prompt of a Claude Code session
+in a terminal. Claude Code's desktop app and editor extensions don't show a status line.
+
+**How Claude Code runs it.** Claude Code's `statusLine` setting (`{"type": "command", "command": ..., "refreshInterval":
+N}`) names a command; Claude Code runs it with the session's JSON on stdin and shows what it prints (documented at
+code.claude.com/docs/en/statusline; the JSON has `session_id`, `session_name`, `cwd`, `transcript_path`, `model`,
+`workspace`, `cost`, `context_window` and more). It runs at the start, after each assistant message and a few other
+events (debounced 300 ms), and every `refreshInterval` seconds if set; a run still going when the next is due is
+cancelled; output only shows after exit 0. It runs only in a folder the person trusted, and not at all with
+`disableAllHooks`. Checked against the real Claude Code 2.1.353 (below).
+
+**What it shows.** It reads only `session_id` (letters, digits, `-`, `_`, at most 128; anything else and it prints
+nothing) and asks the daemon `StatusLine { agent: "claude-code", session_id }`, which only reads. The answer
+(`StatusLineInfo`) holds whether the machine is in a team; whether the daemon sees the session (`live`: a hook of it
+reached this daemon since it started, it registered through its MCP server, or it logged activity here; `off`: its
+hooks say it is in a folder that is off; else `unknown`); and, from the joined-session state, whether it is hosted,
+the guests' names, the driver and mode, and whether a halt is set. No prompt, session name, path or waiting input is in
+it, and the line shows teammates' names with control characters removed. So the line is `huddle: on | bob, carol
+joined | bob drives (direct)`, or `... | you drive | halted: run huddle resume`. A daemon that is not running gives
+`huddle: not running (huddle doctor says why)`: the command never starts one (`Link::existing`), as `doctor` doesn't.
+Any other failure (bad JSON, an older daemon that doesn't know the request, more than 1.5 s) prints nothing, and it
+always exits 0: a status line must never get in the session's way. The daemon learns a Claude Code session from its
+hooks (they register nothing), so it keeps, in memory, the keys of the sessions whose hooks it heard (at most 4096).
+
+**Setup.** `huddle setup` writes `statusLine` into Claude Code's `settings.json` only when there is none, with
+`refreshInterval: 5` so a join, a pass or a halt shows within seconds while the session is idle. An entry whose command
+is a `huddle` program and `statusline` is Huddle's: kept up to date (another path, after a reinstall), and the only one
+`setup --remove` takes out. Anyone else's is left alone, and setup says how to add Huddle's part (pass the JSON on to
+`huddle statusline`; README.md has an example), unless it already runs `huddle statusline`. On Windows, Claude Code
+runs the command through Git Bash or PowerShell, and Git Bash drops backslashes: the path is written with `/`, and a
+path that would need quotes is not written at all (setup says so). Not run on Windows: unverified. `huddle doctor`
+says whose status line is set, as a fact, not a problem; its hooks check leaves the status line out.
+
+**Measured.** Wall time of `huddle statusline` as a new process (debug build, Linux container, 2026-12-21), fed the
+JSON a real Claude Code 2.1.353 session sent: with the daemon running and the session hosted, min 6.3 ms, median 7.5
+ms, max 12.1 ms (n=100); with no daemon, min 5.7, median 6.3, max 9.0 ms (n=100). In `tests/e2e/joined.py`, against
+the fake Claude Code's session on a five-machine team: min 8.0, median 9.2, max 12.7 ms (n=30). A release build, macOS
+and Windows were not measured.
+
+**Checked against real Claude Code.** Claude Code 2.1.353, Linux, 2026-12-21, interactive in tmux, with a temporary
+`HOME` and `CLAUDE_CONFIG_DIR` and its own daemon, no prompt sent: `huddle setup` wrote `{"type": "command", "command":
+"<path>/huddle statusline", "refreshInterval": 5}`. After the folder trust dialog, the line under the prompt read
+`huddle: on`; once `huddle host` ran for the session, it read `huddle: on | hosting, nobody joined | you drive` within
+seconds with no message sent (so `refreshInterval` is honoured). The JSON on stdin held `session_id` (the same id as
+the session's hooks), `transcript_path`, `cwd`, `scratchpad_dir`, `effort`, `model`, `workspace`, `version`,
+`output_style`, `cost`, `context_window`, `exceeds_200k_tokens`, `fast_mode`, `thinking` and `rate_limits`.
+`huddle setup --remove` took the entry out. The joined, driver and halt parts were checked against the fake Claude
+Code only (`tests/e2e/joined.py`); an older daemon (it never answers the request: the line is empty after 1.5 s) was
+not run.
 
 ## Troubleshooting
 

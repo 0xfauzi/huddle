@@ -2089,6 +2089,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_status_line_shows_who_joined_who_drives_and_the_halt() {
+        let w = world();
+        let line = |w: &World| w.a.status_line("claude-code", "s1");
+        let s = line(&w);
+        assert!(s.team && s.seen == "live" && !s.hosted && !s.halt, "{s:?}");
+        assert_eq!(w.a.status_line("claude-code", "other").seen, "unknown");
+        joined(&w).await;
+        carol_joins(&w);
+        let s = line(&w);
+        assert!(s.hosted && s.driver.is_none(), "{s:?}");
+        assert_eq!(s.guests, ["bob", "carol"]);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        let s = line(&w);
+        assert_eq!((s.driver.as_deref(), s.mode.as_deref()), (Some("bob"), Some("direct")));
+        w.a.take(None, false).unwrap();
+        let s = line(&w);
+        assert!(s.halt && s.driver.is_none(), "{s:?}");
+        assert_eq!(
+            crate::statusline::render(&s),
+            "huddle: on | bob, carol joined | you drive | halted: run huddle resume"
+        );
+        w.a.resume(None).unwrap();
+        assert!(!line(&w).halt);
+        // It holds no prompt, name or path: only these fields.
+        let v = serde_json::to_value(line(&w)).unwrap();
+        let mut keys: Vec<&String> = v.as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["driver", "guests", "halt", "hosted", "mode", "seen", "team"]);
+    }
+
+    #[tokio::test]
     async fn every_return_of_a_direct_driver_right_halts() {
         let w = world();
         joined(&w).await;

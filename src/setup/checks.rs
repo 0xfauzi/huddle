@@ -120,7 +120,7 @@ fn claude_checks(exe: &Path) -> Vec<Check> {
     let hooks = if !claude_hooks_in(&settings) {
         Check::problem("hooks", &format!("not in {}", tilde(&settings)), &format!("run `{CLI} setup`"))
     } else {
-        let mut r = Report { agent: "Claude Code", ..Default::default() };
+        let mut r = Report { agent: "Claude Code", hooks_only: true, ..Default::default() };
         match claude_settings(exe, false, true, &mut r) {
             Ok(()) if r.would_change(exe) => Check::problem(
                 "hooks",
@@ -144,7 +144,22 @@ fn claude_checks(exe: &Path) -> Vec<Check> {
         ));
     }
     out.push(claude_mcp(&claude_json(), exe));
+    out.push(claude_status_line_check(&settings, exe));
     out
+}
+
+/// Claude Code's status line: Huddle's, the person's own, or none. Only a fact: it is a terminal-only extra.
+fn claude_status_line_check(settings: &Path, exe: &Path) -> Check {
+    let what = "status line";
+    let entry = read_json(settings).ok().and_then(|v| v.get("statusLine").cloned());
+    match entry {
+        None => Check::info(what, &format!("not set (`{CLI} setup` sets Huddle's where none is set)")),
+        Some(e) if status_line_ours(&e, exe) => Check::info(what, "Huddle's (`huddle statusline`)"),
+        Some(e) if e.to_string().contains("huddle") && e.to_string().contains(" statusline") => {
+            Check::info(what, "your own, and it runs `huddle statusline`")
+        }
+        Some(_) => Check::info(what, "your own; Huddle's part is not in it (README.md, \"Status line\")"),
+    }
 }
 
 /// Claude Code's own file, where `claude mcp add --scope user` puts servers.

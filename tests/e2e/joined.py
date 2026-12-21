@@ -38,6 +38,10 @@ Then driving (carol's daemon back as it was):
 - dave's and erin's taps hold no joined-session frame or content from alice, carol's never holds bob's ignored
   suggestion nor his dropped prompt, and alice's machine sends joined-session frames only to machines whose last
   presence announced joined-v1.
+And `huddle statusline` (Claude Code's status line), fed the session's JSON as Claude Code would: it says the daemon
+sees the session, who joined, who drives and when it is halted, never echoes the JSON's name, path or prompt fields,
+prints nothing for input that is not Claude Code's, says so when no daemon runs, and exits 0 each time; its run time is
+printed (min, median, max, n).
 The confirmation window is the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as in grants.py. A daemon opens at most
 3 windows in 10 minutes, a count it keeps in memory: alice's daemon is restarted between batches of windows. Finds the
 others on the local network, so it needs no internet.
@@ -223,6 +227,29 @@ def fake_log():
     return json_lines(FAKE_LOG)
 
 
+SECRET = "hdlsecret" + uuid.uuid4().hex[:12]
+STATUS_MS = []
+
+
+def statusline(who="alice", session=None, raw=None, **extra):
+    """`huddle statusline` as Claude Code runs it: the session's JSON on stdin. Its exit code and output."""
+    payload = raw if raw is not None else json.dumps({
+        "session_id": session or CLAUDE_ID, "session_name": SECRET, "cwd": os.path.join(REPO, SECRET),
+        "transcript_path": os.path.join(D, SECRET + ".jsonl"), "prompt": SECRET,
+        "workspace": {"current_dir": REPO, "project_dir": REPO}, "model": {"id": "m", "display_name": "M"}})
+    t = time.monotonic()
+    r = subprocess.run([BIN, "statusline"], env=env(who, **extra), input=payload, capture_output=True, text=True,
+                       timeout=30, cwd=REPO)
+    STATUS_MS.append((time.monotonic() - t) * 1000)
+    return r.returncode, r.stdout + r.stderr
+
+
+def status_is(want):
+    """Whether alice's status line says exactly `want`, exits 0, and holds nothing of the JSON's private fields."""
+    code, out = statusline()
+    return code == 0 and out.strip() == want and SECRET not in out
+
+
 os.makedirs(FAKE_BIN)
 for who in PEOPLE:
     os.makedirs(home(who))
@@ -275,6 +302,23 @@ try:
     S = [None]
     check("alice's watch gives the session's id", until(lambda: S.__setitem__(0, own_session()) or S[0], 30), "")
     S = S[0] or "?"
+    check("statusline: alice's daemon sees the session", until(lambda: status_is("huddle: on"), 20), str(statusline()))
+    code, out = statusline(session=str(uuid.uuid4()))
+    check("statusline: a session no hook has named", code == 0 and out.strip() == "huddle: does not see this session yet",
+          out)
+    for raw in ("", "not json", '{"session_id": "../../x"}', '{"session_id": 7}'):
+        code, out = statusline(raw=raw)
+        check(f"statusline: prints nothing and exits 0 for {raw!r}", code == 0 and out == "", out)
+    code, out = statusline(HUDDLE_HOME=os.path.join(D, "nobody"))
+    check("statusline: with no daemon it says so, starts none, and exits 0",
+          code == 0 and out.strip() == "huddle: not running (huddle doctor says why)"
+          and not os.path.exists(os.path.join(D, "nobody")), out)
+    STATUS_MS.clear()
+    for _ in range(30):
+        statusline()
+    timing = sorted(STATUS_MS)
+    print(f"statusline run time, healthy, ms: min {timing[0]:.1f}, median {timing[len(timing) // 2]:.1f}, "
+          f"max {timing[-1]:.1f}, n {len(timing)}", flush=True)
     reg = os.path.join(home("alice"), ".claude", "sessions")
     check("the fake is in Claude Code's session registry with a messaging socket",
           any(json.load(open(os.path.join(reg, n))).get("sessionId") == CLAUDE_ID for n in os.listdir(reg)),
@@ -465,12 +509,17 @@ try:
         return [r.get("error") or "" for r in rows(name, "error")]
 
     check("batch 1: alice hosts, bob and carol join", hosting("h1", "bob", "carol"), text_of(os.path.join(D, "h1.out")))
+    check("statusline: who joined, and that alice drives", until(
+        lambda: status_is("huddle: on | bob, carol joined | you drive"), 20), str(statusline()))
     out = pass_to("bob", "--direct", "--for", "30m")
     m = re.search(r"bob drives \S+ now \(direct\), under drive grant ([0-9A-Z]{26})", out)
     check("1. alice makes bob the driver, direct, in the window", m is not None, out)
     drive30 = m.group(1) if m else "?"
     check("bob's view says he drives, direct", until(lambda: view("h1-bob").get("you") == "driver"
                                                      and view("h1-bob").get("mode") == "direct", 20), str(view("h1-bob")))
+
+    check("statusline: bob drives, direct", until(
+        lambda: status_is("huddle: on | bob, carol joined | bob drives (direct)"), 20), str(statusline()))
 
     # 2. bob's prompt goes in by itself.
     type_into("h1-bob", f":p RUN: echo one {MARK['D1']}")
@@ -555,8 +604,13 @@ try:
           text_of(FAKE_LOG)[-2000:])
     check("and its prompt hook gives no notice", sum(1 for r in fake_log() if r.get("context")) == contexts_before,
           text_of(FAKE_LOG)[-2000:])
+    check("statusline: the halt, and the words to clear it", until(
+        lambda: status_is("huddle: on | bob, carol joined | you drive | halted: run huddle resume"), 20),
+        str(statusline()))
     out = cli("alice", "resume")
     check("huddle resume clears it", "runs tool calls again: the halt is cleared" in out, out)
+    check("statusline: no halt after huddle resume", until(
+        lambda: status_is("huddle: on | bob, carol joined | you drive"), 20), str(statusline()))
     check("alice's view says so", until(lambda: any(
         r.get("kind") == "halt" and "you resumed" in (r.get("note") or "") for r in host_rows("h1")), 20),
         str(host_rows("h1")[-5:]))

@@ -463,6 +463,7 @@ impl Daemon {
         self.saw_hook(&h);
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
+        self.heard(&key, h.cwd.iter().chain(&h.dirs).any(|d| self.cfg.off_in(d)));
         // A subagent's tool call says nothing of whether the session's own turn runs (it can run in the background
         // while the session is idle); its post-tool hook still gets a halt.
         let halt = if h.subagent {
