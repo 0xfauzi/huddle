@@ -1555,6 +1555,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "codex".into(),
             event: event.into(),
             session_id: thread.into(),

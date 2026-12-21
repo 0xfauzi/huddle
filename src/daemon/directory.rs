@@ -1074,6 +1074,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
             session_id: "a".into(),

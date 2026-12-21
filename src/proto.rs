@@ -109,6 +109,11 @@ pub struct HookCall {
     /// (no text leaves it). `Some(false)`: the person typed it. Older daemons ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framed: Option<bool>,
+    /// Claude Code only: the event is a subagent's (its payload has `agent_id`). Claude Code 2.1.353 runs PreToolUse
+    /// and PostToolUse for a subagent's tool calls under the parent's `session_id`, also while the parent is idle and
+    /// the subagent runs in the background (checked against the real program). Older daemons ignore it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub subagent: bool,
 }
 
 /// A tool call the agent ran, as its post-tool hook reports it.
@@ -1029,6 +1034,10 @@ pub struct HookReply {
     /// this reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub halt: Option<String>,
+    /// Claude Code's prompt hook of a session whose host passed the driver right again after a halt: say so to the
+    /// model, once (`additionalContext`). Older hooks ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

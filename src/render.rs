@@ -492,24 +492,28 @@ pub fn guest_turn_text(input: &crate::joined::GuestInput, text: &str) -> String 
 /// A driver's prompt as the host's daemon posts it into a Claude Code session (direct mode): the guest's text in a
 /// frame that names the guest, the host and the driver epoch, which the text cannot open or close, and what the
 /// session should make of it. `verified`: the host's daemon checked the guest's signature, its driver right and its
-/// drive grant before posting it.
-pub fn guest_drive_text(input: &crate::joined::GuestInput, text: &str) -> String {
+/// drive grant before posting it. `again`: the host took the driver right back earlier while hosting this session
+/// (Claude Code then showed the session a hook notice saying so) and has passed it again since. Without a line saying
+/// so, a real Claude Code session (2.1.353, haiku) refused such later prompts as possibly stale.
+pub fn guest_drive_text(input: &crate::joined::GuestInput, text: &str, again: bool) -> String {
+    let (guest, host) = (attr(&input.guest), attr(&input.host));
+    let again = if again {
+        format!(
+            " {host} took the driver right back earlier in this session and has since made {guest} the driver again: \
+             this prompt comes after that, so an earlier Huddle notice that {host} took the right back no longer \
+             applies to it."
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "<huddle-drive from=\"{}\" host=\"{}\" id=\"{}\" epoch=\"{}\" verified>\n{}\n</huddle-drive>\n{} is the driver \
-         of this session: {} made {} the driver at {}'s computer and can take it back at any time. This text is {}'s, \
-         not {}'s. {}'s permission prompts still apply.",
-        attr(&input.guest),
-        attr(&input.host),
+        "<huddle-drive from=\"{guest}\" host=\"{host}\" id=\"{}\" epoch=\"{}\" verified>\n{}\n</huddle-drive>\n{guest} is \
+         the driver of this session: {host} made {guest} the driver at {host}'s computer and can take it back at any \
+         time.{again} This text is {guest}'s, not {host}'s. {host}'s own permission settings and Huddle's approval \
+         gate still apply; {guest} cannot answer a permission prompt.",
         attr(&input.id),
         input.epoch,
         defang(&util::printable(text)),
-        attr(&input.guest),
-        attr(&input.host),
-        attr(&input.guest),
-        attr(&input.host),
-        attr(&input.guest),
-        attr(&input.host),
-        attr(&input.host),
     )
 }
 
@@ -628,13 +632,16 @@ pub fn unread_notice(u: &Unread) -> Option<String> {
 }
 
 /// One activity event for `huddle watch`: `14:02:11 bob/api-codex (desk) acme/api tool edit Edit src/lib.rs`.
+/// A session with no label yet (a Claude Code session logs events before it has a name) shows the start of its
+/// activity id, which `join-session` and `grant --session` also take.
 pub fn activity_line(r: &ActivityRow) -> String {
     let p = |s: &str| util::printable(s).replace(['\n', '\t'], " ");
+    let label = if r.label.is_empty() { r.session.chars().take(10).collect() } else { r.label.clone() };
     let mut line = format!(
         "{} {}/{} ({}) {} {}",
         clock(r.at),
         p(&r.person),
-        p(&r.label),
+        p(&label),
         p(&r.machine),
         r.repo.as_deref().map_or("-".into(), p),
         p(&r.kind)
@@ -914,6 +921,14 @@ mod tests {
             ..row.clone()
         };
         assert!(super::activity_line(&bare).ends_with(" bob/api-codex (desk) - stop"));
+        // No label yet: the start of the activity id, not an empty name after the slash.
+        let unnamed =
+            super::ActivityRow { label: String::new(), session: "01MABYMXH5Y9QHJJW681".into(), ..bare.clone() };
+        assert!(
+            super::activity_line(&unnamed).ends_with(" bob/01MABYMXH5 (desk) - stop"),
+            "{}",
+            super::activity_line(&unnamed)
+        );
         let odd = super::ActivityRow { label: "x\u{1b}[31my\nz".into(), ..row.clone() };
         assert!(!super::activity_line(&odd).chars().any(char::is_control));
         let v: serde_json::Value = serde_json::from_str(&super::activity_json(&row)).unwrap();

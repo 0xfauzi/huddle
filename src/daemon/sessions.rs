@@ -462,12 +462,16 @@ impl Daemon {
     pub(super) async fn hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
-        let halt = self.drive_hook(&key, &h.event, h.framed).filter(|_| h.agent == agent::CLAUDE_CODE);
+        // A subagent's tool call says nothing of whether the session's own turn runs (it can run in the background
+        // while the session is idle); its post-tool hook still gets a halt.
+        let halt = if h.subagent { self.drive_halt(&key, &h.event) } else { self.drive_hook(&key, &h.event, h.framed) }
+            .filter(|_| h.agent == agent::CLAUDE_CODE);
+        let notice = if h.subagent || h.agent != agent::CLAUDE_CODE { None } else { self.drive_notice(&key, &h.event) };
         // An opencode plugin's poll takes a direct-mode prompt offered to its session (unverified route).
         let poll = h.agent == "opencode" && h.event == "stop" && h.mail;
         let reply = self.hook_now(h).await;
         self.flush_activity();
-        let mut reply = reply.map(|r| HookReply { halt, ..r })?;
+        let mut reply = reply.map(|r| HookReply { halt, notice, ..r })?;
         if poll && let Some((frame, id)) = self.drive_poll(&key) {
             reply.text = Some(match reply.text.take() {
                 Some(mail) => format!("{frame}\n\n{mail}"),
@@ -560,6 +564,7 @@ impl Daemon {
             activity,
             seen: _,
             framed: _,
+            subagent: _,
         } = h;
         let (agent, event) = (agent.as_str(), event.as_str());
         let key = format!("{agent}:{session_id}");
@@ -762,7 +767,7 @@ impl Daemon {
             } else {
                 event == "start"
             };
-        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro), content: None, halt: None })
+        Ok(HookReply { address: Some(address), text, ids, intro: Some(intro), content: None, halt: None, notice: None })
     }
 
     /// The repository a hook's targets belong to, when it has any and its working folder `cwd` is in a repository:
@@ -1212,6 +1217,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "claude-code".into(),
             event: "doing".into(),
             session_id: "b".into(),
@@ -1261,6 +1267,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "claude-code".into(),
             event: "start".into(),
             session_id: id.into(),
@@ -1294,6 +1301,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "antigravity".into(),
             event: event.into(),
             session_id: "c1".into(),
@@ -1350,6 +1358,7 @@ mod tests {
                 activity: None,
                 through_reason: Some(false),
                 framed: None,
+                subagent: false,
                 agent: "hermes".into(),
                 event: event.into(),
                 session_id: "p:1".into(),
@@ -1536,6 +1545,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "cli".into(),
             event: "stop".into(),
             session_id: id.into(),
@@ -1698,6 +1708,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "claude-code".into(),
             event: event.into(),
             session_id: id.into(),
@@ -1735,6 +1746,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "gemini".into(),
             event: event.into(),
             session_id: id.into(),
@@ -2095,6 +2107,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: agent::CLAUDE_CODE.into(),
             event: event.into(),
             session_id: id.into(),
@@ -2696,6 +2709,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "cli".into(),
             event: "stop".into(),
             session_id: "terminal".into(),
@@ -2878,6 +2892,7 @@ mod tests {
             activity: None,
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "cursor".into(),
             event: event.into(),
             session_id: id.into(),

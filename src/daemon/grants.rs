@@ -325,7 +325,16 @@ impl Daemon {
         g.store.activity_pin_label(&key, &super::activity::label_slug(name), util::now_ms())?;
         let id = g.store.activity_session_of(&key)?.ok_or_else(not_here)?;
         let repo = self.repo_of_session(&g, &key, &id);
-        Ok((key, id, name.to_string(), repo))
+        // The label teammates' activity logs know it by: the name it had before a title renamed it, if it had logged
+        // anything then. A name taken from its title (what `huddle who` shows once Claude Code titles a session) never
+        // reaches them, so a guest could not join by it.
+        let label = g
+            .store
+            .activity_session_key(&id)?
+            .map(|(_, l)| l)
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| name.to_string());
+        Ok((key, id, label, repo))
     }
 
     /// The grants this machine holds, newest last: live ones, and with `all` those that ended in the last day.

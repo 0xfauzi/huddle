@@ -224,7 +224,8 @@ huddle gate off                                                # the way out: st
   ID/FOUNDER` pin keys you know from elsewhere (the `machine`, `team.id` and `team.founder` of the approver's own
   export). Without a witness or a pinned key, only the record's own evidence says which machine is bob's, and the
   record's owner chose that evidence: verify warns of it and prints the full key that signed each allow.
-- **Which agents.** Claude Code and Codex (Codex unverified at runtime). In Codex, what an agent writes later to a
+- **Which agents.** Claude Code (checked against Claude Code 2.1.353 on Linux: allow, refusal, no answer and a missing
+  `huddle` all behave as above) and Codex (unverified at runtime). In Codex, what an agent writes later to a
   process it started (`write_stdin`) fires no pre-tool hook, by Codex's source (unverified at runtime): a
   process started with a terminal counts as matching every `command:` rule, and the approver is told that what is
   written to it later is not gated. Gemini CLI, Antigravity and Copilot CLI are not gated: their hooks do not block
@@ -264,9 +265,11 @@ the agent yourself.
 
 **Direct mode** (`huddle pass bob --direct`, which only the window can turn on, for that one pass). bob's prompts go in
 by themselves whenever the session is idle, without you reading them first: this is peer authority, not yours. In
-Claude Code each arrives as a message from another session, attributed to bob; it cannot answer your permission
-prompts, slash commands in it do not run, and your permission prompts and the approval gate still apply (Claude Code's
-documentation; not yet checked against a real session). Codex, opencode and the Antigravity App also take direct
+Claude Code each arrives as a message from another session, attributed to bob: Claude Code 2.1.353 shows it in full
+under "Another Claude session sent a message:" with its own note that it did not come from you. It cannot answer your
+permission prompts (checked with Claude Code 2.1.353), slash commands in it do not run (Claude Code's documentation),
+and your permission mode and the approval gate still apply. Claude Code 2.1.353 starts in auto permission mode by
+default, so set the mode you want (Shift+Tab) before you pass. Codex, opencode and the Antigravity App also take direct
 prompts, by routes that are unverified against a running session; Gemini CLI, Copilot, Cursor and other agents are
 forward mode only.
 
@@ -283,7 +286,11 @@ forward mode only.
   once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next tool call.
   `--revoke` also revokes bob's drive grant; bob gives it back with `:give-back`. It also comes back to you when bob
   leaves, his grant ends, hosting ends or your daemon restarts; if he drove a Claude Code session in direct mode, a
-  running turn then ends after its next tool call too, until you type a prompt of your own.
+  running turn then ends after its next tool call too, until you type a prompt of your own or pass again. When you
+  pass again after such a halt, Huddle tells the session so (in the next drive frame and once through its prompt
+  hook): in a real run on haiku, without the hook's line, the model refused the re-passed driver's prompts.
+- **Which name to join by.** `huddle host` prints the name guests join by. Once Claude Code titles a session,
+  `huddle who` shows the title, which never reaches teammates' activity logs, so a guest cannot join by it.
 - **Text you can read.** A guest's text with characters a terminal does not show (direction overrides, zero-width or
   tag characters) is refused, so what your host view prints is what the agent gets.
 - **The gate while a guest drives.** bob is not asked to approve the session's tool calls while he drives, and an
@@ -292,7 +299,7 @@ forward mode only.
   and each prompt carries bob's signature: `huddle approvals verify ... --guest bob=KEY` checks them.
 
 To try it with a teammate on two computers, follow [docs/two-person-test.md](docs/two-person-test.md). How it is built,
-what is signed, and what rests on Claude Code's documentation only: [DESIGN.md](DESIGN.md#joined-sessions).
+what is signed, and what was checked against real Claude Code 2.1.353: [DESIGN.md](DESIGN.md#joined-sessions).
 
 ## What you get
 

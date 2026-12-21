@@ -650,6 +650,7 @@ async fn cli_session(link: &std::sync::Arc<Link>, id: &str, event: &str) -> Resu
         codex_home: None,
         seen: None,
         framed: None,
+        subagent: false,
     });
     link.call(req).await
 }

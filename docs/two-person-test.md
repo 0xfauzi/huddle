@@ -1,499 +1,203 @@
 # Two-person test: a joined Claude Code session
 
 The exit test of Phase 4 (DESIGN.md, "Joined sessions"): two people on two computers share one real Claude Code
-session. Nothing in it has been run yet. Everything Huddle does here was tested only on one computer with a stand-in
-for Claude Code (`tests/e2e/joined.py`); this runbook checks the parts that rest on Claude Code's documentation only.
+session.
+
+Most of it is already checked. On 2026-12-21 a real Claude Code 2.1.353 session on Linux was hosted and joined with
+both people's daemons on one computer (DESIGN.md, "Checked against real Claude Code"), and what did not hold was fixed
+or written down. This runbook covers only what still needs two computers:
+
+- a real network between two machines (different networks, not one box);
+- the confirmation windows on macOS and Windows (the Linux run used the debug build's stand-in window);
+- direct mode into Claude Code on macOS and Windows (on Windows the post needs the session's peer token, read without
+  documentation; it was only compiled there);
+- model behaviour on the models the host really uses (the Linux run used haiku, and sonnet for one turn).
 
 - **Who:** the user (the host, on computer H) and a teammate (the guest, on computer G). Both have Claude Code
-  installed and signed in on their own accounts. Any network: the two computers need not be on the same one.
+  installed and signed in on their own accounts. Use two different networks if you can (for example home Wi-Fi and a
+  phone hotspot).
 - **Time:** duration not measured.
 - **Rule:** never paste a team link, a key or a code into a chat where others can read it. Send the team link to the
   guest privately; read keys and codes aloud or show them in person.
-- **Window rule:** a computer opens at most 3 confirmation windows per 10 minutes. The steps say which window each is
-  and where to wait. If a command says "Three confirmation windows were opened here in the last 10 minutes", wait and
-  run it again; that is not a failure.
+- **Window rule:** a computer opens at most 3 confirmation windows per 10 minutes. If a command says "Three
+  confirmation windows were opened here in the last 10 minutes", wait and run it again; that is not a failure.
 
 In the commands, replace `<host>` and `<guest>` with the names you each choose in step 1, `<owner/repo>` with the GitHub
-repository of the clone H will run Claude Code in (step 4; G needs no access to it), and `<session>` with the session's
-name from step 4. The project covers sessions by repository: if H's Claude Code runs in a clone of any other
-repository, G sees nothing from step 4 on. H keeps two terminals open: terminal 1 runs Claude Code, terminal 2 runs `huddle host`. G keeps two:
-terminal A runs `huddle join-session`, terminal B is for other commands.
+repository of the clone H will run Claude Code in, and `<session>` with the session's name from step 4. H keeps two
+terminals open: terminal 1 runs Claude Code, terminal 2 runs `huddle host`. G keeps two: terminal A runs `huddle
+join-session`, terminal B is for other commands.
 
-## Claims under test
+## Claims and where they stand
 
-These rest on documentation only so far. Each step that checks one names it.
+Checked on 2026-12-21 against Claude Code 2.1.353 on Linux, one computer, once each:
 
-- **U1** Claude Code shell mode (`! command` at its prompt) adds the command's output to the conversation and Claude
-  responds to it without a further prompt.
-- **U2** `CLAUDE_CODE_SESSION_ID` is set for a command run in shell mode.
-- **U3** Claude Code's Stop hook payload carries `last_assistant_message`, so the guest sees Claude's reply.
-- **U4** How the model treats a `<huddle-turn>` frame that arrives as command output (does it act on the guest's text,
-  and does it name the guest).
-- **U5** A message the host's daemon writes to the session's inbox socket shows as a dim one-line "Message from ..."
-  preview and starts a turn when the session is idle.
-- **U6** Claude Code runs the `UserPromptSubmit` hook for an inbox message, so the guest sees it as a prompt row.
-- **U7** An inbox message cannot answer a permission prompt.
-- **U8** A post-tool hook printing `{"continue":false,...}` ends the running turn.
-- **U9** After such a halt, Claude Code runs the Stop hook (if not, a direct prompt waits until the host's next prompt).
-- **U10** `huddle verify`, grants, hosting and joining work between two computers on different networks (until now
-  only two daemons on one computer were tested).
+- **U1** checked: after `! huddle turn CODE`, Claude answers the frame with no further prompt.
+- **U2** partly checked: `CLAUDE_CODE_SESSION_ID` is set for a shell-mode command. That a code typed in the wrong
+  session is refused there was not run against the real program.
+- **U3** checked: the Stop payload carries `last_assistant_message`; the guest saw every reply.
+- **U4** partly: haiku and sonnet acted on a forwarded frame; neither named the guest. Other models: step 7 here.
+- **U5** did not hold as written: Claude Code shows a peer message in full after "Another Claude session sent a
+  message:", with its own paragraph saying it did not come from the user, not as a dim one-line preview. The post
+  starts a turn when idle (checked).
+- **U6** checked: `UserPromptSubmit` runs for an inbox message, and its `prompt` is exactly the posted text.
+- **U7** checked: messages posted while a permission dialog was up waited in the queue and did not answer it (posted
+  by hand in Huddle's format; Huddle itself waits for the session to be idle, so its posts never met the dialog).
+- **U8** checked: a post-tool `continue: false` ends the turn after the call already running; Esc was not needed.
+- **U9** did not hold: no Stop hook runs after such a halt. Fixed: the daemon now counts the halting post-tool hook as
+  the end of the turn (`tests/e2e/joined.py`, step 4b).
+- **U10** not checked: two computers on different networks. Steps 1 to 6 here.
+
+Also found and fixed: the name `huddle who` shows (the session's title) could not be used to join; `huddle host` now
+prints the name to join by. After a halt, haiku refused a re-passed driver's prompts; the drive frame now says the
+host passed the right again, and the session's prompt hook says so once to the model. Checked in a short real run
+(DESIGN.md, "After a halt, the model") only on haiku, once, with stand-in hooks printing Huddle's texts: step 8 here
+checks it through Huddle itself on the host's own model.
+
+Not run with the real program, but needing no second computer: forward-mode pass and take with prompts waiting, a take
+while a direct prompt is being written, the gate while a guest drives, and the "daemon stopped" and "daemon cannot
+start" gate cases. Run them on one computer if needed; they are not part of this runbook.
 
 ## Steps
 
-Each step says who runs it, the command, what H shows, what G shows, and a result line. Fill in each result line as
-`pass`, `fail` or `not run`, and add what you saw when it differs from what is written, or when the step asks for it.
+Each step says who runs it, the command, what each side shows, and a result line. Fill in each result line as `pass`,
+`fail` or `not run`, and add what you saw when it differs from what is written.
 
 ### 0. Install (both)
 
-On H and on G (needs git and a Rust toolchain):
-
-Before handing out this runbook, the user checks that the branch is on GitHub: `git ls-remote --heads
-https://github.com/0xfauzi/huddle claude/phase-4` prints one line.
+On H and on G (needs git and a Rust toolchain), from the branch the user names:
 
 ```sh
 git clone https://github.com/0xfauzi/huddle
 cd huddle
-git checkout claude/phase-4
+git checkout <branch>
 cargo install --path . --locked
 huddle --version
+claude --version
 ```
 
-- H shows: a version line.
-- G shows: a version line.
-- Pass if both print a version. Write both lines in the report.
+- Pass if both print a version. Write all four lines in the report.
 
 Result: ______
 
-### 1. Team (H, then G, then both)
+### 1. Team (H, then G). Checks U10.
 
-H:
+H: `huddle init --as <host>` then `huddle link`, and sends the link to G privately. G: `huddle join <link> --as
+<guest>`. Both: `huddle team`.
 
-```sh
-huddle init --as <host>
-huddle link
-```
-
-H sends the link printed by `huddle link` to G privately. G:
-
-```sh
-huddle join <link> --as <guest>
-```
-
-Both:
-
-```sh
-huddle team
-```
-
-- H shows: both people, each with one machine, online.
-- G shows: the same.
-- Pass if each computer lists both machines as online within 2 minutes. Fail if either stays offline (then run
-  `huddle doctor` on both and attach the output).
+- Pass if each computer lists both machines as online within 2 minutes. If not, run `huddle doctor` on both and
+  attach the output.
 
 Result: ______
 
 ### 2. Project (H, then both)
 
-H first picks the clone Claude Code will run in (step 4) and reads its repository:
+H, in the clone Claude Code will run in: `git remote get-url origin` gives `<owner/repo>`. Then `huddle project create
+web --repo <owner/repo>` and `huddle project add web <guest>`. Both: `huddle project`.
 
-```sh
-cd <path to the clone>
-git remote get-url origin
-```
-
-`<owner/repo>` is the `owner/repo` part of that URL (for example `https://github.com/acme/web.git` gives `acme/web`).
-Then H:
-
-```sh
-huddle project create web --repo <owner/repo>
-huddle project add web <guest>
-```
-
-Both:
-
-```sh
-huddle project
-```
-
-- H shows: project `web` with `<host>, <guest>`.
-- G shows: the same (it may take a few seconds to arrive).
 - Pass if both list `web` with both people.
 
 Result: ______
 
-### 3. Verify (both). Window 1 on each computer. Checks U10.
+### 3. Verify (both). Window 1 on each computer. Checks U10 and each system's window.
 
-Both, at about the same time:
+Both, at about the same time: `huddle verify <other person's name>`. Read the 12 words to each other by voice and
+check they are the same; each confirms in the window on their own screen, typing the code their own terminal shows.
 
-```sh
-huddle verify <other person's name>
-```
+- Pass if both say verified. Write down each computer's system and what the window looked like (title, buttons, whether
+  it came to the front). Fail if the words differ: stop and report it.
 
-Each terminal prints 12 words. Read them to each other by voice (a call is fine) and check they are the same. Each
-person then confirms in the window on their own screen, typing the code their own terminal shows.
-
-- H shows: "Verified <guest>'s 1 machine".
-- G shows: "Verified <host>'s 1 machine".
-- Pass if both say verified. Fail if the words differ (stop the test and report it).
-
-Result: ______
+Result: ______ (H window: ______ G window: ______)
 
 ### 4. A session to share (H, then G)
 
-H, terminal 1, in the clone from step 2 (its origin is `<owner/repo>`; it should be one you do not mind Claude working
-in):
+H, terminal 1, in the clone: `claude`, then a first prompt such as `say hello and list the files here`. H, terminal 2:
+`huddle who`, and reads the session's name on the Claude Code line: that is `<session>` for steps 5 and 6. G, terminal
+B: `huddle watch --person <host>`.
 
-```sh
-claude
-```
-
-and type a first prompt, for example `say hello and list the files here`. Then H, in terminal 2:
-
-```sh
-huddle who
-```
-
-and reads the session's name: the part after `<host>/` on the Claude Code line (for example `web-1`). That is
-`<session>` from now on. G, terminal B:
-
-```sh
-huddle watch --person <host>
-```
-
-- H shows: Claude Code answering; `huddle who` lists the session with `<owner/repo>@<branch>` on its line. If it shows
-  another repository or a folder instead, stop: Claude Code is not in the clone from step 2, and step 5 will fail with
-  "is in no project with you that covers" the session.
-- G shows: metadata rows for H's session: a prompt was submitted, tool calls with their tool and target, a stop. No
-  prompt text and no output.
-- Pass if G sees H's session's events within a minute. Leave `huddle watch` running or stop it with Ctrl+C.
+- Pass if G sees H's session's events (start, prompt, tool, stop rows; no text) within a minute.
 
 Result: ______
 
-### 5. Grant (H, then G). Window 2 on H.
+### 5. Grant (H). Window 2 on H.
 
-H, terminal 2:
+H: `huddle grant <guest> watch-full --session <session> --for 2h`, and confirms. G: `huddle grants`.
 
-```sh
-huddle grant <guest> watch-full --session <session> --for 2h
-```
-
-and confirms in the window. Write down the time: step 11 waits for it. G:
-
-```sh
-huddle grants
-```
-
-- H shows: the grant's id, and that it was given.
-- G shows: a `watch-full` grant from `<host>`, live.
-- Pass if G lists it as live.
-
-Result: ______ (time of the window: ______)
-
-### 6. Host (H)
-
-H, terminal 2:
-
-```sh
-huddle host <session>
-```
-
-- H shows: `Hosting <session> (claude-code, <owner/repo>) on <H's machine>. You drive.`, the line telling teammates
-  how to join, and `Type: pass NAME [--direct] [--for 1h] | take [--revoke] | ignore CODE | end`.
-- G shows: nothing new.
-- Pass if the header appears. Hosting lasts while this runs: keep terminal 2 open until step 14.
+- Pass if G lists a live `watch-full` grant from `<host>`.
 
 Result: ______
 
-### 7. Join (G). Checks U3, U10.
+### 6. Host and join (H, then G). Checks U10.
 
-G, terminal A:
+H, terminal 2: `huddle host <session>`. It prints `Teammates ... can join with `huddle join-session <host>/<name>``.
+Use that name, which can differ from the one `huddle who` showed. G, terminal A: `huddle join-session <host>/<name>`.
+Then H types another prompt in Claude Code, for example `read README.md and summarize it in two lines`.
 
-```sh
-huddle join-session <host>/<session>
-```
-
-Then H types another prompt into Claude Code, for example `read README.md and summarize it in two lines`.
-
-- G shows: `Joined <host>'s session <session> (claude-code, ...) on <H's machine> as navigator. <host> drives.` Then,
-  as H's turn runs: `full prompt` with the prompt's text, `full tool` rows with commands and output, and at the end
-  `[reply] Claude in <host>/<session>: ...` with Claude's answer.
-- H shows: in terminal 2, `<guest> joined as navigator (watch-full grant ...)`.
-- Pass if G sees the join line, the prompt, the tool calls and the reply. Record whether the `[reply]` row appeared
-  (U3).
-
-Result: ______ (U3 reply row seen: yes / no)
-
-### 8. Navigate (G, then H). Checks U1, U2, U4.
-
-G, terminal A, types a suggestion and presses Enter:
-
-```
-look at the README and suggest one improvement
-```
-
-- G shows: `your suggestion ... is waiting for <host>`.
-- H shows: in terminal 2, `suggestion from <guest> [CODE]: look at the README ...` and the line
-  `to forward it, type in Claude Code:  ! huddle turn CODE      to drop it: ignore CODE`.
-
-H, in Claude Code (terminal 1), types exactly, with the code from terminal 2:
-
-```
-! huddle turn CODE
-```
-
-- Expected on H: Claude Code shows the command and its output, a `<huddle-turn from="<guest>" role="navigator"
-  host="<host>" id="...">` frame with the suggestion, and Claude answers it.
-- Expected on G: `<host> forwarded your suggestion ... into the session`, then the turn's tool calls and its reply.
-- Record (U1): did Claude respond without H typing a further prompt? Copy the exact text Claude Code showed for the
-  command and the start of Claude's answer into the report.
-- Record (U4): did Claude act on the suggestion, and did it say who wrote it?
-- Record (U2): open a second Claude Code session (H, a third terminal, `claude` in any folder), have G send another
-  suggestion, and in that second session type `! huddle turn CODE` with its code. If it prints `Code CODE is for
-  <session>: run it in that session.`, the variable reached the command (U2 holds); H then sends that suggestion in from
-  the first session. If it prints the frame instead, the variable did not reach the command (U2 does not hold) and the
-  second session got the suggestion; note it and go on. Close the second session.
-
-Then G sends one more suggestion, and H types in terminal 2:
-
-```
-ignore CODE
-```
-
-- G shows: `<host> dropped your suggestion ...`.
-- H shows: that it was dropped.
-- Pass if the first suggestion reached Claude through `! huddle turn` and the ignored one never did.
-
-Result: ______ (U1: ______ U2: ______ U4: ______)
-
-### 9. Hand over, forward mode (H, then G). Window 3 on H. Checks U1, U4.
-
-H, in terminal 2:
-
-```
-pass <guest>
-```
-
-and confirms in the window ("Make <guest> the driver of <session>").
-
-- H shows: in the terminal that ran the window, `<guest> drives <session> now (forward), under drive grant ...`; in
-  terminal 2, `<guest> drives now (forward): <guest>'s prompts wait here; each goes in only when you type
-  `! huddle turn CODE` in Claude Code`.
-- G shows: `you drive now (forward): each line you type goes to <host>, who sends it in with one command. <host> can
-  take the right back at any time.` The prompt marker changes to `drive> `.
-
-G types a prompt, for example `count the lines in README.md`. H sees `prompt from <guest> [CODE]: ...` and types
-`! huddle turn CODE` in Claude Code.
-
-- Expected on H: a `<huddle-turn from="<guest>" role="driver" ...>` frame, and Claude answers it.
-- Expected on G: `<host> forwarded your prompt ... into the session`, then the turn.
-- Record: the exact text Claude Code showed.
+- G shows: `Joined <host>'s session ...`, then `full prompt`, `full tool` rows and `[reply] Claude in ...`.
+- Pass if G sees the join line, the prompt, the tool calls and the reply.
 
 Result: ______
 
-### 10. Kill switch, forward mode (G, then H)
+### 7. Forward a suggestion (G, then H). Checks U4 on H's model.
 
-G types two prompts, one after the other, for example `first prompt` and `second prompt`. Both wait in terminal 2 with
-codes; H does not send them. H types in terminal 2:
+G types a suggestion in terminal A, for example `look at the README and suggest one improvement`. H sees `suggestion
+from <guest> [CODE]` in terminal 2 and types `! huddle turn CODE` in Claude Code.
 
-```
-take
-```
+- Record: the model H uses (`/model` shows it), whether Claude acted on the suggestion, and whether it named the guest.
 
-- H shows: `you took back the driver right: 2 waiting prompts dropped. The running turn ends after its next tool
-  call; press Esc in Claude Code to stop it now.` (the second sentence is printed for every take in a Claude Code
-  session, even when no turn runs).
-- G shows: for each prompt, `your prompt ... was dropped: <host> took back the driver right: it was not sent`, and
-  `<host> drives now`. The marker is `suggest> ` again.
+Result: ______ (model: ______ acted: ______ named the guest: ______)
 
-H then types `! huddle turn CODE` in Claude Code with either of the two codes.
+### 8. Direct mode, take and pass again (H and G). Window 3 on H. Checks direct mode on H's system and model.
 
-- H shows: `No waiting suggestion or prompt has code CODE here.`, and Claude Code gets no frame.
-- Pass if both prompts were dropped and neither code works.
-
-Result: ______
-
-### 11. Hand over, direct mode (H, then G). Window 4 on H. Checks U5, U6.
-
-Wait until 10 minutes after step 5's window. Then H, in terminal 2:
+H sets Claude Code's permission mode first (Shift+Tab; Claude Code 2.1.353 starts in auto mode) and notes which. H,
+terminal 2: `pass <guest> --direct`, and confirms. G types:
 
 ```
-pass <guest> --direct
+one at a time, run: ls, then git status, then git log -5, then wc -l on every file in src
 ```
 
-and confirms in the window. Read the window's text: it says the prompts go in without you, as messages from another
-session, and that they cannot answer permission prompts.
+- Expected on H: Claude Code shows "Another Claude session sent a message:" with the `<huddle-drive ...>` text, and
+  starts a turn.
 
-- H shows: `<guest> drives now (direct, peer authority): <guest>'s prompts go into the session without you, as messages
-  from another session`.
-- G shows: `you drive now (direct): each line you type goes into <host>'s session as a message from another session,
-  attributed to you. It cannot approve anything there. <host> can take the right back at any time.`
+While it runs, H types `take` in terminal 2.
 
-Make sure Claude Code on H is idle (its last turn finished). G types:
+- Expected on H: the turn ends after its running tool call, showing `Huddle: <host> took back the driver right, so
+  this turn was ended here. ...`
 
-```
-list the files in src and then run the tests
-```
+Without typing anything in Claude Code, H waits 10 minutes after window 1 if needed, then types `pass <guest> --direct`
+again and confirms. G types `run git branch and tell me which branch this is`.
 
-- Expected on H: terminal 2 shows `prompt from <guest>, going into the session now: list the files ...`; Claude Code
-  shows a dim `> Message from ...` line and starts a turn.
-- Expected on G: `your prompt ... went into the session`, then the turn's tool calls and reply.
-- Record (U5): Claude Code's exact preview line, and the sender name it showed.
-- Record (U6): did a `full prompt` row with the `<huddle-drive ...>` text appear in G's view?
-- Record: what Claude did (did it run the tests, ask H for permission, or refuse).
+- Expected: the prompt goes in at once (H does not need to type a prompt first), and Claude runs it.
+- Record: whether Claude ran it or refused it as possibly stale (as haiku did before Huddle's prompt hook said the
+  right was passed again), with its exact reply. Record whether H was asked for permission for any call, and in which mode.
 
-Result: ______ (U5: ______ U6: ______)
+Then H types `take` again, and any prompt of their own in Claude Code (terminal 2 shows `your own prompt cleared the
+halt`).
 
-### 12. Kill switch, direct mode, mid-turn (G, then H). Window 5 on H (second part). Checks U8, U9.
+Result: ______ (system: ______ model: ______ mode: ______ ran after re-pass: ______)
 
-G sends a prompt that needs several tool calls, for example:
+### 9. The record across machines (H and G)
 
-```
-one at a time, run: ls, then git status, then git log -5, then wc -l on every file in src, then cargo --version
-```
-
-While Claude is running those calls, H types in terminal 2:
-
-```
-take
-```
-
-- Expected on H: terminal 2 says `you took back the driver right: 0 waiting prompts dropped. The running turn ends
-  after its next tool call; press Esc in Claude Code to stop it now.` Claude Code ends the turn after its next tool
-  call, showing `Huddle: <host> took back the driver right. Your next prompt clears this.`
-- Expected on G: `<host> drives now`.
-- Right after the take, G types `:p this must not arrive` (`:p` sends a prompt; a plain line from a navigator is a
-  suggestion). It must not appear in Claude Code.
-- Record (U8): did the turn end? How many tool calls ran after the take? Was pressing Esc needed?
-- Record: did `this must not arrive` appear in Claude Code (it must not; G sees `You are not the driver: <host>
-  drives.`)?
-- Record (U9): after the turn ended, did H's terminal 2 or G's view show the session as idle (a later direct pass
-  delivers at once), or did it seem stuck until H typed a prompt?
-
-Then H types any prompt of their own in Claude Code (this clears the halt; terminal 2 shows `your own prompt cleared
-the halt`).
-
-Then the halt after a take with a prompt in flight. H types `pass <guest> --direct` in terminal 2 and confirms (a window:
-wait if the limit says so). Make sure Claude Code on H is busy with a turn of H's own that runs several tool calls (for
-example `one at a time, run: ls, then git status, then git log -5`). While it runs, G types a prompt (it waits for the
-session to be idle), and as soon as Claude Code finishes H's turn and shows `> Message from ...` for G's prompt, H types
-`take` in terminal 2.
-
-- Expected on H: take says `One prompt (...) was being written into the session as you took back: it may arrive.` or
-  the prompt was already in. If G's prompt starts a turn, it ends after its first tool call.
-- Record (halt clearing): did terminal 2 show `your own prompt cleared the halt` before H typed anything? It must
-  not. If it did, G's prompt reached Claude Code's `UserPromptSubmit` hook without its `<huddle-drive` frame in the
-  prompt text, and cleared the halt: write that down, it is a fault. Also record how many tool calls G's prompt ran.
-
-Result: ______ (U8: ______ U9: ______ halt kept until H typed: ______)
-
-### 13. Gate during drive (optional). Checks U7.
-
-A real independent approver needs a third person. With two people, this step checks only that the driver is never
-asked to approve what their own prompts cause. Skip it if you are short of time, and write `not run`.
-
-Whether a Claude Code session that is already running picks up a `PreToolUse` hook written after it started is not
-known (unverified). So this step starts a new Claude Code session after `gate set` and hosts that one.
-
-Wait until 10 minutes after step 9's window. H, in a third terminal:
-
-```sh
-huddle grant <guest> approve --project web --for 1h
-huddle gate set web writes --approver <guest>
-```
-
-(the grant is a window). Then H types `end` in terminal 2, quits Claude Code in terminal 1 (`/exit`), starts it again in
-the same clone (`claude`), types a first prompt (`say hello`), reads the new session's name with `huddle who`, and runs
-`huddle host <new session>` in terminal 2. G runs `huddle join-session <host>/<new session>` in terminal A. G's
-watch-full grant from step 5 covered only the old session, so first H gives one for the new session:
-`huddle grant <guest> watch-full --session <new session> --for 1h` (a window). Then, once the window limit allows, H
-types `pass <guest> --direct` in terminal 2 and confirms. G sends a prompt that edits a file, for example `add a line
-"test" to the end of NOTES.md`.
-
-- Expected on G: `huddle approvals` (terminal B) lists nothing to answer: the request is not sent to G while G drives.
-- Expected on H: the call is not approved, because the only named approver drives: the reason reads `no teammate other
-  than the driver (<guest>) holds a live approve grant for this session, and a driver is not asked about what their own
-  prompts cause`. Record the reason Claude Code showed for the call, and whether `huddle approvals log --since 10m` on H
-  shows a request row with `<guest>` not asked (`drives this session now`). If there is no request row at all, the gate
-  hook did not run in that session: write that down (a setup fault, not a gate fault).
-- Record (U7): if Claude Code's own permission prompt appeared on H's terminal for a call caused by G's prompt, write
-  its text, and confirm that G had no way to answer it (G's view shows nothing to answer, and the prompt waited for H).
-
-Then H types `take` in terminal 2, and removes the policy: `huddle gate clear web`.
-
-If you ran this step, the hosted session is now the new one: use its name in place of `<session>` from here on.
-
-Result: ______ (U7: ______)
-
-### 14. Fail closed (H and G)
-
-H types `pass <guest>` in terminal 2 (forward is enough; this is a window, so wait if the limit says so) and confirms.
-G then closes the join view: `:leave` or Ctrl+C in terminal A.
-
-- H shows: `<guest> left: you drive again`.
-- G shows: the view ends.
-
-G joins again (`huddle join-session <host>/<session>`), then H closes the host view: `end` in terminal 2.
-
-- G shows: `You left the session: <host> stopped hosting <session>`.
-- Pass if H drives again when G leaves, and G's view ends when H stops hosting.
-
-Result: ______
-
-### 15. The record (H and G)
-
-H:
-
-```sh
-huddle approvals export --out host.json
-```
-
-G:
-
-```sh
-huddle approvals export --out guest.json
-huddle endpoint
-```
-
-G sends `guest.json` to H (it holds the guest's own record of what they sent; no team link or key in it), and reads the
-output of `huddle endpoint` to H by voice or shows it in person. H:
+G: `huddle approvals export --out guest.json` and `huddle endpoint`; G sends `guest.json` to H and reads the endpoint
+aloud. H: `huddle approvals export --out host.json`, then
 
 ```sh
 huddle approvals verify --file host.json --witness guest.json --guest <guest>=<G's endpoint>
-huddle approvals verify --file host.json --witness guest.json --guest <guest>=<G's endpoint> --json > verify.json
 ```
 
-Both:
-
-```sh
-huddle approvals log --since 2h
-```
-
-- H shows: exit 0 (`echo $?` prints 0), and a "Guest turns" section listing each released turn (the forwarded
-  suggestion, the forward prompt, the direct prompts) with `pinned` and the full key.
-- G shows: `huddle approvals log` lists `guest_sent` rows for each input sent and `guest_outcome` rows for what became
-  of each.
-- H's log lists `driver_change` rows (pass, take, left), `guest_turn` rows (forward and direct) and
-  `guest_turn_refused` rows for the dropped prompts.
-- Pass if verify exits 0 and every released turn is listed. Attach `verify.json` to the report.
+- Pass if it exits 0 and lists each released turn. Attach its `--json` output.
 
 Result: ______
 
-### 16. Clean up (both)
+### 10. Clean up (both)
 
-Both:
-
-```sh
-huddle revoke --all
-```
-
-H closes Claude Code (`/exit` or Ctrl+D twice). If you made a gate policy in step 13 and did not clear it, clear it.
+H types `end` in terminal 2 (G's view ends), and closes Claude Code. Both: `huddle revoke --all`.
 
 Result: ______
 
 ## Reporting
 
-Fill in this template as a plain text file and give it to the user's Claude Code session working on the
-`claude/phase-4` branch. Remove any team link before sharing it. Do not include keys other than G's endpoint in step 15.
+Fill in this template as a plain text file and give it to the user's Claude Code session. Remove any team link before
+sharing it. Do not include keys other than G's endpoint in step 9.
 
 ```
 Two-person test report
@@ -505,29 +209,20 @@ Networks (same Wi-Fi, different networks, VPN):
 
 Step results (pass / fail / not run, and what was seen):
  0:
- 1:
+ 1:  U10:
  2:
- 3:
+ 3:  H window:   G window:
  4:
- 5:  (window time: )
- 6:
- 7:  U3 reply row seen:
- 8:  U1:   U2:   U4:
+ 5:
+ 6:  U10:
+ 7:  model:   acted:   named the guest:
+ 8:  system:   model:   mode:   ran after re-pass:
  9:
 10:
-11:  U5:   U6:
-12:  U8:   U9:   halt kept until H typed:
-13:  U7:
-14:
-15:
-16:
 
 Exact text Claude Code showed:
- step 8 (the ! huddle turn command, its output, and the start of Claude's answer):
- step 11 (the Message from ... preview line, and the start of Claude's answer):
- step 12 (the line shown when the turn ended, and the tool calls after take):
-
-huddle approvals verify output (text; attach verify.json):
+ step 7 (the start of Claude's answer):
+ step 8 (the message line, the halt line, and Claude's reply after the re-pass):
 
 huddle doctor on H:
 

@@ -294,7 +294,7 @@ pub(crate) mod tests {
             let b = input(origin, t);
             let framed = crate::render::guest_turn_text(&b, t);
             assert!(framed.contains(&crate::render::defang(t)), "{framed}");
-            let framed = crate::render::guest_drive_text(&b, t);
+            let framed = crate::render::guest_drive_text(&b, t, true);
             assert!(framed.contains(&crate::render::defang(t)), "{framed}");
         }
     }

@@ -133,6 +133,7 @@ async fn handle(
         // it, not only at its start: how Claude Code presents an inbox message to this hook (a wrapper or a prefix
         // around the posted text) is not documented, and a prompt counted as typed by the person clears a halt.
         framed: (agent == agent::CLAUDE_CODE && event == "user-prompt-submit").then(|| framed_prompt(&v["prompt"])),
+        subagent: agent == agent::CLAUDE_CODE && str_at("agent_id").is_some(),
     });
     let reply: HookReply = link.call(req).await.ok()?;
     // A grantee is watching this session in full under a live grant: the daemon handed a ticket for this event's
@@ -153,7 +154,8 @@ async fn handle(
         return None;
     }
     if agent == agent::CLAUDE_CODE {
-        return claude_halt(ev, reply.halt.as_deref()).map(|out| (out, key, Vec::new()));
+        let out = claude_halt(ev, reply.halt.as_deref()).or_else(|| claude_notice(ev, reply.notice.as_deref()));
+        return out.map(|out| (out, key, Vec::new()));
     }
     let ids = reply.ids;
     // An older daemon doesn't say: then at session start, as before.
@@ -177,22 +179,45 @@ async fn handle(
     Some((format_for(agent, event, ev, &text), key, ids))
 }
 
-/// Whether a prompt holds a frame Huddle puts into a session (`<huddle-drive`, `<huddle-turn`, `<huddle-message`, ...).
-/// A prompt that is not text counts as framed, so it never clears a halt.
+/// Whether a prompt is not one the person typed: it holds a frame Huddle puts into a session (`<huddle-drive`,
+/// `<huddle-turn`, `<huddle-message`, ...), or Claude Code started the turn itself. Claude Code 2.1.353 runs
+/// `UserPromptSubmit` for a turn it starts when a background task (such as a subagent) finishes, with a prompt that
+/// begins with a `<task-notification>` block (checked against the real program). A prompt that is not text counts
+/// as framed too. None of these clears a halt.
 fn framed_prompt(prompt: &Value) -> bool {
-    prompt.as_str().is_none_or(|p| p.contains("<huddle-"))
+    prompt.as_str().is_none_or(|p| p.contains("<huddle-") || started_by_agent(p))
+}
+
+/// A prompt Claude Code wrote itself to start a turn: one that begins with a `<task-notification>` tag.
+fn started_by_agent(prompt: &str) -> bool {
+    let p = prompt.trim_start();
+    p.starts_with("<task-notification>") || p.starts_with("<\\task-notification>")
+}
+
+/// What follows the halt's reason. It speaks to the model as much as to the host: with "Your next prompt clears this."
+/// in its place, a real Claude Code 2.1.353 session (haiku) went on refusing a driver's prompts after the host passed the
+/// right again, as only the host's own prompt could clear the notice.
+const HALT_TAIL: &str = ", so this turn was ended here. Until the host types a prompt of their own or passes \
+                                    the driver right again, each tool call ends the turn the same way.";
+
+/// What a Claude Code prompt hook prints when the daemon gives it a notice (the host passed the driver right again
+/// after a halt): the notice as `additionalContext`, which Claude Code adds to the model's context.
+fn claude_notice(ev: &str, notice: Option<&str>) -> Option<String> {
+    let n = notice.filter(|_| ev == "prompt")?;
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": n } }).to_string())
 }
 
 /// What a Claude Code hook prints: nothing, but for a post-tool hook given a halt, which ends the turn there
-/// (`continue: false`, Claude Code's hooks documentation; not checked against a real session here).
+/// (`continue: false`, Claude Code's hooks documentation; checked against Claude Code 2.1.353: the running call
+/// finished, no new one started, and no Stop hook ran after it).
 fn claude_halt(ev: &str, halt: Option<&str>) -> Option<String> {
     let r = halt.filter(|_| ev == "tool")?;
-    Some(json!({ "continue": false, "stopReason": format!("Huddle: {r}. Your next prompt clears this.") }).to_string())
+    Some(json!({ "continue": false, "stopReason": format!("Huddle: {r}{HALT_TAIL}") }).to_string())
 }
 
 /// What a hook reads for a content ticket: the content of a prompt or tool event, or at the end of a Claude Code turn
 /// (only a hosted session with guests gets a ticket for one) Claude's last message, `last_assistant_message` in the
-/// Stop payload. Claude Code's hooks reference documents that key; that it is there at runtime is unverified.
+/// Stop payload (there at runtime: checked against Claude Code 2.1.353).
 fn ticket_content(agent: &str, ev: &str, v: &Value) -> Option<crate::grant::Content> {
     if agent == agent::CLAUDE_CODE && ev == "stop" {
         let reply = v.get("last_assistant_message")?.as_str().filter(|s| !s.trim().is_empty())?;
@@ -295,8 +320,8 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        claude_halt, codex_home, format_for, framed_prompt, grok_ignores, logs_activity, seen_call, takes_mail,
-        ticket_content,
+        claude_halt, claude_notice, codex_home, format_for, framed_prompt, grok_ignores, logs_activity, seen_call,
+        takes_mail, ticket_content,
     };
     use serde_json::json;
 
@@ -316,6 +341,17 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_claude_code_started_itself_counts_as_framed() {
+        // As a real Claude Code 2.1.353 session sent it after a background subagent finished.
+        let notice = "<task-notification>\n<task-id>a449c60ab184de292</task-id>\n<tool-use-id>toolu_01</tool-use-id>";
+        assert!(framed_prompt(&json!(notice)));
+        assert!(framed_prompt(&json!(format!("\n {notice}"))));
+        // The person typing about one is still the person.
+        assert!(!framed_prompt(&json!("what does <task-notification> mean?")));
+        assert!(!framed_prompt(&json!("say ok")));
+    }
+
+    #[test]
     fn a_frame_anywhere_in_the_prompt_counts_as_framed() {
         assert!(framed_prompt(&json!("<huddle-drive from=\"bob\">x</huddle-drive>")));
         // Wrapped or prefixed by the agent: still framed, so it does not clear a halt.
@@ -325,11 +361,21 @@ mod tests {
     }
 
     #[test]
+    fn a_prompt_hook_prints_a_notice_as_additional_context() {
+        let n = "Huddle: alice passed the driver right to bob again";
+        let v: serde_json::Value = serde_json::from_str(&claude_notice("prompt", Some(n)).unwrap()).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
+        assert_eq!(v["hookSpecificOutput"]["additionalContext"], n);
+        assert_eq!(claude_notice("tool", Some(n)), None);
+        assert_eq!(claude_notice("prompt", None), None);
+    }
+
+    #[test]
     fn hook_prints_continue_false_only_with_halt() {
         let r = "alice took back the driver right";
         assert_eq!(
             claude_halt("tool", Some(r)).unwrap(),
-            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right. Your next prompt clears this."}"#
+            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until the host types a prompt of their own or passes the driver right again, each tool call ends the turn the same way."}"#
         );
         assert_eq!(claude_halt("tool", None), None);
         for ev in ["start", "prompt", "stop", "end"] {

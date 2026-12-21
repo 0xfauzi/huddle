@@ -25,6 +25,8 @@ Then driving (carol's daemon back as it was):
 - carol's `:p` is refused: bob drives;
 - `huddle take` while alice's own three-step turn runs, with a prompt of bob's waiting for the session to be idle: the
   turn halts before its third step, bob's prompt never reaches the session, and take says 1 waiting prompt dropped;
+- after that halt (no Stop hook follows it, as in real Claude Code), a new direct pass lets bob's next prompt in at once,
+  in a frame that says alice made him the driver again, and its prompt hook tells the model so once;
 - alice's daemon restarting while bob drives tells bob to join again, and the record says why the driver changed;
 - forward mode: bob's prompt waits for `! huddle turn CODE`; after `huddle take --revoke` a waiting prompt's code fails;
 - a pass under a 1-minute drive grant ends by itself when the grant does (about 65 seconds);
@@ -50,6 +52,8 @@ FAKE_BIN = os.path.join(D, "bin")
 REPO = os.path.join(D, "work", "web")
 FAKE_LOG = os.path.join(D, "fake-claude.log")
 CLAUDE_ID = str(uuid.uuid4())
+HALT_TAIL = (", so this turn was ended here. Until the host types a prompt of their own or passes the driver right "
+             "again, each tool call ends the turn the same way.")
 MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in ("S1", "S2", "P1", "D1", "D2", "D3", "F1", "F2", "C1", "B1")}
 procs = {}
 results = []
@@ -502,7 +506,7 @@ try:
           is not None, out)
     check("and says the running turn ends after its next tool call", "ends after its next tool call" in out, out)
     check("the turn halts with Huddle's reason", until(lambda: any(
-        r.get("halted") == "Huddle: alice took back the driver right. Your next prompt clears this." for r in fake_log()), 30),
+        r.get("halted") == "Huddle: alice took back the driver right" + HALT_TAIL for r in fake_log()), 30),
         text_of(FAKE_LOG)[-2000:])
     check("before its third step", not any(r.get("command") == "c" for r in fake_log()), text_of(FAKE_LOG)[-2000:])
     check("bob hears his prompt was not sent", until(lambda: any(
@@ -511,6 +515,31 @@ try:
     time.sleep(4)
     check("and it never reaches the session", MARK["D2"] not in text_of(FAKE_LOG))
     check("bob's view says alice drives", view("h1-bob").get("you") == "navigator", str(view("h1-bob")))
+
+    # 4b. As a real Claude Code 2.1.353 session did: no Stop hook after the halt. alice passes the right again; bob's
+    # prompt goes in without waiting for a prompt of alice's, and its frame says the right was passed again.
+    out = pass_to("bob", "--direct")
+    check("4b. alice passes to bob again, direct, after the halt", re.search(r"bob drives \S+ now \(direct\)", out)
+          is not None, out)
+    check("bob's view says he drives again", until(lambda: view("h1-bob").get("you") == "driver", 20))
+    type_into("h1-bob", f":p RUN: echo three {MARK['D3']}")
+    check("bob's prompt goes in with no Stop after the halt and no prompt of alice's",
+          until(lambda: inbox_turn(MARK["D3"]), 30), text_of(FAKE_LOG)[-2000:])
+    t = (inbox_turn(MARK["D3"]) or [{}])[0].get("text", "")
+    check("its frame says alice made bob the driver again", "has since made bob the driver again" in t, t)
+    check("and its prompt hook tells the model so, once", sum(
+        1 for r in fake_log() if (r.get("context") or "").startswith("Huddle: alice passed the driver right to bob again")) == 1,
+        text_of(FAKE_LOG)[-2000:])
+    check("and its RUN line runs", until(lambda: any(
+        r.get("command") == f"echo three {MARK['D3']}" for r in fake_log()), 20), text_of(FAKE_LOG)[-2000:])
+    def ended_after(command):
+        log_ = fake_log()
+        at = next((i for i, r in enumerate(log_) if r.get("command") == command), None)
+        return at is not None and any(r.get("turn_end") for r in log_[at:])
+    check("its turn ends", until(lambda: ended_after(f"echo three {MARK['D3']}"), 20), text_of(FAKE_LOG)[-2000:])
+    out = cli("alice", "take")
+    check("alice takes it back again", "bob can no longer send prompts into it" in out, out)
+
     type_into("fake", "type hello")
     check("alice's own prompt clears the halt", until(lambda: any(
         r.get("kind") == "halt" and "cleared" in (r.get("note") or "") for r in host_rows("h1")), 20),

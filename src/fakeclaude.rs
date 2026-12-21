@@ -8,8 +8,9 @@
 //! would and makes its output the turn, `quit` ends. Turns run one at a time, in the order they arrive: a
 //! simplification of Claude Code, which reads messages that arrive mid-turn between tool calls. Each line of a turn's
 //! text that starts with `RUN: ` is a Bash tool call, through the approval gate's hook and the post-tool hook; a
-//! post-tool hook that says `continue: false` ends the turn there. A turn ends with the Stop hook, whose
-//! `last_assistant_message` is `fake reply to: ` and the first 60 characters of the turn's text.
+//! post-tool hook that says `continue: false` ends the turn there, with no Stop hook after it. A turn ends with the
+//! Stop hook, whose `last_assistant_message` is `fake reply to: ` and the first 60 characters of the turn's text. A
+//! shell-mode turn runs no prompt hook. These three follow what a real Claude Code 2.1.353 session did.
 //!
 //! Everything it does goes to the log file, one JSON object per line.
 
@@ -70,10 +71,19 @@ impl Fake {
         self.run(&["hook", "claude-code", event], &p).1
     }
 
-    /// One turn: the prompt hook, each `RUN: ` line as a gated Bash call, then the Stop hook.
+    /// One turn: the prompt hook (not for shell mode), each `RUN: ` line as a gated Bash call, then the Stop hook.
     fn turn(&self, text: &str, source: &str) {
         self.log(json!({ "source": source, "text": text }));
-        self.hook("user-prompt-submit", "UserPromptSubmit", json!({ "prompt": text }));
+        // Real Claude Code ran no UserPromptSubmit hook for a shell-mode (`!`) command's output.
+        if source != "shell" {
+            let out = self.hook("user-prompt-submit", "UserPromptSubmit", json!({ "prompt": text }));
+            // What Claude Code would add to the model's context.
+            if let Ok(v) = serde_json::from_str::<Value>(out.trim())
+                && let Some(c) = v["hookSpecificOutput"]["additionalContext"].as_str()
+            {
+                self.log(json!({ "context": c }));
+            }
+        }
         for command in text.lines().filter_map(|l| l.strip_prefix("RUN: ")) {
             std::thread::sleep(self.step);
             let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;

@@ -427,7 +427,8 @@ fn claude_settings_at(path: &Path, exe: &Path, remove: bool, dry: bool, r: &mut 
         obj(&mut v)?.remove("permissions");
     }
     // Only documented events: whether an older Claude Code takes a settings file with an event it doesn't know is
-    // unverified. They print nothing (see `hook`), so they never add to the model's context.
+    // unverified. They print nothing (see `hook`), so they never add to the model's context, except in a hosted
+    // session: a post-tool hook's halt, and a prompt hook's notice after the host passed the driver right again.
     let group = |event: &str, timeout: u64| json!({ "hooks": [{ "type": "command", "command": shell_cmd(exe, &format!("hook claude-code {event}")), "timeout": timeout }] });
     let mut tool = group("post-tool-use", 10);
     tool["matcher"] = json!("*");

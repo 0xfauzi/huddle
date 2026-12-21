@@ -252,9 +252,10 @@ impl Daemon {
         };
         let mut body = match route.filter(|_| direct) {
             Some(Route::ClaudeInbox) => format!(
-                "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each as \
-                 a message from another session, it cannot answer your permission prompts, and slash commands in it \
-                 do not run. Your permission prompts still appear in your terminal."
+                "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each in \
+                 full as a message from another Claude session, it cannot answer your permission prompts, and slash \
+                 commands in it do not run. Your own permission mode decides what you are asked: Claude Code \
+                 2.1.353 starts in auto mode by default, and Shift+Tab in Claude Code changes it."
             ),
             Some(r) => format!(
                 "{person}'s prompts will go into {label} as soon as it is idle, without you. {}",
@@ -336,7 +337,16 @@ impl Daemon {
             h.mode = mode;
             h.epoch = new_epoch(h.epoch);
             let key = h.key.clone();
-            st.halts.remove(&key);
+            if st.halts.remove(&key).is_some()
+                && let Some(h) = st.hosted.get_mut(id)
+            {
+                h.taken_back = true;
+            }
+            if st.hosted.get(id).is_some_and(|h| h.taken_back) && agent == crate::agent::CLAUDE_CODE {
+                st.notices.insert(key.clone(), notice_text(&self.person, person));
+            } else {
+                st.notices.remove(&key);
+            }
             let note = if direct && agent == crate::agent::CLAUDE_CODE {
                 format!(
                     "{person} drives now (direct, peer authority): {person}'s prompts go into the session without you, \
@@ -449,7 +459,11 @@ impl Daemon {
                 }
                 writing = None;
             }
+            st.notices.remove(&key);
             if halted {
+                if let Some(h) = st.hosted.get_mut(id) {
+                    h.taken_back = true;
+                }
                 let reason = match why {
                     "take" | "take-revoke" => format!("{me} took back the driver right"),
                     "left" => format!("{person} left while driving"),
@@ -813,12 +827,14 @@ impl Daemon {
                             rows.push(row("halt", &h.session, "your own prompt cleared the halt".into()));
                         }
                     }
-                    "tool" => {
-                        h.busy = Some(true);
-                        if halt.is_some() {
-                            rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
-                        }
+                    // A post-tool hook answered with a halt ends the turn, and Claude Code 2.1.353 runs no Stop hook
+                    // after it (checked against the real program): the session is idle from here.
+                    "tool" if halt.is_some() => {
+                        h.busy = Some(false);
+                        idle = true;
+                        rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
                     }
+                    "tool" => h.busy = Some(true),
                     "stop" | "start" | "end" => {
                         h.busy = Some(false);
                         idle = true;
@@ -839,6 +855,17 @@ impl Daemon {
         }
         self.joined_changed.notify_waiters();
         halt
+    }
+
+    /// The notice the prompt hook of the session `key` gives the model, once: the host passed the driver right again
+    /// after a halt. Only for the session's own prompt events, not a subagent's.
+    pub(super) fn drive_notice(&self, key: &str, event: &str) -> Option<String> {
+        (event == "prompt").then(|| self.joined.lock().unwrap().notices.remove(key)).flatten()
+    }
+
+    /// The halt the post-tool hook of a subagent of the session `key` answers with: busy and idle are left as they are.
+    pub(super) fn drive_halt(&self, key: &str, event: &str) -> Option<String> {
+        (event == "tool").then(|| self.joined.lock().unwrap().halts.get(key).cloned()).flatten()
     }
 
     /// The messaging socket of the Claude Code session `id`.
@@ -1041,7 +1068,8 @@ impl Daemon {
             let mut r = row("prompt", &session, format!("prompt from {}, going into the session now", b.guest));
             (r.person, r.text, r.state) = (Some(b.guest.clone()), Some(p.text.clone()), Some("released".into()));
             self.joined_push(r);
-            let text = crate::render::guest_drive_text(b, &p.text);
+            let again = self.joined.lock().unwrap().hosted.get(&session).is_some_and(|h| h.taken_back);
+            let text = crate::render::guest_drive_text(b, &p.text, again);
             let target = Target { key, agent, id: id.clone() };
             let posted = match self.drive_write(&target, text).await {
                 DriveWrite::Written => Ok(()),
@@ -1095,6 +1123,17 @@ fn drain_prompts(h: &mut Hosted) -> Vec<Pending> {
         std::mem::take(&mut h.waiting).into_iter().partition(|p| p.signed.body.role == Role::Drive);
     h.waiting = rest.into();
     prompts
+}
+
+/// What a Claude Code session's next prompt hook tells the model after `host` passed the driver right to `guest` again
+/// following a halt. In a real Claude Code 2.1.353 session (haiku), after a halt the model refused a re-passed driver's
+/// prompts, also when the prompt's own frame said the right was passed again (the frame came from a peer, the halt from
+/// a hook); with this text as the prompt hook's `additionalContext` it ran the prompt.
+pub(super) fn notice_text(host: &str, guest: &str) -> String {
+    format!(
+        "Huddle: {host} passed the driver right to {guest} again, so the earlier Huddle notice that ended a turn no \
+         longer applies. {guest}'s prompts arrive as messages from another Claude session."
+    )
 }
 
 #[cfg(test)]
@@ -1685,6 +1724,90 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// As a real Claude Code 2.1.353 session did: a take mid-turn, the next post-tool hook halts the turn, and no Stop
+    /// hook runs after it. The session is idle from the halt on, so a prompt of a driver passed the right again goes in
+    /// without waiting for the host's next prompt, and its frame says the right was passed again.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_halted_turn_is_idle_without_a_stop_and_the_next_frame_says_passed_again() {
+        use std::io::BufRead;
+        let w = world();
+        joined(&w).await;
+        let dir = std::env::temp_dir().join(format!("hc-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(dir.join("sessions")).unwrap();
+        let sock = dir.join("in.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let entry = serde_json::json!({
+            "pid": std::process::id(), "sessionId": "s1", "messagingSocketPath": sock.to_string_lossy(),
+        });
+        std::fs::write(dir.join("sessions/s1.json"), entry.to_string()).unwrap();
+        *w.a.fake_claude_dir.lock().unwrap() = Some(dir.clone());
+        let got = std::thread::spawn(move || {
+            let (c, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(c).read_line(&mut line).unwrap();
+            line
+        });
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        // bob's earlier prompt is running: a tool call, then alice takes the right back.
+        w.a.drive_hook(&w.key, "prompt", Some(true));
+        w.a.drive_hook(&w.key, "tool", None);
+        w.a.take(None, false).unwrap();
+        let halt = Some("alice took back the driver right".to_string());
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        // No Stop follows. alice passes the right again; bob's prompt goes in.
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        bob_drives(&w, "echo nine");
+        let line = tokio::task::spawn_blocking(move || got.join().unwrap()).await.unwrap();
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let text = v["message"]["content"].as_str().unwrap();
+        assert!(text.contains(" verified>\necho nine\n</huddle-drive>"), "{text}");
+        assert!(text.contains("has since made bob the driver again"), "{text}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Claude Code 2.1.353 runs a background subagent's tool hooks under the parent's session id after the parent's
+    /// Stop: they leave the session idle, and a halt still reaches them.
+    #[tokio::test]
+    async fn a_subagents_tool_calls_leave_busy_alone_and_get_the_halt() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.drive_hook(&w.key, "stop", None);
+        let sub = || crate::proto::HookCall { subagent: true, ..claude_hook("tool") };
+        assert_eq!(w.a.hook(sub()).await.unwrap().halt, None);
+        let busy = || w.a.joined.lock().unwrap().hosted.values().map(|h| h.busy).next().flatten();
+        assert_eq!(busy(), Some(false));
+        w.a.take(None, false).unwrap();
+        assert_eq!(w.a.hook(sub()).await.unwrap().halt, Some("alice took back the driver right".to_string()));
+        assert_eq!(busy(), Some(false));
+    }
+
+    #[tokio::test]
+    async fn only_a_pass_after_a_take_says_passed_again() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        assert!(!w.a.joined.lock().unwrap().hosted.values().any(|h| h.taken_back));
+        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
+        w.a.take(None, false).unwrap();
+        assert!(w.a.joined.lock().unwrap().hosted.values().all(|h| h.taken_back));
+        // Passed again after the halt: the session's next prompt hook tells the model, once; a subagent's does not
+        // take it.
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        let sub = crate::proto::HookCall { subagent: true, ..claude_hook("prompt") };
+        assert_eq!(w.a.hook(sub).await.unwrap().notice, None);
+        assert_eq!(w.a.hook(claude_hook("tool")).await.unwrap().notice, None);
+        let n = w.a.hook(claude_hook("prompt")).await.unwrap().notice.unwrap();
+        assert!(n.starts_with("Huddle: alice passed the driver right to bob again"), "{n}");
+        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
+        // A take before it is used drops it.
+        w.a.take(None, false).unwrap();
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.take(None, false).unwrap();
+        assert_eq!(w.a.hook(claude_hook("prompt")).await.unwrap().notice, None);
+    }
+
     #[tokio::test]
     async fn halt_is_set_on_take_and_cleared_by_the_hosts_own_prompt_or_turn() {
         let w = world();
@@ -1967,6 +2090,7 @@ mod tests {
             writing: None,
             release: Default::default(),
             busy: None,
+            taken_back: false,
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
         // bob asked first, then made the driver: his answer is rejected.

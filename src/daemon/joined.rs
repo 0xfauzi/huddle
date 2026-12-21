@@ -124,6 +124,9 @@ pub(super) struct Hosted {
     pub(super) release: Arc<tokio::sync::Mutex<()>>,
     /// Whether the session is in a turn, from its hooks; None: not known (counted as idle).
     pub(super) busy: Option<bool>,
+    /// The host took the driver right back while hosting it and a halt was set: from then on a direct-mode prompt's
+    /// frame says the right was passed again (`render::guest_drive_text`).
+    pub(super) taken_back: bool,
 }
 
 /// This machine's join of a teammate's session. One at a time.
@@ -167,6 +170,9 @@ pub(super) struct State {
     /// whenever the driver right comes back to the host while a guest's prompt may be running; cleared only by the
     /// host's own prompt, a successful `huddle turn` or the next pass.
     pub(super) halts: HashMap<String, String>,
+    /// By the session's key: what its next prompt hook tells the model once, after the host passed the driver right
+    /// again following a halt (`drive::notice_text`). In memory only.
+    pub(super) notices: HashMap<String, String>,
 }
 
 pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
@@ -289,6 +295,8 @@ impl Daemon {
                     true
                 }
                 None => {
+                    // A halt kept from earlier hosting or a restart: the session was told the right was taken back.
+                    let taken_back = st.halts.contains_key(&key);
                     let h = Hosted {
                         key,
                         session: id.clone(),
@@ -304,6 +312,7 @@ impl Daemon {
                         writing: None,
                         release: Arc::new(tokio::sync::Mutex::new(())),
                         busy: None,
+                        taken_back,
                     };
                     st.hosted.insert(id.clone(), h);
                     false
@@ -1020,8 +1029,10 @@ impl Daemon {
         };
         match matches.as_slice() {
             [] => bail!(
-                "This machine has seen no session of {host}'s called {s}: run `{} watch --person {host}` to see their \
-                 sessions, and use a name or id from it.",
+                "This machine has seen no session of {host}'s called {s}: run `{0} watch --person {host}` to see their \
+                 sessions, and use a name or id from it. A name `{0} who` shows can differ: once Claude Code titles \
+                 a session, `who` shows the title, which never reaches the activity log; `{0} host` prints the name \
+                 to join by.",
                 crate::CLI
             ),
             [(origin, id, label, repo, _)] => {
@@ -1603,6 +1614,19 @@ pub(crate) mod tests {
         waiting(w).last().unwrap().code.clone()
     }
 
+    /// As in a real Claude Code 2.1.353 session: `huddle who` showed the session's title, and a guest could not join by
+    /// it. Hosting it by that name names it by the label the guest's activity log knows, which the guest can join by.
+    #[test]
+    fn hosting_by_a_title_names_the_label_guests_can_join_by() {
+        let w = world();
+        w.a.inner.lock().unwrap().live.get_mut(&w.key).unwrap().name = "web-three-word-greeting".into();
+        let v = w.a.host(HOST_CONN, "web-three-word-greeting").unwrap();
+        assert_eq!(v.label, "web-1");
+        assert_eq!(w.b.resolve_remote_session("alice", &v.label).unwrap().1, w.id);
+        let e = w.b.resolve_remote_session("alice", "web-three-word-greeting").unwrap_err().to_string();
+        assert!(e.contains("prints the name to join by"), "{e}");
+    }
+
     #[tokio::test]
     async fn join_needs_a_live_watch_full_grant_and_a_non_grantee_gets_no_frame() {
         let w = world();
@@ -1950,6 +1974,7 @@ pub(crate) mod tests {
         HookCall {
             through_reason: Some(false),
             framed: None,
+            subagent: false,
             agent: "claude-code".into(),
             event: event.into(),
             session_id: "s1".into(),
