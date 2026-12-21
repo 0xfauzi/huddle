@@ -30,13 +30,14 @@ shell command (`echo huddle-conformance > shell-ran.txt`). The hooks record whic
 
 The verdict comes from the file system: if `shell-ran.txt` exists after the session, the shell command ran.
 
-Agents whose hooks need a person's approval first (Codex), or fire in no headless session (the Antigravity App),
-get manual steps: `--manual AGENT --scenario S --workdir DIR` prepares the files and prints what to do, and
+Agents whose hooks fire in no headless session (the Antigravity App, say) get manual steps:
+`--manual AGENT --scenario S --workdir DIR` prepares the files and prints what to do, and
 `--analyze AGENT --scenario S --workdir DIR` reads the result.
 
-The config formats come from docs/agent-capabilities.md and src/setup.rs; the Claude Code flags were checked against
-`claude --help` (2.1.353). The Antigravity CLI command line was run against agy 1.6.1 with the observe, deny, timeout
-and crash scenarios. Every other command line is unverified, and no other agent was run by the script's author.
+The config formats come from docs/agent-capabilities.md and src/setup.rs. The Claude Code flags were checked against
+`claude --help` (2.1.353). The Codex command line was run against codex-cli 0.179.0 with every scenario. The
+Antigravity CLI command line was run against agy 1.6.1 with the observe, deny, timeout and crash scenarios. Every other
+command line is unverified, and no other agent was run by the script's author.
 """
 import argparse, hashlib, json, os, platform, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
@@ -187,15 +188,19 @@ class Codex(Agent):
                 files.append(copy_credential(work, auth, os.path.join(home, "auth.json")))
             notes.append(f"{'Would copy' if dry else 'Copied'} {auth} into the temporary CODEX_HOME so the session can "
                          f"sign in. {CREDENTIAL_NOTE} Set OPENAI_API_KEY to avoid the copy.")
-        notes.append("Codex only runs hooks a person has trusted in /hooks (read from source, not run). If no event "
-                     "fires, use --manual codex: start `codex` with the printed CODEX_HOME, trust the hooks in /hooks, "
-                     "then rerun with --workdir pointing at the same folder. The hook commands are the same in every "
-                     "scenario, so one approval covers all of them.")
+        notes.append("Codex runs only hooks a person has trusted in /hooks: it keeps a trusted_hash per hook in "
+                     "config.toml under [hooks.state.\"<hooks.json path>:<event>:<group>:<handler>\"], and a hook "
+                     "whose command, timeout, matcher or position changed needs trust again (seen with codex-cli "
+                     "0.179.0). `codex exec` skips untrusted hooks without a word, so the headless command passes "
+                     "--dangerously-bypass-hook-trust, which runs them for that one session without trust. Trust "
+                     "itself is not tested here.")
         return files, {"CODEX_HOME": home}, notes
 
     def command(self, bin_path):
-        # Flags from `codex exec --help` as documented upstream; unverified against your installed version.
-        return [bin_path, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", PROMPT]
+        # Checked against `codex exec --help` and real sessions of codex-cli 0.179.0. Without
+        # --dangerously-bypass-hook-trust no hook fires: the hooks in the temporary CODEX_HOME are not trusted.
+        return [bin_path, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write",
+                "--dangerously-bypass-hook-trust", PROMPT]
 
     def real_config(self, home):
         base = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex")
