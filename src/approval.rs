@@ -816,6 +816,9 @@ pub struct GuestTurnSeen {
     pub release: String,
     /// `pinned` (`--guest`), `witness` (in that machine's own bundle) or `evidence`.
     pub identity: String,
+    /// The record holds a `guest_turn_failed` row for it: released, but its write into the session failed.
+    #[serde(default)]
+    pub failed: bool,
 }
 
 /// One allow in the record, and what ties its signing key to the approver's name.
@@ -1318,21 +1321,31 @@ pub fn compare_witness(b: &Bundle, w: &Bundle, since: Option<i64>) -> (Vec<Findi
             );
         }
     }
-    // Guest turns: each one the witness's machine signed must be one it sent, and each it was told was released must
-    // be in the record.
+    // Guest turns: each one the witness's machine signed must be one it sent and was not told was kept out, and each
+    // it was told was released must be in the record.
     let mut sent: Vec<Signed<crate::joined::GuestInput>> = Vec::new();
     let mut told_released: Vec<(&RecordRow, String)> = Vec::new();
+    let mut last_told: HashMap<String, String> = HashMap::new();
     for r in &w.rows {
         match serde_json::from_str::<RecordBody>(&r.body) {
             Ok(RecordBody::GuestSent { turn, .. }) => sent.push(turn),
-            Ok(RecordBody::GuestOutcome { state, .. }) if state == "released" => {
+            Ok(RecordBody::GuestOutcome { state, .. }) => {
                 if let Some(id) = r.request.clone() {
-                    told_released.push((r, id));
+                    if state == "released" {
+                        told_released.push((r, id.clone()));
+                    }
+                    last_told.insert(id, state);
                 }
             }
             _ => {}
         }
     }
+    let failed_here: HashSet<String> = b
+        .rows
+        .iter()
+        .filter(|r| matches!(serde_json::from_str::<RecordBody>(&r.body), Ok(RecordBody::GuestTurnFailed { .. })))
+        .filter_map(|r| r.request.clone())
+        .collect();
     let mut in_record: HashSet<String> = HashSet::new();
     for r in &b.rows {
         let Ok(RecordBody::GuestTurn { turn, .. }) = serde_json::from_str::<RecordBody>(&r.body) else { continue };
@@ -1346,6 +1359,22 @@ pub fn compare_witness(b: &Bundle, w: &Bundle, since: Option<i64>) -> (Vec<Findi
                 "witness",
                 format!(
                     "{label}the records disagree: the guest's machine holds no sent row with turn {}",
+                    turn.body.id
+                ),
+            );
+        }
+        // The guest's machine was told last that this turn did not go in, while this record released it. "failed"
+        // agrees with a `guest_turn_failed` row for it here (a direct write that failed after its release row).
+        if let Some(state) = last_told.get(&turn.body.id)
+            && state != "released"
+            && !(state == "failed" && failed_here.contains(&turn.body.id))
+        {
+            f.fail(
+                r,
+                "witness",
+                format!(
+                    "{label}the records disagree: the guest's machine was told turn {} was {state}, but this record \
+                     released it",
                     turn.body.id
                 ),
             );
@@ -1732,6 +1761,7 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                         },
                         release: release.clone(),
                         identity: identity.into(),
+                        failed: false,
                     });
                 }
             }
@@ -1817,6 +1847,14 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                 team.split('/').next().unwrap_or_default()
             ),
         });
+    }
+    // A turn whose write failed after its release row was written.
+    for r in &b.rows {
+        if let Ok(RecordBody::GuestTurnFailed { .. }) = serde_json::from_str::<RecordBody>(&r.body) {
+            for t in turns_seen.iter_mut().filter(|t| r.request.as_deref() == Some(t.turn.as_str())) {
+                t.failed = true;
+            }
+        }
     }
     for w in &o.witnesses {
         let (fails, warns) = compare_witness(b, w, o.since);
@@ -2922,6 +2960,56 @@ mod tests {
             "{r:#?}"
         );
         assert_eq!((f[0].seq, f[0].request.as_deref()), (None, Some(turn.body.id.as_str())));
+    }
+
+    /// The guest's record says how each of its turns ended last; turn `n`'s is set to `state`.
+    fn told(s: &GuestScenario, n: usize, state: &str) -> (Bundle, String) {
+        let mut g = s.guest.clone();
+        let i = all_of(&g, "guest_sent")[n];
+        let id = g.rows[i].request.clone().unwrap();
+        let o = g.rows.iter().rposition(|r| r.kind == "guest_outcome" && r.request.as_deref() == Some(&id)).unwrap();
+        set_body(&mut g.rows[o], &RecordBody::GuestOutcome { state: state.into(), note: "probe".into() });
+        reseal(&mut g, &s.guest_key);
+        (g, id)
+    }
+
+    #[tokio::test]
+    async fn the_witness_was_told_refused_and_the_host_released() {
+        let s = guest_scenario().await;
+        let (g, id) = told(&s, 1, "refused");
+        let o = VerifyOpts { witnesses: vec![g], ..Default::default() };
+        let r = verify_bundle(&s.host, &o, s.host.exported_at);
+        let f: Vec<_> = r.failures.iter().filter(|f| f.check == "witness").collect();
+        assert_eq!(f.len(), 1, "{r:#?}");
+        assert!(
+            f[0].detail
+                .ends_with(&format!("the guest's machine was told turn {id} was refused, but this record released it")),
+            "{r:#?}"
+        );
+        assert!(!r.ok);
+    }
+
+    #[tokio::test]
+    async fn a_failed_write_agrees_with_a_witness_told_failed_and_is_marked() {
+        let s = guest_scenario().await;
+        let (g, id) = told(&s, 2, "failed");
+        // Told failed with no failed row here: the records disagree.
+        let o = VerifyOpts { witnesses: vec![g.clone()], ..Default::default() };
+        let r = verify_bundle(&s.host, &o, s.host.exported_at);
+        assert!(r.failures.iter().any(|f| f.check == "witness" && f.detail.contains("was failed")), "{r:#?}");
+        // With a guest_turn_failed row after the release: they agree, and the turn is marked.
+        let mut b = s.host.clone();
+        let i = b.rows.iter().position(|r| r.kind == "guest_turn" && r.request.as_deref() == Some(&id)).unwrap();
+        let mut row = b.rows[i].clone();
+        row.kind = "guest_turn_failed".into();
+        set_body(&mut row, &RecordBody::GuestTurnFailed { why: "no socket".into() });
+        b.rows.insert(i + 1, row);
+        reseal(&mut b, &s.host_key);
+        let o = VerifyOpts { witnesses: vec![g], ..Default::default() };
+        let r = verify_bundle(&b, &o, b.exported_at);
+        assert!(r.ok && r.failures.is_empty(), "{r:#?}");
+        let marked: Vec<bool> = r.guest_turns.iter().map(|t| t.failed).collect();
+        assert_eq!(marked, [false, false, true], "{r:#?}");
     }
 
     #[tokio::test]

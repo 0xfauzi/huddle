@@ -6,16 +6,17 @@ for Claude Code (`tests/e2e/joined.py`); this runbook checks the parts that rest
 
 - **Who:** the user (the host, on computer H) and a teammate (the guest, on computer G). Both have Claude Code
   installed and signed in on their own accounts. Any network: the two computers need not be on the same one.
-- **Time:** allow 45 minutes. No duration has been measured.
+- **Time:** duration not measured.
 - **Rule:** never paste a team link, a key or a code into a chat where others can read it. Send the team link to the
   guest privately; read keys and codes aloud or show them in person.
 - **Window rule:** a computer opens at most 3 confirmation windows per 10 minutes. The steps say which window each is
   and where to wait. If a command says "Three confirmation windows were opened here in the last 10 minutes", wait and
   run it again; that is not a failure.
 
-In the commands, replace `<host>` and `<guest>` with the names you each choose in step 1, `<owner/repo>` with a GitHub
-repository you both can name (it need not be shared; it only labels the project), and `<session>` with the session's
-name from step 4. H keeps two terminals open: terminal 1 runs Claude Code, terminal 2 runs `huddle host`. G keeps two:
+In the commands, replace `<host>` and `<guest>` with the names you each choose in step 1, `<owner/repo>` with the GitHub
+repository of the clone H will run Claude Code in (step 4; G needs no access to it), and `<session>` with the session's
+name from step 4. The project covers sessions by repository: if H's Claude Code runs in a clone of any other
+repository, G sees nothing from step 4 on. H keeps two terminals open: terminal 1 runs Claude Code, terminal 2 runs `huddle host`. G keeps two:
 terminal A runs `huddle join-session`, terminal B is for other commands.
 
 ## Claims under test
@@ -45,6 +46,9 @@ Each step says who runs it, the command, what H shows, what G shows, and a resul
 ### 0. Install (both)
 
 On H and on G (needs git and a Rust toolchain):
+
+Before handing out this runbook, the user checks that the branch is on GitHub: `git ls-remote --heads
+https://github.com/0xfauzi/huddle claude/phase-4` prints one line.
 
 ```sh
 git clone https://github.com/0xfauzi/huddle
@@ -90,7 +94,15 @@ Result: ______
 
 ### 2. Project (H, then both)
 
-H, in the repository's folder or anywhere:
+H first picks the clone Claude Code will run in (step 4) and reads its repository:
+
+```sh
+cd <path to the clone>
+git remote get-url origin
+```
+
+`<owner/repo>` is the `owner/repo` part of that URL (for example `https://github.com/acme/web.git` gives `acme/web`).
+Then H:
 
 ```sh
 huddle project create web --repo <owner/repo>
@@ -128,7 +140,8 @@ Result: ______
 
 ### 4. A session to share (H, then G)
 
-H, terminal 1, in a clone of a repository you do not mind Claude working in:
+H, terminal 1, in the clone from step 2 (its origin is `<owner/repo>`; it should be one you do not mind Claude working
+in):
 
 ```sh
 claude
@@ -147,7 +160,9 @@ and reads the session's name: the part after `<host>/` on the Claude Code line (
 huddle watch --person <host>
 ```
 
-- H shows: Claude Code answering; `huddle who` lists the session.
+- H shows: Claude Code answering; `huddle who` lists the session with `<owner/repo>@<branch>` on its line. If it shows
+  another repository or a folder instead, stop: Claude Code is not in the clone from step 2, and step 5 will fail with
+  "is in no project with you that covers" the session.
 - G shows: metadata rows for H's session: a prompt was submitted, tool calls with their tool and target, a stop. No
   prompt text and no output.
 - Pass if G sees H's session's events within a minute. Leave `huddle watch` running or stop it with Ctrl+C.
@@ -328,7 +343,7 @@ list the files in src and then run the tests
 
 Result: ______ (U5: ______ U6: ______)
 
-### 12. Kill switch, direct mode, mid-turn (G, then H). Checks U8, U9.
+### 12. Kill switch, direct mode, mid-turn (G, then H). Window 5 on H (second part). Checks U8, U9.
 
 G sends a prompt that needs several tool calls, for example:
 
@@ -357,12 +372,27 @@ take
 Then H types any prompt of their own in Claude Code (this clears the halt; terminal 2 shows `your own prompt cleared
 the halt`).
 
-Result: ______ (U8: ______ U9: ______)
+Then the halt after a take with a prompt in flight. H types `pass <guest> --direct` in terminal 2 and confirms (a window:
+wait if the limit says so). Make sure Claude Code on H is busy with a turn of H's own that runs several tool calls (for
+example `one at a time, run: ls, then git status, then git log -5`). While it runs, G types a prompt (it waits for the
+session to be idle), and as soon as Claude Code finishes H's turn and shows `> Message from ...` for G's prompt, H types
+`take` in terminal 2.
+
+- Expected on H: take says `One prompt (...) was being written into the session as you took back: it may arrive.` or
+  the prompt was already in. If G's prompt starts a turn, it ends after its first tool call.
+- Record (halt clearing): did terminal 2 show `your own prompt cleared the halt` before H typed anything? It must
+  not. If it did, G's prompt reached Claude Code's `UserPromptSubmit` hook without its `<huddle-drive` frame in the
+  prompt text, and cleared the halt: write that down, it is a fault. Also record how many tool calls G's prompt ran.
+
+Result: ______ (U8: ______ U9: ______ halt kept until H typed: ______)
 
 ### 13. Gate during drive (optional). Checks U7.
 
 A real independent approver needs a third person. With two people, this step checks only that the driver is never
 asked to approve what their own prompts cause. Skip it if you are short of time, and write `not run`.
+
+Whether a Claude Code session that is already running picks up a `PreToolUse` hook written after it started is not
+known (unverified). So this step starts a new Claude Code session after `gate set` and hosts that one.
 
 Wait until 10 minutes after step 9's window. H, in a third terminal:
 
@@ -371,17 +401,26 @@ huddle grant <guest> approve --project web --for 1h
 huddle gate set web writes --approver <guest>
 ```
 
-(the grant is a window). Then, 10 minutes after step 11's window if needed, H types `pass <guest> --direct` in terminal
-2 and confirms. G sends a prompt that edits a file, for example `add a line "test" to the end of NOTES.md`.
+(the grant is a window). Then H types `end` in terminal 2, quits Claude Code in terminal 1 (`/exit`), starts it again in
+the same clone (`claude`), types a first prompt (`say hello`), reads the new session's name with `huddle who`, and runs
+`huddle host <new session>` in terminal 2. G runs `huddle join-session <host>/<new session>` in terminal A. G's
+watch-full grant from step 5 covered only the old session, so first H gives one for the new session:
+`huddle grant <guest> watch-full --session <new session> --for 1h` (a window). Then, once the window limit allows, H
+types `pass <guest> --direct` in terminal 2 and confirms. G sends a prompt that edits a file, for example `add a line
+"test" to the end of NOTES.md`.
 
 - Expected on G: `huddle approvals` (terminal B) lists nothing to answer: the request is not sent to G while G drives.
-- Expected on H: the call is not approved, because the only named approver drives. Record the reason Claude Code
-  showed for the call, and whether `huddle approvals log --since 10m` on H shows the request with `<guest>` not asked
-  (`drives this session now`).
+- Expected on H: the call is not approved, because the only named approver drives: the reason reads `no teammate other
+  than the driver (<guest>) holds a live approve grant for this session, and a driver is not asked about what their own
+  prompts cause`. Record the reason Claude Code showed for the call, and whether `huddle approvals log --since 10m` on H
+  shows a request row with `<guest>` not asked (`drives this session now`). If there is no request row at all, the gate
+  hook did not run in that session: write that down (a setup fault, not a gate fault).
 - Record (U7): if Claude Code's own permission prompt appeared on H's terminal for a call caused by G's prompt, write
   its text, and confirm that G had no way to answer it (G's view shows nothing to answer, and the prompt waited for H).
 
 Then H types `take` in terminal 2, and removes the policy: `huddle gate clear web`.
+
+If you ran this step, the hosted session is now the new one: use its name in place of `<session>` from here on.
 
 Result: ______ (U7: ______)
 
@@ -477,7 +516,7 @@ Step results (pass / fail / not run, and what was seen):
  9:
 10:
 11:  U5:   U6:
-12:  U8:   U9:
+12:  U8:   U9:   halt kept until H typed:
 13:  U7:
 14:
 15:

@@ -57,6 +57,14 @@ impl Driver {
             Driver::Guest { person, .. } => Some(person),
         }
     }
+
+    /// The machine of the guest who drives, if one does.
+    pub(super) fn machine(&self) -> Option<&EndpointId> {
+        match self {
+            Driver::Host => None,
+            Driver::Guest { machine, .. } => Some(machine),
+        }
+    }
 }
 
 /// How a driver's prompts go in: each forwarded by the host (`huddle turn`), or posted by this daemon when the session
@@ -112,8 +120,6 @@ pub(super) struct Hosted {
     pub(super) waiting: VecDeque<Pending>,
     /// The id of a driver's prompt being written into the session now (direct mode).
     pub(super) writing: Option<String>,
-    /// Set when the host takes the driver right back: Claude Code's post-tool hooks end the turn with it.
-    pub(super) halt: Option<String>,
     /// Held by a direct release, so releases for a session run one at a time.
     pub(super) release: Arc<tokio::sync::Mutex<()>>,
     /// Whether the session is in a turn, from its hooks; None: not known (counted as idle).
@@ -144,6 +150,8 @@ pub(super) struct State {
     seen: HashMap<String, i64>,
     /// When rows about each guest machine's refused inputs were shown, for `MAX_REFUSED_ROWS_PER_MIN`.
     refused_rows: HashMap<EndpointId, VecDeque<i64>>,
+    /// The same, for rows about each guest machine joining or leaving.
+    joined_rows: HashMap<EndpointId, VecDeque<i64>>,
     /// The same, for record rows of refused prompts.
     pub(super) refused_records: HashMap<EndpointId, VecDeque<i64>>,
     /// This daemon is stopping: who drives stays as it is, for the record row the next start writes.
@@ -154,6 +162,11 @@ pub(super) struct State {
     /// A direct-mode prompt waiting for an opencode session's plugin to poll for it, by the session's key: its turn id
     /// and the frame.
     pub(super) drive_offers: HashMap<String, (String, String)>,
+    /// Halts by session key (`daemon::drive`): Claude Code's post-tool hooks of that session end the turn with the
+    /// reason. Kept apart from hosting, so a halt outlives the host view, and kept in the store across restarts. Set
+    /// whenever the driver right comes back to the host while a guest's prompt may be running; cleared only by the
+    /// host's own prompt, a successful `huddle turn` or the next pass.
+    pub(super) halts: HashMap<String, String>,
 }
 
 pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
@@ -171,14 +184,25 @@ pub(super) fn row(kind: &str, session: &str, note: String) -> JoinRow {
 }
 
 impl State {
+    /// Adds a row. Past `MAX_ROWS`, the oldest row goes, but for a guest's suggestion or prompt, the host's only view
+    /// of its text: the oldest of those goes only when nothing else is left.
     pub(super) fn push(&mut self, mut r: JoinRow) {
         self.next_row += 1;
         r.id = self.next_row;
         r.at = util::now_ms();
         self.rows.push_back(r);
         while self.rows.len() > MAX_ROWS {
-            self.rows.pop_front();
+            let input = |r: &JoinRow| matches!(r.kind.as_str(), "suggestion" | "prompt");
+            match self.rows.iter().position(|r| !input(r)) {
+                Some(i) => self.rows.remove(i),
+                None => self.rows.pop_front(),
+            };
         }
+    }
+
+    /// Whether a row about `peer` joining or leaving may be shown now.
+    pub(super) fn joined_row_due(&mut self, peer: &EndpointId, now: i64) -> bool {
+        due(self.joined_rows.entry(*peer).or_default(), now)
     }
 
     /// Whether a row about a refused input of `peer`'s may be shown now.
@@ -278,7 +302,6 @@ impl Daemon {
                         guests: BTreeMap::new(),
                         waiting: VecDeque::new(),
                         writing: None,
-                        halt: None,
                         release: Arc::new(tokio::sync::Mutex::new(())),
                         busy: None,
                     };
@@ -292,7 +315,7 @@ impl Daemon {
                 format!("hosting {label}: teammates with a live watch-full grant for it can join")
             };
             st.push(row("note", &id, note));
-            hosted_view(&st.hosted[&id], Some(&team))
+            hosted_view(&st.hosted[&id], Some(&team), &st.halts)
         };
         log(&format!("hosting session {label}"));
         self.joined_changed.notify_waiters();
@@ -451,6 +474,8 @@ impl Daemon {
         enum Answer {
             Closed(JoinedView),
             Joined(Option<(EndpointId, u64, JoinedView)>, bool),
+            /// Joined already on this link: its view again, and nothing else.
+            Again(JoinedView),
         }
         let answer = {
             let mut st = self.joined.lock().unwrap();
@@ -477,6 +502,13 @@ impl Daemon {
                 Some(h) if !h.guests.contains_key(&peer) && h.guests.len() >= joined::MAX_GUESTS => {
                     Answer::Closed(self.view_closed(h, "full"))
                 }
+                // Asked again on the link it joined on: no row, no change for anyone else.
+                Some(h) if h.guests.get(&peer).is_some_and(|g| g.link == link && g.person == person) => {
+                    let g = h.guests.get_mut(&peer).expect("just found");
+                    g.watch_grant = grant.clone();
+                    let g = g.clone();
+                    Answer::Again(self.view_for(h, &peer, &g))
+                }
                 Some(h) => {
                     // The same person from another machine: that join ends.
                     let other = h.guests.iter().find(|(p, g)| **p != peer && g.person == person).map(|(p, _)| *p);
@@ -490,10 +522,13 @@ impl Daemon {
                     let since = h.guests.get(&peer).map_or(now, |g| g.since);
                     let g = Guest { person: person.clone(), link, watch_grant: grant.clone(), since };
                     h.guests.insert(peer, g);
-                    let note = format!("{person} joined as navigator (watch-full grant {})", short(&grant));
-                    let mut r = row("joined", &session, note);
-                    r.person = Some(person.clone());
-                    st.push(r);
+                    let role = if h.driver.machine() == Some(&peer) { "driver" } else { "navigator" };
+                    let note = format!("{person} joined as {role} (watch-full grant {})", short(&grant));
+                    if st.joined_row_due(&peer, now) {
+                        let mut r = row("joined", &session, note);
+                        r.person = Some(person.clone());
+                        st.push(r);
+                    }
                     Answer::Joined(replaced, drove)
                 }
             }
@@ -505,6 +540,9 @@ impl Daemon {
                     view.label = label.clone();
                     view.why = Some(format!("{} is not hosting {label} now", self.person));
                 }
+                self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
+            }
+            Answer::Again(view) => {
                 self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
             }
             Answer::Joined(replaced, drove) => {
@@ -613,9 +651,12 @@ impl Daemon {
             if dropped > 0 {
                 note.push_str(&format!(": {dropped} waiting input{} dropped", if dropped == 1 { "" } else { "s" }));
             }
-            let mut r = row("left", id, note);
-            r.person = Some(g.person.clone());
-            st.push(r);
+            // Rate-limited like joins, but for a leave that dropped inputs.
+            if dropped > 0 || st.joined_row_due(peer, util::now_ms()) {
+                let mut r = row("left", id, note);
+                r.person = Some(g.person.clone());
+                st.push(r);
+            }
             (g, view)
         };
         if let Some(view) = view {
@@ -830,11 +871,12 @@ impl Daemon {
         }
         {
             let mut st = self.joined.lock().unwrap();
-            if let Some(h) = st.hosted.get_mut(&session) {
-                h.halt = None;
+            if let Some(key) = st.hosted.get(&session).map(|h| h.key.clone()) {
+                st.halts.remove(&key);
             }
             st.push(row_of(format!("you forwarded {}'s {} {}", b.guest, b.role.noun(), p.code), "released"));
         }
+        self.save_halts();
         self.joined_changed.notify_waiters();
         let note = format!("{} forwarded it into the session", self.person);
         self.send_joined(&peer, link, Wire::GuestReceipt { id: b.id.clone(), state: "released".into(), note });
@@ -1149,6 +1191,8 @@ impl Daemon {
         };
         let view =
             view.ok_or_else(|| anyhow!("You are not in a joined session: run `{} join-session`.", crate::CLI))?;
+        // Pasted Windows line ends: a carriage return is a control character, which an input may not hold.
+        let text = text.replace("\r\n", "\n");
         let text = text.trim_end();
         if text.trim().is_empty() {
             bail!("Nothing to send.");
@@ -1254,7 +1298,8 @@ impl Daemon {
             let page = {
                 let st = self.joined.lock().unwrap();
                 let rows: Vec<JoinRow> = st.rows.iter().filter(|r| r.id > after).cloned().collect();
-                let mut hosted: Vec<HostedView> = st.hosted.values().map(|h| hosted_view(h, team.as_ref())).collect();
+                let mut hosted: Vec<HostedView> =
+                    st.hosted.values().map(|h| hosted_view(h, team.as_ref(), &st.halts)).collect();
                 hosted.sort_by(|a, b| a.session.cmp(&b.session));
                 JoinedPage {
                     cursor: rows.last().map_or(after.min(st.next_row), |r| r.id),
@@ -1301,7 +1346,7 @@ fn driver_note(view: &JoinedView) -> String {
 }
 
 /// A hosted session as its host sees it.
-fn hosted_view(h: &Hosted, team: Option<&TeamState>) -> HostedView {
+fn hosted_view(h: &Hosted, team: Option<&TeamState>, halts: &HashMap<String, String>) -> HostedView {
     let machine = |p: &EndpointId| {
         team.and_then(|t| t.member(p)).map_or_else(|| p.fmt_short().to_string(), |m| m.machine.clone())
     };
@@ -1346,7 +1391,7 @@ fn hosted_view(h: &Hosted, team: Option<&TeamState>) -> HostedView {
                 .into(),
             })
             .collect(),
-        halt: h.halt.is_some(),
+        halt: halts.contains_key(&h.key),
     }
 }
 
@@ -1630,6 +1675,45 @@ pub(crate) mod tests {
             if view.why.as_deref() == Some("the session ended"))),
             "{sent:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn asking_again_to_join_pushes_no_rows_and_keeps_the_suggestion() {
+        let w = world();
+        let text = "look at the failing test";
+        suggested(&w, text).await;
+        take_sent(&w.a, &w.b.key.public());
+        let before = rows(&w.a).len();
+        // bob's machine (a changed daemon) asks to join again and again on the link it joined on.
+        for _ in 0..600 {
+            w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        }
+        assert_eq!(rows(&w.a).len(), before, "no row for a join on the same link");
+        let sent = take_sent(&w.a, &w.b.key.public());
+        assert_eq!(sent.len(), 600);
+        assert!(sent.iter().all(|f| matches!(f, Wire::JoinState { view } if view.joined)), "{sent:?}");
+        assert!(rows(&w.a).iter().any(|r| r.kind == "suggestion" && r.text.as_deref() == Some(text)));
+        // Leaving and joining again is rate-limited: at most 8 rows a minute about bob's machine.
+        for _ in 0..50 {
+            w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
+            w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        }
+        let about: usize = rows(&w.a).iter().filter(|r| matches!(r.kind.as_str(), "joined" | "left")).count();
+        assert!(about <= 8 + 1, "{about}");
+    }
+
+    #[test]
+    fn past_the_cap_a_guests_input_row_outlives_other_rows() {
+        let mut st = State::default();
+        let mut s = row("suggestion", "S", "suggestion from bob [ABCD]".into());
+        s.text = Some("look at it".into());
+        st.push(s);
+        for i in 0..2 * MAX_ROWS {
+            st.push(row("joined", "S", format!("{i}")));
+        }
+        assert_eq!(st.rows.len(), MAX_ROWS);
+        assert_eq!(st.rows[0].kind, "suggestion");
+        assert_eq!(st.rows.back().unwrap().note, format!("{}", 2 * MAX_ROWS - 1));
     }
 
     #[tokio::test]

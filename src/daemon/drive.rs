@@ -37,6 +37,8 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 /// The store key that holds the sessions a guest drives, so a restart can record that they no longer do.
 const DRIVERS_KEY: &str = "joined_drivers";
+/// The store key that holds the halts (`joined::State::halts`), so a restart keeps them.
+const HALTS_KEY: &str = "joined_halts";
 
 /// What `DRIVERS_KEY` holds for one session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +46,11 @@ struct Saved {
     person: String,
     machine: EndpointId,
     epoch: u64,
+    /// The session's key, and whether the guest drove it in direct mode: a restart then sets a halt for it.
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    direct: bool,
 }
 
 /// How long a session's adapter has to answer for a prompt handed to it (Antigravity, opencode).
@@ -317,7 +324,7 @@ impl Daemon {
         }
         let mode = if direct { Mode::Direct } else { Mode::Forward };
         let agent = self.joined.lock().unwrap().hosted.get(id).map(|h| h.agent.clone()).unwrap_or_default();
-        let (dropped, epoch) = {
+        let (dropped, epoch, key) = {
             let mut st = self.joined.lock().unwrap();
             let Some(h) = st.hosted.get_mut(id) else { bail!("Nothing changed: {label} is no longer hosted here.") };
             if !h.guests.get(&machine).is_some_and(|g| g.person == person) {
@@ -328,7 +335,8 @@ impl Daemon {
                 Driver::Guest { person: person.to_string(), machine, grant: grant.clone(), since: util::now_ms() };
             h.mode = mode;
             h.epoch = new_epoch(h.epoch);
-            h.halt = None;
+            let key = h.key.clone();
+            st.halts.remove(&key);
             let note = if direct && agent == crate::agent::CLAUDE_CODE {
                 format!(
                     "{person} drives now (direct, peer authority): {person}'s prompts go into the session without you, \
@@ -349,11 +357,12 @@ impl Daemon {
             let mut r = row("driver", id, note);
             r.person = Some(person.to_string());
             st.push(r);
-            (dropped, st.hosted[id].epoch)
+            (dropped, st.hosted[id].epoch, st.hosted[id].key.clone())
         };
+        self.save_halts();
         self.joined_changed.notify_waiters();
         self.drop_prompts(&dropped, &format!("dropped: {person} became the driver"));
-        self.save_driver(id, Some(Saved { person: person.to_string(), machine, epoch }));
+        self.save_driver(id, Some(Saved { person: person.to_string(), machine, epoch, key, direct }));
         let change = RecordBody::DriverChange {
             session: id.to_string(),
             driver: Some(person.to_string()),
@@ -407,8 +416,9 @@ impl Daemon {
     }
 
     /// Returns the driver right of the session `id` to the host, if a guest holds it: a new epoch, every waiting prompt
-    /// dropped with a receipt and a record row, a driver change row, and every guest told. With `halt` (a take-back in
-    /// a Claude Code session), the running turn ends after its next tool call.
+    /// dropped with a receipt and a record row, a driver change row, and every guest told. In a Claude Code session the
+    /// running turn ends after its next tool call (a halt) on a take-back (`halt`), and whenever the guest drove in
+    /// direct mode, since a prompt of theirs may be running.
     fn back_to_host(&self, id: &str, why: &str, halt: bool) -> Option<Back> {
         let back = {
             let mut st = self.joined.lock().unwrap();
@@ -421,10 +431,11 @@ impl Daemon {
                 return None;
             };
             h.epoch = new_epoch(h.epoch);
+            let was_direct = h.mode == Mode::Direct;
             h.mode = Mode::Forward;
             let dropped = drain_prompts(h);
             let mut writing = h.writing.clone();
-            let halted = halt && h.agent == crate::agent::CLAUDE_CODE;
+            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE;
             let key = h.key.clone();
             // A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn: it was
             // never written.
@@ -438,9 +449,15 @@ impl Daemon {
                 }
                 writing = None;
             }
-            let h = st.hosted.get_mut(id)?;
             if halted {
-                h.halt = Some(format!("{me} took back the driver right"));
+                let reason = match why {
+                    "take" | "take-revoke" => format!("{me} took back the driver right"),
+                    "left" => format!("{person} left while driving"),
+                    "replaced" => format!("{person} joined from another machine while driving"),
+                    "grant-ended" => format!("{person}'s drive grant ended"),
+                    other => format!("{person} no longer drives ({other})"),
+                };
+                st.halts.insert(key.clone(), reason);
             }
             let n = dropped.len();
             let note = match why {
@@ -461,11 +478,21 @@ impl Daemon {
                 "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
                 other => format!("{person} no longer drives ({other}): you drive again"),
             };
+            let note = if halted && !matches!(why, "take" | "take-revoke") {
+                format!(
+                    "{note}. The running turn ends after its next tool call; press Esc in Claude Code to stop it now."
+                )
+            } else {
+                note
+            };
             let mut r = row("driver", id, note);
             r.person = Some(person.clone());
             st.push(r);
             Back { label: st.hosted[id].label.clone(), person, grant, dropped, writing, halted }
         };
+        if back.halted {
+            self.save_halts();
+        }
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {
@@ -498,9 +525,21 @@ impl Daemon {
         for p in h.waiting.iter().filter(|p| p.signed.body.role == Role::Drive) {
             self.record_refused(&p.signed, &format!("dropped: {why}"));
         }
-        if matches!(h.driver, Driver::Host) {
-            return;
+        let Driver::Guest { person, .. } = &h.driver else { return };
+        // A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn, so it is never
+        // written; and in a Claude Code session driven in direct mode, the running turn ends after its next tool call.
+        {
+            let mut st = self.joined.lock().unwrap();
+            if let Some((turn, _)) = st.drive_offers.remove(&h.key)
+                && let Some((_, tx)) = st.drive_in_flight.remove(&turn)
+            {
+                let _ = tx.send(Err(format!("withdrawn: {why} before the session took it")));
+            }
+            if h.mode == Mode::Direct && h.agent == crate::agent::CLAUDE_CODE {
+                st.halts.insert(h.key.clone(), format!("{why} while {person} drove"));
+            }
         }
+        self.save_halts();
         self.save_driver(&h.session, None);
         let change = RecordBody::DriverChange {
             session: h.session.clone(),
@@ -546,13 +585,40 @@ impl Daemon {
         }
     }
 
-    /// At start: guests who drove a session here when this daemon stopped no longer do. Hosting is memory only, so
-    /// nothing is hosted now; each gets a driver change row (why "restart").
-    pub(super) fn drive_restart(&self) {
-        let all: BTreeMap<String, Saved> = {
-            let g = self.inner.lock().unwrap();
-            g.store.get(DRIVERS_KEY).ok().flatten().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+    /// Keeps the halts in the store, so a restart keeps them.
+    pub(super) fn save_halts(&self) {
+        let halts = self.joined.lock().unwrap().halts.clone();
+        let g = self.inner.lock().unwrap();
+        let r = if halts.is_empty() {
+            g.store.delete_prefix(HALTS_KEY)
+        } else {
+            g.store.set(HALTS_KEY, &serde_json::to_string(&halts).unwrap_or_default())
         };
+        if let Err(e) = r {
+            log(&format!("the halts were not kept: {e:#}"));
+        }
+    }
+
+    /// At start: guests who drove a session here when this daemon stopped no longer do. Hosting is memory only, so
+    /// nothing is hosted now; each gets a driver change row (why "restart"). The halts kept come back, and a Claude
+    /// Code session a guest drove in direct mode gets one, since a prompt of theirs may be running.
+    pub(super) fn drive_restart(&self) {
+        let (all, halts): (BTreeMap<String, Saved>, std::collections::HashMap<String, String>) = {
+            let g = self.inner.lock().unwrap();
+            let get = |k: &str| g.store.get(k).ok().flatten();
+            (
+                get(DRIVERS_KEY).and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
+                get(HALTS_KEY).and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
+            )
+        };
+        {
+            let mut st = self.joined.lock().unwrap();
+            st.halts.extend(halts);
+            for s in all.values().filter(|s| s.direct && s.key.starts_with("claude-code:")) {
+                st.halts.insert(s.key.clone(), format!("{}'s Huddle restarted while {} drove", self.person, s.person));
+            }
+        }
+        self.save_halts();
         for (session, s) in &all {
             let change = RecordBody::DriverChange {
                 session: session.clone(),
@@ -725,25 +791,31 @@ impl Daemon {
     }
 
     /// A Claude Code hook of the session `key`: whether a hosted session is busy, and the halt its post-tool hooks
-    /// answer with. A prompt the person typed (`framed` false) clears the halt.
+    /// answer with, hosted or not. A prompt with no Huddle frame in it (`framed` false: the person typed it) clears the
+    /// halt.
     pub(super) fn drive_hook(&self, key: &str, event: &str, framed: Option<bool>) -> Option<String> {
-        let (halt, idle) = {
+        let (halt, idle, cleared) = {
             let mut st = self.joined.lock().unwrap();
             let mut halt = None;
             let mut idle = false;
+            let mut cleared = false;
+            match event {
+                "prompt" if framed == Some(false) => cleared = st.halts.remove(key).is_some(),
+                "tool" => halt = st.halts.get(key).cloned(),
+                _ => {}
+            }
             let mut rows = Vec::new();
             for h in st.hosted.values_mut().filter(|h| h.key == key) {
                 match event {
                     "prompt" => {
                         h.busy = Some(true);
-                        if framed == Some(false) && h.halt.take().is_some() {
+                        if cleared {
                             rows.push(row("halt", &h.session, "your own prompt cleared the halt".into()));
                         }
                     }
                     "tool" => {
                         h.busy = Some(true);
-                        if let Some(r) = &h.halt {
-                            halt = Some(r.clone());
+                        if halt.is_some() {
                             rows.push(row("halt", &h.session, "the running turn was ended after a tool call".into()));
                         }
                     }
@@ -757,8 +829,11 @@ impl Daemon {
             for r in rows {
                 st.push(r);
             }
-            (halt, idle)
+            (halt, idle, cleared)
         };
+        if cleared {
+            self.save_halts();
+        }
         if idle {
             self.drive_idle.notify_waiters();
         }
@@ -1642,6 +1717,94 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_halt_outlives_the_host_view_and_a_restart() {
+        let w = world();
+        joined(&w).await;
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.take(None, false).unwrap();
+        let halt = Some("alice took back the driver right".to_string());
+        // alice closes `huddle host`: the halt stays, so bob's running turn still ends.
+        w.a.joined_conn_closed(HOST_CONN);
+        assert!(w.a.joined.lock().unwrap().hosted.is_empty());
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        assert_eq!(w.a.hook(claude_hook("tool")).await.unwrap().halt, halt);
+        // And a restart.
+        w.a.joined.lock().unwrap().halts.clear();
+        w.a.drive_restart();
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        // A framed prompt leaves it; her own clears it, kept cleared after a restart.
+        w.a.drive_hook(&w.key, "prompt", Some(true));
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), halt);
+        w.a.drive_hook(&w.key, "prompt", Some(false));
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        w.a.drive_restart();
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+    }
+
+    #[tokio::test]
+    async fn every_return_of_a_direct_driver_right_halts() {
+        let w = world();
+        joined(&w).await;
+        // A revoke of the drive grant (grant-ended) while bob drives in direct mode.
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.grant_revoke(Some(drive_grant(&w)), None, None, false).unwrap();
+        w.a.drive_check_grants(None, util::now_ms());
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), Some("bob's drive grant ended".to_string()));
+        assert!(rows(&w.a).iter().any(|r| r.kind == "driver" && r.note.contains("The running turn ends")));
+        w.a.drive_hook(&w.key, "prompt", Some(false));
+        // bob leaves while driving in direct mode.
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), Some("bob left while driving".to_string()));
+        w.a.drive_hook(&w.key, "prompt", Some(false));
+        // Hosting ends while bob drives in direct mode.
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        take_sent(&w.a, &w.b.key.public());
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.joined_conn_closed(HOST_CONN);
+        assert_eq!(
+            w.a.drive_hook(&w.key, "tool", None),
+            Some("alice stopped hosting web-1 while bob drove".to_string())
+        );
+        w.a.drive_hook(&w.key, "prompt", Some(false));
+        // In forward mode the host sent each prompt in: a leave does not halt.
+        hosting(&w);
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        take_sent(&w.a, &w.b.key.public());
+        pass_now(&w, "bob", w.b.key.public(), false).unwrap();
+        w.a.take_join_leave(w.b.key.public(), A_LINK, w.id.clone());
+        assert_eq!(driver_of(&w), Driver::Host);
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), None);
+        // alice's daemon stops while bob drives in direct mode: the next start halts.
+        w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
+        take_sent(&w.a, &w.b.key.public());
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        w.a.drive_restart();
+        assert_eq!(w.a.drive_hook(&w.key, "tool", None), Some("alice's Huddle restarted while bob drove".to_string()));
+    }
+
+    #[tokio::test]
+    async fn the_end_of_hosting_withdraws_an_offer_not_taken() {
+        let w = world();
+        joined(&w).await;
+        let key = "opencode:o1";
+        hosted_as(&w, "opencode", key);
+        pass_now(&w, "bob", w.b.key.public(), true).unwrap();
+        bob_drives(&w, "fix it");
+        until(|| w.a.joined.lock().unwrap().drive_offers.contains_key(key)).await;
+        w.a.joined_conn_closed(HOST_CONN);
+        assert!(w.a.drive_poll(key).is_none());
+        until(|| record(&w.a).iter().any(|b| matches!(b, RecordBody::GuestTurnFailed { .. }))).await;
+        let failed = record(&w.a).into_iter().find_map(|b| match b {
+            RecordBody::GuestTurnFailed { why } => Some(why),
+            _ => None,
+        });
+        assert_eq!(failed.as_deref(), Some("withdrawn: alice stopped hosting web-1 before the session took it"));
+        until(|| receipts(&take_sent(&w.a, &w.b.key.public())).iter().any(|(_, s, _)| s == "failed")).await;
+    }
+
+    #[tokio::test]
     async fn expiry_or_guest_revoke_returns_the_driver_to_the_host() {
         let w = world();
         joined(&w).await;
@@ -1802,7 +1965,6 @@ mod tests {
             guests: Default::default(),
             waiting: Default::default(),
             writing: None,
-            halt: None,
             release: Default::default(),
             busy: None,
         };
@@ -1824,6 +1986,18 @@ mod tests {
             _ => None,
         });
         assert_eq!(unsent, Some(vec![("bob".to_string(), "drives this session now".to_string())]));
+        // The reason names the driver rather than saying nobody holds a grant.
+        let why = record(&w.a).into_iter().rev().find_map(|b| match b {
+            RecordBody::NoApprover { why } => Some(why),
+            _ => None,
+        });
+        assert_eq!(
+            why.as_deref(),
+            Some(
+                "no teammate other than the driver (bob) holds a live approve grant for this session, and a driver is \
+                 not asked about what their own prompts cause"
+            )
+        );
     }
 }
 

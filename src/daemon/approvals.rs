@@ -292,7 +292,7 @@ impl Daemon {
                 };
                 (s.person.clone(), why)
             })
-            .chain(driving)
+            .chain(driving.iter().cloned())
             .collect();
         let r = &request.body;
         let refs = Refs::call(&id, &r.session, &r.tool_use_id);
@@ -307,7 +307,14 @@ impl Daemon {
             let mut ap = self.approvals.lock().unwrap();
             self.record_now(&row, refs, None);
             if sent.is_empty() {
-                let why = if holders.is_empty() {
+                let why = if holders.is_empty() && !driving.is_empty() {
+                    let who: Vec<&str> = driving.iter().map(|(p, _)| p.as_str()).collect();
+                    format!(
+                        "no teammate other than the driver ({}) holds a live approve grant for this session, and a \
+                         driver is not asked about what their own prompts cause",
+                        who.join(", ")
+                    )
+                } else if holders.is_empty() {
                     "no teammate holds a live approve grant for this session".to_string()
                 } else {
                     let who = names(&holders);

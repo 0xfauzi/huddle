@@ -129,9 +129,10 @@ async fn handle(
         codex_home: (agent == "codex").then(|| codex_home(std::env::var_os("CODEX_HOME"))).flatten(),
         activity,
         seen: seen_call(agent, event, &v),
-        // Worked out here, so no text leaves the hook: whether the prompt is a frame Huddle put there.
-        framed: (agent == agent::CLAUDE_CODE && event == "user-prompt-submit")
-            .then(|| v["prompt"].as_str().unwrap_or_default().trim_start().starts_with("<huddle-")),
+        // Worked out here, so no text leaves the hook: whether the prompt holds a frame Huddle put there. Anywhere in
+        // it, not only at its start: how Claude Code presents an inbox message to this hook (a wrapper or a prefix
+        // around the posted text) is not documented, and a prompt counted as typed by the person clears a halt.
+        framed: (agent == agent::CLAUDE_CODE && event == "user-prompt-submit").then(|| framed_prompt(&v["prompt"])),
     });
     let reply: HookReply = link.call(req).await.ok()?;
     // A grantee is watching this session in full under a live grant: the daemon handed a ticket for this event's
@@ -174,6 +175,12 @@ async fn handle(
         text
     };
     Some((format_for(agent, event, ev, &text), key, ids))
+}
+
+/// Whether a prompt holds a frame Huddle puts into a session (`<huddle-drive`, `<huddle-turn`, `<huddle-message`, ...).
+/// A prompt that is not text counts as framed, so it never clears a halt.
+fn framed_prompt(prompt: &Value) -> bool {
+    prompt.as_str().is_none_or(|p| p.contains("<huddle-"))
 }
 
 /// What a Claude Code hook prints: nothing, but for a post-tool hook given a halt, which ends the turn there
@@ -288,7 +295,8 @@ fn format_for(agent: &str, event: &str, ev: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        claude_halt, codex_home, format_for, grok_ignores, logs_activity, seen_call, takes_mail, ticket_content,
+        claude_halt, codex_home, format_for, framed_prompt, grok_ignores, logs_activity, seen_call, takes_mail,
+        ticket_content,
     };
     use serde_json::json;
 
@@ -305,6 +313,15 @@ mod tests {
         // A prompt is read as before.
         let p = ticket_content("claude-code", "prompt", &json!({"prompt": "hi"})).unwrap();
         assert_eq!((p.prompt.as_deref(), p.reply), (Some("hi"), None));
+    }
+
+    #[test]
+    fn a_frame_anywhere_in_the_prompt_counts_as_framed() {
+        assert!(framed_prompt(&json!("<huddle-drive from=\"bob\">x</huddle-drive>")));
+        // Wrapped or prefixed by the agent: still framed, so it does not clear a halt.
+        assert!(framed_prompt(&json!("Message from another session:\n<huddle-drive from=\"bob\">x</huddle-drive>")));
+        assert!(framed_prompt(&json!(null)));
+        assert!(!framed_prompt(&json!("run the tests")));
     }
 
     #[test]

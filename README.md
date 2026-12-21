@@ -282,7 +282,10 @@ forward mode only.
   windows per 10 minutes. `huddle take` (from any terminal, or `take` in the host view) makes you the driver again at
   once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next tool call.
   `--revoke` also revokes bob's drive grant; bob gives it back with `:give-back`. It also comes back to you when bob
-  leaves, his grant ends, hosting ends or your daemon restarts.
+  leaves, his grant ends, hosting ends or your daemon restarts; if he drove a Claude Code session in direct mode, a
+  running turn then ends after its next tool call too, until you type a prompt of your own.
+- **Text you can read.** A guest's text with characters a terminal does not show (direction overrides, zero-width or
+  tag characters) is refused, so what your host view prints is what the agent gets.
 - **The gate while a guest drives.** bob is not asked to approve the session's tool calls while he drives, and an
   answer of his is rejected; teammate approvers are unchanged.
 - **Checking.** Each driver change and each prompt sent in is a row in your approval record, sealed by your machine,

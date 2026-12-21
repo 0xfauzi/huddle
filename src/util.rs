@@ -311,11 +311,40 @@ pub fn printable(s: &str) -> String {
 /// Text as the person should see it: without direction overrides, invisible spacers or tag characters, which could make
 /// what shows differ from what is there (joiners stay, for emoji and scripts that need them).
 pub fn plain(text: &str) -> String {
-    let hides = |c: &char| {
-        matches!(c, '\u{61C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}')
-            || matches!(c, '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
-    };
-    text.chars().filter(|c| !hides(c)).collect()
+    text.chars().filter(|c| !hides(*c)).collect()
+}
+
+/// A character `plain` drops: a direction override or mark, an invisible spacer or a tag character.
+fn hides(c: char) -> bool {
+    matches!(c, '\u{61C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}')
+        || matches!(c, '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
+}
+
+/// The first character of `text` that a person would not see as it is, if any: a control character other than a newline
+/// or a tab, anything `plain` drops, other format and filler characters that show as nothing (soft hyphen, the
+/// combining grapheme joiner, Hangul and Khmer fillers, the Mongolian vowel separator, line and paragraph separators,
+/// interlinear annotation marks, musical format marks), and variation selectors, but for one text or emoji selector (U+FE0E, U+FE0F) right after a
+/// visible character. Text with one could carry what a terminal does not show; a guest's input is refused for it
+/// (`joined::well_formed_input`), so the host reads what the agent gets.
+pub fn hidden_char(text: &str) -> Option<char> {
+    let mut prev: Option<char> = None;
+    for c in text.chars() {
+        let invisible = (c.is_control() && c != '\n' && c != '\t')
+            || hides(c)
+            || matches!(
+                c,
+                '\u{AD}' | '\u{34F}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}' | '\u{180B}'..='\u{180F}'
+            )
+            || matches!(c, '\u{2028}' | '\u{2029}' | '\u{3164}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}' | '\u{1D173}'..='\u{1D17A}')
+            || matches!(c, '\u{FE00}'..='\u{FE0D}' | '\u{E0080}'..='\u{E0FFF}')
+            || (matches!(c, '\u{FE0E}' | '\u{FE0F}')
+                && !prev.is_some_and(|p| !p.is_whitespace() && !matches!(p, '\u{FE0E}' | '\u{FE0F}')));
+        if invisible {
+            return Some(c);
+        }
+        prev = Some(c);
+    }
+    None
 }
 
 /// This program's path. After an update replaces the file, Linux reports the old one as `<path> (deleted)`; the

@@ -87,7 +87,9 @@ Each point carries the weakest label of the cells it rests on.
    into the agent, and no shell-mode claim is made. Direct mode (`huddle pass --direct`), where the host's daemon writes
    each prompt in by itself:
    - Claude Code: the inbox socket (**doc** [cc-xsession]); arrives as a message from another session, not the person's
-     turn (point 4).
+     turn (point 4). **unverified**: whether Claude Code runs `UserPromptSubmit` for an inbox message, and what that
+     hook's `prompt` field holds for one. Huddle's halt after a take is cleared by a prompt with no `<huddle-` frame in
+     it, so it assumes that an inbox message, if it reaches the hook, still holds the posted frame.
    - Codex: `codex queue --thread <id> --message <frame>`, run by the host's daemon with a 30 s limit and the
      `CODEX_HOME` the session's hooks named; exit 0 counts as written. **doc (source)** [cx-queue] for the flags;
      **unverified**: whether the text becomes a user-role turn, and when it runs against a TUI turn in progress.

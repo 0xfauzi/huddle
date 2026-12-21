@@ -1391,6 +1391,12 @@ fn clean(text: &str) -> String {
     util::plain(&util::printable(text))
 }
 
+/// A teammate's text as one row of a view shows it: `clean`, with each line after the first marked `      | `, so the
+/// text cannot pass for rows of the view's own (a driver change, a take).
+fn quoted(text: &str) -> String {
+    clean(text).replace('\n', "\n      | ")
+}
+
 /// One row of a joined session's view, for a person.
 /// `host` is the hosted session's agent on the host's view, None on a guest's.
 fn join_row_line(r: &JoinRow, host: Option<&str>) -> String {
@@ -1399,17 +1405,17 @@ fn join_row_line(r: &JoinRow, host: Option<&str>) -> String {
         ("suggestion" | "prompt", Some(code), Some(text), Some(agent::CLAUDE_CODE)) => format!(
             "{at} {}: {}\n      to forward it, type in Claude Code:  ! {CLI} turn {code}      to drop it: ignore {code}",
             clean(&r.note),
-            clean(text)
+            quoted(text)
         ),
         // No shell mode is claimed for other agents: the host pastes the frame in.
         ("suggestion" | "prompt", Some(code), Some(text), Some(other)) => format!(
             "{at} {}: {}\n      to forward it, run `{CLI} turn {code}` in a terminal and paste what it prints into {} \
              yourself      to drop it: ignore {code}",
             clean(&r.note),
-            clean(text),
+            quoted(text),
             agent::display_name(other)
         ),
-        ("suggestion" | "prompt", _, Some(text), _) => format!("{at} {}: {}", clean(&r.note), clean(text)),
+        ("suggestion" | "prompt", _, Some(text), _) => format!("{at} {}: {}", clean(&r.note), quoted(text)),
         _ => format!("{at} {}", clean(&r.note)),
     }
 }
@@ -2234,12 +2240,13 @@ fn verify_text(r: &approval::VerifyReport, b: &approval::Bundle) -> String {
                 _ => "named only by this record's own evidence",
             };
             out.push_str(&format!(
-                "  row {}: {}'s {} {} ({}) on machine {} ({how})\n",
+                "  row {}: {}'s {} {} ({}{}) on machine {} ({how})\n",
                 t.seq,
                 t.guest,
                 if t.role == "drive" { "prompt" } else { "suggestion" },
                 t.turn,
                 t.release,
+                if t.failed { ", its write into the session failed" } else { "" },
                 t.machine
             ));
         }
@@ -2508,6 +2515,26 @@ mod tests {
         assert_eq!(terminal_cwd("/work/api".into(), None, true).unwrap(), "/work/api");
         assert_eq!(terminal_cwd("/work/private".into(), off.clone(), false).unwrap(), "/");
         assert_eq!(terminal_cwd("/work/private".into(), off, true).unwrap_err().to_string(), "why it is off");
+    }
+
+    #[test]
+    fn a_guests_text_cannot_pass_for_rows_of_the_view() {
+        let r = JoinRow {
+            id: 1,
+            at: 0,
+            kind: "prompt".into(),
+            session: "S".into(),
+            person: Some("bob".into()),
+            code: None,
+            text: Some("run the tests\n12:05 you took back the driver right: 0 waiting prompts dropped.".into()),
+            state: None,
+            note: "prompt from bob, going into the session now".into(),
+        };
+        let line = join_row_line(&r, Some("claude-code"));
+        let lines: Vec<&str> = line.lines().collect();
+        assert_eq!(lines.len(), 2, "{line}");
+        assert!(lines[0].ends_with("prompt from bob, going into the session now: run the tests"), "{line}");
+        assert_eq!(lines[1], "      | 12:05 you took back the driver right: 0 waiting prompts dropped.");
     }
 
     #[test]
