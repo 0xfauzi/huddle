@@ -16,7 +16,8 @@ Three shapes, one after the other, for one team of two (alex, bob), local-networ
 For each: the team switches to it (moving from the one before, which then stops), both computers get on it, `team`
 shows each other reached through the relay, a message from alex reaches bob; then the relay server restarts, and (for
 the first two) the proxy restarts, and after each the relay lets both computers in again and a message reaches bob
-again. Prints how long each took from the restart. At the end: the servers' logs have only their start, team sizes
+again. Prints how long each took from the restart. Then carol, with only the team's link and no direct way to anyone,
+joins through the last relay (by the link's pass) and alex reaches her through it. At the end: the servers' logs have only their start, team sizes
 and short ids, and never the key.
 The server: HUDDLE_RELAY_IMAGE (run with docker, host network, read-only, no capabilities, as the image's user), else
 the huddle binary (HUDDLE_RELAY_BIN, default the one under test).
@@ -65,7 +66,7 @@ os.chmod(D, 0o755)
 BIN = os.path.join(D, "huddle")
 shutil.copy(BIN_SRC, BIN)
 SERVER_BIN = os.environ.get("HUDDLE_RELAY_BIN", BIN)
-PEOPLE = {"alex": "mbp", "bob": "xps"}
+PEOPLE = {"alex": "mbp", "bob": "xps", "carol": "nuc"}
 H = {who: os.path.join(D, who) for who in PEOPLE}
 TAG = f"huddle-e2e-{os.getpid()}"
 results = []
@@ -109,7 +110,7 @@ def is_on(who, url):
 def both_on(url, secs=120):
     t, took = time.time(), {}
     while time.time() - t < secs and len(took) < 2:
-        for who in PEOPLE:
+        for who in ("alex", "bob"):
             if who not in took and is_on(who, url):
                 took[who] = round(time.time() - t, 1)
         time.sleep(0.5)
@@ -417,6 +418,14 @@ try:
         if proxy:
             back_after(f"{name}: {'nginx' if proxy_kind is Nginx else 'TLS proxy'} restarted", server, proxy.restart)
 
+    # carol has only the team's link, and no direct way to anyone: she joins through the relay, by the link's pass.
+    link = re.search(r"(hd1-\S+)", cli("alex", "link")).group(1)
+    out = cli("carol", "join", link, "--as", "carol", "--no-setup", timeout=180)
+    check("carol, with only the link and no direct way, joins through the team's relay", "acme" in out
+          and "couldn't" not in out, out)
+    out = until(lambda: (o := cli("alex", "team")) and reached("carol", "nuc", "relay")(o) and o, 90)
+    check("alex reaches carol through the relay", out, cli("alex", "team"))
+
     out = cli("alex", "doctor", timeout=180)
     check("doctor on alex's computer says it is on the team's relay", "Huddle's own relay" in out or url in out, out)
 
@@ -425,7 +434,7 @@ try:
     lines = "".join(open(s.log).read() for s in servers).strip().splitlines()
     plain = re.compile(r"^\[\d+\] relay: (Huddle relay on .*|no address discovery .*|address discovery on UDP .*|"
                        r"health check: .*|stopping|team [0-9a-f]{10} lets \d+ computers in|let in [0-9a-f]{10}|"
-                       r"refused [0-9a-f]{10}: .*|dropped [0-9a-f]{10}: .*)$")
+                       r"refused [0-9a-f]{10}: .*|dropped [0-9a-f]{10}: .*|let [0-9a-f]{10} in by a pass, to join)$")
     odd = [l for l in lines if not plain.match(l)]
     check("the servers' logs have only their start, team sizes and short ids", lines and not odd, odd or lines)
     check("...and never the TLS key", not any(KEY_LINE in l for l in lines))

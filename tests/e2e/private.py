@@ -121,7 +121,13 @@ try:
     cli("bob", "who")
     out = until("bob", ["team"], lambda o: connected(o, "carol", "nuc"), 90)
     check("with alex's machine off, bob's moves again and still reaches carol's", connected(out, "carol", "nuc"), out)
-    first = book("carol").get(ep["bob"], [{}])[0].get("addr", "")
+    # The book is written as the connection's paths come in, which can be a moment after `team` shows it.
+    first = ""
+    for _ in range(15):
+        first = book("carol").get(ep["bob"], [{}])[0].get("addr", "")
+        if first.endswith(":47812"):
+            break
+        time.sleep(1)
     check("…which learns the new address from the connection", first.endswith(":47812"), book("carol"))
 
     out = cli("bob", "doctor")

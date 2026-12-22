@@ -227,6 +227,7 @@ fn an_address_huddle_does_not_answer_to_is_named_with_the_setting_that_would() {
     let text = String::from_utf8_lossy(&body);
     assert!(text.contains("ws.example.com&lt;b&gt;") && !text.contains("<b>"), "{text}");
     assert!(text.contains("huddle up --origin https://"), "{text}");
+    assert!(text.contains("Never give it an address other pages share"), "{text}");
 }
 
 #[test]

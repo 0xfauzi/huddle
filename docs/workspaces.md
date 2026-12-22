@@ -159,7 +159,9 @@ module "huddle" {
 
 It runs `huddle up` with the app's address, the owner's Coder name and the workspace's name at each start (and does
 nothing while the owner is Coder's `prebuilds` user), and adds a "Huddle" subdomain app shared with the owner only. It
-installs Huddle into `~/.local/bin` if the image does not have it. The template must keep the home folder, or pass
+installs Huddle into `~/.local/bin` if the image does not have it: the release archive, checked against its `.sha256`,
+from GitHub's release page, or from your own mirror with `download_url` (then nothing is fetched from GitHub; name a
+`version_tag`). Set `install = false` if the image has Huddle already. The template must keep the home folder, or pass
 `state_dir`. Path-based apps cannot work: the page needs its own host name. Not tried in a real deployment: the app
 proxy's headers were read from Coder's source, which keeps Host and Origin as the browser sent them.
 

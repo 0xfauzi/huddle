@@ -87,6 +87,39 @@ fn guess(addrs: &[SocketAddr]) -> Option<String> {
     ips.first().map(|ip| ip.to_string())
 }
 
+/// Whether a teammate may have this computer test the relay at `url`. It asks for a relay on its own computer (`relay
+/// host`), so only an address of the local network, a VPN or this computer, or one this computer reaches that
+/// teammate at (`seen`), is tried: never a name (looking it up would tell a name server), and never a server
+/// elsewhere, which would learn this computer's address and that it is in the team.
+fn testable(url: &str, seen: &[IpAddr]) -> Result<(), String> {
+    let u: iroh::RelayUrl = url.parse().map_err(|_| "not a relay address".to_string())?;
+    let host = u.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']');
+    let Ok(ip) = host.parse::<IpAddr>() else {
+        return Err(format!("not tested: {host} is a name, and a teammate's relay is tested only at an IP address"));
+    };
+    let ip = match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        v4 => v4,
+    };
+    let near = match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_private() || v4.is_loopback() || v4.is_link_local() || (a == 100 && (b & 0xc0) == 64)
+        }
+        IpAddr::V6(v6) => {
+            v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80
+        }
+    };
+    if near || seen.contains(&ip) {
+        Ok(())
+    } else {
+        Err(format!(
+            "not tested: {ip} is neither on this network or a VPN nor where this computer reaches the computer that \
+             asked"
+        ))
+    }
+}
+
 /// What the person is told about a relay on their computer, whichever way it went.
 fn what_it_needs(port: u16) -> String {
     format!(
@@ -104,7 +137,7 @@ impl Daemon {
         if let Some(gate) = self.own_relay.gate.lock().unwrap().as_ref() {
             match team {
                 Some(t) => {
-                    if let Err(e) = gate.take(&relay::roster(t)) {
+                    if let Err(e) = gate.take(&relay::roster(t), &self.key.public(), &relay::passes(t)) {
                         log(&format!("the relay here did not take the team's member list: {e:?}"));
                     }
                 }
@@ -156,7 +189,7 @@ impl Daemon {
                 off_wait = (off_wait * 2).min(SEND_OFF_MOST);
             }
             sent = Some((url.clone(), Instant::now()));
-            match relay::introduce(&url, &team).await {
+            match relay::introduce(&url, &team, &self.key).await {
                 Ok(Introduced::Served(_)) => {
                     if said.take().is_some() {
                         log(&format!("relay {url} takes the team's member list again"));
@@ -186,7 +219,8 @@ impl Daemon {
             r.stop().await;
         }
         let gate = relay::Gate::new([team.founder], relay::DEFAULT_MAX_CLIENTS);
-        gate.take(&relay::roster(team)).map_err(|e| anyhow!("the team's member list does not verify: {e:?}"))?;
+        gate.take(&relay::roster(team), &self.key.public(), &relay::passes(team))
+            .map_err(|e| anyhow!("the team's member list does not verify: {e:?}"))?;
         let o = relay::Options {
             listen: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
             tls: None,
@@ -320,7 +354,7 @@ impl Daemon {
         let mut out = format!("A relay for the team runs on this computer, at {u}.\n");
         // From here first: through the address teammates use, not only this computer's own loopback.
         let here = async {
-            relay::introduce(&u, &team).await?;
+            relay::introduce(&u, &team, &self.key).await?;
             // The network here is on this relay already when the team uses it: a second connection would stand in
             // for it for a moment. The list above reaching it is the test then.
             if !used {
@@ -417,10 +451,11 @@ impl Daemon {
         let this = self.clone();
         tokio::spawn(async move {
             log(&format!("{} asks this computer to test the relay {url}", peer.fmt_short()));
+            let seen = this.net().map(|n| n.seen_at(&peer)).unwrap_or_default();
             let checked = async {
-                url.parse::<iroh::RelayUrl>().map_err(|_| anyhow!("not a relay address"))?;
-                let team = this.team_state().ok_or_else(|| anyhow!("not in a team"))?;
-                relay::introduce(&url, &team).await?;
+                testable(&url, &seen).map_err(|e| anyhow!(e))?;
+                // The member list is not sent: the relay on the asking computer has it from its own daemon, and a
+                // list sent elsewhere would name the team's people there.
                 net::check_relay(this.key.clone(), &url).await
             };
             let (reached, why) = match checked.await {
@@ -454,6 +489,33 @@ mod tests {
         assert_eq!(guess(&[a("[fd00::2]:1")]).as_deref(), Some("fd00::2"));
         assert_eq!(url("fd00::2", 3340), "http://[fd00::2]:3340");
         assert_eq!(url("relay.corp", 80), "http://relay.corp:80");
+    }
+
+    #[test]
+    fn a_teammate_has_this_computer_test_only_a_relay_on_its_own_network_never_a_server_elsewhere() {
+        for ok in [
+            "http://192.168.1.20:3340",
+            "http://10.0.0.5:3340",
+            "http://100.101.102.103:3340",
+            "http://127.0.0.1:9",
+            "http://[fd7a:115c:a1e0::1]:3340",
+            "http://[::ffff:192.168.1.2]:3340",
+        ] {
+            assert_eq!(testable(ok, &[]), Ok(()), "{ok}");
+        }
+        for no in [
+            "https://relay.example.com",
+            "http://203.0.113.7:3340",
+            "http://8.8.8.8:3340",
+            "http://[2001:db8::1]:3340",
+            "not a url",
+        ] {
+            assert!(testable(no, &[]).is_err(), "{no}");
+        }
+        // A public address is tried where this computer reaches the asking computer (a forwarded port at home).
+        let seen = ["203.0.113.7".parse().unwrap()];
+        assert_eq!(testable("http://203.0.113.7:3340", &seen), Ok(()));
+        assert!(testable("https://relay.example.com", &seen).unwrap_err().contains("a name"));
     }
 
     #[test]

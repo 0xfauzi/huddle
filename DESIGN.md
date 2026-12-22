@@ -309,10 +309,14 @@ server.
 relay", "make it easy to setup a tiny ECS instance to act as a relay", and everything private. One piece of code, built
 on iroh's relay service (`iroh-relay`, feature `server`), runs in two places:
 - *one of our computers*: inside the daemon (`huddle relay host [--port P] [--address A]`, off by default). It listens
-  on TCP P (3340 unless told) on every IPv4 address of the computer, plain http. It starts, then this computer reaches
+  on TCP P (3340 unless told) on every IPv4 address of the computer, plain http (so anyone on the network path sees
+  the team's member list, with its people's and computers' names, and which computers connect). It starts, then this computer reaches
   it at the address teammates will use, then every online teammate's computer whose engine can (presence feature
   `relay-check-v1`) is asked to reach it as a computer of the team (`Wire::RelayCheckAsk`, answered with
-  `RelayCheckAnswer`; at most once per 10 s per teammate) and says whether it did and why not. Only when one did (or
+  `RelayCheckAnswer`; at most once per 10 s per teammate) and says whether it did and why not. A teammate's computer
+  tests only an IP address of the local network, a VPN or loopback, or one it reaches the asking computer at, never a
+  name or a server elsewhere, and sends no member list for the test (the relay on the asking computer has it), so a
+  teammate cannot have the team's computers contact, or tell the team's names to, a server of its choosing. Only when one did (or
   with `--anyway`) does the team switch to it (`SetRelay`, which restarts the daemons). Otherwise the relay keeps
   running and the person is told what it needs: the TCP port open in this computer's firewall, that a home router
   lets nobody outside in without a forwarded port (across the internet: a VPN, or a computer others reach), and that
@@ -341,26 +345,46 @@ relay by itself and several teams share a relay with nothing to keep secret:
   signed. The relay checks it as a joining computer does (`TeamState::verified`, then `merge`): every entry traces
   back to the founder through computers of the team, newer entries win, so whoever sends it cannot add anyone, and an
   older list does not undo a removal.
-- A connection is let in when its computer is active in a team the relay serves; the relay handshake (iroh's) proves
-  the computer's id. When a newer list takes a computer out, its connections are dropped at once (and every 5 s any
+- Each list is signed by the computer that sends it (header `x-huddle-signed`: its id, the time, and its signature
+  over both and the list), and the relay takes it only from a computer active in the team as the relay knows it (for
+  a team it knows nothing of yet, one active in the list itself), within 10 minutes of the relay's time. A computer
+  taken out is still "admitted" in the team state and can still sign entries (see the limits below), so without this
+  it could send the relay a list that signs a new key of its own in, and be back on the relay at once.
+- A computer joining with a link is not in any list yet, so it could not join through the team's relay. With the list,
+  the team's computers send the relay the passes of the team's live invites (`relay_passes`: the public half of a key
+  derived from each invite's hash, `relay::pass_key`; invites made by a computer since taken out are left out). The
+  joiner derives the same key from the link's secret, signs its own id with it (`POST /huddle/pass`), and is let in
+  for 10 minutes, long enough to join; the list that names it comes from the teammate that let it in. The relay never
+  learns an invite's secret or its hash.
+- A connection is let in when its computer is active in a team the relay serves, or showed a pass; the relay
+  handshake (iroh's) proves the computer's id. When a newer list takes a computer out, its connections are dropped at once (and every 5 s any
   connection no longer let in is looked for), and it is refused from then on.
 - Limits (choices): 1000 connections at once by default (`--max-clients`), at most 256 connections being set up at
   once, 30 s to become a relay connection, 16 teams per founder, an optional byte rate per computer.
 - What it keeps: the member lists, in memory only. They name the team's people and computers; the relay is the
   team's or the company's own. It never sees what computers say: that is end to end encrypted between them.
 - Its log (stderr): its start, each team list taken (the team id's first 10 digits and how many computers it lets
-  in), and each computer let in, refused or dropped (the first 10 digits of its id). Checked in
+  in), and each computer let in (also by a pass, to join), refused or dropped (the first 10 digits of its id). Checked in
   `tests/e2e/ownrelay.py`, which allows no other line.
-- Limits of this: a computer taken out is still "admitted" in the team state (DESIGN, "Roster"), so a hostile one
-  could sign a new key into the team, and the relay, like every teammate, would take it; this is the team's own limit,
-  not the relay's. After a relay server restarts, until a teammate sends a newer list, a computer taken out could get
-  back in with an old list that still names it; teammates send theirs within seconds of the restart (measured below).
+- Limits of this: a computer taken out is still "admitted" in the team state (DESIGN, "Roster"), so a hostile one can
+  still sign entries; the relay takes no list from it once it knows it was taken out, but after a relay server
+  restarts it knows nobody, and until a teammate sends a list, a computer taken out could get back in with an older
+  list that still names it (and keys it signed into it). The first list from a teammate then makes the team again
+  from that teammate's list alone, as soon as it shows that a computer whose list the relay took was taken out;
+  teammates send theirs within seconds of the restart (measured below). A computer taken out knew the hashes of the
+  invites still open when it was taken out (the team link is replaced on a removal): until those invites are used or
+  expire, it could show their passes and use the relay for 10 minutes at a time, though no teammate accepts its
+  connections. Who talks to whom: the relay's operator sees which computers connect, when, from which address, and
+  between which two computers packets pass, and the member list names their people and computers.
   Computers of different teams on one relay can send each other packets through it; each computer still refuses
   connections from outside its team, as it does from anywhere else.
 
 *Trust of a relay's certificate*: endpoints now check it against the system's trust store (`CaTlsConfig::system()`,
 the rustls platform verifier), so a relay with a certificate from a company's own authority, installed on its
-computers, is trusted. Before, only the public authorities compiled into iroh were. Member lists go to the relay over
+computers, is trusted. Before, only the public authorities compiled into iroh were. On macOS and Windows the system's
+check of a certificate may fetch revocation information or a missing intermediate certificate from the addresses the
+certificate names (its authority's servers: a company's own for a company certificate, a public authority's for a
+public one); on Linux it reads only the trust store on the disk. Not measured on macOS or Windows. Member lists go to the relay over
 the same https, with the same trust; they go directly, not through an HTTP proxy (a relay reached only through a
 proxy does not get the list: not handled).
 

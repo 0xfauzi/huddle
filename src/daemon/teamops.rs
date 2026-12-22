@@ -359,6 +359,13 @@ impl Daemon {
             }
             None => bail!("that's not an invite code (four words, like plum-tiger-lake-orbit)"),
         };
+        // Huddle's own relay lets in only the team's computers: a joiner shows it the invite's pass first, so that a
+        // link is enough to join through it.
+        if let Some(url) = relay.as_deref()
+            && !crate::relay::show_pass(url, &team::hash(&secret), &self.key).await
+        {
+            log(&format!("relay {url} did not take this computer's pass (not Huddle's relay, or not answering)"));
+        }
         let (endpoint, relays) = net::bind_settled(self.key.clone(), relay.as_deref(), self.cfg.lan()).await?;
         let req = JoinRequest {
             team: team.clone(),
@@ -879,7 +886,7 @@ async fn relay_checked(key: iroh::SecretKey, url: &str, unchecked: bool, team: &
     net::relays_for(Some(url))?;
     let checked = async {
         // Huddle's own relay lets in only the team's computers: it learns which they are from this list.
-        crate::relay::introduce(url, team).await?;
+        crate::relay::introduce(url, team, &key).await?;
         net::check_relay(key, url).await
     };
     match checked.await {

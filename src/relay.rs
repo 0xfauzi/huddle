@@ -6,8 +6,10 @@
 //! members from the team's own signed member list (the roster), which the team's computers send it
 //! (`POST /huddle/roster`) when they start, when it changes, and every few minutes. Every entry of it is signed by a
 //! computer of the team and traces back to the founder, so whoever sends it cannot add anyone. A computer taken out of
-//! the team is dropped as soon as one teammate's newer list arrives, and is refused from then on. Each connection proves
-//! its computer's id in the relay handshake (iroh's), so a computer cannot pass for another.
+//! the team is dropped as soon as one teammate's newer list arrives, and is refused from then on. A list is taken only
+//! signed by a computer in the team as the relay knows it, so one taken out (which can still sign entries) sends none.
+//! A computer joining with a link shows a pass made from the link's invite (`Pass`) and is let in for a while, to join.
+//! Each connection proves its computer's id in the relay handshake (iroh's), so a computer cannot pass for another.
 //!
 //! What it logs: when it starts, each team list taken in (the team's id and how many computers it lets in), and each
 //! computer let in, refused or dropped (a short form of its id). Never anything that passes through it: that is
@@ -31,6 +33,7 @@ use iroh_relay::{
         streams::MaybeTlsStream,
     },
 };
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
@@ -59,8 +62,23 @@ pub const DEFAULT_MAX_CLIENTS: usize = 1000;
 /// Presence feature of an engine that tests a teammate's relay when asked (`Wire::RelayCheckAsk`).
 pub const CHECK_FEATURE: &str = "relay-check-v1";
 
+/// Where a computer that joins a team with an invite shows the relay its pass (see `Pass`).
+pub const PASS_PATH: &str = "/huddle/pass";
+/// The header that says which computer of the team sent a member list, and its signature over it.
+const SIGNED_HEADER: &str = "x-huddle-signed";
+/// How far a signed member list's or pass's time may be from the relay's (a choice).
+const SKEW_MS: i64 = 10 * 60_000;
+/// How long a computer that showed a pass is let in, to join (a choice: a join takes seconds; the team's list names
+/// it soon after).
+pub const GUEST_MS: i64 = 10 * 60_000;
+/// Passes kept per team, and computers let in by one at a time (choices, so nobody fills the relay's memory).
+const MAX_PASSES: usize = 256;
+const MAX_GUESTS: usize = 1024;
+
 /// What a relay answers a member list of a team it does not serve.
 pub const NOT_SERVED: &str = "this relay does not serve that team";
+/// What it answers a member list not sent by a computer in the team, as the relay knows the team.
+pub const NOT_SENT_BY_A_MEMBER: &str = "this member list was not sent by a computer of the team";
 /// The reason a computer outside every team the relay serves is refused.
 pub const NOT_A_MEMBER: &str = "not a computer of a team this relay serves";
 
@@ -93,6 +111,81 @@ pub enum Refused {
     TooMany,
     /// It does not verify (an entry not signed by the team's computers, or not from the founder).
     Invalid(String),
+    /// The computer that sent it is not in the team as the relay knows it (one taken out, which could still sign
+    /// entries: see DESIGN.md, "Huddle's own relay").
+    NotAMember,
+}
+
+/// A pass onto the relay for a computer joining the team: the public half of a key that only someone holding a live
+/// invite of the team (its secret) can make (`pass_key`). The team's computers send the relay the passes of the
+/// team's live invites with its member list; a joiner signs its own id with the key, and is let in for `GUEST_MS`, so
+/// that a link is enough to join through the team's relay. The relay never learns an invite's secret or its hash.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pass {
+    pub key: String,
+    pub until: i64,
+}
+
+/// The key of an invite's pass, from its hash (`team::hash` of its secret): the team's computers hold the hash, a
+/// joiner the secret.
+pub fn pass_key(invite_hash: &str) -> iroh::SecretKey {
+    iroh::SecretKey::from_bytes(&blake3::derive_key("huddle relay pass v1", invite_hash.as_bytes()))
+}
+
+/// The passes of the team's invites that can still be used.
+pub fn passes(t: &TeamState) -> Vec<Pass> {
+    let now = crate::util::now_ms();
+    let mut out: Vec<Pass> = t
+        .invites
+        .values()
+        .filter(|i| t.is_active(&i.by))
+        .map(|i| &i.body)
+        .filter(|i| i.expires > now && (i.used_by.is_none() || i.reusable))
+        .map(|i| Pass { key: pass_key(&i.hash).public().to_string(), until: i.expires })
+        .collect();
+    out.sort_by_key(|p| std::cmp::Reverse(p.until));
+    out.truncate(MAX_PASSES);
+    out
+}
+
+/// What a member list's signature covers: the time it was sent and the list itself.
+fn roster_signed(at: i64, body: &[u8]) -> Vec<u8> {
+    let mut m = format!("huddle relay roster v1\n{at}\n").into_bytes();
+    m.extend(blake3::hash(body).as_bytes());
+    m
+}
+
+/// What a pass's signature covers: the computer it lets in, and when.
+fn pass_signed(endpoint: &EndpointId, at: i64) -> Vec<u8> {
+    format!("huddle relay pass v1\n{endpoint}\n{at}").into_bytes()
+}
+
+fn signature(hex: &str) -> Option<iroh::Signature> {
+    let b = data_encoding::HEXLOWER.decode(hex.as_bytes()).ok()?;
+    Some(iroh::Signature::from_bytes(&<[u8; 64]>::try_from(b.as_slice()).ok()?))
+}
+
+/// The computer that signed a member list (`SIGNED_HEADER`: `<id> <ms> <signature>`), if the signature holds and
+/// is recent.
+fn roster_sender(header: &str, body: &[u8], now: i64) -> Option<EndpointId> {
+    let mut parts = header.split(' ');
+    let (by, at, sig) = (parts.next()?, parts.next()?, parts.next()?);
+    let by: EndpointId = by.parse().ok()?;
+    let at: i64 = at.parse().ok()?;
+    if parts.next().is_some() || (now - at).abs() > SKEW_MS {
+        return None;
+    }
+    by.verify(&roster_signed(at, body), &signature(sig)?).ok()?;
+    Some(by)
+}
+
+/// A pass shown by a joining computer (`POST /huddle/pass`).
+#[derive(Debug, Serialize, Deserialize)]
+struct ShownPass {
+    key: String,
+    endpoint: EndpointId,
+    at: i64,
+    sig: String,
 }
 
 /// Who the relay lets in, checked at every connection and again whenever a team's list changes.
@@ -104,14 +197,32 @@ struct GateInner {
     /// The teams served, by the id of the computer that founded them.
     founders: HashSet<EndpointId>,
     /// The newest list of each team served, by team id.
-    teams: HashMap<String, TeamState>,
+    teams: HashMap<String, Held>,
     /// The computers let in now: those active in a team served.
     allowed: HashSet<EndpointId>,
+    /// Computers let in by a pass, to join, and until when.
+    guests: HashMap<EndpointId, i64>,
     /// The connections let in, and whose they are.
     connected: HashMap<ConnectionId, EndpointId>,
     max_clients: usize,
     /// The relay service, to drop computers from.
     service: Option<RelayService>,
+}
+
+/// A team as the relay knows it.
+#[derive(Debug)]
+struct Held {
+    state: TeamState,
+    /// The computers whose lists made it.
+    senders: HashSet<EndpointId>,
+    /// The passes of its live invites, by key, and until when.
+    passes: HashMap<String, i64>,
+}
+
+impl GateInner {
+    fn lets_in(&self, id: &EndpointId, now: i64) -> bool {
+        self.allowed.contains(id) || self.guests.get(id).is_some_and(|until| *until > now)
+    }
 }
 
 impl Gate {
@@ -121,34 +232,66 @@ impl Gate {
         Gate(Arc::new(Mutex::new(inner)))
     }
 
-    /// Takes in a team's member list: merged with the one held (newer entries win, as in the team itself), and the
-    /// computers no longer in it dropped. Returns how many computers of that team it lets in.
-    pub fn take(&self, roster: &TeamState) -> Result<usize, Refused> {
+    /// Takes in a team's member list, sent by the team's computer `by`: merged with the one held (newer entries win,
+    /// as in the team itself), and the computers no longer in it dropped. Only a computer active in the team as the
+    /// relay knows it may send one (any computer of the list, for the first): a computer taken out can still sign
+    /// entries, and would otherwise sign new keys of its own back in. A list made from one sent by a computer since
+    /// taken out (after a restart of the relay) is made again from this one. Returns how many computers of that team
+    /// it lets in.
+    pub fn take(&self, roster: &TeamState, by: &EndpointId, passes: &[Pass]) -> Result<usize, Refused> {
         let n = {
             let mut g = self.0.lock().unwrap();
             if !g.founders.contains(&roster.founder) {
                 return Err(Refused::NotServed);
             }
+            let fresh = || -> Result<TeamState, Refused> {
+                let t = TeamState::verified(roster).map_err(|e| Refused::Invalid(format!("{e:#}")))?;
+                if !t.is_active(by) {
+                    return Err(Refused::NotAMember);
+                }
+                Ok(self::roster(&t))
+            };
             let changed = match g.teams.get_mut(&roster.id) {
-                Some(held) if held.founder == roster.founder => {
-                    held.merge(roster).map_err(|e| Refused::Invalid(format!("{e:#}")))?
+                Some(held) if held.state.founder == roster.founder => {
+                    if !held.state.is_active(by) {
+                        return Err(Refused::NotAMember);
+                    }
+                    let mut merged = held.state.clone();
+                    let changed = merged.merge(roster).map_err(|e| Refused::Invalid(format!("{e:#}")))?;
+                    if held.senders.iter().any(|s| s != by && !merged.is_active(s)) {
+                        held.state = fresh()?;
+                        held.senders = HashSet::from([*by]);
+                        held.passes.clear();
+                        true
+                    } else {
+                        held.state = self::roster(&merged);
+                        held.senders.insert(*by);
+                        changed
+                    }
                 }
                 Some(_) => return Err(Refused::Invalid("another team has that id".into())),
                 None => {
-                    if g.teams.values().filter(|t| t.founder == roster.founder).count() >= MAX_TEAMS_PER_FOUNDER {
+                    if g.teams.values().filter(|t| t.state.founder == roster.founder).count() >= MAX_TEAMS_PER_FOUNDER {
                         return Err(Refused::TooMany);
                     }
-                    let t = TeamState::verified(roster).map_err(|e| Refused::Invalid(format!("{e:#}")))?;
-                    g.teams.insert(roster.id.clone(), self::roster(&t));
+                    let held = Held { state: fresh()?, senders: HashSet::from([*by]), passes: HashMap::new() };
+                    g.teams.insert(roster.id.clone(), held);
                     true
                 }
             };
-            if let Some(t) = g.teams.get_mut(&roster.id) {
-                *t = self::roster(t);
+            let now = crate::util::now_ms();
+            if let Some(held) = g.teams.get_mut(&roster.id) {
+                held.passes.retain(|_, until| *until > now);
+                for p in passes.iter().filter(|p| p.until > now) {
+                    if held.passes.len() >= MAX_PASSES && !held.passes.contains_key(&p.key) {
+                        break;
+                    }
+                    held.passes.insert(p.key.clone(), p.until);
+                }
             }
-            let n = g.teams.get(&roster.id).map_or(0, |t| t.active().count());
+            let n = g.teams.get(&roster.id).map_or(0, |t| t.state.active().count());
             if changed {
-                g.allowed = g.teams.values().flat_map(|t| t.active().map(|m| m.endpoint)).collect();
+                g.allowed = g.teams.values().flat_map(|t| t.state.active().map(|m| m.endpoint)).collect();
                 log(&format!("team {} lets {n} computers in", short(&roster.id)));
             }
             n
@@ -157,11 +300,37 @@ impl Gate {
         Ok(n)
     }
 
+    /// A joining computer shows a pass: let in for `GUEST_MS` if the pass is one of a served team's live invites.
+    fn show(&self, p: &ShownPass) -> bool {
+        let now = crate::util::now_ms();
+        if (now - p.at).abs() > SKEW_MS {
+            return false;
+        }
+        let Ok(key) = p.key.parse::<iroh::PublicKey>() else { return false };
+        let Some(sig) = signature(&p.sig) else { return false };
+        if key.verify(&pass_signed(&p.endpoint, p.at), &sig).is_err() {
+            return false;
+        }
+        let mut g = self.0.lock().unwrap();
+        if !g.teams.values().any(|t| t.passes.get(&p.key).is_some_and(|until| *until > now)) {
+            return false;
+        }
+        g.guests.retain(|_, until| *until > now);
+        if g.guests.len() >= MAX_GUESTS && !g.guests.contains_key(&p.endpoint) {
+            return false;
+        }
+        g.guests.insert(p.endpoint, now + GUEST_MS);
+        log(&format!("let {} in by a pass, to join", p.endpoint.fmt_short()));
+        true
+    }
+
     /// Drops every connection of a computer that is not let in now.
     pub fn sweep(&self) {
         let (service, out): (Option<RelayService>, HashSet<EndpointId>) = {
-            let g = self.0.lock().unwrap();
-            (g.service.clone(), g.connected.values().filter(|id| !g.allowed.contains(*id)).copied().collect())
+            let mut g = self.0.lock().unwrap();
+            let now = crate::util::now_ms();
+            g.guests.retain(|_, until| *until > now);
+            (g.service.clone(), g.connected.values().filter(|id| !g.lets_in(id, now)).copied().collect())
         };
         let Some(service) = service else { return };
         for id in out {
@@ -177,6 +346,7 @@ impl Gate {
             let mut g = self.0.lock().unwrap();
             g.teams.clear();
             g.allowed.clear();
+            g.guests.clear();
         }
         self.sweep();
     }
@@ -195,7 +365,7 @@ impl Gate {
     /// Whether `id` would be let in now.
     #[cfg(test)]
     pub fn lets_in(&self, id: &EndpointId) -> bool {
-        self.0.lock().unwrap().allowed.contains(id)
+        self.0.lock().unwrap().lets_in(id, crate::util::now_ms())
     }
 
     fn set_service(&self, service: RelayService) {
@@ -207,7 +377,7 @@ impl AccessControl for Gate {
     async fn on_connect(&self, r: &ClientRequest) -> Access {
         let id = r.endpoint_id();
         let mut g = self.0.lock().unwrap();
-        if !g.allowed.contains(&id) {
+        if !g.lets_in(&id, crate::util::now_ms()) {
             drop(g);
             log(&format!("refused {}: {NOT_A_MEMBER}", id.fmt_short()));
             return Access::Deny { reason: Some(NOT_A_MEMBER.into()) };
@@ -393,18 +563,41 @@ async fn route(
             r.body(body).map_err(|e| Box::new(e) as HyperError)
         }
         (&Method::POST, ROSTER_PATH) => {
+            let signed = req.headers().get(SIGNED_HEADER).and_then(|v| v.to_str().ok()).map(str::to_owned);
             let body = match Limited::new(req.into_body(), MAX_ROSTER_BYTES).collect().await {
                 Ok(b) => b.to_bytes(),
                 Err(_) => return reply(StatusCode::PAYLOAD_TOO_LARGE, "member list too large\n"),
             };
-            let Ok(roster) = serde_json::from_slice::<TeamState>(&body) else {
+            let Some(by) = signed.and_then(|h| roster_sender(&h, &body, crate::util::now_ms())) else {
+                return reply(StatusCode::FORBIDDEN, format!("{NOT_SENT_BY_A_MEMBER}\n"));
+            };
+            #[derive(Deserialize)]
+            struct Extra {
+                #[serde(default)]
+                relay_passes: Vec<Pass>,
+            }
+            let (Ok(roster), Ok(extra)) =
+                (serde_json::from_slice::<TeamState>(&body), serde_json::from_slice::<Extra>(&body))
+            else {
                 return reply(StatusCode::BAD_REQUEST, "not a member list\n");
             };
-            match gate.take(&roster) {
+            match gate.take(&roster, &by, &extra.relay_passes) {
                 Ok(n) => reply(StatusCode::OK, format!("{{\"members\":{n}}}")),
                 Err(Refused::NotServed) => reply(StatusCode::FORBIDDEN, format!("{NOT_SERVED}\n")),
                 Err(Refused::TooMany) => reply(StatusCode::FORBIDDEN, "too many teams of that founder\n"),
+                Err(Refused::NotAMember) => reply(StatusCode::FORBIDDEN, format!("{NOT_SENT_BY_A_MEMBER}\n")),
                 Err(Refused::Invalid(why)) => reply(StatusCode::BAD_REQUEST, format!("{why}\n")),
+            }
+        }
+        (&Method::POST, PASS_PATH) => {
+            let body = match Limited::new(req.into_body(), 4096).collect().await {
+                Ok(b) => b.to_bytes(),
+                Err(_) => return reply(StatusCode::PAYLOAD_TOO_LARGE, "too large\n"),
+            };
+            match serde_json::from_slice::<ShownPass>(&body) {
+                Ok(p) if gate.show(&p) => reply(StatusCode::OK, "let in, to join\n"),
+                Ok(_) => reply(StatusCode::FORBIDDEN, "not a pass of a team this relay serves\n"),
+                Err(_) => reply(StatusCode::BAD_REQUEST, "not a pass\n"),
             }
         }
         _ => reply(StatusCode::NOT_FOUND, "not found\n"),
@@ -422,11 +615,16 @@ pub enum Introduced {
     NotHuddle,
 }
 
-/// Sends the team's member list to its relay at `url`. An error starting with `RELAY_UNANSWERED` when it does not
-/// answer.
-pub async fn introduce(url: &str, team: &TeamState) -> Result<Introduced> {
-    let body = serde_json::to_vec(&roster(team))?;
-    let (status, text) = match request(url, Method::POST, ROSTER_PATH, body).await {
+/// Sends the team's member list to its relay at `url`, signed by this computer (`key`), with the passes of the
+/// team's live invites. An error starting with `RELAY_UNANSWERED` when it does not answer.
+pub async fn introduce(url: &str, team: &TeamState, key: &iroh::SecretKey) -> Result<Introduced> {
+    let mut v = serde_json::to_value(roster(team))?;
+    v["relay_passes"] = serde_json::to_value(passes(team))?;
+    let body = serde_json::to_vec(&v)?;
+    let at = crate::util::now_ms();
+    let sig = data_encoding::HEXLOWER.encode(&key.sign(&roster_signed(at, &body)).to_bytes());
+    let signed = format!("{} {at} {sig}", key.public());
+    let (status, text) = match request(url, Method::POST, ROSTER_PATH, body, Some(signed)).await {
         Ok(r) => r,
         Err(e) => bail!("{} {url} from this machine: {e:#}", crate::proto::RELAY_UNANSWERED),
     };
@@ -449,6 +647,22 @@ pub async fn introduce(url: &str, team: &TeamState) -> Result<Introduced> {
     }
 }
 
+/// Shows the relay at `url` this computer's pass for the invite whose hash is `invite_hash` (`team::hash` of the
+/// secret in a link), before joining through it: true if it lets this computer in to join. A relay that is not
+/// Huddle's, or does not answer, is not asked again: the join tries all the same.
+pub async fn show_pass(url: &str, invite_hash: &str, key: &iroh::SecretKey) -> bool {
+    let at = crate::util::now_ms();
+    let k = pass_key(invite_hash);
+    let p = ShownPass {
+        key: k.public().to_string(),
+        endpoint: key.public(),
+        at,
+        sig: data_encoding::HEXLOWER.encode(&k.sign(&pass_signed(&key.public(), at)).to_bytes()),
+    };
+    let Ok(body) = serde_json::to_vec(&p) else { return false };
+    matches!(request(url, Method::POST, PASS_PATH, body, None).await, Ok((StatusCode::OK, _)))
+}
+
 /// The trust for a relay's certificate: this system's (a company's own certificate authority, installed on its
 /// computers, is trusted).
 pub fn trust() -> iroh_relay::tls::CaTlsConfig {
@@ -458,11 +672,17 @@ pub fn trust() -> iroh_relay::tls::CaTlsConfig {
 /// Whether the relay at `url` is Huddle's own (which lets in only its teams' computers, so a test connection from a
 /// computer outside the team is refused there), asked directly.
 pub async fn is_huddle(url: &str) -> bool {
-    matches!(request(url, Method::GET, "/", Vec::new()).await, Ok((StatusCode::OK, b)) if b.starts_with(b"Huddle relay"))
+    matches!(request(url, Method::GET, "/", Vec::new(), None).await, Ok((StatusCode::OK, b)) if b.starts_with(b"Huddle relay"))
 }
 
 /// A request to the relay at `url`, directly: its status and (the start of) its body.
-async fn request(url: &str, method: Method, path: &str, body: Vec<u8>) -> Result<(StatusCode, Bytes)> {
+async fn request(
+    url: &str,
+    method: Method,
+    path: &str,
+    body: Vec<u8>,
+    signed: Option<String>,
+) -> Result<(StatusCode, Bytes)> {
     let url: iroh::RelayUrl = url.parse().map_err(|_| anyhow!("not a relay address"))?;
     let https = match url.scheme() {
         "https" => true,
@@ -478,12 +698,15 @@ async fn request(url: &str, method: Method, path: &str, body: Vec<u8>) -> Result
     let tcp = tokio::time::timeout(Duration::from_secs(10), tokio::net::TcpStream::connect((host, port)))
         .await
         .map_err(|_| anyhow!("no answer in 10 s"))??;
-    let req = Request::builder()
+    let mut req = Request::builder()
         .method(method)
         .uri(path)
         .header("Host", authority)
-        .header("Content-Type", "application/json")
-        .body(Full::new(Bytes::from(body)))?;
+        .header("Content-Type", "application/json");
+    if let Some(s) = signed {
+        req = req.header(SIGNED_HEADER, s);
+    }
+    let req = req.body(Full::new(Bytes::from(body)))?;
     let exchange = async {
         if https {
             let config = trust().client_config(iroh_relay::tls::default_provider())?;
@@ -681,19 +904,55 @@ mod tests {
         let mut t = team(&a);
         t.put_member(&a, b.public(), "bo", "desk", true);
         let gate = Gate::new([a.public()], 10);
-        assert_eq!(gate.take(&team(&x)), Err(Refused::NotServed));
-        assert_eq!(gate.take(&t), Ok(2));
+        assert_eq!(gate.take(&team(&x), &x.public(), &[]), Err(Refused::NotServed));
+        // Sent by a computer outside the list: not taken, even as the first.
+        assert_eq!(gate.take(&t, &x.public(), &[]), Err(Refused::NotAMember));
+        assert_eq!(gate.take(&t, &b.public(), &[]), Ok(2));
         assert!(gate.lets_in(&a.public()) && gate.lets_in(&b.public()) && !gate.lets_in(&x.public()));
         // An outsider signs itself in: the entry does not trace back to the team, and is not taken.
         let mut forged = t.clone();
         forged.put_member(&x, x.public(), "eve", "box", true);
-        assert_eq!(gate.take(&forged), Ok(2));
+        assert_eq!(gate.take(&forged, &a.public(), &[]), Ok(2));
         assert!(!gate.lets_in(&x.public()));
         // An older list (before b was taken out) does not bring b back.
         let before = t.clone();
         t.put_member(&a, b.public(), "bo", "desk", false);
-        assert_eq!(gate.take(&t), Ok(1));
-        assert_eq!(gate.take(&before), Ok(1));
+        assert_eq!(gate.take(&t, &a.public(), &[]), Ok(1));
+        assert_eq!(gate.take(&before, &a.public(), &[]), Ok(1));
+        assert!(!gate.lets_in(&b.public()));
+    }
+
+    /// A computer taken out still holds its key, and the team state still counts it as admitted, so it can sign
+    /// entries: here it signs a new key of its own in. The relay takes no list from it.
+    #[test]
+    fn a_computer_taken_out_cannot_sign_itself_back_onto_the_relay() {
+        let (a, b, r, k) = (SecretKey::generate(), SecretKey::generate(), SecretKey::generate(), SecretKey::generate());
+        let mut t = team(&a);
+        t.put_member(&a, b.public(), "bo", "desk", true);
+        t.put_member(&a, r.public(), "rex", "old", true);
+        let old = t.clone();
+        t.put_member(&a, r.public(), "rex", "old", false);
+        let mut forged = t.clone();
+        forged.put_member(&r, k.public(), "rex2", "new", true);
+        let gate = Gate::new([a.public()], 10);
+        assert_eq!(gate.take(&t, &b.public(), &[]), Ok(2));
+        assert_eq!(gate.take(&forged, &r.public(), &[]), Err(Refused::NotAMember));
+        assert_eq!(gate.take(&forged, &k.public(), &[]), Err(Refused::NotAMember));
+        assert!(!gate.lets_in(&k.public()) && !gate.lets_in(&r.public()));
+        // After the relay starts again it knows nobody: the one taken out sends first, from an older list in which
+        // it was still in, with its new key. The next list from a teammate makes the team again from that one.
+        let gate = Gate::new([a.public()], 10);
+        let mut early = old.clone();
+        early.put_member(&r, k.public(), "rex2", "new", true);
+        assert_eq!(gate.take(&early, &r.public(), &[]), Ok(4));
+        assert!(gate.lets_in(&k.public()));
+        assert_eq!(gate.take(&t, &b.public(), &[]), Ok(2));
+        assert!(!gate.lets_in(&k.public()) && !gate.lets_in(&r.public()) && gate.lets_in(&b.public()));
+        assert_eq!(gate.take(&early, &r.public(), &[]), Err(Refused::NotAMember));
+        // A computer leaving sends the list that says so: taken.
+        let mut left = t.clone();
+        left.put_member(&b, b.public(), "bo", "desk", false);
+        assert_eq!(gate.take(&left, &b.public(), &[]), Ok(1));
         assert!(!gate.lets_in(&b.public()));
     }
 
@@ -710,7 +969,7 @@ mod tests {
         let early = endpoint(&a, &url).await;
         assert!(!online(&early).await);
         early.close().await;
-        assert_eq!(introduce(&url, &t).await.unwrap(), Introduced::Served(2));
+        assert_eq!(introduce(&url, &t, &b).await.unwrap(), Introduced::Served(2));
         let ea = endpoint(&a, &url).await;
         let eb = endpoint(&b, &url).await;
         let ex = endpoint(&x, &url).await;
@@ -738,7 +997,7 @@ mod tests {
         // b is taken out: dropped at once, and not let back in.
         assert!(gate.is_connected(&b.public()));
         t.put_member(&a, b.public(), "bo", "desk", false);
-        assert_eq!(introduce(&url, &t).await.unwrap(), Introduced::Served(1));
+        assert_eq!(introduce(&url, &t, &a).await.unwrap(), Introduced::Served(1));
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(!gate.is_connected(&b.public()));
         let eb = endpoint(&b, &url).await;
@@ -773,13 +1032,69 @@ mod tests {
     async fn a_relay_says_which_team_it_does_not_serve_and_answers_its_health_check() {
         let (a, x) = (SecretKey::generate(), SecretKey::generate());
         let (r, url) = relay(Gate::new([a.public()], 10)).await;
-        let e = introduce(&url, &team(&x)).await.unwrap_err().to_string();
+        let e = introduce(&url, &team(&x), &x).await.unwrap_err().to_string();
         assert!(e.contains("does not serve this team") && e.contains(&x.public().to_string()), "{e}");
         let (status, body) = get(&url, "/healthz").await;
         assert_eq!((status, body.as_str()), (200, "ok\n"));
         r.stop().await;
-        let e = introduce("http://127.0.0.1:9", &team(&a)).await.unwrap_err().to_string();
+        let e = introduce("http://127.0.0.1:9", &team(&a), &a).await.unwrap_err().to_string();
         assert!(e.starts_with(crate::proto::RELAY_UNANSWERED), "{e}");
+    }
+
+    /// A list sent without a signature, with one by another computer, an old one, or by a computer outside it, is
+    /// refused; signed by a computer of the team, taken.
+    #[tokio::test]
+    async fn a_member_list_is_taken_only_signed_by_a_computer_of_the_team() {
+        let (a, x) = (SecretKey::generate(), SecretKey::generate());
+        let (r, url) = relay(Gate::new([a.public()], 10)).await;
+        let t = team(&a);
+        let body = serde_json::to_vec(&roster(&t)).unwrap();
+        let now = crate::util::now_ms();
+        let sign = |k: &SecretKey, at: i64, body: &[u8]| {
+            let sig = data_encoding::HEXLOWER.encode(&k.sign(&roster_signed(at, body)).to_bytes());
+            format!("{} {at} {sig}", k.public())
+        };
+        let post = |signed: Option<String>| request(&url, Method::POST, ROSTER_PATH, body.clone(), signed);
+        let refused = |r: Result<(StatusCode, Bytes)>| {
+            let (s, b) = r.unwrap();
+            s == StatusCode::FORBIDDEN && b.starts_with(NOT_SENT_BY_A_MEMBER.as_bytes())
+        };
+        assert!(refused(post(None).await));
+        assert!(refused(post(Some(sign(&a, now, b"something else"))).await));
+        assert!(refused(post(Some(sign(&a, now - 2 * SKEW_MS, &body))).await));
+        let forged = sign(&a, now, &body).replacen(&a.public().to_string(), &x.public().to_string(), 1);
+        assert!(refused(post(Some(forged)).await));
+        assert!(refused(post(Some(sign(&x, now, &body))).await));
+        assert_eq!(post(Some(sign(&a, now, &body))).await.unwrap().0, StatusCode::OK);
+        r.stop().await;
+    }
+
+    /// A computer with only the team's link joins through the relay: it shows the pass of the link's invite and is
+    /// let in for a while; a made-up pass, or one of an invite already used or of another team, is not taken.
+    #[tokio::test]
+    async fn a_joiner_with_only_a_link_gets_on_the_relay_by_its_invites_pass() {
+        let (a, j, x) = (SecretKey::generate(), SecretKey::generate(), SecretKey::generate());
+        let mut t = team(&a);
+        t.invite(&a, "s3cret", 24, None);
+        t.invite(&a, "used", 24, None);
+        t.redeem(&a, "used", "xy", x.public(), None, false).unwrap();
+        let gate = Gate::new([a.public()], 10);
+        let (r, url) = relay(gate.clone()).await;
+        // Before the team's list (and its passes) reached the relay, no pass is taken.
+        assert!(!show_pass(&url, &crate::team::hash("s3cret"), &j).await);
+        assert_eq!(introduce(&url, &t, &a).await.unwrap(), Introduced::Served(1));
+        assert!(!show_pass(&url, &crate::team::hash("made up"), &x).await);
+        assert!(!show_pass(&url, &crate::team::hash("used"), &x).await);
+        let ex = endpoint(&x, &url).await;
+        assert!(!online(&ex).await);
+        assert!(show_pass(&url, &crate::team::hash("s3cret"), &j).await);
+        let ej = endpoint(&j, &url).await;
+        assert!(online(&ej).await, "the joiner gets on the relay");
+        assert!(gate.lets_in(&j.public()) && !gate.lets_in(&x.public()));
+        // The team's link, which anyone joining with it holds, has a pass too.
+        let link = t.link_secret().unwrap();
+        assert!(show_pass(&url, &crate::team::hash(link), &x).await);
+        r.stop().await;
     }
 
     async fn get(url: &str, path: &str) -> (u16, String) {
@@ -848,7 +1163,7 @@ mod tests {
             let gate = Gate::new([a.public()], 10);
             let mut t = team(&a);
             t.put_member(&a, b.public(), "bo", "desk", true);
-            gate.take(&t).unwrap();
+            gate.take(&t, &a.public(), &[]).unwrap();
             let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
             let quic_port = udp.local_addr().unwrap().port();
             drop(udp);
@@ -947,7 +1262,7 @@ mod tests {
         for (i, k) in keys.iter().enumerate().skip(1) {
             t.put_member(&founder, k.public(), &format!("p{i}"), "m", true);
         }
-        println!("member list: {:?}", introduce(&url, &t).await.unwrap());
+        println!("member list: {:?}", introduce(&url, &t, &founder).await.unwrap());
         let mut eps = Vec::new();
         for k in &keys {
             eps.push(endpoint(k, &url).await);

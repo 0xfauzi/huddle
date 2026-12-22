@@ -53,7 +53,7 @@ variable "state_dir" {
 variable "install" {
   type        = bool
   default     = true
-  description = "Install huddle into ~/.local/bin when it is not on PATH already (with install.sh, from GitHub or download_url)."
+  description = "Install huddle into ~/.local/bin when it is not on PATH already: the release archive from GitHub's release page, or from download_url, checked against its .sha256."
 }
 
 variable "version_tag" {
@@ -65,7 +65,7 @@ variable "version_tag" {
 variable "download_url" {
   type        = string
   default     = ""
-  description = "Your own mirror of the release files (install.sh's HUDDLE_DOWNLOAD_URL). With a mirror, name a version."
+  description = "Your own mirror of the release files, laid out as <download_url>/<version>/<file>. With a mirror, name a version: nothing is then fetched from GitHub."
 }
 
 data "coder_workspace" "me" {}
@@ -90,10 +90,27 @@ resource "coder_script" "huddle" {
     # A prebuilt workspace has no person yet: nothing of theirs is made.
     if [ "${data.coder_workspace_owner.me.name}" = "prebuilds" ]; then exit 0; fi
     PATH="$HOME/.local/bin:$PATH"
+    # The release archive and its .sha256, from download_url when set (nothing then goes to GitHub), checked before
+    # it is unpacked.
     if ! command -v huddle >/dev/null 2>&1 && [ "${var.install}" = "true" ]; then
+      case "$(uname -m)" in
+      x86_64 | amd64) asset=huddle-x86_64-unknown-linux-musl.tar.gz ;;
+      arm64 | aarch64) asset=huddle-aarch64-unknown-linux-musl.tar.gz ;;
+      *) asset= ;;
+      esac
+      base="${var.download_url}"
+      if [ -n "$base" ]; then url="$base/${var.version_tag}"
+      elif [ "${var.version_tag}" = latest ]; then url=https://github.com/0xfauzi/huddle/releases/latest/download
+      else url="https://github.com/0xfauzi/huddle/releases/download/${var.version_tag}"
+      fi
       tmp=$(mktemp -d)
-      if curl -fsSL -o "$tmp/install.sh" https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh; then
-        HUDDLE_DOWNLOAD_URL="${var.download_url}" sh "$tmp/install.sh" "${var.version_tag}" || true
+      if [ -n "$asset" ] && curl -fsSL -o "$tmp/$asset" "$url/$asset" && curl -fsSL -o "$tmp/$asset.sha256" "$url/$asset.sha256" \
+        && [ "$(cut -d' ' -f1 <"$tmp/$asset.sha256")" = "$(sha256sum "$tmp/$asset" | cut -d' ' -f1)" ] \
+        && tar -xzf "$tmp/$asset" -C "$tmp"; then
+        mkdir -p "$HOME/.local/bin"
+        install -m 0755 "$(find "$tmp" -type f -name huddle | head -n 1)" "$HOME/.local/bin/huddle"
+      else
+        echo "huddle: could not download and check $asset from $url"
       fi
       rm -rf "$tmp"
     fi

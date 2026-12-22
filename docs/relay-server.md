@@ -7,8 +7,10 @@ It is written for someone who has used AWS a little. The same relay on Kubernete
 
 What the relay is: `huddle relay serve`, alone in a container (`deploy/relay/Dockerfile`: the static Linux build of
 huddle and nothing else, run as a user that is not root). It lets in only the computers of the teams you name, learnt
-from each team's signed member list, and drops a computer as soon as it is taken out of its team. It sees which
-computers connect, when, and how much they send. It never sees what they say: that is encrypted end to end between the
+from each team's signed member list (sent by the team's own computers), and drops a computer as soon as it is taken
+out of its team. A computer joining with a team link is let in for 10 minutes by a pass made from the link, so that a
+link is enough to join through it. It sees which computers connect, when, from which address, how much they send and
+between which two computers, and the member list names their people and computers. It never sees what they say: that is encrypted end to end between the
 computers. It keeps the member lists in memory only and writes no file. Its log has its start, team sizes and the first
 10 digits of computer ids. DESIGN.md, "Huddle's own relay", has the details.
 

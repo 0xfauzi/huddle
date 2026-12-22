@@ -328,9 +328,11 @@ fn not_this_address(host: &str) -> Response {
     notice(
         StatusCode::FORBIDDEN,
         &format!(
-            "Huddle does not answer to the address {host}. If this is your workspace's own address for Huddle, tell \
-             Huddle once, in a terminal where it runs: huddle up --origin https://{host} (http:// if your browser \
-             shows http). Through a forwarded port, open it at localhost instead."
+            "Huddle does not answer to the address {host}. If this address is Huddle's alone (its own host name, \
+             such as a subdomain app of your workspace product), tell Huddle once, in a terminal where it runs: huddle \
+             up --origin https://{host} (http:// if your browser shows http). Never give it an address other pages \
+             share, such as your workspace product's own dashboard with Huddle under a path: every page there could \
+             then act as Huddle's. Through a forwarded port, open it at localhost instead."
         ),
     )
 }

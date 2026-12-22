@@ -1331,6 +1331,13 @@ impl Net {
         });
     }
 
+    /// The IP addresses this machine reaches `peer` at directly now, if it is connected.
+    pub fn seen_at(&self, peer: &EndpointId) -> Vec<std::net::IpAddr> {
+        let conn = self.links.lock().unwrap().get(peer).map(|l| l.conn.clone());
+        conn.map(|c| ip_paths(c.paths().iter().map(|p| p.remote_addr().clone())).iter().map(|a| a.ip()).collect())
+            .unwrap_or_default()
+    }
+
     /// Sends `w` to `peer` if it is online and its presence announced `feature` (an engine from before the feature
     /// can't read the frame, and would drop the link).
     pub fn send_featured(&self, peer: &EndpointId, feature: &str, w: Wire) -> bool {
