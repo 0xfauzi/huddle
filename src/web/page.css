@@ -422,6 +422,19 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 
 
 /* ---------- follow.js: later additions ---------- */
+/* the end of a strand: hosting, a halt, a process left over */
+.en .lnk9,.lnk9{font-size:13px;line-height:18px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px;display:inline-block;margin-top:6px}.lnk9:hover{color:var(--ink);text-decoration-color:var(--ink)}
+.en .as9{font-size:13px;line-height:18px;margin-top:8px}.en .cw9{color:var(--ink);font-weight:500;margin-top:6px}.en .drv9{margin-top:8px;color:var(--ink)}.en .drv9 .pick{text-decoration-thickness:1.5px}.en .two .k{margin-top:8px}
+/* one session followed in full: the panel at the right */
+.fol9{list-style:none;margin:14px 0 0;padding:0 0 0 14px;border-left:2px solid var(--who);display:grid;gap:12px}
+.fol9 li{font-size:14px;line-height:19px}.fol9 small{display:block;font-size:12.5px;line-height:17px;color:var(--mid);font-variant-numeric:tabular-nums}.fol9 small b{color:var(--ink);font-weight:600}
+.fol9 p{margin:1px 0 0;overflow-wrap:anywhere}.fol9 .pt9{font-size:18px;line-height:24px;letter-spacing:-.015em;font-weight:500;text-wrap:pretty}.fol9 .pr9{margin-top:8px}.fol9 .pr9:first-child{margin-top:0}
+.fol9 code{font-size:12.5px;line-height:18px}.fol9 p>span{color:var(--mid)}.fol9 .rep9{font-size:15px;line-height:21px;white-space:pre-wrap;text-wrap:pretty}
+.fol9 .out9{margin:5px 0 0;padding:7px 10px;background:var(--soft);border-radius:8px;font-size:12px;line-height:17px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none}
+.fol9 .was9 p{color:var(--mid)}.fol9 .fr9 small b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--by);margin-right:6px}.fol9 .now9 p{color:var(--mid)}
+#side .note9{font-size:14px;line-height:19px;color:var(--ink);margin:10px 0 0;font-weight:500}
+.sug9{margin-top:22px;padding-top:14px;border-top:1px solid var(--rule);display:grid;gap:8px}.sug9 .write{margin-top:4px}.sug9 .write textarea{border-bottom-color:var(--p0);border-bottom-color:var(--mine,var(--ink))}.sug9 .wopt span{flex:1 1 160px}
+.two9{margin-top:18px;display:flex;gap:8px}.no9{font-size:14px;line-height:19px;font-weight:500;margin:8px 0 0}
 
 
 /* ---------- write.js: later additions ---------- */

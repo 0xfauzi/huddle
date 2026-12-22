@@ -1066,7 +1066,7 @@ impl Daemon {
     }
 
     /// Whether this machine holds a live watch-full grant from `host` that covers the session `id`, naming this machine.
-    fn holds_watch_grant(&self, team: &TeamState, host: &str, id: &str) -> bool {
+    pub(super) fn holds_watch_grant(&self, team: &TeamState, host: &str, id: &str) -> bool {
         let (me, now) = (self.key.public(), util::now_ms());
         let entry = team.members.get(&me.to_string()).map(|m| m.body.ts);
         let rows = self.inner.lock().unwrap().store.grants(&grant::domain(team)).unwrap_or_default();
