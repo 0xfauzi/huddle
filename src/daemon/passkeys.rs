@@ -1,0 +1,758 @@
+//! Passkeys on this computer (DESIGN.md, "Passkeys"): what kind of computer this is, the Huddle page's side of
+//! confirming and registering (`/api/passkey/...`), a teammate binding a passkey through a window, and the gate's
+//! check of an approval answer from a computer without a screen.
+//!
+//! One path is connected end to end: allowing a teammate's gated tool call from a computer without a screen, checked
+//! by the teammate's gate computer. The others are listed in CONNECT.md.
+//!
+//! A confirmation starts only from the Huddle page (its token), never from the CLI, the socket or MCP: a program with
+//! only Huddle's tools cannot make a record for the relay's operator to have confirmed (DESIGN.md, section 5).
+
+use super::{Daemon, approver::Inbound};
+use crate::{
+    approval::{self, ApprovalAnswer, ApprovalRequest, Decision},
+    passkey::{
+        self, Assertion, CONFIRM_LABEL, MAX_LIFE_MS, NonceBook, Proof, Stamp, b64,
+        team::{self as pt, NO_SCREEN, SCREEN, SEEN},
+    },
+    team::{Signed, TeamState},
+    util,
+};
+use anyhow::{Result, anyhow, bail};
+use iroh::EndpointId;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{collections::HashMap, sync::Arc, sync::Mutex, time::Duration};
+
+fn log(msg: &str) {
+    eprintln!("[{}] passkeys: {msg}", util::now_ms());
+}
+
+/// Pending confirmations and registrations started on this computer's page, nonces used here as a checker, and the
+/// proofs of answers not yet delivered.
+#[derive(Default)]
+pub(super) struct State {
+    pending: Mutex<HashMap<String, Pending>>,
+    used: Mutex<NonceBook>,
+    proofs: Mutex<HashMap<String, Proof>>,
+}
+
+enum What {
+    Approval { request: String },
+    Register { base: Value },
+}
+
+struct Pending {
+    what: What,
+    /// The record (approvals) the page is to have confirmed.
+    record: Vec<u8>,
+    origin: String,
+    expires_at: i64,
+}
+
+/// The kinds of remote workspace products whose own variables say there is no screen here (WORKSPACES.md, the defaults
+/// table). Only fills in a default: `HUDDLE_SCREEN=no` says it on any host.
+const NO_SCREEN_VARS: [(&str, Option<&str>); 8] = [
+    ("CODESPACES", Some("true")),
+    ("REMOTE_CONTAINERS", Some("true")),
+    ("CODER", Some("true")),
+    ("GITPOD_WORKSPACE_ID", None),
+    ("DEVWORKSPACE_ID", None),
+    ("DAYTONA_WS_ID", None),
+    ("DEVPOD", Some("true")),
+    ("CLOUD_WORKSTATIONS_CONFIG", None),
+];
+
+/// Whether this computer says of itself that no screen here is only the person's: the setting, or a workspace product
+/// it runs in. A failed display check says nothing (a laptop whose daemon started before its desktop).
+pub(super) fn no_screen_here() -> bool {
+    if let Some(v) = crate::paths::env_var_os("SCREEN") {
+        return v == "no";
+    }
+    NO_SCREEN_VARS.iter().any(|(k, want)| std::env::var(k).is_ok_and(|v| want.is_none_or(|w| v == w)))
+}
+
+/// Debug builds only: `HUDDLE_TEST_PASSKEY_AGENT` lets an end-to-end test play an agent that controls this computer's
+/// daemon (it can sign anything as this computer): `/api/passkey/test-answer` and `/api/passkey/test-bind`.
+#[cfg(debug_assertions)]
+fn agent_seam() -> bool {
+    crate::paths::env_var_os("TEST_PASSKEY_AGENT").is_some()
+}
+#[cfg(not(debug_assertions))]
+fn agent_seam() -> bool {
+    false
+}
+
+/// The origin where this team's passkeys live: its confirm origin, or for a team that has none yet, its relay's when
+/// that is at https with a name.
+fn origin_for(team: &TeamState) -> Result<String, String> {
+    if let Some(o) = pt::confirm_origin(team) {
+        return Ok(o);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(o) = crate::paths::env_var_os("TEST_CONFIRM_ORIGIN").and_then(|o| o.into_string().ok()) {
+        return Ok(o);
+    }
+    let relay = team.meta.body.relay.clone().unwrap_or_default();
+    let origin = relay.trim_end_matches('/').to_string();
+    match passkey::confirm_origin_ok(&origin) {
+        Ok(()) if !relay.is_empty() => Ok(origin),
+        _ if relay.is_empty() => Err("Passkeys need your team's relay at an https address with a name. Your team has \
+                                      no relay. Confirm on your computer with a screen."
+            .into()),
+        _ => Err(format!(
+            "Passkeys need your team's relay at an https address with a name. Yours is {relay}. Here you cannot \
+             confirm what your teammates' computers act on. Confirm on your computer with a screen, or run the relay \
+             with a certificate (`{} relay serve --tls-cert`).",
+            crate::CLI
+        )),
+    }
+}
+
+fn random_hex() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("system randomness");
+    data_encoding::HEXLOWER.encode(&b)
+}
+
+fn plain_opener(o: &str) -> bool {
+    o.len() <= 100 && passkey::origin_host(o).is_ok()
+}
+
+/// The record of allowing `r` from `approver`, as the approver's computer writes it and the gate computer expects it.
+/// Every field is one the gate knows or checks; the page shows only these.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn approval_record(
+    team: &TeamState,
+    r: &ApprovalRequest,
+    input: &str,
+    grant: &str,
+    approver: &EndpointId,
+    stamp: &Stamp,
+    rp: &str,
+) -> Result<Vec<u8>, String> {
+    let machine = |e: &EndpointId| team.member(e).map(|m| m.machine.clone()).unwrap_or_default();
+    let person = team.member(approver).map(|m| m.person.clone()).unwrap_or_default();
+    let domain = crate::grant::domain(team);
+    passkey::record_bytes(&json!({
+        "v": 1,
+        "action": "approval-allow",
+        "team": { "id": team.id, "founder": team.founder.to_string(), "name": team.name() },
+        "person": person,
+        "from": { "endpoint": approver.to_string(), "machine": machine(approver) },
+        "checker": { "endpoint": r.origin.to_string(), "machine": machine(&r.origin), "person": r.owner },
+        "what": {
+            "agent": r.agent, "cwd": r.cwd, "deadline": r.deadline, "grant": grant,
+            "input_sha256": passkey::sha256_hex(input.as_bytes()), "label": r.label, "owner": r.owner,
+            "repo": r.repo, "request": r.id, "request_hash": approval::request_hash(&domain, r),
+            "request_nonce": r.nonce, "rule": r.rule, "tool": r.tool,
+        },
+        "object": null,
+        "nonce": stamp.nonce,
+        "made_at": stamp.made_at,
+        "expires_at": stamp.expires_at,
+        "rp": rp,
+    }))
+}
+
+#[derive(Deserialize)]
+struct BeginBody {
+    request: String,
+    opener: String,
+}
+
+#[derive(Deserialize)]
+struct FinishBody {
+    nonce: String,
+    assertion: Assertion,
+}
+
+#[derive(Deserialize)]
+struct OpenerBody {
+    opener: String,
+}
+
+#[derive(Deserialize)]
+struct RegisteredBody {
+    nonce: String,
+    record: String,
+    assertion: Assertion,
+}
+
+#[derive(Deserialize)]
+struct BindBody {
+    ask: String,
+}
+
+#[derive(Deserialize)]
+struct RemoveBody {
+    credential: String,
+}
+
+#[derive(Deserialize)]
+struct TestAnswerBody {
+    request: String,
+    proof: Option<Proof>,
+}
+
+impl Daemon {
+    /// Signs what this computer says of itself, when it has not said it yet: `no-screen` from the setting or the
+    /// defaults table, and `seen` (an updated build) always. Then gossips the team state.
+    pub(super) fn passkey_declare(self: &Arc<Self>) {
+        let me = self.key.public();
+        let Some(team) = self.team_state() else { return };
+        let mut want = vec![SEEN];
+        if no_screen_here() {
+            want.push(NO_SCREEN);
+        }
+        let missing: Vec<&str> = want
+            .into_iter()
+            .filter(|k| !team.passkeys.kinds.values().any(|e| e.by == me && e.body.endpoint == me && e.body.kind == *k))
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let _ = self.change_projects(|t| {
+            for k in &missing {
+                pt::declare(t, &self.key, me, k);
+            }
+            Ok(String::new())
+        });
+    }
+
+    /// A window on this computer was answered with its code: there is a screen here that the person reads. Never on a
+    /// computer that said it has none.
+    pub(super) fn passkey_window_answered(self: &Arc<Self>) {
+        if no_screen_here() {
+            return;
+        }
+        let me = self.key.public();
+        let Some(team) = self.team_state() else { return };
+        if pt::declared(&team, &me).is_some_and(|k| k == SCREEN || k == NO_SCREEN) {
+            return;
+        }
+        let _ = self.change_projects(|t| {
+            pt::declare(t, &self.key, me, SCREEN);
+            Ok(String::new())
+        });
+    }
+
+    /// Declares this computer's kind at start and every minute (a team joined meanwhile), and forgets expired
+    /// confirmations.
+    pub(super) async fn passkey_loop(self: Arc<Self>) {
+        loop {
+            self.passkey_declare();
+            let now = util::now_ms();
+            self.passkeys.pending.lock().unwrap().retain(|_, p| p.expires_at > now);
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    }
+
+    /// The proof that goes with an answer this computer sends, kept while the answer waits to be delivered.
+    pub(super) fn passkey_proof_for(&self, answer_sig: &str) -> Option<Box<Proof>> {
+        self.passkeys.proofs.lock().unwrap().get(answer_sig).cloned().map(Box::new)
+    }
+
+    pub(super) fn passkey_keep_proof(&self, answer_sig: &str, p: &Proof) {
+        let mut g = self.passkeys.proofs.lock().unwrap();
+        if g.len() > 256 {
+            g.clear();
+        }
+        g.insert(answer_sig.to_string(), p.clone());
+    }
+
+    /// As the gate computer: why an answer that allows `r` does not count, if it does not. Once the team has a confirm
+    /// origin, an allow signed by a computer that is not screen-trusted counts only with a passkey proof of the
+    /// approver over exactly this request, this grant and this gate, checked here.
+    pub(super) fn passkey_answer_fault(
+        &self,
+        team: &TeamState,
+        r: &ApprovalRequest,
+        input: &str,
+        a: &Signed<ApprovalAnswer>,
+        proof: Option<&Proof>,
+        now: i64,
+    ) -> Option<String> {
+        if a.body.decision != Decision::Allow {
+            return None;
+        }
+        let origin = pt::confirm_origin(team)?;
+        if pt::screen_trusted(team, &a.by) {
+            return None;
+        }
+        let machine = team.member(&a.by).map_or_else(|| a.by.fmt_short().to_string(), |m| m.machine.clone());
+        let Some(p) = proof else {
+            return Some(format!(
+                "it allows from {}/{machine}, a computer without a screen that only its person reaches, and carries no \
+                 passkey confirmation",
+                a.body.approver
+            ));
+        };
+        let check = || -> Result<Stamp, String> {
+            let bytes = passkey::unb64(&p.record, passkey::MAX_RECORD, "record")?;
+            let stamp = Stamp::of(&passkey::parse_record(&bytes)?)?;
+            stamp.live(now)?;
+            if stamp.expires_at > r.deadline {
+                return Err("its record lives past the request's deadline".into());
+            }
+            let expected = approval_record(team, r, input, &a.body.grant, &a.by, &stamp, &origin)?;
+            passkey::check_proof(p, &expected, CONFIRM_LABEL, &origin, &pt::counting(team, &a.body.approver))?;
+            Ok(stamp)
+        };
+        match check() {
+            Err(why) => Some(format!("its passkey confirmation does not hold: {why}")),
+            Ok(stamp) => {
+                if !self.passkeys.used.lock().unwrap().take(&stamp.nonce, stamp.expires_at, now) {
+                    return Some("its passkey confirmation was used already".into());
+                }
+                log(&format!("approval {}: allow confirmed by {}'s passkey", r.id, a.body.approver));
+                None
+            }
+        }
+    }
+
+    /// What the page's passkey part shows.
+    fn passkey_state(&self) -> Value {
+        let Some(team) = self.team_state() else { return json!({ "in_team": false }) };
+        let me = self.key.public();
+        let origin = origin_for(&team);
+        let mine = pt::counting(&team, &self.person);
+        let screen = pt::screen_trusted(&team, &me);
+        let now = util::now_ms();
+        let waiting: Vec<Value> = {
+            let ap = self.approvals.lock().unwrap();
+            ap.inbound
+                .values()
+                .filter(|i| now < i.request.body.deadline)
+                .map(|i: &Inbound| {
+                    let r = &i.request.body;
+                    let owner_machine = team.member(&r.origin).map(|m| m.machine.clone()).unwrap_or_default();
+                    json!({
+                        "id": r.id, "owner": r.owner, "machine": owner_machine, "tool": r.tool, "label": r.label,
+                        "deadline": r.deadline,
+                    })
+                })
+                .collect()
+        };
+        // Bind requests of teammates this computer could bind: only on a computer with a screen.
+        let asks: Vec<Value> = if screen {
+            team.passkeys
+                .asks
+                .iter()
+                .filter_map(|(sig, a)| {
+                    let f = pt::check_ask(&team, a).ok()?;
+                    if now - f.made_at > pt::ASK_LIFE_MS
+                        || pt::counting(&team, &f.person).iter().any(|b| b.credential == f.credential)
+                    {
+                        return None;
+                    }
+                    let machine = team.member(&a.by).map(|m| m.machine.clone()).unwrap_or_default();
+                    Some(json!({ "ask": sig, "person": f.person, "machine": machine, "words": passkey::words(&f.key) }))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let older: Vec<String> = team
+            .active()
+            .filter(|m| pt::declared(&team, &m.endpoint).is_none())
+            .map(|m| format!("{}/{}", m.person, m.machine))
+            .collect();
+        json!({
+            "in_team": true,
+            "screen": screen,
+            "no_screen": pt::declared(&team, &me) == Some(NO_SCREEN),
+            "checking": pt::confirm_origin(&team),
+            "origin": origin.as_ref().ok(),
+            "why_not": origin.err(),
+            "passkeys": mine.len(),
+            "waiting": waiting,
+            "asks": asks,
+            "not_checking": older,
+        })
+    }
+
+    /// `POST /api/passkey/begin`: the record of allowing a request waiting for this person's answer, for the confirm
+    /// page, and the request's input, which the page hands it by message.
+    fn passkey_begin(&self, b: BeginBody) -> Result<Value> {
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        let origin = origin_for(&team).map_err(|e| anyhow!(e))?;
+        if !plain_opener(&b.opener) {
+            bail!("This page's address is not one a confirmation can go back to.");
+        }
+        let keys = pt::counting(&team, &self.person);
+        if keys.is_empty() {
+            bail!("No passkey of yours counts in this team yet: add one first.");
+        }
+        let now = util::now_ms();
+        let entry = self.approvals.lock().unwrap().inbound.get(&b.request).cloned();
+        let entry = entry
+            .ok_or_else(|| anyhow!("No request {} waits for your answer here.", util::one_line(&b.request, 40)))?;
+        let r = &entry.request.body;
+        if r.deadline - now < 30_000 {
+            bail!("Too little time is left to answer this request.");
+        }
+        let domain = crate::grant::domain(&team);
+        self.grantee_holds(&team, &domain, &entry.grant, r, now).map_err(|w| anyhow!("Nothing was answered: {w}."))?;
+        let stamp = Stamp { nonce: random_hex(), made_at: now, expires_at: (now + MAX_LIFE_MS).min(r.deadline) };
+        let record = approval_record(&team, r, &entry.input, &entry.grant, &self.key.public(), &stamp, &origin)
+            .map_err(|e| anyhow!(e))?;
+        let creds: Vec<String> = keys.iter().map(|k| k.credential.clone()).collect();
+        let url =
+            format!("{origin}{}#r={}&c={}&o={}", passkey::pages::CONFIRM_PATH, b64(&record), creds.join(","), b.opener);
+        self.passkeys.pending.lock().unwrap().insert(
+            stamp.nonce.clone(),
+            Pending {
+                what: What::Approval { request: r.id.clone() },
+                record,
+                origin: origin.clone(),
+                expires_at: stamp.expires_at,
+            },
+        );
+        Ok(json!({ "url": url, "nonce": stamp.nonce, "origin": origin, "input": entry.input }))
+    }
+
+    /// `POST /api/passkey/finish`: the confirm page's answer. Checked here against the record this computer made, then
+    /// the allow is signed and sent with the proof; the gate computer checks it again.
+    fn passkey_finish(&self, b: FinishBody) -> Result<Value> {
+        let p = self.passkeys.pending.lock().unwrap().remove(&b.nonce);
+        let p = p.ok_or_else(|| anyhow!("This confirmation does not wait here: it was used, or it expired."))?;
+        let What::Approval { request } = p.what else { bail!("This answer is not a confirmation.") };
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        let proof = Proof { record: b64(&p.record), assertion: b.assertion };
+        passkey::check_proof(&proof, &p.record, CONFIRM_LABEL, &p.origin, &pt::counting(&team, &self.person))
+            .map_err(|why| anyhow!("Nothing was answered: the passkey's answer does not hold ({why})."))?;
+        let said = self.answer_approval_with(&request, Decision::Allow, "", Some(proof))?;
+        Ok(json!({ "said": said }))
+    }
+
+    /// `POST /api/passkey/register/begin`: the bind record for the register page.
+    fn passkey_register_begin(&self, b: OpenerBody) -> Result<Value> {
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        let origin = origin_for(&team).map_err(|e| anyhow!(e))?;
+        if team.active().count() < 2 {
+            bail!(
+                "Passkeys confirm what your teammates' computers act on: a team of one computer has nothing to confirm."
+            );
+        }
+        if !plain_opener(&b.opener) {
+            bail!("This page's address is not one a passkey can go back to.");
+        }
+        let mut uid = [0u8; 16];
+        getrandom::fill(&mut uid).expect("system randomness");
+        let now = util::now_ms();
+        let nonce = random_hex();
+        let base = pt::bind_base(&team, &self.key.public(), &origin, &b64(&uid), &nonce, now);
+        let bytes = passkey::record_bytes(&base).map_err(|e| anyhow!(e))?;
+        let url = format!("{origin}{}#b={}&o={}", passkey::pages::REGISTER_PATH, b64(&bytes), b.opener);
+        self.passkeys.pending.lock().unwrap().insert(
+            nonce.clone(),
+            Pending {
+                what: What::Register { base },
+                record: bytes,
+                origin: origin.clone(),
+                expires_at: now + MAX_LIFE_MS,
+            },
+        );
+        Ok(json!({ "url": url, "nonce": nonce, "origin": origin }))
+    }
+
+    /// `POST /api/passkey/register/finish`: the register page's bind record and proof of possession. The record must
+    /// be the one this computer wrote with only the passkey's own fields added; then this computer signs the bind
+    /// request into the team state, for a teammate (or this person's own computer with a screen) to bind.
+    fn passkey_register_finish(self: &Arc<Self>, b: RegisteredBody) -> Result<Value> {
+        let p = self.passkeys.pending.lock().unwrap().remove(&b.nonce);
+        let p = p.ok_or_else(|| anyhow!("This registration does not wait here: it was used, or it expired."))?;
+        let What::Register { base } = p.what else { bail!("This answer is not a registration.") };
+        let bytes = passkey::unb64(&b.record, passkey::MAX_RECORD, "record").map_err(|e| anyhow!(e))?;
+        let got = passkey::parse_record(&bytes).map_err(|e| anyhow!(e))?;
+        let mut same = got.clone();
+        for k in ["alg", "credential", "key"] {
+            same.as_object_mut().map(|o| o.remove(k));
+        }
+        if same != base {
+            bail!("Nothing was added: the register page sent another request than this computer made.");
+        }
+        let mut words = String::new();
+        self.change_projects(|t| {
+            let ask =
+                pt::ask(t, &self.key, &bytes, b.assertion.clone()).map_err(|e| anyhow!("Nothing was added: {e}."))?;
+            let f = pt::check_ask(t, &ask).map_err(|e| anyhow!(e))?;
+            words = passkey::words(&f.key);
+            Ok(String::new())
+        })?;
+        log(&format!("bind request for a passkey of {} made", self.person));
+        Ok(json!({
+            "words": words,
+            "said": format!(
+                "Your passkey is made. It counts once a teammate binds it: ask them to open their Huddle page and press \
+                 Bind beside your name, then read them the six words from the relay's page (not from here). They must \
+                 see the same six words."
+            ),
+        }))
+    }
+
+    /// `POST /api/passkey/bind`: on a computer with a screen, binds a teammate's (or this person's) passkey once the
+    /// person here confirms the six words in a window.
+    fn passkey_bind(self: &Arc<Self>, b: BindBody) -> Result<crate::proto::ConfirmStarted> {
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        if !pt::screen_trusted(&team, &self.key.public()) {
+            bail!("Only a computer with a screen that only its person reaches can bind a passkey.");
+        }
+        let ask =
+            team.passkeys.asks.get(&b.ask).cloned().ok_or_else(|| anyhow!("No such request to bind a passkey."))?;
+        let f = pt::check_ask(&team, &ask).map_err(|e| anyhow!("This request does not hold: {e}."))?;
+        let asker = team.member(&ask.by).map(|m| m.machine.clone()).unwrap_or_default();
+        let computers: Vec<String> =
+            team.active().filter(|m| m.person == f.person).map(|m| format!("{}/{}", m.person, m.machine)).collect();
+        let own = f.person == self.person;
+        let text = super::confirm::ConfirmText {
+            action: format!("Bind a passkey to {}", f.person),
+            body: format!(
+                "{}\n\n    {}\n\nThe passkey was made just now in a browser, asked for by {}/{asker}. {} It will count for \
+                 {}'s computers: {}. It lets {} confirm, from a browser, what teammates' computers act on.{}",
+                if own {
+                    "Check that these six words are the ones your browser's page shows:"
+                } else {
+                    "Check that these six words are the ones the person reads to you from the relay's page:"
+                },
+                passkey::words(&f.key),
+                f.person,
+                if own { "" } else { "If the words differ, cancel: someone else's key was sent." },
+                f.person,
+                computers.join(", "),
+                f.person,
+                if pt::confirm_origin(&team).is_none() {
+                    format!(
+                        "\n\nThis is the team's first passkey: from now on every updated computer checks confirmations from computers without a screen, at {}.",
+                        f.rp
+                    )
+                } else {
+                    String::new()
+                }
+            ),
+            command: "the Bind button on your Huddle page".into(),
+        };
+        let sig = b.ask.clone();
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                let mut said = String::new();
+                d.change_projects(|t| {
+                    let ask = t.passkeys.asks.get(&sig).cloned().ok_or_else(|| anyhow!("the request is gone"))?;
+                    let bound = pt::bind(t, &d.key, &ask, util::now_ms()).map_err(|e| anyhow!("{e}"))?;
+                    said = format!("Bound the passkey to {} ({} route).", f.person, bound.body.route);
+                    Ok(String::new())
+                })?;
+                log(&said);
+                Ok(said)
+            }),
+        )
+    }
+
+    /// `POST /api/passkey/remove`: takes one of this person's passkeys away. Lowers rights only: no window, no passkey.
+    fn passkey_remove(self: &Arc<Self>, b: RemoveBody) -> Result<Value> {
+        self.change_projects(|t| {
+            pt::remove(t, &self.key, &self.person, &b.credential);
+            Ok(String::new())
+        })?;
+        Ok(json!({ "said": "Removed." }))
+    }
+
+    /// Answers the page's `/api/passkey/...` requests.
+    pub(super) fn passkey_api(self: &Arc<Self>, path: &str, body: Option<&[u8]>) -> Option<Value> {
+        fn parse<T: serde::de::DeserializeOwned>(b: Option<&[u8]>) -> Option<T> {
+            serde_json::from_slice(b?).ok()
+        }
+        let said = |r: Result<Value>| r.unwrap_or_else(|e| json!({ "error": format!("{e:#}") }));
+        Some(match (path, body.is_some()) {
+            ("/api/passkey/state", false) => self.passkey_state(),
+            ("/api/passkey/begin", true) => said(self.passkey_begin(parse(body)?)),
+            ("/api/passkey/finish", true) => said(self.passkey_finish(parse(body)?)),
+            ("/api/passkey/register/begin", true) => said(self.passkey_register_begin(parse(body)?)),
+            ("/api/passkey/register/finish", true) => said(self.passkey_register_finish(parse(body)?)),
+            ("/api/passkey/bind", true) => said(self.passkey_bind(parse(body)?).map(|c| json!({ "confirm": c }))),
+            ("/api/passkey/remove", true) => said(self.passkey_remove(parse(body)?)),
+            ("/api/passkey/test-answer", true) if agent_seam() => {
+                let b: TestAnswerBody = parse(body)?;
+                said(self.answer_approval_with(&b.request, Decision::Allow, "", b.proof).map(|s| json!({ "said": s })))
+            }
+            ("/api/passkey/test-bind", true) if agent_seam() => {
+                let b: BindBody = parse(body)?;
+                said(
+                    self.change_projects(|t| {
+                        let ask = t.passkeys.asks.get(&b.ask).cloned().ok_or_else(|| anyhow!("no such request"))?;
+                        let me = self.key.public();
+                        let ts = t.member(&me).map(|m| m.ts).unwrap_or_default();
+                        let pinned = t
+                            .active()
+                            .filter(|m| m.person == self.person)
+                            .map(|m| pt::Pin { endpoint: m.endpoint, ts: m.ts })
+                            .collect();
+                        let body = pt::Binding {
+                            v: 1,
+                            ask,
+                            route: pt::OWN_SCREEN.into(),
+                            pinned,
+                            signer_ts: ts,
+                            ts: util::now_ms(),
+                        };
+                        let s = Signed::new(body, &self.key, &t.id, pt::BIND_KIND);
+                        t.passkeys.bindings.insert(s.sig.clone(), s);
+                        Ok("bound here, by this computer itself".into())
+                    })
+                    .map(|s| json!({ "said": s })),
+                )
+            }
+            _ => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::approvals::tests::{World, answer, asked, start, world};
+    use super::*;
+    use crate::passkey::{ES256, testkit::Soft};
+
+    const ORIGIN: &str = "https://relay.example.com";
+
+    /// The world of the approval tests, with bob's xps a computer without a screen whose passkey alex's laptop bound
+    /// (the team's first, which sets the confirm origin).
+    fn with_passkey(w: &World) -> Soft {
+        let soft = Soft::new(ES256, "bob-phone");
+        let mut t = w.a.team_state().unwrap();
+        pt::declare(&mut t, &w.a.key, w.a.key.public(), SCREEN);
+        pt::declare(&mut t, &w.b.key, w.b.key.public(), NO_SCREEN);
+        let mut base = pt::bind_base(&t, &w.b.key.public(), ORIGIN, &soft.user_id, &"a".repeat(32), util::now_ms());
+        let o = base.as_object_mut().unwrap();
+        o.insert("alg".into(), soft.alg().into());
+        o.insert("credential".into(), soft.credential.clone().into());
+        o.insert("key".into(), b64(&soft.spki()).into());
+        let bytes = passkey::record_bytes(&base).unwrap();
+        let a = soft.assert(ORIGIN, &passkey::challenge(passkey::BIND_LABEL, &bytes));
+        let ask = pt::ask(&mut t, &w.b.key, &bytes, a).unwrap();
+        pt::bind(&mut t, &w.a.key, &ask, util::now_ms()).unwrap();
+        w.a.inner.lock().unwrap().team = Some(t.clone());
+        w.b.inner.lock().unwrap().team = Some(t);
+        soft
+    }
+
+    /// A proof by `soft` of allowing `r` (with `input`) from bob's xps.
+    fn proof(w: &World, soft: &Soft, r: &ApprovalRequest, input: &str, nonce: &str) -> Proof {
+        let t = w.a.team_state().unwrap();
+        let now = util::now_ms();
+        let stamp = Stamp { nonce: nonce.into(), made_at: now, expires_at: (now + 60_000).min(r.deadline) };
+        let rec = approval_record(&t, r, input, &w.grant, &w.b.key.public(), &stamp, ORIGIN).unwrap();
+        Proof { record: b64(&rec), assertion: soft.assert(ORIGIN, &passkey::challenge(CONFIRM_LABEL, &rec)) }
+    }
+
+    #[tokio::test]
+    async fn the_gate_takes_an_allow_from_a_computer_without_a_screen_only_with_the_persons_passkey() {
+        let w = world();
+        let soft = with_passkey(&w);
+        let (h, frames) = start(&w.a, w.ask()).await;
+        let (req, _, input) = asked(&frames[0].1);
+        let r = &req.body;
+        let bob = w.b.key.public();
+        let allow = || answer(&w, r, &w.b.key, Decision::Allow);
+        let e = w.a.take_approval_answer(bob, allow()).unwrap_err();
+        assert!(e.contains("carries no passkey confirmation"), "{e}");
+        let agent = Soft::new(ES256, "agent");
+        let e =
+            w.a.take_approval_answer_with(bob, allow(), Some(proof(&w, &agent, r, &input, &"1".repeat(32))))
+                .unwrap_err();
+        assert!(e.contains("not bound to this person"), "{e}");
+        let e =
+            w.a.take_approval_answer_with(bob, allow(), Some(proof(&w, &soft, r, "{}", &"2".repeat(32)))).unwrap_err();
+        assert!(e.contains("another record"), "a proof of another input: {e}");
+        let mut other = r.clone();
+        other.id = ulid::Ulid::generate().to_string();
+        let e =
+            w.a.take_approval_answer_with(bob, allow(), Some(proof(&w, &soft, &other, &input, &"3".repeat(32))))
+                .unwrap_err();
+        assert!(e.contains("another record"), "a proof of another request: {e}");
+        let good = proof(&w, &soft, r, &input, &"4".repeat(32));
+        assert_eq!(w.a.take_approval_answer_with(bob, allow(), Some(good.clone())), Ok(()));
+        assert!(matches!(h.await.unwrap(), super::super::approvals::Decided::Allowed { .. }));
+        // The same proof again, for a second request: refused.
+        let (_h, frames) = start(&w.a, w.ask()).await;
+        let (req2, _, _) = asked(&frames[0].1);
+        let e =
+            w.a.take_approval_answer_with(bob, answer(&w, &req2.body, &w.b.key, Decision::Allow), Some(good))
+                .unwrap_err();
+        assert!(e.contains("another record"), "{e}");
+        // A refusal needs nothing.
+        assert_eq!(w.a.take_approval_answer(bob, answer(&w, &req2.body, &w.b.key, Decision::Refuse)), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_team_without_a_confirm_origin_works_as_before() {
+        let w = world();
+        let (h, frames) = start(&w.a, w.ask()).await;
+        let (req, _, _) = asked(&frames[0].1);
+        assert_eq!(
+            w.a.take_approval_answer(w.b.key.public(), answer(&w, &req.body, &w.b.key, Decision::Allow)),
+            Ok(())
+        );
+        assert!(matches!(h.await.unwrap(), super::super::approvals::Decided::Allowed { .. }));
+    }
+
+    #[tokio::test]
+    async fn the_approvers_page_makes_the_record_the_gate_expects_and_sends_the_proof() {
+        let w = world();
+        let soft = with_passkey(&w);
+        let (h, frames) = start(&w.a, w.ask()).await;
+        let (req, grant, input) = asked(&frames[0].1);
+        let _ = w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input.clone());
+        let begun =
+            w.b.passkey_begin(BeginBody { request: req.body.id.clone(), opener: "http://127.0.0.1:4000".into() })
+                .unwrap();
+        let url = begun["url"].as_str().unwrap();
+        assert!(url.starts_with("https://relay.example.com/huddle/confirm#r="), "{url}");
+        assert_eq!(begun["input"].as_str(), Some(input.as_str()), "the input goes by message, not in the address");
+        assert!(!url.contains(&input));
+        let nonce = begun["nonce"].as_str().unwrap().to_string();
+        let rec = w.b.passkeys.pending.lock().unwrap().get(&nonce).unwrap().record.clone();
+        // An answer over another record is refused here already.
+        let bad = soft.assert(ORIGIN, &passkey::challenge(CONFIRM_LABEL, b"{}"));
+        assert!(w.b.passkey_finish(FinishBody { nonce: nonce.clone(), assertion: bad }).is_err());
+        assert!(
+            w.b.passkey_finish(FinishBody {
+                nonce: nonce.clone(),
+                assertion: soft.assert(ORIGIN, &passkey::challenge(CONFIRM_LABEL, &rec))
+            })
+            .is_err(),
+            "a nonce is good once"
+        );
+        let begun =
+            w.b.passkey_begin(BeginBody { request: req.body.id.clone(), opener: "http://127.0.0.1:4000".into() })
+                .unwrap();
+        let nonce = begun["nonce"].as_str().unwrap().to_string();
+        let rec = w.b.passkeys.pending.lock().unwrap().get(&nonce).unwrap().record.clone();
+        let said =
+            w.b.passkey_finish(FinishBody {
+                nonce,
+                assertion: soft.assert(ORIGIN, &passkey::challenge(CONFIRM_LABEL, &rec)),
+            })
+            .unwrap();
+        assert!(said["said"].as_str().unwrap().starts_with("Allowed."), "{said}");
+        let sent = super::super::approvals::tests::sent(&w.b);
+        let (answer, proof) = sent
+            .into_iter()
+            .find_map(|(_, f)| match f {
+                crate::net::Wire::ApprovalAnswer { answer, proof } => Some((*answer, proof.map(|p| *p))),
+                _ => None,
+            })
+            .unwrap();
+        assert!(proof.is_some());
+        assert_eq!(w.a.take_approval_answer_with(w.b.key.public(), answer, proof), Ok(()));
+        assert!(matches!(h.await.unwrap(), super::super::approvals::Decided::Allowed { .. }));
+    }
+
+    #[test]
+    fn no_screen_comes_from_the_setting_or_a_workspace_product() {
+        // Read from the environment: only checked here that the table is well formed.
+        assert!(NO_SCREEN_VARS.iter().all(|(k, _)| k.chars().all(|c| c.is_ascii_uppercase() || c == '_')));
+    }
+}

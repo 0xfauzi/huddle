@@ -661,7 +661,10 @@ impl Daemon {
     }
 
     /// Applies a change to the team's projects here, then tells teammates, each of which is told again what it may see.
-    fn change_projects(self: &Arc<Self>, change: impl FnOnce(&mut TeamState) -> Result<String>) -> Result<String> {
+    pub(super) fn change_projects(
+        self: &Arc<Self>,
+        change: impl FnOnce(&mut TeamState) -> Result<String>,
+    ) -> Result<String> {
         let (said, state) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;

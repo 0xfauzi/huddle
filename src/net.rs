@@ -121,6 +121,10 @@ pub enum Wire {
     /// The approver's signed answer, to the gate machine.
     ApprovalAnswer {
         answer: Box<Signed<crate::approval::ApprovalAnswer>>,
+        /// A passkey's confirmation of an allow from a computer without a screen (see `passkey`). An engine from before
+        /// it leaves it out, and ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proof: Option<Box<crate::passkey::Proof>>,
     },
     /// From the gate machine to the machines it asked: how the request was settled (`allowed by NAME`, `refused by
     /// NAME`, `timed out`, `withdrawn`).
@@ -1907,8 +1911,8 @@ impl Net {
                 }
             }
             Wire::ApprovalReceived { request, state } => daemon.take_approval_received(peer, request, state),
-            Wire::ApprovalAnswer { answer } => {
-                let _ = daemon.take_approval_answer(peer, *answer);
+            Wire::ApprovalAnswer { answer, proof } => {
+                let _ = daemon.take_approval_answer_with(peer, *answer, proof.map(|p| *p));
             }
             Wire::ApprovalSettled { request, outcome } => daemon.take_approval_settled(peer, request, outcome),
             Wire::RelayCheckAsk { url } => daemon.take_relay_check(peer, url),
@@ -2774,7 +2778,10 @@ mod tests {
                 input,
             },
             Wire::ApprovalReceived { request: request.id.clone(), state: "queued".into() },
-            Wire::ApprovalAnswer { answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)) },
+            Wire::ApprovalAnswer {
+                answer: Box::new(Signed::new(answer, &key, &domain, crate::approval::ANSWER_KIND)),
+                proof: None,
+            },
             Wire::ApprovalSettled { request: request.id.clone(), outcome: "timed out".into() },
         ];
         let tags = ["approval_ask", "approval_received", "approval_answer", "approval_settled"];

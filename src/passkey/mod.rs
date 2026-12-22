@@ -20,8 +20,6 @@ use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Announced by a computer that checks passkey proofs.
-pub const FEATURE: &str = "passkeys-v1";
 /// The label of a confirmation's challenge.
 pub const CONFIRM_LABEL: &str = "huddle confirm v1";
 /// The label of a binding's proof of possession.

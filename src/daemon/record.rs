@@ -310,7 +310,7 @@ pub(crate) mod fixture {
         let answer = sent(b)
             .into_iter()
             .find_map(|(_, f)| match f {
-                Wire::ApprovalAnswer { answer } => Some(*answer),
+                Wire::ApprovalAnswer { answer, .. } => Some(*answer),
                 _ => None,
             })
             .expect("an answer frame");

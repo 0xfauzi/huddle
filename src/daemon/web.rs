@@ -68,6 +68,7 @@ const VIEW_CHECK_SECS: u64 = 5;
 
 const PAGE_HTML: &str = include_str!("../web/page.html");
 const PAGE_CSS: &str = include_str!("../web/page.css");
+const PASSKEY_JS: &str = include_str!("../web/passkey.js");
 const PAGE_JS: &str = include_str!("../web/page.js");
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -165,7 +166,9 @@ fn secure(mut r: Response, nonce: Option<&str>) -> Response {
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    // Not `same-origin`: the passkey confirm page that this page opens on the team's relay must keep its opener to
+    // send the answer back (see `passkeys`). Another site that opens this page still gets no handle on it.
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin-allow-popups"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
     r
 }
@@ -229,6 +232,7 @@ fn asset(name: &str) -> Option<(&'static str, Bytes)> {
     Some(match name {
         "page.css" => ("text/css; charset=utf-8", Bytes::from_static(PAGE_CSS.as_bytes())),
         "page.js" => ("text/javascript; charset=utf-8", Bytes::from_static(PAGE_JS.as_bytes())),
+        "passkey.js" => ("text/javascript; charset=utf-8", Bytes::from_static(PASSKEY_JS.as_bytes())),
         "host.woff2" => ("font/woff2", Bytes::from_static(HOST_FONT)),
         "mono.woff2" => ("font/woff2", Bytes::from_static(MONO_FONT)),
         "hyphen.woff2" => ("font/woff2", Bytes::from_static(HYPHEN_FONT)),
@@ -239,7 +243,13 @@ fn asset(name: &str) -> Option<(&'static str, Bytes)> {
 /// The bytes the page's files add to the program.
 #[cfg(test)]
 pub fn page_bytes() -> usize {
-    PAGE_HTML.len() + PAGE_CSS.len() + PAGE_JS.len() + HOST_FONT.len() + MONO_FONT.len() + HYPHEN_FONT.len()
+    PAGE_HTML.len()
+        + PAGE_CSS.len()
+        + PAGE_JS.len()
+        + PASSKEY_JS.len()
+        + HOST_FONT.len()
+        + MONO_FONT.len()
+        + HYPHEN_FONT.len()
 }
 
 /// What a request is, once its headers passed the checks every request must pass.
@@ -692,6 +702,10 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            p if p.starts_with("/api/passkey/") => match self.passkey_api(p, None) {
+                Some(v) => reply_json(v),
+                None => refuse(StatusCode::NOT_FOUND),
+            },
             "/api/confirm" => {
                 let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
                 match self.confirm_wait(t, 0).await {
@@ -712,6 +726,10 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         match path {
+            p if p.starts_with("/api/passkey/") => match self.passkey_api(p, Some(body)) {
+                Some(v) => reply_json(v),
+                None => refuse(StatusCode::BAD_REQUEST),
+            },
             "/api/act" => {
                 let Some(b) = parse::<ActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 if let crate::live::Action::Leave = b.action {

@@ -202,7 +202,7 @@ impl Daemon {
         if tamper().as_deref() == Some("replay") {
             let last = self.approvals.lock().unwrap().last_answer.clone();
             if let Some(a) = last {
-                self.send_approval_wire(&peer, Wire::ApprovalAnswer { answer: Box::new(a) });
+                self.send_approval_wire(&peer, Wire::ApprovalAnswer { answer: Box::new(a), proof: None });
             }
         }
         let b = &r.body;
@@ -418,6 +418,17 @@ impl Daemon {
     /// Signs this person's answer to the request `id` and sends it to the gate machine; kept to send when it connects,
     /// until the deadline, if it is not connected now. The request leaves the inbox.
     pub(super) fn answer_approval(&self, id: &str, decision: Decision, note: &str) -> Result<String> {
+        self.answer_approval_with(id, decision, note, None)
+    }
+
+    /// `answer_approval`, with a passkey's confirmation of the allow sent beside it (see `passkeys`).
+    pub(super) fn answer_approval_with(
+        &self,
+        id: &str,
+        decision: Decision,
+        note: &str,
+        proof: Option<crate::passkey::Proof>,
+    ) -> Result<String> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
         let domain = grant::domain(&team);
         let now = util::now_ms();
@@ -470,7 +481,10 @@ impl Daemon {
             }
             ap.inbound.len()
         };
-        let frame = || Wire::ApprovalAnswer { answer: Box::new(signed.clone()) };
+        if let Some(p) = &proof {
+            self.passkey_keep_proof(&signed.sig, p);
+        }
+        let frame = || Wire::ApprovalAnswer { answer: Box::new(signed.clone()), proof: proof.clone().map(Box::new) };
         let delivered = self.send_approval_wire(&r.origin, frame());
         #[cfg(debug_assertions)]
         if tamper().as_deref() == Some("replay") {
@@ -793,7 +807,7 @@ mod tests {
         let sync = w.b.approval_sync_for(&w.a.key.public());
         assert_eq!(sync.len(), 1);
         assert!(w.b.approval_sync_for(&w.a.key.public()).is_empty());
-        let Wire::ApprovalAnswer { answer } = &sync[0] else { panic!("not an answer") };
+        let Wire::ApprovalAnswer { answer, .. } = &sync[0] else { panic!("not an answer") };
         assert_eq!(w.a.take_approval_answer(w.b.key.public(), (**answer).clone()), Ok(()));
         assert!(matches!(h.await.unwrap(), super::super::approvals::Decided::Allowed { .. }));
         // An answer whose deadline passed is not sent.

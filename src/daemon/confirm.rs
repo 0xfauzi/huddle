@@ -245,7 +245,10 @@ impl Daemon {
             let uncounted = matches!(&said, Confirmation::Confirmed)
                 || matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
             let done = match said {
-                Confirmation::Confirmed => match then(&this) {
+                Confirmation::Confirmed => match {
+                    this.passkey_window_answered();
+                    then(&this)
+                } {
                     Ok(said) => (ConfirmState::Confirmed, said),
                     Err(e) => (ConfirmState::Refused, format!("{e:#}")),
                 },
@@ -393,7 +396,10 @@ impl Daemon {
                 Err(e) => (ConfirmState::Refused, format!("Nothing was answered: {e:#}.")),
             };
             let done = match outcome {
-                ApprovalOutcome::Allowed { note } => sent(then(&this, Decision::Allow, note)),
+                ApprovalOutcome::Allowed { note } => {
+                    this.passkey_window_answered();
+                    sent(then(&this, Decision::Allow, note))
+                }
                 ApprovalOutcome::Refused { note } => sent(then(&this, Decision::Refuse, note)),
                 ApprovalOutcome::Closed(why) => (ConfirmState::Refused, format!("Nothing was answered: {why}.")),
                 ApprovalOutcome::Unavailable(why) => (

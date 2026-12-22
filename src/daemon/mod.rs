@@ -22,6 +22,7 @@ mod live_codex;
 mod mail;
 mod notify;
 mod ownrelay;
+mod passkeys;
 mod reason;
 mod record;
 #[cfg(test)]
@@ -119,6 +120,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().history_prune_loop());
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
+    tokio::spawn(daemon.clone().passkey_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -217,6 +219,8 @@ pub struct Daemon {
     heard: Mutex<HashMap<String, bool>>,
     /// The team's relay on this computer, and sending the team's member list to its relay (see `ownrelay`).
     own_relay: ownrelay::Own,
+    /// Passkey confirmations started here, and nonces used here as a checker (see `passkeys`). Leaf locks.
+    passkeys: passkeys::State,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
     #[cfg(test)]
     fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
@@ -433,6 +437,7 @@ impl Daemon {
             hooks_seen: Default::default(),
             heard: Default::default(),
             own_relay: Default::default(),
+            passkeys: Default::default(),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
             #[cfg(test)]

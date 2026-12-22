@@ -386,6 +386,7 @@ impl Daemon {
     }
 
     /// What is wrong with answer `a` from `peer` to the waiting request `o`, if anything.
+    #[allow(clippy::too_many_arguments)]
     fn answer_fault(
         &self,
         team: &TeamState,
@@ -393,6 +394,7 @@ impl Daemon {
         o: &Outbound,
         peer: EndpointId,
         a: &Signed<ApprovalAnswer>,
+        proof: Option<&crate::passkey::Proof>,
         now: i64,
     ) -> Option<String> {
         let b = &a.body;
@@ -417,12 +419,25 @@ impl Daemon {
         if !self.may_use_under(&b.approver, &a.by, Right::Approve, &o.sref, now, &b.grant) {
             return Some("the grant it names does not give its approver approve over this session now".into());
         }
+        if let Some(why) = self.passkey_answer_fault(team, &o.request.body, &o.input, a, proof, now) {
+            return Some(why);
+        }
         None
     }
 
     /// An answer from `peer`: the first valid one for a waiting request decides it, once. Anything else is rejected
     /// (and recorded, up to `MAX_REJECTED_ROWS` per request), and the request stays waiting.
     pub fn take_approval_answer(&self, peer: EndpointId, a: Signed<ApprovalAnswer>) -> Result<(), String> {
+        self.take_approval_answer_with(peer, a, None)
+    }
+
+    /// `take_approval_answer`, with the passkey confirmation that came beside the answer, if any.
+    pub fn take_approval_answer_with(
+        &self,
+        peer: EndpointId,
+        a: Signed<ApprovalAnswer>,
+        proof: Option<crate::passkey::Proof>,
+    ) -> Result<(), String> {
         let Some(team) = self.team_state() else { return Err("this machine is in no team".into()) };
         let domain = grant::domain(&team);
         let now = util::now_ms();
@@ -457,7 +472,7 @@ impl Daemon {
             log(&format!("approval answer from {} rejected: {why}", peer.fmt_short()));
             return Err(why.into());
         };
-        let fault = self.answer_fault(&team, &domain, o, peer, &a, now);
+        let fault = self.answer_fault(&team, &domain, o, peer, &a, proof.as_ref(), now);
         let fault = match fault {
             Some(why) => Some(why),
             None => {
@@ -566,7 +581,13 @@ impl Daemon {
         let (theirs, rest): (Vec<_>, Vec<_>) =
             std::mem::take(&mut ap.undelivered).into_iter().partition(|a| a.body.origin == *peer);
         ap.undelivered = rest;
-        theirs.into_iter().map(|a| Wire::ApprovalAnswer { answer: Box::new(a) }).collect()
+        theirs
+            .into_iter()
+            .map(|a| {
+                let proof = self.passkey_proof_for(&a.sig);
+                Wire::ApprovalAnswer { answer: Box::new(a), proof }
+            })
+            .collect()
     }
 
     /// The requests waiting for this person's answer, earliest deadline first, and this machine's requests waiting for
@@ -1104,7 +1125,7 @@ pub(super) mod tests {
         let ans = sent(&w.b)
             .into_iter()
             .find_map(|(_, f)| match f {
-                Wire::ApprovalAnswer { answer } => Some(*answer),
+                Wire::ApprovalAnswer { answer, .. } => Some(*answer),
                 _ => None,
             })
             .unwrap();

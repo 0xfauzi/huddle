@@ -492,14 +492,16 @@ pub fn remove(team: &mut TeamState, key: &SecretKey, person: &str, credential: &
     team.passkeys.removes.insert(e.sig.clone(), e);
 }
 
-/// Sets or changes the confirm origin (a change counts only once seconded).
+/// Sets or changes the confirm origin (a change counts only once seconded). Not on a page or command yet (CONNECT.md).
+#[allow(dead_code)]
 pub fn set_origin(team: &mut TeamState, key: &SecretKey, origin: &str) -> Signed<OriginSet> {
     let s = Signed::new(OriginSet { v: 1, origin: origin.into(), ts: now_after(0) }, key, &team.id, ORIGIN_KIND);
     team.passkeys.origins.insert(s.sig.clone(), s.clone());
     s
 }
 
-/// A second person's agreement to an origin change.
+/// A second person's agreement to an origin change. Not on a page or command yet (CONNECT.md).
+#[allow(dead_code)]
 pub fn second(team: &mut TeamState, key: &SecretKey, entry: &str) {
     let s = Signed::new(OriginSecond { v: 1, entry: entry.into(), ts: now_after(0) }, key, &team.id, SECOND_KIND);
     team.passkeys.seconds.insert(s.sig.clone(), s);
