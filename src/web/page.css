@@ -421,6 +421,13 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .ad9o code{font-size:16px}.ad9o span{color:var(--mid);font-size:15px}.ad9o[aria-checked=true] code{font-weight:600}.ad9t .f9{width:16em;max-width:100%}
 .key9{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:6px 0 10px}.key9 code{font-size:15px;overflow-wrap:anywhere}
 .cmd9{font-size:14px;line-height:20px;margin:6px 0 10px;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.pr9 b{overflow-wrap:anywhere}.pr9.stk{transform:none}.pr9.stk b{display:block;font-size:22px;line-height:24px;margin:0}.pr9.stk.lg b{font-size:17px;line-height:20px;letter-spacing:-.02em}.pr9.stk span{display:block;font-size:14px;line-height:20px;margin-top:2px}
+.ev9{white-space:normal}
+.rl9n,.rl9t{transform:translateY(-100%);white-space:normal;overflow-wrap:anywhere;max-width:none;text-overflow:clip}.rl9n.sm{font-size:16px;line-height:20px}
+.pn.wr{transform:none;white-space:normal;overflow-wrap:anywhere;line-height:22px}
+/* targets: 24 px or more everywhere on the first screens, 44 on a phone */
+#start .row9>.lnk{min-height:24px;padding-block:2px}#start .pick,#start .ag9miss .lnk{position:relative}#start .pick::after,#start .ag9miss .lnk::after{content:'';position:absolute;inset:-12px -14px}
+@media(max-width:480px){#start .k,#start .opt9,#start .ad9o,#start .row9>.lnk,#start .f9{min-height:44px}#start .row9>.lnk{min-width:44px}#start .row9>.lnk{display:inline-flex;align-items:center;justify-content:center}}
 .jn9{z-index:1}.jn9 b{display:block;font-size:24px;line-height:28px;letter-spacing:-.03em;font-weight:600}.jn9 span{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:4px;max-width:60ch}
 
 

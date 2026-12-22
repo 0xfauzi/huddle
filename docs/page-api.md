@@ -16,7 +16,11 @@ there, and `tests/e2e/page_story.py` drives the page against real daemons throug
     Huddle restarts.
   - `POST /api/relay/test` takes `{url}` and answers `{ok, answered, serves, said, url, key}`: `answered` false only when
     nothing answered at that address; `serves` true or false for Huddle's own relay (whether it lets the team in), null
-    for another relay. `key` is the team's key, this computer's before a team exists. It changes nothing, so no window.
+    for another relay. `key` is the team's key, this computer's before a team exists. A failed test also carries `why`:
+    `address` (not an address), `name` (no computer has that name), `nothing` (nothing listens there), `slow` (no
+    answer in time), `cert` (a certificate this computer does not trust), `tls` (it answered, not over https),
+    `not-relay` (a server answered, and it is not a Huddle relay) or `other`; the page says each in its own words and
+    never shows `said` for these. It changes nothing, so no window.
 
   Until then the page asks no relay question: it shows the relay step and the Network block on This computer only
   when `GET /api/team` lists `relay_choices`, and starts a team without a `relay` field (this daemon refuses unknown
@@ -105,7 +109,7 @@ so.
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
 | `fix(id)` | `POST /api/health/repair` | `{repairs: [id]}` | `{said}` or `{confirm}` |
 | `relay(relay, end_live)` | `POST /api/relay` (+ `relay` **relay**) | `{url, relay, end_live}` | `{confirm}`, then a restart |
-| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key}`: it changes nothing, so no window |
+| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key, why}`: it changes nothing, so no window |
 | `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, person, where, repo, tool, summary, asked_here, answer, by, note}]}` |
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine}` |
