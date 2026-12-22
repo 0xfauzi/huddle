@@ -109,6 +109,100 @@ fn guess(addrs: &[SocketAddr]) -> Option<String> {
     ips.first().map(|ip| ip.to_string())
 }
 
+/// One address of this computer, for the page: `kind` is "network" (a private address: the same network), "vpn" (a
+/// VPN's interface or its range), "public", or "name" (a name typed before).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(super) struct Address {
+    pub address: String,
+    pub kind: &'static str,
+    pub interface: Option<String>,
+}
+
+/// What reaching this address takes. Interface names of the common VPNs (WireGuard, Tailscale, ZeroTier, OpenVPN and
+/// the system's tunnels) and the shared range Tailscale uses (100.64.0.0/10) say "vpn"; "only-here" is never offered.
+fn kind_of(ip: &IpAddr, interface: &str) -> &'static str {
+    let tunnel =
+        ["tun", "utun", "wg", "tailscale", "zt", "ppp", "ipsec", "tap"].iter().any(|p| interface.starts_with(p));
+    match ip {
+        _ if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() => "only-here",
+        IpAddr::V4(v4) if v4.is_link_local() => "only-here",
+        IpAddr::V6(v6) if (v6.segments()[0] & 0xffc0) == 0xfe80 => "only-here",
+        // container and virtual machine bridges on this computer reach only this computer
+        _ if ["docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "lxc", "cni", "podman"]
+            .iter()
+            .any(|p| interface.starts_with(p)) =>
+        {
+            "only-here"
+        }
+        _ if tunnel => "vpn",
+        IpAddr::V4(v4) if v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64 => "vpn",
+        IpAddr::V4(v4) if v4.is_private() => "network",
+        IpAddr::V6(v6) if (v6.segments()[0] & 0xfe00) == 0xfc00 => "network",
+        _ => "public",
+    }
+}
+
+fn rank(kind: &str) -> u8 {
+    match kind {
+        "network" => 0,
+        "vpn" => 1,
+        "public" => 2,
+        _ => 3,
+    }
+}
+
+/// This computer's own addresses, with the interface each is on, from the system (getifaddrs).
+#[cfg(unix)]
+fn local_addresses() -> Vec<(IpAddr, String)> {
+    let mut out = Vec::new();
+    // SAFETY: getifaddrs hands a list this function only reads, and frees before it returns.
+    unsafe {
+        let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut head) != 0 {
+            return out;
+        }
+        let mut p = head;
+        while !p.is_null() {
+            let a = &*p;
+            p = a.ifa_next;
+            if a.ifa_addr.is_null() || a.ifa_flags & (libc::IFF_UP as libc::c_uint) == 0 {
+                continue;
+            }
+            let name = std::ffi::CStr::from_ptr(a.ifa_name).to_string_lossy().into_owned();
+            match (*a.ifa_addr).sa_family as i32 {
+                libc::AF_INET => {
+                    let s = &*(a.ifa_addr as *const libc::sockaddr_in);
+                    out.push((IpAddr::V4(Ipv4Addr::from(u32::from_be(s.sin_addr.s_addr))), name));
+                }
+                libc::AF_INET6 => {
+                    let s = &*(a.ifa_addr as *const libc::sockaddr_in6);
+                    out.push((IpAddr::V6(std::net::Ipv6Addr::from(s.sin6_addr.s6_addr)), name));
+                }
+                _ => {}
+            }
+        }
+        libc::freeifaddrs(head);
+    }
+    out
+}
+
+/// This computer's own addresses, elsewhere: the one the system would send from towards each private range. A UDP
+/// socket that only connects sends nothing.
+#[cfg(not(unix))]
+fn local_addresses() -> Vec<(IpAddr, String)> {
+    let mut out = Vec::new();
+    for to in ["10.255.255.254:9", "172.31.255.254:9", "192.168.255.254:9", "100.127.255.254:9"] {
+        let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") else { continue };
+        if s.connect(to).is_ok()
+            && let Ok(a) = s.local_addr()
+            && !out.iter().any(|(ip, _)| *ip == a.ip())
+        {
+            out.push((a.ip(), String::new()));
+        }
+    }
+    out
+}
+
 /// Whether a teammate may have this computer test the relay at `url`. It asks for a relay on its own computer (`relay
 /// host`), so only an address of the local network, a VPN or this computer, or one this computer reaches that
 /// teammate at (`seen`), is tried: never a name (looking it up would tell a name server), and never a server
@@ -402,13 +496,73 @@ impl Daemon {
             Some(s) if url(&s.address, s.port) == *u => {
                 serde_json::json!({ "kind": "here", "address": s.address, "port": s.port, "url": u })
             }
-            _ => serde_json::json!({ "kind": "own", "url": u }),
+            _ => {
+                // A teammate's computer may carry it: said only when its address is one this computer knows for that
+                // machine (the address book teammates' computers keep); a name is not looked up.
+                let host = u.split("://").nth(1).unwrap_or(u).split('/').next().unwrap_or("");
+                let ip = host.parse::<std::net::SocketAddr>().map(|a| a.ip()).ok().or_else(|| host.parse().ok());
+                let me = self.key.public();
+                // Computers on one host share an address: then it is the one that chose it, if that is one of them.
+                let on = ip.and_then(|ip| {
+                    let net = self.net()?;
+                    let at: Vec<&crate::team::Member> = team
+                        .members
+                        .values()
+                        .map(|m| &m.body)
+                        .filter(|m| m.active)
+                        .filter(|m| {
+                            let addrs =
+                                if m.endpoint == me { net.direct_addrs() } else { net.known_addrs(&m.endpoint) };
+                            addrs.iter().any(|a| a.ip() == ip)
+                        })
+                        .collect();
+                    match at.as_slice() {
+                        [one] => Some(*one),
+                        many => many.iter().copied().find(|m| m.endpoint == team.meta.by),
+                    }
+                });
+                let chosen = team.member(&team.meta.by);
+                serde_json::json!({
+                    "kind": "own",
+                    "url": u,
+                    "computer": on.map(|m| serde_json::json!({ "person": m.person, "machine": m.machine, "me": m.endpoint == me })),
+                    "chosen_by": chosen.map(|m| serde_json::json!({ "person": m.person, "machine": m.machine })),
+                })
+            }
         }
     }
 
     /// An address of this computer teammates may reach it at, to offer; none when it has none but its own.
     pub(super) fn relay_address(&self) -> Option<String> {
-        setting().map(|s| s.address).or_else(|| guess(&self.net().map(|n| n.direct_addrs())?))
+        setting()
+            .map(|s| s.address)
+            .or_else(|| guess(&self.net().map(|n| n.direct_addrs())?))
+            .or_else(|| self.relay_addresses().first().map(|a| a.address.clone()))
+    }
+
+    /// Every address of this computer teammates may reach it at, before a team too: the one in use first, then the
+    /// network's own addresses, then a VPN's, then public ones. Read from the system's own interfaces, so nothing is
+    /// asked of any other computer.
+    pub(super) fn relay_addresses(&self) -> Vec<Address> {
+        let mut out: Vec<Address> = Vec::new();
+        let mut put = |a: Address| {
+            if !out.iter().any(|x| x.address == a.address) {
+                out.push(a)
+            }
+        };
+        if let Some(s) = setting() {
+            let kind = s.address.parse::<IpAddr>().map_or("name", |ip| kind_of(&ip, ""));
+            put(Address { address: s.address, kind, interface: None });
+        }
+        let mut found = local_addresses();
+        found.sort_by_key(|(ip, name)| (rank(kind_of(ip, name)), ip.is_ipv6()));
+        for (ip, name) in found {
+            let kind = kind_of(&ip, &name);
+            if kind != "only-here" {
+                put(Address { address: ip.to_string(), kind, interface: Some(name) });
+            }
+        }
+        out
     }
 
     /// Starts a relay here for a team being founded, and tests it through the address teammates will use. The team

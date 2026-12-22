@@ -101,7 +101,7 @@ HUD.api={
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
    /* an address of this computer teammates may reach it at, to offer for a relay here */
-   relayAddress:t.relay_address||null,window:t.window||null};
+   relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
   if(a)st.service=!!a.service;
@@ -130,7 +130,20 @@ HUD.api={
  async rights(person){const[all,s,pr,v]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())})]);
   const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
   return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person]}},
- grant:(to,right,project,minutes,session)=>post('/api/rights/give',session?{to,right,session,minutes}:{to,right,project,minutes}),
+ grant:(to,right,project,minutes,session)=>post('/api/rights/give',session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}),
+ /* rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks"): everything given and got, live
+    and ended, each teammate with whether a right can be given now and why not, their messages here, the windows left,
+    and the sessions a right can be given over; `person` keeps it to one teammate */
+ access:person=>get('/api/access',person?{person}:null),
+ /* this computer's key and the team's, for a relay server of the team's own */
+ relayKeys:()=>get('/api/keys'),
+ /* `huddle doctor --peer`: reach one person's computers now (takes up to a few seconds per computer) */
+ reach:person=>get('/api/reach',{person}),
+ /* the report `huddle doctor --report` writes, with what was taken out of it; the page saves it itself */
+ report:()=>get('/api/report'),
+ /* what taking a repository out of a project, or ending it, drops of the rules before an agent acts */
+ loosens:(project,repo,end)=>get('/api/projects/loosens',{project,repo,end:end?1:null}),
+ revokeEverything:()=>post('/api/rights/take',{all:true}),
  revoke:grant=>post('/api/rights/take',{grant}),
  drop:grant=>post('/api/rights/take',{grant}),
  revokeAll:person=>post('/api/rights/take',{to:person}),

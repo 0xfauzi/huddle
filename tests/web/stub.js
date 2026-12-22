@@ -169,7 +169,7 @@ function restart(c, after) {
 }
 const said = s => ({ said: s });
 /* GET /api/hosting with nothing hosted, joined, halted or left over */
-const HOSTING0 = () => ({ cursor: 0, rows: [], hosted: [], hostable: [], joined: null, halts: [], leftovers: [], pages_open: 1, window: { open: false, left: 3, next_in_ms: null } });
+const HOSTING0 = () => ({ cursor: 0, rows: [], hosted: [], hostable: [], joined: null, halts: [], leftovers: [], pages_open: 1, windows: { ok: true, why: null, open: false, left: 3, free_at: null } });
 const refused = (text, kind, more) => ({ error: text, refusal: { kind, ...(more || {}) } });
 const no = text => ({ error: text });
 function liveMsg(c, s) {
@@ -245,6 +245,18 @@ function health(c, peer) {
   ];
   return { at: now(), sections: s, report: `Huddle report\n${new Date(now()).toISOString()}\n` + s.map(x => x.title + '\n' + x.checks.map(k => `  ${k.state}: ${k.what}`).join('\n')).join('\n'), repairs: bad ? [{ id: 'agents', agents: ['claude'], window: true }] : [] };
 }
+/* GET /api/access: what was given and got, each teammate with whether a right can be given now, the sessions here */
+function access(c, only) {
+  const t = team(c), P = me(c), cfg = c.settings, def = cfg['inbound.default'] || 'hold';
+  const st = g => g.ended_at ? 'revoked' : g.expires_at > now() ? 'live' : 'expired';
+  const grants = W.grants.filter(g => (g.grantor === P || g.grantee === P) && (!only || g.grantor === only || g.grantee === only)).map(g => ({ id: g.id, grantor: g.grantor, grantee: g.grantee, right: g.right, project: g.project, session: g.session, label: g.session, machine: g.session ? c.machine : null, to: [], issued_at: g.issued_at, expires_at: g.expires_at, state: st(g), mine: g.grantor === P, watching: [], given: g.grantor === P, got: g.grantee === P, live: st(g) === 'live', ended_at: g.ended_at || (st(g) === 'expired' ? g.expires_at : null), ended_by: g.ended_by || null }));
+  const people = t.people.filter(p => p.name !== P && active(p).length && (!only || p.name === only)).map(p => { const pr = shared(t, P, p.name).map(x => x.name), words = active(p).every(m => W.compared[P]?.has(m.name)) ? 'verified' : active(p).some(m => W.compared[P]?.has(m.name)) ? 'changed' : 'unverified';
+    const why = words === 'changed' ? { kind: 'words', words: `${p.name} has a computer that came after you compared words. Compare words with ${p.name} again first.` } : words !== 'verified' ? { kind: 'words', words: `Compare words with ${p.name} first: a right goes only to someone whose words you compared.` } : !pr.length ? { kind: 'project', words: `You and ${p.name} are in no project together. A right is over sessions in a project you share.` } : null;
+    return { person: p.name, words, projects: pr, can_give: !why, why_not: why, inbound: c.people_inbound[p.name] || def, inbound_own: p.name in c.people_inbound, held: 0, held_since: null }; });
+  const sessions = W.sessions.filter(s => s.person === P && s.machine === c.machine).slice(0, 40).map(s => ({ id: s.id, label: s.label || '', name: s.label || 'Claude Code ' + String(s.id).slice(-4), agent: s.agent || 'claude-code', repo: s.repo || null, projects: s.project ? [s.project] : [], start: s.start || now() - 3600e3, end: s.end || null, last_at: s.end || now(), live: !!s.live, line: s.text || null }));
+  return { now: now(), me: P, machine: c.machine, team: t.name, max_hours: cfg['grants.max_hours'] || 8, max_hours_cap: 168, live_given: grants.filter(g => g.given && g.live).length, max_live: 64,
+    windows: { ok: !W.noWindow, why: W.noWindow ? 'no display is named' : null, open: false, left: 3, free_at: null }, inbound_default: def, grants, people, sessions };
+}
 function get(c, url, q) {
   const t = team(c), P = me(c);
   switch (url) {
@@ -252,7 +264,7 @@ function get(c, url, q) {
     case '/api/people': return t ? peopleNow(c) : no('This computer is in no team yet.');
     case '/api/people/words': { const p = person(t, q.person); if (!p) return no('No one of that name.'); return { person: p.name, words: WORDS, digest: 'ab'.repeat(32), status: peopleNow(c).people.find(x => x.person === p.name).keys, mine: active(person(t, P)).map(m => `${m.name} (${keyOf(m.name)})`), theirs: active(p).map(m => `${m.name} (${keyOf(m.name)})`), legacy: false }; }
     case '/api/team/days': return t ? days(c) : no('This computer is in no team yet.');
-    case '/api/rights': return W.grants.filter(g => g.grantor === P || g.grantee === P).map(g => ({ id: g.id, grantor: g.grantor, grantee: g.grantee, right: g.right, project: g.project, session: g.session, label: g.session, machine: null, to: [], issued_at: g.issued_at, expires_at: g.expires_at, state: g.expires_at > now() ? 'live' : 'expired', mine: g.grantor === P, watching: [] }));
+    case '/api/rights': return W.grants.filter(g => (g.grantor === P || g.grantee === P) && !g.ended_at).map(g => ({ id: g.id, grantor: g.grantor, grantee: g.grantee, right: g.right, project: g.project, session: g.session, label: g.session, machine: null, to: [], issued_at: g.issued_at, expires_at: g.expires_at, state: g.expires_at > now() ? 'live' : 'expired', mine: g.grantor === P, watching: [] }));
     case '/api/settings': { const v = { ...c.settings }; for (const [n, x] of Object.entries(c.people_inbound)) v['inbound.people.' + n] = x; return { values: v, defaults: {}, restart: ['lan', 'port', 'debug_log', 'tray'], pending_restart: [], warning: null, menu_bar: false, file: '~/.config/huddle/config.toml' }; }
     case '/api/agents': return agentsNow(c);
     case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
@@ -263,6 +275,12 @@ function get(c, url, q) {
     case '/api/approvals': return { inbound: [], outbound: [] };
     case '/api/record': return { v: 1, kind: 'huddle-approvals', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
     case '/api/record/rows': return { count: 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
+    // rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks")
+    case '/api/access': return t ? access(c, q.person) : no('This computer is in no team yet.');
+    case '/api/keys': return { machine: c.machine, machine_key: 'cd'.repeat(32), team: t?.name || null, team_key: t ? 'ef'.repeat(32) : null, serve: t ? 'huddle relay serve --team ' + 'ef'.repeat(32) : null };
+    case '/api/reach': { if (!t) return no('This computer is in no team yet.'); const p = person(t, q.person); if (!p) return no(`No one called ${q.person} is in ${t.name}.`); return { person: p.name, asked: q.person, at: now(), took_ms: 2400, machines: active(p).map((m, i) => i === 0 ? { machine: m.name, reached: true, link: 'direct', rtt_ms: 24, waited_ms: 310, was_online: true, last_seen: now(), said: 'Answered, directly.' } : { machine: m.name, reached: false, link: null, rtt_ms: null, waited_ms: 10000, was_online: false, last_seen: now() - 3 * 3600e3, said: 'No answer in 10 seconds. It may be asleep, off, or on a network yours cannot reach without a relay.' }) }; }
+    case '/api/report': { const text = health(c).report; return { at: now(), text, lines: text.split('\n').length, bytes: text.length, removed: [{ what: 'home folder', count: 4 }, { what: 'account name', count: 2 }], file: 'huddle-doctor.txt', holds: ['the checks: Huddle\u2019s version, the network and how teammates\u2019 computers are reached, the agents connected, sessions, Huddle\u2019s window', 'the names of the team, its people and their computers, and the addresses teammates reach this computer at'] }; }
+    case '/api/projects/loosens': { const g = (t?.gate || []).find(x => x.project === q.project); if (!g || (!q.repo && q.end !== '1')) return { window: false, lines: [] }; return { window: true, lines: [q.end === '1' ? `End project ${q.project}. Its rules before an agent acts go: in its repositories, ${g.rules.join(', ')} waited for someone to say yes. Your sessions there run their tool calls without asking anyone.` : `Take ${q.repo} out of project ${q.project}. The project\u2019s rules stop counting there: ${g.rules.join(', ')} waited for someone to say yes. Your sessions in it run their tool calls without asking anyone.`, 'Rules others in it set on their own computers stop counting there too.'] }; }
     case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
     case '/api/view': return view(c, q);
     // sessions that are not live (docs/page-api.md): what a scenario put in W.hosting[person] and W.follow[person]
@@ -333,7 +351,7 @@ function post(c, url, b) {
     case '/api/people/compare': return confirmFor(c, () => { for (const m of active(person(t, b.person))) W.compared[P].add(m.name); change(); }, `Compared. ${b.person}\u2019s computers count as checked here.`);
     case '/api/people/forget': { for (const m of person(t, b.person).machines) W.compared[P].delete(m.name); change(); return said('Forgotten.'); }
     case '/api/rights/give': return confirmFor(c, () => { W.grants.push({ id: 'g' + (W.seq++), grantor: P, grantee: b.to, right: b.right, project: b.project || 'payments-api', session: b.session || null, issued_at: now(), expires_at: now() + b.minutes * MIN }); change(); }, `Given to ${b.to}.`);
-    case '/api/rights/take': { const n = W.grants.length; W.grants = W.grants.filter(g => !(b.grant ? g.id === b.grant : b.to ? g.grantor === P && g.grantee === b.to : b.all)); change(); return said(n === W.grants.length ? 'Nothing to take back.' : 'Taken back.'); }
+    case '/api/rights/take': { const hit = W.grants.filter(g => !g.ended_at && g.expires_at > now() && (g.grantor === P || g.grantee === P) && (b.grant ? g.id === b.grant : b.to ? g.grantor === P && g.grantee === b.to : b.all)); for (const g of hit) { g.ended_at = now(); g.ended_by = P; } change(); return { said: hit.length ? 'Taken back.' : 'Nothing to take back: it had already ended.', taken: hit.map(g => ({ id: g.id, right: g.right, grantor: g.grantor, grantee: g.grantee, late: [], would_have_ended: g.expires_at })) }; }
     case '/api/settings': {
       const k = Object.keys(b.changes)[0], v = b.changes[k], s = c.settings;
       const raise = k === 'inbound.default' || k.startsWith('inbound.people.') ? v === 'accept' : ['share_paths', 'share_unmanaged', 'activity.capture', 'lan'].includes(k) ? !!v : k === 'grants.max_hours' ? v > s['grants.max_hours'] : false;

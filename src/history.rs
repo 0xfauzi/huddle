@@ -990,6 +990,9 @@ pub struct Earlier {
     pub start: i64,
     pub end: i64,
     pub line: Option<Line>,
+    /// The projects whose repositories hold the repository it ran in, as for a session of today.
+    #[serde(default)]
+    pub projects: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -1112,6 +1112,9 @@ impl Daemon {
                 }
             }
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
+            "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
+                self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
+            }
             _ => self.web_actions_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
         }
     }
@@ -1519,5 +1522,6 @@ mod days;
 mod follow;
 mod lifecycle;
 mod record;
+mod rights;
 #[cfg(test)]
 mod tests;

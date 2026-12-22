@@ -65,6 +65,7 @@ const WHY: &[&str] = &[
     "no-grant",
     "window-open",
     "windows",
+    "no-window",
 ];
 
 /// Each session hosted from the page, with the daemon's own connection that holds it.
@@ -250,7 +251,7 @@ impl Daemon {
                 if !short(&b.session) {
                     return refuse(StatusCode::BAD_REQUEST);
                 }
-                said(self.page_take(&b.session, b.revoke))
+                said(self.page_host_take(&b.session, b.revoke))
             }
             "/api/resume" => {
                 let b = body!(SessionOnly);
@@ -296,12 +297,15 @@ impl Daemon {
 
     /// Room for Huddle's window, or the reason there is none, before a route opens one.
     fn window_free(&self) -> Result<()> {
+        if let Some(why) = super::super::confirm::window_check().not_ready {
+            return Err(no("no-window", format!("Huddle's window cannot open on this computer: {why}.")));
+        }
         let (open, left, next) = self.window_room();
         if open {
             return Err(no("window-open", "Huddle's window is open already: answer or close it first."));
         }
         if left == 0 {
-            let mins = next.map_or(10, |ms| ms.div_ceil(60_000).max(1));
+            let mins = next.map_or(10, |at| (((at - util::now_ms()).max(0) + 59_999) / 60_000).max(1));
             return Err(no(
                 "windows",
                 format!(
@@ -462,7 +466,8 @@ impl Daemon {
                 hosted_ids.contains(&r.session) || joined.as_ref().is_some_and(|j| j["session"] == json!(r.session))
             })
             .collect();
-        let (open, left, next) = self.window_room();
+        let (open, left, free_at) = self.window_room();
+        let w = super::super::confirm::window_check();
         json!({
             "cursor": page.cursor,
             "rows": rows,
@@ -472,7 +477,7 @@ impl Daemon {
             "halts": self.halts_shown(&halts, &halt_at),
             "leftovers": self.leftovers(),
             "pages_open": pages_open,
-            "window": { "open": open, "left": left, "next_in_ms": next },
+            "windows": { "ok": w.not_ready.is_none(), "why": w.not_ready, "open": open, "left": left, "free_at": free_at },
         })
     }
 
@@ -741,7 +746,7 @@ impl Daemon {
     }
 
     /// Taking the wheel back from the guest who drives `session`, at once.
-    fn page_take(&self, session: &str, revoke: bool) -> Result<String> {
+    fn page_host_take(&self, session: &str, revoke: bool) -> Result<String> {
         let (label, key, driver, waiting) = {
             let st = self.joined.lock().unwrap();
             let h = st.hosted.get(session).ok_or_else(|| no("not-hosted", "That session is not hosted now."))?;

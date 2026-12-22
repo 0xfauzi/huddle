@@ -147,8 +147,8 @@ def part_host():
         P.check("before hosting: the Codex session is among what alice can host, with who could join and until when",
                 hs and hs["ok"] and hs["agent_name"] == "Codex" and [m["person"] for m in hs["may_join"]] == ["bob"]
                 and hs["may_join"][0]["until"] > t0 + 100 * 60_000, json.dumps(r)[:1500])
-        P.check("... and room for Huddle's window is said before she asks", r.get("window", {}).get("left") == 3
-                and r["window"]["open"] is False, r.get("window"))
+        P.check("... and room for Huddle's window is said before she asks", r.get("windows", {}).get("left") == 3
+                and r["windows"]["open"] is False and r["windows"]["ok"] is True, r.get("windows"))
 
         early = api(P, "bob", f"joinSession('alice',{json.dumps(sid)})")
         print("bob joins before alice hosts:", early, flush=True)

@@ -110,6 +110,24 @@ pub fn report_text(sections: &[Section], now: i64, opts: &Options) -> String {
     crate::shown_to(false, &util::plain(&scrub(&render(sections, now, opts), &Scrub::here())))
 }
 
+/// `report_text`, with what was taken out of it before: this computer's home folder, the account's name and email
+/// addresses, with how many of each (for the page, which shows the report before it is saved).
+pub fn report_parts(sections: &[Section], now: i64, opts: &Options) -> (String, Vec<(&'static str, usize)>) {
+    let raw = render(sections, now, opts);
+    let s = Scrub::here();
+    let mut removed = Vec::new();
+    let homes = if s.home.len() > 1 { raw.matches(&s.home).count() } else { 0 };
+    let scrubbed = scrub(&raw, &s);
+    let emails = scrubbed.matches("<email>").count().saturating_sub(raw.matches("<email>").count());
+    let users = scrubbed.matches("<user>").count().saturating_sub(raw.matches("<user>").count());
+    for (what, n) in [("home folder", homes), ("account name", users), ("email address", emails)] {
+        if n > 0 {
+            removed.push((what, n));
+        }
+    }
+    (crate::shown_to(false, &util::plain(&scrubbed)), removed)
+}
+
 /// What the daemon said, or why it said nothing.
 pub enum Daemon {
     Answered(Box<DoctorInfo>),
