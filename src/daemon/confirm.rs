@@ -165,7 +165,7 @@ impl Daemon {
         let c = match out {
             DialogOutput::Answered { confirm: true, typed } if code_matches(&typed, code) => Confirmation::Confirmed,
             DialogOutput::Answered { confirm: true, .. } => {
-                Confirmation::Refused("the code typed in the window was not the one shown in your terminal".into())
+                Confirmation::Refused("the code typed in the window was not the one Huddle showed".into())
             }
             DialogOutput::Answered { confirm: false, .. } => Confirmation::Refused(CANCELLED.into()),
             DialogOutput::Closed => Confirmation::Refused("the confirmation window closed without an answer".into()),
@@ -332,7 +332,7 @@ impl Daemon {
                 ApprovalOutcome::Allowed { note }
             }
             DialogOutput::Chose { allow: true, .. } => {
-                ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+                ApprovalOutcome::Closed("the code typed in the window was not the one Huddle showed".into())
             }
             DialogOutput::Chose { allow: false, note, .. } => ApprovalOutcome::Refused { note },
             DialogOutput::Answered { .. } => ApprovalOutcome::Closed(CLOSE_PRESSED.into()),
@@ -1200,8 +1200,8 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_code_cancel_or_silence_records_nothing() {
         for (answer, why) in [
-            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one shown"),
-            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one shown"),
+            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one Huddle showed"),
+            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one Huddle showed"),
             (DialogOutput::Answered { confirm: false, typed: String::new() }, "Cancel was pressed"),
             (DialogOutput::Closed, "closed without an answer"),
         ] {
@@ -1449,7 +1449,7 @@ mod tests {
         assert_eq!(got.lock().unwrap().len(), 1);
         assert_eq!(
             d.approve_in_person(&approval_text(), "ABCD", 60).await,
-            ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+            ApprovalOutcome::Closed("the code typed in the window was not the one Huddle showed".into())
         );
     }
 

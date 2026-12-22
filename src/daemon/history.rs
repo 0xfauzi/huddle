@@ -457,6 +457,16 @@ impl Daemon {
             live::Event::Answered { request, outcome, by } => {
                 k.with(|h| h.answered(session, request, outcome, by, at));
             }
+            // A joined session's turn: its changed files, as the host's machine counted them.
+            live::Event::Notice { kind, turn: Some(turn), files, .. } if kind == "files" && host.is_some() => {
+                if let Some(id) = turn_of(*turn) {
+                    let rows: Vec<FileRow> = files
+                        .iter()
+                        .map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed })
+                        .collect();
+                    k.with(|h| h.guest_files(id, &rows));
+                }
+            }
             live::Event::TurnEnded { turn, how } => {
                 if let Some(id) = turn_of(*turn) {
                     k.with(|h| h.turn_end(id, at, how));
@@ -467,6 +477,23 @@ impl Daemon {
             }
             _ => {}
         }
+    }
+
+    /// The changed files of turn `turn` of the live session `session` hosted here: `None` while its snapshot after is
+    /// still being counted, `Some(None)` when it will not be (none kept, history off, not counted).
+    pub(super) fn live_turn_files(&self, session: &str, turn: u64) -> Option<Option<Vec<FileRow>>> {
+        let k = &self.hist;
+        let Some(id) = k.live_turns.lock().unwrap().get(&(session.to_string(), turn)).copied() else {
+            return Some(None);
+        };
+        let Some(t) = k.with(|h| h.turn(id)).flatten() else { return Some(None) };
+        if t.lines == lines::PENDING {
+            return None;
+        }
+        if t.lines != lines::COUNTED {
+            return Some(None);
+        }
+        Some(k.with(|h| h.files(id)))
     }
 
     /// How many turns of `session` this machine keeps that started before `started_before`: what people who join

@@ -456,6 +456,12 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 
 
 /* ---------- the session: later additions ---------- */
+/* what was run and failed or stopped: the same size and place as what worked (.bad is a refusal's sentence elsewhere) */
+.ran .bad,.did-l .bad{font-size:inherit;line-height:inherit;margin:0;max-width:none}
+/* a guest's measure of a change: bars as long as the lines, and the numbers */
+.cnt9{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:4px}.cnt9 small{font-size:13px;color:var(--mid);white-space:nowrap}
+/* a question of the agent's, as someone who cannot answer it sees it: the choices, plainly */
+.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}.opts9 li{font-size:15px;line-height:20px;padding-left:14px;border-left:2px solid var(--invmid);color:var(--inv)}
 
 
 /* ---------- the project day: later additions ---------- */
@@ -479,4 +485,5 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 
 
 /* ---------- sum.js: later additions ---------- */
-
+.pth9 .lnk9{background:none;border:0;padding:0;margin:2px 0 0;font:inherit;font-size:13px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.pth9 .whole9{font-size:13px;line-height:18px;color:var(--invmid);overflow-wrap:anywhere;margin:4px 0 0}
+.end9{margin:0 0 18px;padding:14px 0 0;border-top:1.5px solid var(--ink)}.end9 p{margin:0 0 10px;font-size:15px;line-height:21px}.end9 .btns{display:flex;gap:8px}

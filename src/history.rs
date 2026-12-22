@@ -464,6 +464,25 @@ impl History {
         Ok(())
     }
 
+    /// A joined session's turn: the files it changed, as the host's machine counted them. Its lines stay on the
+    /// host's machine (`lines::REMOTE`).
+    pub fn guest_files(&self, turn: i64, files: &[FileRow]) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE turns SET more_files = ?2 WHERE id = ?1",
+            params![turn, files.len().saturating_sub(MAX_FILES) as i64],
+        )?;
+        tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
+        for f in files.iter().take(MAX_FILES) {
+            tx.execute(
+                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
+                params![turn, f.path, f.added, f.removed],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// A tool call of the turn. `call`: its id, or one made up for a hook that gives none.
     pub fn tool(
         &self,
@@ -555,7 +574,7 @@ impl History {
         Ok(rows)
     }
 
-    #[cfg(test)]
+    /// One kept turn.
     pub fn turn(&self, id: i64) -> Result<Option<Turn>> {
         Ok(self.db.query_row(&format!("SELECT {TURN_COLS} FROM turns WHERE id = ?1"), [id], turn_row).optional()?)
     }
