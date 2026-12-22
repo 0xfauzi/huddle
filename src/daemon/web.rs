@@ -351,7 +351,9 @@ fn refuse(status: StatusCode) -> Response {
     full(status, "", Bytes::new())
 }
 
-fn reply_json(v: Value) -> Response {
+fn reply_json(mut v: Value) -> Response {
+    // The daemon's own sentences, in the page's words (`web/words.rs`).
+    words::page_words_in(&mut v, &["said", "message", "error"]);
     full(StatusCode::OK, "application/json", serde_json::to_vec(&v).expect("json"))
 }
 
@@ -1112,6 +1114,26 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            // What a day or a week of a project came to (`web/sum.rs`): `from` and `to` are the page's own days, in ms.
+            "/api/sum" => {
+                let name = |k: &str| q.get(k).filter(|p| !p.is_empty() && p.len() <= 100).cloned();
+                let scope = match (name("project"), name("person"), q.get("all").is_some_and(|v| v == "1")) {
+                    (Some(p), None, false) => sum::SumScope::Project(p),
+                    (None, Some(p), false) => sum::SumScope::Person(p),
+                    (None, None, true) => sum::SumScope::All,
+                    _ => return refuse(StatusCode::BAD_REQUEST),
+                };
+                let (Some(from), Some(to)) = (
+                    q.get("from").and_then(|s| s.parse::<i64>().ok()),
+                    q.get("to").and_then(|s| s.parse::<i64>().ok()),
+                ) else {
+                    return refuse(StatusCode::BAD_REQUEST);
+                };
+                match self.page_sum(scope, from, to) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/team/days" => match self.page_team_days() {
                 Ok(v) => reply_json(v),
                 Err(e) => said_no(e),
@@ -1123,6 +1145,7 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1196,6 +1219,7 @@ impl Daemon {
                 };
                 confirm(self.grant_issue(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
+            p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1342,6 +1366,12 @@ impl Daemon {
                     v["view"]["now"] = json!(0);
                     v["view"]["since"] = json!(0);
                     v["view"]["until"] = json!(0);
+                    // Who is online too: a teammate's computer that goes to sleep or wakes changes what the team
+                    // screen says, though no session changed.
+                    let mut on: Vec<String> =
+                        self.machines().into_iter().filter(|m| m.online).map(|m| m.endpoint).collect();
+                    on.sort();
+                    v["online"] = json!(on);
                     let h = blake3::hash(&serde_json::to_vec(&v).unwrap_or_default());
                     if view_hash.is_some_and(|o| o != h) && tx.send(line(json!({ "k": "view" }))).await.is_err() {
                         return;
@@ -1512,9 +1542,12 @@ impl Daemon {
 mod actions;
 mod computer;
 mod days;
+mod follow;
 mod lifecycle;
 mod record;
 mod rights;
+mod sum;
 #[cfg(test)]
 mod tests;
+mod words;
 mod write;

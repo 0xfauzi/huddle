@@ -1922,6 +1922,13 @@ impl Store {
     }
 
     /// The oldest event's time, if the log holds any.
+    /// For each machine (origin) with events kept here: how many, and the time of its earliest.
+    pub fn activity_floors(&self) -> Result<Vec<(String, i64, i64)>> {
+        let mut st = self.db.prepare_cached("SELECT origin, COUNT(*), MIN(at) FROM activity GROUP BY origin")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     pub fn activity_oldest(&self) -> Result<Option<i64>> {
         Ok(self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?)
     }

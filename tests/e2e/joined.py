@@ -58,8 +58,8 @@ FAKE_BIN = os.path.join(D, "bin")
 REPO = os.path.join(D, "work", "web")
 FAKE_LOG = os.path.join(D, "fake-claude.log")
 CLAUDE_ID = str(uuid.uuid4())
-HALT_TAIL = (", so this turn was ended here. Until the host runs `huddle resume` or passes the driver right "
-             "again, each tool call ends the turn the same way.")
+HALT_TAIL = (", so this turn was ended here. Until the host lets it use tools again on Huddle's page (or runs "
+             "`huddle resume`) or passes the driver right again, each tool call ends the turn the same way.")
 MARK = {k: "hdlmark" + uuid.uuid4().hex[:12]
         for k in ("S1", "S2", "P1", "D1", "D2", "D3", "F1", "F2", "C1", "B1", "A1", "A2")}
 procs = {}

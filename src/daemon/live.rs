@@ -1214,6 +1214,8 @@ impl Daemon {
                     taken_back: false,
                     permission_mode: Some(spec.mode.clone()),
                     live: true,
+                    since: util::now_ms(),
+                    page: false,
                 },
             );
             st.push(super::joined::row(
