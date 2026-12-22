@@ -1,11 +1,20 @@
 # What the page asks Huddle
 
 Every call the page makes to Huddle on this computer goes through `src/web/api.js`, one function per action. This file
-lists each one: the route, what is sent, what comes back. Routes marked **exists** are served by the daemon
-(`src/daemon/web.rs` and, for a team's life on this computer, `src/daemon/web/lifecycle.rs`, as of the phase 9 daemon
-work in "The page before a team, and an open page across a restart") and the page uses their exact shape. Routes marked **proposed** are what the page needs for its new screens;
-`tests/web/stub.js` answers them so the page can be driven end to end, and the daemon should serve them as written
-here (or this file and `api.js` change together).
+lists each one: the route, what is sent, what comes back. Every route is one the daemon serves (`src/daemon/web.rs`
+and `src/daemon/web/*.rs`, phase 9 at 50d1b22), with the exact shape it has there, except those marked:
+
+- **data**: added on claude/phase-9-data (`docs/page.md` there, "What the screens read"): `GET /api/team/days`,
+  `overlaps` in the view, `ran` in `/api/folders`, `window`, `version`, `app` and `os` in `/api/team`, `compared` and
+  `compared_at` in `/api/people`, `GET /api/record/rows`, `GET /api/licence`.
+- **relay**: not served yet. The relay choice (`relay` in `POST /api/team/start` and `POST /api/relay`, `team.relay`
+  in `GET /api/team`, `POST /api/relay/test`) follows claude/phase-9-relay, which has no page route yet. Until a
+  daemon accepts the field, it refuses the request (its bodies deny unknown fields) and the page shows that refusal
+  as it is: it never drops the choice and starts a team some other way.
+
+Where a **data** route is missing (an older daemon answers 404), the page says what it cannot show and draws nothing
+in its place (`maybe()` in `api.js`). `tests/web/stub.js` answers every route here with these shapes, so the page can
+be driven end to end.
 
 ## Rules every route keeps
 
@@ -14,8 +23,7 @@ here (or this file and `api.js` change together).
   it lost Huddle (`onLost`).
 - An answer is JSON. `{error}` is a refusal in plain words, shown as it is. With it may come
   `refusal: {kind, ...}` (a join refused, told apart by `invite::refusal`), `live: [names]` (the restart this asks for
-  would end these live sessions; sending the same request with `end_live: true` goes ahead) or `why` (a proposed
-  route's machine-readable reason).
+  would end these live sessions; sending the same request with `end_live: true` goes ahead).
 - Any other answer may hold `said` (one sentence for the person), `confirm: {code, ticket}` (Huddle opened its window;
   the page shows the code and asks `/api/confirm` until the window is answered), or `restart: {code, answer}` (Huddle
   starts again; see Restart).
@@ -43,71 +51,76 @@ computer (from `os`, `service` and `app`, below).
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `state()` | `GET /api/team` **exists**, then `GET /api/people` and `GET /api/computer` when in a team | | `{me, machine, suggest (default_name), team: {name, people, computers, others, since} or null, people: [names], mine: [machine names], os, service, app}` |
-| `createTeam(team, person, end_live)` | `POST /api/team/start` **exists** | `{name, person, end_live}` | `{team, person, machine, restart}` |
-| `readLink(text)` | `POST /api/team/read` **exists** | `{link}` | a link: `{kind: "link", team, computers, own_relay, here}`; four words: `{kind: "words", here}`; `here` is this computer's team or null |
-| `joinTeam(text, person, leave, end_live)` | `POST /api/team/join` **exists** | `{link, person, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}` with kind `bad`, `old`, `used`, `taken`, `theirs` (+`person`), `other`, `offline`, `unanswered`, `name`, `failed` |
-| `leaveTeam(force, end_live)` | `POST /api/team/leave` **exists** | `{force, end_live}` | `{said, restart}`; refused when no teammate is online to hear it, until `force` |
-| `link(renew)` | `POST /api/team/link` **exists** | `{new}` | `{team, link, line}` |
-| `invite(me, hours)` | `POST /api/team/words` **exists** | `{me, hours}` | for someone new `{kind, words, link, hours}`; for another computer of mine `{confirm}`, then the words show in the tree as `pending_me` |
-| `people()` | `GET /api/people` **proposed** | | `{name, since, pending_me: {words, hours} or null, people: [{name, me, joined, by, removed, machines: [{name, joined, by, online, since, via, here, compared}]}]}` |
-| `removeFromTeam(person, machine)` | `POST /api/people` **proposed** | `{act: "remove", person, machine}` (machine null: the person) | `{said}` |
-| `keys(person)` | `GET /api/keys?person=` **proposed** | | `{words: [12], mine: [{machine, key}], theirs: [{machine, key, compared}]}` |
-| `compare(person)` | `POST /api/keys` **proposed** | `{act: "compare", person}` | `{confirm}`; the window shows the words and computers again. `{error, why: "no-window"}` when no window can open |
-| `forget(person)` | `POST /api/keys` **proposed** | `{act: "forget", person}` | `{said}` |
+| `state()` | `GET /api/team`, then `GET /api/people` in a team, and `GET /api/agents` | | `{me, machine, suggest, team: {name, people, computers, others, relay, since} or null, people: [names], mine: [machine names], os, app, version, relay, window: {ok, why}, service}` |
+| `createTeam(team, person, end_live, relay)` | `POST /api/team/start` (+ `relay` **relay**) | `{name, person, end_live, relay}`; relay `{kind: "here", address}`, `{kind: "own", url}` or `{kind: "none"}` | `{team, person, machine, restart}` |
+| `readLink(text)` | `POST /api/team/read` | `{link}` | a link: `{kind: "link", team, computers, own_relay, here}`; four words: `{kind: "words", here}` |
+| `joinTeam(text, person, leave, end_live)` | `POST /api/team/join` | `{link, person, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}` |
+| `leaveTeam(force, end_live)` | `POST /api/team/leave` | `{force, end_live}` | `{said, restart}` |
+| `link(renew)` | `POST /api/team/link` | `{new}` | `{team, link, line}` |
+| `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
+| `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, removed_at, link, keys, here, compared, compared_at}]}]}`; `compared` and `compared_at` **data** |
+| `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{said}` |
+| `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
+| `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
+| `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
+| `days()` | `GET /api/team/days` **data** | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, together: [[from, to]], with?}]}` |
 
-`compared` is per computer: a computer that joined after the words were compared is not compared, and the ring in the
-tree never holds it.
+The Team drawing reads `days()` for each person's 13 days before today (a bead per session, cut into days on the
+browser's clock, a session across midnight in both days) and the stretches you were in one session together (a line
+of your colour under the bead). Today comes from `view()`. Without `days()` the history is left out and the key says
+so.
 
 ## Rights
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `rights(person)` | `GET /api/rights?person=` **proposed** | | `{gave: [grant], got: [grant], max_hours, projects: [shared], sessions: [{id, label, project}], inbound, inbound_default, waiting: [{text}]}`; grant is `{grant, right, project, session, until, pending}` |
-| `grant(to, right, project, minutes, session)` | `POST /api/grant` **exists** (`session` **proposed**) | `{to, right, project, minutes, session?}`, right `watch-full`, `drive` or `approve` | `{confirm}`; refused for someone whose words were not compared |
-| `revoke(grant)` | `POST /api/view-act` **exists** | `{action: {act: "revoke", grant}}` | `{said}` |
-| `drop(grant)` | `POST /api/rights` **proposed** | `{act: "drop", grant}` (one given to me) | `{said}` |
-| `revokeAll(person)` | `POST /api/rights` **proposed** | `{act: "revoke-all", person}` | `{said}` |
-| `inbound(person, policy)` | `POST /api/settings` **proposed** | `{key: "inbound.people" or "inbound.default", person, value: accept, hold or refuse}` | `{said}`, or `{confirm}` for `accept` |
+| `rights(person)` | `GET /api/rights`, `/api/settings`, `/api/projects`, `/api/view` | | `{gave, got, max_hours, projects, sessions, inbound, inbound_default}` |
+| `grant(to, right, project, minutes, session)` | `POST /api/rights/give` | `{to, right, project or session, minutes}` | `{confirm}` |
+| `revoke(grant)`, `drop(grant)` | `POST /api/rights/take` | `{grant}` | `{said}` |
+| `revokeAll(person)` | `POST /api/rights/take` | `{to}` | `{said}` |
+| `inbound(person, policy)` | `POST /api/settings` | `{changes: {"inbound.people.NAME" or "inbound.default": accept, hold or refuse}}` | `{said}`, or `{confirm}` for accept |
 
 ## This computer
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `computer()` | `GET /api/computer` **proposed** | | `{machine, os, app, key, team, service, version, agents: [{id, name, state: connected, unfinished, found or missing, note, files: [{path, what}], days: [14 counts], connected_at}], days_from, settings, folders_seen, history_bytes}` |
-| `connectAgents(agents, service)` | `POST /api/computer` **proposed** | `{act: "connect", agents: [ids], service}` | `{confirm}`; the window lists the same files |
-| `uninstall()` | `POST /api/computer` **proposed** | `{act: "remove"}` | `{said}` |
-| `historyClear()` | `POST /api/computer` **proposed** | `{act: "history-clear"}` | `{said}` |
-| `setting(key, value)` | `POST /api/settings` **proposed** | `{key, value, person: null}` | `{said}`, `{confirm}` when it gives more away, `{restart}` for `relay` and `port` |
-| `folderOff(path)`, `folderOn(path)` | `POST /api/settings` **proposed** | `{key: "folders.off" or "folders.on", value: path}` | `{said}`; on goes through the window |
-| `doctor()` | `GET /api/doctor` **proposed** | | `{at, running, done, total, step, checks: [{id, title, detail, state: ok, problem or unknown, fix, fix_label}]}` |
-| `checkAgain()`, `fix(id)`, `reach(person)`, `relayTest()`, `report()` | `POST /api/doctor` **proposed** | `{act: "run"}`, `{act: "fix", id}`, `{act: "peer", person}`, `{act: "relay"}`, `{act: "report"}` | `{said}`; fix: `{confirm}` when putting it back gives rights |
-| `approvals(range)` | `GET /api/approvals?range=` **proposed** | | `{count, since, days: [{day, entries: [{at, person, where, cmd, answer, refused}]}]}` |
-| `approvalsExport(redact)`, `approvalsCheck(text)` | `POST /api/approvals` **proposed** | `{act: "export", redact}`, `{act: "check", text}` | `{said}`; check: `{ok, checks: [{ok, title, detail}]}`. The file is read on this computer and its text sent here; nothing leaves it |
-| `licence()` | `GET /api/licence` **proposed** | | `{text}`: the fonts' licence (`src/web/OFL.txt`) |
+| `computer()` | `GET /api/agents`, `/api/settings`, `/api/folders`, `/api/history`, `/api/team`, `/api/people` | | `{machine, team, key, version, service, agents, days_from, settings, folders_seen, folders_ran, history, history_bytes}` |
+| `connectAgents(ids, service)`, `disconnectAgents(ids)`, `serviceOff()` | `POST /api/agents` | `{connect}`, `{disconnect}`, `{service}` | `{confirm}` to connect; `{said}` to take out |
+| `uninstall()` | `POST /api/agents/take-off` | `{}` | `{said, stopping, next}` |
+| `historyClear()` | `POST /api/history/clear` | `{}` | `{said, history}` |
+| `setting(key, value, end_live)` | `POST /api/settings` | `{changes: {key: value}, end_live}` | `{said}`, `{confirm}` when it gives more away, `{restart}` |
+| `folderOff(path)`, `folderOn(path)` | `POST /api/folders` | `{folder, off}` | `{said, restart}`; on: `{confirm}` |
+| `folders()` | `GET /api/folders` | | `{off, sessions_ran_in, odd, ran: [{folder, repo, sessions: [start ms]}] **data**, since **data**}` |
+| `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
+| `fix(id)` | `POST /api/health/repair` | `{repairs: [id]}` | `{said}` or `{confirm}` |
+| `relay(relay, end_live)` | `POST /api/relay` (+ `relay` **relay**) | `{url, relay, end_live}` | `{confirm}`, then a restart |
+| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, ms, said}`: it changes nothing, so no window |
+| `approvals(days)` | `GET /api/record/rows?days=` **data** | | `{count, since, from, cut, rows: [{id, at, person, where, repo, tool, summary, asked_here, answer, by, note}]}` |
+| `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
+| `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine}` |
+| `licence()` | `GET /api/licence` **data** | | `{text}` |
 
-`settings` holds `inbound`, `inbound_people`, `share_paths`, `share_unmanaged`, `activity_capture`, `lan`,
-`folders_off`, `grants_max_hours`, `activity_keep_days`, `max_events`, `overlap_minutes`, `history_keep_days`, `relay`,
-`port`, `debug_log` and `tray` (null off a Mac), as `huddle config` names them.
+`window: {ok: false, why}` in `GET /api/team` means Huddle cannot open its window here (a server, a developer
+workspace). The page then says so once, at the top of the screen, and marks every action that is confirmed only in
+that window "Needs Huddle's window", disabled, before the person starts it (`D.winNote()` and `D.win()` in
+`draw.js`). A confirm that still comes back with a code reads `unavailable` from `/api/confirm`, and the page shows
+the daemon's message.
 
 ## Projects and the day
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `view(since, session)` | `GET /api/view` **exists** | | `{team, view, live, ready}` |
-| `diff(...)`, `confirm(ticket)`, `act(...)`, `viewAct(action)`, `goLive(...)`, `bind(...)`, `joinSession(host, session)` | **exist**, unchanged | | |
-| `projects()` | `GET /api/projects` **proposed** | | `{projects: [{name, owner, mine, admins, people, repos, waiting: [{machine, person}], gate: {tools, approvers, wait_s} or null}], gate_here, repos_seen}` |
-| `projectCreate(name, repos)` | `POST /api/project` **proposed** | `{act: "create", name, repos}` | `{said}` |
-| `projectAdd`, `projectLet`, `projectAdmin(on)`, `projectRepo(on)` | `POST /api/project` **proposed** | `{act: "add", name, person}`, `{act: "let", name, machine}`, `{act: "admin", name, person, on}`, `{act: "repo", name, repo, on}` | `{confirm}` when it gives (add, let in, on); `{said}` when it takes away |
-| `projectRemove`, `projectEnd` | `POST /api/project` **proposed** | `{act: "remove", name, person}`, `{act: "archive", name}` | `{said}` |
-| `gateSet(project, tools, approvers, wait_s)` | `POST /api/gate` **proposed** | `{act: "set", ...}`; tools `off`, `push`, `commands`, `changes` or `all` | stricter: `{said}` at once; looser: `{confirm}` |
-| `gateHere(on)` | `POST /api/gate` **proposed** | `{act: "on"}` or `{act: "off"}` | on: `{said}`; off: `{confirm}` |
-| `folders(project)` | `GET /api/folders?project=` **proposed** | | `{folders: [{path, repo, sessions, last, days: [14 counts]}]}`: where this person's sessions of the project ran here |
-| `folderCheck(path)` | `POST /api/folders` **proposed** | `{act: "check", path}` | `{ok, repo, in_project, why}` |
-| `startNew(agent, folder, project)` | `POST /api/start-new` **proposed** | `{agent, folder, project}` | `{confirm}`; the session starts live, in its own terminal |
-| `week(project)` | `GET /api/week?project=` **proposed** | | `{days: [{day, sessions: [{person, from, to}], count, files, top}]}` from what this computer keeps |
-| `refuse(id, note)` | `POST /api/view-act` **proposed act** | `{action: {act: "refuse", id, note}}` | `{said}` |
-| `askApprover(id, person)` | `POST /api/view-act` **proposed act** | `{action: {act: "ask", id, person}}` | `{said}` |
+| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at}]` **data** |
+| `diff`, `confirm`, `act`, `viewAct`, `goLive`, `bind`, `joinSession` | `GET /api/diff`, `GET /api/confirm`, `POST /api/act`, `POST /api/view-act`, `POST /api/start`, `POST /api/bind`, `POST /api/join` | | unchanged |
+| `projects()` | `GET /api/projects`, `GET /api/gate` | | `{projects: [{id, name, owner, mine, admins, people, machines, repos, keys, waiting, gate: {rules, approvers, wait_s}}], gate_here, repos_seen}` |
+| `projectCreate(name, repos, people)` | `POST /api/projects/create` | `{name, repos, people}` | `{said, project}` |
+| `projectAdd`, `projectLet`, `projectRemove`, `projectAdmin`, `projectRepo`, `projectEnd` | `POST /api/projects/change` | `{project, add | remove | add_admins | remove_admins | add_repos | remove_repos | archive}` | `{confirm}` when it gives; `{said}` when it takes away |
+| `gateSet(project, rules, approvers, wait_secs)` | `POST /api/gate/set` | rules from `src/gate.rs`: `["all"]`, `["writes"]`, `["class:shell"]`, `["command:git push"]` | at once when it asks no less (the old rules kept, no new approver); else `{confirm}` |
+| `gateClear(project)` | `POST /api/gate/clear` | `{project}` | `{confirm}` |
+| `gateHere(on)` | `POST /api/gate/on`, `/api/gate/off` | `{}` | on: `{said}`; off: `{confirm}` |
+| `startNew(folder)` | `POST /api/sessions/new` | `{folder}` | `{confirm}`: the session starts live |
+| `refuse(id, note)` | `POST /api/approvals/refuse` | `{request, note}` | `{said}` |
 
-A request that waits for an approver is a new `waiting` kind in the view (**proposed**): `{kind: "gate", id, session,
-from, text, at, approvers: [{name, online, since}], deadline}`.
+The new-session folder list is `folders().ran`, kept to folders whose repository the project lists, with each one's
+last 14 days. A typed folder is not checked by a route: Huddle checks it when the session starts there. The week is
+drawn from `days()`.

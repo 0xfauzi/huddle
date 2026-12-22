@@ -123,7 +123,7 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim(),yl=
  dw.append(D.at(h('div',{cls:'rl9n'},ui.name||HUD.state?.suggest||''),0,yl-38),D.at(h('div',{cls:'rl9t'},team),xt+18,yl-44));
  B.push(D.fibre(`M2 ${yl}H${W-4}`,col,6));
  const box=D.at(h('div',{cls:'ra9'}),narrow?0:xt+18,yl+30,{w:narrow?W:Math.min(680,W-xt-30)});dw.append(box);
- const L=narrow?30:46,P=narrow?104:66;box.append(h('p',{cls:'ra9q'},`When two of ${team}\u2019s computers cannot reach each other directly:`));
+ const L=narrow?30:46,P=narrow?104:66;{const q=h('p',{cls:'ra9q'},`When two of ${team}\u2019s computers cannot reach each other directly:`);q.style.marginLeft=L+'px';box.append(q)}
  const opts=h('div',{cls:'ra9o'});opts.style.paddingLeft=L+'px';box.append(opts);
  const s2=D.svg(L,10);opts.append(s2);const paths=[],btns=[];
  RELAY_OPT.forEach(([key,t,x])=>{const on=ui.relay===key,p=D.fibre('M0 0',on?col:'var(--bar)',on?3:1.5);paths.push(p);s2.append(p);

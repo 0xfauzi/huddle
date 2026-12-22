@@ -107,7 +107,7 @@ function folderList(P,st,F){const box=h('div',{cls:'fold9l',id:'fold9'});
   D.row(D.lnk('Close the list',()=>{ui.picking=false;C.redraw()})));
  return box}
 /* a typed folder: Huddle says what is wrong with it when the session starts there */
-async function check(P,st){const p=ui.typed.trim();if(!p)return;ui.checked={path:p,ok:true,typed:true};C.redraw()}
+async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw()}
 
 /* ---------- this week ---------- */
 /* the last seven days of this project, from each person's days (GET /api/team/days), in this computer's days */

@@ -380,7 +380,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 /* the relay question (start.js) */
 .rl9n{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28%}
 .rl9t{font-size:30px;line-height:34px;font-weight:600;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
-.ra9q{margin:0 0 14px 46px;font-size:16px;line-height:22px;font-weight:600}
+.ra9q{margin:0 0 14px;font-size:16px;line-height:22px;font-weight:600}
 .ra9o{position:relative}.ra9o>svg{position:absolute;left:0;top:0;overflow:visible}
 .opt9{position:absolute;right:0;display:flex;flex-direction:column;gap:2px;text-align:left}
 .opt9 b{font-size:21px;line-height:26px;font-weight:600;letter-spacing:-.02em}.opt9 span{font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
@@ -406,3 +406,4 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .words{column-gap:calc(3ch + 14px);padding-left:3ch}
 #side9 .words,#side .words{grid-template-columns:repeat(2,auto)}
 .row9:has(.nw9b){align-items:flex-start}
+.fd9s .row9+.say{margin-top:8px}.fd9s>p.say,.fd9s .say.m{margin-top:8px}

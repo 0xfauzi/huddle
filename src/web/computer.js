@@ -160,9 +160,9 @@ function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls
   sec.append(sent('Showing ',D.pick(ui.range,Object.keys(RANGE),v=>{ui.range=v;Rec=null;C.redraw()},'Showing'),'.'));
   if(!Rec.rows.length)sec.append(D.say('Nothing in this time.','m'));
   const byDay=new Map();for(const e of[...Rec.rows].sort((a,b)=>b.at-a.at)){const k=D.today(e.at)?'Today':C.dayWord(e.at).replace(/^./,c=>c.toUpperCase());if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
-  const AN={allowed:'allowed',refused:'refused',timeout:'no answer in time','no-approver':'no one could answer',withdrawn:'withdrawn'};
+  const AN={allowed:'allowed',refused:'refused',timeout:'no answer in time','no-approver':'no one could answer',busy:'refused: too many waiting',withdrawn:'withdrawn'};
   for(const[d,es]of byDay){sec.append(h('h3',{cls:'h9 m9t'},d));const ul=h('ul',{cls:'rec9'});sec.append(ul);
-   for(const e of es)ul.append(h('li',{},h('span',{cls:'t'},C.hm(e.at)),D.swatch(e.person,24),h('div',{},h('span',{},`${e.person}, ${e.where}`),h('code',{cls:'mono'},e.summary),e.note?h('span',{cls:'nt'},e.note):null),h('span',{cls:e.answer==='allowed'?'a':'a no'},(AN[e.answer]||e.answer)+(e.by?` by ${e.by===C.me()?'you':e.by}`:''))))}}
+   for(const e of es)ul.append(h('li',{},h('span',{cls:'t'},C.hm(e.at)),D.swatch(e.person,24),h('div',{},h('span',{},`${e.person}, ${e.where}`),e.summary!=null?h('code',{cls:'mono'},e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.'),e.note?h('span',{cls:'nt'},e.note):null),h('span',{cls:e.answer==='allowed'?'a':'a no'},e.answer==null?'waits':(AN[e.answer]||e.answer)+(e.by?` by ${e.by===C.me()?'you':e.by}`:''))))}}
  sec.append(ui.said.export?D.done(ui.said.export):null,D.row(D.btn('Save a copy',()=>exportRec(false),'k o s'),D.btn('Save a copy without commands and paths',()=>exportRec(true),'k o s'),D.lnk('Check a copy someone sent you',()=>{ui.open='record-check';ui.check=null;C.redraw()})));
  return sec}
 async function exportRec(redact){try{const b=await API.approvalsExport(redact);saveFile(`huddle-approvals-${M.machine}${redact?'-without-commands':''}.json`,JSON.stringify(b,null,1),'application/json');said('export','Saved to your downloads.')}catch(e){said('export',e.message)}}

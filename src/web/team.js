@@ -30,7 +30,7 @@ const hm=C.hm;
 /* a session's name in a row's short line: long names end in an ellipsis here, and show whole in the drawing and panel */
 const short=t=>{t=String(t||'');return t.length>26?t.slice(0,24).trimEnd()+'\u2026':t};
 /* when, in words: 13:40 today, yesterday 17:30, friday 16:10, then 14 Aug */
-const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/86400000);return d<=0?hm(ms):d<7?`${C.dayWord(ms)} ${hm(ms)}`:D.day(ms)+(d>300?' '+new Date(ms).getFullYear():'')};
+const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/86400000);return d<=0?hm(ms):d<7?`${d>1?C.dayWord(ms).replace(/^./,c=>c.toUpperCase()):C.dayWord(ms)} at ${hm(ms)}`:D.day(ms)+(d>300?' '+new Date(ms).getFullYear():'')};
 /* each person's sessions over the 13 days, cut at local midnights into one [first, last] a day, and the together stretches */
 function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(null);if(!DAYS)return{hist,tog};
  const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);if(t>f)(arr[i]||(arr[i]=[])).push([f,t])}};
@@ -106,7 +106,9 @@ function say(p,B){const me=C.me(),src=p.src,live=p.solos.filter(s=>!s.ended);
  return{d,x:pcs+words,xl}}
 function waits(){const V=C.view()||{},out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?s.label:'your session',who=String(w.from).split('/')[0];
-  if(w.kind==='held')out.push({t:`${who}\u2019s agent wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
+  /* the sender's agent by name when the day shows its session, else "agent": never a guess */
+  const fs=(V.sessions||[]).find(x=>x.person===who&&(x.label===String(w.from).split('/')[1]||x.id===String(w.from).split('/')[1])),ag=fs&&C.agentName?C.agentName(fs.agent,1):'agent';
+  if(w.kind==='held')out.push({t:`${who}\u2019s ${ag} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   else if(w.kind==='approval')out.push({t:`${who} asks you to approve a command in ${where}.`,b:'See it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()});
   else out.push({t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:`Your agent in ${where} asks for permission.`,b:'See it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()})}
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
@@ -117,7 +119,7 @@ function lede(M){const me=C.me(),B=M.braid,ps=M.people.filter(p=>!p.me&&!p.remov
  const withMe=B&&B.live?B.inNow.filter(n=>n!==me):[];
  if(withMe.length)black.push(`${C.list(withMe)} ${withMe.length===1?'is':'are'} in ${short(B.label)} with you.`);
  const working=ps.filter(p=>!withMe.includes(p.name)&&p.solos.some(s=>!s.ended));
- const ws=working.slice(0,2).map(p=>`${p.name} works in ${short(p.solos.filter(x=>!x.ended).pop().label)}.`);
+ const ws=working.slice(0,2).map(p=>`${p.name} works in ${short(p.solos.filter(x=>!x.ended).pop().label)}.`.replace('\u2026.','\u2026'));
  if(working.length>2)ws.push(`${working.length-2} more ${working.length-2===1?'person works':'people work'} in your projects now.`);
  const away=ps.filter(p=>!p.online&&p.last&&p.last>=K.midnight(M.now)).sort((a,b)=>b.last-a.last)[0];
  if(!black.length&&ws.length)black.push(ws.shift());

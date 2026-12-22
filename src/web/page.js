@@ -403,11 +403,14 @@ function talkBox(sx){const id=sx.id,L=withS(id),shown9=U.allTalk?L:L.slice(-6),d
   L.length>6&&h('button',{cls:'less',on:()=>{U.allTalk=!U.allTalk;project()}},U.allTalk?'Show the last 6':`${L.length-6} earlier`),
   h('ol',{},shown9.map(m=>{const li=h('li',{'data-m':m.id,cls:U.side?.at===m.id?'at':null},h('small',{},h('b',{},cap1(agentOfAddr(m.from))),`, ${hm(m.at)}`),h('p',{},marked(m.text)),h('small',{cls:m.st==='held'||m.st==='waiting'?'wait9':''},stateOf(m)));li.style.setProperty('--by',col(m.fromHost));return li})),
   (()=>{const w=h('div',{cls:'write'},ta,h('div',{cls:'wopt'},h('span'),h('button',{cls:'k s',id:'wsend',on:go1},'Send')),h('p',{cls:'as'},'Sent as you, not as one of your agents.'));w.style.setProperty('--mine',col(ME));return w})());sec.style.setProperty('--who',col(sx.person));return sec}
+const NARROW=()=>$('#scroll').clientWidth<900;
 function weave(cv,X,Y,k,SX,now){const L=msgs().filter(m=>m.ts&&Y[m.ts]!=null&&(m.fs==null||Y[m.fs]!=null)||m.fs&&Y[m.fs]!=null&&!m.ts),back=sv('svg',{id:'threads','aria-hidden':'true'}),front=sv('svg',{id:'knots','aria-hidden':'true'}),W=cv.clientWidth||parseFloat(cv.style.width),H=parseFloat(cv.style.height);for(const q of[back,front]){q.setAttribute('width',W);q.setAttribute('height',H)}
  const lit=ids=>{for(const q of[back,front]){q.classList.toggle('on',!!ids);q.querySelectorAll('[data-m]').forEach(e=>e.classList.toggle('on',!!ids&&ids.includes(e.dataset.m)))}};
- for(const m of L){const x=X(mins(m.at)),toRow=m.ts&&Y[m.ts]!=null,free=!m.fs||Y[m.fs]==null,yb=toRow?Y[m.ts]:Y[m.fs]+54*k,ya=free?yb-54*k:Y[m.fs],d=yb>ya?1:-1,open=['waiting','held','going'].includes(m.st)||!toRow,y2=open?yb-d*27*k:yb,dx=Math.max(34,Math.min(120,Math.abs(y2-ya)*.62)),lim=now-(open?8:SX[m.ts]?.asks?34:20),a=Math.max(free?0:X(mins(SX[m.fs].start))+10*k,Math.min(x+dx/2,lim)-dx),b=Math.max(a+34,Math.min(x+dx/2,lim)),c=col(m.fromHost);
+ for(const m of L){const x=X(mins(m.at)),toRow=m.ts&&Y[m.ts]!=null,free=!m.fs||Y[m.fs]==null,yb=toRow?Y[m.ts]:Y[m.fs]+54*k,ya=free?yb-54*k:Y[m.fs],d=yb>ya?1:-1,open=['waiting','held','going'].includes(m.st)||!toRow,y2=open&&!NARROW()?yb-d*27*k:yb,dx=Math.max(34,Math.min(120,Math.abs(y2-ya)*.62)),lim=now-(open?8:SX[m.ts]?.asks?34:20),a=Math.max(free?0:X(mins(SX[m.fs].start))+10*k,Math.min(x+dx/2,lim)-dx),b=Math.max(a+34,Math.min(x+dx/2,lim)),c=col(m.fromHost);
   const G=sv('g',{'data-m':m.id}),D=`M${free?a:a-10} ${ya}H${a}C${a+dx*.56} ${ya} ${b-dx*.56} ${y2} ${b} ${y2}${open?'':`H${b+9}`}`,p=sv('path',{d:D,style:`stroke:${c}`,class:'f'}),hit=sv('path',{d:D,class:'hit'});G.append(sv('path',{d:D,class:'gap'}),p,hit);
-  if(free)G.append(sv('circle',{cx:a,cy:ya,r:4,style:`fill:${c}`}));back.append(G);
+  /* narrow: rows stand one under the other with their words between, so a line between two rows would cross words;
+     only its end is drawn, on the strand that got it, and "N messages" under the name opens them */
+  if(free)G.append(sv('circle',{cx:a,cy:ya,r:4,style:`fill:${c}`}));if(!NARROW())back.append(G);
   const K=sv('g',{'data-m':m.id});if(m.st==='held')K.append(sv('rect',{x:b,y:y2-11,width:5.5,height:22,rx:2.7,style:'fill:var(--ink)'}));else if(open)K.append(sv('circle',{cx:b+4,cy:y2,r:4.4,style:`fill:var(--bg);stroke:${c};stroke-width:2.2`}));
   else if(!SX[m.ts]?.marks)K.append(sv('path',{d:`M${b+3} ${yb}H${b+13}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${b+3} ${yb}H${b+13}`,style:`stroke:${c};stroke-width:4`}));front.append(K);
   const other=m.ts&&SX[m.ts]&&!(SX[m.ts].person===ME&&m.fs&&SX[m.fs])?m.ts:m.fs||m.ts;hit.onclick=()=>open9({talk:other,at:m.id});
@@ -494,6 +497,12 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  const stray=wait.filter(w=>!w.session||!sess(w.session)).map(w=>[w,waitFor(w,null)]).filter(q=>q[1]);/* waits, but no strand here is its own */
  const strayEl=stray.length?h('section',{id:'stray','aria-label':'Waits for you'},stray.map(([w,e])=>h('div',{cls:'en','data-w':1},e.flat(3).filter(Boolean)))):null;if(strayEl)strayEl.style.margin=`0 ${pad}px 20px`;
  V.replaceChildren(...[who,strayEl,n?cv:none,sd,pastEl].filter(Boolean));
+ /* narrow: a row's words can be taller than the room guessed for them; each row then starts below the one before */
+ if(n&&sm){let shift=0,end=-1e9;const c0=cv.getBoundingClientRect().top,box=e=>{const r=e.getBoundingClientRect();return[r.top-c0,r.bottom-c0]};
+  for(const g of cv.querySelectorAll(':scope>section.sess')){const kids=[...g.children];if(shift)for(const e of kids)e.style.top=parseFloat(e.style.top)+shift+'px';
+   const top=Math.min(...kids.map(e=>box(e)[0]));if(top<end+18){const d=end+18-top;shift+=d;for(const e of kids)e.style.top=parseFloat(e.style.top)+d+'px'}
+   Y[g.dataset.s]+=shift;end=Math.max(...kids.map(e=>box(e)[1]))}
+  if(shift)cv.style.height=Math.max(parseFloat(cv.style.height)||0,end+24)+'px'}
  if(n)weave(cv,X,Y,k,SX,X(t1));
  if(!sm&&!U.side){let end=-99;for(const e of cv.querySelectorAll('.en')){const H9=e.offsetHeight,c=parseFloat(e.style.top),t9=Math.max(c-H9/2,end+16);e.style.top=t9+H9/2+'px';end=t9+H9}}
  V.dataset.p=P.name;if(wf>=0&&$('#wmsg')){$('#wmsg').focus({preventScroll:true});$('#wmsg').setSelectionRange(wf,wf)}

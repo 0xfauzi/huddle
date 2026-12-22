@@ -224,7 +224,7 @@ function view(c, q) {
 function days(c) {
   const t = team(c), P = me(c), from = midnight(now(), 13) - DAY;
   const ok = h => h.person === P || shared(t, P, h.person).some(p => p.name === h.project);
-  return { now: now(), from: Math.max(from, t.since), keep_days: 14, sessions: W.hist.filter(h => ok(h) && h.end >= from).map(h => ({ person: h.person, start: h.start, end: h.end, project: h.project, together: h.person === P ? [] : h.together })) };
+  return { now: now(), from: Math.max(from, t.since), keep_days: 14, cut: false, sessions: W.hist.filter(h => ok(h) && h.end >= from).map((h, i) => ({ id: 'h' + i, person: h.person, machine: h.person + '-laptop', agent: 'claude-code', label: 'work-' + i, start: h.start, end: h.end, last_at: h.end, project: h.project, together: h.person === P ? [] : h.together })) };
 }
 function agentsNow(c) {
   const since = now() - 14 * DAY;
@@ -259,7 +259,7 @@ function get(c, url, q) {
     case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
     case '/api/approvals': return { inbound: [], outbound: [] };
     case '/api/record': return { v: 1, kind: 'huddle-approvals', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
-    case '/api/record/rows': return { count: 112, since: now() - 50 * DAY, rows: W.record };
+    case '/api/record/rows': return { count: 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
     case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
     case '/api/view': return view(c, q);
     case '/api/confirm': { const x = c.confirms.get(q.ticket); if (!x) return { state: 'refused', message: 'The window is closed.' }; return x.state === 'pending' ? { state: 'pending', message: '' } : { state: x.state, message: x.said }; }

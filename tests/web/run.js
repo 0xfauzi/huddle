@@ -64,6 +64,21 @@ function measure() {
     for (const p of a.rects) for (const q of b.rects) { const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (w > 2 && h > 3) hit = true; }
     if (hit) out.overlap.push(`"${label(a)}" and "${label(b)}"`);
   }
+  // text over a strand or a message line of a drawing: points along each line, against each word's box
+  out.ink = [];
+  const inks = [...document.querySelectorAll('#team .tm-ink path.tm-s, #team .tm-ink path.tm-msg, #team .tm-ink path.tm-file, #threads path.f, #cv .sess svg path, #knots rect, #team .tm-ink .tm-blk')].filter(p => vis(p) && p.getTotalLength);
+  // a word on a box with its own background (a header that stays put, a panel) covers the drawing under it: not counted
+  const cover = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return e; } return null; };
+  const words = texts.filter(t => !t.el.closest('button.over') && t.el.tagName !== 'INPUT').map(t => ({ ...t, cv: cover(t.el) }));
+  for (const p of inks) {
+    const L = p.getTotalLength(), m = p.getScreenCTM(), cb = clipOf(p.closest('svg').parentElement); if (!m || !L) continue;
+    for (let d = 0; d <= L; d += 4) {
+      const q = p.getPointAtLength(d), x = m.a * q.x + m.c * q.y + m.e, y = m.b * q.x + m.d * q.y + m.f;
+      if (x < cb.left || x > cb.right || y < cb.top || y > cb.bottom) continue; // scrolled out of its box: not on screen
+      const t = words.find(w => (!w.cv || w.cv.contains(p)) && w.rects.some(r => x > r.left + 2 && x < r.right - 2 && y > r.top + 3 && y < r.bottom - 3));
+      if (t) { out.ink.push(`"${label(t)}" and ${p.dataset.who || p.getAttribute('class') || 'a line'}`); break; }
+    }
+  }
   // text cut by its box or by the window
   for (const t of texts) {
     for (const r of t.rects) if (r.left < -1 || r.right > vw + 1) { out.cut.push(`"${label(t)}" runs outside the window`); break; }
@@ -153,10 +168,11 @@ async function audit(page, name) {
   const size = page.viewportSize();
   for (const w of WIDTHS) for (const t of THEMES) {
     await page.setViewportSize({ width: w, height: 900 }); await setTheme(page, t); await sleep(w === size.width ? 150 : 450);
-    const m = await page.evaluate(measure); const where = `${name} ${w} ${t}`; checks += 6;
+    const m = await page.evaluate(measure); const where = `${name} ${w} ${t}`; checks += 7;
     if (m.scroll) fail(where, `sideways scroll: ${m.scroll}`);
     for (const x of [...new Set(m.overlap)].slice(0, 4)) fail(where, `text over text: ${x}`);
     for (const x of [...new Set(m.cut)].slice(0, 4)) fail(where, `cut text: ${x}`);
+    for (const x of [...new Set(m.ink)].slice(0, 4)) fail(where, `text over a strand: ${x}`);
     for (const x of [...new Set(m.contrast)].slice(0, 4)) fail(where, `contrast under 4.5: ${x}`);
     if (m.ran) fail(where, 'markup in a name or text ran');
     for (const x of m.foreign) fail(where, `markup from data became an element: ${x}`);
@@ -174,6 +190,7 @@ async function sweep(page, name, restore, skip = []) {
   let n = 0;
   for (const c of list) {
     if (skip.some(s => c.label.includes(s))) continue;
+    if (LAST && LAST[0] !== 'pair') await world(...LAST);
     await restore();
     const now = await controls(page); const it = now.find(x => x.key === c.key);
     if (!it) continue;
@@ -185,6 +202,7 @@ async function sweep(page, name, restore, skip = []) {
     n++; checks++;
     if (!did) fail(name, `"${c.label}" does nothing`);
   }
+  if (LAST && LAST[0] !== 'pair') await world(...LAST);
   await restore();
   console.log(`  swept ${n} controls in ${name}`);
   for (const e of page.__errs.splice(0)) fail(name, e);
@@ -213,7 +231,8 @@ async function windowCode(page) {
   if (!r.ok) throw new Error('the stub did not know the code ' + code);
   await sleep(1400);
 }
-const world = (scenario, o = {}) => fetch(`http://127.0.0.1:${A}/__world`, { method: 'POST', body: JSON.stringify({ scenario, ports: [A, B], at: AT, ...o }) });
+let LAST = null; // the world as last set: a sweep puts it back before each press, so what one press changed never hides another
+const world = (scenario, o = {}) => (LAST = [scenario, o], fetch(`http://127.0.0.1:${A}/__world`, { method: 'POST', body: JSON.stringify({ scenario, ports: [A, B], at: AT, ...o }) }));
 const expectText = async (page, text, where) => { checks++; try { await page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 6000 }); } catch (e) { fail(where, `expected to see "${text}"`); } };
 
 /* the Team drawing: what it must never do, whatever the data */
