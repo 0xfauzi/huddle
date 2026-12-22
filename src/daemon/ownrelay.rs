@@ -408,14 +408,24 @@ impl Daemon {
                 let host = u.split("://").nth(1).unwrap_or(u).split('/').next().unwrap_or("");
                 let ip = host.parse::<std::net::SocketAddr>().map(|a| a.ip()).ok().or_else(|| host.parse().ok());
                 let me = self.key.public();
+                // Computers on one host share an address: then it is the one that chose it, if that is one of them.
                 let on = ip.and_then(|ip| {
                     let net = self.net()?;
-                    team.members.values().map(|m| &m.body).filter(|m| m.active).find(|m| {
-                        if m.endpoint == me {
-                            return net.direct_addrs().iter().any(|a| a.ip() == ip);
-                        }
-                        net.known_addrs(&m.endpoint).iter().any(|a| a.ip() == ip)
-                    })
+                    let at: Vec<&crate::team::Member> = team
+                        .members
+                        .values()
+                        .map(|m| &m.body)
+                        .filter(|m| m.active)
+                        .filter(|m| {
+                            let addrs =
+                                if m.endpoint == me { net.direct_addrs() } else { net.known_addrs(&m.endpoint) };
+                            addrs.iter().any(|a| a.ip() == ip)
+                        })
+                        .collect();
+                    match at.as_slice() {
+                        [one] => Some(*one),
+                        many => many.iter().copied().find(|m| m.endpoint == team.meta.by),
+                    }
                 });
                 let chosen = team.member(&team.meta.by);
                 serde_json::json!({

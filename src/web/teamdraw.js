@@ -135,7 +135,7 @@ T.draw=(M,o)=>{
  /* a young team: where each person came, said beside the dot their thread starts at */
  if(!tiny)for(const p of M.people){if(!p.jl||Y[p.name]==null||!(p.joined>c.days[0].at))continue;const x=c.XA(p.joined),e=h('span',{cls:'tm-jl'},p.jl);D.at(e,x-4,Y[p.name]-(narrow?22:26));stage.append(e)}
  const names=[];
- for(const[t,yy]of headY)stage.append(D.at(h('p',{cls:'tm-gh'},t),nameX,yy));
+ for(const[t,yy]of headY)stage.append(narrow?D.at(h('p',{cls:'tm-gh nw'},t),0,yy+4):D.at(h('p',{cls:'tm-gh'},t),nameX,yy));
  M.people.forEach((p,i)=>{const s=p.say||{},yy=Y[p.name];if(yy==null)return;const off=!p.online||p.removed;
   const r=h('div',{cls:'tm-r'+(off?' off':'')+(two?' two':'')+(i===M.people.length-1?' last':''),'data-who':p.name});D.at(r,nameX,yy,{w:nameW});r.style.setProperty('--who',D.col(p.name));
   const nm=h('button',{cls:'nm','data-k':'nm:'+p.name,'aria-expanded':o.focus===p.name?'true':'false',on:()=>o.onName(p.name)},p.name===me?'You':p.name);

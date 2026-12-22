@@ -9,7 +9,7 @@ someone gone offline by stopping their Huddle. The days before today are written
 them: a real session today, run by its hooks, is copied row for row into the activity log of each computer that would
 have received it, with the time moved back and a session id of its own. Nothing the page reads is made up for it.
 """
-import json, os, random, re, shutil, sqlite3, subprocess, sys, threading, time, uuid
+import json, os, random, re, shutil, sqlite3, subprocess, sys, threading, time, traceback, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story
@@ -331,6 +331,13 @@ def look(name, who, out, widths=(1440, 720, 400), dark=False, scale=1, js=None, 
 
 # ---------------------------------------------------------------- the story parts (run with `story`)
 
+def free_port():
+    import socket
+    with socket.socket() as k:
+        k.bind(("127.0.0.1", 0))
+        return k.getsockname()[1]
+
+
 def conf(P, who):
     return text_of(os.path.join(P.hh(who), "config.toml"))
 
@@ -400,7 +407,7 @@ def part_computer():
         P.click("alice", "Choose a port")
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.see("alice", "Teammates reach this computer on port", ms=60000)
-        port = random.randint(42000, 48999)
+        port = free_port()
         number(P, "alice", "Port", port)
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.check("a port chosen, then typed", until(lambda: re.search(rf"\bport\s*=\s*{port}\b", c()), 30), c())
@@ -441,7 +448,118 @@ def part_computer():
     return P
 
 
-PARTS = {"computer": part_computer}
+def to_computer(P, who):
+    P.do(who, "click", text="Team", exact=True)
+    P.click(who, "This computer")
+    P.see(who, "How Huddle behaves here")
+    P.click(who, "Network, storage")
+    P.see(who, "What this computer keeps")
+
+
+def relay_words(P, who):
+    t = P.text(who)
+    i = t.find("This is for the whole team")
+    return t[max(0, i - 260):i]
+
+
+def linked(P, a, b):
+    """`a`'s computer has a link to `b`'s now (what `huddle team` says of it)."""
+    return until(lambda: re.search(r"direct \d|relay \d", P.cli(a, "team").split(f"  {b} ", 1)[-1][:200]), 60)
+
+
+def part_relay():
+    """The team's relay, moved on the page with bob connected: none, then alice's computer, then a real
+    `huddle relay serve`, then none again. What each of them reads at each step."""
+    P = Part("relay", {"alice": "alice-laptop", "bob": "bob-xps"})
+    serve = None
+    try:
+        page_story.team_cli(P)
+        P.open_huddle("alice")
+        P.open_huddle("bob")
+        to_computer(P, "alice")
+        to_computer(P, "bob")
+        for w in ("alice", "bob"):
+            P.check(f"{w}: no relay yet, said so", "acme has no relay" in relay_words(P, w), relay_words(P, w))
+        # ---- alice's computer carries it ----
+        P.click("alice", "Change", within="This is for the whole team")
+        P.click("alice", "Relay: None yet. Change")
+        P.click("alice", "This computer, alice-laptop")
+        P.see("alice", "Teammates reach it at")
+        addr = P.do("alice", "eval", js="document.querySelector('[aria-label=\"The address teammates reach it at\"]').value")
+        P.check("the address teammates reach it at is filled in from this computer's", bool(addr), addr)
+        P.click("alice", "Use it")
+        P.confirm("alice")
+        P.see("alice", "Huddle is starting again", not_=True, ms=90000)
+        to_computer(P, "alice")
+        P.check("alice reads: through this computer, at its address",
+                until(lambda: "through this computer, alice-laptop, at" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.shot("alice", "here")
+        P.check("bob is still linked to alice", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        P.open_huddle("bob")
+        to_computer(P, "bob")
+        P.check("bob reads whose computer it is: alice-laptop, alice's",
+                until(lambda: (to_computer(P, "bob") if False else None) or "alice-laptop, alice\u2019s computer" in relay_words(P, "bob"), 30),
+                relay_words(P, "bob"))
+        P.shot("bob", "here")
+        P.says_true("bob", "relay on alice's computer")
+        # ---- a real relay server of the team's ----
+        key = P.cli("alice", "relay", "key").split()[-1]
+        port = free_port()
+        serve = subprocess.Popen([BIN, "relay", "serve", "--listen", f"127.0.0.1:{port}", "--team", key],
+                                 env=P.env("alice"), stdout=open(os.path.join(P.D, "serve.log"), "w"),
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        until(lambda: "listen" in text_of(os.path.join(P.D, "serve.log")).lower() or None, 10)
+        P.click("alice", "Change", within="This is for the whole team")
+        P.click("alice", "Relay: This computer, alice-laptop. Change")
+        P.click("alice", "A server or another computer of ours")
+        P.fill("alice", "The relay\u2019s address", f"127.0.0.1:{port}")
+        P.click("alice", "Test it")
+        P.see("alice", "Use it", ms=30000)
+        P.shot("alice", "tested")
+        P.click("alice", "Use it")
+        P.confirm("alice")
+        P.see("alice", "Huddle is starting again", not_=True, ms=90000)
+        to_computer(P, "alice")
+        P.check("alice reads: the relay at its address, chosen by her", until(
+            lambda: f"the relay at 127.0.0.1:{port}" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.check("bob is linked to alice again", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        P.open_huddle("bob")
+        to_computer(P, "bob")
+        P.check("bob reads the relay's address and that alice chose it, not \"its own server\"",
+                until(lambda: f"127.0.0.1:{port}" in relay_words(P, "bob") and "alice chose it" in relay_words(P, "bob"), 30)
+                and "own server" not in P.text("bob"), relay_words(P, "bob"))
+        P.shot("bob", "own")
+        # ---- and none again ----
+        P.click("alice", "Change", within="This is for the whole team")
+        P.click("alice", f"Relay: A server or another computer of ours. Change")
+        P.click("alice", "None yet")
+        P.click("alice", "Use it")
+        if P.code_shown("alice", 4000):
+            P.confirm("alice")
+        P.see("alice", "Huddle is starting again", not_=True, ms=90000)
+        to_computer(P, "alice")
+        P.check("alice reads: no relay", until(lambda: "acme has no relay" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.check("bob's computer goes through no relay now", until(lambda: "none" in P.cli("bob", "relay").lower()
+                or "no relay" in P.cli("bob", "relay").lower(), 60), P.cli("bob", "relay"))
+        P.check("bob is linked to alice directly", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        P.open_huddle("bob")
+        to_computer(P, "bob")
+        P.check("bob reads: no relay", until(lambda: "acme has no relay" in relay_words(P, "bob"), 30), relay_words(P, "bob"))
+        P.says_true("alice", "relay none")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        if serve:
+            serve.terminate()
+            serve.wait(10)
+        P.finish()
+    return P
+
+
+PARTS = {"computer": part_computer, "relay": part_relay}
 
 
 if __name__ == "__main__":
@@ -458,7 +576,12 @@ if __name__ == "__main__":
         print(f"Working folder (kept if a check fails): {page_story.TOP}", flush=True)
         want = a[1:] or list(PARTS)
         done = []
-        ths = [threading.Thread(target=lambda n=n: done.append(PARTS[n]())) for n in want]
+        def run(n):
+            try:
+                done.append(PARTS[n]())
+            except Exception:
+                traceback.print_exc()
+        ths = [threading.Thread(target=run, args=(n,)) for n in want]
         for t in ths:
             t.start()
         for t in ths:
