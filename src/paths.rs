@@ -112,6 +112,12 @@ pub fn log() -> PathBuf {
     home().join("daemon.log")
 }
 
+/// What this machine keeps of its person's sessions for the page (`huddle history`): a database, and the snapshot
+/// stores of `snapshot`. The folder is the user's only (0700).
+pub fn history() -> PathBuf {
+    home().join("history")
+}
+
 /// Files that came with messages, one folder per message.
 pub fn inbox() -> PathBuf {
     home().join("inbox")

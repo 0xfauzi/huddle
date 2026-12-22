@@ -496,6 +496,9 @@ impl Daemon {
     }
 
     async fn hook_now(self: &Arc<Self>, mut h: HookCall) -> Result<HookReply> {
+        // For history: the tool call's id, and for Claude Code whether it failed (its hooks say; others' do not).
+        let call = h.seen.as_ref().map(|s| s.tool_use_id.clone());
+        let failed = h.claude.as_deref().map(|c| c.tool_failed).filter(|_| h.agent == agent::CLAUDE_CODE);
         // A tool call that ran: tied to the approval the gate asked for it, if it asked.
         if let Some(seen) = h.seen.take() {
             self.gate_seen(&format!("{}:{}", h.agent, h.session_id), h.cwd.as_deref(), seen).await;
@@ -503,7 +506,7 @@ impl Daemon {
         // Claude Code's hooks only feed the activity log: they never register, rename or reach a session (its MCP
         // server and inbox socket do that), and print nothing.
         if h.agent != agent::CLAUDE_CODE {
-            return self.session_hook(h).await;
+            return self.session_hook_with(h, call).await;
         }
         let key = format!("{}:{}", h.agent, h.session_id);
         if h.event == "end" {
@@ -539,18 +542,31 @@ impl Daemon {
                     util::now_ms(),
                 )
             };
-            // A grantee watching this session in full under a live grant: the hook gets a ticket for its content.
-            return Ok(HookReply { content: kept.first().and_then(|e| self.content_ticket(e)), ..Default::default() });
+            // A grantee watching this session in full under a live grant, or history keeping its turns here: the hook
+            // gets a ticket for its content.
+            let Some(e) = kept.first() else { return Ok(HookReply::default()) };
+            let hist = self.history_hook(e, h.cwd.as_deref(), call, failed).await;
+            return Ok(HookReply { content: self.content_ticket_for(e, hist), ..Default::default() });
         }
         Ok(HookReply::default())
     }
 
     /// A hook of an agent whose hooks keep its session alive and hand it mail; with a content ticket when a grantee
     /// is watching it in full under a live grant.
+    #[cfg(test)]
     pub(super) async fn session_hook(self: &Arc<Self>, h: HookCall) -> Result<HookReply> {
+        self.session_hook_with(h, None).await
+    }
+
+    /// `session_hook`, with the id of the tool call the hook is for, if it is for one.
+    pub(super) async fn session_hook_with(self: &Arc<Self>, h: HookCall, call: Option<String>) -> Result<HookReply> {
         let mut kept = Vec::new();
+        let cwd = h.cwd.clone();
         let mut reply = self.session_hook_now(h, &mut kept).await?;
-        reply.content = kept.first().and_then(|e| self.content_ticket(e));
+        if let Some(e) = kept.first() {
+            let hist = self.history_hook(e, cwd.as_deref(), call, None).await;
+            reply.content = self.content_ticket_for(e, hist);
+        }
         Ok(reply)
     }
 
@@ -616,7 +632,16 @@ impl Daemon {
             if let Some(input) = activity
                 && let Some((label, repo)) = self.label_of(&g, &key)?
             {
-                self.record_activity_quietly(&mut g, &key, agent, event, input, &label, repo.as_deref(), now);
+                kept.extend(self.record_activity_quietly(
+                    &mut g,
+                    &key,
+                    agent,
+                    event,
+                    input,
+                    &label,
+                    repo.as_deref(),
+                    now,
+                ));
             }
             if agent == "antigravity" {
                 g.store.remember_native_app(&key, None, &[])?;

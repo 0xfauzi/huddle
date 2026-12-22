@@ -382,10 +382,16 @@ try:
           and row.get("machine") == "laptop" and row.get("grant") == G1, str(row))
 
     # 7. Where M1 is.
-    def files_with(marker):
+    # History keeps alex's own session's prompt on his machine, for his page (`<home>/history`): the one place
+    # it may be stored. Nowhere on a grantee's machine.
+    own_history = os.path.join(H["alex"], "history") + os.sep
+
+    def files_with(marker, skip_own=True):
         hits = []
         for root in list(H.values()) + [os.path.join(D, "home")]:
             for path in glob.glob(os.path.join(root, "**", "*"), recursive=True):
+                if skip_own and path.startswith(own_history):
+                    continue
                 if os.path.isfile(path) and marker.encode() in open(path, "rb").read():
                     hits.append(path)
         return hits
@@ -393,7 +399,8 @@ try:
     check("the search covers each machine's database (with its -wal and -shm, where there are) and its log",
           {"network.db", "daemon.log"} <= names, str(sorted(names)))
     hits = files_with(M["M1"])
-    check("M1 is in no file under any machine's Huddle folder", not hits, str(hits))
+    check("M1 is in no file under any machine's Huddle folder but alex's own history", not hits, str(hits))
+    check("alex's own history keeps it", any(p.startswith(own_history) for p in files_with(M["M1"], skip_own=False)))
     alex_m1 = [x for x in tap_lines("alex") if M["M1"].encode() in x["raw"]]
     check("in alex's tap M1 is only in content frames sent to bob or erin",
           alex_m1 and all(x["dir"] == "out" and x["frame"].get("t") == "content"

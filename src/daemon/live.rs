@@ -292,6 +292,8 @@ impl Daemon {
     /// Puts an event on the session's stream and sends it to its guests.
     fn live_emit(&self, run: &Run, st: &mut RunState, event: Event) {
         let item = st.push(now(), event);
+        // Kept on this machine for the page (a leaf lock).
+        self.history_live(&run.session, None, Some(&run.folder), item.at, &item.event);
         let home = crate::paths::user_home().display().to_string();
         if let Some(ev) = live::for_guest(&item.event, &home) {
             let g = Item { seq: item.seq, at: item.at, event: ev };
@@ -896,6 +898,22 @@ impl Daemon {
         let _held = lock.lock_owned().await;
         let Some(run) = self.live_run(&id) else { return };
         loop {
+            // A turn about to be written: the snapshot of the work tree before it, for the lines it changes (history).
+            // Taken outside the locks, waited for at most `history::BEFORE_WAIT`; a turn that does not go in now leaves
+            // it unused.
+            let (idle, queued) = {
+                let st = run.st.lock().unwrap();
+                (st.idle(), !st.queue.is_empty())
+            };
+            // The run's lock is never taken while `joined` is held.
+            let something = idle
+                && (queued
+                    || self.joined.lock().unwrap().hosted.get(&id).is_some_and(|h| {
+                        h.driver != Driver::Host && h.waiting.iter().any(|p| p.signed.body.role == Role::Drive)
+                    }));
+            if something {
+                self.live_history_before(&id, &run.folder).await;
+            }
             // A guest's waiting prompt: its checks outside the locks first.
             let next_guest = {
                 let st = self.joined.lock().unwrap();
@@ -1076,6 +1094,50 @@ impl Daemon {
     }
 
     /// The session `id` is live here.
+    /// The live sessions hosted here and the one joined from here, by activity id.
+    pub(super) fn live_ids(&self) -> std::collections::BTreeSet<String> {
+        let l = self.live.lock().unwrap();
+        let mut out: std::collections::BTreeSet<String> = l.runs.keys().cloned().collect();
+        if !l.guest.session.is_empty() {
+            out.insert(l.guest.session.clone());
+        }
+        out
+    }
+
+    /// What waits for the host in the live sessions hosted here: permission requests, and guests' suggestions.
+    pub(super) fn live_waiting(&self) -> Vec<crate::history::Waiting> {
+        let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+        let mut out = Vec::new();
+        for run in runs {
+            let st = run.st.lock().unwrap();
+            for (request, a) in &st.pending {
+                let (shown, _) = if a.too_large { (String::new(), 0) } else { live::shown(&a.tool, &a.input) };
+                out.push(crate::history::Waiting {
+                    kind: "permission".into(),
+                    id: request.clone(),
+                    session: Some(run.session.clone()),
+                    from: run.label.clone(),
+                    text: format!("{}: {}", a.tool, crate::util::one_line(&shown, 300)),
+                    at: a.at,
+                });
+            }
+        }
+        let js = self.joined.lock().unwrap();
+        for (id, h) in &js.hosted {
+            for p in h.waiting.iter().filter(|p| p.signed.body.role == Role::Suggest) {
+                out.push(crate::history::Waiting {
+                    kind: "suggestion".into(),
+                    id: p.signed.body.id.clone(),
+                    session: Some(id.clone()),
+                    from: p.signed.body.guest.clone(),
+                    text: crate::util::one_line(&p.text, 600),
+                    at: p.arrived,
+                });
+            }
+        }
+        out
+    }
+
     pub(super) fn is_live(&self, id: &str) -> bool {
         self.live_run(id).is_some_and(|r| r.st.lock().unwrap().ended.is_none())
     }
@@ -1870,6 +1932,13 @@ impl Daemon {
     pub fn take_live_event(&self, peer: EndpointId, session: String, item: Item) {
         if !self.joined_with(&peer, &session) {
             return;
+        }
+        // Kept on this machine for the page: a session this person takes part in. Replays add nothing.
+        if item.seq > 0
+            && let Some(host) = self.team_state().and_then(|t| t.member(&peer).map(|m| m.person.clone()))
+            && let Some(ev) = live::for_guest(&item.event, "")
+        {
+            self.history_live(&session, Some(&host), None, item.at, &ev);
         }
         let mut l = self.live.lock().unwrap();
         let g = &mut l.guest;

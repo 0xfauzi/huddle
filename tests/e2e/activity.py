@@ -364,9 +364,12 @@ try:
     for who in PEOPLE:
         cli(who, "stop")
     places = []
+    # History (`<home>/history`) keeps alex's own sessions' prompts and commands on his machine, for his page: the
+    # only place they may be. Checked apart below.
+    own_history = os.path.join(H["alex"], "history") + os.sep
     for who in PEOPLE:
         for path in glob.glob(os.path.join(H[who], "**", "*"), recursive=True):
-            if os.path.isfile(path):
+            if os.path.isfile(path) and not path.startswith(own_history):
                 places.append((path, open(path, "rb").read()))
         if os.path.exists(TAP[who]):
             places.append((TAP[who], open(TAP[who], "rb").read()))
@@ -377,6 +380,12 @@ try:
           {"network.db", "daemon.log", "alex.tap", "bob.tap", "carol.tap"} <= names, str(sorted(names)))
     check(f"no planted secret in any of {len(places)} files and hook outputs", not leaks,
           "\n      ".join(f"{name} in {where}" for where, name in leaks))
+    kept = b"".join(open(p, "rb").read() for p in glob.glob(own_history + "**", recursive=True) if os.path.isfile(p))
+    check("alex's own history keeps his prompt, on his machine only", m["prompt"].encode() in kept,
+          str(glob.glob(own_history + "**", recursive=True)))
+    others = [p for who in ("bob", "carol") for p in glob.glob(os.path.join(H[who], "history", "**"), recursive=True)
+              if os.path.isfile(p) and any(marker.encode() in open(p, "rb").read() for marker in m.values())]
+    check("bob's and carol's history keep nothing of alex's sessions", not others, str(others))
 finally:
     for who in PEOPLE:
         subprocess.run([BIN, "stop"], env=env(who), capture_output=True, timeout=30)

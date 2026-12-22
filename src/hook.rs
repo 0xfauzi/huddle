@@ -272,7 +272,8 @@ fn claude_halt(ev: &str, halt: Option<&str>) -> Option<String> {
 /// (only a hosted session with guests gets a ticket for one) Claude's last message, `last_assistant_message` in the
 /// Stop payload (there at runtime: checked against Claude Code 2.1.353).
 fn ticket_content(agent: &str, ev: &str, v: &Value) -> Option<crate::grant::Content> {
-    if agent == agent::CLAUDE_CODE && ev == "stop" {
+    // Codex's Stop payload is taken to carry the same key (unverified: no Codex Stop payload with it was seen here).
+    if matches!(agent, agent::CLAUDE_CODE | "codex") && ev == "stop" {
         let reply = v.get("last_assistant_message")?.as_str().filter(|s| !s.trim().is_empty())?;
         return Some(crate::grant::Content { reply: Some(reply.to_string()), ..Default::default() });
     }
@@ -445,9 +446,10 @@ mod tests {
         let c = ticket_content("claude-code", "stop", &v).unwrap();
         assert_eq!(c.reply.as_deref(), Some("The test fails because"));
         assert_eq!((c.prompt, c.command, c.input, c.output), (None, None, None, None));
-        // Without the key, or for another agent: nothing.
+        // Without the key, or for an agent other than Claude Code and Codex: nothing.
         assert!(ticket_content("claude-code", "stop", &json!({"session_id": "s"})).is_none());
-        assert!(ticket_content("codex", "stop", &v).is_none());
+        assert!(ticket_content("gemini", "stop", &v).is_none());
+        assert_eq!(ticket_content("codex", "stop", &v).unwrap().reply.as_deref(), Some("The test fails because"));
         // A prompt is read as before.
         let p = ticket_content("claude-code", "prompt", &json!({"prompt": "hi"})).unwrap();
         assert_eq!((p.prompt.as_deref(), p.reply), (Some("hi"), None));

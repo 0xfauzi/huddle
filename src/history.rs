@@ -1,0 +1,1019 @@
+//! What this machine keeps of its person's sessions for Huddle's page (the history step): the turns of their own
+//! sessions and of the sessions they host or join live, with the lines each turn changed. Kept in its own SQLite
+//! file, `<state>/history/history.db` (0600, in a 0700 folder), for `history.keep_days` days (0 keeps nothing), and
+//! never sent to another computer: nothing here is read by the network layer. `huddle history clear` deletes it.
+//!
+//! Also the types of the project view (`Request::View`), which reads this, the activity log, the mail kept for it
+//! (`Store::mail_kept`), and the team. A session's turns, prompts, replies, tools, requests and drivers are only ever
+//! read for a session this person is in (`History::role`); every other session shows only what the activity log
+//! already shares.
+
+use anyhow::Result;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// The longest prompt or reply kept, in characters (a choice); longer ones are cut, with `CUT`.
+pub const MAX_TEXT: usize = 64 * 1024;
+/// The longest tool input or request kept (a choice).
+pub const MAX_SHOWN: usize = 4000;
+/// The most tool calls, requests and files kept per turn (choices); beyond, they are counted only.
+pub const MAX_TOOLS: usize = 1000;
+pub const MAX_REQUESTS: usize = 200;
+pub const MAX_FILES: usize = 2000;
+/// The most turns kept in all (a choice): the oldest go first.
+pub const MAX_TURNS: i64 = 200_000;
+/// What a cut text ends with.
+pub const CUT: &str = " [cut]";
+
+/// Why a turn has no line counts, or that it has them (`Turn::lines`).
+pub mod lines {
+    /// Counted from snapshots before and after it.
+    pub const COUNTED: &str = "counted";
+    /// The turn has not ended, or its snapshot after has not finished.
+    pub const PENDING: &str = "pending";
+    /// The session's folder is in no git repository (or the repository is the home folder or above it).
+    pub const NO_GIT: &str = "no-git";
+    /// The snapshot before the turn took longer than the turn waits for it.
+    pub const LATE: &str = "late";
+    /// A snapshot failed: git is missing, or failed, or was stopped at its limit.
+    pub const FAILED: &str = "failed";
+    /// The session is another person's (a joined session): its files are on their computer.
+    pub const REMOTE: &str = "remote";
+    /// Huddle saw the turn end but not start (it started before the daemon did, say).
+    pub const UNKNOWN: &str = "unknown";
+}
+
+/// A text cut to `max` characters, marked.
+pub fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() > max {
+        format!("{}{CUT}", text.chars().take(max).collect::<String>())
+    } else {
+        text.to_string()
+    }
+}
+
+const SCHEMA: &str = "
+PRAGMA journal_mode = WAL;
+CREATE TABLE IF NOT EXISTS sessions (
+    session TEXT PRIMARY KEY,
+    role TEXT NOT NULL,
+    host TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    repo TEXT,
+    work TEXT,
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session TEXT NOT NULL,
+    source TEXT NOT NULL,
+    by TEXT,
+    suggested_by TEXT,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    how TEXT,
+    prompt TEXT,
+    reply TEXT,
+    lines TEXT NOT NULL,
+    store TEXT,
+    before_tree TEXT,
+    after_tree TEXT,
+    snap_ms INTEGER,
+    hidden_files INTEGER NOT NULL DEFAULT 0,
+    more_files INTEGER NOT NULL DEFAULT 0,
+    more_tools INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (session, started_at, source)
+);
+CREATE INDEX IF NOT EXISTS turns_session ON turns (session, started_at);
+CREATE INDEX IF NOT EXISTS turns_started ON turns (started_at);
+CREATE TABLE IF NOT EXISTS tools (
+    turn INTEGER NOT NULL,
+    call TEXT NOT NULL,
+    name TEXT NOT NULL,
+    shown TEXT,
+    ok INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (turn, call)
+);
+CREATE TABLE IF NOT EXISTS requests (
+    turn INTEGER NOT NULL,
+    request TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    shown TEXT,
+    at INTEGER NOT NULL,
+    outcome TEXT,
+    by TEXT,
+    answered_at INTEGER,
+    PRIMARY KEY (turn, request)
+);
+CREATE TABLE IF NOT EXISTS files (
+    turn INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    added INTEGER,
+    removed INTEGER,
+    PRIMARY KEY (turn, path)
+);
+CREATE TABLE IF NOT EXISTS marks (
+    session TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    person TEXT NOT NULL DEFAULT '',
+    UNIQUE (session, at, kind, person)
+);
+";
+
+/// How a session is this person's: `own` (theirs, on this machine, from its hooks), `host` (theirs, hosted live
+/// here) or `guest` (another person's, joined live from here).
+pub const ROLES: [&str; 3] = ["own", "host", "guest"];
+
+/// A session as kept.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionRow {
+    pub session: String,
+    pub role: String,
+    pub host: String,
+    pub label: String,
+    pub agent: String,
+    pub repo: Option<String>,
+    pub first_at: i64,
+    pub last_at: i64,
+}
+
+/// A turn as kept.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Turn {
+    pub id: i64,
+    pub session: String,
+    /// `own` (a turn of the person's own session, from its hooks), `host`, `guest`, `self` or `terminal` (live).
+    pub source: String,
+    pub by: Option<String>,
+    pub suggested_by: Option<String>,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    /// `done`, `interrupted`, `failed`, or None while it runs (or when its end was not seen).
+    pub how: Option<String>,
+    pub prompt: Option<String>,
+    pub reply: Option<String>,
+    /// One of [`lines`].
+    pub lines: String,
+    /// How long its snapshots took, together, in ms.
+    pub snap_ms: Option<i64>,
+    /// Changed files whose names the redaction rules hide: counted, not named.
+    pub hidden_files: i64,
+    /// Changed files and tool calls beyond the caps: counted only.
+    pub more_files: i64,
+    pub more_tools: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolRow {
+    pub call: String,
+    pub name: String,
+    pub shown: Option<String>,
+    /// Whether it worked; None: not known (the hook says nothing of it, or it has not finished).
+    pub ok: Option<bool>,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RequestRow {
+    pub request: String,
+    pub kind: String,
+    pub tool: String,
+    pub shown: Option<String>,
+    pub at: i64,
+    pub outcome: Option<String>,
+    pub by: Option<String>,
+    pub answered_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FileRow {
+    pub path: String,
+    /// None for a binary file.
+    pub added: Option<i64>,
+    pub removed: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    pub at: i64,
+    /// `driver` (person: the guest who drives, empty for the host), `joined`, `left`.
+    pub kind: String,
+    pub person: String,
+}
+
+/// What is kept, counted (`huddle history`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stats {
+    pub keep_days: u32,
+    pub sessions: i64,
+    pub turns: i64,
+    pub messages: i64,
+    /// Bytes on disk: the database with its log, and the snapshot stores.
+    pub db_bytes: u64,
+    pub snapshot_bytes: u64,
+    pub oldest: Option<i64>,
+}
+
+pub struct History {
+    db: Connection,
+    path: Option<std::path::PathBuf>,
+}
+
+fn turn_row(r: &rusqlite::Row) -> rusqlite::Result<Turn> {
+    Ok(Turn {
+        id: r.get(0)?,
+        session: r.get(1)?,
+        source: r.get(2)?,
+        by: r.get(3)?,
+        suggested_by: r.get(4)?,
+        started_at: r.get(5)?,
+        ended_at: r.get(6)?,
+        how: r.get(7)?,
+        prompt: r.get(8)?,
+        reply: r.get(9)?,
+        lines: r.get(10)?,
+        snap_ms: r.get(11)?,
+        hidden_files: r.get(12)?,
+        more_files: r.get(13)?,
+        more_tools: r.get(14)?,
+    })
+}
+
+const TURN_COLS: &str = "id, session, source, by, suggested_by, started_at, ended_at, how, prompt, reply, lines, \
+                         snap_ms, hidden_files, more_files, more_tools";
+
+impl History {
+    /// The database at `path`, made 0600 in a 0700 folder.
+    pub fn open(path: &Path) -> Result<History> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+            #[cfg(unix)]
+            crate::util::chmod(dir, 0o700)?;
+        }
+        let db = Connection::open(path)?;
+        let h = History::init(db, Some(path.to_path_buf()))?;
+        #[cfg(unix)]
+        for suffix in ["", "-wal", "-shm"] {
+            let mut p = path.as_os_str().to_owned();
+            p.push(suffix);
+            let p = std::path::PathBuf::from(p);
+            if p.exists() {
+                crate::util::chmod(&p, 0o600)?;
+            }
+        }
+        Ok(h)
+    }
+
+    /// One in memory, for tests and for a daemon that could not open its file.
+    pub fn memory() -> History {
+        History::init(Connection::open_in_memory().expect("an in-memory database"), None).expect("the schema")
+    }
+
+    fn init(db: Connection, path: Option<std::path::PathBuf>) -> Result<History> {
+        db.execute_batch(SCHEMA)?;
+        // Deleted rows are overwritten, not just let go.
+        db.execute_batch("PRAGMA secure_delete = ON;")?;
+        Ok(History { db, path })
+    }
+
+    /// Records that `s` is a session of this person's in the role `s.role`, or that it is still going. A session
+    /// kept as `own` that goes live becomes `host`; one kept as `guest` never becomes this person's own.
+    pub fn session(&self, s: &SessionRow) -> Result<()> {
+        if !ROLES.contains(&s.role.as_str()) {
+            anyhow::bail!("not a role: {}", s.role);
+        }
+        self.db.execute(
+            "INSERT INTO sessions (session, role, host, label, agent, repo, first_at, last_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT (session) DO UPDATE SET
+               role = CASE WHEN role = 'guest' OR ?2 = 'guest' THEN role
+                           WHEN ?2 = 'host' THEN 'host' ELSE role END,
+               label = CASE WHEN ?4 = '' THEN label ELSE ?4 END,
+               agent = CASE WHEN ?5 = '' THEN agent ELSE ?5 END,
+               repo = coalesce(?6, repo),
+               last_at = max(last_at, ?7)",
+            params![s.session, s.role, s.host, s.label, s.agent, s.repo, s.last_at],
+        )?;
+        Ok(())
+    }
+
+    /// How this person is in `session`, if they are.
+    pub fn role(&self, session: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT role, host FROM sessions WHERE session = ?1", [session], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?)
+    }
+
+    /// The sessions this person is in that had a turn or were seen from `since` on, before `until`.
+    pub fn sessions_between(&self, since: i64, until: i64) -> Result<Vec<SessionRow>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT session, role, host, label, agent, repo, first_at, last_at FROM sessions
+             WHERE last_at >= ?1 AND first_at < ?2 ORDER BY first_at LIMIT 1000",
+        )?;
+        let rows = st.query_map(params![since, until], session_row)?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// A turn begins (once: the same session, time and source is the same turn, so a replayed event adds nothing).
+    /// Returns its id.
+    #[allow(clippy::too_many_arguments)]
+    pub fn turn_start(
+        &self,
+        session: &str,
+        source: &str,
+        by: Option<&str>,
+        suggested_by: Option<&str>,
+        at: i64,
+        prompt: Option<&str>,
+        lines: &str,
+    ) -> Result<i64> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO turns (session, source, by, suggested_by, started_at, prompt, lines)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![session, source, by, suggested_by, at, prompt.map(|p| cut(p, MAX_TEXT)), lines],
+        )?;
+        self.db.execute("UPDATE sessions SET last_at = max(last_at, ?2) WHERE session = ?1", params![session, at])?;
+        let id = self.db.query_row(
+            "SELECT id FROM turns WHERE session = ?1 AND started_at = ?2 AND source = ?3",
+            params![session, at, source],
+            |r| r.get(0),
+        )?;
+        self.cap_turns()?;
+        Ok(id)
+    }
+
+    fn cap_turns(&self) -> Result<()> {
+        let n: i64 = self.db.query_row("SELECT count(*) FROM turns", [], |r| r.get(0))?;
+        if n > MAX_TURNS {
+            let cutoff: i64 =
+                self.db
+                    .query_row("SELECT id FROM turns ORDER BY id LIMIT 1 OFFSET ?1", [n - MAX_TURNS], |r| r.get(0))?;
+            self.delete_turns_where("id < ?1", params![cutoff])?;
+        }
+        Ok(())
+    }
+
+    /// The turn of `session` that has not ended, the latest.
+    pub fn open_turn(&self, session: &str) -> Result<Option<i64>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT id FROM turns WHERE session = ?1 AND ended_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1",
+                [session],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_prompt(&self, turn: i64, prompt: &str) -> Result<()> {
+        self.db.execute("UPDATE turns SET prompt = ?2 WHERE id = ?1", params![turn, cut(prompt, MAX_TEXT)])?;
+        Ok(())
+    }
+
+    pub fn set_reply(&self, turn: i64, reply: &str) -> Result<()> {
+        self.db.execute("UPDATE turns SET reply = ?2 WHERE id = ?1", params![turn, cut(reply, MAX_TEXT)])?;
+        Ok(())
+    }
+
+    /// The turn ended (its first end counts).
+    pub fn turn_end(&self, turn: i64, at: i64, how: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE turns SET ended_at = ?2, how = ?3 WHERE id = ?1 AND ended_at IS NULL",
+            params![turn, at, how],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_lines(&self, turn: i64, lines: &str) -> Result<()> {
+        self.db.execute("UPDATE turns SET lines = ?2 WHERE id = ?1", params![turn, lines])?;
+        Ok(())
+    }
+
+    /// The snapshot before the turn: its store and tree.
+    pub fn snap_before(&self, turn: i64, store: &str, tree: &str, ms: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE turns SET store = ?2, before_tree = ?3, snap_ms = coalesce(snap_ms, 0) + ?4 WHERE id = ?1",
+            params![turn, store, tree, ms],
+        )?;
+        Ok(())
+    }
+
+    /// Where the snapshot before the turn is, if it was taken: its store and tree.
+    pub fn before(&self, turn: i64) -> Result<Option<(String, String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT store, before_tree, lines FROM turns WHERE id = ?1", [turn], |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))
+            })
+            .optional()?
+            .and_then(|(s, t, l)| Some((s?, t?, l))))
+    }
+
+    /// The snapshot after the turn, and the files it changed: named ones, and a count of those whose names are
+    /// hidden.
+    pub fn snap_after(&self, turn: i64, tree: &str, ms: i64, files: &[FileRow], hidden: usize) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE turns SET after_tree = ?2, snap_ms = coalesce(snap_ms, 0) + ?3, lines = ?4, hidden_files = ?5,
+             more_files = ?6 WHERE id = ?1",
+            params![turn, tree, ms, lines::COUNTED, hidden as i64, files.len().saturating_sub(MAX_FILES) as i64],
+        )?;
+        tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
+        for f in files.iter().take(MAX_FILES) {
+            tx.execute(
+                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
+                params![turn, f.path, f.added, f.removed],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// A tool call of the turn. `call`: its id, or one made up for a hook that gives none.
+    pub fn tool(
+        &self,
+        turn: i64,
+        call: &str,
+        name: &str,
+        shown: Option<&str>,
+        ok: Option<bool>,
+        at: i64,
+    ) -> Result<()> {
+        let n: i64 = self.db.query_row("SELECT count(*) FROM tools WHERE turn = ?1", [turn], |r| r.get(0))?;
+        if n as usize >= MAX_TOOLS {
+            self.db.execute("UPDATE turns SET more_tools = more_tools + 1 WHERE id = ?1", [turn])?;
+            return Ok(());
+        }
+        self.db.execute(
+            "INSERT INTO tools (turn, call, name, shown, ok, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (turn, call) DO UPDATE SET ok = coalesce(?5, ok)",
+            params![turn, call, cut(name, 200), shown.map(|s| cut(s, MAX_SHOWN)), ok, at],
+        )?;
+        Ok(())
+    }
+
+    /// What a tool call ran: its command, or its input.
+    pub fn tool_shown(&self, turn: i64, call: &str, shown: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE tools SET shown = ?3 WHERE turn = ?1 AND call = ?2",
+            params![turn, call, cut(shown, MAX_SHOWN)],
+        )?;
+        Ok(())
+    }
+
+    /// Whether a tool call of the session worked, once it says.
+    pub fn tool_done(&self, session: &str, call: &str, ok: bool) -> Result<()> {
+        self.db.execute(
+            "UPDATE tools SET ok = ?3 WHERE call = ?2 AND turn IN (SELECT id FROM turns WHERE session = ?1)",
+            params![session, call, ok],
+        )?;
+        Ok(())
+    }
+
+    pub fn request(&self, turn: i64, request: &str, kind: &str, tool: &str, shown: &str, at: i64) -> Result<()> {
+        let n: i64 = self.db.query_row("SELECT count(*) FROM requests WHERE turn = ?1", [turn], |r| r.get(0))?;
+        if n as usize >= MAX_REQUESTS {
+            return Ok(());
+        }
+        self.db.execute(
+            "INSERT OR IGNORE INTO requests (turn, request, kind, tool, shown, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![turn, cut(request, 200), cut(kind, 32), cut(tool, 200), cut(shown, MAX_SHOWN), at],
+        )?;
+        Ok(())
+    }
+
+    /// A request of the session no longer waits: how, and who answered it.
+    pub fn answered(&self, session: &str, request: &str, outcome: &str, by: &str, at: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE requests SET outcome = ?3, by = ?4, answered_at = ?5
+             WHERE request = ?2 AND outcome IS NULL AND turn IN (SELECT id FROM turns WHERE session = ?1)",
+            params![session, request, cut(outcome, 32), cut(by, 64), at],
+        )?;
+        Ok(())
+    }
+
+    /// Who drove, joined or left, and when.
+    pub fn mark(&self, session: &str, at: i64, kind: &str, person: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO marks (session, at, kind, person) VALUES (?1, ?2, ?3, ?4)",
+            params![session, at, kind, cut(person, 64)],
+        )?;
+        Ok(())
+    }
+
+    pub fn marks(&self, session: &str) -> Result<Vec<Mark>> {
+        let mut st =
+            self.db.prepare_cached("SELECT at, kind, person FROM marks WHERE session = ?1 ORDER BY at LIMIT 10000")?;
+        let rows = st
+            .query_map([session], |r| Ok(Mark { at: r.get(0)?, kind: r.get(1)?, person: r.get(2)? }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The turns of `session`, the latest `limit` of them, oldest first.
+    pub fn turns(&self, session: &str, limit: usize) -> Result<Vec<Turn>> {
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT * FROM (SELECT {TURN_COLS} FROM turns WHERE session = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2)
+             ORDER BY started_at, id"
+        ))?;
+        let rows = st.query_map(params![session, limit as i64], turn_row)?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    #[cfg(test)]
+    pub fn turn(&self, id: i64) -> Result<Option<Turn>> {
+        Ok(self.db.query_row(&format!("SELECT {TURN_COLS} FROM turns WHERE id = ?1"), [id], turn_row).optional()?)
+    }
+
+    pub fn turn_count(&self, session: &str) -> Result<i64> {
+        Ok(self.db.query_row("SELECT count(*) FROM turns WHERE session = ?1", [session], |r| r.get(0))?)
+    }
+
+    pub fn tools(&self, turn: i64) -> Result<Vec<ToolRow>> {
+        let mut st =
+            self.db.prepare_cached("SELECT call, name, shown, ok, at FROM tools WHERE turn = ?1 ORDER BY at, rowid")?;
+        let rows = st
+            .query_map([turn], |r| {
+                Ok(ToolRow { call: r.get(0)?, name: r.get(1)?, shown: r.get(2)?, ok: r.get(3)?, at: r.get(4)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// How many tool calls the turn has, and how many of them failed.
+    pub fn tool_counts(&self, turn: i64) -> Result<(i64, i64)> {
+        Ok(self.db.query_row("SELECT count(*), coalesce(sum(ok = 0), 0) FROM tools WHERE turn = ?1", [turn], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?)
+    }
+
+    pub fn requests(&self, turn: i64) -> Result<Vec<RequestRow>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT request, kind, tool, shown, at, outcome, by, answered_at FROM requests WHERE turn = ?1 ORDER BY at",
+        )?;
+        let rows = st
+            .query_map([turn], |r| {
+                Ok(RequestRow {
+                    request: r.get(0)?,
+                    kind: r.get(1)?,
+                    tool: r.get(2)?,
+                    shown: r.get(3)?,
+                    at: r.get(4)?,
+                    outcome: r.get(5)?,
+                    by: r.get(6)?,
+                    answered_at: r.get(7)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    pub fn files(&self, turn: i64) -> Result<Vec<FileRow>> {
+        let mut st = self
+            .db
+            .prepare_cached("SELECT path, added, removed FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000")?;
+        let rows = st
+            .query_map([turn], |r| Ok(FileRow { path: r.get(0)?, added: r.get(1)?, removed: r.get(2)? }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The snapshot trees still named by a kept turn, by store: what the stores must keep.
+    pub fn trees(&self) -> Result<std::collections::HashMap<String, std::collections::HashSet<String>>> {
+        let mut out: std::collections::HashMap<String, std::collections::HashSet<String>> = Default::default();
+        let mut st = self.db.prepare("SELECT store, before_tree, after_tree FROM turns WHERE store IS NOT NULL")?;
+        let rows = st.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?))
+        })?;
+        for row in rows {
+            let (store, a, b) = row?;
+            let set = out.entry(store).or_default();
+            set.extend(a);
+            set.extend(b);
+        }
+        Ok(out)
+    }
+
+    fn delete_turns_where(&self, cond: &str, p: impl rusqlite::Params + Clone) -> Result<usize> {
+        let tx = self.db.unchecked_transaction()?;
+        for t in ["tools", "requests", "files"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE turn IN (SELECT id FROM turns WHERE {cond})"), p.clone())?;
+        }
+        let n = tx.execute(&format!("DELETE FROM turns WHERE {cond}"), p)?;
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// Drops what is older than `keep_ms` (all of it for 0): turns that started before then, marks, and sessions
+    /// with nothing left and not seen since. Returns the turns dropped.
+    pub fn prune(&self, now: i64, keep_ms: i64) -> Result<usize> {
+        if keep_ms <= 0 {
+            return self.clear();
+        }
+        let cutoff = now - keep_ms;
+        let n = self.delete_turns_where("started_at < ?1", params![cutoff])?;
+        self.db.execute("DELETE FROM marks WHERE at < ?1", [cutoff])?;
+        self.db.execute(
+            "DELETE FROM sessions WHERE last_at < ?1 AND session NOT IN (SELECT session FROM turns)",
+            [cutoff],
+        )?;
+        Ok(n)
+    }
+
+    /// Deletes everything kept, and writes the log into the file so nothing deleted stays in it.
+    pub fn clear(&self) -> Result<usize> {
+        let tx = self.db.unchecked_transaction()?;
+        let n = tx.execute("DELETE FROM turns", [])?;
+        for t in ["tools", "requests", "files", "marks", "sessions"] {
+            tx.execute(&format!("DELETE FROM {t}"), [])?;
+        }
+        tx.commit()?;
+        self.db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        self.db.execute_batch("VACUUM;")?;
+        Ok(n)
+    }
+
+    pub fn stats(&self) -> Result<Stats> {
+        let (sessions, turns, oldest) = self.db.query_row(
+            "SELECT (SELECT count(*) FROM sessions), (SELECT count(*) FROM turns), (SELECT min(started_at) FROM turns)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let db_bytes = self
+            .path
+            .as_ref()
+            .map(|p| {
+                ["", "-wal", "-shm"]
+                    .iter()
+                    .map(|s| {
+                        let mut q = p.as_os_str().to_owned();
+                        q.push(s);
+                        std::fs::metadata(q).map(|m| m.len()).unwrap_or(0)
+                    })
+                    .sum()
+            })
+            .unwrap_or(0);
+        Ok(Stats { sessions, turns, oldest, db_bytes, ..Default::default() })
+    }
+
+    /// Every text column, for tests that check nothing of a session is kept.
+    #[cfg(test)]
+    pub fn all_text(&self) -> String {
+        let mut out = String::new();
+        for (t, cols) in [
+            ("turns", "coalesce(prompt,'') || coalesce(reply,'') || coalesce(by,'')"),
+            ("tools", "coalesce(shown,'') || name"),
+            ("requests", "coalesce(shown,'')"),
+            ("files", "path"),
+            ("sessions", "label || host"),
+            ("marks", "person"),
+        ] {
+            let mut st = self.db.prepare(&format!("SELECT {cols} FROM {t}")).unwrap();
+            for v in st.query_map([], |r| r.get::<_, String>(0)).unwrap() {
+                out.push_str(&v.unwrap());
+                out.push('\n');
+            }
+        }
+        out
+    }
+}
+
+fn session_row(r: &rusqlite::Row) -> rusqlite::Result<SessionRow> {
+    Ok(SessionRow {
+        session: r.get(0)?,
+        role: r.get(1)?,
+        host: r.get(2)?,
+        label: r.get(3)?,
+        agent: r.get(4)?,
+        repo: r.get(5)?,
+        first_at: r.get(6)?,
+        last_at: r.get(7)?,
+    })
+}
+
+// The project view (`Request::View`).
+
+/// The whole project view for this machine's person: what the page draws. Built by `Daemon::view`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct View {
+    pub person: String,
+    pub machine: String,
+    pub now: i64,
+    /// The period the sessions are for.
+    pub since: i64,
+    pub until: i64,
+    pub keep_days: u32,
+    pub projects: Vec<ProjectView>,
+    /// Sessions with activity or turns in the period.
+    pub sessions: Vec<SessionView>,
+    /// Sessions of the days before, briefly.
+    pub earlier: Vec<Earlier>,
+    /// Messages sent or received by this person's own sessions in the period.
+    pub messages: Vec<MessageView>,
+    /// What waits for this person now.
+    pub waiting: Vec<Waiting>,
+    /// One session in full, when asked for one this person is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Detail>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProjectView {
+    pub id: String,
+    pub name: String,
+    pub repos: Vec<String>,
+    /// This machine is in it.
+    pub mine: bool,
+    /// Live sessions of the others now.
+    pub live_others: u32,
+    pub people: Vec<PersonView>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PersonView {
+    pub name: String,
+    pub me: bool,
+    pub online: bool,
+    pub machines: Vec<String>,
+    /// What they may do now, in plain words (`may`), each with its grant.
+    pub may: Vec<May>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct May {
+    /// `drive`, `watch-full` or `approve`.
+    pub right: String,
+    /// Plain words: "can drive", "can suggest", "can approve".
+    pub words: String,
+    pub grantor: String,
+    pub grantee: String,
+    pub grant: String,
+    /// One session's label, or None for every session of the grantor's in the project.
+    pub session: Option<String>,
+    pub until: i64,
+    /// This machine's person gave it, so they can take it back.
+    pub mine: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionView {
+    /// The activity id.
+    pub id: String,
+    pub label: String,
+    pub person: String,
+    pub machine: String,
+    pub agent: String,
+    pub repo: Option<String>,
+    pub branch: Option<String>,
+    pub projects: Vec<String>,
+    /// How this person is in it: `own`, `host`, `guest`; None: not at all (only what Huddle shares).
+    pub role: Option<String>,
+    /// This person's own session (on any of their machines).
+    pub mine: bool,
+    pub start: i64,
+    /// Its last event, or None while it is running.
+    pub end: Option<i64>,
+    pub online: bool,
+    pub live: bool,
+    /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
+    /// in), or `files` (changed files).
+    pub line: Option<Line>,
+    /// Activity per `bucket_ms`, from `start`: how many events, for the swell of a strand.
+    pub bucket_ms: i64,
+    pub activity: Vec<(i64, u32)>,
+    /// Files it edited or wrote, most recent first (at most 20).
+    pub files: Vec<String>,
+    /// Files another person's session also changed (overlaps).
+    pub also_changing: Vec<String>,
+    /// Messages of this person's sessions to or from it, in the period.
+    pub messages: u32,
+    /// Who drove when, and who joined and left, and its turns: only for a session this person is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strand: Option<Strand>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Line {
+    pub kind: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Strand {
+    /// Changes of driver: (when, the guest who drove from then; None: the host).
+    pub drivers: Vec<(i64, Option<String>)>,
+    pub marks: Vec<Mark>,
+    pub turns: Vec<TurnBrief>,
+    /// Turns kept but not listed (a long session: the latest `MAX_BRIEF` are).
+    pub older_turns: i64,
+}
+
+/// The most turns listed per session in the project view (a choice; the page folds older ones).
+pub const MAX_BRIEF: usize = 2000;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TurnBrief {
+    pub id: i64,
+    pub source: String,
+    pub by: Option<String>,
+    pub suggested_by: Option<String>,
+    pub at: i64,
+    pub end: Option<i64>,
+    pub how: Option<String>,
+    pub lines: String,
+    pub files: i64,
+    pub added: i64,
+    pub removed: i64,
+    pub tools: i64,
+    pub failed: i64,
+}
+
+/// One session in full: its turns with their text. Only for a session this person is in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Detail {
+    pub session: String,
+    pub role: String,
+    pub turns: Vec<TurnFull>,
+    pub older_turns: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TurnFull {
+    pub turn: Turn,
+    pub tools: Vec<ToolRow>,
+    pub requests: Vec<RequestRow>,
+    pub files: Vec<FileRow>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Earlier {
+    pub id: String,
+    pub label: String,
+    pub person: String,
+    pub agent: String,
+    pub role: Option<String>,
+    pub start: i64,
+    pub end: i64,
+    pub line: Option<Line>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MessageView {
+    pub id: String,
+    /// `sent` (by one of this person's sessions) or `received` (by one of them).
+    pub dir: String,
+    pub from: String,
+    pub to: String,
+    pub body: String,
+    pub at: i64,
+    /// Sent: `queued`, `accepted` (given to their machine), `held`, `handed_to_agent` (given to the agent),
+    /// `replied`, `rejected`, `expired`. Received: `held`, `waiting`, `given` (to the agent), `replied`, `refused`,
+    /// `dropped`. Never "read": Huddle cannot know that.
+    pub stage: String,
+    pub reply_to: Option<String>,
+    /// The activity ids of the two sessions, where known.
+    pub from_session: Option<String>,
+    pub to_session: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Waiting {
+    /// `held` (a teammate's message held for this person), `question` (an agent's `ask_user`), `permission` (a live
+    /// session's request), `suggestion` (a guest's, in a live session hosted here), `approval` (the approval gate asks
+    /// this person).
+    pub kind: String,
+    pub id: String,
+    pub session: Option<String>,
+    pub from: String,
+    pub text: String,
+    pub at: i64,
+}
+
+/// What the page asks the daemon to do that the daemon had no action for (`Request::ViewAct`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "act", rename_all = "snake_case")]
+pub enum ViewAction {
+    /// Writes to a session as this person (from their own `terminal` mailbox).
+    Write {
+        to: String,
+        body: String,
+        #[serde(default)]
+        reply_to: Option<String>,
+    },
+    /// Passes on (`pass`) or refuses a held message.
+    Held { id: String, pass: bool },
+    /// Answers an agent's question (`ask_user`) of the session `session` (its key, as `Waiting::id` gives it).
+    Answer {
+        id: String,
+        approve: bool,
+        #[serde(default)]
+        note: String,
+    },
+    /// Takes back a right this person gave, at once.
+    Revoke { grant: String },
+}
+
+/// What came of a `ViewAction`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ViewActed {
+    pub said: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<crate::proto::ConfirmStarted>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(session: &str, role: &str) -> SessionRow {
+        SessionRow {
+            session: session.into(),
+            role: role.into(),
+            host: "alice".into(),
+            label: "web".into(),
+            agent: "claude-code".into(),
+            repo: Some("acme/web".into()),
+            first_at: 1000,
+            last_at: 1000,
+        }
+    }
+
+    #[test]
+    fn a_turn_is_kept_once_with_its_parts_and_goes_with_age() {
+        let h = History::memory();
+        h.session(&s("S1", "own")).unwrap();
+        let t = h.turn_start("S1", "own", Some("alice"), None, 2000, None, lines::PENDING).unwrap();
+        assert_eq!(h.turn_start("S1", "own", Some("alice"), None, 2000, None, lines::PENDING).unwrap(), t);
+        h.set_prompt(t, "make it faster").unwrap();
+        h.tool(t, "c1", "Bash", Some("cargo test"), None, 2100).unwrap();
+        h.tool_done("S1", "c1", false).unwrap();
+        h.tool(t, "c2", "Edit", Some("src/a.rs"), Some(true), 2200).unwrap();
+        h.request(t, "r1", "tool", "Bash", "rm -rf target", 2300).unwrap();
+        h.answered("S1", "r1", "denied", "alice", 2400).unwrap();
+        h.snap_before(t, "aaaaaaaaaaaaaaaaaaaa", &"1".repeat(40), 5).unwrap();
+        h.snap_after(
+            t,
+            &"2".repeat(40),
+            7,
+            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1) }],
+            2,
+        )
+        .unwrap();
+        h.set_reply(t, "done").unwrap();
+        h.turn_end(t, 3000, "done").unwrap();
+        h.turn_end(t, 4000, "failed").unwrap();
+        let turn = h.turn(t).unwrap().unwrap();
+        assert_eq!(
+            (turn.prompt.as_deref(), turn.reply.as_deref(), turn.ended_at, turn.how.as_deref()),
+            (Some("make it faster"), Some("done"), Some(3000), Some("done"))
+        );
+        assert_eq!((turn.lines.as_str(), turn.snap_ms, turn.hidden_files), (lines::COUNTED, Some(12), 2));
+        assert_eq!(h.tool_counts(t).unwrap(), (2, 1));
+        assert_eq!(h.requests(t).unwrap()[0].by.as_deref(), Some("alice"));
+        assert_eq!(h.files(t).unwrap().len(), 1);
+        assert_eq!(h.trees().unwrap()["aaaaaaaaaaaaaaaaaaaa"].len(), 2);
+        assert_eq!(h.prune(10_000, 9_000).unwrap(), 0);
+        assert_eq!(h.prune(20_000, 9_000).unwrap(), 1);
+        assert!(h.turns("S1", 10).unwrap().is_empty());
+        assert!(h.tools(t).unwrap().is_empty() && h.files(t).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keep_zero_keeps_nothing_and_clear_deletes_all() {
+        let h = History::memory();
+        h.session(&s("S1", "host")).unwrap();
+        let t = h.turn_start("S1", "host", Some("alice"), None, 2000, Some("hdlplanted"), lines::PENDING).unwrap();
+        h.mark("S1", 2000, "driver", "bob").unwrap();
+        assert!(h.all_text().contains("hdlplanted"));
+        h.prune(3000, 0).unwrap();
+        assert!(h.turn(t).unwrap().is_none());
+        assert!(h.all_text().trim().is_empty(), "{}", h.all_text());
+    }
+
+    #[test]
+    fn a_guest_session_never_becomes_the_person_s_own_and_texts_are_cut() {
+        let h = History::memory();
+        h.session(&s("S2", "guest")).unwrap();
+        h.session(&s("S2", "host")).unwrap();
+        assert_eq!(h.role("S2").unwrap().unwrap().0, "guest");
+        h.session(&s("S3", "own")).unwrap();
+        h.session(&s("S3", "host")).unwrap();
+        assert_eq!(h.role("S3").unwrap().unwrap().0, "host");
+        assert!(h.session(&s("S4", "admin")).is_err());
+        let t = h.turn_start("S3", "host", None, None, 1, Some(&"x".repeat(MAX_TEXT + 10)), lines::PENDING).unwrap();
+        let p = h.turn(t).unwrap().unwrap().prompt.unwrap();
+        assert!(p.ends_with(CUT) && p.chars().count() == MAX_TEXT + CUT.chars().count());
+        for i in 0..MAX_TOOLS + 3 {
+            h.tool(t, &format!("c{i}"), "Read", None, Some(true), 2).unwrap();
+        }
+        assert_eq!(h.tool_counts(t).unwrap().0 as usize, MAX_TOOLS);
+        assert_eq!(h.turn(t).unwrap().unwrap().more_tools, 3);
+    }
+}

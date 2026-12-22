@@ -18,6 +18,7 @@ mod gate;
 mod gatehook;
 mod git;
 mod grant;
+mod history;
 mod hook;
 mod invite;
 mod ipc;
@@ -32,6 +33,7 @@ mod proto;
 mod relays;
 mod render;
 mod setup;
+mod snapshot;
 mod statusline;
 mod store;
 mod team;
@@ -173,6 +175,26 @@ enum GateCmd {
     Off,
     /// Turn the gate back on
     On,
+}
+
+#[derive(Subcommand)]
+enum HistoryCmd {
+    /// Delete everything history keeps on this machine now: turns, snapshots, and the text of kept messages
+    Clear,
+    /// The project view as JSON, as the page will read it: sessions of the last 24 hours (or since --since), and one
+    /// session of yours in full with --session
+    View {
+        /// An activity id: one session you host, take part in, or run here, in full
+        #[arg(long)]
+        session: Option<String>,
+        /// How far back, like 2h or 3d
+        #[arg(long)]
+        since: Option<String>,
+    },
+    /// Do what the project view does, from JSON: {"act":"write","to":..,"body":..}, {"act":"held","id":..,"pass":
+    /// true}, {"act":"answer","id":..,"approve":true,"note":..}, {"act":"revoke","grant":..}
+    #[command(hide = true)]
+    Act { json: String },
 }
 
 #[derive(Subcommand)]
@@ -338,6 +360,14 @@ enum Cmd {
     },
     /// Print this machine's endpoint id: its public key, which is what teammates' machines know it by
     Endpoint,
+    /// What this machine keeps of your own sessions for the project view (turns, lines changed, messages): how much,
+    /// or delete it. Kept here only, for `[history] keep_days` days (30 unless set; 0 keeps nothing)
+    History {
+        #[command(subcommand)]
+        cmd: Option<HistoryCmd>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Projects: who sees and can message which sessions. Without a subcommand, lists them
     Project {
         #[command(subcommand)]
@@ -983,6 +1013,53 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Team { json: false } => {
             let t: TeamInfo = link.call(Request::Team).await?;
             print!("{}", shown(&render::team(&t)));
+        }
+        Cmd::History { cmd, json } => {
+            if cmd.is_some() && agent_shell() {
+                bail!(
+                    "history shows and changes what you kept of your own sessions: run `{CLI} history` in your own \
+                     terminal, not through an agent"
+                );
+            }
+            match cmd {
+                None | Some(HistoryCmd::Clear) => {
+                    let clear = matches!(cmd, Some(HistoryCmd::Clear));
+                    let st: history::Stats = link.call(Request::History { clear }).await?;
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&st)?);
+                    } else {
+                        print!("{}", render::history_stats(&st, clear));
+                    }
+                }
+                Some(HistoryCmd::View { session, since }) => {
+                    let since = match since {
+                        Some(s) => Some(util::now_ms() - activity::parse_age(&s)?),
+                        None => None,
+                    };
+                    let v: serde_json::Value = link.call(Request::View { since, until: None, session }).await?;
+                    println!("{}", shown(&serde_json::to_string_pretty(&v)?));
+                }
+                Some(HistoryCmd::Act { json: a }) => {
+                    let action: history::ViewAction = serde_json::from_str(&a)?;
+                    let acted: history::ViewActed = link.call(Request::ViewAct { action }).await?;
+                    if let Some(c) = &acted.confirm {
+                        println!(
+                            "A Huddle window is open on this computer's screen: type this code into it: {}",
+                            c.code
+                        );
+                        loop {
+                            let req = Request::ConfirmWait { ticket: c.ticket.clone(), wait_secs: 30 };
+                            let status: ConfirmStatus = link.call(req).await?;
+                            if status.state != ConfirmState::Pending {
+                                println!("{}", shown(&status.message));
+                                break;
+                            }
+                        }
+                    } else {
+                        println!("{}", acted.said);
+                    }
+                }
+            }
         }
         Cmd::Project { cmd: None, json } => {
             let projects: Vec<ProjectInfo> = link.call(Request::Projects).await?;

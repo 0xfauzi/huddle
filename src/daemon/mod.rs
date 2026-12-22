@@ -14,6 +14,7 @@ mod directory;
 mod drive;
 mod gate;
 mod grants;
+mod history;
 mod joined;
 mod live;
 mod live_claude;
@@ -111,6 +112,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().approvals_loop());
     tokio::spawn(daemon.clone().settings_loop());
     tokio::spawn(daemon.clone().joined_loop());
+    tokio::spawn(daemon.clone().history_prune_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -196,6 +198,8 @@ pub struct Daemon {
     drive_idle: Notify,
     /// Live sessions, both sides (see `live`). Never held while `joined` or `inner` is taken.
     live: Mutex<live::State>,
+    /// What this machine keeps of its person's sessions for the page (see `history`). Its lock is a leaf.
+    hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
@@ -330,6 +334,14 @@ impl Daemon {
             log(&warning);
         }
         let mut daemon = Self::with(cfg, Store::open(&paths::db(), paths::inbox())?, load_key()?)?;
+        // History: its own file, 0600 in a 0700 folder, and its snapshot stores. Opened even when nothing is kept, so
+        // what an earlier setting kept is deleted at the first prune.
+        match crate::history::History::open(&paths::history().join("history.db")) {
+            Ok(h) => *daemon.hist.db.lock().unwrap() = h,
+            Err(e) => log(&format!("history: kept in memory only: {e:#}")),
+        }
+        *daemon.hist.snaps.lock().unwrap() =
+            Some(Arc::new(crate::snapshot::Snaps::new(paths::history().join("snap"), std::path::PathBuf::from("git"))));
         if let Some(note) = daemon.unused_machine_name() {
             log(&note);
         }
@@ -353,7 +365,8 @@ impl Daemon {
         })
     }
 
-    fn with(cfg: Config, store: Store, key: SecretKey) -> Result<Self> {
+    fn with(cfg: Config, mut store: Store, key: SecretKey) -> Result<Self> {
+        store.keep_mail(cfg.history.keep_days > 0);
         let team: Option<TeamState> =
             store.get("team")?.and_then(|s| serde_json::from_str(&s).ok()).map(TeamState::without_odd_names);
         // In a team, who we are is what the signed roster says, whatever the config file says.
@@ -404,6 +417,7 @@ impl Daemon {
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
             live: Default::default(),
+            hist: Default::default(),
             live_changed: Notify::new(),
             hooks_seen: Default::default(),
             heard: Default::default(),
@@ -631,6 +645,9 @@ impl Daemon {
             Request::Leave { force } => json!(self.leave(force).await?),
             Request::SetRelay { url } => json!(self.set_relay(url).await?),
             Request::Projects => json!(self.projects()?),
+            Request::View { since, until, session } => json!(self.view(since, until, session)?),
+            Request::ViewAct { action } => json!(self.view_act(action).await?),
+            Request::History { clear } => json!(self.history_info(clear).await?),
             Request::ProjectCreate { name, repos } => json!(self.project_create(&name, &repos)?),
             Request::ProjectChange { project, change } => json!(self.project_change(&project, &change)?),
             Request::VerifyCode { person } => json!(self.verify_code(&person)?),

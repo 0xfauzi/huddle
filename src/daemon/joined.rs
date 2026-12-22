@@ -1469,8 +1469,19 @@ pub(crate) mod tests {
     pub(crate) const JOIN_CONN: u64 = 5;
 
     pub(crate) fn world() -> World {
-        let a = Arc::new(super::super::test_daemon(Config { person: Some("alice".into()), ..Default::default() }));
-        let b = Arc::new(super::super::test_daemon(Config { person: Some("bob".into()), ..Default::default() }));
+        // History off: these tests are about what watch-full hands out and sends; history's own tickets are
+        // tested in `daemon::history`.
+        let off = crate::config::HistoryConfig { keep_days: 0 };
+        let a = Arc::new(super::super::test_daemon(Config {
+            person: Some("alice".into()),
+            history: off.clone(),
+            ..Default::default()
+        }));
+        let b = Arc::new(super::super::test_daemon(Config {
+            person: Some("bob".into()),
+            history: off,
+            ..Default::default()
+        }));
         let (air, mini) = (SecretKey::generate(), SecretKey::generate());
         let mut team = TeamState::found("acme", &a.person, &a.machine, &a.key);
         team.put_member(&a.key, b.key.public(), "bob", "xps", true);

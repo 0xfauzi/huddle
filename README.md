@@ -121,7 +121,7 @@ repository are kept, so a file name that says something sensitive is in the log.
 **Watching in full.** For a session someone gave you a `watch-full` grant over ([Grants](#grants)), `huddle watch`
 (without `--once`) also shows the prompt's text, the command, the tool's input and its output, as they happen, on lines
 marked `full`. That content goes only to your machines the grant names, only while such a watch runs, and is never
-stored, on either side. On your machine, any program running as you can read it from the daemon, an agent's shell
+stored on yours. (Your own machine keeps your own sessions' content for you: [History](#history).) On your machine, any program running as you can read it from the daemon, an agent's shell
 tool included; `huddle watch` leaves it out in an agent's shell, but that is only a courtesy (DESIGN.md, "Watch in
 full"). The session's owner gets a desktop notice when you start, and their `huddle watch` and
 `huddle grants` show who is watching:
@@ -348,6 +348,36 @@ answer is never an allow: a request waits until you answer it, the turn is stopp
 The browser page and Codex come in later steps; how it is built, and the run against real Claude Code:
 [DESIGN.md](DESIGN.md#live-sessions).
 
+## History
+
+Your machine keeps the history of your own sessions for the project view (the page comes in a later step): for each
+turn of a session you run on it, host live or joined live, who sent it and when, the prompt, the agent's last reply,
+each tool call with whether it worked, permission requests and who answered them (live sessions only), and the files
+it changed with lines added and removed, counted from snapshots of the work tree. Also the messages your sessions sent
+and received, with their stage. Teammates' sessions you are not in show only what the activity log shares.
+
+```sh
+huddle history                         # what is kept, and its size
+huddle history clear                   # delete all of it now
+huddle history view --since 2h         # the project view as JSON, as the page will read it
+huddle history view --session ID       # one of your sessions in full
+```
+
+- **Only on this computer**, in `~/.huddle/history/` (readable by you only) and the mail database. Nothing of it is
+  sent to another computer. Any program running as you can read it from the daemon, as it can your messages.
+- **For 30 days** by default; `[history] keep_days` in `~/.huddle/config.toml` changes the number, and `0` keeps
+  nothing (and deletes what was kept).
+- **Your repository is not touched.** Snapshots live in a git store of Huddle's own, with its own index; your `.git`,
+  index, stash and refs are never written. Hidden files and folders (such as `.env`) and files git ignores are left out.
+  A turn waits at most 2 seconds for the snapshot before it; a later one leaves that turn's lines uncounted.
+- **What cannot be had:** for sessions you run outside a live session, permission requests and who answered them
+  (Claude Code and Codex ask in their own terminal, and their hooks do not say); for Codex, whether a tool failed; for
+  other agents, the agent's reply. Joined sessions have no line counts (the files are on the host's computer).
+
+Measured, debug build, 20 turns: history adds a median of 8 ms per turn (prompt, tool and stop hooks together) in a
+repository of 127 files and 4.2 MB, and 23 ms in one of 2,000 files and 41 MB; the first turn in a repository takes
+longer (up to 0.7 s here), as its snapshot stores the whole tree. Details: [DESIGN.md](DESIGN.md#history-and-the-project-view).
+
 ## What you get
 
 - **Tools for every agent.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus
@@ -357,7 +387,9 @@ The browser page and Codex come in later steps; how it is built, and the run aga
   session, and idle sessions can wake. Command Code, Cursor, Gemini, Copilot and Grok receive them after a tool call or
   at the end of a turn. DeepSeek Harness gets them when it checks its inbox. Every tool result says if mail is waiting.
 - **Check progress without resending.** `message_status` reports outgoing messages as queued, accepted, handed to the
-  agent or replied to. Reuse `idempotency_key` to retry the same `send_message`; receipts are kept seven days.
+  agent or replied to. Reuse `idempotency_key` to retry the same `send_message`; receipts are kept seven days. A
+  message's text leaves the recipient's mailbox a day after it was given to the agent; [History](#history) keeps a
+  copy of your sessions' messages, with their stage, for `keep_days` (30 by default) on your machine only.
 - **Small text files go along.** A message can carry up to 10 text files (256 KB each, 512 KB in all). The recipient's
   daemon saves copies under `~/.huddle/inbox`, never executable and never opened for you.
 - **Your sign-off when you are away from your agent.** When a teammate's agent asks yours for something only you can

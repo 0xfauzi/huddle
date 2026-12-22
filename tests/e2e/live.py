@@ -547,6 +547,22 @@ try:
     check("alice's view says the turn is bob's", t.get("source") == "guest" and t.get("by") == "bob", str(t))
     check("bob's turn ends", until(lambda: ev("view1", "turn_ended", how="done") and info("view1").get("running")
                                    is None, 20))
+    # History: each side keeps the turns of the live session, the host with who answered each request.
+    def kept(who):
+        try:
+            return json.loads(cli(who, "history", "view", "--session", S)).get("detail") or {}
+        except ValueError:
+            return {}
+    def turns_by(who):
+        return [(t["turn"]["source"], t["turn"].get("by")) for t in kept(who).get("turns", [])]
+    check("alice's history keeps the live turns as host, with who answered", until(
+        lambda: {("host", "alice"), ("guest", "bob")} <= set(turns_by("alice")), 20)
+        and kept("alice").get("role") == "host"
+        and any(r.get("by") == "alice" and r.get("outcome") in ("denied", "allowed")
+                for t in kept("alice")["turns"] for r in t["requests"]), json.dumps(kept("alice"))[:1500])
+    check("bob's history keeps them as guest, without lines (alice's files are on her machine)", until(
+        lambda: ("guest", "bob") in turns_by("bob"), 20) and kept("bob").get("role") == "guest"
+        and all(t["turn"]["lines"] == "remote" for t in kept("bob")["turns"]), json.dumps(kept("bob"))[:1500])
     flag = os.path.join(REPO, "flag-" + MARK["K1"])
     type_into("bob1", f":p RUN: sleep 4 && touch {flag}")
     check("bob's turn asks to run a command; alice allows it", until(lambda: ask_id("view1", "sleep 4"), 20))

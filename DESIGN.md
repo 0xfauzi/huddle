@@ -361,7 +361,10 @@ executable, never opened, marked as downloaded with macOS's quarantine or Window
 folds into one already there gets `-2`), and lists their paths after the message's frame, where its text can't imitate
 them. A held message's files are saved only once it is approved (one that can't be saved stays held); a refused one's
 never are. They go with their message: when it is forgotten, a day after it was read, or a week after they came while it
-is unread; a message held a week with files goes. A machine keeps at most 100 MB of teammates' files (saved and held)
+is unread; a message held a week with files goes. A message's text leaves the mailbox a day after it was given to its
+agent too (before the history step it stayed with no limit once read); its row stays, empty, so a retried delivery is
+still known. The copy history keeps for the person's page follows `[history] keep_days` (30 days by default, 0 keeps
+nothing; "History and the project view"). A machine keeps at most 100 MB of teammates' files (saved and held)
 keeps at most 25 MB from one person, and takes at most 20 MB an hour from one person; past either, the sender's machine is told to retry later and keeps the
 message in its outbox. A machine's presence lists `features: ["files"]` when its engine takes them; an older engine
 would drop the field without a word, so for a machine that doesn't say so, the files are written out in the text as
@@ -1236,7 +1239,9 @@ as `reduce` reads it), the rest of the input as compact JSON, and the output (`t
 payloads are unverified. The hook sends them back with the ticket (`HookContent`, waiting at most 2 seconds). The daemon
 takes the ticket once, runs `may_use` again (a grant may have been revoked since the ticket), and sends a `content`
 frame to each machine that still passes, naming the grant it goes under. Without a ticket nothing changes from before:
-no content is read, and nothing leaves the hook. A folder that is off never gets a ticket: the daemon returns before it
+no content is read, and nothing leaves the hook. (Since the history step, a hook also gets a ticket when this machine's
+history keeps its session's turns: the content then goes to this daemon, is kept in `history.db`, and is sent on only
+as above.) A folder that is off never gets a ticket: the daemon returns before it
 logs anything. A request on the socket can't make content go anywhere it would not go anyway: a made-up ticket is
 refused, and a real one sends only to the machines that asked and that `may_use` allows.
 
@@ -1253,7 +1258,9 @@ checked against the grant again when they are read, with the session's label and
 or `?` before that arrived.
 
 **What is where, and for how long.** Content is never written to SQLite, to a file, to `daemon.log` or to the debug
-log, and never put in presence, session info, messages or any older frame. In memory:
+log, and never put in presence, session info, messages or any older frame. (Since the history step, one exception, on
+the session's own machine only: the content of a person's own session is also kept in their `history.db`, for their
+page; see "History and the project view". Nothing a grantee gets is kept.) In memory:
 - on the session's machine: the tickets (an event's session, number, time, kind, tool and repository, never content),
   at most 1,000, each for at most 30 seconds; the content itself only while the daemon sends it on;
 - on the grantee's machine: a buffer of at most 1,000 rows and about 4 MiB (the oldest goes first), only while a
@@ -3026,6 +3033,8 @@ s from being written to their `result`, including the 1 s the script waited befo
    model. Tests: unit tests for the queue, the text rules, the permission rules and the frames; `tests/e2e/live.py`
    for start, refusal when open, turns, a pending request a guest cannot answer, interrupt, take-back racing a turn
    being written, a self-started turn after take-back, end, and each failure row.
+   **The history step** (built, before the page): what the page reads of this person's own sessions, and its
+   actions. See "History and the project view".
 2. **The web page.** `src/daemon/web.rs`, the page files and fonts, the launch file and binding window, the start
    page, the page actions and `live_open`. Tests: unit tests for every request check; a Playwright script (with
    `--trace off`, using the installed browser) for launch, binding, a second tab, streaming, the host-only buttons,
@@ -3077,6 +3086,190 @@ Scripts and logs are in the session's scratch folder, not the repository; each w
 - Child sessions: for the first draft, 10 Claude Code processes (8 of which called the model), 1 Codex terminal
   session (9 turns, 8 of them started on its socket), and 2 Codex app-server processes on standard input and output
   used only to mark hooks trusted (no model call); for the review checks, 1 Claude Code process and no Codex session.
+
+## History and the project view
+
+What the page needs from the daemon before any page exists (the history step): a store of this person's own sessions
+on their own computer, one read for the project view, and the actions the page takes that the daemon had no request
+for. No web server and no page are built here. Code: `src/history.rs` (the store and the view's types),
+`src/snapshot.rs` (lines per turn), `src/daemon/history.rs` (what feeds the store, the view and its actions),
+`Store::mail_kept` in `src/store.rs` (messages), `Daemon::answer_from_page` in `src/daemon/ask.rs`.
+
+### What was there and what was missing
+
+Gone through item by item against the page's list and the code before anything was built:
+
+| The page needs | Was there | Missing, built here |
+|---|---|---|
+| projects, people, what each may do | `Projects`, `Team`, `Grants`, as separate requests | one read with plain words per right (`View::projects`) |
+| today's sessions, a strand each | the activity log: metadata of every session this machine may see, kept 14 days | its turns (who, when, prompt, the agent's last reply, tools with worked or failed, requests with who answered) for sessions this person is in |
+| lines changed per turn | nothing | snapshots of the work tree before and after each turn |
+| who drove when | the approval record's `DriverChange` rows, on the host only | marks per session on both sides (`marks`) |
+| earlier sessions | the activity log | a brief per session (`View::earlier`) |
+| messages with their stage | the sender's receipts (stage, no text, 7 days); the receiver's mailbox (text, no stage) | a copy of each message's text with its stage, both ways (`mail_kept`) |
+| what waits for this person | held mail (`Held`), approval requests (`Approvals`), live requests (the live view); an agent's question only as a pop-up | one list (`View::waiting`), and a way to answer a question outside the pop-up |
+| write to a session as the person | `Send` from the person's `terminal` mailbox | nothing new: `ViewAction::Write` uses it |
+| pass on or refuse held mail | `Settle`, with no window | `ViewAction::Held`: passing on opens a window |
+| answer an agent's question | the pop-up only | `ViewAction::Answer`, through a window; the first answer counts |
+| take back a right | `GrantRevoke` | nothing new: `ViewAction::Revoke` uses it |
+
+Found on the way: the text of a received message was never deleted. Only its files went a day after it was read, and
+only unread mail went with a forgotten session, so a read message's text stayed in `network.db` with no limit. It now
+leaves the mailbox a day after the message was given to its agent (the row stays, with an empty text, so a retried
+delivery is still known: `Store::message` is how a retry is found). The copy kept for the page follows
+`history.keep_days` instead.
+
+### What is kept, where, and for how long
+
+Only on this person's own computer, only for sessions they run here (`own`), host live here (`host`) or joined live
+from here (`guest`): `<state home>/history/history.db`, a SQLite file of its own (0600, in a 0700 folder, deleted rows
+overwritten), and the snapshot stores under `<state home>/history/snap/` (0700). Messages are in `network.db`'s
+`mail_kept` table. Nothing of it is read by the network layer, and nothing kept here is sent to another computer: the
+only way out of the daemon is the local socket, which any program running as this user can already use.
+
+- `[history] keep_days`, 30 by default (a choice); at most 366 is counted (a choice); 0 keeps nothing: every prune
+  then deletes all of it, so turning it to 0 deletes what an earlier setting kept. Settings that can't be read
+  keep nothing new and delete nothing: a typo is not a request to delete.
+- Pruned when the daemon starts and every hour (a choice): turns that started more than `keep_days` ago, with their
+  tools, requests and files; marks; sessions with no turn left; messages sent more than `keep_days` ago; snapshots no
+  kept turn names. Caps (choices): a prompt or reply is cut at 65,536 characters, a tool's command or input and a
+  request at 4,000; at most 1,000 tool calls, 200 requests and 2,000 files per turn (the rest are counted), and
+  200,000 turns in all (the oldest go first). A snapshot store over 1 GiB is deleted whole at the next prune.
+- `huddle history clear` deletes all of it now: the database is emptied, its log written back and vacuumed, the
+  snapshot stores deleted, and the kept messages deleted.
+- `huddle history` says what is kept and its size; `huddle history view [--session ID] [--since AGE]` prints the
+  project view as the page will read it.
+
+Per turn: the session; where it came from (`own` hooks, or a live session's `host`, `guest`, `self` turn); who sent it
+(the person, or the guest who drove) and who suggested it; when it started and ended, and how (`done`, `interrupted`,
+`failed`, `stopped` for one that never said it ended and was followed by another, `ended` with the session); the prompt;
+the agent's last reply; each tool call with its command or input and whether it worked; each permission request with
+its outcome and who answered it; the files it changed with lines added and removed (`None` for a binary file), and a
+count of changed files whose names the activity log's rules hide.
+
+### Where turns come from, and what cannot be had
+
+- **A Claude Code session run here** (its own hooks): each hook's activity event (`prompt`, `tool`, `stop`, `end`)
+  starts, adds to or ends a turn. The text comes the way watch-full content comes: the daemon hands the hook a content
+  ticket, the hook reads the payload's text and hands it back (`HookContent`). Before this step a ticket was given only
+  when a grantee was watching; now also when history keeps the session's turns. The prompt is `prompt`, a tool's
+  command or input as `activity::content` reads them, whether it worked from `PostToolUseFailure` (a separate hook), the
+  reply from the Stop payload's `last_assistant_message`. **Cannot be had:** permission requests and who answered
+  them. Claude Code asks in its own terminal and the hooks Huddle installs say nothing of the question or the answer.
+- **A Codex session run here**: the same, except that whether a tool worked is not known (Codex has no failure hook;
+  stored as unknown), and the reply is read from the Stop payload's `last_assistant_message` on the assumption that
+  Codex sends it there (unverified: no Codex Stop payload with it was seen here). Requests: cannot be had, as above.
+- **Other agents run here**: turns and tools where their hooks send `prompt`, `tool` and `stop` events; the prompt and
+  tool text where `activity::content` reads their payloads (keys unverified for most, as for watch-full); no reply;
+  whether a tool worked is not known.
+- **A live session hosted here**: from its stream (`live_emit`): every turn with its source, driver and suggester, the
+  prompt as typed, the reply (the last text of the turn), each tool and its result, each request with its outcome and
+  who answered it, driver changes and who joined and left. Its own hooks still run (the stream-json process loads
+  them), and are not used for history while it is live, so a turn is kept once.
+- **A live session joined from here**: the same, from the frames the host sends its guests (with their caps), and no
+  lines: the files are on the host's computer (`remote`).
+- With `[activity] capture = false`, a session's hooks send no event, so no turn of it is kept. A turn whose start
+  Huddle did not see (the daemon started mid-turn, or a live turn the agent started by itself) has no snapshot before
+  it (`unknown`).
+
+### Lines per turn: snapshots
+
+Each work tree (the git repository the session's folder is in, never the home folder or one above it) gets a bare git
+store of Huddle's own, named by a hash of its path, with its own index file. git runs with `--git-dir` set to the
+store, `--work-tree` to the person's folder, the index file in the store, every inherited `GIT_*` variable removed, and
+`core.fsmonitor`, `core.untrackedCache`, `core.autocrlf`, `core.safecrlf`, `gc.auto` and `maintenance.auto` set off for
+that command. It runs `add -A` (files git ignores are left out, as are hidden files and folders, `.env` and `.github/`
+included) and `write-tree`; the lines are `diff-tree --numstat` between the tree before the turn and the tree after.
+So the person's `.git` is never opened for writing: their repository, index, stash, refs and config stay as they are,
+and their index lock is never taken. Checked by unit tests (`src/snapshot.rs`): a dirty tree with staged, unstaged,
+ignored and hidden files and a stash (every file under `.git` by hash, the status, the stash and the refs the same
+after); a `git commit` running in its editor while it holds the index lock; a linked worktree; a submodule; a
+repository with no commit and a held `index.lock`; git that is slow (stopped at its limit), fails, or is missing. And by
+`tests/e2e/history.py` on a real daemon.
+
+The start of a turn waits for the snapshot before it at most 2 s (a choice): the prompt hook of a session run here
+waits that long at most, and a live turn is written that long after at most. A snapshot not done by then goes on in
+the background, up to 60 s (a choice, then git is stopped), and is not used: the turn's lines are not counted (`late`).
+The snapshot after a turn runs in the background; the turn never waits for it. Limits, stated: a change the person
+makes by hand during a turn counts as the turn's; a file listed only in the person's `.git/info/exclude` is seen (that
+file is not read); a clean filter in the person's global git config (Git LFS, say) runs on the files it covers.
+
+### The read interface
+
+`Request::View { since, until, session }` (`huddle history view` prints it) returns `history::View`:
+
+- `projects`: each project with its repositories and people, whether each is online, and what each may do now, in
+  plain words, with the grant to take back where this person gave it;
+- `sessions`: every session with activity in the period that this machine may see (the activity log's rule), with its
+  person, machine, agent, repository, projects, start and end, whether it is live, activity per bucket, the files it
+  edited, files another person's session also changed, a line (its `huddle status`, else its latest prompt, else its
+  files), and how many messages; and, only for a session this person is in, its strand: driver changes, who joined and
+  left, and its turns (source, who, when, how, lines, files, tools, failed tools);
+- `earlier`: the sessions of the days before, briefly;
+- `messages`: messages sent or received by this person's sessions, with their text and stage;
+- `waiting`: held messages, agents' questions, live permission requests and guests' suggestions in sessions hosted
+  here, and approval requests asking this person;
+- `detail`: one session in full (each turn's prompt, reply, tools, requests and files), only when `session` is one this
+  person is in.
+
+The default period is the last 24 hours (a choice; the page will name its own day).
+
+**The privacy line.** A session's turns, prompts, replies, tools, requests and drivers come only from `history.db`,
+and `history.db` only ever holds sessions this person runs, hosts or joined. Every other session in the view is built
+from the activity log, which is metadata. Asking for any other session in full is refused ("not in that session"),
+whatever this machine holds of it in memory (a watch-full buffer, say). Tested by
+`daemon::history::tests::the_view_cannot_return_a_teammates_session_this_person_is_not_in`, which plants a teammate's
+prompt, command, input, output and reply in the watch-full buffer and a driver mark under their session, and asks for
+it by id, a start of the id, and strings that are not ids; and by `tests/e2e/history.py` across two machines.
+
+### The actions
+
+`Request::ViewAct { action }` (`huddle history act JSON`, hidden: for the page and tests):
+
+- `write {to, body, reply_to}`: sends as this person, from their `terminal` mailbox, at once (as `huddle send` does).
+- `held {id, pass}`: refusing drops the message at once and tells its sender; passing it on opens a confirmation window
+  on this computer (`begin_confirm`), and only the window's answer passes it on.
+- `answer {id, approve, note}`: answers the question up for the session `id` (a key from `waiting`), through a window;
+  the first answer counts, the pop-up's or the page's, and the pop-up closes once the page has answered. A teammate's
+  request the question was about gets the signed answer as before.
+- `revoke {grant}`: takes back a right this person gave, at once.
+
+Not changed in this step, and worth knowing: `Settle` (`huddle approve`) passes on held mail at once, with no window,
+from any program on the socket, an agent's shell included. The page's action is stricter than the request it sits next
+to.
+
+### Rules changed openly
+
+- **"Content leaves the hook only under watch-full"** (Watch in full): the hook now also hands content to its own
+  daemon when history keeps the session's turns. What it hands over is stored in `history.db`, on this machine only,
+  for this person's own session. It is still sent to another machine only to a watching grantee, under the same
+  checks. Reason: the page shows a person their own prompts and replies; there is no other way to get them.
+- **"Content is never written to SQLite"** (Watch in full) holds for content of another person's session, and for
+  everything sent or received under a grant. A person's own session's content is now written, to `history.db`.
+- **How long message text is kept** (Messages and files): before, a received message's text stayed with no limit once
+  read. Now the mailbox lets it go a day after it was given to its agent, and the page's copy follows
+  `history.keep_days`.
+
+### Measured
+
+`tests/e2e/history_bench.py`, run 2026-12-22 in a Linux container with 4 CPUs (Intel Xeon 2.30GHz), git 2.43.0,
+**debug build**, one run of 20 turns each way; each hook timed from the start of its `huddle hook` process to its end
+(what the agent waits for). Each turn edits 3 files. All ms.
+
+| repository | history | prompt hook | tool hook | stop hook | the three, per turn |
+|---|---|---|---|---|---|
+| 127 files, 4.2 MB | off | 12 / 14 / 16 | 13 / 14 / 17 | 12 / 13 / 15 | 39 / 42 / 48 |
+| 127 files, 4.2 MB | on | 18 / 20 / 83 | 13 / 15 / 17 | 12 / 15 / 19 | 46 / 50 / 111 |
+| 2,000 files, 41 MB | off | 11 / 13 / 20 | 12 / 14 / 17 | 12 / 13 / 15 | 37 / 41 / 46 |
+| 2,000 files, 41 MB | on | 25 / 30 / 691 | 15 / 17 / 20 | 14 / 16 / 110 | 56 / 64 / 722 |
+
+(minimum / median / maximum, n = 20 each.) Added per turn, median on minus median off: 8 ms and 23 ms. The maximum is
+the first turn, whose snapshot puts the whole tree in the new store. Snapshot time recorded per turn (before and after
+together): 9 / 12 / 75 ms and 18 / 23 / 684 ms. Every turn's lines were counted (none late). The history folder
+(database and stores) after each turn: 1,976,486 bytes after the first, 4,172,837 after the 20th (median 3,074,598),
+and 17,363,910 to 19,398,320 (median 18,379,804) for the larger repository: the first snapshot holds the tree
+compressed, each later one about 110 KB here (3 changed files, loose objects until a prune packs them). A release build
+was not measured.
 
 ## Status line
 

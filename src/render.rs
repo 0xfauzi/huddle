@@ -218,6 +218,36 @@ pub fn default_relays() -> String {
 }
 
 /// The team's projects, for a person.
+/// `huddle history`: what is kept, and for how long.
+pub fn history_stats(st: &crate::history::Stats, cleared: bool) -> String {
+    let mut out = String::new();
+    if cleared {
+        out.push_str("Deleted everything history kept on this machine.\n");
+    }
+    if st.keep_days == 0 {
+        out.push_str("History is off: nothing is kept ([history] keep_days = 0 in config.toml).\n");
+    } else {
+        out.push_str(&format!(
+            "History keeps your own sessions' turns here for {} days (`[history] keep_days` in config.toml; 0 keeps \
+             nothing). It is never sent to another computer.\n",
+            st.keep_days
+        ));
+    }
+    let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_048_576.0);
+    out.push_str(&format!(
+        "{} sessions, {} turns, {} messages; {} in the database, {} of snapshots.\n",
+        st.sessions,
+        st.turns,
+        st.messages,
+        mb(st.db_bytes),
+        mb(st.snapshot_bytes)
+    ));
+    if let Some(at) = st.oldest {
+        out.push_str(&format!("Oldest turn kept: {}.\n", crate::util::ago(at, crate::util::now_ms())));
+    }
+    out
+}
+
 pub fn projects(projects: &[ProjectInfo]) -> String {
     let mut out = String::new();
     if projects.is_empty() {

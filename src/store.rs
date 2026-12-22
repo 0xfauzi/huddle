@@ -18,6 +18,9 @@ use std::{
 pub struct Store {
     db: Connection,
     inbox: PathBuf,
+    /// Whether the text of messages to and from this person's sessions is kept for the page (`history.keep_days`
+    /// above 0; see `mail_kept`). Off unless the daemon turns it on.
+    keep_mail: bool,
 }
 
 /// What the `files` column keeps of a message's files: their folder in the inbox folder, named by an id made here
@@ -226,6 +229,37 @@ CREATE TABLE IF NOT EXISTS approval_used (
     request TEXT PRIMARY KEY,
     at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mail_kept (
+    id TEXT NOT NULL,
+    dir TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    body TEXT NOT NULL,
+    reply_to TEXT,
+    sent_at INTEGER NOT NULL,
+    stage TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (id, dir)
+);
+CREATE INDEX IF NOT EXISTS mail_kept_sent_at ON mail_kept (sent_at);
+CREATE TRIGGER IF NOT EXISTS mail_kept_sent AFTER UPDATE OF stage, recipient ON sent_receipts BEGIN
+    UPDATE mail_kept SET stage = NEW.stage, updated_at = NEW.updated_at, recipient = NEW.recipient
+    WHERE dir = 'sent' AND id = NEW.id;
+END;
+CREATE TRIGGER IF NOT EXISTS mail_kept_given AFTER UPDATE OF read_at ON messages
+WHEN OLD.read_at IS NULL AND NEW.read_at IS NOT NULL BEGIN
+    UPDATE mail_kept SET stage = 'given', updated_at = NEW.read_at
+    WHERE dir = 'received' AND id = NEW.id AND stage IN ('waiting', 'held');
+END;
+CREATE TRIGGER IF NOT EXISTS mail_kept_passed AFTER UPDATE OF held ON messages
+WHEN OLD.held = 1 AND NEW.held = 0 BEGIN
+    UPDATE mail_kept SET stage = 'waiting', updated_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+    WHERE dir = 'received' AND id = NEW.id AND stage = 'held';
+END;
+CREATE TRIGGER IF NOT EXISTS mail_kept_gone AFTER DELETE ON messages WHEN OLD.read_at IS NULL BEGIN
+    UPDATE mail_kept SET stage = 'dropped', updated_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+    WHERE dir = 'received' AND id = OLD.id AND stage IN ('waiting', 'held');
+END;
 ";
 
 const ACTIVITY_COLS: &str =
@@ -248,6 +282,7 @@ impl Store {
             "INSERT OR IGNORE INTO sent_receipts VALUES (?1,?2,?3,?4,?5,?6,?6)",
             params![message.id, key, message.from, recipient, stage, message.sent_at],
         )?;
+        self.keep_copy(message, "sent", recipient, stage)?;
         // Mail went from it: a reply goes to the name it sent from (see `settle_name`).
         self.settle_name(key)
     }
@@ -423,7 +458,78 @@ impl Store {
             // Empty preserves the identity derivation of an unfinished send from an earlier engine. New keys get a nonce.
             db.execute("ALTER TABLE send_keys ADD COLUMN nonce TEXT NOT NULL DEFAULT ''", [])?;
         }
-        Ok(Store { db, inbox })
+        Ok(Store { db, inbox, keep_mail: false })
+    }
+
+    /// Keep the text of messages to and from this person's sessions for the page (`mail_kept`), or not.
+    pub fn keep_mail(&mut self, on: bool) {
+        self.keep_mail = on;
+    }
+
+    /// A message's text and stage, kept for the page: `sent` by one of this person's sessions, or `received` by one.
+    fn keep_copy(&self, m: &Message, dir: &str, recipient: &str, stage: &str) -> Result<()> {
+        if !self.keep_mail {
+            return Ok(());
+        }
+        self.db.execute(
+            "INSERT OR IGNORE INTO mail_kept (id, dir, sender, recipient, body, reply_to, sent_at, stage, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)",
+            params![m.id, dir, m.from, recipient, m.body, m.reply_to, m.sent_at, stage],
+        )?;
+        // An answer from here: the message it answers was replied to.
+        if dir == "sent"
+            && let Some(r) = &m.reply_to
+        {
+            self.db.execute(
+                "UPDATE mail_kept SET stage = 'replied', updated_at = ?2 WHERE dir = 'received' AND id = ?1",
+                params![r, m.sent_at],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
+    pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage FROM mail_kept
+             WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+        )?;
+        let rows = st
+            .query_map(params![since, until, limit as i64], |r| {
+                Ok(crate::history::MessageView {
+                    id: r.get(0)?,
+                    dir: r.get(1)?,
+                    from: r.get(2)?,
+                    to: r.get(3)?,
+                    body: r.get(4)?,
+                    reply_to: r.get(5)?,
+                    at: r.get(6)?,
+                    stage: r.get(7)?,
+                    ..Default::default()
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    pub fn mail_kept_count(&self) -> Result<i64> {
+        Ok(self.db.query_row("SELECT count(*) FROM mail_kept", [], |r| r.get(0))?)
+    }
+
+    /// Lets go of what is kept for the page: messages sent more than `keep_ms` ago (every one for 0). And the text of
+    /// a message given to its agent more than a day ago leaves the mailbox (as its files do), the row staying so a
+    /// retried delivery is still known.
+    pub fn mail_prune(&self, now: i64, keep_ms: i64) -> Result<usize> {
+        let n = if keep_ms <= 0 {
+            self.db.execute("DELETE FROM mail_kept", [])?
+        } else {
+            self.db.execute("DELETE FROM mail_kept WHERE sent_at < ?1", [now - keep_ms])?
+        };
+        self.db.execute(
+            "UPDATE messages SET body = '' WHERE read_at IS NOT NULL AND read_at < ?1 AND body <> ''",
+            [now - files::KEEP_MS],
+        )?;
+        Ok(n)
     }
 
     /// A folder named in the `files` column: only one of the ids made here (a ULID), so always just inside the inbox.
@@ -479,6 +585,9 @@ impl Store {
         );
         if n.as_ref().is_ok_and(|n| *n == 1) && !held {
             let _ = self.observe_reply(m);
+        }
+        if n.as_ref().is_ok_and(|n| *n == 1) {
+            let _ = self.keep_copy(m, "received", &m.to, if held { "held" } else { "waiting" });
         }
         // Mail went to the session with this name: its name is settled (see `settle_name`).
         if n.as_ref().is_ok_and(|n| *n == 1)
@@ -642,6 +751,10 @@ impl Store {
             if !release {
                 let transaction = self.db.unchecked_transaction()?;
                 self.discard_receipt(&m.id, "rejected", crate::util::now_ms())?;
+                self.db.execute(
+                    "UPDATE mail_kept SET stage = 'refused', updated_at = ?2 WHERE dir = 'received' AND id = ?1",
+                    params![m.id, crate::util::now_ms()],
+                )?;
                 self.db.execute("DELETE FROM messages WHERE id = ?1", [&m.id])?;
                 transaction.commit()?;
                 done.push(m);
@@ -2320,6 +2433,60 @@ mod tests {
             approval: None,
             files: Vec::new(),
         }
+    }
+
+    #[test]
+    fn mail_kept_for_the_page_follows_each_stage_and_goes_with_its_days() {
+        let mut store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
+        let now = crate::util::now_ms();
+        // Off: nothing is copied.
+        let mut off = message("off", "lars/api");
+        store.insert(&mut off, false).unwrap();
+        assert_eq!(store.mail_kept_count().unwrap(), 0);
+        store.keep_mail(true);
+        // Sent by one of this person's sessions: its stage follows the receipt.
+        let mut out = message("out", "bob/web");
+        out.sent_at = now;
+        store.record_sent("k", &out, "bob/web@xps", "queued").unwrap();
+        store.discard_receipt("out", "accepted", now).unwrap();
+        // Received: waiting, then given to the agent; held, then refused.
+        let mut given = message("given", "lars/api");
+        given.sent_at = now;
+        store.insert(&mut given, false).unwrap();
+        store.mark_read(&["given".into()], now).unwrap();
+        let mut held = message("held", "lars/api");
+        held.sent_at = now;
+        held.body = "hdl-held-text".into();
+        store.insert(&mut held, true).unwrap();
+        store.settle_held(&["held".into()], false).unwrap();
+        // An answer from here: the message it answers was replied to.
+        let mut answer = message("answer", "sven/claude");
+        answer.sent_at = now + 1;
+        answer.reply_to = Some("given".into());
+        store.record_sent("k", &answer, "sven/claude", "queued").unwrap();
+        let rows = store.mail_kept(0, i64::MAX, 100).unwrap();
+        let stages: Vec<(&str, &str, &str)> =
+            rows.iter().map(|m| (m.id.as_str(), m.dir.as_str(), m.stage.as_str())).collect();
+        assert_eq!(
+            stages,
+            [
+                ("out", "sent", "accepted"),
+                ("given", "received", "replied"),
+                ("held", "received", "refused"),
+                ("answer", "sent", "queued")
+            ]
+        );
+        assert_eq!(rows[2].body, "hdl-held-text");
+        // A day after it was given to its agent, a message's text leaves the mailbox; its row stays for retries.
+        store.mail_prune(now + crate::files::KEEP_MS + 1, 30 * 86_400_000).unwrap();
+        assert_eq!(store.message("given").unwrap().unwrap().body, "");
+        assert_eq!(store.mail_kept_count().unwrap(), 4);
+        // Past its days, or with 0 days, the kept copy goes.
+        store.mail_prune(now + 31 * 86_400_000, 30 * 86_400_000).unwrap();
+        assert_eq!(store.mail_kept_count().unwrap(), 0);
+        store.record_sent("k", &message("again", "bob/web"), "bob/web", "queued").unwrap();
+        store.mail_prune(now, 0).unwrap();
+        assert_eq!(store.mail_kept_count().unwrap(), 0);
     }
 
     #[test]

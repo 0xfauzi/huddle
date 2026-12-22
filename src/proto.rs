@@ -402,6 +402,25 @@ pub enum Request {
     },
     /// The team's projects, as this machine may see them.
     Projects,
+    /// The project view for this machine's person (`crate::history::View`): sessions from `since` to `until` (ms;
+    /// default the last 24 hours), and `session` in full when this person is in it. Replies `View`.
+    View {
+        #[serde(default)]
+        since: Option<i64>,
+        #[serde(default)]
+        until: Option<i64>,
+        #[serde(default)]
+        session: Option<String>,
+    },
+    /// An action of the project view the daemon had no request for. Replies `ViewActed`.
+    ViewAct {
+        action: crate::history::ViewAction,
+    },
+    /// What history keeps here (`huddle history`), or (`clear`) deletes it now. Replies `history::Stats`.
+    History {
+        #[serde(default)]
+        clear: bool,
+    },
     /// Start a project with this machine's person as its owner.
     ProjectCreate {
         name: String,

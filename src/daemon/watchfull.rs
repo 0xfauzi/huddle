@@ -48,6 +48,8 @@ struct Ticket {
     tool: Option<String>,
     repo: Option<String>,
     made: Instant,
+    /// The turn of this machine's own session that history keeps the content in, if it keeps it (see `history`).
+    history: Option<super::history::HistRef>,
 }
 
 /// Watch-full state, in memory only. Both sides' parts are here, under one lock that is never held while the daemon's
@@ -100,6 +102,13 @@ fn row_bytes(r: &ContentRow) -> usize {
         + opt(&r.output)
 }
 
+impl Full {
+    #[cfg(test)]
+    pub(super) fn buf_is_empty(&self) -> bool {
+        self.buf.is_empty() && self.tickets.is_empty()
+    }
+}
+
 impl Daemon {
     /// The link `peer` takes watch-full frames on now.
     fn content_link_of(&self, peer: &EndpointId) -> Option<u64> {
@@ -136,13 +145,20 @@ impl Daemon {
 
     /// A content ticket for `e`, an event this machine just logged: only when a grantee's machine asked for content
     /// under a grant that `may_use` says gives it this session now. The hook reads the event's content only then.
+    #[cfg(test)]
     pub(super) fn content_ticket(&self, e: &Event) -> Option<String> {
+        self.content_ticket_for(e, None)
+    }
+
+    /// `content_ticket`, also given when this machine's history keeps the event's content (`hist`): then the hook hands
+    /// its content to this daemon, which keeps it here and sends it on only as above.
+    pub(super) fn content_ticket_for(&self, e: &Event, hist: Option<super::history::HistRef>) -> Option<String> {
         // A turn's end only for a hosted session with guests: its content is Claude's reply, for them.
-        let stop = e.ev.kind == "stop" && self.hosted_has_guests(&e.ev.session);
+        let stop = e.ev.kind == "stop" && (self.hosted_has_guests(&e.ev.session) || hist.is_some());
         if !matches!(e.ev.kind.as_str(), "prompt" | "tool") && !stop {
             return None;
         }
-        if self.content_targets(&e.ev.session, e.ev.repo.as_deref()).is_empty() {
+        if hist.is_none() && self.content_targets(&e.ev.session, e.ev.repo.as_deref()).is_empty() {
             return None;
         }
         let id = ulid::Ulid::generate().to_string();
@@ -159,6 +175,7 @@ impl Daemon {
             tool: e.ev.tool.clone(),
             repo: e.ev.repo.clone(),
             made: Instant::now(),
+            history: hist,
         };
         f.tickets.insert(id.clone(), t);
         Some(id)
@@ -197,6 +214,10 @@ impl Daemon {
         let t = self.full.lock().unwrap().tickets.remove(ticket).filter(|t| t.made.elapsed() < TICKET_TTL);
         let t = t.ok_or_else(|| anyhow!("no content ticket {} here", util::one_line(ticket, 40)))?;
         let c = grant::tidy_content(c);
+        // Kept on this machine only: never sent anywhere from history.
+        if let Some(h) = &t.history {
+            self.history_content(h, &t.kind, &c);
+        }
         let mut targets = self.content_targets(&t.session, t.repo.as_deref());
         // Claude's reply goes only to the guests of the hosted session, and nothing else of a turn's end goes at all.
         let c = if t.kind == "stop" {
@@ -534,6 +555,12 @@ impl Daemon {
 
     /// Content from a grantor's machine: kept in memory for `huddle watch` only while one asks for it, and only under
     /// a grant `content_allowed` says gives it. Anything else is dropped, and the log names only the machine.
+    /// Puts a row in the grantee's buffer, as if it had come in (for tests of what may read it).
+    #[cfg(test)]
+    pub(super) fn plant_content(&self, peer: EndpointId, row: ContentRow) {
+        self.full.lock().unwrap().buf.push_back((peer, row));
+    }
+
     pub fn take_content(&self, peer: EndpointId, ev: ContentEvent) {
         if self.full.lock().unwrap().watchers.is_empty() {
             return log(&format!("content from {} dropped: nobody here is watching", peer.fmt_short()));
@@ -648,8 +675,19 @@ mod tests {
     const B_LINK: u64 = 2;
 
     fn world() -> World {
-        let a = Arc::new(super::super::test_daemon(Config { person: Some("alex".into()), ..Default::default() }));
-        let b = Arc::new(super::super::test_daemon(Config { person: Some("bob".into()), ..Default::default() }));
+        // History off: these tests are about what watch-full hands out and sends; history's own tickets are
+        // tested in `daemon::history`.
+        let off = crate::config::HistoryConfig { keep_days: 0 };
+        let a = Arc::new(super::super::test_daemon(Config {
+            person: Some("alex".into()),
+            history: off.clone(),
+            ..Default::default()
+        }));
+        let b = Arc::new(super::super::test_daemon(Config {
+            person: Some("bob".into()),
+            history: off,
+            ..Default::default()
+        }));
         let air = SecretKey::generate();
         let mut team = TeamState::found("acme", &a.person, &a.machine, &a.key);
         team.put_member(&a.key, b.key.public(), "bob", "xps", true);

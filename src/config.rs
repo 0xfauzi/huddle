@@ -49,6 +49,34 @@ pub struct Config {
     pub activity: ActivityConfig,
     /// Grants this machine's person gives teammates (`huddle grant`).
     pub grants: GrantConfig,
+    /// What this machine keeps of its person's own sessions and the sessions they join, for Huddle's page
+    /// (`huddle history`): turns with their text, changed lines, and the text of messages.
+    pub history: HistoryConfig,
+}
+
+/// `[history]`: how long this machine keeps the history of its person's own sessions, the sessions they host or join,
+/// and their messages. Kept on this machine only; nothing of it is sent anywhere.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HistoryConfig {
+    /// Keep it this many days; 0 keeps nothing. At most `MAX_HISTORY_DAYS`.
+    pub keep_days: u32,
+}
+
+/// The most `history.keep_days` counts as (a choice: a year).
+pub const MAX_HISTORY_DAYS: u32 = 366;
+
+impl Default for HistoryConfig {
+    fn default() -> Self {
+        HistoryConfig { keep_days: 30 }
+    }
+}
+
+impl HistoryConfig {
+    /// How long it is kept, in ms; 0: nothing is kept.
+    pub fn keep_ms(&self) -> i64 {
+        i64::from(self.keep_days.min(MAX_HISTORY_DAYS)) * 86_400_000
+    }
 }
 
 /// `[grants]`: how long a grant given on this machine may last.
@@ -133,6 +161,7 @@ impl Default for Config {
             inbound: Inbound::default(),
             folders: BTreeMap::new(),
             activity: ActivityConfig::default(),
+            history: HistoryConfig::default(),
             grants: GrantConfig::default(),
         }
     }
@@ -192,6 +221,7 @@ impl Config {
             inbound: Inbound { default: Policy::Hold, people: BTreeMap::new() },
             activity: ActivityConfig { capture: false, ..ActivityConfig::default() },
             grants: GrantConfig { max_hours: 1 },
+            history: HistoryConfig { keep_days: 0 },
             ..Self::default()
         }
     }
@@ -236,6 +266,13 @@ impl Config {
             cfg.activity = value.clone().try_into().unwrap_or_else(|error| {
                 errors.push(format!("activity: {error}"));
                 ActivityConfig { capture: false, ..ActivityConfig::default() }
+            });
+        }
+        // History that can't be read keeps nothing.
+        if let Some(value) = table.get("history") {
+            cfg.history = value.clone().try_into().unwrap_or_else(|error| {
+                errors.push(format!("history: {error}"));
+                HistoryConfig { keep_days: 0 }
             });
         }
         // Grants that can't be read fail toward shorter: an hour at most.

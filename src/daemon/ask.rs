@@ -36,6 +36,18 @@ pub(super) struct Asking {
     answer: Option<(Answer, String)>,
     /// Whether a waiting call has returned the answer.
     taken: bool,
+    /// The asking session's address, and when it asked: for the project view's list of what waits.
+    pub(super) asker: String,
+    pub(super) at: i64,
+    /// An answer from the project view (`ViewAction::Answer`), in place of the pop-up's: the first answer counts, and
+    /// the pop-up closes.
+    page: Option<tokio::sync::oneshot::Sender<Answer>>,
+}
+
+impl Asking {
+    pub(super) fn question(&self) -> &str {
+        &self.question
+    }
 }
 
 impl Daemon {
@@ -85,9 +97,18 @@ impl Daemon {
                             self.person
                         )
                     })?;
-                    let up = Asking { question: popup, waiting: 1, answer: None, taken: false };
+                    let (page, from_page) = tokio::sync::oneshot::channel();
+                    let up = Asking {
+                        question: popup,
+                        waiting: 1,
+                        answer: None,
+                        taken: false,
+                        asker: asker.clone(),
+                        at: util::now_ms(),
+                        page: Some(page),
+                    };
                     asks.insert(key.clone(), up);
-                    tokio::spawn(self.clone().pop_up(key.clone(), question, request, cmd));
+                    tokio::spawn(self.clone().pop_up(key.clone(), question, request, cmd, from_page));
                 }
             }
         }
@@ -129,11 +150,29 @@ impl Daemon {
 
     /// Shows the question until it is answered or closes, then hands the answer to the calls waiting for it (and, for
     /// a teammate's request, to its sender).
-    async fn pop_up(self: Arc<Self>, key: String, question: String, request: Option<(Message, String)>, cmd: Command) {
-        let (answer, shown) = match tokio::time::timeout(Duration::from_secs(OPEN_SECS + 60), show(cmd)).await {
-            Ok(Ok(out)) => parse(&out),
-            Ok(Err(e)) => (Answer::Failed(e), None),
-            Err(_) => (Answer::Unanswered, None),
+    async fn pop_up(
+        self: Arc<Self>,
+        key: String,
+        question: String,
+        request: Option<(Message, String)>,
+        cmd: Command,
+        from_page: tokio::sync::oneshot::Receiver<Answer>,
+    ) {
+        let popped = tokio::time::timeout(Duration::from_secs(OPEN_SECS + 60), show(cmd));
+        // Whichever answers first, the pop-up or the project view, counts; the pop-up closes once the view answers.
+        let page = async {
+            match from_page.await {
+                Ok(a) => a,
+                Err(_) => std::future::pending().await,
+            }
+        };
+        let (answer, shown) = tokio::select! {
+            a = page => (a, None),
+            out = popped => match out {
+                Ok(Ok(out)) => parse(&out),
+                Ok(Err(e)) => (Answer::Failed(e), None),
+                Err(_) => (Answer::Unanswered, None),
+            },
         };
         if let Answer::Failed(e) = &answer {
             log(&format!("pop-up failed: {e}"));
@@ -217,8 +256,20 @@ impl Daemon {
         }
     }
 
+    /// Answers the question up for the session `key` from the project view, as the pop-up would: the first answer
+    /// counts. Says what it did.
+    pub(super) fn answer_from_page(&self, key: &str, approve: bool, note: &str) -> Result<String> {
+        let mut asks = self.asks.lock().unwrap();
+        let up = asks.get_mut(key).ok_or_else(|| anyhow!("no question is up for that session now"))?;
+        let page = up.page.take().ok_or_else(|| anyhow!("that question has already been answered"))?;
+        let note = clip(&util::plain(note), 500);
+        let answer = if approve { Answer::Approved(note) } else { Answer::Denied(note) };
+        page.send(answer).map_err(|_| anyhow!("that question has already been answered"))?;
+        Ok(if approve { "Answered yes.".into() } else { "Answered no.".into() })
+    }
+
     /// This person's own session (`<person>/terminal`), registered the way the CLI registers it.
-    async fn terminal(self: &Arc<Self>) -> String {
+    pub(super) async fn terminal(self: &Arc<Self>) -> String {
         let call = HookCall {
             activity: None,
             through_reason: Some(false),
@@ -520,6 +571,30 @@ if ($script:choice) { "$($script:choice)`n$(& $chars $req $reqShown)`n$(& $chars
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The project view answers a question that is up the way the pop-up would; the first answer counts.
+    #[test]
+    fn the_page_answers_a_question_once() {
+        let d = super::super::test_daemon(Default::default());
+        let (page, mut from_page) = tokio::sync::oneshot::channel();
+        let up = Asking {
+            question: "ship it?".into(),
+            waiting: 1,
+            answer: None,
+            taken: false,
+            asker: "lars/api".into(),
+            at: 1,
+            page: Some(page),
+        };
+        d.asks.lock().unwrap().insert("claude-code:a".into(), up);
+        assert!(d.answer_from_page("claude-code:b", true, "").is_err());
+        assert_eq!(d.answer_from_page("claude-code:a", false, "not yet\u{202e}").unwrap(), "Answered no.");
+        assert!(d.answer_from_page("claude-code:a", true, "").is_err());
+        match from_page.try_recv().unwrap() {
+            Answer::Denied(n) => assert_eq!(n, util::plain("not yet\u{202e}")),
+            _ => panic!("not a no"),
+        }
+    }
 
     #[test]
     fn an_answer_to_another_machines_terminal_verifies_there() {
