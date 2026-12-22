@@ -64,13 +64,13 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out | `person = Take bob out of acme` |
 | `huddle leave` | This computer: Less often, Leave acme | `computer = Leave acme` |
 | `huddle leave --force` | This computer: Leave acme, then leave anyway when no teammate is online | `computer = Leave acme` |
-| `huddle relay` | This computer: Network, the team's relay, Change (through Huddle's window) | `more = When two of acme` |
-| `huddle relay --anyway` | This computer: Network, Change keeps an address that did not answer | `more = When two of acme` |
-| `huddle relay host` | This computer: Network, Change, One of our computers | `more = When two of acme` |
-| `huddle relay host --port` | This computer: Network, Change, One of our computers, its port | `more = When two of acme` |
-| `huddle relay host --address` | This computer: Network, Change, One of our computers, the address teammates reach it at | `more = When two of acme` |
-| `huddle relay host --off` | This computer: Network, Change, to another relay or none | `more = When two of acme` |
-| `huddle relay host --anyway` | This computer: Network, Change keeps it even before a teammate reached it | `more = When two of acme` |
+| `huddle relay` | This computer: Network, the team's relay, Change (through Huddle's window) | `more = cannot reach each other directly` |
+| `huddle relay --anyway` | This computer: Network, Change keeps an address that did not answer | `more = cannot reach each other directly` |
+| `huddle relay host` | This computer: Network, Change, One of our computers | `more = cannot reach each other directly` |
+| `huddle relay host --port` | This computer: Network, Change, One of our computers, its port | `more = cannot reach each other directly` |
+| `huddle relay host --address` | This computer: Network, Change, One of our computers, the address teammates reach it at | `more = cannot reach each other directly` |
+| `huddle relay host --off` | This computer: Network, Change, to another relay or none | `more = cannot reach each other directly` |
+| `huddle relay host --anyway` | This computer: Network, Change keeps it even before a teammate reached it | `more = cannot reach each other directly` |
 | `huddle relay key` | No screen: server (a relay server takes the team by this key) | - |
 | `huddle relay serve` | No screen: server (docs/relay-server.md) | - |
 | `huddle relay serve --listen` | No screen: server | - |
@@ -245,7 +245,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle doctor` | This computer: Health; See every check | `health = Checked ` |
 | `huddle doctor --report` | Health: See every check, Save the report | `health > See every check = Save the report` |
 | `huddle doctor --peer` | Health: See every check, Try to reach a teammate's computers | `health > See every check = Try to reach` |
-| `huddle doctor --relay` | This computer: Network, Change, Test it | `more = When two of acme` |
+| `huddle doctor --relay` | This computer: Network, Change, Test it | `more = cannot reach each other directly` |
 | `huddle stop` | No screen: installing (a new version starts when Huddle starts again); when Huddle stops, the page says so and starts it again from its own button | - |
 | `huddle daemon` | No screen: agents and scripts (the background service runs it) | - |
 | `huddle daemon --service` | No screen: installing (the service manager runs it) | - |
