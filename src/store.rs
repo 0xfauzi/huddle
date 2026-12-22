@@ -265,6 +265,22 @@ END;
 const ACTIVITY_COLS: &str =
     "id, origin, session, seq, at, person, label, agent, repo, kind, tool, class, target, received_at";
 
+/// One session of the activity log, summed up: see [`Store::activity_spans`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Span {
+    pub origin: String,
+    pub session: String,
+    pub person: String,
+    /// Of its latest event.
+    pub repo: Option<String>,
+    pub agent: String,
+    pub label: String,
+    pub first: i64,
+    pub last: i64,
+    /// An end came after its latest start.
+    pub ended: bool,
+}
+
 const MESSAGE_COLS: &str =
     "id, sender, sender_agent, sender_repo, recipient, via, reply_to, body, wake, sent_at, approval, files";
 const SESSION_COLS: &str = "name, key, agent, cwd, repo, branch, doing, tier, last_seen, attached, mailbox";
@@ -1727,6 +1743,44 @@ impl Store {
             .query_map(params![since, until.unwrap_or(i64::MAX)], activity_event)?
             .collect::<rusqlite::Result<_>>()?;
         Ok(events)
+    }
+
+    /// The oldest event's time, if the log holds any.
+    pub fn activity_oldest(&self) -> Result<Option<i64>> {
+        Ok(self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?)
+    }
+
+    /// Each session with an event from `since` on, as one row: who, where and when, from all of its events then (at
+    /// most `limit` sessions, the latest first).
+    pub fn activity_spans(&self, since: i64, limit: usize) -> Result<Vec<Span>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT a.origin, a.session, a.person, a.repo, a.agent, a.label, g.first, g.last, g.start_seq, g.end_seq
+               FROM (SELECT origin, session, MAX(id) AS id, MIN(at) AS first, MAX(at) AS last,
+                            MAX(CASE WHEN kind = 'start' THEN seq END) AS start_seq,
+                            MAX(CASE WHEN kind = 'end' THEN seq END) AS end_seq
+                       FROM activity WHERE at >= ?1 GROUP BY origin, session) g
+               JOIN activity a ON a.id = g.id
+              ORDER BY g.last DESC LIMIT ?2",
+        )?;
+        let rows = st.query_map(params![since, limit as i64], |r| {
+            let (start_seq, end_seq): (Option<i64>, Option<i64>) = (r.get(8)?, r.get(9)?);
+            Ok(Span {
+                origin: r.get(0)?,
+                session: r.get(1)?,
+                person: r.get(2)?,
+                repo: r.get(3)?,
+                agent: r.get(4)?,
+                label: r.get(5)?,
+                first: r.get(6)?,
+                last: r.get(7)?,
+                ended: match (end_seq, start_seq) {
+                    (Some(e), Some(s)) => e > s,
+                    (Some(_), None) => true,
+                    _ => false,
+                },
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Each session of `person`'s this machine has events of, by its latest event: its machine, activity id, label,

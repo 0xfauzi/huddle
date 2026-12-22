@@ -776,6 +776,10 @@ impl Daemon {
                 }
             }
             "/api/team" => reply_json(self.page_team()),
+            "/api/team/days" => match self.page_team_days() {
+                Ok(v) => reply_json(v),
+                Err(e) => said_no(e),
+            },
             "/api/confirm" => {
                 let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
                 match self.confirm_wait(t, 0).await {
@@ -1176,6 +1180,7 @@ impl Daemon {
 
 mod actions;
 mod computer;
+mod days;
 mod lifecycle;
 #[cfg(test)]
 mod tests;

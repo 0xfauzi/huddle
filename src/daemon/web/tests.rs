@@ -631,3 +631,168 @@ async fn a_large_body_is_taken_only_by_the_record_check() {
     d.web_stop();
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// ---- the Team drawing's data (days.rs) ----
+
+fn ev(
+    origin: &iroh::SecretKey,
+    person: &str,
+    session: &str,
+    seq: u64,
+    at: i64,
+    repo: &str,
+    kind: &str,
+) -> crate::activity::Event {
+    crate::activity::Event {
+        id: 0,
+        origin: origin.public().to_string(),
+        person: person.into(),
+        received_at: at,
+        ev: crate::activity::WireEvent {
+            session: session.into(),
+            seq,
+            at,
+            label: "s".into(),
+            agent: "claude".into(),
+            repo: Some(repo.into()),
+            kind: kind.into(),
+            tool: None,
+            class: None,
+            target: None,
+        },
+    }
+}
+
+#[tokio::test]
+async fn team_days_hold_shared_work_only_and_the_stretches_together() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config {
+        person: Some("alex".into()),
+        ..Default::default()
+    }));
+    let (bob, carol) = (iroh::SecretKey::generate(), iroh::SecretKey::generate());
+    let mut team = crate::team::TeamState::found("acme", &d.person, &d.machine, &d.key);
+    team.put_member(&d.key, bob.public(), "bob", "xps", true);
+    team.put_member(&d.key, carol.public(), "carol", "air", true);
+    team.project_create(&d.key, "api", &["acme/api".into()]).unwrap();
+    let add = crate::project::Change { add: vec!["bob".into()], ..Default::default() };
+    team.project_change(&d.key, "api", &add).unwrap();
+    d.inner.lock().unwrap().team = Some(team);
+
+    let now = crate::util::now_ms();
+    let hour = 3_600_000;
+    let t0 = now - 3 * 86_400_000;
+    let me = d.key.clone();
+    let rows = vec![
+        // bob, in the shared project: one session of two hours, one that runs across a midnight.
+        ev(&bob, "bob", "B1", 1, t0, "acme/api", "start"),
+        ev(&bob, "bob", "B1", 2, t0 + 2 * hour, "acme/api", "end"),
+        ev(&bob, "bob", "B2", 1, t0 + 20 * hour, "acme/api", "start"),
+        ev(&bob, "bob", "B2", 2, t0 + 30 * hour, "acme/api", "tool"),
+        // bob, in a repository no shared project lists: as if it had come in under projects since changed.
+        ev(&bob, "bob", "BX", 1, t0, "acme/secret", "start"),
+        // carol shares no project with alex.
+        ev(&carol, "carol", "C1", 1, t0, "acme/api", "start"),
+        // alex's own, outside any project.
+        ev(&me, "alex", "A1", 1, t0 + hour, "alex/notes", "start"),
+        // bob's live session that alex joined at +10 h and left at +11 h.
+        ev(&bob, "bob", "BL", 1, t0 + 9 * hour, "acme/api", "start"),
+        ev(&bob, "bob", "BL", 2, t0 + 12 * hour, "acme/api", "end"),
+    ];
+    d.inner.lock().unwrap().store.activity_insert(&rows).unwrap();
+    d.hist.with(|h| {
+        h.session(&crate::history::SessionRow {
+            session: "BL".into(),
+            role: "guest".into(),
+            host: "bob".into(),
+            label: "s".into(),
+            agent: "claude".into(),
+            repo: Some("acme/api".into()),
+            first_at: t0 + 10 * hour,
+            last_at: t0 + 11 * hour,
+        })?;
+        h.mark("BL", t0 + 10 * hour, "joined", "bob")?;
+        h.mark("BL", t0 + 10 * hour, "joined", "alex")?;
+        h.mark("BL", t0 + 11 * hour, "left", "alex")
+    });
+
+    let v = body_of(d.web_get(TOKEN, 0, "/api/team/days", &HashMap::new()).await).await;
+    let ids: Vec<&str> = v["sessions"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 4, "{v}");
+    for id in ["B1", "B2", "BL", "A1"] {
+        assert!(ids.contains(&id), "{id}: {v}");
+    }
+    let s = |id: &str| v["sessions"].as_array().unwrap().iter().find(|s| s["id"] == json!(id)).unwrap().clone();
+    assert_eq!(s("B1")["project"], json!("api"));
+    assert_eq!((s("B1")["start"].as_i64(), s("B1")["end"].as_i64()), (Some(t0), Some(t0 + 2 * hour)));
+    assert_eq!(s("B2")["end"].as_i64(), Some(t0 + 30 * hour), "its computer is not online: it ends at its last event");
+    assert_eq!(s("A1")["project"], Value::Null, "alex's own, outside any project");
+    assert_eq!(s("A1")["person"], json!("alex"));
+    assert_eq!(s("BL")["together"], json!([[t0 + 10 * hour, t0 + 11 * hour]]), "{v}");
+    assert_eq!(s("B1")["together"], json!([]));
+    // The log starts at its oldest row, never before.
+    assert_eq!(v["from"].as_i64(), Some(t0));
+    assert_eq!(v["keep_days"], json!(14));
+    assert_eq!(v["cut"], json!(false));
+    // Carol's and the unshared row count nowhere: no person, no number.
+    let text = v.to_string();
+    assert!(!text.contains("carol") && !text.contains("BX") && !text.contains("secret"), "{text}");
+}
+
+#[test]
+fn presence_is_read_from_marks_and_the_host_is_in_from_the_start() {
+    use super::days::{both, presence};
+    let m = |at: i64, kind: &str, p: &str| crate::history::Mark { at, kind: kind.into(), person: p.into() };
+    let marks = vec![m(10, "joined", "eli"), m(20, "left", "eli"), m(30, "joined", "eli"), m(15, "driver", "eli")];
+    assert_eq!(presence(&marks, "eli", "bob", 0, 50), vec![(10, 20), (30, 50)]);
+    assert_eq!(presence(&marks, "bob", "bob", 0, 50), vec![(0, 50)], "the host, with no marks of its own");
+    assert_eq!(presence(&marks, "dana", "bob", 0, 50), vec![], "never there");
+    assert_eq!(both(&[(0, 50)], &[(10, 20), (30, 60)]), vec![(10, 20), (30, 50)]);
+    assert_eq!(both(&[(0, 5)], &[(5, 9)]), vec![]);
+}
+
+#[tokio::test]
+async fn a_host_sees_who_joined_its_session_and_when() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config {
+        person: Some("alex".into()),
+        ..Default::default()
+    }));
+    let bob = iroh::SecretKey::generate();
+    let mut team = crate::team::TeamState::found("acme", &d.person, &d.machine, &d.key);
+    team.put_member(&d.key, bob.public(), "bob", "xps", true);
+    team.project_create(&d.key, "api", &["acme/api".into()]).unwrap();
+    team.project_change(&d.key, "api", &crate::project::Change { add: vec!["bob".into()], ..Default::default() })
+        .unwrap();
+    d.inner.lock().unwrap().team = Some(team);
+    let now = crate::util::now_ms();
+    let t0 = now - 86_400_000;
+    let me = d.key.clone();
+    d.inner
+        .lock()
+        .unwrap()
+        .store
+        .activity_insert(&[
+            ev(&me, "alex", "AL", 1, t0, "acme/api", "start"),
+            ev(&me, "alex", "AL", 2, t0 + 100, "acme/api", "end"),
+        ])
+        .unwrap();
+    d.hist.with(|h| {
+        h.session(&crate::history::SessionRow {
+            session: "AL".into(),
+            role: "host".into(),
+            host: "alex".into(),
+            label: "s".into(),
+            agent: "claude".into(),
+            repo: Some("acme/api".into()),
+            first_at: t0,
+            last_at: t0 + 100,
+        })?;
+        h.session_began("AL", t0)?;
+        h.mark("AL", t0 + 20, "joined", "bob")?;
+        h.mark("AL", t0 + 60, "left", "bob")
+    });
+    let v = d.page_team_days().unwrap();
+    let al = &v["sessions"][0];
+    assert_eq!(al["together"], json!([]), "a row with oneself has no together");
+    assert_eq!(al["with"], json!([{ "person": "bob", "together": [[t0 + 20, t0 + 60]] }]), "{v}");
+    assert_eq!(al["project"], json!("api"));
+}

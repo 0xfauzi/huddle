@@ -84,7 +84,7 @@ impl Default for Keeper {
 }
 
 impl Keeper {
-    fn with<T>(&self, f: impl FnOnce(&History) -> Result<T>) -> Option<T> {
+    pub(super) fn with<T>(&self, f: impl FnOnce(&History) -> Result<T>) -> Option<T> {
         let db = self.db.lock().unwrap();
         match f(&db) {
             Ok(v) => Some(v),
