@@ -27,7 +27,7 @@ API.onLost(()=>gone());
 /* what Huddle said, kept here */
 let VIEW=null,READY={},LIVEROLE={},DETAIL=new Map(),DIFF=new Map(),COL={},SINCE=0;
 const LIVE=new Map();/* session -> {role,info,items,ended,acting,bound,last} */
-const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map();let WR='';
+const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map(),ANSWERED=new Map();let WR='';
 let PLACE=null,TEAMORDER=null;
 const U={level:'project',proj:null,sid:null,sel:null,file:0,all:false,pick:null,whole:false,out:null,allTalk:false,side:null,said1:null,driverAt:0,lastDriver:{}};
 /* What Huddle said, for a person on this page: a sentence naming a command (in backticks) is for the command line,
@@ -70,7 +70,7 @@ function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has 
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
 function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='view'){if(PLACE==='team')HUD.screens.team?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='confirm')return confirmNow();if(m.k==='view'){if(PLACE==='team')HUD.screens.team?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
@@ -231,7 +231,10 @@ function problem(t){say(t);const n=$('#next');if(n){$('#no-send')?.remove();cons
 function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=vist(t);clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
 /* a window of Huddle's: the code the person types there is shown where they pressed */
 function showCode(where,c,said,more){CODES.set(where,{code:c.code,ticket:c.ticket,said,...more});say(`Type ${c.code.split('').join(' ')} into the window Huddle opened.`);redraw();watchCode(where,c.ticket)}
-async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>setTimeout(f,1500));try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
+/* Huddle says on the stream when one of its windows was answered or closed: each window this page waits on is asked
+   about at once, not at its next look */
+let confirmPoke=()=>{};const confirmNow=()=>{const f=confirmPoke;confirmPoke=()=>{};f()};
+async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>{const t=setTimeout(f,1500),was=confirmPoke;confirmPoke=()=>{clearTimeout(t);f();was()}});try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);ANSWERED.set(where,{state:s.state,message:s.message||''});if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
 
 /* the place for the next turn says what is possible now */
 const copy=t=>h('div',{cls:'copy'},h('code',{cls:'mono'},t),h('button',{cls:'k o s',on:e=>{navigator.clipboard?.writeText(t).catch(()=>{});e.target.textContent='Copied'}},'Copy'));
@@ -488,10 +491,15 @@ function row9(s,now){const L=LIVE.get(s.id),info=L?.info,inIt9=!!s.role||!!L,hos
  return{x,inIt:inIt9,hostMe}}
 /* a held message, an agent's question or a teammate's request for approval, with what this person can do about it */
 function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t);const cdS=CODES.get('held:'+w0?.id)||CODES.get('ask:'+w0?.id)||CODES.get('approval:'+w0?.id);
- if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]}
- else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):[nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
+ /* the window for it was answered (what came of it, until the request is gone) or closed without an answer (said,
+    and the buttons again) */
+ const an=cdS?null:ANSWERED.get({held:'held:',question:'ask:',approval:'approval:'}[w0?.kind]+w0?.id),again=an&&an.state!=='confirmed';
+ const done9=()=>h('span',{cls:'did9 blk',role:'status'},plainSaid(an.message)||'Answered in the window.');
+ const closed9=()=>h('span',{role:'status'},an.state==='unavailable'?plainSaid(an.message)||'Huddle could not open its window here.':'The window closed without an answer.');
+ if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):an&&!again?done9():[again?closed9():null,two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]]}
+ else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):an&&!again?done9():[again?closed9():null,nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
  else if(w0.kind==='approval'&&HUD.screens.day.refusing(w0.id))e=HUD.screens.day.refuseBox(w0);
- else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:two9(b9('Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))];
+ else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:an&&!again?done9():[again?closed9():null,two9(b9(again?'Open the window again':'Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))]];
  else if(w0.kind==='gate')e=HUD.screens.day.gateWait(w0);
  return e}
 function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';

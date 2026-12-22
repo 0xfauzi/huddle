@@ -1436,7 +1436,13 @@ impl Daemon {
             }
             tokio::select! {
                 _ = woke => {}
-                _ = confirmed => {}
+                _ = confirmed => {
+                    // A window of Huddle's was answered or closed: the page asks about its own at once, rather than
+                    // at its next look, and says so.
+                    if tx.send(line(json!({ "k": "confirm" }))).await.is_err() {
+                        return;
+                    }
+                }
                 _ = tokio::time::sleep(Duration::from_secs(1)) => {}
             }
         }
@@ -1578,7 +1584,9 @@ impl Daemon {
         let page = Page::new(conn, key, now);
         let back = page.back();
         self.web.lock().unwrap().pages.insert(token.clone(), page);
-        reply_json(json!({ "token": token, "answer": answer, "me": self.person, "machine": self.machine, "back": back }))
+        reply_json(
+            json!({ "token": token, "answer": answer, "me": self.person, "machine": self.machine, "back": back }),
+        )
     }
 
     /// The port the last server here had, if one did.

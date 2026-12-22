@@ -12,6 +12,10 @@ session finds its way back by itself.
 - relay: alice moves the team to a relay of its own while bob's Huddle runs with no service and no page open (as on a
   computer where Huddle was started by a command). bob's Huddle restarts for the new relay, and starts its next self:
   it runs, and reaches alice through the relay, without bob doing anything.
+- asleep: alice hosts her Codex session from the page and bob joins it. Her computer sleeps for 45 s (her Huddle
+  stopped with SIGSTOP), long enough for the link to close; bob suggests 10 s into it. When she wakes, bob's Huddle
+  joins again by itself, and the suggestion reaches her exactly once. Then bob's computer sleeps, and alice takes his
+  right back meanwhile: when he wakes, his Huddle asks once, is refused, says why, and does not ask again.
 - missed: a page whose event stream is down at the moment Huddle restarts (a busy computer: the stream was being
   opened again, or the page was still loading) never hears the restart. It still comes back by itself, with the code
   it was given when it opened, instead of staying out with 403s.
@@ -210,7 +214,78 @@ def part_relay():
     return P
 
 
-PARTS = {"relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
+def part_asleep():
+    import page_sessions as PS
+    P = Part("asleep", {"alice": "mbp", "bob": "xps"})
+    try:
+        cx, code, sid = PS.codex_setup(P)
+        PS.host_it(P, sid)
+        j = PS.api(P, "bob", f"joinSession('alice',{json.dumps(sid)})")
+        P.check("bob joins alice's session", (j.get("joined") or {}).get("joined"), j)
+        pid = P.pid("alice")
+        os.kill(pid, signal.SIGSTOP)
+        t, seen, sent = time.time(), [], None
+        try:
+            while time.time() - t < 45:
+                jb = PS.api(P, "bob", "hosting(0,0)").get("joined") or {}
+                now = (jb.get("joined"), jb.get("host_online"), jb.get("why"))
+                if not seen or seen[-1][1] != now:
+                    seen.append((round(time.time() - t), now))
+                if sent is None and time.time() - t > 10:
+                    sent = PS.api(P, "bob", "suggest('Are you there?')")
+                time.sleep(2)
+            P.shot("bob", "asleep-host")
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        print("bob's join while alice's computer slept (s, (joined, host_online, why)):", seen, flush=True)
+        P.check("the link closed while alice's computer slept (bob's join ended)", any(x[1][0] is False for x in seen), seen)
+        P.check("what bob's Huddle says meanwhile is plain and true",
+                any("joins again by itself" in (x[1][2] or "") for x in seen), seen)
+        t = time.time()
+        r = PS.poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined") is True, 60, 1)
+        P.check(f"alice wakes: bob is in her session again by himself ({time.time() - t:.0f} s)",
+                (r.get("joined") or {}).get("joined") is True, r.get("joined"))
+        def waiting():
+            h = PS.hosted_of(PS.api(P, "alice", "hosting(0,0)"), sid) or {}
+            return [x["text"] for x in h.get("waiting", [])]
+        until(lambda: "Are you there?" in waiting(), 20)
+        time.sleep(4)
+        P.check("the suggestion bob sent into the sleep reached alice, once", waiting().count("Are you there?") == 1,
+                waiting())
+        rows = PS.api(P, "bob", "hosting(0,0)").get("rows") or []
+        P.check("bob's page hears it waits for alice", any(r.get("state") == "queued" for r in rows),
+                [(r.get("kind"), r.get("state"), r.get("note")) for r in rows][-8:])
+        P.shot("bob", "asleep-back")
+        P.shot("alice", "asleep-back")
+        # bob's computer sleeps; alice takes his right back meanwhile
+        bpid = P.pid("bob")
+        os.kill(bpid, signal.SIGSTOP)
+        try:
+            # the link closes (as for alice's sleep) before alice acts
+            until(lambda: "offline" in P.cli("alice", "team").split("  bob ", 1)[-1][:80], 70, 2)
+            out = P.in_terminal("alice", "revoke", "--to", "bob")
+            P.check("alice took bob's rights back while his computer slept", "bob" in out, out)
+        finally:
+            os.kill(bpid, signal.SIGCONT)
+        t = time.time()
+        r = PS.poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined") is False
+                    and "joins again" not in ((r.get("joined") or {}).get("why") or ""), 60, 1)
+        jb = r.get("joined") or {}
+        print(f"bob woke {time.time() - t:.0f} s ago; his join says:", jb.get("joined"), jb.get("why"), flush=True)
+        P.check("bob wakes: his Huddle says he is out, and why", jb.get("joined") is False and jb.get("why"), jb)
+        time.sleep(15)
+        asks = text_of(os.path.join(P.hh("alice"), "daemon.log")).count("asked to join a session: refused")
+        P.check("and it asked to join again once only", asks == 1, asks)
+        P.check("and stays out", (PS.api(P, "bob", "hosting(0,0)").get("joined") or {}).get("joined") is False)
+        P.shot("bob", "asleep-out")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"asleep": part_asleep, "relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)
