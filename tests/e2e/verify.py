@@ -236,7 +236,7 @@ try:
     check("Cancel in the window records nothing", "Cancel was pressed in the window" in out
           and keys("alex", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + ("ZZZZ" if code != "ZZZZ" else "YYYY"))
-    check("a wrong code in the window records nothing", "not the one shown in your terminal" in out
+    check("a wrong code in the window records nothing", "not the one Huddle showed" in out
           and keys("alex", "xps") == "unverified", out)
     if HOST_WINDOW:
         print("SKIP: no window program: this host has an X display and zenity or kdialog, which carol's daemon finds")

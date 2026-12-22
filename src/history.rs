@@ -464,6 +464,25 @@ impl History {
         Ok(())
     }
 
+    /// A joined session's turn: the files it changed, as the host's machine counted them. Its lines stay on the
+    /// host's machine (`lines::REMOTE`).
+    pub fn guest_files(&self, turn: i64, files: &[FileRow]) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE turns SET more_files = ?2 WHERE id = ?1",
+            params![turn, files.len().saturating_sub(MAX_FILES) as i64],
+        )?;
+        tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
+        for f in files.iter().take(MAX_FILES) {
+            tx.execute(
+                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
+                params![turn, f.path, f.added, f.removed],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// A tool call of the turn. `call`: its id, or one made up for a hook that gives none.
     pub fn tool(
         &self,
@@ -568,7 +587,7 @@ impl History {
         Ok(rows)
     }
 
-    #[cfg(test)]
+    /// One kept turn.
     pub fn turn(&self, id: i64) -> Result<Option<Turn>> {
         Ok(self.db.query_row(&format!("SELECT {TURN_COLS} FROM turns WHERE id = ?1"), [id], turn_row).optional()?)
     }
@@ -837,6 +856,9 @@ pub struct View {
     pub messages: Vec<MessageView>,
     /// What waits for this person now.
     pub waiting: Vec<Waiting>,
+    /// Messages that wait for the person themselves until they say they saw them or answer (`Daemon::shown_waiting`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown: Vec<Shown>,
     /// One session in full, when asked for one this person is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Detail>,
@@ -1003,6 +1025,9 @@ pub struct Earlier {
     pub start: i64,
     pub end: i64,
     pub line: Option<Line>,
+    /// The projects whose repositories hold the repository it ran in, as for a session of today.
+    #[serde(default)]
+    pub projects: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1022,6 +1047,12 @@ pub struct MessageView {
     /// The activity ids of the two sessions, where known.
     pub from_session: Option<String>,
     pub to_session: Option<String>,
+    /// The names of its files, where it had any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    /// It asked to be shown on the person's screen (`--notify`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notify: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1033,6 +1064,34 @@ pub struct Waiting {
     pub id: String,
     pub session: Option<String>,
     pub from: String,
+    pub text: String,
+    pub at: i64,
+}
+
+/// A message for the person themselves (`View::shown`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Shown {
+    pub id: String,
+    /// `screen` (its sender asked for it to be shown on this person's screen) or `to_you` (written to this person's
+    /// own mailbox, which no agent reads: an answer to what they wrote on the page, or at their terminal).
+    pub why: String,
+    /// The activity id of the session it was written to, where known.
+    pub session: Option<String>,
+    pub from: String,
+    pub from_session: Option<String>,
+    pub to: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    pub at: i64,
+    pub reply_to: Option<String>,
+    /// The message of this person's it answers, where the view has it.
+    pub answers: Option<Answered>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Answered {
+    pub id: String,
     pub text: String,
     pub at: i64,
 }

@@ -639,6 +639,10 @@ impl Daemon {
             bail!(w);
         }
         self.cfg_swap(self.cfg().with_live_from(&new));
+        // Teammates' machines are told what this one does with their messages (`Presence::inbound`).
+        if changes.iter().any(|c| c.key.starts_with("inbound.")) {
+            self.presence_changed();
+        }
         super::super::log(&format!(
             "settings changed from the page: {}",
             changes.iter().map(|c| c.key.as_str()).collect::<Vec<_>>().join(", ")
@@ -681,10 +685,9 @@ impl Daemon {
             }
             Err(e) => {
                 let said = format!("{e:#}");
-                let answered = crate::net::relays_for(Some(url)).is_ok()
-                    && !said.starts_with(crate::proto::RELAY_UNANSWERED)
-                    && !said.contains("timed out");
-                json!({ "ok": false, "answered": answered, "said": said, "url": url, "key": key })
+                let why = relay_test_why(crate::net::relays_for(Some(url)).is_ok(), &said);
+                let answered = matches!(why, "cert" | "tls" | "not-relay" | "other");
+                json!({ "ok": false, "answered": answered, "said": said, "url": url, "key": key, "why": why })
             }
         })
     }
@@ -894,5 +897,29 @@ impl Daemon {
             }
         }
         reply_json(out)
+    }
+}
+
+/// Why a relay test failed, for the page to say in its own words: `address` (not an address), `name` (no computer has
+/// that name), `nothing` (nothing listens there), `slow` (no answer in time), `cert` (it answered with a certificate
+/// this computer does not trust), `tls` (something answered, not over https), `not-relay` (a server answered, and it is not a Huddle relay), `other`.
+fn relay_test_why(parses: bool, said: &str) -> &'static str {
+    let s = said.to_ascii_lowercase();
+    if !parses {
+        "address"
+    } else if s.contains("certificate") {
+        "cert"
+    } else if s.contains("corrupt message") || s.contains("invalidcontenttype") || s.contains("tls") {
+        "tls"
+    } else if s.contains("timed out") || s.contains("timeout") {
+        "slow"
+    } else if s.contains("dns") || s.contains("lookup") || s.contains("resolve") || s.contains("name or service") {
+        "name"
+    } else if s.contains("refused the team's member list") {
+        "not-relay"
+    } else if s.starts_with(crate::proto::RELAY_UNANSWERED) {
+        "nothing"
+    } else {
+        "other"
     }
 }

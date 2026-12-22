@@ -1,0 +1,689 @@
+"""Team, a person and This computer, against real teams of real daemons (see page_story.py for how a part runs).
+
+    python3 tests/e2e/page_team.py up NAME SIZE      a team of SIZE computers (2, 5 or 20) left running in /tmp/ht-NAME
+    python3 tests/e2e/page_team.py down NAME         stops that team's daemons, and only those, and deletes its folder
+
+A team here is as real as Huddle makes one: `init`, people joining by the link, a second computer of one person let in
+with four words for another computer of theirs, a project with a repository, today's sessions by the agents' hooks,
+someone gone offline by stopping their Huddle. The days before today are written the way Huddle's own store writes
+them: a real session today, run by its hooks, is copied row for row into the activity log of each computer that would
+have received it, with the time moved back and a session id of its own. Nothing the page reads is made up for it.
+"""
+import json, os, random, re, shutil, sqlite3, subprocess, sys, threading, time, traceback, uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story
+from page_story import Part, Step, until, text_of, BIN
+os.rmdir(page_story.TOP)  # its own working folder, unused here
+
+DAY = 86_400_000
+
+# Teams. Each computer: home, person, machine, how many days ago it joined, and what it does: "today" (sessions today,
+# one still running), "off" (its Huddle stopped at the end), "quiet" (nothing in the days before today). A person with
+# two computers has two homes; the second joins with four words for another computer of theirs.
+TEAMS = {
+    "new": [("alice", "alice", "alice-laptop", 1, "quiet"), ("bob", "bob", "bob-xps", 1, "quiet")],
+    "2": [("alice", "alice", "alice-laptop", 13, "today"), ("bob", "bob", "bob-xps", 6, "")],
+    "5": [("alice", "alice", "alice-laptop", 13, "today"), ("bob", "bob", "bob-xps", 11, "today cmp"),
+          ("bob2", "bob", "bob-studio-workstation", 0, "quiet"), ("carol", "carol", "carol-mbp", 8, "cmp"),
+          ("dana", "dana", "dana-desktop", 4, "off"),
+          ("maxi", "maximilian-alexander", "maximilian-alexanders-thinkpad-x1-carbon", 2, "today")],
+}
+FIRST = ["alice", "bob", "carol", "dana", "eli", "farid", "grace", "hiro", "ines", "jon", "kemal", "lena", "mo",
+         "nadia", "oskar", "priya", "quinn", "rosa", "sven"]
+TEAMS["20"] = [(n, n, f"{n}-{['laptop', 'mbp', 'xps', 'desktop'][i % 4]}", [13, 12, 12, 11, 9, 9, 8, 7, 7, 6, 5, 5, 4,
+                3, 3, 2, 1, 1, 0][i], ["today", "today", "", "off", "today", "", "", "off", "", "today", "", "quiet",
+                                       "", "today", "", "off", "", "", "quiet"][i])
+               for i, n in enumerate(FIRST)] + [("alice2", "alice", "alice-studio", 10, "")]
+TEAMS["20"][14] = ("tomasz", "tomasz-wisniewski-kowalczyk", "tomasz-wisniewski-kowalczyks-workstation", 3, "today")
+
+SHIM = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <time.h>
+#include <sys/time.h>
+static long back(void){const char*s=getenv("HUDDLE_TEST_CLOCK_BACK");return s?atol(s):0;}
+int clock_gettime(clockid_t c,struct timespec*t){static int(*f)(clockid_t,struct timespec*);if(!f)f=dlsym(RTLD_NEXT,"clock_gettime");
+ int r=f(c,t);if(!r&&(c==CLOCK_REALTIME||c==CLOCK_REALTIME_COARSE))t->tv_sec-=back();return r;}
+int gettimeofday(struct timeval*tv,void*tz){static int(*f)(struct timeval*,void*);if(!f)f=dlsym(RTLD_NEXT,"gettimeofday");
+ int r=f(tv,tz);if(!r&&tv)tv->tv_sec-=back();return r;}
+time_t time(time_t*t){struct timespec s;clock_gettime(CLOCK_REALTIME,&s);if(t)*t=s.tv_sec;return s.tv_sec;}
+"""
+
+
+def clock_back(P):
+    """A team that is days old is founded with its computers' clocks moved back that far (the wall clock only, by a
+    small library in front of the C library's), then every Huddle is started again on the true clock. What it signed
+    then, it signed at that time: nothing is written after the fact."""
+    so = os.path.join(P.D, "clock-back.so")
+    if not os.path.exists(so):
+        c = so[:-3] + ".c"
+        open(c, "w").write(SHIM)
+        subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-o", so, c, "-ldl"], check=True)
+    return so
+
+
+def env_file(P):
+    return os.path.join(P.D, "world.json")
+
+
+def hook(P, who, event, payload):
+    subprocess.run([BIN, "hook", "claude-code", event], env=P.env(who), capture_output=True, timeout=60,
+                   input=json.dumps(payload).encode())
+
+
+def checkout(P, who, repo):
+    path = os.path.join(P.home(who), "code", repo.split("/")[-1])
+    if not os.path.isdir(path):
+        os.makedirs(os.path.join(path, "src"))
+        for args in (["init", "-q"], ["remote", "add", "origin", f"git@github.com:{repo}.git"]):
+            subprocess.run(["git", "-C", path, *args], check=True, capture_output=True)
+    return path
+
+
+def session(P, who, sid, repo, end=True, edits=("src/lib.rs",)):
+    """One Claude Code session by its hooks, as Claude Code runs them."""
+    cwd = checkout(P, who, repo)
+    base = {"session_id": sid, "cwd": cwd}
+    hook(P, who, "session-start", {**base, "hook_event_name": "SessionStart", "source": "startup"})
+    hook(P, who, "user-prompt-submit", {**base, "hook_event_name": "UserPromptSubmit", "prompt": "go on"})
+    for f in edits:
+        hook(P, who, "post-tool-use", {**base, "hook_event_name": "PostToolUse", "tool_name": "Edit",
+                                       "tool_input": {"file_path": os.path.join(cwd, f), "old_string": "a",
+                                                      "new_string": "b"}})
+    if end:
+        hook(P, who, "stop", {**base, "hook_event_name": "Stop"})
+        hook(P, who, "session-end", {**base, "hook_event_name": "SessionEnd", "reason": "exit"})
+
+
+def db(P, who):
+    return os.path.join(P.hh(who), "network.db")
+
+
+def rows_of(P, who, origin, label=None):
+    con = sqlite3.connect(db(P, who), timeout=30)
+    con.row_factory = sqlite3.Row
+    q = "SELECT * FROM activity WHERE origin = ?" + (" AND label = ?" if label else "") + " ORDER BY seq"
+    r = [dict(x) for x in con.execute(q, (origin, label) if label else (origin,))]
+    con.close()
+    return r
+
+
+def write_days(P, model, origin, person, viewers, days, rnd):
+    """Copies a real session's rows (`model`, from the log) into the logs of `viewers`, once for each day back in
+    `days`, at an hour of that day: as the activity log holds a session that reached it."""
+    now = int(time.time() * 1000)
+    mid = now - now % DAY  # UTC midnight; the page cuts at local midnight, and these run in UTC
+    out = []
+    for back in days:
+        for _ in range(rnd.choice([1, 1, 1, 2])):
+            start = mid - back * DAY + rnd.randint(8, 16) * 3_600_000 + rnd.randint(0, 59) * 60_000
+            span = rnd.randint(10, 150) * 60_000
+            sid = str(uuid.UUID(int=rnd.getrandbits(128)))
+            if start + span > now - 1_800_000:
+                continue
+            n = len(model)
+            for i, r in enumerate(model):
+                x = dict(r)
+                x.pop("id", None)
+                x.update(origin=origin, person=person, session=sid, at=start + span * i // max(1, n - 1),
+                         received_at=start + span * i // max(1, n - 1) + 300)
+                out.append(x)
+    for v in viewers:
+        con = sqlite3.connect(db(P, v), timeout=30)
+        cols = list(out[0]) if out else []
+        con.executemany(f"INSERT OR IGNORE INTO activity ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                        [tuple(x[c] for c in cols) for x in out])
+        con.commit()
+        con.close()
+
+
+def up(name, size, history=True):
+    page_story.TOP = f"/tmp/ht-{name}"
+    if os.path.exists(page_story.TOP):
+        raise SystemExit(f"{page_story.TOP} exists: `down {name}` first")
+    os.makedirs(page_story.TOP)
+    spec = TEAMS[size]
+    P = Part("w", {who: machine for who, _, machine, _, _ in spec})
+    person = {w: p for w, p, _, _, _ in spec}
+    age = {w: a for w, _, _, a, _ in spec}
+    so = clock_back(P)
+    base_env = P.env
+    shift = {"s": 0}
+
+    def env(who):
+        e = base_env(who)
+        if shift["s"]:
+            e.update(LD_PRELOAD=so, HUDDLE_TEST_CLOCK_BACK=str(shift["s"]))
+        return e
+    P.env = env
+    t0 = time.time()
+    first = spec[0][0]
+    rnd = random.Random(str(size))
+    errs, inn = [], [first]
+
+    def at_age(days, founding=False):
+        """Every Huddle in the team stopped; from here on they start on a clock `days` back (an hour of that day).
+        Only the computers a step needs run: joining by the link reaches the founder's computer."""
+        for w in inn:
+            P.cli(w, "stop", timeout=60)
+        # an hour of that day that is the same for everyone who came that day: the founder an hour before them
+        shift["s"] = days * 86400 + ((2 + days % 4) * 3600 + (3600 if founding else 0) if days else 0)
+    ages = sorted({age[w] for w in age}, reverse=True)
+    at_age(ages[0], founding=True)
+    link = json.loads(P.cli(first, "init", "acme", "--as", person[first], "--no-setup", "--json"))["link"]
+    project = any("today" in x[4] or "quiet" not in x[4] for x in spec)
+    if project:
+        P.cli(first, "project", "create", "api", "--repo", "acme/api")
+    seconds = [w for i, (w, p, _, _, _) in enumerate(spec) if any(q == p for _, q, _, _, _ in spec[:i])]
+    for a in ages:
+        group = [w for w, _, _, x, _ in spec if x == a and w != first]
+        if not group:
+            continue
+        at_age(a)
+        P.cli(first, "team")
+
+        def join(w):
+            if w in seconds:
+                mine = next(x for x, p, _, _, _ in spec if p == person[w] and x != w)
+                out = P.cli(mine, "invite", "--me", "--code")
+                code = next(iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", out)), None)
+                if not code:
+                    errs.append(f"{w}: no words: {out}")
+                    return
+                out = P.in_terminal(w, "join", code, "--as", person[w], "--no-setup")
+            else:
+                for _ in range(4):
+                    out = P.cli(w, "join", link, "--as", person[w], "--no-setup")
+                    if "couldn't reach" not in out:
+                        break
+                    time.sleep(2)
+            if person[w] not in P.cli(w, "team"):
+                errs.append(f"{w}: {out[-300:]}")
+        ths = [threading.Thread(target=join, args=(w,)) for w in group if w not in seconds]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join()
+        for w in group:
+            if w in seconds:
+                join(w)
+        inn += group
+        for w in group:
+            if "cmp" in dict((x[0], x[4]) for x in spec)[w]:
+                # words compared both ways, through Huddle's window, as `huddle verify` does it
+                P.in_terminal(first, "verify", person[w])
+                P.in_terminal(w, "verify", person[first])
+        news = sorted({person[w] for w in group} - {person[first]})
+        for i in range(0, len(news) if project else 0, 6):
+            P.cli(first, "project", "add", "api", *news[i:i + 6])
+        for w in group:
+            P.cli(w, "stop", timeout=60)
+        print(f"{C(group)} joined {a} days ago, at {time.time() - t0:.0f} s {errs}", flush=True)
+    at_age(0)
+    for w in inn:
+        P.cli(w, "team")
+    if project:
+        until(lambda: all("api" in P.cli(w, "project") for w in inn), 120, 1)
+    print(f"everyone back on today's clock, project api with everyone, at {time.time() - t0:.0f} s", flush=True)
+    ep = {w: P.cli(w, "endpoint").strip().split()[-1] for w in inn}
+    json.dump({"spec": spec, "ep": ep, "link": link, "D": P.D, "people": P.people}, open(env_file(P), "w"))
+    if history and any("today" in x[4] or ("quiet" not in x[4] and x[3] >= 2) for x in spec):
+        # The days before today: each computer's own session today, by its hooks, copied back day by day into the
+        # logs of the computers that were in the team then (a session reaches a teammate's log only while both are in).
+        model = None
+        for w, p, _, a, what in spec:
+            if "today" in what:
+                session(P, w, f"{w}-morning", "acme/api")
+        src = next(w for w, *_ in spec if "today" in dict((x[0], x[4]) for x in spec)[w])
+        model = until(lambda: rows_of(P, src, ep[src]) or None, 20) or []
+        model = [r for r in model if r["session"] == model[0]["session"]]
+        for w, p, _, a, what in spec:
+            if "quiet" in what or a < 2:
+                continue
+            back = sorted(rnd.sample(range(1, a), rnd.randint(max(1, (a - 1) // 3), a - 1)))
+            for d in back:
+                viewers = [v for v, _, _, b, _ in spec if b > d]
+                write_days(P, model, ep[w], p, viewers, [d], rnd)
+        for w, p, _, a, what in spec:
+            if "today" in what:
+                write_days(P, model, ep[w], p, [v for v, *_ in spec], [0], rnd)
+        for w, p, _, a, what in spec:
+            if "today" in what:
+                session(P, w, f"{w}-now", "acme/api", end=False, edits=("src/lib.rs", "src/net.rs"))
+        print(f"the days before today written at {time.time() - t0:.0f} s", flush=True)
+    for w, _, _, _, what in spec:
+        if "off" in what:
+            P.cli(w, "stop")
+    return P
+
+
+def C(ws):
+    return ", ".join(ws)
+
+
+def load(name):
+    page_story.TOP = f"/tmp/ht-{name}"
+    W = json.load(open(os.path.join(page_story.TOP, "w", "world.json")))
+    P = Part.__new__(Part)
+    P.name, P.D, P.people, P.results, P.fake, P.opened = "w", W["D"], W["people"], [], os.path.join(W["D"], "bin"), {}
+    return P, W
+
+
+def down(name):
+    page_story.TOP = f"/tmp/ht-{name}"
+    D = os.path.join(page_story.TOP, "w")
+    mine = lambda: [p for p in os.listdir("/proc") if p.isdigit() and p != str(os.getpid())
+                    and f"HUDDLE_HOME={D}/" in text_of(f"/proc/{p}/environ").replace("\0", " ")]
+    for p in mine():
+        subprocess.run(["kill", p], capture_output=True)
+    time.sleep(2)
+    for p in mine():
+        subprocess.run(["kill", "-9", p], capture_output=True)
+    shutil.rmtree(page_story.TOP, ignore_errors=True)
+
+
+def open_page(P, who, width=1440, height=900, dark=False, scale=1):
+    """What the app entry does (`huddle page --app`), then the page opened in the browser it handed."""
+    f = os.path.join(P.D, f"opened-{who}")
+    before = len(text_of(f).split())
+    subprocess.run([BIN, "page", "--app"], env=P.env(who), capture_output=True, text=True, timeout=120,
+                   stdin=subprocess.DEVNULL)
+    files = until(lambda: text_of(f).split()[before:] or None, 30) or []
+    if not files:
+        raise Step(f"no page was opened for {who}")
+    o = P.B("open", who, file=files[-1], width=width, height=height, dark=dark, scale=scale)
+    if not o.get("ok"):
+        raise Step(f"the page did not open for {who}: {o}")
+    P.opened[who] = True
+
+
+def look(name, who, out, widths=(1440, 720, 400), dark=False, scale=1, js=None, place="team", clicks=()):
+    """Opens `who`'s page as the app entry does and takes a picture at each width."""
+    P, W = load(name)
+    P.B = page_story.Browser(P.D)
+    shots = []
+    try:
+        for wd in widths:
+            open_page(P, who, wd, dark=dark, scale=scale)
+            P.B("see", who, text="Team", ms=20000)
+            if place in ("team", "computer"):
+                P.B("click", who, text="Team", exact=True)
+            if place == "computer":
+                time.sleep(0.8)
+                P.click(who, "This computer")
+            time.sleep(1.5)
+            for c in clicks:
+                P.click(who, c)
+                time.sleep(0.6)
+            if js:
+                P.B("eval", who, js=js)
+                time.sleep(0.8)
+            f = f"{out}-{wd}{'-dark' if dark else ''}.png"
+            P.B("shot", who, path=f, full=True)
+            shots.append(f)
+        print(json.dumps(P.B("log", who).get("value")))
+    finally:
+        P.B.close()
+    return shots
+
+
+# ---------------------------------------------------------------- the story parts (run with `story`)
+
+SHELLISH = re.compile(r"`|\bhuddle (verify|relay|join|init|setup|up|stop|doctor|invite|team|page|project|agents|"
+                      r"endpoint|connect)\b|\b(run|type) [`']?[a-z]+ [a-z-]+", re.I)
+
+
+def no_shell(P, who, where):
+    """No words that send a person to a terminal, on the page and in every detail behind a mark of every check."""
+    P.do(who, "click", text="See every check", exact=True)
+    P.see(who, "Every check")
+    said = P.do(who, "eval", js="""(async()=>{const out=[];for(const b of document.querySelectorAll('.hc9m')){b.click();
+        await new Promise(r=>setTimeout(r,30));const d=document.querySelector('.hc9d');if(d)out.push(d.innerText)}
+        return out})()""")
+    t = P.text(who) + "\n" + "\n".join(said)
+    bad = sorted({m.group(0) for m in SHELLISH.finditer(t)})
+    P.check(f"{who}: {where}: every check read, none sends anyone to a terminal ({len(said)} read)", not bad and said,
+            [l for l in t.split("\n") if SHELLISH.search(l)][:8])
+
+
+def free_port():
+    import socket
+    with socket.socket() as k:
+        k.bind(("127.0.0.1", 0))
+        return k.getsockname()[1]
+
+
+def conf(P, who):
+    return text_of(os.path.join(P.hh(who), "config.toml"))
+
+
+def change(P, who, label, now, to, window=False):
+    """A setting in a sentence: its underlined words pressed, another choice pressed; through Huddle's window if it
+    shows teammates more."""
+    P.click(who, f"{label}: {now}. Change")
+    P.click(who, to)
+    if window:
+        P.confirm(who)
+    if not until(lambda: P.B("count", who, role="button", name=f"{label}: {to}. Change").get("value"), 30):
+        raise Step(f"{who}: {label} did not become {to}")
+
+
+def number(P, who, label, value):
+    P.fill(who, label, str(value))
+    P.do(who, "press", key="Enter")
+
+
+def part_computer():
+    """Every setting on This computer, changed by clicks on a real daemon, and still changed after Huddle restarts."""
+    P = Part("computer", {"alice": "alice-laptop", "bob": "bob-xps"})
+    try:
+        page_story.team_cli(P)
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        P.click("alice", "This computer")
+        P.see("alice", "How Huddle behaves here")
+        P.says_true("alice", "This computer")
+        P.shot("alice", "before")
+        no_shell(P, "alice", "This computer")
+        P.shot("alice", "every-check")
+        c = lambda: conf(P, "alice")
+        # the daily four
+        change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "held for you")
+        P.check("held: saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', c()), 10), c())
+        change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
+        P.check("refused: saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', c()), 10), c())
+        change(P, "alice", "What teammates see", "the last folder and the branch", "the full path", window=True)
+        P.check("the full path: through the window, then saved", until(lambda: re.search(r"share_paths\s*=\s*true", c()), 15), c())
+        number(P, "alice", "Longest access, in hours", 3)
+        P.check("access lasts at most 3 hours: saved at once", until(lambda: re.search(r"max_hours\s*=\s*3\b", c()), 10), c())
+        # the rare ones
+        P.click("alice", "Network, storage")
+        P.see("alice", "What this computer keeps")
+        change(P, "alice", "Sessions started without Huddle", "not shown", "shown", window=True)
+        P.check("sessions started without Huddle shown", until(lambda: re.search(r"share_unmanaged\s*=\s*true", c()), 15), c())
+        change(P, "alice", "What sessions do", "shown", "not recorded")
+        P.check("activity not recorded", until(lambda: re.search(r"capture\s*=\s*false", c()), 10), c())
+        number(P, "alice", "Days kept", 7)
+        P.check("activity kept 7 days", until(lambda: re.search(r"keep_days\s*=\s*7\b", c()), 10), c())
+        number(P, "alice", "Events kept", 20000)
+        P.check("at most 20000 events", until(lambda: re.search(r"max_events\s*=\s*20000", c()), 10), c())
+        number(P, "alice", "Minutes", 45)
+        P.check("overlap within 45 minutes", until(lambda: re.search(r"overlap_minutes\s*=\s*45", c()), 10), c())
+        number(P, "alice", "Days the turns are kept", 9)
+        P.check("turns kept 9 days", until(lambda: re.search(r"\[history\][^\[]*keep_days\s*=\s*9\b", c(), re.S), 10), c())
+        change(P, "alice", "Debug log", "not written", "written")
+        P.check("a debug log is written", until(lambda: re.search(r"debug_log\s*=\s*true", c()), 10), c())
+        P.shot("alice", "changed")
+        # settings Huddle reads only when it starts: it starts again, and the page comes back by itself
+        lan_now = "looks" if "Huddle looks for" in P.text("alice") else "does not look"
+        change(P, "alice", "Local network", lan_now, "does not look" if lan_now == "looks" else "looks",
+               window=lan_now != "looks")
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.check("local network changed, Huddle started again, the page came back",
+                until(lambda: re.search(r"\blan\s*=\s*(true|false)", c()), 10), c())
+        P.click("alice", "Choose a port")
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.see("alice", "Teammates reach this computer on port", ms=60000)
+        port = free_port()
+        number(P, "alice", "Port", port)
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.check("a port chosen, then typed", until(lambda: re.search(rf"\bport\s*=\s*{port}\b", c()), 30), c())
+        # a folder kept off the network
+        P.click("alice", "Keep a folder off")
+        os.makedirs(os.path.join(P.home("alice"), "private"), exist_ok=True)
+        P.fill("alice", "A folder\u2019s full path", os.path.join(P.home("alice"), "private"))
+        P.click("alice", "Keep it off")
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.see("alice", "stay off the network", ms=60000)
+        P.check("a folder kept off the network", "private" in c(), c())
+        # and all of it once Huddle has started again from nothing
+        before = c()
+        P.cli("alice", "stop")
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        P.click("alice", "This computer")
+        P.see("alice", "How Huddle behaves here")
+        P.click("alice", "Network, storage")
+        P.see("alice", "What this computer keeps")
+        t = P.text("alice")
+        want = ["refused", "the full path", "lasts at most", "shown to teammates", "not recorded", "written",
+                "stay off the network", "on port"]
+        P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
+                and c() == before, [w for w in want if w not in t])
+        vals = P.do("alice", "eval", js="[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)")
+        P.check("... and every number", all(x in vals for x in ["Longest access, in hours=3", "Days kept=7",
+                "Events kept=20000", "Minutes=45", "Days the turns are kept=9"]), vals)
+        P.shot("alice", "after-restart")
+        P.says_true("alice", "after restart")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        P.finish()
+    return P
+
+
+def to_computer(P, who):
+    P.do(who, "click", text="Team", exact=True)
+    P.click(who, "This computer")
+    P.see(who, "How Huddle behaves here")
+    P.click(who, "Network, storage")
+    P.see(who, "What this computer keeps")
+
+
+def relay_words(P, who):
+    t = P.text(who)
+    i = t.find("This is for the whole team")
+    return t[max(0, i - 260):i]
+
+
+def linked(P, a, b):
+    """`a`'s computer has a link to `b`'s now (what `huddle team` says of it)."""
+    return until(lambda: re.search(r"direct \d|relay \d", P.cli(a, "team").split(f"  {b} ", 1)[-1][:200]), 60)
+
+
+def part_relay():
+    """The team's relay, moved on the page with bob connected: none, then alice's computer, then a real
+    `huddle relay serve`, then none again. What each of them reads at each step."""
+    P = Part("relay", {"alice": "alice-laptop", "bob": "bob-xps"})
+    serve = None
+    try:
+        page_story.team_cli(P)
+        P.open_huddle("alice")
+        P.open_huddle("bob")
+        to_computer(P, "alice")
+        to_computer(P, "bob")
+        for w in ("alice", "bob"):
+            P.check(f"{w}: no relay yet, said so", "acme has no relay" in relay_words(P, w), relay_words(P, w))
+        # ---- alice's computer carries it ----
+        P.click("alice", "Change", within="This is for the whole team")
+        P.click("alice", "Relay: None yet. Change")
+        P.click("alice", "This computer, alice-laptop")
+        P.see("alice", "Teammates reach it at")
+        addr = P.do("alice", "eval", js="document.querySelector('[aria-label=\"The address teammates reach it at\"]').value")
+        P.check("the address teammates reach it at is filled in from this computer's", bool(addr), addr)
+        P.click("alice", "Use it")
+        P.confirm("alice")
+        P.see("alice", "Huddle is starting again", not_=True, ms=90000)
+        to_computer(P, "alice")
+        P.check("alice reads: through this computer, at its address",
+                until(lambda: "through this computer, alice-laptop, at" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.shot("alice", "here")
+        P.check("bob is still linked to alice", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        P.open_huddle("bob")
+        to_computer(P, "bob")
+        P.check("bob reads whose computer it is: alice-laptop, alice's",
+                until(lambda: (to_computer(P, "bob") if False else None) or "alice-laptop, alice\u2019s computer" in relay_words(P, "bob"), 30),
+                [relay_words(P, "bob"), P.do("bob", "eval", js="JSON.stringify(HUD.state.relay)")])
+        P.shot("bob", "here")
+        P.says_true("bob", "relay on alice's computer")
+        # ---- a real relay server of the team's ----
+        key = P.cli("alice", "relay", "key").split()[-1]
+        port = free_port()
+        serve = subprocess.Popen([BIN, "relay", "serve", "--listen", f"127.0.0.1:{port}", "--team", key],
+                                 env=P.env("alice"), stdout=open(os.path.join(P.D, "serve.log"), "w"),
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        until(lambda: "listen" in text_of(os.path.join(P.D, "serve.log")).lower() or None, 10)
+        P.click("alice", "Change", within="This is for the whole team")
+        P.click("alice", "Relay: This computer, alice-laptop. Change")
+        P.click("alice", "A server or another computer of ours")
+        P.fill("alice", "The relay\u2019s address", f"127.0.0.1:{port}")
+        P.click("alice", "Test it")
+        P.see("alice", "Use it", ms=30000)
+        P.shot("alice", "tested")
+        P.click("alice", "Use it")
+        P.confirm("alice")
+        P.see("alice", "Huddle is starting again", not_=True, ms=90000)
+        to_computer(P, "alice")
+        P.check("alice reads: the relay at its address, chosen by her", until(
+            lambda: f"the relay at 127.0.0.1:{port}" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.check("bob is linked to alice again", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        P.open_huddle("bob")
+        to_computer(P, "bob")
+        P.check("bob reads the relay's address and that alice chose it, not \"its own server\"",
+                until(lambda: f"127.0.0.1:{port}" in relay_words(P, "bob") and "alice chose it" in relay_words(P, "bob"), 30)
+                and "own server" not in P.text("bob"), relay_words(P, "bob"))
+        P.shot("bob", "own")
+        # ---- and none again ----
+        P.click("alice", "Change", within="This is for the whole team")
+        P.click("alice", f"Relay: A server or another computer of ours. Change")
+        P.click("alice", "None yet")
+        P.click("alice", "Use it")
+        if P.code_shown("alice", 4000):
+            P.confirm("alice")
+        P.see("alice", "Huddle is starting again", not_=True, ms=90000)
+        to_computer(P, "alice")
+        P.check("alice reads: no relay", until(lambda: "acme has no relay" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.check("bob's computer goes through no relay now", until(lambda: "none" in P.cli("bob", "relay").lower()
+                or "no relay" in P.cli("bob", "relay").lower(), 60), P.cli("bob", "relay"))
+        P.check("bob is linked to alice directly", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        # bob's Huddle starts again for the new relay; with no service here (as the story runs), when no page of bob's
+        # was open to hand over to, it waits to be opened: bob opens Huddle, as the stopped page asks
+        for _ in range(4):
+            try:
+                P.open_huddle("bob")
+            except RuntimeError:
+                time.sleep(3)
+                continue
+            if until(lambda: "How Huddle behaves" in P.text("bob") or "Only you" in P.text("bob")
+                     or P.B("count", "bob", text="Team", exact=True).get("value"), 15) and "has stopped" not in P.text("bob"):
+                break
+            time.sleep(3)
+        to_computer(P, "bob")
+        P.check("bob reads: no relay", until(lambda: "acme has no relay" in relay_words(P, "bob"), 30), relay_words(P, "bob"))
+        P.says_true("alice", "relay none")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        if serve:
+            serve.terminate()
+            serve.wait(10)
+        P.finish()
+    return P
+
+
+def part_nowindow():
+    """alice's computer has no screen for Huddle's window. Nothing is said up front: each choice that would need the
+    window says so where it is, before anything is pressed, and what needs no window still works."""
+    P = Part("nowindow", {"alice": "alice-laptop", "bob": "bob-xps"})
+    plain = P.env
+
+    def env(who):
+        e = plain(who)
+        if who == "alice":
+            e.pop("HUDDLE_CONFIRM_BIN", None)
+            e.pop("DISPLAY", None)
+            e.pop("WAYLAND_DISPLAY", None)
+        return e
+    try:
+        page_story.team_cli(P)
+        # from now on, alice's Huddle starts where no window can open
+        P.cli("alice", "stop")
+        P.env = env
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        P.see("alice", "Connect your agents")
+        t = P.text("alice")
+        P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t, t[:600])
+        n = P.do("alice", "eval", js="[...document.querySelectorAll('.nw9b')].map(e=>e.innerText.replace(/\\s+/g,' '))")
+        P.check("Team: what needs the window says so on itself, and cannot be pressed",
+                any("Needs Huddle" in x for x in n), n)
+        P.shot("alice", "team")
+        P.click("alice", "This computer")
+        P.see("alice", "How Huddle behaves here")
+        t = P.text("alice")
+        P.check("This computer: the full path is not offered, and the sentence says why",
+                "The full path needs Huddle\u2019s window, which cannot open on this computer" in t, t[:1500])
+        change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "refused")
+        P.check("what shows teammates less is still changed at once",
+                until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
+        P.click("alice", "Messages from teammates\u2019 agents: refused. Change")
+        opts = P.do("alice", "eval", js="[...document.querySelectorAll('.opts9 button')].map(b=>b.innerText)")
+        P.check("delivered is not among the choices here", "delivered" not in opts and "held for you" in opts, opts)
+        P.click("alice", "held for you")
+        P.do("alice", "press", key="Escape")
+        P.click("alice", "Network, storage")
+        P.see("alice", "What this computer keeps")
+        t = P.text("alice")
+        P.check("the rare ones: shown, looking on this network, say so", "Shown needs Huddle\u2019s window" in t and "More days or more events need Huddle\u2019s window" in t, t[-1500:])
+        number(P, "alice", "Days kept", 30)
+        P.see("alice", "Between 1 and 14.")
+        P.check("a number that shows teammates more cannot go above what it is",
+                not re.search(r"\[activity\][^\[]*keep_days\s*=\s*30", conf(P, "alice")), conf(P, "alice"))
+        number(P, "alice", "Days kept", 5)
+        P.check("... and can go down", until(lambda: re.search(r"keep_days\s*=\s*5\b", conf(P, "alice")), 10), conf(P, "alice"))
+        P.shot("alice", "computer")
+        P.says_true("alice", "no window")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow}
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[0] == "up":
+        P = up(a[1], a[2], history="--no-history" not in a)
+        P.B.close()
+    elif a[0] == "look":
+        print(look(a[1], a[2], a[3], [int(x) for x in a[4].split(",")] if len(a) > 4 else (1440, 720, 400),
+                   "--dark" in a, 2 if "--2x" in a else 1, place="computer" if "--computer" in a else "team",
+                   clicks=[x[8:] for x in a if x.startswith("--click=")]))
+    elif a[0] == "story":
+        page_story.TOP = f"/tmp/ht-story-{os.getpid()}"
+        print(f"Working folder (kept if a check fails): {page_story.TOP}", flush=True)
+        want = a[1:] or list(PARTS)
+        done = []
+        def run(n):
+            try:
+                done.append(PARTS[n]())
+            except Exception:
+                traceback.print_exc()
+        ths = [threading.Thread(target=run, args=(n,)) for n in want]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join()
+        bad = [f"{P.name}: {n}" for P in done for n, ok in P.results if not ok]
+        print(f"{sum(len(P.results) for P in done) - len(bad)}/{sum(len(P.results) for P in done)} checks passed")
+        if bad or len(done) < len(want):
+            print("Failed:\n  " + "\n  ".join(bad))
+            sys.exit(1)
+        if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+            shutil.rmtree(page_story.TOP, ignore_errors=True)
+    elif a[0] == "down":
+        down(a[1])

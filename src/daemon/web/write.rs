@@ -1,0 +1,807 @@
+//! Writing from the page to one session, several, everything a person runs or everyone in a project, with files, as
+//! an answer to a message; and all held messages at once (docs/page.md, "Writing to many, and all held at once"; the
+//! shapes are in docs/page-api.md, "Writing and held messages").
+//!
+//! The page never sees an address code (`person/*`, `repo:`, `*`): it names whom it writes to as choices
+//! (`{kind: "session", session}`, `{kind: "person", person}`, `{kind: "project", project}`, `{kind: "everyone"}`), and
+//! Huddle turns them into the sessions they reach now, one message to each, as `huddle send` from this person's
+//! `terminal` mailbox does.
+//!
+//! - `GET /api/write/to`: whom this person can write to now: sessions, people and projects.
+//! - `POST /api/write/check`: who would get it and what would happen at each, before anything is sent. Changes nothing.
+//! - `POST /api/write/send`: one message to each, with files and options. What happened at each.
+//! - `GET /api/write/sent?ids=`: what has happened since to messages this person sent from the page.
+//! - `GET /api/write/held`: every held message, whole.
+//! - `POST /api/write/held`: all held messages (or those named) passed on through one window, or refused at once.
+//! - `GET /api/write/refused`: held messages refused, when, and what refused them.
+//! - `POST /api/write/seen`: the person saw a message that asked to be shown on their screen, or was written to them.
+
+use super::*;
+use crate::{config::Policy, daemon::directory::Target, history as h, proto::Attachment, proto::Tier, util};
+use std::collections::{BTreeMap, HashSet};
+
+/// Sessions one message reaches, at most (a choice: a team's live sessions, many times over).
+const MAX_TO: usize = 200;
+/// Choices one request names, at most.
+const MAX_CHOICES: usize = 100;
+/// How long a teammate's computer that is away keeps a message in this one's outbox (`Store::outbox_for`).
+const OUTBOX_MS: i64 = 7 * 86_400_000;
+
+/// Whom the page writes to, as the person chose it.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Choice {
+    /// One session, by the `session` key `GET /api/write/to` gave it.
+    Session { session: String },
+    /// Every agent session a person runs now.
+    Person { person: String },
+    /// Every agent session that works in one of a project's repositories now, of the people in it.
+    Project { project: String },
+    /// Every agent session in the team now, this person's own too.
+    Everyone,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SendBody {
+    #[serde(default)]
+    to: Vec<Choice>,
+    body: String,
+    #[serde(default)]
+    notify: bool,
+    #[serde(default)]
+    fyi: bool,
+    #[serde(default)]
+    reply_to: Option<String>,
+    #[serde(default)]
+    files: Vec<Attachment>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckBody {
+    #[serde(default)]
+    to: Vec<Choice>,
+    #[serde(default)]
+    notify: bool,
+    #[serde(default)]
+    fyi: bool,
+    /// How many files would go with it (their names and sizes, to hold them to the limits before sending).
+    #[serde(default)]
+    files: Vec<FileSize>,
+    #[serde(default)]
+    reply_to: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileSize {
+    name: String,
+    bytes: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeldBody {
+    pass: bool,
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SeenBody {
+    id: String,
+}
+
+/// One session a choice reaches.
+#[derive(Clone)]
+struct Rec {
+    /// `person/name@machine`: what `resolve` takes, and the page's key for it. Never shown.
+    key: String,
+    person: String,
+    name: String,
+    machine: String,
+    agent: String,
+    repo: Option<String>,
+    branch: Option<String>,
+    status: String,
+    since: Option<i64>,
+    doing: Option<String>,
+    mine: bool,
+    /// Its activity id, for this computer's sessions, where the activity log knows it.
+    session: Option<String>,
+    /// The choices (by index) that reach it.
+    via: Vec<usize>,
+}
+
+impl Rec {
+    fn json(&self) -> Value {
+        json!({
+            "session": self.key, "person": self.person, "name": self.name, "machine": self.machine,
+            "agent": self.agent, "repo": self.repo, "branch": self.branch, "status": self.status, "since": self.since,
+            "doing": self.doing, "mine": self.mine, "activity": self.session, "via": self.via,
+        })
+    }
+}
+
+/// What refused a held message, as the page `conn` reads it: `this_page`, `other_page` (a page with its window open
+/// in a browser), `page_unseen` (a page's key used with no page ever showing: a script, not a browser) or `program`
+/// (a program on this computer through Huddle's socket: `huddle reject`, an agent's shell).
+fn refused_by(by: &str, conn: u64) -> &'static str {
+    let Some(rest) = by.strip_prefix("page:") else { return "program" };
+    let (c, unseen) = match rest.split_once(':') {
+        Some((c, flag)) => (c, flag == "unseen"),
+        None => (rest, false),
+    };
+    if c == conn.to_string() {
+        "this_page"
+    } else if unseen {
+        "page_unseen"
+    } else {
+        "other_page"
+    }
+}
+
+fn r(v: Result<Value>) -> Response {
+    match v {
+        Ok(v) => reply_json(v),
+        Err(e) => said_no(e),
+    }
+}
+
+impl Daemon {
+    pub(super) async fn web_write_get(
+        self: &Arc<Self>,
+        conn: u64,
+        path: &str,
+        q: &HashMap<String, String>,
+    ) -> Option<Response> {
+        Some(match path {
+            "/api/write/to" => r(self.write_to().await),
+            "/api/write/held" => r(self.write_held_list()),
+            "/api/write/sent" => {
+                let ids: Vec<String> = q
+                    .get("ids")
+                    .map(|s| s.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect())
+                    .unwrap_or_default();
+                if ids.len() > 100 || ids.iter().any(|i| i.len() > 64) {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                r(self.write_sent(&ids).await)
+            }
+            "/api/write/refused" => {
+                let since = match q.get("since").map(|s| s.parse::<i64>()) {
+                    None => util::now_ms() - 7 * 86_400_000,
+                    Some(Ok(s)) => s,
+                    Some(Err(_)) => return Some(refuse(StatusCode::BAD_REQUEST)),
+                };
+                r(self.write_refused(since, conn))
+            }
+            _ => return None,
+        })
+    }
+
+    pub(super) async fn web_write_post(self: &Arc<Self>, conn: u64, path: &str, body: &[u8]) -> Option<Response> {
+        fn parse<T: serde::de::DeserializeOwned>(b: &[u8]) -> Option<T> {
+            serde_json::from_slice(b).ok()
+        }
+        Some(match path {
+            "/api/write/check" => match parse::<CheckBody>(body) {
+                Some(b) if b.to.len() <= MAX_CHOICES && b.files.len() <= 100 => r(self.write_check(b).await),
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
+            "/api/write/send" => match parse::<SendBody>(body) {
+                Some(b) if b.to.len() <= MAX_CHOICES => r(self.write_send(b).await),
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
+            "/api/write/held" => match parse::<HeldBody>(body) {
+                Some(b) if b.ids.len() <= 1000 => r(self.write_held(b, conn)),
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
+            "/api/write/seen" => match parse::<SeenBody>(body) {
+                Some(b) if b.id.len() <= 64 => {
+                    let at = util::now_ms();
+                    r(self.inner.lock().unwrap().store.mail_seen(&b.id, at).map(|k| json!({ "seen": k, "at": at })))
+                }
+                _ => refuse(StatusCode::BAD_REQUEST),
+            },
+            _ => return None,
+        })
+    }
+
+    /// What refused held messages from the page `conn` is kept as: `page:N`, and `:unseen` when no browser ever
+    /// opened that page's event stream.
+    pub(super) fn page_refuser(&self, conn: u64) -> String {
+        let shown = self.web.lock().unwrap().pages.values().any(|p| p.conn == conn && p.streamed);
+        if shown { format!("page:{conn}") } else { format!("page:{conn}:unseen") }
+    }
+
+    /// Every agent session this person may write to (theirs and teammates', running or not, never a person's own
+    /// mailbox), the people who run them, and the projects this person is in.
+    async fn write_to(self: &Arc<Self>) -> Result<Value> {
+        let (recs, machines) = self.write_sessions().await?;
+        let mut people: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        if let Some(t) = self.team_state() {
+            for p in t.people() {
+                people.entry(p).or_default();
+            }
+        }
+        for s in &recs {
+            let e = people.entry(s.person.clone()).or_default();
+            e.0 += 1;
+            if s.status != "offline" {
+                e.1 += 1;
+            }
+        }
+        let people: Vec<Value> = people
+            .into_iter()
+            .map(|(p, (n, live))| {
+                let ms: Vec<&Value> = machines.iter().filter(|m| m["person"] == p.as_str()).collect();
+                json!({ "person": p, "me": p == self.person, "sessions": n, "running": live, "computers": ms })
+            })
+            .collect();
+        let projects: Vec<Value> = self
+            .projects()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| p.people.contains_key(&self.person))
+            .map(|p| {
+                let running = recs.iter().filter(|s| s.status != "offline" && in_project(s, &p)).count();
+                json!({ "project": p.name, "repos": p.repos, "people": p.people.keys().collect::<Vec<_>>(),
+                        "running": running })
+            })
+            .collect();
+        let sessions: Vec<Value> = recs.iter().map(Rec::json).collect();
+        Ok(json!({
+            "me": self.person, "machine": self.machine, "sessions": sessions, "people": people, "projects": projects,
+            "limits": { "files": crate::files::MAX_FILES, "file_bytes": crate::files::MAX_FILE,
+                        "total_bytes": crate::files::MAX_TOTAL, "text_bytes": crate::daemon::mail::MAX_BODY,
+                        "sessions": MAX_TO },
+        }))
+    }
+
+    /// Agent sessions as `huddle who --all` sees them, and the computers, as JSON for the page.
+    async fn write_sessions(self: &Arc<Self>) -> Result<(Vec<Rec>, Vec<Value>)> {
+        let d = self.who(None, None, true).await?;
+        let ids = self.session_ids_by_address();
+        let recs = d
+            .sessions
+            .iter()
+            .filter(|s| s.agent != "cli")
+            .map(|s| Rec {
+                key: format!("{}/{}@{}", s.person, s.name, s.machine),
+                person: s.person.clone(),
+                name: s.name.clone(),
+                machine: s.machine.clone(),
+                agent: s.agent.clone(),
+                repo: s.repo.clone(),
+                branch: s.branch.clone(),
+                status: if s.tier == Tier::None { "offline".into() } else { s.status.clone() },
+                since: s.since,
+                doing: s.doing.clone(),
+                mine: s.person == self.person,
+                session: (s.machine == self.machine)
+                    .then(|| ids.get(&format!("{}/{}", s.person, s.name)).cloned())
+                    .flatten(),
+                via: Vec::new(),
+            })
+            .collect();
+        let machines = d
+            .machines
+            .iter()
+            .map(|m| {
+                json!({ "person": m.person, "machine": m.machine, "me": m.is_me, "online": m.online,
+                             "last_seen": m.last_seen })
+            })
+            .collect();
+        Ok((recs, machines))
+    }
+
+    /// The sessions the choices reach now, each once, and for each choice how many it reaches and, when none, why.
+    async fn expand(self: &Arc<Self>, choices: &[Choice]) -> Result<(Vec<Rec>, Vec<Value>)> {
+        let (all, _) = self.write_sessions().await?;
+        let projects = self.projects().unwrap_or_default();
+        let people: Vec<String> = self.team_state().map(|t| t.people()).unwrap_or_else(|| vec![self.person.clone()]);
+        let mut out: Vec<Rec> = Vec::new();
+        let mut said = Vec::new();
+        for (i, c) in choices.iter().enumerate() {
+            let running = |s: &&Rec| s.status != "offline";
+            let (picked, why): (Vec<&Rec>, Option<String>) = match c {
+                Choice::Session { session } => match all.iter().find(|s| &s.key == session) {
+                    Some(s) => (vec![s], None),
+                    None => (Vec::new(), Some("Huddle knows no such session now.".into())),
+                },
+                Choice::Person { person } if !people.contains(person) && person != &self.person => {
+                    (Vec::new(), Some(format!("Nobody called {person} is in the team.")))
+                }
+                Choice::Person { person } => {
+                    let p: Vec<&Rec> = all.iter().filter(|s| &s.person == person).filter(running).collect();
+                    let why = p.is_empty().then(|| {
+                        if person == &self.person {
+                            "None of your agents runs with Huddle now.".to_string()
+                        } else {
+                            format!("None of {person}'s agents runs with Huddle now.")
+                        }
+                    });
+                    (p, why)
+                }
+                Choice::Project { project } => match projects.iter().find(|p| &p.name == project) {
+                    Some(p) if !p.people.contains_key(&self.person) => {
+                        (Vec::new(), Some(format!("You are not in {project}.")))
+                    }
+                    Some(p) => {
+                        let got: Vec<&Rec> = all.iter().filter(running).filter(|s| in_project(s, p)).collect();
+                        let why = got.is_empty().then(|| format!("No agent works in {project} now."));
+                        (got, why)
+                    }
+                    None => (Vec::new(), Some(format!("There is no project called {project}."))),
+                },
+                Choice::Everyone => {
+                    let got: Vec<&Rec> = all.iter().filter(running).collect();
+                    let why = got.is_empty().then(|| "No agent in the team runs with Huddle now.".to_string());
+                    (got, why)
+                }
+            };
+            said.push(json!({ "choice": c.json(), "sessions": picked.len(), "why": why }));
+            for s in picked {
+                match out.iter_mut().find(|o| o.key == s.key) {
+                    Some(o) => o.via.push(i),
+                    None => {
+                        let mut s = s.clone();
+                        s.via = vec![i];
+                        out.push(s);
+                    }
+                }
+            }
+        }
+        Ok((out, said))
+    }
+
+    /// The sender of a message this person got, to answer it, and its text.
+    fn answer_to(&self, id: &str) -> Result<(String, String)> {
+        self.inner
+            .lock()
+            .unwrap()
+            .store
+            .mail_kept_received(id)?
+            .ok_or_else(|| anyhow!("Huddle no longer keeps the message you answer."))
+    }
+
+    /// What would happen at each session, sent now. `will`: `now` (given to the agent now: it is woken, or reads it
+    /// between tool calls), `pause` (given at its next pause: not woken), `inbox` (in its inbox, read when the agent
+    /// next checks), `held` (held on its computer until its person passes it on), `waits` (for a session that is
+    /// not running: it gets it when it is back, `until` when it may be dropped), `offline` (its computer is away:
+    /// sent when it is back, `until` this computer gives up), `refused` (with `why`).
+    async fn write_check(self: &Arc<Self>, b: CheckBody) -> Result<Value> {
+        let (mut recs, choices) = if let (Some(id), true) = (&b.reply_to, b.to.is_empty()) {
+            let (sender, _) = self.answer_to(id)?;
+            (vec![self.answer_rec(&sender).await], Vec::new())
+        } else {
+            self.expand(&b.to).await?
+        };
+        let cut = recs.len() > MAX_TO;
+        recs.truncate(MAX_TO);
+        let files = file_limits(&b.files);
+        let from = self.terminal().await;
+        let net = self.net();
+        let remotes = net.as_ref().map(|n| n.remotes()).unwrap_or_default();
+        let now = util::now_ms();
+        let g = self.inner.lock().unwrap();
+        let mut out = Vec::new();
+        for rec in &recs {
+            let (will, why, until) = match self.resolve(&g, &remotes, &rec.key, Some(&from)) {
+                Err(e) => ("refused", util::one_line(&format!("{e:#}"), 300), None),
+                Ok(targets) => match targets.first() {
+                    None => ("refused", "Nobody matches it now.".to_string(), None),
+                    Some(Target::Session { key: Some(k), .. }) => {
+                        let tier = g.live.get(k).map(|l| l.reg.tier);
+                        let will = match tier {
+                            Some(Tier::Pull) => "inbox",
+                            _ if b.fyi => "pause",
+                            _ => "now",
+                        };
+                        (will, String::new(), None)
+                    }
+                    Some(Target::Session { key: None, address }) => {
+                        let name = address.split_once('/').map_or("", |(_, n)| n);
+                        let until = g
+                            .store
+                            .session_by_name(name)
+                            .ok()
+                            .flatten()
+                            .filter(|r| !r.mailbox)
+                            .map(|r| r.last_seen + crate::daemon::sessions::FORGET_MS);
+                        ("waits", String::new(), until)
+                    }
+                    Some(Target::Remote { machine, machine_name, online, .. }) => {
+                        let rem = remotes.get(machine);
+                        let running = rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
+                        let pull = rem.is_some_and(|r| {
+                            r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
+                        });
+                        let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
+                        match rem.and_then(|r| r.presence.inbound) {
+                            _ if !online => ("offline", String::new(), Some(now + OUTBOX_MS)),
+                            Some(Policy::Refuse) => {
+                                ("refused", format!("{} does not take messages from you.", rec.person), None)
+                            }
+                            _ if !b.files.is_empty() && !takes_files => {
+                                ("refused", format!("{machine_name} runs an older Huddle that takes no files."), None)
+                            }
+                            Some(Policy::Hold) => ("held", String::new(), None),
+                            _ if !running => ("waits", String::new(), None),
+                            _ if pull => ("inbox", String::new(), None),
+                            _ if b.fyi => ("pause", String::new(), None),
+                            _ => ("now", String::new(), None),
+                        }
+                    }
+                },
+            };
+            let mut v = rec.json();
+            v["will"] = json!(will);
+            v["why"] = if why.is_empty() { Value::Null } else { json!(why) };
+            v["until"] = json!(until);
+            out.push(v);
+        }
+        drop(g);
+        let notify = if b.notify && out.len() != 1 {
+            json!({ "ok": false, "why": "Showing it on their screen is for one session at a time." })
+        } else if out.len() == 1 {
+            json!({ "ok": out[0]["will"] != "refused", "why": Value::Null })
+        } else {
+            json!({ "ok": false, "why": "Only for one session at a time." })
+        };
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for v in &out {
+            *counts.entry(v["will"].as_str().unwrap_or("").to_string()).or_default() += 1;
+        }
+        Ok(json!({ "choices": choices, "recipients": out, "counts": counts, "cut": cut, "notify": notify,
+                   "files": files, "fyi": b.fyi }))
+    }
+
+    /// The session an answer goes to: the sender of the message answered, as far as Huddle knows it.
+    async fn answer_rec(self: &Arc<Self>, sender: &str) -> Rec {
+        let (all, _) = self.write_sessions().await.unwrap_or_default();
+        let bare = sender.split('@').next().unwrap_or(sender);
+        if let Some(s) = all.into_iter().find(|s| s.key == sender || format!("{}/{}", s.person, s.name) == bare) {
+            return s;
+        }
+        let (person, name) = bare.split_once('/').unwrap_or((bare, ""));
+        let machine = sender.split_once('@').map(|(_, m)| m.to_string()).unwrap_or_default();
+        Rec {
+            key: sender.to_string(),
+            person: person.into(),
+            name: name.into(),
+            machine,
+            agent: if name == "terminal" { "person".into() } else { String::new() },
+            repo: None,
+            branch: None,
+            status: "unknown".into(),
+            since: None,
+            doing: None,
+            mine: person == self.person,
+            session: None,
+            via: Vec::new(),
+        }
+    }
+
+    /// One message to each session the choices reach, as this person (`huddle send` from their terminal); or, with
+    /// `reply_to` and no choices, an answer to whoever wrote that message. What happened at each.
+    async fn write_send(self: &Arc<Self>, b: SendBody) -> Result<Value> {
+        let body = b.body.trim();
+        if body.is_empty() {
+            bail!("Write something first.");
+        }
+        let answering = b.to.is_empty() && b.reply_to.is_some();
+        let (recs, choices) = if answering {
+            let (sender, _) = self.answer_to(b.reply_to.as_deref().unwrap_or_default())?;
+            (vec![self.answer_rec(&sender).await], Vec::new())
+        } else {
+            self.expand(&b.to).await?
+        };
+        if b.to.is_empty() && !answering {
+            bail!("Choose who gets it first.");
+        }
+        if recs.is_empty() {
+            let why: Vec<String> = choices.iter().filter_map(|c| c["why"].as_str().map(str::to_string)).collect();
+            bail!("Nobody gets it now. {}", why.join(" "));
+        }
+        if recs.len() > MAX_TO {
+            bail!("That is {} sessions; one message goes to at most {MAX_TO}.", recs.len());
+        }
+        if b.notify && recs.len() != 1 {
+            bail!("Showing it on their screen is for one session at a time.");
+        }
+        // Held to the limits and names `huddle send --file` is. The browser read the files the person chose, so there is
+        // no path on this computer to check: only their names, which `files::check` makes plain names.
+        let files = crate::files::check(b.files)?;
+        let from = self.terminal().await;
+        let mut out = Vec::new();
+        let mut ids = Vec::new();
+        for rec in &recs {
+            let at = util::now_ms();
+            let sent = self
+                .send_idempotent(
+                    from.clone(),
+                    &rec.key,
+                    body,
+                    b.reply_to.clone(),
+                    !b.fyi,
+                    b.notify,
+                    None,
+                    files.clone(),
+                    None,
+                )
+                .await;
+            let mut v = rec.json();
+            v["at"] = json!(at);
+            match sent {
+                Ok(r) => {
+                    let id = r.ids.first().cloned();
+                    let x = r.recipients.into_iter().next();
+                    if let Some(id) = &id {
+                        ids.push(id.clone());
+                    }
+                    v["id"] = json!(id);
+                    v["state"] = json!(x.as_ref().map(|x| x.state.as_str()).unwrap_or("refused"));
+                    // Shown on their screen: what their computer said, where it said it (`Daemon::notify`).
+                    let note = x.map(|x| x.note).unwrap_or_default();
+                    v["screen"] = match (b.notify, note.contains("not popped up"), note.contains("popped up")) {
+                        (false, ..) => Value::Null,
+                        (true, true, _) => json!({ "shown": false, "why": note.split("not popped up: ").nth(1) }),
+                        (true, false, true) => json!({ "shown": true, "why": Value::Null }),
+                        _ => json!({ "shown": Value::Null, "why": Value::Null }),
+                    };
+                    v["note"] = json!(note);
+                }
+                Err(e) => {
+                    v["id"] = Value::Null;
+                    v["state"] = json!("refused");
+                    v["note"] = json!(util::one_line(&format!("{e:#}"), 300));
+                }
+            }
+            out.push(v);
+        }
+        // An answer from the person: the machine the message came from hears it was answered.
+        if let (true, Some(id), false) = (answering, &b.reply_to, ids.is_empty()) {
+            let sender = self.answer_to(id).map(|(s, _)| s).unwrap_or_default();
+            self.tell_fate(self.team_state().as_ref(), &[(id.clone(), sender)], "replied");
+        }
+        // The stages the receipts hold now (a teammate's machine answers before this returns, where it is online).
+        let stages = self.stages(&from, &ids);
+        for v in &mut out {
+            if let Some(s) = v["id"].as_str().and_then(|id| stages.get(id)) {
+                v["stage"] = s["stage"].clone();
+                v["stage_at"] = s["updatedAt"].clone();
+            } else {
+                v["stage"] = json!(if v["state"] == "refused" { "rejected" } else { "queued" });
+                v["stage_at"] = v["at"].clone();
+            }
+        }
+        Ok(json!({ "ids": ids, "choices": choices, "recipients": out, "files": files.iter().map(|f| json!({
+            "name": f.name, "bytes": f.content.len() })).collect::<Vec<_>>() }))
+    }
+
+    fn stages(&self, from: &str, ids: &[String]) -> HashMap<String, Value> {
+        let rows = self.inner.lock().unwrap().store.delivery_status(from, ids).unwrap_or_default();
+        rows.into_iter().filter_map(|v| Some((v["id"].as_str()?.to_string(), v))).collect()
+    }
+
+    /// What has happened to messages this person sent (from the page, or `huddle send` at their terminal).
+    async fn write_sent(self: &Arc<Self>, ids: &[String]) -> Result<Value> {
+        let from = self.terminal().await;
+        let rows = self.inner.lock().unwrap().store.delivery_status(&from, ids)?;
+        let rows: Vec<Value> = rows
+            .into_iter()
+            .map(|v| {
+                json!({ "id": v["id"], "to": v["recipient"], "stage": v["stage"], "at": v["sentAt"],
+                        "stage_at": v["updatedAt"] })
+            })
+            .collect();
+        Ok(json!({ "messages": rows }))
+    }
+
+    /// Every held message, whole, oldest first.
+    fn write_held_list(&self) -> Result<Value> {
+        let held = self.inner.lock().unwrap().store.held()?;
+        let names = self.session_ids_by_address();
+        let rows: Vec<Value> = held
+            .iter()
+            .map(|m| {
+                let (person, rest) = m.from.split_once('/').unwrap_or((&m.from, ""));
+                let box_ = rest.split('@').next().unwrap_or(rest);
+                json!({
+                    "id": m.id, "at": m.sent_at, "from": m.from, "from_person": person,
+                    "from_agent": if box_ == "terminal" { None } else { m.from_agent.clone() },
+                    "by_person": box_ == "terminal",
+                    "to": m.to, "session": names.get(m.to.split('@').next().unwrap_or(&m.to)),
+                    "text": m.body, "files": m.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
+                    "notify": m.notify, "wakes": m.wake, "reply_to": m.reply_to, "via": m.via,
+                    "until": (!m.files.is_empty()).then_some(m.sent_at + crate::files::KEEP_UNREAD_MS),
+                })
+            })
+            .collect();
+        Ok(json!({ "held": rows }))
+    }
+
+    /// All held messages, or those named: passed on through one window that lists them, or refused at once (taking
+    /// less needs no window), with the refusal kept as this page's (see `Store::refusals`).
+    fn write_held(self: &Arc<Self>, b: HeldBody, conn: u64) -> Result<Value> {
+        let held = self.inner.lock().unwrap().store.held()?;
+        let picked: Vec<_> = held.into_iter().filter(|m| b.ids.is_empty() || b.ids.contains(&m.id)).collect();
+        if picked.is_empty() {
+            bail!("Nothing is held now.");
+        }
+        let ids: Vec<String> = picked.iter().map(|m| m.id.clone()).collect();
+        if !b.pass {
+            let n = self.settle_by(&ids, false, &self.page_refuser(conn))?;
+            let said = match n {
+                0 => "They were no longer held.".to_string(),
+                1 => "Refused one message.".to_string(),
+                n => format!("Refused {n} messages."),
+            };
+            return Ok(json!({ "said": said, "refused": n, "ids": ids }));
+        }
+        let mut list = String::new();
+        for m in picked.iter().take(40) {
+            let files = if m.files.is_empty() {
+                String::new()
+            } else {
+                format!(" (with {})", m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", "))
+            };
+            list.push_str(&format!(
+                "{} to {}{files}:\n{}\n\n",
+                m.from,
+                m.to,
+                util::one_line(&util::plain(&crate::live::mark_hidden(&m.body).0), 300)
+            ));
+        }
+        if picked.len() > 40 {
+            list.push_str(&format!("and {} more.\n\n", picked.len() - 40));
+        }
+        let n = picked.len();
+        let text = super::super::confirm::ConfirmText {
+            action: if n == 1 { "Pass on one held message".into() } else { format!("Pass on {n} held messages") },
+            body: format!(
+                "Pass on {} you held to the agents they were written to:\n\n{list}Confirm only if you just chose to \
+                 pass them on on your Huddle page.",
+                if n == 1 { "this message".to_string() } else { format!("these {n} messages") }
+            ),
+            command: super::super::confirm::ON_THE_PAGE.into(),
+        };
+        let started = self.begin_confirm(
+            text,
+            Box::new(move |d: &Arc<Daemon>| {
+                let k = d.settle(&ids, true)?;
+                Ok(match k {
+                    0 => "They were no longer held.".into(),
+                    1 => "Passed on one message.".into(),
+                    k => format!("Passed on {k} messages."),
+                })
+            }),
+        )?;
+        Ok(json!({ "confirm": started, "count": n }))
+    }
+
+    /// Held messages refused from `since` on, with what refused them as the page `conn` reads it.
+    fn write_refused(&self, since: i64, conn: u64) -> Result<Value> {
+        let rows = self.inner.lock().unwrap().store.refusals(since)?;
+        let names = self.session_ids_by_address();
+        let rows: Vec<Value> = rows
+            .into_iter()
+            .map(|(id, at, by, from, to, text)| {
+                json!({ "id": id, "at": at, "by": refused_by(&by, conn), "from": from,
+                        "from_person": from.split('/').next(), "to": to,
+                        "session": names.get(to.split('@').next().unwrap_or(&to)), "text": text })
+            })
+            .collect();
+        Ok(json!({ "rows": rows }))
+    }
+
+    /// The view's messages also say which asked to be shown on the person's screen, and the names of their files.
+    pub(in crate::daemon) fn page_messages_more(&self, messages: &mut [h::MessageView]) {
+        let Some(since) = messages.iter().map(|m| m.at).min() else { return };
+        let g = self.inner.lock().unwrap();
+        let notified: HashSet<String> = g.store.mail_notified(since).unwrap_or_default();
+        let files = g.store.mail_files(since).unwrap_or_default();
+        for m in messages {
+            m.notify = notified.contains(&m.id);
+            if let Some(f) = files.get(&m.id) {
+                m.files = f.clone();
+            }
+        }
+    }
+
+    /// Messages that wait for the person themselves, until they say they saw them or answer: those that asked to be
+    /// shown on their screen (`why: "screen"`), and those written to the person's own mailbox (`why: "to_you"`, such
+    /// as an answer to what they wrote on the page), which no agent reads. A held one waits as held already.
+    pub(in crate::daemon) fn shown_waiting(
+        &self,
+        messages: &[h::MessageView],
+        names: &HashMap<String, String>,
+    ) -> Vec<h::Shown> {
+        let Some(since) = messages.iter().map(|m| m.at).min() else { return Vec::new() };
+        let mine = format!("{}/terminal", self.person);
+        let to_me = |to: &str| to.split('@').next() == Some(mine.as_str());
+        let seen: HashSet<String> = self
+            .inner
+            .lock()
+            .unwrap()
+            .store
+            .mail_shown(since)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, s)| s.is_some())
+            .map(|(id, _)| id)
+            .collect();
+        messages
+            .iter()
+            .filter(|m| m.dir == "received" && (m.notify || to_me(&m.to)))
+            .filter(|m| {
+                !seen.contains(&m.id) && !matches!(m.stage.as_str(), "held" | "replied" | "refused" | "dropped")
+            })
+            .map(|m| {
+                let answers = m.reply_to.as_ref().and_then(|r| messages.iter().find(|x| &x.id == r && x.dir == "sent"));
+                h::Shown {
+                    id: m.id.clone(),
+                    why: if m.notify { "screen" } else { "to_you" }.into(),
+                    session: m.to_session.clone().or_else(|| names.get(&m.to).cloned()),
+                    from: m.from.clone(),
+                    from_session: m.from_session.clone(),
+                    to: m.to.clone(),
+                    text: m.body.clone(),
+                    files: m.files.clone(),
+                    at: m.at,
+                    reply_to: m.reply_to.clone(),
+                    answers: answers.map(|a| h::Answered { id: a.id.clone(), text: a.body.clone(), at: a.at }),
+                }
+            })
+            .collect()
+    }
+}
+
+impl Choice {
+    fn json(&self) -> Value {
+        match self {
+            Choice::Session { session } => json!({ "kind": "session", "session": session }),
+            Choice::Person { person } => json!({ "kind": "person", "person": person }),
+            Choice::Project { project } => json!({ "kind": "project", "project": project }),
+            Choice::Everyone => json!({ "kind": "everyone" }),
+        }
+    }
+}
+
+/// A session works in a project now: its repository is one of the project's, and its person is in the project.
+fn in_project(s: &Rec, p: &crate::proto::ProjectInfo) -> bool {
+    let Some(repo) = s.repo.as_deref().map(str::to_lowercase) else { return false };
+    p.people.contains_key(&s.person)
+        && p.repos.iter().any(|r| {
+            let r = r.to_lowercase();
+            repo == r || repo.ends_with(&format!("/{r}")) || r.ends_with(&format!("/{repo}"))
+        })
+}
+
+/// Files the person chose, held to the limits before they are read whole: `{ok, why}` and each one's.
+fn file_limits(files: &[FileSize]) -> Value {
+    use crate::files::{MAX_FILE, MAX_FILES, MAX_TOTAL};
+    let total: usize = files.iter().map(|f| f.bytes).sum();
+    let each: Vec<Value> = files
+        .iter()
+        .map(|f| {
+            let why = (f.bytes > MAX_FILE)
+                .then(|| format!("{} KB; a file can be at most {} KB.", f.bytes.div_ceil(1024), MAX_FILE / 1024));
+            json!({ "name": crate::files::safe_name(&f.name), "bytes": f.bytes, "ok": why.is_none(), "why": why })
+        })
+        .collect();
+    let why = if files.len() > MAX_FILES {
+        Some(format!("{} files; a message carries at most {MAX_FILES}.", files.len()))
+    } else if total > MAX_TOTAL {
+        Some(format!("{} KB in all; a message carries at most {} KB of files.", total.div_ceil(1024), MAX_TOTAL / 1024))
+    } else {
+        each.iter()
+            .find(|e| e["ok"] == false)
+            .map(|e| format!("{} is {}", e["name"].as_str().unwrap_or(""), e["why"].as_str().unwrap_or("")))
+    };
+    json!({ "ok": why.is_none(), "why": why, "total_bytes": total, "each": each })
+}

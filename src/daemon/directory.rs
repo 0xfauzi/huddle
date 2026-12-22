@@ -54,6 +54,7 @@ pub struct Shared {
     team: Option<crate::team::TeamState>,
     scope: Option<crate::project::Scope>,
     person: String,
+    inbound: crate::config::Inbound,
 }
 
 impl Shared {
@@ -67,6 +68,7 @@ impl Shared {
         if m.person == self.person {
             return self.full.clone();
         }
+        let inbound = Some(self.inbound.people.get(&m.person).copied().unwrap_or(self.inbound.default));
         let seen = |repo: Option<&str>, cli: bool| crate::project::may_see(team, scope, &self.person, peer, repo, cli);
         let sessions: Vec<SessionInfo> =
             self.full.sessions.iter().filter(|s| seen(s.repo.as_deref(), s.agent == "cli")).cloned().collect();
@@ -87,6 +89,7 @@ impl Shared {
             features: self.full.features.clone(),
             places,
             addrs: Default::default(),
+            inbound,
         }
     }
 }
@@ -385,6 +388,7 @@ impl Daemon {
             person: self.person.clone(),
             full,
             offline,
+            inbound: self.cfg().inbound.clone(),
         }
     }
 
@@ -439,6 +443,7 @@ impl Daemon {
             crate::live::FEATURE.into(),
             crate::live::EARLIER_FEATURE.into(),
             crate::net::PRIVATE_FEATURE.into(),
+            crate::net::FATE_FEATURE.into(),
             crate::relay::CHECK_FEATURE.into(),
         ];
         // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
@@ -450,6 +455,7 @@ impl Daemon {
             features,
             places: Default::default(),
             addrs: Default::default(),
+            inbound: None,
         }
     }
 

@@ -287,11 +287,9 @@ impl Daemon {
             "/api/rights/give" => {
                 let b = body!(GiveBody);
                 let Some(right) = right_of(&b.right) else { return Some(refuse(StatusCode::BAD_REQUEST)) };
-                if b.session.is_some() == b.project.is_some() {
-                    return Some(said_no(anyhow!("Give it over one session or over a project, not both or neither.")));
-                }
-                // The length is held to `grants.max_hours` by the same check the command meets.
-                confirm(self.grant_issue(&b.to, right, b.session, b.project, b.minutes.clamp(1, 7 * 24 * 60)))
+                // A session alone, a project alone, or a session with the project it goes by; refused in the
+                // page's words where it cannot be given (web/rights.rs).
+                self.page_give(&b.to, right, b.session, b.project, b.minutes)
             }
             "/api/rights/take" => {
                 let b = body!(TakeBody);
@@ -300,7 +298,7 @@ impl Daemon {
                     Some(r) => r,
                     None => None,
                 };
-                done(self.grant_revoke(b.grant, b.to, right, b.all))
+                self.page_take(b.grant, b.to, right, b.all)
             }
             // ---- the gate ----
             "/api/gate/set" => {
@@ -467,6 +465,21 @@ impl Daemon {
         };
         let more = Change { add: b.add, add_repos: b.add_repos, add_admins: b.add_admins, ..Default::default() };
         let mut out = json!({});
+        // Taking a repository out of a project with rules here, or ending it, drops rules: that is looser, so the
+        // window says which go (web/rights.rs).
+        match self.rules_dropped(&b.project, &less) {
+            Ok(l) if !l.is_empty() => {
+                if more != Change::default() {
+                    return said_no(anyhow!("Take away and add in two steps: this change drops rules."));
+                }
+                return match self.project_less_window(&b.project, less) {
+                    Ok(c) => reply_json(json!({ "confirm": c })),
+                    Err(e) => said_no(e),
+                };
+            }
+            Err(e) => return said_no(e),
+            Ok(_) => {}
+        }
         if less != Change::default() {
             match self.project_change(&b.project, &less) {
                 Ok(s) => out["said"] = json!(s),
@@ -775,6 +788,23 @@ impl Daemon {
             guests: Vec::new(),
         };
         let report = crate::approval::verify_bundle(copy, &o, util::now_ms());
-        json!({ "report": report, "held_to_this_team": pinned, "person": copy.person, "machine": copy.machine.fmt_short().to_string() })
+        // The computer by its name where this team or the copy's own team knows it; whether its commands were left
+        // out (`export --redact`): no row has a tool call's input.
+        let name = self
+            .team_state()
+            .and_then(|t| t.member(&copy.machine).map(|m| m.machine.clone()))
+            .or_else(|| copy.team.as_ref().and_then(|t| t.member(&copy.machine).map(|m| m.machine.clone())));
+        let left_out = !copy.rows.iter().any(|r| {
+            serde_json::from_str::<Value>(&r.body).is_ok_and(|b| b.get("input").is_some_and(|i| !i.is_null()))
+        });
+        json!({
+            "report": report,
+            "held_to_this_team": pinned,
+            "person": copy.person,
+            "machine": copy.machine.fmt_short().to_string(),
+            "machine_name": name,
+            "exported_at": copy.exported_at,
+            "commands_left_out": left_out,
+        })
     }
 }
