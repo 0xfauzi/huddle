@@ -167,14 +167,19 @@ class Page:
     def bye(self):
         return next((m for m in self.lines if m.get("k") == "restart"), None)
 
-    def resume(self, code, answer, limit=60):
-        """Comes back on the next daemon with `code`, as page.js does: (seconds it took, the reply)."""
+    def resume(self, code, answer, limit=60, id=None):
+        """Comes back on the next daemon with `code`, as page.js does: first the code's id, and the code only once the
+        answer for it comes back right (seconds it took, the reply)."""
         t = time.time()
+        hdr = {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/json",
+               "Sec-Fetch-Site": "same-origin"}
         while time.time() - t < limit:
-            s, b = request(self.port, "POST", "/resume", {"Origin": f"http://127.0.0.1:{self.port}",
-                                                          "Content-Type": "application/json",
-                                                          "Sec-Fetch-Site": "same-origin"},
-                           json.dumps({"code": code}).encode(), timeout=5)
+            if id:
+                s, b = request(self.port, "POST", "/resume", hdr, json.dumps({"id": id}).encode(), timeout=5)
+                if s != 200 or json.loads(b).get("answer") != answer:
+                    time.sleep(0.3)
+                    continue
+            s, b = request(self.port, "POST", "/resume", hdr, json.dumps({"code": code}).encode(), timeout=5)
             if s == 200:
                 j = json.loads(b)
                 if j.get("answer") == answer:
@@ -234,7 +239,9 @@ def restarted(page, reply, old_pid, what):
     check(f"{what}: the reply and the page's stream carry the same one-use code",
           code and on_stream and on_stream.get("code") == code and on_stream.get("answer") == reply["restart"]["answer"],
           f"{reply} / {page.lines}")
-    back = page.resume(code, reply["restart"]["answer"]) if code else None
+    check(f"{what}: the code's id comes with it, for asking first", on_stream and on_stream.get("id")
+          and on_stream.get("id") == reply["restart"].get("id"), f"{reply} / {on_stream}")
+    back = page.resume(code, reply["restart"]["answer"], id=reply["restart"].get("id")) if code else None
     check(f"{what}: the page came back on the same port, on a new daemon",
           back and pid(page.who) and pid(page.who) != old_pid, f"{back} {old_pid} {pid(page.who)}")
     if back:
@@ -380,7 +387,7 @@ try:
     bye = until(A.bye, 10)
     check("a folder change from a terminal hands the open page its code", bye, f"{out} / {A.lines}")
     if bye:
-        back = A.resume(bye["code"], bye["answer"])
+        back = A.resume(bye["code"], bye["answer"], id=bye.get("id"))
         check("... and the page comes back on the next daemon", back and pid("alice") != old, f"{back}")
         s, t = A.get("/api/team")
         check("... in acme", (t.get("team") or {}).get("name") == "acme", t)

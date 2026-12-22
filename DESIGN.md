@@ -2817,8 +2817,8 @@ most 2 event streams (a choice).
   `/api/view`, `/api/diff`, `/api/confirm`, `/api/team`; `POST /api/act`, `/api/view-act`, `/api/start`, `/api/bind`,
   `/api/join`, `/api/grant`, `/api/team/start`, `/read`, `/join`, `/leave`, `/link`, `/words` (see "The page before
   a team, and across a restart"); and the stylesheet, script and fonts under `/a/KEY/` with the page's own key;
-- `/resume`: as any `POST` (exact `Origin`, JSON, `Sec-Fetch-Site`), but with a reconnect code in a body of at most
-  256 bytes in place of the token;
+- `/resume`: as any `POST` (exact `Origin`, JSON, `Sec-Fetch-Site`), but with a reconnect code, or its id, in a body
+  of at most 256 bytes in place of the token;
 - a `Sec-Fetch-Site` other than `same-origin`, a header given twice, an absolute address, an `Upgrade` header (no
   WebSocket) or a body field the route does not know is refused;
 - `OPTIONS` is always refused, so no cross-origin request with the token header can be made. Measured: a page on
@@ -2942,8 +2942,10 @@ from its side; a second server bound the same port at once, which `SO_REUSEADDR`
 connections, and took the code once): the page came back in 761 ms, with its script's state intact, and a second code
 was refused (one run, Linux). Built:
 
-- Before it exits, the daemon gives each open page a 128-bit reconnect code and a 128-bit answer: on the page's event
-  stream (a `restart` line) and in the reply to the page that asked for the restart. It writes `live/hand-over.json`
+- Before it exits, the daemon gives each open page a 128-bit reconnect code, the code's id (its blake3 hash) and a
+  128-bit answer: on the page's event stream (a `restart` line) and in the reply to the page that asked for the
+  restart. A second restart asked for before the first is done (two pages, or a page and a terminal) keeps each
+  page's code: the stream says it only once. It writes `live/hand-over.json`
   (mode 600, folder 700): the port, each code's blake3 hash (never the code, never a token), its answer and the
   page's static key. It waits 400 ms (a choice) for these to go out, stops taking connections, and exits. When no
   service manager starts the next daemon, it starts one itself: with no service installed, `daemon --after`, which
@@ -2951,11 +2953,15 @@ was refused (one run, Linux). Built:
   `daemon --service`, as before.
 - The next daemon reads the file first thing and deletes it, read or not. A file older than 60 s (the launch code's
   time) brings nothing back. It serves the same port (it tries for 4 s while the one before lets go), so the page
-  stays on its own origin and every check stays as it was. `POST /resume {code}` gives a new token once; a second use
-  is refused and closes the page the first opened, as a launch code claimed twice does. The reply carries the answer,
-  and the page takes the new token only if the answer is the one it was given: a program that took the port in the
-  gap learns a code that opens nothing and cannot pass for Huddle.
-- page.js keeps the code in memory; when its stream ends it posts it every 500 ms for up to 60 s, then reads the view
+  stays on its own origin and every check stays as it was. `POST /resume {id}` answers with the answer for that code
+  and takes nothing; `POST /resume {code}` gives a new token once; a second use is refused and closes the page the
+  first opened, as a launch code claimed twice does. The page sends its code only after `{id}` brought back the answer
+  it was given, and takes the new token only if that reply carries the answer too. So a program that took the port in
+  the gap (another user's, say) never learns the code: it cannot say the answer, and it cannot reach the next daemon
+  while it holds the port. A review found that an earlier build sent the code first: such a program could let the
+  port go once it had the code, and use it at the next daemon before the page did.
+- page.js keeps the code in memory; when its stream ends it asks with the id every 500 ms for up to 60 s, and once
+  the answer is right sends the code, then reads the view
   again with the new token. A page whose stream was not open when the daemon exited has no code, and shows that Huddle
   stopped, as before. Nothing else in page.js changed.
 - `huddle stop` stops and hands nothing over (people and tests use it to stop Huddle). `huddle folder` now asks for a
@@ -2985,7 +2991,10 @@ Sec-Fetch-Site, JSON only, 32 KiB at most), and every body refuses a field it do
 
 **What needs the window.** Anything that gives someone more, from the page, goes through Huddle's window, and
 several additions asked for together share one window that names them all. Taking something away happens at once.
-The routes call the same daemon functions the commands call; the socket and the commands are unchanged (what they may
+A window says what is true when it goes up; when it is confirmed, the project additions, the gate's clear and looser
+rules, and connecting agents first work out again what they would do, and do nothing if it is not what the window said
+(a computer that joined meanwhile, rules changed from a terminal, files changed): the person then asks again. The
+routes call the same daemon functions the commands call; the socket and the commands are unchanged (what they may
 do without a window is still an open question for the owner).
 
 Team and people:
@@ -3046,7 +3055,8 @@ This computer:
   not know stay. A change that shows teammates more (more delivery, `share_paths`, `share_unmanaged`, capture on,
   `grants.max_hours` up, `lan` on) goes through the window, all of them in one; the rest are written at once. Most
   apply in place; `lan`, `port`, `debug_log` and `tray` are read at start, so Huddle restarts for them (and the page
-  comes back), refused while a live session would end unless `end_live`.
+  comes back), refused while a live session would end unless `end_live`. One request does not mix a change that
+  restarts Huddle at once with one that needs the window: the restart would close the window first.
 - `GET /api/folders`, `POST /api/folders {folder, off, end_live?}`: kept off at once; on again through the window.
   Both restart Huddle, as `huddle folder` does. `POST /api/relay {url, end_live?}`: through the window, then a
   restart.

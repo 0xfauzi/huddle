@@ -430,10 +430,20 @@ async fn read_body(body: Incoming, max: usize) -> Result<Bytes, StatusCode> {
     }
 }
 
+/// What `/resume` takes: the code's id first, to learn whether the server knows the answer the page was given, and
+/// only then the code (see `web_resume`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ResumeBody {
-    code: String,
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// A reconnect code's id: its blake3 hash, as hex. It opens nothing; the hand-over file keeps it in place of the code.
+fn code_id(code: &str) -> String {
+    blake3::hash(code.as_bytes()).to_hex().to_string()
 }
 
 #[derive(Deserialize)]
@@ -941,7 +951,8 @@ impl Daemon {
             let bye = self.web.lock().unwrap().pages.get(token).and_then(|p| p.bye.clone());
             if let Some((code, answer)) = bye.filter(|_| !said_bye) {
                 said_bye = true;
-                if tx.send(line(json!({ "k": "restart", "code": code, "answer": answer }))).await.is_err() {
+                let id = code_id(&code);
+                if tx.send(line(json!({ "k": "restart", "code": code, "id": id, "answer": answer }))).await.is_err() {
                     return;
                 }
             }
@@ -1022,12 +1033,10 @@ impl Daemon {
             }
             let mut pages = Vec::new();
             for p in w.pages.values_mut() {
-                let (code, answer) = (random_hex(), random_hex());
-                pages.push(HandedPage {
-                    hash: blake3::hash(code.as_bytes()).to_hex().to_string(),
-                    answer: answer.clone(),
-                    key: p.key.clone(),
-                });
+                // A second restart asked for before this one is done keeps each page's code: a page may have it on
+                // its stream already, and is told only once.
+                let (code, answer) = p.bye.clone().unwrap_or_else(|| (random_hex(), random_hex()));
+                pages.push(HandedPage { hash: code_id(&code), answer: answer.clone(), key: p.key.clone() });
                 p.bye = Some((code, answer));
             }
             (w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live")), HandOver { port, at: now_ms(), pages })
@@ -1053,7 +1062,11 @@ impl Daemon {
     /// The code and answer the page with `token` was given for this restart, if any.
     fn web_bye(&self, token: &str) -> Option<Value> {
         let w = self.web.lock().unwrap();
-        w.pages.get(token)?.bye.as_ref().map(|(code, answer)| json!({ "code": code, "answer": answer }))
+        w.pages
+            .get(token)?
+            .bye
+            .as_ref()
+            .map(|(code, answer)| json!({ "code": code, "id": code_id(code), "answer": answer }))
     }
 
     /// At start: the pages the daemon before this one handed over, on the port they know. The file goes at once,
@@ -1097,13 +1110,27 @@ impl Daemon {
 
     /// `/resume`: a code handed over by the daemon before this one gets a new token, once. A code used before is
     /// refused, and the page it reconnected is closed, as for a launch code claimed twice.
+    ///
+    /// The page first sends only the code's id, and sends the code once the answer comes back right: a program that
+    /// took the port in the gap cannot answer, so it never learns a code it could take to the next daemon once it lets
+    /// the port go. The id alone opens nothing.
     fn web_resume(self: &Arc<Self>, body: &[u8]) -> Response {
-        let Some(code) = serde_json::from_slice::<ResumeBody>(body).ok().map(|b| b.code).filter(|c| is_hex128(c))
-        else {
-            return refuse(StatusCode::FORBIDDEN);
-        };
-        let hash = blake3::hash(code.as_bytes()).to_hex().to_string();
         let now = now_ms();
+        let (code, id) = match serde_json::from_slice::<ResumeBody>(body) {
+            Ok(ResumeBody { code: Some(c), id: None }) if is_hex128(&c) => (c, None),
+            Ok(ResumeBody { code: None, id: Some(i) }) if i.len() == 64 && i.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                (String::new(), Some(i))
+            }
+            _ => return refuse(StatusCode::FORBIDDEN),
+        };
+        if let Some(id) = id {
+            let w = self.web.lock().unwrap();
+            return match w.resumes.get(&id) {
+                Some(r) if r.claimed.is_none() && now - r.at < LAUNCH_MS => reply_json(json!({ "answer": r.answer })),
+                _ => refuse(StatusCode::FORBIDDEN),
+            };
+        }
+        let hash = code_id(&code);
         let mut dropped = None;
         let got = {
             let mut w = self.web.lock().unwrap();

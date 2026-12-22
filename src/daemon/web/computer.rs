@@ -377,6 +377,15 @@ impl Daemon {
             text,
             Box::new(move |_d| {
                 Box::pin(async move {
+                    // The window listed each change a dry run found. Files changed while it was open could make the
+                    // run change more than it said: then nothing is done, and the page asks again.
+                    let again = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
+                    if again.changes != dry.changes || again.notes != dry.notes {
+                        bail!(
+                            "Nothing was changed: the files to change are not the ones the window listed any more. Ask \
+                             again to see what connecting changes now."
+                        );
+                    }
                     let did = crate::setup::apply_in(&exe, &ids, &[], on, false, running).await;
                     let mut said = did.lines.join("\n");
                     if !did.notes.is_empty() {
@@ -501,6 +510,17 @@ impl Daemon {
         let (more, less): (Vec<_>, Vec<_>) = checked.into_iter().partition(|c| c.raises);
         let restart_now = less.iter().any(|c| settings::needs_restart(&c.key));
         let restart_later = more.iter().any(|c| settings::needs_restart(&c.key));
+        // A restart now would close the window the rest needs before the person answers it.
+        if restart_now && !more.is_empty() {
+            return said_no(anyhow!(
+                "Nothing was changed: {} restart Huddle at once, and {} need Huddle's window. Change them one after \
+                 the other.",
+                and_list(
+                    &less.iter().filter(|c| settings::needs_restart(&c.key)).map(|c| c.key.clone()).collect::<Vec<_>>()
+                ),
+                and_list(&more.iter().map(|c| c.key.clone()).collect::<Vec<_>>()),
+            ));
+        }
         if (restart_now || restart_later)
             && let Some(r) = self.live_would_end(end_live)
         {
@@ -577,11 +597,13 @@ impl Daemon {
             .collect();
         let mut lines = vec![match &url {
             Some(u) => format!(
-                "The whole team {} goes through the relay {u} when two computers cannot reach each other directly,                  and uses nothing of n0's (their address lookup included). Huddle first checks that the relay answers.",
+                "The whole team {} goes through the relay {u} when two computers cannot reach each other directly, \
+                 and uses nothing of n0's (their address lookup included). Huddle first checks that the relay answers.",
                 team.shown_name()
             ),
             None => format!(
-                "The whole team {} goes through Huddle's default relays ({}) when two computers cannot reach each                  other directly.",
+                "The whole team {} goes through Huddle's default relays ({}) when two computers cannot reach each \
+                 other directly.",
                 team.shown_name(),
                 crate::render::default_relays()
             ),

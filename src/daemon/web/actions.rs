@@ -144,6 +144,10 @@ struct CheckBody {
     strict: bool,
 }
 
+/// A gate window confirmed after the rules it described changed: nothing is done.
+const RULES_CHANGED: &str =
+    "Nothing was changed: the project's rules changed while the window was open. Ask again to see what it does now.";
+
 /// The longest note on a refusal (a choice, the size the approval window's note takes).
 const MAX_NOTE: usize = 2000;
 
@@ -477,84 +481,111 @@ impl Daemon {
     /// refused before any window.
     fn project_add_window(self: &Arc<Self>, which: &str, change: Change) -> Result<ConfirmStarted> {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
-        let p = team.project(which)?;
-        let after = team.clone().project_change(&self.key, which, &change)?;
-        let machines_of = |person: &str| -> Vec<(iroh::EndpointId, String)> {
-            team.active().filter(|m| m.person == person).map(|m| (m.endpoint, m.machine.clone())).collect()
-        };
-        let mut lines = Vec::new();
-        let repos = if after.repos.is_empty() {
-            "none yet".to_string()
-        } else if after.repos.iter().any(|r| r == crate::project::EVERY) {
-            "every repository, and sessions outside any".to_string()
-        } else {
-            and_list(&after.repos)
-        };
-        for person in &change.add {
-            let now_in: Vec<String> = after
-                .people
-                .get(person)
-                .map(|ms| machines_of(person).into_iter().filter(|(e, _)| ms.contains(e)).map(|(_, n)| n).collect())
-                .unwrap_or_default();
-            let new: Vec<String> = machines_of(person)
-                .into_iter()
-                .filter(|(e, n)| !p.has(e) && now_in.contains(n))
-                .map(|(_, n)| n)
-                .collect();
-            if new.is_empty() {
-                continue;
-            }
-            lines.push(if p.people.contains_key(person) {
-                format!(
-                    "Let {person}'s {} {} into project {}: {} shown the sessions there of everyone in it, and can \
-                     message them.",
-                    if new.len() == 1 { "computer" } else { "computers" },
-                    and_list(&new),
-                    p.name,
-                    if new.len() == 1 { "it is" } else { "they are" },
-                )
-            } else {
-                format!(
-                    "Add {person} to project {}: {person}'s {} {} {} shown the sessions of everyone in it in its \
-                     repositories ({repos}), and can message them; {person}'s sessions there are shown to them.",
-                    p.name,
-                    if new.len() == 1 { "computer" } else { "computers" },
-                    and_list(&new),
-                    if new.len() == 1 { "is" } else { "are" },
-                )
-            });
-        }
-        let added_repos: Vec<String> = after.repos.iter().filter(|r| !p.repos.contains(r)).cloned().collect();
-        if !added_repos.is_empty() {
-            let who: Vec<String> = after.people.keys().cloned().collect();
-            lines.push(format!(
-                "Add {} to project {}: sessions there of everyone in it ({}) are shown to each other, and can message \
-                 each other.",
-                if added_repos.iter().any(|r| r == crate::project::EVERY) {
-                    "every repository, and sessions outside any,".to_string()
-                } else {
-                    and_list(&added_repos)
-                },
-                p.name,
-                and_list(&who)
-            ));
-        }
-        let added_admins: Vec<String> = after.admins.iter().filter(|a| !p.admins.contains(a)).cloned().collect();
-        if !added_admins.is_empty() {
-            lines.push(format!(
-                "Let {} change project {}: add and take out its people, repositories and admins, and end it.",
-                and_list(&added_admins),
-                p.name
-            ));
-        }
-        if lines.is_empty() {
-            bail!("Nothing to add: everyone and everything named is in project {} already.", p.name);
-        }
+        let (p, lines) = project_add_lines(&self.key, &team, which, &change)?;
         let text = page_text(format!("Add to project {}", p.name), &lines);
         let which = p.id.clone();
-        self.begin_confirm(text, Box::new(move |d| d.project_change(&which, &change)))
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                // The window said who and what comes in. A computer that joined, or a change made, while it was open
+                // would let in more than it said: then nothing is added, and the page asks again.
+                let team = d.team_state().ok_or_else(|| anyhow!("This computer is in no team now."))?;
+                let (p, now) = project_add_lines(&d.key, &team, &which, &change)?;
+                if now != lines {
+                    bail!(
+                        "Nothing was added: project {} or the computers of the people named changed while the window \
+                         was open. Ask again to see what it adds now.",
+                        p.name
+                    );
+                }
+                d.project_change(&which, &change)
+            }),
+        )
     }
+}
 
+/// What adding `change` to project `which` does, one paragraph each, as the window says it. Tried on a copy of the
+/// team, so a change that would be refused is refused here.
+fn project_add_lines(
+    key: &iroh::SecretKey,
+    team: &crate::team::TeamState,
+    which: &str,
+    change: &Change,
+) -> Result<(crate::project::Project, Vec<String>)> {
+    let p = team.project(which)?;
+    let after = team.clone().project_change(key, which, change)?;
+    let machines_of = |person: &str| -> Vec<(iroh::EndpointId, String)> {
+        team.active().filter(|m| m.person == person).map(|m| (m.endpoint, m.machine.clone())).collect()
+    };
+    let mut lines = Vec::new();
+    let repos = if after.repos.is_empty() {
+        "none yet".to_string()
+    } else if after.repos.iter().any(|r| r == crate::project::EVERY) {
+        "every repository, and sessions outside any".to_string()
+    } else {
+        and_list(&after.repos)
+    };
+    for person in &change.add {
+        let now_in: Vec<String> = after
+            .people
+            .get(person)
+            .map(|ms| machines_of(person).into_iter().filter(|(e, _)| ms.contains(e)).map(|(_, n)| n).collect())
+            .unwrap_or_default();
+        let new: Vec<String> =
+            machines_of(person).into_iter().filter(|(e, n)| !p.has(e) && now_in.contains(n)).map(|(_, n)| n).collect();
+        if new.is_empty() {
+            continue;
+        }
+        lines.push(if p.people.contains_key(person) {
+            format!(
+                "Let {person}'s {} {} into project {}: {} shown the sessions there of everyone in it, and can \
+                     message them.",
+                if new.len() == 1 { "computer" } else { "computers" },
+                and_list(&new),
+                p.name,
+                if new.len() == 1 { "it is" } else { "they are" },
+            )
+        } else {
+            format!(
+                "Add {person} to project {}: {person}'s {} {} {} shown the sessions of everyone in it in its \
+                     repositories ({repos}), and can message them; {person}'s sessions there are shown to them.",
+                p.name,
+                if new.len() == 1 { "computer" } else { "computers" },
+                and_list(&new),
+                if new.len() == 1 { "is" } else { "are" },
+            )
+        });
+    }
+    let added_repos: Vec<String> = after.repos.iter().filter(|r| !p.repos.contains(r)).cloned().collect();
+    if !added_repos.is_empty() {
+        let who: Vec<String> = after.people.keys().cloned().collect();
+        lines.push(format!(
+            "Add {} to project {}: sessions there of everyone in it ({}) are shown to each other, and can message \
+                 each other.",
+            if added_repos.iter().any(|r| r == crate::project::EVERY) {
+                "every repository, and sessions outside any,".to_string()
+            } else {
+                and_list(&added_repos)
+            },
+            p.name,
+            and_list(&who)
+        ));
+    }
+    let added_admins: Vec<String> = after.admins.iter().filter(|a| !p.admins.contains(a)).cloned().collect();
+    if !added_admins.is_empty() {
+        lines.push(format!(
+            "Let {} change project {}: add and take out its people, repositories and admins, and end it.",
+            and_list(&added_admins),
+            p.name
+        ));
+    }
+    if lines.is_empty() {
+        bail!("Nothing to add: everyone and everything named is in project {} already.", p.name);
+    }
+    Ok((p, lines))
+}
+
+impl Daemon {
     /// `POST /api/gate/set`: a policy that asks no less than the one before (at least the same rules, and no other
     /// approvers) is set at once; any other goes through the window.
     async fn page_gate_set(self: &Arc<Self>, b: GateSetBody) -> Response {
@@ -607,10 +638,15 @@ impl Daemon {
         }
         let text = page_text(format!("Change the rules of project {}", p.name), &lines);
         let (project, rules, approvers, wait) = (b.project, b.rules, b.approvers, b.wait_secs);
+        let id = p.id.clone();
         let r = self.begin_confirm_async(
             text,
             Box::new(move |d| {
                 Box::pin(async move {
+                    // The window said what the rules were before; rules changed while it was open would go too.
+                    if d.gate_shown().policies.iter().find(|x| x.project == id) != before.as_ref() {
+                        bail!(RULES_CHANGED);
+                    }
                     d.gate_set(&project, &rules, &approvers, wait)?;
                     let settled = d.gate_settled().await;
                     Ok(format!("The rules of project {project} are set. {}", settled["said"].as_str().unwrap_or("")))
@@ -639,10 +675,14 @@ impl Daemon {
         )];
         let text = page_text(format!("Take the rules of project {} away", p.name), &lines);
         let id = p.id.clone();
+        let said = old.clone();
         self.begin_confirm_async(
             text,
             Box::new(move |d| {
                 Box::pin(async move {
+                    if d.gate_shown().policies.iter().find(|x| x.project == id) != Some(&said) {
+                        bail!(RULES_CHANGED);
+                    }
                     d.gate_clear(&id)?;
                     let settled = d.gate_settled().await;
                     Ok(format!("Project {} has no rules now. {}", p.name, settled["said"].as_str().unwrap_or("")))

@@ -14,7 +14,7 @@ answers `claude mcp ...` as setup asks it, and runs `huddle fake-claude-stream` 
   (cancelled: nothing changes), off through the window (the entry goes), on at once (it is back);
 - the record: read, a copy checked, a changed copy failing, a refusal of a request that is not there said plainly;
 - agents: Claude Code found and not connected; connecting through a window that lists the files it changes; then
-  connected; disconnecting at once;
+  connected; disconnecting at once; a window confirmed after a terminal connected it in the meantime does nothing;
 - settings: written at once when they show teammates less, keeping the file's comments and a key this version does
   not know; one window for two that show more; a setting read only at start restarts Huddle, and the page comes back;
 - a folder kept off at once (restart), and back on through the window (restart);
@@ -189,13 +189,16 @@ def write_answer(who, text):
     os.replace(part, os.path.join(H[who], "confirm-answer"))
 
 
-def window(page, reply, answer="confirm"):
-    """The window the reply opened: its text, and once answered (`confirm` with the code, or `cancel`), the outcome."""
+def window(page, reply, answer="confirm", meanwhile=None):
+    """The window the reply opened: its text, and once answered (`confirm` with the code, or `cancel`), the outcome.
+    `meanwhile` runs while the window is up, before the answer."""
     c = (reply or {}).get("confirm") or {}
     if not c.get("ticket"):
         return f"no window: {reply}", {}
     text_file = os.path.join(H[page.who], "confirm-text")
     text = until(lambda: text_of(text_file), 15)
+    if meanwhile:
+        meanwhile()
     write_answer(page.who, "confirm\n" + c.get("code", "") if answer == "confirm" else "cancel\n")
 
     def done():
@@ -356,6 +359,17 @@ try:
           and " hook claude-code " in json.dumps(claude_settings("alice")), ag)
     s, r = A.post("/api/agents", {"connect": ["gemini"]})
     check("an agent not found here is refused", "error" in r, r)
+    s, r = A.post("/api/agents", {"disconnect": ["claude"]})
+    s, ag = A.get("/api/agents")
+    claude = next((a for a in ag.get("agents", []) if a["id"] == "claude"), {})
+    check("disconnecting is at once", "confirm" not in r and not claude.get("connected")
+          and " hook claude-code " not in json.dumps(claude_settings("alice")), f"{r}\n{ag}")
+    # The window lists the files a dry run would change. A terminal connects Claude Code while it is up: confirming
+    # then does nothing, and says why.
+    s, r = A.post("/api/agents", {"connect": ["claude"]})
+    text, out = window(A, r, meanwhile=lambda: cli("alice", "setup", "--no-service"))
+    check("files changed while the connect window was up: nothing is done unsaid",
+          out.get("state") == "refused" and "not the ones the window listed" in out.get("message", ""), f"{text}\n{out}")
 
     # ---- settings ----
     cfg = os.path.join(H["alice"], "config.toml")

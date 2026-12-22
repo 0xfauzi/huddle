@@ -266,6 +266,11 @@ async fn http(port: u16, method: &str, path: &str, headers: &[(&str, &str)], bod
 
 /// A page opened on one daemon, and that daemon handing it over to the next (as a restart does).
 async fn handed_over() -> (Arc<Daemon>, Arc<Daemon>, PathBuf, u16, String, String, String) {
+    handed_over_then(true).await
+}
+
+/// `handed_over`; with `stop` false, the first daemon still serves (a restart that has not exited yet).
+async fn handed_over_then(stop: bool) -> (Arc<Daemon>, Arc<Daemon>, PathBuf, u16, String, String, String) {
     let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
     let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
     *old.web.lock().unwrap() = Web::at(dir.clone());
@@ -279,7 +284,9 @@ async fn handed_over() -> (Arc<Daemon>, Arc<Daemon>, PathBuf, u16, String, Strin
     assert!(old.web_hand_over(), "a page is open: it is handed over");
     let bye = old.web_bye(&token).unwrap();
     let (code, answer) = (bye["code"].as_str().unwrap().to_string(), bye["answer"].as_str().unwrap().to_string());
-    old.web_stop();
+    if stop {
+        old.web_stop();
+    }
     let new = Arc::new(super::super::test_daemon(crate::config::Config::default()));
     *new.web.lock().unwrap() = Web::at(dir.clone());
     (old, new, dir, opened.port, token, code, answer)
@@ -630,4 +637,141 @@ async fn a_large_body_is_taken_only_by_the_record_check() {
     assert_eq!(s, 403);
     d.web_stop();
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A window names each computer it lets in. A computer that joins the team while the window is open is not let in
+/// with the others: nothing is added, and the page asks again.
+#[tokio::test]
+async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() {
+    let w = crate::daemon::approvals::tests::world();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let (a, s, t) = (w.a.clone(), seen.clone(), typed.clone());
+    *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
+        s.lock().unwrap().push(c.body.clone());
+        // While the person reads the window, carol's second computer joins.
+        let mut team = a.team_state().unwrap();
+        if team.active().all(|m| m.machine != "pi") {
+            team.put_member(&a.key, iroh::SecretKey::generate().public(), "carol", "pi", true);
+            a.inner.lock().unwrap().team = Some(team);
+        }
+        crate::daemon::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+    }));
+    let body = json!({ "name": "web", "repos": ["acme/web"], "people": ["carol"] });
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/projects/create", body.to_string().as_bytes()).await.unwrap())
+        .await;
+    *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap().to_string();
+    let done = w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap(), 10).await.unwrap();
+    let said = seen.lock().unwrap().join("\n");
+    assert!(said.contains("air") && !said.contains("pi"), "{said}");
+    assert_eq!(done.state, crate::proto::ConfirmState::Refused, "{}", done.message);
+    assert!(done.message.contains("changed while the window was open"), "{}", done.message);
+    let p = w.a.team_state().unwrap().project("web").unwrap();
+    assert!(!p.people.contains_key("carol"), "carol came in with a computer the window did not name");
+}
+
+/// Taking a project's rules away says which rules go. Rules added while the window is open are not taken away with
+/// them unsaid: nothing changes, and the page asks again.
+#[tokio::test]
+async fn rules_added_while_the_window_is_open_are_not_taken_away_unsaid() {
+    let w = crate::daemon::approvals::tests::world();
+    w.a.gate_set("api", &["writes".into()], &[], None).unwrap();
+    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let (a, t) = (w.a.clone(), typed.clone());
+    *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |_c: &crate::daemon::confirm::ConfirmText| {
+        // While the person reads the window, a terminal adds a rule.
+        a.gate_set("api", &["writes".into(), "class:shell".into()], &[], None).unwrap();
+        crate::daemon::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+    }));
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/gate/clear", br#"{"project":"api"}"#).await.unwrap()).await;
+    *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap_or_else(|| panic!("{v}")).to_string();
+    let done = w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap(), 10).await.unwrap();
+    assert_eq!(done.state, crate::proto::ConfirmState::Refused, "{}", done.message);
+    assert!(done.message.contains("changed while the window was open"), "{}", done.message);
+    let rules = w.a.gate_shown().policies.into_iter().find(|p| p.name == "api").map(|p| p.rules);
+    assert_eq!(rules.map(|r| r.len()), Some(2), "the rules stay");
+}
+
+/// Two restarts asked for close together (two pages, or a page and a terminal): the second keeps each page's code,
+/// which the page may have on its stream already and is told only once, and the file holds that code's id.
+#[tokio::test]
+async fn a_second_restart_keeps_each_pages_code() {
+    let (old, _new, dir, _port, token, code, answer) = handed_over_then(false).await;
+    assert!(old.web_hand_over(), "handed over again");
+    let bye = old.web_bye(&token).unwrap();
+    assert_eq!((bye["code"].as_str().unwrap(), bye["answer"].as_str().unwrap()), (code.as_str(), answer.as_str()));
+    assert_eq!(bye["id"], json!(code_id(&code)));
+    let held = std::fs::read_to_string(dir.join(HAND_OVER_FILE)).unwrap();
+    assert!(held.contains(&code_id(&code)), "{held}");
+    old.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The page sends its code only to a server that first says the answer for the code's id. Asking with the id takes
+/// nothing: the code still works once, after.
+#[tokio::test]
+async fn the_answer_comes_back_for_the_id_before_the_code_is_sent() {
+    let (old, new, dir, port, _token, code, answer) = handed_over().await;
+    drop(old);
+    new.web_take_over().await;
+    let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
+    let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let id = code_id(&code);
+    let (s, body) = http(port, "POST", "/resume", &post, &json!({ "id": id }).to_string()).await;
+    assert_eq!(s, 200, "{body}");
+    let got: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(got, json!({ "answer": answer }), "the answer only: no token");
+    for bad in [json!({ "id": code_id(&random_hex()) }), json!({ "id": code }), json!({ "id": id, "code": code })] {
+        let (s, _) = http(port, "POST", "/resume", &post, &bad.to_string()).await;
+        assert_eq!(s, 403, "{bad}");
+    }
+    let (s, body) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    assert_eq!(s, 200, "{body}");
+    // Once the code is used, its id says nothing more.
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "id": id }).to_string()).await;
+    assert_eq!(s, 403);
+    new.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A setting that restarts Huddle at once is not sent with one that needs the window: the restart would close the
+/// window before the person answers it. Nothing is written, and no window opens.
+#[tokio::test]
+async fn a_restart_now_is_not_mixed_with_a_change_that_waits_for_the_window() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    let (_typed, seen) = at_screen(&d);
+    let before = std::fs::read(crate::paths::config()).ok();
+    let body = json!({ "changes": { "lan": false, "share_paths": true } });
+    let v = body_of(d.web_actions_post(TOKEN, 0, "/api/settings", body.to_string().as_bytes()).await.unwrap()).await;
+    assert!(v["error"].as_str().is_some_and(|e| e.contains("one after the other")), "{v}");
+    assert!(v["confirm"].is_null() && v["restart"].is_null(), "{v}");
+    assert_eq!(std::fs::read(crate::paths::config()).ok(), before, "nothing written");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// The relay window reads as plain sentences.
+#[tokio::test]
+async fn the_relay_window_has_no_runs_of_spaces() {
+    let w = crate::daemon::approvals::tests::world();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let s = seen.clone();
+    *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
+        s.lock().unwrap().push(c.body.clone());
+        crate::daemon::confirm::DialogOutput::Answered { confirm: false, typed: String::new() }
+    }));
+    for url in [Some("https://relay.example.com"), None] {
+        if url.is_none() {
+            let mut team = w.a.team_state().unwrap();
+            team.meta.body.relay = Some("https://relay.example.com".into());
+            w.a.inner.lock().unwrap().team = Some(team);
+        }
+        let body = json!({ "url": url });
+        let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/relay", body.to_string().as_bytes()).await.unwrap()).await;
+        let done =
+            w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap_or_else(|| panic!("{v}")), 10).await.unwrap();
+        assert_eq!(done.state, crate::proto::ConfirmState::Refused);
+    }
+    let text = seen.lock().unwrap().join("\n");
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    assert!(!text.contains("  "), "{text}");
 }
