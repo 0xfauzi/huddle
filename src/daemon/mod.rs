@@ -85,7 +85,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     let daemon = Arc::new(Daemon::open()?);
     // Pages the daemon before this one handed over come back first, before anything slower.
     daemon.web_take_over().await;
-    if daemon.cfg.debug_log {
+    if daemon.cfg().debug_log {
         daemon.known_to_debug_log(daemon.team_state().as_ref());
         match crate::debuglog::start() {
             Ok(()) => log(&format!("debug log on: {}", crate::debuglog::path().display())),
@@ -111,10 +111,10 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
         log(&format!("network not started: {e:#}"));
     }
     // Normally the service's daemon; a daemon started some other way stands in for it while it runs.
-    if daemon.cfg.tray() && (service || crate::setup::service_installed()) {
+    if daemon.cfg().tray() && (service || crate::setup::service_installed()) {
         tokio::spawn(tray());
     }
-    if daemon.cfg.reason {
+    if daemon.cfg().reason {
         tokio::spawn(daemon.clone().reason_loop());
     }
     tokio::spawn(daemon.clone().relays_loop());
@@ -177,11 +177,29 @@ fn log(msg: &str) {
     eprintln!("[{}] {msg}", util::now_ms());
 }
 
+/// The config the daemon reads. Most of it is read where it is used, so a setting the page changes takes effect at
+/// the next use once the new config is swapped in; what is read only at start (the network, the debug log, the menu
+/// bar icon) takes a restart (see `web/computer.rs`).
+pub(super) struct Cfg(RwLock<Arc<Config>>);
+
+impl Cfg {
+    fn new(c: Config) -> Self {
+        Cfg(RwLock::new(Arc::new(c)))
+    }
+
+    /// For tests that set the config up before the daemon runs.
+    #[cfg(test)]
+    pub(super) fn get_mut(&mut self) -> &mut Config {
+        Arc::make_mut(self.0.get_mut().unwrap())
+    }
+}
+
 pub struct Daemon {
     usage: crate::usage::Usage,
     person: String,
     machine: String,
-    cfg: Config,
+    /// config.toml as read at start, swapped whole when the page changes a setting that applies at once (`cfg()`).
+    cfg: Cfg,
     key: SecretKey,
     inner: Mutex<Inner>,
     /// Woken on every new message, for `Inbox` long-polls.
@@ -348,6 +366,19 @@ pub fn load_key() -> Result<SecretKey> {
 }
 
 impl Daemon {
+    /// config.toml as this daemon reads it now.
+    fn cfg(&self) -> Arc<Config> {
+        self.cfg.0.read().unwrap().clone()
+    }
+
+    /// Swaps in `c`: what is read where it is used takes effect at once.
+    fn cfg_swap(&self, c: Config) {
+        self.inner.lock().unwrap().store.keep_mail(c.history.keep_days > 0);
+        *self.cfg.0.write().unwrap() = Arc::new(c);
+    }
+}
+
+impl Daemon {
     pub(crate) fn usage_transport(&self, metric: &'static str, relay: bool, rtt: u64) {
         let mut dims = crate::usage::Dimensions { locality: "remote".into(), ..Default::default() };
         if metric == "path_changed" {
@@ -383,7 +414,7 @@ impl Daemon {
     /// What the log says when the config file names this machine and its team calls it something else: in a team the
     /// roster's name stands (see `with`), so the setting does nothing until this machine leaves and joins again.
     fn unused_machine_name(&self) -> Option<String> {
-        let set = self.cfg.machine.as_deref().map(util::slug).filter(|n| !n.is_empty())?;
+        let set = self.cfg().machine.as_deref().map(util::slug).filter(|n| !n.is_empty())?;
         let inner = self.inner.lock().unwrap();
         let member = inner.team.as_ref()?.member(&self.key.public())?;
         (member.machine != set).then(|| {
@@ -407,7 +438,7 @@ impl Daemon {
             person: member.as_ref().map_or_else(|| cfg.person(), |m| m.person.clone()),
             machine: member.map_or_else(|| util::hostname(cfg.machine.as_deref()), |m| m.machine),
             key,
-            cfg,
+            cfg: Cfg::new(cfg),
             inner: Mutex::new(Inner {
                 store,
                 live: HashMap::new(),

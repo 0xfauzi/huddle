@@ -606,6 +606,13 @@ pub fn write_gate(exe: &Path, spec: Option<&crate::gate::GateSpec>, dry: bool) -
     Ok(out)
 }
 
+/// The gate's entries as the gate stands after a change (`huddle gate ...`, or the page): written while it is on and a
+/// policy needs them, removed otherwise. The command and the daemon both call this, after the daemon recorded the
+/// change.
+pub fn settle_gate(g: &crate::proto::GateShown) -> Result<Vec<String>> {
+    write_gate(&exe()?, if g.on { g.spec.as_ref() } else { None }, false)
+}
+
 /// Writes or removes one agent's gate entry in the hooks file at `path`. Returns whether the file changed.
 fn gate_entry_at(
     path: &Path,
@@ -1831,6 +1838,9 @@ pub struct Applied {
     /// The agents set up (or removed) without trouble, and whether the service is installed now.
     pub agents: Vec<&'static str>,
     pub service: Option<bool>,
+    /// Each agent's lines that say it changes something (not those that say a file is unchanged): what a dry run would
+    /// do, for the page's window.
+    pub changes: Vec<(&'static str, Vec<String>)>,
 }
 
 /// Wires Huddle into the `install` agents and out of the `remove` ones; installs (`Some(true)`) or removes
@@ -1845,6 +1855,7 @@ pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Optio
         match (a.apply)(exe, removing, dry) {
             Ok(Some(r)) => {
                 out.lines.push(format!("{}: {}", r.agent, r.lines.join("; ")));
+                out.changes.push((a.name, r.lines.iter().filter(|l| !l.ends_with(" unchanged")).cloned().collect()));
                 out.notes.extend(r.notes);
                 out.agents.push(a.name);
             }
@@ -1890,11 +1901,7 @@ pub async fn run(dry: bool, remove: bool, no_service: bool) -> Result<()> {
             "  no supported agents found (Claude Code, Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Copilot CLI, opencode, pi, DeepSeek Harness, Reason)"
         );
     }
-    let mut ids: Vec<&str> = found.iter().map(|f| f.id).collect();
-    // Claude Code without its command on this machine is not found, but hooks Huddle installed for it may be left.
-    if remove && !ids.contains(&"claude") && claude_hooks_left() {
-        ids.push("claude");
-    }
+    let ids = if remove { to_take_off(&found) } else { found.iter().map(|f| f.id).collect() };
     let (install, removing): (&[&str], &[&str]) = if remove { (&[], &ids) } else { (&ids, &[]) };
     let out = apply(&exe, install, removing, (!no_service).then_some(!remove), dry).await;
     for l in &out.lines {
@@ -1914,6 +1921,16 @@ pub async fn run(dry: bool, remove: bool, no_service: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The agents `setup --remove` takes Huddle out of: every one found, and Claude Code when Huddle's hooks are left in
+/// its settings though its command is not on this machine. The page's "take Huddle off" uses the same list.
+pub fn to_take_off(found: &[Found]) -> Vec<&'static str> {
+    let mut ids: Vec<&'static str> = found.iter().map(|f| f.id).collect();
+    if !ids.contains(&"claude") && claude_hooks_left() {
+        ids.push("claude");
+    }
+    ids
 }
 
 /// Setup without the report, for `--json`: the agents it set up.

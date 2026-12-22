@@ -44,7 +44,7 @@ impl Daemon {
 
     /// The machines whose ids the debug log shows (in part): this one and its team's. Any other id is left out.
     pub(super) fn known_to_debug_log(&self, team: Option<&TeamState>) {
-        if !self.cfg.debug_log {
+        if !self.cfg().debug_log {
             return;
         }
         let mut ids = vec![self.key.public()];
@@ -91,7 +91,7 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         self.stop_net_now().await;
         let relay = team.meta.body.relay.as_deref();
-        let endpoint = net::bind(self.key.clone(), relay, self.cfg.lan(), self.cfg.port()).await?;
+        let endpoint = net::bind(self.key.clone(), relay, self.cfg().lan(), self.cfg().port()).await?;
         // Last known presence of each machine, so `who --all` shows offline teammates after a restart.
         let mut remote = HashMap::new();
         {
@@ -123,7 +123,7 @@ impl Daemon {
         };
         for (code, expires) in codes {
             if team.invite_unused(&invite::secret(&code)) {
-                net.listen_invite(invite::key(&code), expires, relay, self.cfg.lan()).await?;
+                net.listen_invite(invite::key(&code), expires, relay, self.cfg().lan()).await?;
             } else {
                 self.inner.lock().unwrap().store.delete_prefix(&format!("code:{code}"))?;
             }
@@ -339,7 +339,7 @@ impl Daemon {
                 (t.team, t.secret, t.relay, addrs)
             }
         };
-        let (endpoint, relays) = net::bind_settled(self.key.clone(), relay.as_deref(), self.cfg.lan()).await?;
+        let (endpoint, relays) = net::bind_settled(self.key.clone(), relay.as_deref(), self.cfg().lan()).await?;
         let req = JoinRequest {
             team: team.clone(),
             secret,
@@ -472,7 +472,7 @@ impl Daemon {
             let ticket = ticket.encode();
             return Ok(InviteInfo { code: ticket.clone(), ticket, hours });
         }
-        net.listen_invite(invite::key(&code), expires, relay.as_deref(), self.cfg.lan()).await?;
+        net.listen_invite(invite::key(&code), expires, relay.as_deref(), self.cfg().lan()).await?;
         Ok(InviteInfo { code, ticket: ticket.encode(), hours })
     }
 

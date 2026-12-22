@@ -76,7 +76,7 @@ impl Daemon {
         others: Elsewhere,
     ) -> Result<(Registered, (String, Vec<Message>))> {
         // Every session comes in here: one in a folder that is off never does.
-        if self.cfg.off_in(&reg.cwd) {
+        if self.cfg().off_in(&reg.cwd) {
             bail!(OFF_HERE);
         }
         let now = util::now_ms();
@@ -85,7 +85,7 @@ impl Daemon {
         let key = reg.key.clone();
         if reg.agent == "antigravity" && conn.is_some() && reg.tier == Tier::Push {
             let allowed =
-                g.store.native_app_roots(&key)?.is_some_and(|roots| roots.iter().all(|root| !self.cfg.off_in(root)));
+                g.store.native_app_roots(&key)?.is_some_and(|roots| roots.iter().all(|root| !self.cfg().off_in(root)));
             if !allowed {
                 bail!("Antigravity App binding is unavailable or includes a disabled workspace");
             }
@@ -463,7 +463,7 @@ impl Daemon {
         self.saw_hook(&h);
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
-        self.heard(&key, h.cwd.iter().chain(&h.dirs).any(|d| self.cfg.off_in(d)));
+        self.heard(&key, h.cwd.iter().chain(&h.dirs).any(|d| self.cfg().off_in(d)));
         if h.agent == agent::CLAUDE_CODE && !h.subagent {
             self.live_hook(&key, &h.event, h.pid);
         }
@@ -513,7 +513,7 @@ impl Daemon {
             // Hosting it ends with it.
             self.joined_session_ended(&key);
         }
-        if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg.off_in(d)) {
+        if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg().off_in(d)) {
             return Ok(HookReply::default());
         }
         if let Some(input) = h.activity {
@@ -601,7 +601,7 @@ impl Daemon {
         let now = util::now_ms();
         let mut native_dirs: Vec<String> = cwd.iter().chain(&dirs).cloned().collect();
         // In a folder that is off, by any folder the agent names: never a session here, only noted as off.
-        if cwd.iter().chain(&dirs).any(|d| self.cfg.off_in(d)) {
+        if cwd.iter().chain(&dirs).any(|d| self.cfg().off_in(d)) {
             let mut g = self.inner.lock().unwrap();
             if agent == "antigravity" {
                 g.store.remember_native_app(&key, None, &[])?;
@@ -2018,9 +2018,9 @@ mod tests {
         team.put_member(&d.key, bob.public(), "bob", "xps", true);
         team.everyone_in_one_project(&d.key);
         d.inner.lock().unwrap().team = Some(team);
-        d.cfg.unreadable = Some("bad TOML".into());
-        d.cfg.all_folders_off = true;
-        d.cfg.inbound.default = crate::config::Policy::Hold;
+        d.cfg.get_mut().unreadable = Some("bad TOML".into());
+        d.cfg.get_mut().all_folders_off = true;
+        d.cfg.get_mut().inbound.default = crate::config::Policy::Hold;
         settled(&mut d);
         let d = Arc::new(d);
         let msg = Message {

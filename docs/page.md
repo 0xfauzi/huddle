@@ -107,3 +107,6 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   "The page before a team, and across a restart"); while it waits it draws nothing new, and its screen reader line says
   "Huddle on this computer is starting again." and then "Huddle is back.". `huddle stop` still stops, and the page shows
   that Huddle stopped, as before. The screens for starting and joining are not built yet.
+- **Actions under the screens.** The requests the team, project, rights, gate, record and computer screens need are
+  built (DESIGN.md, "The page's actions"); the screens are not drawn yet. Whatever gives someone more goes through
+  Huddle's window, one window for several such changes; taking away is at once.

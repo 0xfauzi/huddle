@@ -52,6 +52,9 @@ use tokio::sync::mpsc;
 
 /// A `POST` body, at most (a choice).
 pub const MAX_BODY: usize = 32 << 10;
+/// The one route that takes more: a copy of an approval record to check (a choice; a record of some thousand rows).
+pub const MAX_RECORD_BODY: usize = 8 << 20;
+const RECORD_CHECK: &str = "/api/record/check";
 /// A claim's form body, at most (a choice).
 pub const MAX_CLAIM_BODY: usize = 256;
 /// The request line and headers, at most: hyper's read buffer, which cannot be set lower than 8 KiB.
@@ -672,7 +675,8 @@ impl Daemon {
                     None => return refuse(StatusCode::FORBIDDEN),
                 };
                 if post {
-                    let body = match read_body(body, MAX_BODY).await {
+                    let max = if path == RECORD_CHECK { MAX_RECORD_BODY } else { MAX_BODY };
+                    let body = match read_body(body, max).await {
                         Ok(b) => b,
                         Err(s) => return refuse(s),
                     };
@@ -779,7 +783,7 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
-            _ => refuse(StatusCode::NOT_FOUND),
+            _ => self.web_actions_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
         }
     }
 
@@ -844,7 +848,10 @@ impl Daemon {
             }
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
-                None => refuse(StatusCode::NOT_FOUND),
+                None => self
+                    .web_actions_post(token, conn, path, body)
+                    .await
+                    .unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
             },
         }
     }
@@ -1167,6 +1174,8 @@ impl Daemon {
     }
 }
 
+mod actions;
+mod computer;
 mod lifecycle;
 #[cfg(test)]
 mod tests;

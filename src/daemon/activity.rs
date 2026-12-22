@@ -43,7 +43,7 @@ impl Daemon {
         now: i64,
     ) -> Result<Vec<Event>> {
         // Antigravity's prompt hook runs before every model call, not once per prompt.
-        if !self.cfg.activity.capture
+        if !self.cfg().activity.capture
             || agent == "cli"
             || (kind == "prompt" && agent == "antigravity")
             || !activity::KINDS.contains(&kind)
@@ -150,7 +150,7 @@ impl Daemon {
     /// whether a live event skipped a number this machine hasn't got: then it asks `peer` for what it missed.
     pub fn take_activity(self: &Arc<Self>, peer: EndpointId, events: Vec<WireEvent>, live: bool) -> bool {
         let now = util::now_ms();
-        let keep_ms = i64::from(self.cfg.activity.keep_days) * DAY_MS;
+        let keep_ms = i64::from(self.cfg().activity.keep_days) * DAY_MS;
         let me = self.key.public();
         if peer == me {
             return false;
@@ -187,7 +187,7 @@ impl Daemon {
             Ok(ids) if !ids.is_empty() => {
                 self.activity_arrived.notify_waiters();
                 // One machine never holds more than the whole log's worth here, between prunes too.
-                if let Err(e) = g.store.activity_cap_origin(&origin, self.cfg.activity.max_events) {
+                if let Err(e) = g.store.activity_cap_origin(&origin, self.cfg().activity.max_events) {
                     log(&format!("activity from {} not capped: {e:#}", peer.fmt_short()));
                 }
             }
@@ -210,7 +210,7 @@ impl Daemon {
     pub fn serve_history(&self, peer: &EndpointId, cursors: Vec<Cursor>) -> (Vec<WireEvent>, bool) {
         let me = self.key.public();
         let origin = me.to_string();
-        let cutoff = util::now_ms() - i64::from(self.cfg.activity.keep_days) * DAY_MS;
+        let cutoff = util::now_ms() - i64::from(self.cfg().activity.keep_days) * DAY_MS;
         let after: HashMap<String, u64> =
             cursors.into_iter().take(activity::MAX_PULL_CURSORS).map(|c| (c.session, c.after)).collect();
         // Which repositories' events `peer` may see is worked out once; only those are read, a part at a time, and
@@ -468,7 +468,7 @@ impl Daemon {
         let (Some(repo), Some(target), Some("edit" | "write")) = (&w.repo, &w.target, w.class.as_deref()) else {
             return Ok(());
         };
-        let window = i64::from(self.cfg.activity.overlap_minutes) * 60_000;
+        let window = i64::from(self.cfg().activity.overlap_minutes) * 60_000;
         let this = Side {
             origin: ev.origin.clone(),
             session: w.session.clone(),
@@ -498,14 +498,14 @@ impl Daemon {
                 return None;
             }
         };
-        let minutes = self.cfg.activity.overlap_minutes;
+        let minutes = self.cfg().activity.overlap_minutes;
         // What a teammate chose (its session's label) reaches this session's agent only as their messages would: not
         // at all from a person whose messages are refused, and without the label from one whose messages are held.
         let lines: Vec<String> = untold
             .iter()
             .filter_map(|o| {
                 let other = if o.a.origin == me && o.a.session == session { &o.b } else { &o.a };
-                let who = match self.cfg.policy_for(&other.person) {
+                let who = match self.cfg().policy_for(&other.person) {
                     Policy::Refuse => return None,
                     Policy::Hold => util::printable(&other.person),
                     Policy::Accept => format!("{}/{}", util::printable(&other.person), util::printable(&other.label)),
@@ -616,7 +616,8 @@ impl Daemon {
     /// Drops what the log keeps no longer: events older than `keep_days`, then the earliest to arrive beyond
     /// `max_events`.
     pub fn activity_prune(&self) {
-        let a = &self.cfg.activity;
+        let cfg = self.cfg();
+        let a = &cfg.activity;
         let cutoff = util::now_ms() - i64::from(a.keep_days) * DAY_MS;
         let g = self.inner.lock().unwrap();
         match g.store.activity_prune(cutoff, a.max_events, &self.key.public().to_string()) {
@@ -1290,7 +1291,7 @@ mod tests {
         // Nor the same path in another repository.
         w.d.take_activity(w.bob.public(), vec![wire(&ulid(), 1, &long_repo())], true);
         // Nor an edit outside the window.
-        let window = i64::from(w.d.cfg.activity.overlap_minutes) * 60_000;
+        let window = i64::from(w.d.cfg().activity.overlap_minutes) * 60_000;
         let old = WireEvent { at: now - window - 60_000, ..wire(&ulid(), 1, "acme/api") };
         w.d.take_activity(w.bob.public(), vec![old], true);
         assert_eq!(overlaps(&w.d).len(), before);

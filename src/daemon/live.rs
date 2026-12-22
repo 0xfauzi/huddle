@@ -617,8 +617,15 @@ impl Daemon {
             body,
             command: format!("{CLI} live {label}{}", if from_now { " --from-now" } else { "" }),
         };
-        let spec =
-            Spec { program, session_id: claude_id.clone(), folder: folder.clone(), mode: mode.clone(), model, env };
+        let spec = Spec {
+            program,
+            session_id: claude_id.clone(),
+            folder: folder.clone(),
+            mode: mode.clone(),
+            model,
+            env,
+            new: false,
+        };
         let cfg = config.clone();
         let then = move |d: &Arc<Daemon>| -> Result<String> {
             if let Some(why) = open_refusal(&cfg, &claude_id, None) {
@@ -646,6 +653,102 @@ impl Daemon {
         let mut started = self.begin_confirm(text, Box::new(then))?;
         started.note = Some(earlier);
         Ok(started)
+    }
+
+    /// A new Claude Code session, live from its start, in `folder` on this computer (the page's "New session"):
+    /// Claude Code started with a new session id, in its default permission mode and model, after the person confirms
+    /// the window. Otherwise as going live with a session that ran (`live_start`).
+    pub(super) async fn live_start_new(
+        self: &Arc<Self>,
+        conn: Option<u64>,
+        folder: &str,
+        env: Vec<(String, String)>,
+        program: Option<String>,
+    ) -> Result<ConfirmStarted> {
+        self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let home = crate::paths::user_home().display().to_string();
+        let expanded = match folder.trim().strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => format!("{home}{rest}"),
+            _ => folder.trim().to_string(),
+        };
+        let path = std::path::Path::new(&expanded);
+        if !path.is_absolute() || !path.is_dir() {
+            bail!("{} is not a folder on this computer.", util::one_line(folder, 200));
+        }
+        let folder = path.canonicalize()?.display().to_string();
+        if self.cfg().off_in(&folder) {
+            bail!("Sessions in {} stay off the network: put the folder back on first.", util::tilde(&folder));
+        }
+        let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+        let config = var("CLAUDE_CONFIG_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| var("HOME").map_or_else(crate::paths::claude_dir, |h| PathBuf::from(h).join(".claude")));
+        let program = program
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .ok_or_else(|| anyhow!("Claude Code (`claude`) was not found on this computer."))?;
+        let env: Vec<(String, String)> =
+            env.into_iter().filter(|(k, _)| !live_claude::DROPPED_VARS.contains(&k.as_str())).collect();
+        let claude_id = new_session_id();
+        let key = format!("{}:{claude_id}", crate::agent::CLAUDE_CODE);
+        let base =
+            std::path::Path::new(&folder).file_name().map(|n| util::slug(&n.to_string_lossy())).unwrap_or_default();
+        let label = if base.is_empty() { "session".to_string() } else { base };
+        let repo = crate::git::lookup(&folder).repo;
+        let shown = util::tilde(&folder);
+        let body = format!(
+            "Huddle will start {program} in {shown}, as a new Claude Code session, live from its start, until you end it.\n\n\
+             Permission mode: default. Model: Claude Code's default.\n\nTurns your guests send use your own plan and \
+             your own permission settings: calls your settings allow run in a guest's turn without asking. Every other \
+             permission request waits for you; guests cannot answer one.\n\nPeople who join see it from its start. \
+             Who may join is who you give the right to watch it in full.{}",
+            match conn {
+                Some(_) => "\n\nConfirming also lets the page that shows this code send prompts and allow requests.",
+                None => "",
+            },
+            program = program.display(),
+        );
+        let text = ConfirmText {
+            action: format!("Start a new live Claude Code session in {shown}"),
+            body,
+            command: super::confirm::ON_THE_PAGE.into(),
+        };
+        let spec = Spec {
+            program,
+            session_id: claude_id.clone(),
+            folder: folder.clone(),
+            mode: "default".into(),
+            model: None,
+            env,
+            new: true,
+        };
+        let then = move |d: &Arc<Daemon>| -> Result<String> {
+            // Its activity id now, under the name it will show by, so the live run and its hooks agree on it.
+            let id = {
+                let g = d.inner.lock().unwrap();
+                g.store.activity_pin_label(&key, &label, util::now_ms())?;
+                g.store.activity_session_of(&key)?.ok_or_else(|| anyhow!("no activity id for the new session"))?
+            };
+            {
+                let mut l = d.live.lock().unwrap();
+                if !l.starting.insert(id.clone()) {
+                    bail!("{label} is starting already.");
+                }
+                l.failed.remove(&id);
+            }
+            let started = Started {
+                label: label.clone(),
+                claude_id: claude_id.clone(),
+                folder: spec.folder.clone(),
+                pid: None,
+                proc_start: None,
+                config: config.display().to_string(),
+            };
+            d.save_started(&id, Some(started));
+            tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, config, spec, false));
+            Ok(format!("A new session in {shown} is starting, live."))
+        };
+        self.begin_confirm(text, Box::new(then))
     }
 
     /// The Codex home the session `key`'s hooks run with: the one they named, else this daemon's `CODEX_HOME`, else
@@ -3213,6 +3316,16 @@ fn guest_info(info: Info, home: &str) -> Info {
     }
 }
 
+/// A new Claude Code session id: a random version 4 UUID, as Claude Code makes them.
+fn new_session_id() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("system randomness");
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h = data_encoding::HEXLOWER.encode(&b);
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::joined::tests::*;
@@ -4306,5 +4419,14 @@ mod tests {
         live(&w).await;
         let e = w.a.live_start(Some(HOST_CONN), "web-1", Vec::new(), None, true).await.unwrap_err();
         assert!(e.to_string().contains("--from-now counts only when it goes live"), "{e}");
+    }
+
+    #[test]
+    fn a_new_session_id_is_a_version_4_uuid() {
+        let (a, b) = (new_session_id(), new_session_id());
+        assert_ne!(a, b);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), vec![8, 4, 4, 4, 12]);
+        assert!(parts[2].starts_with('4') && "89ab".contains(&parts[3][..1]), "{a}");
     }
 }

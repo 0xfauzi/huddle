@@ -2973,6 +2973,92 @@ go ahead (`end_live`). From a terminal, `huddle leave`, `huddle relay` and `hudd
 `huddle init` and `huddle join` do not (they print a team's details, and a live session before a team is rare; the
 daemon's log says it). Not changed: what the commands and the socket may do without a window.
 
+
+### The page's actions
+
+Phase 9, part 2. The requests under the screens the page will need for the team, projects, rights, the gate, the
+approval record and this computer; the screens wait for the owner. `src/daemon/web/actions.rs` (team, projects,
+rights, gate, approvals, record) and `src/daemon/web/computer.rs` (agents, settings, folders, relay, history, health,
+a new live session). Every route keeps the checks every page route has (the token, the exact Host, Origin and
+Sec-Fetch-Site, JSON only, 32 KiB at most), and every body refuses a field it does not know. One route takes more:
+`POST /api/record/check` reads up to 8 MiB (a choice), since a copy of the record is long.
+
+**What needs the window.** Anything that gives someone more, from the page, goes through Huddle's window, and
+several additions asked for together share one window that names them all. Taking something away happens at once.
+The routes call the same daemon functions the commands call; the socket and the commands are unchanged (what they may
+do without a window is still an open question for the owner).
+
+Team and people:
+
+- `GET /api/people`: each person, who let them in (the person whose computer signed their first computer's entry),
+  when, whether they are taken out, online, and whether their 12 words were compared (`verified`, `changed`: a
+  computer of theirs came after the comparison, `unverified`); and each of their computers, with who let it in, when,
+  online, the link and its round trip. No date for a comparison: the record of it keeps none.
+- `GET /api/people/words?person=`: the 12 words. `POST /api/people/compare {person, digest}`: through the window, as
+  `huddle verify`. `POST /api/people/forget {person}` and `POST /api/people/remove {who}`: at once.
+
+Projects:
+
+- `GET /api/projects`: projects, people, computers, repositories, admins, ended or not, and the repositories this
+  computer's sessions ran in.
+- `POST /api/projects/create {name, repos, people?, admins?}`: the project is made at once with its maker; the people
+  and admins asked for go through one window.
+- `POST /api/projects/change {project, add?, remove?, add_repos?, remove_repos?, add_admins?, remove_admins?,
+  archive?}`: removals and ending happen at once; additions go through one window, which names each person added,
+  their computers (a computer that joins a project is let in to it), each repository and each admin. The change is
+  checked on a copy of the team before the window goes up, so a change the person may not make is refused at once.
+
+Rights:
+
+- `GET /api/rights?ended=1`. `POST /api/rights/give {to, right, session | project, minutes}`: through the window, as
+  `huddle grant`, held to `grants.max_hours` by the same check. `POST /api/rights/take {grant?, to?, right?, all?}`:
+  at once.
+
+The gate:
+
+- `GET /api/gate`: as `huddle gate show`, read after the settings are checked, so it says whether each agent's entry
+  is in place.
+- `POST /api/gate/set {project, rules, approvers?, wait_secs?}`: rules that ask no less than before (every rule kept,
+  and no one answering who could not before) are set at once; any other change goes through a window that says what
+  will then run without asking. Naming approvers where anyone with the right could answer is a change of who answers,
+  so it goes through the window too. `POST /api/gate/clear {project}` and `POST /api/gate/off`: the window.
+  `POST /api/gate/on`: at once. After each change the agents' settings are written by the same function the command
+  uses (`setup::settle_gate`), and the reply says which files changed.
+
+Approvals and the record:
+
+- `GET /api/approvals`. `POST /api/approvals/refuse {request, note?}`: at once, with a note of up to 2000 bytes.
+- `GET /api/record?redact=1`: the export, as `huddle approvals export`. `POST /api/record/check {copy, strict?}`: the
+  same offline check as `huddle approvals verify` (`approval::verify_bundle`); in a team, the copy is held to this
+  team's id and founder.
+
+This computer:
+
+- `GET /api/agents`: each agent found here, connected or not, finished or not (what `huddle doctor` checks, from the
+  same function), the days in the last 14 with a session start, the last hook seen. `POST /api/agents {connect?,
+  disconnect?}`: disconnecting is at once; connecting goes through a window that lists each file it changes (a dry run
+  of `setup::apply`, the code `huddle setup` runs) and what connecting shows teammates, with the delivery setting.
+  `POST /api/agents/take-off`: every agent and the gate's entries, at once. The login service is not installed or
+  removed from the page: doing that stops the daemon serving the page.
+- `GET /api/settings`, `POST /api/settings {changes, end_live?}`: the settings in config.toml the design shows,
+  checked one by one (`src/settings.rs`) and written with `toml_edit`, so comments, order and keys this version does
+  not know stay. A change that shows teammates more (more delivery, `share_paths`, `share_unmanaged`, capture on,
+  `grants.max_hours` up, `lan` on) goes through the window, all of them in one; the rest are written at once. Most
+  apply in place; `lan`, `port`, `debug_log` and `tray` are read at start, so Huddle restarts for them (and the page
+  comes back), refused while a live session would end unless `end_live`.
+- `GET /api/folders`, `POST /api/folders {folder, off, end_live?}`: kept off at once; on again through the window.
+  Both restart Huddle, as `huddle folder` does. `POST /api/relay {url, end_live?}`: through the window, then a
+  restart.
+- `GET /api/history`, `POST /api/history/clear`: as `huddle history`.
+- `GET /api/health?peer=`: the doctor's sections, from the same code as `huddle doctor` (`doctor::sections`), the
+  report to copy (`doctor::report_text`), and what can be repaired: an agent's missing entries (through the
+  connect window) and the gate's entries (at once, since they only ask more). `POST /api/health/repair {repairs}`.
+- `POST /api/sessions/new {folder}`: a new Claude Code session in a folder, live from its start, through the window
+  `huddle live start` uses (`live_start_new`; Claude Code gets `--session-id` with a new id instead of `--resume`).
+  Measured only with the debug build's stand-in for Claude Code.
+
+Measured in `tests/e2e/actions.py` (two computers, the debug window, a stand-in for Claude Code; about 30 s).
+
 ### The page
 
 The owner's page specification decides what the page shows, its words, layout, colours and behaviour. This part says

@@ -32,6 +32,7 @@ mod proof;
 mod proto;
 mod relays;
 mod render;
+mod settings;
 mod setup;
 mod snapshot;
 mod statusline;
@@ -1318,7 +1319,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let g: GateShown =
                 link.call(Request::GateSet { project: project.clone(), rules, approvers, wait_secs }).await?;
             let p = g.policies.iter().find(|p| p.name == project || p.project == project).cloned();
-            let lines = if g.on { setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)? } else { Vec::new() };
+            let lines = if g.on { setup::settle_gate(&g)? } else { Vec::new() };
             settings_seen().await;
             if let Some(p) = p {
                 let who = if p.approvers.is_empty() {
@@ -1342,8 +1343,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateClear { project: project.clone() }).await?;
-            let spec = if g.on { g.spec.as_ref() } else { None };
-            let lines = setup::write_gate(&setup::exe()?, spec, false)?;
+            let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             println!(
                 "Project {project} has no policy now: its tool calls wait for nobody. Recorded in the approval record."
@@ -1383,7 +1383,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateOn).await?;
-            let lines = setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)?;
+            let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             if g.policies.is_empty() {
                 println!("The approval gate is on on this machine. No policy: no tool call needs approval.");

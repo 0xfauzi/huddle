@@ -1,0 +1,433 @@
+//! The settings of config.toml that Huddle's page shows and changes (DESIGN.md, "The page's actions"): each one's
+//! value, whether a change to it gives teammates more (and so goes through Huddle's window), and whether the daemon
+//! reads it only at start. Changes are written into the file as it is, so comments, the order of keys and keys this
+//! version does not know stay as they were.
+
+use crate::{
+    config::{Config, MAX_GRANT_HOURS, MAX_HISTORY_DAYS, Policy},
+    paths, util,
+};
+use anyhow::{Result, anyhow, bail};
+use serde_json::{Value, json};
+
+/// A setting the page may change.
+pub struct Setting {
+    /// Its key in config.toml, dotted (`activity.keep_days`).
+    pub key: &'static str,
+    /// The daemon reads it only at start: a change takes a restart.
+    pub restart: bool,
+}
+
+/// Every setting the page may change, but `inbound.people.<name>` (one per person, see `person_key`).
+pub const SETTINGS: &[Setting] = &[
+    Setting { key: "inbound.default", restart: false },
+    Setting { key: "share_paths", restart: false },
+    Setting { key: "share_unmanaged", restart: false },
+    Setting { key: "activity.capture", restart: false },
+    Setting { key: "activity.keep_days", restart: false },
+    Setting { key: "activity.max_events", restart: false },
+    Setting { key: "activity.overlap_minutes", restart: false },
+    Setting { key: "grants.max_hours", restart: false },
+    Setting { key: "history.keep_days", restart: false },
+    Setting { key: "lan", restart: true },
+    Setting { key: "port", restart: true },
+    Setting { key: "debug_log", restart: true },
+    Setting { key: "tray", restart: true },
+];
+
+/// The most changes one request carries (a choice: more than the page shows at once).
+pub const MAX_CHANGES: usize = 32;
+
+/// The person a `inbound.people.<name>` key names.
+pub fn person_key(key: &str) -> Option<&str> {
+    key.strip_prefix("inbound.people.").filter(|p| !p.is_empty() && p.len() <= 64 && util::slug(p) == *p)
+}
+
+fn setting(key: &str) -> Option<&'static Setting> {
+    static PERSON: Setting = Setting { key: "inbound.people", restart: false };
+    if person_key(key).is_some() {
+        return Some(&PERSON);
+    }
+    SETTINGS.iter().find(|s| s.key == key)
+}
+
+/// Whether a change to `key` takes a restart.
+pub fn needs_restart(key: &str) -> bool {
+    setting(key).is_some_and(|s| s.restart)
+}
+
+fn policy_word(p: Policy) -> &'static str {
+    match p {
+        Policy::Accept => "accept",
+        Policy::Hold => "hold",
+        Policy::Refuse => "refuse",
+    }
+}
+
+/// How much a policy lets in: refuse, hold, accept.
+fn policy_rank(p: Policy) -> u8 {
+    match p {
+        Policy::Refuse => 0,
+        Policy::Hold => 1,
+        Policy::Accept => 2,
+    }
+}
+
+/// The value of `key` in `c`, as the page reads it. `inbound.people.<name>` with no entry of its own: null.
+pub fn value(c: &Config, key: &str) -> Value {
+    if let Some(p) = person_key(key) {
+        return c.inbound.people.get(p).map_or(Value::Null, |p| json!(policy_word(*p)));
+    }
+    match key {
+        "inbound.default" => json!(policy_word(c.inbound.default)),
+        "share_paths" => json!(c.share_paths),
+        "share_unmanaged" => json!(c.share_unmanaged),
+        "activity.capture" => json!(c.activity.capture),
+        "activity.keep_days" => json!(c.activity.keep_days),
+        "activity.max_events" => json!(c.activity.max_events),
+        "activity.overlap_minutes" => json!(c.activity.overlap_minutes),
+        "grants.max_hours" => json!(c.grants.max_hours),
+        "history.keep_days" => json!(c.history.keep_days),
+        "lan" => json!(c.lan),
+        "port" => json!(c.port.unwrap_or(0)),
+        "debug_log" => json!(c.debug_log),
+        "tray" => json!(c.tray),
+        _ => Value::Null,
+    }
+}
+
+/// Every setting's value in `c`, and each person's own delivery entry.
+pub fn values(c: &Config) -> serde_json::Map<String, Value> {
+    let mut out: serde_json::Map<String, Value> =
+        SETTINGS.iter().map(|s| (s.key.to_string(), value(c, s.key))).collect();
+    for (p, policy) in &c.inbound.people {
+        out.insert(format!("inbound.people.{p}"), json!(policy_word(*policy)));
+    }
+    out
+}
+
+/// One change, checked: the key, the value to write (`None`: take the entry out, for a person's delivery), and what
+/// it does in words.
+#[derive(Debug, Clone)]
+pub struct Change {
+    pub key: String,
+    pub value: Option<toml_edit::Value>,
+    /// It gives teammates more than before (see `raises`).
+    pub raises: bool,
+    /// What the change does, in plain words, for the window and the reply.
+    pub said: String,
+}
+
+fn number(v: &Value, key: &str, max: u64) -> Result<u64> {
+    let n = v.as_u64().ok_or_else(|| anyhow!("{key} takes a whole number"))?;
+    if n > max {
+        bail!("{key} is at most {max}");
+    }
+    Ok(n)
+}
+
+fn flag(v: &Value, key: &str) -> Result<bool> {
+    v.as_bool().ok_or_else(|| anyhow!("{key} takes true or false"))
+}
+
+fn policy(v: &Value, key: &str) -> Result<Policy> {
+    match v.as_str() {
+        Some("accept") => Ok(Policy::Accept),
+        Some("hold") => Ok(Policy::Hold),
+        Some("refuse") => Ok(Policy::Refuse),
+        _ => bail!("{key} takes accept, hold or refuse"),
+    }
+}
+
+fn delivery(p: Policy) -> &'static str {
+    match p {
+        Policy::Accept => "delivered at once",
+        Policy::Hold => "held for you",
+        Policy::Refuse => "refused",
+    }
+}
+
+fn on_off(b: bool) -> &'static str {
+    if b { "on" } else { "off" }
+}
+
+/// Checks a change to `key` against `now` (the config as it is), and says what it does. A change gives teammates more,
+/// and so `raises`, when it lets more of their messages through, shows them more of this computer, keeps a longer
+/// grant possible, or lets this computer be found on the local network.
+pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
+    let int = |n: u64| Some(toml_edit::Value::from(n as i64));
+    let (value, raises, said) = if let Some(person) = person_key(key) {
+        let before = now.policy_for(person);
+        if v.is_null() {
+            let after = now.inbound.default;
+            (
+                None,
+                policy_rank(after) > policy_rank(before),
+                format!("Messages from {person}'s agents follow the rule for everyone: {}.", delivery(after)),
+            )
+        } else {
+            let after = policy(v, key)?;
+            (
+                Some(toml_edit::Value::from(policy_word(after))),
+                policy_rank(after) > policy_rank(before),
+                format!("Messages from {person}'s agents to yours are {}.", delivery(after)),
+            )
+        }
+    } else {
+        match key {
+            "inbound.default" => {
+                let after = policy(v, key)?;
+                (
+                    Some(toml_edit::Value::from(policy_word(after))),
+                    policy_rank(after) > policy_rank(now.inbound.default),
+                    format!(
+                        "Messages from teammates' agents to yours are {}, unless a person has a rule of their own.",
+                        delivery(after)
+                    ),
+                )
+            }
+            "share_paths" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    b && !now.share_paths,
+                    if b {
+                        "Teammates see the full folder your sessions run in.".into()
+                    } else {
+                        "Teammates see the last folder and the branch of where your sessions run, not the full path."
+                            .into()
+                    },
+                )
+            }
+            "share_unmanaged" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    b && !now.share_unmanaged,
+                    if b {
+                        "Claude Code sessions started without Huddle are shown to teammates.".into()
+                    } else {
+                        "Claude Code sessions started without Huddle are not shown to teammates.".into()
+                    },
+                )
+            }
+            "activity.capture" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    b && !now.activity.capture,
+                    format!(
+                        "What your sessions do (tools used and files touched, never their text) is logged and shown to who may see the session: {}.",
+                        on_off(b)
+                    ),
+                )
+            }
+            "activity.keep_days" => {
+                let n = number(v, key, 3650)?;
+                (int(n), false, format!("The activity log keeps {n} days."))
+            }
+            "activity.max_events" => {
+                let n = number(v, key, 10_000_000)?;
+                (int(n), false, format!("The activity log keeps at most {n} events."))
+            }
+            "activity.overlap_minutes" => {
+                let n = number(v, key, 24 * 60)?;
+                (
+                    int(n),
+                    false,
+                    format!("Two sessions are changing the same file when they touch it within {n} minutes."),
+                )
+            }
+            "grants.max_hours" => {
+                let n = number(v, key, u64::from(MAX_GRANT_HOURS))?;
+                if n == 0 {
+                    bail!("grants.max_hours is at least 1");
+                }
+                (int(n), n > u64::from(now.grants.max_hours), format!("Access you give lasts at most {n} hours."))
+            }
+            "history.keep_days" => {
+                let n = number(v, key, u64::from(MAX_HISTORY_DAYS))?;
+                (
+                    int(n),
+                    false,
+                    if n == 0 {
+                        "Huddle keeps no turns of sessions here, and deletes those it kept.".into()
+                    } else {
+                        format!("Huddle keeps the turns of sessions you were in for {n} days, on this computer only.")
+                    },
+                )
+            }
+            "lan" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    b && !now.lan,
+                    if b {
+                        "Huddle looks for teammates on this local network, and other computers on it can see this one is there.".into()
+                    } else {
+                        "Huddle does not look for teammates on this local network.".into()
+                    },
+                )
+            }
+            "port" => {
+                let n = number(v, key, u64::from(u16::MAX))?;
+                (
+                    int(n),
+                    false,
+                    if n == 0 {
+                        "Teammates reach this computer on any free port.".into()
+                    } else {
+                        format!("Teammates reach this computer on UDP port {n}.")
+                    },
+                )
+            }
+            "debug_log" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    false,
+                    format!("A debug log of the network is written on this computer: {}.", on_off(b)),
+                )
+            }
+            "tray" => {
+                let b = flag(v, key)?;
+                (Some(b.into()), false, format!("Huddle shows in the menu bar: {}.", on_off(b)))
+            }
+            _ => bail!("{} is not a setting the page changes", util::one_line(key, 64)),
+        }
+    };
+    Ok(Change { key: key.to_string(), value, raises, said })
+}
+
+/// The config file's text with `changes` made, keeping everything else as written. Refuses a file that does not read,
+/// and a result that would not (so nothing is ever written that Huddle cannot read back).
+pub fn edit(text: &str, changes: &[Change]) -> Result<String> {
+    let file = paths::config();
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| anyhow!("fix {} first: {e}", file.display()))?;
+    toml::from_str::<Config>(text).map_err(|e| anyhow!("fix {} first: {e}", file.display()))?;
+    for c in changes {
+        let parts: Vec<&str> = match person_key(&c.key) {
+            Some(p) => vec!["inbound", "people", p],
+            None => c.key.split('.').collect(),
+        };
+        let (last, tables) = parts.split_last().expect("a key has a name");
+        let mut at: &mut dyn toml_edit::TableLike = doc.as_table_mut();
+        for t in tables {
+            let entry = at.entry(t).or_insert(toml_edit::table());
+            at = entry.as_table_like_mut().ok_or_else(|| anyhow!("fix {} first: `{t}` is a table", file.display()))?;
+        }
+        match &c.value {
+            // A key already there keeps its place, the comments above it and the one after its value.
+            Some(v) => match at.get_mut(last).and_then(|i| i.as_value_mut()) {
+                Some(old) => {
+                    let decor = old.decor().clone();
+                    *old = v.clone();
+                    *old.decor_mut() = decor;
+                }
+                None => {
+                    at.insert(last, toml_edit::Item::Value(v.clone()));
+                }
+            },
+            None => {
+                at.remove(last);
+            }
+        }
+    }
+    let out = doc.to_string();
+    toml::from_str::<Config>(&out).map_err(|e| anyhow!("the change would not read back: {e}"))?;
+    Ok(out)
+}
+
+/// Makes `changes` in the config file. Returns whether the file changed.
+pub fn write(changes: &[Change]) -> Result<bool> {
+    let file = paths::config();
+    let text = match std::fs::read_to_string(&file) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let out = edit(&text, changes)?;
+    if out == text {
+        return Ok(false);
+    }
+    paths::ensure_home()?;
+    util::write_atomic(&file, out)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_keeps_comments_order_and_keys_this_version_does_not_know() {
+        let text = "# my settings\nperson = \"alex\" # me\nfuture_key = 3\n\n[activity]\n# how long\nkeep_days = 14\n\n[later]\nx = \"y\"\n";
+        let now: Config = toml::from_str(text).unwrap();
+        let changes = vec![
+            check(&now, "activity.keep_days", &json!(30)).unwrap(),
+            check(&now, "share_paths", &json!(true)).unwrap(),
+            check(&now, "inbound.people.bob", &json!("hold")).unwrap(),
+        ];
+        let out = edit(text, &changes).unwrap();
+        assert!(out.starts_with("# my settings\nperson = \"alex\" # me\nfuture_key = 3\n"), "{out}");
+        assert!(out.contains("# how long\nkeep_days = 30\n"), "{out}");
+        assert!(out.contains("[later]\nx = \"y\"\n"), "{out}");
+        let c: Config = toml::from_str(&out).unwrap();
+        assert_eq!(c.activity.keep_days, 30);
+        assert!(c.share_paths);
+        assert_eq!(c.policy_for("bob"), Policy::Hold);
+        // Taking a person's own rule out.
+        let again = edit(&out, &[check(&c, "inbound.people.bob", &Value::Null).unwrap()]).unwrap();
+        assert_eq!(toml::from_str::<Config>(&again).unwrap().policy_for("bob"), Policy::Accept);
+    }
+
+    #[test]
+    fn more_for_teammates_is_told_apart_from_less() {
+        let now = Config::default();
+        let raises = |k: &str, v: Value| check(&now, k, &v).unwrap().raises;
+        // The defaults: deliver, no full paths, capture on, 8 hours, LAN on.
+        assert!(!raises("inbound.default", json!("hold")));
+        assert!(!raises("inbound.default", json!("accept")), "the same is not more");
+        assert!(raises("share_paths", json!(true)));
+        assert!(!raises("share_paths", json!(false)));
+        assert!(raises("share_unmanaged", json!(true)));
+        assert!(raises("grants.max_hours", json!(9)));
+        assert!(!raises("grants.max_hours", json!(2)));
+        assert!(!raises("activity.capture", json!(false)));
+        assert!(!raises("lan", json!(false)));
+        let held = Config { inbound: crate::config::Inbound { default: Policy::Hold, ..Default::default() }, ..now };
+        assert!(check(&held, "inbound.default", &json!("accept")).unwrap().raises);
+        assert!(check(&held, "inbound.people.bob", &json!("accept")).unwrap().raises);
+        assert!(!check(&held, "inbound.people.bob", &json!("refuse")).unwrap().raises);
+    }
+
+    #[test]
+    fn what_is_not_a_setting_or_not_its_kind_is_refused() {
+        let now = Config::default();
+        for (k, v) in [
+            ("person", json!("eve")),
+            ("folders", json!({})),
+            ("share_paths", json!("yes")),
+            ("grants.max_hours", json!(0)),
+            ("grants.max_hours", json!(500)),
+            ("history.keep_days", json!(-1)),
+            ("port", json!(70000)),
+            ("inbound.default", json!("maybe")),
+            ("inbound.people.Bob Smith", json!("hold")),
+            ("reason", json!(true)),
+        ] {
+            assert!(check(&now, k, &v).is_err(), "{k} = {v}");
+        }
+        assert!(needs_restart("lan") && needs_restart("port") && !needs_restart("share_paths"));
+        assert!(!needs_restart("inbound.people.bob"));
+    }
+
+    #[test]
+    fn a_file_that_does_not_read_is_left_alone() {
+        let now = Config::default();
+        let c = check(&now, "lan", &json!(false)).unwrap();
+        assert!(edit("lan = [", std::slice::from_ref(&c)).is_err());
+        assert!(edit("lan = \"x\"", std::slice::from_ref(&c)).is_err(), "a value of the wrong kind");
+        assert!(edit("inbound = 3\n", &[check(&now, "inbound.default", &json!("hold")).unwrap()]).is_err());
+    }
+}

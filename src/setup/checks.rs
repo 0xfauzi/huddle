@@ -39,6 +39,8 @@ fn present(a: &Agent) -> bool {
 
 /// One agent's checks, under its name.
 pub struct AgentChecks {
+    /// As `setup` names it (`claude`, `codex`).
+    pub id: &'static str,
     pub name: &'static str,
     pub checks: Vec<Check>,
 }
@@ -72,7 +74,7 @@ pub fn agent_checks(exe: &Path, versions: bool) -> (Vec<AgentChecks>, Vec<&'stat
             "codex" => codex_checks(a, exe),
             _ => other_checks(a, exe),
         });
-        found.push(AgentChecks { name: a.name, checks });
+        found.push(AgentChecks { id: a.id, name: a.name, checks });
     }
     (found, missing)
 }
