@@ -959,6 +959,19 @@ pub struct Strand {
     pub turns: Vec<TurnBrief>,
     /// Turns kept but not listed (a long session: the latest `MAX_BRIEF` are).
     pub older_turns: i64,
+    /// What each driver asked as they took the wheel: the first prompt of the session and of each stretch a driver
+    /// drove, on one line. Only for a session this person is in, as its turns are.
+    #[serde(default)]
+    pub asks: Vec<Ask>,
+}
+
+/// The first prompt of a stretch one driver drove (see [`Strand::asks`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ask {
+    pub at: i64,
+    /// Who drove that stretch: a guest's name, None for the host.
+    pub by: Option<String>,
+    pub text: String,
 }
 
 /// The most turns listed per session in the project view (a choice; the page folds older ones).
