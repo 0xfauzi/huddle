@@ -64,7 +64,7 @@ const HOME_CHECK: Duration = Duration::from_secs(5);
 const MAX_WAIT: u64 = 600;
 
 /// Runs the daemon. Only one runs per state folder (`HUDDLE_HOME`): a second one exits, or with `service` waits its turn.
-pub async fn run(service: bool) -> Result<()> {
+pub async fn run(service: bool, after: bool) -> Result<()> {
     // Windows runs what starts at logon in a console window of its own: carry on in a hidden process instead.
     #[cfg(windows)]
     if service && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
@@ -72,13 +72,19 @@ pub async fn run(service: bool) -> Result<()> {
         return Ok(());
     }
     paths::ensure_home()?;
-    let lock = tokio::task::spawn_blocking(move || util::lock(&paths::lock(), service)).await??;
+    let lock = if after {
+        next_lock().await?
+    } else {
+        tokio::task::spawn_blocking(move || util::lock(&paths::lock(), service)).await??
+    };
     let Some(_lock) = lock else {
         log("another daemon is already running");
         return Ok(());
     };
     let mut listener = ipc::Listener::bind()?;
     let daemon = Arc::new(Daemon::open()?);
+    // Pages the daemon before this one handed over come back first, before anything slower.
+    daemon.web_take_over().await;
     if daemon.cfg.debug_log {
         daemon.known_to_debug_log(daemon.team_state().as_ref());
         match crate::debuglog::start() {
@@ -121,6 +127,24 @@ pub async fn run(service: bool) -> Result<()> {
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
+    }
+}
+
+/// How long the daemon a restart starts waits for the one before it to let go (a choice).
+const NEXT_WAIT: Duration = Duration::from_secs(30);
+
+/// The lock, for the daemon a restart started (`daemon --after`): once the one before it has gone. Not had in
+/// `NEXT_WAIT` (another daemon got it first, started by a command or the service): `None`, and it exits.
+async fn next_lock() -> Result<Option<util::Lock>> {
+    let until = Instant::now() + NEXT_WAIT;
+    loop {
+        if let Some(l) = tokio::task::spawn_blocking(|| util::lock(&paths::lock(), false)).await?? {
+            return Ok(Some(l));
+        }
+        if Instant::now() >= until {
+            return Ok(None);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
@@ -731,8 +755,13 @@ impl Daemon {
             Request::GateOn => json!(self.gate_turn(true)?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
-                self.restart_soon();
+                self.stop_soon();
                 Value::Null
+            }
+            Request::Restart => {
+                let ends = self.restart_ends();
+                self.restart_soon();
+                json!(ends)
             }
         })
     }
@@ -761,12 +790,39 @@ impl Daemon {
     }
 
     /// Exits shortly (after the reply goes out). The service manager, or the next client, starts a fresh
-    /// daemon, which picks up changed config and team state.
+    /// daemon, which picks up changed config and team state. Each open page is handed a one-use code to come back
+    /// with (see `web`), and when one is open and no service manager will start the next daemon, this one starts it.
     fn restart_soon(self: &Arc<Self>) {
+        let ends = self.restart_ends();
+        if !ends.is_empty() {
+            log(&format!("restarting, which ends: {}", ends.join(", ")));
+        }
+        let handed = self.web_hand_over();
+        let this = self.clone();
+        tokio::spawn(async move {
+            if handed {
+                // The codes reach the pages' streams, and the reply that asked for the restart goes out.
+                tokio::time::sleep(web::HAND_OVER_WAIT).await;
+            }
+            this.shut_down().await;
+            // Windows has no service manager to bring us back: start the one that takes over once we're gone.
+            let service = crate::setup::service_installed();
+            if cfg!(windows) && service {
+                let _ = crate::client::start_daemon(true);
+            } else if handed && !service {
+                let _ = crate::client::start_next_daemon();
+            }
+            crate::debuglog::flush();
+            std::process::exit(0);
+        });
+    }
+
+    /// Exits shortly, as `huddle stop` asks: open pages see Huddle stop. Where the service is installed, the service
+    /// manager (or on Windows, this daemon) starts the next one.
+    fn stop_soon(self: &Arc<Self>) {
         let this = self.clone();
         tokio::spawn(async move {
             this.shut_down().await;
-            // Windows has no service manager to bring us back: start the one that takes over once we're gone.
             #[cfg(windows)]
             if crate::setup::service_installed() {
                 let _ = crate::client::start_daemon(true);
@@ -788,6 +844,7 @@ impl Daemon {
 
     /// Before an exit: guests of sessions hosted here hear why their join ends, the network closes, the socket goes.
     async fn shut_down(&self) {
+        self.web_stop();
         self.drive_shutdown();
         tokio::time::sleep(Duration::from_millis(150)).await;
         if let Some(net) = self.net() {

@@ -286,10 +286,20 @@ async fn connect_or_start(start: bool) -> Result<ipc::Stream> {
 /// Starts `huddle daemon` (`--service` with `service`) detached from this process group, logging to
 /// `~/.huddle/daemon.log`.
 pub fn start_daemon(service: bool) -> Result<std::process::Child> {
+    spawn_daemon(service.then_some("--service"))
+}
+
+/// Starts the daemon that takes over from this one once it has exited (`huddle daemon --after`), for a restart no
+/// service manager follows.
+pub fn start_next_daemon() -> Result<std::process::Child> {
+    spawn_daemon(Some("--after"))
+}
+
+fn spawn_daemon(flag: Option<&str>) -> Result<std::process::Child> {
     paths::ensure_home()?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(paths::log())?;
     let mut cmd = Command::new(crate::util::current_exe()?);
-    cmd.arg("daemon").args(service.then_some("--service")).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    cmd.arg("daemon").args(flag).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
     #[cfg(unix)]
     let child = std::os::unix::process::CommandExt::process_group(&mut cmd, 0).spawn()?;
     #[cfg(windows)]

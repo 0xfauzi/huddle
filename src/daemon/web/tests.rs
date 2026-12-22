@@ -224,3 +224,189 @@ async fn idle_connections_do_not_lock_out_the_page() {
     drop(idle);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_page_comes_back_only_from_the_page_itself() {
+    // No token: the code in the body stands for it. Every other check a `POST` gets still holds.
+    assert_eq!(ask(Method::POST, "/resume", &[HOST, ORIGIN, JSON]), Ok(Route::Resume));
+    assert_eq!(
+        ask(Method::POST, "/resume", &[HOST, ORIGIN, JSON, ("sec-fetch-site", "same-origin")]),
+        Ok(Route::Resume)
+    );
+    assert_eq!(ask(Method::POST, "/resume", &[HOST, JSON]), Err(StatusCode::FORBIDDEN), "no Origin");
+    for origin in ["null", "http://attacker.example", "http://localhost:41234", "http://127.0.0.1:41235"] {
+        assert_eq!(ask(Method::POST, "/resume", &[HOST, JSON, ("origin", origin)]), Err(StatusCode::FORBIDDEN));
+    }
+    let form = ("content-type", "application/x-www-form-urlencoded");
+    assert_eq!(ask(Method::POST, "/resume", &[HOST, ORIGIN, form]), Err(StatusCode::FORBIDDEN));
+    assert_eq!(
+        ask(Method::POST, "/resume", &[HOST, ORIGIN, JSON, ("sec-fetch-site", "cross-site")]),
+        Err(StatusCode::FORBIDDEN)
+    );
+    assert_eq!(ask(Method::GET, "/resume", &[HOST, ORIGIN]), Err(StatusCode::METHOD_NOT_ALLOWED));
+    assert_eq!(ask(Method::POST, "/resume", &[("host", "localhost:41234"), ORIGIN, JSON]), Err(StatusCode::FORBIDDEN));
+}
+
+/// One request on its own connection; the status and the body.
+async fn http(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    for (k, v) in headers {
+        req += &format!("{k}: {v}\r\n");
+    }
+    req += &format!("Content-Length: {}\r\n\r\n{body}", body.len());
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut got = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut got)).await.unwrap().unwrap();
+    let text = String::from_utf8_lossy(&got).to_string();
+    let status = text.get(9..12).and_then(|c| c.parse().ok()).unwrap_or(0);
+    (status, text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default())
+}
+
+/// A page opened on one daemon, and that daemon handing it over to the next (as a restart does).
+async fn handed_over() -> (Arc<Daemon>, Arc<Daemon>, PathBuf, u16, String, String, String) {
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *old.web.lock().unwrap() = Web::at(dir.clone());
+    let opened = old.page_open(None).await.unwrap();
+    let file = std::fs::read_to_string(&opened.file).unwrap();
+    let code = file.split("name=\"code\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let form = [("Content-Type", "application/x-www-form-urlencoded"), ("Origin", "null")];
+    let (status, page) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    assert_eq!(status, 200);
+    let token = page.split("\"token\":\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(old.web_hand_over(), "a page is open: it is handed over");
+    let bye = old.web_bye(&token).unwrap();
+    let (code, answer) = (bye["code"].as_str().unwrap().to_string(), bye["answer"].as_str().unwrap().to_string());
+    old.web_stop();
+    let new = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *new.web.lock().unwrap() = Web::at(dir.clone());
+    (old, new, dir, opened.port, token, code, answer)
+}
+
+#[tokio::test]
+async fn a_page_reconnects_once_to_the_next_daemon_with_its_code() {
+    let (old, new, dir, port, token, code, answer) = handed_over().await;
+    let over = dir.join(HAND_OVER_FILE);
+    let held = std::fs::read_to_string(&over).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&over).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+    // The file holds the code's hash, never the code, nor the page's token.
+    assert!(!held.contains(&code) && !held.contains(&token), "{held}");
+    assert!(held.contains(blake3::hash(code.as_bytes()).to_hex().as_str()));
+    drop(old);
+    new.web_take_over().await;
+    assert!(!over.exists(), "the file goes once read");
+    let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
+    let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    // The same port; a code nobody was given, or no code, opens nothing.
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": random_hex() }).to_string()).await;
+    assert_eq!(s, 403);
+    let (s, _) = http(port, "POST", "/resume", &post, "{}").await;
+    assert_eq!(s, 403);
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": code, "more": 1 }).to_string()).await;
+    assert_eq!(s, 403, "unknown fields");
+    // The old token is nothing here.
+    let (s, _) = http(port, "GET", "/api/team", &[("X-Huddle-Token", &token)], "").await;
+    assert_eq!(s, 403);
+    let (s, body) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    assert_eq!(s, 200, "{body}");
+    let got: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(got["answer"], json!(answer), "the answer the page checks");
+    let fresh = got["token"].as_str().unwrap().to_string();
+    assert!(is_hex128(&fresh) && fresh != token);
+    let (s, body) = http(port, "GET", "/api/team", &[("X-Huddle-Token", &fresh)], "").await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["team"], Value::Null);
+    // Used once: a second use is refused and closes the page it opened (two programs held the code).
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    assert_eq!(s, 403);
+    let (s, _) = http(port, "GET", "/api/team", &[("X-Huddle-Token", &fresh)], "").await;
+    assert_eq!(s, 403);
+    new.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn an_old_hand_over_brings_no_page_back() {
+    let (old, new, dir, port, _token, code, _answer) = handed_over().await;
+    drop(old);
+    let over = dir.join(HAND_OVER_FILE);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&over).unwrap()).unwrap();
+    v["at"] = json!(now_ms() - LAUNCH_MS - 1);
+    std::fs::write(&over, serde_json::to_vec(&v).unwrap()).unwrap();
+    new.web_take_over().await;
+    assert!(!over.exists(), "an old file goes too");
+    assert!(new.web.lock().unwrap().server.is_none() && new.web.lock().unwrap().resumes.is_empty());
+    let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
+    let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let refused = tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err()
+    })
+    .await
+    .unwrap_or(true);
+    if !refused {
+        let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+        assert_ne!(s, 200);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn no_page_open_nothing_handed_over() {
+    let d = super::super::test_daemon(crate::config::Config::default());
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    *d.web.lock().unwrap() = Web::at(dir.clone());
+    assert!(!d.web_hand_over());
+    assert!(!dir.join(HAND_OVER_FILE).exists());
+}
+
+#[tokio::test]
+async fn before_a_team_the_page_reads_what_a_link_holds_and_nothing_more() {
+    let d =
+        Arc::new(super::super::test_daemon(crate::config::Config { person: Some("eli".into()), ..Default::default() }));
+    let t = d.page_team();
+    assert_eq!(t["team"], Value::Null);
+    assert_eq!(t["me"], json!("eli"));
+    let v = d.page_view(None, None).unwrap();
+    assert_eq!(v["team"], Value::Null, "the view says there is no team");
+    let read = |text: &str| {
+        let d = d.clone();
+        let body = json!({ "link": text }).to_string();
+        async move {
+            let r = d.web_team(TOKEN, "read", body.as_bytes()).await;
+            let b = r.into_body().collect().await.unwrap().to_bytes();
+            serde_json::from_slice::<Value>(&b).unwrap()
+        }
+    };
+    let words = crate::invite::generate();
+    assert_eq!(read(&words.replace('-', " ")).await, json!({ "kind": "words", "here": null }));
+    let bad = read("https://chat.example.invalid/m/1").await;
+    assert_eq!(bad["refusal"], json!({ "kind": "bad" }), "{bad}");
+    let key = iroh::SecretKey::generate();
+    let team = crate::team::TeamState::found("acme", "alice", "mbp", &key);
+    let link = crate::team::Ticket {
+        team: team.id.clone(),
+        name: "acme".into(),
+        secret: "00112233445566778899aabbccddeeff".into(),
+        relay: None,
+        hint_relay: None,
+        hint_ips: Vec::new(),
+        peers: vec![key.public()],
+    }
+    .encode();
+    let got = read(&format!("huddle join {link}")).await;
+    assert_eq!(got, json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "here": null }));
+    // Unknown fields, and things that are not routes, are refused.
+    let r = d.web_team(TOKEN, "read", br#"{"link":"x","as":"y"}"#).await;
+    assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(d.web_team(TOKEN, "nothing", b"{}").await.status(), StatusCode::NOT_FOUND);
+    // A name too long for the page is refused before anything runs.
+    let long = json!({ "name": "a".repeat(201) }).to_string();
+    assert_eq!(d.web_team(TOKEN, "start", long.as_bytes()).await.status(), StatusCode::BAD_REQUEST);
+}

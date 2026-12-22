@@ -102,3 +102,8 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
+- **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this
+  computer. An open page comes back by itself on the next one, with a one-use code it was handed on its stream (DESIGN.md,
+  "The page before a team, and across a restart"); while it waits it draws nothing new, and its screen reader line says
+  "Huddle on this computer is starting again." and then "Huddle is back.". `huddle stop` still stops, and the page shows
+  that Huddle stopped, as before. The screens for starting and joining are not built yet.

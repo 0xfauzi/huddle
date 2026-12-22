@@ -2814,8 +2814,11 @@ most 2 event streams (a choice).
 - everything else: the token, an exact `Origin: http://127.0.0.1:PORT` on every `POST`, `Content-Type:
   application/json`, a body of at most 32 KiB, headers of at most 8 KiB, and only these routes (changed in step 2:
   one action route that takes `live::Action`, where the daemon decides by the session's role): `GET /events`,
-  `/api/view`, `/api/diff`, `/api/confirm`; `POST /api/act`, `/api/view-act`, `/api/start`, `/api/bind`,
-  `/api/join`, `/api/grant`; and the stylesheet, script and fonts under `/a/KEY/` with the page's own key;
+  `/api/view`, `/api/diff`, `/api/confirm`, `/api/team`; `POST /api/act`, `/api/view-act`, `/api/start`, `/api/bind`,
+  `/api/join`, `/api/grant`, `/api/team/start`, `/read`, `/join`, `/leave`, `/link`, `/words` (see "The page before
+  a team, and across a restart"); and the stylesheet, script and fonts under `/a/KEY/` with the page's own key;
+- `/resume`: as any `POST` (exact `Origin`, JSON, `Sec-Fetch-Site`), but with a reconnect code in a body of at most
+  256 bytes in place of the token;
 - a `Sec-Fetch-Site` other than `same-origin`, a header given twice, an absolute address, an `Upgrade` header (no
   WebSocket) or a body field the route does not know is refused;
 - `OPTIONS` is always refused, so no cross-origin request with the token header can be made. Measured: a page on
@@ -2889,6 +2892,86 @@ mode is not used there; the folder's access list is the user profile's. The conf
 `SendInput` from any program of the same user ("Confirming in person", 5), so binding protects less there than on
 Linux under Wayland. Claude Code's registry and `procStart` there, and Codex's control socket there, are
 unverified, so a Codex session on Windows stays in forward mode.
+
+### The page before a team, and across a restart
+
+Phase 9, part 1. What the page needs under the screens for starting, joining and leaving a team; the screens
+themselves wait for the owner. `src/daemon/web/lifecycle.rs`.
+
+**Before a team.** The page opens and works with no team (measured in phase 9's map). `GET /api/view` now says
+`"team": null` then, and `GET /api/team` says whether this computer is in a team (its name, how many people and
+computers, whether anyone else is in it), who this computer is, and the name Huddle would take for this person (the
+one `huddle init` takes when no name is given).
+
+**Routes.** Each runs the daemon work the command runs, and nothing else:
+
+- `POST /api/team/start {name, person?}`: `CreateTeam`, as `huddle init`.
+- `POST /api/team/read {link}`: reads pasted text without joining and without asking anyone: four words, or a team
+  link alone, in an invite line or in a web link. For a link it says only what the link holds that a person can use:
+  the team's name, how many computers it names to ask, and whether the team runs its own relay. Never its secret or
+  the team's id. And the team this computer is in now, if any.
+- `POST /api/team/join {link, person?, leave?}`: `Join`, as `huddle join`. With `leave`, it first leaves the team
+  this computer is in (the guided setup's "Leave it and join this team instead?"); if the join then fails, the daemon
+  restarts as a computer in no team, and the reply says both.
+- `POST /api/team/leave {force?}`: `Leave`.
+- `POST /api/team/link {new?}`: the team link and the line to send (`huddle join <link>`, the same `invite_line` the
+  command prints); with `new`, a new link first, so the old one stops.
+- `POST /api/team/words {me?, hours?}`: four words for one person (`Invite`) at once, as the link: neither gives anyone
+  rights over this computer. With `me`, four words that let another computer join as this person, and count as this
+  person's computer in each project this computer is in: that adds rights, so the page gets them only through
+  Huddle's window, whose text says exactly that, for how long, and that they work once. The words come back as the
+  window's outcome (`/api/confirm`). `huddle invite --me` and the socket are unchanged (an open question for the owner).
+
+A refused join says which refusal it is, from the same function the guided setup now uses (`invite::refusal`): `bad`
+(no link or words, or a link cut short), `old` (the link was replaced, or its maker left), `used` (words used or out
+of time, when the inviting machine says so), `taken` (the name), `theirs` (words made for another computer of a named
+person: join as them), `other` (this computer is in another team with other people), `offline` (no computer on the
+link answered), `unanswered` (no computer answered four words: used, out of time and offline cannot be told apart,
+since the computer that made them stops answering once they are used), `name`, or `failed`. Pasted text is read by one
+function too (`invite::read`), used by `huddle join`, the guided setup and the page, so the three never disagree on
+what a link is. Measured end to end in `tests/e2e/lifecycle.py`: `bad`, `old`, `theirs`, `taken`, `other`. Not
+measured: `used`, `offline`, `unanswered`, `name`.
+
+**Across a restart: a single-use reconnect, not applying changes in place.** Starting or joining a team, leaving one,
+a new relay and `huddle folder` restart the daemon, and an open page used to end with it. Applying these without
+exiting would mean making who this computer is (`person`, `machine`, read at start and used in about 250 places), its
+settings and everything started only in a team changeable while the daemon runs. A reconnect needs none of that, and
+it also covers restarts a terminal asks for. The smallest experiment that shows it works was run first (a page in
+Chromium served from `127.0.0.1:P`; the server handed it a code on its stream and exited, closing every connection
+from its side; a second server bound the same port at once, which `SO_REUSEADDR` allows over the first one's closed
+connections, and took the code once): the page came back in 761 ms, with its script's state intact, and a second code
+was refused (one run, Linux). Built:
+
+- Before it exits, the daemon gives each open page a 128-bit reconnect code and a 128-bit answer: on the page's event
+  stream (a `restart` line) and in the reply to the page that asked for the restart. It writes `live/hand-over.json`
+  (mode 600, folder 700): the port, each code's blake3 hash (never the code, never a token), its answer and the
+  page's static key. It waits 400 ms (a choice) for these to go out, stops taking connections, and exits. When no
+  service manager starts the next daemon, it starts one itself: with no service installed, `daemon --after`, which
+  waits up to 30 s (a choice) for the lock and exits if another daemon got it first; with Windows' logon entry,
+  `daemon --service`, as before.
+- The next daemon reads the file first thing and deletes it, read or not. A file older than 60 s (the launch code's
+  time) brings nothing back. It serves the same port (it tries for 4 s while the one before lets go), so the page
+  stays on its own origin and every check stays as it was. `POST /resume {code}` gives a new token once; a second use
+  is refused and closes the page the first opened, as a launch code claimed twice does. The reply carries the answer,
+  and the page takes the new token only if the answer is the one it was given: a program that took the port in the
+  gap learns a code that opens nothing and cannot pass for Huddle.
+- page.js keeps the code in memory; when its stream ends it posts it every 500 ms for up to 60 s, then reads the view
+  again with the new token. A page whose stream was not open when the daemon exited has no code, and shows that Huddle
+  stopped, as before. Nothing else in page.js changed.
+- `huddle stop` stops and hands nothing over (people and tests use it to stop Huddle). `huddle folder` now asks for a
+  restart (`Restart`, new on the socket; a daemon from before it is stopped instead), so a page open while a folder
+  changes comes back.
+
+What a page could reconnect with is never something another program or site could guess or replay: 128 random bits,
+known only to the page and the daemon that made it, good once and for 60 s, and only from the page's own origin. The
+file holds a hash a program of this user could read, but not the code. What is left is what the launch file leaves: a
+program of the same user that can read the browser's memory.
+
+**Live sessions are not ended silently.** A restart ends each session that runs live here and each session here that
+teammates joined (`restart_ends`). The page's start, join and leave are refused with the list unless the page says to
+go ahead (`end_live`). From a terminal, `huddle leave`, `huddle relay` and `huddle folder` say what the restart ended;
+`huddle init` and `huddle join` do not (they print a team's details, and a live session before a team is rare; the
+daemon's log says it). Not changed: what the commands and the socket may do without a window.
 
 ### The page
 

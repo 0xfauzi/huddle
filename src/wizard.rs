@@ -35,11 +35,7 @@ fn name_ok(s: &str) -> Result<(), &'static str> {
 }
 
 fn invite_ok(s: &str) -> Result<(), &'static str> {
-    if crate::team::Ticket::is_ticket(s) || invite::normalize(s).is_some() {
-        Ok(())
-    } else {
-        Err("paste the team link your friend sent")
-    }
+    invite::read(s).map(|_| ()).map_err(|_| "paste the team link your friend sent")
 }
 
 fn ask_name() -> Result<String> {
@@ -116,7 +112,7 @@ pub async fn onboard(
                     )));
                     break;
                 }
-                Err(e) if e.to_string().starts_with("already in team") => {
+                Err(e) if refused(&e, &text) == invite::Refusal::Other => {
                     let why = e.to_string();
                     sp.error(crate::shown(&format!("You're {}.", why.split(". To switch").next().unwrap_or(&why))));
                     if !confirm("Leave it and join this team instead?").initial_value(false).interact()? {
@@ -127,7 +123,7 @@ pub async fn onboard(
                     crate::wait_exit(pid).await;
                     invite = Some(text);
                 }
-                Err(e) if e.to_string().contains("already in this team") => {
+                Err(e) if refused(&e, &text) == invite::Refusal::Taken => {
                     sp.error(format!("Someone in the team is already called {person}."));
                     person =
                         util::slug(&input("Pick another name").validate(|s: &String| name_ok(s)).interact::<String>()?);
@@ -139,7 +135,8 @@ pub async fn onboard(
                         return Err(anyhow!("not joined"));
                     }
                     // Nobody reachable: the same link may work in a moment. Anything else: ask for it again.
-                    invite = e.to_string().contains("reach").then_some(text);
+                    let r = refused(&e, &text);
+                    invite = matches!(r, invite::Refusal::Offline | invite::Refusal::Unanswered).then_some(text);
                 }
             }
         }
@@ -159,6 +156,11 @@ pub async fn onboard(
         outro("You're in. Ask any of your agents: \"who's on the team?\"")?;
     }
     Ok(())
+}
+
+/// Why joining with `text` was refused (see `invite::refusal`).
+fn refused(e: &anyhow::Error, text: &str) -> invite::Refusal {
+    invite::refusal(e, matches!(invite::read(text), Ok(invite::Invitation::Words(_))))
 }
 
 /// Every agent found, the background service, the default preferences; then says what it did.

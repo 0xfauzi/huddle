@@ -330,16 +330,14 @@ impl Daemon {
             bail!("your name needs letters or digits");
         }
         // A code points at the key the inviting machine listens on for it; a ticket lists machines.
-        let (team, secret, relay, peers) = match invite::normalize(invite_text) {
-            Some(code) => {
+        let (team, secret, relay, peers) = match invite::read(invite_text)? {
+            invite::Invitation::Words(code) => {
                 (String::new(), invite::secret(&code), None, vec![EndpointAddr::new(invite::key(&code).public())])
             }
-            None if Ticket::is_ticket(invite_text) => {
-                let t = Ticket::decode(invite_text)?;
+            invite::Invitation::Link(t) => {
                 let addrs = t.addrs();
                 (t.team, t.secret, t.relay, addrs)
             }
-            None => bail!("that's not an invite code (four words, like plum-tiger-lake-orbit)"),
         };
         let (endpoint, relays) = net::bind_settled(self.key.clone(), relay.as_deref(), self.cfg.lan()).await?;
         let req = JoinRequest {
@@ -747,6 +745,15 @@ impl Daemon {
     }
 
     pub(super) async fn leave(self: &Arc<Self>, force: bool) -> Result<String> {
+        let ends = self.restart_ends();
+        let said = self.leave_now(force).await?;
+        self.restart_soon();
+        Ok(said + &ended_note(&ends))
+    }
+
+    /// Leaves the team, and stops its network: the daemon restarts after it (as `leave` does), or joins another team
+    /// first (the page's "leave it and join this one").
+    pub(super) async fn leave_now(self: &Arc<Self>, force: bool) -> Result<String> {
         let me = self.key.public();
         let anyone = self.net().is_some_and(|n| self.peer_ids().iter().any(|p| n.is_online(p)));
         if !anyone && !self.peer_ids().is_empty() && !force {
@@ -774,8 +781,21 @@ impl Daemon {
             self.activity_forget_team(&g);
             self.grants_forget_team(&g);
         }
-        self.restart_soon();
+        let _one = self.net_lock.lock().await;
+        self.stop_net_now().await;
         Ok(format!("Left team {}.", state.shown_name()))
+    }
+
+    /// What a restart of this daemon ends: each session that runs live here, and each session hosted here that
+    /// teammates joined. Said before a restart the page asks for, and after one a command asked for.
+    pub(super) fn restart_ends(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.live_running_labels().into_iter().map(|l| format!("{l} (live)")).collect();
+        let joined = self.joined.lock().unwrap();
+        for h in joined.hosted.values().filter(|h| !h.guests.is_empty()) {
+            let n = h.guests.len();
+            out.push(format!("{} (joined by {n} {})", h.label, if n == 1 { "person" } else { "people" }));
+        }
+        out
     }
 
     pub(super) async fn set_relay(self: &Arc<Self>, url: Option<String>) -> Result<String> {
@@ -801,6 +821,7 @@ impl Daemon {
             net.broadcast(&Wire::State { state: Box::new(state) });
             tokio::time::sleep(Duration::from_millis(800)).await;
         }
+        let ends = self.restart_ends();
         self.restart_soon();
         let (now, cmd) = match &url {
             Some(u) => (format!("The team now uses relay {u}, and nothing of n0's."), format!("{CLI} relay {u}")),
@@ -817,8 +838,16 @@ impl Daemon {
                 away.join(", ")
             );
         }
-        Ok(out)
+        Ok(out + &ended_note(&ends))
     }
+}
+
+/// What a restart ended, said after what the restart was for; nothing when it ended nothing.
+pub(super) fn ended_note(ends: &[String]) -> String {
+    if ends.is_empty() {
+        return String::new();
+    }
+    format!("\nHuddle restarts for this, which ends: {}.", ends.join(", "))
 }
 
 /// The name is someone else's in the team (as every build says it).
@@ -828,7 +857,7 @@ pub fn taken(e: &anyhow::Error) -> bool {
 
 /// A sign-in proof goes with a team link, never a four-word code: a code can't show the joiner which team answers it.
 fn sign_in_needs_a_link(invite_text: &str, proof: Option<&str>) -> Result<()> {
-    if proof.is_some() && invite::normalize(invite_text).is_some() {
+    if proof.is_some() && matches!(invite::read(invite_text), Ok(invite::Invitation::Words(_))) {
         bail!("signing in joins a team with its link, not a four-word code: ask for the team link");
     }
     Ok(())
@@ -845,5 +874,25 @@ mod tests {
         assert!(sign_in_needs_a_link(&code.replace('-', " "), Some("jws")).is_err());
         assert!(sign_in_needs_a_link(&code, None).is_ok(), "codes still work without signing in");
         assert!(sign_in_needs_a_link("https://reasonmachines.com/network/join/#hd1-AAAA", Some("jws")).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod restart_tests {
+    use super::super::joined::tests::*;
+
+    /// A restart the page asks for names what it would end, and happens only once the page says to go ahead.
+    #[tokio::test]
+    async fn a_restart_says_which_joined_sessions_it_ends() {
+        let w = world();
+        assert!(w.a.restart_ends().is_empty());
+        grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        let ends = w.a.restart_ends();
+        assert_eq!(ends, vec!["web-1 (joined by 1 person)".to_string()]);
+        assert!(w.a.live_would_end(false).is_some() && w.a.live_would_end(true).is_none());
+        assert_eq!(super::ended_note(&ends), "\nHuddle restarts for this, which ends: web-1 (joined by 1 person).");
+        assert_eq!(super::ended_note(&[]), "");
     }
 }

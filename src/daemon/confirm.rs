@@ -151,6 +151,10 @@ pub(super) type FakeDialog = Arc<dyn Fn(&ConfirmText) -> DialogOutput + Send + S
 /// What runs once the person confirmed: it checks again what it depends on, and does the work.
 pub(super) type Then = Box<dyn FnOnce(&Arc<Daemon>) -> Result<String> + Send>;
 
+/// The same, for work that waits (on the network, say).
+pub(super) type ThenAsync =
+    Box<dyn FnOnce(Arc<Daemon>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String>> + Send>> + Send>;
+
 /// How a window program's exit code, output and error output read.
 type Parser = fn(Option<i32>, &str, &str) -> DialogOutput;
 
@@ -207,6 +211,11 @@ impl Daemon {
     /// Puts up a window asking the person to confirm `text`, and returns the code for the requesting terminal to show.
     /// Once the person confirms with that code, `then` runs: it checks again what it depends on, and does the work.
     pub(super) fn begin_confirm(self: &Arc<Self>, text: ConfirmText, then: Then) -> Result<ConfirmStarted> {
+        self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { then(&d) })))
+    }
+
+    /// `begin_confirm`, for work that waits.
+    pub(super) fn begin_confirm_async(self: &Arc<Self>, text: ConfirmText, then: ThenAsync) -> Result<ConfirmStarted> {
         let (ticket, code) = {
             let mut c = self.confirms.lock().unwrap();
             c.pending.retain(|_, p| p.done.is_none() || p.at.elapsed() < KEEP_DONE);
@@ -245,7 +254,7 @@ impl Daemon {
             let uncounted = matches!(&said, Confirmation::Confirmed)
                 || matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
             let done = match said {
-                Confirmation::Confirmed => match then(&this) {
+                Confirmation::Confirmed => match then(this.clone()).await {
                     Ok(said) => (ConfirmState::Confirmed, said),
                     Err(e) => (ConfirmState::Refused, format!("{e:#}")),
                 },

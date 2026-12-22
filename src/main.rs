@@ -645,6 +645,9 @@ enum Cmd {
         /// Wait for a running daemon to exit instead of quitting (for service managers, and Windows' logon entry)
         #[arg(long)]
         service: bool,
+        /// Take over from a daemon that is restarting, once it has exited (it starts this one)
+        #[arg(long, hide = true)]
+        after: bool,
     },
     /// Restart the daemon
     Stop,
@@ -695,8 +698,8 @@ enum Cmd {
 async fn main() -> Result<()> {
     let cmd = Cli::parse().cmd;
     match cmd {
-        Some(Cmd::Daemon { service }) => {
-            let r = daemon::run(service).await;
+        Some(Cmd::Daemon { service, after }) => {
+            let r = daemon::run(service, after).await;
             debuglog::flush();
             r
         }
@@ -1403,8 +1406,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let off = state == "off";
             let (name, changed) = config::set_folder(&path, off)?;
             // The daemon reads the config when it starts.
-            if changed && stop_daemon().await {
+            if changed && let Some(ends) = restart_daemon().await {
                 let _ = Link::new(None).call::<TeamInfo>(Request::Team).await;
+                if !ends.is_empty() {
+                    println!("Huddle restarted to take this, which ended: {}.", ends.join(", "));
+                }
             }
             if off {
                 println!(
@@ -2967,6 +2973,25 @@ async fn wait_exit(pid: Option<u32>) {
 }
 
 /// Asks a running daemon to exit and waits until it has. False if none was running.
+/// Restarts the daemon, open pages coming back on the next one; `None` when none runs. What the restart ended, as the
+/// daemon says it. A daemon from before `Restart` is stopped instead.
+pub async fn restart_daemon() -> Option<Vec<String>> {
+    if ipc::connect().await.is_err() {
+        return None;
+    }
+    let pid = daemon_pid();
+    let ends = match Link::existing().call::<Vec<String>>(Request::Restart).await {
+        Ok(ends) => ends,
+        Err(e) if e.to_string().starts_with("bad request") => {
+            let _ = Link::existing().call::<serde_json::Value>(Request::Shutdown).await;
+            Vec::new()
+        }
+        Err(_) => Vec::new(),
+    };
+    wait_exit(pid).await;
+    Some(ends)
+}
+
 pub async fn stop_daemon() -> bool {
     if ipc::connect().await.is_err() {
         return false;

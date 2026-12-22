@@ -3063,6 +3063,12 @@ impl Daemon {
     }
 
     /// `huddle live status`: the live sessions hosted here, this machine's live join, and what a restart found.
+    /// The labels of the sessions that run live here and have not ended.
+    pub(super) fn live_running_labels(&self) -> Vec<String> {
+        let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+        runs.iter().filter(|r| r.st.lock().unwrap().ended.is_none()).map(|r| r.label.clone()).collect()
+    }
+
     pub(super) fn live_status(&self) -> Vec<String> {
         let mut out = Vec::new();
         let (runs, starting, notes, guest) = {
