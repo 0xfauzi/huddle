@@ -35,6 +35,8 @@ pub(super) struct State {
     pending: Mutex<HashMap<String, Pending>>,
     used: Mutex<NonceBook>,
     proofs: Mutex<HashMap<String, Proof>>,
+    /// The last answer sent with a proof, for the test seam's replay.
+    last: Mutex<Option<(Signed<ApprovalAnswer>, Proof)>>,
 }
 
 enum What {
@@ -200,6 +202,12 @@ impl Daemon {
     /// defaults table, and `seen` (an updated build) always. Then gossips the team state.
     pub(super) fn passkey_declare(self: &Arc<Self>) {
         let me = self.key.public();
+        {
+            let me_in = |t: &TeamState| t.passkeys.kinds.values().any(|e| e.by == me && e.body.kind == SEEN);
+            if self.inner.lock().unwrap().team.as_ref().is_none_or(me_in) && !no_screen_here() {
+                return;
+            }
+        }
         let Some(team) = self.team_state() else { return };
         let mut want = vec![SEEN];
         if no_screen_here() {
@@ -237,14 +245,14 @@ impl Daemon {
         });
     }
 
-    /// Declares this computer's kind at start and every minute (a team joined meanwhile), and forgets expired
-    /// confirmations.
+    /// Declares this computer's kind soon after it is in a team (looked at every 2 s, so that the change comes with
+    /// the join and not a minute later in the middle of other work), and forgets expired confirmations.
     pub(super) async fn passkey_loop(self: Arc<Self>) {
         loop {
             self.passkey_declare();
             let now = util::now_ms();
             self.passkeys.pending.lock().unwrap().retain(|_, p| p.expires_at > now);
-            tokio::time::sleep(Duration::from_secs(60)).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
 
@@ -253,12 +261,13 @@ impl Daemon {
         self.passkeys.proofs.lock().unwrap().get(answer_sig).cloned().map(Box::new)
     }
 
-    pub(super) fn passkey_keep_proof(&self, answer_sig: &str, p: &Proof) {
+    pub(super) fn passkey_keep_proof(&self, answer: &Signed<ApprovalAnswer>, p: &Proof) {
         let mut g = self.passkeys.proofs.lock().unwrap();
         if g.len() > 256 {
             g.clear();
         }
-        g.insert(answer_sig.to_string(), p.clone());
+        g.insert(answer.sig.clone(), p.clone());
+        *self.passkeys.last.lock().unwrap() = Some((answer.clone(), p.clone()));
     }
 
     /// As the gate computer: why an answer that allows `r` does not count, if it does not. Once the team has a confirm
@@ -573,9 +582,30 @@ impl Daemon {
             ("/api/passkey/register/finish", true) => said(self.passkey_register_finish(parse(body)?)),
             ("/api/passkey/bind", true) => said(self.passkey_bind(parse(body)?).map(|c| json!({ "confirm": c }))),
             ("/api/passkey/remove", true) => said(self.passkey_remove(parse(body)?)),
+            // The agent signs an allow with any proof it likes, and keeps the request to try again.
             ("/api/passkey/test-answer", true) if agent_seam() => {
                 let b: TestAnswerBody = parse(body)?;
-                said(self.answer_approval_with(&b.request, Decision::Allow, "", b.proof).map(|s| json!({ "said": s })))
+                let kept = self.approvals.lock().unwrap().inbound.get(&b.request).cloned();
+                let r = self.answer_approval_with(&b.request, Decision::Allow, "", b.proof);
+                if let Some(k) = kept {
+                    self.approvals.lock().unwrap().inbound.insert(b.request.clone(), k);
+                }
+                said(r.map(|s| json!({ "said": s })))
+            }
+            // The agent sends the last answer and its proof again, exactly as they went.
+            ("/api/passkey/test-replay", true) if agent_seam() => {
+                let last = self.passkeys.last.lock().unwrap().clone();
+                said(match last {
+                    Some((a, p)) => {
+                        let to = a.body.origin;
+                        let sent = self.send_approval_wire(
+                            &to,
+                            crate::net::Wire::ApprovalAnswer { answer: Box::new(a), proof: Some(Box::new(p)) },
+                        );
+                        Ok(json!({ "said": if sent { "sent again" } else { "not connected" } }))
+                    }
+                    None => Err(anyhow!("nothing was sent with a proof yet")),
+                })
             }
             ("/api/passkey/test-bind", true) if agent_seam() => {
                 let b: BindBody = parse(body)?;

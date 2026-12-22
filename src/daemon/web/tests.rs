@@ -177,17 +177,27 @@ fn the_page_never_reads_text_as_html() {
     assert!(!PAGE_JS.contains("h('a'") && !PAGE_JS.contains("href"));
     // The token goes in a header and nowhere else: not in an address, not in storage.
     assert!(PAGE_JS.contains("'X-Huddle-Token':TOKEN") && !PAGE_JS.contains("token="));
+    // The passkey panel: the token in a header too, never in what goes to the relay's page; no storage, no eval.
+    for bad in ["token=", "localStorage", "sessionStorage", "eval(", "innerHTML", "document.write"] {
+        assert!(!PASSKEY_JS.contains(bad), "passkey.js has {bad}");
+    }
+    assert!(PASSKEY_JS.contains("'X-Huddle-Token': TOKEN"));
 }
 
 #[test]
 fn every_page_file_is_served_and_counted() {
-    for name in ["page.css", "page.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
+    for name in ["page.css", "page.js", "passkey.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
         let (kind, bytes) = asset(name).unwrap();
         assert!(!bytes.is_empty() && !kind.is_empty(), "{name}");
     }
     assert!(asset("page.html").is_none() && asset("../Cargo.toml").is_none());
-    let total =
-        PAGE_HTML.len() + PAGE_CSS.len() + PAGE_JS.len() + HOST_FONT.len() + MONO_FONT.len() + HYPHEN_FONT.len();
+    let total = PAGE_HTML.len()
+        + PAGE_CSS.len()
+        + PAGE_JS.len()
+        + PASSKEY_JS.len()
+        + HOST_FONT.len()
+        + MONO_FONT.len()
+        + HYPHEN_FONT.len();
     assert_eq!(page_bytes(), total);
 }
 

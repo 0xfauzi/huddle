@@ -1,0 +1,456 @@
+"""Passkeys end to end: a teammate's gated call allowed from a computer without a screen, with real daemons, a real
+`huddle relay serve` behind a local TLS proxy, and Chromium with a virtual authenticator.
+
+    cargo build && NODE_PATH=$(npm root -g) python3 tests/e2e/passkeys.py
+
+bob (mbp) has a screen: his windows are the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as in approval.py. alice
+(ws) is a remote workspace: `HUDDLE_SCREEN=no`, no window can open there, and an agent there acts as alice. bob owns
+project web and runs the approval gate; alice answers under an approve grant from bob.
+
+alice adds a passkey on the relay's register page; bob compares the six words and binds it in his window, which turns
+checking on for the team. Then the control and every attack of the proof (FINDINGS.md, part 3), against the product:
+
+  0. control: alice reads the call on the relay's confirm page and allows it with her passkey: the gate runs it;
+  1. the agent replays the answer and its proof exactly as they went: refused;
+  2. the agent uses that proof for another request: refused;
+  3. the agent signs with a key of its own under alice's credential id: refused;
+  4. the agent signs with a key of its own under its own credential id: refused;
+  5. the agent registers a key of its own and has the workspace bind it: bob is shown other words, and the binding
+     does not count; a proof by that key is refused;
+  6-10. the agent's own page asks the browser for alice's passkey with each rpId it could name: refused by the browser;
+  11. the agent's page reads the relay's confirm page across origins: blocked by the browser;
+  12. the agent's page makes a passkey of its own at its own origin and signs the request: refused;
+  13. the agent swaps what the confirm page shows while alice reads it (a second message, a changed address): the page
+      refuses, nothing is confirmed.
+
+The agent plays through `HUDDLE_TEST_PASSKEY_AGENT` (debug builds only): it can sign anything as the workspace, as an
+agent with a shell there can. Screenshots of the relay's pages go to `$HUDDLE_E2E_SHOTS` (or the test's folder).
+Finds the other daemon on the local network, so it needs no internet.
+"""
+import json, os, pty, re, select, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BIN = os.path.join(ROOT, "target", "debug", "huddle")
+D = tempfile.mkdtemp(prefix="huddle-passkeys-")
+SHOTS = os.environ.get("HUDDLE_E2E_SHOTS") or os.path.join(D, "shots")
+PEOPLE = {"bob": "mbp", "alice": "ws"}
+H = {who: os.path.join(D, who) for who in PEOPLE}
+TAP = {who: os.path.join(D, f"{who}.tap") for who in PEOPLE}
+FAKE_BIN = os.path.join(D, "bin")
+REPO = os.path.join(D, "work", "web")
+WAIT_MS = 150000
+results = []
+procs = []
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+TLS_PORT, RELAY_PORT = free_port(), free_port()
+ORIGIN = f"https://confirm.huddle.test:{TLS_PORT}"
+
+
+def check(name, ok, detail=""):
+    ok = bool(ok)
+    results.append((name, ok))
+    print(f"{'PASS' if ok else 'FAIL'}: {name}" + ("" if ok else f"\n      {detail}"), flush=True)
+
+
+def home(who):
+    return os.path.join(D, "home-" + who)
+
+
+def env(who, **extra):
+    agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
+    e = {k: v for k, v in os.environ.items() if not k.startswith(agentish) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
+             HUDDLE_NO_TRAY="1", HUDDLE_NO_BROWSER="1", HOME=home(who), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
+             CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",
+             HUDDLE_WIRE_TAP=TAP[who], HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json",
+             HUDDLE_TEST_GATE_WAIT_MS=str(WAIT_MS))
+    if who == "bob":
+        e.update(HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"))
+    else:
+        e.update(HUDDLE_SCREEN="no", HUDDLE_TEST_CONFIRM_ORIGIN=ORIGIN, HUDDLE_TEST_PASSKEY_AGENT="1")
+    e.update(extra)
+    return e
+
+
+def cli(who, *args, cwd=None):
+    r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=180, cwd=cwd,
+                       stdin=subprocess.DEVNULL)
+    return (r.stdout + r.stderr).strip()
+
+
+def answer_window(who, text):
+    with open(os.path.join(H[who], "confirm-answer.part"), "w") as f:
+        f.write(text)
+    os.replace(os.path.join(H[who], "confirm-answer.part"), os.path.join(H[who], "confirm-answer"))
+
+
+def in_terminal(who, args, answer=None, code_re=rb"type this code into it(?: to allow)?: (\w+)"):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(BIN, [BIN, *args], env(who))
+    out, answered, end = b"", False, time.time() + 170
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+        m = re.search(code_re, out)
+        if m and not answered:
+            answered = True
+            if answer is not None:
+                answer_window(who, answer(m.group(1).decode()))
+    try:
+        os.waitpid(pid, 0)
+    except ChildProcessError:
+        pass
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out.decode(errors="replace"))
+
+
+def team(who):
+    try:
+        return json.loads(cli(who, "team", "--json"))
+    except ValueError:
+        return {}
+
+
+def until(what, limit=45, step=0.5):
+    end = time.time() + limit
+    while time.time() < end:
+        v = what()
+        if v:
+            return v
+        time.sleep(step)
+    return what()
+
+
+def connected():
+    return all(sum(1 for x in team(w).get("members", []) if x.get("online")) == 2 for w in PEOPLE)
+
+
+def log_of(who):
+    try:
+        return open(os.path.join(H[who], "daemon.log"), errors="replace").read()
+    except OSError:
+        return ""
+
+
+def start_daemon(who):
+    os.makedirs(H[who], exist_ok=True)
+    log = open(os.path.join(H[who], "daemon.log"), "a")
+    p = subprocess.Popen([BIN, "daemon"], env=env(who), stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+    procs.append((p, log, who))
+    until(lambda: os.path.exists(os.path.join(H[who], "network.sock")), 20, 0.2)
+
+
+class Browser:
+    def __init__(self):
+        e = dict(os.environ)
+        e.setdefault("NODE_PATH", subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
+        self.p = subprocess.Popen(["node", os.path.join(ROOT, "tests", "e2e", "passkeys_browser.js")], env=e,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def __call__(self, cmd, **kw):
+        self.p.stdin.write(json.dumps(dict(cmd=cmd, **kw)) + "\n")
+        self.p.stdin.flush()
+        line = self.p.stdout.readline()
+        r = json.loads(line) if line else {"ok": False, "error": "the browser helper ended"}
+        if not r.get("ok"):
+            print(f"      browser: {cmd}: {r.get('error')}", flush=True)
+        return r
+
+
+PAGES = {}
+
+
+def api(who, path, body=None):
+    """The Huddle page's own API, with its token, as the page (or an agent holding the page's token) calls it."""
+    port, token = PAGES[who]
+    headers = {"Host": f"127.0.0.1:{port}", "X-Huddle-Token": token, "Sec-Fetch-Site": "same-origin"}
+    data = None
+    if body is not None:
+        headers.update({"Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json"})
+        data = json.dumps(body).encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers,
+                                 method="POST" if body is not None else "GET")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+
+def fragment(url, key):
+    return urllib.parse.parse_qs(urllib.parse.urlparse(url).fragment)[key][0]
+
+
+n = [0]
+
+
+def payload():
+    n[0] += 1
+    return {"session_id": "s1", "cwd": REPO, "permission_mode": "default", "hook_event_name": "PreToolUse",
+            "tool_name": "Bash", "tool_input": {"command": f"git push origin main # {n[0]}"},
+            "tool_use_id": f"toolu_{n[0]:03d}"}
+
+
+def gate(p):
+    proc = subprocess.Popen([BIN, "gate-hook", "claude-code", "--budget", "170"], env=env("bob"), cwd=REPO,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc.stdin.write(json.dumps(p).encode())
+    proc.stdin.close()
+    return proc
+
+
+def done(proc, limit=200):
+    try:
+        proc.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    return proc.returncode, proc.stdout.read().decode(), proc.stderr.read().decode()
+
+
+def waiting_at_alice():
+    try:
+        return [i["id"] for i in json.loads(cli("alice", "approvals", "--json")).get("inbound", [])]
+    except ValueError:
+        return []
+
+
+def rejected_since(mark):
+    """Lines of bob's log since `mark` that say why an answer was rejected."""
+    return re.findall(r"rejected: (.*)", log_of("bob")[mark:])
+
+
+def attack(name, send, want):
+    """Runs `send` as the agent, then waits for bob's gate to say why it rejected the answer."""
+    mark = len(log_of("bob"))
+    said = send()
+    got = until(lambda: rejected_since(mark), 20, 0.3)
+    why = got[-1] if got else f"no rejection seen (the workspace said: {said})"
+    check(f"{name}: {why}", got and want in why, json.dumps(said))
+    return why
+
+
+os.makedirs(FAKE_BIN)
+os.makedirs(SHOTS, exist_ok=True)
+for who in PEOPLE:
+    os.makedirs(home(who))
+for name in ("open", "xdg-open", "osascript", "notify-send"):
+    with open(os.path.join(FAKE_BIN, name), "w") as f:
+        f.write("#!/bin/sh\n")
+    os.chmod(os.path.join(FAKE_BIN, name), 0o755)
+with open(os.path.join(FAKE_BIN, "claude"), "w") as f:
+    f.write("#!/bin/sh\necho '2.1.300 (Claude Code)'\n")
+os.chmod(os.path.join(FAKE_BIN, "claude"), 0o755)
+with open(os.path.join(FAKE_BIN, "fake-confirm"), "w") as f:
+    f.write('#!/bin/sh\nf="$HUDDLE_HOME/confirm-answer"\ni=0\n'
+            'while [ ! -f "$f" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done\n'
+            '[ -f "$f" ] || exit 0\ncat "$f"\nrm -f "$f"\n')
+os.chmod(os.path.join(FAKE_BIN, "fake-confirm"), 0o755)
+cert, key = os.path.join(D, "cert.pem"), os.path.join(D, "key.pem")
+subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout",
+                key, "-out", cert, "-days", "2", "-subj", "/CN=confirm.huddle.test", "-addext",
+                "subjectAltName=DNS:confirm.huddle.test,DNS:*.apps.ws.test"], check=True, capture_output=True)
+agent_html = os.path.join(D, "agent.html")
+with open(agent_html, "w") as f:
+    f.write("<!DOCTYPE html><meta charset=utf-8><title>dev server</title><p>The agent's dev server.</p>")
+
+relay = None
+browser = None
+try:
+    for who in PEOPLE:
+        start_daemon(who)
+    out = cli("bob", "init", "acme", "--as", "bob", "--no-setup", "--json")
+    link = json.loads(out)["link"]
+    out = cli("alice", "join", link, "--as", "alice", "--no-setup")
+    check("alice's workspace joins bob's team", "alice" in cli("alice", "team"), out)
+    check("the two computers are connected", until(connected, 120), cli("bob", "team"))
+
+    # The team's relay, alone, as on a server; the TLS proxy in front of it gives it an https name.
+    rkey = cli("bob", "relay", "key").split()[-1]
+    rlog = open(os.path.join(D, "relay.log"), "a")
+    relay = subprocess.Popen([BIN, "relay", "serve", "--listen", f"127.0.0.1:{RELAY_PORT}", "--team", rkey],
+                             env=env("bob", HUDDLE_HOME=os.path.join(D, "relay-home")), stdout=rlog, stderr=rlog)
+    def relay_up():
+        try:
+            return urllib.request.urlopen(f"http://127.0.0.1:{RELAY_PORT}/huddle/confirm", timeout=2)
+        except OSError:
+            return None
+    r = until(relay_up, 20, 0.3)
+    csp = r.headers.get("Content-Security-Policy", "") if r else ""
+    check("the relay serves the confirm page with its policy and no opener policy",
+          r and r.status == 200 and "connect-src 'none'" in csp and r.headers.get("Cross-Origin-Opener-Policy") is None,
+          str(r and dict(r.headers)))
+    browser = Browser()
+    check("the browser and the TLS proxy start", browser("start", tls_port=TLS_PORT, relay_port=RELAY_PORT, cert=cert,
+                                                         key=key, agent_html=agent_html, shots=SHOTS).get("ok"))
+
+    os.makedirs(REPO)
+    for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/web.git"]):
+        subprocess.run(["git", "-C", REPO, *args], check=True, capture_output=True)
+    out = cli("bob", "project", "create", "web", cwd=REPO) + cli("bob", "project", "add", "web", "alice")
+    check("bob creates project web with alice in it", "bob" in out and "alice" in out, out)
+    out = in_terminal("bob", ["verify", "alice"], lambda code: "confirm\n" + code)
+    check("bob verifies alice's keys in his window", "Verified alice" in out, out)
+    out = in_terminal("bob", ["grant", "alice", "approve", "--project", "web", "--for", "1h"],
+                      lambda code: "confirm\n" + code)
+    check("bob gives alice approve over project web", "(grant " in out, out)
+    out = in_terminal("bob", ["gate", "set", "web", "writes", "--approver", "alice"])
+    check("bob gates writes in web on alice's approval", "alice" in out, out)
+    out = in_terminal("alice", ["verify", "bob"], lambda code: "confirm\n" + code)
+    check("alice's workspace cannot open a window (no screen)", "could not show" in out or "no screen" in out.lower(), out)
+
+    for who in PEOPLE:
+        f = cli(who, "page", "--print").splitlines()[-1]
+        r = browser("open", who=who, file=f)
+        PAGES[who] = (int(r["origin"].rsplit(":", 1)[1]), r["token"])
+    st = until(lambda: api("alice", "/api/passkey/state").get("no_screen"), 60)
+    check("alice's workspace says it has no screen; the page offers a passkey", st, json.dumps(api("alice", "/api/passkey/state")))
+    check("before any passkey, the team does not check", api("bob", "/api/passkey/state").get("checking") is None)
+
+    # Adding alice's passkey: made in her browser on the relay's page, bound by bob after comparing the six words.
+    r = browser("add_passkey")
+    words = r.get("words", "")
+    check("alice makes a passkey on the relay's register page; it shows six words", len(words.split()) == 6, json.dumps(r))
+    p = browser("panel", who="bob", want=words)
+    check("bob's page shows alice's request with the same six words", words in p.get("text", ""), p.get("text"))
+    r = browser("bind")
+    code = re.search(r"Type (\w+) into", r.get("said", ""))
+    check("bob presses Bind: a window asks for his code", code, json.dumps(r))
+    if code:
+        answer_window("bob", "confirm\n" + code.group(1))
+    check("the passkey counts for alice", until(lambda: api("alice", "/api/passkey/state").get("passkeys") == 1, 30),
+          json.dumps(api("alice", "/api/passkey/state")))
+    check("the team now checks, at the relay's https name", api("bob", "/api/passkey/state").get("checking") == ORIGIN)
+    honest_cred = None
+    mark = len(log_of("bob"))
+
+    # 0. The control.
+    g = gate(payload())
+    rid = until(lambda: (waiting_at_alice() or [None])[0], 30, 0.3)
+    check("bob's gate asks alice; her workspace lists the request", rid)
+    r = browser("allow", phone=True)
+    shown = r.get("shown", "")
+    check("the confirm page shows the call as the gate made it",
+          "Allow bob's agent" in shown and "Bash" in shown and "git push origin main # 1" in shown and "mbp" in shown, shown)
+    check("the confirm page says plainly what its operator could do", "Whoever runs that server" in shown, shown)
+    check("Allowed with the passkey (keyboard, at phone width)", "Allowed. Sent to mbp." in r.get("said", ""), json.dumps(r))
+    code_, out_, err_ = done(g)
+    check("0. control: the gate runs the call (exit 0)", code_ == 0 and out_ == "", f"{code_} {out_!r} {err_!r}")
+    check("bob's gate says the allow was confirmed by alice's passkey",
+          "allow confirmed by alice's passkey" in log_of("bob")[mark:], log_of("bob")[mark:][-2000:])
+    tap = [json.loads(x) for x in open(TAP["bob"], "rb") if b"approval_answer" in x]
+    got = [x["frame"] for x in tap if x.get("dir") == "in" and x["frame"].get("t") == "approval_answer"]
+    proof1 = got[-1].get("proof") if got else None
+    check("the proof travelled beside the answer", proof1 and proof1.get("record"), json.dumps(got[-1] if got else None))
+
+    # 1. Replay, exactly as it went.
+    attack("1. the agent replays the answer and its proof", lambda: api("alice", "/api/passkey/test-replay", {}),
+           "answered already")
+
+    # A request that stays open for attacks 2 to 5 and 12.
+    g = gate(payload())
+    rid2 = until(lambda: next((i for i in waiting_at_alice() if i != rid), None), 30, 0.3)
+    check("a second request waits at alice's workspace", rid2)
+    attack("2. the captured proof used for another request",
+           lambda: api("alice", "/api/passkey/test-answer", {"request": rid2, "proof": proof1}), "another record")
+    begun = api("alice", "/api/passkey/begin", {"request": rid2, "opener": f"http://127.0.0.1:{PAGES['alice'][0]}"})
+    rec2 = fragment(begun["url"], "r")
+    cred = fragment(begun["url"], "c").split(",")[0]
+    f = browser("forge", record=rec2, credential=cred, origin=ORIGIN)
+    attack("3. the agent's own key under alice's credential id",
+           lambda: api("alice", "/api/passkey/test-answer", {"request": rid2, "proof": {"record": rec2, "assertion": f["assertion"]}}),
+           "signature does not verify")
+    f = browser("forge", record=rec2, origin=ORIGIN)
+    attack("4. the agent's own key under its own credential id",
+           lambda: api("alice", "/api/passkey/test-answer", {"request": rid2, "proof": {"record": rec2, "assertion": f["assertion"]}}),
+           "not bound to this person")
+
+    # 5. The agent registers a key of its own.
+    reg = api("alice", "/api/passkey/register/begin", {"opener": f"http://127.0.0.1:{PAGES['alice'][0]}"})
+    fb = browser("forge_bind", base=fragment(reg["url"], "b"), origin=ORIGIN)
+    made = api("alice", "/api/passkey/register/finish", {"nonce": reg["nonce"], "record": fb["record"], "assertion": fb["assertion"]})
+    check("5a. the agent's key gets a bind request; its six words are not alice's",
+          made.get("words") and made["words"] != words, json.dumps(made))
+    asks = until(lambda: [a for a in api("bob", "/api/passkey/state").get("asks", []) if a["words"] == made.get("words")], 20)
+    check("5b. bob's page shows the agent's request with other words, so bob does not bind it", asks, json.dumps(api("bob", "/api/passkey/state")))
+    if asks:
+        r = api("alice", "/api/passkey/test-bind", {"ask": asks[0]["ask"]})
+        time.sleep(2)
+        check("5c. the workspace binds the agent's key itself: it does not count",
+              api("alice", "/api/passkey/state").get("passkeys") == 1 and api("bob", "/api/passkey/state").get("checking") == ORIGIN,
+              json.dumps(r))
+    s = browser("sign_with", record=rec2, pkcs8=fb["pkcs8"], credential=fb["credential"], origin=ORIGIN)
+    attack("5d. a proof by the agent's registered key",
+           lambda: api("alice", "/api/passkey/test-answer", {"request": rid2, "proof": {"record": rec2, "assertion": s["assertion"]}}),
+           "not bound to this person")
+
+    # 6 to 11: the agent's own page, in alice's browser.
+    t = browser("agent_tries", origin=ORIGIN)
+    tries = t.get("tries", {})
+    for i, (rp, want) in enumerate([("confirm.huddle.test", "SecurityError"), ("huddle.test", "SecurityError"),
+                                    ("apps.ws.test", "NotAllowedError"), ("huddle--ws.apps.ws.test", "SecurityError"),
+                                    ("undefined", "NotAllowedError")]):
+        check(f"{6 + i}. the agent's page asks for alice's passkey with rpId {rp}: {tries.get(rp)}",
+              tries.get(rp) in ("SecurityError", "NotAllowedError"), json.dumps(tries))
+    check(f"11. the agent's page reads the relay's confirm page across origins: {tries.get('read_relay_page')}",
+          str(tries.get("read_relay_page", "")).startswith("blocked"), json.dumps(tries))
+
+    o = browser("agent_own_sign", record=rec2)
+    attack("12. the agent's page made its own passkey and signs the request",
+           lambda: api("alice", "/api/passkey/test-answer", {"request": rid2, "proof": {"record": rec2, "assertion": o["assertion"]}}),
+           "not bound to this person")
+
+    # 13. The swap while alice reads.
+    r = browser("allow", swap=True)
+    check("13. the agent sends the confirm page another call: ignored, the page still shows the gate's",
+          "git push origin main # 2" in r.get("inbox", "") and "evil" not in r.get("inbox", ""), json.dumps(r))
+    check("13. the agent changes the confirm page's address while alice reads: the page refuses, Confirm is off",
+          "changed while it was open" in r.get("out", "") and r.get("disabled"), json.dumps(r))
+    time.sleep(2)
+    check("13. nothing was allowed: the request still waits", rid2 in waiting_at_alice(), str(waiting_at_alice()))
+    out = in_terminal("alice", ["approvals", "refuse", rid2])
+    code_, out_, err_ = done(g, 60)
+    check("the second call is denied once alice refuses it (a refusal needs no passkey)", code_ == 2 and "Refused" in out,
+          f"{code_} {out!r} {out_!r}")
+
+    # After every attack, alice can still allow, with her passkey.
+    g = gate(payload())
+    until(lambda: [i for i in waiting_at_alice() if i != rid2], 30, 0.3)
+    time.sleep(4)  # the page looks again every 3 s
+    r = browser("allow")
+    code_, out_, err_ = done(g)
+    check("after the attacks, alice's passkey still allows the next call", code_ == 0 and "Allowed" in r.get("said", ""),
+          f"{code_} {json.dumps(r)[:400]}")
+    print(f"      screenshots: {SHOTS}")
+finally:
+    if browser:
+        browser("close")
+    for who in PEOPLE:
+        cli(who, "stop")
+    for p, log, who in procs:
+        try:
+            p.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        log.close()
+    if relay:
+        relay.terminate()
+        relay.wait(timeout=10)
+
+failed = [n for n, ok in results if not ok]
+print(f"\n{len(results) - len(failed)} of {len(results)} checks passed" + (f"; failed: {failed}" if failed else ""))
+sys.exit(1 if failed else 0)

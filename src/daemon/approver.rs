@@ -482,7 +482,7 @@ impl Daemon {
             ap.inbound.len()
         };
         if let Some(p) = &proof {
-            self.passkey_keep_proof(&signed.sig, p);
+            self.passkey_keep_proof(&signed, p);
         }
         let frame = || Wire::ApprovalAnswer { answer: Box::new(signed.clone()), proof: proof.clone().map(Box::new) };
         let delivered = self.send_approval_wire(&r.origin, frame());

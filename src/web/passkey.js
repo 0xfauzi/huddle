@@ -1,7 +1,7 @@
 'use strict';
 /* Passkeys on the Huddle page (DESIGN.md, "Passkeys"): on a computer without a screen, confirm a teammate's approval
    request with a passkey on the team relay's confirm page, and add a passkey; on a computer with a screen, bind a
-   teammate's passkey through a window. Kept apart from page.js; it reads the page's token from the same boot block. */
+   teammate's passkey through a window. Kept apart from page.js; it runs first and reads the page's token from the boot block, which page.js then removes. */
 (() => {
   const TOKEN = JSON.parse(document.getElementById('boot').textContent).token;
   const api = async (path, body) => {
@@ -101,6 +101,8 @@
     box.style.display = 'block';
   };
   const refresh = async () => {
+    // A confirm page closed without an answer gives the panel back.
+    if (pending && pending.win && pending.win.closed) { pending = null; last = ''; say('The confirm page was closed; nothing was sent.'); }
     if (pending) return;
     const s = await api('/api/passkey/state').catch(() => null);
     if (!s || !s.in_team) return;

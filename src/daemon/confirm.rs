@@ -244,11 +244,11 @@ impl Daemon {
             // session (verify, grant, go live, let drive) needs four in a few minutes.
             let uncounted = matches!(&said, Confirmation::Confirmed)
                 || matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
+            if matches!(&said, Confirmation::Confirmed) {
+                this.passkey_window_answered();
+            }
             let done = match said {
-                Confirmation::Confirmed => match {
-                    this.passkey_window_answered();
-                    then(&this)
-                } {
+                Confirmation::Confirmed => match then(&this) {
                     Ok(said) => (ConfirmState::Confirmed, said),
                     Err(e) => (ConfirmState::Refused, format!("{e:#}")),
                 },
