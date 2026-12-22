@@ -1076,6 +1076,9 @@ pub struct InboundInfo {
     /// The owner's session it is of (its activity id), as the request says.
     #[serde(default)]
     pub session: String,
+    /// When the agent asked.
+    #[serde(default)]
+    pub created_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

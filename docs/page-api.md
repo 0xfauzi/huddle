@@ -78,7 +78,7 @@ computer (from `os`, `service` and `app`, below).
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
 | `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
-| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, together: [[from, to]], with?}]}` |
+| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, projects, together: [[from, to]], with?}]}` |
 
 The Team drawing reads `days()` for each person's 13 days before today (a bead per session, cut into days on the
 browser's clock, a session across midnight in both days) and the stretches you were in one session together (a line
@@ -236,7 +236,7 @@ the daemon's message.
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at}]` |
+| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at, here_at}]` (`here_at`: when this session last changed the file, at or before `at`), `beats: [[minute, events]]` (the events of each minute from its start, for its turns), `away: true` while its computer is offline and it has not ended (its `end` is then the last thing seen), and `line.kind: "status"` for a teammate's session too (what its agent says it is doing, from that computer's presence). `view.waiting` approvals have `at` (when it was asked), `deadline` and `agent` |
 | `diff`, `confirm`, `act`, `viewAct`, `goLive`, `bind`, `joinSession` | `GET /api/diff`, `GET /api/confirm`, `POST /api/act`, `POST /api/view-act`, `POST /api/start`, `POST /api/bind`, `POST /api/join` | | unchanged |
 | `projects()` | `GET /api/projects`, `GET /api/gate` | | `{projects: [{id, name, owner, mine, admins, people, machines, repos, keys, waiting, gate: {rules, approvers, wait_s}}], gate_here, repos_seen}` |
 | `projectCreate(name, repos, people)` | `POST /api/projects/create` | `{name, repos, people}` | `{said, project}` |

@@ -114,11 +114,14 @@ impl Daemon {
             let Some(m) = team.member(&origin).filter(|_| team.is_active(&origin)) else { continue };
             let person = m.person.clone();
             let mine = person == self.person;
+            let mut projects =
+                if mine { scope.names(s.repo.as_deref()) } else { scope.shared_names(s.repo.as_deref(), &origin) };
+            projects.sort();
             let project = if mine {
-                first_name(scope.names(s.repo.as_deref()))
+                first_name(projects.clone())
             } else {
                 // Held to the projects as they stand now, whatever the log was given then.
-                match first_name(scope.shared_names(s.repo.as_deref(), &origin)) {
+                match first_name(projects.clone()) {
                     Some(p) => Some(p),
                     None => continue,
                 }
@@ -134,6 +137,8 @@ impl Daemon {
                 "end": (!running).then_some(s.last),
                 "last_at": s.last,
                 "project": project,
+                // every project the session is in (`project` is the first of them)
+                "projects": projects,
                 "together": [],
             });
             if let Some((row, marks)) = kept.get(&s.session) {

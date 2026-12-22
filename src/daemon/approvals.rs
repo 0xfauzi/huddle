@@ -594,6 +594,7 @@ impl Daemon {
                     deadline: r.deadline,
                     opens: opens(&r.id),
                     session: r.session.clone(),
+                    created_at: r.created_at,
                 }
             })
             .collect();

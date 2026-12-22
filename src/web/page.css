@@ -475,6 +475,101 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .nw.sm{border-left:0}.nw.sm b{transform:translateX(-100%)}
 
 
+/* the project day drawn by pday.js: one clock that ends at now (design/r-day) */
+#proj.pd{padding:0 28px 60px;max-width:1600px}
+.pd-top{display:flex;flex-direction:column;gap:18px;margin:26px 0 26px}
+.pd-bar{display:flex;align-items:baseline;gap:8px 26px;flex-wrap:wrap;font-size:19px;line-height:26px}
+.pd-bar>p{margin:0;flex:1 1 auto;min-width:0}.pd-bar>p>span{color:var(--mid)}
+.pd-bar .pick{font-weight:600}
+.pd-ppl{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}.pd-ppl svg{align-self:center}
+.pd-links{display:flex;gap:4px 26px;flex-wrap:wrap}.pd-links .lnk{min-height:24px}
+.pd-lede{max-width:31em;font-size:clamp(24px,2.35vw,34px)}
+.pd-tw{position:absolute;left:-9999px;top:0;white-space:pre;visibility:hidden}
+/* the stage: strands in an svg, words placed over it where no line runs */
+.pd-stage{position:relative;margin-top:6px}
+.pd-sand{position:absolute;left:-9999px;top:0;width:2000px;height:10px;visibility:hidden}
+.pd-s{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.pd-axis{position:absolute;left:0;top:0;right:0;height:24px}
+.pd-axis .tm-t{top:0}
+.pd-st{fill:none;stroke:var(--mid);stroke-width:1.5}.pd-st.open{stroke:var(--ink);stroke-width:2.2}
+.pd-stx{margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)}.pd-stx .mono{font-size:15px;line-height:22px;margin:0}
+.pd-th{opacity:.95}
+.pd-life{fill:none;stroke:var(--life);stroke-width:1.5}
+.pd-wall{fill:var(--ink)}
+.pd-cut{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
+.pd-ln{position:absolute;font-size:13px;line-height:16px;font-weight:600;text-align:right;white-space:nowrap;pointer-events:none}
+.pd-en{position:absolute;font-size:14px;line-height:24px;color:var(--mid);white-space:nowrap;min-height:24px}
+.pd-en:hover,.pd-en:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.pd-fl{position:absolute;font-size:14px;line-height:20px;white-space:nowrap;color:var(--ink);min-height:24px;padding:2px 0}
+.pd-fl span{color:var(--mid)}.pd-fl:hover{text-decoration:underline;text-underline-offset:3px}
+/* words after the wall */
+.pd-words{position:absolute;font-size:16px;line-height:22px}
+.pd-words p{margin:0}
+.pd-nm{font-size:15px;line-height:24px;color:var(--mid);min-height:24px;text-wrap:pretty}
+.pd-nm b,.pd-tn{font-size:19px;letter-spacing:-.02em;font-weight:600;color:var(--ink)}
+.pd-tn{min-height:24px;line-height:24px}.pd-tn:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
+.pd-say{font-size:15px;line-height:21px;color:var(--mid);margin-top:2px!important;text-wrap:pretty;overflow-wrap:anywhere}
+.pd-say.ink{font-size:17px;line-height:24px;color:var(--ink)}
+.pd-wait{margin:8px 0 4px;padding:2px 0 2px 18px;border-left-width:4px}
+.pd-wait>p:first-child{font-size:16px;line-height:22px;font-weight:600;margin:0}
+.pd-cmd{display:block;font-size:15px;line-height:22px;font-weight:500;overflow-wrap:anywhere}
+.pd-q{display:block;font-size:17px;line-height:24px;font-weight:500;margin:2px 0 0;quotes:'\201c' '\201d';text-wrap:pretty;overflow-wrap:anywhere}
+.pd-sm{display:block;font-size:15px;line-height:21px;color:var(--mid);margin-top:2px}
+.pd-acts{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;margin-top:10px!important}
+.pd-acts.l{margin-top:4px!important}.pd-acts .lnk{min-height:24px;line-height:24px}
+.pd-wait .k{min-height:40px}
+.pd-ans,.pd-note{margin-top:6px;font-size:16px}
+.pd-ta{margin-top:8px;font-size:16px;line-height:22px;resize:none;--mine:var(--p0)}
+.pd-did{font-size:15px;line-height:21px;color:var(--ink);margin-top:4px!important;font-weight:500;text-wrap:pretty}
+.pd-wait .wc{padding:8px 0 0}.pd-wait .wc strong{font-size:38px}
+.pd-new .wc{padding:8px 0 0}
+.pd-folders{display:flex;flex-direction:column;margin-top:8px}
+.pd-fo{display:flex;flex-direction:column;min-height:44px;justify-content:center}
+.pd-fo span{font-size:16px;line-height:22px}.pd-fo small{font-size:14px;color:var(--mid);line-height:18px}
+.pd-fo[aria-pressed=true] span{font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.pd-path{margin-top:6px}
+/* narrow: names above strands, what waits above the drawing */
+.pd-nl{position:absolute;font-size:15px;line-height:22px;min-height:26px;white-space:nowrap;text-align:left}
+.pd-nl b{font-weight:600}.pd-nl.two{white-space:normal;line-height:22px!important;overflow-wrap:anywhere}.pd-nl span{color:var(--mid)}
+.pd-nl[aria-expanded=true] b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.pd-open{position:absolute}
+.pd-esum{position:absolute;margin:0;font-size:15px;line-height:20px}
+.pd-waits{display:flex;flex-direction:column;gap:22px;margin:0 0 30px}
+.pd-waits .pd-wait{margin:0}
+.pd-wh{display:flex;align-items:center;gap:8px;font-size:15px;line-height:22px;color:var(--mid);margin:0 0 2px}.pd-wh b{color:var(--ink);font-size:17px}
+/* following one session: the rest steps back */
+.pd-stage.focus .pd-row,.pd-stage.focus .pd-st,.pd-stage.focus .pd-th,.pd-stage.focus .pd-heldh,.pd-stage.focus .pd-kn{transition:opacity .2s}
+.pd-stage.focus .pd-row:not(.on),.pd-stage.focus .pd-st:not(.on),.pd-stage.focus .pd-kn:not(.on){opacity:.22}
+.pd-stage.focus .pd-words:not(.on){opacity:.45}
+/* before today: the cover's entry (design/cover), as it stands on the project day */
+.pd-before{margin-top:44px;padding-top:22px;border-top:1px solid var(--rule)}
+.pd-before h2{margin:0 0 6px;font-size:15px;font-weight:600}
+.pd-bs{font-size:17px;line-height:26px;margin:0;max-width:62em;text-wrap:pretty}.pd-bs span{color:var(--mid)}
+.pd-bs .lnk{font-size:17px;color:var(--ink);font-weight:600;text-decoration-color:var(--ink)}
+.pd-bm{position:relative;margin-top:14px}
+.pd-bd{position:absolute;top:0;font-size:14px;line-height:22px;color:var(--mid);min-height:24px;white-space:nowrap}.pd-bd.cur{color:var(--ink);font-weight:600}
+.pd-bm svg{position:absolute;left:0;top:28px;overflow:visible}
+.pd-older{margin:10px 0 0}.pd-older .lnk{min-height:24px;display:inline-block;line-height:24px}
+/* motion: only when something changed, once */
+.pd-in{animation:pdin .5s ease-out both}@keyframes pdin{from{opacity:0;transform:scale(.4)}to{opacity:1}}
+.pd-grow{animation:pdgrow .6s cubic-bezier(.2,.7,.2,1) both;transform-box:fill-box;transform-origin:100% 50%}@keyframes pdgrow{from{transform:scaleX(0)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.pd-in,.pd-grow{animation:none}.pd-stage.focus *{transition:none}}
+@media (max-width:899px){#proj.pd{padding:0 16px 48px}.pd-bar{font-size:17px;line-height:24px}.pd-top{margin:18px 0 22px;gap:14px}}
+@media (max-width:559px){.pd-ans,.pd-note,.pd-path,.pd-ta{min-height:44px}.pd-bar .pick,.pd-new .pick,.pd-bs .lnk{display:inline-block;padding:10px 0;margin:-10px 0;background-clip:content-box}.pd-nl{min-height:44px!important;line-height:44px!important}.pd-older .lnk{min-height:44px;line-height:44px}.pd-tn{min-height:44px}.pd-acts .lnk,.pd-en,.pd-fl,.pd-nl,.pd-bd,.pd-links .lnk{min-height:44px;line-height:44px}.pd-nl{line-height:26px;min-height:26px}.pd-acts .k{min-height:44px}}
+#proj.pd #plist .pd-pw,#plist .pd-pw{font-size:15px;margin-left:6px;color:var(--mid)}
+#plist .pd-np{align-self:center;font-size:17px}
+.pd-ppl{font:inherit;color:inherit;cursor:pointer}.pd-ppl:hover b{text-decoration:underline;text-underline-offset:4px}
+.pd-talk{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.pd-talk li{border-left:2px solid var(--by);padding-left:12px}.pd-talk p{margin:0;font-size:15px;line-height:21px;overflow-wrap:anywhere}.pd-talk small{font-size:13px;color:var(--mid)}
+.pd-past{padding-top:20px}
+#proj.pd .pd-bs b{font-weight:600}
+#proj.pd .no9{color:var(--ink)}
+@media(min-width:900px){#proj.pd:has(#side:not(.in))>:not(#side){margin-right:432px}}
+/* the names in the line under the header are buttons: 44 high to the finger at 400, the line as it was */
+@media(max-width:559px){.pd-ppl{padding:10px 0;margin:-10px 0}}
+/* a path is typed in mono; the field's hint is words */
+#proj .pd-path::placeholder{font-family:Host,ui-sans-serif,system-ui,sans-serif;letter-spacing:0}
+
 /* ---------- follow.js: later additions ---------- */
 
 

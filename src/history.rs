@@ -918,6 +918,13 @@ pub struct SessionView {
     /// Activity per `bucket_ms`, from `start`: how many events, for the swell of a strand.
     pub bucket_ms: i64,
     pub activity: Vec<(i64, u32)>,
+    /// The same per minute from `start` (at most a day of them): the project day draws its strand as thick as the
+    /// agent was busy, minute by minute.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beats: Vec<(i64, u32)>,
+    /// Not ended, and its computer is offline: Huddle has seen nothing of it since `last_at`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
     /// Files it edited or wrote, most recent first (at most 20).
     pub files: Vec<String>,
     /// Files another person's session also changed (overlaps).
@@ -943,6 +950,9 @@ pub struct OverlapRef {
     pub person: String,
     /// When the overlap was found: the later of the two changes.
     pub at: i64,
+    /// When this session last changed the file, at or before `at` (the project day's stitch starts there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub here_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1053,6 +1063,12 @@ pub struct Waiting {
     pub from: String,
     pub text: String,
     pub at: i64,
+    /// An approval: when it is refused if nobody answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline: Option<i64>,
+    /// An approval: the asking agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 /// A message for the person themselves (`View::shown`).

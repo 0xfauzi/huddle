@@ -711,6 +711,7 @@ impl Daemon {
             (events, earlier, overlaps, messages, held)
         };
         let doing = self.local_doing();
+        let team_doing = self.team_doing();
         // By machine and session: an id is the origin's own, so another machine's events never join a session of
         // this person's that has the same id.
         let mut by_session: BTreeMap<(String, String), Vec<&Event>> = BTreeMap::new();
@@ -751,9 +752,14 @@ impl Daemon {
             let start = evs.first().map(|e| e.ev.at).or(row.map(|r| r.first_at)).unwrap_or(since);
             let ended = ended(&evs);
             let mut activity: BTreeMap<i64, u32> = BTreeMap::new();
+            let mut beats: BTreeMap<i64, u32> = BTreeMap::new();
             let mut files: Vec<String> = Vec::new();
             for e in &evs {
                 *activity.entry((e.ev.at - start) / bucket_ms).or_default() += 1;
+                let minute = (e.ev.at - start) / 60_000;
+                if minute < 1440 {
+                    *beats.entry(minute).or_default() += 1;
+                }
                 if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                     && let Some(t) = &e.ev.target
                     && !files.contains(t)
@@ -785,20 +791,29 @@ impl Daemon {
                             .parse::<iroh::EndpointId>()
                             .ok()
                             .is_some_and(|e| scope.as_ref().is_some_and(|s| s.covers(Some(o.repo.as_str()), &e)));
+                    // this session's own change of the file, the latest at or before the overlap
+                    let here_at = evs
+                        .iter()
+                        .filter(|e| e.ev.target.as_deref() == Some(o.target.as_str()) && e.ev.at <= o.at)
+                        .map(|e| e.ev.at)
+                        .max();
                     visible.then(|| h::OverlapRef {
                         file: o.target.clone(),
                         session: other.session.clone(),
                         person: other.person.clone(),
                         at: o.at,
+                        here_at,
                     })
                 })
                 .take(50)
                 .collect();
             let live = live_ids.contains(&id);
-            let status = doing.get(&id).cloned();
+            let label = last.map(|e| e.ev.label.clone()).or(row.map(|r| r.label.clone())).unwrap_or_default();
+            // What the agent says it is doing: this machine's own, or what a teammate's computer shares in its presence
+            let status = doing.get(&id).or_else(|| team_doing.get(&(person.clone(), label.clone()))).cloned();
             let mut sv = h::SessionView {
                 id: id.clone(),
-                label: last.map(|e| e.ev.label.clone()).or(row.map(|r| r.label.clone())).unwrap_or_default(),
+                label,
                 person: person.clone(),
                 machine,
                 agent: last.map(|e| e.ev.agent.clone()).or(row.map(|r| r.agent.clone())).unwrap_or_default(),
@@ -819,6 +834,8 @@ impl Daemon {
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),
+                beats: beats.into_iter().collect(),
+                away: !ended && !evs.is_empty() && !online.get(&origin).copied().unwrap_or(origin == me),
                 files,
                 also_changing,
                 overlaps: overlap_refs,
@@ -946,6 +963,7 @@ impl Daemon {
                 from: m.from.clone(),
                 text: m.body.clone(),
                 at: m.sent_at,
+                ..Default::default()
             });
         }
         let shown = self.shown_waiting(&messages, &names);
@@ -961,6 +979,7 @@ impl Daemon {
                 from: a.asker.clone(),
                 text: a.question().to_string(),
                 at: a.at,
+                ..Default::default()
             })
             .collect();
         {
@@ -980,7 +999,10 @@ impl Daemon {
                 session: sessions.iter().any(|s| s.id == a.session && s.person == a.owner).then_some(a.session),
                 from: format!("{}/{}", a.owner, a.label),
                 text: format!("{}: {}", a.tool, a.summary),
-                at: a.deadline,
+                // when it was asked (a request from an older Huddle says only its deadline)
+                at: if a.created_at > 0 { a.created_at } else { a.deadline },
+                deadline: Some(a.deadline),
+                agent: Some(a.agent.clone()),
             });
         }
         waiting.sort_by_key(|w| w.at);
@@ -1215,6 +1237,21 @@ impl Daemon {
         for (key, l) in &g.live {
             if let (Some(d), Ok(Some(id))) = (&l.doing, g.store.activity_session_of(key)) {
                 out.insert(id, crate::team::without_tickets(d));
+            }
+        }
+        out
+    }
+
+    /// What teammates' sessions say they are doing (`huddle status`), as their computers share it, by person and name.
+    fn team_doing(&self) -> HashMap<(String, String), String> {
+        let mut out = HashMap::new();
+        let (Some(net), Some(team)) = (self.net(), self.team_state()) else { return out };
+        for (id, rem) in net.remotes() {
+            let Some(m) = team.member(&id).filter(|m| m.active) else { continue };
+            for s in rem.presence.sessions {
+                if let Some(d) = s.doing {
+                    out.insert((m.person.clone(), s.name.clone()), crate::team::without_tickets(&d));
+                }
             }
         }
         out

@@ -3257,6 +3257,7 @@ mod tests {
                 deadline: now + 125_000,
                 opens: 0,
                 session: String::new(),
+                created_at: 0,
             }],
             outbound: vec![OutboundInfo {
                 id: "r2".into(),

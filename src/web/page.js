@@ -487,7 +487,9 @@ function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9
  else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:two9(b9('Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))];
  else if(w0.kind==='gate')e=HUD.screens.day.gateWait(w0);
  return e}
-function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';
+function project(resize){/* the project day is pday.js's (the drawing of one clock that ends at now) */
+ if(HUD.screens.pday){const V=$('#proj'),entering=V.hidden||!V.dataset.on;$('#map').hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';const P=PROJ().find(p=>p.name===U.proj)||PROJ()[0];U.proj=P.name;if(entering||V.dataset.p!==P.name)$('#scroll').scrollTop=0;heads();HUD.screens.pday.show(P,V,{entering:entering||V.dataset.p!==P.name,resize});V.dataset.p=P.name;waits();return}
+ const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';
  const ps=PROJ(),P=ps.find(p=>p.name===U.proj)||ps[0];U.proj=P.name;if(entering||V.dataset.p!==P.name)$('#scroll').scrollTop=0;heads();const wf=document.activeElement?.id==='wmsg'?$('#wmsg').selectionStart:-1;if($('#wmsg'))WR=$('#wmsg').value;
  const now=Date.now(),W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,right=sm?0:U.side?404:Math.min(330,W*.235),cw=W-pad*2-right;
  const sorted=P.sessions.filter(s=>s.start>=SINCE||!s.end||s.end>=SINCE);const first=Math.min(now,...sorted.map(s=>Math.max(s.start,SINCE))),T0=Math.max(SINCE,now-Math.max(now-first,240000)*1.08);const t0=mins(T0),t1=mins(now);const G=sm?0:Math.round(Math.min(300,Math.max(230,cw*.25))),X=m=>6+G+(m-t0)/Math.max(1,t1-t0)*(cw-(sm?14:34)-G);
@@ -539,7 +541,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
 const dayWord=ms=>{const d=new Date(ms),t=new Date();t.setHours(0,0,0,0);const days=Math.round((t-new Date(d).setHours(0,0,0,0))/86400000);return days===1?'yesterday':days<7?d.toLocaleDateString('en-GB',{weekday:'long'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'long'})};
 async function viewAct(a,where){try{const r=await API.viewAct(a);if(r.confirm)showCode(where,r.confirm,r.said);else{say(r.said||'Done');refetch(100)}}catch(e){alert9(e.message)}}
 /* the header's one black button: things that wait for this person and are out of sight */
-function waits(){const b=$('#waits');const all=[...document.querySelectorAll('#proj .en[data-w]')];const sc=$('#scroll').getBoundingClientRect();const off=all.filter(e=>{const r=e.getBoundingClientRect();return r.bottom<sc.top+40||r.top>sc.bottom-40}),nw=off.reduce((a,e)=>a+Math.max(1,e.querySelectorAll(':scope>.w9a').length),0);b.hidden=!off.length||U.level!=='project';if(off.length){b.textContent=nw===1?'One more thing waits for you':`${nw} more things wait for you`;b.onclick=()=>off[0].scrollIntoView({block:'center',behavior:still.matches?'auto':'smooth'})}}
+function waits(){const b=$('#waits');const all=[...document.querySelectorAll('#proj .en[data-w],#proj .pd-wait')];const sc=$('#scroll').getBoundingClientRect();const off=all.filter(e=>{const r=e.getBoundingClientRect();return r.bottom<sc.top+40||r.top>sc.bottom-40}),nw=off.reduce((a,e)=>a+Math.max(1,e.querySelectorAll(':scope>.w9a').length),0);b.hidden=!off.length||U.level!=='project';if(off.length){b.textContent=nw===1?'One more thing waits for you':`${nw} more things wait for you`;b.onclick=()=>off[0].scrollIntoView({block:'center',behavior:still.matches?'auto':'smooth'})}}
 $('#scroll').addEventListener('scroll',()=>{if(U.level==='project')waits()},{passive:true});
 function openSession(id){if(U.sid!==id){U.sid=id;U.sel=null;U.pick=null;opened=false}U.level='session';draw();load()}
 
@@ -551,7 +553,7 @@ addEventListener('beforeunload',e=>{if([...LIVE.values()].some(L=>!L.ended)||[..
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
 HUD.core={$,h,sv,say,vis,vist,marked,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
- me:()=>ME,view:()=>VIEW,openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
+ me:()=>ME,view:()=>VIEW,live:()=>LIVE,ready:()=>READY,msgs,openSession,joinSession,goLive,openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
 HUD.nav={
  /* a place of the new screens ('start', 'team', 'computer'), or null for the project day and the session */
  place(p,o){PLACE=p;if(p)HUD.screens[p].open?.(o||{});else U.level='project';$('#scroll').scrollTop=0;draw()},

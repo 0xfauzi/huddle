@@ -10,6 +10,8 @@ let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
 const ui={ns:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b]=await Promise.all([API.projects(),API.state().catch(()=>null)]);PJ=a;if(b)HUD.state=b}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
+/* the project day (pday.js) opens the panel without this screen's draw: it asks for the projects once */
+S.load=()=>{if(!PJ&&!loadingP)loadP()};
 S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();C.refetch(100)};
 
 /* ---------- after the day is drawn ---------- */

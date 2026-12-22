@@ -14,6 +14,12 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 - Something moves only when something happened. Nothing moves while the page is idle. Under reduced motion nothing moves.
 
 ## Project
+**Built from design/r-day (phase 9):** the project screen is the project day (`src/web/pday.js`): one clock that ends
+at now, a strand for each session of today, what waits for this person against the now line, the ended sessions small
+under the running ones, a new session as an open ring at now, and "Before today" under it all. The points below are
+the earlier drawing's; what the day changes is in `design/r-day`'s DESIGN.md. Where it needs what no one can know it
+says what it knows: a wait that goes while the page is open is "answered elsewhere", or "refused" once its deadline
+passed; "away since" is the computer's `last_seen`, else the session's last event.
 - Project names in the header (only projects this person is in), with the number of live sessions of the others. Then one line of people with what they may do in plain words.
 - One drawing of the day: every session is a strand on the same clock, from its real start to its end or to now. A vertical line marks now. The name, one line of text and the agent and computer sit where the strand begins.
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
@@ -174,11 +180,11 @@ checks every page route has. Where Huddle does not know something it says `null`
 in a repository no project of this person's (shared with its owner) lists appears, in a list or in a count.
 
 - `GET /api/team/days` (`src/daemon/web/days.rs`): `{now, from, keep_days, cut, sessions: [{id, person, machine,
-  agent, label, start, end, last_at, project, together, with?}]}`. Every session the activity log holds
+  agent, label, start, end, last_at, project, projects, together, with?}]}`. Every session the activity log holds
   (`activity.keep_days`, 14 by default); `from` is the later of now minus those days and the log's oldest row. A
   teammate's session is listed only if a project this computer and that session's computer are both in lists its
   repository now (the log is held to the projects as they stand, whatever it was given before); `project` is the first
-  such project by name. This person's own sessions are listed with the first of their projects that lists the
+  such project by name, and `projects` all of them. This person's own sessions are listed with the first of their projects that lists the
   repository, or `null`. `end` is `null` only while it runs: no end event after its start, its computer online, and
   an event in the last hour (a choice); else its last event. `together`: `[[from, to], ...]`, the stretches this
   person and `person` were both in the session, from the join and leave marks history keeps of a live session this
@@ -188,6 +194,13 @@ in a repository no project of this person's (shared with its owner) lists appear
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
+  `here_at`: when this session last changed that file, at or before `at` (so both ends of a collision have their own
+  time). `beats: [[minute, events]]`: how many events each minute of the session had, minutes counted from its start
+  (the first 24 hours), from which the project day draws its turns. `away: true` for a session that has not ended
+  whose computer is offline now; its `end` is then its last event, as before. A teammate's session whose agent set
+  `huddle status` has it as `line` (`kind: "status"`), as that computer's presence carries it; before, only this
+  computer's own did. In `waiting`, an approval's `at` is when it was asked (it was its deadline), and it has
+  `deadline` and `agent` (the asking agent's kind); the inbound approval list (`InboundInfo`) carries `created_at`.
 - `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms]}]` and `since`: each folder this computer's
   sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
   name (`null` outside a git repository) and when each of its sessions in the last 14 days started. The folder is kept

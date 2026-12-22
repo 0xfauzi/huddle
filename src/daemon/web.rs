@@ -107,7 +107,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 14] = [
+const PAGE_SCRIPTS: [(&str, &str); 15] = [
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -117,6 +117,7 @@ const PAGE_SCRIPTS: [(&str, &str); 14] = [
     ("team.js", include_str!("../web/team.js")),
     ("computer.js", include_str!("../web/computer.js")),
     ("day.js", include_str!("../web/day.js")),
+    ("pday.js", include_str!("../web/pday.js")),
     ("follow.js", include_str!("../web/follow.js")),
     ("write.js", include_str!("../web/write.js")),
     ("rights.js", include_str!("../web/rights.js")),
