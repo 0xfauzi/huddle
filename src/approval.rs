@@ -577,10 +577,7 @@ pub fn passkey_fault(
         want(s(&r["from"]["endpoint"]) == Some(a.by.to_string()), "its record names another approver machine")?;
         want(s(&r["rp"]).as_deref() == Some(seen.origin.as_str()), "its record is for another confirm origin")?;
         if let Some(i) = input {
-            want(
-                s(&w["input_sha256"]) == Some(passkey::sha256_hex(i.as_bytes())),
-                "its record is of another input",
-            )?;
+            want(s(&w["input_sha256"]) == Some(passkey::sha256_hex(i.as_bytes())), "its record is of another input")?;
         }
         let key = passkey::unb64(&seen.key, passkey::MAX_KEY, "key")?;
         let bound = passkey::Bound {

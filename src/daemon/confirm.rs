@@ -1239,7 +1239,7 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was recorded on ") && e.contains(&why), "{e}");
-        assert!(e.contains("Today: run `huddle do it` on a computer of yours that has a screen"), "{e}");
+        assert!(e.contains("Run `huddle do it` on a computer of yours that has a screen"), "{e}");
         let got = Arc::new(std::sync::Mutex::new(Vec::new()));
         let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was answered on ") && e.contains("`huddle approvals refuse R1`"), "{e}");

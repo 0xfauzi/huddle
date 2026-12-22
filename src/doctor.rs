@@ -154,6 +154,9 @@ pub async fn sections(daemon: Daemon, opts: &Options) -> Vec<Section> {
     out.push(agents_section(info).await);
     out.push(sessions_section(info));
     out.push(window_section(info));
+    if let Some(p) = info.and_then(|i| i.passkeys.as_ref()) {
+        out.push(passkeys_section(p));
+    }
     out.push(crate::workspace::doctor_section());
     out
 }
@@ -650,6 +653,48 @@ fn window_section(info: Option<&DoctorInfo>) -> Section {
         (None, None) => Check::problem(&w.helper, &format!("{found}, {whose}"), "install it"),
     };
     Section { title: "Confirmation window".into(), checks: vec![check] }
+}
+
+/// Passkeys: whether this computer confirms with one, and what of the team does not check them.
+fn passkeys_section(p: &crate::proto::PasskeyDoctor) -> Section {
+    let mut c = Vec::new();
+    if p.no_screen {
+        c.push(match (&p.why_not, p.mine) {
+            (Some(why), _) => Check::problem("your passkey", why, "see the Computer page of `huddle page`"),
+            (None, 0) => Check::problem(
+                "your passkey",
+                "none yet: allowing teammates' calls, grants and project changes cannot be confirmed here",
+                "add one on the Computer page of `huddle page`, then have a teammate with a screen bind it",
+            ),
+            (None, n) => {
+                Check::ok("your passkey", &format!("{n} of yours count; you confirm on your Huddle page here"))
+            }
+        });
+    }
+    match &p.origin {
+        Some(o) => c.push(Check::ok("confirm page", &format!("the team confirms passkeys at {o}"))),
+        None if p.checks => c.push(Check::problem(
+            "confirm page",
+            "the team checks passkeys, but no confirm page counts now: allows from computers without a screen are refused",
+            "a teammate with a screen binds a passkey again",
+        )),
+        None => c.push(Check::info("confirm page", "nobody in the team has a passkey yet; nothing is checked")),
+    }
+    if p.checks && !p.not_checking.is_empty() {
+        c.push(Check::problem(
+            "older Huddle",
+            &format!("{} do not check passkeys", p.not_checking.join(", ")),
+            "update Huddle there",
+        ));
+    }
+    for (project, why) in &p.unconfirmed {
+        c.push(Check::problem(
+            &format!("project {project}"),
+            &format!("your teammates' computers do not count your change: {why}"),
+            "make the change again on your Huddle page, where you confirm it with your passkey",
+        ));
+    }
+    Section { title: "Passkeys".into(), checks: c }
 }
 
 /// The report as text.

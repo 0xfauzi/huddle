@@ -112,6 +112,7 @@ function waits(){const V=C.view()||{},out=[],ss=new Map((V.sessions||[]).map(s=>
   else if(w.kind==='approval')out.push({t:`${who} asks you to approve a command in ${where}.`,b:'See it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()});
   else out.push({t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:`Your agent in ${where} asks for permission.`,b:'See it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()})}
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
+ out.push(...(HUD.passkey?.waits()||[]));
  return out}
 function lede(M){const me=C.me(),B=M.braid,ps=M.people.filter(p=>!p.me&&!p.removed);
  if(!ps.length)return[`Only you are in ${T.name}.`,' Send the link to the people you work with. Their rows start here.'];
@@ -194,7 +195,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   else if(!KY)S9.push(D.say('Reading the words\u2026','m'));
   else{const ms=p?.machines||[];S9.push(...D.wordsBlock({...KY,theirs:KY.theirs.map(t=>({...t,compared:ms.find(m=>m.name===t.machine)?.compared}))},w),D.say(`Read them to ${w} and listen to ${w}\u2019s. Both of you must see the same computers.`,'m'));
    if(ui.noWin)S9.push(D.bad(ui.noWin));
-   S9.push(D.row(D.win(D.btn('They all match',async()=>{ui.noWin=null;const r=await D.ask('compare',API.compare(w,KY.digest));if(r.ok&&!r.confirm)S.confirmed('compare',{state:'confirmed'})})),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
+   S9.push(D.row(D.win(D.btn('They all match',async()=>{ui.noWin=null;const r=await D.ask('compare',API.compare(w,KY.digest));if(r.ok&&!r.confirm)S.confirmed('compare',{state:'confirmed'})}),1),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
    if(ui.cmpBad)S9.push(h('div',{cls:'sure'},h('p',{},`Then someone may be in ${T.name} as ${w}, or as you. Give ${w} nothing until you know. If ${w} does not know one of these computers, take it out.`),D.row(...ms.map(m=>D.btn(`Take out ${m.name}`,()=>{ui.panel='person';ui.sureMachine=m.name;C.redraw()},'k o')))))}}
  else if(k==='give'){top(w,inSince);giveBlock(S9,w)}
  else if(k==='person'&&p){top(w,inSince);const mp=M.people.find(q=>q.name===w);
@@ -232,5 +233,5 @@ function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026',
  if(cd)S9.push(h('p',{cls:'give'},'Let ',w,' ',h('b',{},RT[g.right]),' in ',h('b',{},g.project),', ',h('b',{},g.session||'every session'),', for ',h('b',{},C.plural(g.hours,'hour')),'.'),D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('give')));
  else if(ui.given)S9.push(D.done(ui.given),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
  else S9.push(h('p',{cls:'give'},'Let ',w,' ',D.pick(RT[g.right],Object.entries(RT),v=>{g.right=v;C.redraw()},'What'),' in ',D.pick(g.project,R.projects,v=>{g.project=v;g.session=null;C.redraw()},'Project'),', ',D.pick(g.session||'every session',[[null,'every session'],...sess.map(s=>[s.label,s.label+' only'])],v=>{g.session=v;C.redraw()},'Sessions'),', for ',D.pick(C.plural(g.hours,'hour'),lens,v=>{g.hours=v;C.redraw()},'How long'),'.'),
-  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=r.said||'Given.';C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
+  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=r.said||'Given.';C.redraw()}}),1)),D.say(HUD.passkey?.ready()?'You confirm it with your passkey first. Taking it back works at once.':'Huddle asks in its window first. Taking it back works at once.','m'))}
 }

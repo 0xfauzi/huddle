@@ -957,7 +957,8 @@ pub(super) mod tests {
         assert!(matches!(h.await.unwrap(), Decided::Allowed { .. }));
         // At most MAX_REJECTED_ROWS rows per request.
         let (h, frames) = start(&w.a, w.ask()).await;
-        let (req, ..) = asked(&frames[0].1);
+        // The newest ask: the rejections above told bob, before it, that his answers were not taken.
+        let (req, ..) = asked(&frames.iter().rev().find(|f| matches!(f.1, Wire::ApprovalAsk { .. })).unwrap().1);
         let before = rows(&w.a).len();
         for _ in 0..MAX_REJECTED_ROWS + 3 {
             let mut bad = answer(&w, &req.body, &b_key(&w), Decision::Allow);

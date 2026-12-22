@@ -496,6 +496,27 @@ Whether the Codex app and the Claude app (desktop) can take part is not known. O
 
 Result: ______ (Codex app: seen ____ live ____ joined ____; Claude app: seen ____ live ____ reopened ____ joined ____)
 
+### P. A workspace with no screen, and a passkey (optional: G in a remote workspace, H on a laptop)
+
+Needs the team's own relay with an https name both reach (docs/relay-server.md); its confirm page is where G's
+passkey is asked for. G's Huddle runs in a workspace (Codespaces, Coder, Ona and the others docs/workspaces.md names)
+or has `screen = "no"` in `~/.huddle/config.toml`.
+
+1. G: `huddle doctor` says, under Passkeys, that there is no passkey yet. On the Huddle page, Computer, press Add a
+   passkey. The relay's page opens and the browser makes a passkey; it shows six words.
+2. G reads the six words to H by voice. H: on the Team page, G's request shows six words. If they match, Bind it, and
+   type the code into Huddle's window. G's Computer page now says one passkey counts.
+3. H gates a command on G's approval (step 11). G: the call waits beside H's session on G's page; press Allow with
+   your passkey, read the call on the relay's page, compare it with the Huddle page, Confirm. H's call runs. H:
+   `huddle approvals verify` says the allow was confirmed with G's passkey, checked again.
+4. G: Team, H, Give H more, Give. The relay's page names the right, the project and until when. H: `huddle grants`
+   lists it.
+5. G: in the workspace's terminal, `huddle grant H watch-full` is refused and says to do it on the Huddle page.
+6. G: take G's approve grant back on H (`huddle revoke --to G --right approve`) while a call waits, then allow it on
+   G's page: the page says H's computer did not take the allow, and why.
+
+Report what each relay page said, and anything on G's page that sent G to a terminal.
+
 ### 14. Clean up (both)
 
 H types `end` in terminal 2 (G's view ends), and closes Claude Code. Both: `huddle revoke --all`.

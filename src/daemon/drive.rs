@@ -167,7 +167,10 @@ pub(super) fn drive_fault(h: &Hosted, s: &Signed<GuestInput>, host: &str) -> Opt
 
 /// The grant a pass uses: the guest's live drive grant, or one to give once the host confirms.
 pub(super) enum GrantUse {
-    Live { id: String, ends: i64 },
+    Live {
+        id: String,
+        ends: i64,
+    },
     Issue(Box<Plan>),
     /// A grant signed already and confirmed with the host's passkey (a computer without a screen, `passkeys`).
     Given(Box<crate::team::Signed<crate::grant::Grant>>, Box<crate::passkey::Proof>),

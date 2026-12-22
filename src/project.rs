@@ -237,7 +237,11 @@ impl TeamState {
 
     /// The person `machine` is in `entry`, if any.
     fn person_in(&self, fold: &Fold, entry: &ProjectEntry, machine: &EndpointId) -> Option<String> {
-        entry.members.iter().find(|(p, pins)| self.person_machines(fold, p, pins).contains(machine)).map(|(p, _)| p.clone())
+        entry
+            .members
+            .iter()
+            .find(|(p, pins)| self.person_machines(fold, p, pins).contains(machine))
+            .map(|(p, _)| p.clone())
     }
 
     /// The owner of the project `first` starts: the person its signer pinned itself as, who must be an admin of it.
@@ -249,13 +253,20 @@ impl TeamState {
     /// Whether `machine` is the owner's: one pinned in the first entry, or one of the owner's as `entry` has them.
     fn is_owners(&self, fold: &Fold, first: &Signed<ProjectEntry>, entry: &ProjectEntry, machine: &EndpointId) -> bool {
         let Some(owner) = Self::owner_of(first) else { return false };
-        let pinned =
-            |e: &ProjectEntry| e.members.get(owner).is_some_and(|p| self.person_machines(fold, owner, p).contains(machine));
+        let pinned = |e: &ProjectEntry| {
+            e.members.get(owner).is_some_and(|p| self.person_machines(fold, owner, p).contains(machine))
+        };
         pinned(&first.body) || pinned(entry)
     }
 
     /// Whether `machine` may sign the entry that replaces `entry`.
-    fn may_change(&self, fold: &Fold, first: &Signed<ProjectEntry>, entry: &ProjectEntry, machine: &EndpointId) -> bool {
+    fn may_change(
+        &self,
+        fold: &Fold,
+        first: &Signed<ProjectEntry>,
+        entry: &ProjectEntry,
+        machine: &EndpointId,
+    ) -> bool {
         self.is_owners(fold, first, entry, machine)
             || self.person_in(fold, entry, machine).is_some_and(|p| entry.admins.contains(&p))
     }
@@ -275,13 +286,16 @@ impl TeamState {
                 .iter()
                 .filter(|e| e.body.seq == 0 && Self::owner_of(e).is_some() && self.entry_counts(fold, e, None));
             // Only the creating machine can sign a first entry for an id; if it signed two, the branch that wins below.
-            let best = firsts.filter_map(|first| self.head(fold, first, entries).map(|(score, head)| (score, first, head)));
+            let best =
+                firsts.filter_map(|first| self.head(fold, first, entries).map(|(score, head)| (score, first, head)));
             let Some((_, first, head)) = best.max_by(|a, b| a.0.cmp(&b.0)) else { continue };
             let b = &head.body;
             let people = b
                 .members
                 .iter()
-                .map(|(p, pins)| (p.clone(), self.person_machines(fold, p, pins).intersection(&active).copied().collect()))
+                .map(|(p, pins)| {
+                    (p.clone(), self.person_machines(fold, p, pins).intersection(&active).copied().collect())
+                })
                 .collect();
             out.push(Project {
                 id: b.project.clone(),

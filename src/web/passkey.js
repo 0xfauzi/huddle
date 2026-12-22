@@ -1,128 +1,137 @@
 'use strict';
-/* Passkeys on the Huddle page (DESIGN.md, "Passkeys"): on a computer without a screen, confirm a teammate's approval
-   request with a passkey on the team relay's confirm page, and add a passkey; on a computer with a screen, bind a
-   teammate's passkey through a window. Kept apart from page.js; it runs first and reads the page's token from the boot block, which page.js then removes. */
+/* Passkeys on the Huddle page (DESIGN.md, "Passkeys"). On a computer without a screen, once its person has a passkey,
+   what Huddle's window confirms elsewhere (allowing a teammate's call, giving a right, letting someone drive, letting
+   more into a project, moving the relay, comparing words) is confirmed with that passkey on the team relay's confirm
+   page instead: api.js hands those calls here, and the button where the thing waits is the one the person presses.
+   The page opens the relay's page inside that click, hands it what the agent wrote by message, and sends the answer
+   back to Huddle, which checks it; the computers that act on it check it again. What this file draws itself: the
+   passkeys part of the Computer page, a teammate's passkey or screen to confirm on the Team page's list, and why a
+   call allowed with a passkey was not taken. Nothing here runs while the page is idle. */
 (() => {
-  const A = HUD.api;
-  const api = async (path, body) => {
-    try {
-      if (path === '/api/passkey/state') return await A.passkeys();
-      if (path === '/api/passkey/begin') return await A.passkeyBegin({ request: body.request }, body.opener);
-      if (path === '/api/passkey/finish') return await A.passkeyFinish(body.nonce, body.assertion);
-      if (path === '/api/passkey/register/begin') return await A.passkeyRegister(body.opener);
-      if (path === '/api/passkey/register/finish') return await A.passkeyRegistered(body.nonce, body.record, body.assertion);
-      if (path === '/api/passkey/bind') return await A.passkeyBind(body.ask);
-      if (path === '/api/passkey/kind') return await A.passkeyKind(body.endpoint);
-    } catch (e) { return { error: e.message }; }
-    return { error: 'unknown' };
-  };
-  const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
-  const box = mk('section', '');
-  box.id = 'passkeys';
-  box.setAttribute('aria-label', 'Passkeys');
-  Object.assign(box.style, { position: 'fixed', right: '16px', bottom: '16px', maxWidth: 'min(420px, calc(100vw - 32px))', maxHeight: '60vh',
-    overflow: 'auto', background: 'var(--bg)', color: 'var(--ink)', boxShadow: '0 0 0 1px var(--rule), 0 8px 28px rgba(0,0,0,.12)',
-    borderRadius: '12px', padding: '14px 16px', zIndex: '50', display: 'none' });
-  document.body.append(box);
-  const out = mk('p', '');
-  out.id = 'pk-out';
-  out.setAttribute('role', 'status');
-  let pending = null, last = '';
-  const say = t => { out.textContent = t || ''; };
-  const btn = (label, on, o) => { const b = mk('button', 'k s' + (o ? ' o' : ''), label); b.type = 'button'; b.onclick = on; return b; };
-  const row = (...kids) => { const d = mk('div', ''); Object.assign(d.style, { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', margin: '8px 0' }); d.append(...kids); return d; };
+const API = HUD.api;
+let S = null, loading = null, flow = null;
+const C = () => HUD.core;
+const redraw = () => { try { HUD.core?.redraw?.(); } catch (e) {} };
+const seen = new Set();
 
-  /* Opens the relay's page inside the click (browsers allow a popup there), then sends it where the daemon says. */
-  const open = async (path, body, kind, extra) => {
-    const w = window.open('about:blank', 'huddle-passkey');
-    const r = await api(path, Object.assign({ opener: location.origin }, body));
-    if (r.error) { if (w) w.close(); return say(r.error); }
-    pending = Object.assign({ win: w, nonce: r.nonce, origin: r.origin, input: r.input ?? null, kind, sent: false }, extra || {});
-    if (w) { w.location.href = r.url; say('Confirm on the page that opened, then come back here.'); }
-    else {
-      const a = mk('a', '', 'Open the confirm page');
-      a.href = r.url; a.target = '_blank'; a.rel = 'opener';
-      a.onclick = () => { setTimeout(() => { pending.win = null; }, 0); };
-      say(''); out.append('Your browser blocked the new window. ', a);
-    }
-  };
-  addEventListener('message', async e => {
-    if (!pending || e.origin !== pending.origin || (pending.win && e.source !== pending.win)) return;
-    const d = e.data || {};
-    if (d.nonce !== pending.nonce) return;
-    if (d.huddle === 'ready' && pending.input !== null && !pending.sent) {
-      pending.sent = true;
-      e.source.postMessage({ huddle: 'input', input: pending.input }, pending.origin);
-    } else if (d.huddle === 'answer' && pending.kind === 'approval') {
-      const p = pending; pending = null;
-      const r = await api('/api/passkey/finish', { nonce: p.nonce, assertion: d.assertion });
-      say(r.error || r.said); last = ''; refresh();
-    } else if (d.huddle === 'registered' && pending.kind === 'register') {
-      const p = pending; pending = null;
-      const r = await api('/api/passkey/register/finish', { nonce: p.nonce, record: d.record, assertion: d.assertion });
-      say(r.error || r.said); last = ''; refresh();
-    }
+/* what passkeys are like here; read when the page starts, when it comes back into view, and after each action */
+let loadedAt = 0;
+const load = () => loading || (loading = API.passkeys().then(s => { S = s && s.in_team ? s : null; loadedAt = Date.now(); }, () => {}).finally(() => { loading = null; redraw(); }));
+const ready = () => !!(S && S.no_screen && S.passkeys > 0 && !S.why_not);
+
+/* One confirmation: the relay's page opened inside the click, then the answer. Resolves as a Huddle answer does
+   (`{said}`), or throws its refusal in plain words. */
+function confirm(ask) {
+  if (flow) return Promise.reject(new Error('A confirm page is open already: finish there, or close it.'));
+  const w = window.open('about:blank', 'huddle-passkey');
+  if (!w) return Promise.reject(new Error('Your browser kept the confirm page from opening. Let this page open pop-ups, then press again.'));
+  return new Promise((resolve, reject) => {
+    const done = (f, x) => { if (!flow) return; clearInterval(flow.watch); removeEventListener('message', flow.on); flow = null; f(x); load(); };
+    flow = { w, on: null, watch: 0 };
+    flow.on = async e => {
+      const p = flow; if (!p || !p.r || e.origin !== p.r.origin || e.source !== w) return;
+      const d = e.data || {};
+      if (d.nonce !== p.r.nonce) return;
+      if (d.huddle === 'ready' && p.r.input != null && !p.sent) { p.sent = true; w.postMessage({ huddle: 'input', input: p.r.input }, p.r.origin); return; }
+      if (d.huddle !== 'answer' || p.finishing) return;
+      p.finishing = true;
+      try { const r = await API.passkeyFinish(p.r.nonce, d.assertion); try { w.close(); } catch (x) {} done(resolve, { said: r.said || 'Confirmed with your passkey.' });
+        /* the owner's computer checks an allow itself: if it does not take it, the call comes back here with why */
+        if (ask.request) for (const t of [2500, 8000]) setTimeout(() => { load(); C()?.refetch?.(0); }, t); }
+      catch (x) { done(reject, x); }
+    };
+    addEventListener('message', flow.on);
+    /* a page closed without an answer gives the button back; checked only while one is open */
+    flow.watch = setInterval(() => { if (w.closed && flow && !flow.finishing) done(reject, new Error('The confirm page was closed. Nothing was confirmed.')); }, 700);
+    API.passkeyBegin(ask, location.origin).then(r => {
+      if (!flow) return;
+      flow.r = r; w.location.assign(r.url);
+      C()?.say?.('Confirm with your passkey on the page that opened. It names exactly what you confirm.');
+    }, x => { try { w.close(); } catch (y) {} done(reject, x); });
   });
-  /* An answer copied from a confirm page that lost its opener (not for approvals: their call reaches the page only by
-     message). */
-  const paste = () => {
-    const t = mk('textarea', 'mono');
-    Object.assign(t.style, { width: '100%', minHeight: '64px' });
-    t.setAttribute('aria-label', 'Answer copied from the relay page');
-    return [t, btn('Use the copied answer', async () => {
-      let d; try { d = JSON.parse(t.value); } catch { return say('That is not an answer from the relay page.'); }
-      if (!pending || d.nonce !== pending.nonce || d.huddle !== 'registered') return say('That answer is not for what this page asked.');
-      const p = pending; pending = null;
-      const r = await api('/api/passkey/register/finish', { nonce: p.nonce, record: d.record, assertion: d.assertion });
-      say(r.error || r.said); last = ''; refresh();
-    }, true)];
+}
+
+/* api.js asks here first: a passkey confirms it only on a computer without a screen whose person has one */
+API.passkeyRoute(ask => {
+  if (!ready()) return null;
+  return confirm(ask);
+});
+
+const h = (...a) => C().h(...a);
+const btn = (t, f, o) => h('button', { cls: 'k s' + (o ? ' o' : ''), on: f, type: 'button' }, t);
+let said = null, adding = false;
+const act = async (p, ok) => { said = null; try { const r = await p; said = { t: (r && r.said) || ok, bad: false }; } catch (e) { said = { t: e.message, bad: true }; } load(); redraw(); };
+
+/* registering a passkey: the relay's register page makes it there, and the record and its answer come back here */
+function register() {
+  if (flow) return;
+  const w = window.open('about:blank', 'huddle-passkey');
+  if (!w) { said = { t: 'Your browser kept the page from opening. Let this page open pop-ups, then press again.', bad: true }; redraw(); return; }
+  adding = true; redraw();
+  flow = { w, watch: 0 };
+  const end = t => { clearInterval(flow?.watch); removeEventListener('message', on); flow = null; adding = false; if (t) said = t; load(); redraw(); };
+  const on = async e => {
+    if (!flow?.r || e.origin !== flow.r.origin || e.source !== w) return;
+    const d = e.data || {};
+    if (d.nonce !== flow.r.nonce || d.huddle !== 'registered' || flow.finishing) return;
+    flow.finishing = true;
+    try { const r = await API.passkeyRegistered(flow.r.nonce, d.record, d.assertion); end({ t: r.said || 'Your passkey was added.', bad: false }); }
+    catch (x) { end({ t: x.message, bad: true }); }
   };
-  const render = s => {
-    const parts = [];
-    if (s.no_screen) {
-      parts.push(mk('h2', '', 'Confirm with a passkey'));
-      if (s.why_not) parts.push(mk('p', '', s.why_not));
-      else {
-        parts.push(mk('p', '', 'This computer has no screen that only you reach, and agents here act as you. Your passkey confirms what your teammates\' computers act on; they check it themselves. It does not stop an agent with a shell from what it can do on this computer.'));
-        if (!s.passkeys) parts.push(row(btn('Add a passkey', () => open('/api/passkey/register/begin', {}, 'register'))), ...paste());
-        else parts.push(mk('p', '', `${s.passkeys} passkey${s.passkeys > 1 ? 's' : ''} of yours count${s.passkeys > 1 ? '' : 's'}.`));
-      }
-      for (const w of s.waiting) {
-        const until = new Date(w.deadline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        parts.push(mk('p', '', mk('b', '', `${w.owner} asks for your approval`), `: run ${w.tool} in session ${w.label} on ${w.owner}/${w.machine}, until ${until}.`));
-        if (s.passkeys && !s.why_not) parts.push(row(btn('Allow with your passkey', () => open('/api/passkey/begin', { request: w.id }, 'approval'))));
-      }
+  addEventListener('message', on);
+  flow.watch = setInterval(() => { if (w.closed && flow && !flow.finishing) end({ t: 'The page was closed. No passkey was added.', bad: true }); }, 700);
+  API.passkeyRegister(location.origin).then(r => { if (!flow) return; flow.r = r; w.location.assign(r.url); }, x => { try { w.close(); } catch (y) {} end({ t: x.message, bad: true }); });
+}
+
+const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+
+HUD.passkey = {
+  ready,
+  refresh: load,
+  /* the words for a button where the thing waits */
+  label: kind => ready() ? (kind === 'approval' ? 'Allow with your passkey' : null) : null,
+  /* why a call allowed with a passkey here did not count at its owner's computer, beside that call */
+  notTaken(id) {
+    const w = (S?.waiting || []).find(x => x.id === id);
+    /* a call this page has not read about yet, or the page draws it again after a while (an allow its owner's computer
+       did not take comes back as it was): read again, then draw again */
+    if ((!w && S && !seen.has(id)) || Date.now() - loadedAt > 5000) { seen.add(id); load(); }
+    if (!w || !w.not_taken) return null;
+    return h('span', { cls: 'pkey9n', role: 'alert' }, `${w.owner}\u2019s computer did not take your allow: ${String(w.not_taken).replace(/^not taken:\s*/, '')} Nothing ran. Allow it again, or refuse it.`);
+  },
+  /* the note on a page whose window cannot open here: what the passkey covers, or how to have one */
+  note() {
+    if (!S || !S.no_screen) return null;
+    if (S.why_not) return h('p', {}, S.why_not);
+    if (!S.passkeys) return h('p', {}, 'With a passkey you confirm here what your teammates\u2019 computers act on: allowing their calls, giving rights, letting someone drive, letting people into a project. ', HUD.nav.where() === 'computer' ? 'Add one below, under Your passkey.' : h('button', { cls: 'lnk', on: () => HUD.nav.place('computer') }, 'Add one on the Computer page'));
+    return h('p', {}, 'Allowing teammates\u2019 calls, giving rights, letting someone drive, letting people into a project, moving the relay and comparing words you confirm with your passkey instead. Connecting agents and making words for another computer of yours need a computer of yours with a screen.');
+  },
+  /* the Computer page's part: on a computer without a screen, the person's passkeys */
+  section() {
+    if (!S || !S.no_screen) return null;
+    const sec = h('section', { cls: 'pkey9', id: 'pkey9', 'aria-labelledby': 'pkey9h' }, h('h2', { cls: 'h9 mt4', id: 'pkey9h' }, 'Your passkey'));
+    sec.append(h('p', {}, 'This computer has no screen only you reach, and an agent here acts as you. What your teammates\u2019 computers act on you confirm with a passkey, on your team\u2019s relay; their computers check it themselves. It does not stop an agent with a shell from what it can do on this computer.'));
+    if (S.why_not) sec.append(h('p', { cls: 'bad' }, S.why_not));
+    else if (!S.passkeys) {
+      sec.append(h('p', {}, 'You have no passkey yet. Add one here, then a teammate with a screen binds it: you read them six words from the relay\u2019s page, and they compare them in Huddle\u2019s window on their computer.'));
+      sec.append(h('div', { cls: 'row9' }, adding ? h('p', { cls: 'say' }, 'Make your passkey on the page that opened.') : btn('Add a passkey', register)));
+    } else {
+      sec.append(h('p', {}, `${plural(S.passkeys, 'passkey of yours counts', 'passkeys of yours count')}. `, h('span', { cls: 'mono' }, S.mine.map(c => c.slice(0, 12)).join(', '))));
+      sec.append(h('div', { cls: 'row9' }, adding ? h('p', { cls: 'say' }, 'Make your passkey on the page that opened.') : btn('Add another passkey', register, 1)));
     }
-    for (const a of s.asks || []) {
-      parts.push(mk('p', '', mk('b', '', `${a.person} asks to bind a passkey`), ` from ${a.person}/${a.machine}. Bind it only when ${a.person} reads you the same six words from the relay's page: `, mk('b', '', a.words)));
-      parts.push(row(btn('Bind with a window', async () => {
-        const r = await api('/api/passkey/bind', { ask: a.ask });
-        say(r.error || `Type ${r.confirm.code} into the window Huddle opened, after you compared the words.`);
-      })));
-    }
-    for (const k of s.kinds || []) {
-      parts.push(mk('p', '', mk('b', '', `${k.person}/${k.machine} says it has a screen`), `. It counts as one only once a teammate confirms it. Confirm only if ${k.person} told you, in person or by voice, that it is a laptop or desktop only they use.`));
-      parts.push(row(btn('Confirm with a window', async () => {
-        const r = await api('/api/passkey/kind', { endpoint: k.endpoint });
-        say(r.error || `Type ${r.confirm.code} into the window Huddle opened.`);
-      })));
-    }
-    if (s.checks && !s.checking) parts.push(mk('p', '', 'Your team checks passkeys, and no confirm origin counts now: allows from computers without a screen are refused until a teammate with a screen binds a passkey again.'));
-    if (s.checking && s.not_checking && s.not_checking.length) parts.push(mk('p', '', `Not checking passkeys yet (an older Huddle): ${s.not_checking.join(', ')}.`));
-    if (!parts.length) { box.style.display = 'none'; return; }
-    parts.push(out);
-    box.replaceChildren(...parts);
-    box.style.display = 'block';
-  };
-  const refresh = async () => {
-    // A confirm page closed without an answer gives the panel back.
-    if (pending && pending.win && pending.win.closed) { pending = null; last = ''; say('The confirm page was closed; nothing was sent.'); }
-    if (pending) return;
-    const s = await api('/api/passkey/state').catch(() => null);
-    if (!s || !s.in_team) return;
-    const key = JSON.stringify(s);
-    if (key !== last) { last = key; render(s); }
-  };
-  refresh();
-  setInterval(refresh, 3000);
+    for (const u of S.unconfirmed || []) sec.append(h('p', { cls: 'bad' }, `Your change to project ${u.project} does not count on your teammates\u2019 computers: ${u.why}. Make it again; you confirm it with your passkey.`));
+    if (S.checking && S.not_checking?.length) sec.append(h('p', { cls: 'as' }, `${C().list(S.not_checking)} ${S.not_checking.length === 1 ? 'runs' : 'run'} an older Huddle that does not check passkeys.`));
+    if (said) sec.append(h('p', { cls: said.bad ? 'bad' : 'say', role: said.bad ? 'alert' : 'status' }, said.t));
+    return sec;
+  },
+  /* the Team page's list of what waits for you: a teammate's passkey to bind, a teammate's screen to confirm */
+  waits() {
+    const out = [];
+    for (const a of S?.asks || []) out.push({ t: `${a.person} asks you to bind a passkey, from ${a.person}/${a.machine}. Bind it only while ${a.person} reads you these words from the relay\u2019s page, by voice or in person: ${a.words}.`, b: 'Bind it', go: () => act(API.passkeyBind(a.ask).then(r => { if (r.confirm) C().showCode('pk:' + a.ask, r.confirm, r.said); return r; }), 'Type the code into the window Huddle opened.') });
+    for (const k of S?.kinds || []) out.push({ t: `${k.person}/${k.machine} says it is a computer with a screen only ${k.person} uses. Confirm it only if ${k.person} told you so in person or by voice.`, b: 'Confirm it', go: () => act(API.passkeyKind(k.endpoint).then(r => { if (r.confirm) C().showCode('pk:' + k.endpoint, r.confirm, r.said); return r; }), 'Type the code into the window Huddle opened.') });
+    return out;
+  },
+};
+load();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 })();

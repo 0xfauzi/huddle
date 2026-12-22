@@ -45,6 +45,15 @@ const templates = {
         ' · repositories: ', b((w.repos || []).length ? list(w.repos) : 'every repository'), ' · admins: ', b(list(w.admins)), '.'));
     return true;
   },
+  'verify': (r, w) => {
+    $('title').textContent = `Mark ${shown(w.person)}\u2019s computers as verified`;
+    $('body').replaceChildren(
+      el('p', 'big', 'Go on only if you are comparing words with ', b(w.person), ' right now, by voice or in person, and they read you exactly these:'),
+      el('p', 'big mono', shown(w.words)),
+      el('p', '', `${shown(w.person)}\u2019s computers: `, b((w.theirs || []).join(', ')), '. Yours: ', b((w.mine || []).join(', ')), '.'),
+      el('p', '', 'This counts only on ', b(`${r.person}/${r.from.machine}`), '. It keeps out someone else who reaches that computer\u2019s Huddle page; an agent there can still act as you there.'));
+    return true;
+  },
   'relay': (r, w) => {
     $('title').textContent = 'Move the whole team to another relay';
     $('body').replaceChildren(

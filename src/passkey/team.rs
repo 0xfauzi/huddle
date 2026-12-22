@@ -635,7 +635,9 @@ impl Fold {
         expected: impl Fn(&Stamp, &str) -> Result<Vec<u8>, String>,
     ) -> Result<(), String> {
         let Some(origin) = &self.origin else { return Err("no confirm origin counts now".into()) };
-        let Some(person) = team.member(by).map(|m| m.person.clone()) else { return Err("its signer is unknown".into()) };
+        let Some(person) = team.member(by).map(|m| m.person.clone()) else {
+            return Err("its signer is unknown".into());
+        };
         let keys = counting(team, &person);
         let mut why = "it carries no passkey confirmation".to_string();
         for p in team.passkeys.proofs.values().filter(|p| p.by == *by && p.body.entry == sig) {

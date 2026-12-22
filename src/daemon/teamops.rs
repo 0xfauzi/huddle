@@ -67,7 +67,7 @@ impl Daemon {
         crate::debuglog::know(&ids);
     }
 
-    fn save_team(&self, g: &Inner) -> Result<()> {
+    pub(super) fn save_team(&self, g: &Inner) -> Result<()> {
         self.known_to_debug_log(g.team.as_ref());
         // A team is never kept without the key it names this machine by.
         if g.team.is_some() {
@@ -492,6 +492,18 @@ impl Daemon {
     /// Makes an invite: a code (this machine listens for it until it is used or expires) and the equivalent
     /// long ticket (which any teammate's machine can redeem).
     pub(super) async fn invite(&self, me: bool, hours: u64) -> Result<InviteInfo> {
+        // Words for another computer of this person's, made on a computer without a screen once the team checks
+        // passkeys, would let an agent here bring in a computer of its own as the person (DESIGN.md 4.7).
+        if me
+            && let Some(t) = self.team_state()
+            && crate::passkey::team::checking(&t)
+            && !crate::passkey::team::screen_trusted(&t, &self.key.public())
+        {
+            bail!(
+                "No words were made: this computer has no screen, and an agent here could use them to bring in a \
+                 computer of its own as you. Make them on a computer of yours that has a screen."
+            );
+        }
         // Made on the network that runs once a swap under way is done, and listened for there.
         let _one = self.net_lock.lock().await;
         let net =

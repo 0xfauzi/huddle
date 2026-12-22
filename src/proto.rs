@@ -1250,6 +1250,28 @@ pub struct DoctorInfo {
     /// The approval gate's and record's lines (as `ApprovalDoctor`).
     #[serde(default)]
     pub gate: Vec<String>,
+    /// Passkeys, as this computer sees them (`daemon::passkeys`). Absent from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkeys: Option<PasskeyDoctor>,
+}
+
+/// What `huddle doctor` says of passkeys.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PasskeyDoctor {
+    /// This computer says it has no screen only its person reaches.
+    pub no_screen: bool,
+    /// The team checks passkeys.
+    pub checks: bool,
+    /// The confirm origin that counts now.
+    pub origin: Option<String>,
+    /// Why this computer cannot confirm with a passkey now.
+    pub why_not: Option<String>,
+    /// This person's passkeys that count.
+    pub mine: usize,
+    /// Computers of the team that run a Huddle that does not check passkeys.
+    pub not_checking: Vec<String>,
+    /// This computer's project changes that its teammates' computers do not count, with why.
+    pub unconfirmed: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

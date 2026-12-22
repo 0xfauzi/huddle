@@ -4,7 +4,8 @@
     cargo build && NODE_PATH=$(npm root -g) python3 tests/e2e/passkeys.py
 
 bob (mbp) has a screen: his windows are the debug build's stand-in (`HUDDLE_CONFIRM_BIN`), as in approval.py. alice
-(ws) is a remote workspace: `HUDDLE_SCREEN=no`, no window can open there, and an agent there acts as alice. bob owns
+(ws) is a remote workspace (a Coder workspace, as its variables say): no window can open there, and an agent there acts
+as alice. bob owns
 project web and runs the approval gate; alice answers under an approve grant from bob.
 
 alice adds a passkey on the relay's register page; bob compares the six words and binds it in his window, which turns
@@ -79,7 +80,7 @@ def env(who, **extra):
     if who != "alice":
         e.update(HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"))
     else:
-        e.update(HUDDLE_SCREEN="no", HUDDLE_TEST_CONFIRM_ORIGIN=ORIGIN, HUDDLE_TEST_PASSKEY_AGENT="1")
+        e.update(CODER="true", HUDDLE_TEST_CONFIRM_ORIGIN=ORIGIN, HUDDLE_TEST_PASSKEY_AGENT="1")
     e.update(extra)
     return e
 
@@ -327,6 +328,7 @@ try:
     r = browser("add_passkey")
     words = r.get("words", "")
     check("alice makes a passkey on the relay's register page; it shows six words", len(words.split()) == 6, json.dumps(r))
+    browser("place", who="bob", place="team")
     p = browser("panel", who="bob", want=words)
     check("bob's page shows alice's request with the same six words", words in p.get("text", ""), p.get("text"))
     r = browser("bind")
@@ -337,6 +339,8 @@ try:
     check("the passkey counts for alice", until(lambda: api("alice", "/api/passkey/state").get("passkeys") == 1, 30),
           json.dumps(api("alice", "/api/passkey/state")))
     check("the team now checks, at the relay's https name", api("bob", "/api/passkey/state").get("checking") == ORIGIN)
+    if api("bob", "/api/passkey/state").get("checking") != ORIGIN:
+        raise RuntimeError("no passkey counts: the rest cannot run")
     honest_cred = None
     mark = len(log_of("bob"))
 
@@ -464,11 +468,134 @@ try:
     # After every attack, alice can still allow, with her passkey.
     g = gate(payload())
     until(lambda: [i for i in waiting_at_alice() if i != rid2], 30, 0.3)
-    time.sleep(4)  # the page looks again every 3 s
     r = browser("allow")
     code_, out_, err_ = done(g)
     check("after the attacks, alice's passkey still allows the next call", code_ == 0 and "Allowed" in r.get("said", ""),
           f"{code_} {json.dumps(r)[:400]}")
+
+    # The record keeps the proof, and `approvals verify` checks it again, on bob's computer and from a copy.
+    out = cli("bob", "approvals", "verify")
+    check("bob's `approvals verify` checks alice's passkey again for each allow", "passkey" in out and "checked again here" in out, out)
+
+    # Grants from the workspace: on its Team page, confirmed with alice's passkey; bob's computer checks it.
+    PEOPLE.pop("mallory", None)
+    # Comparing words from the workspace: on the Team page, confirmed with the passkey (it counts only there).
+    browser("place", who="alice", place="team")
+    r = browser("press", who="alice", name="Compare words", quick=True)
+    t = browser("panel", who="alice", want="They all match")
+    r = browser("confirm", who="alice", name="They all match", shot="confirm-verify")
+    check("V1. alice compares words with bob on her page and confirms with her passkey", "Verified bob" in r.get("said", ""),
+          json.dumps(r)[:800])
+    out = in_terminal("alice", ["grant", "bob", "watch-full", "--project", "web", "--for", "1h"])
+    check("the workspace's terminal refuses a grant and says where to give it", "Huddle page" in out and "passkey" in out, out)
+    mark = len(log_of("bob"))
+    r = api("alice", "/api/passkey/test-sign", {"grant": {"to": "bob", "right": "watch-full", "project": "web", "minutes": 60}})
+    got = until(lambda: re.findall(r"grant \S+ from \S+ refused: (.*)", log_of("bob")[mark:]), 20, 0.3)
+    check(f"G1. the agent signs a grant without a passkey: bob's computer refuses it: {got[-1] if got else None}", got, json.dumps(r))
+    mark = len(log_of("bob"))
+    r = api("alice", "/api/passkey/test-sign", {"grant": {"to": "bob", "right": "watch-full", "project": "web", "minutes": 60}, "proof": proof1})
+    got = until(lambda: re.findall(r"grant \S+ from \S+ refused: (.*)", log_of("bob")[mark:]), 20, 0.3)
+    check(f"G2. the agent puts the allow's proof on a grant: refused: {got[-1] if got else None}", got, json.dumps(r))
+    def held():
+        try:
+            gs = json.loads(cli("bob", "grants", "--json") or "[]")
+        except ValueError:
+            return []
+        return [g for g in (gs if isinstance(gs, list) else gs.get("got", []))
+                if g.get("grantor") == "alice" and g.get("right") == "watch-full" and g.get("state") in ("live", "Live")]
+    check("G3. bob holds no grant from the agent", not held(), cli("bob", "grants"))
+    browser("place", who="alice", place="team")
+    r = browser("click", who="alice", sel='#p9 [data-k="nm:bob"]')
+    t = browser("panel", who="alice", want="Give bob more")
+    browser("press", who="alice", name="Give bob more", quick=True)
+    t = browser("panel", who="alice", want="You confirm it with your passkey first")
+    browser("shot", who="alice", name="give-panel")
+    mark = len(log_of("bob"))
+    r = browser("confirm", who="alice", name="Give", shot="confirm-grant")
+    shown = r.get("shown", "")
+    check("G4. alice gives bob a right on her Team page: the relay's page names it", "Give bob a right" in shown and "web" in shown, shown)
+    check("G5. Given, confirmed with her passkey", "Gave" in r.get("said", ""), json.dumps(r)[:600])
+    check("G6. bob's computer checked the passkey and holds the grant", until(held, 20), cli("bob", "grants") + log_of("bob")[mark:][-1500:])
+
+    # Projects: what lets more in counts only with the passkey.
+    out = cli("alice", "project", "create", "tools", cwd=REPO)
+    check("alice makes project tools from the workspace (only she is in it)", "tools" in out, out)
+    out = cli("alice", "project", "add", "tools", "bob")
+    check("the workspace's terminal refuses adding bob to tools and says where", "Huddle page" in out and "passkey" in out, out)
+    r = api("alice", "/api/passkey/test-sign", {"project": {"project": "tools", "add": ["bob"]}})
+    def bob_in_tools():
+        try:
+            ps = json.loads(cli("bob", "project", "--json"))
+        except ValueError:
+            return None
+        ps = ps.get("projects", ps) if isinstance(ps, dict) else ps
+        t = [p for p in ps if p.get("name") == "tools"]
+        return t and "bob" in json.dumps(t[0].get("people", t[0].get("members", {})))
+    time.sleep(3)
+    check("P1. the agent signs bob into tools without a passkey: bob's computer does not count it", not bob_in_tools(),
+          cli("bob", "project"))
+    browser("place", who="alice", project="tools")
+    browser("press", who="alice", name="The project tools: people, repositories, rules", quick=True)
+    t = browser("panel", who="alice", want="Yours.")
+    browser("shot", who="alice", name="project-panel")
+    print("      the panel says:", t.get("text", "")[-1200:].replace("\n", " | "))
+    browser("press", who="alice", name="bob, not in this project. Add", quick=True)
+    r = browser("confirm", who="alice", name="Add bob", shot="confirm-project")
+    shown = r.get("shown", "")
+    check("P2. alice adds bob to tools on her page: the relay's page names who comes in", "tools" in shown and "bob" in shown, shown)
+    check("P3. Changed, confirmed with her passkey", "Changed project tools" in r.get("said", ""), json.dumps(r)[:600])
+    check("P4. bob's computer checks the passkey and counts bob in tools", until(bob_in_tools, 20), cli("bob", "project"))
+
+    # An allow the owner's computer does not take: alice is told, beside the call, and it waits again.
+    g = gate(payload())
+    rid3 = until(lambda: next((i for i in waiting_at_alice() if i not in (rid, rid2)), None), 30, 0.3)
+    check("N0. another call waits for alice", rid3)
+    # The agent answers it with a proof that does not hold: bob's computer does not take it and says why.
+    begun = api("alice", "/api/passkey/begin", {"request": rid3, "opener": f"http://127.0.0.1:{PAGES['alice'][0]}"})
+    rec3 = fragment(begun["url"], "r")
+    f = browser("forge", record=rec3, credential=fragment(begun["url"], "c").split(",")[0], origin=ORIGIN)
+    attack("N1. the agent allows with a forged proof",
+           lambda: api("alice", "/api/passkey/test-answer", {"request": rid3, "proof": {"record": rec3, "assertion": f["assertion"]}}),
+           "signature does not verify")
+    browser("place", who="alice", project="web")
+    seen = browser("panel", who="alice", want="did not take your allow", ms=30000)
+    check("N2. alice's page says, beside the call, that bob's computer did not take the allow, and why",
+          "did not take your allow" in seen.get("text", "") and "signature" in seen.get("text", ""), json.dumps(seen)[-600:])
+    browser("shot", who="alice", name="not-taken")
+    r = browser("allow")
+    code_, out_, err_ = done(g)
+    check("N3. alice allows it again with her passkey: the call runs", code_ == 0 and "Allowed" in r.get("said", ""),
+          f"{code_} {json.dumps(r)[:400]}")
+
+    # The relay: a move from the workspace counts only with the passkey.
+    url = f"http://127.0.0.1:{RELAY_PORT}"
+    r = api("alice", "/api/passkey/test-sign", {"relay": "http://127.0.0.1:9"})
+    time.sleep(3)
+    check("R1. the agent moves the team's relay without a passkey: bob's computer keeps its relay",
+          "127.0.0.1:9" not in cli("bob", "team"), cli("bob", "team"))
+
+    # Pictures for the owner: what waits on the workspace's page, where it waits.
+    for name, place, w in (("computer", "computer", 1440), ("team", "team", 1440)):
+        browser("place", who="alice", place=place)
+        for width, dark in ((w, False), (720, True), (400, False)):
+            sh = browser("shot", who="alice", name=f"owner-{name}-{width}{'-dark' if dark else ''}", width=width, height=900, dark=dark, scale=2)
+            check(f"the {name} page fits at {width} wide{' (dark)' if dark else ''}", not sh.get("overflow"), json.dumps(sh))
+        browser("size", who="alice", width=1100, height=800, dark=False)
+
+    browser("place", who="alice", place="computer")
+    browser("press", who="alice", name="Network, storage", quick=True)
+    browser("press", who="alice", name="Change", quick=True)
+    browser("press", who="alice", name="Relay: …", quick=True)
+    browser("press", who="alice", name="Our own server", quick=True)
+    browser("fill", who="alice", label="The relay’s address", value=url)
+    t = browser("press", who="alice", name="Test it", quick=True)
+    time.sleep(4)
+    browser("shot", who="alice", name="relay-choose")
+    print("      the relay part says:", browser("text", who="alice").get("text", "")[-1500:].replace("\n", " | "))
+    r = browser("confirm", who="alice", name="Use it", shot="confirm-relay")
+    shown = r.get("shown", "")
+    check("R2. alice moves the relay on her page: the relay's page says the whole team moves", "Move the whole team" in shown, json.dumps(r)[:800])
+    check("R3. bob's computer checks the passkey and takes the relay", until(lambda: url in cli("bob", "team"), 40), cli("bob", "team"))
     print(f"      screenshots: {SHOTS}")
 finally:
     if browser:

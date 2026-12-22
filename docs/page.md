@@ -72,7 +72,8 @@ their rules, starts a session, and looks after this computer.
   `page.html` with the nonce): `api.js` (every call to Huddle, one function per action, written down in
   `docs/page-api.md`; the token lives only here), `page.js` (the project day and sessions), `draw.js` (pieces the new
   screens share: sentences with changeable words, the window's code, strands, the colours of people), `start.js`,
-  `team.js`, `computer.js`, `day.js` (what the project day gains) and `stopped.js` (Huddle stopped, or starting again).
+  `team.js`, `computer.js`, `day.js` (what the project day gains), `stopped.js` (Huddle stopped, or starting again)
+  and `passkey.js` (confirming with a passkey where there is no screen).
 - **Start.** A computer in no team: your strand comes in and forks into "Start a team" and "Join a team". Every step has
   a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
@@ -104,6 +105,13 @@ their rules, starts a session, and looks after this computer.
   nothing moves while it waits. A planned restart says so, and the page comes back by itself with the code Huddle handed
   it, only if the next Huddle gives the answer the one before promised.
 - **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
+- **No screen, a passkey.** On a computer with no screen (a workspace), `passkey.js` sends what Huddle's window
+  confirms elsewhere to the team relay's confirm page, from the button where the thing waits: Allow with your passkey
+  beside a teammate's call, Give, Let drive, adding someone to a project, Use it for the relay, They all match. Those
+  buttons are not marked "Needs Huddle's window" once the person has a passkey; the note at the top says what the
+  passkey covers and what still needs a computer with a screen. The Computer page has "Your passkey" (add one, how
+  many count, project changes teammates do not count yet). A teammate's passkey to bind, and a teammate's screen to
+  confirm, wait on the Team page's list. An allow the owner's computer did not take says why beside the call.
 - **Not in the built page.** No sample data, prototype bar or sample names. Where Huddle cannot know something, the
   page does not show it.
 

@@ -60,10 +60,8 @@ pub fn project(
             pins.iter().filter(|x| !old.contains(x)).map(move |x| format!("{p}/{}", machine(team, x)))
         })
         .collect();
-    let added_repos: Vec<&String> =
-        b.repos.iter().filter(|r| before.is_none_or(|x| !x.repos.contains(r))).collect();
-    let added_admins: Vec<&String> =
-        b.admins.iter().filter(|a| before.is_none_or(|x| !x.admins.contains(a))).collect();
+    let added_repos: Vec<&String> = b.repos.iter().filter(|r| before.is_none_or(|x| !x.repos.contains(r))).collect();
+    let added_admins: Vec<&String> = b.admins.iter().filter(|a| before.is_none_or(|x| !x.admins.contains(a))).collect();
     let mut r = head(team, &e.by, "project", stamp, rp);
     r.insert(
         "what".into(),

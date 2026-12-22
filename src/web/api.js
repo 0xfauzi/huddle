@@ -79,6 +79,10 @@ function projects(r,g){const pol=new Map((g?.policies||[]).map(p=>[p.project,p])
 function rightsOf(all,person){const live=(all||[]).filter(x=>x.state==='live');const g=x=>({grant:x.id,right:x.right,project:x.project,session:x.label||x.session||null,until:x.expires_at,issued:x.issued_at,to:x.to||[],watching:x.watching||[]});
  return{gave:live.filter(x=>x.mine&&x.grantee===person).map(g),got:live.filter(x=>!x.mine&&x.grantor===person).map(g)}}
 
+/* On a computer without a screen, once its person has a passkey, what Huddle's window confirms elsewhere goes to the
+   team relay's confirm page instead (passkey.js sets this once; it opens that page inside the click). `pk(ask)` is
+   that route's answer, or null where a passkey does not confirm it. */
+let PK=null;const pk=ask=>PK?PK(ask):null;
 HUD.api={
  onLost:f=>{lost=f},
  events:()=>fetch('/events',{headers:HDR(),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}),
@@ -119,7 +123,7 @@ HUD.api={
  /* the twelve words, and the computers they cover */
  async keys(person){const v=await get('/api/people/words',{person});return{words:v.words,digest:v.digest,status:v.status,legacy:!!v.legacy,mine:(v.mine||[]).map(nameKey),theirs:(v.theirs||[]).map(nameKey)}},
  /* the window is for the words shown: the digest they came from goes with it */
- compare:(person,digest)=>post('/api/people/compare',{person,digest}),
+ compare:(person,digest)=>pk({verify:{person,digest}})||post('/api/people/compare',{person,digest}),
  forget:person=>post('/api/people/forget',{person}),
  /* each person's 13 days before today, and when you were in one session together: NEW, GET /api/team/days */
  days:()=>maybe(get('/api/team/days')),
@@ -130,7 +134,7 @@ HUD.api={
  async rights(person){const[all,s,pr,v]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())})]);
   const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
   return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person]}},
- grant:(to,right,project,minutes,session)=>post('/api/rights/give',session?{to,right,session,minutes}:{to,right,project,minutes}),
+ grant:(to,right,project,minutes,session)=>pk({grant:session?{to,right,session,minutes}:{to,right,project,minutes}})||post('/api/rights/give',session?{to,right,session,minutes}:{to,right,project,minutes}),
  revoke:grant=>post('/api/rights/take',{grant}),
  drop:grant=>post('/api/rights/take',{grant}),
  revokeAll:person=>post('/api/rights/take',{to:person}),
@@ -154,7 +158,7 @@ HUD.api={
  doctor:async peer=>health(await get('/api/health',peer?{peer}:null)),
  fix:id=>post('/api/health/repair',{repairs:[id]}),
  /* the relay the team goes through: {kind:'own',url}, {kind:'here',address} or {kind:'none'}; the test is NEW */
- relay:(relay,end_live)=>post('/api/relay',relay?.kind==='own'?{url:relay.url,relay,end_live:!!end_live}:{url:null,relay,end_live:!!end_live}),
+ relay:(relay,end_live)=>(relay?.kind!=='here'&&pk({relay:relay?.kind==='own'?{url:relay.url,relay}:{url:null,relay}}))||post('/api/relay',relay?.kind==='own'?{url:relay.url,relay,end_live:!!end_live}:{url:null,relay,end_live:!!end_live}),
  relayTest:url=>post('/api/relay/test',{url}),
  /* the record of approvals: rows to read are NEW (GET /api/record/rows); a copy is the bundle `huddle approvals
     export` writes, saved by the page as a file */
@@ -166,12 +170,12 @@ HUD.api={
  /* ---- projects ---- */
  async projects(){const[p,g]=await Promise.all([get('/api/projects'),get('/api/gate').catch(()=>null)]);return projects(p,g)},
  projectCreate:(name,repos,people)=>post('/api/projects/create',{name,repos:repos||[],people:people||[]}),
- projectAdd:(name,person)=>post('/api/projects/change',{project:name,add:[person]}),
+ projectAdd:(name,person)=>pk({project:{project:name,add:[person]}})||post('/api/projects/change',{project:name,add:[person]}),
  projectRemove:(name,person)=>post('/api/projects/change',{project:name,remove:[person]}),
  /* a person already in it: adding them again lets in their computers that are not */
- projectLet:(name,person)=>post('/api/projects/change',{project:name,add:[person]}),
- projectAdmin:(name,person,on)=>post('/api/projects/change',on?{project:name,add_admins:[person]}:{project:name,remove_admins:[person]}),
- projectRepo:(name,repo,on)=>post('/api/projects/change',on?{project:name,add_repos:[repo]}:{project:name,remove_repos:[repo]}),
+ projectLet:(name,person)=>pk({project:{project:name,add:[person]}})||post('/api/projects/change',{project:name,add:[person]}),
+ projectAdmin:(name,person,on)=>(on&&pk({project:{project:name,add_admins:[person]}}))||post('/api/projects/change',on?{project:name,add_admins:[person]}:{project:name,remove_admins:[person]}),
+ projectRepo:(name,repo,on)=>(on&&pk({project:{project:name,add_repos:[repo]}}))||post('/api/projects/change',on?{project:name,add_repos:[repo]}:{project:name,remove_repos:[repo]}),
  projectEnd:name=>post('/api/projects/change',{project:name,archive:true}),
  gateSet:(project,rules,approvers,wait_secs)=>post('/api/gate/set',{project,rules,approvers,wait_secs}),
  gateClear:project=>post('/api/gate/clear',{project}),
@@ -190,13 +194,15 @@ HUD.api={
  passkeyBind:ask=>post('/api/passkey/bind',{ask}),
  passkeyKind:endpoint=>post('/api/passkey/kind',{endpoint}),
  passkeyRemove:credential=>post('/api/passkey/remove',{credential}),
+ /* set once, by passkey.js */
+ passkeyRoute:f=>{if(!PK&&typeof f==='function')PK=f},
 
  /* ---- routes the session drawing uses (src/daemon/web.rs), unchanged ---- */
  view:(since,session)=>get('/api/view',{since,session}),
  diff:(session,turn,path,whole)=>get('/api/diff',{session,turn,path,whole:whole?1:0}),
  confirm:ticket=>get('/api/confirm',{ticket}),
- act:(session,action)=>post('/api/act',{session,action}),
- viewAct:action=>post('/api/view-act',{action}),
+ act:(session,action)=>(action?.act==='pass'&&pk({pass:{person:action.person,session}}))||post('/api/act',{session,action}),
+ viewAct:action=>(action?.act==='approval'&&pk({request:action.id}))||post('/api/view-act',{action}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),

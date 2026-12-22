@@ -4226,9 +4226,22 @@ kept open (restarted within 2 s if it stops), since a provider's app names that 
 **No screen.** `screen_here()` treats `screen = "no"`, and on Linux a `DISPLAY` or `WAYLAND_DISPLAY` that does not
 answer (its socket, or TCP 6000+N), as no screen: Che sets `DISPLAY=:0` with nothing behind it. Then nothing that raises
 trust starts (verify, grant, allow, go live, bind a page): `src/daemon/elsewhere.rs` gives the refusal, which says what
-to do today (on a computer of yours with a screen, in the team; or refuse an approval in the workspace). That file is
-where a second way to confirm (passkeys, built separately) plugs in. In a workspace an agent with a shell acts as the
-person, so nothing typed there can confirm.
+to do instead. In a workspace an agent with a shell acts as the person, so nothing typed there can confirm. One list
+decides there is no screen: `workspace::no_screen_said` (the setting, or a product from `workspace::offer`).
+
+**Passkeys, where there is no screen.** What teammates' computers act on is confirmed there with the person's passkey,
+on the team relay's confirm page (`src/passkey/`, `src/daemon/passkeys.rs`, `src/web/passkey.js`). The Huddle page
+hands those calls to the relay's page from where the thing waits (`api.js` asks `passkey.js` first: the allow beside
+the waiting call, Give on the Team page, Let drive, adding to a project, moving the relay, comparing words), and the
+computers that act on each one check the proof themselves: a grant carries its proof beside `Wire::Grant` and
+`take_grant` checks it (`passkey_grant_fault`); a project entry or relay move that lets more in counts only with an
+`EntryProof` its own signer attached (`passkey::team::Fold`, used where `project.rs` works out a project and where
+`team.rs` merges the metadata; records in `src/passkey/records.rs`); an allow's proof goes into the record
+(`RecordBody::Answer.passkey`), and `approvals verify` checks it again. An allow the gate did not take comes back to
+the approver as `ApprovalSettled` with `not taken: why`, and the call waits for an answer again beside it. Comparing
+words counts only on the computer itself. Words for another computer of one's own (`invite --me`) and connecting agents
+need a computer with a screen. Each new part is attacked in `tests/e2e/passkeys.py` (an agent that signs grants,
+project entries and relay moves past every check here, with no proof or another one's proof).
 
 **What was checked**: `tests/e2e/workspace.py` (two starts with only the home kept, and with only another folder kept;
 an imitated provider proxy that ends TLS and keeps Host and Origin; a forwarded port; a real Chromium; a teammate on a

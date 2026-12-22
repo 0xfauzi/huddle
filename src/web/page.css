@@ -432,3 +432,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 
 /* ---------- sum.js: later additions ---------- */
 
+
+/* ---------- passkey.js: later additions ---------- */
+.pkey9n{display:block;flex-basis:100%;max-width:60ch;font-weight:600;color:var(--ink);text-wrap:pretty}
+.pkey9 p{max-width:60ch;text-wrap:pretty}
+.pkey9 .mono{overflow-wrap:anywhere}
