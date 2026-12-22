@@ -24,6 +24,20 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const wk=week(P);past?V.insertBefore(wk,past):V.append(wk);
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
 
+/* ---------- what collides ---------- */
+/* Two sessions of different people that changed the same file (the activity log's overlaps, `also_changing`) are
+   stitched together at the time it was found: a thin ink line from one strand to the other, a ring on each, and the
+   file's name beside it. Once per pair and file, the first time. Wide screens only: on a narrow one the rows stand
+   one under the other with their words between, and the row says "Also changing" in words. */
+S.stitch=(cv,L,X,Y,k,mins,nx)=>{const seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
+ const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
+ for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
+  const x=Math.min(nx-6,X(mins(o.at))),a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  svg.append(C.sv('path',{d:`M${x} ${a+r}V${b-r}`,class:'gap'}),C.sv('path',{d:`M${x} ${a+r}V${b-r}`,class:'st'}),C.sv('circle',{cx:x,cy:a,r,class:'st'}),C.sv('circle',{cx:x,cy:b,r,class:'st'}));
+  const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
+  const lab=h('span',{cls:'st9 mono',title:said},C.base(o.file));lab.style.left=x+9+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);n++}
+ if(n)cv.prepend(svg)};
+
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
  if(!p){out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}

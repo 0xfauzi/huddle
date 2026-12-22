@@ -14,7 +14,9 @@ there, and `tests/e2e/page_story.py` drives the page against real daemons throug
     (without it that daemon refuses, saying what to choose from).
   - `POST /api/relay` takes `{relay, url, end_live}` with `relay` as above, and answers `{confirm}`; once confirmed
     Huddle restarts.
-  - `POST /api/relay/test` takes `{url}` and answers `{ok, said, url, key}`. It changes nothing, so no window.
+  - `POST /api/relay/test` takes `{url}` and answers `{ok, answered, serves, said, url, key}`: `answered` false only when
+    nothing answered at that address; `serves` true or false for Huddle's own relay (whether it lets the team in), null
+    for another relay. `key` is the team's key, this computer's before a team exists. It changes nothing, so no window.
 
   Until then the page asks no relay question: it shows the relay step and the Network block on This computer only
   when `GET /api/team` lists `relay_choices`, and starts a team without a `relay` field (this daemon refuses unknown
@@ -60,7 +62,7 @@ computer (from `os`, `service` and `app`, below).
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `state()` | `GET /api/team`, then `GET /api/people` in a team, and `GET /api/agents` | | `{me, machine, suggest, team: {name, people, computers, others, relay, since} or null, people: [names], mine: [machine names], os, app, version, relay, relays (`relay_choices` **relay**, else null), relayAddress (`relay_address` **relay**), window: {ok, why}, service}` |
+| `state()` | `GET /api/team`, then `GET /api/people` in a team, and `GET /api/agents` | | `{me, machine, suggest, team: {name, people, computers, others, relay, since} or null, people: [names], mine: [machine names], os, app, version, relay, relays (`relay_choices` **relay**, else null), relayAddress (`relay_address` **relay**), relayAddresses (`relay_addresses`: `[{address, kind: network, vpn, public or name, interface}]`, this computer's own, read from its interfaces, before a team too), window: {ok, why}, service}` |
 | `createTeam(team, person, end_live, relay)` | `POST /api/team/start` (+ `relay` **relay**) | `{name, person, end_live}`, and `relay` only when the daemon lists `relay_choices`: relay `{kind: "here", address}`, `{kind: "own", url}` or `{kind: "none"}` | `{team, person, machine, restart}` |
 | `readLink(text)` | `POST /api/team/read` | `{link}` | a link: `{kind: "link", team, computers, own_relay, here}`; four words: `{kind: "words", here}` |
 | `joinTeam(text, person, leave, end_live)` | `POST /api/team/join` | `{link, person, leave, end_live}` | `{team, person, machine, left, restart}`, or `{error, refusal: {kind}}` |
@@ -214,7 +216,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
 | `fix(id)` | `POST /api/health/repair` | `{repairs: [id]}` | `{said}` or `{confirm}` |
 | `relay(relay, end_live)` | `POST /api/relay` (+ `relay` **relay**) | `{url, relay, end_live}` | `{confirm}`, then a restart |
-| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, said, url, key}`: it changes nothing, so no window |
+| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key}`: it changes nothing, so no window |
 | `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, person, where, repo, tool, summary, asked_here, answer, by, note}]}` |
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
