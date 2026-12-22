@@ -155,7 +155,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  top.append(h('h1',{cls:'tm-lede'},L[0],h('span',{},L[1])));
  if(WT.length)top.append(h('div',{cls:'tm-waits'},WT.map(w=>h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,'k s')))));
  /* where Huddle's window cannot open, each action that needs it says so where it is (D.win), before it is pressed */
- if(HUD.state?.window?.ok===false)sec.append(h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer.'));
+ if(HUD.state?.window?.ok===false)sec.append(h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle cannot open its window on this computer:\s*/,''):'.')));
  const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},D.lnk('Invite someone',()=>openPanel('invite',null)),D.lnk('This computer',()=>HUD.nav.place('computer')));
  if(M.people.length>12){const f=D.field('sm tm-find','Find a person',{placeholder:'Find a person',input:v=>{const q=v.trim().toLowerCase();for(const r of document.querySelectorAll('#team .tm-r,#team .tm-list li[data-who]'))r.classList.toggle('tm-miss',!!q&&!r.dataset.who.toLowerCase().includes(q))},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}});acts.prepend(f)}
  const G=HUD.teamdraw.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,onName:openName,onSession:id=>HUD.nav.session(id),onFresh:n=>openPanel('compare',n)});

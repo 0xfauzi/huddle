@@ -559,7 +559,69 @@ def part_relay():
     return P
 
 
-PARTS = {"computer": part_computer, "relay": part_relay}
+def part_nowindow():
+    """alice's computer has no screen for Huddle's window. Nothing is said up front: each choice that would need the
+    window says so where it is, before anything is pressed, and what needs no window still works."""
+    P = Part("nowindow", {"alice": "alice-laptop", "bob": "bob-xps"})
+    plain = P.env
+
+    def env(who):
+        e = plain(who)
+        if who == "alice":
+            e.pop("HUDDLE_CONFIRM_BIN", None)
+            e.pop("DISPLAY", None)
+            e.pop("WAYLAND_DISPLAY", None)
+        return e
+    try:
+        page_story.team_cli(P)
+        # from now on, alice's Huddle starts where no window can open
+        P.cli("alice", "stop")
+        P.env = env
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        P.see("alice", "Connect your agents")
+        t = P.text("alice")
+        P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t, t[:600])
+        n = P.do("alice", "eval", js="[...document.querySelectorAll('.nw9b')].map(e=>e.innerText.replace(/\\s+/g,' '))")
+        P.check("Team: what needs the window says so on itself, and cannot be pressed",
+                any("Needs Huddle" in x for x in n), n)
+        P.shot("alice", "team")
+        P.click("alice", "This computer")
+        P.see("alice", "How Huddle behaves here")
+        t = P.text("alice")
+        P.check("This computer: the full path is not offered, and the sentence says why",
+                "The full path needs Huddle\u2019s window, which cannot open on this computer" in t, t[:1500])
+        change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "refused")
+        P.check("what shows teammates less is still changed at once",
+                until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
+        P.click("alice", "Messages from teammates\u2019 agents: refused. Change")
+        opts = P.do("alice", "eval", js="[...document.querySelectorAll('.opts9 button')].map(b=>b.innerText)")
+        P.check("delivered is not among the choices here", "delivered" not in opts and "held for you" in opts, opts)
+        P.click("alice", "held for you")
+        P.do("alice", "press", key="Escape")
+        P.click("alice", "Network, storage")
+        P.see("alice", "What this computer keeps")
+        t = P.text("alice")
+        P.check("the rare ones: shown, looking on this network, say so", "Shown needs Huddle\u2019s window" in t and "More days or more events need Huddle\u2019s window" in t, t[-1500:])
+        number(P, "alice", "Days kept", 30)
+        P.see("alice", "Between 1 and 14.")
+        P.check("a number that shows teammates more cannot go above what it is",
+                not re.search(r"\[activity\][^\[]*keep_days\s*=\s*30", conf(P, "alice")), conf(P, "alice"))
+        number(P, "alice", "Days kept", 5)
+        P.check("... and can go down", until(lambda: re.search(r"keep_days\s*=\s*5\b", conf(P, "alice")), 10), conf(P, "alice"))
+        P.shot("alice", "computer")
+        P.says_true("alice", "no window")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow}
 
 
 if __name__ == "__main__":
