@@ -46,6 +46,12 @@ the page can be driven end to end without a daemon.
   goes through Huddle's window. Anything that takes rights away, or makes a rule stricter, happens at once.
 - Nothing the page sends is read as HTML anywhere, and nothing it gets back is: names, paths, commands and text go into
   the page as text.
+- No `said`, `message` or `error` sent to the page names a command or sends a person to a terminal: the daemon's
+  sentences that do (shared with the command line) are said in the page's words on their way out
+  (`src/daemon/web/words.rs`, through `reply_json`), as are the health checks, the agents' problems and a record's
+  check. A test there reads the daemon's sources and fails on a new sentence that names a command and that nobody
+  decided for the page. Installing Huddle and running a relay server are the only things the page may send a person
+  to a terminal for.
 
 ## Restart
 
@@ -73,7 +79,7 @@ computer (from `os`, `service` and `app`, below).
 | `leaveTeam(force, end_live)` | `POST /api/team/leave` | `{force, end_live}` | `{said, restart}` |
 | `link(renew)` | `POST /api/team/link` | `{new}` | `{team, link, line}` |
 | `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
-| `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, removed_at, link, keys, here, compared, compared_at}]}]}` |
+| `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, older, removed_at, link, keys, here, compared, compared_at}]}]}` |
 | `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{said}` |
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
@@ -250,6 +256,178 @@ the daemon's message.
 The new-session folder list is `folders().ran`, kept to folders whose repository the project lists, with each one's
 last 14 days. A typed folder is not checked by a route: Huddle checks it when the session starts there. The week is
 drawn from `days()`.
+
+## Sessions that are not live
+
+A session that runs in its own terminal (any agent) is not live: Huddle does not run it, it only hears its hooks. What
+`huddle host`, `turn`, `ignore`, `pass`, `take`, `resume`, `live status` and `watch` do in a terminal, the page does
+with these routes (`src/daemon/web/follow.rs`). They belong beside the session they are about: the strand of a
+session hosted here, the strand of a teammate's session followed or joined, the halt and the process left over on the
+session they hold up. `tests/e2e/page_sessions.py` sends each of them from an opened page, on two people's computers,
+with Codex's stand-in and the real Claude Code.
+
+| Function | Route | Sends | Gets |
+|---|---|---|---|
+| `hosting(after, wait)` | `GET /api/hosting?after=&wait=` | | the whole state below; waits up to `wait` s (at most 20) for a row after `after` |
+| `host(session)` | `POST /api/host` | `{session}` (activity id) | `{confirm}`; once confirmed it is hosted |
+| `hostEnd(session)` | `POST /api/host/end` | `{session}` | `{said}`, at once |
+| `hostCopy(code)` | `POST /api/host/copy` | `{code}` of a waiting input | `{text, session, label}`: the text to paste into the agent, the input framed as its sender's. The input is gone from `waiting`; its sender's receipt says `released` |
+| `hostDrop(code)` | `POST /api/host/drop` | `{code}` | `{said}`; its sender's receipt says `ignored` |
+| `hostPass(session, person, minutes)` | `POST /api/host/pass` | `{session, person, minutes}` (1 to 1440) | `{confirm}`; once confirmed `person` drives until `driver.until` |
+| `hostTake(session, revoke)` | `POST /api/host/take` | `{session, revoke}` | `{said}`, at once; with `revoke` the drive grant goes too |
+| `letToolsRun(session)` | `POST /api/resume` | `{session}` | `{confirm}`; once confirmed the halt is gone |
+| `leftoverEnd(session)` | `POST /api/leftover/end` | `{session}` | `{said}` |
+| `follow(person, session, cursor, wait)` | `GET /api/follow?person=&session=&events=&content=&wait=` | | see Following |
+| `followStop()` | `POST /api/follow/stop` | `{}` | `{said}` |
+| `joinSession(host, session)` | `POST /api/join` (web.rs) | `{host, session}` | `{joined: JoinedView}`; the join lasts while this page's connection does |
+| `suggest(text, role)` | `POST /api/guest/suggest` | `{text, role: "suggest" or "drive"}` | `{row}`: the guest's own row, `state: "sent"` |
+| `guestLeave()` | `POST /api/guest/leave` | `{}` | `{said}` |
+
+Every time is ms since the epoch. A refusal is `{error, why}`; `why` is one of: `no-team`, `not-yours` (not a session
+of this person's on this computer), `live` (it is live: the live view has it), `ended` (its agent stopped: nothing to
+host), `hosted` (hosted already), `not-hosted`, `not-joined` (the person named has not joined; or, for a guest, this
+computer is in no joined session), `driving` (someone drives: take it back first), `no-halt`, `gone` (Huddle knows of
+no process of that session), `unchecked` (Huddle cannot check that the process is still its own, so it does not end
+it), `own` (one's own session), `no-grant` (no watch-full grant for it now, or not any more), `window-open` (Huddle's
+window is up already), `windows` (three windows in 10 minutes: the words say in how many minutes the next may
+open), `no-window` (Huddle's window cannot open on this computer: a server, a developer workspace).
+Before an action that opens the window, `windows` in `GET /api/hosting` says whether it can: draw the action as not
+possible now, with the reason, rather than let it fail.
+
+### `GET /api/hosting`
+
+```
+{
+  cursor, rows: [JoinRow],          // the joined rows after `after`, only of sessions below (proto.rs JoinRow)
+  hosted: [{                        // sessions hosted here that are not live, oldest first
+    session, label, repo, agent, agent_name,
+    since,                          // when hosting began
+    held_by: "page" | "terminal",   // a terminal's `huddle host` holds it, or Huddle for the page
+    ends: {page_closed_ms: 30000, pages_open} | null,   // page-held: ends once no Huddle page has been open here that long
+    mode: "forward",                // each prompt of a driver waits to be copied in (the page passes in forward mode only)
+    driver: null | {person, machine, since, until, grant},   // until: when the drive grant ends
+    guests: [{person, machine, role: "navigator" | "driver", since, until}],   // until: when their watch-full grant ends
+    waiting: [{code, id, person, role: "suggestion" | "prompt", text, at, expires_at}],   // dropped by itself at expires_at
+    may_join: [{person, until, machines}],   // teammates whose watch-full grant covers it now, joined or not
+    may_drive: [{person, why}],     // guests who do not drive; why: null, or the words why not now
+    halt: null | {why, at},
+  }],
+  hostable: [{session, label, agent, agent_name, since, ok, why, said, may_join}],   // this person's sessions running here
+                                                                                   // not hosted; newest first
+  joined: null | {                  // this computer's join of a teammate's session that is not live
+    session, label, repo, agent, host, origin, joined, why, you: "navigator" | "driver", driver, mode, epoch, guests,
+    watch_grant, drive_grant, replies,
+    host_machine, host_online,      // whether a link to the host's computer is up now
+    until,                          // when this person's watch-full grant for it ends
+  },
+  halts: [{key, session, label, agent, why, at, running}],   // at: null for a halt kept from before a restart;
+                                                             // running: the session's agent still runs
+  leftovers: [{session, label, folder, agent, pid, started_at, checked, why}],
+  pages_open,                       // Huddle pages open on this computer now
+  windows: {ok, why, open, left, free_at}   // Huddle's window, as in `GET /api/access`: whether it can open here (why
+                                            // not), whether one is up now, how many more may open in these 10
+                                            // minutes, and when the next may
+}
+```
+
+`GET /api/view`'s `waiting` also holds what of this waits for the person, each on its session: `hosted` (a guest's
+input; `id` is its code, `from` the guest), `halt` (`id` and `session` the session, `text` why) and `leftover` (`id`
+and `session` the session, `text` names the process).
+
+**A guest's inputs.** A guest's `rows` hold each input it sent (`kind: "suggestion"` or `"prompt"`, `code` its id,
+`state: "sent"`), then its receipts (`kind: "receipt"`, the same `code`): `queued` (it reached the host's computer and
+waits there), `released` (copied in), `ignored` (dropped), `dropped` (it waited too long, hosting ended, or the
+grant ended) or `refused`. An input that has no `queued` receipt never reached the host's computer; when the join ends,
+it never will.
+
+**Who holds hosting, and what ends it.** Hosting from the page is held by Huddle, not by the page that asked: a reload
+or a second tab does not end it. It ends when the person stops it, when the session's agent stops, when no Huddle page
+has been open on this computer for half a minute (`ends.page_closed_ms`; seen ending 32 s after the last page closed),
+and when Huddle stops or starts again. Hosting held by a terminal's `huddle host` ends when that command ends, and the
+page can stop it too. When the host's computer sleeps, Huddle sleeps with it and hosting goes on at wake; guests' links
+to it break: for about half a minute a guest's `joined` still says `joined: true` and `host_online: true`, then
+`joined: false` with `why` "the link to alice's machine closed: join again", and an input sent meanwhile stays `sent`.
+Once the host's computer answers again (`host_online: true`), the guest joins again with `joinSession`.
+
+**Passing.** Only a guest who has joined can be let drive, for a chosen time, through the window, in forward mode: each
+of their prompts waits in `waiting` (`role: "prompt"`) to be copied in or dropped. Taking back is at once; it drops
+their waiting prompts. For Claude Code, a take-back leaves a halt: the running turn ends after its next tool call, and
+each tool call after it ends its turn (Claude Code says so in its own terminal) until the person lets it use tools
+again (`letToolsRun`, through the window). The halt outlives hosting and a restart.
+
+**Processes left over.** A live session's Claude Code that was still running when Huddle stopped is listed once Huddle
+is back, only while it is still the very process Huddle started: its pid holds the session in Claude Code's registry,
+and on Linux it started when Huddle recorded (`checked: true`). Elsewhere it is listed with `checked: false`,
+`why: "unchecked"`, and Huddle will not end it.
+
+### Following
+
+`GET /api/follow` answers a teammate's session as it happens, in full, while this person holds a watch-full grant for
+it. The first call (no `events`, `content`) gives the last hour's events; each next call sends the `cursor` it got and
+waits up to `wait` s (at most 20) for more.
+
+```
+{
+  person, session, from,            // from: where the events start
+  host: {label, repo, machine, online} | null,
+  until,                            // when the grant ends
+  events: [ActivityRow],            // proto.rs: kind start | prompt | tool | stop | end ..., tool, class, target
+  content: [ContentRow],            // proto.rs: the same events in full, from when this page began to follow:
+                                    // prompt, command, input, output; reply (a guest of a hosted session only)
+  cursor: {events, overlaps, content, notices}
+}
+```
+
+While a page follows, Huddle asks the session's computer for content; `followStop()` (or the page going) stops that.
+Content is never stored: what happened before the page began to follow has events but no content. A guest of a hosted
+session follows it the same way, and then also gets the agent's replies. The real Claude Code's command reached the
+follower 2 s after the prompt was sent, before the turn ended (`page_sessions.py`, part `claude`).
+
+## What a day or a week came to
+
+`sum(scope, from, to)`: `GET /api/sum?from=&to=` with one of `project=NAME`, `person=NAME` or `all=1` (`scope` is a
+project's name, `{person}` or `{all: 1}`). Who: anyone in the team, for the projects they are in (and, for a person,
+the projects both share); everything comes from what this computer keeps, so it answers while every other computer
+is off. When: any period of up to 32 days, `from` before `to`, in ms; the page's own days (its clock, its time zone).
+Until when it is true: as of `now`; what a computer that is off did after `heard_until` reaches this one when it is
+back, so a period that holds it can grow when asked again.
+
+```
+{scope: {kind: "project"|"person"|"all", project, person},
+ from, to, now, step (ms of a beat), quiet (ms between two stretches),
+ kept_from,           // nothing before this is kept here (keep_days ago): a period before it is unknown, not empty
+ keep_days, overlap_minutes,
+ cut: null,           // the period is read whole: nothing is left out at a number of events
+ known: {max_events, capture_here, messages_kept, record_here},
+ people: [{person, me, computers: [{machine, here, online, last_seen, heard_until, known_from, log_full}]}],
+ projects: {NAME: BLOCK},
+ ...BLOCK, project    // with project=: that project's block is also at the top
+}
+BLOCK = {repos,
+ sessions: [{id, person, machine, here, label, agent, repo,
+   text,              // what it was first asked: only for sessions this computer's history keeps (kept_here), else null
+   kept_here, first, last, started, ended,
+   next,              // its first event after `to` (looked for up to a week after), else null
+   busy_ms, stretches: [[from, to]], prompts, tools, by_class: {class: n}, commands: {word: n},
+   edited: [[file, n]], changes: [[at, person, file]], beats: [[at, n]],
+   with: [{person, from, to, drove}]}],   // who was in a live session with its host, from this computer's marks
+ files: [{file, repo, by: {person: n}, total, at: [[at, person]]}], files_changed,
+ overlaps: [{file, repo, at, a: {person, label, machine, at}, b: {person, label, machine, at}}],
+ asked: [record rows of the project's repositories in the period: {id, at, person, where, repo, tool, summary,
+         asked_here, answer: "allowed"|"refused"|"timeout"|..., by, note}],
+ messages: [{id, at, dir, from: {person, label, session, address}, to: {...}, reply_to, stage, held, body, cut,
+             answer: {id, at, person, body} | null}]}
+```
+
+What this computer cannot know is said, not drawn as nothing: before `kept_from` nothing is kept; after a computer's
+`heard_until` its sessions may not be here yet; a computer whose log filled (`log_full`) is known only from its
+`known_from`; `text` and `with` are only known for sessions this computer's history keeps; `messages` are only those
+to or from this person's sessions (kept while `messages_kept`); `asked` only what this computer's own record holds.
+
+Refusals (`{error}`): "A summary covers a day, a week or up to 32 days, from its start to its end.", "This computer
+is in no team yet.", "There is no project called NAME in your team.", "You are not in NAME: only its people see what
+it came to.", "There is nobody called NAME in your team.", "You and NAME share no project, so this computer holds
+nothing of what NAME did." A missing or doubled scope, or a `from` or `to` that is not a number, is an empty 400.
 
 ## Writing and held messages
 

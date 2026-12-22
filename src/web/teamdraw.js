@@ -29,7 +29,7 @@ G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=n
  const rest=M.people.filter(p=>!used.has(p.name)&&!p.removed);
  const alone=rest.filter(p=>p.solos.some(s=>s.end==null)).sort((a,b)=>a.solos.find(s=>s.end==null).start-b.solos.find(s=>s.end==null).start);
  const today=rest.filter(p=>!alone.includes(p)&&p.solos.length);
- const here=rest.filter(p=>!alone.includes(p)&&!today.includes(p)&&p.online);
+ const here=rest.filter(p=>!alone.includes(p)&&!today.includes(p)&&p.online).sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));
  const away=rest.filter(p=>!alone.includes(p)&&!today.includes(p)&&!p.online).sort((a,b)=>(b.last||0)-(a.last||0));
  const gone=M.people.filter(p=>p.removed&&!used.has(p.name));
  /* someone alone sits right under the session their work touches (a message, a file both change), so the line between
@@ -82,9 +82,10 @@ G.draw=(M,o)=>{
  const nameW=tiny?Math.min(132,Wd*.34):narrow?Math.min(210,Wd*.3):o.panel?Math.max(220,Wd*.28):Math.max(300,Math.min(380,Wd*.27));
  const FAN=(tiny?40:narrow?48:72)*(M.young&&!M.ropes.length?1.6:1);
  const nameX=Wd-nameW,endX=nameX-(tiny?8:14),nowX=nameX-FAN;
- const histW=!M.young&&!narrow?Math.round(o.asks?Math.min(240,Wd*.16):Math.min(360,Wd*.24)):0,gapW=histW?30:0;
+ /* a team younger than the 13 days shows the days since it began, each as wide as one of the 13 would be */
+ const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,histW=!M.young&&!narrow&&nd?Math.round((o.asks?Math.min(240,Wd*.16):Math.min(360,Wd*.24))*Math.min(1,Math.max(nd,2.5)/13)):0,gapW=histW?30:0;
  const starts=[];for(const p of M.people)for(const s of p.solos)starts.push(s.start);for(const r of M.ropes)starts.push(r.start);
- const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??K.first(M.now,starts)}),X=c.X,todayX0=c.tx0;
+ const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??K.first(M.now,starts),from:M.from}),X=c.X,todayX0=c.tx0;
 
  /* ---- rows. People gathered in a rope sit close (RP); everyone else at the row pitch (P). A small team with room
     to spare gets taller rows, up to 1.8 times: the drawing fills the screen, it does not float at its top ---- */
@@ -216,9 +217,9 @@ G.draw=(M,o)=>{
 
  /* ---- names of sessions: a rope's above it, large; a strand's above where it begins ---- */
  const labs=[];
- const sesLab=(s,x,yy,cls,big)=>{const e=h('button',{cls:'tm-sn'+(cls?' '+cls:''),'data-k':'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),'aria-label':`${s.label}: ${s.text||''}`.trim()},h('b',{},s.label),s.text&&!tiny?h('span',{},s.text):null);D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);if(s.end!=null)e.dataset.ended='1';e.dataset.xe=s.end!=null?X(s.end)+40:nowX-6;if(big)e.dataset.big='1';return e};
+ const sesLab=(s,x,yy,cls,big)=>{const e=h('button',{cls:'tm-sn'+(cls?' '+cls:''),'data-k':'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),'aria-label':`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`},h('b',{},s.label),s.text&&!tiny?h('span',{},s.text):null);D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);if(s.end!=null)e.dataset.ended='1';e.dataset.xe=s.end!=null?X(s.end)+40:nowX-6;if(big)e.dataset.big='1';return e};
  for(const id in R){const rr=R[id];const e=sesLab(rr.r,X(rr.r.start),rr.base-BG/2-(tiny?30:narrow?42:52),'b',true);e.dataset.bot=rr.base-BG/2-(tiny?11:14)}
- if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;sesLab(s,X(s.start),Y[n]-(narrow?26:27))}}
+ if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;sesLab({...s,who:n},X(s.start),Y[n]-(narrow?26:27))}}
 
  /* what each driver asked, over the stretch they drove: in a session you are in, when there is room (a small team).
    It stands where the wheel changed hands, as the turns stand over the strands on the Session screen. */
@@ -289,21 +290,22 @@ G.draw=(M,o)=>{
    you share; your colour under it where you were in one session together. o.labels false: the beads alone, for a row
    under a shared header (T.daysHead). */
 const W3=['S','M','T','W','T','F','S'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const stripClock=(W,now)=>{const days=K.days(now),m0=K.midnight(now),units=days.reduce((s,d)=>s+(d.wk?.5:1),0)+1.4,u=W/units,cell=[];let x=0;
+const stripClock=(W,now,from)=>{const days=K.days(now).filter(d=>!from||d.end>from),m0=K.midnight(now),units=days.reduce((s,d)=>s+(d.wk?.5:1),0)+1.4,u=W/units,cell=[];let x=0;
  for(const d of days){const w=(d.wk?.5:1)*u;cell.push([x,x+w]);x+=w}cell.push([x,W]);
  const all=[...days,{at:m0,end:m0+86400000,today:true}];
- const XD=(i,ms)=>{const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),v=Math.max(0,Math.min(1,(ms-all[i].at-6*3600000)/(16*3600000)));return a+pad+(b-a-2*pad)*v};
+ /* by the moment alone (i is not needed): a day before the first one shown sits at its left edge */
+ const XD=(_,ms)=>{let i=all.findIndex(d=>ms<d.end);if(i<0)i=all.length-1;if(ms<all[0].at)return 0;const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),v=Math.max(0,Math.min(1,(ms-all[i].at-6*3600000)/(16*3600000)));return a+pad+(b-a-2*pad)*v};
  return{days:all,cell,XD}};
-T.daysHead=(W,now,o={})=>{const c=stripClock(W,now),s=sv('svg',{width:W,height:o.h||36,'aria-hidden':'true',class:'tm-days tm-dh'}),placed=[];
+T.daysHead=(W,now,o={})=>{const c=stripClock(W,now,o.from),s=sv('svg',{width:W,height:o.h||36,'aria-hidden':'true',class:'tm-days tm-dh'}),placed=[];
  const put=(x,t,y,cls,al)=>{const w=t.length*(cls.includes('wd')?6.4:7.2);const l=al==='end'?x-w:al==='middle'?x-w/2:x;if(placed.some(([a,b,yy])=>yy===y&&l<b+4&&l+w>a-4))return false;placed.push([l,l+w,y]);const e=sv('text',{x,y,class:'tm-dl '+cls,'text-anchor':al||'start'});e.textContent=t;s.append(e);return true};
  c.days.forEach((d,i)=>{const[a,b]=c.cell[i],g=new Date(d.at);if(!d.today)put((a+b)/2,W3[g.getDay()],13,'wd'+(d.wk?' wk':''),'middle')});
  const n=c.days.length-1;put(W,'Today',31,'now','end');
  /* yesterday first, so that it always has its date; then the first day, then the Mondays */
- const dl=(i,t)=>put(c.cell[i][0],t,31,'dt');const yd=new Date(c.days[n-1].at),fd=new Date(c.days[0].at);
- dl(n-1,String(yd.getDate()));dl(0,fd.getDate()+' '+MON[fd.getMonth()]);
+ const dl=(i,t)=>put(c.cell[i][0],t,31,'dt');const yd=new Date(c.days[Math.max(0,n-1)].at),fd=new Date(c.days[0].at);
+ if(n>1)dl(n-1,String(yd.getDate()));if(n)dl(0,fd.getDate()+' '+MON[fd.getMonth()]);
  c.days.forEach((d,i)=>{if(i>0&&i<n-1&&new Date(d.at).getDay()===1)dl(i,String(new Date(d.at).getDate()))});
  return s};
-T.strip=(p,W,now,o={})=>{const c=stripClock(W,now),labels=o.labels!==false,H=labels?66:16,y=labels?12:8;
+T.strip=(p,W,now,o={})=>{const c=stripClock(W,now,o.from),labels=o.labels!==false,H=labels?66:16,y=labels?12:8;
  const s=sv('svg',{width:W,height:H,'aria-hidden':'true',class:'tm-days'}),col=D.col(p.name),me=C.me();
  /* midnights: fine ticks, so that each day can be told from the next */
  for(let i=1;i<c.cell.length;i++)s.append(sv('line',{x1:c.cell[i][0],x2:c.cell[i][0],y1:y-7,y2:y+7,class:'tm-dt'}));
@@ -316,7 +318,6 @@ T.strip=(p,W,now,o={})=>{const c=stripClock(W,now),labels=o.labels!==false,H=lab
   for(const[f,t]of p.tog[i]||[]){const a=c.XD(i,f),b=Math.max(c.XD(i,t),a+3);s.append(sv('rect',{x:a,y:y+6,width:b-a,height:2.2,rx:1.1,style:`fill:${D.col(me)}`}))}});
  /* today: the sessions of today, as beads over their hours; nothing drawn for being online */
  const ti=c.days.length-1;for(const x of p.solos||[])bead(ti,x.start,x.end??now);
- if(labels){const hd=T.daysHead(W,now),g=sv('g',{transform:`translate(0 ${y+12})`});g.append(...hd.childNodes);s.append(g)}
+ if(labels){const hd=T.daysHead(W,now,{from:o.from}),g=sv('g',{transform:`translate(0 ${y+12})`});g.append(...hd.childNodes);s.append(g)}
  return s};
 }
-

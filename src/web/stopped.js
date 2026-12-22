@@ -24,6 +24,7 @@ function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.scre
  if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:{team:was,others:[],out:true}})}}).catch(()=>{})}
  HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});setTimeout(hide,1600)}
 const S=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped at ${C.hm(at)}.`,'Nothing reaches this page now. '+HUD.stoppedHow());timer=setTimeout(look,3000)};
+S.silent=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped answering at ${C.hm(at)}.`,'Nothing reaches this page while it does not answer: its computer may be asleep. This page comes back by itself once it answers.');timer=setTimeout(look,3000)};
 S.restart=r=>{planned=r||{code:null};since=Date.now();if(!(HUD.nav.where()==='start'&&HUD.screens.start.restarting()))show('Huddle is starting again.','This page comes back by itself.');clearTimeout(timer);timer=setTimeout(look,800)};
 S.retry=()=>{if(!planned)planned={code:null};since=Date.now();look(true)};
 S.help=()=>{C.alert9(HUD.stoppedHow())};

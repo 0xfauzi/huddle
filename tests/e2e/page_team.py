@@ -82,12 +82,16 @@ def checkout(P, who, repo):
     return path
 
 
+ASKS = ["Make refunds idempotent", "Retry the webhook when the bank times out", "Why does the cart test fail on CI?",
+        "Split net.rs into a client and a pool", "Add the currency to every invoice line"]
+
+
 def session(P, who, sid, repo, end=True, edits=("src/lib.rs",)):
-    """One Claude Code session by its hooks, as Claude Code runs them."""
+    """One Claude Code session by its hooks, as Claude Code runs them, with a first prompt a person would type."""
     cwd = checkout(P, who, repo)
     base = {"session_id": sid, "cwd": cwd}
     hook(P, who, "session-start", {**base, "hook_event_name": "SessionStart", "source": "startup"})
-    hook(P, who, "user-prompt-submit", {**base, "hook_event_name": "UserPromptSubmit", "prompt": "go on"})
+    hook(P, who, "user-prompt-submit", {**base, "hook_event_name": "UserPromptSubmit", "prompt": ASKS[sum(map(ord, sid)) % len(ASKS)]})
     for f in edits:
         hook(P, who, "post-tool-use", {**base, "hook_event_name": "PostToolUse", "tool_name": "Edit",
                                        "tool_input": {"file_path": os.path.join(cwd, f), "old_string": "a",
@@ -518,7 +522,7 @@ def part_relay():
         to_computer(P, "bob")
         P.check("bob reads whose computer it is: alice-laptop, alice's",
                 until(lambda: (to_computer(P, "bob") if False else None) or "alice-laptop, alice\u2019s computer" in relay_words(P, "bob"), 30),
-                relay_words(P, "bob"))
+                [relay_words(P, "bob"), P.do("bob", "eval", js="JSON.stringify(HUD.state.relay)")])
         P.shot("bob", "here")
         P.says_true("bob", "relay on alice's computer")
         # ---- a real relay server of the team's ----
@@ -561,7 +565,18 @@ def part_relay():
         P.check("bob's computer goes through no relay now", until(lambda: "none" in P.cli("bob", "relay").lower()
                 or "no relay" in P.cli("bob", "relay").lower(), 60), P.cli("bob", "relay"))
         P.check("bob is linked to alice directly", linked(P, "bob", "alice"), P.cli("bob", "team"))
-        P.open_huddle("bob")
+        # bob's Huddle starts again for the new relay; with no service here (as the story runs), when no page of bob's
+        # was open to hand over to, it waits to be opened: bob opens Huddle, as the stopped page asks
+        for _ in range(4):
+            try:
+                P.open_huddle("bob")
+            except RuntimeError:
+                time.sleep(3)
+                continue
+            if until(lambda: "How Huddle behaves" in P.text("bob") or "Only you" in P.text("bob")
+                     or P.B("count", "bob", text="Team", exact=True).get("value"), 15) and "has stopped" not in P.text("bob"):
+                break
+            time.sleep(3)
         to_computer(P, "bob")
         P.check("bob reads: no relay", until(lambda: "acme has no relay" in relay_words(P, "bob"), 30), relay_words(P, "bob"))
         P.says_true("alice", "relay none")
@@ -621,7 +636,9 @@ def part_nowindow():
         P.click("alice", "Network, storage")
         P.see("alice", "What this computer keeps")
         t = P.text("alice")
-        P.check("the rare ones: shown, looking on this network, say so", "Shown needs Huddle\u2019s window" in t and "More days or more events need Huddle\u2019s window" in t, t[-1500:])
+        P.check("the rare ones: shown, looking on this network, say so, the window named once", "Shown needs the window too" in t and "More days or more events need the window too" in t
+                and t.count("which cannot open on this computer") == 1,
+                [t[max(0, m.start() - 200):m.end()] for m in re.finditer("which cannot open on this computer", t)] or t[-1500:])
         number(P, "alice", "Days kept", 30)
         P.see("alice", "Between 1 and 14.")
         P.check("a number that shows teammates more cannot go above what it is",

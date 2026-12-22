@@ -975,6 +975,7 @@ impl Daemon {
         }
         waiting.append(&mut questions);
         waiting.extend(self.live_waiting());
+        waiting.extend(self.page_session_waits());
         for a in self.approvals_list().inbound {
             waiting.push(h::Waiting {
                 kind: "approval".into(),

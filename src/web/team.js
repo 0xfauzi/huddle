@@ -24,7 +24,7 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
  if(s.state==='unavailable')ui.noWin=s.message||'Huddle could not open its window, so nothing was done.';
  if(where==='compare'&&ok){ui.panel='compared';ui.comparedAt=Date.now()}
  if(where==='me-words'&&ok){ui.meWords=s.message||null;ui.panel='invite'}
- if(where==='give'&&ok)ui.given=s.message||'Given.';
+ if(where==='give'&&ok)ui.given=true;
  if(where==='held'&&ok){ui.passed=s.message||'Passed on.';C.say('Passed on.')}
  load();if(ui.who)loadPanel();C.redraw()};
 
@@ -43,7 +43,10 @@ const SHORT={'claude-code':'claude','claude-desktop':'claude'};
 let NAMED={};
 const lab=s=>{if(NAMED[s?.id])return NAMED[s.id];let l=String(s?.label||'');const a=s?.agent||'',sh=SHORT[a]||a;
  if(l&&sh){const m=l.match(new RegExp('^(.+)-'+sh.replace(/[^a-z0-9]/g,'')+'(-\\d+)?$'));if(m)l=m[1]}
- if(l)return l;const repo=String(s?.repo||'').split('/').pop();return repo?`${C.agentName(a)} in ${repo}`:C.agentName(a)||'a session'};
+ if(l)return l;const repo=String(s?.repo||'').split('/').pop(),q=s?.line&&(s.line.kind==='prompt'||s.line.kind==='status')?String(s.line.text||'').trim().replace(/\s+/g,' '):'';
+ if(q)return`\u201c${q.length>40?q.slice(0,38).trimEnd()+'\u2026':q}\u201d`;
+ const f=[...new Set((s?.files||[]).map(x=>String(x).split('/').pop()))],fs=f.length>2?`${f[0]}, ${f[1]} and ${f.length-2} more`:C.list(f);
+ if(fs)return repo?`${repo}, on ${fs}`:fs;return repo?`${C.agentName(a)} in ${repo}`:C.agentName(a)||'a session'};
 /* What a session is about, in one sentence: what it says it is doing (`huddle status`), else, in a session you are in,
    what was first asked in it. A teammate's prompts are never shown. */
 function about(s){if(s.line?.kind==='status')return s.line.text;
@@ -97,7 +100,7 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  const start=Math.min(...shown.map(p=>p.joined||now));
  const young=now-start<3*DAY;
  const projs=(V.projects||[]).filter(p=>p.people?.some(q=>q.me)&&!p.archived);
- return{name:T.name,now,people,ropes,msgs,files,young,projs}}
+ return{name:T.name,now,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people,ropes,msgs,files,young,projs}}
 
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
@@ -166,6 +169,10 @@ function changes(M){const me=C.me(),snap={drv:{},in:{},out:new Set(M.people.filt
  if(f){ui.flash=f;ui.flashWho=who;flashT=Date.now();if(said)C.say(said)}}
 
 /* ---------- the screen ---------- */
+/* an open person's rights are read again every few seconds while the page is in view: a right taken back by a
+   teammate goes from here within seconds, without a reload. Drawn again only when something changed. */
+setInterval(async()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState!=='visible'||!document.querySelector('#side9')||!ui.rights)return;
+ const r=await API.rights(w).catch(()=>null);if(!r||ui.who!==w)return;if(JSON.stringify(r)!==JSON.stringify(ui.rights)){ui.rights=r;C.redraw()}},6000);
 function openPanel(kind,who,held){ui.opener=document.activeElement;ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$('#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const[a,b]=await Promise.all([API.keys(w).catch(()=>null),API.rights(w).catch(()=>null)]);if(ui.who!==w)return;ui.keys=a;ui.rights=b}}catch(e){C.say(e.message)}C.redraw()}
 const close=()=>{const w=ui.who;ui.panel=null;ui.who=null;C.redraw();requestAnimationFrame(()=>(w&&C.$(`#p9 [data-k="nm:${CSS.escape(w)}"]`)||C.$('#p9 .tm-lede'))?.focus())};
@@ -273,7 +280,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   if(mp){const r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===w&&!m.left)&&x.members.some(m=>m.name===me&&!m.left));
    if(r){const m=r.members.find(q=>q.name===w);S9.push(h('p',{cls:'tm-pl'},`In ${r.label} with you since ${hm(m.joined)}${mp.say.d.startsWith('drives')?`, and ${mp.say.d}`:''}.${r.until?.[w]?` May drive until ${hm(r.until[w])}.`:''}`))}
    else if(mp.say.d)S9.push(h('p',{cls:'tm-pl'},capital(mp.say.d)+'.'));
-   S9.push(h('h3',{},'The last 13 days, in your projects'));const box=h('div',{cls:'strip9'});S9.push(box);requestAnimationFrame(()=>box.append(G.strip(mp,Math.max(200,box.clientWidth||330),Date.now())));
+   S9.push(h('h3',{},M.from&&M.from>K.days(Date.now())[0].end?'The days since the team began, in your projects':'The last 13 days, in your projects'));const box=h('div',{cls:'strip9'});S9.push(box);requestAnimationFrame(()=>box.append(G.strip(mp,Math.max(200,box.clientWidth||330),Date.now(),{from:M.from})));
    const nd=mp.hist.filter(Boolean).length,nt=mp.tog.filter(Boolean).length;
    S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd?`${w} worked in your projects on ${nd} of the 13 days${nt?`, and was in one session with you on ${nt}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects in these 13 days.`,'m'))}
   S9.push(h('h3',{},'Computers'),h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
@@ -303,10 +310,10 @@ function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026',
  const max=R.max_hours||8,g=ui.give||(ui.give={right:'watch-full',project:R.projects[0],session:null,hours:1});
  const RT={'watch-full':'watch in full','approve':'approve commands','drive':'drive when you allow it'},sess=(R.sessions||[]).filter(s=>s.project===g.project);
  const lens=[...new Set([1,4,max].filter(x=>x<=max))].map(x=>[x,x===max?`${C.plural(x,'hour')}, the longest you allow`:C.plural(x,'hour')]);
- S9.push(h('h3',{},`${w} may, in your sessions`),R.gave.length?h('ul',{cls:'l9'},R.gave.map(x=>h('li',{},h('div',{},h('b',{},RW[x.right]||x.right),h('span',{},`${x.session||x.project}, until ${D.when(x.until)}`))))):D.say('Nothing yet.','m'));
+ S9.push(h('h3',{},`${w} may, in your sessions`),R.gave.length?h('ul',{cls:'l9'},R.gave.map(x=>h('li',{},h('div',{},h('b',{},RW[x.right]||x.right),h('span',{},`${x.session||x.project}, until ${D.when(x.until)}`)),D.lnk('Take back',async()=>{const r=await D.ask('revoke',API.revoke(x.grant));if(r.ok){ui.given=null;loadPanel()}},{'aria-label':`Take back: ${RW[x.right]||x.right}`})))):D.say('Nothing yet.','m'));
  S9.push(h('h3',{},`Give ${w} more`));const cd=D.code('give');
  if(cd)S9.push(h('p',{cls:'give'},'Let ',w,' ',h('b',{},RT[g.right]),' in ',h('b',{},g.project),', ',h('b',{},g.session||'every session'),', for ',h('b',{},C.plural(g.hours,'hour')),'.'),D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('give')));
- else if(ui.given)S9.push(D.done(ui.given),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
+ else if(ui.given)S9.push(D.done(`Given: ${w} may ${RT[g.right]} in ${g.project}, ${g.session?g.session+' only':'every session'}, for ${C.plural(g.hours,'hour')}. Take it back above, at any time.`),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
  else S9.push(h('p',{cls:'give'},'Let ',w,' ',D.pick(RT[g.right],Object.entries(RT),v=>{g.right=v;C.redraw()},'What'),' in ',D.pick(g.project,R.projects,v=>{g.project=v;g.session=null;C.redraw()},'Project'),', ',D.pick(g.session||'every session',[[null,'every session'],...sess.map(s=>[s.label,s.label+' only'])],v=>{g.session=v;C.redraw()},'Sessions'),', for ',D.pick(C.plural(g.hours,'hour'),lens,v=>{g.hours=v;C.redraw()},'How long'),'.'),
-  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=r.said||'Given.';C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
+  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=true;C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
 }
