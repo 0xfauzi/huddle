@@ -34,6 +34,17 @@ mod verify;
 mod watchfull;
 mod web;
 
+// For the message an app entry shows when the page cannot open (`crate::open`), and the Start menu shortcut.
+#[cfg(target_os = "macos")]
+pub(crate) use confirm::OSASCRIPT;
+#[cfg(windows)]
+pub(crate) use confirm::POWERSHELL;
+pub(crate) use confirm::helper_env;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use confirm::window_program;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use notify::markup;
+
 use crate::{
     config::Config,
     git::{self, GitInfo},
@@ -64,7 +75,17 @@ const HOME_CHECK: Duration = Duration::from_secs(5);
 const MAX_WAIT: u64 = 600;
 
 /// Runs the daemon. Only one runs per state folder (`HUDDLE_HOME`): a second one exits, or with `service` waits its turn.
+/// Whether the service manager started this daemon (`daemon --service`): then nothing it does for its page may stop the
+/// service, which would stop it.
+static AS_SERVICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What `setup` may do to this daemon when the page changes the login service.
+pub(crate) fn running() -> crate::setup::Running {
+    crate::setup::Running::Keep { service: AS_SERVICE.load(std::sync::atomic::Ordering::Relaxed) }
+}
+
 pub async fn run(service: bool, after: bool) -> Result<()> {
+    AS_SERVICE.store(service, std::sync::atomic::Ordering::Relaxed);
     // Windows runs what starts at logon in a console window of its own: carry on in a hidden process instead.
     #[cfg(windows)]
     if service && std::io::IsTerminal::is_terminal(&std::io::stderr()) {

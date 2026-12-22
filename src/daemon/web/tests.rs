@@ -461,6 +461,9 @@ async fn every_new_route_takes_only_its_own_fields() {
         let r = d.web_actions_post(TOKEN, 0, path, b"not json").await;
         assert_eq!(r.map(|r| r.status()), Some(StatusCode::BAD_REQUEST), "{path}");
     }
+    // Keeping Huddle running takes a yes or a no, nothing else.
+    let r = d.web_actions_post(TOKEN, 0, "/api/agents", br#"{"service":"yes"}"#).await;
+    assert_eq!(r.map(|r| r.status()), Some(StatusCode::BAD_REQUEST));
     assert!(d.web_actions_post(TOKEN, 0, "/api/nothing", b"{}").await.is_none());
     assert!(d.web_actions_get("/api/nothing", &HashMap::new()).await.is_none());
     // A right that is not one, and a grant over both a session and a project, are refused before any window.

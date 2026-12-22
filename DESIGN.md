@@ -3038,8 +3038,9 @@ This computer:
   same function), the days in the last 14 with a session start, the last hook seen. `POST /api/agents {connect?,
   disconnect?}`: disconnecting is at once; connecting goes through a window that lists each file it changes (a dry run
   of `setup::apply`, the code `huddle setup` runs) and what connecting shows teammates, with the delivery setting.
-  `POST /api/agents/take-off`: every agent and the gate's entries, at once. The login service is not installed or
-  removed from the page: doing that stops the daemon serving the page.
+  `POST /api/agents/take-off`: what `huddle setup --remove` does, at once (see "Opening Huddle without a terminal").
+  `service: true` keeps Huddle running in the background, through the same window; `service: false` stops it starting
+  at login, at once.
 - `GET /api/settings`, `POST /api/settings {changes, end_live?}`: the settings in config.toml the design shows,
   checked one by one (`src/settings.rs`) and written with `toml_edit`, so comments, order and keys this version does
   not know stay. A change that shows teammates more (more delivery, `share_paths`, `share_unmanaged`, capture on,
@@ -3058,6 +3059,70 @@ This computer:
   Measured only with the debug build's stand-in for Claude Code.
 
 Measured in `tests/e2e/actions.py` (two computers, the debug window, a stand-in for Claude Code; about 30 s).
+
+### Opening Huddle without a terminal
+
+Phase 9, part 3. A person opens Huddle as they open any program, and the page does the rest.
+
+**One command under every entry.** Each entry runs `huddle page --app` (`src/open.rs`): what `huddle page` does
+(ask the daemon for a launch file, starting it when none runs, and hand the file to `open`, `cmd /C start` or
+`xdg-open`), except that what goes wrong shows in a message of the system's own: osascript's alert on macOS, a
+PowerShell message box on Windows, zenity or kdialog on Linux, the programs the confirmation window already uses, with
+the same stripped environment. When Huddle does not start, the message says what it said, where its log is, and that
+a report of what `huddle doctor` checks is in `~/huddle-doctor.txt` (written first, for at most 20 s, a choice); when
+no browser takes the page, it gives the launch file to open by hand. The debug build has a stand-in for the message
+(`HUDDLE_ALERT_BIN`), as it has for the window; the release build has no such path (CI checks).
+
+**The entries** (`src/setup/app.rs`), all in the person's own folders, none needing administrator rights:
+
+- macOS: `~/Applications/Huddle.app`, an `Info.plist` (`LSUIElement`, so no Dock icon stays) and a script as its
+  program, which sets the PATH the login service gives the daemon and runs `huddle page --app`. Registered with
+  Launch Services when written. Unsigned; not run on a Mac. The menu bar icon gains "Open Huddle" as its first item,
+  and with no team it says "Open Huddle to start a team or join one" instead of naming a command.
+- Windows: `Huddle.lnk` in the Start menu's Programs folder, written through `WScript.Shell` with its paths in the
+  environment. `huddle.exe` is a console program, so the shortcut asks for its console window minimized; whether one
+  still flashes was not seen. Not run on Windows.
+- Linux: `huddle.desktop` in `$XDG_DATA_HOME/applications` (else `~/.local/share/applications`), its `Exec` quoted as
+  the Desktop Entry Specification says, and a line `X-Huddle-Entry=true`. No tray.
+- With `HUDDLE_HOME` set, the entry has a name of its own and carries the variable (`env HUDDLE_HOME=…` on Linux, an
+  `export` in the macOS script). A shortcut cannot set a variable, so on Windows there is none, as with the Run key.
+- Removal takes away only what Huddle wrote: a bundle with Huddle's identifier, a .desktop file with the marker, a
+  shortcut to a `huddle.exe`.
+
+**The program's fixed place.** The service, the agents' entries and the app entry point at one program. When that
+program runs from a download folder (under Downloads or Desktop, the temporary folder, a mounted disk image, or where
+macOS runs a quarantined app), setup first copies it to where the installers put it, `~/.local/bin/huddle` or
+`%LOCALAPPDATA%\Programs\huddle\huddle.exe`, through a file beside it and a rename (on Windows the running copy is
+renamed aside first), and points everything at the copy. `setup::exe()` then answers with that copy too, so later
+checks agree. A program anywhere else (a cargo or Homebrew folder, a build folder) stays where it is: copying it would
+leave an old copy behind at its next update. The copy's path is kept in `~/.huddle/program-copy`, so removal takes away
+the copy setup made and never one the installer or the person put there.
+
+**Who writes them.** `huddle setup` writes the entry with the login service (and `init`, `join` and the guided setup
+with it); `huddle setup --app` writes only the entry, and is what install.sh and install.ps1 run before they open the
+page. `huddle setup --remove` takes away the agents, the gate's entries, the service, the entry and setup's copy.
+
+**The installers.** With a desktop (macOS, a `DISPLAY` or `WAYLAND_DISPLAY`, or Windows), install.sh and install.ps1
+end by running `huddle setup --app` and `huddle page`, where the person starts or joins a team. Without one (a server
+over SSH), or with `HUDDLE_NO_OPEN` set, they print the commands as before.
+
+**The login service from the page** (what part 2 left). `POST /api/agents {service: true}` goes through the connect
+window, with any agents asked for in the same request: the window says how Huddle will start at login on this system
+(a launchd agent, a systemd user service and the request to keep running after logout, or the Run key), that Huddle is
+put in the applications, and what a dry run of the same code (`setup::apply_in`) would copy and write. Where it cannot
+be done (no user systemd, say), the request is refused with the reason before any window. Unlike the command, the page
+never stops the daemon serving it: on macOS and Linux the service's daemon starts and waits for the lock, and takes
+over, with the page's hand-over, when this one next stops or restarts; on Windows the Run key starts Huddle at the next
+logon. `service: false` is at once: Huddle no longer starts at login. When the service manager started the daemon
+that asks, the job or unit is unregistered without being stopped (`setup::Running::Keep`), so it runs on until logout;
+a unit test holds that no command that stops it is run then. `POST /api/agents/take-off` is `huddle setup --remove`: the
+agents and the gate's entries before the reply, then the entry, setup's copy and the service, and the daemon stops.
+The reply says the page closes.
+
+Measured in `tests/e2e/open.py` (Linux, no display: a stand-in opener and message; 17 checks, 3 to 4 s in the
+runs here). Not run: macOS, Windows, a Linux desktop, and a working systemd user session. The macOS code was
+type-checked and linted (`cargo clippy --target aarch64-apple-darwin`, with the C parts of dependencies stubbed, since
+there is no macOS SDK here); the Windows code was built and linted with the x86_64-pc-windows-gnu target.
 
 ### The page
 

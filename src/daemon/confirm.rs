@@ -767,7 +767,7 @@ fn parse_zenity_forms(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOu
 
 /// The window program's environment: on Unix only what it needs to reach the desktop, so a library or search path set
 /// for the daemon (`LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_*`, `PATH`) never reaches it.
-fn helper_env(cmd: &mut Command) {
+pub(crate) fn helper_env(cmd: &mut Command) {
     #[cfg(unix)]
     {
         const KEEP: [&str; 8] = [
@@ -798,7 +798,7 @@ fn helper_env(cmd: &mut Command) {
 }
 
 #[cfg(target_os = "macos")]
-const OSASCRIPT: &str = "/usr/bin/osascript";
+pub(crate) const OSASCRIPT: &str = "/usr/bin/osascript";
 
 #[cfg(target_os = "macos")]
 fn os_ready() -> Result<(), String> {
@@ -921,7 +921,7 @@ fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
 }
 
 #[cfg(windows)]
-const POWERSHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+pub(crate) const POWERSHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
 
 #[cfg(windows)]
 fn os_ready() -> Result<(), String> {
@@ -1038,6 +1038,13 @@ fn linux_window(
 const NO_DISPLAY: &str = "the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs as a systemd user \
                           service, run `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY` from \
                           your desktop session and then `huddle stop`, so it starts again with them";
+
+/// The program that shows a window here (zenity, else kdialog), for the message an app entry shows when the page
+/// cannot open (`crate::open`).
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn window_program() -> Result<std::path::PathBuf, String> {
+    linux_window(|n| std::env::var_os(n), |p| p.exists())
+}
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn os_ready() -> Result<(), String> {

@@ -110,3 +110,7 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
 - **Actions under the screens.** The requests the team, project, rights, gate, record and computer screens need are
   built (DESIGN.md, "The page's actions"); the screens are not drawn yet. Whatever gives someone more goes through
   Huddle's window, one window for several such changes; taking away is at once.
+- **Opening without a terminal.** Huddle is in the person's applications (a `Huddle.app`, a Start menu shortcut, a
+  .desktop file), and the macOS menu bar icon has "Open Huddle"; each does what `huddle page` does. When the page
+  cannot open, a message of the system's says why, since no page can (DESIGN.md, "Opening Huddle without a terminal").
+  The installers open the page at the end. The page's words still name commands in places; those are not changed yet.

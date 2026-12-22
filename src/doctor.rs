@@ -101,6 +101,14 @@ pub async fn run(opts: Options) -> Result<i32> {
 
 /// The report as `huddle doctor` prints it and `--report` writes it: without the home folder, the account's name or
 /// anything shaped like an email address, and defanged where an agent may read it.
+/// Runs the checks and writes the report to `path`, printing nothing: for an app entry whose page could not open.
+pub async fn write_report(path: &std::path::Path) -> Result<()> {
+    let opts = Options { report: None, peer: None, relays: Vec::new() };
+    let sections = checks(&opts).await;
+    std::fs::write(path, report_text(&sections, util::now_ms(), &opts))?;
+    Ok(())
+}
+
 pub fn report_text(sections: &[Section], now: i64, opts: &Options) -> String {
     crate::shown_to(false, &util::plain(&scrub(&render(sections, now, opts), &Scrub::here())))
 }

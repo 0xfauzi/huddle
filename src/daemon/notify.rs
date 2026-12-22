@@ -145,7 +145,7 @@ fn notifications_on(bus: &std::ffi::OsStr) -> bool {
 
 /// Most notification servers read markup.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(super) fn markup(s: &str) -> String {
+pub(crate) fn markup(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 

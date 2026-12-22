@@ -24,6 +24,10 @@ struct AgentsBody {
     /// Agents to take Huddle out of: at once.
     #[serde(default)]
     disconnect: Vec<String>,
+    /// Keep Huddle running in the background (the login service, and Huddle in the person's applications): through
+    /// the same window. `false`: Huddle no longer starts at login, at once; the daemon running now runs on.
+    #[serde(default)]
+    service: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +91,23 @@ fn state_word(s: crate::doctor::State) -> &'static str {
     }
 }
 
+/// What keeping Huddle running in the background does on this system, for the window.
+fn service_words() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Keep Huddle running: it then starts when you log in, as a launchd agent in ~/Library/LaunchAgents, and starts \
+         again if it stops, with its menu bar icon unless that is turned off. Huddle is also put in your Applications \
+         folder, to open this page. The Huddle running now carries on; the service's takes over when it stops."
+    } else if cfg!(windows) {
+        "Keep Huddle running: it then starts when you log in, from an entry in your account's Run key, and Huddle is \
+         put in your Start menu, to open this page. The Huddle running now carries on."
+    } else {
+        "Keep Huddle running: it then starts when you log in, as a systemd user service, and starts again if it stops. \
+         Huddle also asks the system to keep it running after you log out (loginctl enable-linger), which some systems \
+         refuse. Huddle is put in your applications, to open this page. The Huddle running now carries on; the \
+         service's takes over when it stops."
+    }
+}
+
 /// "updated ~/.claude/settings.json" as a dry run says it: what will change.
 fn will(line: &str) -> String {
     match line.strip_prefix("updated ") {
@@ -139,7 +160,7 @@ impl Daemon {
                 if b.connect.len() + b.disconnect.len() > 64 {
                     return Some(refuse(StatusCode::BAD_REQUEST));
                 }
-                self.page_agents_change(b.connect, b.disconnect).await
+                self.page_agents_change(b.connect, b.disconnect, b.service).await
             }
             "/api/agents/take-off" => {
                 body!(Nothing);
@@ -252,7 +273,12 @@ impl Daemon {
 
     /// `POST /api/agents`: taking Huddle out of agents happens at once; connecting goes through one window that lists
     /// every agent and the files each changes, found by a dry run of the same code.
-    async fn page_agents_change(self: &Arc<Self>, connect: Vec<String>, disconnect: Vec<String>) -> Response {
+    async fn page_agents_change(
+        self: &Arc<Self>,
+        connect: Vec<String>,
+        disconnect: Vec<String>,
+        service: Option<bool>,
+    ) -> Response {
         let exe = match crate::setup::exe() {
             Ok(e) => e,
             Err(e) => return said_no(e),
@@ -278,14 +304,23 @@ impl Daemon {
             (Ok(c), Ok(d)) => (c, d),
             (Err(e), _) | (_, Err(e)) => return said_no(e),
         };
+        if service.is_some() && crate::paths::env_var_os("NO_SERVICE").is_some() {
+            return said_no(anyhow!("This Huddle is set not to touch the login service (HUDDLE_NO_SERVICE)."));
+        }
         let mut out = json!({});
-        if !disconnect.is_empty() {
-            let did = crate::setup::apply(&exe, &[], &disconnect, None, false).await;
+        let off = service == Some(false);
+        if !disconnect.is_empty() || off {
+            let did =
+                crate::setup::apply_in(&exe, &[], &disconnect, off.then_some(false), false, super::super::running())
+                    .await;
             out["said"] = json!(did.lines);
             out["notes"] = json!(did.notes);
+            if let Some(e) = did.service_error {
+                out["error"] = json!(e);
+            }
         }
-        if !connect.is_empty() {
-            match self.connect_window(exe, connect).await {
+        if !connect.is_empty() || service == Some(true) {
+            match self.connect_window(exe, connect, service == Some(true)).await {
                 Ok(c) => out["confirm"] = json!(c),
                 Err(e) => out["error"] = json!(format!("{e:#}")),
             }
@@ -296,31 +331,39 @@ impl Daemon {
         reply_json(out)
     }
 
-    /// The window for connecting agents: what connecting does, and each file that changes.
+    /// The window for connecting agents and keeping Huddle running: what each does, and each file that changes, as a
+    /// dry run of the same code finds them.
     async fn connect_window(
         self: &Arc<Self>,
         exe: std::path::PathBuf,
         ids: Vec<&'static str>,
+        service: bool,
     ) -> Result<ConfirmStarted> {
-        let dry = crate::setup::apply(&exe, &ids, &[], None, true).await;
+        let running = super::super::running();
+        let on = service.then_some(true);
+        let dry = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
+        if let Some(e) = &dry.service_error {
+            bail!("Huddle cannot run in the background here: {e}");
+        }
+        if service && crate::setup::service_installed() && ids.is_empty() && dry.changes.is_empty() {
+            bail!("Huddle already runs in the background here.");
+        }
         let names: Vec<String> = dry.agents.iter().map(|n| n.to_string()).collect();
-        if names.is_empty() {
+        if names.is_empty() && !service {
             bail!("Nothing to connect: {}", dry.lines.join("; "));
         }
-        let cfg = self.cfg();
-        let delivery = match cfg.inbound.default {
-            crate::config::Policy::Accept => "delivered at once",
-            crate::config::Policy::Hold => "held until you pass them on",
-            crate::config::Policy::Refuse => "refused",
+        let title = match (names.is_empty(), service) {
+            (false, false) => format!("Connect {} to Huddle", and_list(&names)),
+            (true, _) => "Keep Huddle running in the background".to_string(),
+            (false, true) => format!("Connect {} to Huddle, and keep Huddle running", and_list(&names)),
         };
-        let mut lines = vec![format!(
-            "Connect {} to Huddle. {} sessions on this computer are then shown to the people in your projects whose \
-             repositories they work in, with what they are doing{}. Teammates' agents in those projects can message \
-             them; such messages are {delivery}.",
-            and_list(&names),
-            if names.len() == 1 { "Its" } else { "Their" },
-            if cfg.activity.capture { ", and what they do (tools and files, never their text)" } else { "" },
-        )];
+        let mut lines = Vec::new();
+        if !names.is_empty() {
+            lines.push(self.connect_words(&names));
+        }
+        if service {
+            lines.push(service_words().to_string());
+        }
         for (agent, changes) in &dry.changes {
             if !changes.is_empty() {
                 lines.push(format!("{agent}: {}.", changes.iter().map(|l| will(l)).collect::<Vec<_>>().join("; ")));
@@ -329,12 +372,12 @@ impl Daemon {
         for n in &dry.notes {
             lines.push(n.clone());
         }
-        let text = page_text(format!("Connect {} to Huddle", and_list(&names)), &lines);
+        let text = page_text(title, &lines);
         self.begin_confirm_async(
             text,
             Box::new(move |_d| {
                 Box::pin(async move {
-                    let did = crate::setup::apply(&exe, &ids, &[], None, false).await;
+                    let did = crate::setup::apply_in(&exe, &ids, &[], on, false, running).await;
                     let mut said = did.lines.join("\n");
                     if !did.notes.is_empty() {
                         said.push_str(&format!("\n{}", did.notes.join("\n")));
@@ -345,9 +388,28 @@ impl Daemon {
         )
     }
 
-    /// `POST /api/agents/take-off`: Huddle comes out of every agent here, and the gate's entries out of their
-    /// settings, at once (what `huddle setup --remove` does to the agents). The login service is left: removing it
-    /// from the daemon it starts is not built (the reply says so).
+    /// What connecting agents does, for the window.
+    fn connect_words(&self, names: &[String]) -> String {
+        let cfg = self.cfg();
+        let delivery = match cfg.inbound.default {
+            crate::config::Policy::Accept => "delivered at once",
+            crate::config::Policy::Hold => "held until you pass them on",
+            crate::config::Policy::Refuse => "refused",
+        };
+        format!(
+            "Connect {} to Huddle. {} sessions on this computer are then shown to the people in your projects whose \
+             repositories they work in, with what they are doing{}. Teammates' agents in those projects can message \
+             them; such messages are {delivery}.",
+            and_list(names),
+            if names.len() == 1 { "Its" } else { "Their" },
+            if cfg.activity.capture { ", and what they do (tools and files, never their text)" } else { "" },
+        )
+    }
+
+    /// `POST /api/agents/take-off`: what `huddle setup --remove` does, at once. Huddle comes out of every agent here
+    /// and the gate's entries out of their settings before the reply; once the reply has gone, the app entry, the
+    /// copy of the program setup made and the login service go, and this daemon stops, so the page closes. The team
+    /// stays on this computer: setting Huddle up again brings it back as it was.
     async fn page_take_off(self: &Arc<Self>) -> Response {
         let exe = match crate::setup::exe() {
             Ok(e) => e,
@@ -369,15 +431,27 @@ impl Daemon {
             Ok(Err(e)) => vec![format!("approval gate: skipped ({e:#})")],
             Err(e) => vec![format!("approval gate: skipped ({e})")],
         };
+        let this = self.clone();
+        tokio::spawn(async move {
+            // The reply goes out first.
+            tokio::time::sleep(super::HAND_OVER_WAIT).await;
+            for l in crate::setup::take_off_rest(false) {
+                super::super::log(&format!("take off: {l}"));
+            }
+            // As `setup --remove`: the service's daemon stops with its service (this one, when the service started it).
+            let out = crate::setup::apply(&exe, &[], &[], Some(false), false).await;
+            for l in out.lines.iter().chain(&out.notes) {
+                super::super::log(&format!("take off: {l}"));
+            }
+            this.exit_soon();
+        });
         reply_json(json!({
             "said": did.lines,
             "gate": gate,
             "notes": did.notes,
-            "service": crate::setup::service_installed(),
-            "left": format!(
-                "The login service is left as it is: `{} setup --remove` in a terminal takes it out too.",
-                crate::CLI
-            ),
+            "stopping": true,
+            "next": "Huddle's app entry and its login service go now, and Huddle stops here, so this page closes. \
+                     Your team stays on this computer: setting Huddle up again brings it back as it was.",
         }))
     }
 
@@ -676,7 +750,7 @@ impl Daemon {
                         Ok(e) => e,
                         Err(e) => return said_no(e),
                     };
-                    match self.connect_window(exe, ids).await {
+                    match self.connect_window(exe, ids, false).await {
                         Ok(c) => out["confirm"] = json!(c),
                         Err(e) => out["error"] = json!(format!("{e:#}")),
                     }

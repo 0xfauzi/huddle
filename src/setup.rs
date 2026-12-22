@@ -15,6 +15,7 @@ use std::{
 };
 
 mod antigravity;
+mod app;
 mod checks;
 mod gemini;
 mod hermes;
@@ -55,13 +56,19 @@ struct Report {
     hooks_only: bool,
 }
 
+/// The program setup points the agents, the service and the app entry at: the one running, unless it runs from a
+/// download folder and setup has copied it to its fixed place (`app::settle`): then that copy.
 pub fn exe() -> Result<PathBuf> {
     let exe = crate::util::current_exe()?;
     // Windows reports it in full already; its canonical form (`\\?\C:\…`) is not for other programs' configs.
-    if cfg!(windows) {
-        return Ok(exe);
+    let exe = if cfg!(windows) { exe } else { exe.canonicalize()? };
+    if app::running_transient(&exe) {
+        let fixed = app::fixed_exe();
+        if fixed.is_file() {
+            return Ok(fixed);
+        }
     }
-    Ok(exe.canonicalize()?)
+    Ok(exe)
 }
 
 /// The command line agents run through a shell: `'/path/to/huddle' hook codex stop`. On Windows that shell is
@@ -1445,13 +1452,26 @@ fn service_path_env() -> String {
     )
 }
 
-#[cfg(unix)]
-async fn service(exe: &Path, remove: bool, dry: bool) -> Result<String> {
-    install_service(exe, remove, dry, true).await
+/// What setup does to the daemon running now when it installs or removes the login service.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Running {
+    /// `huddle setup` in a terminal: stop it, so the service's daemon takes over (or, on removal, nothing runs on).
+    Stop,
+    /// The daemon itself, for its page: it keeps running. `service` says whether the service manager started it, in
+    /// which case nothing setup does may stop it (the page it serves would go with it).
+    Keep { service: bool },
 }
 
 #[cfg(unix)]
-async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Result<String> {
+async fn service(exe: &Path, remove: bool, dry: bool, running: Running) -> Result<String> {
+    install_service(exe, remove, dry, running).await
+}
+
+#[cfg(unix)]
+async fn install_service(exe: &Path, remove: bool, dry: bool, running: Running) -> Result<String> {
+    let stop = running == Running::Stop;
+    // This very daemon runs under the service manager: unregistering stops nothing, and nothing is restarted.
+    let ours = running == Running::Keep { service: true };
     let path = service_path();
     let uid = unsafe { libc::getuid() };
     let engine_home = crate::paths::env_var("HOME").ok();
@@ -1461,12 +1481,7 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Res
     if cfg!(target_os = "macos") {
         let target = format!("gui/{uid}/{}", service_name());
         if remove {
-            if !dry {
-                let _ =
-                    Command::new("launchctl").args(["bootout", &target]).stdin(std::process::Stdio::null()).output();
-                let _ = std::fs::remove_file(&path);
-            }
-            return Ok("removed the login service".into());
+            return Ok(remove_service(&path, uid, ours, dry));
         }
         let home_env = engine_home
             .map(|h| format!("\n    <key>HUDDLE_HOME</key><string>{}</string>", xml(&h)))
@@ -1498,6 +1513,14 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Res
             xml(&service_path_env()),
         );
         let did = write_file(&path, &plist, dry)? || legacy;
+        if ours {
+            // Reloading the job would stop the daemon asking: launchd reads the new file at the next login.
+            return Ok(if did {
+                "login service updated, from the next login".into()
+            } else {
+                "login service already running".into()
+            });
+        }
         let loaded = Command::new("launchctl")
             .args(["print", &target])
             .stdin(std::process::Stdio::null())
@@ -1524,14 +1547,7 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Res
         })
     } else {
         if remove {
-            if !dry {
-                let _ = Command::new("systemctl")
-                    .args(["--user", "disable", "--now", &format!("{}.service", service_name())])
-                    .stdin(std::process::Stdio::null())
-                    .output();
-                let _ = std::fs::remove_file(&path);
-            }
-            return Ok("removed the login service".into());
+            return Ok(remove_service(&path, uid, ours, dry));
         }
         // Containers and WSL often have no user systemd: say so plainly, and leave no unit behind.
         let user_systemd = Command::new("systemctl")
@@ -1577,6 +1593,42 @@ async fn install_service(exe: &Path, remove: bool, dry: bool, stop: bool) -> Res
     }
 }
 
+/// The commands that take the login service off, around the removal of its file. Stopping the job or the unit stops
+/// its daemon: never when that daemon is the one asking (`ours`), whose page would go with it.
+#[cfg(unix)]
+fn removal_commands(mac: bool, name: &str, uid: u32, ours: bool) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
+    let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    if mac {
+        let target = format!("gui/{uid}/{name}");
+        if ours { (vec![], vec![]) } else { (vec![v(&["launchctl", "bootout", &target])], vec![]) }
+    } else {
+        let unit = format!("{name}.service");
+        if ours {
+            (vec![v(&["systemctl", "--user", "disable", &unit])], vec![v(&["systemctl", "--user", "daemon-reload"])])
+        } else {
+            (vec![v(&["systemctl", "--user", "disable", "--now", &unit])], vec![])
+        }
+    }
+}
+
+#[cfg(unix)]
+fn remove_service(path: &Path, uid: u32, ours: bool, dry: bool) -> String {
+    if !dry {
+        let (before, after) = removal_commands(cfg!(target_os = "macos"), &service_name(), uid, ours);
+        let run = |c: &Vec<String>| {
+            let _ = Command::new(&c[0]).args(&c[1..]).stdin(std::process::Stdio::null()).output();
+        };
+        before.iter().for_each(run);
+        let _ = std::fs::remove_file(path);
+        after.iter().for_each(run);
+    }
+    if ours {
+        "removed the login service: Huddle no longer starts at login, and runs on until you log out".into()
+    } else {
+        "removed the login service".into()
+    }
+}
+
 #[cfg(unix)]
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
@@ -1611,14 +1663,17 @@ fn run_entry() -> Option<String> {
 }
 
 #[cfg(windows)]
-async fn service(exe: &Path, remove: bool, dry: bool) -> Result<String> {
+async fn service(exe: &Path, remove: bool, dry: bool, running: Running) -> Result<String> {
+    let stop = running == Running::Stop;
     let reg = |args: &[&str]| {
         crate::util::no_window(Command::new("reg")).args(args).stdin(std::process::Stdio::null()).output()
     };
     if remove {
         if !dry {
             let _ = reg(&["delete", RUN_KEY, "/v", &service_name(), "/f"]);
-            crate::stop_daemon().await;
+            if stop {
+                crate::stop_daemon().await;
+            }
         }
         return Ok("removed the login service".into());
     }
@@ -1635,8 +1690,9 @@ async fn service(exe: &Path, remove: bool, dry: bool) -> Result<String> {
                 return Err(anyhow!("reg add: {}", String::from_utf8_lossy(&out.stderr).trim()));
             }
         }
-        // Running now, as from logon: a daemon that is running starts it as it stops.
-        if !crate::stop_daemon().await {
+        // Running now, as from logon: a daemon that is running starts it as it stops. The daemon asking for itself
+        // runs on, and the entry starts Huddle at the next logon.
+        if stop && !crate::stop_daemon().await {
             crate::client::start_daemon(true)?;
         }
     }
@@ -1841,12 +1897,42 @@ pub struct Applied {
     /// Each agent's lines that say it changes something (not those that say a file is unchanged): what a dry run would
     /// do, for the page's window.
     pub changes: Vec<(&'static str, Vec<String>)>,
+    /// Why the service could not be installed or removed, when it could not.
+    pub service_error: Option<String>,
 }
 
 /// Wires Huddle into the `install` agents and out of the `remove` ones; installs (`Some(true)`) or removes
-/// (`Some(false)`) the login service.
+/// (`Some(false)`) the login service. Installing anything first moves the program out of a download folder
+/// (`app::settle`), and installing the service also puts Huddle in the person's applications (`app::entry`). The
+/// daemon running now is stopped where the service changes (see `apply_in`).
 pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Option<bool>, dry: bool) -> Applied {
+    apply_in(exe, install, remove, service, dry, Running::Stop).await
+}
+
+/// `apply`, saying what happens to the daemon running now (`Running`).
+pub async fn apply_in(
+    exe: &Path,
+    install: &[&str],
+    remove: &[&str],
+    service: Option<bool>,
+    dry: bool,
+    running: Running,
+) -> Applied {
     let mut out = Applied::default();
+    let mut exe = exe.to_path_buf();
+    if !install.is_empty() || service == Some(true) {
+        match app::settle(&exe, dry) {
+            Ok((settled, line)) => {
+                exe = settled;
+                if let Some(l) = line {
+                    out.changes.push(("Huddle", vec![l.clone()]));
+                    out.lines.push(format!("program: {l}"));
+                }
+            }
+            Err(e) => out.notes.push(format!("Huddle stays where it is ({}): {e:#}", exe.display())),
+        }
+    }
+    let exe = exe.as_path();
     for a in &AGENTS {
         let removing = remove.contains(&a.id);
         if !removing && !install.contains(&a.id) {
@@ -1871,17 +1957,56 @@ pub async fn apply(exe: &Path, install: &[&str], remove: &[&str], service: Optio
             out.lines.push("service: skipped (HUDDLE_NO_SERVICE is set)".into());
             return out;
         }
-        match self::service(exe, !on, dry).await {
+        if on {
+            app_entry(exe, false, dry, &mut out);
+        }
+        match self::service(exe, !on, dry, running).await {
             Ok(s) => {
                 out.lines.push(format!("service: {s}"));
                 out.service = Some(on);
             }
             Err(e) => {
+                out.service_error = Some(format!("{e:#}"));
                 out.notes.push(format!("Not running in the background: {e:#}; Huddle starts it when you use it."));
             }
         }
     }
     out
+}
+
+/// Writes (or takes away) the app entry, with a line for the report.
+fn app_entry(exe: &Path, remove: bool, dry: bool, out: &mut Applied) {
+    match app::entry(exe, remove, dry) {
+        Ok(l) => {
+            if !l.ends_with(" unchanged") && !l.starts_with("app entry: none") {
+                out.changes.push(("Huddle", vec![l.clone()]));
+            }
+            out.lines.push(l);
+        }
+        Err(e) => out.notes.push(format!("No app entry: {e:#}")),
+    }
+}
+
+/// What `setup --remove` takes away besides the agents and the service: the app entry, and the copy of the program
+/// setup made. The page's "take Huddle off" runs this too.
+pub fn take_off_rest(dry: bool) -> Vec<String> {
+    let mut out = Applied::default();
+    let exe = exe().unwrap_or_else(|_| app::fixed_exe());
+    app_entry(&exe, true, dry, &mut out);
+    out.lines.extend(app::forget_copy(dry));
+    out.lines.extend(out.notes);
+    out.lines
+}
+
+/// `huddle setup --app`: the program in its fixed place and the app entry, nothing else (what install.sh and
+/// install.ps1 run before they open the page).
+pub fn app_only(dry: bool) -> Result<()> {
+    let (exe, line) = app::settle(&exe()?, dry)?;
+    if let Some(l) = line {
+        println!("{l}");
+    }
+    println!("{}", app::entry(&exe, false, dry)?);
+    Ok(())
 }
 
 /// Non-interactive setup: every agent found (or, with `remove`, every agent wired).
@@ -1912,6 +2037,9 @@ pub async fn run(dry: bool, remove: bool, no_service: bool) -> Result<()> {
         match write_gate(&exe, None, dry) {
             Ok(lines) => println!("  approval gate: {}", lines.join("; ")),
             Err(e) => println!("  approval gate: skipped ({e:#})"),
+        }
+        for l in take_off_rest(dry) {
+            println!("  {l}");
         }
     }
     if !out.notes.is_empty() {
@@ -2278,6 +2406,27 @@ mod tests {
         claude_settings_at(&path, &exe, true, false, &mut Report::default()).unwrap();
         assert_eq!(read_json(&path).unwrap(), json!({"disableAllHooks": true}));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_page_never_stops_the_service_that_runs_it() {
+        let flat = |(a, b): (Vec<Vec<String>>, Vec<Vec<String>>)| {
+            a.into_iter().chain(b).map(|c| c.join(" ")).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            flat(removal_commands(true, "huddle.daemon", 501, false)),
+            ["launchctl bootout gui/501/huddle.daemon"]
+        );
+        assert!(flat(removal_commands(true, "huddle.daemon", 501, true)).is_empty());
+        assert_eq!(
+            flat(removal_commands(false, "huddle.daemon", 1000, false)),
+            ["systemctl --user disable --now huddle.daemon.service"]
+        );
+        assert_eq!(
+            flat(removal_commands(false, "huddle.daemon", 1000, true)),
+            ["systemctl --user disable huddle.daemon.service", "systemctl --user daemon-reload"]
+        );
     }
 
     #[test]
