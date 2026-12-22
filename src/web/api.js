@@ -101,7 +101,7 @@ HUD.api={
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
    /* an address of this computer teammates may reach it at, to offer for a relay here */
-   relayAddress:t.relay_address||null,window:t.window||null};
+   relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
   if(a)st.service=!!a.service;
@@ -123,6 +123,8 @@ HUD.api={
  forget:person=>post('/api/people/forget',{person}),
  /* each person's 13 days before today, and when you were in one session together: NEW, GET /api/team/days */
  days:()=>maybe(get('/api/team/days')),
+ /* what a day or a week of one project came to (sum.js): GET /api/sum, `from` and `to` this browser's days */
+ sum:(scope,from,to)=>maybe(get('/api/sum',{...(typeof scope==='string'?{project:scope}:scope),from,to})),
 
  /* ---- rights ---- */
  /* given and got, with what the giving sentence offers: the longest a grant may last, the projects shared, your
@@ -130,7 +132,20 @@ HUD.api={
  async rights(person){const[all,s,pr,v]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())})]);
   const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
   return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person]}},
- grant:(to,right,project,minutes,session)=>post('/api/rights/give',session?{to,right,session,minutes}:{to,right,project,minutes}),
+ grant:(to,right,project,minutes,session)=>post('/api/rights/give',session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}),
+ /* rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks"): everything given and got, live
+    and ended, each teammate with whether a right can be given now and why not, their messages here, the windows left,
+    and the sessions a right can be given over; `person` keeps it to one teammate */
+ access:person=>get('/api/access',person?{person}:null),
+ /* this computer's key and the team's, for a relay server of the team's own */
+ relayKeys:()=>get('/api/keys'),
+ /* `huddle doctor --peer`: reach one person's computers now (takes up to a few seconds per computer) */
+ reach:person=>get('/api/reach',{person}),
+ /* the report `huddle doctor --report` writes, with what was taken out of it; the page saves it itself */
+ report:()=>get('/api/report'),
+ /* what taking a repository out of a project, or ending it, drops of the rules before an agent acts */
+ loosens:(project,repo,end)=>get('/api/projects/loosens',{project,repo,end:end?1:null}),
+ revokeEverything:()=>post('/api/rights/take',{all:true}),
  revoke:grant=>post('/api/rights/take',{grant}),
  drop:grant=>post('/api/rights/take',{grant}),
  revokeAll:person=>post('/api/rights/take',{to:person}),
@@ -180,6 +195,26 @@ HUD.api={
  startNew:folder=>post('/api/sessions/new',{folder}),
  refuse:(id,note)=>post('/api/approvals/refuse',{request:id,note:note||''}),
 
+ /* ---- writing to many, and all held messages at once (src/daemon/web/write.rs; shapes in docs/page-api.md) ---- */
+ /* a choice of whom to write to: {kind:'session',session} (a key from writeTo), {kind:'person',person},
+    {kind:'project',project} or {kind:'everyone'}; the page never shows or builds an address */
+ writeTo:()=>get('/api/write/to'),
+ /* who would get it and what would happen at each, before sending; changes nothing. files: [{name, bytes}] */
+ writeCheck:(to,o={})=>post('/api/write/check',{to,notify:!!o.notify,fyi:!!o.fyi,files:o.files||[],reply_to:o.reply||null}),
+ /* one message to each session the choices reach; with reply and no choices, an answer to whoever wrote that
+    message. files: [{name, content}] read by the browser from files the person chose */
+ writeSend:(to,body,o={})=>post('/api/write/send',{to,body,notify:!!o.notify,fyi:!!o.fyi,reply_to:o.reply||null,files:o.files||[]}),
+ /* what has happened since to messages this person sent */
+ writeSent:ids=>get('/api/write/sent',{ids:ids.join(',')}),
+ /* every held message, whole */
+ heldList:()=>get('/api/write/held'),
+ /* all held messages (or those named): passed on through one window ({confirm, count}), or refused at once ({said, refused, ids}) */
+ held:(pass,ids)=>post('/api/write/held',{pass:!!pass,ids:ids||[]}),
+ /* held messages refused since `since` (default: the last 7 days), and what refused them */
+ refused:since=>get('/api/write/refused',since?{since}:{}),
+ /* the person saw a message that asked to be shown on their screen, or was written to them */
+ seen:id=>post('/api/write/seen',{id}),
+
  /* ---- routes the session drawing uses (src/daemon/web.rs), unchanged ---- */
  view:(since,session)=>get('/api/view',{since,session}),
  diff:(session,turn,path,whole)=>get('/api/diff',{session,turn,path,whole:whole?1:0}),
@@ -189,6 +224,22 @@ HUD.api={
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
+
+ /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
+ /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */
+ hosting:(after,wait)=>get('/api/hosting',{after,wait}),
+ host:session=>post('/api/host',{session}),
+ hostEnd:session=>post('/api/host/end',{session}),
+ hostCopy:code=>post('/api/host/copy',{code}),
+ hostDrop:code=>post('/api/host/drop',{code}),
+ hostPass:(session,person,minutes)=>post('/api/host/pass',{session,person,minutes}),
+ hostTake:(session,revoke)=>post('/api/host/take',{session,revoke:!!revoke}),
+ letToolsRun:session=>post('/api/resume',{session}),
+ leftoverEnd:session=>post('/api/leftover/end',{session}),
+ follow:(person,session,cur,wait)=>get('/api/follow',{person,session,events:cur?.events||0,content:cur?.content||0,wait}),
+ followStop:()=>post('/api/follow/stop',{}),
+ suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
+ guestLeave:()=>post('/api/guest/leave',{}),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

@@ -759,7 +759,7 @@ impl Daemon {
                     g.in_flight.remove(id);
                 }
                 if handed_to_agent {
-                    g.store.handoff(&changed, util::now_ms())?;
+                    self.gave_agent(&g, &changed)?;
                 }
                 if let Some(l) = g.live.get_mut(&key) {
                     l.retry = None;

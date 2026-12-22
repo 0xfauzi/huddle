@@ -229,6 +229,8 @@ struct RunState {
     background: Vec<String>,
     /// When the guests' machines were last sent the state (`live_beat`).
     beat_at: i64,
+    /// The next turn whose changed files the guests have not been told (`live_files`).
+    files_next: u64,
 }
 
 /// What a guest's machine has of the earlier turns of the live session it joined, and what it still asks for.
@@ -522,7 +524,7 @@ impl Daemon {
     }
 
     fn live_notice(&self, run: &Run, st: &mut RunState, kind: &str, text: String) {
-        self.live_emit(run, st, Event::Notice { kind: kind.into(), text });
+        self.live_emit(run, st, Event::Notice { kind: kind.into(), text, turn: None, files: Vec::new() });
     }
 
     // Starting.
@@ -1212,6 +1214,8 @@ impl Daemon {
                     taken_back: false,
                     permission_mode: Some(spec.mode.clone()),
                     live: true,
+                    since: util::now_ms(),
+                    page: false,
                 },
             );
             st.push(super::joined::row(
@@ -2000,6 +2004,7 @@ impl Daemon {
             }
             self.live_sync(&run);
             self.live_beat(&run);
+            self.live_files(&run);
             // Another holder of the session, by the registry (Claude Code; Codex's app-server owns its thread).
             let (claude_id, pid) = (run.st.lock().unwrap().claude_id.clone(), run.engine.pid());
             let others =
@@ -2047,6 +2052,39 @@ impl Daemon {
                 _ => {}
             }
             let _ = tokio::time::timeout(Duration::from_millis(live::OPEN_CHECK_MS), woke).await;
+        }
+    }
+
+    /// The changed files of each ended turn, once this machine counted them from its snapshots (`history`, in the
+    /// background after the turn): a `files` notice, so that the guests' pages show them as the host's does. A turn
+    /// whose files are not counted (history off, no repository, a failed snapshot) is passed over.
+    fn live_files(&self, run: &Run) {
+        let mut st = run.st.lock().unwrap();
+        if st.ended.is_some() {
+            return;
+        }
+        st.files_next = st.files_next.max(1);
+        while st.files_next <= st.turns && st.running.as_ref().is_none_or(|t| t.turn != st.files_next) {
+            let turn = st.files_next;
+            match self.live_turn_files(&run.session, turn) {
+                None => return,
+                Some(Some(files)) if !files.is_empty() => {
+                    let names: Vec<String> = files.iter().take(3).map(|f| f.path.clone()).collect();
+                    let more = files.len().saturating_sub(names.len());
+                    let text = format!(
+                        "Turn {turn} changed {}{}.",
+                        names.join(", "),
+                        if more > 0 { format!(" and {more} more") } else { String::new() }
+                    );
+                    let files = files
+                        .into_iter()
+                        .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed })
+                        .collect();
+                    self.live_emit(run, &mut st, Event::Notice { kind: "files".into(), text, turn: Some(turn), files });
+                }
+                Some(_) => {}
+            }
+            st.files_next = turn + 1;
         }
     }
 
@@ -2145,6 +2183,8 @@ impl Daemon {
                 let ev = Event::Notice {
                     kind: "not-kept".into(),
                     text: format!("{} earlier events were not kept.", st.not_kept),
+                    turn: None,
+                    files: Vec::new(),
                 };
                 let item = Item { seq: 0, at: now(), event: ev };
                 self.send_live(peer, *link, Wire::LiveEvent { session: run.session.clone(), item: Box::new(item) });
@@ -3728,7 +3768,7 @@ mod tests {
         w.a.live_act(HOST_CONN, None, allow).await.unwrap();
         w.a.live_act(HOST_CONN, None, Action::Stop).await.unwrap();
         let still = events(&run).iter().find_map(|e| match e {
-            Event::Notice { kind, text } if kind == "still-running" => Some(text.clone()),
+            Event::Notice { kind, text, .. } if kind == "still-running" => Some(text.clone()),
             _ => None,
         });
         assert!(still.as_deref().is_some_and(|t| t.contains("sleep 20 && touch bg.txt")), "{still:?}");

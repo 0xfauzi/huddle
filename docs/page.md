@@ -19,14 +19,14 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
 - The line of text is the status a session set with `huddle status` if there is one, else the latest prompt (own or joined sessions), else the changed files. The branch goes on the small line after the agent.
 - Messages: a line leaves the sender's strand in the sender's colour and joins the receiver's. Not yet delivered: it stops short with an open ring. Held: it stops at a black bar. Pointing shows the text and its reply; a click opens the conversation. The number under a session opens the same by keyboard. Only messages sent or received by this person's own sessions. The word is "Given to dana's Codex", never "read".
-- Sessions that write to each other lie next to each other. The order is set when the page opens and does not change by itself; new sessions are added at the end.
+- Sessions that write to each other, or changed the same file, lie next to each other; a session where something waits for this person goes first. The order is set when the page opens and does not change by itself; new sessions are added at the end.
 - At the right, level with each session: what waits for this person, or what is true now.
   **Built:** a teammate's session that is live cannot be told from one that is not (the `live_state` broadcast to
   every machine with a grant is not built), so "Join" is offered on every running session of a teammate who gave this
   person watch-full in the project.
 - One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
-- Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, for example "2 wait for you", that scrolls to the first. It goes when nothing is hidden.
-- Earlier days: a list under the drawing. Empty project: one sentence that says what to do.
+- Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
+- Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
 As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
@@ -39,6 +39,15 @@ As in the reference: columns are turns, rows are files; the request hangs from t
 - Passing on or refusing a held message, and answering an agent's question, need a bound page (the code was typed). The existing window for an agent's question stays and the first answer counts.
   **Built:** each of these opens its own window with the message or question in it, and the page shows that window's
   code; the page holds no standing right for them. A binding is per live session ("Let this page act").
+  **Changed in phase 9, by the rule "less at once" (the rule just above, "Anything that takes rights back works at
+  once"):** refusing a held message, one or all of them, needs no window and happens at once; passing messages on
+  still does, and passing all of them on is one window that lists each. Refusing lets less in, so it is of the same
+  kind as taking back. What it could be used for is hiding a message from its person, by an agent on this computer
+  that can run `huddle reject` or claim a page of its own; that was possible before (`huddle reject` never asked for
+  a window). Against it, every refusal now leaves a trace kept apart from history, for 30 days, that clearing history
+  or keeping none does not remove (`GET /api/write/refused`): when, from whom, to which session, the text while history
+  keeps it, and what refused it, told apart: this page, another page that a browser showed, a page's key used with no
+  page ever shown (a script), or a program through Huddle's socket. The page shows the traces it did not make itself.
 - A guest's text starting with / or !, or with a word starting with @, is refused before sending, with the reason beside the box.
 - Everything from a person, an agent or a tool is put in as text, never as HTML. Links are not made clickable.
 - Every tab may watch, stop, take back and end; the newest bound tab acts.
@@ -106,6 +115,36 @@ their rules, starts a session, and looks after this computer.
 - **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
 - **Not in the built page.** No sample data, prototype bar or sample names. Where Huddle cannot know something, the
   page does not show it.
+
+## Writing to many, and all held at once (phase 9)
+
+What only the terminal could do before, the page now asks Huddle for (routes in `docs/page-api.md`, "Writing and held
+messages"; `src/daemon/web/write.rs`). The screens are designed apart; this is what Huddle does under them.
+
+- **Whom.** One session, several, everything a person runs now, everyone in a project now, or everyone in the team now.
+  The page names them as choices (a session, a person, a project, everyone), never as `person/*`, `repo:` or `*`; Huddle
+  turns them into the sessions they reach, each once, and sends one message to each, from this person's own mailbox,
+  as `huddle send` at their terminal does. "Everyone in a project" is the sessions that work in one of its
+  repositories, of the people in it. A group reaches running sessions only; one session may be one that is not
+  running, and waits for it.
+- **Before.** Huddle says who would get it and what would happen at each: given now, at its next pause (not woken),
+  in its inbox, held by its person, waiting for a session that is not running (until when it may be dropped), waiting
+  for a computer that is away (until when this one keeps it), or refused, and why (the person takes no messages from
+  you; their Huddle is older and takes no files). Whether that computer holds or refuses your messages comes with
+  its presence, so this is known before sending.
+- **Options.** "Show it on their screen" (`--notify`) for one session only; "do not wake the agent" (`--fyi`); files the
+  person chose in the browser, read by the browser and held by Huddle to the limits and name rules of
+  `huddle send --file` (10 files, 256 KB each, 512 KB in all, text only, a plain name); there is no path on this
+  computer to check, because the browser gives none. An answer to a message goes to whoever wrote it.
+- **After.** What happened at each, and since: Huddle keeps each message's stage, and the computer it went to now tells
+  the one it came from when it was given to the agent, held, passed on, refused or answered by its person (a new frame
+  between computers, `Wire::Fate`, only to a Huddle that says it takes it; an older one says nothing more after taking
+  it).
+- **Held, all at once.** Every held message, whole, with its files' names; passed on in one window that lists them all,
+  or refused at once (see "Rules that hold", above).
+- **For the person themselves.** A message that asked to be shown on this person's screen, and one written to their own
+  mailbox (an answer to what they wrote on the page), waits on the page (`view.shown`) until they say they saw it or
+  answer it, and shows on the computer's screen as the system's notification where there is one.
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

@@ -212,7 +212,7 @@ impl Daemon {
     }
 
     /// When the grant `id` held here ends.
-    fn grant_end(&self, id: &str) -> Option<i64> {
+    pub(super) fn grant_end(&self, id: &str) -> Option<i64> {
         let team = self.team_state()?;
         let g = self.inner.lock().unwrap();
         let (signed, received_at, _) = g.store.grant(&grant::domain(&team), id).ok().flatten()?;
@@ -237,11 +237,11 @@ impl Daemon {
         // In a live session a pass is always direct: the driver's prompts go into the queue (`Route::Live`).
         let live = self.is_live(&id);
         let direct = direct || live;
-        let (machine, agent, key, repo, perm) = {
+        let (machine, agent, key, repo, perm, page) = {
             let st = self.joined.lock().unwrap();
             let h = st.hosted.get(&id).ok_or_else(|| anyhow!("{label} is no longer hosted here."))?;
             let machine = h.guests.iter().find(|(_, g)| g.person == person).map(|(p, _)| *p);
-            (machine, h.agent.clone(), h.key.clone(), h.repo.clone(), h.permission_mode.clone())
+            (machine, h.agent.clone(), h.key.clone(), h.repo.clone(), h.permission_mode.clone(), h.page)
         };
         let Some(machine) = machine else {
             bail!("{person} has not joined {label}: {person} runs `{CLI} join-session {}/{label}` first.", self.person);
@@ -305,6 +305,11 @@ impl Daemon {
                 "{person}'s prompts will go into {label} as soon as it is idle, without you. {}",
                 r.unverified()
             ),
+            None if page => format!(
+                "{person}'s prompts will wait on your Huddle page. Each goes into {} only when you copy it in \
+                 yourself; you can drop any of them.",
+                crate::agent::display_name(&agent)
+            ),
             None => format!("{person}'s prompts will wait in `{CLI} host` until you {}.", forward_how(&agent)),
         };
         body.push_str("\n\n");
@@ -326,11 +331,19 @@ impl Daemon {
         {
             body.push_str(&format!("\n\nEach prompt will be {note}."));
         }
-        body.push_str(&format!("\n\nTake it back at once with `{CLI} take` (no window)."));
+        body.push_str(&if page {
+            "\n\nTake it back at once from the page (no window).".to_string()
+        } else {
+            format!("\n\nTake it back at once with `{CLI} take` (no window).")
+        });
         let text = ConfirmText {
             action: format!("Make {person} the driver of {label}"),
             body,
-            command: format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" }),
+            command: if page {
+                super::confirm::ON_THE_PAGE.to_string()
+            } else {
+                format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" })
+            },
         };
         self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
     }
@@ -541,6 +554,7 @@ impl Daemon {
                     other => format!("{person} no longer drives ({other})"),
                 };
                 st.halts.insert(key.clone(), reason);
+                st.halt_at.insert(key.clone(), util::now_ms());
             }
             let n = dropped.len();
             let note = match why {
@@ -623,6 +637,7 @@ impl Daemon {
             }
             if h.mode == Mode::Direct && h.agent == crate::agent::CLAUDE_CODE && !h.live {
                 st.halts.insert(h.key.clone(), format!("{why} while {person} drove"));
+                st.halt_at.insert(h.key.clone(), util::now_ms());
             }
         }
         self.save_halts();
@@ -702,6 +717,7 @@ impl Daemon {
             st.halts.extend(halts);
             for s in all.values().filter(|s| s.direct && s.key.starts_with("claude-code:")) {
                 st.halts.insert(s.key.clone(), format!("{}'s Huddle restarted while {} drove", self.person, s.person));
+                st.halt_at.insert(s.key.clone(), util::now_ms());
             }
         }
         self.save_halts();
@@ -2402,6 +2418,8 @@ mod tests {
             taken_back: false,
             permission_mode: None,
             live: false,
+            since: 0,
+            page: false,
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
         // bob asked first, then made the driver: his answer is rejected.

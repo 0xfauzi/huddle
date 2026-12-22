@@ -2405,6 +2405,44 @@ mod tests {
         }
     }
 
+    /// What became of a message (`Wire::Fate`) is taken only from the machine of the person it went to, and only
+    /// forward. A unit test because no real Huddle sends a fate for someone else's message, nor one going backwards:
+    /// only a forged or confused peer would.
+    #[test]
+    fn only_the_recipients_machine_says_what_became_of_a_message_and_only_forward() {
+        let (d, bob) = with_bob(memory_store(), false);
+        let d = Arc::new(d);
+        join(&d, claude("z"));
+        let id = "01JA0000000000000000000009";
+        let m = Message {
+            id: id.into(),
+            from: d.addr("api-claude"),
+            to: "bob/web-claude".into(),
+            sent_at: util::now_ms(),
+            ..from_bob(&d, "x")
+        };
+        d.inner.lock().unwrap().store.record_sent("claude-code:z", &m, "bob/web-claude", "queued").unwrap();
+        let stage = || {
+            let g = d.inner.lock().unwrap();
+            g.store.delivery_status("claude-code:z", &[id.into()]).unwrap()[0]["stage"].as_str().unwrap().to_string()
+        };
+        let carol = iroh::SecretKey::generate();
+        d.fate(&carol.public(), id, "rejected");
+        assert_eq!(stage(), "queued", "a machine not in the team");
+        d.fate(&bob.public(), id, "deleted");
+        assert_eq!(stage(), "queued", "a stage Huddle does not know");
+        d.fate(&bob.public(), id, "held");
+        assert_eq!(stage(), "held");
+        d.fate(&bob.public(), id, "handed_to_agent");
+        assert_eq!(stage(), "handed_to_agent");
+        d.fate(&bob.public(), id, "rejected");
+        assert_eq!(stage(), "handed_to_agent", "never back from given");
+        d.fate(&bob.public(), id, "replied");
+        assert_eq!(stage(), "replied");
+        d.fate(&bob.public(), id, "held");
+        assert_eq!(stage(), "replied", "never back from answered");
+    }
+
     #[test]
     fn a_teammate_says_where_mail_to_an_old_name_went_and_its_reply_from_there_counts() {
         let (d, bob) = with_bob(memory_store(), false);
