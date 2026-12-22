@@ -273,7 +273,7 @@ def part_project():
         js(P, "alice", "HUD.core.openSide({p9:'api'})")
         P.check("alice: the project's panel, hers, with its people and its rules", has(P, "alice", "Yours.")
                 and "rules" in P.text("alice"), P.text("alice")[-900:])
-        js(P, "alice", "document.querySelector('#side button[aria-label=bob]').click()")
+        js(P, "alice", "document.querySelector('#side button[aria-label^=\\'bob,\\']').click()")
         time.sleep(.5)
         press(P, "alice", "Let bob change it")
         text = confirm(P, "alice")

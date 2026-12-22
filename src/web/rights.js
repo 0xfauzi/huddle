@@ -403,13 +403,16 @@ function giveBlock(M){const g=ui.give,A=ui.A,box=h('div',{cls:'tm-waits rg-give'
 const PW=()=>D.narrow()?Math.min(640,D.width()-32):352;
 /* one person's panel state; their access is read again when the panel opens and after each change */
 const pst=w=>ui.pp[w]||(ui.pp[w]={A:null,reach:null,said:null,polSaid:null,give:null,loading:false});
-async function personLoad(w){const s=pst(w);if(s.loading)return;s.loading=true;try{s.A=await API.access(w)}catch(e){s.err=e.message}s.loading=false;C.redraw()}
+async function personLoad(w){const s=pst(w);if(s.loading)return;s.loading=true;try{s.A=await API.access(w);s.err=null}catch(e){s.err=e.message}s.loading=false;C.redraw()}
 R.personLoad=personLoad;
 /* their agents' messages to yours today, from what this page already reads (GET /api/view) */
 function msgsFrom(w){const V=C.view()||{},m0=K.midnight(Date.now()),me=C.me(),mine=new Set((V.sessions||[]).filter(s=>s.person===me).map(s=>s.id));
  return(V.messages||[]).filter(m=>String(m.from||'').split('/')[0]===w&&m.at>=m0&&(mine.has(m.to_session)||String(m.to||'').split('/')[0]===me)).map(m=>({at:m.at,stage:m.stage}))}
 /* the parts of the panel, for this place and for Team's panel */
-function personParts(w,o={}){const s=pst(w),me=C.me(),out=[];if(!s.A&&!s.loading)personLoad(w);
+function personParts(w,o={}){
+ /* the team screen hears of every change (words compared, a right given or taken elsewhere): then the panel reads again, keeping what it shows meanwhile */
+ const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
+ const s=pst(w),me=C.me(),out=[];if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}
  const A=s.A;if(!A){out.push(h('h3',{},'Rights today'),D.say(s.err||'Reading\u2026','m'));return out}
  const a=A.people.find(p=>p.person===w)||{};
  const items=A.grants.filter(g=>(g.grantor===me&&g.grantee===w)||(g.grantee===me&&g.grantor===w)).map(g=>({g:ui.late[g.id]&&g.state==='revoked'?{...g,late:ui.late[g.id]}:g,side:g.grantor===me?'they':'you'}));
@@ -628,8 +631,11 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   if(!ui.T&&!ui.loading)load();
   if(!outside.length)box.append(h('p',{},`Everyone in ${ui.T?.name||'the team'} is in ${P.name}.`),D.row(D.lnk('Close',()=>{PU.adding=false;C.redraw()})));
   else{const cd=outside.map(n=>[n,D.code('rpadd:'+n)]).find(x=>x[1]);
-   box.append(h('p',{},'Add ',cd?h('b',{},cd[0]):D.pick('someone',outside.map(n=>[n,n]),v=>ask('rpadd:'+v,API.projectAdd(P.name,v),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload();C.redraw()}),'Who'),` to ${P.name}. They would see its sessions and could write to them.`));
+   /* one person outside: named at once; more: chosen first. Either way the window opens only on "Add <name>" */
+   if(!cd&&(!PU.who||!outside.includes(PU.who)))PU.who=outside.length===1?outside[0]:null;const who=cd?cd[0]:PU.who;
+   box.append(h('p',{},'Add ',cd||outside.length===1?h('b',{},who):D.pick(who||'someone',outside.map(n=>[n,n]),v=>{PU.who=v;C.redraw()},'Who'),` to ${P.name}. They would see its sessions and could write to them.`));
    if(cd)box.append(D.wcode(cd[1].code,`${cd[0]} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rpadd:'+cd[0])));
+   else if(who)box.append(D.row(D.btn(`Add ${who}`,()=>ask('rpadd:'+who,API.projectAdd(P.name,who),()=>reload()).then(r=>{if(r.ok&&!r.confirm){PU.adding=false;reload()}C.redraw()}),'k')));
    box.append(D.row(D.lnk('Not now',()=>{PU.adding=false;C.redraw()})))}}
  if(can&&PU.addRepo){const seen=(o.seen()||[]).filter(r=>!p.repos.includes(r)),cd=D.code('rprepo'),box=h('div',{cls:'rg-pick'});out.push(box);
   const add=r=>{PU.repoAdding=r;ask('rprepo',API.projectRepo(P.name,r,true),()=>{PU.addRepo=false;reload()}).then(x=>{if(x.ok&&!x.confirm){PU.addRepo=false;reload()}C.redraw()})};
@@ -673,7 +679,7 @@ function projDraw(p,o){const{can,ended,Wd}=o,box=h('div',{cls:'rg-pd'+(ended?' r
   box.append(D.at(h('span',{cls:'rg-pw'},'waits to be let in'),x0+108,y-10),pickB(w.n,w.n,y,'out',`${w.n}, ${w.who}\u2019s computer, waits to be let in`))});
  ppl.forEach((q,i)=>{const y=top+i*pitch,col=D.col(q.n),k=i-(ppl.length-1)/2,ty=by+k*4.2;
   s.append(sv('path',{d:`M${x0} ${y}C${x0+90} ${y} ${xb-80} ${ty} ${xb} ${ty}H${ended?xb+30:xe}`,style:`fill:none;stroke:${ended?'var(--dot)':col};stroke-width:${ended?1.6:3}`}));
-  const b=pickB(q.n===me?'You':q.n,q.n,y,null,`${q.n===me?'You':q.n}${q.adm&&!ended?(q.n===me?', change it':', changes it'):''}`);if(q.n===me)b.disabled=true;
+  const b=pickB(q.n===me?'You':q.n,q.n,y,null,`${q.n===me?'You':q.n}${q.adm&&!ended?(q.n===me?', change it':', changes it'):', in this project'}`);if(q.n===me)b.disabled=true;
   /* the design said "You changes it"; the verb agrees with "You" here */
   if(q.adm&&!ended)b.append(h('span',{},q.n===me?'change it':'changes it'));box.append(b)});
  const gx=xb-60;

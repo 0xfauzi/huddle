@@ -513,7 +513,7 @@ def part_live():
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Yours.")
-        P.click("alice", "bob, not in this project. Add")
+        P.click("alice", "Add someone")
         P.click("alice", "Add bob")
         w = P.confirm("alice")
         P.check("adding bob goes through Huddle's window, which names his computer", "xps" in w and "bob" in w, w)
