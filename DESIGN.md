@@ -628,8 +628,9 @@ Cancel and Confirm. Only Confirm with the code that terminal printed records any
 digest against the team again (the machines may have changed while the window was up) and writes the rows with
 `confirmed = 1`. A wrong code, Cancel, closing the window, or two minutes without an answer records nothing; a window
 takes one answer and closes. The CLI waits with `confirm_wait`, which only reports what came of the window. One window
-is up at a time per machine, and at most three start in 10 minutes; a window the person cancelled does not count
-toward the three. The log says which action was confirmed, refused
+is up at a time per machine, and at most three start in 10 minutes; a window the person cancelled, or confirmed with
+its code, does not count toward the three (confirmed ones since the two-person run: see "Live sessions", "Run as two
+people"). The log says which action was confirmed, refused
 or unavailable, never the code. `verify --forget` needs no window: it only lowers trust, so it stays fast and works on
 a machine with no screen.
 
@@ -719,8 +720,8 @@ AT-SPI accessibility clients setting the code box and pressing Confirm (GTK wind
 session bus; at-spi2-core was not installed where this was checked). A program can also kill a window, which only
 stops a confirmation from happening.
 
-**It can also keep the person from confirming.** Windows are one at a time and three per 10 minutes for the whole
-machine, and a socket request that starts one counts as any other. A program that sends `verify_start` or
+**It can also keep the person from confirming.** Windows are one at a time and three unconfirmed per 10 minutes for
+the whole machine, and a socket request that starts one counts as any other. A program that sends `verify_start` or
 `grant_issue` whenever the count allows keeps `huddle verify` and `huddle grant` failing with "Another confirmation
 window is open" or the 10-minute limit. Cancelling its windows frees their place in the count, so the person can then
 start one, but the program can start the next as soon as the last closes. The count can't tell the person's requests
@@ -799,7 +800,7 @@ another archive, checks the hash before anything is unpacked, and puts `huddle` 
 over, so a running daemon is not cut off mid-write (Windows: the old `.exe` is renamed out of the way first, since a
 running one cannot be overwritten). It says whether the folder is on PATH and prints the line to add if not; it edits
 no shell profile, PATH, service or agent: `init` and `join` do the setting up. No sudo, and nothing is piped into a
-shell. While the repository is private, github.com refuses a plain download; the script then uses `gh release
+shell. When github.com refuses a plain download (it did while the repository was private), the script uses `gh release
 download` if `gh auth status` says the person is signed in, and otherwise says what to do (sign in to gh, download in
 the browser and check by hand, or build from source). A `.sha256` line with a Windows line end is read as
 the same line; after a gh download, both files must be there. `HUDDLE_DOWNLOAD_URL` points install.sh at a mirror or a
@@ -1823,7 +1824,7 @@ On confirming, the host's machine checks again that the guest is in and that the
 (`may_use_under`), then under the joined-session lock drops every waiting prompt of the previous driver ("dropped: bob
 became the driver"), sets the driver and mode, sets a new epoch, clears the halt, writes the `driver_change` row and
 tells every guest. The guest's view of who drives is a courtesy: the host's machine is the only enforcer. Every pass
-is a window, and a daemon opens at most 3 windows in 10 minutes.
+is a window, and a daemon opens at most 3 windows in 10 minutes that nobody confirmed.
 
 **A driver's prompt.** The driver's machine signs each prompt with role `drive`, the epoch it was told and the drive
 grant. The host's machine runs the checks a suggestion gets (link, signature, form, person, clock, single use), then,
@@ -3211,6 +3212,78 @@ stop` left a `pid-update-loop` process of it running, which the script then stop
 empty `.git`, `.codex`, `.aws` and `.agents` folders in `/tmp`, removed afterwards. In an earlier attempt, a decline in the
 terminal right before a prompt to run a command made the model refuse the command ("the previous shell action was
 aborted by the user"); the final run asked for the take-back first.
+
+### Run as two people
+
+On 2026-12-22 the built feature was used as two people would, on one Linux computer (this container): two Huddle
+daemons in two temporary homes (alice, the senior and host; bob, the junior and guest), a team, a project, verification
+and a watch-full grant made with the commands README.md gives, the debug build's window stand-in answering each window
+with the code its terminal or page showed, two Chromium pages through Playwright, and the real Claude Code 2.1.354 on
+its smallest model, then a shorter round with the real Codex 0.179.0. The scripts are kept outside the repository.
+
+**Claude Code** (53 checks; 52 passed in the run, the last one is below). alice's interactive Claude Code in a terminal
+had one turn. Her page then said "Open in a terminal. Type /exit there to go live." and `huddle live SESSION` refused
+with Claude Code's pid and folder (R4). She typed `/exit`; the page did not change by itself, and "Check again" turned
+it into "Go live"; the window's code showed on the page and, once typed, Claude Code ran under Huddle in `default` mode
+with the transcript's model (R6), 0.5 s after the window. bob pressed "Join" on his own page; his text went to alice as
+a suggestion, which she put aside ("Not now"); "Let drive" and its window made him the driver. Four turns of his ran,
+one of which asked to run a command: alice's page had "Allow once", bob's showed the request without buttons and "Only
+alice can answer" (R3); she allowed it and the file was made. A fifth turn ran `sleep 45 && touch ...` after alice
+allowed it; her "Take back" during it ended the `sleep` within 0.18 s (polled, an upper bound), the file never
+appeared, bob's button went back to "Suggest", and his next text waited on alice's page as a suggestion and never
+reached Claude Code (R2). A second `claude --resume` of the same session, opened while it was live, put "This session is
+also open somewhere else ... until then nothing is sent" on alice's page within the 2-second check, and the warning went
+when that process exited (R4). "End session" showed `cd FOLDER && claude --resume ID` with the same id, and bob's page
+said it ended. The transcript had no fork, and its chain from the last row back to the root held alice's first turn and
+all five of bob's. The check that failed looked for alice's first turn on the reopened Claude Code's screen: the screen
+showed only the last turns (the pane held 50 lines, no scroll-back). Asked in that reopened session for the first
+codeword, Claude Code answered it, so the turn was in the conversation. Every interactive Claude Code here showed
+`manual mode on` for `default`. Neither page logged a script error or asked anything of another host.
+
+**Timings** (both pages and both daemons on this one computer, so no network is in them; one run). From bob's press
+of send (a `pointerup` listener on his page) to the timestamp of his turn's user row in Claude Code's transcript: n =
+4, minimum 57 ms, median 65 ms, maximum 91 ms. From the timestamp of the first assistant row with text after that
+turn's user row to the reply showing on bob's page (a `MutationObserver`): n = 4, minimum 61 ms, median 85 ms, maximum
+88 ms. Both rest on the transcript's timestamps being taken when Claude Code read the message and finished the text
+(not checked). With Codex, from the same press to the timestamp of the user message in Codex's session file: n = 2, 109
+and 265 ms; from the agent message there to bob's page: n = 2, 81 and 83 ms (Codex's rows may be written after the
+event; not checked).
+
+**Codex** (22 checks, all passed). alice's Codex terminal trusted Huddle's hooks at its start screen and answered a
+typed prompt. Her page offered "Go live" on that session; after the window it said "Write in your Codex terminal".
+bob pressed "Join" on his page; alice let him drive; his two prompts ran in her terminal inside their frame and the
+replies reached his page; a `touch` that Codex asked about waited with "Allow once" on alice's page and none on bob's,
+and was made when she allowed it; "Take back" put bob back to suggesting; "End session" said her terminal keeps the
+session, and a prompt typed there afterwards was answered.
+
+**Found and changed.**
+
+- The window limit refused the fourth window of a first session: verify, the grant, going live and "Let drive" came
+  within minutes, and "Let drive" got "Three confirmation windows were opened here in the last 10 minutes". A window
+  the person confirmed with its code no longer counts toward the three, as a cancelled one already did: the limit is
+  against a program putting windows up, and a confirmed window is the person acting (`confirm.rs`,
+  `a_confirmed_window_does_not_count_toward_the_limit`; a wrong code still counts).
+- bob's page had no "Join" on alice's session and showed it as "Ended": the project view counted a session as ended if
+  it had any `end` event, and alice's `/exit` had sent one before the process Huddle started for her sent its `start`.
+  A session is now ended only when its last `end` comes after its last `start`, by the origin's `seq`
+  (`history::tests::a_session_started_again_after_its_end_is_not_ended`). The same held for any session resumed after
+  it ended.
+- The stray daemon of step 1, whose cause was not known: Huddle's hooks and its MCP server start the daemon when it is
+  not running (`Link::new`), so `huddle stop` while a Claude Code or Codex process of that home still runs is followed
+  by a new daemon, started by that process (in the first attempt here, by the live Claude Code as it ended). The restarted daemon logged "The live session of web-claude ended when Huddle stopped.
+  Reopen it with: ..." (R7). This is how `huddle stop` is meant to work; the scripts now stop twice and stop what is
+  left by pid.
+
+**Child sessions.** Claude Code: 7 in all. In the first attempt (stopped at the window limit) 2: alice's interactive
+session and the live process. In the run above 4: alice's interactive session, the live process, the second
+`claude --resume` opened while live (no turn), and the reopened one. Then 1 more `claude --resume` for the codeword
+question (one turn). Codex: 1 terminal session with 5 model turns (alice's first, bob's two, the `touch` turn, and alice's after the end);
+its app-server daemon, which outlives the terminal, was stopped by pid afterwards. `huddle init` and `huddle doctor` also ran each agent's `--version` and Claude Code's `mcp` command, which
+call no model.
+
+**Not checked here.** Two computers and a real network; macOS and Windows; the desktop apps (see
+docs/two-person-test.md); a guest's page telling a live session from one that is not (the broadcast of "Built in step
+2" is still not built); models other than the smallest.
 
 ### Build plan
 

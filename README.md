@@ -22,16 +22,16 @@ It does not connect to Reason Network builds.
 **Install script** (macOS, Linux, Windows), once a release is published. It picks the archive for your computer,
 downloads it and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a
 folder of your own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on
-your PATH and changes nothing else. The repository is private for now, so a plain download is refused and the script
-uses the GitHub CLI (`gh auth login` first) instead; get the script itself the same way, and read it before you run it:
+your PATH and changes nothing else. The repository is public, so a plain download works (if github.com refuses one,
+the script uses the GitHub CLI when you are signed in to it). Download the script, read it, then run it:
 
 ```sh
-gh api -H "Accept: application/vnd.github.raw" repos/0xfauzi/huddle/contents/install.sh > install.sh
+curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh
 sh install.sh                # the latest release; or name one: sh install.sh v0.1.0
 ```
 
 ```powershell
-gh api -H "Accept: application/vnd.github.raw" repos/0xfauzi/huddle/contents/install.ps1 > install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
@@ -188,7 +188,9 @@ huddle revoke 01J...                                         # take one back (or
 
 - Rights: `watch-full` (see the prompts, commands, file edits and tool output of those sessions), `approve` (answer
   their approval requests) and `drive` (send prompts into them). `watch-full` shows in `huddle watch` (see
-  [Activity](#activity)), `approve` is used by [approvals](#approvals); nothing uses `drive` yet.
+  [Activity](#activity)) and lets bob join the session ([Joined sessions](#joined-sessions)), `approve` is used by
+  [approvals](#approvals), and `drive` is what `huddle pass` (or the page's "Let drive") uses, giving one for the time
+  it names when bob has none.
 - Giving one needs bob's machine keys verified on this machine (`huddle verify bob`), a project you are both in that
   covers the session, and you at this computer: a window opens and asks for the code the terminal shows.
 - A grant over one session is given on the machine that session runs on. It goes only to your machines and to bob's
@@ -306,8 +308,9 @@ mode only.
   else: not to the other guests, not to the session. The guest is told whether you sent it in or dropped it.
 - **Hosting lasts while `huddle host` runs.** It also ends when the session ends. A guest stays joined while their
   `huddle join-session` runs; they leave with `:leave`, Ctrl+C or the end of input, or when their grant ends.
-- **Take needs no window, pass does.** `huddle pass` puts up the confirmation window, and a computer opens at most 3
-  windows per 10 minutes. `huddle take` (from any terminal, or `take` in the host view) makes you the driver again at
+- **Take needs no window, pass does.** `huddle pass` puts up the confirmation window. A computer opens at most 3
+  windows per 10 minutes that nobody confirmed (unanswered, closed, or a wrong code); a window you confirmed with its
+  code, or cancelled, does not count. `huddle take` (from any terminal, or `take` in the host view) makes you the driver again at
   once: every prompt of bob's not yet sent in is dropped, and a running Claude Code turn ends after its next tool call.
   `--revoke` also revokes bob's drive grant; bob gives it back with `:give-back`. It also comes back to you when bob
   leaves, his grant ends, hosting ends or your daemon restarts; if he drove a Claude Code session in direct mode, a
@@ -343,11 +346,32 @@ only you answer the agent's permission requests.
   Huddle was built for), it says why and offers forward mode (`huddle host SESSION`).
 
 ```sh
-huddle live web-1                 # you: a window confirms it; this terminal is your view of it
-huddle join-session alice/web-1   # bob: as before, and his view prints the live stream too
-huddle live status                # what is live here, and what this machine joined
+huddle grant bob watch-full --session web-1 --for 2h   # you, first: bob may see the session and join it (a window)
+huddle page                       # you: your page; on the session, "Go live", then type its code into the window
+huddle page                       # bob, on his machine: "Join" on your session, then open it
+huddle live web-1                 # or you, from a terminal: a window confirms it; this terminal is your view of it
+huddle join-session alice/web-1 --web   # or bob: join and open his page (without --web his terminal prints the stream)
+huddle live status                # what is live here, with the name guests join by, and what this machine joined
 huddle live end                   # end it: Claude Code prints the `claude --resume ID` that reopens it; Codex goes on in your terminal
 ```
+
+A first live session, step by step, as it was run on one Linux computer with two people's daemons (Claude Code
+2.1.354 on its smallest model, Chromium for both pages): alice ran `huddle page` and her open Claude Code session
+showed "Open in a terminal. Type /exit there to go live."; she typed `/exit` in Claude Code, pressed "Check again",
+then "Go live", and typed the code the page showed into Huddle's window. bob ran `huddle page` and pressed "Join" on
+alice's session. His text went to alice as a suggestion until she pressed "Let drive" (another window); then his
+prompts went in by themselves. A command Claude Code wanted to run waited with "Allow once" on alice's page only; bob's
+page showed it without buttons. "Take back" stopped bob's running command at once, and his next text was a suggestion
+again. "End session" showed `cd FOLDER && claude --resume ID`, and Claude Code reopened that way held every turn.
+Measured there, with no network between the two people: from bob pressing send to the turn in Claude Code's
+transcript, median 65 ms (57 to 91, 4 turns); from Claude's reply in the transcript to it on bob's page, median 85 ms
+(61 to 88). Over a real network add the time between the two computers.
+
+Until a session is live, bob's page offers "Join" on each running session of yours that he may watch in full: it
+cannot yet tell a live session from one that is not, and joining one that is not live shows nothing new on the page.
+A guest sees the turns from the moment they joined, not the ones before. The session's name for `huddle live` and
+`join-session` is the one `huddle live status` and the page show (such as `web-claude`), not the title `huddle who`
+shows.
 
 In your view a typed line is your prompt (Claude Code only); `:allow ID`, `:deny ID [REASON]`, `:stop`, `:take`,
 `:pass NAME`, `:send CODE` and `:end` act on the session. Huddle keeps your permission settings: it refuses Claude

@@ -1,8 +1,9 @@
 # Security
 
-Please report vulnerabilities privately through
-[GitHub's private reporting](https://github.com/reason-machines/reason-network/security/advisories/new), not in a
-public issue. Say what an attacker can do and how to reproduce it.
+Please report vulnerabilities in Huddle privately through
+[GitHub's private reporting for this repository](https://github.com/0xfauzi/huddle/security/advisories/new), not in a
+public issue. Say what an attacker can do and how to reproduce it. (Reason Network, which Huddle forked, has its own
+repository and reporting.)
 
 What matters most:
 

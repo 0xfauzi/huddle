@@ -576,7 +576,7 @@ impl Daemon {
             let row = kept.iter().find(|k| k.session == id).filter(|_| role.is_some());
             let last = evs.last();
             let start = evs.first().map(|e| e.ev.at).or(row.map(|r| r.first_at)).unwrap_or(since);
-            let ended = evs.iter().any(|e| e.ev.kind == "end");
+            let ended = ended(&evs);
             let mut activity: BTreeMap<i64, u32> = BTreeMap::new();
             let mut files: Vec<String> = Vec::new();
             for e in &evs {
@@ -968,6 +968,18 @@ impl Daemon {
     }
 }
 
+/// Whether a session's last event of its own life is its end: a session that ended and then started again (`claude
+/// --resume`, or the process Huddle starts for a live session) is running, not ended. By `seq`, the order its own
+/// machine gave its events.
+fn ended(evs: &[&Event]) -> bool {
+    let last = |kind: &str| evs.iter().filter(|e| e.ev.kind == kind).map(|e| e.ev.seq).max();
+    match (last("end"), last("start")) {
+        (Some(end), Some(start)) => end > start,
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1055,6 +1067,36 @@ mod tests {
             reply: reply.map(str::to_string),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_session_started_again_after_its_end_is_not_ended() {
+        let ev = |seq: u64, kind: &str| Event {
+            id: seq as i64,
+            origin: "o".into(),
+            person: "alice".into(),
+            received_at: 0,
+            ev: crate::activity::WireEvent {
+                session: "S".into(),
+                seq,
+                at: seq as i64,
+                label: "web-claude".into(),
+                agent: "claude-code".into(),
+                repo: None,
+                kind: kind.into(),
+                tool: None,
+                class: None,
+                target: None,
+            },
+        };
+        let (start, prompt, end, again) = (ev(1, "start"), ev(2, "prompt"), ev(3, "end"), ev(4, "start"));
+        assert!(!ended(&[&start, &prompt]));
+        assert!(ended(&[&start, &prompt, &end]));
+        // Measured in the two-person run: alice's /exit, then the live process Huddle started for her session.
+        assert!(!ended(&[&start, &prompt, &end, &again]));
+        // Out of order as received: the order is the origin's.
+        assert!(!ended(&[&again, &start, &end]));
+        assert!(ended(&[&end]));
     }
 
     /// The only session history keeps, and its turns once their lines are no longer pending.

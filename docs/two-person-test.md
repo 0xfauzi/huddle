@@ -1,7 +1,8 @@
-# Two-person test: a joined Claude Code session
+# Two-person test: a joined Claude Code session, and a live session
 
 The exit test of Phase 4 (DESIGN.md, "Joined sessions"): two people on two computers share one real Claude Code
-session.
+session. Steps L1 to L8 add the live session (DESIGN.md, "Live sessions"): the host and the guest work in one Claude Code
+(or Codex) session from their own pages. Step D asks whether the desktop apps can take part.
 
 Most of it is already checked. On 2026-12-21 a real Claude Code 2.1.353 session on Linux was hosted and joined with
 both people's daemons on one computer (DESIGN.md, "Checked against real Claude Code"), and what did not hold was fixed
@@ -22,8 +23,10 @@ program (steps 9 to 12), which one computer is enough for:
 - **Time:** duration not measured.
 - **Rule:** never paste a team link, a key or a code into a chat where others can read it. Send the team link to the
   guest privately; read keys and codes aloud or show them in person.
-- **Window rule:** a computer opens at most 3 confirmation windows per 10 minutes. If a command says "Three
-  confirmation windows were opened here in the last 10 minutes", wait and run it again; that is not a failure.
+- **Window rule:** a computer opens at most 3 confirmation windows per 10 minutes that nobody confirmed (left
+  unanswered, closed, or given a wrong code); a window you confirm with its code, or cancel, does not count. If a
+  command says "Three confirmation windows were opened here in the last 10 minutes", wait and run it again; that is
+  not a failure, but write it down.
 
 In the commands, replace `<host>` and `<guest>` with the names you each choose in step 1, `<owner/repo>` with the GitHub
 repository of the clone H will run Claude Code in, and `<session>` with the session's name from step 4. H keeps two
@@ -94,23 +97,23 @@ Each step says who runs it, the command, what each side shows, and a result line
 ### 0. Install (both)
 
 **First choice: the install script**, when the user has published a release (the user names its version, `<version>`,
-for example `v0.1.0`). The repository is private, so on macOS and Linux get the script with the GitHub CLI, signed in
-(`gh auth login`) with an account that can see it, read it, then run it:
+for example `v0.1.0`). The repository is public: download the script from the branch the user names, read it, then
+run it:
 
 ```sh
-gh api -H "Accept: application/vnd.github.raw" "repos/0xfauzi/huddle/contents/install.sh?ref=<branch>" > install.sh
+curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/<branch>/install.sh
 sh install.sh <version>
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-gh api -H "Accept: application/vnd.github.raw" "repos/0xfauzi/huddle/contents/install.ps1?ref=<branch>" > install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/<branch>/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1 -Version <version>
 ```
 
 The script picks the archive for the computer, downloads it and its checksum from the release (through `gh` when a
-plain download is refused, as it is while the repository is private), checks the checksum before unpacking, and puts
+plain download is refused, as it was while the repository was private), checks the checksum before unpacking, and puts
 `huddle` in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH and
 changes nothing else. If it says the folder is not on PATH, do what it prints and open a new terminal. A release still
 in draft is not found; a test release (`v0.1.0-rc.1`) must be named, since "latest" skips it. Neither was tried
@@ -385,6 +388,108 @@ huddle approvals verify --file host.json --witness guest.json --guest <guest>=<G
 
 Result: ______
 
+### L. The live session (H and G)
+
+What was checked on one Linux computer (DESIGN.md, "Live sessions", "Run as two people"): the steps below, with both
+people's daemons and pages on that one computer and the debug build's stand-in window. What this part adds: a real
+network between the two pages' daemons, the windows and the browsers of real systems, and the host's own model.
+Run it after step 13 or on its own after steps 0 to 5 (a watch-full grant for `<guest>` over the session is needed).
+Use a session with few turns: a guest sees no turns from before they joined.
+
+#### L1. Go live from the page (H). A window on H.
+
+H, terminal 1: in Claude Code, a prompt such as `say hello` (if the session from step 4 has ended, start one).
+Terminal 2: `huddle page`. The browser opens H's page.
+
+- Expect, on the session: "Open in a terminal. Type /exit there to go live." Then type `/exit` in Claude Code, press
+  "Check again", then "Go live". The page shows a code; type it into the window Huddle opens.
+- Pass if the session turns live and the page has a box headed "What should Claude do?". Write down the window's look.
+
+Result: ______
+
+#### L2. Join from the page (G)
+
+G: `huddle page`. On H's session, press "Join", then open the session.
+
+- Pass if G's page shows the session, H's name, and a box whose button says "Suggest". If there is no "Join", write down
+  what G's page says on that session, and use `huddle join-session <host>/<name> --web`, with the name H's page shows.
+
+Result: ______
+
+#### L3. A suggestion, then the driver right (G, then H). A window on H.
+
+G types a suggestion and presses "Suggest". H's page shows it with "Send to Claude" and "Not now"; H presses "Not now".
+H presses "Let drive" beside G's name and types the code into the window.
+
+- Pass if G's button then says "Send to Claude".
+
+Result: ______
+
+#### L4. Two turns of G's, one with a permission request (G, then H)
+
+G sends `say which files are here`. Then G sends a prompt that needs permission in H's mode, for example `create a file
+named from-<guest>.txt with the word hello in it`.
+
+- Pass if both pages show Claude's reply to the first; the second shows "Allow once" on H's page only, and G's page
+  shows the request with "Only <host> can answer"; after H presses "Allow once", the file exists on H's computer.
+- Write down the time from G pressing send to the turn showing on H's page, and from Claude's reply on H's page to G's,
+  as best you can tell (seconds are enough).
+
+Result: ______ (send to H's page: ____ s; reply H to G: ____ s)
+
+#### L5. Take back during a turn (G, then H)
+
+G sends `run sleep 60 and then create late.txt` (H allows the command when asked). While it runs, H presses "Take
+back".
+
+- Pass if the command stops (no `late.txt` on H's computer after a minute), G's button says "Suggest" again, and G's next
+  text waits on H's page as a suggestion and is not run.
+
+Result: ______
+
+#### L6. Opened twice (H)
+
+H, terminal 1, in the same folder: `claude --resume`, choose this session from Claude Code's list, and type nothing.
+
+- Pass if H's page says the session is also open somewhere else and that nothing is sent until it is closed. Type
+  `/exit` there; pass if the warning goes.
+
+Result: ______
+
+#### L7. End and reopen (H)
+
+H presses "End session".
+
+- Pass if H's page shows `cd FOLDER && claude --resume ID` and G's page says the session ended. Run that command; ask
+  Claude for something from the first turn of the session. Pass if every turn is in the conversation.
+
+Result: ______
+
+#### L8. Codex (optional, H and G)
+
+H runs Codex in a terminal in the clone (not `--no-daemon`), trusts Huddle's hooks if Codex asks ("Trust all and
+continue"), and sends a prompt there. Then L1 to L5 with Codex: going live needs no `/exit`, H's page says "Write in
+your Codex terminal", G's prompts show in H's Codex terminal, and a request can be answered on H's page or in the
+terminal. "End session" leaves the session in H's terminal.
+
+Result: ______
+
+### D. The desktop apps (H, and G if they have them)
+
+Whether the Codex app and the Claude app (desktop) can take part is not known. On each computer that has them:
+
+1. Send one prompt in the Codex app, and one in the Claude app (a Claude Code session there, in a folder of a project
+   repository).
+2. Run `huddle doctor`. Under "Sessions seen", write down each agent's last hook event and, where shown, which program
+   hosted it.
+3. `huddle page`: does each app's session show? Write down what its row says ("Go live", "Open in a terminal", or
+   nothing).
+4. For the Claude app's session: does "Go live" (after closing it in the app, if the page asks) start it, and can the app
+   reopen it afterwards? For the Codex app's session: does "Go live" join it, and do G's turns show in the app?
+5. From G's page, can G join either session?
+
+Result: ______ (Codex app: seen ____ live ____ joined ____; Claude app: seen ____ live ____ reopened ____ joined ____)
+
 ### 14. Clean up (both)
 
 H types `end` in terminal 2 (G's view ends), and closes Claude Code. Both: `huddle revoke --all`.
@@ -424,6 +529,15 @@ Step results (pass / fail / not run, and what was seen):
 11:  U7:
 12:
 13:
+L1:  H window:
+L2:  Join shown:
+L3:
+L4:  send to H's page: ____ s   reply H to G: ____ s
+L5:
+L6:
+L7:  every turn there:
+L8:  Codex:
+D:   Codex app:   Claude app:
 14:
 
 Exact text Claude Code showed:

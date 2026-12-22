@@ -24,7 +24,8 @@ use ulid::Ulid;
 
 /// How long a window stays up.
 pub(super) const CONFIRM_SECS: u64 = 120;
-/// Windows started per 10 minutes, at most: a looping program can't keep putting them up.
+/// Windows started per 10 minutes, at most: a looping program can't keep putting them up. A window the person
+/// confirmed with its code, or cancelled, does not count (see `begin_confirm`).
 const MAX_PER_10_MIN: usize = 3;
 const TEN_MIN: Duration = Duration::from_secs(600);
 /// How long an outcome is kept for `confirm_wait`.
@@ -227,8 +228,11 @@ impl Daemon {
         tokio::spawn(async move {
             let said = this.confirm_in_person(&text, &k).await;
             // A window the person cancelled does not count toward the limit: a program that keeps opening windows can
-            // then not lock the person out for 10 minutes once they cancel its windows.
-            let cancelled = matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
+            // then not lock the person out for 10 minutes once they cancel its windows. Nor does one the person
+            // confirmed with its code: that is the person acting, not a program putting windows up, and a first
+            // session (verify, grant, go live, let drive) needs four in a few minutes.
+            let uncounted = matches!(&said, Confirmation::Confirmed)
+                || matches!(&said, Confirmation::Refused(why) if why == CANCELLED);
             let done = match said {
                 Confirmation::Confirmed => match then(&this) {
                     Ok(said) => (ConfirmState::Confirmed, said),
@@ -250,7 +254,7 @@ impl Daemon {
                 if let Some(p) = c.pending.get_mut(&t) {
                     let started = p.started;
                     *p = Pending { done: Some(done), at: Instant::now(), started };
-                    if cancelled && let Some(i) = c.started.iter().position(|s| *s == started) {
+                    if uncounted && let Some(i) = c.started.iter().position(|s| *s == started) {
                         c.started.remove(i);
                     }
                 }
@@ -1189,6 +1193,32 @@ mod tests {
         }
         assert!(d.confirms.lock().unwrap().started.is_empty());
         assert_eq!(runs.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_confirmed_window_does_not_count_toward_the_limit() {
+        // Found in the two-person run: verify, a grant, going live and letting drive are four windows the person
+        // confirms within minutes, and the fourth was refused.
+        let shown = Arc::new(std::sync::Mutex::new(String::new()));
+        let typed = shown.clone();
+        let d = daemon(move |_| DialogOutput::Answered { confirm: true, typed: typed.lock().unwrap().clone() });
+        let runs = Arc::new(AtomicUsize::new(0));
+        for _ in 0..5 {
+            let next = d.begin_confirm(text(), counting(&runs)).unwrap();
+            *shown.lock().unwrap() = next.code.clone();
+            assert_eq!(outcome(&d, &next.ticket).await.state, ConfirmState::Confirmed);
+        }
+        assert_eq!(runs.load(Ordering::SeqCst), 5);
+        assert!(d.confirms.lock().unwrap().started.is_empty());
+        // A wrong code is not the person confirming: it counts.
+        *shown.lock().unwrap() = "ZZZZ".into();
+        for _ in 0..3 {
+            let next = d.begin_confirm(text(), counting(&runs)).unwrap();
+            assert_eq!(outcome(&d, &next.ticket).await.state, ConfirmState::Refused);
+        }
+        let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
+        assert!(e.contains("Three confirmation windows were opened here in the last 10 minutes"), "{e}");
+        assert_eq!(runs.load(Ordering::SeqCst), 5);
     }
 
     #[tokio::test]
