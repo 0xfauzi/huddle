@@ -124,7 +124,7 @@ HUD.api={
  /* each person's 13 days before today, and when you were in one session together: NEW, GET /api/team/days */
  days:()=>maybe(get('/api/team/days')),
  /* what a day or a week of one project came to (sum.js): GET /api/sum, `from` and `to` this browser's days */
- sum:(project,from,to)=>maybe(get('/api/sum',{project,from,to})),
+ sum:(scope,from,to)=>maybe(get('/api/sum',{...(typeof scope==='string'?{project:scope}:scope),from,to})),
 
  /* ---- rights ---- */
  /* given and got, with what the giving sentence offers: the longest a grant may last, the projects shared, your

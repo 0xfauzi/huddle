@@ -14,6 +14,7 @@ use serde_json::Value;
 /// for any words without a backtick (a name, a session, an id); `to` takes them back in order as `{1}`, `{2}`. `line`
 /// is a piece of the source line it comes from, for the test.
 struct Rule {
+    #[cfg_attr(not(test), allow(dead_code))]
     line: &'static str,
     from: &'static str,
     to: &'static str,
@@ -75,6 +76,16 @@ const RULES: &[Rule] = &[
         to: " (Invite on the Team page shows the new one)",
     },
     Rule {
+        line: "`huddle host`, guests also see Claude's replies in it.",
+        from: "While you host a session with `huddle host`, guests",
+        to: "While you host a live session, guests",
+    },
+    Rule {
+        line: "who at the host's computer ran `huddle turn`.",
+        from: "who at the host's computer ran `huddle turn`.",
+        to: "who at the host's computer forwarded it.",
+    },
+    Rule {
         line: "or use --force (they'll",
         from: "Try again when one is, or use --force (they'll need to `huddle remove` it then)",
         to: "Try again when one is, or leave anyway: then a teammate takes this computer out of the team on their page",
@@ -100,7 +111,11 @@ const RULES: &[Rule] = &[
         from: ": run `huddle verify {}` together first",
         to: ": compare words with {1} first, on the Team page",
     },
-    Rule { line: "`{CLI} verify {to}` together again", from: "`huddle verify {}` together again", to: "compare words with {1} again, on the Team page" },
+    Rule {
+        line: "`{CLI} verify {to}` together again",
+        from: "`huddle verify {}` together again",
+        to: "compare words with {1} again, on the Team page",
+    },
     Rule {
         line: "since the code was shown: run `{CLI} verify {person}` again",
         from: ": run `huddle verify {}` again",
@@ -159,13 +174,21 @@ const RULES: &[Rule] = &[
         to: " The project's day shows who is around",
     },
     // the health checks (diagnostics.rs, doctor.rs): the page has each of these steps
-    Rule { line: "run `{CLI} gate on`", from: ": run `huddle gate on`", to: ": turn it on again under Rules on This computer" },
+    Rule {
+        line: "run `{CLI} gate on`",
+        from: ": run `huddle gate on`",
+        to: ": turn it on again under Rules on This computer",
+    },
     Rule {
         line: "run `{CLI} setup` (`{CLI} setup --dry-run` shows what it would change)",
         from: "run `huddle setup` (`huddle setup --dry-run` shows what it would change)",
         to: "connect it again under Agents on this computer (Huddle's window lists what that changes)",
     },
-    Rule { line: "run `{CLI} setup`", from: "run `huddle setup`", to: "connect it again under Agents on this computer" },
+    Rule {
+        line: "run `{CLI} setup`",
+        from: "run `huddle setup`",
+        to: "connect it again under Agents on this computer",
+    },
     Rule {
         line: "not set (`{CLI} setup` sets Huddle's where none is set)",
         from: "not set (`huddle setup` sets Huddle's where none is set)",
@@ -218,12 +241,12 @@ const RULES: &[Rule] = &[
         from: "run `huddle gate` for the details",
         to: "the rules of each project show the details",
     },
-    Rule { line: "`{CLI} team` lists the names", from: "`huddle team` lists the names", to: "the Team page shows the names" },
     Rule {
-        line: "allows (`{CLI} relay <url>`)",
-        from: " (`huddle relay <url>`)",
-        to: " (Network, on This computer)",
+        line: "`{CLI} team` lists the names",
+        from: "`huddle team` lists the names",
+        to: "the Team page shows the names",
     },
+    Rule { line: "allows (`{CLI} relay <url>`)", from: " (`huddle relay <url>`)", to: " (Network, on This computer)" },
     Rule {
         line: "the team needs its own: `{CLI} relay <url>`",
         from: "the team needs its own: `huddle relay <url>`",
@@ -260,7 +283,11 @@ const RULES: &[Rule] = &[
         to: "turn on Local network under Sharing, on This computer",
     },
     // a copy of the approval record checked on the page (approval.rs)
-    Rule { line: "is not the one `huddle gate` writes", from: "the one `huddle gate` writes", to: "the one Huddle writes" },
+    Rule {
+        line: "is not the one `huddle gate` writes",
+        from: "the one `huddle gate` writes",
+        to: "the one Huddle writes",
+    },
     Rule {
         line: "policy changed outside `huddle gate`",
         from: "policy changed outside `huddle gate`",
@@ -270,7 +297,10 @@ const RULES: &[Rule] = &[
 ];
 
 /// Lines that name a command but whose words never reach the page, each with why (a piece of the line, the reason).
+#[cfg(test)]
 const SHARED: &[(&str, &str)] = &[
+    // The second line of a sentence whose first line has its rule (the whole sentence is said by that rule).
+    ("need to `{CLI} remove` it then)", "the rest of the leave-anyway sentence, said whole by its rule"),
     // Huddle's own window: it is shared by the command line and the page, and its last line names the command that
     // asked for it, as the window's design says (DESIGN.md, "Confirming in person"); the page shows its own words
     // beside the code.
@@ -285,7 +315,10 @@ const SHARED: &[(&str, &str)] = &[
     // Hosted sessions (`huddle host`) run in the command line; the page hosts live sessions (being built in lane
     // sessions, follow.js).
     ("type `! {CLI} turn CODE` in Claude Code", "how a host forwards a suggestion in a session hosted from a terminal"),
-    ("run `{CLI} turn CODE` in a terminal and paste", "how a host forwards a suggestion in a session hosted from a terminal"),
+    (
+        "run `{CLI} turn CODE` in a terminal and paste",
+        "how a host forwards a suggestion in a session hosted from a terminal",
+    ),
     // Desktop notifications, not the page.
     ("asks you to approve a {} call. Run `{CLI} approvals answer` in a terminal", "a desktop notification"),
     // The team's own relay on this computer: commands of the command line and of a server with no page.
@@ -392,7 +425,9 @@ fn apply(text: &str, r: &Rule) -> Option<String> {
         for p in &parts[1..] {
             // a capture: the shortest run of words without a backtick before the next piece
             let rest = &text[at..];
-            let j = if p.is_empty() { rest.find(['`', ' ', '.', ',']).unwrap_or(rest.len()) } else {
+            let j = if p.is_empty() {
+                rest.find(['`', ' ', '.', ',']).unwrap_or(rest.len())
+            } else {
                 match rest.find(p) {
                     Some(j) => j,
                     None => {
@@ -427,7 +462,14 @@ mod tests {
     #[test]
     fn sentences_the_page_gets_name_no_command() {
         let cases = [
-            ("already in team 'acme'; run `huddle leave` first", "already in team 'acme'. Leave it first, on the Team page"),
+            (
+                "Huddle keeps none of it on disk. While you host a session with `huddle host`, guests also see it.",
+                "Huddle keeps none of it on disk. While you host a live session, guests also see it.",
+            ),
+            (
+                "already in team 'acme'; run `huddle leave` first",
+                "already in team 'acme'. Leave it first, on the Team page",
+            ),
             (
                 "ana's machine keys are not verified on this machine: run `huddle verify ana` together first",
                 "ana's machine keys are not verified on this machine: compare words with ana first, on the Team page",
@@ -446,9 +488,15 @@ mod tests {
                 "bo has not joined web: bo runs `huddle join-session ana/web` first.",
                 "bo has not joined web: bo joins it from their own page first.",
             ),
-            ("nobody called zed in this team (`huddle team` lists who is)", "nobody called zed in this team (the Team page shows who is)"),
+            (
+                "nobody called zed in this team (`huddle team` lists who is)",
+                "nobody called zed in this team (the Team page shows who is)",
+            ),
             ("Approved. 2 more waiting: run `huddle approvals answer` again.", "Approved. 2 more waiting."),
-            ("a text of a person's own, with `backticks` and --force", "a text of a person's own, with `backticks` and --force"),
+            (
+                "a text of a person's own, with `backticks` and --force",
+                "a text of a person's own, with `backticks` and --force",
+            ),
         ];
         for (from, to) in cases {
             assert_eq!(page_words(from), to);
@@ -473,7 +521,8 @@ mod tests {
                 }
             }
         }
-        for f in ["approval.rs", "doctor.rs", "config.rs", "hook.rs", "mcp.rs", "workspace.rs", "invite.rs", "grant.rs"] {
+        for f in ["approval.rs", "doctor.rs", "config.rs", "hook.rs", "mcp.rs", "workspace.rs", "invite.rs", "grant.rs"]
+        {
             files.push(root.join(f));
         }
         let mut undecided = Vec::new();
@@ -493,7 +542,8 @@ mod tests {
                 if f.ends_with("words.rs") {
                     continue;
                 }
-                let decided = RULES.iter().any(|r| line.contains(r.line)) || SHARED.iter().any(|(l, _)| line.contains(l));
+                let decided =
+                    RULES.iter().any(|r| line.contains(r.line)) || SHARED.iter().any(|(l, _)| line.contains(l));
                 if !decided {
                     undecided.push(format!("{}:{}: {}", f.display(), n + 1, t));
                 }

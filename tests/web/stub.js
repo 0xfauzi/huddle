@@ -230,20 +230,35 @@ function days(c) {
 // GET /api/sum: what a day or a week of a project came to (src/daemon/web/sum.rs, docs/page-api.md), made from the
 // same history as days(): one stretch per session, a beat every five minutes, a few files, no requests or messages.
 function sum(c, q) {
-  const t = team(c), P = me(c), pr = t.projects.find(p => p.name === q.project);
-  if (!pr) return no(`There is no project called ${q.project} in your team.`);
-  if (!pr.people.includes(P)) return no(`You are not in ${pr.name}: only its people see what it came to.`);
+  const t = team(c), P = me(c), mine = p => !p.archived && p.people.includes(P);
+  let prs, kind = q.project ? 'project' : q.person ? 'person' : 'all';
+  if (q.project) { const pr = t.projects.find(p => p.name === q.project);
+    if (!pr) return no(`There is no project called ${q.project} in your team.`);
+    if (!pr.people.includes(P)) return no(`You are not in ${pr.name}: only its people see what it came to.`); prs = [pr]; }
+  else if (q.person) { if (!person(t, q.person)) return no(`There is nobody called ${q.person} in your team.`);
+    prs = t.projects.filter(p => mine(p) && p.people.includes(q.person));
+    if (!prs.length && q.person !== P) return no(`You and ${q.person} share no project, so this computer holds nothing of what ${q.person} did.`); }
+  else prs = t.projects.filter(mine);
   const from = +q.from, to = +q.to, STEP = 5 * MIN, FILES = ['src/auth/session.rs', 'src/routes/login.rs', 'README.md', `src/${BAD}.rs`];
   if (!(to > from) || to - from > 32 * DAY) return no('A summary covers a day, a week or up to 32 days, from its start to its end.');
-  const hs = W.hist.filter(h => h.project === pr.name && h.end > from && h.start < Math.min(to, now()));
-  const ses = (h, i) => { const a = Math.max(h.start, from), b = Math.min(h.end, to), beats = [];
-    for (let x = a - a % STEP, k = 0; x < b; x += STEP, k++) beats.push([x, 1 + (k * 7 + i) % 9]);
-    return { id: 'h' + i, machine: h.person + '-laptop', here: h.person === P, label: 'work-' + i, agent: 'claude-code', repo: pr.repos[0] || null, first: a, last: b, started: h.start >= from, ended: h.end <= to, busy_ms: b - a, stretches: [[a, b]], prompts: 1 + i % 4, tools: 6 + i % 11, by_class: { edit: 3, read: 2, shell: 1 + i % 3 }, commands: { cargo: 1 + i % 3 }, edited: [[FILES[i % 4], 3]], beats }; };
-  const people = pr.people.map(n => ({ person: n, me: n === P, computers: [{ machine: n + '-laptop', here: n === P, online: true, last_seen: now(), heard_until: now(), known_from: now() - 14 * DAY, log_full: false }], sessions: hs.map((h, i) => [h, i]).filter(([h]) => h.person === n).map(([h, i]) => ses(h, i)) }));
-  const files = FILES.map((f, i) => { const by = Object.fromEntries(people.filter(p => p.sessions.length).slice(0, 2 - i % 2).map(p => [p.person, 4 - i])); const total = Object.values(by).reduce((a, b) => a + b, 0);
-    return { file: f, repo: pr.repos[0] || '', by, total, at: hs.slice(0, total).map(h => [h.start + 10 * MIN, h.person]) }; }).filter(f => f.total);
-  return { project: pr.name, repos: pr.repos, from, to, now: now(), step: STEP, quiet: 15 * MIN, known: { from: now() - 14 * DAY, keep_days: 14, max_events: 50000, capture_here: true, messages_kept: true, record_here: true },
-    overlap_minutes: 120, people, files, files_changed: files.length, overlaps: [], asked: [], messages: [] };
+  const block = pr => {
+    const hs = W.hist.filter(h => h.project === pr.name && h.end > from && h.start < Math.min(to, now()));
+    const sessions = hs.map((h, i) => { const a = Math.max(h.start, from), b = Math.min(h.end, to), beats = [];
+      for (let x = a - a % STEP, k = 0; x < b; x += STEP, k++) beats.push([x, 1 + (k * 7 + i) % 9]);
+      const f = FILES[i % 4];
+      return { id: 'h' + i, person: h.person, machine: h.person + '-laptop', here: h.person === P, label: 'work-' + i, agent: 'claude-code', repo: pr.repos[0] || null,
+        text: h.person === P ? 'Make the login keep its session across restarts.' : null, kept_here: h.person === P, first: a, last: b, started: h.start >= from, ended: h.end <= to,
+        next: null, busy_ms: b - a, stretches: [[a, b]], prompts: 1 + i % 4, tools: 6 + i % 11, by_class: { edit: 3, read: 2, shell: 1 + i % 3 }, commands: { cargo: 1 + i % 3 },
+        edited: [[f, 3]], changes: [0, 1, 2].map(k => [a + (k + 1) * 10 * MIN, h.person, f]).filter(x => x[0] < b), beats, with: [] }; });
+    const files = FILES.map((f, i) => { const ch = sessions.flatMap(s => s.changes).filter(x => x[2] === f), by = {};
+      for (const [, w] of ch) by[w] = (by[w] || 0) + 1; return { file: f, repo: pr.repos[0] || '', by, total: ch.length, at: ch.map(([at, w]) => [at, w]).sort((x, y) => x[0] - y[0]) }; }).filter(f => f.total);
+    return { repos: pr.repos, sessions, files, files_changed: files.length, overlaps: [], asked: [], messages: [] }; };
+  const projects = Object.fromEntries(prs.map(p => [p.name, block(p)]));
+  const names = [...new Set(prs.flatMap(p => p.people))]; if (!names.length) names.push(P);
+  const people = names.sort().map(n => ({ person: n, me: n === P, computers: [{ machine: n + '-laptop', here: n === P, online: true, last_seen: now(), heard_until: now(), known_from: now() - 14 * DAY, log_full: false }] }));
+  const out = { scope: { kind, project: q.project || null, person: q.person || null }, from, to, now: now(), step: STEP, quiet: 15 * MIN, kept_from: now() - 14 * DAY, keep_days: 14,
+    overlap_minutes: 120, cut: null, known: { max_events: 50000, capture_here: true, messages_kept: true, record_here: true }, people, projects };
+  return kind === 'project' ? { ...out, ...projects[prs[0].name], project: prs[0].name } : out;
 }
 function agentsNow(c) {
   const since = now() - 14 * DAY;

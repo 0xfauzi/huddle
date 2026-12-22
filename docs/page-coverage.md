@@ -38,14 +38,14 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 |---|---|---|
 | `huddle` | Opening Huddle: the start page with no team, the project day in one | `start = Start a team` |
 | `huddle init` | Start: Start a team, its name, your name | `start > Start a team = Team name` |
-| `huddle init --as` | Start: Your name | `start > Start a team = Your name` |
+| `huddle init --as` | Start: Your name | `start = Your name` |
 | `huddle init --no-setup` | Start: the agents are connected afterwards, one by one, on This computer | `computer = Agents on this computer` |
 | `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a team` |
 | `huddle init --no-relay` | Start: the relay question, None yet | `start = Start a team` |
 | `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a team` |
 | `huddle init --json` | No screen: agents and scripts | - |
 | `huddle join` | Start: Join a team, Team link or four words | `start > Join a team = Team link or four words` |
-| `huddle join --as` | Start: Your name | `start > Join a team = Your name` |
+| `huddle join --as` | Start: Your name | `start = Your name` |
 | `huddle join --no-setup` | Start: the agents are connected afterwards on This computer | `computer = Agents on this computer` |
 | `huddle join --json` | No screen: agents and scripts | - |
 | `huddle link` | Team: Invite someone, The team link, Copy the link | `invite = Copy the link` |
@@ -95,7 +95,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle project --json` | No screen: agents and scripts | - |
 | `huddle project create` | New project: its repositories, Make it | `newproj = Make it` |
 | `huddle project create --repo` | New project: Its repositories | `newproj = Its repositories` |
-| `huddle project add` | The project, its people: add someone (through Huddle's window): lane rights | lane rights |
+| `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
 | `huddle project remove` | The project, its people: take someone out: lane rights | lane rights |
 | `huddle project repo` | The project, its repositories: lane rights | lane rights |
 | `huddle project repo --remove` | The project, its repositories: lane rights | lane rights |
@@ -118,7 +118,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle grants` | Team: a teammate, bob may, in your sessions | `person = bob may, in your sessions` |
 | `huddle grants --all` | Rights that ended today: lane rights | lane rights |
 | `huddle grants --json` | No screen: agents and scripts | - |
-| `huddle revoke` | Take back one right: lane rights | lane rights |
+| `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
 | `huddle revoke --to` | Take back all of one person's: lane rights | lane rights |
 | `huddle revoke --right` | Take back one kind: lane rights | lane rights |
 | `huddle revoke --all` | Take back everything: lane rights | lane rights |
@@ -188,7 +188,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle digest` | The day: This week, each day of it; what a day or a week came to (`GET /api/sum`, docs/page-api.md): lane cover, the drawing | `week = From what this computer keeps.` |
 | `huddle digest --since` | This week: a day, or the week | `week = Yesterday` |
 | `huddle digest --project` | The project day it is reached from | `week = This week` |
-| `huddle digest --person` | What a day came to: one strand per person | lane cover |
+| `huddle digest --person` | What a day or a week came to, for one person across the projects you share (`GET /api/sum?person=`, served; the drawing is lane cover's design, still being made) | lane cover |
 | `huddle digest --json` | No screen: agents and scripts | - |
 | `huddle host` | Host a session that is not live: lane sessions | lane sessions |
 | `huddle host --json` | No screen: agents and scripts | - |
@@ -272,7 +272,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `config: person` | Start: Your name | `start > Start a team = Your name` |
+| `config: person` | Start: Your name | `start = Your name` |
 | `config: machine` | This computer: its name, at the top; taken when it starts or joins a team | `computer = This computer, a Linux computer` |
 | `config: share_paths` | This computer: Teammates see the last folder (or the whole path) | `computer = Teammates see the last folder` |
 | `config: share_unmanaged` | Network, storage: What teammates see, sessions started without Huddle | `more = sessions started without Huddle` |
@@ -300,9 +300,9 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Question | Where on the page | Checked |
 |---|---|---|
 | Start a new team, or join one? | Start: Start a team, Join a team | `start = Join a team` |
-| What should teammates call you? | Start: Your name | `start > Start a team = Your name` |
+| What should teammates call you? | Start: Your name | `start = Your name` |
 | Name your team | Start: Team name | `start > Start a team = Team name` |
-| Paste the team link (and its check) | Start: Join a team, Team link or four words, Read it | `start > Join a team = Read it` |
+| Paste the team link (and its check) | Start: Join a team, Team link or four words, Read it | `start > Join a team = Team link or four words` |
 | Already in another team: leave it and join this one? | Start: A computer is in one team at a time, Join a team instead | story:team |
 | Name taken: pick another | Start: That name cannot be used | story:team |
 | Which agents should be on Huddle? | This computer: Agents on this computer, Connect | `computer = Connect` |

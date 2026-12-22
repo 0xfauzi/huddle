@@ -545,6 +545,19 @@ impl History {
         Ok(rows)
     }
 
+    /// The first thing `session` was asked (its first prompt kept), if any.
+    pub fn first_prompt(&self, session: &str) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT prompt FROM turns WHERE session = ?1 AND prompt IS NOT NULL AND prompt <> ''
+                 ORDER BY started_at, id LIMIT 1",
+                [session],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// The turns of `session`, the latest `limit` of them, oldest first.
     pub fn turns(&self, session: &str, limit: usize) -> Result<Vec<Turn>> {
         let mut st = self.db.prepare_cached(&format!(

@@ -29,11 +29,13 @@ fn commands() -> BTreeSet<String> {
 /// `config: person`, `config: activity.keep_days`, `config: inbound.people.NAME`, ...: each setting config.toml takes,
 /// from a config with every field set, so none is left out for being empty.
 fn settings() -> BTreeSet<String> {
-    let mut c = crate::config::Config::default();
-    c.person = Some("NAME".into());
-    c.machine = Some("NAME".into());
-    c.port = Some(1);
-    c.debug_log = true;
+    let mut c = crate::config::Config {
+        person: Some("NAME".into()),
+        machine: Some("NAME".into()),
+        port: Some(1),
+        debug_log: true,
+        ..Default::default()
+    };
     c.folders.insert("PATH".into(), "off".into());
     c.inbound.people.insert("NAME".into(), crate::config::Policy::Hold);
     c.web.origin = Some("https://x".into());
@@ -76,7 +78,10 @@ fn every_command_flag_and_setting_has_a_row() {
          screen:\n{}",
         missing.iter().map(|m| format!("| `{m}` | ... |")).collect::<Vec<_>>().join("\n")
     );
-    let gone: Vec<&String> =
-        rows.iter().filter(|r| r.starts_with("huddle") || r.starts_with("config: ")).filter(|r| !want.contains(*r)).collect();
+    let gone: Vec<&String> = rows
+        .iter()
+        .filter(|r| r.starts_with("huddle") || r.starts_with("config: "))
+        .filter(|r| !want.contains(*r))
+        .collect();
     assert!(gone.is_empty(), "docs/page-coverage.md has rows for what the program no longer has:\n{gone:?}");
 }

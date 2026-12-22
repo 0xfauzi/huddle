@@ -303,14 +303,18 @@ def check_week(P):
     v = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
     people = {p["person"]: p for p in v.get("people", [])}
     P.check("alice's week of api names alice, bob and carol", sorted(people) == ["alice", "bob", "carol"], list(people))
+    of = lambda v, who: [s for s in v.get("sessions", []) if s["person"] == who]
     for who, n in (("alice", 5), ("bob", 5), ("carol", 4)):
-        ss = people.get(who, {}).get("sessions", [])
+        ss = of(v, who)
         P.check(f"{who}'s {n} sessions of the week are in it, each with when it was busy",
                 len(ss) == n and all(s["stretches"] and s["beats"] and s["busy_ms"] > 0 for s in ss),
                 [(s["first"], len(s["stretches"])) for s in ss])
-    theirs = [s for s in people.get("bob", {}).get("sessions", [])]
+    theirs = of(v, "bob")
     P.check("bob's sessions came from bob's computer (xps), not alice's",
             theirs and all(s["machine"] == "xps" and not s["here"] for s in theirs), theirs[:1])
+    P.check("alice's own sessions say what each was first asked; bob's, kept on bob's computer, do not",
+            all(s["text"] in PROMPTS for s in of(v, "alice")) and all(s["text"] is None for s in theirs),
+            [s["text"] for s in of(v, "alice")])
     files = v.get("files", [])
     top = files[0] if files else {}
     P.check("the files that changed most come first, with who changed them and when",
@@ -322,36 +326,55 @@ def check_week(P):
     P.check("the collision: two people changed one file close together",
             ov and {ov[0]["a"]["person"], ov[0]["b"]["person"]} <= {"alice", "bob", "carol"}
             and ov[0]["a"]["person"] != ov[0]["b"]["person"], ov)
+    P.check("each side of the collision says when it changed the file, the later one at the collision",
+            ov and ov[0]["a"]["at"] and ov[0]["b"]["at"] and max(ov[0]["a"]["at"], ov[0]["b"]["at"]) == ov[0]["at"]
+            and abs(ov[0]["a"]["at"] - ov[0]["b"]["at"]) <= v["overlap_minutes"] * 60000, ov[:1])
+    ch = [c for s in v.get("sessions", []) for c in s["changes"]]
+    P.check("each session lists the files it changed and when, and they add up to the files changed most",
+            ch and all(sum(1 for c in ch if c[2] == x["file"]) == x["total"] for x in files), len(ch))
     asked = v.get("asked", [])
     P.check("what alice's agent asked yesterday, and how each ended: allowed, refused with a note, no answer",
             [(a["answer"], a["by"]) for a in asked] == [("allowed", "bob"), ("refused", "bob"), ("timeout", None)]
             and asked[1]["note"] == "not on main, open a branch", asked)
-    k = v.get("known", {})
     P.check("it says from when this computer keeps anything (14 days)",
-            k.get("keep_days") == 14 and abs(k.get("from", 0) - (v["now"] - 14 * 86400000)) < 120000, k)
+            v.get("keep_days") == 14 and abs(v.get("kept_from", 0) - (v["now"] - 14 * 86400000)) < 120000,
+            (v.get("keep_days"), v.get("kept_from")))
     comp = {c["machine"]: c for p in people.values() for c in p["computers"]}
     P.check("each computer of the project, and up to when it was heard from",
             set(comp) == {"mbp", "xps", "nuc"} and all(c["heard_until"] for c in comp.values()), comp)
     # one day: yesterday
     f, t = P.B("eval", "alice", js=days_js(1, 1))["value"]
     y = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
-    n = sum(len(p["sessions"]) for p in y.get("people", []))
+    n = len(y.get("sessions", []))
     P.check("yesterday alone: its 4 sessions, and the three requests", n == 4 and len(y.get("asked", [])) == 3,
-            [(p["person"], len(p["sessions"])) for p in y.get("people", [])])
+            [(s["person"], s["label"]) for s in y.get("sessions", [])])
+    P.check("a day's sessions that went on the next day say when", all(
+        s["next"] is None or s["next"] >= t for s in y.get("sessions", [])), [s["next"] for s in y.get("sessions", [])])
     # two quiet days: everyone still listed, with nothing
     f, t = P.B("eval", "alice", js=days_js(3, 2))["value"]
     q = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
     P.check("two days nobody worked: everyone in the project, with no session",
-            len(q.get("people", [])) == 3 and not any(p["sessions"] for p in q["people"]), q.get("people"))
+            len(q.get("people", [])) == 3 and not q.get("sessions"), q.get("sessions"))
     # a week this computer cannot know
     f, t = P.B("eval", "alice", js=days_js(27, 7))["value"]
     o = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
     P.check("a week older than what is kept: the answer says this computer keeps nothing from then",
-            o.get("known", {}).get("from", 0) > o.get("to", 1), o.get("known"))
+            o.get("kept_from", 0) > o.get("to", 1), o.get("kept_from"))
+    # one person across the projects alice shares with them, and every project
+    f, t = P.B("eval", "alice", js=days_js(6, 7))["value"]
+    b = api(P, "alice", f"HUD.api.sum({{person:'bob'}},{f},{t})").get("ok") or {}
+    P.check("bob's week, from alice's page: the projects alice and bob share, with bob's sessions in them",
+            b.get("scope", {}).get("kind") == "person" and list(b.get("projects", {})) == ["api"]
+            and len([s for s in b["projects"]["api"]["sessions"] if s["person"] == "bob"]) == 5, b.get("scope"))
+    al = api(P, "alice", f"HUD.api.sum({{all:1}},{f},{t})").get("ok") or {}
+    P.check("every project alice is in, each on its own", al.get("scope", {}).get("kind") == "all"
+            and "api" in al.get("projects", {}) and len(al["projects"]["api"]["sessions"]) == 14,
+            list(al.get("projects", {})))
     # refusals, in plain words
     for call, want in ((f"HUD.api.sum('api',{t},{f})", "covers a day"),
                        (f"HUD.api.sum('api',{f},{f}+40*864e5)", "covers a day"),
-                       (f"HUD.api.sum('nope',{f},{t})", "no project called nope")):
+                       (f"HUD.api.sum('nope',{f},{t})", "no project called nope"),
+                       (f"HUD.api.sum({{person:'zed'}},{f},{t})", "nobody called zed")):
         e = api(P, "alice", call).get("error") or ""
         P.check(f"refused in plain words: {want}", want in e and not COMMAND.search(e), e)
     # carol's computer stops: alice's summary says up to when it was heard from
@@ -425,7 +448,9 @@ def go(P, who, place):
         if place == "health":
             P.see(who, "Checked ", ms=60000)
     elif place == "start":
-        pass
+        # each row from the first screen again: the start page keeps the step a person is on
+        P.open_huddle(who)
+        P.see(who, "Nobody else is here yet.", ms=30000)
     else:
         raise Step(f"no place called {place}")
 
@@ -435,7 +460,10 @@ def press(P, who, name):
     for kw in ({"role": "button", "name": name}, {"role": "link", "name": name}, {"text": name, "exact": True}):
         if P.B("count", who, **kw).get("value"):
             return P.do(who, "click", **kw)
-    raise Step(f"{who}: nothing to press called {name}")
+    try:
+        return P.click(who, name, loose=True)
+    except Step:
+        raise Step(f"{who}: nothing to press called {name}")
 
 
 def context(t, m):
@@ -452,7 +480,12 @@ def tour(P):
             go(P, who, place)
             for c in clicks:
                 press(P, who, c)
-            P.see(who, want, ms=15000)
+            try:
+                P.see(who, want, ms=15000)
+            except Step:
+                # a field's words are its label: there to fill in, not text on the page
+                if not P.B("count", who, role="textbox", name=want).get("value"):
+                    raise
             ok, why = True, ""
         except Step as e:
             ok, why = False, e

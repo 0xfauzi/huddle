@@ -42,6 +42,12 @@ the page can be driven end to end without a daemon.
   goes through Huddle's window. Anything that takes rights away, or makes a rule stricter, happens at once.
 - Nothing the page sends is read as HTML anywhere, and nothing it gets back is: names, paths, commands and text go into
   the page as text.
+- No `said`, `message` or `error` sent to the page names a command or sends a person to a terminal: the daemon's
+  sentences that do (shared with the command line) are said in the page's words on their way out
+  (`src/daemon/web/words.rs`, through `reply_json`), as are the health checks, the agents' problems and a record's
+  check. A test there reads the daemon's sources and fails on a new sentence that names a command and that nobody
+  decided for the page. Installing Huddle and running a relay server are the only things the page may send a person
+  to a terminal for.
 
 ## Restart
 
@@ -135,3 +141,49 @@ the daemon's message.
 The new-session folder list is `folders().ran`, kept to folders whose repository the project lists, with each one's
 last 14 days. A typed folder is not checked by a route: Huddle checks it when the session starts there. The week is
 drawn from `days()`.
+
+## What a day or a week came to
+
+`sum(scope, from, to)`: `GET /api/sum?from=&to=` with one of `project=NAME`, `person=NAME` or `all=1` (`scope` is a
+project's name, `{person}` or `{all: 1}`). Who: anyone in the team, for the projects they are in (and, for a person,
+the projects both share); everything comes from what this computer keeps, so it answers while every other computer
+is off. When: any period of up to 32 days, `from` before `to`, in ms; the page's own days (its clock, its time zone).
+Until when it is true: as of `now`; what a computer that is off did after `heard_until` reaches this one when it is
+back, so a period that holds it can grow when asked again.
+
+```
+{scope: {kind: "project"|"person"|"all", project, person},
+ from, to, now, step (ms of a beat), quiet (ms between two stretches),
+ kept_from,           // nothing before this is kept here (keep_days ago): a period before it is unknown, not empty
+ keep_days, overlap_minutes,
+ cut: null,           // the period is read whole: nothing is left out at a number of events
+ known: {max_events, capture_here, messages_kept, record_here},
+ people: [{person, me, computers: [{machine, here, online, last_seen, heard_until, known_from, log_full}]}],
+ projects: {NAME: BLOCK},
+ ...BLOCK, project    // with project=: that project's block is also at the top
+}
+BLOCK = {repos,
+ sessions: [{id, person, machine, here, label, agent, repo,
+   text,              // what it was first asked: only for sessions this computer's history keeps (kept_here), else null
+   kept_here, first, last, started, ended,
+   next,              // its first event after `to` (looked for up to a week after), else null
+   busy_ms, stretches: [[from, to]], prompts, tools, by_class: {class: n}, commands: {word: n},
+   edited: [[file, n]], changes: [[at, person, file]], beats: [[at, n]],
+   with: [{person, from, to, drove}]}],   // who was in a live session with its host, from this computer's marks
+ files: [{file, repo, by: {person: n}, total, at: [[at, person]]}], files_changed,
+ overlaps: [{file, repo, at, a: {person, label, machine, at}, b: {person, label, machine, at}}],
+ asked: [record rows of the project's repositories in the period: {id, at, person, where, repo, tool, summary,
+         asked_here, answer: "allowed"|"refused"|"timeout"|..., by, note}],
+ messages: [{id, at, dir, from: {person, label, session, address}, to: {...}, reply_to, stage, held, body, cut,
+             answer: {id, at, person, body} | null}]}
+```
+
+What this computer cannot know is said, not drawn as nothing: before `kept_from` nothing is kept; after a computer's
+`heard_until` its sessions may not be here yet; a computer whose log filled (`log_full`) is known only from its
+`known_from`; `text` and `with` are only known for sessions this computer's history keeps; `messages` are only those
+to or from this person's sessions (kept while `messages_kept`); `asked` only what this computer's own record holds.
+
+Refusals (`{error}`): "A summary covers a day, a week or up to 32 days, from its start to its end.", "This computer
+is in no team yet.", "There is no project called NAME in your team.", "You are not in NAME: only its people see what
+it came to.", "There is nobody called NAME in your team.", "You and NAME share no project, so this computer holds
+nothing of what NAME did." A missing or doubled scope, or a `from` or `to` that is not a number, is an empty 400.
