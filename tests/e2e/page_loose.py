@@ -10,6 +10,11 @@ Part: a HOME and a HUDDLE_HOME of their own per person, Chromium through page_st
   on. Then a restart from the page again: the daemon that takes over must not be stopped by systemd with the old
   service (systemd empties a service's control group when its main process exits: the next daemon used to be in it,
   and nothing ran afterwards). The page comes back, and `huddle stop` stops Huddle for good.
+- asleep: bob's computer sleeps for minutes (HUDDLE_ASLEEP_SECS, 150: his daemon stopped with SIGSTOP, as a closed lid
+  or a suspended workspace leaves it) and wakes. Within a minute alice's computer and her open team screen say he is
+  away; what she writes to his session meanwhile is queued; his own open page says Huddle stopped answering. Once he
+  wakes both computers connect again within seconds, the queued message reaches his session, both pages come back by
+  themselves, and messages go both ways as before.
 """
 import json, os, re, shutil, signal, subprocess, sys, time
 
@@ -154,7 +159,92 @@ def part_service():
     return P
 
 
-PARTS = {"service": part_service}
+def online(P, who, other):
+    """Whether `who`'s computer has `other`'s connected, as `huddle team` says."""
+    row = next((l for l in P.cli(who, "team").splitlines() if re.match(rf"\s+{other}\s", l)), "")
+    return bool(re.search(r"\b(direct|relay)\b", row)), row.strip()
+
+
+def part_asleep():
+    """bob's computer sleeps for minutes (his daemon stopped with SIGSTOP, as a laptop lid or a suspended workspace
+    leaves it), then wakes: what alice and bob see meanwhile, and whether everything comes back by itself."""
+    P = Part("asleep", {"alice": "mbp", "bob": "xps"})
+    secs = int(os.environ.get("HUDDLE_ASLEEP_SECS", "150"))
+    try:
+        S.team_cli(P)
+        code = {w: S.checkout(P, w) for w in ("alice", "bob")}
+        subprocess.run([BIN, "project", "create", "api"], env=P.env("alice"), cwd=code["alice"], capture_output=True)
+        P.in_terminal("alice", "project", "add", "api", "bob")
+        until(lambda: "api" in P.cli("bob", "project"), 20)
+        # Each has a session `t` listening the whole time, as an agent's session would be.
+        listen = {w: subprocess.Popen([BIN, "listen", "--as", "t", "--wait", str(secs + 120)], env=P.env(w),
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                      cwd=code[w])
+                  for w in ("alice", "bob")}
+        for w in ("alice", "bob"):
+            P.open_huddle(w)
+        P.click("alice", "Team")
+        P.see("alice", "bob")
+        bob = P.pid("bob")
+        os.kill(bob, signal.SIGSTOP)
+        t0 = time.time()
+        gone = until(lambda: not online(P, "alice", "bob")[0], secs - 30, 1)
+        t_off = time.time() - t0
+        print(f"      alice's computer took {t_off:.0f} s to see bob gone: {online(P, 'alice', 'bob')[1]}", flush=True)
+        P.check("while bob's computer sleeps, alice's sees him gone within a minute", gone and t_off < 60,
+                (t_off, online(P, "alice", "bob")))
+        out = P.cli("alice", "send", "bob/t", "--from", "alice/t", "written while bob slept")
+        print(f"      alice writes to bob's session: {out}", flush=True)
+        until(lambda: "bob" in P.text("alice") and not re.search(r"bob\s+here", P.text("alice")), 20)
+        P.shot("alice", "bob-asleep")
+        ta = P.text("alice")
+        P.check("alice's page no longer says bob is here", not re.search(r"bob\s+here", ta), ta[:800])
+        said = until(lambda: "stopped answering" in P.text("bob"), 20)
+        P.check("bob's own page says Huddle does not answer", said, P.text("bob")[:600])
+        P.shot("bob", "own-page-asleep")
+        print("      bob's page while his Huddle sleeps:\n        " + P.text("bob")[:400].replace("\n", " | "),
+              flush=True)
+        time.sleep(max(0, secs - (time.time() - t0)))
+        os.kill(bob, signal.SIGCONT)
+        t1 = time.time()
+        back = until(lambda: online(P, "alice", "bob")[0] and online(P, "bob", "alice")[0], 60, 1)
+        print(f"      awake: both computers connected again after {time.time() - t1:.0f} s", flush=True)
+        P.check("once bob's computer wakes, both are connected again within half a minute", back
+                and time.time() - t1 < 30, (online(P, "alice", "bob"), online(P, "bob", "alice")))
+        try:
+            got = listen["bob"].communicate(timeout=20)[0]
+        except subprocess.TimeoutExpired:
+            listen["bob"].kill()
+            got = listen["bob"].communicate()[0]
+        P.check("what alice wrote while he slept reaches bob's session", "written while bob slept" in got, (out, got))
+        P.check("bob's page comes back by itself", until(lambda: page_call(P, "bob", "alive()") is True
+                and "stopped answering" not in P.text("bob") and "Huddle is back" not in P.text("bob"), 20),
+                P.text("bob")[:600])
+        until(lambda: re.search(r"bob\s+here", P.text("alice")), 30)
+        P.check("alice's page says bob is here again", re.search(r"bob\s+here", P.text("alice")), P.text("alice")[:800])
+        P.shot("alice", "bob-awake")
+        P.shot("bob", "own-page-awake")
+        for w in ("alice", "bob"):
+            P.says_true(w, "after the sleep")
+        out = P.cli("bob", "send", "alice/t", "--from", "bob/t", "good morning")
+        try:
+            got = listen["alice"].communicate(timeout=20)[0]
+        except subprocess.TimeoutExpired:
+            listen["alice"].kill()
+            got = listen["alice"].communicate()[0]
+        P.check("and bob writes to alice as before", "good morning" in got, (out, got))
+    except Step as e:
+        P.check("the part goes on in the page", False, e)
+    finally:
+        try:
+            os.kill(P.pid("bob"), signal.SIGCONT)
+        except Exception:
+            pass
+        P.finish()
+    return P
+
+
+PARTS = {"service": part_service, "asleep": part_asleep}
 
 if __name__ == "__main__":
     S.PARTS.clear()

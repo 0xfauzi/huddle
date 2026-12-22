@@ -25,6 +25,9 @@ fn is_private(ip: std::net::IpAddr) -> bool {
 /// How often a teammate's computer's last presence is written down while its link is up (a choice): the time shown
 /// for a computer offline since before a restart is at most this much early.
 const SEEN_EVERY_MS: i64 = 300_000;
+/// How long leaving waits for a teammate to be online to hear it, when none is yet (a choice: a daemon that has just
+/// started reaches teammates on its network within seconds, slower on a busy computer).
+const LEAVE_WAIT: Duration = Duration::from_secs(10);
 
 /// The addresses of this machine a team link carries. With a relay, the private ones help (same LAN, no internet) and
 /// the public one is found through the relay. Without one, they are how a joiner finds the team at all: every one
@@ -838,11 +841,17 @@ impl Daemon {
     /// first (the page's "leave it and join this one").
     pub(super) async fn leave_now(self: &Arc<Self>, force: bool) -> Result<String> {
         let me = self.key.public();
-        let anyone = self.net().is_some_and(|n| self.peer_ids().iter().any(|p| n.is_online(p)));
-        if !anyone && !self.peer_ids().is_empty() && !force {
+        let anyone = || self.net().is_some_and(|n| self.peer_ids().iter().any(|p| n.is_online(p)));
+        // A daemon that has just started (a join, a restart: the page's "leave it and join this one" right after a
+        // join) has not reached its teammates yet: it gives them a moment before saying nobody would hear.
+        let until = std::time::Instant::now() + LEAVE_WAIT;
+        while !force && !self.peer_ids().is_empty() && !anyone() && std::time::Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        if !anyone() && !self.peer_ids().is_empty() && !force {
             bail!(
-                "no teammate is online to hear that this machine left. Try again when one is, or use --force (they'll \
-                 need to `{CLI} remove` it then)"
+                "no teammate is online to hear that this computer left, so theirs would go on listing it until one of \
+                 them takes it out of the team. Try again when one is online, or leave anyway."
             );
         }
         let state = {

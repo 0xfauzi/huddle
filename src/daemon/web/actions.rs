@@ -383,6 +383,8 @@ impl Daemon {
                 "link": info.and_then(|i| i.link.clone()),
                 "rtt_ms": info.and_then(|i| i.rtt_ms),
                 "last_seen": info.and_then(|i| i.last_seen),
+                // It runs an older Huddle, still on Reason's relays and public address lookup from its side.
+                "older": info.is_some_and(|i| i.older_network),
                 // Whether this computer compared words that cover this key, and when (null for this person's own).
                 "compared": (m.person != self.person).then(|| {
                     checks.get(&m.endpoint).is_some_and(|r| r.person == m.person && r.current)

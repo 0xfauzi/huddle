@@ -17,6 +17,11 @@ const API=HUD.api,BOOT=HUD.boot;let ME=BOOT.me;
 /* talking to Huddle on this computer */
 let DOWN=null;
 API.onLost(()=>gone());
+/* A Huddle that stops answering without closing (its computer asleep, a workspace suspended, the process stuck) sends
+   no ping (every 10 s): after 35 s of silence the page says so, and comes back once it answers. A page that was itself
+   asleep (its timer late) first waits for the stream to catch up. */
+{let tick=Date.now();setInterval(()=>{const n=Date.now();if(n-tick>15000)lastBeat=n;tick=n;
+ if(streamOn&&!DOWN&&!RESTARTING&&n-lastBeat>35000){DOWN=n;say('Huddle on this computer does not answer.');HUD.screens.stopped?.silent?.(lastBeat)}},5000)}
 
 
 /* what Huddle said, kept here */
@@ -63,7 +68,7 @@ function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has 
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
 function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='view'){if(PLACE==='team')HUD.screens.team?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
