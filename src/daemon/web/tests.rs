@@ -190,3 +190,37 @@ fn every_page_file_is_served_and_counted() {
         PAGE_HTML.len() + PAGE_CSS.len() + PAGE_JS.len() + HOST_FONT.len() + MONO_FONT.len() + HYPHEN_FONT.len();
     assert_eq!(page_bytes(), total);
 }
+
+/// Idle connections from any program on this computer (another user's too) do not keep the page from being served:
+/// when the server is full, the oldest connection that showed no secret makes room.
+#[tokio::test]
+async fn idle_connections_do_not_lock_out_the_page() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    *d.web.lock().unwrap() = Web::at(dir.clone());
+    let opened = d.page_open(None).await.unwrap();
+    let file = std::fs::read_to_string(&opened.file).unwrap();
+    let code = file.split("name=\"code\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let addr = ("127.0.0.1", opened.port);
+    let mut idle = Vec::new();
+    for _ in 0..MAX_CONNS + 8 {
+        idle.push(tokio::net::TcpStream::connect(addr).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let body = format!("code={code}");
+    let req = format!(
+        "POST /claim HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/x-www-form-urlencoded\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        opened.port,
+        body.len()
+    );
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut got)).await;
+    let text = String::from_utf8_lossy(&got);
+    assert!(read.is_ok() && text.starts_with("HTTP/1.1 200"), "{read:?} {}", &text[..text.len().min(200)]);
+    drop(idle);
+    let _ = std::fs::remove_dir_all(dir);
+}

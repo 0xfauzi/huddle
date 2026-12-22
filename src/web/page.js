@@ -4,7 +4,12 @@
    is ever read as HTML, and no link is made clickable. Styles are set through classes and element.style only. */
 {
 const $=(s,r=document)=>r.querySelector(s),NS='http://www.w3.org/2000/svg';
-const h=(t,o={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(o)){if(v==null||v===false)continue;if(a==='on')e.onclick=v;else if(a==='cls')e.className=v;else if(a==='css')e.style.cssText=v;else if(/^on/i.test(a)||a==='style')throw new Error('no '+a);else e.setAttribute(a,v)}e.append(...k.flat(9).filter(x=>x!=null&&x!==false).map(x=>typeof x==='number'?String(x):x));return e};
+/* every text drawn shows a direction or invisible character as a mark where it is, so none can reverse or hide what
+   is around it (the daemon marks them in what it sends too; this covers the rest). Joiners are left to the daemon. */
+const HID=/([\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF])/;
+const vis=x=>typeof x!=='string'||!HID.test(x)?x:x.split(HID).map((y,i)=>i%2?mk(y):y),vist=x=>String(x).replace(new RegExp(HID.source,'g'),c=>`[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0')}]`);
+const mk=c=>{const e=document.createElement('mark');e.className='hid';e.textContent=`U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0')}`;return e};
+const h=(t,o={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(o)){if(v==null||v===false)continue;if(a==='on')e.onclick=v;else if(a==='cls')e.className=v;else if(a==='css')e.style.cssText=v;else if(/^on/i.test(a)||a==='style')throw new Error('no '+a);else e.setAttribute(a,v)}e.append(...k.flat(9).filter(x=>x!=null&&x!==false).flatMap(x=>typeof x==='number'?String(x):vis(x)));return e};
 const sv=(t,o)=>{const e=document.createElementNS(NS,t);for(const[a,v]of Object.entries(o))a==='style'?e.style.cssText=v:e.setAttribute(a,v);return e};
 const BOOT=JSON.parse($('#boot').textContent);$('#boot').remove();
 const TOKEN=BOOT.token,ME=BOOT.me,HDR={'X-Huddle-Token':TOKEN};
@@ -20,7 +25,7 @@ let VIEW=null,READY={},LIVEROLE={},DETAIL=new Map(),DIFF=new Map(),COL={},SINCE=
 const LIVE=new Map();/* session -> {role,info,items,ended,acting,bound,last} */
 const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map();let WR='';
 const U={level:'project',proj:null,sid:null,sel:null,file:0,all:false,pick:null,whole:false,out:null,allTalk:false,side:null,said1:null,driverAt:0,lastDriver:{}};
-const say=t=>{$('#tell').textContent='';requestAnimationFrame(()=>$('#tell').textContent=t)};
+const say=t=>{$('#tell').textContent='';requestAnimationFrame(()=>$('#tell').textContent=vist(t))};
 const two=n=>String(n).padStart(2,'0'),hm=ms=>{const d=new Date(ms);return two(d.getHours())+':'+two(d.getMinutes())},mins=ms=>{const d=new Date(ms);return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
 const AGENTS={'claude-code':['Claude Code','Claude'],codex:['Codex','Codex'],antigravity:['Antigravity','Antigravity'],opencode:['opencode','opencode'],gemini:['Gemini CLI','Gemini'],copilot:['Copilot','Copilot'],cursor:['Cursor','Cursor'],pi:['pi','pi'],hermes:['Hermes','Hermes']};
 const agentName=(a,short)=>(AGENTS[a]||[a||'An agent',a||'The agent'])[short?1:0];
@@ -45,7 +50,7 @@ function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has 
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
 function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
- L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
+ L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  let turnMoved=false;for(const it of m.items){if(L.items.length&&it.seq<=L.items.at(-1).seq)continue;L.items.push(it);const e=it.event;if(e.e==='info')L.info=e.info;
   if(e.e==='ended')L.endSeq=it.seq;else if(e.e==='info'&&it.seq>(L.endSeq??-1))L.endSeq=null;
   if(e.e==='turn_started'||e.e==='turn_ended'||e.e==='ended')turnMoved=true;
@@ -70,6 +75,8 @@ const inIt=id=>!!sess(id)?.role||LIVE.has(id);
 let drawQ=0;const redraw=()=>{if(drawQ)return;drawQ=requestAnimationFrame(()=>{drawQ=0;draw()})};
 
 /* ---------- the session, built from what Huddle keeps and what the live stream says ---------- */
+/* the agent's question and its plan are shown by their permission request, not as a step */
+const ASKS={AskUserQuestion:1,ExitPlanMode:1};
 const KIND={Read:'r',NotebookRead:'r',Grep:'s',Glob:'s',LS:'r',Edit:'e',MultiEdit:'e',Write:'e',NotebookEdit:'e',Bash:'o',WebFetch:'w',WebSearch:'w'};
 const WORD={r:'Read',s:'Search',e:'Edit',o:'Run',w:'Web'};
 function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||null,det=DETAIL.get(sid)||null,host=info?.host||s?.person||ME,agent=info?.agent||s?.agent||'claude-code';
@@ -78,7 +85,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  const driverAt=ms=>{let d=host;for(const[at,g]of drvAt)if(at<=ms)d=g;return d};
  for(const tf of det?.turns||[]){const T=tf.turn,by=T.by||host;const t={id:0,hid:T.id,ms:T.started_at,at:hm(T.started_at),by:T.suggested_by||by,via:T.suggested_by?1:0,src:T.source,text:T.prompt||'',said:T.reply||'',d:{},n:{},lines:T.lines,steps:'',did:[],ran:null,st:T.ended_at||T.how?'':'works',how:T.how};
   t.drv=T.source==='guest'?by:T.suggested_by?host:by;if(T.source==='self')t.self=1;
-  for(const x of tf.tools){const k=KIND[x.name]||'r';t.steps+=k;t.did.push([WORD[k]||x.name,x.shown||x.name,x.ok===false?'failed':x.ok?'worked':'',null,x.call]);if(k==='o')t.ran=[x.shown||'',x.ok===false?'Failed':x.ok?'Worked':'Ran','']}
+  for(const x of tf.tools){if(ASKS[x.name])continue;const k=KIND[x.name]||'r';t.steps+=k;t.did.push([WORD[k]||x.name,x.shown||x.name,x.ok===false?'failed':x.ok?'worked':'',null,x.call]);if(k==='o')t.ran=[x.shown||'',x.ok===false?'Failed':x.ok?'Worked':'Ran','']}
   for(const r of tf.requests)if(r.outcome==='denied'&&t.ran&&r.tool==='Bash')t.ran=[r.shown||t.ran[0],'Not run',`${r.by||host} did not allow it`];
   for(const f of tf.files){const i=fi(f.path);t.d[i]=null;t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}
   if(T.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',''];turns.push(t)}
@@ -87,6 +94,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  if(L){let cur=null;for(const it of L.items){const e=it.event;
   if(e.e==='turn_started'){cur=turns.find(t=>Math.abs(t.ms-e.at)<2000&&(!t.lid));if(!cur){const by=e.by||host;cur={id:0,ms:e.at,at:hm(e.at),by:e.suggested_by||by,via:e.suggested_by?1:0,src:e.source,text:e.text||'',said:'',d:{},n:{},steps:'',did:[],ran:null,st:'works',drv:e.source==='guest'?by:e.suggested_by?host:by,live:1};if(e.source==='self')cur.self=1;turns.push(cur)}else if(!cur.text)cur.text=e.text||'';cur.lid=e.turn;cur.st=cur.how?'':'works'}
   else if(e.e==='text'){const t=turns.find(t=>t.lid===e.turn);if(t&&t.live)t.said=t.said?t.said+'\n\n'+e.text:e.text;else if(t&&!t.said)t.said=e.text}
+  else if(e.e==='tool'&&ASKS[e.name])tools.set(e.call,null);
   else if(e.e==='tool'){const t=turns.find(t=>t.lid===e.turn);tools.set(e.call,t);if(t&&t.live){const k=KIND[e.name]||'r';t.steps+=k;t.did.push([WORD[k]||e.name,e.input||e.name,'',null,e.call]);if(k==='o')t.ran=[e.input,'Ran','']}if(t)t.doing=(e.name==='Bash'?'Running ':KIND[e.name]==='e'?'Editing ':KIND[e.name]==='s'?'Searching ':'Reading ')+(e.name==='Bash'?String(e.input).split('\n')[0].slice(0,60):base(String(e.input).split('\n')[0]).slice(0,60))}
   else if(e.e==='tool_done'){const t=tools.get(e.call);const r=t?.did.find(d=>d[4]===e.call);if(r){r[2]=e.error?'failed':'worked';r[3]=e.output||null}if(t?.ran&&r&&r[0]==='Run'&&t.live)t.ran=[r[1],e.error?'Failed':'Worked','']}
   else if(e.e==='ask')reqs.set(e.request,{...e,seq:it.seq,shownAt:it.at});
@@ -104,10 +112,11 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  const joined={};for(const m of s?.strand?.marks||[])if(m.kind==='joined'&&joined[m.person]==null)joined[m.person]=m.at;
  const driver=info?(info.driver||host):(turns.at(-1)?.drv||host);
  const pend=[...reqs.values()],q=pend[0];let req=null;
- if(q){const kind=q.too_large?'big':q.kind==='question'?'question':q.kind==='plan'?'plan':/^(Edit|Write|MultiEdit)$/.test(q.tool)?'edit':String(q.shown).includes('\n')||String(q.shown).length>400?'long':'tool';req={id:q.request,hash:q.hash,kind,tool:q.tool,cmd:q.shown,hidden:q.hidden,cut:q.cut,by:q.by,turn:turns.find(t=>t.lid===q.turn)?.id,at:q.shownAt,of:pend.length>1?`1 of ${pend.length}`:null,terminal:!!q.terminal}}
+ if(q){/* the settings that change what runs end the request's text: drawn apart, as warnings */const nt=Array.isArray(q.notes)?q.notes.map(String):[],tail='\n\n'+nt.join('\n');let cmd=String(q.shown);if(nt.length&&cmd.endsWith(tail))cmd=cmd.slice(0,-tail.length);
+  const kind=q.too_large?'big':q.kind==='question'?'question':q.kind==='plan'?'plan':/^(Edit|Write|MultiEdit)$/.test(q.tool)?'edit':cmd.includes('\n')||cmd.length>400?'long':'tool';req={id:q.request,hash:q.hash,kind,tool:q.tool,cmd,notes:nt,hidden:q.hidden,cut:q.cut,by:q.by,turn:turns.find(t=>t.lid===q.turn)?.id,at:q.shownAt,of:pend.length>1?`1 of ${pend.length}`:null,terminal:!!q.terminal}}
  else{const g=[...gates.values()][0];if(g)req={id:g.request,kind:'gate',cmd:g.shown,tool:g.tool,who:g.approvers[0]||'',all:g.approvers,rule:g.rule,deadline:g.deadline,at:g.shownAt,turn:turns.at(-1)?.id}}
  if(req)req.seen=SEEN.get(req.id+(req.hash||''))?.end||false;
- const over=DOWN?'stopped':ended||L?.ended?(role==='guest'&&/connection|link|gone|lost/i.test(ended?.why||'')?'lost':'ended'):null;
+ const over=DOWN?'stopped':role==='guest'&&L?.lost&&!L.ended?'lost':ended||L?.ended?(role==='guest'&&/connection|link|gone|lost/i.test(ended?.why||'')?'lost':'ended'):null;
  const st=info?.open_elsewhere?'elsewhere':role==='host'&&L&&!L.acting&&!over?'view':agent==='codex'&&isHost&&L?'codex':'';
  const notes=isHost?waiting.map(w=>({id:w.code,by:w.person,text:w.text,code:w.code,st:'open'})):(MINE.get(sid)||[]).filter(n=>n.st==='open');
  return{sid,s,L,info,host,isHost,role,agent,ag:agentName(agent,1),files,turns,people,joined,driver,req,pend,notes,over,ended,st,notices,still,live:!!L&&!over,draft:DRAFT.get(sid)||''}}
@@ -163,15 +172,15 @@ function request(){const q=S.req,k=q.kind,on=me()?'your':`${S.host}\u2019s`,wait
  const code=()=>{const c=h('div',{cls:'cmd mono'+(k==='long'?' long':''),tabindex:0,'aria-label':'The whole request'});if(k==='long'){String(q.cmd).split('\n').forEach((l,i)=>c.append(h('div',{cls:'cl'},h('i',{},String(i+1)),h('span',{},marked(l)))));c.onscroll=()=>{if(c.scrollTop+c.clientHeight>c.scrollHeight-6&&!F.end){F.end=true;const y=$('#yes');if(y){y.disabled=false;y.textContent='Allow once'}}}}else String(q.cmd).split(' ').forEach((x,i)=>{if(i)c.append(' ');c.append(h('span',{},marked(x)))});return c};
  const guest=h('p',{cls:'inherit'},`Only ${S.host} can answer. ${S.ag} waits until ${S.host} does.`),why=h('input',{id:'why','aria-label':'Why not',placeholder:'Tell '+S.ag+' why not',maxlength:2000});why.onkeydown=e=>e.stopPropagation();
  const box=(...x)=>h('section',{id:'stop',cls:'stop','aria-label':'Permission request'},q.of&&h('span',{cls:'of'},q.of),...x);
- const hidden=q.hidden?h('p',{cls:'warn'},`It holds ${plural(q.hidden,'character')} you cannot see, marked where ${q.hidden===1?'it is':'they are'}.`):null,cut=q.cut?h('p',{cls:'warn'},'Shortened for you. alice sees it whole.'.replace('alice',S.host)):null;
+ const hidden=q.hidden?h('p',{cls:'warn'},`It holds ${plural(q.hidden,'character')} you cannot see, marked where ${q.hidden===1?'it is':'they are'}.`):null,cut=q.cut?h('p',{cls:'warn'},'Shortened for you. alice sees it whole.'.replace('alice',S.host)):null,notes=(q.notes||[]).map(n=>h('p',{cls:'warn'},marked(n)));
  if(q.terminal)return box(h('p',{},`${S.ag} stopped`,...wait,`It asks this on ${on} computer:`),code(),hidden,cut,h('p',{cls:'inherit'},me()?`Huddle does not answer this one. Answer it in your ${agentName(S.agent)} terminal.`:`Only ${S.host} can answer, in ${S.host}\u2019s ${agentName(S.agent)} terminal.`));
  if(k==='question'){const qs=parseQuestions(q.cmd);return box(h('p',{},`${S.ag} asked`,...wait),qs.map(x=>[h('h3',{},marked(x.q)),me()&&!S.L?.acting?null:me()?h('div',{cls:'opts'},x.opts.map(o=>h('button',{on:()=>answer(1,{[x.q]:o})},h('b',{},marked(o))))):null]),me()?(S.L?.acting?null:h('p',{},'Type the code to answer from this page.')):guest,hidden)}
  if(k==='gate'){const g=h('div',{cls:'gate'},h('b',{},`Waiting for ${q.who}`),h('span',{cls:'left'},''),h('i',{}));g.style.setProperty('--who',col(q.who));return box(h('p',{},`${S.ag} stopped`,...wait,`${list(q.all||[q.who])} must approve this before it can run on ${on} computer:`),code(),g,h('p',{},`No answer counts as no.${q.rule?' The rule: '+q.rule+'.':''}`))}
- if(k==='edit'){const parts=String(q.cmd).split('\n'),path=parts.shift();return box(h('p',{},`${S.ag} stopped`,...wait,`It wants to change this file on ${on} computer:`),h('div',{cls:'cmd mono path'},h('span',{},marked(path))),h('div',{cls:'df mono',tabindex:0,'aria-label':'The whole change'},parts.map(d=>h('div',{cls:d.startsWith('+ ')?'ad':''},h('i',{},d.slice(0,1)),h('span',{},marked(d.slice(2)))))),hidden,cut,h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Allow once'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Do not allow')]:guest))}
+ if(k==='edit'){const parts=String(q.cmd).split('\n'),path=parts.shift();return box(h('p',{},`${S.ag} stopped`,...wait,`It wants to change this file on ${on} computer:`),h('div',{cls:'cmd mono path'},h('span',{},marked(path))),h('div',{cls:'df mono',tabindex:0,'aria-label':'The whole change'},parts.map(d=>h('div',{cls:d.startsWith('+ ')?'ad':''},h('i',{},d.slice(0,1)),h('span',{},marked(d.slice(2)))))),notes,hidden,cut,h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Allow once'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Do not allow')]:guest))}
  if(k==='plan')return box(h('p',{},`${S.ag} made a plan`,...wait),h('ol',{cls:'plan'},String(q.cmd).split('\n').map(x=>x.replace(/^\s*(?:[-*]|\d+[.)])\s+/,'')).filter(x=>x.trim()&&!/^#+\s/.test(x)).map(x=>h('li',{},marked(x)))),hidden,cut,h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Go ahead'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Keep planning')]:guest));
  if(k==='big')return box(h('p',{},`${S.ag} stopped`,...wait,`It wants to use ${q.tool} on ${on} computer.`),h('p',{cls:'inherit big9'},`This request is too large to show here, so it cannot be allowed here. To allow it, end the live session and answer in ${agentName(S.agent)}.`),h('div',{cls:'btns'},me()?h('button',{cls:'k',id:'no',on:()=>answer(0)},'Do not allow'):guest));
  const what=q.tool==='Bash'?'It wants to run this on ':q.tool==='apply_patch'?'It wants to change files on ':`It wants to use ${q.tool} on `;
- return box(h('p',{},`${S.ag} stopped`,...wait,what+on+' computer:'),code(),hidden,cut,
+ return box(h('p',{},`${S.ag} stopped`,...wait,what+on+' computer:'),code(),notes,hidden,cut,
   h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Allow once'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Do not allow'),S.L?.acting&&h('button',{cls:'say',on:e=>{e.target.replaceWith(why);why.focus()}},'Say why')]:guest),S.st==='codex'&&h('p',{cls:'also'},'You can also answer in your Codex terminal.'))}
 function parseQuestions(t){const out=[];for(const l of String(t).split('\n')){if(/^\s+- /.test(l))out.at(-1)?.opts.push(l.replace(/^\s+- /,''));else if(l.trim())out.push({q:l,opts:[]})}return out}
 const RW=700;/* presses are ignored this long after a request appears or changes (a choice; the daemon refuses earlier ones too) */
@@ -181,7 +190,7 @@ async function answer(y,choice){const q=S.req;if(!q)return;const F=firstSeen(q);
 let busyAct=false;
 async function act(a,then){if(busyAct)return;busyAct=true;try{const r=await post('/api/act',{session:S.sid,action:a});then?.();if(r.confirm)showCode(S.sid,r.confirm,r.said);else if(r.said)say(r.said)}catch(e){problem(e.message)}finally{busyAct=false}}
 function problem(t){say(t);const n=$('#next');if(n){$('#no-send')?.remove();const ta=$('#msg');(ta||n.lastChild)?.after(h('p',{id:'no-send',role:'alert'},t))}else alert9(t)}
-function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=t;clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
+function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=vist(t);clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
 /* a window of Huddle's: the code the person types there is shown where they pressed */
 function showCode(where,c,said){CODES.set(where,{code:c.code,ticket:c.ticket,said});say(`Type ${c.code.split('').join(' ')} into the window Huddle opened.`);redraw();watchCode(where,c.ticket)}
 async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>setTimeout(f,1500));try{const s=await get('/api/confirm?ticket='+encodeURIComponent(ticket));if(s.state&&s.state!=='pending'){CODES.delete(where);if(U.side?.code===where)U.side=null;say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
@@ -404,7 +413,7 @@ function access(P,p){const pp=P.people.find(q=>q.name===p),mineMay=pp.may.filter
  const rows=[['watch-full','Watch your sessions in full'],['drive','Drive when you let them'],['approve','Approve commands']].map(([r,w])=>{const g=mineMay.find(m=>m.right===r);return h('li',{},h('b',{},w),h('span',{},g?`${g.session?g.session+', ':''}until ${hm(g.until)}`:'not given'),g?h('button',{cls:'k o s',on:async()=>{try{await post('/api/view-act',{action:{act:'revoke',grant:g.grant}});say('Taken back');refetch(100)}catch(e){alert9(e.message)}}},'Take back'):CODES.get('grant:'+p+r)?h('span',{cls:'cw'},`Type ${CODES.get('grant:'+p+r).code} into the window Huddle opened`):h('button',{cls:'k o s',on:async()=>{try{const x=await post('/api/grant',{to:p,right:r,project:P.name,minutes:60});if(x.confirm)showCode('grant:'+p+r,x.confirm)}catch(e){alert9(e.message)}}},'Allow for 1 hour'))});
  const sec=h('section',{id:'access','aria-label':`What ${p} may do`},theirs.length?h('p',{},`${p} lets you ${list(theirs.map(m=>m.right==='drive'?'drive when '+p+' passes it to you':m.right==='watch-full'?'watch '+p+'\u2019s sessions':'approve'))}, until ${hm(Math.min(...theirs.map(m=>m.until)))}. Only ${p} can change that.`):null,P.loose?null:h('ul',{},rows),h('p',{cls:'as'},'Taking back works at once. Giving asks you in a window Huddle opens. Giving to someone whose keys you have not checked is refused: compare them first with huddle verify '+p+'.'));sec.style.setProperty('--who',col(p));return sec}
 function heads(){const pj=U.level==='project'||!U.sid,ps=VIEW?PROJ():[];const P=ps.find(p=>p.name===U.proj)||ps[0];
- const h1=$('h1');h1.textContent=pj?'':lab(S?.s)||LIVE.get(U.sid)?.label||'';h1.hidden=pj;$('#plist')?.remove();
+ const h1=$('h1');h1.textContent=vist(pj?'':lab(S?.s)||LIVE.get(U.sid)?.label||'');h1.hidden=pj;$('#plist')?.remove();
  if(pj&&P)$('#where').before(h('nav',{id:'plist','aria-label':'Projects'},ps.map(p=>h('button',{'aria-pressed':String(p===P),on:()=>{U.proj=p.name;U.said1=U.side=null;project()}},h('b',{},p.name),p!==P&&p.live_others?h('span',{},`${p.live_others} live`):null))));
  const w=$('#where');w.replaceChildren(...(pj||!S?[]:[P?h('button',{id:'up',on:()=>go('project')},P.name):null,`${P?', ':''}${agentName(S.agent)} on ${me()?'your':S.host+'\u2019s'} computer`,S.info?.mode&&me()?`, ${S.info.mode} mode${S.info.model?', '+S.info.model:''}`:'']));
  const lv=$('#leave');lv.hidden=pj||!S||!S.live;lv.textContent=S&&me()?'End session':'Leave';

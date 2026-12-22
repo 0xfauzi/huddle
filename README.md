@@ -380,7 +380,11 @@ without its sandbox or with a reviewer other than you. No answer is never an all
 (on the page, or for Codex in your terminal too), the turn is stopped, or the session ends. Huddle answers a Codex
 request only with "allow once" or "decline"; one that asks for more (extra permissions, a network rule, a folder for the
 rest of the session) shows on the page with no buttons, for you to answer in your terminal. Taking back stops a guest's
-running turn, and for Codex also stops the command that turn started (Codex's own interrupt leaves it running). While
+running turn, and for Codex also stops the command that turn started (Codex's own interrupt leaves it running). Claude
+Code's interrupt does not stop a command it runs in the background: the request says when a command would run in the
+background, Huddle does not allow one in a guest's turn, and after a stop it says which ones you allowed may still run.
+If your page closes while a guest drives, driving comes back to you 30 seconds later. If your computer's Huddle stops,
+a guest's page says the connection is gone 20 seconds after it last heard from it and sends nothing more. While
 Codex has not trusted Huddle's approval-gate hook and a gate policy covers the project, nobody can drive the session
 directly. A one-shot `huddle live allow ID` from another terminal (or an agent's tool) only opens a window that shows the
 whole request. The page below does all of this in a browser. How it is built, and the runs against real Claude Code and
@@ -406,7 +410,9 @@ page, served by their own computer.
 - **Only this computer's browser.** The server listens on `127.0.0.1`, accepts only that exact address as the host (so
   a web page cannot reach it through a name that points there), and answers only requests that carry the page's own
   token, which lives in the page's memory: not in the address, a cookie or the browser's storage. The file `huddle page`
-  opens holds a one-time code that is good for 60 seconds; a second use of it closes the page it opened.
+  opens holds a one-time code that is good for 60 seconds; a second use of it closes the page it opened. Another
+  program, or another user of the computer, can open connections to the port without the token and slow the page down,
+  but not read it; `huddle take` and `huddle live end` from a terminal work whatever happens to the page.
 - **Nothing from elsewhere.** The page, its styles and its fonts are inside the program; its content security policy
   forbids loading anything else, and everything a person, an agent or a tool wrote is shown as text.
 - **What it does not protect against:** another program running as you (it can read the code file before the browser

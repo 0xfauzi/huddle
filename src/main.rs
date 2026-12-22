@@ -2030,8 +2030,11 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
         async move {
             let mut after = 0u64;
             let mut said = false;
+            let mut lost = false;
             loop {
-                let req = Request::LiveSince { session: Some(id.clone()), peek: true, after, wait_secs: 30 };
+                // While the host's machine is gone, asked every 2 s without waiting, so its return is said at once.
+                let wait_secs = if lost { 0 } else { 30 };
+                let req = Request::LiveSince { session: Some(id.clone()), peek: true, after, wait_secs };
                 match link.call::<LivePage>(req).await {
                     Ok(page) if page.role == "guest" => {
                         if !said && !json {
@@ -2043,6 +2046,24 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                         print_live(&page);
                         after = page.last.max(after);
                         seen.store(after, std::sync::atomic::Ordering::Relaxed);
+                        // The host's machine went quiet, or came back: said once each time.
+                        if page.lost != lost {
+                            lost = page.lost;
+                            let host = page.info.as_ref().map(|i| i.host.clone()).unwrap_or_default();
+                            let text = if lost {
+                                format!("The connection to {host}'s computer is gone: nothing you type is sent.")
+                            } else {
+                                format!("{host}'s computer is back.")
+                            };
+                            if json {
+                                println!("{}", typed("live_lost", serde_json::json!({ "lost": lost, "text": text })));
+                            } else {
+                                println!("{text}");
+                            }
+                        }
+                        if lost {
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                        }
                     }
                     _ => tokio::time::sleep(Duration::from_secs(2)).await,
                 }

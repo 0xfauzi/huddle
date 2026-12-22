@@ -402,7 +402,8 @@ impl Claude {
         self.write(control_line(&self.id("mode"), json!({ "subtype": "set_permission_mode", "mode": mode })))
     }
 
-    /// Closes its input, waits `CLOSE_WAIT` for it to exit, then SIGTERM, `TERM_WAIT`, SIGKILL.
+    /// Closes its input, waits `CLOSE_WAIT` for it to exit, then SIGTERM, `TERM_WAIT`, SIGKILL, and waits for that too
+    /// (`TERM_WAIT` at most).
     pub(super) async fn close(&self) {
         self.tx.lock().unwrap().take();
         let mut exited = self.exited.clone();
@@ -424,6 +425,7 @@ impl Claude {
         let _ = self.kill.send(libc::SIGKILL);
         #[cfg(not(unix))]
         let _ = self.kill.send(9);
+        wait(TERM_WAIT, &mut exited).await;
     }
 }
 

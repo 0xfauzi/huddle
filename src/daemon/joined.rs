@@ -1158,6 +1158,15 @@ impl Daemon {
         }
     }
 
+    /// Whether this machine's join of `session` on `origin` was ended by the other side: the host's machine said so,
+    /// or the link to it closed. (A join this machine left, or replaced, is not one.)
+    pub(super) fn join_ended_with(&self, origin: &EndpointId, session: &str) -> bool {
+        let st = self.joined.lock().unwrap();
+        st.as_guest
+            .as_ref()
+            .is_some_and(|g| g.origin == *origin && g.session == session && g.view.as_ref().is_some_and(|v| !v.joined))
+    }
+
     /// Forgets this machine's join through `conn`, telling the host's machine.
     fn joined_clear_guest(&self, conn: u64) {
         let g = {
@@ -1223,6 +1232,9 @@ impl Daemon {
         };
         let view =
             view.ok_or_else(|| anyhow!("You are not in a joined session: run `{} join-session`.", crate::CLI))?;
+        if let Some(why) = self.live_guest_lost() {
+            bail!(why);
+        }
         // Pasted Windows line ends: a carriage return is a control character, which an input may not hold.
         let text = text.replace("\r\n", "\n");
         let text = text.trim_end();

@@ -41,6 +41,10 @@ pub const VIEW_END_MS: i64 = 15 * 60_000;
 pub const INIT_WAIT_SECS: u64 = 30;
 /// How often the daemon looks for another process that has the session open.
 pub const OPEN_CHECK_MS: u64 = 2000;
+/// How often the host's machine tells each guest's machine that the live session is still there (a choice), and how
+/// long a guest's machine waits without a word before it shows the connection as gone (a choice: four beats).
+pub const BEAT_MS: u64 = 5000;
+pub const LOST_AFTER_MS: i64 = 20_000;
 
 /// One item of a live session as a view shows it. Each is numbered by the session's daemon (`Item.seq`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -105,6 +109,10 @@ pub enum Event {
         /// command or change). Absent for older builds, which read it as false.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         terminal: bool,
+        /// The settings of a command or an edit that change what runs (`notes`), also at the end of `shown`, for a
+        /// view to draw apart. Absent for older builds.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        notes: Vec<String>,
     },
     /// A permission request no longer waits. `outcome`: `allowed`, `denied`, `cancelled`, or `answered` (Codex: in the
     /// host's terminal, which Huddle sees answered but not how). `by`: the host's name, `terminal`, or `cancelled` (the
@@ -250,6 +258,14 @@ pub struct Info {
     /// Host views only: whether this view may send and allow (it is bound), and whether another view acts now.
     #[serde(default)]
     pub acting: bool,
+    /// How often the host's machine sends this state again while the session is live (`BEAT_MS`), so a guest's machine
+    /// can tell that the host is gone. 0 from older builds, which do not: their guests wait for the link to close.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub beat_ms: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The host's answer to a permission request. No answer changes the permission rules, and none allows always.
@@ -369,27 +385,31 @@ pub fn guest_text_fault(text: &str, host: &str) -> Option<String> {
 }
 
 /// `text` with each character `util::hidden_char` would report drawn as a mark such as `[U+200B]` at its place, and how
-/// many there were.
+/// many there were. A zero-width joiner or non-joiner (U+200D, U+200C) is marked too unless it sits between two
+/// characters that are neither ASCII nor spaces (as in an emoji sequence or a script that joins): next to ASCII, or at
+/// either end, it joins nothing a person would see.
 pub fn mark_hidden(text: &str) -> (String, u32) {
+    let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut n = 0u32;
-    let mut prev: Option<char> = None;
-    for c in text.chars() {
-        let mut pair = String::new();
-        if let Some(p) = prev {
-            pair.push(p);
-        }
-        pair.push(c);
-        // Judged with the character before it: a variation selector right after a visible one is fine.
-        let hidden = crate::util::hidden_char(&pair).is_some_and(|h| h == c)
-            || (prev.is_none() && crate::util::hidden_char(&pair).is_some());
+    let joins = |c: Option<&char>| c.is_some_and(|c| !c.is_ascii() && !c.is_whitespace());
+    for (i, &c) in chars.iter().enumerate() {
+        let prev = i.checked_sub(1).map(|j| chars[j]);
+        let alone = |c: char| crate::util::hidden_char(c.encode_utf8(&mut [0; 4])).is_some();
+        let hidden = match c {
+            // A variation selector is judged with the character before it: right after a visible one it is fine.
+            '\u{FE0E}' | '\u{FE0F}' => {
+                prev.is_none_or(alone) || crate::util::hidden_char(&format!("{}{c}", prev.unwrap_or(' '))) == Some(c)
+            }
+            '\u{200C}' | '\u{200D}' => !(joins(prev.as_ref()) && joins(chars.get(i + 1))),
+            _ => alone(c),
+        };
         if hidden {
             out.push_str(&format!("[U+{:04X}]", c as u32));
             n += 1;
         } else {
             out.push(c);
         }
-        prev = Some(c);
     }
     (out, n)
 }
@@ -440,7 +460,56 @@ pub fn shown(tool: &str, input: &Value) -> (String, u32) {
         }
         _ => serde_json::to_string_pretty(input).unwrap_or_default(),
     };
-    mark_hidden(&raw)
+    let (mut out, mut n) = mark_hidden(&raw);
+    let notes = notes(tool, input);
+    if !notes.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(&notes.join("\n"));
+        n += notes.iter().map(|x| x.matches("[U+").count() as u32).sum::<u32>();
+    }
+    (out, n)
+}
+
+/// Whether a Claude Code command asks to run in the background: it then outlives its turn, a stop and a take-back.
+pub fn in_background(tool: &str, input: &Value) -> bool {
+    tool == "Bash" && input.get("run_in_background").is_some_and(|v| v.as_bool() != Some(false) && !v.is_null())
+}
+
+/// The fields of a command's or an edit's input other than `known`, each on a line of its own after a blank line: the
+/// ones that change what runs in plain words (`run_in_background`, `replace_all`, `dangerouslyDisableSandbox`,
+/// `timeout`), any other as its name and JSON value, so nothing that changes what runs goes unshown.
+fn settings(input: &Value, known: &[&str]) -> Vec<String> {
+    let Some(o) = input.as_object() else { return Vec::new() };
+    let mut out = Vec::new();
+    for (k, v) in o {
+        if known.contains(&k.as_str()) || v.is_null() || v.as_bool() == Some(false) {
+            continue;
+        }
+        out.push(match (k.as_str(), v) {
+            ("run_in_background", Value::Bool(true)) => "It runs in the background: it keeps running after the turn \
+                                                          ends, and stopping the turn or taking driving back does not \
+                                                          stop it."
+                .to_string(),
+            ("replace_all", Value::Bool(true)) => "It replaces every match in the file, not only the one shown.".into(),
+            ("dangerouslyDisableSandbox", Value::Bool(true)) => "It asks to run outside the sandbox.".into(),
+            ("timeout", Value::Number(n)) => format!("Time limit: {n} ms."),
+            _ => format!("{k}: {}", serde_json::to_string(v).unwrap_or_default()),
+        });
+    }
+    out
+}
+
+/// What a permission request asks besides what `shown` draws first: for a command or an edit, the settings that change
+/// what runs (`settings`); nothing for other tools, whose whole input is shown. Hidden characters marked. `shown` ends
+/// with them, after a blank line.
+pub fn notes(tool: &str, input: &Value) -> Vec<String> {
+    let known: &[&str] = match tool {
+        "Bash" => &["command", "description", "asks"],
+        "Edit" => &["file_path", "old_string", "new_string"],
+        "Write" => &["file_path", "content"],
+        _ => return Vec::new(),
+    };
+    settings(input, known).iter().map(|n| mark_hidden(n).0).collect()
 }
 
 /// A permission request's kind, as a view names it.
@@ -504,10 +573,11 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
         Event::ToolDone { call, output, error } => {
             Event::ToolDone { call: call.clone(), output: f(output, MAX_OUTPUT), error: *error }
         }
-        Event::Ask { request, kind, tool, shown, hidden, hash, turn, by, too_large, terminal, .. } => {
+        Event::Ask { request, kind, tool, shown, hidden, hash, turn, by, too_large, terminal, notes, .. } => {
             let max = if tool == "Bash" { MAX_COMMAND } else { MAX_INPUT };
             let (shown, cut) = for_guest_field(shown, max, home);
             Event::Ask {
+                notes: notes.iter().take(16).map(|n| f(n, 300)).collect(),
                 terminal: *terminal,
                 request: request.clone(),
                 kind: kind.clone(),
@@ -539,6 +609,33 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
         Event::Ended { why, reopen: _ } => Event::Ended { why: f(why, 1000), reopen: None },
         other => other.clone(),
     })
+}
+
+/// An event as the host's own views get it: every text that came from the agent, its tools or a teammate with its
+/// hidden and direction characters marked (`mark_hidden`), so none of them reverses or hides text on the host's screen.
+/// A permission request and the gate's call are marked already.
+pub fn for_host(ev: Event) -> Event {
+    let m = |t: String| {
+        if crate::util::hidden_char(&t).is_none() && !t.contains(['\u{200C}', '\u{200D}']) {
+            t
+        } else {
+            mark_hidden(&t).0
+        }
+    };
+    match ev {
+        Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
+            Event::TurnStarted { turn, source, by, suggested_by, at, text: m(text) }
+        }
+        Event::Text { turn, text } => Event::Text { turn, text: m(text) },
+        Event::Tool { turn, call, name, input } => Event::Tool { turn, call, name, input: m(input) },
+        Event::ToolDone { call, output, error } => Event::ToolDone { call, output: m(output), error },
+        Event::Waiting { items } => {
+            Event::Waiting { items: items.into_iter().map(|i| WaitingItem { text: m(i.text), ..i }).collect() }
+        }
+        Event::Notice { kind, text } => Event::Notice { kind, text: m(text) },
+        Event::Ended { why, reopen } => Event::Ended { why: m(why), reopen },
+        other => other,
+    }
 }
 
 /// The size of an item on the wire.
@@ -710,6 +807,69 @@ mod tests {
     }
 
     #[test]
+    fn what_changes_what_runs_is_shown_with_it() {
+        // Measured on the real Claude Code: a command it asks to run in the background outlives a stop.
+        let bg = json!({ "command": "sleep 20 && touch bg.txt", "description": "d", "run_in_background": true });
+        let (s, _) = shown("Bash", &bg);
+        assert!(s.starts_with("sleep 20 && touch bg.txt\n\nIt runs in the background"), "{s}");
+        assert!(in_background("Bash", &bg) && !in_background("Bash", &json!({ "command": "ls" })));
+        assert!(!in_background("Bash", &json!({ "command": "ls", "run_in_background": false })));
+        assert_eq!(notes("Bash", &bg).len(), 1);
+        assert!(s.ends_with(&notes("Bash", &bg)[0]), "a view finds the notes at the end of what is shown");
+        let all = json!({ "command": "x", "timeout": 600000, "dangerouslyDisableSandbox": true, "newField": [1] });
+        let n = notes("Bash", &all);
+        assert!(n.contains(&"Time limit: 600000 ms.".to_string()), "{n:?}");
+        assert!(n.contains(&"It asks to run outside the sandbox.".to_string()), "{n:?}");
+        assert!(n.contains(&"newField: [1]".to_string()), "a field Huddle does not know is shown too: {n:?}");
+        let e = json!({ "file_path": "/w/a.rs", "old_string": "a", "new_string": "b", "replace_all": true });
+        let (s, _) = shown("Edit", &e);
+        assert_eq!(s, "/w/a.rs\n- a\n+ b\n\nIt replaces every match in the file, not only the one shown.");
+        // Nothing more for a plain command, or for a tool whose whole input is shown.
+        assert!(notes("Bash", &json!({ "command": "ls", "description": "list" })).is_empty());
+        assert!(notes("WebFetch", &json!({ "url": "u", "x": true })).is_empty());
+    }
+
+    #[test]
+    fn joiners_next_to_ascii_are_marked_and_emoji_keep_theirs() {
+        assert_eq!(mark_hidden("echo ok\u{200D}"), ("echo ok[U+200D]".to_string(), 1));
+        assert_eq!(mark_hidden("r\u{200C}m").1, 1);
+        assert_eq!(mark_hidden("\u{200D}x").1, 1);
+        // A family emoji, and a Persian word with a non-joiner, are left as they are.
+        assert_eq!(mark_hidden("\u{1F468}\u{200D}\u{1F469}").1, 0);
+        assert_eq!(mark_hidden("\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}").1, 0);
+        // A hidden character right after another is marked too.
+        assert_eq!(mark_hidden("a\u{202E}\u{200B}b"), ("a[U+202E][U+200B]b".to_string(), 2));
+    }
+
+    #[test]
+    fn the_host_s_views_get_direction_characters_marked_everywhere() {
+        let ev = Event::TurnStarted {
+            turn: 1,
+            source: "host".into(),
+            by: None,
+            suggested_by: None,
+            at: 0,
+            text: "echo \u{202E}gnp.exe".into(),
+        };
+        let Event::TurnStarted { text, .. } = for_host(ev) else { panic!() };
+        assert_eq!(text, "echo [U+202E]gnp.exe");
+        for ev in [
+            Event::Text { turn: 1, text: "a\u{2066}b".into() },
+            Event::Tool { turn: 1, call: "c".into(), name: "Read".into(), input: "f\u{202E}.rs".into() },
+            Event::ToolDone { call: "c".into(), output: "o\u{200B}".into(), error: false },
+            Event::Notice { kind: "note".into(), text: "n\u{202D}".into() },
+            Event::Waiting {
+                items: vec![WaitingItem { code: "A".into(), person: "bob".into(), text: "s\u{202E}".into(), at: 0 }],
+            },
+        ] {
+            let out = serde_json::to_string(&for_host(ev)).unwrap();
+            assert!(out.contains("[U+") && !out.contains(['\u{202E}', '\u{2066}', '\u{200B}', '\u{202D}']), "{out}");
+        }
+        let plain = Event::Text { turn: 1, text: "plain".into() };
+        assert_eq!(for_host(plain.clone()), plain);
+    }
+
+    #[test]
     fn the_hash_binds_request_tool_and_input() {
         let i = json!({ "command": "ls", "description": "list" });
         let h = ask_hash("r1", "Bash", &i);
@@ -740,6 +900,7 @@ mod tests {
             too_large: false,
             cut: false,
             terminal: false,
+            notes: vec![],
         };
         let Some(Event::Ask { cut, hash, .. }) = for_guest(&ask, "/home/alice") else { panic!() };
         assert!(cut && hash == "h");

@@ -59,6 +59,8 @@ use tokio::{
 };
 
 const GIT_TTL: Duration = Duration::from_secs(30);
+/// How often the daemon looks whether its home folder is still there (a choice).
+const HOME_CHECK: Duration = Duration::from_secs(5);
 const MAX_WAIT: u64 = 600;
 
 /// Runs the daemon. Only one runs per state folder (`HUDDLE_HOME`): a second one exits, or with `service` waits its turn.
@@ -115,6 +117,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().settings_loop());
     tokio::spawn(daemon.clone().joined_loop());
     tokio::spawn(daemon.clone().history_prune_loop());
+    tokio::spawn(daemon.clone().home_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -743,19 +746,25 @@ impl Daemon {
         }
     }
 
+    /// Exits once its home folder is gone (deleted with what it held, as a test's temporary home is): a daemon whose
+    /// lock file no longer exists is one nothing can reach or stop, and it would go on calling the network.
+    async fn home_loop(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(HOME_CHECK).await;
+            if !paths::lock().exists() {
+                log(&format!("{} is gone: exiting", paths::home().display()));
+                self.exit_soon();
+                return;
+            }
+        }
+    }
+
     /// Exits shortly (after the reply goes out). The service manager, or the next client, starts a fresh
     /// daemon, which picks up changed config and team state.
     fn restart_soon(self: &Arc<Self>) {
         let this = self.clone();
         tokio::spawn(async move {
-            // Guests of sessions hosted here hear why their join ends.
-            this.drive_shutdown();
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            if let Some(net) = this.net() {
-                net.shutdown().await;
-            }
-            #[cfg(unix)]
-            let _ = std::fs::remove_file(paths::socket());
+            this.shut_down().await;
             // Windows has no service manager to bring us back: start the one that takes over once we're gone.
             #[cfg(windows)]
             if crate::setup::service_installed() {
@@ -764,6 +773,27 @@ impl Daemon {
             crate::debuglog::flush();
             std::process::exit(0);
         });
+    }
+
+    /// Exits shortly, starting no other daemon.
+    fn exit_soon(self: &Arc<Self>) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            this.shut_down().await;
+            crate::debuglog::flush();
+            std::process::exit(0);
+        });
+    }
+
+    /// Before an exit: guests of sessions hosted here hear why their join ends, the network closes, the socket goes.
+    async fn shut_down(&self) {
+        self.drive_shutdown();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        if let Some(net) = self.net() {
+            net.shutdown().await;
+        }
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(paths::socket());
     }
 
     async fn git(&self, cwd: &str) -> GitInfo {

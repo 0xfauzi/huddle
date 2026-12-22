@@ -126,10 +126,13 @@ struct Asked {
 }
 
 /// A host view of a live session: a connection that reads its stream.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct View {
     /// Bound by the host's code in a window: it may send and allow while it is the newest bound view.
     bound: Option<i64>,
+    /// A page whose last event stream closed, and when: it counts as no view from then on, though its token lives a
+    /// while longer for a reload (`web::PAGE_GRACE_MS`).
+    idle: Option<i64>,
 }
 
 /// The host's side of one live session.
@@ -213,6 +216,11 @@ struct RunState {
     last_waiting: Vec<WaitingItem>,
     /// The first `init` was checked.
     first_init: bool,
+    /// Commands the host allowed to run in the background (the last few): a stop or a take-back does not end them,
+    /// and the views are told so.
+    background: Vec<String>,
+    /// When the guests' machines were last sent the state (`live_beat`).
+    beat_at: i64,
 }
 
 /// What a guest's machine has of the live session it joined.
@@ -224,6 +232,8 @@ struct GuestLive {
     items: VecDeque<Item>,
     bytes: usize,
     not_kept: u64,
+    /// When the host's machine last sent a frame of it.
+    heard: i64,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -244,6 +254,15 @@ impl GuestLive {
     fn over(&self) -> bool {
         self.info.as_ref().is_some_and(|i| i.state == "ended")
             || self.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
+    }
+
+    /// The host's machine, which says every `beat_ms` that the session is still live, has said nothing for
+    /// `live::LOST_AFTER_MS`: it, or the connection to it, is gone. Never for a host that sends no beat (older builds).
+    fn lost(&self, now: i64) -> bool {
+        self.origin.is_some()
+            && !self.over()
+            && self.info.as_ref().is_some_and(|i| i.beat_ms > 0)
+            && now - self.heard > live::LOST_AFTER_MS
     }
 }
 
@@ -269,6 +288,16 @@ impl RunState {
             && !self.mode_fixing
     }
 
+    /// How long no host view has been open at `now`: since the last one closed, or since the last open page's event
+    /// stream closed when every view left is such a page. None while one is open.
+    fn view_gone(&self, now: i64) -> Option<i64> {
+        if self.views.is_empty() {
+            return self.no_view_since.map(|t| now - t);
+        }
+        let idle: Option<Vec<i64>> = self.views.values().map(|v| v.idle).collect();
+        idle.and_then(|v| v.into_iter().max()).map(|t| now - t)
+    }
+
     /// The newest bound view: the one that acts.
     fn acting(&self) -> Option<u64> {
         self.views.iter().filter_map(|(c, v)| v.bound.map(|b| (b, *c))).max().map(|(_, c)| c)
@@ -291,7 +320,17 @@ fn cap(text: &str, max: usize) -> String {
 /// A tool call's input as a view shows it in the transcript: a command as it is, anything else as compact JSON.
 fn tool_shown(name: &str, input: &Value) -> String {
     match (name, input.get("command").and_then(Value::as_str)) {
+        ("Bash", Some(c)) if live::in_background(name, input) => format!("{c} (in the background)"),
         ("Bash", Some(c)) => c.to_string(),
+        // Its questions or its plan; the permission request that follows shows them whole.
+        ("AskUserQuestion", _) => input["questions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|q| q["question"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        ("ExitPlanMode", _) => "a plan".into(),
         ("apply_patch", _) => input["changes"]
             .as_array()
             .into_iter()
@@ -352,7 +391,7 @@ impl Daemon {
 
     /// Puts an event on the session's stream and sends it to its guests.
     fn live_emit(&self, run: &Run, st: &mut RunState, event: Event) {
-        let item = st.push(now(), event);
+        let item = st.push(now(), live::for_host(event));
         // Kept on this machine for the page (a leaf lock).
         self.history_live(&run.session, None, Some(&run.folder), item.at, &item.event);
         let home = crate::paths::user_home().display().to_string();
@@ -711,7 +750,7 @@ impl Daemon {
                 if !d.inner.lock().unwrap().conns.contains_key(&conn) {
                     bail!("The page or terminal that asked is gone.");
                 }
-                st.views.insert(conn, View { bound: Some(now()) });
+                st.views.insert(conn, View { bound: Some(now()), idle: None });
                 st.no_view_since = None;
                 d.live_info(&run, &mut st);
                 Ok(format!("This terminal acts in the live session of {} now.", run.label))
@@ -902,7 +941,7 @@ impl Daemon {
         {
             let mut st = run.st.lock().unwrap();
             if let Some(conn) = conn.filter(|c| self.inner.lock().unwrap().conns.contains_key(c)) {
-                st.views.insert(conn, View { bound: Some(now()) });
+                st.views.insert(conn, View { bound: Some(now()), idle: None });
             } else {
                 st.no_view_since = Some(now());
             }
@@ -1077,6 +1116,7 @@ impl Daemon {
                     let canonical = crate::approval::canonical_json(&input);
                     let too_large = canonical.len() > live::MAX_SHOWN_BYTES;
                     let (shown, hidden) = if too_large { (String::new(), 0) } else { live::shown(&tool, &input) };
+                    let notes = if too_large { Vec::new() } else { live::notes(&tool, &input) };
                     let hash = live::ask_hash(&request, &tool, &input);
                     let by = match st.running.as_ref().map(|t| &t.source) {
                         Some(Source::Guest { person, .. }) => Some(person.clone()),
@@ -1103,6 +1143,7 @@ impl Daemon {
                             too_large,
                             cut: false,
                             terminal: only_terminal,
+                            notes,
                         },
                     );
                     self.live_info(run, &mut st);
@@ -1474,8 +1515,24 @@ impl Daemon {
             let _ = run.engine.interrupt();
             let text = "The guest's running turn is being stopped.".to_string();
             self.live_notice(&run, &mut st, "stopped", text);
+            self.live_background_note(&run, &mut st);
         }
         self.live_info(&run, &mut st);
+    }
+
+    /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and
+    /// may still run. Said, as Huddle cannot end them.
+    fn live_background_note(&self, run: &Run, st: &mut RunState) {
+        if st.background.is_empty() {
+            return;
+        }
+        let text = format!(
+            "A command allowed to run in the background is not stopped with the turn and may still run on {}'s \
+             computer: {}",
+            self.person,
+            st.background.join("; ")
+        );
+        self.live_notice(run, st, "still-running", text);
     }
 
     /// The live sessions hosted here and the one joined from here, by activity id, ended ones included while their
@@ -1660,6 +1717,7 @@ impl Daemon {
                 return;
             }
             self.live_sync(&run);
+            self.live_beat(&run);
             // Another holder of the session, by the registry (Claude Code; Codex's app-server owns its thread).
             let (claude_id, pid) = (run.st.lock().unwrap().claude_id.clone(), run.engine.pid());
             let others =
@@ -1691,7 +1749,7 @@ impl Daemon {
                 self.live_kick(&run.session);
             }
             // No host view.
-            let gone = run.st.lock().unwrap().no_view_since.map(|t| now() - t);
+            let gone = run.st.lock().unwrap().view_gone(now());
             match gone {
                 Some(ms) if ms >= end_after => {
                     let why = format!("no host view was open for {} minutes", end_after / 60_000);
@@ -1707,6 +1765,20 @@ impl Daemon {
                 _ => {}
             }
             let _ = tokio::time::timeout(Duration::from_millis(live::OPEN_CHECK_MS), woke).await;
+        }
+    }
+
+    /// Every `live::BEAT_MS`: each guest's machine gets the session's state again, so it can tell when the host is gone.
+    fn live_beat(&self, run: &Run) {
+        let mut st = run.st.lock().unwrap();
+        if now() - st.beat_at < live::BEAT_MS as i64 || st.ended.is_some() {
+            return;
+        }
+        st.beat_at = now();
+        let home = crate::paths::user_home().display().to_string();
+        let info = st.last_info.clone().map(|i| Box::new(guest_info(i, &home)));
+        for (peer, link) in st.peers.clone() {
+            self.send_live(&peer, link, Wire::LiveState { session: run.session.clone(), info: info.clone() });
         }
     }
 
@@ -1885,6 +1957,7 @@ impl Daemon {
             held: st.held.clone(),
             state: if st.ended.is_some() { "ended" } else { "live" }.into(),
             acting: false,
+            beat_ms: live::BEAT_MS,
         }
     }
 
@@ -1907,11 +1980,8 @@ impl Daemon {
                 let _ = run.engine.interrupt();
             }
         }
-        // The end goes to the guests while they are still joined; then hosting ends (they are told, their waiting
-        // inputs dropped), and the process is closed.
         {
             let mut st = run.st.lock().unwrap();
-            let reopen = run.reopen(&st);
             for (request, _) in std::mem::take(&mut st.pending) {
                 let ev = Event::Answered { request, outcome: "cancelled".into(), by: "cancelled".into() };
                 self.live_emit(&run, &mut st, ev);
@@ -1921,6 +1991,14 @@ impl Daemon {
                 self.live_emit(&run, &mut st, Event::TurnEnded { turn: t.turn, how: how.into() });
             }
             self.live_info(&run, &mut st);
+        }
+        // The process is closed first, so the command to reopen the session is shown only once nothing else holds it
+        // (R4). Then the end goes to the guests while they are still joined, and hosting ends (they are told, their
+        // waiting inputs dropped).
+        run.engine.close().await;
+        {
+            let mut st = run.st.lock().unwrap();
+            let reopen = run.reopen(&st);
             let why = if run.codex() {
                 format!("{why}. Your Codex terminal keeps the session: go on there")
             } else {
@@ -1929,7 +2007,6 @@ impl Daemon {
             self.live_emit(&run, &mut st, Event::Ended { why, reopen });
         }
         self.live_end_hosting(id, why);
-        run.engine.close().await;
         self.save_started(id, None);
         log(&format!("the live session of {} ended: {why}", run.label));
     }
@@ -1982,10 +2059,16 @@ impl Daemon {
             tokio::pin!(woke);
             woke.as_mut().enable();
             let page = self.live_page(conn, sel.as_deref(), after)?;
-            if !page.items.is_empty() || page.ended || tokio::time::Instant::now() >= deadline {
+            if !page.items.is_empty() || page.ended || page.lost || tokio::time::Instant::now() >= deadline {
                 return Ok(page);
             }
-            if tokio::time::timeout_at(deadline, woke).await.is_err() {
+            // A guest's page looks again every second: the host's machine going quiet changes nothing that wakes it.
+            let until = if page.role == "guest" {
+                deadline.min(tokio::time::Instant::now() + Duration::from_secs(1))
+            } else {
+                deadline
+            };
+            if tokio::time::timeout_at(until, woke).await.is_err() && until == deadline {
                 return self.live_page(conn, sel.as_deref(), after);
             }
         }
@@ -2009,14 +2092,17 @@ impl Daemon {
                 if let Some(conn) = conn
                     && st.ended.is_none()
                 {
-                    st.views.entry(conn).or_insert(View { bound: None });
+                    st.views.entry(conn).or_default().idle = None;
                     st.no_view_since = None;
                     st.gave_back = false;
                 }
                 let items = take(&st.items);
                 let acting = conn.is_some() && st.acting() == conn;
                 let first = st.items.front().map_or(st.seq + 1, |i| i.seq);
-                let ended = st.ended.is_some() && items.last().is_none_or(|i| i.seq == st.seq);
+                // Over once its end is on the stream (it follows the process's exit) and this page holds it.
+                let ended = st.ended.is_some()
+                    && st.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
+                    && items.last().is_none_or(|i| i.seq == st.seq);
                 let mut info = st.last_info.clone();
                 if let Some(i) = info.as_mut() {
                     i.acting = acting;
@@ -2032,6 +2118,7 @@ impl Daemon {
                     ended,
                     bound: conn.and_then(|c| st.views.get(&c)).is_some_and(|v| v.bound.is_some()),
                     acting,
+                    lost: false,
                 })
             }
             Err(e) => {
@@ -2054,7 +2141,12 @@ impl Daemon {
                         return Ok(LivePage { role: "starting".into(), last: after, ..Default::default() });
                     }
                 }
-                // This machine's join.
+                // This machine's join. Taken apart from the live state's lock, which is never held while `joined` is.
+                let joined_of = {
+                    let l = self.live.lock().unwrap();
+                    l.guest.origin.map(|o| (o, l.guest.session.clone()))
+                };
+                let ended_there = joined_of.is_some_and(|(o, s)| self.join_ended_with(&o, &s));
                 let l = self.live.lock().unwrap();
                 let g = &l.guest;
                 if g.origin.is_some()
@@ -2062,7 +2154,10 @@ impl Daemon {
                 {
                     let items = take(&g.items);
                     let ended = g.over();
+                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed).
+                    let lost = !ended && (g.lost(now()) || ended_there);
                     return Ok(LivePage {
+                        lost,
                         role: "guest".into(),
                         session: g.session.clone(),
                         label: g.info.as_ref().map(|i| i.label.clone()).unwrap_or_default(),
@@ -2080,13 +2175,33 @@ impl Daemon {
         }
     }
 
+    /// The page of the connection `conn` has no event stream open since `at` (its tab closed, or it reloads): it counts
+    /// as no view until a stream of it reads again.
+    pub(super) fn live_conn_idle(&self, conn: u64, at: i64) {
+        let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+        for run in runs {
+            if let Some(v) = run.st.lock().unwrap().views.get_mut(&conn) {
+                v.idle = Some(at);
+            }
+        }
+    }
+
     /// The connection `conn` closed: it is no longer a view.
     pub(super) fn live_conn_closed(&self, conn: u64) {
         let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
         for run in runs {
             let mut st = run.st.lock().unwrap();
-            if st.views.remove(&conn).is_some() && st.views.is_empty() && st.ended.is_none() {
-                st.no_view_since = Some(now());
+            if let Some(v) = st.views.remove(&conn) {
+                // A view was open until it closed, or until its page's stream did: no view since then at the latest.
+                let until = v.idle.unwrap_or_else(now);
+                for w in st.views.values_mut() {
+                    if let Some(i) = w.idle.as_mut() {
+                        *i = (*i).max(until);
+                    }
+                }
+                if st.views.is_empty() && st.ended.is_none() {
+                    st.no_view_since = Some(until);
+                }
             }
         }
         // Ended sessions no view reads go after a while.
@@ -2313,8 +2428,24 @@ impl Daemon {
         let mut st = run.st.lock().unwrap();
         let full = pending_id(&st, request)?;
         let a = st.pending.get(&full).cloned().expect("found above");
-        if !hash.is_empty() && a.hash != hash && !a.hash.starts_with(hash) {
+        // The whole hash: a part of it would prove little about what was shown.
+        if !hash.is_empty() && a.hash != hash {
             bail!("That request changed: look again.");
+        }
+        // A command in the background outlives the turn: a take-back or a stop would not end it.
+        let guest_turn = match st.running.as_ref().map(|t| &t.source) {
+            Some(Source::Guest { person, .. }) => Some(person.clone()),
+            Some(Source::SelfStarted { by: Some((p, _)) }) => Some(p.clone()),
+            _ => None,
+        };
+        if let (Some(g), Answer::Allow { .. }) = (&guest_turn, &answer)
+            && live::in_background(&a.tool, &a.input)
+        {
+            bail!(
+                "This command would run in the background: it would keep running after you stop {g}'s turn or take \
+                 driving back. Huddle does not allow one in a guest's turn. Deny it; run it in a turn of your own if \
+                 you want it."
+            );
         }
         if hash.is_empty() && matches!(answer, Answer::Allow { .. }) {
             bail!("An allow names the request's hash.");
@@ -2340,6 +2471,13 @@ impl Daemon {
         };
         run.engine.answer(&full, &a.input, &answer).map_err(|e| anyhow!(e))?;
         st.pending.remove(&full);
+        if matches!(answer, Answer::Allow { .. }) && live::in_background(&a.tool, &a.input) {
+            let c = a.input.get("command").and_then(Value::as_str).unwrap_or_default();
+            st.background.push(util::one_line(c, 300));
+            if st.background.len() > 8 {
+                st.background.remove(0);
+            }
+        }
         let outcome = if matches!(answer, Answer::Allow { .. }) { "allowed" } else { "denied" };
         let ev = Event::Answered { request: full, outcome: outcome.into(), by: self.person.clone() };
         self.live_emit(run, &mut st, ev);
@@ -2372,10 +2510,21 @@ impl Daemon {
             None => format!("{} stopped the turn.", self.person),
         };
         self.live_notice(run, &mut st, "stopped", text);
+        self.live_background_note(run, &mut st);
         Ok("Stopping.".into())
     }
 
     // The guest's side.
+
+    /// Why nothing may be sent from this machine's join now, if it may not: the host's machine of the live session it
+    /// joined went quiet (`GuestLive::lost`).
+    pub(super) fn live_guest_lost(&self) -> Option<String> {
+        let l = self.live.lock().unwrap();
+        l.guest.lost(now()).then(|| {
+            let host = l.guest.info.as_ref().map(|i| i.host.clone()).unwrap_or_default();
+            format!("The connection to {host}'s computer is gone: nothing was sent. Join again once it is back.")
+        })
+    }
 
     /// The guest asks to stop the running turn of the live session it joined.
     fn live_guest_stop(&self) -> Result<String> {
@@ -2424,6 +2573,7 @@ impl Daemon {
             l.guest = GuestLive { origin: Some(peer), session, ..Default::default() };
         }
         l.guest.info = info.map(|i| *i);
+        l.guest.heard = now();
         drop(l);
         self.live_changed.notify_waiters();
     }
@@ -2445,6 +2595,7 @@ impl Daemon {
         if g.origin != Some(peer) || g.session != session {
             *g = GuestLive { origin: Some(peer), session, ..Default::default() };
         }
+        g.heard = now();
         let home = String::new();
         // Held to the caps here too, whatever the host's machine did.
         let Some(event) = live::for_guest(&item.event, &home) else { return };
@@ -2657,7 +2808,7 @@ mod tests {
             )
             .await
             .unwrap();
-        run.st.lock().unwrap().views.insert(HOST_CONN, View { bound: Some(now()) });
+        run.st.lock().unwrap().views.insert(HOST_CONN, View { bound: Some(now()), idle: None });
         run
     }
 
@@ -2788,6 +2939,11 @@ mod tests {
         // Another hash, or none, is not this request.
         let e = w.a.live_act(HOST_CONN, None, answer("00ff", allow())).await.unwrap_err();
         assert!(e.to_string().contains("changed"), "{e}");
+        // Nor is a part of its hash, however long: the whole hash names what was shown.
+        for part in [&hash[..1], &hash[..16], &hash[..63]] {
+            let e = w.a.live_act(HOST_CONN, None, answer(part, allow())).await.unwrap_err();
+            assert!(e.to_string().contains("changed"), "{part}: {e}");
+        }
         // Nothing answers it by itself: it still waits, and nothing was written.
         assert!(asked(&run).is_empty());
         assert_eq!(run.st.lock().unwrap().pending.len(), 1);
@@ -2877,6 +3033,112 @@ mod tests {
         assert!(asked(&run).is_empty());
         let ev = events(&run);
         assert!(ev.iter().any(|e| matches!(e, Event::TurnEnded { how, .. } if how == "interrupted")), "{ev:?}");
+    }
+
+    #[tokio::test]
+    async fn a_background_command_is_never_allowed_in_a_guest_s_turn_and_a_stop_says_it_may_still_run() {
+        let w = world();
+        let run = live(&w).await;
+        bob_in(&w).await;
+        w.a.pass_for_test(&w.id, "bob", w.b.key.public(), 60).unwrap();
+        pump_all(&w);
+        w.b.guest_send("start the server", Role::Drive).unwrap();
+        pump_all(&w);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        w.a.live_out(&run, init("default"));
+        let bg = serde_json::json!({ "command": "sleep 20 && touch bg.txt", "run_in_background": true });
+        w.a.live_out(
+            &run,
+            Out::Ask { request: "r-b".into(), tool: "Bash".into(), input: bg.clone(), only_terminal: false },
+        );
+        asked(&run);
+        // The request says so, apart and in its text.
+        let notes = events(&run).iter().find_map(|e| match e {
+            Event::Ask { notes, shown, .. } => Some((notes.clone(), shown.clone())),
+            _ => None,
+        });
+        let (notes, shown) = notes.expect("asked");
+        assert!(notes.len() == 1 && notes[0].starts_with("It runs in the background") && shown.ends_with(&notes[0]));
+        let (_, hash) = pending(&run);
+        let allow =
+            Action::Answer { request: "r-b".into(), hash: hash.clone(), answer: Answer::Allow { answers: None } };
+        let e = w.a.live_act(HOST_CONN, None, allow).await.unwrap_err();
+        assert!(e.to_string().contains("does not allow one in a guest's turn"), "{e}");
+        assert!(asked(&run).is_empty(), "nothing was written");
+        let deny = Action::Answer { request: "r-b".into(), hash, answer: Answer::Deny { message: String::new() } };
+        w.a.live_act(HOST_CONN, None, deny).await.unwrap();
+        w.a.live_out(&run, done());
+        // In the host's own turn the host may allow it; a stop then says it is not stopped with the turn.
+        w.a.take(Some(&w.id), false).unwrap();
+        pump_all(&w);
+        w.a.live_act(HOST_CONN, None, Action::Prompt { text: "mine".into(), seen: 0, take: false }).await.unwrap();
+        until(|| run.st.lock().unwrap().running.as_ref().is_some_and(|t| t.source == Source::Host)).await;
+        w.a.live_out(&run, init("default"));
+        w.a.live_out(&run, Out::Ask { request: "r-c".into(), tool: "Bash".into(), input: bg, only_terminal: false });
+        let (_, hash) = pending(&run);
+        let allow = Action::Answer { request: "r-c".into(), hash, answer: Answer::Allow { answers: None } };
+        w.a.live_act(HOST_CONN, None, allow).await.unwrap();
+        w.a.live_act(HOST_CONN, None, Action::Stop).await.unwrap();
+        let still = events(&run).iter().find_map(|e| match e {
+            Event::Notice { kind, text } if kind == "still-running" => Some(text.clone()),
+            _ => None,
+        });
+        assert!(still.as_deref().is_some_and(|t| t.contains("sleep 20 && touch bg.txt")), "{still:?}");
+    }
+
+    #[tokio::test]
+    async fn a_page_whose_stream_closed_counts_as_no_view_from_then() {
+        let w = world();
+        let run = live(&w).await;
+        assert_eq!(run.st.lock().unwrap().view_gone(now()), None);
+        // Its tab closed 31 s ago: past the grace, though its token is still there for a reload.
+        let at = now() - 31_000;
+        w.a.live_conn_idle(HOST_CONN, at);
+        let gone = run.st.lock().unwrap().view_gone(now()).unwrap();
+        assert!(gone >= live::VIEW_GRACE_MS, "{gone}");
+        // The token going later does not start the clock again.
+        w.a.live_conn_closed(HOST_CONN);
+        let gone = run.st.lock().unwrap().view_gone(now()).unwrap();
+        assert!(gone >= live::VIEW_GRACE_MS, "{gone}");
+        // A page that reads again is a view again.
+        w.a.live_page(Some(HOST_CONN), None, 0).unwrap();
+        assert_eq!(run.st.lock().unwrap().view_gone(now()), None);
+        // A view still open keeps a closed page's clock from running; once it closes, the clock starts from then.
+        w.a.live_page(Some(901), None, 0).unwrap();
+        w.a.live_conn_idle(HOST_CONN, now() - 60_000);
+        assert_eq!(run.st.lock().unwrap().view_gone(now()), None);
+        w.a.live_conn_closed(901);
+        assert!(run.st.lock().unwrap().view_gone(now()).unwrap() < 1000);
+    }
+
+    #[tokio::test]
+    async fn a_guest_s_machine_shows_the_host_gone_when_its_beat_stops() {
+        let w = world();
+        let run = live(&w).await;
+        bob_in(&w).await;
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.info.as_ref().is_some_and(|i| i.beat_ms == live::BEAT_MS) && !page.lost);
+        // The host's machine goes quiet past the limit: lost, and nothing is sent.
+        w.b.live.lock().unwrap().guest.heard -= live::LOST_AFTER_MS + 1;
+        let page = w.b.live_page(None, None, 0).unwrap();
+        assert!(page.lost && !page.ended);
+        let e = w.b.guest_send("still there?", Role::Suggest).unwrap_err();
+        assert!(e.to_string().contains("The connection to alice's computer is gone"), "{e}");
+        assert!(take_sent(&w.b, &w.a.key.public()).is_empty(), "nothing went to alice's machine");
+        // A beat brings it back.
+        run.st.lock().unwrap().beat_at = 0;
+        w.a.live_beat(&run);
+        pump_all(&w);
+        assert!(!w.b.live_page(None, None, 0).unwrap().lost);
+        // A host that sends no beat (an older build) is never taken for gone.
+        if let Some(i) = w.b.live.lock().unwrap().guest.info.as_mut() {
+            i.beat_ms = 0;
+        }
+        w.b.live.lock().unwrap().guest.heard -= 10 * live::LOST_AFTER_MS;
+        assert!(!w.b.live_page(None, None, 0).unwrap().lost);
+        // The link closing ends the join from alice's side: gone at once, beat or not.
+        w.b.joined_link_closed(&w.a.key.public(), B_LINK);
+        assert!(w.b.live_page(None, None, 0).unwrap().lost);
     }
 
     #[tokio::test]

@@ -2457,19 +2457,30 @@ was not checked.
    pressing `y` there resolved a request of a turn another client started).
 3. The daemon keeps it pending and sends `Ask` to every page. `shown` is the whole input, never cut, with each
    character that `util::hidden_char` reports replaced by a mark such as `[U+200B]` at its place and counted, and for
-   an edit the change as `+` and `-` lines with the file path first; `hash` is blake3 (context `huddle live ask v1`)
+   an edit the change as `+` and `-` lines with the file path first. A zero-width joiner or non-joiner is marked too
+   unless it sits between two characters that are neither ASCII nor spaces (an emoji sequence, a script that joins).
+   For a command or an edit, every other field of the input follows after a blank line, and again in `notes` for the
+   page to draw apart as warnings: `run_in_background` ("It runs in the background: it keeps running after the turn
+   ends, and stopping the turn or taking driving back does not stop it."), `replace_all` ("It replaces every match in
+   the file, not only the one shown."), `dangerouslyDisableSandbox`, `timeout`, and any field Huddle does not know as
+   its name and JSON value, so nothing that changes what runs is left out (found in review: before, only the command
+   was shown). `hash` is blake3 (context `huddle live ask v1`)
    over the request id, the tool and the canonical input. The host's page shows Allow once and Deny (and the choices of
    a question); a guest's page shows the same text with no buttons. An input larger than 1 MiB (a choice) is not sent
    whole: the host's page says it is too large to show, and Allow is refused for it. A guest's copy follows the
    watch-full caps (see "What guests see").
 4. Only `POST /api/answer` from a host page answers it (an allow or a question's answer only from the acting page, a
    deny from any host page of the session), and the daemon takes it only if the request still waits, the `hash` the page
-   sends equals the request's, and at least 700 ms (a choice) have passed since the daemon put that `Ask` on the page's
+   sends equals the request's whole hash (found in review: any prefix of it, one character too, was taken), and at
+   least 700 ms (a choice) have passed since the daemon put that `Ask` on the page's
    stream. Allow sends the call's own input back unchanged (with the chosen answers for a question, measured to reach
    the model), never `updatedPermissions`, so nothing is allowed beyond the one call. Deny sends the host's reason, from
    a bound page only (see "Binding"). For Codex only `accept` or `decline` is ever sent, never a decision for the whole
    session; if the host answered in the terminal first, the page gets `Answered { by: terminal }` (the daemon cannot
-   tell the terminal from another client; it says "answered in your Codex terminal").
+   tell the terminal from another client; it says "answered in your Codex terminal"). An allow of a Claude Code command
+   with `run_in_background` is refused while the turn is a guest's (or one the agent started while a guest drove): such
+   a command outlives a stop and a take-back (see "Interrupt"), so the host can only deny it there, and can run it in a
+   turn of their own.
 5. Nothing answers it otherwise. There is no time limit: it stays pending until the host answers, the turn is
    interrupted, or the session ends (Phase 7: none timed out in 180 s for Claude Code or 120 s for Codex). An
    interrupt made Claude Code withdraw the request (`control_cancel_request`) and a late allow then ran nothing
@@ -2496,6 +2507,11 @@ anything more, and the pages get `Notice { mode-restored }`. A tighter mode is l
   same write as the user message it should stop did nothing: the turn ran and answered, and the response was
   `still_queued: []` (measured once). So a stop that is wanted while a turn is being written or has not yet sent its
   `init` is kept, and the daemon sends `interrupt` again at each message of that turn until its `result` comes.
+- **Claude Code, a command in the background**: measured in review on the real Claude Code (its smallest model, one run): a command
+  allowed with `run_in_background` kept running after the same `interrupt` a stop and a take-back send, made its file
+  29 s after the allow, and Claude Code then started a turn by itself. Huddle has no request that ends it, so it does
+  not allow one in a guest's turn ("Permission requests", 4), and after a stop or a take-back it tells the pages, with
+  `Notice { still-running }`, which commands it allowed to run in the background and that they may still run.
 - **Codex**: `turn/interrupt` with the turn id, then `thread/backgroundTerminals/list` with the thread id and
   `thread/backgroundTerminals/terminate` for each process it lists. Measured: `turn/interrupt` alone marked the turn
   `interrupted` but the command kept running and made its file, 3 runs of 3; the command ran under the app-server's
@@ -2544,8 +2560,10 @@ not in the sealed approval record: adding a row kind there would change what old
 - **Claude Code**: the page's "End live session", or `huddle live end`. The daemon stops taking inputs and drops the
   queue (each guest gets a `dropped` receipt), interrupts a running turn, closes its side of the socket pair, waits
   10 s (a choice) for the process to exit, then sends SIGTERM (measured: exit within 0.5 s, the running command
-  killed, the `SessionEnd` hook ran), then SIGKILL after 5 s (a choice). It removes the `live_running` row, ends
-  hosting, and tells the host: "Reopen it in Claude Code: cd FOLDER && claude --resume ID", with the id the stream
+  killed, the `SessionEnd` hook ran), then SIGKILL after 5 s (a choice), and waits up to 5 s more for the exit. Only
+  then does it put `Ended` on the stream (found in review: it came before the process had exited, so a host who
+  reopened at once could briefly have two holders). It removes the `live_running` row, ends hosting, and tells the
+  host: "Reopen it in Claude Code: cd FOLDER && claude --resume ID", with the id the stream
   reported last (`/clear` gives a new id, measured). An interactive `claude --resume` takes the permission mode from the
   transcript (measured for `acceptEdits`), so the host should get their mode back because step 8 passed it (inferred:
   the rows of a run with the flag were not read). Whether the Claude desktop app can reopen a session in this way is
@@ -2593,11 +2611,11 @@ something Huddle can stop.
 
 | What dies | What happens | What the host is told |
 | --- | --- | --- |
-| Host's daemon, Claude Code | The socket pair closes. No new turn can arrive. A running turn whose calls need no answer finishes and Claude Code exits by itself (measured: 22.5 s after, the allowed command done); a call that needs an answer fails ("Stream closed") and Claude Code exits (measured: 12.0 s after, nothing ran). Waiting prompts were in memory only and are gone. | After restart, from `live_running` and the registry: "Claude Code (pid N) started for SESSION may still be finishing a turn; when `huddle live status` shows it gone, reopen it with claude --resume ID." Guests lose the link and their pages say the host's computer is gone. |
+| Host's daemon, Claude Code | The socket pair closes. No new turn can arrive. A running turn whose calls need no answer finishes and Claude Code exits by itself (measured: 22.5 s after, the allowed command done); a call that needs an answer fails ("Stream closed") and Claude Code exits (measured: 12.0 s after, nothing ran). Waiting prompts were in memory only and are gone. | After restart, from `live_running` and the registry: "Claude Code (pid N) started for SESSION may still be finishing a turn; when `huddle live status` shows it gone, reopen it with claude --resume ID." Guests: the host's machine sends `live_state` again every 5 s (a choice); a guest's machine that hears nothing of the session for 20 s (a choice) shows "The connection to alice's computer is gone" and sends nothing typed after that, whether or not the link has closed (found in review: the page stayed live, with Suggest, for at least 45 s after the host's daemon was killed). |
 | Host's daemon, Codex | The connection closes; the host's terminal goes on. Whether a turn Huddle started goes on is unverified; the host sees it in the terminal and can press Esc. | After restart nothing is live; go live again. |
 | Claude Code exits or crashes | End of stream: `Ended` with the exit code; the queue is dropped with `dropped` receipts; pending requests go with it. | "Claude Code exited (CODE). Reopen it with claude --resume ID." |
 | Codex's app-server stops | The connection closes: `Ended`. | "Codex's app-server stopped; your Codex terminal shows its state." |
-| Every host page closes or loses its stream | After 30 s (a choice, for a reload or a sleeping laptop): the driver right comes back to the host (`host-page-gone`, stopping a guest's turn), no guest input is released, pending requests stay pending, the agent stays running. After 15 minutes with no host page (a choice, the same as the queue's limit): the end sequence. | On the terminal that started it, and by `huddle live status`: "no page is open: run huddle live". |
+| Every host page closes or loses its stream | After 30 s from the moment the last host page's event stream closed (a choice, for a reload or a sleeping laptop; found in review: the page token's own 30 s ran first, so it took 62 s): the driver right comes back to the host (`host-page-gone`, stopping a guest's turn), no guest input is released, pending requests stay pending, the agent stays running. After 15 minutes with no host page (a choice, the same as the queue's limit): the end sequence. | On the terminal that started it, and by `huddle live status`: "no page is open: run huddle live". |
 | A guest's page closes | After 30 s with no page of that join open: the guest leaves (`join_leave`), as when a join view closes. | The host's page shows who left. |
 | The link, or a guest's daemon | As now (`left`, `grant-ended`); in addition the guest's waiting prompts are dropped and their running turn is stopped. | The host's page shows it; the guest's page says the connection is gone, keeps the unsent text, and offers "Join again". |
 | A guest's grant ends during their turn | Found within 2 s; the driver right comes back to the host and the turn is stopped. | The host's page shows it. |
@@ -2620,7 +2638,9 @@ Three frames appended to the frame enum, sent only on a link whose other end ann
 `Net::live_tx` like `Net::joined_tx`) and ignored from any other:
 
 - `live_state { session, info }` (host to guest): the hosted session is live, with `live::Info`, or (`info` absent) no
-  longer. It goes to every active machine of a person whom `Daemon::may_use` gives watch-full over the session, not
+  longer. While the session is live the host's machine sends it again to each joined guest every 5 s, and `Info` says
+  so in `beat_ms`; a guest's machine uses the silence to tell that the host is gone only when `beat_ms` is there, so a
+  host of an older build, which sends none, is never taken for gone. It goes to every active machine of a person whom `Daemon::may_use` gives watch-full over the session, not
   only to joined guests, so their start page can say "alice is live in SESSION"; a machine without such a grant gets
   nothing, as for joining. To a machine not joined it carries only the label, repository, agent and the names of the
   guests.
@@ -2644,7 +2664,8 @@ through the same tidying as content (printable, team links replaced) with the sa
 command 2,000, input 4,000, output 4,000, and each of the agent's messages 4,000, as a reply is now; a cut field ends
 with a marker the page shows as "shortened: alice sees it whole". One difference: a hidden character is shown as a
 mark such as `[U+200B]` instead of being taken out, so a guest sees that it is there. The host's own page gets every
-field whole (it never leaves the host's computer). Thinking is never sent. Absolute paths under the host's home
+field whole (it never leaves the host's computer), with the same marks for hidden and direction characters in every
+text that came from the agent, a tool or a teammate (`live::for_host`). Thinking is never sent. Absolute paths under the host's home
 folder are shown with `~` in its place to guests.
 
 ### The web server
@@ -2727,7 +2748,13 @@ most 2 event streams (a choice).
   another origin that tried a `fetch` with that header sent only the preflight, which was refused, and the request
   never came; a plain `no-cors` post from it did arrive, without the token and with its own `Origin`, which the checks
   above refuse;
-- at most 32 connections and 10 s to send the headers. Every size and count in this list is a choice.
+- at most 32 connections and 10 s to send the headers. When all 32 are open, the oldest connection that never had a
+  request answered with success (so never showed a launch code, a page key or a token) is closed to make room; only
+  when every one of them did is a new connection dropped. Every size and count in this list is a choice. Found in
+  review: 40 idle connections from any local user, another OS user's too, kept a real claim from being answered,
+  because new connections were dropped at the limit. This is an availability limit, not a secret: a program that keeps
+  opening connections can still slow the page down, and `huddle take` and `huddle live end` from a terminal work
+  whatever happens to the page.
 
 **Every response** has `Content-Security-Policy: default-src 'none'; script-src 'nonce-N'; style-src 'self'; font-src
 'self'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` with a fresh
@@ -2745,7 +2772,10 @@ and made no `img` element. The page draws a person's turn, the agent's text, a t
 the driver strip in different elements, and only the daemon's own events make a quiet line, a request or the strip;
 text from a guest, the model or a tool, whatever it says ("alice took driving back"), stays inside its own element.
 In every field on every page the characters `util::hidden_char` reports are drawn as marks, so a direction override
-in a model's or a tool's output cannot reorder what the page shows.
+in a model's or a tool's output cannot reorder what the page shows: the daemon marks them in what it sends to the
+host's page and to guests, the page's element builder draws any direction or invisible character left in a text as a
+mark as well, and text elements have `unicode-bidi: isolate`. Found in review: on the host's own page only the
+permission request was marked, and a U+202E in a prompt heading reversed it on screen.
 
 **What it does not protect against.** Programs running as the same user as the daemon: they can read `~/.huddle`, the
 launch file before it is claimed, the daemon's socket and, on systems that allow it, the browser's memory; and any
@@ -2938,6 +2968,14 @@ routes of "Joined sessions" stay available for Claude Code and Codex too.
   approval requests of a turn Huddle started also reach the terminal (seen once each way: a request of bob's turn showed
   on the page and in the terminal), rest on one run or on the protocol schema.
 - Up to 2 s of a guest's turn can run after their grant ends.
+- A command the host allowed to run in the background in their own turn is not stopped by a stop, a take-back or the
+  end; Huddle says so on the page, and cannot end it.
+- Claude Code's gate check before a pass (a hook heard from the live process) trusts the pid the hook reports, which
+  comes from `CLAUDE_PID` in the hook's environment, so a program of the same user could send a hook call that claims
+  to come from the live process. This is left as it is: a program that can do that can also remove Huddle's gate hook
+  from the host's settings, which no check of the pid would catch. It is part of "What it does not protect against".
+- After the host's machine goes quiet, a guest's page or view shows it as gone 20 s (a choice) after the last frame it
+  heard, looking every second; until then what the guest types is still offered.
 - Every limit above marked "a choice" is policy, not measurement.
 
 **Subscriptions.** Live mode starts the unmodified `claude` program, signed in as the host signed it in, on the host's

@@ -21,6 +21,8 @@ model), found as `claude` on her PATH. Checks that:
 - `huddle pass bob` makes bob the driver (direct, in a live session); his prompt goes in by itself in a
   <huddle-drive> frame; `huddle take` while his turn runs stops it (its command is killed: the file it would make is
   never made) and his waiting prompt is dropped;
+- with alice's daemon frozen (SIGSTOP), bob's view says the connection to alice's computer is gone once her
+  machine's beat stops (R7), what he types then is not sent, and his view says she is back once her daemon goes on;
 - killing alice's daemon (SIGKILL) closes the agent's input; the agent's waiting request fails and it exits; the
   restarted daemon says what it found in `huddle live status`, and bob is told to join again;
 - the link going (bob's daemon stopping) while bob drives gives the driver right back and stops his turn;
@@ -72,7 +74,7 @@ FAKE_LOG = os.path.join(D, "fake-claude.log")
 STREAM_LOG = os.path.join(D, "fake-stream.log")
 CLAUDE_ID = str(uuid.uuid4())
 MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in
-        ("H1", "S1", "P0", "A1", "A2", "A3", "D1", "D2", "D3", "K1", "L1", "E1", "G1", "O1", "X1")}
+        ("H1", "S1", "P0", "A1", "A2", "A3", "D1", "D2", "D3", "K1", "L1", "E1", "G1", "O1", "X1", "Z1")}
 procs = {}
 results = []
 
@@ -977,6 +979,32 @@ try:
         check("bob's waiting prompt never reached the session", not stream_in(MARK["D2"]))
         check("bob's view says he no longer drives", until(lambda: info("bob1", "live").get("driver") is None, 10))
 
+        # The host's daemon frozen (SIGSTOP): the link stays up, but its beat stops.
+        dp = daemon_pid("alice")
+        check("alice's daemon is found", dp is not None)
+        os.kill(dp, signal.SIGSTOP)
+        frozen_at = time.time()
+        try:
+            check("with alice's daemon frozen, bob's view says the connection to her computer is gone (her beat "
+                  "stopped)", until(lambda: any(r.get("lost") for r in rows("bob1", "live_lost")), 45),
+                  text_of(out_of("bob1"))[-600:])
+            print(f"   bob's view said so {time.time() - frozen_at:.1f} s after alice's daemon was frozen", flush=True)
+            type_into("bob1", f"are you there {MARK['Z1']}")
+            check("and what bob types then is not sent", until(
+                lambda: "computer is gone: nothing was sent" in text_of(out_of("bob1")), 10),
+                text_of(out_of("bob1"))[-600:])
+        finally:
+            os.kill(dp, signal.SIGCONT)
+        check("once alice's daemon goes on, bob's view says her computer is back",
+              until(lambda: any(r.get("lost") is False for r in rows("bob1", "live_lost")), 30),
+              text_of(out_of("bob1"))[-600:])
+        print(f"   (the link stayed up: bob's join did not end; frozen {time.time() - frozen_at:.1f} s in all)"
+              if "machine closed" not in text_of(out_of("bob1")) else "   the link closed while it was frozen",
+              flush=True)
+        time.sleep(2)
+        check("and his text never reached alice's view or the agent", not any(
+            MARK["Z1"] in json.dumps(r) for r in rows("view1")) and not stream_in(MARK["Z1"]), str(rows("view1")[-3:]))
+
         # The host's daemon killed while a request waits.
         type_into("view1", f"RUN: echo late {MARK['X1']}")
         check("a request waits", until(lambda: ask_id("view1", MARK["X1"]), 15))
@@ -1098,6 +1126,8 @@ try:
         check("alice's machine sends the older guest no live frame", not live_to_bob, str(live_to_bob))
         check("and its view has no live stream", not rows("bob5", "live"))
         stop("bob5")
+        # bob's machine as it was, for the Codex part that follows in `all`.
+        restart("bob")
 
         # No host view: the session ends by itself after the (shortened) end time.
         stop("view3")

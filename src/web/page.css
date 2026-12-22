@@ -154,3 +154,5 @@ button:focus-visible.ask,.shape:focus-visible,.ln:focus-visible{outline-offset:-
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .lb p,.lb.late p{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ask b,.said,.said p,.im p,.q p,.cmd,.cmd span,#peek p,.talk p,.en q,.en span,.kept,.ran b,.did-l b,#why,.code9{overflow-wrap:anywhere}.ask:not(.strip) b{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+/* text from anyone keeps its direction to itself: an override in one element cannot reorder the text around it */
+p,span,small,b,li,h1,h2,h3,mark,i,em,strong,code{unicode-bidi:isolate}

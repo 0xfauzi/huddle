@@ -36,7 +36,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
@@ -48,7 +48,7 @@ pub const MAX_BODY: usize = 32 << 10;
 pub const MAX_CLAIM_BODY: usize = 256;
 /// The request line and headers, at most: hyper's read buffer, which cannot be set lower than 8 KiB.
 pub const MAX_HEADER_BYTES: usize = 8 << 10;
-/// Open connections, at most (a choice).
+/// Open connections, at most (a choice). When full, the oldest that showed no secret yet is closed for a new one.
 pub const MAX_CONNS: usize = 32;
 /// Time to send the headers (a choice).
 pub const HEADER_SECS: u64 = 10;
@@ -86,6 +86,31 @@ pub(super) struct Web {
     launches: HashMap<String, Launch>,
     /// Pages, by their token.
     pages: HashMap<String, Page>,
+}
+
+/// The server's open connections, oldest first.
+#[derive(Default)]
+struct Conns {
+    next: u64,
+    open: Vec<Open>,
+}
+
+struct Open {
+    id: u64,
+    /// A request on it was answered with success: it showed a page token, a page key or a launch code.
+    proven: Arc<AtomicBool>,
+    task: tokio::task::AbortHandle,
+}
+
+/// Takes a connection off the list when its task ends, or is aborted.
+struct ConnGone(Arc<std::sync::Mutex<Conns>>, u64);
+
+impl Drop for ConnGone {
+    fn drop(&mut self) {
+        if let Ok(mut c) = self.0.lock() {
+            c.open.retain(|o| o.id != self.1);
+        }
+    }
 }
 
 struct Server {
@@ -420,7 +445,7 @@ impl Daemon {
         if let Some(s) = &w.server {
             return Ok(s.port);
         }
-        let open = Arc::new(AtomicUsize::new(0));
+        let conns = Arc::new(std::sync::Mutex::new(Conns::default()));
         let d = self.clone();
         let accept = tokio::spawn(async move {
             loop {
@@ -428,15 +453,33 @@ impl Daemon {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
                 };
-                if !peer.ip().is_loopback() || open.load(Ordering::SeqCst) >= MAX_CONNS {
+                if !peer.ip().is_loopback() {
                     continue;
                 }
-                open.fetch_add(1, Ordering::SeqCst);
-                let (d, open) = (d.clone(), open.clone());
-                tokio::spawn(async move {
+                let mut c = conns.lock().unwrap();
+                // Full: the oldest connection that never got a page file or an answer (it showed no token, no key and
+                // no launch code) makes room. Only when every one did is the new one dropped.
+                let mut evicted = None;
+                if c.open.len() >= MAX_CONNS {
+                    match c.open.iter().position(|o| !o.proven.load(Ordering::SeqCst)) {
+                        Some(i) => evicted = Some(c.open.remove(i).task),
+                        None => continue,
+                    }
+                }
+                c.next += 1;
+                let (id, proven) = (c.next, Arc::new(AtomicBool::new(false)));
+                let (d, conns2, p2) = (d.clone(), conns.clone(), proven.clone());
+                let task = tokio::spawn(async move {
+                    let _gone = ConnGone(conns2, id);
                     let svc = service_fn(move |req| {
-                        let d = d.clone();
-                        async move { Ok::<_, Infallible>(d.web_handle(req, port).await) }
+                        let (d, p) = (d.clone(), p2.clone());
+                        async move {
+                            let r = d.web_handle(req, port).await;
+                            if r.status().is_success() {
+                                p.store(true, Ordering::SeqCst);
+                            }
+                            Ok::<_, Infallible>(r)
+                        }
                     });
                     let _ = hyper::server::conn::http1::Builder::new()
                         .timer(TokioTimer::new())
@@ -445,8 +488,13 @@ impl Daemon {
                         .max_headers(64)
                         .serve_connection(TokioIo::new(stream), svc)
                         .await;
-                    open.fetch_sub(1, Ordering::SeqCst);
-                });
+                })
+                .abort_handle();
+                c.open.push(Open { id, proven, task });
+                drop(c);
+                if let Some(t) = evicted {
+                    t.abort();
+                }
             }
         })
         .abort_handle();
@@ -745,10 +793,18 @@ impl Daemon {
         let (d, token) = (self.clone(), token.to_string());
         tokio::spawn(async move {
             d.web_stream(conn, &tx).await;
-            let mut w = d.web.lock().unwrap();
-            if let Some(p) = w.pages.get_mut(&token) {
-                p.streams = p.streams.saturating_sub(1);
-                p.idle_since = now_ms();
+            let at = now_ms();
+            let idle = {
+                let mut w = d.web.lock().unwrap();
+                w.pages.get_mut(&token).is_some_and(|p| {
+                    p.streams = p.streams.saturating_sub(1);
+                    p.idle_since = at;
+                    p.streams == 0
+                })
+            };
+            // The page's last stream closed: for a live session it is no view from now, not once its token goes.
+            if idle {
+                d.live_conn_idle(conn, at);
             }
         });
         let stream = futures_lite::stream::unfold(rx, |mut rx| async move {
@@ -766,7 +822,7 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool)> = HashMap::new();
+        let mut said: HashMap<String, (bool, bool, bool)> = HashMap::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
         let mut ping_at = tokio::time::Instant::now();
@@ -787,7 +843,7 @@ impl Daemon {
                 if page.role == "starting" {
                     continue;
                 }
-                let state = (page.acting, page.bound);
+                let state = (page.acting, page.bound, page.lost);
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }
