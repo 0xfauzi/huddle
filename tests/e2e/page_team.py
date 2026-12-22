@@ -229,7 +229,7 @@ def up(name, size, history=True):
     print(f"everyone back on today's clock, project api with everyone, at {time.time() - t0:.0f} s", flush=True)
     ep = {w: P.cli(w, "endpoint").strip().split()[-1] for w in inn}
     json.dump({"spec": spec, "ep": ep, "link": link, "D": P.D, "people": P.people}, open(env_file(P), "w"))
-    if history:
+    if history and any("today" in x[4] or ("quiet" not in x[4] and x[3] >= 2) for x in spec):
         # The days before today: each computer's own session today, by its hooks, copied back day by day into the
         # logs of the computers that were in the team then (a session reaches a teammate's log only while both are in).
         model = None
@@ -331,6 +331,23 @@ def look(name, who, out, widths=(1440, 720, 400), dark=False, scale=1, js=None, 
 
 # ---------------------------------------------------------------- the story parts (run with `story`)
 
+SHELLISH = re.compile(r"`|\bhuddle (verify|relay|join|init|setup|up|stop|doctor|invite|team|page|project|agents|"
+                      r"endpoint|connect)\b|\b(run|type) [`']?[a-z]+ [a-z-]+", re.I)
+
+
+def no_shell(P, who, where):
+    """No words that send a person to a terminal, on the page and in every detail behind a mark of every check."""
+    P.do(who, "click", text="See every check", exact=True)
+    P.see(who, "Every check")
+    said = P.do(who, "eval", js="""(async()=>{const out=[];for(const b of document.querySelectorAll('.hc9m')){b.click();
+        await new Promise(r=>setTimeout(r,30));const d=document.querySelector('.hc9d');if(d)out.push(d.innerText)}
+        return out})()""")
+    t = P.text(who) + "\n" + "\n".join(said)
+    bad = sorted({m.group(0) for m in SHELLISH.finditer(t)})
+    P.check(f"{who}: {where}: every check read, none sends anyone to a terminal ({len(said)} read)", not bad and said,
+            [l for l in t.split("\n") if SHELLISH.search(l)][:8])
+
+
 def free_port():
     import socket
     with socket.socket() as k:
@@ -369,6 +386,8 @@ def part_computer():
         P.see("alice", "How Huddle behaves here")
         P.says_true("alice", "This computer")
         P.shot("alice", "before")
+        no_shell(P, "alice", "This computer")
+        P.shot("alice", "every-check")
         c = lambda: conf(P, "alice")
         # the daily four
         change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "held for you")

@@ -105,7 +105,7 @@ async function checkAgain(peer){Doc=null;C.redraw();try{Doc=await API.doctor(typ
    right; each check is a mark on it, named above it. A bead: it works. A small dot: a fact, neither good nor bad. An
    open ring: it could not be checked (no answer is not a fault). A black bar: something is wrong; what to do is said
    under the thread, with the button that does it where the page can. Pressing a mark reads it under its thread. */
-const plain=t=>String(t||'').replace(/\s*[(:,]?\s*[^.;:()]*`huddle[^`]*`[^.;)]*\)?/g,'').replace(/`([^`]*)`/g,'$1').replace(/\s+([.,;])/g,'$1').trim();
+const plain=t=>String(t||'').replace(/\s*[(:,]?\s*[^.;:()]*`huddle[^`]*`[^.;)]*\)?/g,'').replace(/`([^`]*)`/g,'$1').replace(/\s+([.,;])/g,'$1').replace(/\bthe daemon\b/g,'Huddle').replace(/\b1 rows\b/g,'1 row').trim();
 const cap=t=>String(t||'').replace(/^./,c=>c.toUpperCase());
 /* a check about a teammate's computer is named "person/computer": it is drawn in that person's colour, named by the computer */
 const whose=t=>{const m=/^([^/\s]+)\/(\S+)$/.exec(String(t||''));return m&&(HUD.state?.people||[]).includes(m[1])?m[1]:null};
