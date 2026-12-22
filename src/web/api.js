@@ -224,6 +224,22 @@ HUD.api={
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
+
+ /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
+ /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */
+ hosting:(after,wait)=>get('/api/hosting',{after,wait}),
+ host:session=>post('/api/host',{session}),
+ hostEnd:session=>post('/api/host/end',{session}),
+ hostCopy:code=>post('/api/host/copy',{code}),
+ hostDrop:code=>post('/api/host/drop',{code}),
+ hostPass:(session,person,minutes)=>post('/api/host/pass',{session,person,minutes}),
+ hostTake:(session,revoke)=>post('/api/host/take',{session,revoke:!!revoke}),
+ letToolsRun:session=>post('/api/resume',{session}),
+ leftoverEnd:session=>post('/api/leftover/end',{session}),
+ follow:(person,session,cur,wait)=>get('/api/follow',{person,session,events:cur?.events||0,content:cur?.content||0,wait}),
+ followStop:()=>post('/api/follow/stop',{}),
+ suggest:(text,role)=>post('/api/guest/suggest',{text,role:role||'suggest'}),
+ guestLeave:()=>post('/api/guest/leave',{}),
 };
 HUD.time={midnight,DAY};
 Object.freeze(HUD.api);

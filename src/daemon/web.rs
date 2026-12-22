@@ -1145,6 +1145,7 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1218,6 +1219,7 @@ impl Daemon {
                 };
                 confirm(self.grant_issue(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
+            p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1534,6 +1536,7 @@ impl Daemon {
 mod actions;
 mod computer;
 mod days;
+mod follow;
 mod lifecycle;
 mod record;
 mod rights;
