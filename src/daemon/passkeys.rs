@@ -187,6 +187,11 @@ struct BindBody {
 }
 
 #[derive(Deserialize)]
+struct KindBody {
+    endpoint: String,
+}
+
+#[derive(Deserialize)]
 struct RemoveBody {
     credential: String,
 }
@@ -285,11 +290,18 @@ impl Daemon {
         if a.body.decision != Decision::Allow {
             return None;
         }
-        let origin = pt::confirm_origin(team)?;
-        if pt::screen_trusted(team, &a.by) {
+        if !pt::checking(team) || pt::screen_trusted(team, &a.by) {
             return None;
         }
         let machine = team.member(&a.by).map_or_else(|| a.by.fmt_short().to_string(), |m| m.machine.clone());
+        let Some(origin) = pt::confirm_origin(team) else {
+            return Some(format!(
+                "it allows from {}/{machine}, a computer without a screen that only its person reaches, and the team \
+                 checks passkeys but no confirm origin counts now (the computer that set it was removed, or two \
+                 differ): a teammate with a screen binds a passkey again",
+                a.body.approver
+            ));
+        };
         let Some(p) = proof else {
             return Some(format!(
                 "it allows from {}/{machine}, a computer without a screen that only its person reaches, and carries no \
@@ -362,6 +374,21 @@ impl Daemon {
         } else {
             Vec::new()
         };
+        // Teammates' computers that say they have a screen and wait for a teammate to confirm it: only on a computer
+        // with a screen, never this person's own.
+        let kinds: Vec<Value> = if screen {
+            let trusted = pt::trusted_set(&team);
+            team.active()
+                .filter(|m| {
+                    m.person != self.person
+                        && !trusted.contains(&m.endpoint)
+                        && pt::declared(&team, &m.endpoint) == Some(SCREEN)
+                })
+                .map(|m| json!({ "endpoint": m.endpoint.to_string(), "person": m.person, "machine": m.machine }))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let older: Vec<String> = team
             .active()
             .filter(|m| pt::declared(&team, &m.endpoint).is_none())
@@ -372,11 +399,13 @@ impl Daemon {
             "screen": screen,
             "no_screen": pt::declared(&team, &me) == Some(NO_SCREEN),
             "checking": pt::confirm_origin(&team),
+            "checks": pt::checking(&team),
             "origin": origin.as_ref().ok(),
             "why_not": origin.err(),
             "passkeys": mine.len(),
             "waiting": waiting,
             "asks": asks,
+            "kinds": kinds,
             "not_checking": older,
         })
     }
@@ -559,6 +588,52 @@ impl Daemon {
         )
     }
 
+    /// `POST /api/passkey/kind`: on a computer with a screen, confirms through a window that a teammate's computer has
+    /// a screen only that teammate uses. Until a teammate does, a person's computer is not taken at its own word.
+    fn passkey_kind(self: &Arc<Self>, b: KindBody) -> Result<crate::proto::ConfirmStarted> {
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        if !pt::screen_trusted(&team, &self.key.public()) {
+            bail!("Only a computer with a screen that only its person reaches can confirm another one.");
+        }
+        let ep: EndpointId = b.endpoint.parse().map_err(|_| anyhow!("No such computer in the team."))?;
+        let m = team.member(&ep).filter(|_| team.is_active(&ep)).cloned();
+        let m = m.ok_or_else(|| anyhow!("No such computer in the team."))?;
+        if m.person == self.person {
+            bail!("A teammate confirms your own computers, not you.");
+        }
+        if pt::declared(&team, &ep) != Some(SCREEN) {
+            bail!("{}/{} does not say it has a screen.", m.person, m.machine);
+        }
+        let text = super::confirm::ConfirmText {
+            action: format!("Confirm that {}/{} has a screen only {} uses", m.person, m.machine, m.person),
+            body: format!(
+                "Confirm only if {p} told you, in person or by voice, that {mach} is a laptop or desktop in front of them \
+                 that only they use: not a remote workspace, a container or a server. If you are not sure, cancel.\n\n\
+                 Once you confirm, {p}/{mach} counts as a computer with a screen: what it answers needs no passkey, and \
+                 it can bind passkeys for anyone in the team.",
+                p = m.person,
+                mach = m.machine,
+            ),
+            command: "the Confirm button on your Huddle page".into(),
+        };
+        let (person, machine) = (m.person.clone(), m.machine.clone());
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                d.change_projects(|t| {
+                    if !t.is_active(&ep) || t.member(&ep).is_none_or(|x| x.person != person) {
+                        bail!("{person}/{machine} changed since");
+                    }
+                    pt::declare(t, &d.key, ep, pt::CAP_SCREEN);
+                    Ok(String::new())
+                })?;
+                let said = format!("Confirmed that {person}/{machine} has a screen only {person} uses.");
+                log(&said);
+                Ok(said)
+            }),
+        )
+    }
+
     /// `POST /api/passkey/remove`: takes one of this person's passkeys away. Lowers rights only: no window, no passkey.
     fn passkey_remove(self: &Arc<Self>, b: RemoveBody) -> Result<Value> {
         self.change_projects(|t| {
@@ -581,6 +656,7 @@ impl Daemon {
             ("/api/passkey/register/begin", true) => said(self.passkey_register_begin(parse(body)?)),
             ("/api/passkey/register/finish", true) => said(self.passkey_register_finish(parse(body)?)),
             ("/api/passkey/bind", true) => said(self.passkey_bind(parse(body)?).map(|c| json!({ "confirm": c }))),
+            ("/api/passkey/kind", true) => said(self.passkey_kind(parse(body)?).map(|c| json!({ "confirm": c }))),
             ("/api/passkey/remove", true) => said(self.passkey_remove(parse(body)?)),
             // The agent signs an allow with any proof it likes, and keeps the request to try again.
             ("/api/passkey/test-answer", true) if agent_seam() => {
@@ -714,6 +790,61 @@ mod tests {
         assert!(e.contains("another record"), "{e}");
         // A refusal needs nothing.
         assert_eq!(w.a.take_approval_answer(bob, answer(&w, &req2.body, &w.b.key, Decision::Refuse)), Ok(()));
+    }
+
+    /// Found in review: the agent in bob's workspace removes the computer that bound the team's first passkey (any
+    /// computer may remove any other). The team must keep checking, not take allows without a passkey again.
+    #[tokio::test]
+    async fn removing_the_computer_that_set_the_origin_does_not_turn_checking_off() {
+        let w = world();
+        let soft = Soft::new(ES256, "bob-phone");
+        let mut t = w.a.team_state().unwrap();
+        pt::declare(&mut t, &w.a.key, w.a.key.public(), SCREEN);
+        pt::declare(&mut t, &w.air, w.air.public(), SCREEN);
+        pt::declare(&mut t, &w.a.key, w.air.public(), pt::CAP_SCREEN);
+        pt::declare(&mut t, &w.b.key, w.b.key.public(), NO_SCREEN);
+        let mut base = pt::bind_base(&t, &w.b.key.public(), ORIGIN, &soft.user_id, &"a".repeat(32), util::now_ms());
+        let o = base.as_object_mut().unwrap();
+        o.insert("alg".into(), soft.alg().into());
+        o.insert("credential".into(), soft.credential.clone().into());
+        o.insert("key".into(), b64(&soft.spki()).into());
+        let bytes = passkey::record_bytes(&base).unwrap();
+        let a = soft.assert(ORIGIN, &passkey::challenge(passkey::BIND_LABEL, &bytes));
+        let ask = pt::ask(&mut t, &w.b.key, &bytes, a).unwrap();
+        pt::bind(&mut t, &w.air, &ask, util::now_ms()).unwrap();
+        // The agent signs carol's air out of the team.
+        t.put_member(&w.b.key, w.air.public(), "carol", "air", false);
+        w.a.inner.lock().unwrap().team = Some(t.clone());
+        w.b.inner.lock().unwrap().team = Some(t);
+        let (_h, frames) = start(&w.a, w.ask()).await;
+        let (req, _, _) = asked(&frames[0].1);
+        let e =
+            w.a.take_approval_answer(w.b.key.public(), answer(&w, &req.body, &w.b.key, Decision::Allow)).unwrap_err();
+        assert!(e.contains("no confirm origin counts now"), "{e}");
+    }
+
+    /// A teammate's computer that says it has a screen is listed on a screen-trusted computer, to confirm in a window;
+    /// no other computer may confirm it.
+    #[tokio::test]
+    async fn a_teammates_screen_is_confirmed_only_from_a_screen_computer_of_another_person() {
+        let w = world();
+        let mut t = w.a.team_state().unwrap();
+        pt::declare(&mut t, &w.a.key, w.a.key.public(), SCREEN);
+        pt::declare(&mut t, &w.air, w.air.public(), SCREEN);
+        pt::declare(&mut t, &w.b.key, w.b.key.public(), NO_SCREEN);
+        w.a.inner.lock().unwrap().team = Some(t.clone());
+        w.b.inner.lock().unwrap().team = Some(t);
+        let s = w.a.passkey_state();
+        let kinds = s["kinds"].as_array().unwrap();
+        assert_eq!(kinds.len(), 1, "{s}");
+        assert_eq!(kinds[0]["endpoint"].as_str(), Some(w.air.public().to_string().as_str()));
+        assert!(w.b.passkey_state()["kinds"].as_array().unwrap().is_empty(), "not on a computer without a screen");
+        let e = w.b.passkey_kind(KindBody { endpoint: w.air.public().to_string() }).unwrap_err();
+        assert!(e.to_string().contains("Only a computer with a screen"), "{e}");
+        let e = w.a.passkey_kind(KindBody { endpoint: w.a.key.public().to_string() }).unwrap_err();
+        assert!(e.to_string().contains("not you"), "{e}");
+        let e = w.a.passkey_kind(KindBody { endpoint: w.b.key.public().to_string() }).unwrap_err();
+        assert!(e.to_string().contains("does not say it has a screen"), "{e}");
     }
 
     #[tokio::test]

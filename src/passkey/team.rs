@@ -27,6 +27,9 @@ pub const SECOND_KIND: &str = "confirm-second-v1";
 pub const MAX_PER_PERSON: usize = 8;
 /// Entries of each map, at most (as `project::MAX_ENTRIES`).
 pub const MAX_ENTRIES: usize = 4096;
+/// Entries of each map signed by one computer, at most: one computer (an agent in a workspace signs as it) cannot fill
+/// a map for everyone and so keep out a later removal, kind or confirm origin of the others.
+pub const MAX_PER_SIGNER: usize = 256;
 /// Bind requests kept per person: the newest.
 pub const MAX_ASKS_PER_PERSON: usize = 4;
 /// How old a bind request may be when a computer binds it.
@@ -96,6 +99,10 @@ pub struct Remove {
 pub struct OriginSet {
     pub v: u32,
     pub origin: String,
+    /// The origin this one replaces: none for the team's first (set with its first binding). A change counts only
+    /// once a second person seconded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prev: Option<String>,
     pub ts: i64,
 }
 
@@ -147,12 +154,20 @@ pub fn merge(team: &mut TeamState, other: &PasskeyState) -> bool {
         ok: impl Fn(&Signed<T>) -> bool,
     ) -> bool {
         let mut added = false;
+        let mut per: std::collections::HashMap<EndpointId, usize> = std::collections::HashMap::new();
+        for e in mine.values() {
+            *per.entry(e.by).or_default() += 1;
+        }
         for (k, e) in theirs {
             if mine.len() >= MAX_ENTRIES {
                 break;
             }
+            if per.get(&e.by).is_some_and(|n| *n >= MAX_PER_SIGNER) {
+                continue;
+            }
             if !mine.contains_key(k) && *k == e.sig && ok(e) {
                 mine.insert(k.clone(), e.clone());
+                *per.entry(e.by).or_default() += 1;
                 added = true;
             }
         }
@@ -211,60 +226,100 @@ pub fn declared(team: &TeamState, ep: &EndpointId) -> Option<&'static str> {
 }
 
 /// Whether the other computers count `ep` as a computer with a screen that only its person reaches. Never `ep`'s own
-/// word alone: it must have declared `screen` and never `no-screen`, be active, and either be the founder, or have been
-/// let in by another person's computer (a person's first computer: its word is taken, DESIGN.md, the open hole), or
-/// carry a `cap-screen` from the computer of the same person that let it in, which must itself be screen-trusted.
+/// word alone: it must have declared `screen` and never `no-screen`, be active, carry no `cap-no-screen` from the
+/// computer that let it in, and be the founder, or carry a `cap-screen` from a screen-trusted computer that let it in
+/// for the same person, or carry a `cap-screen` from a screen-trusted computer of another person (a teammate who
+/// confirmed it, DESIGN.md owner decision 1 (b)).
+///
+/// A person's first computer is not taken at its word: anyone with the team link (an agent in any workspace of the
+/// team) can let in a made-up person through any teammate's computer, without a window, and have it say `screen`.
 pub fn screen_trusted(team: &TeamState, ep: &EndpointId) -> bool {
-    trusted_at(team, ep, &mut HashSet::new())
+    trusted_set(team).contains(ep)
 }
 
-fn trusted_at(team: &TeamState, ep: &EndpointId, seen: &mut HashSet<EndpointId>) -> bool {
-    if !seen.insert(*ep) || declared(team, ep) != Some(SCREEN) || !team.is_active(ep) {
-        return false;
+/// Every screen-trusted computer, worked out from the founder outwards until nothing changes: each rule needs only
+/// computers already in the set, so the set is the same whatever order the entries came in.
+pub fn trusted_set(team: &TeamState) -> HashSet<EndpointId> {
+    let admitted = team.admitted();
+    let mut by_ep: BTreeMap<EndpointId, Vec<&Signed<Kind>>> = BTreeMap::new();
+    for k in team.passkeys.kinds.values() {
+        by_ep.entry(k.body.endpoint).or_default().push(k);
     }
-    if *ep == team.founder {
-        return true;
+    let person = |e: &EndpointId| team.member(e).map(|m| m.person.as_str());
+    let candidates: Vec<EndpointId> = team
+        .active()
+        .map(|m| m.endpoint)
+        .filter(|e| admitted.contains(e) && declared(team, e) == Some(SCREEN))
+        .collect();
+    let mut set: HashSet<EndpointId> = HashSet::new();
+    loop {
+        let before = set.len();
+        for ep in &candidates {
+            if set.contains(ep) {
+                continue;
+            }
+            let kinds = by_ep.get(ep).map(Vec::as_slice).unwrap_or_default();
+            let admitter = team.admissions.get(&ep.to_string()).map(|a| a.by);
+            let capped = |kind: &str, by: &EndpointId| kinds.iter().any(|k| k.by == *by && k.body.kind == kind);
+            if admitter.is_some_and(|a| a != *ep && capped(CAP_NO_SCREEN, &a)) {
+                continue;
+            }
+            let ok = *ep == team.founder
+                || admitter.is_some_and(|a| {
+                    a != *ep && person(&a) == person(ep) && set.contains(&a) && capped(CAP_SCREEN, &a)
+                })
+                || kinds.iter().any(|k| {
+                    k.body.kind == CAP_SCREEN && k.by != *ep && person(&k.by) != person(ep) && set.contains(&k.by)
+                });
+            if ok {
+                set.insert(*ep);
+            }
+        }
+        if set.len() == before {
+            return set;
+        }
     }
-    let Some(adm) = team.admissions.get(&ep.to_string()) else { return false };
-    let admitter = adm.by;
-    let person = team.member(ep).map(|m| m.person.clone());
-    let admitter_person = team.member(&admitter).map(|m| m.person.clone());
-    if person != admitter_person {
-        return true;
-    }
-    let caps: Vec<&str> = kinds_of(team, ep).filter(|k| k.by == admitter).map(|k| k.body.kind.as_str()).collect();
-    !caps.contains(&CAP_NO_SCREEN) && caps.contains(&CAP_SCREEN) && trusted_at(team, &admitter, seen)
 }
 
-/// The team's confirm origin, if it has one. The first `OriginSet` signed by a screen-trusted computer sets it; a
-/// later one that names another origin counts only with an `OriginSecond` from a screen-trusted computer of another
-/// person. The newest that counts wins.
+/// Whether the team checks passkeys: once a confirm origin was ever set by a computer that said it has a screen. It
+/// stays on when that computer is removed later, or when no origin counts any more (then nothing a passkey confirms
+/// counts, and an allow from a computer without a screen is refused): a team falls back to no checking only by
+/// starting over, never because one computer went.
+pub fn checking(team: &TeamState) -> bool {
+    team.passkeys.origins.values().any(|o| declared(team, &o.by) == Some(SCREEN))
+}
+
+/// The team's confirm origin, if it has one. Only `OriginSet`s signed by screen-trusted computers count. The newest
+/// one that a screen-trusted computer of another person seconded wins. With none seconded, the origin that every first
+/// `OriginSet` (no `prev`) names, and none when they name different ones; an unseconded change counts for nothing. A
+/// set's own time is its signer's word, so it never decides which came first: one person cannot change the origin by
+/// backdating a first set, only make passkeys count for nothing until a second person agrees (checking stays on).
 pub fn confirm_origin(team: &TeamState) -> Option<String> {
-    let mut sets: Vec<&Signed<OriginSet>> = team
+    let trusted = trusted_set(team);
+    let person = |e: &EndpointId| team.member(e).map(|m| m.person.as_str());
+    let sets: Vec<&Signed<OriginSet>> = team
         .passkeys
         .origins
         .values()
-        .filter(|o| o.body.v == 1 && screen_trusted(team, &o.by) && super::confirm_origin_ok(&o.body.origin).is_ok())
+        .filter(|o| o.body.v == 1 && trusted.contains(&o.by) && super::confirm_origin_ok(&o.body.origin).is_ok())
         .collect();
-    sets.sort_by(|a, b| (a.body.ts, &a.sig).cmp(&(b.body.ts, &b.sig)));
-    let mut current: Option<String> = None;
-    for s in sets {
-        let seconded = || {
-            let person = team.member(&s.by).map(|m| m.person.as_str());
-            team.passkeys.seconds.values().any(|x| {
-                x.body.entry == s.sig
-                    && screen_trusted(team, &x.by)
-                    && team.member(&x.by).map(|m| m.person.as_str()) != person
-            })
-        };
-        match &current {
-            None => current = Some(s.body.origin.clone()),
-            Some(c) if *c == s.body.origin => {}
-            Some(_) if seconded() => current = Some(s.body.origin.clone()),
-            Some(_) => {}
-        }
+    let seconded = |s: &Signed<OriginSet>| {
+        team.passkeys
+            .seconds
+            .values()
+            .any(|x| x.body.entry == s.sig && trusted.contains(&x.by) && person(&x.by) != person(&s.by))
+    };
+    if let Some(s) = sets.iter().filter(|s| seconded(s)).max_by(|a, b| (a.body.ts, &a.sig).cmp(&(b.body.ts, &b.sig))) {
+        return Some(s.body.origin.clone());
     }
-    current
+    let mut origins: Vec<&str> =
+        sets.iter().filter(|s| s.body.prev.is_none()).map(|s| s.body.origin.as_str()).collect();
+    origins.sort();
+    origins.dedup();
+    match origins.as_slice() {
+        [one] => Some(one.to_string()),
+        _ => None,
+    }
 }
 
 /// What a bind request says, once checked.
@@ -383,7 +438,8 @@ pub fn binding_fault(team: &TeamState, b: &Signed<Binding>, origin: &str) -> Opt
     if f.rp != origin {
         return Some("it is for another confirm origin than the team's".into());
     }
-    if b.body.ts < f.made_at || b.body.ts - f.made_at > ASK_LIFE_MS + super::SKEW_MS {
+    // Two clocks: the asking computer's (`made_at`) and the binder's (`ts`). Either may be ahead by the allowed skew.
+    if b.body.ts < f.made_at - super::SKEW_MS || b.body.ts - f.made_at > ASK_LIFE_MS + super::SKEW_MS {
         return Some("it was bound more than 10 minutes after it was asked for".into());
     }
     if !b
@@ -458,6 +514,14 @@ pub fn ask(
 /// Binds the passkey of request `ask`, on a computer with a screen, once the person agreed in its window. Sets the
 /// team's confirm origin to the request's if the team has none yet.
 pub fn bind(team: &mut TeamState, key: &SecretKey, ask: &Signed<BindAsk>, now: i64) -> Result<Signed<Binding>, String> {
+    // On a copy: a binding that fails leaves no origin behind (checking would turn on with no passkey).
+    let mut t = team.clone();
+    let b = bind_in(&mut t, key, ask, now)?;
+    *team = t;
+    Ok(b)
+}
+
+fn bind_in(team: &mut TeamState, key: &SecretKey, ask: &Signed<BindAsk>, now: i64) -> Result<Signed<Binding>, String> {
     let me = key.public();
     let f = check_ask(team, ask)?;
     if now - f.made_at > ASK_LIFE_MS {
@@ -471,7 +535,8 @@ pub fn bind(team: &mut TeamState, key: &SecretKey, ask: &Signed<BindAsk>, now: i
         Some(o) if o != f.rp => return Err(format!("the passkey was made for {}, and the team confirms at {o}", f.rp)),
         Some(o) => o,
         None => {
-            let s = Signed::new(OriginSet { v: 1, origin: f.rp.clone(), ts: now_after(0) }, key, &team.id, ORIGIN_KIND);
+            let body = OriginSet { v: 1, origin: f.rp.clone(), prev: None, ts: now_after(0) };
+            let s = Signed::new(body, key, &team.id, ORIGIN_KIND);
             team.passkeys.origins.insert(s.sig.clone(), s);
             f.rp.clone()
         }
@@ -495,7 +560,8 @@ pub fn remove(team: &mut TeamState, key: &SecretKey, person: &str, credential: &
 /// Sets or changes the confirm origin (a change counts only once seconded). Not on a page or command yet (CONNECT.md).
 #[allow(dead_code)]
 pub fn set_origin(team: &mut TeamState, key: &SecretKey, origin: &str) -> Signed<OriginSet> {
-    let s = Signed::new(OriginSet { v: 1, origin: origin.into(), ts: now_after(0) }, key, &team.id, ORIGIN_KIND);
+    let body = OriginSet { v: 1, origin: origin.into(), prev: confirm_origin(team), ts: now_after(0) };
+    let s = Signed::new(body, key, &team.id, ORIGIN_KIND);
     team.passkeys.origins.insert(s.sig.clone(), s.clone());
     s
 }

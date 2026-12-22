@@ -52,7 +52,9 @@ fn who_counts_as_a_computer_with_a_screen() {
     assert!(screen_trusted(&w.t, &w.bob.public()), "the founder, at its word");
     assert!(!screen_trusted(&w.t, &w.ws.public()), "declared no screen");
     assert!(!screen_trusted(&w.t, &w.laptop.public()), "let in by its own person's workspace, with no cap");
-    assert!(screen_trusted(&w.t, &w.carol.public()), "a person's first computer is taken at its word (the open hole)");
+    assert!(!screen_trusted(&w.t, &w.carol.public()), "a person's first computer is not taken at its word");
+    declare(&mut w.t, &w.bob, w.carol.public(), CAP_SCREEN);
+    assert!(screen_trusted(&w.t, &w.carol.public()), "once a teammate's screen-trusted computer confirmed it");
     // A workspace cannot take back its no-screen.
     declare(&mut w.t, &w.ws, w.ws.public(), SCREEN);
     assert_eq!(declared(&w.t, &w.ws.public()), Some(NO_SCREEN));
@@ -170,6 +172,7 @@ fn a_removal_by_a_stranger_to_the_passkey_does_not_count() {
 #[test]
 fn changing_the_confirm_origin_needs_a_second_person() {
     let mut w = world();
+    declare(&mut w.t, &w.bob, w.carol.public(), CAP_SCREEN);
     bound(&mut w);
     let s = set_origin(&mut w.t, &w.bob, "https://other.example.com");
     assert_eq!(confirm_origin(&w.t).as_deref(), Some(ORIGIN));
@@ -253,4 +256,111 @@ fn a_request_for_another_origin_is_not_bound_once_the_team_has_one() {
     assert!(bind(&mut w.t, &w.bob, &a, now_ms()).unwrap_err().contains("the team confirms at"));
     let a = make_ask(&mut w.t, &w.ws, &s, ORIGIN);
     assert!(bind(&mut w.t, &w.bob, &a, now_ms() + ASK_LIFE_MS + 1).unwrap_err().contains("10 minutes old"));
+}
+
+// ---- Found in review: each of these failed before its fix ----
+
+/// An agent in alice's workspace (no screen, rightly declared) lets a made-up person in with the team link, through any
+/// teammate's computer, and has that person's first computer say "screen". It must not count until a teammate's
+/// screen-trusted computer confirms it, or it binds the agent's own key to alice.
+#[test]
+fn attack_a_made_up_person_with_a_screen_binds_the_agents_key() {
+    let mut w = world();
+    let (mallory, mbp) = (SecretKey::generate(), &w.bob);
+    // Let in through the team link by bob's own computer, which no window stops.
+    w.t.put_member(mbp, mallory.public(), "mallory", "box", true);
+    declare(&mut w.t, &mallory, mallory.public(), SCREEN);
+    assert!(!screen_trusted(&w.t, &mallory.public()), "a new person's first computer at its own word");
+    let agent = Soft::new(ES256, "agent");
+    let a = make_ask(&mut w.t, &w.ws, &agent, ORIGIN);
+    assert!(bind(&mut w.t, &mallory, &a, now_ms()).is_err());
+    assert!(counting(&w.t, "alice").is_empty(), "the agent's key does not count for alice");
+    // Confirmed by a computer that is not trusted itself (the workspace, or mallory for herself): still not.
+    declare(&mut w.t, &w.ws, mallory.public(), CAP_SCREEN);
+    declare(&mut w.t, &mallory, mallory.public(), CAP_SCREEN);
+    assert!(!screen_trusted(&w.t, &mallory.public()));
+    // A teammate's screen-trusted computer confirms it: then it counts.
+    declare(&mut w.t, &w.bob, mallory.public(), CAP_SCREEN);
+    assert!(screen_trusted(&w.t, &mallory.public()));
+}
+
+/// The agent removes the computer that set the confirm origin. Checking must stay on (no allow without a passkey),
+/// not fall back to the team before passkeys.
+#[test]
+fn removing_the_computer_that_set_the_origin_leaves_checking_on() {
+    let mut w = world();
+    bound(&mut w);
+    assert!(checking(&w.t));
+    w.t.put_member(&w.ws, w.bob.public(), "bob", "mbp", false);
+    assert_eq!(confirm_origin(&w.t), None);
+    assert!(checking(&w.t), "checking stays on");
+    // An origin entry from a computer that never said it has a screen does not turn checking on.
+    let mut x = world();
+    set_origin(&mut x.t, &x.ws, ORIGIN);
+    assert!(!checking(&x.t));
+}
+
+/// One person with a screen backdates an origin entry to come first, and so changes the origin without a second
+/// person.
+#[test]
+fn a_backdated_origin_does_not_change_it_without_a_second_person() {
+    let mut w = world();
+    declare(&mut w.t, &w.bob, w.carol.public(), CAP_SCREEN);
+    bound(&mut w);
+    let body = OriginSet { v: 1, origin: "https://evil.example.com".into(), prev: None, ts: 1_600_000_000_000 };
+    let s = Signed::new(body, &w.carol, &w.t.id, ORIGIN_KIND);
+    w.t.passkeys.origins.insert(s.sig.clone(), s);
+    assert_ne!(confirm_origin(&w.t).as_deref(), Some("https://evil.example.com"));
+    assert!(checking(&w.t));
+}
+
+/// One computer that signs thousands of entries must not stop later entries of other computers from being taken.
+#[test]
+fn one_computer_cannot_fill_the_state_for_everyone() {
+    let mut w = world();
+    let base = w.t.clone();
+    for i in 0..(MAX_ENTRIES + 10) {
+        let body = OriginSet { v: 1, origin: format!("https://x{i}.example.com"), prev: None, ts: now_ms() };
+        let s = Signed::new(body, &w.ws, &w.t.id, ORIGIN_KIND);
+        w.t.passkeys.origins.insert(s.sig.clone(), s);
+    }
+    // Another computer takes the flood first, then the real binding and its origin.
+    let mut other = base.clone();
+    other.merge(&w.t).unwrap();
+    assert!(other.passkeys.origins.len() <= MAX_PER_SIGNER, "at most so many of one computer's entries");
+    let (_soft, _b) = bound(&mut w);
+    other.merge(&w.t).unwrap();
+    assert_eq!(confirm_origin(&other).as_deref(), Some(ORIGIN), "the real origin still arrives");
+    assert_eq!(counting(&other, "alice").len(), 1);
+}
+
+/// A binding that fails leaves no origin behind (checking would turn on with no passkey at all).
+#[test]
+fn a_failed_binding_sets_no_origin() {
+    let mut w = world();
+    let soft = Soft::new(ES256, "alice-phone");
+    let a = make_ask(&mut w.t, &w.ws, &soft, ORIGIN);
+    w.t.put_member(&w.bob, w.ws.public(), "alice", "ws", false);
+    assert!(bind(&mut w.t, &w.bob, &a, now_ms()).is_err());
+    assert!(w.t.passkeys.origins.is_empty());
+    assert!(!checking(&w.t));
+}
+
+/// The asking workspace's clock is a minute ahead of the binder's: the binding must still count (it never did, for
+/// good, since its time was before the request's).
+#[test]
+fn a_binding_counts_when_the_asking_computers_clock_is_ahead() {
+    let mut w = world();
+    let soft = Soft::new(ES256, "alice-phone");
+    let ahead = now_ms() + 60_000;
+    let mut base = bind_base(&w.t, &w.ws.public(), ORIGIN, &soft.user_id, &"f".repeat(32), ahead);
+    let o = base.as_object_mut().unwrap();
+    o.insert("alg".into(), soft.alg().into());
+    o.insert("credential".into(), soft.credential.clone().into());
+    o.insert("key".into(), crate::passkey::b64(&soft.spki()).into());
+    let bytes = record_bytes(&base).unwrap();
+    let a = soft.assert(ORIGIN, &crate::passkey::challenge(crate::passkey::BIND_LABEL, &bytes));
+    let a = ask(&mut w.t, &w.ws, &bytes, a).unwrap();
+    bind(&mut w.t, &w.bob, &a, now_ms()).unwrap();
+    assert_eq!(counting(&w.t, "alice").len(), 1);
 }

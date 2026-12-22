@@ -94,6 +94,14 @@
         say(r.error || `Type ${r.confirm.code} into the window Huddle opened, after you compared the words.`);
       })));
     }
+    for (const k of s.kinds || []) {
+      parts.push(mk('p', '', mk('b', '', `${k.person}/${k.machine} says it has a screen`), `. It counts as one only once a teammate confirms it. Confirm only if ${k.person} told you, in person or by voice, that it is a laptop or desktop only they use.`));
+      parts.push(row(btn('Confirm with a window', async () => {
+        const r = await api('/api/passkey/kind', { endpoint: k.endpoint });
+        say(r.error || `Type ${r.confirm.code} into the window Huddle opened.`);
+      })));
+    }
+    if (s.checks && !s.checking) parts.push(mk('p', '', 'Your team checks passkeys, and no confirm origin counts now: allows from computers without a screen are refused until a teammate with a screen binds a passkey again.'));
     if (s.checking && s.not_checking && s.not_checking.length) parts.push(mk('p', '', `Not checking passkeys yet (an older Huddle): ${s.not_checking.join(', ')}.`));
     if (!parts.length) { box.style.display = 'none'; return; }
     parts.push(out);

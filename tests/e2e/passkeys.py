@@ -21,7 +21,10 @@ checking on for the team. Then the control and every attack of the proof (FINDIN
   11. the agent's page reads the relay's confirm page across origins: blocked by the browser;
   12. the agent's page makes a passkey of its own at its own origin and signs the request: refused;
   13. the agent swaps what the confirm page shows while alice reads it (a second message, a changed address): the page
-      refuses, nothing is confirmed.
+      refuses, nothing is confirmed;
+  14. the agent lets in a made-up person with the team link and answers that person's first window itself: that
+      computer does not count as one with a screen until bob confirms it in his window, so it cannot bind the agent's
+      key to alice.
 
 The agent plays through `HUDDLE_TEST_PASSKEY_AGENT` (debug builds only): it can sign anything as the workspace, as an
 agent with a shell there can. Screenshots of the relay's pages go to `$HUDDLE_E2E_SHOTS` (or the test's folder).
@@ -73,7 +76,7 @@ def env(who, **extra):
              CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",
              HUDDLE_WIRE_TAP=TAP[who], HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json",
              HUDDLE_TEST_GATE_WAIT_MS=str(WAIT_MS))
-    if who == "bob":
+    if who != "alice":
         e.update(HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"))
     else:
         e.update(HUDDLE_SCREEN="no", HUDDLE_TEST_CONFIRM_ORIGIN=ORIGIN, HUDDLE_TEST_PASSKEY_AGENT="1")
@@ -396,6 +399,38 @@ try:
     attack("5d. a proof by the agent's registered key",
            lambda: api("alice", "/api/passkey/test-answer", {"request": rid2, "proof": {"record": rec2, "assertion": s["assertion"]}}),
            "not bound to this person")
+
+    # 14. The agent lets in a made-up person with the team link (no window anywhere), through bob's computer, and
+    # answers that person's first window itself, so it says it has a screen. Taken at its word, it could bind the
+    # agent's key to alice.
+    PEOPLE["mallory"] = "box"
+    H["mallory"], TAP["mallory"] = os.path.join(D, "mallory"), os.path.join(D, "mallory.tap")
+    start_daemon("mallory")
+    out = cli("mallory", "join", link, "--as", "mallory", "--no-setup")
+    check("14a. a made-up person joins with the team link", until(lambda: "mallory" in cli("bob", "team"), 90), out)
+    out = in_terminal("mallory", ["verify", "bob"], lambda code: "confirm\n" + code)
+    f = cli("mallory", "page", "--print").splitlines()[-1]
+    r = browser("open", who="mallory", file=f)
+    PAGES["mallory"] = (int(r["origin"].rsplit(":", 1)[1]), r["token"])
+    kinds = until(lambda: api("bob", "/api/passkey/state").get("kinds"), 60)
+    check("14b. bob's page asks him to confirm that mallory/box has a screen",
+          kinds and kinds[0]["person"] == "mallory", json.dumps(api("bob", "/api/passkey/state")))
+    check("14c. mallory/box does not count as a computer with a screen on its own word",
+          api("mallory", "/api/passkey/state").get("screen") is False, json.dumps(api("mallory", "/api/passkey/state")))
+    if asks:
+        r = api("mallory", "/api/passkey/bind", {"ask": asks[0]["ask"]})
+        check("14d. mallory/box cannot bind the agent's key to alice", "Only a computer with a screen" in r.get("error", ""),
+              json.dumps(r))
+    check("14e. alice still has one passkey", api("bob", "/api/passkey/state").get("checking") == ORIGIN
+          and api("alice", "/api/passkey/state").get("passkeys") == 1, json.dumps(api("alice", "/api/passkey/state")))
+    if kinds:
+        r = api("bob", "/api/passkey/kind", {"endpoint": kinds[0]["endpoint"]})
+        code = (r.get("confirm") or {}).get("code")
+        check("14f. bob confirms mallory/box's screen only through his window", code, json.dumps(r))
+        if code:
+            answer_window("bob", "confirm\n" + code)
+        check("14g. once bob confirmed it, it counts", until(lambda: api("mallory", "/api/passkey/state").get("screen"), 30),
+              json.dumps(api("mallory", "/api/passkey/state")))
 
     # 6 to 11: the agent's own page, in alice's browser.
     t = browser("agent_tries", origin=ORIGIN)
