@@ -97,7 +97,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(ui.picking===P.name),'aria-controls':'fold9',on:()=>{ui.picking=ui.picking===P.name?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 [aria-checked=true]')?.focus())}},st.folder||'a folder');
  const sw=D.svg(64,14);sw.append(D.fibre('M3 7H48',D.col(me),3,{dash:'1 7'}),D.ring(55,7,D.col(me),5));
  sec.append(h('div',{cls:'ns9'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.',sw),
-  h('small',{},codex?'Codex starts in its own terminal: open one in the folder and run codex there. Its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
+  h('small',{},codex?'Codex starts on its own, not from the page: start it in this folder, and its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
   h('div',{cls:'ns9a'},cd?D.wcode(cd.code,`It shows the folder and who may join. Nothing has started yet.`,()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o'))));
  if(ui.picking===P.name)sec.append(folderList(P,st,F));
  return sec}

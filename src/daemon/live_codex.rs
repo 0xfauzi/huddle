@@ -350,6 +350,8 @@ pub(super) struct Tracker {
     stopping: HashSet<String>,
     /// A turn the terminal interrupted, with the commands it started: whether they still run is looked at once.
     left: Option<(String, HashSet<String>)>,
+    /// The turn Codex said it is trying again for (an `error` it will retry: the network is gone), said once a turn.
+    retrying: Option<String>,
 }
 
 impl Tracker {
@@ -558,6 +560,17 @@ impl Tracker {
                     if status == "interrupted" && !by_us {
                         self.left = self.commands.get(&id).filter(|c| !c.is_empty()).map(|c| (id.clone(), c.clone()));
                     }
+                    // Why it failed, in Codex's words (no account, the model refused, the network): the views say it,
+                    // so that a failed turn is not read as a finished one.
+                    if status == "failed" {
+                        // (Codex names the address it called: not needed to understand it, and not a link to follow.)
+                        let why = p["turn"]["error"]["message"].as_str().unwrap_or("no reason given");
+                        let why = why.split(", url:").next().unwrap_or(why);
+                        out.push(Out::Note {
+                            kind: "failed".into(),
+                            text: format!("Codex could not finish the turn: {}", crate::util::one_line(why, 300)),
+                        });
+                    }
                     out.push(Out::Result {
                         failed: status == "failed",
                         session_id: None,
@@ -565,6 +578,23 @@ impl Tracker {
                     });
                 }
                 self.commands.remove(&id);
+            }
+            // Codex lost its connection to the model and tries again, for as long as it takes (measured with Codex
+            // 0.179: "Reconnecting... waiting for network", every few seconds, with no end). Without a word the
+            // views would only say it is working.
+            "error" if p["willRetry"] == true && p["threadId"].as_str() == Some(self.thread.as_str()) => {
+                let turn = p["turnId"].as_str().map(str::to_string).or_else(|| self.turn.clone());
+                if turn.is_some() && self.retrying != turn {
+                    self.retrying = turn;
+                    let why = p["error"]["message"].as_str().unwrap_or("its connection failed");
+                    out.push(Out::Note {
+                        kind: "retrying".into(),
+                        text: format!(
+                            "Codex cannot reach its model and keeps trying: {}",
+                            crate::util::one_line(why, 200)
+                        ),
+                    });
+                }
             }
             "thread/settings/updated" => {
                 let s = &p["threadSettings"];

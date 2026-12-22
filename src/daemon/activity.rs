@@ -613,6 +613,25 @@ impl Daemon {
         Ok(Digest { since, until: until.unwrap_or_else(util::now_ms), people, overlaps })
     }
 
+    /// The events and overlaps from `since` to before `until` that `filter` lets through, as `huddle watch` shows
+    /// them (the page's summary of a day or a week). Nothing is sent.
+    pub(super) fn activity_rows(
+        &self,
+        since: i64,
+        until: i64,
+        filter: ActivityFilter,
+    ) -> Result<(Vec<ActivityRow>, Vec<OverlapRow>)> {
+        let shown = self.shown(&filter)?;
+        let (events, overlaps, team) = {
+            let g = self.inner.lock().unwrap();
+            (g.store.activity_range(since, Some(until))?, g.store.overlap_range(since, Some(until))?, g.team.clone())
+        };
+        let team = team.as_ref();
+        let events = events.into_iter().filter(|e| shown.event(e)).map(|e| self.activity_row(team, e)).collect();
+        let overlaps = overlaps.into_iter().filter(|o| shown.overlap(o)).map(|o| self.overlap_row(team, o)).collect();
+        Ok((events, overlaps))
+    }
+
     /// Drops what the log keeps no longer: events older than `keep_days`, then the earliest to arrive beyond
     /// `max_events`.
     pub fn activity_prune(&self) {
