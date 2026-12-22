@@ -64,7 +64,7 @@ const readline = require('readline');
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
-        page.on('request', (r) => { if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
+        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
         pages[m.page] = rec;
         await page.goto(m.url || 'file://' + m.file);
         await page.waitForURL(/^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });

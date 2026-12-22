@@ -414,6 +414,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .ax9{position:absolute;font-size:15px;line-height:18px;color:var(--mid);white-space:nowrap}.ax9.now{color:var(--ink);font-weight:600}
 .ev9{position:absolute;font-size:16px;line-height:20px;color:var(--mid);white-space:nowrap;background:var(--bg);padding-right:6px;z-index:1}.ev9 b{color:var(--ink);font-weight:600}
 .pr9{position:absolute;transform:translateY(-14px);z-index:1}.pr9 b{font-size:26px;line-height:28px;letter-spacing:-.03em;font-weight:600;margin-right:10px}.pr9 span{font-size:16px;line-height:22px;color:var(--mid)}.pr9.off b{color:var(--mid);font-weight:500}
+.pr9.up{transform:none;background:var(--bg);width:fit-content!important;padding-right:6px}.pr9.up b{font-size:20px;line-height:22px}.pr9.up span{font-size:14px}
 .cap9{position:absolute;margin:0;max-width:60ch}.nwr9{white-space:nowrap}
 .ad9{display:flex;flex-direction:column;gap:2px;margin:0 0 10px}.ad9o{display:flex;align-items:baseline;gap:10px;text-align:left;padding:4px 0;font-size:16px;line-height:24px}
 .ad9o i{flex:none;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--bar);transform:translateY(1px)}.ad9o[aria-checked=true] i,.ad9t.on i{border:4px solid var(--mine,var(--ink))}

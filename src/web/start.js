@@ -221,8 +221,8 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  /* the agents not found here: one line, under the ones found */
  const miss=ui.missing||[];let yM=y-16+(AG.length?6:0);
  if(miss.length){const few=ui.missAll||miss.length<=3,names=few?miss:miss.slice(0,2);
-  const m=D.at(h('p',{cls:'ag9miss'},AG.length?'Not found here: ':'Huddle works with ',C.list(few?names:[...names,`${miss.length-2} more`]),few?'.':'',few?null:' ',few?null:D.lnk('Name them',()=>{ui.missAll=true;C.redraw()})),0,yM,{w:narrow?W:Math.min(xl+120,W)});dw.append(m);
-  yM+=few&&miss.length>3?Math.ceil(miss.join(', ').length*7.6/Math.min(xl+120,W))*20+16:42}
+  const m=D.at(h('p',{cls:'ag9miss'},AG.length?'Not found here: ':'Huddle works with ',C.list(few?names:[...names,`${miss.length-2} more`]),few?'.':'',few?null:' ',few?null:D.lnk('Name them',()=>{ui.missAll=true;C.redraw()})),0,yM,{w:narrow?xl-10:Math.min(xl+120,W)});dw.append(m);
+  yM+=few&&miss.length>3?Math.ceil(miss.join(', ').length*7.6/(narrow?xl-10:Math.min(xl+120,W)))*20+16:narrow?62:42}
  if(AG.length===0&&ui.agents)dw.append(D.at(D.say(`No agent was found on this computer. Install one, then connect it from This computer.`,'m'),0,yM,{w:Math.min(560,W)})),yM+=60;
  const yS=Math.max(yM+(narrow?60:56),narrow?200:150);
  AG.forEach((a,i)=>{const y=Ys[i],lock=done||!!cd;
@@ -243,11 +243,12 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
    noWin?null:h('p',{cls:'say m m9t'},'Huddle also starts in the background when you log in: ',D.pick(ui.service?'yes':'no',['yes','no'],v=>{ui.service=v==='yes';C.redraw()},'Start in the background'),'.'))}
  /* who joined since: each on the thread the link waited on, in their own colour, with what is true of them now */
  const xn=narrow?W-70:xj+70,xr=narrow?W-14:xj+210;let yN=narrow?yS+50+(cz.offsetHeight||120)+60:yS+92;
+ const flow=[];/* narrow: the blocks below follow each other, placed once their heights are known */
  for(const p of others()){const pc=D.col(p.name),m=p.machines[0]||{},onl=p.machines.some(x=>x.online),d=`${D.curve(xn,yS,xr-40,yN,.5)}H${W-4}`;
-  B.push(D.halo(d,10,20),D.fibre(d,pc,5,{dash:D.dash(p.name),who:p.name}));if(!onl)F.push(D.ring(W-10,yN,pc,5));
+  const fp=D.fibre(d,pc,5,{dash:D.dash(p.name),who:p.name}),fh=D.halo(d,10,20);B.push(fh,fp);const rg=onl?null:D.ring(W-10,yN,pc,5);if(rg)F.push(rg);
   const via=m.via==='direct'?`directly${m.rtt!=null?`, ${m.rtt} ms`:''}`:m.via==='relay'?`through the relay${m.rtt!=null?`, ${m.rtt} ms`:''}`:null;
-  const who=D.at(h('div',{cls:'jn9'},h('b',{},p.name),h('span',{},`joined at ${C.hm(p.joined)} on ${p.machines.map(x=>x.name).join(' and ')}. `,onl?(via?`Reached ${via}.`:'Here now.'):`Away since ${C.hm(m.since||m.seen||p.joined)}.`,p.keys==='verified'?' Words compared.':'')),narrow?0:xr+24,yN-66,{w:narrow?W:W-xr-30});dw.append(who);
-  const acts=D.at(h('div',{cls:'cz'}),narrow?0:xr+24,yN+22,{w:narrow?W:W-xr-30});dw.append(acts);
+  const who=D.at(h('div',{cls:'jn9'},h('b',{},p.name),h('span',{},`joined at ${C.hm(p.joined)} on ${p.machines.map(x=>x.name).join(' and ')}. `,onl?(via?`Reached ${via}.`:'Here now.'):`Away since ${C.hm(m.since||m.seen||p.joined)}.`,p.keys==='verified'?' Words compared.':'')),narrow?0:xr+24,yN-66,{w:narrow?W-28:W-xr-30});dw.append(who);
+  const acts=D.at(h('div',{cls:'cz'}),narrow?0:xr+24,yN+22,{w:narrow?W-28:W-xr-30});dw.append(acts);flow.push({who,acts,paths:[fp,fh],rg,col:pc});
   const cdC=D.code('compare-run');
   if(ui.cmpWho===p.name&&ui.cmp&&!cdC){acts.append(h('p',{cls:'say b'},`Compare words with ${p.name}, by voice or in person.`),...wordsBlock(ui.cmp,p.name),D.row(D.btn('They all match',async()=>{await D.ask('compare-run',API.compare(p.name,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),D.lnk('Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${ui.team} as ${p.name}. Tell ${p.name} another way, and give no one access until you know.`)):null);yN+=360}
   else if(cdC&&ui.cmpWho===p.name)acts.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-run')));
@@ -255,11 +256,17 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
    h('p',{cls:'say m m9t'},`A project decides who sees whose sessions: until one includes you both, ${p.name} sees only that you are in ${ui.team}.`));
   yN+=narrow?250:170}
  const yR=yN,lead=others().length>0;
- {const xo=lead&&!narrow?xn+90:xn;B.push(D.fibre(`${D.curve(xo,yS,xr-40,yR,.5)}H${xr-6}`,'var(--dot)',2.4,{dash:'1 6'}))}F.push(D.ring(xr,yR,'var(--dot)'));
- const lk=D.at(h('div',{cls:'lk9'}),narrow?0:xr+24,narrow?yR+20:yR-16,{w:narrow?W:W-xr-30});dw.append(lk);lk.append(h('b',{cls:'nmn'},lead?'Someone else':'Someone new'));
+ const lp=D.fibre(`${D.curve(lead&&!narrow?xn+90:xn,yS,xr-40,yR,.5)}H${xr-6}`,'var(--dot)',2.4,{dash:'1 6'}),lr=D.ring(xr,yR,'var(--dot)');B.push(lp);F.push(lr);
+ const lk=D.at(h('div',{cls:'lk9'}),narrow?0:xr+24,narrow?yR+20:yR-16,{w:narrow?W-28:W-xr-30});dw.append(lk);lk.append(h('b',{cls:'nmn'},lead?'Someone else':'Someone new'));
  if(ui.words)lk.append(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`Give these to one person. They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(copyBtn(ui.words.words,'Copy the words',done&&!lead?'k':'k o'),D.lnk('The link instead',()=>{ui.words=null;C.redraw()})));
  else lk.append(h('p',{cls:'link9 mono'},ui.link||'Getting the link\u2026'),D.row(ui.link?copyBtn(ui.link,'Copy the link',done&&!lead?'k':'k o'):null,D.lnk('Four words for one person instead',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}})),D.say(`Anyone with it can join ${ui.team}, so send it privately.`,'m'));
- const Hh=narrow?yR+300:yR+170;svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px'}
+ const Hh=narrow?yR+300:yR+170;svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px';
+ /* narrow: each block under the one before; a person's strand comes down the right edge from the team's and runs
+    under their name; the link's thread the same, dotted */
+ if(narrow)requestAnimationFrame(()=>{let y=cz.offsetTop+cz.offsetHeight+56;const x=W-8,down=(y1,c,dash)=>`M${x} ${yS}V${y1-14}Q${x} ${y1} ${x-14} ${y1}H${dash?x-60:8}`;
+  for(const f of flow){f.who.style.top=y+'px';y+=f.who.offsetHeight+10;f.paths.forEach(p=>p.setAttribute('d',down(y)));if(f.rg){f.rg.setAttribute('cx',14);f.rg.setAttribute('cy',y)}f.acts.style.top=y+18+'px';y+=18+f.acts.offsetHeight+56}
+  lk.style.top=y+'px';const yl=y+14;lp.setAttribute('d',`M${x} ${yS}V${yl}`);lr.setAttribute('cx',x);lr.setAttribute('cy',yl+6);
+  const H2=y+lk.offsetHeight+40;svg.setAttribute('height',H2);dw.style.minHeight=H2+'px'})}
 /* an agent connected with a step left: the step, as the checks say to do it */
 const stepLeft=a=>{const t=a.problems?.[0]?.todo;return t&&!/`/.test(t)?`One step left: ${t.replace(/\.$/,'')}.`:a.note||'One step left there.'};
 /* the people in the team besides you, in the order they joined */
@@ -284,7 +291,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=ui.read?.kin
     with its time written under it, so a team started a minute ago is not drawn as one point */
  const joins=[...new Set(ps.map(p=>p.joined||from))].sort((a,b)=>a-b),X=old?ms=>x0+(xT-x0)*Math.max(0,Math.min(1,(ms-from)/Math.max(60000,now-from)))
   :ms=>{let i=joins.findIndex(j=>j>=ms);if(i<0)i=joins.length;const step=(xT-x0)/(joins.length+.6);return ms>=now?xT:x0+step*(i<joins.length&&joins[i]===ms?i:i-.5)};
- const top=narrow?40:56,rowH=narrow?84:74,Y=i=>top+40+i*rowH;
+ const top=narrow?64:56,rowH=narrow?84:74,Y=i=>top+40+i*rowH;
  /* the time line: days when the team is older than a day, else the hour it started and now */
  const ax=[];if(old){for(let d=new Date(now);d.getTime()>from;d.setDate(d.getDate()-1)){d.setHours(0,0,0,0);if(d.getTime()>from)ax.push([d.getTime(),d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})])}}
  else ps.forEach((p,i)=>ax.push([p.joined||from,i===0?`${C.hm(p.joined||from)}, ${p.me?'you':p.name} started ${t.name}`:`${C.hm(p.joined)}, ${p.me?'you':p.name}`]));
@@ -295,7 +302,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=ui.read?.kin
  ps.forEach((p,i)=>{const y=Y(i),pc=D.col(p.name),mine=p.me,onl=mine||p.machines.some(m=>m.online),xs=X(p.joined||from);
   const lastSeen=Math.max(0,...p.machines.map(m=>m.since||m.seen||0)),unknown=!onl&&!lastSeen,xe=onl||unknown?xT:X(Math.max(lastSeen,p.joined||0));
   if(mine&&!second){/* yours comes in from the left, through the computer that let you in */
-   const inv=ps.findIndex(q=>q.machines.some(m=>m.name===p.machines.find(x=>x.here)?.by_machine)),yi=inv>=0?Y(inv):y,ye=top+6,xin=Math.max(x0+40,xs-Math.min(200,(xT-x0)*.25));
+   const inv=ps.findIndex(q=>q.machines.some(m=>m.name===p.machines.find(x=>x.here)?.by_machine)),yi=inv>=0?Y(inv):y,ye=narrow?top-20:top+6,xin=Math.max(x0+40,xs-Math.min(200,(xT-x0)*.25));
    const d=`M${x0} ${ye}H${xin}C${xin+(xs-xin)*.6} ${ye} ${xs-30} ${yi} ${xs} ${yi}C${xs+22} ${yi} ${xs+10} ${y} ${xs+40} ${y}H${xT}`;
    B.push(D.halo(d,10,40),D.drawIn(D.fibre(d,pc,5,{who:p.name})));F.push(D.ring(xs,yi,pc,4));
    const by=p.machines.find(x=>x.here)?.by_machine;dw.append(D.at(h('div',{cls:'ev9'},h('b',{},st.machine||'this computer'),by?` let in by ${by} at ${C.hm(p.joined)}`:` in since ${C.hm(p.joined)}`),x0,ye-30))}
@@ -304,7 +311,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=ui.read?.kin
   const m0=p.machines,away=m0.filter(m=>!m.online&&!m.here).length,via=m0.find(m=>m.via&&m.online);
   const line=mine?`${m0.map(m=>m.name).join(' and ')}, in since ${C.hm(p.joined)}`:[m0.length>1?`${m0.length} computers${away?`, ${away} away`:''}`:onl?'here':unknown?'not reached yet':`away since ${C.hm(lastSeen)}`,
    via?(via.via==='direct'?`reached directly${via.rtt!=null?`, ${via.rtt} ms`:''}`:`through the relay${via.rtt!=null?`, ${via.rtt} ms`:''}`):null,p.keys==='verified'?'words compared':null].filter(Boolean).join(', ');
-  dw.append(D.at(h('div',{cls:'pr9'+(onl?'':' off')},h('b',{},mine?'You':p.name),h('span',{},line)),narrow?x0:xT+24,narrow?y+10:y,narrow?{w:W-x0}:{w:labW}))});
+  dw.append(D.at(h('div',{cls:'pr9'+(onl?'':' off')+(narrow?' up':'')},h('b',{},mine?'You':p.name),h('span',{},line)),narrow?x0:xT+24,narrow?y-30:y,narrow?{w:W-x0}:{w:labW}))});
  const yB=lastY+(narrow?110:90);
  /* what to do now: agents of this computer, words, a project */
  const nz=D.at(h('div',{cls:'cz'}),narrow?0:xT+24,yB,{w:narrow?W:labW+8});dw.append(nz);

@@ -121,7 +121,8 @@ pub(super) struct Address {
 /// What reaching this address takes. Interface names of the common VPNs (WireGuard, Tailscale, ZeroTier, OpenVPN and
 /// the system's tunnels) and the shared range Tailscale uses (100.64.0.0/10) say "vpn"; "only-here" is never offered.
 fn kind_of(ip: &IpAddr, interface: &str) -> &'static str {
-    let tunnel = ["tun", "utun", "wg", "tailscale", "zt", "ppp", "ipsec", "tap"].iter().any(|p| interface.starts_with(p));
+    let tunnel =
+        ["tun", "utun", "wg", "tailscale", "zt", "ppp", "ipsec", "tap"].iter().any(|p| interface.starts_with(p));
     match ip {
         _ if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() => "only-here",
         IpAddr::V4(v4) if v4.is_link_local() => "only-here",
