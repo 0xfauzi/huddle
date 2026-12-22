@@ -455,6 +455,10 @@ impl Store {
                 db.execute(&format!("ALTER TABLE sessions ADD COLUMN {column} {definition}"), [])?;
             }
         }
+        // The folder a session of this machine's ran in, for the page (recorded from phase 9 on; older rows have none).
+        if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='cwd'")?.exists([])? {
+            db.execute("ALTER TABLE activity_sessions ADD COLUMN cwd TEXT", [])?;
+        }
         // The `ts` of the member entry that was verified (see `verify::Record`). Rows from before it get 0, which no
         // entry has, so those machines show as changed until verified again.
         if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='entry'")?.exists([])? {
@@ -1771,18 +1775,28 @@ impl Store {
         Ok(events)
     }
 
-    /// When each of `origin`'s sessions from `since` on first did something, with the folder and repository this
-    /// machine remembers it in (sessions it forgot, and mailboxes, are not here), the earliest first.
+    /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
+    /// said, else as a remembered session's) and the repository its events name, the earliest first. Sessions whose
+    /// folder this machine never kept are not here.
     pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64)>> {
         let mut st = self.db.prepare_cached(
-            "SELECT s.cwd, s.repo, MIN(a.at) FROM activity a
+            "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at) FROM activity a
                JOIN activity_sessions k ON k.session = a.session
-               JOIN sessions s ON s.key = k.key
-              WHERE a.origin = ?1 AND a.at >= ?2 AND s.mailbox = 0 AND s.cwd <> ''
+               LEFT JOIN sessions s ON s.key = k.key AND s.mailbox = 0 AND s.cwd <> ''
+              WHERE a.origin = ?1 AND a.at >= ?2 AND COALESCE(k.cwd, s.cwd) IS NOT NULL
               GROUP BY a.session ORDER BY 3 LIMIT 20000",
         )?;
         let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keeps the folder the session `key` of this machine runs in (once it has an activity id).
+    pub fn activity_set_cwd(&self, key: &str, cwd: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE activity_sessions SET cwd = ?2 WHERE key = ?1 AND (cwd IS NULL OR cwd <> ?2)",
+            params![key, cwd],
+        )?;
+        Ok(())
     }
 
     /// The oldest event's time, if the log holds any.
@@ -2680,6 +2694,36 @@ mod tests {
         store.sweep_files(now).unwrap();
         assert!(!store.db.prepare("SELECT 1 FROM sent_receipts WHERE id='old'").unwrap().exists([]).unwrap());
         assert!(!store.db.prepare("SELECT 1 FROM send_keys WHERE key='old-key'").unwrap().exists([]).unwrap());
+    }
+
+    #[test]
+    fn a_store_from_before_folders_were_kept_opens_and_keeps_them_from_now_on() {
+        let dir = std::env::temp_dir().join(format!("huddle-cwd-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("network.db");
+        {
+            let old = Connection::open(&db).unwrap();
+            old.execute_batch(
+                "CREATE TABLE activity_sessions (key TEXT PRIMARY KEY, session TEXT NOT NULL UNIQUE,
+                 next_seq INTEGER NOT NULL, last_at INTEGER NOT NULL, label TEXT);
+                 INSERT INTO activity_sessions VALUES ('claude-code:x', 'S1', 2, 1, 's');",
+            )
+            .unwrap();
+        }
+        let store = Store::open(&db, temp_inbox()).unwrap();
+        let cwd: Option<String> = store
+            .db
+            .query_row("SELECT cwd FROM activity_sessions WHERE key = 'claude-code:x'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cwd, None, "an older row has no folder, and none is made up");
+        store.activity_set_cwd("claude-code:x", "/work/a").unwrap();
+        let cwd: Option<String> = store
+            .db
+            .query_row("SELECT cwd FROM activity_sessions WHERE key = 'claude-code:x'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cwd.as_deref(), Some("/work/a"));
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

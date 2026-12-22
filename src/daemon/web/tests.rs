@@ -904,11 +904,16 @@ async fn folders_carry_the_starts_of_the_sessions_that_ran_in_them() {
             };
             g.store.upsert_session(&r, "alex").unwrap();
         }
-        let rows: Vec<_> = ids
+        let mut rows: Vec<_> = ids
             .iter()
             .enumerate()
             .map(|(i, id)| ev(&me, "alex", id, 1, now - 1000 * (3 - i as i64), "acme/api", "start"))
             .collect();
+        rows[2].ev.repo = None;
+        // A hook-only session, which no session row remembers: its folder is kept with its activity id.
+        let (four, _, _) = g.store.activity_next("claude-code:four", 1, now, "s").unwrap();
+        g.store.activity_set_cwd("claude-code:four", "/work/notes").unwrap();
+        rows.push(ev(&me, "alex", &four, 1, now - 500, "acme/notes", "start"));
         g.store.activity_insert(&rows).unwrap();
     }
     let v = d.page_folders();
@@ -918,8 +923,8 @@ async fn folders_carry_the_starts_of_the_sessions_that_ran_in_them() {
     assert_eq!(ran[0]["repo"], json!("acme/api"));
     assert_eq!(ran[0]["sessions"], json!([now - 3000, now - 2000]));
     assert_eq!(ran[1]["folder"], json!("/work/notes"));
-    assert_eq!(ran[1]["repo"], Value::Null);
-    assert_eq!(ran[1]["sessions"], json!([now - 1000]));
+    assert_eq!(ran[1]["repo"], json!("acme/notes"), "the repository its events name");
+    assert_eq!(ran[1]["sessions"], json!([now - 1000, now - 500]));
     assert_eq!(v["sessions_ran_in"], json!(["/work/api", "/work/notes"]));
 }
 

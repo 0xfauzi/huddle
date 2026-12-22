@@ -531,7 +531,7 @@ impl Daemon {
             };
             let kept = {
                 let mut g = self.inner.lock().unwrap();
-                self.record_activity_quietly(
+                let kept = self.record_activity_quietly(
                     &mut g,
                     &key,
                     &h.agent,
@@ -540,7 +540,13 @@ impl Daemon {
                     &label,
                     repo.as_deref(),
                     util::now_ms(),
-                )
+                );
+                if !kept.is_empty()
+                    && let Some(cwd) = h.cwd.as_deref().filter(|c| !c.is_empty())
+                {
+                    let _ = g.store.activity_set_cwd(&key, cwd);
+                }
+                kept
             };
             // A grantee watching this session in full under a live grant, or history keeping its turns here: the hook
             // gets a ticket for its content.
@@ -710,6 +716,11 @@ impl Daemon {
             && let Some(input) = activity
         {
             *kept = self.record_activity_quietly(g, &key, agent, event, input, &label, repo.as_deref(), now);
+            if !kept.is_empty()
+                && let Some(l) = g.live.get(&key).filter(|l| !l.reg.cwd.is_empty())
+            {
+                let _ = g.store.activity_set_cwd(&key, &l.reg.cwd);
+            }
         }
         let Some(l) = g.live.get_mut(&key) else { return Ok(HookReply::default()) };
         if let Some(t) = transcript {
