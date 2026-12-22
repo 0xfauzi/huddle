@@ -1116,6 +1116,9 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
+                self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
+            }
             _ => self.web_actions_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
         }
     }
@@ -1521,5 +1524,6 @@ mod computer;
 mod days;
 mod lifecycle;
 mod record;
+mod rights;
 #[cfg(test)]
 mod tests;

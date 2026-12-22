@@ -14,6 +14,8 @@
 //   {"id":8,"cmd":"eval","page":"alice","js":"..."}                               (reading only, for checks)
 //   {"id":9,"cmd":"shot","page":"alice","path":"/tmp/x.png"}
 //   {"id":10,"cmd":"log","page":"alice"}  (console errors, CSP reports, requests to other hosts, dialogs)
+//   {"id":11,"cmd":"upload","page":"alice","text":"Choose the file","path":"/tmp/x.json"}  (a file picked)
+//   {"id":12,"cmd":"download","page":"bob","role":"button","name":"Save it","path":"/tmp/y.txt"}
 const { chromium } = require('playwright');
 const readline = require('readline');
 
@@ -64,10 +66,10 @@ const readline = require('readline');
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
-        page.on('request', (r) => { if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
+        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
         pages[m.page] = rec;
-        await page.goto('file://' + m.file);
-        await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/claim$/, { timeout: 20000 });
+        await page.goto(m.url || 'file://' + m.file);
+        await page.waitForURL(/^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
         await page.waitForLoadState('domcontentloaded');
         return page.url();
       }
@@ -85,8 +87,14 @@ const readline = require('readline');
         return true;
       }
       case 'check': { await find(m).check({ timeout: ms }); return true; }
+      // a file chosen in the file picker a label or button opens, as a person picks one
+      case 'upload': { const [fc] = await Promise.all([get(m.page).page.waitForEvent('filechooser', { timeout: ms }), find(m).click({ timeout: ms })]); await fc.setFiles(m.path); return true; }
+      // a press that saves a file: where the browser put it, copied to m.path
+      case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
+      case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;
+      case 'dark': await get(m.page).page.emulateMedia({ colorScheme: m.dark ? 'dark' : 'light' }); return true;
       case 'enabled': return await find(m).isEnabled({ timeout: ms });
       case 'visible': return await find(m).isVisible();
       case 'count': return await find(m).count();
