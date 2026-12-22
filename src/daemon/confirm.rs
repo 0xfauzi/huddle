@@ -151,6 +151,10 @@ pub(super) type FakeDialog = Arc<dyn Fn(&ConfirmText) -> DialogOutput + Send + S
 /// What runs once the person confirmed: it checks again what it depends on, and does the work.
 pub(super) type Then = Box<dyn FnOnce(&Arc<Daemon>) -> Result<String> + Send>;
 
+/// The same, for work that waits (on the network, say).
+pub(super) type ThenAsync =
+    Box<dyn FnOnce(Arc<Daemon>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String>> + Send>> + Send>;
+
 /// How a window program's exit code, output and error output read.
 type Parser = fn(Option<i32>, &str, &str) -> DialogOutput;
 
@@ -207,6 +211,11 @@ impl Daemon {
     /// Puts up a window asking the person to confirm `text`, and returns the code for the requesting terminal to show.
     /// Once the person confirms with that code, `then` runs: it checks again what it depends on, and does the work.
     pub(super) fn begin_confirm(self: &Arc<Self>, text: ConfirmText, then: Then) -> Result<ConfirmStarted> {
+        self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { then(&d) })))
+    }
+
+    /// `begin_confirm`, for work that waits.
+    pub(super) fn begin_confirm_async(self: &Arc<Self>, text: ConfirmText, then: ThenAsync) -> Result<ConfirmStarted> {
         let (ticket, code) = {
             let mut c = self.confirms.lock().unwrap();
             c.pending.retain(|_, p| p.done.is_none() || p.at.elapsed() < KEEP_DONE);
@@ -222,7 +231,11 @@ impl Daemon {
                      starting another."
                 );
             }
-            if let Err(reason) = self.ready() {
+            if let super::elsewhere::Way::None(reason) = super::elsewhere::way(self.ready()) {
+                if super::elsewhere::no_screen(&reason) {
+                    let raise = super::elsewhere::Raise::Confirm { command: &text.command };
+                    bail!(super::elsewhere::refusal(&self.machine, &reason, raise));
+                }
                 bail!(
                     "Nothing was recorded: {} could not show a confirmation window here ({reason}). Try again while \
                      you are at this computer's screen.",
@@ -248,7 +261,7 @@ impl Daemon {
                 this.passkey_window_answered();
             }
             let done = match said {
-                Confirmation::Confirmed => match then(&this) {
+                Confirmation::Confirmed => match then(this.clone()).await {
                     Ok(said) => (ConfirmState::Confirmed, said),
                     Err(e) => (ConfirmState::Refused, format!("{e:#}")),
                 },
@@ -368,7 +381,11 @@ impl Daemon {
                      approvals refuse {request}`."
                 );
             }
-            if let Err(reason) = self.ready() {
+            if let super::elsewhere::Way::None(reason) = super::elsewhere::way(self.ready()) {
+                if super::elsewhere::no_screen(&reason) {
+                    let raise = super::elsewhere::Raise::Approval { request: &request };
+                    bail!(super::elsewhere::refusal(&self.machine, &reason, raise));
+                }
                 bail!(
                     "Nothing was answered: {} could not show an approval window here ({reason}). To refuse, run `{CLI} \
                      approvals refuse {request}`.",
@@ -491,6 +508,8 @@ fn dialog_ready() -> Result<(), String> {
     if test_dialog().is_some() {
         return Ok(());
     }
+    // `screen = no`, or a display that is named but does not answer (a workspace's `DISPLAY=:0` with nothing there).
+    crate::workspace::screen_here()?;
     os_ready()
 }
 
@@ -505,7 +524,11 @@ pub(crate) fn window_check() -> crate::proto::WindowCheck {
             not_ready: None,
         };
     }
-    os_window_check()
+    let mut w = os_window_check();
+    if let Err(why) = crate::workspace::screen_here() {
+        w.not_ready = Some(why);
+    }
+    w
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -764,7 +787,7 @@ fn parse_zenity_forms(code: Option<i32>, stdout: &str, stderr: &str) -> DialogOu
 
 /// The window program's environment: on Unix only what it needs to reach the desktop, so a library or search path set
 /// for the daemon (`LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_*`, `PATH`) never reaches it.
-fn helper_env(cmd: &mut Command) {
+pub(crate) fn helper_env(cmd: &mut Command) {
     #[cfg(unix)]
     {
         const KEEP: [&str; 8] = [
@@ -795,7 +818,7 @@ fn helper_env(cmd: &mut Command) {
 }
 
 #[cfg(target_os = "macos")]
-const OSASCRIPT: &str = "/usr/bin/osascript";
+pub(crate) const OSASCRIPT: &str = "/usr/bin/osascript";
 
 #[cfg(target_os = "macos")]
 fn os_ready() -> Result<(), String> {
@@ -918,7 +941,7 @@ fn os_command(text: &ConfirmText) -> Result<(Command, Parser), String> {
 }
 
 #[cfg(windows)]
-const POWERSHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+pub(crate) const POWERSHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
 
 #[cfg(windows)]
 fn os_ready() -> Result<(), String> {
@@ -1035,6 +1058,13 @@ fn linux_window(
 const NO_DISPLAY: &str = "the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs as a systemd user \
                           service, run `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY` from \
                           your desktop session and then `huddle stop`, so it starts again with them";
+
+/// The program that shows a window here (zenity, else kdialog), for the message an app entry shows when the page
+/// cannot open (`crate::open`).
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn window_program() -> Result<std::path::PathBuf, String> {
+    linux_window(|n| std::env::var_os(n), |p| p.exists())
+}
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn os_ready() -> Result<(), String> {
@@ -1197,6 +1227,22 @@ mod tests {
         *d.fake_ready.lock().unwrap() = Some(Err("no desktop session".into()));
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was recorded: ") && e.contains("(no desktop session)"), "{e}");
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+        assert!(!d.confirms.lock().unwrap().open);
+    }
+
+    #[tokio::test]
+    async fn without_a_screen_nothing_starts_and_the_refusal_says_what_to_do_today() {
+        let d = daemon(|_| DialogOutput::Answered { confirm: true, typed: String::new() });
+        let why = format!("{}: DISPLAY=:0 does not answer", crate::workspace::NO_SCREEN);
+        *d.fake_ready.lock().unwrap() = Some(Err(why.clone()));
+        let runs = Arc::new(AtomicUsize::new(0));
+        let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
+        assert!(e.starts_with("Nothing was recorded on ") && e.contains(&why), "{e}");
+        assert!(e.contains("Today: run `huddle do it` on a computer of yours that has a screen"), "{e}");
+        let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
+        assert!(e.starts_with("Nothing was answered on ") && e.contains("`huddle approvals refuse R1`"), "{e}");
         assert_eq!(runs.load(Ordering::SeqCst), 0);
         assert!(!d.confirms.lock().unwrap().open);
     }

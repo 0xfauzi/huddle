@@ -18,9 +18,12 @@ Not covered: two computers, a firewall, a router, a computer that sleeps (see DE
 """
 import os, re, signal, socket, subprocess, sys, tempfile, time, urllib.request
 
+import person
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.environ.get("HUDDLE_BIN", os.path.join(ROOT, "target", "debug", "huddle"))
 D = tempfile.mkdtemp(prefix="huddle-ownrelay-")
+WINDOW = person.window(D)
 PEOPLE = {"alex": "mbp", "bob": "xps", "carol": "nuc", "dave": "box"}
 H = {who: os.path.join(D, who) for who in PEOPLE}
 results = []
@@ -42,14 +45,13 @@ def env(who):
     e = clean_env()
     e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
              HUDDLE_NO_TRAY="1", HUDDLE_NO_MDNS="1", HOME=os.path.join(D, "home-" + who),
-             CLAUDE_CONFIG_DIR=os.path.join(D, "home-" + who, ".claude"), DO_NOT_TRACK="1", TERM="xterm")
+             CLAUDE_CONFIG_DIR=os.path.join(D, "home-" + who, ".claude"), DO_NOT_TRACK="1", TERM="xterm",
+             HUDDLE_CONFIRM_BIN=WINDOW)
     return e
 
 
 def cli(who, *args, timeout=120):
-    r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=timeout,
-                       stdin=subprocess.DEVNULL)
-    return (r.stdout + r.stderr).strip()
+    return person.confirming([BIN, *args], env(who), timeout)
 
 
 def is_on(who, url=""):
@@ -144,6 +146,13 @@ try:
 
     p2 = free_port()
     url2 = f"http://127.0.0.1:{p2}"
+    # Any program here can ask over the socket: it gets a window, and nothing changes until a person answers it.
+    text = ""
+    out = person.confirming([BIN, "relay", "none"], env("bob"), 120, answer=lambda code: "cancel")
+    text = open(os.path.join(H["bob"], "window-text")).read()
+    check("bob asks for no relay and presses Cancel in the window: the team's relay stays",
+          "uses no relay" in text and f"The team's relay: {url1}" in cli("alex", "relay")
+          and f"The team's relay: {url1}" in cli("bob", "relay"), out + text)
     server = serve(p2, ep["alex"])
     time.sleep(1)
     health = urllib.request.urlopen(f"{url2}/healthz", timeout=5).read().decode()

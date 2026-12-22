@@ -1198,6 +1198,15 @@ impl Daemon {
             drop(st);
             return log(&format!("join state from {} not for this machine's join: ignored", peer.fmt_short()));
         }
+        // No longer in it: the live stream the page shows ends here, saying why.
+        if !view.joined {
+            let (origin, session) = (g.origin, g.session.clone());
+            let why = view.why.clone().unwrap_or_else(|| "the host's machine closed it".into());
+            drop(st);
+            self.live_guest_closed(&origin, &session, &why);
+            st = self.joined.lock().unwrap();
+        }
+        let Some(g) = st.as_guest.as_mut() else { return };
         let before = g.view.replace(view.clone());
         let note = match &before {
             _ if !view.joined => {

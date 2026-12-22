@@ -265,6 +265,22 @@ END;
 const ACTIVITY_COLS: &str =
     "id, origin, session, seq, at, person, label, agent, repo, kind, tool, class, target, received_at";
 
+/// One session of the activity log, summed up: see [`Store::activity_spans`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Span {
+    pub origin: String,
+    pub session: String,
+    pub person: String,
+    /// Of its latest event.
+    pub repo: Option<String>,
+    pub agent: String,
+    pub label: String,
+    pub first: i64,
+    pub last: i64,
+    /// An end came after its latest start.
+    pub ended: bool,
+}
+
 const MESSAGE_COLS: &str =
     "id, sender, sender_agent, sender_repo, recipient, via, reply_to, body, wake, sent_at, approval, files";
 const SESSION_COLS: &str = "name, key, agent, cwd, repo, branch, doing, tier, last_seen, attached, mailbox";
@@ -438,6 +454,10 @@ impl Store {
             if !db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE sessions ADD COLUMN {column} {definition}"), [])?;
             }
+        }
+        // The folder a session of this machine's ran in, for the page (recorded from phase 9 on; older rows have none).
+        if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='cwd'")?.exists([])? {
+            db.execute("ALTER TABLE activity_sessions ADD COLUMN cwd TEXT", [])?;
         }
         // The `ts` of the member entry that was verified (see `verify::Record`). Rows from before it get 0, which no
         // entry has, so those machines show as changed until verified again.
@@ -877,6 +897,13 @@ impl Store {
             }
         }
         Ok(out)
+    }
+
+    /// When each machine key of `team` was marked as compared, for marks made through the window.
+    pub fn key_check_times(&self, team: &str) -> Result<HashMap<String, i64>> {
+        let mut st = self.db.prepare_cached("SELECT endpoint, at FROM key_checks WHERE team = ?1 AND confirmed = 1")?;
+        let rows = st.query_map([team], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Whether `team` holds marks for `person` made before marks needed a confirmation window.
@@ -1388,6 +1415,25 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The latest `limit` rows written from `since` on, in order.
+    pub fn record_since(&self, since: i64, limit: u32) -> Result<Vec<crate::approval::RecordRow>> {
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT * FROM (SELECT {RECORD_COLS} FROM approval_record WHERE at >= ?1 ORDER BY seq DESC LIMIT ?2)
+             ORDER BY seq"
+        ))?;
+        let rows = st.query_map(params![since, limit], record_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many requests the record holds, asked here or of this person, and when the first was.
+    pub fn record_requests(&self) -> Result<(i64, Option<i64>)> {
+        Ok(self.db.query_row(
+            "SELECT COUNT(*), MIN(at) FROM approval_record WHERE kind IN ('request', 'received')",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     /// Every row of `kind`, in order.
     // Part B's gate and part C's verify read the record through this.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1633,6 +1679,16 @@ impl Store {
     }
 
     /// The repositories `origin`'s events name (None: in no repository).
+    /// When each of `origin`'s sessions since `since` first did something, with its agent: the days an agent's
+    /// sessions ran, for the page.
+    pub fn activity_session_starts(&self, origin: &str, since: i64) -> Result<Vec<(String, i64)>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT agent, MIN(at) FROM activity WHERE origin = ?1 AND at >= ?2 GROUP BY agent, session ORDER BY 2",
+        )?;
+        let rows = statement.query_map(rusqlite::params![origin, since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn activity_repos(&self, origin: &str) -> Result<Vec<Option<String>>> {
         let mut statement = self.db.prepare_cached("SELECT DISTINCT repo FROM activity WHERE origin = ?1")?;
         let repos = statement.query_map([origin], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -1717,6 +1773,68 @@ impl Store {
             .query_map(params![since, until.unwrap_or(i64::MAX)], activity_event)?
             .collect::<rusqlite::Result<_>>()?;
         Ok(events)
+    }
+
+    /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
+    /// said, else as a remembered session's) and the repository its events name, the earliest first. Sessions whose
+    /// folder this machine never kept are not here.
+    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at) FROM activity a
+               JOIN activity_sessions k ON k.session = a.session
+               LEFT JOIN sessions s ON s.key = k.key AND s.mailbox = 0 AND s.cwd <> ''
+              WHERE a.origin = ?1 AND a.at >= ?2 AND COALESCE(k.cwd, s.cwd) IS NOT NULL
+              GROUP BY a.session ORDER BY 3 LIMIT 20000",
+        )?;
+        let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keeps the folder the session `key` of this machine runs in (once it has an activity id).
+    pub fn activity_set_cwd(&self, key: &str, cwd: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE activity_sessions SET cwd = ?2 WHERE key = ?1 AND (cwd IS NULL OR cwd <> ?2)",
+            params![key, cwd],
+        )?;
+        Ok(())
+    }
+
+    /// The oldest event's time, if the log holds any.
+    pub fn activity_oldest(&self) -> Result<Option<i64>> {
+        Ok(self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?)
+    }
+
+    /// Each session with an event from `since` on, as one row: who, where and when, from all of its events then (at
+    /// most `limit` sessions, the latest first).
+    pub fn activity_spans(&self, since: i64, limit: usize) -> Result<Vec<Span>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT a.origin, a.session, a.person, a.repo, a.agent, a.label, g.first, g.last, g.start_seq, g.end_seq
+               FROM (SELECT origin, session, MAX(id) AS id, MIN(at) AS first, MAX(at) AS last,
+                            MAX(CASE WHEN kind = 'start' THEN seq END) AS start_seq,
+                            MAX(CASE WHEN kind = 'end' THEN seq END) AS end_seq
+                       FROM activity WHERE at >= ?1 GROUP BY origin, session) g
+               JOIN activity a ON a.id = g.id
+              ORDER BY g.last DESC LIMIT ?2",
+        )?;
+        let rows = st.query_map(params![since, limit as i64], |r| {
+            let (start_seq, end_seq): (Option<i64>, Option<i64>) = (r.get(8)?, r.get(9)?);
+            Ok(Span {
+                origin: r.get(0)?,
+                session: r.get(1)?,
+                person: r.get(2)?,
+                repo: r.get(3)?,
+                agent: r.get(4)?,
+                label: r.get(5)?,
+                first: r.get(6)?,
+                last: r.get(7)?,
+                ended: match (end_seq, start_seq) {
+                    (Some(e), Some(s)) => e > s,
+                    (Some(_), None) => true,
+                    _ => false,
+                },
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Each session of `person`'s this machine has events of, by its latest event: its machine, activity id, label,
@@ -2576,6 +2694,36 @@ mod tests {
         store.sweep_files(now).unwrap();
         assert!(!store.db.prepare("SELECT 1 FROM sent_receipts WHERE id='old'").unwrap().exists([]).unwrap());
         assert!(!store.db.prepare("SELECT 1 FROM send_keys WHERE key='old-key'").unwrap().exists([]).unwrap());
+    }
+
+    #[test]
+    fn a_store_from_before_folders_were_kept_opens_and_keeps_them_from_now_on() {
+        let dir = std::env::temp_dir().join(format!("huddle-cwd-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("network.db");
+        {
+            let old = Connection::open(&db).unwrap();
+            old.execute_batch(
+                "CREATE TABLE activity_sessions (key TEXT PRIMARY KEY, session TEXT NOT NULL UNIQUE,
+                 next_seq INTEGER NOT NULL, last_at INTEGER NOT NULL, label TEXT);
+                 INSERT INTO activity_sessions VALUES ('claude-code:x', 'S1', 2, 1, 's');",
+            )
+            .unwrap();
+        }
+        let store = Store::open(&db, temp_inbox()).unwrap();
+        let cwd: Option<String> = store
+            .db
+            .query_row("SELECT cwd FROM activity_sessions WHERE key = 'claude-code:x'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cwd, None, "an older row has no folder, and none is made up");
+        store.activity_set_cwd("claude-code:x", "/work/a").unwrap();
+        let cwd: Option<String> = store
+            .db
+            .query_row("SELECT cwd FROM activity_sessions WHERE key = 'claude-code:x'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cwd.as_deref(), Some("/work/a"));
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -31,6 +31,8 @@ pub(super) struct Spec {
     pub model: Option<String>,
     /// The environment to start it with (the command's, minus `DROPPED_VARS`); empty: the daemon's own, minus those.
     pub env: Vec<(String, String)>,
+    /// A new session with this id (`--session-id`), not one resumed (`--resume`).
+    pub new: bool,
 }
 
 impl Spec {
@@ -45,11 +47,11 @@ impl Spec {
             "--verbose",
             "--permission-prompt-tool",
             "stdio",
-            "--resume",
         ]
         .iter()
         .map(|s| s.to_string())
         .collect();
+        a.push(if self.new { "--session-id" } else { "--resume" }.into());
         a.push(self.session_id.clone());
         a.push("--permission-mode".into());
         a.push(self.mode.clone());
@@ -585,10 +587,16 @@ mod tests {
             mode: "acceptEdits".into(),
             model: Some("m".into()),
             env: Vec::new(),
+            new: false,
         };
         let a = spec.args().join(" ");
         assert!(a.starts_with("-p --input-format stream-json --output-format stream-json --verbose"), "{a}");
         assert!(a.contains("--permission-prompt-tool stdio --resume S --permission-mode acceptEdits --model m"));
         assert!(a.ends_with(r#"--settings {"crossSessionInbound":"refuse"}"#));
+        // A new session is started with its id, not resumed.
+        let a = Spec { new: true, ..spec }.args().join(" ");
+        assert!(
+            a.contains("--permission-prompt-tool stdio --session-id S --permission-mode") && !a.contains("--resume")
+        );
     }
 }

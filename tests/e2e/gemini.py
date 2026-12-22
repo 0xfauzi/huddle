@@ -6,6 +6,8 @@ session id. A window is one session, at its hooks' tier, and the one its agent s
     cargo build && python3 tests/e2e/gemini.py
 """
 import json, os, subprocess, sys, tempfile, threading, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from leftovers import stop_at_exit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = ".exe" if os.name == "nt" else ""
@@ -65,11 +67,14 @@ def window(proj, base):
 
 def main():
     d = tempfile.mkdtemp(prefix="huddle-gemini-")
+    stop_at_exit(d)
     proj = os.path.join(d, "app")
     os.makedirs(proj)
     base = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "GEMINI", "HUDDLE", "TINCAN"))}
     base.update(HUDDLE_HOME=os.path.join(d, "home"), HUDDLE_NO_MDNS="1", HUDDLE_NO_SERVICE="1",
-                HUDDLE_NO_TRAY="1", HUDDLE_NO_UPDATE="1", HUDDLE_MACHINE="box")
+                HUDDLE_NO_TRAY="1", HUDDLE_NO_UPDATE="1", HUDDLE_MACHINE="box", HOME=os.path.join(d, "user"),
+                USERPROFILE=os.path.join(d, "user"))
+    os.makedirs(base["HOME"])
     results = []
 
     def check(name, ok, detail=""):

@@ -62,9 +62,116 @@ Only on this person's own computer, only for sessions they host or take part in,
 - messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
 - Nothing kept here is ever sent to another computer because of this step. (Changed later, by the owner's decision: a guest who joins a live session gets its earlier turns kept here; see "Earlier turns of a guest" below.)
 
+## The page on its own (phase 9)
+
+Agreed by the owner on 2026-12-22, from the design files of phase 9. With these screens, nothing about a team needs a
+terminal: the page starts a team, joins one, invites, compares words, gives and takes back rights, makes projects and
+their rules, starts a session, and looks after this computer.
+
+- **Files.** `src/web/` holds one script per subject, served as `page.js` is (each named in `web.rs`, each loaded by
+  `page.html` with the nonce): `api.js` (every call to Huddle, one function per action, written down in
+  `docs/page-api.md`; the token lives only here), `page.js` (the project day and sessions), `draw.js` (pieces the new
+  screens share: sentences with changeable words, the window's code, strands, the colours of people), `start.js`,
+  `team.js`, `computer.js`, `day.js` (what the project day gains) and `stopped.js` (Huddle stopped, or starting again).
+- **Start.** A computer in no team: your strand comes in and forks into "Start a team" and "Join a team". Every step has
+  a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
+  names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
+  own words. The first run connects your agents and puts the link on a dotted thread for someone new.
+- **Team.** A family tree: each person branches off the strand of whoever let them in, on the day they joined; their
+  computers are fibres; an offline one ends short with an open ring; someone taken out ends with a flat cut. Words you
+  compared are a ring of your colour around the fibres of the computers you compared, and only those: a computer added
+  later stays outside it and the page says it is new since you compared. One panel holds a person (computers, what each
+  of you may do in the other's sessions, their agents' messages), compare words, give access (a sentence with
+  changeable words), and invite (the link, four words, another computer of yours through the window).
+- **Colours in large teams.** People get colours in tree order so that neighbours, and a person and whoever let them
+  in, are as far apart as the eight colours allow, measured in OKLab in light and dark and for protan, deutan and
+  tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
+  colour, everywhere that person is drawn; the tree's label shows the pattern too. The harness measures this again.
+- **This computer.** Its agents, each a line of its last 14 days feeding this computer's strand (one that is connected
+  but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
+  sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
+  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
+- **The project day** gains "New project", the project's repositories under its people with a panel (people as strands
+  joining the project's bundle, computers not in yet, repositories, the rules before an agent acts as a sentence, ending
+  the project), a "New session" row, "This week" above "Earlier", refusing a request with a note, and a request that
+  waits for an approver who is away.
+- **Choosing a folder for a new session.** Redesigned from the design files: under the "New session" sentence, a list
+  of the folders this person's sessions of the project ran in on this computer, each with its last 14 days as a short
+  strand, its repository and when it was last used, chosen with the arrow keys as a radio group; another folder is typed
+  as its full path and Huddle says whether it is in a repository of the project. A browser cannot give a page a folder's
+  full path, so there is no folder dialog. The sentence changes with the choice.
+- **Huddle stopped.** A bar over whatever is open; the page behind fades; Huddle is looked for every few seconds and
+  nothing moves while it waits. A planned restart says so, and the page comes back by itself with the code Huddle handed
+  it, only if the next Huddle gives the answer the one before promised.
+- **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
+- **Not in the built page.** No sample data, prototype bar or sample names. Where Huddle cannot know something, the
+  page does not show it.
+
 ## Checks
+`tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
+a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on
+one of 20 people. At 1440, 720 and 400 wide, light and dark, it fails on sideways scroll, text over text, cut text,
+contrast under 4.5:1 that is not deliberately faded, a CSP or page error, and markup from a name or text that ran; a
+sweep presses every control of the main states and fails on one that does nothing; and it measures the colours of
+neighbours in the team. Run: `NODE_PATH=$(npm root -g) node tests/web/run.js` (`--quick` for one width and theme).
+
+`tests/e2e/page_story.py` is the same story with no stub: real daemons, two people with homes of their own, Claude
+Code's stand-in, Huddle's window's stand-in, and only clicks and typing in the page (through
+`tests/e2e/page_story_browser.js`). Starting a team, connecting an agent, joining by the link, comparing words,
+settings, taking a person out; a project, a live session watched from its start, a held message passed on, a
+suggestion, driving, an approval, rights taken back, and leaving. Its parts run side by side, in under a minute. Run:
+`cargo build && NODE_PATH=$(npm root -g) python3 tests/e2e/page_story.py` (name parts to run only those;
+`HUDDLE_STORY_SHOTS=folder` keeps the screenshots).
+
+The reference's checks:
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
 
+
+## Data for the drawings (phase 9)
+
+What the screens read beyond the routes in DESIGN.md, "The page's actions". Every field is additive; nothing that
+existed changed shape. Times are ms since the epoch (UTC): the page cuts days on its own clock. Each route keeps the
+checks every page route has. Where Huddle does not know something it says `null`, never a guess. Nothing about work
+in a repository no project of this person's (shared with its owner) lists appears, in a list or in a count.
+
+- `GET /api/team/days` (`src/daemon/web/days.rs`): `{now, from, keep_days, cut, sessions: [{id, person, machine,
+  agent, label, start, end, last_at, project, together, with?}]}`. Every session the activity log holds
+  (`activity.keep_days`, 14 by default); `from` is the later of now minus those days and the log's oldest row. A
+  teammate's session is listed only if a project this computer and that session's computer are both in lists its
+  repository now (the log is held to the projects as they stand, whatever it was given before); `project` is the first
+  such project by name. This person's own sessions are listed with the first of their projects that lists the
+  repository, or `null`. `end` is `null` only while it runs: no end event after its start, its computer online, and
+  an event in the last hour (a choice); else its last event. `together`: `[[from, to], ...]`, the stretches this
+  person and `person` were both in the session, from the join and leave marks history keeps of a live session this
+  person joined as a guest (empty when there are none, and for this person's own sessions). `with`, on a live session
+  this person hosted: `[{person, together}]` for each person who joined it. Sessions history kept that the log no
+  longer has are listed from history. At most 20000 sessions, the latest, with `cut: true`.
+- `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
+  session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
+  later of the two changes); only where this person may see the other session. At most 50 a session.
+- `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms]}]` and `since`: each folder this computer's
+  sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
+  name (`null` outside a git repository) and when each of its sessions in the last 14 days started. The folder is kept
+  with the session's activity id from this version on (`activity_sessions.cwd`, on this computer only); a session
+  only its hooks knew, from before, has no folder and is not here.
+- `GET /api/team`: also `window: {ok, why}` (whether Huddle's window can open on this computer now, from the check
+  `huddle doctor` runs, which opens no window; `why` in plain words when it cannot), `version`, `app` (Huddle's entry
+  is in this person's applications) and `os` (`mac`, `windows`, `linux`).
+- `GET /api/people`: each computer also has `compared` (whether this computer compared words that cover that
+  computer's key as it is in the team now; `null` for this person's own) and `compared_at` (when, from the record of
+  the comparison; `null` when not compared). `last_seen` of a teammate's computer is kept across a restart (written
+  when its link closes, and every 5 minutes while it is up), so a computer offline since before Huddle started still
+  has a time, at most 5 minutes early; one never seen has `null`.
+- `GET /api/record/rows?days=N` (1 to 366; 0 or none: all) or `?since=ms`: `{count, since, from, cut, rows: [{id, at,
+  person, where, repo, tool, summary, asked_here, answer, by, note}]}`. One row per request this computer's record
+  holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`, `refused`,
+  `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts. `summary` is the
+  first line of the call as the window showed it, at most 80 characters (`null` in a copy without inputs). `count`
+  and `since` cover the whole record. At most 2000 rows, the latest, with `cut`. A `days` that is not a number is 400.
+- `GET /api/licence`: `{text}`, the fonts' licence (`src/web/OFL.txt`).
+
+Not here, because another part builds it: the relay (`team.relay`, the `relay` field of `POST /api/team/start`,
+`POST /api/relay/test`), from the relay work on its own branch.
 
 ## Where the build differs, and why
 
@@ -102,3 +209,15 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
+- **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this
+  computer. An open page comes back by itself on the next one, with a one-use code it was handed on its stream (DESIGN.md,
+  "The page before a team, and across a restart"); while it waits it draws nothing new, and its screen reader line says
+  "Huddle on this computer is starting again." and then "Huddle is back.". `huddle stop` still stops, and the page shows
+  that Huddle stopped, as before. The screens for starting and joining are not built yet.
+- **Actions under the screens.** The requests the team, project, rights, gate, record and computer screens need are
+  built (DESIGN.md, "The page's actions"); the screens are not drawn yet. Whatever gives someone more goes through
+  Huddle's window, one window for several such changes; taking away is at once.
+- **Opening without a terminal.** Huddle is in the person's applications (a `Huddle.app`, a Start menu shortcut, a
+  .desktop file), and the macOS menu bar icon has "Open Huddle"; each does what `huddle page` does. When the page
+  cannot open, a message of the system's says why, since no page can (DESIGN.md, "Opening Huddle without a terminal").
+  The installers open the page at the end. The page's words still name commands in places; those are not changed yet.

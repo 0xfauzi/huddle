@@ -1335,6 +1335,13 @@ impl Net {
         });
     }
 
+    /// The IP addresses this machine reaches `peer` at directly now, if it is connected.
+    pub fn seen_at(&self, peer: &EndpointId) -> Vec<std::net::IpAddr> {
+        let conn = self.links.lock().unwrap().get(peer).map(|l| l.conn.clone());
+        conn.map(|c| ip_paths(c.paths().iter().map(|p| p.remote_addr().clone())).iter().map(|a| a.ip()).collect())
+            .unwrap_or_default()
+    }
+
     /// Sends `w` to `peer` if it is online and its presence announced `feature` (an engine from before the feature
     /// can't read the frame, and would drop the link).
     pub fn send_featured(&self, peer: &EndpointId, feature: &str, w: Wire) -> bool {
@@ -1765,6 +1772,9 @@ impl Net {
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
         }
+        if let Some(daemon) = self.daemon.upgrade() {
+            daemon.seen_note(&peer, util::now_ms(), true);
+        }
         writer.abort();
         paths.abort();
         conn.close(0u32.into(), b"bye");
@@ -1788,6 +1798,7 @@ impl Net {
             Wire::State { state } => daemon.merge_state(&state),
             Wire::Presence { presence } => {
                 let rem = Remote { presence: tidy_presence(presence), last_seen: util::now_ms(), online: true };
+                daemon.seen_note(&peer, rem.last_seen, false);
                 if let Some(team) = daemon.team_state() {
                     let members = team.active().map(|m| m.endpoint).collect();
                     self.book.learn_from(&self.me, &members, &rem.presence.addrs, util::now_ms());

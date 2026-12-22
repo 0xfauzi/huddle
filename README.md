@@ -22,7 +22,9 @@ It does not connect to Reason Network builds.
 **Install script** (macOS, Linux, Windows), once a release is published. It picks the archive for your computer,
 downloads it and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a
 folder of your own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on
-your PATH and changes nothing else. The repository is public, so a plain download works (if github.com refuses one,
+your PATH. On a computer with a desktop it then puts Huddle in your applications (`huddle setup --app`) and opens your
+Huddle page, where you start or join a team; later, open Huddle from your applications to come back to it. It needs
+no administrator rights. The repository is public, so a plain download works (if github.com refuses one,
 the script uses the GitHub CLI when you are signed in to it). Download the script, read it, then run it:
 
 ```sh
@@ -59,6 +61,12 @@ huddle join hd1-... --as bob
 
 Anyone with the link can join the team, so send it privately; `huddle link --new` replaces it. For another computer
 of your own, use `huddle invite --me`.
+
+**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
+start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
+background; you join once by hand, open the page through a forwarded port, and confirm trust on a computer of yours
+with a screen. [docs/workspaces.md](docs/workspaces.md) has the steps for each product, the dev container feature
+(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
 
 At this point Alex and Bob are in the same team and see nothing of each other. That is the default. Sharing starts
 with a project:
@@ -541,8 +549,10 @@ huddle relay serve --team KEY [--team KEY2] [--tls-cert cert.pem --tls-key key.p
 ```
 
 In a container, the same settings come from `HUDDLE_RELAY_TEAMS` (keys separated by commas), `HUDDLE_RELAY_LISTEN`,
-`HUDDLE_RELAY_TLS_CERT` and `HUDDLE_RELAY_TLS_KEY`. A team started after the server is up can be served from the start:
-`huddle relay key` on the computer that will start it gives the key its team will have.
+`HUDDLE_RELAY_TLS_CERT` and `HUDDLE_RELAY_TLS_KEY` (file names, or the PEM text itself). A team started after the
+server is up can be served from the start: `huddle relay key` on the computer that will start it gives the key its team
+will have. [docs/relay-server.md](docs/relay-server.md) sets one up in AWS (ECS Fargate, one CloudFormation template, private
+by default) or on Kubernetes, from the files in `deploy/relay/`.
 
 **Verify the people you work with.** A person is whoever joined under that name with the team link. The first machine
 to take a name holds it; another machine joins it only with `huddle invite --me` from a machine that already has it.
@@ -649,8 +659,9 @@ run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.m
 huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall huddle
 ```
 
-Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on Windows, delete
-`%LOCALAPPDATA%\Programs\huddle`).
+`huddle setup --remove` also takes Huddle out of your applications, and the copy of the program setup made when it ran
+from a download folder. Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on
+Windows, delete `%LOCALAPPDATA%\Programs\huddle`).
 
 ## Build and test
 
@@ -660,6 +671,10 @@ cargo build && python3 tests/e2e/projects.py   # three machines on one box: what
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
+cargo build && python3 tests/e2e/hooks.py     # hooks and setup of five agents, the team link kept out of what agents read
+cargo build && python3 tests/e2e/names.py     # a session keeps its name and mail across restarts and computers
+cargo build && python3 tests/e2e/reconnect.py # a reconnect or a restart never delivers a message twice
+cargo build && python3 tests/e2e/open.py        # the app entry, the program's fixed place, the message, take off
 cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
 ```
 

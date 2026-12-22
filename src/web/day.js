@@ -1,0 +1,159 @@
+'use strict';
+/* What the project day gains: "New project", the project's repositories under its people, the project panel (people,
+   computers not in yet, repositories, the rules before an agent acts, end the project), a row to start a new session
+   with the folder it starts in, "This week" above "Earlier", refusing a request with a note, and a request whose
+   approver is away. */
+{
+const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
+const S={};HUD.screens.day=S;
+let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
+const ui={ns:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
+async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b]=await Promise.all([API.projects(),API.state().catch(()=>null)]);PJ=a;if(b)HUD.state=b}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
+const proj=n=>PJ?.projects?.find(p=>p.name===n);
+S.confirmed=(where)=>{loadP();C.refetch(100)};
+
+/* ---------- after the day is drawn ---------- */
+S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
+ const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(h('button',{cls:'p9n',on:()=>HUD.nav.place('newproj')},'New project'));
+ const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
+ if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(h('div',{cls:'pbox'},h('h1',{cls:'lede'},'You are in no project yet.'),h('p',{cls:'lede2'},`A project shares the sessions of some repositories with some people. Make one, or ask someone in ${HUD.state.team.name} to add you to theirs.`),D.row(D.btn('Make a project',()=>HUD.nav.place('newproj')),D.lnk('Open the team',()=>HUD.nav.place('team')))));return}
+ if(P.loose)return;
+ const vp=C.view().projects.find(p=>p.name===P.name);
+ const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
+ const past=C.$('#past',V);const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);
+ const wk=week(P);past?V.insertBefore(wk,past):V.append(wk);
+ if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
+
+/* ---------- the project panel ---------- */
+S.panel=(P,sm)=>{const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
+ if(!p){out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}
+ const me=C.me(),can=p.mine||p.admins.includes(me);
+ out.push(h('p',{cls:'as'},p.mine?(p.admins.length>1?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
+ out.push(h('h3',{cls:'h9'},'People'));
+ const team=(HUD.state?.people||[]).filter(n=>n!==me),inIt=p.people,outside=team.filter(n=>!inIt.includes(n));
+ const rows=[[me,'You','in'],...inIt.filter(n=>n!==me).map(n=>[n,n,'in']),...(can?outside.map(n=>[n,n,D.code('padd:'+n)?'adding':'out']):[])];
+ out.push(bundle(rows,p.waiting?.[0]||null,n=>{if(n===me)return;ui.info=n;C.redraw()},can));
+ for(const w of p.waiting||[]){const cd=D.code('plet:'+w.machine);out.push(h('p',{cls:'say w9'},`${w.machine} is not in yet. It joined with the team link, so ${P.name} does not count it as ${w.person}\u2019s by itself.`));
+  if(can)out.push(cd?D.wcode(cd.code,`${w.machine} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('plet:'+w.machine)):D.row(D.btn(`Let ${w.machine} in`,()=>D.ask('plet:'+w.machine,API.projectLet(P.name,w.machine)).then(r=>{if(r.ok&&!r.confirm)loadP()}),'k s')))}
+ const n=ui.info;
+ if(n&&outside.includes(n)){const cd=D.code('padd:'+n);out.push(h('p',{cls:'give'},'Add ',h('b',{},n),` to ${P.name}.`),cd?D.wcode(cd.code,`${n} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('padd:'+n)):D.row(D.btn(`Add ${n}`,()=>D.ask('padd:'+n,API.projectAdd(P.name,n)).then(r=>{if(r.ok&&!r.confirm){ui.info=null;loadP()}})),D.lnk('Not now',()=>{ui.info=null;C.redraw()})))}
+ else if(n&&inIt.includes(n)){const adm=p.admins.includes(n),cd=D.code('padm:'+n);out.push(h('div',{cls:'pinfo'},D.say(`${n} sees the sessions of ${P.name} and can write to them.${adm?` ${n} may change the project.`:''}`),can?D.row(D.lnk(`Take ${n} out`,()=>D.ask('prm:'+n,API.projectRemove(P.name,n)).then(r=>{if(r.ok){ui.info=null;loadP();C.refetch(100)}})),adm?D.lnk('Take back changing the project',()=>D.ask('padm:'+n,API.projectAdmin(P.name,n,false)).then(()=>loadP())):cd?null:D.lnk(`Let ${n} change the project`,()=>D.ask('padm:'+n,API.projectAdmin(P.name,n,true)).then(r=>{if(r.ok&&!r.confirm)loadP()}))):null,cd?D.wcode(cd.code,`${n} could add people and repositories to ${P.name}.`,()=>D.hide('padm:'+n)):null))}
+ else out.push(D.say(can?'Press a name to see what that person may do here, or to add someone. Adding asks in Huddle\u2019s window first.':'Press a name to see what that person may do here.','m'));
+ out.push(h('h3',{cls:'h9'},'Repositories'),h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{cls:'mono'},r),can?[' ',D.lnk('Take out',()=>D.ask('prepo-',API.projectRepo(P.name,r,false)).then(x=>{if(x.ok)loadP()}),{'aria-label':`Take ${r} out of ${P.name}`})]:null))));
+ if(can){const cdR=D.code('prepo');if(cdR)out.push(D.wcode(cdR.code,`${ui.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('prepo')));
+  else if(ui.addRepo){const seen=(PJ.repos_seen||[]).filter(r=>!p.repos.includes(r)),add=r=>{ui.repoAdding=r;D.ask('prepo',API.projectRepo(P.name,r,true)).then(x=>{if(x.ok&&!x.confirm){ui.addRepo=false;loadP()}})};
+   out.push(seen.length?[D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r)))]:null,D.field('sm mono m9t','Repository, as owner/name',{placeholder:'or type owner/name',value:ui.repoTyped,input:v=>{ui.repoTyped=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(ui.repoTyped.trim()))add(ui.repoTyped.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Cancel',()=>{ui.addRepo=false;C.redraw()})))}
+  else out.push(D.row(D.lnk('Add a repository',()=>{ui.addRepo=true;C.redraw()})))}
+ out.push(h('h3',{cls:'h9'},'Before an agent acts'),gate(p,can));
+ if(can)out.push(ui.sureEnd?D.sure(`End ${P.name}?`,`Its sessions stop being shared with ${C.list(inIt.filter(x=>x!==me))||'anyone'}. Nothing is deleted from anyone\u2019s computer.`,`End ${P.name}`,async()=>{const r=await D.ask('pend',API.projectEnd(P.name));if(r.ok){ui.sureEnd=false;C.closeSide();HUD.nav.project(null);loadP()}},'Keep it',()=>{ui.sureEnd=false;C.redraw()}):h('div',{cls:'mt3'},D.lnk('End this project',()=>{ui.sureEnd=true;C.redraw()})));
+ return out};
+/* the project's people as strands that join its bundle; someone being added is dotted */
+function bundle(people,waiting,onPick,can){const Wp=320,rowH=30,yb=people.length*rowH/2+10,xb=220,Hh=people.length*rowH+(waiting?rowH:0)+10,svg=D.svg(Wp,Hh);svg.style.overflow='visible';
+ const box=h('div',{cls:'pd9'},svg);box.style.height=Hh+'px';
+ people.forEach(([p,label,state],i)=>{const y=12+i*rowH,dy=yb+(i-(people.length-1)/2)*6,d=`M96 ${y}C${xb-70} ${y} ${xb-60} ${dy} ${xb} ${dy}H${Wp}`,col=D.col(p);
+  if(state==='out')svg.append(D.fibre(`M96 ${y}H130`,col,3,{op:.5,dash:D.dash(p)}));else if(state==='adding')svg.append(D.fibre(d,col,3,{dash:'1 6'}));else svg.append(D.halo(d,7,30),D.fibre(d,col,3.5,{dash:D.dash(p),who:p}));
+  const b=h('button',{cls:'pdn'+(state==='out'?' out':''),'aria-pressed':String(ui.info===p),'aria-label':state==='out'?`${label}, not in this project${can?'. Add':''}`:`${label}, in this project`,on:()=>onPick(p)},label);b.style.top=y-11+'px';if(p===C.me())b.disabled=true;box.append(b)});
+ if(waiting){const y=12+people.length*rowH;svg.append(D.fibre(`M96 ${y}H${xb-40}`,D.col(waiting.person),3,{dash:'1 6'}),D.ring(xb-34,y,D.col(waiting.person),4.5));const t=h('span',{cls:'pdn w'},waiting.machine);t.style.top=y-11+'px';box.append(t)}
+ return box}
+/* the rules before an agent acts, as a sentence */
+/* the gate's rules (src/gate.rs) as the few sentences the page offers; other rules are shown as they are written */
+const RULES={all:['all'],changes:['writes'],commands:['class:shell'],push:['command:git push']};
+/* what the rules catch, in the page's words: 'writes' already holds every shell command, edit and tool call that is not a read */
+const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'all';if(rs.includes('writes')&&rs.every(r=>r==='writes'||/^(class:(edit|write|shell|mcp|other)|command:)/.test(r)))return'changes';const k=Object.entries(RULES).find(([,v])=>v.length===rs.length&&v.every(x=>rs.includes(x)));return k?k[0]:rs.join(', ')};
+function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
+ const people=[...new Set([...p.people,C.me()])].filter(n=>n!==C.me()),AP=[...people.map(n=>[[n],n]),...(people.length>1?[[people.slice(0,2),people.slice(0,2).join(' or ')]]:[]),[['*'],'anyone you let approve']];
+ const apw=g.approvers.includes('*')?'anyone you let approve':g.approvers.join(' or ')||'nobody',WT=[[30,'30 seconds'],[120,'2 minutes'],[300,'5 minutes'],[540,'9 minutes']];
+ /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
+ const send=o=>{const t=o.tools??g.tools;return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()})};
+ const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
+ const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]} wait for ${apw} to say yes, up to ${wt}.`);
+ return[s,cd?D.wcode(cd.code,'Fewer calls would wait, or other people could say yes.',()=>D.hide('gate')):null,
+  h('p',{cls:'say m'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
+
+/* ---------- a new session, and the folder it starts in ---------- */
+function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),RP=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[],FK=P.name+'|'+RP.join(','),F=FOLD.get(FK),cd=D.code('new:'+P.name);
+ if(F===undefined){FOLD.set(FK,null);API.folders().then(r=>{const from=HUD.time.midnight(Date.now())-13*HUD.time.DAY,repos=RP;
+  const folders=(r.ran||[]).filter(f=>!r.off.includes(f.folder)&&(!f.repo||repos.includes(f.repo))&&f.repo).map(f=>{const ss=(f.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((HUD.time.midnight(t)-from)/HUD.time.DAY);if(i>=0&&i<14)days[i]++}return{path:f.folder,repo:f.repo,sessions:(f.sessions||[]).length,last:Math.max(0,...(f.sessions||[])),days}}).sort((a,b)=>b.last-a.last);
+  FOLD.set(FK,{folders,ran:!!r.ran});if(!st.folder&&folders[0])st.folder=folders[0].path;C.redraw()},e=>{FOLD.set(FK,{error:e.message,folders:[]});C.redraw()})}
+ const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex';
+ const sec=h('section',{cls:'nsec',id:'newsess','aria-label':'New session'});
+ const AG=[['claude-code','Claude Code'],['codex','Codex']];
+ const folderBtn=h('button',{cls:'pick','aria-expanded':String(ui.picking===P.name),'aria-controls':'fold9',on:()=>{ui.picking=ui.picking===P.name?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 [aria-checked=true]')?.focus())}},st.folder||'a folder');
+ const sw=D.svg(64,14);sw.append(D.fibre('M3 7H48',D.col(me),3,{dash:'1 7'}),D.ring(55,7,D.col(me),5));
+ sec.append(h('div',{cls:'ns9'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.',sw),
+  h('small',{},codex?'Codex starts in its own terminal: open one in the folder and run codex there. Its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
+  h('div',{cls:'ns9a'},cd?D.wcode(cd.code,`It shows the folder and who may join. Nothing has started yet.`,()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o'))));
+ if(ui.picking===P.name)sec.append(folderList(P,st,F));
+ return sec}
+/* The folder list, under the sentence and aligned with the day's strands: each folder this person's sessions of this
+   project ran in, with its last 14 days as a short strand, the repository it is in, and when it was last used. A
+   browser cannot give the page a folder's full path, so any other folder is typed, and Huddle says what it is. */
+function folderList(P,st,F){const box=h('div',{cls:'fold9l',id:'fold9'});
+ if(!F){box.append(D.say('Reading the folders\u2026','m'));return box}
+ if(F.error)box.append(D.bad(F.error));
+ const list=h('div',{role:'radiogroup','aria-label':'Folder for the new session',cls:'fl9'});
+ const pick=f=>{st.folder=f;ui.picking=false;ui.checked=null;C.redraw();requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
+ const items=(F.folders||[]);
+ items.forEach((f,i)=>{const on=st.folder===f.path,s=D.svg(14*8+4,12);(f.days||[]).forEach((c,d)=>{if(c)s.append(D.fibre(`M${4+d*8} 6H${8+d*8}`,D.col(C.me()),5))});s.append(D.fibre('M2 6H'+(14*8+2),'var(--bar)',1,{op:.6}));
+  const cut=f.path.lastIndexOf('/')+1;
+  const b=h('button',{role:'radio','aria-checked':String(on),tabindex:on||(!items.some(x=>x.path===st.folder)&&i===0)?0:-1,cls:'fr9',on:()=>pick(f.path)},h('span',{cls:'fp mono'},f.path.slice(0,cut),h('b',{},f.path.slice(cut))),s,h('span',{cls:'fm'},`${f.repo}. ${C.plural(f.sessions,'session')}, last ${D.when(f.last)}`));
+  b.onkeydown=e=>{const bs=[...list.querySelectorAll('[role=radio]')],k=bs.indexOf(b);if(/^Arrow(Down|Right)$/.test(e.key)){e.preventDefault();bs[(k+1)%bs.length].focus()}else if(/^Arrow(Up|Left)$/.test(e.key)){e.preventDefault();bs[(k-1+bs.length)%bs.length].focus()}else if(e.key==='Escape'){ui.picking=false;C.redraw()}e.stopPropagation()};
+  list.append(b)});
+ if(!items.length)box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
+ box.append(list);
+ const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'Another folder: type its full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
+ const ck=ui.checked;
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):ck.typed?h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):ck.ok?h('div',{},D.say(ck.in_project?`${ck.path} is in ${ck.repo}, a repository of ${P.name}.`:`${ck.path} is ${ck.repo?'in '+ck.repo+', which is not':'not in'} a repository of ${P.name}: its session would not show in this project.`,ck.in_project?'':'w9'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):D.bad(ck.why||'Huddle cannot start a session there.')):null,
+  D.row(D.lnk('Close the list',()=>{ui.picking=false;C.redraw()})));
+ return box}
+/* a typed folder: Huddle says what is wrong with it when the session starts there */
+async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw()}
+
+/* ---------- this week ---------- */
+/* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */
+function weekOf(r,name){if(!r)return{error:'This Huddle does not keep each person\u2019s days yet.'};const M=HUD.time.midnight,DAY=HUD.time.DAY,t0=M(Date.now()),out=[];
+ for(let b=1;b<=7;b++){const a=M(t0-b*DAY+DAY/2),e=M(a+DAY*1.5),ss=(r.sessions||[]).filter(s=>s.project===name&&s.start<e&&(s.end??Date.now())>a);if(!ss.length)continue;
+  const hr=t=>(Math.max(a,Math.min(e,t))-a)/3600000;out.push({day:b===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}),count:ss.length,sessions:ss.map(s=>({person:s.person,from:hr(s.start),to:hr(s.end??Date.now())}))})}
+ return{days:out}}
+function week(P){const w=WEEK.get(P.name),box=h('section',{cls:'wk9','aria-label':'This week'});
+ box.append(h('h2',{},D.lnk(ui.week?'This week':'This week',()=>{ui.week=!ui.week;if(ui.week&&!w)API.days().then(r=>{WEEK.set(P.name,weekOf(r,P.name));C.redraw()},e=>{WEEK.set(P.name,{error:e.message});C.redraw()});C.redraw()},{'aria-expanded':String(!!ui.week)})));
+ if(!ui.week)return box;if(!w){box.append(D.say('Reading\u2026','m'));return box}if(w.error){box.append(D.bad(w.error));return box}
+ box.append(D.say('From what this computer keeps.','m'));const ul=h('ul',{});box.append(ul);const SW=Math.min(300,D.width()-40),X=t=>(t-8)/11*SW;
+ for(const d of w.days){const s=D.svg(SW,26);s.style.overflow='visible';const lanes=[];
+  for(const x of d.sessions){const a=Math.max(8,x.from),b=Math.min(19,x.to);let l=0;while(lanes[l]!=null&&lanes[l]>a)l++;lanes[l]=b;s.append(D.fibre(`M${X(a)} ${4+l*6}H${Math.max(X(a)+2,X(b))}`,D.col(x.person),3.2,{dash:D.dash(x.person)}))}
+  ul.append(h('li',{},h('b',{},d.day),s,h('span',{},`${C.plural(d.count,'session')}.`)))}
+ return box}
+
+/* ---------- requests ---------- */
+/* refusing a request with a note: kept across redraws, so a refetch while typing loses nothing */
+let RF=null;
+S.refusing=id=>RF?.id===id;
+S.refuse=w0=>{RF={id:w0.id,note:'',said:null,focus:true};C.redraw()};
+S.refuseBox=w0=>{const who=w0.from.split('/')[0];
+ if(RF.said)return[h('b',{},RF.said)];
+ const nt=h('input',{cls:'f9 sm','aria-label':`Why, for ${who}\u2019s agent`,placeholder:'Why not, in a few words',maxlength:2000});nt.value=RF.note;
+ nt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')go();if(e.key==='Escape'){RF=null;C.redraw()}};nt.oninput=()=>{RF.note=nt.value};nt.onfocus=()=>{RF.focus=true};nt.onblur=()=>{RF.focus=false};
+ if(RF.focus)requestAnimationFrame(()=>{if(nt.isConnected&&document.activeElement!==nt){nt.focus();nt.setSelectionRange(nt.value.length,nt.value.length)}});
+ const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){RF.said=r.said||`Refused. ${who}\u2019s agent got your note.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
+ return[h('b',{},`Refuse ${who}\u2019s request`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()}))]};
+S.gateWait=w0=>{const ap=w0.approvers||[],off=ap.filter(a=>!a.online),on=ap.filter(a=>a.online);const first=ap[0]?.name||'';
+ const said=[off.map(a=>`${a.name} is offline since ${C.hm(a.since)}.`).join(' '),on.length?` ${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?` If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].join('');
+ return[h('b',{},`Waits for ${first}\u2019s approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('span',{cls:'gw9'},said),null]};
+
+/* ---------- make a project ---------- */
+const NP={name:'',repos:new Set(),typed:'',err:null};
+HUD.screens.newproj={open(){NP.name='';NP.repos=new Set();NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
+ draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'});
+  const nm=D.field('big','Project name',{placeholder:'Name the project',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=v.trim()?`Make ${v.trim()}`:'Make it'},max:40});nm.style.setProperty('--mine',D.col(C.me()));
+  box.append(h('h1',{cls:'lede'},'Make a project.'),h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people.'),h('div',{cls:'mt4'},nm),
+   h('p',{cls:'say b mt4'},'Its repositories'),D.say(seen.length?'Sessions in these repositories belong to the project. These ran on this computer lately.':'Sessions in these repositories belong to the project.','m'),
+   seen.length?h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories'},seen.map(r=>h('button',{cls:'mono','aria-pressed':String(NP.repos.has(r)),on:()=>{NP.repos.has(r)?NP.repos.delete(r):NP.repos.add(r);C.redraw()}},r))):null,
+   h('div',{cls:'m9t mw'},D.field('sm mono','Repository, as owner/name',{placeholder:'or type owner/name',value:NP.typed,input:v=>{NP.typed=v}})),
+   D.say('Only you are in it until you add people.','m m9t'),NP.err?D.bad(NP.err):null,
+   D.row(D.btn(NP.name.trim()?`Make ${NP.name.trim()}`:'Make it',make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null))));
+  D.mount(box)}};
+async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
+ if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
+ const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name})}
+S.newProject=()=>HUD.nav.place('newproj');
+}

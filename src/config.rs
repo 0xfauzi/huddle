@@ -52,6 +52,50 @@ pub struct Config {
     /// What this machine keeps of its person's own sessions and the sessions they join, for Huddle's page
     /// (`huddle history`): turns with their text, changed lines, and the text of messages.
     pub history: HistoryConfig,
+    /// `[web]`: how a browser on another computer reaches this computer's page (a remote workspace; see
+    /// `crate::workspace`).
+    #[serde(skip_serializing_if = "WebConfig::is_default")]
+    pub web: WebConfig,
+    /// Whether this computer has a screen a person sits at: `auto` looks whether a display answers, `no` says there is
+    /// none (a workspace or server whose `DISPLAY` points at nothing). Without one, nothing is confirmed here.
+    #[serde(skip_serializing_if = "Screen::is_auto")]
+    pub screen: Screen,
+}
+
+/// `[web]`: the page's address beyond `127.0.0.1` and the daemon's own port.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebConfig {
+    /// The one outside address of the page, exactly as the browser shows it up to the first `/`, e.g.
+    /// `https://huddle--main--ws--alice.coder.example.com`: a workspace provider's proxy that keeps the browser's
+    /// `Host` and `Origin`. No path. None: only this computer's own addresses (`127.0.0.1`, `localhost`, `[::1]`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    /// A fixed port for the page, served while the daemon runs (a forwarded port, or a provider's app, names it).
+    /// None: a port the system picks, served only while a page is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+}
+
+impl WebConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// `screen`: see `Config::screen`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Screen {
+    #[default]
+    Auto,
+    No,
+}
+
+impl Screen {
+    fn is_auto(&self) -> bool {
+        *self == Screen::Auto
+    }
 }
 
 /// `[history]`: how long this machine keeps the history of its person's own sessions, the sessions they host or join,
@@ -164,6 +208,8 @@ impl Default for Config {
             activity: ActivityConfig::default(),
             history: HistoryConfig::default(),
             grants: GrantConfig::default(),
+            web: WebConfig::default(),
+            screen: Screen::Auto,
         }
     }
 }
@@ -283,6 +329,15 @@ impl Config {
                 GrantConfig { max_hours: 1 }
             });
         }
+        // A page address that can't be read is none: the page stays on this computer's own addresses.
+        if let Some(value) = table.get("web") {
+            cfg.web = value.clone().try_into().unwrap_or_else(|error| {
+                errors.push(format!("web: {error}"));
+                WebConfig::default()
+            });
+        }
+        // A screen setting that can't be read is no screen: nothing is confirmed here.
+        key!(screen, Screen::No);
         if let Some(value) = table.get("folders") {
             if let Some(folders) = value.as_table() {
                 for (folder, value) in folders {
@@ -352,6 +407,20 @@ impl Config {
         paths::ensure_home()?;
         util::write_atomic(&paths::config(), toml::to_string_pretty(self)?)?;
         Ok(())
+    }
+
+    /// This config with what the daemon reads where it uses it taken from `new` (delivery, sharing, the activity log,
+    /// grants, history); what it reads only at start (network, folders, names, menu bar) stays as it is.
+    pub fn with_live_from(&self, new: &Config) -> Config {
+        Config {
+            inbound: new.inbound.clone(),
+            share_paths: new.share_paths,
+            share_unmanaged: new.share_unmanaged,
+            activity: new.activity.clone(),
+            grants: new.grants.clone(),
+            history: new.history.clone(),
+            ..self.clone()
+        }
     }
 
     pub fn person(&self) -> String {
@@ -548,6 +617,21 @@ pub fn off_by(folder: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_workspace_page_address_and_no_screen_read_and_fail_closed() {
+        let c = Config::read_private("screen = \"no\"\n[web]\norigin = \"https://ws.example.com\"\nport = 7317\n");
+        assert_eq!(c.screen, Screen::No);
+        assert_eq!(c.web, WebConfig { origin: Some("https://ws.example.com".into()), port: Some(7317) });
+        assert!(c.unreadable.is_none());
+        let c = Config::read_private("");
+        assert_eq!((c.screen, c.web.clone()), (Screen::Auto, WebConfig::default()));
+        // Unreadable: no outside address, and no screen.
+        let c = Config::read_private("screen = \"maybe\"\n[web]\nport = \"x\"\n");
+        assert_eq!((c.screen, c.web.clone()), (Screen::No, WebConfig::default()));
+        assert!(c.unreadable.as_deref().is_some_and(|u| u.contains("web") && u.contains("screen")), "{c:?}");
+        assert!(!toml::to_string(&Config::default()).unwrap().contains("web"));
+    }
 
     fn folders(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
         entries.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()

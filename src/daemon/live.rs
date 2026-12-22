@@ -151,6 +151,8 @@ pub(super) struct Run {
     confirmed: Option<Facts>,
     /// The host chose to share the session only from when it went live: no earlier turn goes to a guest.
     from_now: bool,
+    /// Huddle started it, live from its first turn: there is no turn from before it went live.
+    fresh: bool,
     engine: Engine,
     st: Mutex<RunState>,
 }
@@ -182,6 +184,8 @@ struct Start {
     agent_id: String,
     /// The host chose to share it only from now.
     from_now: bool,
+    /// Huddle started it new, live from its first turn.
+    fresh: bool,
 }
 
 #[derive(Default)]
@@ -291,6 +295,7 @@ impl EarlierHeld {
                 "{host}'s computer keeps no history, so turns from before this session went live were not kept."
             )),
             Some("none") => Some(format!("{host}'s computer kept no turns of this session from before it went live.")),
+            Some("start") => None,
             _ if !self.todo.is_empty() => Some(format!(
                 "Getting the earlier turns from {host}'s computer: {} of {} so far.",
                 self.turns.len(),
@@ -617,8 +622,15 @@ impl Daemon {
             body,
             command: format!("{CLI} live {label}{}", if from_now { " --from-now" } else { "" }),
         };
-        let spec =
-            Spec { program, session_id: claude_id.clone(), folder: folder.clone(), mode: mode.clone(), model, env };
+        let spec = Spec {
+            program,
+            session_id: claude_id.clone(),
+            folder: folder.clone(),
+            mode: mode.clone(),
+            model,
+            env,
+            new: false,
+        };
         let cfg = config.clone();
         let then = move |d: &Arc<Daemon>| -> Result<String> {
             if let Some(why) = open_refusal(&cfg, &claude_id, None) {
@@ -646,6 +658,131 @@ impl Daemon {
         let mut started = self.begin_confirm(text, Box::new(then))?;
         started.note = Some(earlier);
         Ok(started)
+    }
+
+    /// A new Claude Code session, live from its start, in `folder` on this computer (the page's "New session"):
+    /// Claude Code started with a new session id, in its default permission mode and model, after the person confirms
+    /// the window. Otherwise as going live with a session that ran (`live_start`).
+    pub(super) async fn live_start_new(
+        self: &Arc<Self>,
+        conn: Option<u64>,
+        folder: &str,
+        env: Vec<(String, String)>,
+        program: Option<String>,
+    ) -> Result<ConfirmStarted> {
+        self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let home = crate::paths::user_home().display().to_string();
+        let expanded = match folder.trim().strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => format!("{home}{rest}"),
+            _ => folder.trim().to_string(),
+        };
+        let path = std::path::Path::new(&expanded);
+        if !path.is_absolute() || !path.is_dir() {
+            bail!("{} is not a folder on this computer.", util::one_line(folder, 200));
+        }
+        let folder = path.canonicalize()?.display().to_string();
+        if self.cfg().off_in(&folder) {
+            bail!("Sessions in {} stay off the network: put the folder back on first.", util::tilde(&folder));
+        }
+        let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+        let config = var("CLAUDE_CONFIG_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| var("HOME").map_or_else(crate::paths::claude_dir, |h| PathBuf::from(h).join(".claude")));
+        let program = program
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .ok_or_else(|| anyhow!("Claude Code (`claude`) was not found on this computer."))?;
+        let env: Vec<(String, String)> =
+            env.into_iter().filter(|(k, _)| !live_claude::DROPPED_VARS.contains(&k.as_str())).collect();
+        let claude_id = new_session_id();
+        let key = format!("{}:{claude_id}", crate::agent::CLAUDE_CODE);
+        let base =
+            std::path::Path::new(&folder).file_name().map(|n| util::slug(&n.to_string_lossy())).unwrap_or_default();
+        let base = if base.is_empty() { "session".to_string() } else { base };
+        // Its name in the team, which messages are sent to: one no other session here keeps, kept for this one below
+        // so that its registration (Claude Code's MCP server) takes the same name the page shows.
+        let label = {
+            let g = self.inner.lock().unwrap();
+            let mut n = base.clone();
+            let mut i = 2;
+            while g.store.session_by_name(&n)?.is_some_and(|r| r.key != key) || n == self.person {
+                n = util::joined(&base, &i.to_string());
+                i += 1;
+            }
+            n
+        };
+        let git = crate::git::lookup(&folder);
+        let repo = git.repo.clone();
+        let shown = util::tilde(&folder);
+        let body = format!(
+            "Huddle will start {program} in {shown}, as a new Claude Code session, live from its start, until you end it.\n\n\
+             Permission mode: default. Model: Claude Code's default.\n\nTurns your guests send use your own plan and \
+             your own permission settings: calls your settings allow run in a guest's turn without asking. Every other \
+             permission request waits for you; guests cannot answer one.\n\nPeople who join see it from its start. \
+             Who may join is who you give the right to watch it in full.{}",
+            match conn {
+                Some(_) => "\n\nConfirming also lets the page that shows this code send prompts and allow requests.",
+                None => "",
+            },
+            program = program.display(),
+        );
+        let text = ConfirmText {
+            action: format!("Start a new live Claude Code session in {shown}"),
+            body,
+            command: super::confirm::ON_THE_PAGE.into(),
+        };
+        let spec = Spec {
+            program,
+            session_id: claude_id.clone(),
+            folder: folder.clone(),
+            mode: "default".into(),
+            model: None,
+            env,
+            new: true,
+        };
+        let then = move |d: &Arc<Daemon>| -> Result<String> {
+            // Its activity id now, under the name it will show by, so the live run and its hooks agree on it.
+            let id = {
+                let g = d.inner.lock().unwrap();
+                g.store.activity_pin_label(&key, &label, util::now_ms())?;
+                g.store.upsert_session(
+                    &crate::store::Remembered {
+                        name: label.clone(),
+                        key: key.clone(),
+                        agent: crate::agent::CLAUDE_CODE.into(),
+                        cwd: spec.folder.clone(),
+                        repo: git.repo.clone(),
+                        branch: git.branch.clone(),
+                        doing: None,
+                        tier: crate::proto::Tier::Push,
+                        last_seen: util::now_ms(),
+                        attached: true,
+                        mailbox: false,
+                    },
+                    &d.person,
+                )?;
+                g.store.activity_session_of(&key)?.ok_or_else(|| anyhow!("no activity id for the new session"))?
+            };
+            {
+                let mut l = d.live.lock().unwrap();
+                if !l.starting.insert(id.clone()) {
+                    bail!("{label} is starting already.");
+                }
+                l.failed.remove(&id);
+            }
+            let started = Started {
+                label: label.clone(),
+                claude_id: claude_id.clone(),
+                folder: spec.folder.clone(),
+                pid: None,
+                proc_start: None,
+                config: config.display().to_string(),
+            };
+            d.save_started(&id, Some(started));
+            tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, config, spec, false));
+            Ok(format!("A new session in {shown} is starting, live."))
+        };
+        self.begin_confirm(text, Box::new(then))
     }
 
     /// The Codex home the session `key`'s hooks run with: the one they named, else this daemon's `CODEX_HOME`, else
@@ -802,6 +939,7 @@ impl Daemon {
             agent: crate::agent::CODEX,
             agent_id: thread.to_string(),
             from_now,
+            fresh: false,
         };
         let home = socket.parent().and_then(|p| p.parent()).map(PathBuf::from).unwrap_or_default();
         let run =
@@ -990,6 +1128,7 @@ impl Daemon {
             agent: crate::agent::CLAUDE_CODE,
             agent_id: spec.session_id.clone(),
             from_now,
+            fresh: spec.new,
         };
         let run = self.live_install(conn, id, key, label, repo, config, &start, engine, None).await?;
         let pid = run.engine.pid();
@@ -1038,6 +1177,7 @@ impl Daemon {
             agent: spec.agent,
             confirmed,
             from_now: spec.from_now,
+            fresh: spec.fresh,
             engine,
             st: Mutex::new(RunState {
                 claude_id: spec.agent_id.clone(),
@@ -2731,6 +2871,25 @@ impl Daemon {
         self.live_earlier_next();
     }
 
+    /// The host's machine says this machine is no longer in the live session it joined (a grant taken back, the
+    /// host stopped hosting): its stream ends here, saying why, so the page shows that and not a lost connection.
+    pub(super) fn live_guest_closed(&self, peer: &EndpointId, session: &str, why: &str) {
+        let mut l = self.live.lock().unwrap();
+        let g = &mut l.guest;
+        if g.origin != Some(*peer) || g.session != session || g.over() {
+            return;
+        }
+        let seq = g.items.back().map_or(1, |i| i.seq + 1);
+        let it = Item { seq, at: now(), event: Event::Ended { why: why.to_string(), reopen: None } };
+        g.bytes += live::item_bytes(&it);
+        g.items.push_back(it);
+        if let Some(i) = g.info.as_mut() {
+            i.state = "ended".into();
+        }
+        drop(l);
+        self.live_changed.notify_waiters();
+    }
+
     /// From the host's machine: one event of the live session this machine joined.
     pub fn take_live_event(&self, peer: EndpointId, session: String, item: Item) {
         if !self.joined_with(&peer, &session) {
@@ -2878,6 +3037,11 @@ impl Daemon {
             page.state = "from-now".into();
             return Ok(page);
         }
+        // Started live by Huddle: nothing came before, so nothing is missing and the guest is told nothing.
+        if run.fresh {
+            page.state = "start".into();
+            return Ok(page);
+        }
         if !self.history_on() {
             page.state = "off".into();
             return Ok(page);
@@ -2983,7 +3147,7 @@ impl Daemon {
                 return;
             }
             let state = match page.state.as_str() {
-                "shared" | "from-now" | "off" | "none" => page.state.clone(),
+                "shared" | "from-now" | "off" | "none" | "start" => page.state.clone(),
                 _ => "none".to_string(),
             };
             e.state = Some(state);
@@ -3063,6 +3227,12 @@ impl Daemon {
     }
 
     /// `huddle live status`: the live sessions hosted here, this machine's live join, and what a restart found.
+    /// The labels of the sessions that run live here and have not ended.
+    pub(super) fn live_running_labels(&self) -> Vec<String> {
+        let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+        runs.iter().filter(|r| r.st.lock().unwrap().ended.is_none()).map(|r| r.label.clone()).collect()
+    }
+
     pub(super) fn live_status(&self) -> Vec<String> {
         let mut out = Vec::new();
         let (runs, starting, notes, guest) = {
@@ -3207,6 +3377,16 @@ fn guest_info(info: Info, home: &str) -> Info {
     }
 }
 
+/// A new Claude Code session id: a random version 4 UUID, as Claude Code makes them.
+fn new_session_id() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("system randomness");
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h = data_encoding::HEXLOWER.encode(&b);
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::joined::tests::*;
@@ -3228,6 +3408,7 @@ mod tests {
             agent,
             agent_id: "s1".into(),
             from_now: false,
+            fresh: false,
         };
         let engine = Engine::Test(StdMutex::new(Vec::new()));
         let run =
@@ -4041,6 +4222,7 @@ mod tests {
             agent: run.agent,
             confirmed: None,
             from_now: true,
+            fresh: false,
             engine: Engine::Test(StdMutex::new(Vec::new())),
             st: Mutex::new(RunState { ended: None, ..Default::default() }),
         });
@@ -4300,5 +4482,14 @@ mod tests {
         live(&w).await;
         let e = w.a.live_start(Some(HOST_CONN), "web-1", Vec::new(), None, true).await.unwrap_err();
         assert!(e.to_string().contains("--from-now counts only when it goes live"), "{e}");
+    }
+
+    #[test]
+    fn a_new_session_id_is_a_version_4_uuid() {
+        let (a, b) = (new_session_id(), new_session_id());
+        assert_ne!(a, b);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), vec![8, 4, 4, 4, 12]);
+        assert!(parts[2].starts_with('4') && "89ab".contains(&parts[3][..1]), "{a}");
     }
 }

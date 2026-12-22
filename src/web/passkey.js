@@ -3,12 +3,18 @@
    request with a passkey on the team relay's confirm page, and add a passkey; on a computer with a screen, bind a
    teammate's passkey through a window. Kept apart from page.js; it runs first and reads the page's token from the boot block, which page.js then removes. */
 (() => {
-  const TOKEN = JSON.parse(document.getElementById('boot').textContent).token;
+  const A = HUD.api;
   const api = async (path, body) => {
-    const r = await fetch(path, body === undefined ? { headers: { 'X-Huddle-Token': TOKEN } }
-      : { method: 'POST', headers: { 'X-Huddle-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!r.ok) return { error: `Huddle answered ${r.status}.` };
-    return r.json();
+    try {
+      if (path === '/api/passkey/state') return await A.passkeys();
+      if (path === '/api/passkey/begin') return await A.passkeyBegin({ request: body.request }, body.opener);
+      if (path === '/api/passkey/finish') return await A.passkeyFinish(body.nonce, body.assertion);
+      if (path === '/api/passkey/register/begin') return await A.passkeyRegister(body.opener);
+      if (path === '/api/passkey/register/finish') return await A.passkeyRegistered(body.nonce, body.record, body.assertion);
+      if (path === '/api/passkey/bind') return await A.passkeyBind(body.ask);
+      if (path === '/api/passkey/kind') return await A.passkeyKind(body.endpoint);
+    } catch (e) { return { error: e.message }; }
+    return { error: 'unknown' };
   };
   const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
   const box = mk('section', '');

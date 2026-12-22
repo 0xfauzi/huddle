@@ -84,7 +84,7 @@ impl Default for Keeper {
 }
 
 impl Keeper {
-    fn with<T>(&self, f: impl FnOnce(&History) -> Result<T>) -> Option<T> {
+    pub(super) fn with<T>(&self, f: impl FnOnce(&History) -> Result<T>) -> Option<T> {
         let db = self.db.lock().unwrap();
         match f(&db) {
             Ok(v) => Some(v),
@@ -237,7 +237,7 @@ fn work_of(cwd: Option<&str>) -> Option<PathBuf> {
 
 impl Daemon {
     pub(super) fn history_on(&self) -> bool {
-        self.cfg.history.keep_days > 0
+        self.cfg().history.keep_days > 0
     }
 
     /// A hook event of this machine's own session, kept as part of a turn. Returns where its content goes, when the
@@ -579,11 +579,11 @@ impl Daemon {
                 s.remove_all()?;
             }
             self.inner.lock().unwrap().store.mail_prune(util::now_ms(), 0)?;
-        } else if self.cfg.warning().is_none() || self.cfg.history.keep_days > 0 {
-            self.hist.prune(self.cfg.history.keep_ms()).await;
+        } else if self.cfg().warning().is_none() || self.cfg().history.keep_days > 0 {
+            self.hist.prune(self.cfg().history.keep_ms()).await;
         }
         let mut st = self.hist.with(|h| h.stats()).ok_or_else(|| anyhow!("history could not be read"))?;
-        st.keep_days = self.cfg.history.keep_days.min(crate::config::MAX_HISTORY_DAYS);
+        st.keep_days = self.cfg().history.keep_days.min(crate::config::MAX_HISTORY_DAYS);
         st.snapshot_bytes = self.hist.snaps().map_or(0, |s| s.size());
         st.messages = self.inner.lock().unwrap().store.mail_kept_count()?;
         Ok(st)
@@ -592,12 +592,12 @@ impl Daemon {
     /// Prunes history and the mail kept for it now and then, while the daemon runs.
     pub(super) async fn history_prune_loop(self: Arc<Self>) {
         // Settings that can't be read keep nothing new, and delete nothing either: a typo is not a request to delete.
-        if self.cfg.warning().is_some() && self.cfg.history.keep_days == 0 {
+        if self.cfg().warning().is_some() && self.cfg().history.keep_days == 0 {
             return log("history: settings could not be read, so nothing is kept now and nothing kept is deleted");
         }
         loop {
-            self.hist.prune(self.cfg.history.keep_ms()).await;
-            let r = self.inner.lock().unwrap().store.mail_prune(util::now_ms(), self.cfg.history.keep_ms());
+            self.hist.prune(self.cfg().history.keep_ms()).await;
+            let r = self.inner.lock().unwrap().store.mail_prune(util::now_ms(), self.cfg().history.keep_ms());
             if let Err(e) = r {
                 log(&format!("history: pruning kept mail: {e:#}"));
             }
@@ -617,9 +617,10 @@ impl Daemon {
         if since >= until {
             bail!("the period is empty");
         }
-        let keep_ms = self.cfg.history.keep_ms();
+        let keep_ms = self.cfg().history.keep_ms();
         let team = self.team_state();
         let me = self.key.public().to_string();
+        let scope = team.as_ref().map(|t| t.scope(&self.key.public()));
         let machines = self.machines();
         let online: BTreeMap<String, bool> =
             machines.iter().map(|m| (m.endpoint.clone(), m.online || m.is_me)).collect();
@@ -741,6 +742,31 @@ impl Daemon {
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();
+            let overlap_refs: Vec<h::OverlapRef> = overlaps
+                .iter()
+                .filter_map(|o| {
+                    let other = if o.a.session == id && o.a.origin == origin {
+                        &o.b
+                    } else if o.b.session == id && o.b.origin == origin {
+                        &o.a
+                    } else {
+                        return None;
+                    };
+                    let visible = other.person == self.person
+                        || other
+                            .origin
+                            .parse::<iroh::EndpointId>()
+                            .ok()
+                            .is_some_and(|e| scope.as_ref().is_some_and(|s| s.covers(Some(o.repo.as_str()), &e)));
+                    visible.then(|| h::OverlapRef {
+                        file: o.target.clone(),
+                        session: other.session.clone(),
+                        person: other.person.clone(),
+                        at: o.at,
+                    })
+                })
+                .take(50)
+                .collect();
             let live = live_ids.contains(&id);
             let status = doing.get(&id).cloned();
             let mut sv = h::SessionView {
@@ -768,6 +794,7 @@ impl Daemon {
                 activity: activity.into_iter().collect(),
                 files,
                 also_changing,
+                overlaps: overlap_refs,
                 messages: 0,
                 strand: None,
             };
@@ -934,7 +961,7 @@ impl Daemon {
             now,
             since,
             until,
-            keep_days: self.cfg.history.keep_days.min(crate::config::MAX_HISTORY_DAYS),
+            keep_days: self.cfg().history.keep_days.min(crate::config::MAX_HISTORY_DAYS),
             projects,
             sessions,
             earlier,
@@ -1085,8 +1112,14 @@ impl Daemon {
                     .find(|m| m.id == id)
                     .ok_or_else(|| anyhow!("no held message {id}"))?;
                 let text = super::confirm::ConfirmText {
-                    action: format!("Pass on {}'s message to {}", m.from, m.to),
-                    body: util::one_line(&util::plain(&m.body), 600),
+                    action: format!("Pass on {} to {}", sender_words(&m.from), m.to),
+                    // The window shows the body alone: it says what passing on does, then the message.
+                    body: format!(
+                        "Pass on {} to {}, which you held:\n\n{}",
+                        sender_words(&m.from),
+                        m.to,
+                        util::one_line(&util::plain(&m.body), 600)
+                    ),
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let ids = vec![id];
@@ -1175,6 +1208,16 @@ fn ended(evs: &[&Event]) -> bool {
     }
 }
 
+/// Who wrote a message, in a sentence: `bob/terminal@xps` (what a person writes, on the page or the command line) is
+/// bob's own message; `bob/api-claude@xps` is from bob's agent api-claude.
+fn sender_words(from: &str) -> String {
+    let (person, rest) = from.split_once('/').unwrap_or((from, ""));
+    match rest.split('@').next().unwrap_or("") {
+        "" | "terminal" => format!("{person}'s message"),
+        name => format!("a message from {person}'s agent {name}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1183,6 +1226,13 @@ mod tests {
         proto::{ActivityInput, ClaudeFacts, HookCall, SeenCall},
     };
     use std::process::Command;
+
+    #[test]
+    fn a_held_message_is_named_by_who_wrote_it() {
+        assert_eq!(sender_words("bob/terminal@xps"), "bob's message");
+        assert_eq!(sender_words("bob"), "bob's message");
+        assert_eq!(sender_words("bob/api-claude@xps"), "a message from bob's agent api-claude");
+    }
 
     fn git(dir: &Path, args: &[&str]) {
         let out = Command::new("git")

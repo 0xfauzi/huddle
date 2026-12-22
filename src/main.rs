@@ -27,6 +27,7 @@ mod joined;
 mod live;
 mod mcp;
 mod net;
+mod open;
 mod passkey;
 mod paths;
 mod project;
@@ -34,6 +35,7 @@ mod proof;
 mod proto;
 mod relay;
 mod render;
+mod settings;
 mod setup;
 mod snapshot;
 mod statusline;
@@ -44,6 +46,7 @@ mod usage;
 mod util;
 mod verify;
 mod wizard;
+mod workspace;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
@@ -369,6 +372,27 @@ enum Cmd {
     },
     /// Print this machine's endpoint id: its public key, which is what teammates' machines know it by
     Endpoint,
+    /// Start Huddle in a remote developer workspace, from its start hook: keep the state in a folder that survives a
+    /// rebuild, set the page's address, add the agents' hooks and start Huddle in the background. Never starts or
+    /// joins a team, and always exits 0
+    Up {
+        /// The folder that survives a rebuild (never inside a Git checkout); ~/.huddle becomes a link to it
+        #[arg(long, value_name = "DIR")]
+        state: Option<std::path::PathBuf>,
+        /// The page's address on the workspace provider's proxy, up to the first / (e.g.
+        /// https://huddle--main--ws--alice.coder.example.com)
+        #[arg(long, value_name = "URL")]
+        origin: Option<String>,
+        /// The page's port on this computer, served while Huddle runs (default 7317)
+        #[arg(long)]
+        port: Option<u16>,
+        /// Your name in the team, used when you join
+        #[arg(long)]
+        name: Option<String>,
+        /// This computer's name in the team, used when it joins
+        #[arg(long)]
+        machine: Option<String>,
+    },
     /// What this machine keeps of your own sessions for the project view (turns, lines changed, messages): how much,
     /// or delete it. Kept here only, for `[history] keep_days` days (30 unless set; 0 keeps nothing)
     History {
@@ -499,6 +523,10 @@ enum Cmd {
         /// Don't install the background service
         #[arg(long)]
         no_service: bool,
+        /// Only put Huddle in your applications (an entry that opens your Huddle page), and the program in its fixed
+        /// place if it runs from a download folder: no agent, no service
+        #[arg(long, conflicts_with_all = ["remove", "no_service"])]
+        app: bool,
     },
     /// Follow what agent sessions you may see are doing (metadata only)
     Watch {
@@ -596,6 +624,9 @@ enum Cmd {
         /// Print the licence of the page's fonts (the SIL Open Font License) and their copyright notices
         #[arg(long, conflicts_with = "print")]
         font_licence: bool,
+        /// As the app entries run it: say what went wrong in a window of the system's, not in a terminal
+        #[arg(long, hide = true, conflicts_with_all = ["print", "font_licence"])]
+        app: bool,
     },
     /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, or joins
     /// the Codex session open in your Codex terminal, in a view in this terminal that shows everything it does; you
@@ -662,6 +693,9 @@ enum Cmd {
         /// Wait for a running daemon to exit instead of quitting (for service managers, and Windows' logon entry)
         #[arg(long)]
         service: bool,
+        /// Take over from a daemon that is restarting, once it has exited (it starts this one)
+        #[arg(long, hide = true)]
+        after: bool,
     },
     /// Restart the daemon
     Stop,
@@ -758,8 +792,8 @@ enum RelayCmd {
 async fn main() -> Result<()> {
     let cmd = Cli::parse().cmd;
     match cmd {
-        Some(Cmd::Daemon { service }) => {
-            let r = daemon::run(service).await;
+        Some(Cmd::Daemon { service, after }) => {
+            let r = daemon::run(service, after).await;
             debuglog::flush();
             r
         }
@@ -774,9 +808,11 @@ async fn main() -> Result<()> {
             ..
         }) => relay::serve(relay::Serve { listen, teams, tls_cert, tls_key, quic_port, max_clients, rate }).await,
         Some(Cmd::Endpoint) => {
-            paths::ensure_home()?;
-            println!("{}", daemon::load_key()?.public());
+            println!("{}", workspace::endpoint().await?);
             Ok(())
+        }
+        Some(Cmd::Up { state, origin, port, name, machine }) => {
+            std::process::exit(workspace::up(workspace::Up { state, origin, port, name, machine }).await)
         }
         Some(Cmd::Hook { agent, event, session, state, doing }) => {
             hook::run(&agent, &event, session, state, doing).await;
@@ -889,8 +925,8 @@ fn current_session() -> Option<String> {
     Some(format!("{agent}:{}", agent::env_session_id(agent)?))
 }
 
-fn default_person(p: Option<String>) -> String {
-    p.unwrap_or_else(|| config::Config::load().person())
+fn default_person(p: Option<String>) -> Result<String> {
+    workspace::person_for_team(p)
 }
 
 async fn cli(cmd: Cmd) -> Result<()> {
@@ -1009,7 +1045,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             );
         }
         Cmd::Invite { me: false, code: false, .. } => Box::pin(cli(Cmd::Link { new: false, json: false })).await?,
-        Cmd::Setup { dry_run: false, remove: false, no_service: false } if wizard::interactive() => {
+        Cmd::Setup { dry_run: false, remove: false, no_service: false, app: false } if wizard::interactive() => {
             wizard::guided(wizard::setup_agents()).await?
         }
         Cmd::Init { team, person, no_setup, relay, no_relay, anyway, json } => {
@@ -1022,7 +1058,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             let req = Request::CreateTeam {
                 name: team,
-                person: default_person(person),
+                person: default_person(person)?,
                 relay: None,
                 relays: Some(choice.clone()),
                 proof: None,
@@ -1046,7 +1082,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Join { invite, person, no_setup, json } => {
             let Some(invite) = invite else { bail!("give the invite code: `{CLI} join <code>`") };
-            let req = Request::Join { ticket: invite, person: default_person(person), proof: None };
+            let req = Request::Join { ticket: invite, person: default_person(person)?, proof: None };
             let t: TeamInfo = link.call(req).await?;
             wait_exit(daemon_pid()).await;
             let agents = if no_setup || !json { None } else { Some(setup::quietly().await?) };
@@ -1399,7 +1435,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let g: GateShown =
                 link.call(Request::GateSet { project: project.clone(), rules, approvers, wait_secs }).await?;
             let p = g.policies.iter().find(|p| p.name == project || p.project == project).cloned();
-            let lines = if g.on { setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)? } else { Vec::new() };
+            let lines = if g.on { setup::settle_gate(&g)? } else { Vec::new() };
             settings_seen().await;
             if let Some(p) = p {
                 let who = if p.approvers.is_empty() {
@@ -1423,8 +1459,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateClear { project: project.clone() }).await?;
-            let spec = if g.on { g.spec.as_ref() } else { None };
-            let lines = setup::write_gate(&setup::exe()?, spec, false)?;
+            let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             println!(
                 "Project {project} has no policy now: its tool calls wait for nobody. Recorded in the approval record."
@@ -1464,7 +1499,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateOn).await?;
-            let lines = setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)?;
+            let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             if g.policies.is_empty() {
                 println!("The approval gate is on on this machine. No policy: no tool call needs approval.");
@@ -1481,17 +1516,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Relay { what: Some(RelayCmd::Key), .. } => println!("{}", link.call::<String>(Request::RelayKey).await?),
         Cmd::Relay { what: Some(RelayCmd::Host { port, address, off, anyway }), .. } => {
             let req = Request::OwnRelay { host: Some(!off), port, address, anyway };
-            let out: String = link.call(req).await?;
-            println!("{}", shown(&out));
-            // Making it the team's relay restarts the daemon.
-            if !off && out.contains("The team now uses") {
-                wait_exit(daemon_pid()).await;
-            }
+            relay_acted(&link, req).await?;
         }
         Cmd::Relay { what: Some(RelayCmd::Serve { .. }), .. } => unreachable!("served in main"),
         Cmd::Relay { url: None, .. } => {
             let req = Request::OwnRelay { host: None, port: None, address: None, anyway: false };
-            println!("{}", shown(&link.call::<String>(req).await?));
+            relay_acted(&link, req).await?;
         }
         Cmd::Relay { url: Some(url), anyway, what: None } => {
             let choice = match url.trim() {
@@ -1500,15 +1530,17 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 u => RelayChoice::Own { url: u.to_string() },
             };
             let relays = Some(RelaySet { choice, unchecked: anyway });
-            println!("{}", shown(&link.call::<String>(Request::SetRelay { url: None, relays }).await?));
-            wait_exit(daemon_pid()).await;
+            relay_acted(&link, Request::SetRelay { url: None, relays }).await?;
         }
         Cmd::Folder { path, state } => {
             let off = state == "off";
             let (name, changed) = config::set_folder(&path, off)?;
             // The daemon reads the config when it starts.
-            if changed && stop_daemon().await {
+            if changed && let Some(ends) = restart_daemon().await {
                 let _ = Link::new(None).call::<TeamInfo>(Request::Team).await;
+                if !ends.is_empty() {
+                    println!("Huddle restarted to take this, which ended: {}.", ends.join(", "));
+                }
             }
             if off {
                 println!(
@@ -1540,7 +1572,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let n: usize = link.call(Request::Settle { ids, release: false }).await?;
             println!("Dropped {n}.");
         }
-        Cmd::Setup { dry_run, remove, no_service } => setup::run(dry_run, remove, no_service).await?,
+        Cmd::Setup { dry_run, app: true, .. } => setup::app_only(dry_run)?,
+        Cmd::Setup { dry_run, remove, no_service, .. } => setup::run(dry_run, remove, no_service).await?,
         Cmd::Host { session, json } => host_view(&link, &session, json).await?,
         Cmd::JoinSession { target, web: true, .. } => {
             let (host, session) = target
@@ -1551,6 +1584,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::JoinSession { target, json, .. } => join_view(&link, &target, json).await?,
         Cmd::Page { font_licence: true, .. } => print!("{}", include_str!("web/OFL.txt")),
+        Cmd::Page { app: true, .. } => std::process::exit(open::from_entry(&link).await),
         Cmd::Page { print, .. } => open_page(&link, None, print).await?,
         Cmd::Turn { code } => {
             // Printed into the session by Claude Code's shell mode: the frame and nothing else.
@@ -1621,7 +1655,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
         | Cmd::GateHook { .. }
         | Cmd::Statusline
         | Cmd::Tray
-        | Cmd::Endpoint => {
+        | Cmd::Endpoint
+        | Cmd::Up { .. } => {
             unreachable!("handled in main")
         }
         #[cfg(all(debug_assertions, unix))]
@@ -1951,39 +1986,22 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
 /// each line typed as a suggestion (`:s TEXT`; `:p TEXT` is a driver's prompt; `:leave` or the end of input leaves).
 /// Asks the daemon for a launch of the page and opens it in the browser (or prints where it is).
 async fn open_page(link: &std::sync::Arc<Link>, join: Option<(String, String)>, print: bool) -> Result<()> {
-    let o: crate::proto::PageOpened = link.call(Request::PageOpen { join }).await?;
+    // No browser here the person would see (a remote workspace, a terminal over SSH): a link to open elsewhere.
+    if !print && std::env::var_os("HUDDLE_NO_BROWSER").is_none() && workspace::headless() {
+        return workspace::page_link(link, join).await;
+    }
+    let file = open::launch_file(link, join).await?;
     if print || std::env::var_os("HUDDLE_NO_BROWSER").is_some() {
-        println!("{}", o.file);
+        println!("{file}");
         return Ok(());
     }
-    match open_in_browser(&o.file) {
-        Ok(()) => println!(
-            "Opening your Huddle page in your browser. If it does not open, open this file in it within a minute:\n{}",
-            o.file
+    match open::opener(&file).spawn() {
+        Ok(_) => println!(
+            "Opening your Huddle page in your browser. If it does not open, open this file in it within a minute:\n{file}"
         ),
-        Err(e) => {
-            println!("Could not start a browser ({e}). Open this file in your browser within a minute:\n{}", o.file)
-        }
+        Err(e) => println!("Could not start a browser ({e}). Open this file in your browser within a minute:\n{file}"),
     }
     Ok(())
-}
-
-fn open_in_browser(file: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    let mut c = std::process::Command::new("open");
-    #[cfg(windows)]
-    let mut c = {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]);
-        c
-    };
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut c = std::process::Command::new("xdg-open");
-    c.arg(file)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    c.spawn().map(|_| ())
 }
 
 async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Result<()> {
@@ -2849,6 +2867,26 @@ async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: b
     }
 }
 
+/// `huddle relay ...`: does it, or waits for the window it needs. A new relay for the team restarts the daemon.
+async fn relay_acted(link: &std::sync::Arc<Link>, req: Request) -> Result<()> {
+    let pid = daemon_pid();
+    let acted: LiveActed = link.call(req).await?;
+    let changed = match acted.confirm {
+        Some(c) => match confirm_flow(link, c, false).await? {
+            ConfirmState::Confirmed => true,
+            _ => std::process::exit(1),
+        },
+        None => {
+            println!("{}", shown(&acted.said));
+            acted.said.contains("The team now uses")
+        }
+    };
+    if changed {
+        wait_exit(pid).await;
+    }
+    Ok(())
+}
+
 async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<ConfirmState> {
     let wait = format!(
         "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
@@ -3071,6 +3109,25 @@ async fn wait_exit(pid: Option<u32>) {
 }
 
 /// Asks a running daemon to exit and waits until it has. False if none was running.
+/// Restarts the daemon, open pages coming back on the next one; `None` when none runs. What the restart ended, as the
+/// daemon says it. A daemon from before `Restart` is stopped instead.
+pub async fn restart_daemon() -> Option<Vec<String>> {
+    if ipc::connect().await.is_err() {
+        return None;
+    }
+    let pid = daemon_pid();
+    let ends = match Link::existing().call::<Vec<String>>(Request::Restart).await {
+        Ok(ends) => ends,
+        Err(e) if e.to_string().starts_with("bad request") => {
+            let _ = Link::existing().call::<serde_json::Value>(Request::Shutdown).await;
+            Vec::new()
+        }
+        Err(_) => Vec::new(),
+    };
+    wait_exit(pid).await;
+    Some(ends)
+}
+
 pub async fn stop_daemon() -> bool {
     if ipc::connect().await.is_err() {
         return false;

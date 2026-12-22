@@ -22,6 +22,10 @@ fn is_private(ip: std::net::IpAddr) -> bool {
     }
 }
 
+/// How often a teammate's computer's last presence is written down while its link is up (a choice): the time shown
+/// for a computer offline since before a restart is at most this much early.
+const SEEN_EVERY_MS: i64 = 300_000;
+
 /// The addresses of this machine a team link carries. With a relay, the private ones help (same LAN, no internet) and
 /// the public one is found through the relay. Without one, they are how a joiner finds the team at all: every one
 /// (a VPN's, a public one), private first.
@@ -55,7 +59,7 @@ impl Daemon {
 
     /// The machines whose ids the debug log shows (in part): this one and its team's. Any other id is left out.
     pub(super) fn known_to_debug_log(&self, team: Option<&TeamState>) {
-        if !self.cfg.debug_log {
+        if !self.cfg().debug_log {
             return;
         }
         let mut ids = vec![self.key.public()];
@@ -65,6 +69,10 @@ impl Daemon {
 
     fn save_team(&self, g: &Inner) -> Result<()> {
         self.known_to_debug_log(g.team.as_ref());
+        // A team is never kept without the key it names this machine by.
+        if g.team.is_some() {
+            self.keep_key()?;
+        }
         match &g.team {
             Some(t) => g.store.set("team", &serde_json::to_string(t)?),
             None => g.store.delete_prefix("team"),
@@ -104,7 +112,7 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         self.stop_net_now().await;
         let relay = team.meta.body.relay.as_deref();
-        let endpoint = net::bind(self.key.clone(), relay, self.cfg.lan(), self.cfg.port()).await?;
+        let endpoint = net::bind(self.key.clone(), relay, self.cfg().lan(), self.cfg().port()).await?;
         // Last known presence of each machine, so `who --all` shows offline teammates after a restart.
         let mut remote = HashMap::new();
         {
@@ -136,7 +144,7 @@ impl Daemon {
         };
         for (code, expires) in codes {
             if team.invite_unused(&invite::secret(&code)) {
-                net.listen_invite(invite::key(&code), expires, relay, self.cfg.lan()).await?;
+                net.listen_invite(invite::key(&code), expires, relay, self.cfg().lan()).await?;
             } else {
                 self.inner.lock().unwrap().store.delete_prefix(&format!("code:{code}"))?;
             }
@@ -260,6 +268,18 @@ impl Daemon {
         relays: RelaySet,
         proof: Option<String>,
     ) -> Result<TeamInfo> {
+        self.found_team(name, person, relays, None, proof).await
+    }
+
+    /// `create_team`; with `here`, the relay runs on this computer, at that address, in place of `relays`.
+    pub(super) async fn found_team(
+        self: &Arc<Self>,
+        name: &str,
+        person: &str,
+        relays: RelaySet,
+        here: Option<&str>,
+        proof: Option<String>,
+    ) -> Result<TeamInfo> {
         if let Some(t) = self.team_state() {
             bail!("already in team '{}'; run `{CLI} leave` first", t.shown_name());
         }
@@ -273,9 +293,17 @@ impl Daemon {
         if let Some(p) = &proof {
             state.attest(&self.key.public(), p);
         }
-        let relay = relays.choice.url().map(String::from);
-        if let Some(u) = &relay {
-            relay_checked(self.key.clone(), u, relays.unchecked, &state).await?;
+        let relay = match here {
+            Some(address) => Some(self.relay_here_first(&state, address).await?),
+            None => {
+                let url = relays.choice.url().map(String::from);
+                if let Some(u) = &url {
+                    relay_checked(self.key.clone(), u, relays.unchecked, &state).await?;
+                }
+                url
+            }
+        };
+        if relay.is_some() {
             state.set_relay(&self.key, relay.clone());
         }
         {
@@ -344,18 +372,23 @@ impl Daemon {
             bail!("your name needs letters or digits");
         }
         // A code points at the key the inviting machine listens on for it; a ticket lists machines.
-        let (team, secret, relay, peers) = match invite::normalize(invite_text) {
-            Some(code) => {
+        let (team, secret, relay, peers) = match invite::read(invite_text)? {
+            invite::Invitation::Words(code) => {
                 (String::new(), invite::secret(&code), None, vec![EndpointAddr::new(invite::key(&code).public())])
             }
-            None if Ticket::is_ticket(invite_text) => {
-                let t = Ticket::decode(invite_text)?;
+            invite::Invitation::Link(t) => {
                 let addrs = t.addrs();
                 (t.team, t.secret, t.relay, addrs)
             }
-            None => bail!("that's not an invite code (four words, like plum-tiger-lake-orbit)"),
         };
-        let (endpoint, relays) = net::bind_settled(self.key.clone(), relay.as_deref(), self.cfg.lan()).await?;
+        // Huddle's own relay lets in only the team's computers: a joiner shows it the invite's pass first, so that a
+        // link is enough to join through it.
+        if let Some(url) = relay.as_deref()
+            && !crate::relay::show_pass(url, &team::hash(&secret), &self.key).await
+        {
+            log(&format!("relay {url} did not take this computer's pass (not Huddle's relay, or not answering)"));
+        }
+        let (endpoint, relays) = net::bind_settled(self.key.clone(), relay.as_deref(), self.cfg().lan()).await?;
         let req = JoinRequest {
             team: team.clone(),
             secret,
@@ -470,7 +503,7 @@ impl Daemon {
         let expires = util::now_ms() + hours as i64 * 3_600_000;
         // A code's machine is found only on the local network (mDNS): nothing is looked up on a public server. Without
         // local discovery, the long form.
-        let words = self.cfg.lan();
+        let words = self.cfg().lan();
         let (state, ticket) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
@@ -490,7 +523,7 @@ impl Daemon {
             let ticket = ticket.encode();
             return Ok(InviteInfo { code: ticket.clone(), ticket, hours });
         }
-        net.listen_invite(invite::key(&code), expires, relay.as_deref(), self.cfg.lan()).await?;
+        net.listen_invite(invite::key(&code), expires, relay.as_deref(), self.cfg().lan()).await?;
         Ok(InviteInfo { code, ticket: ticket.encode(), hours })
     }
 
@@ -536,10 +569,18 @@ impl Daemon {
         Ok(LinkInfo { team: state.whole_name(), url: ticket.clone(), ticket })
     }
 
+    /// Why there is no team to show: none joined, or, with no identity kept here, perhaps a rebuilt workspace whose
+    /// state was not kept.
+    fn not_in_a_team(&self) -> anyhow::Error {
+        if self.key_kept.load(std::sync::atomic::Ordering::SeqCst) {
+            anyhow!("not in a team yet: `{CLI} init <team>` or `{CLI} join <invite>`")
+        } else {
+            anyhow!("not in a team yet. {}", crate::workspace::no_identity())
+        }
+    }
+
     pub(super) fn team_info(&self) -> Result<TeamInfo> {
-        let team = self
-            .team_state()
-            .ok_or_else(|| anyhow!("not in a team yet: `{CLI} init <team>` or `{CLI} join <invite>`"))?;
+        let team = self.team_state().ok_or_else(|| self.not_in_a_team())?;
         {
             let g = self.inner.lock().unwrap();
             let mut dims =
@@ -571,6 +612,23 @@ impl Daemon {
             messages: self.inner.lock().unwrap().store.counts(util::now_ms()).unwrap_or_default(),
             udp: self.net().map(|n| n.udp()),
         })
+    }
+
+    /// Keeps when `peer` was last heard from, so a computer offline since before this daemon started still has a time:
+    /// at once when its link closes (`now`), else at most every `SEEN_EVERY_MS`.
+    pub(crate) fn seen_note(&self, peer: &EndpointId, at: i64, now: bool) {
+        let key = format!("seen:{peer}");
+        let g = self.inner.lock().unwrap();
+        let kept = g.store.get(&key).ok().flatten().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        if at > kept && (now || at - kept >= SEEN_EVERY_MS) {
+            let _ = g.store.set(&key, &at.to_string());
+        }
+    }
+
+    /// When `peer` was last heard from, as kept by `seen_note`.
+    pub(super) fn seen_kept(&self, peer: &EndpointId) -> Option<i64> {
+        let g = self.inner.lock().unwrap();
+        g.store.get(&format!("seen:{peer}")).ok().flatten().and_then(|v| v.parse::<i64>().ok()).filter(|t| *t > 0)
     }
 
     /// Every team machine with how it is reached; just this one when not in a team.
@@ -606,7 +664,11 @@ impl Daemon {
                 online: net.as_ref().is_some_and(|n| n.is_online(&m.endpoint)),
                 link: link.as_ref().map(|l| if l.relay { "relay" } else { "direct" }.to_string()),
                 rtt_ms: link.map(|l| l.rtt_ms),
-                last_seen: remotes.get(&m.endpoint).map(|r| r.last_seen).filter(|t| *t > 0),
+                last_seen: remotes
+                    .get(&m.endpoint)
+                    .map(|r| r.last_seen)
+                    .filter(|t| *t > 0)
+                    .or_else(|| self.seen_kept(&m.endpoint)),
                 verified: verified.contains_key(&m.person),
                 has_proof: team.has_proof(&m.endpoint),
                 keys: crate::verify::machine_status(&m.person, &m.endpoint, &self.person, &checks),
@@ -769,6 +831,15 @@ impl Daemon {
     }
 
     pub(super) async fn leave(self: &Arc<Self>, force: bool) -> Result<String> {
+        let ends = self.restart_ends();
+        let said = self.leave_now(force).await?;
+        self.restart_soon();
+        Ok(said + &ended_note(&ends))
+    }
+
+    /// Leaves the team, and stops its network: the daemon restarts after it (as `leave` does), or joins another team
+    /// first (the page's "leave it and join this one").
+    pub(super) async fn leave_now(self: &Arc<Self>, force: bool) -> Result<String> {
         let me = self.key.public();
         let anyone = self.net().is_some_and(|n| self.peer_ids().iter().any(|p| n.is_online(p)));
         if !anyone && !self.peer_ids().is_empty() && !force {
@@ -796,8 +867,21 @@ impl Daemon {
             self.activity_forget_team(&g);
             self.grants_forget_team(&g);
         }
-        self.restart_soon();
+        let _one = self.net_lock.lock().await;
+        self.stop_net_now().await;
         Ok(format!("Left team {}.", state.shown_name()))
+    }
+
+    /// What a restart of this daemon ends: each session that runs live here, and each session hosted here that
+    /// teammates joined. Said before a restart the page asks for, and after one a command asked for.
+    pub(super) fn restart_ends(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.live_running_labels().into_iter().map(|l| format!("{l} (live)")).collect();
+        let joined = self.joined.lock().unwrap();
+        for h in joined.hosted.values().filter(|h| !h.guests.is_empty()) {
+            let n = h.guests.len();
+            out.push(format!("{} (joined by {n} {})", h.label, if n == 1 { "person" } else { "people" }));
+        }
+        out
     }
 
     pub(super) async fn set_relay(self: &Arc<Self>, relays: RelaySet) -> Result<String> {
@@ -829,6 +913,7 @@ impl Daemon {
             net.broadcast(&Wire::State { state: Box::new(state) });
             tokio::time::sleep(Duration::from_millis(800)).await;
         }
+        let ends = self.restart_ends();
         self.restart_soon();
         let (now, cmd) = match &url {
             Some(u) => (format!("The team now uses its own relay {u}, and no other."), format!("{CLI} relay {u}")),
@@ -846,7 +931,7 @@ impl Daemon {
                 away.join(", ")
             );
         }
-        Ok(out)
+        Ok(out + &ended_note(&ends))
     }
 }
 
@@ -870,7 +955,7 @@ async fn relay_checked(key: iroh::SecretKey, url: &str, unchecked: bool, team: &
     net::relays_for(Some(url))?;
     let checked = async {
         // Huddle's own relay lets in only the team's computers: it learns which they are from this list.
-        crate::relay::introduce(url, team).await?;
+        crate::relay::introduce(url, team, &key).await?;
         net::check_relay(key, url).await
     };
     match checked.await {
@@ -883,6 +968,14 @@ async fn relay_checked(key: iroh::SecretKey, url: &str, unchecked: bool, team: &
     }
 }
 
+/// What a restart ended, said after what the restart was for; nothing when it ended nothing.
+pub(super) fn ended_note(ends: &[String]) -> String {
+    if ends.is_empty() {
+        return String::new();
+    }
+    format!("\nHuddle restarts for this, which ends: {}.", ends.join(", "))
+}
+
 /// The name is someone else's in the team (as every build says it).
 pub fn taken(e: &anyhow::Error) -> bool {
     e.to_string().contains("is already in this team")
@@ -890,7 +983,7 @@ pub fn taken(e: &anyhow::Error) -> bool {
 
 /// A sign-in proof goes with a team link, never a four-word code: a code can't show the joiner which team answers it.
 fn sign_in_needs_a_link(invite_text: &str, proof: Option<&str>) -> Result<()> {
-    if proof.is_some() && invite::normalize(invite_text).is_some() {
+    if proof.is_some() && matches!(invite::read(invite_text), Ok(invite::Invitation::Words(_))) {
         bail!("signing in joins a team with its link, not a four-word code: ask for the team link");
     }
     Ok(())
@@ -946,5 +1039,25 @@ mod tests {
         assert!(e.starts_with(RELAY_UNANSWERED), "{e}");
         let kept = relay_checked(key, url, true, &team).await.unwrap();
         assert!(kept.is_some_and(|why| why.starts_with(RELAY_UNANSWERED)));
+    }
+}
+
+#[cfg(test)]
+mod restart_tests {
+    use super::super::joined::tests::*;
+
+    /// A restart the page asks for names what it would end, and happens only once the page says to go ahead.
+    #[tokio::test]
+    async fn a_restart_says_which_joined_sessions_it_ends() {
+        let w = world();
+        assert!(w.a.restart_ends().is_empty());
+        grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        let ends = w.a.restart_ends();
+        assert_eq!(ends, vec!["web-1 (joined by 1 person)".to_string()]);
+        assert!(w.a.live_would_end(false).is_some() && w.a.live_would_end(true).is_none());
+        assert_eq!(super::ended_note(&ends), "\nHuddle restarts for this, which ends: web-1 (joined by 1 person).");
+        assert_eq!(super::ended_note(&[]), "");
     }
 }

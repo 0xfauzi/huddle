@@ -262,6 +262,9 @@ pub(crate) mod fixture {
         /// bob's tablet: in the team and the project, not pinned by the grant.
         pub tablet: SecretKey,
         pub link_secret: String,
+        /// The two daemons, as the calls left them.
+        pub a: Arc<Daemon>,
+        pub b: Arc<Daemon>,
     }
 
     fn call(id: &str, input: &Value) -> GateCall {
@@ -349,6 +352,8 @@ pub(crate) mod fixture {
             gate_key: w.a.key.clone(),
             tablet: w.tablet.clone(),
             link_secret,
+            a: w.a.clone(),
+            b: w.b.clone(),
         }
     }
 }

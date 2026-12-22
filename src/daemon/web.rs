@@ -13,8 +13,25 @@
 //!   application/json`, body and header sizes, and the token. A failed check is an empty 403 (or 404, 405, 413).
 //! - **Every response** carries a strict Content-Security-Policy and the other headers listed in `secure`.
 //!
+//! - **From another computer** (a remote workspace: see `crate::workspace` and DESIGN.md, "Remote workspaces"): a
+//!   browser elsewhere reaches the page through a forwarded port (SSH, an editor) or a provider's proxy. The server then
+//!   also answers to `localhost` and `[::1]` and to `127.0.0.1` on any port (what a forward shows), and to one
+//!   configured outside address (`[web] origin`), always with the Origin of the address the request came in on. Every
+//!   way but the server's own address must also say `Sec-Fetch-Site: same-origin`, as a rewriting proxy can make a
+//!   request of another site arrive with this page's Origin. `GET /` answers a launch page with no secret: it takes the
+//!   code from the address's fragment (`/#c=CODE`, never sent to a server) or from a box, and claims the page from this
+//!   origin. Such a code is good for `LINK_MS`. With `[web] port` the server runs while the daemon does, on that port.
+//!
 //! Each page token is a connection of the daemon's own (`conn`), so a page is a view of each live session hosted here
 //! as a terminal view is, binds through the same window, and its join ends with it (`drop_conn`).
+//!
+//! - **Restart.** Starting or joining a team, leaving one, a new relay and `huddle stop` restart the daemon. Before it
+//!   exits, it hands each open page a one-use reconnect code (128 bits) and a 128-bit answer, on that page's event
+//!   stream (and in the reply to the page that asked for the restart), and writes a hand-over file (mode 600, folder
+//!   700) with the port, each code's hash (never the code), its answer and the page's static key. The next daemon reads
+//!   and deletes the file, serves the same port (same origin), and takes each code once, for 60 s, at `POST /resume`,
+//!   with the checks every `POST` gets but the token: it answers with a new token and the answer, which the page
+//!   checks, so a program that took the port in between learns a code that opens nothing and cannot pass for Huddle.
 
 use super::Daemon;
 use crate::proto::{ConfirmStarted, PageOpened};
@@ -44,6 +61,9 @@ use tokio::sync::mpsc;
 
 /// A `POST` body, at most (a choice).
 pub const MAX_BODY: usize = 32 << 10;
+/// The one route that takes more: a copy of an approval record to check (a choice; a record of some thousand rows).
+pub const MAX_RECORD_BODY: usize = 8 << 20;
+const RECORD_CHECK: &str = "/api/record/check";
 /// A claim's form body, at most (a choice).
 pub const MAX_CLAIM_BODY: usize = 256;
 /// The request line and headers, at most: hyper's read buffer, which cannot be set lower than 8 KiB.
@@ -54,6 +74,11 @@ pub const MAX_CONNS: usize = 32;
 pub const HEADER_SECS: u64 = 10;
 /// How long a launch code is good (a choice).
 pub const LAUNCH_MS: i64 = 60_000;
+/// How long a code for a link (`huddle page` in a remote workspace) is good (a choice): a sign-in page of the
+/// workspace's provider may come in between.
+pub const LINK_MS: i64 = 5 * 60_000;
+/// How often a daemon with `[web] port` looks whether its page server still runs (a choice).
+const KEEP_OPEN_SECS: u64 = 2;
 /// How long a page token lives once its last event stream closed (a choice): a reload of the browser's connection
 /// fits, a closed tab does not come back.
 pub const PAGE_GRACE_MS: i64 = 30_000;
@@ -65,14 +90,51 @@ pub const MAX_PAGES: usize = 16;
 const PING_SECS: u64 = 10;
 /// How often a stream looks whether the project view changed.
 const VIEW_CHECK_SECS: u64 = 5;
+/// How long a restarting daemon waits after handing its pages their codes, for the codes and the reply that asked for
+/// the restart to go out (a choice).
+pub(super) const HAND_OVER_WAIT: Duration = Duration::from_millis(400);
+/// The hand-over file, in the launch files' folder.
+const HAND_OVER_FILE: &str = "hand-over.json";
+/// How long the next daemon tries for the port a page knows, while the one before lets go of it (a choice).
+const PORT_TRIES: u32 = 40;
 
 const PAGE_HTML: &str = include_str!("../web/page.html");
 const PAGE_CSS: &str = include_str!("../web/page.css");
-const PASSKEY_JS: &str = include_str!("../web/passkey.js");
 const PAGE_JS: &str = include_str!("../web/page.js");
+/// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
+/// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
+/// then one file per screen.
+const PAGE_SCRIPTS: [(&str, &str); 15] = [
+    ("api.js", include_str!("../web/api.js")),
+    ("page.js", PAGE_JS),
+    ("draw.js", include_str!("../web/draw.js")),
+    ("clock.js", include_str!("../web/clock.js")),
+    ("teamdraw.js", include_str!("../web/teamdraw.js")),
+    ("start.js", include_str!("../web/start.js")),
+    ("team.js", include_str!("../web/team.js")),
+    ("computer.js", include_str!("../web/computer.js")),
+    ("day.js", include_str!("../web/day.js")),
+    ("follow.js", include_str!("../web/follow.js")),
+    ("write.js", include_str!("../web/write.js")),
+    ("rights.js", include_str!("../web/rights.js")),
+    ("sum.js", include_str!("../web/sum.js")),
+    ("stopped.js", include_str!("../web/stopped.js")),
+    ("passkey.js", include_str!("../web/passkey.js")),
+];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
 const HYPHEN_FONT: &[u8] = include_bytes!("../web/hyphen.woff2");
+
+/// The port the pages know, once the daemon before this one lets go of it; `None` when it does not in time.
+async fn bind_again(port: u16) -> Option<tokio::net::TcpListener> {
+    for _ in 0..PORT_TRIES {
+        match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            Ok(l) => return Some(l),
+            Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+        }
+    }
+    None
+}
 
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
@@ -87,6 +149,104 @@ pub(super) struct Web {
     launches: HashMap<String, Launch>,
     /// Pages, by their token.
     pages: HashMap<String, Page>,
+    /// The ways in beyond `127.0.0.1:<port>`, as read when the server started.
+    reach: Reach,
+    /// Pages the daemon before this one handed over, by the hash of their reconnect code.
+    resumes: HashMap<String, Resume>,
+}
+
+/// `[web]` as the server uses it: the configured outside address, and a fixed port.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Reach {
+    /// `scheme://host[:port]`, as a browser sends it in `Origin`.
+    origin: Option<String>,
+    /// The `Host` that goes with it.
+    host: Option<String>,
+    port: Option<u16>,
+}
+
+impl Reach {
+    /// From config.toml. An outside address that does not read is left out (and logged): the page stays on this
+    /// computer's own addresses.
+    fn load() -> Reach {
+        let web = crate::config::Config::load().web;
+        let mut r = Reach { port: web.port.filter(|p| *p != 0), ..Default::default() };
+        if let Some(o) = web.origin.as_deref() {
+            match crate::workspace::parse_origin(o) {
+                Ok(o) => (r.origin, r.host) = (Some(o.origin), Some(o.host)),
+                Err(e) => super::log(&format!("[web] origin is not used: {e}")),
+            }
+        }
+        r
+    }
+
+    #[cfg(test)]
+    pub(super) fn outside(origin: &str) -> Reach {
+        let o = crate::workspace::parse_origin(origin).unwrap();
+        Reach { origin: Some(o.origin), host: Some(o.host), port: None }
+    }
+}
+
+/// How a request came in, by its `Host`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Way {
+    /// `127.0.0.1:<the server's port>`: a browser on this computer.
+    Own,
+    /// `127.0.0.1`, `localhost` or `[::1]` on any port: a forwarded port, or a proxy that rewrites `Host`.
+    Loopback,
+    /// The configured outside address.
+    Outside,
+}
+
+/// The way a `Host` names, if it is one this server answers to. A name other than these three and the configured one
+/// is refused, so a DNS name pointed at this computer (DNS rebinding) never is.
+fn way_in(host: &str, port: u16, reach: &Reach) -> Option<Way> {
+    if reach.host.as_deref() == Some(host) {
+        return Some(Way::Outside);
+    }
+    // A proxy that rewrites Host to this computer's name may leave the port out.
+    let (name, p) = match host.rsplit_once(':') {
+        Some((name, digits)) if !host.ends_with(']') => {
+            // The port as a browser writes it: digits, no sign, no leading zero.
+            let p: u16 = digits.parse().ok().filter(|p: &u16| *p != 0 && p.to_string() == digits)?;
+            (name, Some(p))
+        }
+        _ => (host, None),
+    };
+    if !matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
+        return None;
+    }
+    Some(if name == "127.0.0.1" && p == Some(port) { Way::Own } else { Way::Loopback })
+}
+
+/// A page handed over by the daemon before this one, until it reconnects.
+struct Resume {
+    /// The page's static key, kept so the files it loads go on loading.
+    key: String,
+    /// What the page expects back, so it knows this is Huddle.
+    answer: String,
+    /// When the daemon before wrote it.
+    at: i64,
+    /// The token it reconnected with; a second use finds it set.
+    claimed: Option<String>,
+}
+
+/// What a restarting daemon leaves for the next one (see "Restart" above).
+#[derive(serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HandOver {
+    port: u16,
+    at: i64,
+    pages: Vec<HandedPage>,
+}
+
+#[derive(serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HandedPage {
+    /// blake3 of the reconnect code, as hex.
+    hash: String,
+    answer: String,
+    key: String,
 }
 
 /// The server's open connections, oldest first.
@@ -121,6 +281,8 @@ struct Server {
 
 struct Launch {
     file: PathBuf,
+    /// When it started; for a link's code (`page_link`), `LINK_MS - LAUNCH_MS` later, so that it is good for
+    /// `LINK_MS`.
     at: i64,
     /// The token it was claimed for; a second claim finds it set.
     claimed: Option<String>,
@@ -137,6 +299,8 @@ struct Page {
     idle_since: i64,
     /// It had an event stream once.
     streamed: bool,
+    /// Its reconnect code and answer, once this daemon is restarting.
+    bye: Option<(String, String)>,
 }
 
 /// 128 random bits, as hex.
@@ -206,6 +370,58 @@ fn notice(status: StatusCode, text: &str) -> Response {
     full(status, "text/html; charset=utf-8", body)
 }
 
+/// What `GET /` answers (a browser on another computer, through a forwarded port or a proxy): no secret. Its script
+/// takes the code from the address's fragment (`/#c=CODE`), clears it from the address, and posts it to `/claim` from
+/// this origin; without one, a box takes the code `huddle page` printed (a sign-in page in between can lose the
+/// fragment).
+fn launch_page(nonce: &str) -> String {
+    let minutes = LINK_MS / 60_000;
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:16px/1.5 \
+         system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em}}input{{font:inherit;width:22em}}\
+         code{{font-size:.95em}}</style></head><body><main>\n<h1>Huddle</h1>\n<form method=\"post\" \
+         action=\"/claim\" id=\"f\"><p id=\"say\">Paste the code <code>huddle page</code> printed.</p>\
+         <p><label for=\"c\">Code</label> <input id=\"c\" name=\"code\" autocomplete=\"off\" spellcheck=\"false\" \
+         maxlength=\"32\" required> <button>Open</button></p></form>\n<p>Run <code>huddle page</code> in a terminal \
+         where Huddle runs. It prints an address that opens your page, and its code. A code works once, for \
+         {minutes} minutes.</p></main>\n<script nonce=\"{nonce}\">const m=/^#c=([0-9a-f]{{32}})$/.exec(location.hash);\
+         if(location.hash)history.replaceState(null,'',location.pathname);if(m){{document.getElementById('say').\
+         textContent='Opening your Huddle page\\u2026';document.getElementById('c').value=m[1];\
+         document.getElementById('f').submit()}}</script>\n</body></html>\n"
+    )
+}
+
+/// The launch page's response: its own policy (its form posts here; its referrer policy lets the browser send this
+/// origin with the post, which `no-referrer` turns into `null`).
+fn launch_response() -> Response {
+    let nonce = random_hex();
+    let mut r = full(StatusCode::OK, "text/html; charset=utf-8", launch_page(&nonce));
+    let h = r.headers_mut();
+    let policy = format!(
+        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; form-action 'self'; base-uri \
+         'none'; frame-ancestors 'none'"
+    );
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
+    r
+}
+
+/// What a browser that asked for `/` at an address this server does not answer to is told: the address it came in
+/// at, and the one setting that makes it one. Only for `GET /`, a person's navigation; every other refusal stays empty.
+fn not_this_address(host: &str) -> Response {
+    notice(
+        StatusCode::FORBIDDEN,
+        &format!(
+            "Huddle does not answer to the address {host}. If this address is Huddle's alone (its own host name, \
+             such as a subdomain app of your workspace product), tell Huddle once, in a terminal where it runs: huddle \
+             up --origin https://{host} (http:// if your browser shows http). Never give it an address other pages \
+             share, such as your workspace product's own dashboard with Huddle under a path: every page there could \
+             then act as Huddle's. Through a forwarded port, open it at localhost instead."
+        ),
+    )
+}
+
 /// What the launch file holds: a form that posts its code to the server, sent at once by the file's own script.
 fn launch_html(port: u16, code: &str) -> String {
     format!(
@@ -224,19 +440,38 @@ fn page_html(nonce: &str, key: &str, boot: &Value) -> String {
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
         .replace('&', "\\u0026");
+    #[cfg(debug_assertions)]
+    if let Some(html) = from_disk("page.html").and_then(|b| String::from_utf8(b.to_vec()).ok()) {
+        return html.replace("{{NONCE}}", nonce).replace("{{KEY}}", key).replace("{{BOOT}}", &boot);
+    }
     PAGE_HTML.replace("{{NONCE}}", nonce).replace("{{KEY}}", key).replace("{{BOOT}}", &boot)
+}
+
+/// Debug builds only: a page file read from the folder `HUDDLE_PAGE_FILES` names, so that a screen can be changed and
+/// looked at with a real daemon without building again. Only the names the page has are looked for.
+#[cfg(debug_assertions)]
+fn from_disk(name: &str) -> Option<Bytes> {
+    let known = matches!(name, "page.html" | "page.css") || PAGE_SCRIPTS.iter().any(|(n, _)| *n == name);
+    let dir = std::env::var_os("HUDDLE_PAGE_FILES").filter(|_| known)?;
+    std::fs::read(std::path::Path::new(&dir).join(name)).ok().map(Bytes::from)
 }
 
 /// A static file of the page, by name.
 fn asset(name: &str) -> Option<(&'static str, Bytes)> {
+    #[cfg(debug_assertions)]
+    if let Some(b) = from_disk(name) {
+        let kind = if name.ends_with(".css") { "text/css; charset=utf-8" } else { "text/javascript; charset=utf-8" };
+        return Some((kind, b));
+    }
     Some(match name {
         "page.css" => ("text/css; charset=utf-8", Bytes::from_static(PAGE_CSS.as_bytes())),
-        "page.js" => ("text/javascript; charset=utf-8", Bytes::from_static(PAGE_JS.as_bytes())),
-        "passkey.js" => ("text/javascript; charset=utf-8", Bytes::from_static(PASSKEY_JS.as_bytes())),
         "host.woff2" => ("font/woff2", Bytes::from_static(HOST_FONT)),
         "mono.woff2" => ("font/woff2", Bytes::from_static(MONO_FONT)),
         "hyphen.woff2" => ("font/woff2", Bytes::from_static(HYPHEN_FONT)),
-        _ => return None,
+        _ => {
+            let (_, js) = PAGE_SCRIPTS.iter().find(|(n, _)| *n == name)?;
+            ("text/javascript; charset=utf-8", Bytes::from_static(js.as_bytes()))
+        }
     })
 }
 
@@ -245,8 +480,7 @@ fn asset(name: &str) -> Option<(&'static str, Bytes)> {
 pub fn page_bytes() -> usize {
     PAGE_HTML.len()
         + PAGE_CSS.len()
-        + PAGE_JS.len()
-        + PASSKEY_JS.len()
+        + PAGE_SCRIPTS.iter().map(|(_, js)| js.len()).sum::<usize>()
         + HOST_FONT.len()
         + MONO_FONT.len()
         + HYPHEN_FONT.len()
@@ -255,13 +489,35 @@ pub fn page_bytes() -> usize {
 /// What a request is, once its headers passed the checks every request must pass.
 #[derive(Debug, PartialEq)]
 enum Route {
+    /// `GET /`: the launch page.
+    Launch,
     Claim,
-    Asset { key: String, name: String },
-    Api { token: String, path: String, post: bool },
+    Resume,
+    Asset {
+        key: String,
+        name: String,
+    },
+    Api {
+        token: String,
+        path: String,
+        post: bool,
+    },
 }
 
 /// The checks on the request line and headers, before any body is read. `Err` is the status to refuse with.
+#[cfg(test)]
 fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u16) -> Result<Route, StatusCode> {
+    route_in(method, uri, headers, port, &Reach::default())
+}
+
+/// `route`, with the ways in `[web]` adds.
+fn route_in(
+    method: &Method,
+    uri: &hyper::Uri,
+    headers: &hyper::HeaderMap,
+    port: u16,
+    reach: &Reach,
+) -> Result<Route, StatusCode> {
     let one = |name: &str| -> Result<Option<&str>, StatusCode> {
         let mut all = headers.get_all(name).iter();
         let first = all.next();
@@ -270,10 +526,20 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
         }
         first.map(|v| v.to_str().map_err(|_| StatusCode::FORBIDDEN)).transpose()
     };
-    // DNS rebinding: only the address itself, never a name that points at it.
-    if one("host")? != Some(format!("127.0.0.1:{port}").as_str()) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // DNS rebinding: only this computer's own names and the configured one, never a name that points at it.
+    let host = one("host")?.ok_or(StatusCode::FORBIDDEN)?;
+    let way = way_in(host, port, reach).ok_or(StatusCode::FORBIDDEN)?;
+    // The origin a request that came in this way has.
+    let me = match way {
+        Way::Outside => reach.origin.clone().expect("a configured host has its origin"),
+        Way::Own | Way::Loopback => format!("http://{host}"),
+    };
+    // A proxy that rewrites Host to localhost may say its scheme was https, or keep the configured origin.
+    let mine = |o: &str| {
+        o == me
+            || (way == Way::Loopback
+                && (o.strip_prefix("https://") == Some(host) || reach.origin.as_deref() == Some(o)))
+    };
     // No preflight is ever answered, so no other site can send the token header.
     if method == Method::OPTIONS {
         return Err(StatusCode::FORBIDDEN);
@@ -286,12 +552,21 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
         return Err(StatusCode::FORBIDDEN);
     }
     let path = uri.path();
+    // The launch page: nothing secret, for a navigation from anywhere (a sign-in page, a link).
+    if path == "/" && method == Method::GET && uri.query().is_none() {
+        return Ok(Route::Launch);
+    }
+    // Every way but this computer's own address: only from the page itself, which the browser says.
+    if way != Way::Own && one("sec-fetch-site")? != Some("same-origin") {
+        return Err(StatusCode::FORBIDDEN);
+    }
     if path == "/claim" {
         if method != Method::POST {
             return Err(StatusCode::METHOD_NOT_ALLOWED);
         }
-        // A launch file is opened from the disk: a browser says `null`, or nothing.
-        if !matches!(one("origin")?, None | Some("null")) {
+        // A launch file is opened from the disk: a browser says `null`, or nothing. The launch page says its origin.
+        let from_file = way == Way::Own && matches!(one("origin")?, None | Some("null"));
+        if !from_file && !one("origin")?.is_some_and(mine) {
             return Err(StatusCode::FORBIDDEN);
         }
         if one("content-type")? != Some("application/x-www-form-urlencoded") {
@@ -305,9 +580,8 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
     {
         return Err(StatusCode::FORBIDDEN);
     }
-    let me = format!("http://127.0.0.1:{port}");
     if let Some(origin) = one("origin")?
-        && origin != me
+        && !mine(origin)
     {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -321,11 +595,21 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
         }
         return Ok(Route::Asset { key: key.into(), name: name.into() });
     }
+    // A page coming back after a restart: from the page itself, as any `POST`, with a code in place of a token.
+    if path == "/resume" {
+        if method != Method::POST {
+            return Err(StatusCode::METHOD_NOT_ALLOWED);
+        }
+        if !one("origin")?.is_some_and(mine) || one("content-type")? != Some("application/json") {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        return Ok(Route::Resume);
+    }
     let token = one("x-huddle-token")?.filter(|t| is_hex128(t)).ok_or(StatusCode::FORBIDDEN)?;
     let post = match *method {
         Method::GET => false,
         Method::POST => {
-            if one("origin")? != Some(me.as_str()) || one("content-type")? != Some("application/json") {
+            if !one("origin")?.is_some_and(mine) || one("content-type")? != Some("application/json") {
                 return Err(StatusCode::FORBIDDEN);
             }
             true
@@ -375,6 +659,22 @@ async fn read_body(body: Incoming, max: usize) -> Result<Bytes, StatusCode> {
         Ok(Err(_)) => Err(StatusCode::PAYLOAD_TOO_LARGE),
         Err(_) => Err(StatusCode::REQUEST_TIMEOUT),
     }
+}
+
+/// What `/resume` takes: the code's id first, to learn whether the server knows the answer the page was given, and
+/// only then the code (see `web_resume`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResumeBody {
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// A reconnect code's id: its blake3 hash, as hex. It opens nothing; the hand-over file keeps it in place of the code.
+fn code_id(code: &str) -> String {
+    blake3::hash(code.as_bytes()).to_hex().to_string()
 }
 
 #[derive(Deserialize)]
@@ -453,14 +753,79 @@ impl Daemon {
         Ok(PageOpened { file: file.display().to_string(), port })
     }
 
+    /// A launch of the page by a link (`huddle page` where no browser opens here): the code for `/#c=CODE`, good for
+    /// `LINK_MS`.
+    pub(super) async fn page_link(self: &Arc<Self>, join: Option<(String, String)>) -> Result<crate::proto::PageLink> {
+        let opened = self.page_open(join).await?;
+        let mut w = self.web.lock().unwrap();
+        let file = PathBuf::from(&opened.file);
+        let (code, l) = w
+            .launches
+            .iter_mut()
+            .find(|(_, l)| l.file == file && l.claimed.is_none())
+            .ok_or_else(|| anyhow!("the launch went before it could be given"))?;
+        l.at = now_ms() + LINK_MS - LAUNCH_MS;
+        Ok(crate::proto::PageLink {
+            port: opened.port,
+            code: code.clone(),
+            origin: w.reach.origin.clone(),
+            minutes: (LINK_MS / 60_000) as u32,
+        })
+    }
+
+    /// With `[web] port`: the page's server runs while the daemon does, so a forwarded port or a provider's app finds
+    /// it. It stops once no page is left, as without, and starts again within `KEEP_OPEN_SECS`.
+    pub(super) async fn web_keep_open(self: Arc<Self>) {
+        if Reach::load().port.is_none() {
+            return;
+        }
+        let mut said = false;
+        loop {
+            let running = self.web.lock().unwrap().server.is_some();
+            if !running {
+                match self.web_start().await {
+                    Ok(port) if !said => {
+                        said = true;
+                        super::log(&format!("page served on 127.0.0.1:{port}"));
+                    }
+                    Err(e) if !said => {
+                        said = true;
+                        super::log(&format!("page not served: {e:#}"));
+                    }
+                    _ => {}
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(KEEP_OPEN_SECS)).await;
+        }
+    }
+
     /// The server's port, starting it if it is not running.
     async fn web_start(self: &Arc<Self>) -> Result<u16> {
         if let Some(s) = &self.web.lock().unwrap().server {
             return Ok(s.port);
         }
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+        let reach = Reach::load();
+        let listener = match tokio::net::TcpListener::bind(("127.0.0.1", reach.port.unwrap_or(0))).await {
+            Ok(l) => l,
+            Err(e) => {
+                if let Some(s) = &self.web.lock().unwrap().server {
+                    return Ok(s.port);
+                }
+                bail!(
+                    "the page's port {} on 127.0.0.1 is taken ({e}): set another with `huddle up --port`",
+                    reach.port.unwrap_or(0)
+                )
+            }
+        };
+        self.web_serve(listener)
+    }
+
+    /// Serves the page on `listener`, unless a server runs already (its port, then).
+    fn web_serve(self: &Arc<Self>, listener: tokio::net::TcpListener) -> Result<u16> {
+        let reach = Reach::load();
         let port = listener.local_addr()?.port();
         let mut w = self.web.lock().unwrap();
+        w.reach = reach;
         if let Some(s) = &w.server {
             return Ok(s.port);
         }
@@ -539,6 +904,7 @@ impl Daemon {
                     .collect();
                 // A claimed launch is kept as long as an unclaimed one would be, so a second claim of it is known as one.
                 w.launches.retain(|_, l| now - l.at < LAUNCH_MS);
+                w.resumes.retain(|_, r| now - r.at < LAUNCH_MS);
                 let gone: Vec<String> = w
                     .pages
                     .iter()
@@ -548,7 +914,7 @@ impl Daemon {
                     .map(|(t, _)| t.clone())
                     .collect();
                 let conns: Vec<u64> = gone.iter().filter_map(|t| w.pages.remove(t)).map(|p| p.conn).collect();
-                let stop = w.pages.is_empty() && w.launches.is_empty();
+                let stop = w.pages.is_empty() && w.launches.is_empty() && w.resumes.is_empty();
                 if stop && let Some(s) = w.server.take() {
                     s.accept.abort();
                 }
@@ -578,17 +944,32 @@ impl Daemon {
 
     async fn web_handle(self: Arc<Self>, req: hyper::Request<Incoming>, port: u16) -> Response {
         let (parts, body) = req.into_parts();
-        let r = match route(&parts.method, &parts.uri, &parts.headers, port) {
+        let reach = self.web.lock().unwrap().reach.clone();
+        let r = match route_in(&parts.method, &parts.uri, &parts.headers, port, &reach) {
             Ok(r) => r,
-            Err(s) => return refuse(s),
+            Err(s) => {
+                let host = parts.headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or_default();
+                if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
+                    return not_this_address(host);
+                }
+                return refuse(s);
+            }
         };
         match r {
+            Route::Launch => launch_response(),
             Route::Claim => {
                 let body = match read_body(body, MAX_CLAIM_BODY).await {
                     Ok(b) => b,
                     Err(s) => return refuse(s),
                 };
                 self.web_claim(&body)
+            }
+            Route::Resume => {
+                let body = match read_body(body, MAX_CLAIM_BODY).await {
+                    Ok(b) => b,
+                    Err(s) => return refuse(s),
+                };
+                self.web_resume(&body)
             }
             Route::Asset { key, name } => {
                 if !self.web.lock().unwrap().pages.values().any(|p| p.key == key) {
@@ -603,11 +984,12 @@ impl Daemon {
                     None => return refuse(StatusCode::FORBIDDEN),
                 };
                 if post {
-                    let body = match read_body(body, MAX_BODY).await {
+                    let max = if path == RECORD_CHECK { MAX_RECORD_BODY } else { MAX_BODY };
+                    let body = match read_body(body, max).await {
                         Ok(b) => b,
                         Err(s) => return refuse(s),
                     };
-                    self.web_post(conn, &path, &body).await
+                    self.web_post(&token, conn, &path, &body).await
                 } else {
                     self.web_get(&token, conn, &path, &query(&parts.uri)).await
                 }
@@ -642,7 +1024,7 @@ impl Daemon {
                     let l = w.launches.get_mut(&code).expect("looked up above");
                     l.claimed = Some(token.clone());
                     let (file, join) = (l.file.clone(), l.join.clone());
-                    let page = Page { conn, key: key.clone(), streams: 0, idle_since: now, streamed: false };
+                    let page = Page { conn, key: key.clone(), streams: 0, idle_since: now, streamed: false, bye: None };
                     w.pages.insert(token.clone(), page);
                     Ok((token, key, file, join))
                 }
@@ -706,6 +1088,29 @@ impl Daemon {
                 Some(v) => reply_json(v),
                 None => refuse(StatusCode::NOT_FOUND),
             },
+            "/api/team" => reply_json(self.page_team()),
+            // The fonts' licence, for the About line.
+            "/api/licence" => reply_json(json!({ "text": include_str!("../web/OFL.txt") })),
+            "/api/record/rows" => {
+                // `days`: 1, 7 or 0 for all (a day is 24 hours back from now); or `since`, the page's own start of a day.
+                let since = match (q.get("since").and_then(|s| s.parse::<i64>().ok()), q.get("days")) {
+                    (Some(s), _) => s,
+                    (None, Some(d)) => match d.parse::<i64>() {
+                        Ok(0) => 0,
+                        Ok(n @ 1..=366) => now_ms() - n * 86_400_000,
+                        _ => return refuse(StatusCode::BAD_REQUEST),
+                    },
+                    (None, None) => 0,
+                };
+                match self.page_record_rows(since) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/team/days" => match self.page_team_days() {
+                Ok(v) => reply_json(v),
+                Err(e) => said_no(e),
+            },
             "/api/confirm" => {
                 let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
                 match self.confirm_wait(t, 0).await {
@@ -713,11 +1118,11 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
-            _ => refuse(StatusCode::NOT_FOUND),
+            _ => self.web_actions_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
         }
     }
 
-    async fn web_post(self: &Arc<Self>, conn: u64, path: &str, body: &[u8]) -> Response {
+    async fn web_post(self: &Arc<Self>, token: &str, conn: u64, path: &str, body: &[u8]) -> Response {
         fn parse<T: serde::de::DeserializeOwned>(b: &[u8]) -> Option<T> {
             serde_json::from_slice(b).ok()
         }
@@ -780,7 +1185,13 @@ impl Daemon {
                 };
                 confirm(self.grant_issue(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
-            _ => refuse(StatusCode::NOT_FOUND),
+            _ => match path.strip_prefix("/api/team/") {
+                Some(what) => self.web_team(token, what, body).await,
+                None => self
+                    .web_actions_post(token, conn, path, body)
+                    .await
+                    .unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
+            },
         }
     }
 
@@ -806,7 +1217,9 @@ impl Daemon {
                 );
             }
         }
-        Ok(json!({ "view": view, "live": live, "ready": ready }))
+        // Before there is a team, the view says so.
+        let team = self.team_state().map(|t| t.shown_name());
+        Ok(json!({ "view": view, "live": live, "ready": ready, "team": team }))
     }
 
     /// `GET /events`: newline-separated JSON, as things happen: each live session's new events (`live`), that the
@@ -824,7 +1237,7 @@ impl Daemon {
         let (tx, rx) = mpsc::channel::<Bytes>(64);
         let (d, token) = (self.clone(), token.to_string());
         tokio::spawn(async move {
-            d.web_stream(conn, &tx).await;
+            d.web_stream(&token, conn, &tx).await;
             let at = now_ms();
             let idle = {
                 let mut w = d.web.lock().unwrap();
@@ -844,10 +1257,12 @@ impl Daemon {
         });
         let mut r = hyper::Response::new(StreamBody::new(stream).boxed_unsync());
         r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
+        // A proxy in front (nginx, an ingress) would hold the stream back to fill its buffer.
+        r.headers_mut().insert("x-accel-buffering", HeaderValue::from_static("no"));
         secure(r, None)
     }
 
-    async fn web_stream(&self, conn: u64, tx: &mpsc::Sender<Bytes>) {
+    async fn web_stream(&self, token: &str, conn: u64, tx: &mpsc::Sender<Bytes>) {
         let line = |v: Value| {
             let mut s = serde_json::to_vec(&v).expect("json");
             s.push(b'\n');
@@ -861,7 +1276,17 @@ impl Daemon {
         if tx.send(line(json!({ "k": "hello" }))).await.is_err() {
             return;
         }
+        let mut said_bye = false;
         loop {
+            // Restarting: the page's code to come back with, once.
+            let bye = self.web.lock().unwrap().pages.get(token).and_then(|p| p.bye.clone());
+            if let Some((code, answer)) = bye.filter(|_| !said_bye) {
+                said_bye = true;
+                let id = code_id(&code);
+                if tx.send(line(json!({ "k": "restart", "code": code, "id": id, "answer": answer }))).await.is_err() {
+                    return;
+                }
+            }
             let woke = self.live_changed.notified();
             tokio::pin!(woke);
             woke.as_mut().enable();
@@ -927,6 +1352,143 @@ impl Daemon {
         }
     }
 
+    /// Before a restart: gives each open page a reconnect code and answer (said on its stream, and in the reply to the
+    /// page that asked for the restart) and writes the hand-over file. False when no page is open, or the file could not
+    /// be written (the pages then see Huddle stop, as before).
+    pub(super) fn web_hand_over(&self) -> bool {
+        let (dir, over) = {
+            let mut w = self.web.lock().unwrap();
+            let Some(port) = w.server.as_ref().map(|s| s.port) else { return false };
+            if w.pages.is_empty() {
+                return false;
+            }
+            let mut pages = Vec::new();
+            for p in w.pages.values_mut() {
+                // A second restart asked for before this one is done keeps each page's code: a page may have it on
+                // its stream already, and is told only once.
+                let (code, answer) = p.bye.clone().unwrap_or_else(|| (random_hex(), random_hex()));
+                pages.push(HandedPage { hash: code_id(&code), answer: answer.clone(), key: p.key.clone() });
+                p.bye = Some((code, answer));
+            }
+            (w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live")), HandOver { port, at: now_ms(), pages })
+        };
+        let written = (|| -> Result<()> {
+            std::fs::create_dir_all(&dir)?;
+            #[cfg(unix)]
+            crate::util::chmod(&dir, 0o700)?;
+            crate::util::write_private(&dir.join(HAND_OVER_FILE), &serde_json::to_vec(&over)?)?;
+            Ok(())
+        })();
+        if let Err(e) = written {
+            super::log(&format!("pages not handed over: {e:#}"));
+            for p in self.web.lock().unwrap().pages.values_mut() {
+                p.bye = None;
+            }
+            return false;
+        }
+        self.live_changed.notify_waiters();
+        true
+    }
+
+    /// The code and answer the page with `token` was given for this restart, if any.
+    fn web_bye(&self, token: &str) -> Option<Value> {
+        let w = self.web.lock().unwrap();
+        w.pages
+            .get(token)?
+            .bye
+            .as_ref()
+            .map(|(code, answer)| json!({ "code": code, "id": code_id(code), "answer": answer }))
+    }
+
+    /// At start: the pages the daemon before this one handed over, on the port they know. The file goes at once,
+    /// read or not; an old one, or a port this daemon cannot have, brings no page back.
+    pub(super) async fn web_take_over(self: &Arc<Self>) {
+        let Some(dir) = self.web.lock().unwrap().dir.clone() else { return };
+        let file = dir.join(HAND_OVER_FILE);
+        let Ok(bytes) = std::fs::read(&file) else { return };
+        let _ = std::fs::remove_file(&file);
+        let Ok(over) = serde_json::from_slice::<HandOver>(&bytes) else {
+            return super::log("hand-over file unreadable: no page comes back");
+        };
+        let age = now_ms() - over.at;
+        if !(0..LAUNCH_MS).contains(&age) || over.pages.is_empty() {
+            return;
+        }
+        let Some(listener) = bind_again(over.port).await else {
+            return super::log(&format!("port {} is taken: open pages do not come back", over.port));
+        };
+        {
+            let mut w = self.web.lock().unwrap();
+            for p in over.pages.into_iter().filter(|p| is_hex128(&p.answer) && is_hex128(&p.key)) {
+                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at: over.at, claimed: None });
+            }
+        }
+        if let Err(e) = self.web_serve(listener) {
+            self.web.lock().unwrap().resumes.clear();
+            super::log(&format!("pages not taken over: {e:#}"));
+        }
+    }
+
+    /// `/resume`: a code handed over by the daemon before this one gets a new token, once. A code used before is
+    /// refused, and the page it reconnected is closed, as for a launch code claimed twice.
+    ///
+    /// The page first sends only the code's id, and sends the code once the answer comes back right: a program that
+    /// took the port in the gap cannot answer, so it never learns a code it could take to the next daemon once it lets
+    /// the port go. The id alone opens nothing.
+    fn web_resume(self: &Arc<Self>, body: &[u8]) -> Response {
+        let now = now_ms();
+        let (code, id) = match serde_json::from_slice::<ResumeBody>(body) {
+            Ok(ResumeBody { code: Some(c), id: None }) if is_hex128(&c) => (c, None),
+            Ok(ResumeBody { code: None, id: Some(i) }) if i.len() == 64 && i.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                (String::new(), Some(i))
+            }
+            _ => return refuse(StatusCode::FORBIDDEN),
+        };
+        if let Some(id) = id {
+            let w = self.web.lock().unwrap();
+            return match w.resumes.get(&id) {
+                Some(r) if r.claimed.is_none() && now - r.at < LAUNCH_MS => reply_json(json!({ "answer": r.answer })),
+                _ => refuse(StatusCode::FORBIDDEN),
+            };
+        }
+        let hash = code_id(&code);
+        let mut dropped = None;
+        let got = {
+            let mut w = self.web.lock().unwrap();
+            let full = w.pages.len() >= MAX_PAGES;
+            match w.resumes.get_mut(&hash) {
+                Some(r) if r.claimed.is_none() && now - r.at < LAUNCH_MS && !full => {
+                    let token = random_hex();
+                    r.claimed = Some(token.clone());
+                    let (key, answer) = (r.key.clone(), r.answer.clone());
+                    Some((token, key, answer))
+                }
+                Some(r) => {
+                    if let Some(t) = r.claimed.clone() {
+                        dropped = w.pages.remove(&t).map(|p| p.conn);
+                    }
+                    None
+                }
+                None => None,
+            }
+        };
+        if let Some(c) = dropped {
+            self.drop_conn(c);
+        }
+        let Some((token, key, answer)) = got else { return refuse(StatusCode::FORBIDDEN) };
+        let conn = self.web_conn();
+        let page = Page { conn, key, streams: 0, idle_since: now, streamed: false, bye: None };
+        self.web.lock().unwrap().pages.insert(token.clone(), page);
+        reply_json(json!({ "token": token, "answer": answer, "me": self.person, "machine": self.machine }))
+    }
+
+    /// Before an exit: no new connection is taken, so the next daemon can have the port.
+    pub(super) fn web_stop(&self) {
+        if let Some(s) = self.web.lock().unwrap().server.take() {
+            s.accept.abort();
+        }
+    }
+
     /// Leaving a join from the page that joined it.
     fn joined_conn_leave(&self, conn: u64) {
         self.joined_conn_closed(conn);
@@ -960,5 +1522,10 @@ impl Daemon {
     }
 }
 
+mod actions;
+mod computer;
+mod days;
+mod lifecycle;
+mod record;
 #[cfg(test)]
 mod tests;

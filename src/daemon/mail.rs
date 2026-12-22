@@ -689,7 +689,7 @@ impl Daemon {
         let now = util::now_ms();
         let resumable = r
             .filter(|r| !g.codex_failed.contains(&r.key))
-            .filter(|r| !self.cfg.off_in(&r.cwd) && !g.off.contains_key(&r.key))
+            .filter(|r| !self.cfg().off_in(&r.cwd) && !g.off.contains_key(&r.key))
             .and_then(|r| Some((r, g.resumable_codex(r, wake, now)?)));
         let Some((r, (thread, codex_home))) = resumable.filter(|_| self.agent_bin("codex").is_some()) else {
             return ("queued".into(), offline_note(r, now));
@@ -963,7 +963,7 @@ impl Daemon {
             msg.approval = None;
             msg.body.push_str("\n\n(It came with an approval that didn't verify.)");
         }
-        let policy = self.cfg.policy_for(&sender);
+        let policy = self.cfg().policy_for(&sender);
         if policy == Policy::Refuse {
             return Ok(("refused".into(), format!("{} doesn't accept messages from {sender}", self.person)));
         }
@@ -1034,7 +1034,7 @@ impl Daemon {
             if !in_scope
                 || key.is_none()
                     && remembered.as_ref().is_none_or(|r| {
-                        self.cfg.off_in(&r.cwd) && !(self.cfg.all_folders_off && policy == Policy::Hold)
+                        self.cfg().off_in(&r.cwd) && !(self.cfg().all_folders_off && policy == Policy::Hold)
                     })
             {
                 return Ok(("refused".into(), format!("no session called {} on {}", msg.to, self.machine)));

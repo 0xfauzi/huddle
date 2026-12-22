@@ -25,7 +25,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      # The confirmation window's test seam (HUDDLE_CONFIRM_BIN) exists in debug builds only.
+      # The confirmation window's test seam (HUDDLE_CONFIRM_BIN) and the message's (HUDDLE_ALERT_BIN) exist in debug builds only.
       - run: cargo test --release --locked confirm::tests::release_
       - run: cargo build --release --locked
       - name: the release binary has no test seam
@@ -34,7 +34,24 @@ jobs:
           bin=target/release/huddle
           if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
           test -s "$bin"
-          for name in CONFIRM_BIN TEST_GATE_WAIT_MS TEST_APPROVAL_TAMPER TEST_NO_FEATURE TEST_STALE_EPOCH TEST_LIVE_GRACE_MS \
-            TEST_LIVE_END_MS FAKE_STREAM fake-claude-session fake-claude-stream; do
+          for name in CONFIRM_BIN ALERT_BIN TEST_GATE_WAIT_MS TEST_APPROVAL_TAMPER TEST_NO_FEATURE TEST_STALE_EPOCH TEST_LIVE_GRACE_MS \
+            TEST_LIVE_END_MS PAGE_FILES FAKE_STREAM fake-claude-session fake-claude-stream; do
             if grep -a -q "$name" "$bin"; then echo "$bin contains $name"; exit 1; fi
           done
+
+  # End-to-end scripts that need no internet and no account: the daemons of each find each other on this computer.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: cargo build --locked
+      - run: python3 tests/e2e/hooks.py
+      - run: python3 tests/e2e/names.py
+        if: success() || failure()
+      - run: python3 tests/e2e/reconnect.py
+        if: success() || failure()

@@ -309,10 +309,14 @@ server.
 relay", "make it easy to setup a tiny ECS instance to act as a relay", and everything private. One piece of code, built
 on iroh's relay service (`iroh-relay`, feature `server`), runs in two places:
 - *one of our computers*: inside the daemon (`huddle relay host [--port P] [--address A]`, off by default). It listens
-  on TCP P (3340 unless told) on every IPv4 address of the computer, plain http. It starts, then this computer reaches
+  on TCP P (3340 unless told) on every IPv4 address of the computer, plain http (so anyone on the network path sees
+  the team's member list, with its people's and computers' names, and which computers connect). It starts, then this computer reaches
   it at the address teammates will use, then every online teammate's computer whose engine can (presence feature
   `relay-check-v1`) is asked to reach it as a computer of the team (`Wire::RelayCheckAsk`, answered with
-  `RelayCheckAnswer`; at most once per 10 s per teammate) and says whether it did and why not. Only when one did (or
+  `RelayCheckAnswer`; at most once per 10 s per teammate) and says whether it did and why not. A teammate's computer
+  tests only an IP address of the local network, a VPN or loopback, or one it reaches the asking computer at, never a
+  name or a server elsewhere, and sends no member list for the test (the relay on the asking computer has it), so a
+  teammate cannot have the team's computers contact, or tell the team's names to, a server of its choosing. Only when one did (or
   with `--anyway`) does the team switch to it (`SetRelay`, which restarts the daemons). Otherwise the relay keeps
   running and the person is told what it needs: the TCP port open in this computer's firewall, that a home router
   lets nobody outside in without a forwarded port (across the internet: a VPN, or a computer others reach), and that
@@ -341,28 +345,54 @@ relay by itself and several teams share a relay with nothing to keep secret:
   signed. The relay checks it as a joining computer does (`TeamState::verified`, then `merge`): every entry traces
   back to the founder through computers of the team, newer entries win, so whoever sends it cannot add anyone, and an
   older list does not undo a removal.
-- A connection is let in when its computer is active in a team the relay serves; the relay handshake (iroh's) proves
-  the computer's id. When a newer list takes a computer out, its connections are dropped at once (and every 5 s any
+- Each list is signed by the computer that sends it (header `x-huddle-signed`: its id, the time, and its signature
+  over both and the list), and the relay takes it only from a computer active in the team as the relay knows it (for
+  a team it knows nothing of yet, one active in the list itself), within 10 minutes of the relay's time. A computer
+  taken out is still "admitted" in the team state and can still sign entries (see the limits below), so without this
+  it could send the relay a list that signs a new key of its own in, and be back on the relay at once.
+- A computer joining with a link is not in any list yet, so it could not join through the team's relay. With the list,
+  the team's computers send the relay the passes of the team's live invites (`relay_passes`: the public half of a key
+  derived from each invite's hash, `relay::pass_key`; invites made by a computer since taken out are left out). The
+  joiner derives the same key from the link's secret, signs its own id with it (`POST /huddle/pass`), and is let in
+  for 10 minutes, long enough to join; the list that names it comes from the teammate that let it in. The relay never
+  learns an invite's secret or its hash.
+- A connection is let in when its computer is active in a team the relay serves, or showed a pass; the relay
+  handshake (iroh's) proves the computer's id. When a newer list takes a computer out, its connections are dropped at once (and every 5 s any
   connection no longer let in is looked for), and it is refused from then on.
 - Limits (choices): 1000 connections at once by default (`--max-clients`), at most 256 connections being set up at
   once, 30 s to become a relay connection, 16 teams per founder, an optional byte rate per computer.
 - What it keeps: the member lists, in memory only. They name the team's people and computers; the relay is the
   team's or the company's own. It never sees what computers say: that is end to end encrypted between them.
 - Its log (stderr): its start, each team list taken (the team id's first 10 digits and how many computers it lets
-  in), and each computer let in, refused or dropped (the first 10 digits of its id). Checked in
+  in), and each computer let in (also by a pass, to join), refused or dropped (the first 10 digits of its id). Checked in
   `tests/e2e/ownrelay.py`, which allows no other line.
-- Limits of this: a computer taken out is still "admitted" in the team state (DESIGN, "Roster"), so a hostile one
-  could sign a new key into the team, and the relay, like every teammate, would take it; this is the team's own limit,
-  not the relay's. After a relay server restarts, until a teammate sends a newer list, a computer taken out could get
-  back in with an old list that still names it; teammates send theirs within seconds of the restart (measured below).
+- Limits of this: a computer taken out is still "admitted" in the team state (DESIGN, "Roster"), so a hostile one can
+  still sign entries; the relay takes no list from it once it knows it was taken out, but after a relay server
+  restarts it knows nobody, and until a teammate sends a list, a computer taken out could get back in with an older
+  list that still names it (and keys it signed into it). The first list from a teammate then makes the team again
+  from that teammate's list alone, as soon as it shows that a computer whose list the relay took was taken out;
+  teammates send theirs within seconds of the restart (measured below). A computer taken out knew the hashes of the
+  invites still open when it was taken out (the team link is replaced on a removal): until those invites are used or
+  expire, it could show their passes and use the relay for 10 minutes at a time, though no teammate accepts its
+  connections. Who talks to whom: the relay's operator sees which computers connect, when, from which address, and
+  between which two computers packets pass, and the member list names their people and computers.
   Computers of different teams on one relay can send each other packets through it; each computer still refuses
   connections from outside its team, as it does from anywhere else.
 
 *Trust of a relay's certificate*: endpoints now check it against the system's trust store (`CaTlsConfig::system()`,
 the rustls platform verifier), so a relay with a certificate from a company's own authority, installed on its
-computers, is trusted. Before, only the public authorities compiled into iroh were. Member lists go to the relay over
+computers, is trusted. Before, only the public authorities compiled into iroh were. On macOS and Windows the system's
+check of a certificate may fetch revocation information or a missing intermediate certificate from the addresses the
+certificate names (its authority's servers: a company's own for a company certificate, a public authority's for a
+public one); on Linux it reads only the trust store on the disk. Not measured on macOS or Windows. Member lists go to the relay over
 the same https, with the same trust; they go directly, not through an HTTP proxy (a relay reached only through a
 proxy does not get the list: not handled).
+
+*Changing the relay needs the person.* Once the team has another computer, `huddle relay URL | none`, `relay host` and
+the same request from any program on the daemon's socket put up Huddle's window, as the page does: the relay learns who is
+in the team and carries its traffic. Nothing is sent to the new address before that but the founding entry (to learn
+whether it serves the team). Stopping a relay here, asking about it and testing again the one in use need no window. A
+team of one computer is not asked.
 
 *Checking a relay* (`huddle init --relay`, `huddle relay URL`, `relay host`): the member list is sent first, then this
 computer connects as itself. A relay that does not serve the team says so, and the person is told the command for
@@ -376,6 +406,23 @@ computer's own key.
 server inside the company's network that both reach (next to the Coder server, or an ECS task in the same VPC) is the
 way to join them. A relay on a workspace (`relay host`) serves the team only while the workspace runs, and only
 computers that reach the workspace's address. Not checked in a Coder deployment.
+
+*Deployed* (`deploy/relay/`, guide `docs/relay-server.md`). The image is `FROM scratch` with the static Linux build
+(musl) only, user 65532, settings from `HUDDLE_RELAY_*`; CI builds it for amd64 and arm64 and checks it
+(`.github/workflows/relay-image.yml`) and publishes nothing. `aws-ecs.yaml` is one CloudFormation template: one Fargate
+task (0.25 vCPU, 0.5 GB) behind a Network Load Balancer (the stable address), private (`internal`, a company CIDR) by
+default and public as the other choice; TLS at the load balancer with an ACM certificate, or in the relay with the
+certificate and key from Secrets Manager (then also UDP 7842 for address discovery), or plain http when private. ECS
+gives secrets to a container as variables, so `HUDDLE_RELAY_TLS_CERT` and `_KEY` take PEM text as well as file names
+(`relay::tls_config`; errors never show the text). Never two relays at once (`MinimumHealthyPercent 0`, Kubernetes
+`Recreate`): computers of one team on two relays would not reach each other through them. The relay process has no AWS
+rights; ECS's execution role may pull from this account's ECR, write the log group, and read secrets named
+`huddle-relay/*`. `kubernetes.yaml` is the same as one pod, Service, Ingress and a NetworkPolicy that lets nothing
+out. Checked with cfn-lint, checkov, kubeconform, kube-linter, hadolint, yamllint and actionlint, and
+`tests/e2e/relay_deploy.py`: the relay from the image behind a proxy that ends TLS (as the load balancer's TLS listener
+does), behind nginx (as an Ingress controller), and ending TLS itself from PEM variables, each restarted while two
+computers that cannot reach each other directly talk through it (let in again 1.0 to 1.5 s after a relay restart,
+0.5 s after a proxy restart, on one computer). Not run in AWS or on a real cluster.
 
 Measured (2026-12-22, one Linux computer, 4 cores; the clients in the load test are a debug build):
 - *Size*: the release binary (LTO, stripped, x86_64 Linux) grew from 28,691,872 to 30,629,856 bytes (+1,937,984,
@@ -2958,8 +3005,11 @@ most 2 event streams (a choice).
 - everything else: the token, an exact `Origin: http://127.0.0.1:PORT` on every `POST`, `Content-Type:
   application/json`, a body of at most 32 KiB, headers of at most 8 KiB, and only these routes (changed in step 2:
   one action route that takes `live::Action`, where the daemon decides by the session's role): `GET /events`,
-  `/api/view`, `/api/diff`, `/api/confirm`; `POST /api/act`, `/api/view-act`, `/api/start`, `/api/bind`,
-  `/api/join`, `/api/grant`; and the stylesheet, script and fonts under `/a/KEY/` with the page's own key;
+  `/api/view`, `/api/diff`, `/api/confirm`, `/api/team`; `POST /api/act`, `/api/view-act`, `/api/start`, `/api/bind`,
+  `/api/join`, `/api/grant`, `/api/team/start`, `/read`, `/join`, `/leave`, `/link`, `/words` (see "The page before
+  a team, and across a restart"); and the stylesheet, script and fonts under `/a/KEY/` with the page's own key;
+- `/resume`: as any `POST` (exact `Origin`, JSON, `Sec-Fetch-Site`), but with a reconnect code, or its id, in a body
+  of at most 256 bytes in place of the token;
 - a `Sec-Fetch-Site` other than `same-origin`, a header given twice, an absolute address, an `Upgrade` header (no
   WebSocket) or a body field the route does not know is refused;
 - `OPTIONS` is always refused, so no cross-origin request with the token header can be made. Measured: a page on
@@ -3033,6 +3083,279 @@ mode is not used there; the folder's access list is the user profile's. The conf
 `SendInput` from any program of the same user ("Confirming in person", 5), so binding protects less there than on
 Linux under Wayland. Claude Code's registry and `procStart` there, and Codex's control socket there, are
 unverified, so a Codex session on Windows stays in forward mode.
+
+### The page before a team, and across a restart
+
+Phase 9, part 1. What the page needs under the screens for starting, joining and leaving a team; the screens
+themselves wait for the owner. `src/daemon/web/lifecycle.rs`.
+
+**Before a team.** The page opens and works with no team (measured in phase 9's map). `GET /api/view` now says
+`"team": null` then, and `GET /api/team` says whether this computer is in a team (its name, how many people and
+computers, whether anyone else is in it), who this computer is, and the name Huddle would take for this person (the
+one `huddle init` takes when no name is given).
+
+**Routes.** Each runs the daemon work the command runs, and nothing else:
+
+- `POST /api/team/start {name, person?}`: `CreateTeam`, as `huddle init`.
+- `POST /api/team/read {link}`: reads pasted text without joining and without asking anyone: four words, or a team
+  link alone, in an invite line or in a web link. For a link it says only what the link holds that a person can use:
+  the team's name, how many computers it names to ask, and whether the team runs its own relay. Never its secret or
+  the team's id. And the team this computer is in now, if any.
+- `POST /api/team/join {link, person?, leave?}`: `Join`, as `huddle join`. With `leave`, it first leaves the team
+  this computer is in (the guided setup's "Leave it and join this team instead?"); if the join then fails, the daemon
+  restarts as a computer in no team, and the reply says both.
+- `POST /api/team/leave {force?}`: `Leave`.
+- `POST /api/team/link {new?}`: the team link and the line to send (`huddle join <link>`, the same `invite_line` the
+  command prints); with `new`, a new link first, so the old one stops.
+- `POST /api/team/words {me?, hours?}`: four words for one person (`Invite`) at once, as the link: neither gives anyone
+  rights over this computer. With `me`, four words that let another computer join as this person, and count as this
+  person's computer in each project this computer is in: that adds rights, so the page gets them only through
+  Huddle's window, whose text says exactly that, for how long, and that they work once. The words come back as the
+  window's outcome (`/api/confirm`). `huddle invite --me` and the socket are unchanged (an open question for the owner).
+
+A refused join says which refusal it is, from the same function the guided setup now uses (`invite::refusal`): `bad`
+(no link or words, or a link cut short), `old` (the link was replaced, or its maker left), `used` (words used or out
+of time, when the inviting machine says so), `taken` (the name), `theirs` (words made for another computer of a named
+person: join as them), `other` (this computer is in another team with other people), `offline` (no computer on the
+link answered), `unanswered` (no computer answered four words: used, out of time and offline cannot be told apart,
+since the computer that made them stops answering once they are used), `name`, or `failed`. Pasted text is read by one
+function too (`invite::read`), used by `huddle join`, the guided setup and the page, so the three never disagree on
+what a link is. Measured end to end in `tests/e2e/lifecycle.py`: `bad`, `old`, `theirs`, `taken`, `other`. Not
+measured: `used`, `offline`, `unanswered`, `name`.
+
+**Across a restart: a single-use reconnect, not applying changes in place.** Starting or joining a team, leaving one,
+a new relay and `huddle folder` restart the daemon, and an open page used to end with it. Applying these without
+exiting would mean making who this computer is (`person`, `machine`, read at start and used in about 250 places), its
+settings and everything started only in a team changeable while the daemon runs. A reconnect needs none of that, and
+it also covers restarts a terminal asks for. The smallest experiment that shows it works was run first (a page in
+Chromium served from `127.0.0.1:P`; the server handed it a code on its stream and exited, closing every connection
+from its side; a second server bound the same port at once, which `SO_REUSEADDR` allows over the first one's closed
+connections, and took the code once): the page came back in 761 ms, with its script's state intact, and a second code
+was refused (one run, Linux). Built:
+
+- Before it exits, the daemon gives each open page a 128-bit reconnect code, the code's id (its blake3 hash) and a
+  128-bit answer: on the page's event stream (a `restart` line) and in the reply to the page that asked for the
+  restart. A second restart asked for before the first is done (two pages, or a page and a terminal) keeps each
+  page's code: the stream says it only once. It writes `live/hand-over.json`
+  (mode 600, folder 700): the port, each code's blake3 hash (never the code, never a token), its answer and the
+  page's static key. It waits 400 ms (a choice) for these to go out, stops taking connections, and exits. When no
+  service manager starts the next daemon, it starts one itself: with no service installed, `daemon --after`, which
+  waits up to 30 s (a choice) for the lock and exits if another daemon got it first; with Windows' logon entry,
+  `daemon --service`, as before. A service manager restarts only a daemon it started: one started some other way, where
+  the service is installed, asks for the service to be started (`setup::start_service`; it waits for the lock), and
+  starts `daemon --after` when that is refused (`next_after` in `src/daemon/mod.rs`).
+- The next daemon reads the file first thing and deletes it, read or not. A file older than 60 s (the launch code's
+  time) brings nothing back. It serves the same port (it tries for 4 s while the one before lets go), so the page
+  stays on its own origin and every check stays as it was. `POST /resume {id}` answers with the answer for that code
+  and takes nothing; `POST /resume {code}` gives a new token once; a second use is refused and closes the page the
+  first opened, as a launch code claimed twice does. The page sends its code only after `{id}` brought back the answer
+  it was given, and takes the new token only if that reply carries the answer too. So a program that took the port in
+  the gap (another user's, say) never learns the code: it cannot say the answer, and it cannot reach the next daemon
+  while it holds the port. A review found that an earlier build sent the code first: such a program could let the
+  port go once it had the code, and use it at the next daemon before the page did.
+- page.js keeps the code in memory; when its stream ends it asks with the id every 500 ms for up to 60 s, and once
+  the answer is right sends the code, then reads the view
+  again with the new token. A page whose stream was not open when the daemon exited has no code, and shows that Huddle
+  stopped, as before. Nothing else in page.js changed.
+- `huddle stop` stops and hands nothing over (people and tests use it to stop Huddle). `huddle folder` now asks for a
+  restart (`Restart`, new on the socket; a daemon from before it is stopped instead), so a page open while a folder
+  changes comes back.
+
+What a page could reconnect with is never something another program or site could guess or replay: 128 random bits,
+known only to the page and the daemon that made it, good once and for 60 s, and only from the page's own origin. The
+file holds a hash a program of this user could read, but not the code. What is left is what the launch file leaves: a
+program of the same user that can read the browser's memory.
+
+**Live sessions are not ended silently.** A restart ends each session that runs live here and each session here that
+teammates joined (`restart_ends`). The page's start, join and leave are refused with the list unless the page says to
+go ahead (`end_live`). From a terminal, `huddle leave`, `huddle relay` and `huddle folder` say what the restart ended;
+`huddle init` and `huddle join` do not (they print a team's details, and a live session before a team is rare; the
+daemon's log says it). Not changed: what the commands and the socket may do without a window.
+
+
+### The page's actions
+
+Phase 9, part 2. The requests under the screens the page will need for the team, projects, rights, the gate, the
+approval record and this computer; the screens wait for the owner. `src/daemon/web/actions.rs` (team, projects,
+rights, gate, approvals, record) and `src/daemon/web/computer.rs` (agents, settings, folders, relay, history, health,
+a new live session). Every route keeps the checks every page route has (the token, the exact Host, Origin and
+Sec-Fetch-Site, JSON only, 32 KiB at most), and every body refuses a field it does not know. One route takes more:
+`POST /api/record/check` reads up to 8 MiB (a choice), since a copy of the record is long.
+
+**What needs the window.** Anything that gives someone more, from the page, goes through Huddle's window, and
+several additions asked for together share one window that names them all. Taking something away happens at once.
+A window says what is true when it goes up; when it is confirmed, the project additions, the gate's clear and looser
+rules, and connecting agents first work out again what they would do, and do nothing if it is not what the window said
+(a computer that joined meanwhile, rules changed from a terminal, files changed): the person then asks again. The
+routes call the same daemon functions the commands call; the socket and the commands are unchanged (what they may
+do without a window is still an open question for the owner).
+
+Team and people:
+
+- `GET /api/people`: each person, who let them in (the person whose computer signed their first computer's entry),
+  when, whether they are taken out, online, and whether their 12 words were compared (`verified`, `changed`: a
+  computer of theirs came after the comparison, `unverified`); and each of their computers, with who let it in, when,
+  online, the link and its round trip. No date for a comparison: the record of it keeps none.
+- `GET /api/people/words?person=`: the 12 words. `POST /api/people/compare {person, digest}`: through the window, as
+  `huddle verify`. `POST /api/people/forget {person}` and `POST /api/people/remove {who}`: at once.
+
+Projects:
+
+- `GET /api/projects`: projects, people, computers, repositories, admins, ended or not, and the repositories this
+  computer's sessions ran in.
+- `POST /api/projects/create {name, repos, people?, admins?}`: the project is made at once with its maker; the people
+  and admins asked for go through one window.
+- `POST /api/projects/change {project, add?, remove?, add_repos?, remove_repos?, add_admins?, remove_admins?,
+  archive?}`: removals and ending happen at once; additions go through one window, which names each person added,
+  their computers (a computer that joins a project is let in to it), each repository and each admin. The change is
+  checked on a copy of the team before the window goes up, so a change the person may not make is refused at once.
+
+Rights:
+
+- `GET /api/rights?ended=1`. `POST /api/rights/give {to, right, session | project, minutes}`: through the window, as
+  `huddle grant`, held to `grants.max_hours` by the same check. `POST /api/rights/take {grant?, to?, right?, all?}`:
+  at once.
+
+The gate:
+
+- `GET /api/gate`: as `huddle gate show`, read after the settings are checked, so it says whether each agent's entry
+  is in place.
+- `POST /api/gate/set {project, rules, approvers?, wait_secs?}`: rules that ask no less than before (every rule kept,
+  and no one answering who could not before) are set at once; any other change goes through a window that says what
+  will then run without asking. Naming approvers where anyone with the right could answer is a change of who answers,
+  so it goes through the window too. `POST /api/gate/clear {project}` and `POST /api/gate/off`: the window.
+  `POST /api/gate/on`: at once. After each change the agents' settings are written by the same function the command
+  uses (`setup::settle_gate`), and the reply says which files changed.
+
+Approvals and the record:
+
+- `GET /api/approvals`. `POST /api/approvals/refuse {request, note?}`: at once, with a note of up to 2000 bytes.
+- `GET /api/record?redact=1`: the export, as `huddle approvals export`. `POST /api/record/check {copy, strict?}`: the
+  same offline check as `huddle approvals verify` (`approval::verify_bundle`); in a team, the copy is held to this
+  team's id and founder.
+
+This computer:
+
+- `GET /api/agents`: each agent found here, connected or not, finished or not (what `huddle doctor` checks, from the
+  same function), the days in the last 14 with a session start, the last hook seen. `POST /api/agents {connect?,
+  disconnect?}`: disconnecting is at once; connecting goes through a window that lists each file it changes (a dry run
+  of `setup::apply`, the code `huddle setup` runs) and what connecting shows teammates, with the delivery setting.
+  `POST /api/agents/take-off`: what `huddle setup --remove` does, at once (see "Opening Huddle without a terminal").
+  `service: true` keeps Huddle running in the background, through the same window; `service: false` stops it starting
+  at login, at once.
+- `GET /api/settings`, `POST /api/settings {changes, end_live?}`: the settings in config.toml the design shows,
+  checked one by one (`src/settings.rs`) and written with `toml_edit`, so comments, order and keys this version does
+  not know stay. A change that shows teammates more (more delivery, `share_paths`, `share_unmanaged`, capture on,
+  `activity.keep_days`, `activity.max_events` or `history.keep_days` up, `grants.max_hours` up, `lan` on) goes through
+  the window, all of them in one; the rest are written at once. Most
+  apply in place; `lan`, `port`, `debug_log` and `tray` are read at start, so Huddle restarts for them (and the page
+  comes back), refused while a live session would end unless `end_live`. One request does not mix a change that
+  restarts Huddle at once with one that needs the window: the restart would close the window first. Why the three that
+  keep more: a teammate who may see a session asks this computer for its events as far back as `activity.keep_days`
+  and `activity.max_events` leave them, one who joins later or was offline too; and a guest of a live session shared
+  from its start gets the turns `history.keep_days` keeps. Raising one brings back nothing already deleted (events go
+  within a minute, turns within an hour). `activity.overlap_minutes` shows teammates nothing: each computer works
+  overlaps out for itself, from the events it may see.
+- `GET /api/folders`, `POST /api/folders {folder, off, end_live?}`: kept off at once; on again through the window.
+  Both restart Huddle, as `huddle folder` does. `POST /api/relay {url, end_live?}`: through the window, then a
+  restart.
+- `GET /api/history`, `POST /api/history/clear`: as `huddle history`.
+- `GET /api/health?peer=`: the doctor's sections, from the same code as `huddle doctor` (`doctor::sections`), the
+  report to copy (`doctor::report_text`), and what can be repaired: an agent's missing entries (through the
+  connect window) and the gate's entries (at once, since they only ask more). `POST /api/health/repair {repairs}`.
+- `POST /api/sessions/new {folder}`: a new Claude Code session in a folder, live from its start, through the window
+  `huddle live start` uses (`live_start_new`; Claude Code gets `--session-id` with a new id instead of `--resume`).
+  Measured only with the debug build's stand-in for Claude Code.
+
+Measured in `tests/e2e/actions.py` (two computers, the debug window, a stand-in for Claude Code; about 30 s).
+
+### Data for the drawings
+
+Phase 9. What the screens draw that the routes above did not serve: each person's sessions over the days the
+activity log keeps, with the stretches this person was in one of them with its owner (`GET /api/team/days`,
+`src/daemon/web/days.rs`); the other session behind each changed file two sessions share (`overlaps` in the view);
+sessions per folder (`ran` in `GET /api/folders`); whether Huddle's window can open here, the version, the system and
+whether Huddle is in the applications (`GET /api/team`); per computer, whether and when words were compared
+(`GET /api/people`); the approval record as rows (`GET /api/record/rows`); the fonts' licence. Shapes in
+docs/page.md, "Data for the drawings".
+
+What is true and what is not known. All of it is read from what this computer keeps: the activity log, history (join
+and leave marks of live sessions this person was in), the comparison records, the approval record and the signed team
+state. A teammate's session is held again to the projects as they stand when the page asks, so a project that ended
+or a person taken out of one takes their work off the drawing at once, before the log is pruned. What was never kept
+is `null`: who let a computer in, for a team state without its admission; a folder for a hook-only session from
+before this version. Two things are recorded from now on, in a way older stores still open with: the folder of each
+session of this computer's (`activity_sessions.cwd`, local only), and when a teammate's computer was last heard
+from (`seen:<key>` in the store, written when its link closes and every 5 minutes, a choice), so a computer that has
+been offline since before a restart is not shown with no time. A session counts as running only if it has said
+something in the last hour (a choice); else it ends at its last event, which may be early, never late.
+
+Measured in `tests/e2e/page_data.py` (two computers, about 45 s).
+
+### Opening Huddle without a terminal
+
+Phase 9, part 3. A person opens Huddle as they open any program, and the page does the rest.
+
+**One command under every entry.** Each entry runs `huddle page --app` (`src/open.rs`): what `huddle page` does
+(ask the daemon for a launch file, starting it when none runs, and hand the file to `open`, `cmd /C start` or
+`xdg-open`), except that what goes wrong shows in a message of the system's own: osascript's alert on macOS, a
+PowerShell message box on Windows, zenity or kdialog on Linux, the programs the confirmation window already uses, with
+the same stripped environment. When Huddle does not start, the message says what it said, where its log is, and that
+a report of what `huddle doctor` checks is in `~/huddle-doctor.txt` (written first, for at most 20 s, a choice); when
+no browser takes the page, it gives the launch file to open by hand. The debug build has a stand-in for the message
+(`HUDDLE_ALERT_BIN`), as it has for the window; the release build has no such path (CI checks).
+
+**The entries** (`src/setup/app.rs`), all in the person's own folders, none needing administrator rights:
+
+- macOS: `~/Applications/Huddle.app`, an `Info.plist` (`LSUIElement`, so no Dock icon stays) and a script as its
+  program, which sets the PATH the login service gives the daemon and runs `huddle page --app`. Registered with
+  Launch Services when written. Unsigned; not run on a Mac. The menu bar icon gains "Open Huddle" as its first item,
+  and with no team it says "Open Huddle to start a team or join one" instead of naming a command.
+- Windows: `Huddle.lnk` in the Start menu's Programs folder, written through `WScript.Shell` with its paths in the
+  environment. `huddle.exe` is a console program, so the shortcut asks for its console window minimized; whether one
+  still flashes was not seen. Not run on Windows.
+- Linux: `huddle.desktop` in `$XDG_DATA_HOME/applications` (else `~/.local/share/applications`), its `Exec` quoted as
+  the Desktop Entry Specification says, and a line `X-Huddle-Entry=true`. No tray.
+- With `HUDDLE_HOME` set, the entry has a name of its own and carries the variable (`env HUDDLE_HOME=…` on Linux, an
+  `export` in the macOS script). A shortcut cannot set a variable, so on Windows there is none, as with the Run key.
+- Removal takes away only what Huddle wrote: a bundle with Huddle's identifier, a .desktop file with the marker, a
+  shortcut to a `huddle.exe`.
+
+**The program's fixed place.** The service, the agents' entries and the app entry point at one program. When that
+program runs from a download folder (under Downloads or Desktop, the temporary folder, a mounted disk image, or where
+macOS runs a quarantined app), setup first copies it to where the installers put it, `~/.local/bin/huddle` or
+`%LOCALAPPDATA%\Programs\huddle\huddle.exe`, through a file beside it and a rename (on Windows the running copy is
+renamed aside first), and points everything at the copy. `setup::exe()` then answers with that copy too, so later
+checks agree. A program anywhere else (a cargo or Homebrew folder, a build folder) stays where it is: copying it would
+leave an old copy behind at its next update. `~/.huddle/program-copy` keeps the copy's path, its
+content's hash and when it was written, so removal takes away the copy setup made only while it is as setup wrote it,
+and never one the installer or the person put there, before or since (install.sh updates the program in the same place).
+
+**Who writes them.** `huddle setup` writes the entry with the login service (and `init`, `join` and the guided setup
+with it); `huddle setup --app` writes only the entry, and is what install.sh and install.ps1 run before they open the
+page. `huddle setup --remove` takes away the agents, the gate's entries, the service, the entry and setup's copy.
+
+**The installers.** With a desktop (macOS, a `DISPLAY` or `WAYLAND_DISPLAY`, or Windows), install.sh and install.ps1
+end by running `huddle setup --app` and `huddle page`, where the person starts or joins a team. Without one (a server
+over SSH), or with `HUDDLE_NO_OPEN` set, they print the commands as before.
+
+**The login service from the page** (what part 2 left). `POST /api/agents {service: true}` goes through the connect
+window, with any agents asked for in the same request: the window says how Huddle will start at login on this system
+(a launchd agent, a systemd user service and the request to keep running after logout, or the Run key), that Huddle is
+put in the applications, and what a dry run of the same code (`setup::apply_in`) would copy and write. Where it cannot
+be done (no user systemd, say), the request is refused with the reason before any window. Unlike the command, the page
+never stops the daemon serving it: on macOS and Linux the service's daemon starts and waits for the lock, and takes
+over, with the page's hand-over, when this one next stops or restarts; on Windows the Run key starts Huddle at the next
+logon. `service: false` is at once: Huddle no longer starts at login. When the service manager started the daemon
+that asks, the job or unit is unregistered without being stopped (`setup::Running::Keep`), so it runs on until logout;
+a unit test holds that no command that stops it is run then. `POST /api/agents/take-off` is `huddle setup --remove`: the
+agents and the gate's entries before the reply, then the entry, setup's copy and the service, and the daemon stops.
+The reply says the page closes.
+
+Measured in `tests/e2e/open.py` (Linux, no display: a stand-in opener and message; 18 checks, 3 to 7 s in the
+runs here). Not run: macOS, Windows, a Linux desktop, and a working systemd user session. The macOS code was
+type-checked and linted (`cargo clippy --target aarch64-apple-darwin`, with the C parts of dependencies stubbed, since
+there is no macOS SDK here); the Windows code was built and linted with the x86_64-pc-windows-gnu target.
 
 ### The page
 
@@ -3860,6 +4183,57 @@ the session's hooks), `transcript_path`, `cwd`, `scratchpad_dir`, `effort`, `mod
 Code only (`tests/e2e/joined.py`). Against an older daemon (a build of the Phase 6 merge, which does not know the
 request and fails it at once) the line was empty and the command did not wait (one run in the Phase 7 review; not
 run again here).
+
+## Remote workspaces
+
+A remote workspace (a dev container, GitHub Codespaces, Coder, DevPod, Eclipse Che, Ona, Google Cloud Workstations, a
+server over SSH) differs from a laptop in seven ways, each with one setting and no product name needed: where the state
+is kept, whether a screen exists, the page's outside address, the page's port, the interface it listens on (only
+`127.0.0.1`, for now), how Huddle is started again, and how the team is reached (its own relay). The guide is
+docs/workspaces.md.
+
+**`huddle up`** (`src/workspace.rs`) is the one command a start hook runs. It reads a small table of products once
+(Codespaces: state in `/workspaces/.huddle` and the port address; a dev container with the feature: its volume
+`/var/lib/huddle`; Coder, DevPod, Che, Daytona only named) and writes the result down in `~/.huddle/workspace.json` and
+`config.toml`, because variables differ between shells and two shells that disagree would be two identities. A value
+given by hand always wins. It links `~/.huddle` to the kept folder (a link already there is kept; a real folder that
+is not empty is never merged), sets it to 0700, writes a `.gitignore` of `*` into it, refuses a folder inside a Git
+checkout, writes `[web] port` (7317 unless given) and `[web] origin`, adds the agents' hooks with `setup
+--no-service`, starts the daemon in the background, prints one line and exits 0 whatever happened. It never starts or
+joins a team. In a workspace (`workspace.json` exists) `join` and `init` need `--as` unless `person` is set, since
+`$USER` is the same for everyone.
+
+**No silent identity.** The daemon holds a fresh key in memory until something needs it kept: `init`, `join`, `huddle
+endpoint` and `huddle relay key` (a relay for a team not yet started needs the key it will have). Until then
+`machine.key` is not written, and "not in a team" says that a rebuilt workspace whose state was not kept must join
+again. Saving never replaces a key file that holds another key. So `huddle team` in a fresh home, or an image built
+with Huddle started in it, leaves no key behind.
+
+**The page from another computer** (`src/daemon/web.rs`, `way_in` and `route_in`). Ways in: the daemon's own
+`127.0.0.1:PORT` (as before: the launch file posts from disk with `Origin: null`); a loopback name with any port or
+none (a forwarded port, or a proxy that rewrites Host); or exactly the configured host. Any other Host is refused, so
+DNS rebinding stays closed, and a refused `GET /` names the host and the setting that would let it in. On the two new
+ways every request but the launch page needs `Sec-Fetch-Site: same-origin`: with a proxy that rewrites Origin to
+localhost, that header is the only thing that tells another site's request from the page's own. Origin must be the
+page's own (`http(s)://` and the loopback Host, or the configured origin). `GET /` is a launch page with no secret: its
+script reads a code from `#c=` in the address, clears it and posts it to `/claim`, and a box takes a pasted code when
+a sign-in page in between lost the fragment. It sends `Referrer-Policy: same-origin`: with `no-referrer` Chromium sends
+`Origin: null` on the form, which these ways refuse. A code made for a link (`huddle page` when there is no screen to
+open a browser on) lives 5 minutes, single use; a launch file's code keeps 60 s. With `[web] port` set, the server is
+kept open (restarted within 2 s if it stops), since a provider's app names that port. The event stream sends
+`X-Accel-Buffering: no`.
+
+**No screen.** `screen_here()` treats `screen = "no"`, and on Linux a `DISPLAY` or `WAYLAND_DISPLAY` that does not
+answer (its socket, or TCP 6000+N), as no screen: Che sets `DISPLAY=:0` with nothing behind it. Then nothing that raises
+trust starts (verify, grant, allow, go live, bind a page): `src/daemon/elsewhere.rs` gives the refusal, which says what
+to do today (on a computer of yours with a screen, in the team; or refuse an approval in the workspace). That file is
+where a second way to confirm (passkeys, built separately) plugs in. In a workspace an agent with a shell acts as the
+person, so nothing typed there can confirm.
+
+**What was checked**: `tests/e2e/workspace.py` (two starts with only the home kept, and with only another folder kept;
+an imitated provider proxy that ends TLS and keeps Host and Origin; a forwarded port; a real Chromium; a teammate on a
+normal computer; from nothing to a shared live session). Not run: any real product. docs/workspaces.md lists what only
+a real installation can show.
 
 ## Troubleshooting
 

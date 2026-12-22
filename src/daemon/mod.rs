@@ -12,6 +12,7 @@ pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
 mod drive;
+mod elsewhere;
 mod gate;
 mod grants;
 mod history;
@@ -35,6 +36,17 @@ mod teamops;
 mod verify;
 mod watchfull;
 mod web;
+
+// For the message an app entry shows when the page cannot open (`crate::open`), and the Start menu shortcut.
+#[cfg(target_os = "macos")]
+pub(crate) use confirm::OSASCRIPT;
+#[cfg(windows)]
+pub(crate) use confirm::POWERSHELL;
+pub(crate) use confirm::helper_env;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use confirm::window_program;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use notify::markup;
 
 use crate::{
     config::Config,
@@ -66,7 +78,17 @@ const HOME_CHECK: Duration = Duration::from_secs(5);
 const MAX_WAIT: u64 = 600;
 
 /// Runs the daemon. Only one runs per state folder (`HUDDLE_HOME`): a second one exits, or with `service` waits its turn.
-pub async fn run(service: bool) -> Result<()> {
+/// Whether the service manager started this daemon (`daemon --service`): then nothing it does for its page may stop the
+/// service, which would stop it.
+static AS_SERVICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What `setup` may do to this daemon when the page changes the login service.
+pub(crate) fn running() -> crate::setup::Running {
+    crate::setup::Running::Keep { service: AS_SERVICE.load(std::sync::atomic::Ordering::Relaxed) }
+}
+
+pub async fn run(service: bool, after: bool) -> Result<()> {
+    AS_SERVICE.store(service, std::sync::atomic::Ordering::Relaxed);
     // Windows runs what starts at logon in a console window of its own: carry on in a hidden process instead.
     #[cfg(windows)]
     if service && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
@@ -74,14 +96,20 @@ pub async fn run(service: bool) -> Result<()> {
         return Ok(());
     }
     paths::ensure_home()?;
-    let lock = tokio::task::spawn_blocking(move || util::lock(&paths::lock(), service)).await??;
+    let lock = if after {
+        next_lock().await?
+    } else {
+        tokio::task::spawn_blocking(move || util::lock(&paths::lock(), service)).await??
+    };
     let Some(_lock) = lock else {
         log("another daemon is already running");
         return Ok(());
     };
     let mut listener = ipc::Listener::bind()?;
     let daemon = Arc::new(Daemon::open()?);
-    if daemon.cfg.debug_log {
+    // Pages the daemon before this one handed over come back first, before anything slower.
+    daemon.web_take_over().await;
+    if daemon.cfg().debug_log {
         daemon.known_to_debug_log(daemon.team_state().as_ref());
         match crate::debuglog::start() {
             Ok(()) => log(&format!("debug log on: {}", crate::debuglog::path().display())),
@@ -107,10 +135,10 @@ pub async fn run(service: bool) -> Result<()> {
         log(&format!("network not started: {e:#}"));
     }
     // Normally the service's daemon; a daemon started some other way stands in for it while it runs.
-    if daemon.cfg.tray() && (service || crate::setup::service_installed()) {
+    if daemon.cfg().tray() && (service || crate::setup::service_installed()) {
         tokio::spawn(tray());
     }
-    if daemon.cfg.reason {
+    if daemon.cfg().reason {
         tokio::spawn(daemon.clone().reason_loop());
     }
     tokio::spawn(daemon.clone().grants_loop());
@@ -121,9 +149,52 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
     tokio::spawn(daemon.clone().passkey_loop());
+    tokio::spawn(daemon.clone().web_keep_open());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
+    }
+}
+
+/// How long the daemon a restart starts waits for the one before it to let go (a choice).
+const NEXT_WAIT: Duration = Duration::from_secs(30);
+
+/// The lock, for the daemon a restart started (`daemon --after`): once the one before it has gone. Not had in
+/// `NEXT_WAIT` (another daemon got it first, started by a command or the service): `None`, and it exits.
+async fn next_lock() -> Result<Option<util::Lock>> {
+    let until = Instant::now() + NEXT_WAIT;
+    loop {
+        if let Some(l) = tokio::task::spawn_blocking(|| util::lock(&paths::lock(), false)).await?? {
+            return Ok(Some(l));
+        }
+        if Instant::now() >= until {
+            return Ok(None);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Who starts the daemon that follows this one at a restart.
+#[derive(Debug, PartialEq)]
+enum Next {
+    /// The service manager, which started this one; or, with no page open, whoever needs one next.
+    Itself,
+    /// This one, as the logon entry does (Windows).
+    LogonEntry,
+    /// The service manager, asked by this one, which is not its own: the service may not be running.
+    Service,
+    /// This one, with `daemon --after`.
+    Own,
+}
+
+/// `installed`: the login service is; `as_service`: it started this daemon; `page`: an open page waits for the next.
+fn next_after(windows: bool, installed: bool, as_service: bool, page: bool) -> Next {
+    match (installed, page) {
+        // Windows has no service manager to bring us back: start the one that takes over once we're gone.
+        (true, _) if windows => Next::LogonEntry,
+        (true, true) if !as_service => Next::Service,
+        (false, true) => Next::Own,
+        _ => Next::Itself,
     }
 }
 
@@ -156,11 +227,29 @@ fn log(msg: &str) {
     eprintln!("[{}] {msg}", util::now_ms());
 }
 
+/// The config the daemon reads. Most of it is read where it is used, so a setting the page changes takes effect at
+/// the next use once the new config is swapped in; what is read only at start (the network, the debug log, the menu
+/// bar icon) takes a restart (see `web/computer.rs`).
+pub(super) struct Cfg(RwLock<Arc<Config>>);
+
+impl Cfg {
+    fn new(c: Config) -> Self {
+        Cfg(RwLock::new(Arc::new(c)))
+    }
+
+    /// For tests that set the config up before the daemon runs.
+    #[cfg(test)]
+    pub(super) fn get_mut(&mut self) -> &mut Config {
+        Arc::make_mut(self.0.get_mut().unwrap())
+    }
+}
+
 pub struct Daemon {
     usage: crate::usage::Usage,
     person: String,
     machine: String,
-    cfg: Config,
+    /// config.toml as read at start, swapped whole when the page changes a setting that applies at once (`cfg()`).
+    cfg: Cfg,
     key: SecretKey,
     inner: Mutex<Inner>,
     /// Woken on every new message, for `Inbox` long-polls.
@@ -221,6 +310,8 @@ pub struct Daemon {
     own_relay: ownrelay::Own,
     /// Passkey confirmations started here, and nonces used here as a checker (see `passkeys`). Leaf locks.
     passkeys: passkeys::State,
+    /// `machine.key` holds `key` (see `load_key`).
+    key_kept: std::sync::atomic::AtomicBool,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
     #[cfg(test)]
     fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
@@ -317,17 +408,74 @@ struct Live {
     told_renamed: bool,
 }
 
-pub fn load_key() -> Result<SecretKey> {
-    let path = paths::home().join("machine.key");
-    if let Ok(bytes) = std::fs::read(&path) {
+/// This machine's key from `machine.key`; with no such file, a new key that is not written (`false` for whether it is
+/// kept). Only starting or joining a team, or asking for this machine's id (`huddle endpoint`, `huddle relay key`),
+/// keeps it (`keep_key`): a command run in a fresh or rebuilt state folder, or a build step that runs Huddle, leaves no
+/// identity behind for a later start to take as its own, or for every copy of an image to share.
+pub fn load_key() -> Result<(SecretKey, bool)> {
+    key_at(&paths::home().join("machine.key"))
+}
+
+fn key_at(path: &std::path::Path) -> Result<(SecretKey, bool)> {
+    if let Ok(bytes) = std::fs::read(path) {
         let arr: [u8; 32] = bytes.as_slice().try_into().map_err(|_| anyhow!("{} is corrupt", path.display()))?;
-        return Ok(SecretKey::from_bytes(&arr));
+        return Ok((SecretKey::from_bytes(&arr), true));
     }
-    let key = SecretKey::generate();
-    std::fs::write(&path, key.to_bytes())?;
+    Ok((SecretKey::generate(), false))
+}
+
+/// Writes `key` to `machine.key` unless a key is there already. A key there that is not `key` (written by an older
+/// build of Huddle while this daemon ran) is an error: this daemon's identity is the one teammates may have been told.
+pub(crate) fn save_key(key: &SecretKey) -> Result<()> {
+    paths::ensure_home()?;
+    save_key_at(&paths::home().join("machine.key"), key)
+}
+
+fn save_key_at(path: &std::path::Path, key: &SecretKey) -> Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
-    util::chmod(&path, 0o600)?;
-    Ok(key)
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    match opts.open(path) {
+        Ok(mut f) => Ok(f.write_all(&key.to_bytes())?),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            if std::fs::read(path)? != key.to_bytes() {
+                anyhow::bail!(
+                    "{} holds another key than this daemon's: run `{} stop` and try again",
+                    path.display(),
+                    crate::CLI
+                );
+            }
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+impl Daemon {
+    /// Keeps this daemon's key in `machine.key`, once: this machine starts or joins a team, or gives its id out.
+    pub(super) fn keep_key(&self) -> Result<()> {
+        use std::sync::atomic::Ordering;
+        if !self.key_kept.load(Ordering::SeqCst) {
+            save_key(&self.key)?;
+            self.key_kept.store(true, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+impl Daemon {
+    /// config.toml as this daemon reads it now.
+    fn cfg(&self) -> Arc<Config> {
+        self.cfg.0.read().unwrap().clone()
+    }
+
+    /// Swaps in `c`: what is read where it is used takes effect at once.
+    fn cfg_swap(&self, c: Config) {
+        self.inner.lock().unwrap().store.keep_mail(c.history.keep_days > 0);
+        *self.cfg.0.write().unwrap() = Arc::new(c);
+    }
 }
 
 impl Daemon {
@@ -347,7 +495,9 @@ impl Daemon {
         if let Some(warning) = cfg.warning() {
             log(&warning);
         }
-        let mut daemon = Self::with(cfg, Store::open(&paths::db(), paths::inbox())?, load_key()?)?;
+        let (key, kept) = load_key()?;
+        let mut daemon = Self::with(cfg, Store::open(&paths::db(), paths::inbox())?, key)?;
+        daemon.key_kept.store(kept, std::sync::atomic::Ordering::SeqCst);
         // History: its own file, 0600 in a 0700 folder, and its snapshot stores. Opened even when nothing is kept, so
         // what an earlier setting kept is deleted at the first prune.
         match crate::history::History::open(&paths::history().join("history.db")) {
@@ -366,7 +516,7 @@ impl Daemon {
     /// What the log says when the config file names this machine and its team calls it something else: in a team the
     /// roster's name stands (see `with`), so the setting does nothing until this machine leaves and joins again.
     fn unused_machine_name(&self) -> Option<String> {
-        let set = self.cfg.machine.as_deref().map(util::slug).filter(|n| !n.is_empty())?;
+        let set = self.cfg().machine.as_deref().map(util::slug).filter(|n| !n.is_empty())?;
         let inner = self.inner.lock().unwrap();
         let member = inner.team.as_ref()?.member(&self.key.public())?;
         (member.machine != set).then(|| {
@@ -390,7 +540,7 @@ impl Daemon {
             person: member.as_ref().map_or_else(|| cfg.person(), |m| m.person.clone()),
             machine: member.map_or_else(|| util::hostname(cfg.machine.as_deref()), |m| m.machine),
             key,
-            cfg,
+            cfg: Cfg::new(cfg),
             inner: Mutex::new(Inner {
                 store,
                 live: HashMap::new(),
@@ -438,6 +588,8 @@ impl Daemon {
             heard: Default::default(),
             own_relay: Default::default(),
             passkeys: Default::default(),
+            // `open` says whether it is; a test's daemon never writes one.
+            key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
             #[cfg(test)]
@@ -662,12 +814,21 @@ impl Daemon {
             Request::Remove { who } => json!(self.remove(&who)?),
             Request::Leave { force } => json!(self.leave(force).await?),
             Request::SetRelay { url, relays } => {
-                json!(self.set_relay(teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?).await?)
+                let relays = teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?;
+                json!(self.relay_asked(relays).await?)
             }
             Request::OwnRelay { host, port, address, anyway } => {
-                json!(self.own_relay(host, port, address, anyway).await?)
+                json!(self.own_relay_asked(host, port, address, anyway).await?)
             }
-            Request::RelayKey => json!(self.relay_key()),
+            Request::RelayKey => {
+                self.keep_key()?;
+                json!(self.relay_key())
+            }
+            Request::Identity => {
+                self.keep_key()?;
+                json!(self.key.public().to_string())
+            }
+            Request::PageLink { join } => json!(self.page_link(join).await?),
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),
@@ -747,8 +908,13 @@ impl Daemon {
             Request::GateOn => json!(self.gate_turn(true)?),
             Request::Settle { ids, release } => json!(self.settle(&ids, release)?),
             Request::Shutdown => {
-                self.restart_soon();
+                self.stop_soon();
                 Value::Null
+            }
+            Request::Restart => {
+                let ends = self.restart_ends();
+                self.restart_soon();
+                json!(ends)
             }
         })
     }
@@ -767,12 +933,50 @@ impl Daemon {
     }
 
     /// Exits shortly (after the reply goes out). The service manager, or the next client, starts a fresh
-    /// daemon, which picks up changed config and team state.
+    /// daemon, which picks up changed config and team state. Each open page is handed a one-use code to come back
+    /// with (see `web`), and when one is open and no service manager will start the next daemon by itself, this one
+    /// sees to it (`next_after`).
     fn restart_soon(self: &Arc<Self>) {
+        let ends = self.restart_ends();
+        if !ends.is_empty() {
+            log(&format!("restarting, which ends: {}", ends.join(", ")));
+        }
+        let handed = self.web_hand_over();
+        let this = self.clone();
+        tokio::spawn(async move {
+            if handed {
+                // The codes reach the pages' streams, and the reply that asked for the restart goes out.
+                tokio::time::sleep(web::HAND_OVER_WAIT).await;
+            }
+            this.shut_down().await;
+            let as_service = AS_SERVICE.load(std::sync::atomic::Ordering::Relaxed);
+            match next_after(cfg!(windows), crate::setup::service_installed(), as_service, handed) {
+                Next::Itself => {}
+                Next::LogonEntry => {
+                    let _ = crate::client::start_daemon(true);
+                }
+                Next::Service => {
+                    // Already waiting for the lock, or started now to wait for it. Where it cannot be started (no
+                    // session of the service manager's here, say), a daemon of our own takes over.
+                    if paths::env_var_os("NO_SERVICE").is_some() || !crate::setup::start_service() {
+                        let _ = crate::client::start_next_daemon();
+                    }
+                }
+                Next::Own => {
+                    let _ = crate::client::start_next_daemon();
+                }
+            }
+            crate::debuglog::flush();
+            std::process::exit(0);
+        });
+    }
+
+    /// Exits shortly, as `huddle stop` asks: open pages see Huddle stop. Where the service is installed, the service
+    /// manager (or on Windows, this daemon) starts the next one.
+    fn stop_soon(self: &Arc<Self>) {
         let this = self.clone();
         tokio::spawn(async move {
             this.shut_down().await;
-            // Windows has no service manager to bring us back: start the one that takes over once we're gone.
             #[cfg(windows)]
             if crate::setup::service_installed() {
                 let _ = crate::client::start_daemon(true);
@@ -794,6 +998,7 @@ impl Daemon {
 
     /// Before an exit: guests of sessions hosted here hear why their join ends, the network closes, the socket goes.
     async fn shut_down(&self) {
+        self.web_stop();
         self.drive_shutdown();
         tokio::time::sleep(Duration::from_millis(150)).await;
         if let Some(net) = self.net() {
@@ -831,6 +1036,30 @@ fn test_daemon(cfg: Config) -> Daemon {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_new_key_is_kept_only_when_asked_and_never_replaces_another() {
+        let dir = std::env::temp_dir().join(format!("huddle-key-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("machine.key");
+        let (key, kept) = key_at(&path).unwrap();
+        assert!(!kept && !path.exists(), "a key is made, and not written");
+        let (again, _) = key_at(&path).unwrap();
+        assert_ne!(again.public(), key.public(), "nothing was kept");
+        save_key_at(&path, &key).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let (read, kept) = key_at(&path).unwrap();
+        assert!(kept && read.public() == key.public());
+        save_key_at(&path, &key).unwrap();
+        let e = save_key_at(&path, &again).unwrap_err().to_string();
+        assert!(e.contains("holds another key"), "{e}");
+        assert_eq!(key_at(&path).unwrap().0.public(), key.public());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A daemon whose stored team has this machine in it as `machine`.
     fn in_team_as(machine: &str, cfg: Config) -> Daemon {
         let key = SecretKey::generate();
@@ -846,6 +1075,21 @@ mod tests {
     }
 
     /// `util::hostname` owns the order and has its own test; this is that the daemon hands it the config's name.
+    /// An open page comes back only if a daemon follows: the service manager restarts only a daemon it started.
+    #[test]
+    fn a_page_left_open_at_a_restart_always_gets_a_next_daemon() {
+        assert_eq!(next_after(false, true, true, true), Next::Itself);
+        assert_eq!(next_after(false, true, false, true), Next::Service);
+        assert_eq!(next_after(false, false, false, true), Next::Own);
+        // The service taken off from the page: nothing restarts the daemon it had started.
+        assert_eq!(next_after(false, false, true, true), Next::Own);
+        for (installed, as_service) in [(true, true), (true, false), (false, false)] {
+            assert_eq!(next_after(false, installed, as_service, false), Next::Itself);
+        }
+        assert_eq!(next_after(true, true, false, false), Next::LogonEntry);
+        assert_eq!(next_after(true, false, false, true), Next::Own);
+    }
+
     #[test]
     fn outside_a_team_the_machine_name_is_the_configs() {
         let d = test_daemon(named("Studio Box"));

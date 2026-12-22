@@ -1,0 +1,31 @@
+'use strict';
+/* Everywhere: Huddle on this computer stopped, or starts again on purpose (after a team is made or joined, a leave,
+   a new relay). A bar comes over whatever page is open; the page behind fades. The page looks for Huddle every few
+   seconds; nothing moves while it waits. */
+{
+const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
+let bar=null,timer=0,planned=null,since=0,said=null;
+/* what is true on this computer about Huddle coming back, from what Huddle said of itself */
+HUD.stoppedHow=()=>{const s=HUD.state||{},os=s.os,svc=s.service;
+ const by=os==='windows'?'On Windows Huddle does not start again by itself.':svc?'Huddle runs in the background here, so it starts again by itself, and this page comes back with it.':'Huddle does not run in the background here, so it does not start again by itself.';
+ const open=s.app?(os==='windows'?' If it does not come back, open Huddle from the Start menu.':' If it does not come back, open Huddle from your applications.'):' If it does not come back, start Huddle on this computer again and open a new page.';return by+open};
+function show(title,text,o={}){bar?.remove();document.body.classList.add('stopped9');const s=D.svg(300,20);s.classList.add('hstrand');s.append(D.fibre('M3 10H160','var(--p0)',5));
+ if(o.back)s.append(D.drawIn(D.fibre('M160 10H297','var(--p0)',5)));else s.append(D.fibre('M168 10H178','var(--p0)',5,{op:.45}),D.fibre('M188 10H192','var(--p0)',5,{op:.3}));
+ bar=h('div',{id:'halt',role:'alert'},s,h('h2',{},title),D.say(text,'m'),o.back||o.dead?null:D.row(D.btn('Try now',()=>look(true),'k o'),h('span',{cls:'say m'},'Looking for it every few seconds.')),o.dead?D.row(D.btn('Look again',()=>look(true),'k o')):null);
+ document.body.append(bar);bar.querySelector('button')?.focus({preventScroll:true})}
+function hide(){bar?.remove();bar=null;document.body.classList.remove('stopped9')}
+async function look(now){clearTimeout(timer);const a=await API.alive();
+ if(planned&&a!==false){if(await API.resume(planned)){const p=planned;planned=null;cameBack(p);return}if(a==='refused'&&Date.now()-since>45000)return dead()}
+ else if(a===true){cameBack(null);return}else if(a==='refused')return dead();
+ if(planned&&Date.now()-since>60000){const p=planned;planned=null;if(HUD.nav.where()==='start'){HUD.screens.start.failed();return}show('Huddle did not come back.',HUD.stoppedHow(),{});timer=setTimeout(look,3000);return}
+ timer=setTimeout(look,now?3000:planned?1000:3000)}
+function dead(){show('Huddle is back, but not for this page.','It started again without a way back for pages opened before. Open Huddle again to get a new page.',{dead:true})}
+function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.screens.start.resumed();return}
+ if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:{team:was,others:[],out:true}})}}).catch(()=>{})}
+ HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});setTimeout(hide,1600)}
+const S=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped at ${C.hm(at)}.`,'Nothing reaches this page now. '+HUD.stoppedHow());timer=setTimeout(look,3000)};
+S.restart=r=>{planned=r||{code:null};since=Date.now();if(!(HUD.nav.where()==='start'&&HUD.screens.start.restarting()))show('Huddle is starting again.','This page comes back by itself.');clearTimeout(timer);timer=setTimeout(look,800)};
+S.retry=()=>{if(!planned)planned={code:null};since=Date.now();look(true)};
+S.help=()=>{C.alert9(HUD.stoppedHow())};
+HUD.screens.stopped=S;
+}

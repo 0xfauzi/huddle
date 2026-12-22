@@ -426,6 +426,16 @@ pub enum Request {
     /// The key a relay server takes the team by (`huddle relay key`): the id of the computer that founded it; outside a
     /// team, this computer's (a team started here gets it). Replies text.
     RelayKey,
+    /// This machine's id (its public key), kept from now on in `machine.key` if it was not yet (`huddle endpoint` in a
+    /// fresh state folder). Replies text.
+    Identity,
+    /// Opens this person's page by a link to type or follow in a browser on another computer (a remote workspace, see
+    /// `crate::workspace`): a one-use code for `/#c=CODE`, the port, and the outside address if one is set. `join` as
+    /// for `PageOpen`. Replies `PageLink`.
+    PageLink {
+        #[serde(default)]
+        join: Option<(String, String)>,
+    },
     /// The team's projects, as this machine may see them.
     Projects,
     /// The project view for this machine's person (`crate::history::View`): sessions from `since` to `until` (ms;
@@ -612,6 +622,9 @@ pub enum Request {
         release: bool,
     },
     Shutdown,
+    /// Restarts the daemon to read changed settings, handing open pages over to the next one; answers with what the
+    /// restart ends (live sessions, sessions teammates joined).
+    Restart,
     /// Hosts a session of this machine's person (by activity id, address or name) while this connection lasts: guests
     /// with a live watch-full grant for it can join. Replies `HostedView`.
     Host {
@@ -993,6 +1006,20 @@ pub struct WatchingInfo {
 
 /// A confirmation window that is up on this computer: the ticket to wait on, and the code the requesting terminal shows
 /// for the person to type into the window.
+/// What `PageLink` gives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageLink {
+    /// The page's port on this computer (`127.0.0.1`).
+    pub port: u16,
+    /// The one-use code, for `/#c=CODE` or the launch page's box.
+    pub code: String,
+    /// `[web] origin`, if set.
+    #[serde(default)]
+    pub origin: Option<String>,
+    /// How long the code is good, in minutes.
+    pub minutes: u32,
+}
+
 /// What `PageOpen` gives: the launch file to open in a browser, and the port the page is served on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageOpened {

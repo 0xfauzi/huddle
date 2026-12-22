@@ -4,8 +4,9 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Version v0.1.0
 #
 # It downloads the archive for this computer and its .sha256 file, checks the archive against it before unpacking, and
-# puts huddle.exe in %LOCALAPPDATA%\Programs\huddle (or -Dir). It changes nothing else: not PATH, no service (`huddle
-# init` or `huddle join` does the setting up). A plain download is tried first; while the repository is private that
+# puts huddle.exe in %LOCALAPPDATA%\Programs\huddle (or -Dir). It then puts Huddle in the Start menu (`huddle setup
+# --app`) and opens your Huddle page, where you start or join a team; HUDDLE_NO_OPEN=1 skips that. It changes nothing
+# else: not PATH, no service. A plain download is tried first; while the repository is private that
 # is refused, and the GitHub CLI (`gh`, signed in) is used instead. Not run on Windows yet (unverified).
 param(
     [string]$Version = "latest",
@@ -116,7 +117,22 @@ try {
         $quotedDir = $Dir -replace "'", "''"
         Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$quotedDir', 'User')"
     }
-    Write-Host "Next: ``huddle init <team> --as <you>`` to start a team, or ``huddle join <link> --as <you>`` to join one."
+    # Put Huddle in the Start menu and open its page, where a team is started or joined. HUDDLE_NO_OPEN skips that.
+    $opened = $false
+    if (-not $env:HUDDLE_NO_OPEN) {
+        $ErrorActionPreference = "Continue"
+        & $dest setup --app
+        if ($LASTEXITCODE -eq 0) {
+            $opened = $true
+            Write-Host "Later, open Huddle from the Start menu to come back to your Huddle page."
+            & $dest page
+            if ($LASTEXITCODE -ne 0) { Write-Host "The page did not open: run ``& '$dest' page`` to try again." }
+        }
+        $ErrorActionPreference = "Stop"
+    }
+    if (-not $opened) {
+        Write-Host "Next: ``huddle init <team> --as <you>`` to start a team, or ``huddle join <link> --as <you>`` to join one."
+    }
 } finally {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmp
 }
