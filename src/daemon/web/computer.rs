@@ -11,6 +11,7 @@
 use super::actions::{and_list, page_text, parse};
 use super::*;
 use crate::{config::Config, settings, util};
+use std::collections::BTreeMap;
 
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
 const AGENT_DAYS: i64 = 14;
@@ -604,7 +605,7 @@ impl Daemon {
 
     /// `GET /api/folders`: the folders kept off the network, and the folders this computer's sessions ran in (to
     /// choose from: a browser does not give a page the path of a folder it picks).
-    fn page_folders(&self) -> Value {
+    pub(super) fn page_folders(&self) -> Value {
         let saved = Config::load();
         let off: Vec<&String> = saved.folders.iter().filter(|(_, v)| *v == "off").map(|(k, _)| k).collect();
         let mut ran: Vec<String> = self
@@ -620,7 +621,29 @@ impl Daemon {
             .collect();
         ran.sort();
         ran.dedup();
-        json!({ "off": off, "sessions_ran_in": ran, "odd": saved.odd_folders() })
+        // Each of those folders with its sessions' starts over the days `/api/agents` covers, from the activity log.
+        let since = util::now_ms() - AGENT_DAYS * 86_400_000;
+        let starts = self
+            .inner
+            .lock()
+            .unwrap()
+            .store
+            .activity_starts_by_folder(&self.key.public().to_string(), since)
+            .unwrap_or_default();
+        let mut by: BTreeMap<String, (Option<String>, Vec<i64>)> =
+            ran.iter().map(|f| (f.clone(), (None, Vec::new()))).collect();
+        for (cwd, repo, at) in starts {
+            let e = by.entry(util::tilde(&cwd)).or_default();
+            if repo.is_some() {
+                e.0 = repo;
+            }
+            e.1.push(at);
+        }
+        let rows: Vec<Value> = by
+            .into_iter()
+            .map(|(folder, (repo, sessions))| json!({ "folder": folder, "repo": repo, "sessions": sessions }))
+            .collect();
+        json!({ "off": off, "sessions_ran_in": ran, "odd": saved.odd_folders(), "ran": rows, "since": since })
     }
 
     /// `POST /api/folders`: a folder off is at once; on again goes through the window. Either restarts Huddle, as

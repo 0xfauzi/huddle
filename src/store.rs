@@ -895,6 +895,13 @@ impl Store {
         Ok(out)
     }
 
+    /// When each machine key of `team` was marked as compared, for marks made through the window.
+    pub fn key_check_times(&self, team: &str) -> Result<HashMap<String, i64>> {
+        let mut st = self.db.prepare_cached("SELECT endpoint, at FROM key_checks WHERE team = ?1 AND confirmed = 1")?;
+        let rows = st.query_map([team], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Whether `team` holds marks for `person` made before marks needed a confirmation window.
     pub fn legacy_key_checks(&self, team: &str, person: &str) -> Result<bool> {
         let mut st =
@@ -1404,6 +1411,25 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The latest `limit` rows written from `since` on, in order.
+    pub fn record_since(&self, since: i64, limit: u32) -> Result<Vec<crate::approval::RecordRow>> {
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT * FROM (SELECT {RECORD_COLS} FROM approval_record WHERE at >= ?1 ORDER BY seq DESC LIMIT ?2)
+             ORDER BY seq"
+        ))?;
+        let rows = st.query_map(params![since, limit], record_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many requests the record holds, asked here or of this person, and when the first was.
+    pub fn record_requests(&self) -> Result<(i64, Option<i64>)> {
+        Ok(self.db.query_row(
+            "SELECT COUNT(*), MIN(at) FROM approval_record WHERE kind IN ('request', 'received')",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     /// Every row of `kind`, in order.
     // Part B's gate and part C's verify read the record through this.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1743,6 +1769,20 @@ impl Store {
             .query_map(params![since, until.unwrap_or(i64::MAX)], activity_event)?
             .collect::<rusqlite::Result<_>>()?;
         Ok(events)
+    }
+
+    /// When each of `origin`'s sessions from `since` on first did something, with the folder and repository this
+    /// machine remembers it in (sessions it forgot, and mailboxes, are not here), the earliest first.
+    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT s.cwd, s.repo, MIN(a.at) FROM activity a
+               JOIN activity_sessions k ON k.session = a.session
+               JOIN sessions s ON s.key = k.key
+              WHERE a.origin = ?1 AND a.at >= ?2 AND s.mailbox = 0 AND s.cwd <> ''
+              GROUP BY a.session ORDER BY 3 LIMIT 20000",
+        )?;
+        let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The oldest event's time, if the log holds any.

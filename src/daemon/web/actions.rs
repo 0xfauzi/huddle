@@ -344,6 +344,10 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
         let me = self.key.public();
         let checks = self.key_checks(&team);
+        let compared_at = {
+            let key = crate::verify::team_key(&team.id, &team.founder);
+            self.inner.lock().unwrap().store.key_check_times(&key).unwrap_or_default()
+        };
         let shown: HashMap<String, crate::proto::MachineInfo> =
             self.machines().into_iter().map(|m| (m.endpoint.clone(), m)).collect();
         let name = |e: &iroh::EndpointId| team.member(e).map(|m| (m.person.clone(), m.machine.clone()));
@@ -375,6 +379,14 @@ impl Daemon {
                 "link": info.and_then(|i| i.link.clone()),
                 "rtt_ms": info.and_then(|i| i.rtt_ms),
                 "last_seen": info.and_then(|i| i.last_seen),
+                // Whether this computer compared words that cover this key, and when (null for this person's own).
+                "compared": (m.person != self.person).then(|| {
+                    checks.get(&m.endpoint).is_some_and(|r| r.person == m.person && r.current)
+                }),
+                "compared_at": (m.person != self.person)
+                    .then(|| checks.get(&m.endpoint).filter(|r| r.person == m.person && r.current))
+                    .flatten()
+                    .and_then(|_| compared_at.get(&m.endpoint.to_string()).copied()),
             }));
         }
         let out: Vec<Value> = people

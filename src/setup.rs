@@ -1344,6 +1344,12 @@ fn reason(_exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
     Ok(Some(r))
 }
 
+/// Whether Huddle's entry is in this person's applications (a `Huddle.app`, a Start menu shortcut or a `.desktop`
+/// file), so that "open Huddle from your applications" is true here.
+pub fn app_entry_installed() -> bool {
+    app::entry_path().exists()
+}
+
 // ---- background service ----
 
 #[cfg(unix)]

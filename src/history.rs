@@ -900,11 +900,27 @@ pub struct SessionView {
     pub files: Vec<String>,
     /// Files another person's session also changed (overlaps).
     pub also_changing: Vec<String>,
+    /// The same, with the other session and when: one per overlap row, only where the other session is one this
+    /// person may see.
+    #[serde(default)]
+    pub overlaps: Vec<OverlapRef>,
     /// Messages of this person's sessions to or from it, in the period.
     pub messages: u32,
     /// Who drove when, and who joined and left, and its turns: only for a session this person is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strand: Option<Strand>,
+}
+
+/// Another session that changed a file this one changed (an overlap row).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OverlapRef {
+    pub file: String,
+    /// The other session's activity id.
+    pub session: String,
+    /// Its person.
+    pub person: String,
+    /// When the overlap was found: the later of the two changes.
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

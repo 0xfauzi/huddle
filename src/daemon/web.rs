@@ -776,6 +776,24 @@ impl Daemon {
                 }
             }
             "/api/team" => reply_json(self.page_team()),
+            // The fonts' licence, for the About line.
+            "/api/licence" => reply_json(json!({ "text": include_str!("../web/OFL.txt") })),
+            "/api/record/rows" => {
+                // `days`: 1, 7 or 0 for all (a day is 24 hours back from now); or `since`, the page's own start of a day.
+                let since = match (q.get("since").and_then(|s| s.parse::<i64>().ok()), q.get("days")) {
+                    (Some(s), _) => s,
+                    (None, Some(d)) => match d.parse::<i64>() {
+                        Ok(0) => 0,
+                        Ok(n @ 1..=366) => now_ms() - n * 86_400_000,
+                        _ => return refuse(StatusCode::BAD_REQUEST),
+                    },
+                    (None, None) => 0,
+                };
+                match self.page_record_rows(since) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/team/days" => match self.page_team_days() {
                 Ok(v) => reply_json(v),
                 Err(e) => said_no(e),
@@ -1182,5 +1200,6 @@ mod actions;
 mod computer;
 mod days;
 mod lifecycle;
+mod record;
 #[cfg(test)]
 mod tests;

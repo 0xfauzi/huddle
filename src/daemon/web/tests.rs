@@ -494,8 +494,16 @@ async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
         assert_eq!(c["let_in_by"]["person"], json!(w.a.person));
         assert!(c["joined"].as_i64().is_some_and(|t| t > 0));
     }
+    // Which computer the comparison covered, and when: the tablet came after it.
+    let computer =
+        |m: &str| bob["computers"].as_array().unwrap().iter().find(|c| c["machine"] == json!(m)).unwrap().clone();
+    assert_eq!(computer("xps")["compared"], json!(true), "{bob}");
+    assert!(computer("xps")["compared_at"].as_i64().is_some_and(|t| t > 0), "{bob}");
+    assert_eq!(computer("tablet")["compared"], json!(false));
+    assert_eq!(computer("tablet")["compared_at"], Value::Null);
     assert_eq!(person("carol")["keys"], json!("unverified"));
     let me = person(&w.a.person);
+    assert_eq!(me["computers"][0]["compared"], Value::Null, "one's own computer is not compared");
     assert_eq!(me["me"], json!(true));
     assert_eq!(me["let_in_by"], Value::Null, "the founder let nobody's computer in but its own");
     // Taken out: still listed, as removed.
@@ -795,4 +803,166 @@ async fn a_host_sees_who_joined_its_session_and_when() {
     assert_eq!(al["together"], json!([]), "a row with oneself has no together");
     assert_eq!(al["with"], json!([{ "person": "bob", "together": [[t0 + 20, t0 + 60]] }]), "{v}");
     assert_eq!(al["project"], json!("api"));
+}
+
+#[test]
+fn the_page_knows_beforehand_whether_a_window_can_open() {
+    use super::lifecycle::window_state;
+    let w = |found: Option<&str>, not_ready: Option<&str>| crate::proto::WindowCheck {
+        helper: "zenity (zenity, else kdialog)".into(),
+        found: found.map(Into::into),
+        not_ready: not_ready.map(Into::into),
+    };
+    let exe = std::env::current_exe().unwrap().display().to_string();
+    assert_eq!(window_state(&w(Some(&exe), None)), json!({ "ok": true, "why": null }));
+    let none = window_state(&w(None, None));
+    assert_eq!(none["ok"], json!(false));
+    assert!(none["why"].as_str().unwrap().contains("no zenity"), "{none}");
+    // A stand-in named but not there opens nothing either.
+    assert_eq!(window_state(&w(Some("/nonexistent/asker"), None))["ok"], json!(false));
+    let headless = window_state(&w(Some(&exe), Some("no display: DISPLAY and WAYLAND_DISPLAY are not set")));
+    assert_eq!(headless["ok"], json!(false));
+    assert!(headless["why"].as_str().unwrap().contains("no display"), "{headless}");
+    // GET /api/team carries it, before a team too.
+    let d = super::super::test_daemon(crate::config::Config::default());
+    let v = d.page_team();
+    assert!(v["window"]["ok"].is_boolean(), "{v}");
+    assert_eq!(v["version"], json!(env!("CARGO_PKG_VERSION")));
+    assert!(v["app"].is_boolean() && ["mac", "windows", "linux"].contains(&v["os"].as_str().unwrap()), "{v}");
+}
+
+#[tokio::test]
+async fn a_session_names_the_other_session_that_changed_its_file_only_where_shared() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config {
+        person: Some("alex".into()),
+        ..Default::default()
+    }));
+    let (bob, carol) = (iroh::SecretKey::generate(), iroh::SecretKey::generate());
+    let mut team = crate::team::TeamState::found("acme", &d.person, &d.machine, &d.key);
+    team.put_member(&d.key, bob.public(), "bob", "xps", true);
+    team.put_member(&d.key, carol.public(), "carol", "air", true);
+    team.project_create(&d.key, "api", &["acme/api".into()]).unwrap();
+    team.project_change(&d.key, "api", &crate::project::Change { add: vec!["bob".into()], ..Default::default() })
+        .unwrap();
+    d.inner.lock().unwrap().team = Some(team);
+    let now = crate::util::now_ms();
+    let me = d.key.clone();
+    let rows = [
+        ev(&me, "alex", "A", 1, now - 5000, "acme/api", "start"),
+        ev(&bob, "bob", "B", 1, now - 4000, "acme/api", "start"),
+        ev(&carol, "carol", "C", 1, now - 3000, "acme/api", "start"),
+    ];
+    let side = |k: &iroh::SecretKey, s: &str, p: &str| crate::activity::Side {
+        origin: k.public().to_string(),
+        session: s.into(),
+        person: p.into(),
+        label: "s".into(),
+    };
+    {
+        let g = d.inner.lock().unwrap();
+        g.store.activity_insert(&rows).unwrap();
+        g.store
+            .overlap_insert("acme/api", "src/config.rs", &side(&me, "A", "alex"), &side(&bob, "B", "bob"), now - 2000)
+            .unwrap();
+        g.store
+            .overlap_insert("acme/api", "src/lib.rs", &side(&me, "A", "alex"), &side(&carol, "C", "carol"), now - 1000)
+            .unwrap();
+    }
+    let view = d.view(Some(now - 60_000), None, None).unwrap();
+    let a = view.sessions.iter().find(|s| s.id == "A").unwrap();
+    assert_eq!(a.overlaps.len(), 1, "{:?}", a.overlaps);
+    let o = &a.overlaps[0];
+    assert_eq!(
+        (o.file.as_str(), o.session.as_str(), o.person.as_str(), o.at),
+        ("src/config.rs", "B", "bob", now - 2000)
+    );
+}
+
+#[tokio::test]
+async fn folders_carry_the_starts_of_the_sessions_that_ran_in_them() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    let now = crate::util::now_ms();
+    let me = d.key.clone();
+    {
+        let g = d.inner.lock().unwrap();
+        let mut ids = Vec::new();
+        for (key, cwd) in [("claude:one", "/work/api"), ("claude:two", "/work/api"), ("claude:three", "/work/notes")] {
+            let (id, _, _) = g.store.activity_next(key, 1, now, "s").unwrap();
+            ids.push(id);
+            let r = crate::store::Remembered {
+                name: key.replace(':', "-"),
+                key: key.into(),
+                agent: "claude".into(),
+                cwd: cwd.into(),
+                repo: (cwd == "/work/api").then(|| "acme/api".into()),
+                branch: None,
+                doing: None,
+                tier: crate::proto::Tier::Pull,
+                last_seen: now,
+                attached: true,
+                mailbox: false,
+            };
+            g.store.upsert_session(&r, "alex").unwrap();
+        }
+        let rows: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| ev(&me, "alex", id, 1, now - 1000 * (3 - i as i64), "acme/api", "start"))
+            .collect();
+        g.store.activity_insert(&rows).unwrap();
+    }
+    let v = d.page_folders();
+    let ran = v["ran"].as_array().unwrap();
+    assert_eq!(ran.len(), 2, "{v}");
+    assert_eq!(ran[0]["folder"], json!("/work/api"));
+    assert_eq!(ran[0]["repo"], json!("acme/api"));
+    assert_eq!(ran[0]["sessions"], json!([now - 3000, now - 2000]));
+    assert_eq!(ran[1]["folder"], json!("/work/notes"));
+    assert_eq!(ran[1]["repo"], Value::Null);
+    assert_eq!(ran[1]["sessions"], json!([now - 1000]));
+    assert_eq!(v["sessions_ran_in"], json!(["/work/api", "/work/notes"]));
+}
+
+#[tokio::test]
+async fn the_record_reads_as_one_row_per_request_with_how_it_ended() {
+    let s = crate::daemon::record::fixture::scenario(Default::default()).await;
+    // The gate's computer: three requests asked here, allowed, refused, allowed, by bob.
+    let v = s.a.page_record_rows(0).unwrap();
+    let rows = v["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{v}");
+    assert_eq!(v["count"], json!(3));
+    assert_eq!(v["since"], rows[0]["at"]);
+    let answers: Vec<&str> = rows.iter().map(|r| r["answer"].as_str().unwrap()).collect();
+    assert_eq!(answers, ["allowed", "refused", "allowed"]);
+    for r in rows {
+        assert_eq!(r["asked_here"], json!(true));
+        assert_eq!(r["by"], json!(s.b.person));
+        assert_eq!(r["note"], json!("checked"));
+        assert_eq!(r["tool"], json!("Bash"));
+    }
+    assert!(rows[0]["summary"].as_str().unwrap().contains("git push origin main"), "{v}");
+    // The approver's computer: the same three, asked of this person.
+    let v = s.b.page_record_rows(0).unwrap();
+    let rows = v["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{v}");
+    assert!(rows.iter().all(|r| r["asked_here"] == json!(false) && r["person"] == json!(s.a.person)));
+    // A start after all of them: none, but the whole record still counted.
+    let v = s.a.page_record_rows(crate::util::now_ms() + 60_000).unwrap();
+    assert_eq!((v["rows"].as_array().unwrap().len(), v["count"].as_i64()), (0, Some(3)));
+}
+
+#[test]
+fn a_computer_offline_since_before_a_restart_keeps_its_last_seen() {
+    let d = super::super::test_daemon(crate::config::Config::default());
+    let peer = iroh::SecretKey::generate().public();
+    assert_eq!(d.seen_kept(&peer), None, "never heard from: no time");
+    let t = 1_700_000_000_000;
+    d.seen_note(&peer, t, false);
+    assert_eq!(d.seen_kept(&peer), Some(t));
+    d.seen_note(&peer, t + 60_000, false);
+    assert_eq!(d.seen_kept(&peer), Some(t), "presence a minute later is not written yet");
+    d.seen_note(&peer, t + 90_000, true);
+    assert_eq!(d.seen_kept(&peer), Some(t + 90_000), "a link that closes is written at once");
+    d.seen_note(&peer, t, true);
+    assert_eq!(d.seen_kept(&peer), Some(t + 90_000), "never back in time");
 }
