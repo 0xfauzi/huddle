@@ -12,7 +12,7 @@ const mk=c=>{const e=document.createElement('mark');e.className='hid';e.textCont
 const h=(t,o={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(o)){if(v==null||v===false)continue;if(a==='on')e.onclick=v;else if(a==='cls')e.className=v;else if(a==='css')e.style.cssText=v;else if(/^on/i.test(a)||a==='style')throw new Error('no '+a);else e.setAttribute(a,v)}e.append(...k.flat(9).filter(x=>x!=null&&x!==false).flatMap(x=>typeof x==='number'?String(x):vis(x)));return e};
 const sv=(t,o)=>{const e=document.createElementNS(NS,t);for(const[a,v]of Object.entries(o))a==='style'?e.style.cssText=v:e.setAttribute(a,v);return e};
 const BOOT=JSON.parse($('#boot').textContent);$('#boot').remove();
-const TOKEN=BOOT.token,ME=BOOT.me,HDR={'X-Huddle-Token':TOKEN};
+let TOKEN=BOOT.token,ME=BOOT.me,HDR={'X-Huddle-Token':TOKEN};
 
 /* talking to Huddle on this computer */
 let DOWN=null;
@@ -45,10 +45,23 @@ async function stream(){if(streamOn)return;streamOn=true;let tries=0;
  while(!DOWN){let r;try{r=await fetch('/events',{headers:HDR,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})}catch(e){r=null}
   if(r&&r.status===403){gone();break}
   if(r&&r.ok&&r.body){tries=0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';try{for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(line.trim())got(JSON.parse(line))}}}catch(e){}}
+  if(RESUME){if(await resume()){tries=0;continue}gone();break}
   if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}streamOn=false}
-function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');redraw()}
+/* Huddle restarts (a team started or joined, say): it handed this page a one-use code on the stream. The next Huddle
+   takes it once on the same port, and must say the answer this page was given, or it is not Huddle. */
+let RESUME=null;
+/* The code goes only to a server that first says the answer for the code's id: a program that took the port in the gap
+   cannot, so it never learns the code. */
+const resumeAsk=async b=>{try{const r=await fetch('/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});return r.ok?await r.json():null}catch(e){return null}};
+async function resume(){const R=RESUME;say('Huddle on this computer is starting again.');
+ while(Date.now()<R.until){await new Promise(f=>setTimeout(f,500));
+  const k=await resumeAsk({id:R.id});if(!k||k.answer!==R.answer)continue;
+  const j=await resumeAsk({code:R.code});if(!j)continue;RESUME=null;if(j.answer!==R.answer)return false;
+  TOKEN=j.token;HDR={'X-Huddle-Token':TOKEN};ME=j.me;BOOT.machine=j.machine;LIVE.clear();say('Huddle is back.');refetch(0);return true}
+ RESUME=null;return false}
+function gone(){if(DOWN||RESUME)return;DOWN=Date.now();say('Huddle on this computer has stopped.');redraw()}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='restart'){RESUME={code:m.code,id:m.id,answer:m.answer,until:Date.now()+60000};return}if(m.k==='view')return refetch();if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */

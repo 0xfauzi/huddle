@@ -237,7 +237,7 @@ fn work_of(cwd: Option<&str>) -> Option<PathBuf> {
 
 impl Daemon {
     pub(super) fn history_on(&self) -> bool {
-        self.cfg.history.keep_days > 0
+        self.cfg().history.keep_days > 0
     }
 
     /// A hook event of this machine's own session, kept as part of a turn. Returns where its content goes, when the
@@ -579,11 +579,11 @@ impl Daemon {
                 s.remove_all()?;
             }
             self.inner.lock().unwrap().store.mail_prune(util::now_ms(), 0)?;
-        } else if self.cfg.warning().is_none() || self.cfg.history.keep_days > 0 {
-            self.hist.prune(self.cfg.history.keep_ms()).await;
+        } else if self.cfg().warning().is_none() || self.cfg().history.keep_days > 0 {
+            self.hist.prune(self.cfg().history.keep_ms()).await;
         }
         let mut st = self.hist.with(|h| h.stats()).ok_or_else(|| anyhow!("history could not be read"))?;
-        st.keep_days = self.cfg.history.keep_days.min(crate::config::MAX_HISTORY_DAYS);
+        st.keep_days = self.cfg().history.keep_days.min(crate::config::MAX_HISTORY_DAYS);
         st.snapshot_bytes = self.hist.snaps().map_or(0, |s| s.size());
         st.messages = self.inner.lock().unwrap().store.mail_kept_count()?;
         Ok(st)
@@ -592,12 +592,12 @@ impl Daemon {
     /// Prunes history and the mail kept for it now and then, while the daemon runs.
     pub(super) async fn history_prune_loop(self: Arc<Self>) {
         // Settings that can't be read keep nothing new, and delete nothing either: a typo is not a request to delete.
-        if self.cfg.warning().is_some() && self.cfg.history.keep_days == 0 {
+        if self.cfg().warning().is_some() && self.cfg().history.keep_days == 0 {
             return log("history: settings could not be read, so nothing is kept now and nothing kept is deleted");
         }
         loop {
-            self.hist.prune(self.cfg.history.keep_ms()).await;
-            let r = self.inner.lock().unwrap().store.mail_prune(util::now_ms(), self.cfg.history.keep_ms());
+            self.hist.prune(self.cfg().history.keep_ms()).await;
+            let r = self.inner.lock().unwrap().store.mail_prune(util::now_ms(), self.cfg().history.keep_ms());
             if let Err(e) = r {
                 log(&format!("history: pruning kept mail: {e:#}"));
             }
@@ -617,7 +617,7 @@ impl Daemon {
         if since >= until {
             bail!("the period is empty");
         }
-        let keep_ms = self.cfg.history.keep_ms();
+        let keep_ms = self.cfg().history.keep_ms();
         let team = self.team_state();
         let me = self.key.public().to_string();
         let machines = self.machines();
@@ -934,7 +934,7 @@ impl Daemon {
             now,
             since,
             until,
-            keep_days: self.cfg.history.keep_days.min(crate::config::MAX_HISTORY_DAYS),
+            keep_days: self.cfg().history.keep_days.min(crate::config::MAX_HISTORY_DAYS),
             projects,
             sessions,
             earlier,

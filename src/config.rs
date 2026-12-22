@@ -409,6 +409,20 @@ impl Config {
         Ok(())
     }
 
+    /// This config with what the daemon reads where it uses it taken from `new` (delivery, sharing, the activity log,
+    /// grants, history); what it reads only at start (network, folders, names, menu bar) stays as it is.
+    pub fn with_live_from(&self, new: &Config) -> Config {
+        Config {
+            inbound: new.inbound.clone(),
+            share_paths: new.share_paths,
+            share_unmanaged: new.share_unmanaged,
+            activity: new.activity.clone(),
+            grants: new.grants.clone(),
+            history: new.history.clone(),
+            ..self.clone()
+        }
+    }
+
     pub fn person(&self) -> String {
         self.person
             .clone()

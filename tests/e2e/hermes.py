@@ -16,6 +16,8 @@ from types import SimpleNamespace
 import shutil
 import sys
 
+from leftovers import stop_at_exit
+
 ROOT = Path(__file__).resolve().parents[2]
 BIN = Path(os.environ.get("REASON_TEST_BIN", ROOT / "target/debug/huddle"))
 spec = importlib.util.spec_from_file_location("reason_hermes", ROOT / "integrations/hermes/__init__.py")
@@ -113,6 +115,8 @@ class NativeHermes(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="reason-hermes-", dir=scratch)
         cls.root = Path(cls.temporary.name)
         cls.previous = dict(os.environ)
+        # Also when the setup below fails, or the run is stopped: `tearDownClass` does not run then.
+        stop_at_exit(str(cls.root))
         os.environ.update(
             HUDDLE_HOME=str(cls.root / "network"), HUDDLE_NO_MDNS="1",
             HUDDLE_NO_SERVICE="1", HUDDLE_NO_TRAY="1", HUDDLE_NO_UPDATE="1",

@@ -217,7 +217,7 @@ impl Daemon {
             return Ok(allow(None));
         };
         let sref = SessionRef { session: session.clone(), repo: repo.clone() };
-        if self.cfg.off_in(&cwd) {
+        if self.cfg().off_in(&cwd) {
             let why = "this folder is off for Huddle, so no teammate can be asked".to_string();
             let text = format!(
                 "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your \
@@ -557,7 +557,7 @@ impl Daemon {
     }
 
     /// The project `name` (or id) with this machine in it.
-    fn gate_project(&self, name: &str) -> Result<crate::project::Project> {
+    pub(in crate::daemon) fn gate_project(&self, name: &str) -> Result<crate::project::Project> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
         let me = self.key.public();
         team.projects()
@@ -575,6 +575,18 @@ impl Daemon {
         wait_secs: Option<u64>,
     ) -> Result<GateShown> {
         let p = self.gate_project(project)?;
+        self.gate_approvers_ok(approvers)?;
+        let policy = gate::parse_policy(&p.id, rules, approvers, wait_secs)?;
+        let hash = policy.hash();
+        let row = RecordBody::Policy { project: p.id.clone(), policy: Some(policy), hash: Some(hash) };
+        self.record_now(&row, Refs::default(), None).ok_or_else(|| anyhow!("the policy could not be recorded"))?;
+        log(&format!("approval gate: policy of project {} set", p.name));
+        self.gate_fold();
+        Ok(self.gate_shown())
+    }
+
+    /// Each approver named is a teammate, and not this machine's person.
+    pub(in crate::daemon) fn gate_approvers_ok(&self, approvers: &[String]) -> Result<()> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is in no team"))?;
         let people: Vec<String> = team.active().map(|m| m.person.clone()).collect();
         for a in approvers {
@@ -585,13 +597,7 @@ impl Daemon {
                 bail!("{} is not in the team", util::one_line(a, 64));
             }
         }
-        let policy = gate::parse_policy(&p.id, rules, approvers, wait_secs)?;
-        let hash = policy.hash();
-        let row = RecordBody::Policy { project: p.id.clone(), policy: Some(policy), hash: Some(hash) };
-        self.record_now(&row, Refs::default(), None).ok_or_else(|| anyhow!("the policy could not be recorded"))?;
-        log(&format!("approval gate: policy of project {} set", p.name));
-        self.gate_fold();
-        Ok(self.gate_shown())
+        Ok(())
     }
 
     /// Clears a project's policy.
@@ -768,7 +774,7 @@ mod tests {
         let mut cfg = crate::config::Config { person: Some("alex".into()), ..Default::default() };
         cfg.folders.insert(CWD.into(), "off".into());
         let w = super::super::approvals::tests::world_cfg(true, cfg);
-        assert!(w.a.cfg.off_in(CWD));
+        assert!(w.a.cfg().off_in(CWD));
         let info = crate::git::GitInfo { repo: Some("acme/api".into()), ..Default::default() };
         w.a.git_cache.lock().unwrap().insert(CWD.into(), (Instant::now(), info));
         set(&w, &["all"]);

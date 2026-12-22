@@ -149,7 +149,7 @@ impl Daemon {
         if ms < grant::MIN_GRANT_MS {
             bail!("a grant lasts at least 1 minute");
         }
-        let max_hours = self.cfg.grants.max_hours.min(MAX_GRANT_HOURS);
+        let max_hours = self.cfg().grants.max_hours.min(MAX_GRANT_HOURS);
         if ms > i64::from(max_hours) * 3_600_000 || ms > grant::MAX_GRANT_MS {
             bail!(
                 "--for {} is longer than this machine allows ({max_hours}h, `[grants] max_hours` in config.toml)",

@@ -102,3 +102,15 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
+- **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this
+  computer. An open page comes back by itself on the next one, with a one-use code it was handed on its stream (DESIGN.md,
+  "The page before a team, and across a restart"); while it waits it draws nothing new, and its screen reader line says
+  "Huddle on this computer is starting again." and then "Huddle is back.". `huddle stop` still stops, and the page shows
+  that Huddle stopped, as before. The screens for starting and joining are not built yet.
+- **Actions under the screens.** The requests the team, project, rights, gate, record and computer screens need are
+  built (DESIGN.md, "The page's actions"); the screens are not drawn yet. Whatever gives someone more goes through
+  Huddle's window, one window for several such changes; taking away is at once.
+- **Opening without a terminal.** Huddle is in the person's applications (a `Huddle.app`, a Start menu shortcut, a
+  .desktop file), and the macOS menu bar icon has "Open Huddle"; each does what `huddle page` does. When the page
+  cannot open, a message of the system's says why, since no page can (DESIGN.md, "Opening Huddle without a terminal").
+  The installers open the page at the end. The page's words still name commands in places; those are not changed yet.

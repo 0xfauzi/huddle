@@ -371,3 +371,585 @@ async fn idle_connections_do_not_lock_out_the_page() {
     drop(idle);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_page_comes_back_only_from_the_page_itself() {
+    // No token: the code in the body stands for it. Every other check a `POST` gets still holds.
+    assert_eq!(ask(Method::POST, "/resume", &[HOST, ORIGIN, JSON]), Ok(Route::Resume));
+    assert_eq!(
+        ask(Method::POST, "/resume", &[HOST, ORIGIN, JSON, ("sec-fetch-site", "same-origin")]),
+        Ok(Route::Resume)
+    );
+    assert_eq!(ask(Method::POST, "/resume", &[HOST, JSON]), Err(StatusCode::FORBIDDEN), "no Origin");
+    for origin in ["null", "http://attacker.example", "http://localhost:41234", "http://127.0.0.1:41235"] {
+        assert_eq!(ask(Method::POST, "/resume", &[HOST, JSON, ("origin", origin)]), Err(StatusCode::FORBIDDEN));
+    }
+    let form = ("content-type", "application/x-www-form-urlencoded");
+    assert_eq!(ask(Method::POST, "/resume", &[HOST, ORIGIN, form]), Err(StatusCode::FORBIDDEN));
+    assert_eq!(
+        ask(Method::POST, "/resume", &[HOST, ORIGIN, JSON, ("sec-fetch-site", "cross-site")]),
+        Err(StatusCode::FORBIDDEN)
+    );
+    assert_eq!(ask(Method::GET, "/resume", &[HOST, ORIGIN]), Err(StatusCode::METHOD_NOT_ALLOWED));
+    assert_eq!(ask(Method::POST, "/resume", &[("host", "localhost:41234"), ORIGIN, JSON]), Err(StatusCode::FORBIDDEN));
+}
+
+/// One request on its own connection; the status and the body.
+async fn http(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
+    try_http(port, method, path, headers, body).await.unwrap()
+}
+
+/// `http`, where nothing may be serving the port.
+async fn try_http(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> std::io::Result<(u16, String)> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    for (k, v) in headers {
+        req += &format!("{k}: {v}\r\n");
+    }
+    req += &format!("Content-Length: {}\r\n\r\n{body}", body.len());
+    s.write_all(req.as_bytes()).await?;
+    let mut got = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut got)).await??;
+    let text = String::from_utf8_lossy(&got).to_string();
+    let status = text.get(9..12).and_then(|c| c.parse().ok()).unwrap_or(0);
+    Ok((status, text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default()))
+}
+
+/// A page opened on one daemon, and that daemon handing it over to the next (as a restart does).
+async fn handed_over() -> (Arc<Daemon>, Arc<Daemon>, PathBuf, u16, String, String, String) {
+    handed_over_then(true).await
+}
+
+/// `handed_over`; with `stop` false, the first daemon still serves (a restart that has not exited yet).
+async fn handed_over_then(stop: bool) -> (Arc<Daemon>, Arc<Daemon>, PathBuf, u16, String, String, String) {
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let old = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *old.web.lock().unwrap() = Web::at(dir.clone());
+    let opened = old.page_open(None).await.unwrap();
+    let file = std::fs::read_to_string(&opened.file).unwrap();
+    let code = file.split("name=\"code\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let form = [("Content-Type", "application/x-www-form-urlencoded"), ("Origin", "null")];
+    let (status, page) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    assert_eq!(status, 200);
+    let token = page.split("\"token\":\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(old.web_hand_over(), "a page is open: it is handed over");
+    let bye = old.web_bye(&token).unwrap();
+    let (code, answer) = (bye["code"].as_str().unwrap().to_string(), bye["answer"].as_str().unwrap().to_string());
+    if stop {
+        old.web_stop();
+    }
+    let new = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *new.web.lock().unwrap() = Web::at(dir.clone());
+    (old, new, dir, opened.port, token, code, answer)
+}
+
+#[tokio::test]
+async fn a_page_reconnects_once_to_the_next_daemon_with_its_code() {
+    let (old, new, dir, port, token, code, answer) = handed_over().await;
+    let over = dir.join(HAND_OVER_FILE);
+    let held = std::fs::read_to_string(&over).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&over).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+    // The file holds the code's hash, never the code, nor the page's token.
+    assert!(!held.contains(&code) && !held.contains(&token), "{held}");
+    assert!(held.contains(blake3::hash(code.as_bytes()).to_hex().as_str()));
+    drop(old);
+    new.web_take_over().await;
+    assert!(!over.exists(), "the file goes once read");
+    let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
+    let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    // The same port; a code nobody was given, or no code, opens nothing.
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": random_hex() }).to_string()).await;
+    assert_eq!(s, 403);
+    let (s, _) = http(port, "POST", "/resume", &post, "{}").await;
+    assert_eq!(s, 403);
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": code, "more": 1 }).to_string()).await;
+    assert_eq!(s, 403, "unknown fields");
+    // The old token is nothing here.
+    let (s, _) = http(port, "GET", "/api/team", &[("X-Huddle-Token", &token)], "").await;
+    assert_eq!(s, 403);
+    let (s, body) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    assert_eq!(s, 200, "{body}");
+    let got: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(got["answer"], json!(answer), "the answer the page checks");
+    let fresh = got["token"].as_str().unwrap().to_string();
+    assert!(is_hex128(&fresh) && fresh != token);
+    let (s, body) = http(port, "GET", "/api/team", &[("X-Huddle-Token", &fresh)], "").await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["team"], Value::Null);
+    // Used once: a second use is refused and closes the page it opened (two programs held the code).
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    assert_eq!(s, 403);
+    let (s, _) = http(port, "GET", "/api/team", &[("X-Huddle-Token", &fresh)], "").await;
+    assert_eq!(s, 403);
+    new.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn an_old_hand_over_brings_no_page_back() {
+    let (old, new, dir, port, _token, code, _answer) = handed_over().await;
+    drop(old);
+    let over = dir.join(HAND_OVER_FILE);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&over).unwrap()).unwrap();
+    v["at"] = json!(now_ms() - LAUNCH_MS - 1);
+    std::fs::write(&over, serde_json::to_vec(&v).unwrap()).unwrap();
+    new.web_take_over().await;
+    assert!(!over.exists(), "an old file goes too");
+    assert!(new.web.lock().unwrap().server.is_none() && new.web.lock().unwrap().resumes.is_empty());
+    let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
+    let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    // Nothing of Huddle's serves the port now, so the request fails, at whichever step (the first daemon's listener is
+    // closed only once this test waits, so a connection may still be taken and then dropped). Should another program
+    // have taken the port meanwhile, it does not answer 200.
+    if let Ok((s, _)) = try_http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await {
+        assert_ne!(s, 200);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A page keeps its event stream open until the daemon exits, so the port has connections closed from this side only
+/// when the next daemon wants it. It gets it all the same (Windows, unlike the rest, binds without `SO_REUSEADDR`).
+#[tokio::test]
+async fn the_next_daemon_gets_the_port_while_a_page_holds_its_side_open() {
+    let first = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = first.local_addr().unwrap().port();
+    let page = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let (served, _) = first.accept().await.unwrap();
+    drop(served);
+    drop(first);
+    let next = bind_again(port).await.expect("the port, though the page has not closed its side");
+    let again = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    assert_eq!(next.accept().await.unwrap().1, again.local_addr().unwrap());
+    drop(page);
+}
+
+#[test]
+fn no_page_open_nothing_handed_over() {
+    let d = super::super::test_daemon(crate::config::Config::default());
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    *d.web.lock().unwrap() = Web::at(dir.clone());
+    assert!(!d.web_hand_over());
+    assert!(!dir.join(HAND_OVER_FILE).exists());
+}
+
+#[tokio::test]
+async fn before_a_team_the_page_reads_what_a_link_holds_and_nothing_more() {
+    let d =
+        Arc::new(super::super::test_daemon(crate::config::Config { person: Some("eli".into()), ..Default::default() }));
+    let t = d.page_team();
+    assert_eq!(t["team"], Value::Null);
+    assert_eq!(t["me"], json!("eli"));
+    let v = d.page_view(None, None).unwrap();
+    assert_eq!(v["team"], Value::Null, "the view says there is no team");
+    let read = |text: &str| {
+        let d = d.clone();
+        let body = json!({ "link": text }).to_string();
+        async move {
+            let r = d.web_team(TOKEN, "read", body.as_bytes()).await;
+            let b = r.into_body().collect().await.unwrap().to_bytes();
+            serde_json::from_slice::<Value>(&b).unwrap()
+        }
+    };
+    let words = crate::invite::generate();
+    assert_eq!(read(&words.replace('-', " ")).await, json!({ "kind": "words", "here": null }));
+    let bad = read("https://chat.example.invalid/m/1").await;
+    assert_eq!(bad["refusal"], json!({ "kind": "bad" }), "{bad}");
+    let key = iroh::SecretKey::generate();
+    let team = crate::team::TeamState::found("acme", "alice", "mbp", &key);
+    let link = crate::team::Ticket {
+        team: team.id.clone(),
+        name: "acme".into(),
+        secret: "00112233445566778899aabbccddeeff".into(),
+        relay: None,
+        hint_relay: None,
+        hint_ips: Vec::new(),
+        peers: vec![key.public()],
+    }
+    .encode();
+    let got = read(&format!("huddle join {link}")).await;
+    assert_eq!(got, json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "here": null }));
+    // Unknown fields, and things that are not routes, are refused.
+    let r = d.web_team(TOKEN, "read", br#"{"link":"x","as":"y"}"#).await;
+    assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(d.web_team(TOKEN, "nothing", b"{}").await.status(), StatusCode::NOT_FOUND);
+    // A name too long for the page is refused before anything runs.
+    let long = json!({ "name": "a".repeat(201) }).to_string();
+    assert_eq!(d.web_team(TOKEN, "start", long.as_bytes()).await.status(), StatusCode::BAD_REQUEST);
+}
+
+// ---- the page's actions (actions.rs, computer.rs) ----
+
+async fn body_of(r: Response) -> Value {
+    let b = r.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&b).unwrap_or(Value::Null)
+}
+
+/// The person at the screen: records each window's text and types what `typed` holds.
+fn at_screen(d: &Daemon) -> (Arc<std::sync::Mutex<String>>, Arc<std::sync::Mutex<Vec<String>>>) {
+    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (t, s) = (typed.clone(), seen.clone());
+    *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
+        s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));
+        crate::daemon::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+    }));
+    (typed, seen)
+}
+
+#[tokio::test]
+async fn every_new_route_takes_only_its_own_fields() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    for path in [
+        "/api/people/remove",
+        "/api/people/compare",
+        "/api/people/forget",
+        "/api/projects/create",
+        "/api/projects/change",
+        "/api/rights/give",
+        "/api/rights/take",
+        "/api/gate/set",
+        "/api/gate/clear",
+        "/api/gate/off",
+        "/api/gate/on",
+        "/api/approvals/refuse",
+        "/api/record/check",
+        "/api/agents",
+        "/api/agents/take-off",
+        "/api/settings",
+        "/api/folders",
+        "/api/relay",
+        "/api/history/clear",
+        "/api/health/repair",
+        "/api/sessions/new",
+    ] {
+        let r = d.web_actions_post(TOKEN, 0, path, br#"{"zz":1}"#).await;
+        assert_eq!(r.map(|r| r.status()), Some(StatusCode::BAD_REQUEST), "{path}");
+        let r = d.web_actions_post(TOKEN, 0, path, b"not json").await;
+        assert_eq!(r.map(|r| r.status()), Some(StatusCode::BAD_REQUEST), "{path}");
+    }
+    // Keeping Huddle running takes a yes or a no, nothing else.
+    let r = d.web_actions_post(TOKEN, 0, "/api/agents", br#"{"service":"yes"}"#).await;
+    assert_eq!(r.map(|r| r.status()), Some(StatusCode::BAD_REQUEST));
+    assert!(d.web_actions_post(TOKEN, 0, "/api/nothing", b"{}").await.is_none());
+    assert!(d.web_actions_get("/api/nothing", &HashMap::new()).await.is_none());
+    // A right that is not one, and a grant over both a session and a project, are refused before any window.
+    let r =
+        d.web_actions_post(TOKEN, 0, "/api/rights/give", br#"{"to":"bob","right":"root","project":"api","minutes":5}"#);
+    assert_eq!(r.await.unwrap().status(), StatusCode::BAD_REQUEST);
+    let both = br#"{"to":"bob","right":"drive","project":"api","session":"s","minutes":5}"#;
+    let v = body_of(d.web_actions_post(TOKEN, 0, "/api/rights/give", both).await.unwrap()).await;
+    assert!(v["error"].as_str().unwrap().contains("not both"), "{v}");
+    // Before a team: plain refusals, nothing done.
+    let v = body_of(d.web_actions_get("/api/people", &HashMap::new()).await.unwrap()).await;
+    assert!(v["error"].as_str().unwrap().contains("no team"), "{v}");
+}
+
+#[tokio::test]
+async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
+    let w = crate::daemon::approvals::tests::world();
+    let v = w.a.page_people().unwrap();
+    let person = |p: &str| v["people"].as_array().unwrap().iter().find(|x| x["person"] == json!(p)).unwrap().clone();
+    let bob = person("bob");
+    assert_eq!(bob["let_in_by"], json!(w.a.person), "{bob}");
+    assert_eq!(bob["keys"], json!("changed"), "bob's tablet joined after alex compared words: {bob}");
+    let machines: Vec<&str> =
+        bob["computers"].as_array().unwrap().iter().map(|c| c["machine"].as_str().unwrap()).collect();
+    assert_eq!(machines.len(), 2, "{bob}");
+    assert!(machines.contains(&"xps") && machines.contains(&"tablet"));
+    for c in bob["computers"].as_array().unwrap() {
+        assert_eq!(c["let_in_by"]["person"], json!(w.a.person));
+        assert!(c["joined"].as_i64().is_some_and(|t| t > 0));
+    }
+    assert_eq!(person("carol")["keys"], json!("unverified"));
+    let me = person(&w.a.person);
+    assert_eq!(me["me"], json!(true));
+    assert_eq!(me["let_in_by"], Value::Null, "the founder let nobody's computer in but its own");
+    // Taken out: still listed, as removed.
+    w.a.remove("carol").unwrap();
+    let v = w.a.page_people().unwrap();
+    let carol = v["people"].as_array().unwrap().iter().find(|x| x["person"] == json!("carol")).unwrap().clone();
+    assert_eq!(carol["removed"], json!(true), "{carol}");
+}
+
+#[tokio::test]
+async fn additions_to_a_project_share_one_window_that_names_them_all() {
+    let w = crate::daemon::approvals::tests::world();
+    let (typed, seen) = at_screen(&w.a);
+    let body = json!({ "name": "web", "repos": ["acme/web"], "people": ["bob", "carol"], "admins": ["bob"] });
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/projects/create", body.to_string().as_bytes()).await.unwrap())
+        .await;
+    assert!(v["said"].as_str().unwrap().contains("Created project web"), "{v}");
+    let ticket = v["confirm"]["ticket"].as_str().unwrap().to_string();
+    // Made at once, with only its maker; the rest waits for the window.
+    let p = w.a.team_state().unwrap().project("web").unwrap();
+    assert_eq!(p.people.keys().cloned().collect::<Vec<_>>(), vec![w.a.person.clone()]);
+    *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap().to_string();
+    let done = w.a.confirm_wait(&ticket, 10).await.unwrap();
+    assert_eq!(done.state, crate::proto::ConfirmState::Confirmed, "{}", done.message);
+    let text = seen.lock().unwrap().join("\n---\n");
+    assert_eq!(seen.lock().unwrap().len(), 1, "one window: {text}");
+    for said in [
+        "Add bob to project web",
+        "Add carol to project web",
+        "xps",
+        "tablet",
+        "air",
+        "acme/web",
+        "Let bob change project web",
+        ONLY_IF_TEXT,
+    ] {
+        assert!(text.contains(said), "{said} in:\n{text}");
+    }
+    let p = w.a.team_state().unwrap().project("web").unwrap();
+    assert!(p.people.contains_key("bob") && p.people.contains_key("carol") && p.admins.contains(&"bob".to_string()));
+    // Taking away is at once; adding, in the same request, through a window that names only the addition.
+    let body = json!({ "project": "web", "remove": ["carol"], "add_repos": ["acme/docs"] });
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/projects/change", body.to_string().as_bytes()).await.unwrap())
+        .await;
+    assert!(!w.a.team_state().unwrap().project("web").unwrap().people.contains_key("carol"), "{v}");
+    *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap().to_string();
+    let done = w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap(), 10).await.unwrap();
+    assert_eq!(done.state, crate::proto::ConfirmState::Confirmed, "{}", done.message);
+    let last = seen.lock().unwrap().last().unwrap().clone();
+    assert!(last.contains("acme/docs") && !last.contains("carol"), "{last}");
+    assert!(w.a.team_state().unwrap().project("web").unwrap().repos.contains(&"acme/docs".to_string()));
+    // Nothing new to add: no window.
+    let body = json!({ "project": "web", "add": ["bob"] });
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/projects/change", body.to_string().as_bytes()).await.unwrap())
+        .await;
+    assert!(v["error"].as_str().unwrap().contains("Nothing to add"), "{v}");
+    // A change the person may not make is refused before a window: bob is not an admin of api.
+    let body = json!({ "project": "api", "add_repos": ["acme/x"] });
+    let v = body_of(w.b.web_actions_post(TOKEN, 0, "/api/projects/change", body.to_string().as_bytes()).await.unwrap())
+        .await;
+    assert!(v["confirm"].is_null() && v["error"].is_string(), "{v}");
+}
+
+const ONLY_IF_TEXT: &str = "Confirm only if you just asked for this on your Huddle page.";
+
+#[test]
+fn rules_that_ask_no_less_are_told_apart() {
+    use super::actions::asks_no_less;
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let old = crate::proto::PolicyShown {
+        project: "p".into(),
+        name: "api".into(),
+        rules: s(&["class:shell"]),
+        approvers: s(&["bob", "carol"]),
+        wait_secs: 300,
+        hash: String::new(),
+    };
+    assert!(asks_no_less(None, &s(&["class:shell"]), &[]), "no rules before");
+    assert!(asks_no_less(Some(&old), &s(&["class:shell", "class:edit"]), &s(&["bob"])));
+    assert!(!asks_no_less(Some(&old), &s(&["class:edit"]), &s(&["bob"])), "a rule dropped");
+    assert!(!asks_no_less(Some(&old), &s(&["class:shell"]), &s(&["dana"])), "someone new answers");
+    assert!(!asks_no_less(Some(&old), &s(&["class:shell"]), &[]), "anyone with the right answers");
+    let anyone = crate::proto::PolicyShown { approvers: Vec::new(), ..old };
+    assert!(asks_no_less(Some(&anyone), &s(&["class:shell"]), &[]));
+    assert!(!asks_no_less(Some(&anyone), &s(&["class:shell"]), &s(&["bob"])), "a change of who answers");
+}
+
+#[tokio::test]
+async fn a_copy_of_the_record_is_checked_and_a_changed_one_fails() {
+    let w = crate::daemon::approvals::tests::world();
+    // A row: a project's rules (recorded; no agent's settings file is written here).
+    w.a.gate_set("api", &["class:shell".into()], &[], None).unwrap();
+    let copy = w.a.approval_export(false).unwrap();
+    let v = w.a.page_record_check(&copy, false);
+    assert_eq!(v["report"]["ok"], json!(true), "{v}");
+    assert_eq!(v["held_to_this_team"], json!(true));
+    assert!(!copy.rows.is_empty());
+    let mut changed = copy.clone();
+    let r = changed.rows.last_mut().unwrap();
+    r.body = r.body.replacen("class:shell", "class:edit", 1);
+    let v = w.a.page_record_check(&changed, false);
+    assert_eq!(v["report"]["ok"], json!(false), "{v}");
+}
+
+#[tokio::test]
+async fn a_large_body_is_taken_only_by_the_record_check() {
+    let dir = std::env::temp_dir().join(format!("huddle-web-test-{}", random_hex()));
+    let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    *d.web.lock().unwrap() = Web::at(dir.clone());
+    let opened = d.page_open(None).await.unwrap();
+    let file = std::fs::read_to_string(&opened.file).unwrap();
+    let code = file.split("name=\"code\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let form = [("Content-Type", "application/x-www-form-urlencoded"), ("Origin", "null")];
+    let (_, page) = http(opened.port, "POST", "/claim", &form, &format!("code={code}")).await;
+    let token = page.split("\"token\":\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let origin = format!("http://127.0.0.1:{}", opened.port);
+    let h = [("Origin", origin.as_str()), ("Content-Type", "application/json"), ("X-Huddle-Token", token.as_str())];
+    let big = format!("{{\"who\":\"{}\"}}", "x".repeat(MAX_BODY));
+    let (s, _) = http(opened.port, "POST", "/api/people/remove", &h, &big).await;
+    assert_eq!(s, 413);
+    let (s, _) = http(opened.port, "POST", RECORD_CHECK, &h, &big).await;
+    assert_eq!(s, 400, "read whole, then refused as not a record");
+    // Without the token, or from another site, the new routes are refused as every route is.
+    let (s, _) = http(opened.port, "GET", "/api/people", &[], "").await;
+    assert_eq!(s, 403);
+    let other = [
+        ("Origin", "http://attacker.example"),
+        ("Content-Type", "application/json"),
+        ("X-Huddle-Token", token.as_str()),
+    ];
+    let (s, _) = http(opened.port, "POST", "/api/gate/off", &other, "{}").await;
+    assert_eq!(s, 403);
+    d.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A window names each computer it lets in. A computer that joins the team while the window is open is not let in
+/// with the others: nothing is added, and the page asks again.
+#[tokio::test]
+async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() {
+    let w = crate::daemon::approvals::tests::world();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let (a, s, t) = (w.a.clone(), seen.clone(), typed.clone());
+    *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
+        s.lock().unwrap().push(c.body.clone());
+        // While the person reads the window, carol's second computer joins.
+        let mut team = a.team_state().unwrap();
+        if team.active().all(|m| m.machine != "pi") {
+            team.put_member(&a.key, iroh::SecretKey::generate().public(), "carol", "pi", true);
+            a.inner.lock().unwrap().team = Some(team);
+        }
+        crate::daemon::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+    }));
+    let body = json!({ "name": "web", "repos": ["acme/web"], "people": ["carol"] });
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/projects/create", body.to_string().as_bytes()).await.unwrap())
+        .await;
+    *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap().to_string();
+    let done = w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap(), 10).await.unwrap();
+    let said = seen.lock().unwrap().join("\n");
+    assert!(said.contains("air") && !said.contains("pi"), "{said}");
+    assert_eq!(done.state, crate::proto::ConfirmState::Refused, "{}", done.message);
+    assert!(done.message.contains("changed while the window was open"), "{}", done.message);
+    let p = w.a.team_state().unwrap().project("web").unwrap();
+    assert!(!p.people.contains_key("carol"), "carol came in with a computer the window did not name");
+}
+
+/// Taking a project's rules away says which rules go. Rules added while the window is open are not taken away with
+/// them unsaid: nothing changes, and the page asks again.
+#[tokio::test]
+async fn rules_added_while_the_window_is_open_are_not_taken_away_unsaid() {
+    let w = crate::daemon::approvals::tests::world();
+    w.a.gate_set("api", &["writes".into()], &[], None).unwrap();
+    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let (a, t) = (w.a.clone(), typed.clone());
+    *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |_c: &crate::daemon::confirm::ConfirmText| {
+        // While the person reads the window, a terminal adds a rule.
+        a.gate_set("api", &["writes".into(), "class:shell".into()], &[], None).unwrap();
+        crate::daemon::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+    }));
+    let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/gate/clear", br#"{"project":"api"}"#).await.unwrap()).await;
+    *typed.lock().unwrap() = v["confirm"]["code"].as_str().unwrap_or_else(|| panic!("{v}")).to_string();
+    let done = w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap(), 10).await.unwrap();
+    assert_eq!(done.state, crate::proto::ConfirmState::Refused, "{}", done.message);
+    assert!(done.message.contains("changed while the window was open"), "{}", done.message);
+    let rules = w.a.gate_shown().policies.into_iter().find(|p| p.name == "api").map(|p| p.rules);
+    assert_eq!(rules.map(|r| r.len()), Some(2), "the rules stay");
+}
+
+/// Two restarts asked for close together (two pages, or a page and a terminal): the second keeps each page's code,
+/// which the page may have on its stream already and is told only once, and the file holds that code's id.
+#[tokio::test]
+async fn a_second_restart_keeps_each_pages_code() {
+    let (old, _new, dir, _port, token, code, answer) = handed_over_then(false).await;
+    assert!(old.web_hand_over(), "handed over again");
+    let bye = old.web_bye(&token).unwrap();
+    assert_eq!((bye["code"].as_str().unwrap(), bye["answer"].as_str().unwrap()), (code.as_str(), answer.as_str()));
+    assert_eq!(bye["id"], json!(code_id(&code)));
+    let held = std::fs::read_to_string(dir.join(HAND_OVER_FILE)).unwrap();
+    assert!(held.contains(&code_id(&code)), "{held}");
+    old.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The page sends its code only to a server that first says the answer for the code's id. Asking with the id takes
+/// nothing: the code still works once, after.
+#[tokio::test]
+async fn the_answer_comes_back_for_the_id_before_the_code_is_sent() {
+    let (old, new, dir, port, _token, code, answer) = handed_over().await;
+    drop(old);
+    new.web_take_over().await;
+    let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
+    let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let id = code_id(&code);
+    let (s, body) = http(port, "POST", "/resume", &post, &json!({ "id": id }).to_string()).await;
+    assert_eq!(s, 200, "{body}");
+    let got: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(got, json!({ "answer": answer }), "the answer only: no token");
+    for bad in [json!({ "id": code_id(&random_hex()) }), json!({ "id": code }), json!({ "id": id, "code": code })] {
+        let (s, _) = http(port, "POST", "/resume", &post, &bad.to_string()).await;
+        assert_eq!(s, 403, "{bad}");
+    }
+    let (s, body) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    assert_eq!(s, 200, "{body}");
+    // Once the code is used, its id says nothing more.
+    let (s, _) = http(port, "POST", "/resume", &post, &json!({ "id": id }).to_string()).await;
+    assert_eq!(s, 403);
+    new.web_stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A setting that restarts Huddle at once is not sent with one that needs the window: the restart would close the
+/// window before the person answers it. Nothing is written, and no window opens.
+#[tokio::test]
+async fn a_restart_now_is_not_mixed_with_a_change_that_waits_for_the_window() {
+    let d = Arc::new(super::super::test_daemon(crate::config::Config::default()));
+    let (_typed, seen) = at_screen(&d);
+    let before = std::fs::read(crate::paths::config()).ok();
+    let body = json!({ "changes": { "lan": false, "share_paths": true } });
+    let v = body_of(d.web_actions_post(TOKEN, 0, "/api/settings", body.to_string().as_bytes()).await.unwrap()).await;
+    assert!(v["error"].as_str().is_some_and(|e| e.contains("one after the other")), "{v}");
+    assert!(v["confirm"].is_null() && v["restart"].is_null(), "{v}");
+    assert_eq!(std::fs::read(crate::paths::config()).ok(), before, "nothing written");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// The relay window reads as plain sentences.
+#[tokio::test]
+async fn the_relay_window_has_no_runs_of_spaces() {
+    let w = crate::daemon::approvals::tests::world();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let s = seen.clone();
+    *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
+        s.lock().unwrap().push(c.body.clone());
+        crate::daemon::confirm::DialogOutput::Answered { confirm: false, typed: String::new() }
+    }));
+    let none = json!({ "kind": "none" });
+    for relay in [
+        json!({ "kind": "own", "url": "relay.example.com" }),
+        json!({ "kind": "here", "address": "192.168.1.20" }),
+        none.clone(),
+    ] {
+        if relay == none {
+            let mut team = w.a.team_state().unwrap();
+            team.meta.body.relay = Some("https://relay.example.com".into());
+            w.a.inner.lock().unwrap().team = Some(team);
+        }
+        let body = json!({ "relay": relay });
+        let v = body_of(w.a.web_actions_post(TOKEN, 0, "/api/relay", body.to_string().as_bytes()).await.unwrap()).await;
+        let done =
+            w.a.confirm_wait(v["confirm"]["ticket"].as_str().unwrap_or_else(|| panic!("{v}")), 10).await.unwrap();
+        assert_eq!(done.state, crate::proto::ConfirmState::Refused);
+    }
+    let text = seen.lock().unwrap().join("\n");
+    assert_eq!(seen.lock().unwrap().len(), 3);
+    assert!(!text.contains("  "), "{text}");
+    assert!(text.contains("the relay https://relay.example.com when"), "{text}");
+    assert!(text.contains("at 192.168.1.20:") && text.contains("uses no relay"), "{text}");
+}

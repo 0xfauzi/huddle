@@ -647,6 +647,34 @@ pub async fn introduce(url: &str, team: &TeamState, key: &iroh::SecretKey) -> Re
     }
 }
 
+/// Whether the relay at `url` is Huddle's own and, if so, whether it serves the team founded by `founder_entry`'s founder:
+/// `None`, not Huddle's (an iroh relay, or no relay at all). It changes nothing at the relay: the list sent holds only the
+/// founder's entry and is signed by a key made for this, which no relay takes a list from, but one that serves the founder
+/// refuses the sender, and one that does not refuses the team.
+pub async fn serves(url: &str, team: &TeamState) -> Result<Option<bool>> {
+    let mut probe = roster(team);
+    let founder = team.founder.to_string();
+    probe.members.retain(|id, _| *id == founder);
+    probe.admissions.retain(|id, _| *id == founder);
+    match introduce(url, &probe, &iroh::SecretKey::generate()).await {
+        Ok(Introduced::NotHuddle) => Ok(None),
+        Ok(Introduced::Served(_)) => Ok(Some(true)),
+        Err(e) => {
+            let e = format!("{e:#}");
+            if e.starts_with(crate::proto::RELAY_UNANSWERED) {
+                bail!(e);
+            }
+            if e.contains("does not serve this team") {
+                return Ok(Some(false));
+            }
+            if e.contains(NOT_SENT_BY_A_MEMBER) {
+                return Ok(Some(true));
+            }
+            bail!(e)
+        }
+    }
+}
+
 /// Shows the relay at `url` this computer's pass for the invite whose hash is `invite_hash` (`team::hash` of the
 /// secret in a link), before joining through it: true if it lets this computer in to join. A relay that is not
 /// Huddle's, or does not answer, is not asked again: the join tries all the same.
@@ -1038,6 +1066,26 @@ mod tests {
         assert_eq!((status, body.as_str()), (200, "ok\n"));
         r.stop().await;
         let e = introduce("http://127.0.0.1:9", &team(&a), &a).await.unwrap_err().to_string();
+        assert!(e.starts_with(crate::proto::RELAY_UNANSWERED), "{e}");
+    }
+
+    /// The page's test of a relay: it tells one that serves the team from one that does not, and leaves nothing there.
+    #[tokio::test]
+    async fn a_test_says_whether_the_relay_serves_the_team_and_changes_nothing() {
+        let (a, x) = (iroh::SecretKey::generate(), iroh::SecretKey::generate());
+        let gate = Gate::new([a.public()], 10);
+        let o = Options { listen: "127.0.0.1:0".parse().unwrap(), tls: None, quic: None, max_clients: 10, rate: None };
+        let r = start(gate.clone(), o).await.unwrap();
+        let url = format!("http://{}", r.addr);
+        let ours = TeamState::found("acme", "alice", "mbp", &a);
+        assert_eq!(serves(&url, &ours).await.unwrap(), Some(true));
+        assert!(!gate.lets_in(&a.public()), "a test leaves no list");
+        gate.take(&ours, &a.public(), &[]).unwrap();
+        assert_eq!(serves(&url, &ours).await.unwrap(), Some(true), "and with the team there already");
+        assert!(gate.lets_in(&a.public()));
+        assert_eq!(serves(&url, &TeamState::found("other", "x", "pc", &x)).await.unwrap(), Some(false));
+        r.stop().await;
+        let e = serves(&url, &ours).await.unwrap_err().to_string();
         assert!(e.starts_with(crate::proto::RELAY_UNANSWERED), "{e}");
     }
 

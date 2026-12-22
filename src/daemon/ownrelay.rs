@@ -72,6 +72,28 @@ fn url(address: &str, port: u16) -> String {
     }
 }
 
+/// The address a person typed for this computer, and its port: `192.168.1.20`, `studio.local:3340`, `fd00::2`.
+fn address_port(typed: &str) -> Result<(String, u16)> {
+    let t = typed.trim().trim_start_matches("http://").trim_end_matches('/');
+    let (host, port) = if t.parse::<std::net::Ipv6Addr>().is_ok() {
+        (t.to_string(), relay::DEFAULT_PORT)
+    } else if let Ok(a) = t.parse::<SocketAddr>() {
+        (a.ip().to_string(), a.port())
+    } else {
+        match t.rsplit_once(':') {
+            Some((h, p)) => (h.to_string(), p.parse().map_err(|_| anyhow!("{typed} is not an address."))?),
+            None => (t.to_string(), relay::DEFAULT_PORT),
+        }
+    };
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':');
+    if host.is_empty() || port == 0 || !host.chars().all(plain) {
+        bail!(
+            "{typed} is not an address teammates could reach this computer at: a name or a number such as 192.168.1.20."
+        );
+    }
+    Ok((host, port))
+}
+
 /// An address of this computer teammates may reach: a private one (the same network, a VPN) before any other, never
 /// one only this computer reaches.
 fn guess(addrs: &[SocketAddr]) -> Option<String> {
@@ -263,8 +285,56 @@ impl Daemon {
         match host {
             None => Ok(self.own_relay_status().await),
             Some(false) => self.host_off(anyway).await,
-            Some(true) => self.host_on(port, address, anyway).await,
+            Some(true) => self.host_on(port, address, anyway, false).await,
         }
+    }
+
+    /// The relay the team goes through, as the page shows it: on this computer, at an address, or none.
+    pub(super) fn relay_shown(&self, team: &TeamState) -> serde_json::Value {
+        let Some(u) = &team.meta.body.relay else { return serde_json::json!({ "kind": "none" }) };
+        match setting() {
+            Some(s) if url(&s.address, s.port) == *u => {
+                serde_json::json!({ "kind": "here", "address": s.address, "port": s.port, "url": u })
+            }
+            _ => serde_json::json!({ "kind": "own", "url": u }),
+        }
+    }
+
+    /// An address of this computer teammates may reach it at, to offer; none when it has none but its own.
+    pub(super) fn relay_address(&self) -> Option<String> {
+        setting().map(|s| s.address).or_else(|| guess(&self.net().map(|n| n.direct_addrs())?))
+    }
+
+    /// Starts a relay here for a team being founded, and tests it through the address teammates will use. The team
+    /// does not exist yet: on an error nothing is left running.
+    pub(super) async fn relay_here_first(&self, team: &TeamState, address: &str) -> Result<String> {
+        let (address, port) = address_port(address)?;
+        let u = url(&address, port);
+        let made = async {
+            self.serve_here(team, port).await.map_err(|e| anyhow!("The relay did not start here: {e:#}"))?;
+            relay::introduce(&u, team, &self.key).await?;
+            net::check_relay(self.key.clone(), &u).await?;
+            crate::util::write_atomic(&setting_path(), serde_json::to_vec(&Setting { port, address })?)?;
+            anyhow::Ok(())
+        };
+        if let Err(e) = made.await {
+            self.stop_here().await;
+            return Err(e);
+        }
+        Ok(u)
+    }
+
+    /// The relay on this computer, chosen on the page: as `huddle relay host`, but one the team does not use in the
+    /// end is an error. With no teammate online to test it, it is used.
+    pub(super) async fn relay_here(self: &Arc<Self>, address: &str) -> Result<String> {
+        let (address, port) = address_port(address)?;
+        let u = url(&address, port);
+        let said = self.host_on(Some(port), Some(address), false, true).await?;
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        if team.meta.body.relay.as_deref() != Some(u.as_str()) {
+            bail!(said);
+        }
+        Ok(said)
     }
 
     async fn own_relay_status(&self) -> String {
@@ -335,7 +405,14 @@ impl Daemon {
         })
     }
 
-    async fn host_on(self: &Arc<Self>, port: Option<u16>, address: Option<String>, anyway: bool) -> Result<String> {
+    /// `alone`: used too when no teammate is online to test it (without, that takes `anyway`).
+    async fn host_on(
+        self: &Arc<Self>,
+        port: Option<u16>,
+        address: Option<String>,
+        anyway: bool,
+        alone: bool,
+    ) -> Result<String> {
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let before = setting();
         let port = port.or(before.as_ref().map(|s| s.port)).unwrap_or(relay::DEFAULT_PORT);
@@ -391,7 +468,7 @@ impl Daemon {
             out += "The team already uses it.";
             return Ok(out);
         }
-        if reached.is_empty() && !anyway {
+        if reached.is_empty() && !anyway && !(alone && results.is_empty()) {
             out += &format!(
                 "{}\nThe team does not use it yet. When a teammate's computer can reach it, run `{CLI} relay host` \
                  again; or `{CLI} relay host --anyway` to use it now.",
@@ -489,6 +566,17 @@ mod tests {
         assert_eq!(guess(&[a("[fd00::2]:1")]).as_deref(), Some("fd00::2"));
         assert_eq!(url("fd00::2", 3340), "http://[fd00::2]:3340");
         assert_eq!(url("relay.corp", 80), "http://relay.corp:80");
+        for (typed, host, port) in [
+            ("192.168.1.20", "192.168.1.20", relay::DEFAULT_PORT),
+            (" http://studio.local:81/ ", "studio.local", 81),
+            ("fd00::2", "fd00::2", relay::DEFAULT_PORT),
+            ("[fd00::2]:81", "fd00::2", 81),
+        ] {
+            assert_eq!(address_port(typed).unwrap(), (host.to_string(), port), "{typed}");
+        }
+        for no in ["", "a b", "host:x", "host:0", "x/y", "user@host"] {
+            assert!(address_port(no).is_err(), "{no}");
+        }
     }
 
     #[test]

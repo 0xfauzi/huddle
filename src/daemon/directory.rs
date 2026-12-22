@@ -341,7 +341,7 @@ impl Daemon {
 
     /// Claude Code sessions outside the folders that are off.
     fn shared(&self, mut claude: Vec<ClaudeSession>) -> Vec<ClaudeSession> {
-        claude.retain(|c| !c.cwd.as_deref().is_some_and(|d| self.cfg.off_in(d)));
+        claude.retain(|c| !c.cwd.as_deref().is_some_and(|d| self.cfg().off_in(d)));
         claude
     }
 
@@ -350,13 +350,13 @@ impl Daemon {
         let live: HashSet<&str> =
             g.live.values().flat_map(|l| std::iter::once(l.name.as_str()).chain(l.former.as_deref())).collect();
         let mut known = g.store.sessions().unwrap_or_default();
-        known.retain(|r| !live.contains(r.name.as_str()) && !self.cfg.off_in(&r.cwd));
+        known.retain(|r| !live.contains(r.name.as_str()) && !self.cfg().off_in(&r.cwd));
         known
     }
 
     /// Everything this machine could tell about itself: what its person's other machines hear (see `shared`).
     pub async fn presence(self: &Arc<Self>) -> Presence {
-        let sessions = self.local_rows(None, self.cfg.share_unmanaged).await.unwrap_or_default();
+        let sessions = self.local_rows(None, self.cfg().share_unmanaged).await.unwrap_or_default();
         self.presence_of(sessions)
     }
 
@@ -389,7 +389,7 @@ impl Daemon {
     }
 
     pub(super) fn presence_of(&self, mut sessions: Vec<SessionInfo>) -> Presence {
-        if !self.cfg.share_paths {
+        if !self.cfg().share_paths {
             for s in &mut sessions {
                 s.cwd =
                     std::path::Path::new(&s.cwd).file_name().map_or("~".into(), |n| n.to_string_lossy().into_owned());
@@ -549,7 +549,7 @@ impl Daemon {
         });
         Ok(Directory {
             scope: scope_note,
-            config_warning: self.cfg.warning(),
+            config_warning: self.cfg().warning(),
             team: team.map(|t| t.shown_name()),
             person: self.person.clone(),
             machine: self.machine.clone(),

@@ -11,7 +11,7 @@ pub use mac::run;
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use crate::{CLI, client::Link, config::Config, proto::*, util, wizard};
+    use crate::{client::Link, config::Config, proto::*, util, wizard};
     use anyhow::{Result, anyhow};
     use objc2::{MainThreadMarker, rc::autoreleasepool};
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSCellImagePosition, NSEventMask, NSImage};
@@ -45,6 +45,8 @@ mod mac {
     enum Action {
         Copy(String),
         CopyLink,
+        /// "Open Huddle": what `huddle page` does, with a message of the system's if the page does not open.
+        OpenPage,
     }
 
     pub fn run() -> Result<()> {
@@ -91,6 +93,9 @@ mod mac {
                     match ev.id.as_ref() {
                         "link" => {
                             let _ = act.send(Action::CopyLink);
+                        }
+                        "open" => {
+                            let _ = act.send(Action::OpenPage);
                         }
                         "hide" => hide(),
                         id => {
@@ -153,12 +158,13 @@ mod mac {
         let menu = Menu::new();
         let info = |text: &str| MenuItem::new(text, false, None);
         let sep = PredefinedMenuItem::separator;
-        let mut items: Vec<Box<dyn IsMenuItem>> = Vec::new();
+        let mut items: Vec<Box<dyn IsMenuItem>> = vec![Box::new(MenuItem::with_id("open", "Open Huddle", true, None))];
+        items.push(Box::new(sep()));
         match &v.team {
             Some(t) => items.push(Box::new(info(&format!("{t} · you're {}", v.me)))),
             None => {
                 items.push(Box::new(info("Not in a team yet")));
-                items.push(Box::new(info(&format!("Run `{CLI}` in a terminal to set up"))));
+                items.push(Box::new(info("Open Huddle to start a team or join one")));
             }
         }
         items.push(Box::new(sep()));
@@ -244,6 +250,11 @@ mod mac {
                     }
                 },
                 Some(a) = actions.recv() => match a {
+                    Action::OpenPage => {
+                        let link = link.clone();
+                        tokio::spawn(async move { crate::open::from_entry(&link).await });
+                        continue;
+                    }
                     Action::Copy(text) => Update::Flash(if wizard::copy(&text) { "copied" } else { "couldn't copy" }),
                     Action::CopyLink => match link.call::<LinkInfo>(Request::Link { new: false }).await {
                         Ok(l) if wizard::copy(&l.url) => Update::Flash("team link copied"),
