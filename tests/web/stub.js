@@ -1,10 +1,13 @@
 // A stub of Huddle's daemon for the page's harness: it serves src/web/ the way src/daemon/web.rs does (the same CSP and
-// headers, the boot data in the page) and answers every route in docs/page-api.md from a sample world held in memory.
-// Several "computers" run in one process, one port each, and share the world, so that two people can start a team,
-// join it and meet in a live session. Nothing here is the daemon's logic; it is just enough to drive every screen.
+// headers, the boot data in the page) and answers the routes the page calls with the shapes the daemon gives them
+// (src/daemon/web.rs, web/lifecycle.rs, web/actions.rs, web/computer.rs), and the new ones docs/page-api.md lists,
+// from a sample world held in memory. Several "computers" run in one process, one port each, and share the world, so
+// that two people can start a team, join it and meet in a live session. Nothing here is the daemon's logic; it is just
+// enough to drive every screen. The sample data lives here only: the page ships none.
 //
 // Control routes (for the harness only, never called by the page): POST /__confirm {code} types a code into "the
-// window"; POST /__world {scenario} resets; GET /__world reads; POST /__stop and /__start stop and start this computer.
+// window"; POST /__world {scenario, ports, set, at} resets (at: the stub's clock, ms); GET /__world reads;
+// POST /__stop and /__start stop and start this computer.
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -17,82 +20,132 @@ for (const f of fs.readdirSync(WEB)) if (f.endsWith('.js')) ASSETS[f] = 'text/ja
 const hex = () => crypto.randomBytes(16).toString('hex');
 const csp = (n) => `default-src 'none'; script-src ${n ? `'nonce-${n}'` : "'none'"}; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
-const now = () => Date.now();
+let AT = null; // the stub's clock: fixed by the harness, so that the page's clock and this one agree
+const now = () => AT ?? Date.now();
+const midnight = (ms, back = 0) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); };
+const at = (h, m = 0, back = 0) => { const d = new Date(midnight(now(), back)); d.setHours(h, m, 0, 0); return d.getTime(); };
 const code4 = () => { const A = 'ACDEFGHJKMNPQRTUVWXY3479'; let s = ''; for (let i = 0; i < 4; i++) s += A[crypto.randomInt(A.length)]; return s; };
 const WORDS = ['amber', 'lantern', 'orbit', 'cedar', 'violet', 'harbor', 'sparrow', 'quartz', 'meadow', 'copper', 'tundra', 'willow'];
 const four = () => ['plum', 'tiger', 'lake', 'orbit', 'maple', 'river', 'cloud', 'seven'].sort(() => Math.random() - .5).slice(0, 4).join('-');
 // text that would run if a page ever read it as HTML
 const BAD = '<img src=x onerror="window.__ran=1"><script>window.__ran=1</script>';
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /* ---------------- the world ---------------- */
 let W;
+const AGENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'Gemini CLI'], ['opencode', 'opencode']];
 function agentsFor(kind) {
-  const all = [
-    { id: 'claude-code', name: 'Claude Code', files: [{ path: '~/.claude/settings.json', what: 'adds Huddle\u2019s hooks' }, { path: '~/.claude.json', what: 'adds Huddle\u2019s tools' }] },
-    { id: 'codex', name: 'Codex', files: [{ path: '~/.codex/config.toml', what: 'adds Huddle\u2019s tools' }, { path: '~/.codex/hooks.json', what: 'adds Huddle\u2019s hooks' }] },
-    { id: 'gemini', name: 'Gemini CLI', files: [{ path: '~/.gemini/settings.json', what: 'adds Huddle\u2019s tools and hooks' }], note: 'Gemini CLI runs Huddle only in folders it trusts: type /permissions trust there.' },
-    { id: 'opencode', name: 'opencode', files: [{ path: '~/.config/opencode/opencode.json', what: 'adds Huddle\u2019s tools' }] },
-    { id: 'cursor', name: 'Cursor' }, { id: 'antigravity', name: 'Antigravity' }, { id: 'pi', name: 'pi' }, { id: 'hermes', name: 'Hermes' },
-  ];
-  const st = kind === 'used' ? { 'claude-code': 'connected', codex: 'unfinished', gemini: 'found', opencode: 'found' } : { 'claude-code': 'found', codex: 'found', gemini: 'found' };
-  return all.map(a => ({ ...a, state: st[a.id] || 'missing', days: st[a.id] === 'connected' ? [1, 0, 3, 0, 2, 5, 0, 1, 4, 0, 2, 3, 0, 6] : [], note: st[a.id] === 'unfinished' ? 'No Codex session has reached Huddle yet. If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries.' : a.note || null, connected_at: st[a.id] === 'connected' ? now() - 20 * DAY : null }));
-}
-function settings() {
-  return { inbound: 'hold', inbound_people: {}, share_paths: false, share_unmanaged: false, activity_capture: true, lan: true, folders_off: [], grants_max_hours: 8, activity_keep_days: 14, max_events: 50000, overlap_minutes: 120, history_keep_days: 30, relay: null, port: null, debug_log: false, tray: null };
+  const st = kind === 'used' ? { claude: 'connected', codex: 'unfinished', gemini: 'found', opencode: 'found' } : kind === 'none' ? {} : { claude: 'found', codex: 'found', gemini: 'found' };
+  const ag = AGENTS.filter(([id]) => st[id]).map(([id, name]) => ({ id, name, state: st[id], sessions: [], connected_at: null }));
+  if (kind === 'used') { const cc = ag.find(a => a.id === 'claude'); for (let d = 13; d >= 0; d--) if (d === 0 || [1, 2, 4, 5, 6, 8, 9, 11, 12].includes(d)) for (let k = 0; k < 1 + (d % 3); k++) cc.sessions.push(at(9 + k * 2, 10, d)); }
+  return { list: ag, missing: AGENTS.filter(([id]) => !st[id]).map(([, n]) => n).concat(['Cursor', 'pi']) };
 }
 function computer(port, machine, o = {}) {
-  return { port, machine, os: o.os || 'linux', service: o.service !== false, app: !!o.app, person: o.person || null, team: o.team || null, key: o.key || '4F2A 91C0', tokens: new Set(), resume: new Map(), down: false, agents: agentsFor(o.agents), settings: settings(), folders_seen: ['~/code/web', '~/notes'], history_bytes: 212e6, gate_here: true, confirms: new Map(), streams: new Set(), suggest: o.suggest || machine.split('-')[0] };
+  return { port, machine, person: o.person || null, team: o.team || null, key: o.key || '4f2a91c0', tokens: new Set(), resume: new Map(), down: false, agents: agentsFor(o.agents), service: o.service !== false,
+    settings: { 'inbound.default': 'hold', share_paths: false, share_unmanaged: false, 'activity.capture': true, 'activity.keep_days': 14, 'activity.max_events': 50000, 'activity.overlap_minutes': 120, 'grants.max_hours': 8, 'history.keep_days': 30, lan: true, port: 0, debug_log: false, tray: true },
+    people_inbound: {}, folders_off: [], ran: [], history: { keep_days: 30, sessions: 41, turns: 388, messages: 12, db_bytes: 180e6, snapshot_bytes: 32e6, oldest: now() - 30 * DAY },
+    gate_here: true, confirms: new Map(), streams: new Set(), suggest: o.suggest || machine.split('-')[0], health: 'fine', relayTest: 'ok' };
 }
-function scenario(name, ports) {
-  W = { teams: {}, comps: {}, sessions: [], grants: [], words: {}, compared: {}, waiting: {}, doctor: {}, seq: 1, approvals: [] };
+const mach = (name, joined, by, o = {}) => ({ name, joined, by, port: null, online: o.on !== false, seen: o.seen ?? (o.on === false ? now() - 3 * HOUR : null), link: o.link || 'direct', removed: null });
+// a session: id, label, person, machine, project; start, end (null: running); live; guests [{name, at, left}]; drivers [[at, name or null]];
+// turns [ms]; acts [ms] (what it did, for the swell); the status line; files; overlaps [{file, session, at}]
+const ses = (id, label, person, machine, project, start, end, o = {}) => ({ id, label, person, machine, agent: o.agent || 'claude-code', project, repo: o.repo || 'acme/payments', start, end, live: !!o.live, guests: o.guests || [], drivers: o.drivers || [], turns: o.turns || [], acts: o.acts || [], text: o.text || null, online: o.online !== false, files: o.files || [], overlaps: o.overlaps || [], folder: o.folder || '~/code/payments' });
+const every = (a, b, step) => { const o = []; for (let t = a + 2 * MIN; t < b - MIN; t += step + Math.round(rnd() * step)) o.push(t); return o; };
+
+function scenario(name, ports, o = {}) {
+  seed = 7;
+  W = { teams: {}, comps: {}, sessions: [], grants: [], words: {}, compared: {}, waiting: {}, messages: [], hist: [], seq: 1, record: [], noWindow: !!o.noWindow };
   if (name === 'pair') {
     W.comps[ports[0]] = computer(ports[0], 'ana-laptop', { suggest: 'ana' });
-    W.comps[ports[1]] = computer(ports[1], 'ben-desk', { suggest: 'ben', os: 'mac', app: true });
+    W.comps[ports[1]] = computer(ports[1], 'ben-desk', { suggest: 'ben', agents: 'none' });
+    W.comps[ports[0]].ran = [{ folder: '~/code/web', repo: 'acme/web', sessions: [now() - DAY, now() - 3 * DAY] }];
     return;
   }
-  // a full sample team, seen from alice's computer; `big` adds fifteen more people
-  const t0 = now() - 50 * DAY, d = n => t0 + n * DAY;
-  const m = (name, joined, by, o = {}) => ({ name, joined, by, port: null, online: o.on !== false, since: o.on === false ? now() - 3 * HOUR : null, via: o.via || 'direct' });
-  const people = [
-    { name: 'alice', joined: d(0), by: null, machines: [m('alice-laptop', d(0), null), m('alice-studio', d(18), 'alice-laptop', { on: false })] },
-    { name: 'bob', joined: d(2), by: 'alice', machines: [m('bob-mbp', d(2), 'alice-laptop'), m('bob-studio', d(43), null, { via: 'through the relay' })] },
-    { name: 'carol', joined: d(7), by: 'bob', machines: [m('carol-linux', d(7), 'bob-mbp', { via: 'through the relay' })] },
-    { name: 'dana', joined: d(19), by: 'alice', machines: [m('dana-desktop', d(19), 'alice-laptop', { on: false })] },
-    { name: 'eli', joined: d(40), by: 'alice', machines: [m('eli-laptop', d(40), 'alice-laptop')] },
-  ];
-  if (name === 'big') {
-    const N = ['fay', 'gus', 'hana', 'ivo', 'jun', 'kai', 'lea', 'max', 'nia', 'oto', 'pia', 'ray', 'sol', 'tess', 'uma'];
-    N.forEach((n, i) => { const by = [...people].reverse().find(p => p.joined < d(4 + i * 3))?.name || 'alice'; people.push({ name: n, joined: d(4 + i * 3), by, machines: [m(n + '-laptop', d(4 + i * 3), by + '-x', { on: i % 4 !== 1 })] }); });
+  const t0 = midnight(now(), 48), d = n => t0 + n * DAY + 10 * HOUR;
+  if (name === 'alone') {
+    W.comps[ports[0]] = computer(ports[0], 'alice-laptop', { person: 'alice', team: 'acme', agents: 'found' });
+    W.comps[ports[0]].agents.list.forEach(a => { a.state = 'found'; });
+    W.teams.acme = { name: 'acme', since: now() - 2 * MIN, link: 'hd1-' + hex() + hex(), relay: { kind: 'none' }, people: [{ name: 'alice', joined: now() - 2 * MIN, by: null, machines: [{ ...mach('alice-laptop', now() - 2 * MIN, null), port: ports[0] }] }], projects: [] };
+    W.compared.alice = new Set();
+    return;
   }
-  W.comps[ports[0]] = computer(ports[0], 'alice-laptop', { person: 'alice', team: 'acme', agents: 'used', os: 'mac', app: true });
-  W.comps[ports[0]].settings.folders_off = ['~/personal'];
-  W.comps[ports[0]].settings.inbound_people = { eli: 'accept' };
-  W.comps[ports[0]].settings.tray = true;
-  W.comps[ports[0]].folders_seen = ['~/code/payments', '~/code/storefront', `~/notes/${BAD}`];
-  people[0].machines[0].port = ports[0];
-  W.teams.acme = { name: 'acme', since: t0, link: 'hd1-' + hex() + hex(), people, projects: [
-    { name: 'payments-api', owner: 'alice', admins: ['alice', 'bob'], people: ['alice', 'bob', 'carol', 'dana', 'eli'], repos: ['acme/payments', 'acme/payments-docs'], waiting: [{ machine: 'bob-studio', person: 'bob' }], gate: { tools: 'changes', approvers: ['dana', 'bob'], wait_s: 300 } },
-    { name: 'storefront', owner: 'eli', admins: ['eli'], people: ['eli', 'alice'], repos: ['acme/web'], waiting: [], gate: null },
-  ] };
-  W.compared.alice = new Set(['bob-mbp', 'dana-desktop', 'eli-laptop']);
-  W.grants.push({ grant: 'g1', from: 'alice', to: 'bob', right: 'drive', project: 'payments-api', session: null, until: now() + 3 * HOUR },
-    { grant: 'g2', from: 'alice', to: 'bob', right: 'watch-full', project: 'payments-api', session: null, until: now() + 3 * HOUR },
-    { grant: 'g3', from: 'bob', to: 'alice', right: 'watch-full', project: 'payments-api', session: null, until: now() + 4 * HOUR },
-    { grant: 'g4', from: 'alice', to: 'dana', right: 'approve', project: 'payments-api', session: null, until: now() + 4 * HOUR, pending: true });
-  const s = (id, label, person, machine, start, end, text, o = {}) => ({ id, label, person, machine, agent: o.agent || 'claude-code', project: o.project || 'payments-api', repo: 'acme/payments', start, end, live: !!o.live, guests: [], text, online: o.online !== false });
-  W.sessions.push(s('s1', 'retry-timeouts', 'alice', 'alice-laptop', now() - 5 * HOUR, null, 'Make 409 final, and add a test that fails without the change.'),
-    s('s2', `faster-ci ${BAD}`, 'eli', 'eli-laptop', now() - 4 * HOUR, now() - 30 * MIN, `Changed ci.yml ${BAD}`),
-    s('s3', 'rate-limits', 'bob', 'bob-mbp', now() - 3 * HOUR, null, 'Count requests per key.', { live: true }));
-  W.waiting.alice = [
-    { kind: 'approval', id: 'w1', session: 's3', from: 'bob/rate-limits', text: `rm -rf target/ ${BAD}`, at: now() - 5 * MIN },
-    { kind: 'gate', id: 'w2', session: 's1', from: 'alice/retry-timeouts', text: 'git push origin error-pages', at: now() - 2 * MIN, approvers: [{ name: 'dana', online: false, since: now() - 3 * HOUR }, { name: 'bob', online: true }], deadline: now() + 4 * MIN },
+  const people = [
+    { name: 'alice', joined: d(0), by: null, machines: [mach('alice-laptop', d(0), null), mach('alice-studio', d(18), 'alice/alice-laptop', { on: false, seen: at(9, 12) })] },
+    { name: 'bob', joined: d(2), by: 'alice', machines: [mach('bob-mbp', d(2), 'alice/alice-laptop'), mach('bob-studio', midnight(now(), 2) + 16 * HOUR + 40 * MIN, 'bob/bob-mbp', { link: 'relay' })] },
+    { name: 'carol', joined: d(7), by: 'bob', machines: [mach('carol-linux', d(7), 'bob/bob-mbp', { link: 'relay' })] },
+    { name: 'dana', joined: d(19), by: 'alice', machines: [mach('dana-desktop', d(19), 'alice/alice-laptop', { on: false, seen: at(11, 40) })] },
+    { name: `eli${name === 'team' ? '' : ''}`, joined: midnight(now(), 10) + 11 * HOUR, by: 'alice', machines: [mach('eli-laptop', midnight(now(), 10) + 11 * HOUR, 'alice/alice-laptop')] },
   ];
-  W.doctor.alice = 'fine';
-  W.approvals = [
-    { at: now() - 20 * MIN, person: 'dana', where: 'dana\u2019s Codex in refund-emails', cmd: 'git push origin refunds', answer: 'Yes, from you' },
-    { at: now() - 40 * MIN, person: 'alice', where: 'Your Claude in retry-timeouts', cmd: `cargo test --all ${BAD}`, answer: 'Yes, from dana' },
-    { at: now() - 2 * HOUR, person: 'bob', where: 'bob\u2019s Claude in rate-limits', cmd: 'rm -rf target/', answer: 'Refused by you: \u201cUse cargo clean.\u201d', refused: true },
-    { at: now() - DAY - HOUR, person: 'eli', where: 'eli\u2019s Claude in faster-ci', cmd: 'git push origin ci-cache', answer: 'Yes, from you' },
+  if (name === 'big' || name === 'huge') {
+    const N = name === 'huge'
+      ? ['fay', 'gus', 'hana', 'ivo', 'jun', 'kai', 'lea', 'max', 'nia', 'oto', 'pia', 'ray', 'sol', 'tess', 'uma', 'vic', 'wen', 'xia', 'yan', 'zoe', 'abe', 'bea', 'cy', 'dov', 'eve', 'fin', 'gil', 'hal', 'ida', 'jo', 'ken', 'liv', 'mei', 'ned', 'ola', 'pat', 'quy', 'rob', 'sue', 'tom', 'ula', 'vera', 'will', 'xan', `maximilian-alexandros-${BAD.length}`]
+      : ['fay', 'gus', 'hana', 'ivo', 'jun', 'kai', 'lea', 'max', 'nia', 'oto', 'pia', 'ray', 'sol', 'tess', 'uma'];
+    N.forEach((n, i) => {
+      const by = people[Math.floor(rnd() * people.length)].name, j = d(Math.min(46, 4 + i));
+      const away = i % 5 === 1, gone = i % 9 === 4;
+      people.push({ name: n, joined: j, by, machines: [mach(n + '-pc', j, `${by}/${by}-pc`, { on: !away && !gone, seen: gone ? now() - 130 * DAY : away ? at(17, 30, 1 + (i % 3)) : null })] });
+    });
+  }
+  W.comps[ports[0]] = computer(ports[0], 'alice-laptop', { person: 'alice', team: 'acme', agents: 'used' });
+  const A = W.comps[ports[0]];
+  A.folders_off = ['~/personal']; A.people_inbound = { eli: 'accept' };
+  A.ran = [
+    { folder: '~/code/payments', repo: 'acme/payments', sessions: [] }, { folder: '~/code/billing', repo: 'acme/billing', sessions: [] },
+    { folder: '~/code/web', repo: 'acme/web', sessions: [] }, { folder: `~/notes/${BAD}`, repo: null, sessions: [] }];
+  for (let dd = 13; dd >= 0; dd--) A.ran.forEach((f, i) => { if ((dd + i) % (i + 2) === 0) f.sessions.push(at(9 + i, 15, dd)); });
+  people[0].machines[0].port = ports[0];
+  W.teams.acme = { name: 'acme', since: t0, link: 'hd1-' + hex() + hex(), relay: o.relay || { kind: 'own', url: 'relay.acme.dev' }, people, projects: [
+    { name: 'payments-api', owner: 'alice', admins: ['alice', 'bob'], people: people.filter(p => p.name !== 'eli' || true).map(p => p.name).filter(n => n !== 'fay'), repos: ['acme/payments', 'acme/payments-docs'], left_out: ['bob/bob-studio'] },
+    { name: 'storefront', owner: 'eli', admins: ['eli'], people: ['eli', 'alice'], repos: ['acme/web'], left_out: [] },
+  ], gate: [{ project: 'payments-api', rules: ['writes', 'class:shell'], approvers: ['dana', 'bob'], wait_secs: 300 }] };
+  W.compared.alice = new Set(['bob-mbp', 'dana-desktop', 'eli-laptop']);
+  W.grants.push({ id: 'g1', grantor: 'alice', grantee: 'bob', right: 'drive', project: 'payments-api', session: null, issued_at: at(9, 30), expires_at: at(17) },
+    { id: 'g2', grantor: 'alice', grantee: 'bob', right: 'watch-full', project: 'payments-api', session: null, issued_at: at(9, 30), expires_at: at(17) },
+    { id: 'g3', grantor: 'bob', grantee: 'alice', right: 'watch-full', project: 'payments-api', session: null, issued_at: at(9), expires_at: at(18) },
+    { id: 'g4', grantor: 'alice', grantee: 'dana', right: 'approve', project: 'payments-api', session: null, issued_at: at(14, 10), expires_at: at(18) },
+    { id: 'g5', grantor: 'eli', grantee: 'alice', right: 'watch-full', project: 'storefront', session: null, issued_at: at(9), expires_at: at(17, 30) });
+  // today
+  const rtTurns = [[9, 14], [9, 31], [10, 5], [10, 22], [10, 57], [11, 12], [11, 47], [12, 8], [12, 55], [13, 10], [13, 42], [14, 0], [14, 12]].map(([h, m]) => at(h, m));
+  W.sessions.push(
+    ses('rt', 'retry-timeouts', 'alice', 'alice-laptop', 'payments-api', at(9), null, { live: true, text: 'Make 409 final, and add a test that fails without the change.', turns: rtTurns, acts: rtTurns.flatMap(t => [t + 2 * MIN, t + 5 * MIN]),
+      guests: [{ name: 'bob', at: at(9, 40) }, { name: 'carol', at: at(10, 12) }], drivers: [[at(9, 52), 'bob'], [at(10, 40), null], [at(11, 30), 'bob'], [at(12, 40), null], [at(13, 25), 'bob']], files: ['src/config.rs', 'src/retry.rs'], overlaps: [{ file: 'src/config.rs', session: 're', at: at(11, 8) }] }),
+    ses('le', 'ledger-export', 'bob', 'bob-mbp', 'payments-api', at(8, 31), at(9, 4), { text: 'Export last month\u2019s ledger as CSV.', acts: every(at(8, 31), at(9, 4), 4 * MIN) }),
+    ses('re', 'refund-emails', 'dana', 'dana-desktop', 'payments-api', at(8, 12), at(11, 38), { agent: 'codex', text: 'Moving refund mails onto the queue.', acts: every(at(8, 12), at(11, 38), 8 * MIN), online: false, files: ['src/config.rs'], overlaps: [{ file: 'src/config.rs', session: 'rt', at: at(11, 8) }] }),
+    ses('fc', `faster-ci ${BAD}`, 'eli', 'eli-laptop', 'storefront', at(11, 50), null, { live: true, repo: 'acme/web', text: `Changed ci.yml and Cargo.toml. ${BAD}`, acts: every(at(11, 50), now(), 9 * MIN) }));
+  W.messages.push({ id: 'm1', dir: 'received', from: 'dana/refund-emails', to: 'alice/retry-timeouts', body: `The refund emails now read the retry limit from src/config.rs. Please keep the key name max_retries. ${BAD}`, at: at(10, 5), stage: 'held', from_session: 're', to_session: 'rt' },
+    { id: 'm2', dir: 'sent', from: 'alice/retry-timeouts', to: 'eli/faster-ci', body: 'The retry test needs the new runner.', at: at(13, 36), stage: 'handed_to_agent', from_session: 'rt', to_session: 'fc' });
+  W.waiting.alice = [
+    { kind: 'held', id: 'm1', session: 'rt', from: 'dana/refund-emails', text: `The refund emails now read the retry limit from src/config.rs. Please keep the key name max_retries. ${BAD}`, at: at(10, 5) },
+    { kind: 'approval', id: 'w1', session: 'rt', from: 'bob/retry-timeouts', text: `rm -rf target/ ${BAD}`, at: now() - 5 * MIN },
+  ];
+  // the days before today: each person's sessions, and the stretches alice was in them too
+  for (const p of people) for (let back = 13; back >= 1; back--) {
+    const day = new Date(midnight(now(), back)).getDay(), wk = day === 0 || day === 6;
+    if (p.joined > midnight(now(), back - 1)) continue;
+    const seen = p.machines.map(m => m.seen || now()).sort((a, b) => b - a)[0];
+    if (!p.machines.some(m => m.online) && seen < midnight(now(), back)) continue;
+    if (rnd() < (wk ? .78 : .28)) continue;
+    const n = 1 + Math.floor(rnd() * (p.name === 'dana' ? 3 : 2));
+    for (let k = 0; k < n; k++) {
+      const s = at(8 + Math.floor(rnd() * 3) + k * 3, Math.floor(rnd() * 50), back), e = s + (40 + Math.floor(rnd() * 150)) * MIN;
+      const together = p.name !== 'alice' && rnd() < .3 ? [[s + 20 * MIN, Math.min(e, s + 20 * MIN + (40 + Math.floor(rnd() * 80)) * MIN)]] : [];
+      W.hist.push({ person: p.name, start: s, end: e, project: 'payments-api', together });
+    }
+  }
+  // a session across last midnight, and one that is still running from yesterday
+  W.hist.push({ person: 'carol', start: at(22, 40, 2), end: at(1, 30, 1), project: 'payments-api', together: [[at(23, 10, 2), at(0, 40, 1)]] });
+  if (name === 'big' || name === 'huge') {
+    // more people at work today: some alone, two who started at the same minute, one with thirty short sessions
+    const extra = people.slice(5);
+    extra.slice(0, 7).forEach((p, i) => { if (!p.machines[0].online) return; const st = i === 2 || i === 3 ? at(9, 5) : at(8 + i, 10 * i % 60); W.sessions.push(ses('x' + i, ['deploy-checks', 'search-index', 'image-resize', 'onboarding-copy', 'flaky-tests', 'docs-pass', 'cache-warm'][i], p.name, p.machines[0].name, 'payments-api', st, i === 4 ? at(9, 30) : null, { live: i !== 4, text: ['Run the smoke test after every deploy.', 'Rank search results by stock.', 'Changed cache.ts and resize.ts.', 'Shorter words on the first screen.', 'Changed ci.yml and retry_test.go.', 'Fix links in the guide.', 'Warm the cache at start.'][i], acts: every(st, i === 4 ? at(9, 30) : now(), 10 * MIN) })); });
+    const busy = extra.find(p => p.machines[0].online && !W.sessions.some(s => s.person === p.name));
+    if (busy) for (let k = 0; k < 30; k++) W.sessions.push(ses('b' + k, 'quick-' + k, busy.name, busy.machines[0].name, 'payments-api', at(8, 2) + k * 12 * MIN, at(8, 2) + k * 12 * MIN + 7 * MIN, { acts: [at(8, 4) + k * 12 * MIN] }));
+  }
+  W.record = [
+    { at: now() - 20 * MIN, person: 'dana', where: 'refund-emails', tool: 'Bash', summary: 'git push origin refunds', answer: 'allowed', by: 'alice' },
+    { at: now() - 40 * MIN, person: 'alice', where: 'retry-timeouts', tool: 'Bash', summary: `cargo test --all ${BAD}`, answer: 'allowed', by: 'dana' },
+    { at: now() - 2 * HOUR, person: 'bob', where: 'rate-limits', tool: 'Bash', summary: 'rm -rf target/', answer: 'refused', by: 'alice', note: 'Use cargo clean.' },
+    { at: now() - DAY - HOUR, person: 'eli', where: 'faster-ci', tool: 'Bash', summary: 'git push origin ci-cache', answer: 'timeout', by: null },
   ];
 }
 
@@ -100,87 +153,135 @@ function scenario(name, ports) {
 const team = c => c.team && W.teams[c.team];
 const me = c => c.person;
 const person = (t, n) => t.people.find(p => p.name === n);
-const online = p => p.machines.some(m => m.online);
-function change(c) { for (const x of Object.values(W.comps)) for (const s of x.streams) { s.write(JSON.stringify({ k: 'view' }) + '\n'); } pushLive(); }
-function confirmFor(c, apply, said) { const t = hex().slice(0, 16), code = code4(); c.confirms.set(t, { code, state: 'pending', apply, said }); return { confirm: { code, ticket: t } }; }
+const active = p => p.machines.filter(m => !m.removed);
+const online = p => active(p).some(m => m.online);
+function change() { for (const x of Object.values(W.comps)) for (const s of x.streams) s.write(JSON.stringify({ k: 'view' }) + '\n'); pushLive(); }
+function confirmFor(c, apply, said) {
+  if (W.noWindow) { const t = hex().slice(0, 16), code = code4(); c.confirms.set(t, { code, state: 'unavailable', apply: () => {}, said: 'Huddle could not open its window: this computer has no desktop session to show it in.' }); return { confirm: { code, ticket: t, secs: 120 } }; }
+  const t = hex().slice(0, 16), code = code4(); c.confirms.set(t, { code, state: 'pending', apply, said }); return { confirm: { code, ticket: t, secs: 120 } };
+}
 function restart(c, after) {
   const code = hex(), answer = hex(); c.resume.set(code, answer); c.down = true;
   for (const s of c.streams) { s.write(JSON.stringify({ k: 'restart', code, answer }) + '\n'); s.end(); } c.streams.clear();
-  setTimeout(() => { c.tokens.clear(); c.down = false; after && after(); change(c); }, 1500);
+  setTimeout(() => { c.tokens.clear(); c.down = false; after && after(); change(); }, 1500);
   return { code, answer };
 }
-function err(text, why, more) { return { error: text, why: why || null, ...(more || {}) }; }
+const said = s => ({ said: s });
 const refused = (text, kind, more) => ({ error: text, refusal: { kind, ...(more || {}) } });
+const no = text => ({ error: text });
 function liveMsg(c, s) {
-  const role = s.person === me(c) ? 'host' : s.guests.includes(me(c)) ? 'guest' : null;
+  const P = me(c), role = s.person === P ? 'host' : s.guests.some(g => g.name === P && !g.left) ? 'guest' : null;
   if (!role || !s.live) return null;
-  const info = { session: s.id, label: s.label, repo: s.repo, agent: s.agent, host: s.person, machine: s.machine, folder: s.folder || '', mode: 'default', driver: s.person, version: 1, people: [s.person, ...s.guests].map(n => ({ name: n, connected: true })), running: null, pending: 0, state: 'idle' };
+  const drv = s.drivers.length ? s.drivers[s.drivers.length - 1][1] || s.person : s.person;
+  const info = { session: s.id, label: s.label, repo: s.repo, agent: s.agent, host: s.person, machine: s.machine, folder: s.folder, mode: 'default', driver: drv, version: 1, people: [s.person, ...s.guests.filter(g => !g.left).map(g => g.name)].map(n => ({ name: n, connected: true })), running: null, pending: 0, state: 'idle' };
   return { k: 'live', s: s.id, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: s.label, info, items: [{ seq: 1, at: s.start, event: { e: 'info', info } }], earlier: 0 };
 }
 function pushLive() { for (const c of Object.values(W.comps)) for (const st of c.streams) for (const s of W.sessions) { const m = liveMsg(c, s); if (m) st.write(JSON.stringify(m) + '\n'); } }
+const shared = (t, a, b) => t.projects.filter(p => !p.archived && p.people.includes(a) && p.people.includes(b));
+const keyOf = n => crypto.createHash('sha256').update(n).digest('hex').slice(0, 8);
 
-/* ---------------- what each route answers ---------------- */
-// GET /api/team, as src/daemon/web/lifecycle.rs answers it
+/* ---------------- GET routes ---------------- */
+// GET /api/team (lifecycle.rs), with the new fields: team.relay, window, version
 function teamNow(c) {
-  const t = team(c), live = t ? t.people.filter(p => !p.removed) : [];
-  return { team: t ? { name: t.name, people: live.length, computers: live.reduce((a, p) => a + p.machines.length, 0), others: live.some(p => p.name !== me(c)) } : null, me: c.person || c.suggest, machine: c.machine, default_name: c.suggest };
+  const t = team(c), live = t ? t.people.filter(p => online(p) || active(p).length) : [];
+  return { team: t ? { name: t.name, people: live.length, computers: live.reduce((a, p) => a + active(p).length, 0), others: live.some(p => p.name !== me(c)), relay: t.relay || { kind: 'unset' } } : null,
+    me: c.person || c.suggest, machine: c.machine, default_name: c.suggest, version: '0.1.0', window: W.noWindow ? { ok: false, why: 'This computer has no screen for Huddle\u2019s window: no desktop session is running.' } : { ok: true, why: null } };
 }
-function teamView(c) {
-  const t = team(c); if (!t) return err('This computer is in no team.', 'no-team');
-  const cmp = W.compared[me(c)] || new Set();
-  return { name: t.name, since: t.since, pending_me: c.inviteMe && !c.inviteMe.used ? { words: c.inviteMe.words, hours: 24 } : null,
-    people: t.people.map(p => ({ name: p.name, me: p.name === me(c), joined: p.joined, by: p.by, removed: p.removed || null,
-      machines: p.machines.map(m => ({ name: m.name, joined: m.joined, by: m.by, online: m.online, since: m.since, via: m.via, here: m.port === c.port, compared: cmp.has(m.name) })) })) };
+// GET /api/people (actions.rs page_people)
+function peopleNow(c) {
+  const t = team(c), cmp = W.compared[me(c)] || new Set();
+  return { team: t.name, me: me(c), machine: c.machine, people: t.people.map(p => {
+    const act = active(p), ok = act.filter(m => cmp.has(m.name)).length;
+    const keys = p.name === me(c) ? 'you' : !ok ? 'unverified' : ok === act.length ? 'verified' : 'changed';
+    return { person: p.name, me: p.name === me(c), removed: !act.length, joined: p.joined, let_in_by: p.by, online: online(p), keys: act.length ? keys : null,
+      computers: p.machines.map(m => ({ machine: m.name, key: keyOf(m.name), me: m.port === c.port, active: !m.removed, removed_at: m.removed, joined: m.joined, let_in_by: m.by ? { person: m.by.split('/')[0], machine: m.by.split('/')[1] } : null,
+        online: m.online && !m.removed, link: m.online ? m.link : null, rtt_ms: m.online ? 24 : null, last_seen: m.online ? now() : m.seen, compared: p.name === me(c) ? null : cmp.has(m.name) })) };
+  }) };
 }
+// GET /api/view (web.rs), the day's sessions with the strands of those this person is in
 function view(c, q) {
-  const t = team(c), P = me(c);
+  const t = team(c), P = me(c), since = +q.since || midnight(now());
   const projects = t ? t.projects.filter(p => !p.archived && p.people.includes(P)) : [];
-  const may = (n, pr) => W.grants.filter(g => g.to === n && g.project === pr && g.until > now()).map(g => ({ right: g.right, words: g.right, grantor: g.from, grantee: g.to, grant: g.grant, session: g.session, until: g.until, mine: g.from === P }));
-  const vis = W.sessions.filter(s => projects.some(p => p.name === s.project) || s.person === P);
-  const sv = s => ({ id: s.id, label: s.label, person: s.person, machine: s.machine, agent: s.agent, repo: s.repo, branch: 'main', projects: [s.project], role: s.person === P ? (s.live ? 'host' : 'host') : s.guests.includes(P) ? 'guest' : null, mine: s.person === P, start: s.start, end: s.end, last_at: s.end || now(), online: s.online, live: s.live, line: { kind: 'status', text: s.text }, bucket_ms: 10 * MIN, activity: [[0, 3], [4, 6], [9, 2]], files: ['src/a.rs'], also_changing: [], messages: 0, strand: { drivers: [], marks: s.guests.map(g => ({ kind: 'joined', person: g, at: s.joinedAt || now() })), turns: [], older_turns: 0 } });
-  const v = { person: P, machine: c.machine, now: now(), since: +q.since || 0, until: now(), keep_days: 30,
-    projects: projects.map(p => ({ id: p.name, name: p.name, repos: p.repos, mine: p.owner === P, live_others: W.sessions.filter(s => s.project === p.name && s.live && s.person !== P).length,
+  const may = (n, pr) => W.grants.filter(g => g.grantee === n && g.project === pr && g.expires_at > now()).map(g => ({ right: g.right, words: g.right === 'drive' ? 'can drive' : g.right === 'approve' ? 'can approve' : 'can watch in full', grantor: g.grantor, grantee: g.grantee, grant: g.id, session: g.session, until: g.expires_at, mine: g.grantor === P }));
+  const vis = W.sessions.filter(s => (projects.some(p => p.name === s.project) || s.person === P) && (s.end == null || s.end >= since));
+  const bucket = Math.max(60000, Math.round((now() - since) / 96));
+  const sv = s => {
+    const inIt = s.person === P || s.guests.some(g => g.name === P);
+    const role = s.person === P ? (s.guests.length ? 'host' : 'own') : s.guests.some(g => g.name === P) ? 'guest' : null;
+    const act = {}; for (const a of s.acts) if (a <= now()) { const i = Math.floor((a - s.start) / bucket); act[i] = (act[i] || 0) + 1; }
+    return { id: s.id, label: s.label, person: s.person, machine: s.machine, agent: s.agent, repo: s.repo, branch: 'main', projects: [s.project], role, mine: s.person === P, start: s.start, end: s.end, last_at: s.end || now(), online: s.online, live: s.live,
+      line: s.text ? { kind: 'status', text: s.text } : null, bucket_ms: bucket, activity: Object.entries(act).map(([i, n]) => [+i, n]), files: s.files, also_changing: s.overlaps.map(o => o.file), overlaps: s.overlaps, messages: W.messages.filter(m => m.from_session === s.id || m.to_session === s.id).length,
+      strand: inIt ? { drivers: s.drivers, marks: s.guests.flatMap(g => [{ at: g.at, kind: 'joined', person: g.name }, ...(g.left ? [{ at: g.left, kind: 'left', person: g.name }] : [])]), turns: s.turns.map((a, i) => ({ id: i + 1, source: 'host', by: null, suggested_by: null, at: a, end: a + 4 * MIN, how: 'done', lines: 'counted', files: 1, added: 3, removed: 1, tools: 4, failed: 0 })), older_turns: 0 } : undefined };
+  };
+  const v = { person: P, machine: c.machine, now: now(), since, until: now(), keep_days: 30,
+    projects: projects.map(p => ({ id: p.name, name: p.name, repos: p.repos, mine: true, live_others: W.sessions.filter(s => s.project === p.name && s.live && s.person !== P).length,
       people: p.people.map(n => ({ name: n, me: n === P, online: t && person(t, n) ? online(person(t, n)) : true, machines: [], may: may(n, p.name) })) })),
-    sessions: vis.map(sv), earlier: [], messages: [], waiting: (W.waiting[P] || []) };
+    sessions: vis.map(sv), earlier: [], messages: W.messages.filter(m => m.at >= since), waiting: W.waiting[P] || [] };
   if (q.session) { const s = W.sessions.find(x => x.id === q.session); if (s) v.detail = { session: s.id, role: s.person === P ? 'host' : 'guest', turns: [], older_turns: 0 }; }
-  return { team: team(c) ? team(c).name : null, view: v, live: vis.filter(s => s.live && (s.person === P || s.guests.includes(P))).map(s => ({ session: s.id, role: s.person === P ? 'host' : 'guest' })), ready: {} };
+  return { team: t ? t.name : null, view: v, live: vis.filter(s => s.live && (s.person === P || s.guests.some(g => g.name === P))).map(s => ({ session: s.id, role: s.person === P ? 'host' : 'guest' })), ready: {} };
 }
-function computerView(c) {
-  return { machine: c.machine, os: c.os, key: c.key, team: c.team, service: c.service, app: c.app, version: '0.1.0', agents: c.agents.map(a => ({ id: a.id, name: a.name, state: a.state, note: a.note, files: a.files || [], days: a.days, connected_at: a.connected_at })),
-    days_from: now() - 13 * DAY, settings: c.settings, folders_seen: c.folders_seen, history_bytes: c.history_bytes };
+// GET /api/team/days: NEW (docs/page-api.md)
+function days(c) {
+  const t = team(c), P = me(c), from = midnight(now(), 13) - DAY;
+  const ok = h => h.person === P || shared(t, P, h.person).some(p => p.name === h.project);
+  return { now: now(), from: Math.max(from, t.since), keep_days: 14, sessions: W.hist.filter(h => ok(h) && h.end >= from).map(h => ({ person: h.person, start: h.start, end: h.end, project: h.project, together: h.person === P ? [] : h.together })) };
 }
-function doctor(c) {
-  const k = W.doctor[me(c)] || 'fine', at = now() - 12 * MIN;
-  if (c.checking) return { running: true, done: 6, total: 12, step: 'can this computer reach dana-desktop?', checks: [] };
-  const ok = [['service', 'Huddle runs in the background', 'It starts when you log in.'], ['claude', 'Claude Code has Huddle', 'Tools and hooks in place.'], ['peer-bob', 'This computer reaches bob-mbp', 'Directly.'], ['record', 'The record of approvals checks out', 'Every signature good.'], ['window', 'Windows can open here', 'For codes and approvals.']];
-  const checks = ok.map(([id, title, detail]) => ({ id, title, detail, state: 'ok' }));
-  if (k === 'problems') { checks[1] = { id: 'claude', title: 'Claude Code lost Huddle\u2019s hooks', detail: `Something rewrote ~/.claude/settings.json at 11:02. ${BAD}`, state: 'problem', fix: true, fix_label: 'Put them back' }; checks.push({ id: 'peer-dana', title: 'dana-desktop did not answer', detail: 'It is offline, so this says nothing about the network.', state: 'unknown' }); }
-  return { at, running: false, checks };
+function agentsNow(c) {
+  const since = now() - 14 * DAY;
+  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), last_hook: a.sessions.length ? Math.max(...a.sessions) : null })),
+    not_found: c.agents.missing, service: c.service, since };
 }
-function rights(c, who) {
-  const P = me(c), t = team(c), shared = t.projects.filter(p => p.people.includes(P) && p.people.includes(who) && !p.archived);
-  const g = x => ({ grant: x.grant, right: x.right, project: x.project, session: x.session, until: x.until, pending: !!x.pending });
-  return { gave: W.grants.filter(x => x.from === P && x.to === who && x.until > now()).map(g), got: W.grants.filter(x => x.from === who && x.to === P && x.until > now()).map(g),
-    max_hours: c.settings.grants_max_hours, projects: shared.map(p => p.name), sessions: W.sessions.filter(s => s.person === P && shared.some(p => p.name === s.project)).map(s => ({ id: s.id, label: s.label, project: s.project })),
-    inbound: c.settings.inbound_people[who] || c.settings.inbound, inbound_default: c.settings.inbound,
-    waiting: who === 'dana' ? [{ text: 'A request of your Claude in retry-timeouts. bob may answer it too.' }] : [] };
+function health(c, peer) {
+  const sec = (title, checks) => ({ title, checks: checks.map(([state, what, detail, todo]) => ({ state, what, detail, todo: todo || null })) });
+  const bad = c.health === 'problems';
+  const s = [
+    sec('Huddle on this computer', [['ok', 'Huddle runs', 'Version 0.1.0, started at 08:02.'], ['ok', 'It starts when you log in', 'A systemd user service.'], ['ok', 'Windows can open here', 'zenity was found.']]),
+    sec('Agents', [bad ? ['problem', 'Claude Code lost Huddle\u2019s hooks', `Something rewrote ~/.claude/settings.json at 11:02. ${BAD}`, 'Connect Claude Code again'] : ['ok', 'Claude Code has Huddle\u2019s tools and hooks', '~/.claude/settings.json and ~/.claude.json.'], ['problem', 'Codex runs no hooks yet', 'No Codex session has reached Huddle.', 'Type /hooks in Codex and trust Huddle\u2019s two entries'], ['ok', 'The approval gate is written', 'In Claude Code and Codex.']]),
+    sec('The team', [['ok', 'In acme as alice', 'Five people, six computers.'], ['ok', 'The record of approvals checks out', 'Every row is signed and in order.']]),
+    sec('The network', [['ok', 'bob-mbp answers', 'Directly, in 24 ms.'], ['ok', 'carol-linux answers', 'Through relay.acme.dev, in 61 ms.'], ['unknown', 'dana-desktop did not answer', 'It is offline, so this could not be checked.'], ...(peer ? [['ok', `${peer}\u2019s computers answer`, 'Directly.']] : [])]),
+  ];
+  return { at: now(), sections: s, report: `Huddle report\n${new Date(now()).toISOString()}\n` + s.map(x => x.title + '\n' + x.checks.map(k => `  ${k.state}: ${k.what}`).join('\n')).join('\n'), repairs: bad ? [{ id: 'agents', agents: ['claude'], window: true }] : [] };
+}
+function get(c, url, q) {
+  const t = team(c), P = me(c);
+  switch (url) {
+    case '/api/team': return teamNow(c);
+    case '/api/people': return t ? peopleNow(c) : no('This computer is in no team yet.');
+    case '/api/people/words': { const p = person(t, q.person); if (!p) return no('No one of that name.'); return { person: p.name, words: WORDS, digest: 'ab'.repeat(32), status: peopleNow(c).people.find(x => x.person === p.name).keys, mine: active(person(t, P)).map(m => `${m.name} (${keyOf(m.name)})`), theirs: active(p).map(m => `${m.name} (${keyOf(m.name)})`), legacy: false }; }
+    case '/api/team/days': return t ? days(c) : no('This computer is in no team yet.');
+    case '/api/rights': return W.grants.filter(g => g.grantor === P || g.grantee === P).map(g => ({ id: g.id, grantor: g.grantor, grantee: g.grantee, right: g.right, project: g.project, session: g.session, label: g.session, machine: null, to: [], issued_at: g.issued_at, expires_at: g.expires_at, state: g.expires_at > now() ? 'live' : 'expired', mine: g.grantor === P, watching: [] }));
+    case '/api/settings': { const v = { ...c.settings }; for (const [n, x] of Object.entries(c.people_inbound)) v['inbound.people.' + n] = x; return { values: v, defaults: {}, restart: ['lan', 'port', 'debug_log', 'tray'], pending_restart: [], warning: null, menu_bar: false, file: '~/.config/huddle/config.toml' }; }
+    case '/api/agents': return agentsNow(c);
+    case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
+    case '/api/history': return c.history;
+    case '/api/health': return health(c, q.peer);
+    case '/api/projects': return { projects: t.projects.filter(p => !p.archived && p.people.includes(P)).map(p => ({ id: p.name, name: p.name, repos: p.repos, people: Object.fromEntries(p.people.map(n => [n, active(person(t, n) || { machines: [] }).map(m => m.name)])), admins: p.admins, owner: p.owner, mine: true, left_out: p.left_out, keys: {} })), repos_seen_here: ['acme/payments', 'acme/billing', 'acme/web', `acme/${BAD}`] };
+    case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
+    case '/api/approvals': return { inbound: [], outbound: [] };
+    case '/api/record': return { v: 1, kind: 'huddle-approvals', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
+    case '/api/record/rows': return { count: 112, since: now() - 50 * DAY, rows: W.record };
+    case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
+    case '/api/view': return view(c, q);
+    case '/api/confirm': { const x = c.confirms.get(q.ticket); if (!x) return { state: 'refused', message: 'The window is closed.' }; return x.state === 'pending' ? { state: 'pending', message: '' } : { state: x.state, message: x.said }; }
+  }
+  return null;
 }
 
 /* ---------------- POST routes ---------------- */
-// POST /api/team/<what>, as src/daemon/web/lifecycle.rs answers it
+// POST /api/team/<what> (lifecycle.rs)
 function teamPost(c, what, b) {
   const t = team(c);
-  const holds = text => { const tm = Object.values(W.teams).find(x => x.link === text); if (tm) return { kind: 'link', team: tm.name, computers: Math.min(3, tm.people.reduce((a, p) => a + p.machines.length, 0)), own_relay: false };
+  const holds = text => { const tm = Object.values(W.teams).find(x => x.link === text); if (tm) return { kind: 'link', team: tm.name, computers: Math.min(3, tm.people.reduce((a, p) => a + active(p).length, 0)), own_relay: !!tm.relay?.url };
     if (Object.values(W.teams).some(x => (x.old || []).includes(text))) return refused('this team link was replaced; ask for the new one', 'old');
     if (/^[a-z]+(-[a-z]+){3}$/.test(text)) return { kind: 'words' };
     return refused('that is not a Huddle invite', 'bad'); };
   const here = () => teamNow(c).team;
   switch (what) {
     case 'start': {
-      if (c.team) return { error: `already in team '${c.team}'` };
-      if (!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(b.name || '')) return { error: 'a team name needs letters or digits' };
-      const person = b.person || c.suggest;
-      return { team: b.name, person, machine: c.machine, restart: restart(c, () => { W.teams[b.name] = { name: b.name, since: now(), link: 'hd1-' + hex() + hex(), people: [{ name: person, joined: now(), by: null, machines: [{ name: c.machine, joined: now(), by: null, port: c.port, online: true, since: null, via: null }] }], projects: [] }; c.team = b.name; c.person = person; W.compared[person] = new Set(); }) };
+      if (c.team) return no(`already in team '${c.team}'`);
+      if (!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(b.name || '')) return no('a team name needs letters or digits');
+      const p = b.person || c.suggest;
+      return { team: b.name, person: p, machine: c.machine, restart: restart(c, () => { W.teams[b.name] = { name: b.name, since: now(), link: 'hd1-' + hex() + hex(), relay: b.relay || { kind: 'unset' }, people: [{ name: p, joined: now(), by: null, machines: [{ ...mach(c.machine, now(), null), port: c.port }] }], projects: [], gate: [] }; c.team = b.name; c.person = p; W.compared[p] = new Set(); }) };
     }
     case 'read': { const r = holds(String(b.link || '').trim()); return r.error ? r : { ...r, here: here() }; }
     case 'join': {
@@ -190,145 +291,113 @@ function teamPost(c, what, b) {
       const tm = w ? W.teams[w.team] : W.teams[r.team];
       if (c.team && !b.leave) return refused(`already in team '${c.team}'`, 'other');
       if (W.offline) return refused("couldn't reach any machine on the link", w ? 'unanswered' : 'offline');
-      const person = b.person || c.suggest;
-      if (!/[a-z0-9]/i.test(person)) return refused('a name needs letters or digits', 'name');
-      if (w && w.kind === 'me' && person !== w.person) return refused(`this invite is for ${w.person}'s own machines`, 'theirs', { person: w.person });
-      if (!(w && w.kind === 'me') && person && tm.people.some(p => p.name === person)) return refused(`'${person}' is already in this team; join with another name (--as)`, 'taken');
+      const p = b.person || c.suggest;
+      if (!/[a-z0-9]/i.test(p)) return refused('a name needs letters or digits', 'name');
+      if (w && w.kind === 'me' && p !== w.person) return refused(`this invite is for ${w.person}'s own machines`, 'theirs', { person: w.person });
+      if (!(w && w.kind === 'me') && tm.people.some(x => x.name === p)) return refused(`'${p}' is already in this team; join with another name (--as)`, 'taken');
       const host = Object.values(W.comps).find(x => x.team === tm.name && x.port !== c.port);
-      return { team: tm.name, person, machine: c.machine, left: null, restart: restart(c, () => {
+      return { team: tm.name, person: p, machine: c.machine, left: null, restart: restart(c, () => {
         if (w) w.used = true;
-        const mm = { name: c.machine, joined: now(), by: host ? host.machine : null, port: c.port, online: true, since: null, via: 'direct' };
-        if (w && w.kind === 'me') { tm.people.find(p => p.name === person).machines.push(mm); if (host) host.inviteMe = null; }
-        else { const inviter = host ? host.person : tm.people[0].name; tm.people.push({ name: person, joined: now(), by: inviter, machines: [mm] }); }
-        c.team = tm.name; c.person = person; W.compared[person] = W.compared[person] || new Set();
+        const mm = { ...mach(c.machine, now(), host ? `${host.person}/${host.machine}` : null), port: c.port };
+        if (w && w.kind === 'me') person(tm, p).machines.push(mm);
+        else tm.people.push({ name: p, joined: now(), by: host ? host.person : tm.people[0].name, machines: [mm] });
+        c.team = tm.name; c.person = p; W.compared[p] = W.compared[p] || new Set();
       }) };
     }
     case 'leave': {
-      if (!b.force && !t.people.some(p => p.name !== me(c) && p.machines.some(m => m.online))) return { error: 'no teammate is online to hear that you left; leave anyway with --force' };
+      if (!b.force && !t.people.some(p => p.name !== me(c) && online(p))) return no('no teammate is online to hear that you left; leave anyway with --force');
       return { said: `Left ${t.name}.`, restart: restart(c, () => { const p = person(t, me(c)); p.machines = p.machines.filter(m => m.port !== c.port); c.team = null; c.person = null; }) };
     }
-    case 'link': if (b.new) { t.old = [...(t.old || []), t.link]; t.link = 'hd1-' + hex() + hex(); change(c); } return { team: t.name, link: t.link, line: `huddle join ${t.link}` };
+    case 'link': if (b.new) { t.old = [...(t.old || []), t.link]; t.link = 'hd1-' + hex() + hex(); change(); } return { team: t.name, link: t.link, line: `huddle join ${t.link}` };
     case 'words': {
-      if (b.me) return { confirm: confirmFor(c, () => { const words = four(); W.words[words] = { kind: 'me', team: t.name, person: me(c) }; c.inviteMe = { words }; }, 'The words are made.').confirm };
+      if (b.me) return confirmFor(c, () => { const words = four(); W.words[words] = { kind: 'me', team: t.name, person: me(c) }; c.inviteMe = words; }, 'The words are maple-river-cloud-seven. Type them on your other computer within 24 hours.');
       const words = four(); W.words[words] = { kind: 'words', team: t.name }; return { kind: 'words', words, link: words, hours: b.hours || 24 };
     }
   }
   return null;
 }
-// POST /api/people: proposed (docs/page-api.md)
-function peoplePost(c, b) {
-  const t = team(c), p = person(t, b.person); if (!p) return err('No one of that name.');
-  if (b.machine) { p.machines = p.machines.filter(m => m.name !== b.machine); change(c); return { said: `${b.machine} is out of ${t.name}.` }; }
-  p.removed = now(); t.projects.forEach(pr => { pr.people = pr.people.filter(n => n !== p.name); }); change(c); return { said: `${p.name} is out of ${t.name}.` };
-}
 function post(c, url, b) {
   const t = team(c), P = me(c);
   switch (url) {
-    case '/api/people': return peoplePost(c, b);
-    case '/api/keys': {
-      if (b.act === 'compare') { if (W.noWindow) return err('Huddle could not open its window. It needs a desktop session; on Linux it also needs zenity or kdialog, and neither was found.', 'no-window'); return confirmFor(c, () => { for (const m of person(t, b.person).machines) W.compared[P].add(m.name); }, `Compared. ${b.person}\u2019s computers count as checked here.`); }
-      if (b.act === 'forget') { for (const m of person(t, b.person).machines) W.compared[P].delete(m.name); change(c); return { said: 'Forgotten.' }; }
-      break;
+    case '/api/people/remove': {
+      const [n, m] = String(b.who).split('/'), p = person(t, n); if (!p) return no('No one of that name.');
+      if (m) { const x = p.machines.find(y => y.name === m); if (x) { x.removed = now(); x.online = false; } change(); return said(`${m} is out of ${t.name}.`); }
+      p.machines.forEach(x => { x.removed = now(); x.online = false; }); t.projects.forEach(pr => { pr.people = pr.people.filter(y => y !== n); }); change(); return said(`${n} is out of ${t.name}.`);
     }
-    case '/api/rights': {
-      if (b.act === 'drop') { W.grants = W.grants.filter(g => g.grant !== b.grant); change(c); return { said: 'Dropped.' }; }
-      if (b.act === 'revoke-all') { W.grants = W.grants.filter(g => !(g.from === P && g.to === b.person)); change(c); return { said: 'Everything taken back.' }; }
-      break;
+    case '/api/people/compare': return confirmFor(c, () => { for (const m of active(person(t, b.person))) W.compared[P].add(m.name); change(); }, `Compared. ${b.person}\u2019s computers count as checked here.`);
+    case '/api/people/forget': { for (const m of person(t, b.person).machines) W.compared[P].delete(m.name); change(); return said('Forgotten.'); }
+    case '/api/rights/give': return confirmFor(c, () => { W.grants.push({ id: 'g' + (W.seq++), grantor: P, grantee: b.to, right: b.right, project: b.project || 'payments-api', session: b.session || null, issued_at: now(), expires_at: now() + b.minutes * MIN }); change(); }, `Given to ${b.to}.`);
+    case '/api/rights/take': { const n = W.grants.length; W.grants = W.grants.filter(g => !(b.grant ? g.id === b.grant : b.to ? g.grantor === P && g.grantee === b.to : b.all)); change(); return said(n === W.grants.length ? 'Nothing to take back.' : 'Taken back.'); }
+    case '/api/settings': {
+      const k = Object.keys(b.changes)[0], v = b.changes[k], s = c.settings;
+      const raise = k === 'inbound.default' || k.startsWith('inbound.people.') ? v === 'accept' : ['share_paths', 'share_unmanaged', 'activity.capture', 'lan'].includes(k) ? !!v : k === 'grants.max_hours' ? v > s['grants.max_hours'] : false;
+      const apply = () => { if (k.startsWith('inbound.people.')) c.people_inbound[k.slice(15)] = v; else s[k] = v; };
+      if (raise) return confirmFor(c, apply, 'Saved.');
+      if (['lan', 'port', 'debug_log', 'tray'].includes(k)) { apply(); return { said: ['Saved. Huddle starts again to use it.'], restart: restart(c) }; }
+      apply(); return { said: ['Saved.'] };
     }
-    case '/api/grant': return confirmFor(c, () => { W.grants.push({ grant: 'g' + (W.seq++), from: P, to: b.to, right: b.right, project: b.project, session: b.session || null, until: now() + b.minutes * MIN }); }, `Given to ${b.to}.`);
+    case '/api/agents': {
+      const out = {};
+      if (b.disconnect?.length || b.service === false) { for (const a of c.agents.list) if (b.disconnect?.includes(a.id)) a.state = 'found'; if (b.service === false) c.service = false; out.said = ['Done.']; }
+      if (b.connect?.length || b.service === true) Object.assign(out, confirmFor(c, () => { for (const a of c.agents.list) if (b.connect.includes(a.id)) a.state = a.id === 'codex' ? 'unfinished' : 'connected'; if (b.service) c.service = true; }, 'Connected.'));
+      return out;
+    }
+    case '/api/agents/take-off': return { said: ['Huddle came out of Claude Code and Codex.'], stopping: true, next: 'Huddle\u2019s app entry and its login service go now, and Huddle stops here, so this page closes. Your team stays on this computer: setting Huddle up again brings it back as it was.' };
+    case '/api/folders': {
+      if (b.off) { c.folders_off.push(b.folder); return { said: `Sessions in ${b.folder} stay off the network.`, restart: restart(c) }; }
+      return confirmFor(c, () => { c.folders_off = c.folders_off.filter(f => f !== b.folder); restart(c); }, 'Huddle starts again.');
+    }
+    case '/api/relay': return confirmFor(c, () => { t.relay = b.relay || (b.url ? { kind: 'own', url: b.url } : { kind: 'none' }); restart(c); }, 'Huddle starts again with the new relay.');
+    case '/api/relay/test': return c.relayTest === 'ok' && !/fail|bad/.test(b.url) ? { ok: true, ms: 38, said: `Reached ${b.url} in 38 ms. It is a Huddle relay.` } : { ok: false, said: `Nothing answered at ${b.url} on port 443.` };
+    case '/api/sessions/new': return confirmFor(c, () => { const id = 's' + (W.seq++); const repo = (c.ran.find(r => r.folder === b.folder) || {}).repo || 'acme/payments', pj = (t.projects.find(p => p.repos.includes(repo)) || { name: 'payments-api' }).name; W.sessions.push(ses(id, path.basename(b.folder) + '-' + id, P, c.machine, pj, now(), null, { live: true, folder: b.folder, repo, text: 'Started live from the page.' })); change(); }, 'Started. People in the project can join.');
+    case '/api/history/clear': c.history = { ...c.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, snapshot_bytes: 0, oldest: null }; return { said: 'Deleted what was kept.', history: c.history };
+    case '/api/health/repair': if (b.repairs.includes('agents')) return confirmFor(c, () => { c.health = 'fine'; }, 'Put back.'); return { said: 'The agents\u2019 settings were as they should be.' };
+    case '/api/projects/create': {
+      if (t.projects.some(p => p.name === b.name)) return no('There is a project of that name.');
+      t.projects.push({ name: b.name, owner: P, admins: [P], people: [P], repos: b.repos, left_out: [] }); change();
+      const out = { said: `Project ${b.name} is made. Only you are in it.`, project: b.name };
+      if (b.people?.length) Object.assign(out, confirmFor(c, () => { t.projects.find(p => p.name === b.name).people.push(...b.people); change(); }, 'Added.'));
+      return out;
+    }
+    case '/api/projects/change': {
+      const pr = t.projects.find(p => p.name === b.project); if (!pr) return no('No such project.');
+      const out = {};
+      if (b.remove?.length || b.remove_repos?.length || b.remove_admins?.length || b.archive) { pr.people = pr.people.filter(n => !(b.remove || []).includes(n)); pr.repos = pr.repos.filter(r => !(b.remove_repos || []).includes(r)); pr.admins = pr.admins.filter(n => !(b.remove_admins || []).includes(n)); if (b.archive) pr.archived = true; change(); out.said = b.archive ? `${pr.name} ended.` : 'Taken out.'; }
+      if (b.add?.length || b.add_repos?.length || b.add_admins?.length) Object.assign(out, confirmFor(c, () => { for (const n of b.add || []) { if (!pr.people.includes(n)) pr.people.push(n); pr.left_out = pr.left_out.filter(x => !x.startsWith(n + '/')); } pr.repos.push(...(b.add_repos || [])); pr.admins.push(...(b.add_admins || [])); change(); }, 'Added.'));
+      return Object.keys(out).length ? out : no('Nothing to change.');
+    }
+    case '/api/gate/set': {
+      const g = t.gate.find(x => x.project === b.project), keep = g && g.rules.every(r => b.rules.includes(r)) && (g.approvers.length ? b.approvers.length && b.approvers.every(a => g.approvers.includes(a)) : !b.approvers.length);
+      const apply = () => { t.gate = t.gate.filter(x => x.project !== b.project).concat([{ project: b.project, rules: b.rules, approvers: b.approvers, wait_secs: b.wait_secs || 300 }]); change(); };
+      if (!g || keep) { apply(); return { said: 'The agents\u2019 settings were as they should be.', gate: get(c, '/api/gate', {}) }; }
+      return confirmFor(c, apply, 'The rules are set.');
+    }
+    case '/api/gate/clear': return confirmFor(c, () => { t.gate = t.gate.filter(x => x.project !== b.project); }, 'No rules now.');
+    case '/api/gate/off': return confirmFor(c, () => { c.gate_here = false; }, 'The gate is off on this computer.');
+    case '/api/gate/on': c.gate_here = true; return { said: 'The gate is on.', gate: get(c, '/api/gate', {}) };
+    case '/api/approvals/refuse': W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== b.request); change(); return said(`Refused. ${b.note ? 'Your note went with it.' : ''}`.trim());
+    case '/api/record/check': { const ok = Array.isArray(b.copy?.rows); return { report: { ok, rows: ok ? b.copy.rows.length : 0, failures: ok ? [] : [{ check: 'not a record', detail: `Huddle could not read it as a record of approvals. ${BAD}` }], warnings: [], counts: {} }, held_to_this_team: true, person: b.copy?.person || '', machine: 'abcd1234' }; }
+    case '/api/grant': return confirmFor(c, () => { W.grants.push({ id: 'g' + (W.seq++), grantor: P, grantee: b.to, right: b.right, project: b.project, session: b.session || null, issued_at: now(), expires_at: now() + b.minutes * MIN }); change(); }, `Given to ${b.to}.`);
     case '/api/view-act': {
       const a = b.action;
-      if (a.act === 'revoke') { W.grants = W.grants.filter(g => g.grant !== a.grant); change(c); return { said: 'Taken back.' }; }
-      if (a.act === 'refuse') { W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== a.id); return { said: `Refused. ${a.note ? 'Your note went with it.' : ''}`.trim() }; }
-      if (a.act === 'ask') return { said: `Asked. ${a.person} sees it now.` };
-      if (a.act === 'approval') return confirmFor(c, () => { W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== a.id); }, 'Approved.');
-      return { said: 'Done.' };
+      if (a.act === 'revoke') { W.grants = W.grants.filter(g => g.id !== a.grant); change(); return said('Taken back.'); }
+      if (a.act === 'held') { W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== a.id); const m = W.messages.find(x => x.id === a.id); if (m) m.stage = a.pass ? 'given' : 'refused'; change(); return said(a.pass ? 'Passed on to your agent.' : 'Refused. The sender is told it was not passed on.'); }
+      if (a.act === 'approval') return confirmFor(c, () => { W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== a.id); change(); }, 'Approved.');
+      return said('Done.');
     }
-    case '/api/settings': {
-      const s = c.settings, raise = { 'inbound.default': v => v === 'accept', 'inbound.people': v => v === 'accept', share_paths: v => v, share_unmanaged: v => v, 'activity.capture': v => v, lan: v => v, 'grants.max_hours': v => v > s.grants_max_hours, 'folders.on': () => true };
-      const apply = () => {
-        if (b.key === 'inbound.default') s.inbound = b.value; else if (b.key === 'inbound.people') s.inbound_people[b.person] = b.value;
-        else if (b.key === 'folders.off') s.folders_off.push(b.value); else if (b.key === 'folders.on') s.folders_off = s.folders_off.filter(f => f !== b.value);
-        else { const k = { 'grants.max_hours': 'grants_max_hours', 'activity.capture': 'activity_capture', 'activity.keep_days': 'activity_keep_days', 'activity.max_events': 'max_events', 'activity.overlap_minutes': 'overlap_minutes', 'history.keep_days': 'history_keep_days' }[b.key] || b.key; s[k] = b.key === 'relay' && b.value === 'default' ? null : b.value; }
-      };
-      if (b.key === 'relay') return confirmFor(c, () => { apply(); }, 'Huddle starts again to use the new relay.');
-      if (raise[b.key] && raise[b.key](b.value)) return confirmFor(c, apply, 'Saved.');
-      apply(); return { said: b.key === 'folders.off' ? `Saved. Sessions in ${b.value} stay off the network.` : 'Saved.' };
-    }
-    case '/api/computer': {
-      if (b.act === 'connect') return confirmFor(c, () => { for (const a of c.agents) if (b.agents.includes(a.id)) { a.state = a.id === 'codex' ? 'unfinished' : 'connected'; a.days = a.days.length ? a.days : Array(14).fill(0); a.connected_at = now(); if (a.id === 'codex') a.note = 'No Codex session has reached Huddle yet. If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries.'; } c.service = b.service; }, 'Connected.');
-      if (b.act === 'remove') return { said: 'Huddle came out of your agents and no longer starts when you log in. You can close this page.' };
-      if (b.act === 'history-clear') { c.history_bytes = 0; return { said: 'Deleted. Nothing is kept now.' }; }
-      break;
-    }
-    case '/api/doctor': {
-      if (b.act === 'run') { c.checking = true; setTimeout(() => { c.checking = false; }, 600); return { said: 'Checking.' }; }
-      if (b.act === 'fix') return confirmFor(c, () => { W.doctor[P] = 'fine'; }, 'Put back.');
-      if (b.act === 'peer') return { said: `Reached ${b.person}\u2019s computers directly.` };
-      if (b.act === 'relay') return { said: 'This computer reached the relay, and bob-studio through it.' };
-      if (b.act === 'report') return { said: 'Saved as huddle-report.txt in Downloads. Read it before you send it to anyone.' };
-      break;
-    }
-    case '/api/approvals': {
-      if (b.act === 'export') return { said: `Saved as huddle-approvals${b.redact ? '-redacted' : ''}.json in Downloads.` };
-      if (b.act === 'check') { let ok = true; try { JSON.parse(b.text); } catch (e) { ok = false; } return { ok, checks: [{ ok, title: ok ? 'The chain is whole' : 'It is not a record', detail: ok ? `4 requests. None is missing or changed. ${BAD}` : 'Huddle could not read it as a record of approvals.' }, { ok, title: 'Every signature is good', detail: 'Signed by keys this computer knows.' }] }; }
-      break;
-    }
-    case '/api/project': {
-      const pr = t.projects.find(p => p.name === b.name);
-      if (b.act === 'create') { if (pr) return err('There is a project of that name.'); t.projects.push({ name: b.name, owner: P, admins: [P], people: [P], repos: b.repos, waiting: [], gate: null }); change(c); return { said: `${b.name} is made.` }; }
-      if (b.act === 'add') return confirmFor(c, () => { pr.people.push(b.person); }, `${b.person} is in ${b.name}.`);
-      if (b.act === 'remove') { pr.people = pr.people.filter(n => n !== b.person); change(c); return { said: `${b.person} is out of ${b.name}.` }; }
-      if (b.act === 'let') return confirmFor(c, () => { pr.waiting = pr.waiting.filter(w => w.machine !== b.machine); }, `${b.machine} is in.`);
-      if (b.act === 'admin') { if (b.on) return confirmFor(c, () => pr.admins.push(b.person), 'Done.'); pr.admins = pr.admins.filter(n => n !== b.person); return { said: 'Taken back.' }; }
-      if (b.act === 'repo') { if (b.on) return confirmFor(c, () => pr.repos.push(b.repo), 'Added.'); pr.repos = pr.repos.filter(r => r !== b.repo); return { said: 'Taken out.' }; }
-      if (b.act === 'archive') { pr.archived = true; change(c); return { said: `${b.name} ended.` }; }
-      break;
-    }
-    case '/api/gate': {
-      if (b.act === 'off') return confirmFor(c, () => { c.gate_here = false; }, 'Off here.');
-      if (b.act === 'on') { c.gate_here = true; return { said: 'On here.' }; }
-      const pr = t.projects.find(p => p.name === b.project), g = pr.gate || { tools: 'off', approvers: [], wait_s: 300 };
-      const order = ['off', 'push', 'commands', 'changes', 'all'], looser = order.indexOf(b.tools) < order.indexOf(g.tools) || b.wait_s > g.wait_s || b.approvers.some(a => !g.approvers.includes(a));
-      const apply = () => { pr.gate = { tools: b.tools, approvers: b.approvers, wait_s: b.wait_s }; };
-      if (looser) return confirmFor(c, apply, 'Saved.'); apply(); return { said: 'Saved. Stricter rules apply at once.' };
-    }
-    case '/api/folders': { const p = String(b.path || ''); if (!p.startsWith('/') && !p.startsWith('~')) return { ok: false, why: 'A full path starts with / or ~.' }; return { ok: true, repo: p.includes('web') ? 'acme/web' : null, in_project: p.includes('web') }; }
-    case '/api/start-new': return confirmFor(c, () => {
-      const id = 's' + (W.seq++), label = path.basename(b.folder) + '-' + id;
-      W.sessions.push({ id, label, person: P, machine: c.machine, agent: b.agent, project: b.project, repo: t.projects.find(p => p.name === b.project)?.repos[0], start: now(), end: null, live: true, guests: [], text: 'Started live from the page.', online: true, folder: b.folder });
-    }, 'Started. People in the project can join.');
     case '/api/join': {
       const s = W.sessions.find(x => (x.label === b.session || x.id === b.session) && x.person === b.host);
-      if (!s) return err('No such session.');
-      const ok = W.grants.some(g => g.from === b.host && g.to === P && g.right === 'watch-full' && g.until > now());
+      if (!s) return no('No such session.');
+      const ok = W.grants.some(g => g.grantor === b.host && g.grantee === P && g.right === 'watch-full' && g.expires_at > now());
       if (!ok) return { joined: { joined: false, why: `${b.host} has not let you watch in full` } };
-      if (!s.guests.includes(P)) { s.guests.push(P); s.joinedAt = now(); }
-      change(c); return { joined: { joined: true } };
+      if (!s.guests.some(g => g.name === P)) s.guests.push({ name: P, at: now() });
+      change(); return { joined: { joined: true } };
     }
     case '/api/act': {
-      const a = b.action; if (a.act === 'leave') { const s = W.sessions.find(x => x.id === b.session); if (s) s.guests = s.guests.filter(g => g !== P); change(c); return { said: 'You left.' }; }
-      return { said: 'Done.' };
+      const a = b.action; if (a.act === 'leave') { const s = W.sessions.find(x => x.id === b.session); const g = s?.guests.find(x => x.name === P); if (g) g.left = now(); change(); return said('You left.'); }
+      return said('Done.');
     }
-    case '/api/start': case '/api/bind': return err('Nothing to do here in the stub.');
-  }
-  return null;
-}
-function get(c, url, q) {
-  switch (url) {
-    case '/api/team': return teamNow(c);
-    case '/api/people': return teamView(c);
-    case '/api/keys': { const t = team(c); const p = person(t, q.person); const cmp = W.compared[me(c)] || new Set(); return { words: WORDS, mine: person(t, me(c)).machines.map(m => ({ machine: m.name, key: c.key })), theirs: p.machines.map(m => ({ machine: m.name, key: 'C2A8 5E10', compared: cmp.has(m.name) })) }; }
-    case '/api/rights': return rights(c, q.person);
-    case '/api/computer': return computerView(c);
-    case '/api/doctor': return doctor(c);
-    case '/api/approvals': { const days = []; for (const e of W.approvals) { const d = new Date(e.at).toDateString() === new Date().toDateString() ? 'Today' : 'Yesterday'; let x = days.find(y => y.day === d); if (!x) days.push(x = { day: d, entries: [] }); x.entries.push(e); } return { count: 112, since: now() - 50 * DAY, days }; }
-    case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
-    case '/api/projects': { const t = team(c); return { projects: t.projects.filter(p => !p.archived && p.people.includes(me(c))), gate_here: c.gate_here, repos_seen: ['acme/payments-worker', 'acme/web', `acme/${BAD}`] }; }
-    case '/api/folders': return { folders: [{ path: '~/code/payments', repo: 'acme/payments', sessions: 12, last: now() - HOUR, days: [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1] }, { path: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: 3, last: now() - 3 * DAY, days: [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0] }, { path: `~/work/${BAD}`, repo: 'acme/payments', sessions: 1, last: now() - 13 * DAY, days: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }] };
-    case '/api/week': return { days: [{ day: 'Mon 21 Dec', sessions: [{ person: 'alice', from: 9, to: 12.5 }, { person: 'bob', from: 9.5, to: 11 }, { person: 'dana', from: 10, to: 15 }], count: 3, files: 31, top: `config.rs ${BAD}` }, { day: 'Fri 18 Dec', sessions: [{ person: 'eli', from: 11, to: 16 }], count: 1, files: 12, top: null }] };
-    case '/api/view': return view(c, q);
-    case '/api/confirm': { const x = c.confirms.get(q.ticket); if (!x) return { state: 'gone', message: 'The window is closed.' }; return x.state === 'pending' ? { state: 'pending' } : { state: x.state, message: x.said }; }
+    case '/api/start': case '/api/bind': return no('Nothing to do here in the stub.');
   }
   return null;
 }
@@ -339,19 +408,19 @@ function serve(port) {
     const c = W.comps[port], u = new URL(req.url, 'http://127.0.0.1'), q = Object.fromEntries(u.searchParams);
     const send = (status, type, body, extra = {}) => { res.writeHead(status, { 'content-type': type, 'content-security-policy': csp(extra.nonce), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }); res.end(body); };
     const json = o => send(200, 'application/json', JSON.stringify(o));
-    let body = ''; req.on('data', d => { body += d; if (body.length > 32768) req.destroy(); });
+    let body = ''; req.on('data', d => { body += d; if (body.length > 65536) req.destroy(); });
     req.on('end', () => {
       try {
         if (u.pathname.startsWith('/__')) { // the harness's own controls
           const b = body ? JSON.parse(body) : {};
-          if (u.pathname === '/__confirm') { for (const x of Object.values(W.comps)) for (const [, v] of x.confirms) if (v.code === b.code && v.state === 'pending') { v.state = 'confirmed'; v.apply(); change(x); return json({ ok: true }); } return json({ ok: false }); }
-          if (u.pathname === '/__world' && req.method === 'POST') { scenario(b.scenario, b.ports); if (b.set) Object.assign(W, b.set); if (b.doctor) W.doctor.alice = b.doctor; if (b.agents) for (const c2 of Object.values(W.comps)) c2.agents = agentsFor(b.agents); return json({ ok: true }); }
+          if (u.pathname === '/__confirm') { for (const x of Object.values(W.comps)) for (const [, v] of x.confirms) if (v.code === b.code && v.state === 'pending') { v.state = 'confirmed'; v.apply(); change(); return json({ ok: true }); } return json({ ok: false }); }
+          if (u.pathname === '/__world' && req.method === 'POST') { AT = b.at || null; scenario(b.scenario, b.ports, b); if (b.set) Object.assign(W, b.set); if (b.health) W.comps[b.ports[0]].health = b.health; if (b.relayTest) W.comps[b.ports[0]].relayTest = b.relayTest; if (b.agents) for (const c2 of Object.values(W.comps)) c2.agents = agentsFor(b.agents); return json({ ok: true }); }
           if (u.pathname === '/__world') return json({ teams: W.teams, sessions: W.sessions, grants: W.grants });
           if (u.pathname === '/__stop') { c.down = true; for (const s of c.streams) s.end(); c.streams.clear(); return json({ ok: true }); }
           if (u.pathname === '/__start') { c.down = false; return json({ ok: true }); }
         }
         if (u.pathname === '/open') { // what /claim does: a page with a nonce, a key and the boot data
-          const tok = hex(), nonce = hex(), key = hex(); c.tokens.add(tok); c.key9 = key;
+          const tok = hex(), nonce = hex(), key = hex(); c.tokens.add(tok);
           const boot = JSON.stringify({ token: tok, me: c.person, machine: c.machine, join: null }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
           const html = fs.readFileSync(path.join(WEB, 'page.html'), 'utf8').split('{{NONCE}}').join(nonce).split('{{KEY}}').join(key).split('{{BOOT}}').join(boot);
           return send(200, 'text/html; charset=utf-8', html, { nonce });
@@ -368,7 +437,7 @@ function serve(port) {
           c.streams.add(res); for (const s of W.sessions) { const m = liveMsg(c, s); if (m) res.write(JSON.stringify(m) + '\n'); }
           res.on('close', () => c.streams.delete(res)); return;
         }
-        const r = req.method === 'POST' ? (u.pathname.startsWith('/api/team/') ? teamPost(c, u.pathname.slice(10), JSON.parse(body || '{}')) : post(c, u.pathname, JSON.parse(body || '{}'))) : get(c, u.pathname, q);
+        const r = req.method === 'POST' ? (u.pathname.startsWith('/api/team/') && u.pathname !== '/api/team/days' ? teamPost(c, u.pathname.slice(10), JSON.parse(body || '{}')) : post(c, u.pathname, JSON.parse(body || '{}'))) : get(c, u.pathname, q);
         if (r == null) { res.writeHead(404); return res.end(); }
         return json(r);
       } catch (e) { console.error(e); res.writeHead(500); res.end(); }

@@ -56,18 +56,25 @@ function bundle(people,waiting,onPick,can){const Wp=320,rowH=30,yb=people.length
  if(waiting){const y=12+people.length*rowH;svg.append(D.fibre(`M96 ${y}H${xb-40}`,D.col(waiting.person),3,{dash:'1 6'}),D.ring(xb-34,y,D.col(waiting.person),4.5));const t=h('span',{cls:'pdn w'},waiting.machine);t.style.top=y-11+'px';box.append(t)}
  return box}
 /* the rules before an agent acts, as a sentence */
-function gate(p,can){const g=p.gate||{tools:'off',approvers:[],wait_s:300},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
+/* the gate's rules (src/gate.rs) as the few sentences the page offers; other rules are shown as they are written */
+const RULES={all:['all'],changes:['writes'],commands:['class:shell'],push:['command:git push']};
+/* what the rules catch, in the page's words: 'writes' already holds every shell command, edit and tool call that is not a read */
+const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'all';if(rs.includes('writes')&&rs.every(r=>r==='writes'||/^(class:(edit|write|shell|mcp|other)|command:)/.test(r)))return'changes';const k=Object.entries(RULES).find(([,v])=>v.length===rs.length&&v.every(x=>rs.includes(x)));return k?k[0]:rs.join(', ')};
+function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
  const people=[...new Set([...p.people,C.me()])].filter(n=>n!==C.me()),AP=[...people.map(n=>[[n],n]),...(people.length>1?[[people.slice(0,2),people.slice(0,2).join(' or ')]]:[]),[['*'],'anyone you let approve']];
  const apw=g.approvers.includes('*')?'anyone you let approve':g.approvers.join(' or ')||'nobody',WT=[[30,'30 seconds'],[120,'2 minutes'],[300,'5 minutes'],[540,'9 minutes']];
- const send=o=>D.ask('gate',API.gateSet(p.name,o.tools??g.tools,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()});
+ /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
+ const send=o=>{const t=o.tools??g.tools;return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()})};
  const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
  const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]} wait for ${apw} to say yes, up to ${wt}.`);
  return[s,cd?D.wcode(cd.code,'Fewer calls would wait, or other people could say yes.',()=>D.hide('gate')):null,
   h('p',{cls:'say m'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
-function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),F=FOLD.get(P.name),cd=D.code('new:'+P.name);
- if(F===undefined){FOLD.set(P.name,null);API.folders(P.name).then(r=>{FOLD.set(P.name,r);if(!st.folder&&r.folders?.[0])st.folder=r.folders[0].path;C.redraw()},e=>{FOLD.set(P.name,{error:e.message,folders:[]});C.redraw()})}
+function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),RP=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[],FK=P.name+'|'+RP.join(','),F=FOLD.get(FK),cd=D.code('new:'+P.name);
+ if(F===undefined){FOLD.set(FK,null);API.folders().then(r=>{const from=HUD.time.midnight(Date.now())-13*HUD.time.DAY,repos=RP;
+  const folders=(r.ran||[]).filter(f=>!r.off.includes(f.folder)&&(!f.repo||repos.includes(f.repo))&&f.repo).map(f=>{const ss=(f.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((HUD.time.midnight(t)-from)/HUD.time.DAY);if(i>=0&&i<14)days[i]++}return{path:f.folder,repo:f.repo,sessions:(f.sessions||[]).length,last:Math.max(0,...(f.sessions||[])),days}}).sort((a,b)=>b.last-a.last);
+  FOLD.set(FK,{folders,ran:!!r.ran});if(!st.folder&&folders[0])st.folder=folders[0].path;C.redraw()},e=>{FOLD.set(FK,{error:e.message,folders:[]});C.redraw()})}
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex';
  const sec=h('section',{cls:'nsec',id:'newsess','aria-label':'New session'});
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
@@ -75,7 +82,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const sw=D.svg(64,14);sw.append(D.fibre('M3 7H48',D.col(me),3,{dash:'1 7'}),D.ring(55,7,D.col(me),5));
  sec.append(h('div',{cls:'ns9'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.',sw),
   h('small',{},codex?'Codex starts in its own terminal: open one in the folder and run codex there. Its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
-  h('div',{cls:'ns9a'},cd?D.wcode(cd.code,`It shows the folder and who may join. Nothing has started yet.`,()=>D.hide('new:'+P.name)):codex?null:D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.agent,st.folder,P.name));if(r.ok&&!r.confirm)C.refetch(100)},'k o')));
+  h('div',{cls:'ns9a'},cd?D.wcode(cd.code,`It shows the folder and who may join. Nothing has started yet.`,()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o'))));
  if(ui.picking===P.name)sec.append(folderList(P,st,F));
  return sec}
 /* The folder list, under the sentence and aligned with the day's strands: each folder this person's sessions of this
@@ -96,19 +103,25 @@ function folderList(P,st,F){const box=h('div',{cls:'fold9l',id:'fold9'});
  box.append(list);
  const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'Another folder: type its full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):ck.ok?h('div',{},D.say(ck.in_project?`${ck.path} is in ${ck.repo}, a repository of ${P.name}.`:`${ck.path} is ${ck.repo?'in '+ck.repo+', which is not':'not in'} a repository of ${P.name}: its session would not show in this project.`,ck.in_project?'':'w9'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):D.bad(ck.why||'Huddle cannot start a session there.')):null,
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):ck.typed?h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):ck.ok?h('div',{},D.say(ck.in_project?`${ck.path} is in ${ck.repo}, a repository of ${P.name}.`:`${ck.path} is ${ck.repo?'in '+ck.repo+', which is not':'not in'} a repository of ${P.name}: its session would not show in this project.`,ck.in_project?'':'w9'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):D.bad(ck.why||'Huddle cannot start a session there.')):null,
   D.row(D.lnk('Close the list',()=>{ui.picking=false;C.redraw()})));
  return box}
-async function check(P,st){const p=ui.typed.trim();if(!p)return;try{ui.checked={path:p,...await API.folderCheck(p)}}catch(e){ui.checked={error:e.message}}C.redraw()}
+/* a typed folder: Huddle says what is wrong with it when the session starts there */
+async function check(P,st){const p=ui.typed.trim();if(!p)return;ui.checked={path:p,ok:true,typed:true};C.redraw()}
 
 /* ---------- this week ---------- */
+/* the last seven days of this project, from each person's days (GET /api/team/days), in this computer's days */
+function weekOf(r,name){if(!r)return{error:'This Huddle does not keep each person\u2019s days yet.'};const M=HUD.time.midnight,DAY=HUD.time.DAY,t0=M(Date.now()),out=[];
+ for(let b=1;b<=7;b++){const a=M(t0-b*DAY+DAY/2),e=M(a+DAY*1.5),ss=(r.sessions||[]).filter(s=>s.project===name&&s.start<e&&(s.end??Date.now())>a);if(!ss.length)continue;
+  const hr=t=>(Math.max(a,Math.min(e,t))-a)/3600000;out.push({day:b===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}),count:ss.length,sessions:ss.map(s=>({person:s.person,from:hr(s.start),to:hr(s.end??Date.now())}))})}
+ return{days:out}}
 function week(P){const w=WEEK.get(P.name),box=h('section',{cls:'wk9','aria-label':'This week'});
- box.append(h('h2',{},D.lnk(ui.week?'This week':'This week',()=>{ui.week=!ui.week;if(ui.week&&!w)API.week(P.name).then(r=>{WEEK.set(P.name,r);C.redraw()},e=>{WEEK.set(P.name,{error:e.message});C.redraw()});C.redraw()},{'aria-expanded':String(!!ui.week)})));
+ box.append(h('h2',{},D.lnk(ui.week?'This week':'This week',()=>{ui.week=!ui.week;if(ui.week&&!w)API.days().then(r=>{WEEK.set(P.name,weekOf(r,P.name));C.redraw()},e=>{WEEK.set(P.name,{error:e.message});C.redraw()});C.redraw()},{'aria-expanded':String(!!ui.week)})));
  if(!ui.week)return box;if(!w){box.append(D.say('Reading\u2026','m'));return box}if(w.error){box.append(D.bad(w.error));return box}
  box.append(D.say('From what this computer keeps.','m'));const ul=h('ul',{});box.append(ul);const SW=Math.min(300,D.width()-40),X=t=>(t-8)/11*SW;
  for(const d of w.days){const s=D.svg(SW,26);s.style.overflow='visible';const lanes=[];
   for(const x of d.sessions){const a=Math.max(8,x.from),b=Math.min(19,x.to);let l=0;while(lanes[l]!=null&&lanes[l]>a)l++;lanes[l]=b;s.append(D.fibre(`M${X(a)} ${4+l*6}H${Math.max(X(a)+2,X(b))}`,D.col(x.person),3.2,{dash:D.dash(x.person)}))}
-  ul.append(h('li',{},h('b',{},d.day),s,h('span',{},`${C.plural(d.count,'session')}. ${C.plural(d.files,'file')} changed${d.top?', most often '+d.top:''}.`)))}
+  ul.append(h('li',{},h('b',{},d.day),s,h('span',{},`${C.plural(d.count,'session')}.`)))}
  return box}
 
 /* ---------- requests ---------- */
@@ -125,7 +138,7 @@ S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  return[h('b',{},`Refuse ${who}\u2019s request`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()}))]};
 S.gateWait=w0=>{const ap=w0.approvers||[],off=ap.filter(a=>!a.online),on=ap.filter(a=>a.online);const first=ap[0]?.name||'';
  const said=[off.map(a=>`${a.name} is offline since ${C.hm(a.since)}.`).join(' '),on.length?` ${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?` If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].join('');
- return[h('b',{},`Waits for ${first}\u2019s approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('span',{cls:'gw9'},said),on.length&&off.length?D.btn(`Ask ${on[0].name}`,async e=>{const b=e.currentTarget;const r=await D.ask('askap',API.askApprover(w0.id,on[0].name));if(r.ok)b.replaceWith(h('span',{cls:'did9'},r.said||`Asked. ${on[0].name} sees it now.`))},'k s o'):null]};
+ return[h('b',{},`Waits for ${first}\u2019s approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('span',{cls:'gw9'},said),null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};

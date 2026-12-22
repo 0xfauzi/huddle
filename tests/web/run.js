@@ -25,6 +25,8 @@ const A = BASE, B = BASE + 1;
 const fails = [];
 let checks = 0;
 const fail = (where, what) => { fails.push(`${where}: ${what}`); console.log(`  FAIL ${where}: ${what}`); };
+// one fixed moment for the stub and the page: today at 14:20 on this computer's clock
+const AT = (() => { const d = new Date(); d.setHours(14, 20, 0, 0); return d.getTime(); })();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------------- in the page: what each check measures ---------------- */
@@ -103,7 +105,7 @@ async function colours(page, where) {
   const per = {};
   for (const theme of ['light', 'dark']) {
     await setTheme(page, theme);
-    const got = await page.evaluate(() => { const o = {}; for (const p of document.querySelectorAll('#tdraw path[data-who]')) { const n = p.dataset.who; if (o[n]) continue; const s = getComputedStyle(p); o[n] = { c: s.stroke, d: p.dataset.pat || '', dotted: s.strokeDasharray !== 'none' && s.strokeLinecap === 'round' && parseFloat(s.strokeDasharray) < 3 * parseFloat(s.strokeWidth) }; } const order = [...document.querySelectorAll('#tdraw .lb9:not(.new)')].map(l => ({ t: l.getBoundingClientRect().top, n: l.querySelector('.nm').dataset.k.slice(3) })).sort((a, b) => a.t - b.t).map(x => x.n); return { o, order }; });
+    const got = await page.evaluate(() => { const o = {}; for (const p of document.querySelectorAll('#team .tm-ink path[data-who]')) { const n = p.dataset.who; if (o[n]) continue; const s = getComputedStyle(p); o[n] = { c: s.fill, d: p.dataset.pat || '', dotted: s.strokeDasharray !== 'none' && s.strokeLinecap === 'round' && parseFloat(s.strokeDasharray) < 3 * parseFloat(s.strokeWidth) }; } const order = [...document.querySelectorAll('#team .tm-r')].map(l => ({ t: l.getBoundingClientRect().top, n: l.dataset.who })).sort((a, b) => a.t - b.t).map(x => x.n); return { o, order }; });
     per[theme] = got;
   }
   const order = per.light.order; let worst = 1e9, pairs = 0;
@@ -132,6 +134,7 @@ async function open(port, w = 1440) {
     window.__muts = 0; new MutationObserver(m => { window.__muts += m.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   });
   const page = await ctx.newPage();
+  await page.clock.setFixedTime(AT);
   page.__errs = [];
   page.on('pageerror', e => page.__errs.push(`page error: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !/status of 403|status of 503|Failed to load resource|ERR_CONNECTION/.test(m.text())) page.__errs.push(`console: ${m.text()}`); });
@@ -210,8 +213,36 @@ async function windowCode(page) {
   if (!r.ok) throw new Error('the stub did not know the code ' + code);
   await sleep(1400);
 }
-const world = (scenario, o = {}) => fetch(`http://127.0.0.1:${A}/__world`, { method: 'POST', body: JSON.stringify({ scenario, ports: [A, B], ...o }) });
-const expectText = async (page, text, where) => { checks++; try { await page.getByText(text, { exact: false }).first().waitFor({ timeout: 6000 }); } catch (e) { fail(where, `expected to see "${text}"`); } };
+const world = (scenario, o = {}) => fetch(`http://127.0.0.1:${A}/__world`, { method: 'POST', body: JSON.stringify({ scenario, ports: [A, B], at: AT, ...o }) });
+const expectText = async (page, text, where) => { checks++; try { await page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 6000 }); } catch (e) { fail(where, `expected to see "${text}"`); } };
+
+/* the Team drawing: what it must never do, whatever the data */
+async function drawing(page, where) {
+  const d = await page.evaluate(() => {
+    const out = { notch: 0, black: 0, held: 0, last: false, lab: [] };
+    for (const p of document.querySelectorAll('#team .tm-ink path.tm-s')) { const a = (p.getAttribute('d').match(/A/g) || []).length; if (a > 1) out.notch++; }
+    out.black = document.querySelectorAll('#team .tm-blk').length;
+    out.held = ((typeof HUD !== 'undefined' ? HUD : null)?.core?.view()?.messages || []).filter(m => m.stage === 'held').length;
+    const days = [...document.querySelectorAll('#team .tm-axis .tm-t')].map(e => e.textContent);
+    const y = new Date(Date.now() - 86400000).getDate();
+    out.last = !document.querySelector('#team .tm-gap') || days.includes(String(y)) || days.some(t => t.startsWith(String(y) + ' '));
+    out.lab = days;
+    return out;
+  });
+  checks += 3;
+  if (d.notch) fail(where, `${d.notch} strands end round where they meet now`);
+  if (d.black > d.held) fail(where, `${d.black - d.held} black marks that are not a message held for you`);
+  if (!d.last) fail(where, `the last day before today has no label (axis: ${d.lab.join(', ')})`);
+}
+/* the relay question: the choice and Start show without scrolling at 1440 by 900 */
+async function relayFold(page, where) {
+  const vp = page.viewportSize(); await page.setViewportSize({ width: 1440, height: 900 }); await sleep(400);
+  const r = await page.evaluate(() => { const b = [...document.querySelectorAll('#p9 button')].find(x => /^Start /.test(x.textContent)); const t = document.querySelector('.rl9t'); const s = document.querySelector('#sdraw svg path'); return { start: b ? b.getBoundingClientRect().bottom : null, team: t ? t.getBoundingClientRect().bottom : null, line: s ? s.getBoundingClientRect().top : null }; });
+  checks += 2;
+  if (r.start == null || r.start > 900) fail(where, `Start is not in the first screen at 1440x900 (bottom ${r.start})`);
+  if (r.team != null && r.line != null && r.team > r.line - 4) fail(where, 'the team name touches its strand');
+  await page.setViewportSize(vp); await sleep(300);
+}
 
 async function story() {
   console.log('A new person starts a team, a second person joins, both reach a live session');
@@ -225,7 +256,25 @@ async function story() {
   await expectText(ana, 'Name the team.', 'start-name');
   await type(ana, 'Team name', 'acme');
   await audit(ana, 'start-name');
-  await press(ana, 'Start the team', { wait: 300 });
+  await press(ana, 'Next');
+  await expectText(ana, 'How acme connects.', 'relay-ask');
+  await audit(ana, 'relay-ask');
+  await press(ana, /^Our own server/);
+  await type(ana, 'The relay\u2019s address', 'fail.example.org');
+  await press(ana, 'Test it');
+  await expectText(ana, 'did not answer', 'relay-bad');
+  await audit(ana, 'relay-bad');
+  await type(ana, 'The relay\u2019s address', 'relay.acme.dev');
+  await press(ana, 'Test it');
+  await expectText(ana, 'Reached relay.acme.dev', 'relay-ok');
+  await audit(ana, 'relay-ok');
+  await relayFold(ana, 'relay-ok');
+  await press(ana, /^One of our computers/);
+  await audit(ana, 'relay-pc');
+  await press(ana, /^None yet/);
+  await audit(ana, 'relay-none');
+  await relayFold(ana, 'relay-none');
+  await press(ana, 'Start acme', { wait: 300 });
   await expectText(ana, 'Huddle is starting again.', 'start-restart');
   await audit(ana, 'start-restart');
   await expectText(ana, 'acme has started.', 'start-done');
@@ -281,13 +330,13 @@ async function story() {
   await press(ana, 'Add ben');
   await windowCode(ana);
   await ana.click('[data-z=team]'); await sleep(700);
-  await ana.locator('#tdraw .nm', { hasText: 'ben' }).click(); await sleep(700);
+  await ana.locator('#team .tm-r .nm', { hasText: 'ben' }).click(); await sleep(700);
   await press(ana, 'Compare words');
   await press(ana, 'They all match');
   await windowCode(ana);
   await expectText(ana, 'Compared.', 'ana-compared');
   await audit(ana, 'team-compared');
-  await ana.locator('#tdraw .nm', { hasText: 'ben' }).click(); await sleep(700);
+  await ana.locator('#team .tm-r .nm', { hasText: 'ben' }).click(); await sleep(700);
   await press(ana, 'Give ben more', { role: 'button' });
   await audit(ana, 'team-give');
   await press(ana, 'Give', { exact: true });
@@ -298,7 +347,7 @@ async function story() {
   await audit(ana, 'new-session-code');
   await windowCode(ana);
   await sleep(1200);
-  await expectText(ana, 'payments-', 'ana-live');
+  await expectText(ana, 'web-s', 'ana-live');
   await ben.click('[data-z=project]'); await sleep(1500);
   await audit(ben, 'ben-project');
   const joinBtn = ben.getByRole('button', { name: /^Join/ }).first();
@@ -308,7 +357,7 @@ async function story() {
   const s = w.sessions.find(x => x.person === 'ana' && x.live);
   checks++;
   if (!s) fail('live', 'ana\u2019s session is not live');
-  else if (!s.guests.includes('ben')) fail('live', 'ben did not reach ana\u2019s live session');
+  else if (!s.guests.some(g => (g.name || g) === 'ben')) fail('live', 'ben did not reach ana\u2019s live session');
   else console.log(`  ana and ben are both in ${s.label}`);
   await audit(ben, 'ben-live');
   await audit(ana, 'ana-live');
@@ -320,13 +369,13 @@ async function team() {
   await world('team');
   const al = await open(A);
   await audit(al, 'day');
+  await press(al, 'Pass it on');
+  await expectText(al, 'asks for your approval', 'day-approval');
   await press(al, 'Refuse');
   await al.getByLabel(/^Why, for/).fill('Use cargo clean.');
   await audit(al, 'day-refuse');
   await al.locator('.row9 .k', { hasText: 'Refuse' }).click(); await sleep(500);
   await expectText(al, 'Refused.', 'day-refused');
-  await press(al, 'Ask bob');
-  await expectText(al, 'Asked.', 'day-asked');
   await press(al, 'acme/payments-docs', { role: 'button' }).catch(() => press(al, /The project payments-api/));
   await expectText(al, 'Before an agent acts', 'project-panel');
   await audit(al, 'project-panel');
@@ -351,7 +400,7 @@ async function team() {
   await press(al, '~/code/payments', { role: 'button' });
   await al.getByLabel('Another folder, as its full path').fill('~/code/web');
   await press(al, 'Check it');
-  await expectText(al, 'is in acme/web', 'folder-typed');
+  await expectText(al, 'when the session starts there', 'folder-typed');
   await audit(al, 'new-session-typed');
   await press(al, 'Start in ~/code/web');
   await expectText(al, 'in ~/code/web', 'folder-chosen');
@@ -369,19 +418,15 @@ async function teamScreens() {
   await al.click('[data-z=team]'); await sleep(900);
   await audit(al, 'team');
   await colours(al, 'team');
-  // the ring holds the compared computers only
-  const ring = await al.evaluate(() => [...document.querySelectorAll('path[data-ring]')].map(p => [p.dataset.ring, +p.dataset.fibres]));
-  checks++;
-  const bob = ring.find(r => r[0] === 'bob');
-  if (!bob || bob[1] !== 1) fail('team', `bob's ring should hold bob-mbp only, it holds ${bob ? bob[1] : 0} fibres`);
+  await drawing(al, 'team');
   await sweep(al, 'team', async () => { await al.reload(); await sleep(900); await al.click('[data-z=team]'); await sleep(800); }, []);
   const toTeam = async () => { await al.reload(); await sleep(900); await al.click('[data-z=team]'); await sleep(800); };
   await toTeam();
-  await al.locator('#tdraw .nm', { hasText: 'bob' }).click(); await sleep(800);
+  await al.locator('#team .tm-r .nm', { hasText: 'bob' }).click(); await sleep(800);
   await audit(al, 'team-person');
-  await sweep(al, 'team-person', async () => { await toTeam(); await al.locator('#tdraw .nm', { hasText: 'bob' }).click(); await sleep(800); }, ['Close']);
+  await sweep(al, 'team-person', async () => { await toTeam(); await al.locator('#team .tm-r .nm', { hasText: 'bob' }).click(); await sleep(800); }, ['Close']);
   await toTeam();
-  await al.locator('#tdraw .nm', { hasText: 'bob' }).click(); await sleep(800);
+  await al.locator('#team .tm-r .nm', { hasText: 'bob' }).click(); await sleep(800);
   await press(al, 'Take bob-studio out');
   await audit(al, 'team-remove-machine');
   await press(al, 'Take bob-studio out', { exact: true });
@@ -391,12 +436,14 @@ async function teamScreens() {
   await audit(al, 'team-compare');
   await press(al, 'They do not');
   await audit(al, 'team-compare-no');
-  await world('team', { set: { noWindow: true } });
+  await world('team', { noWindow: true });
   await toTeam();
-  await press(al, 'Compare words');
-  await press(al, 'They all match');
-  await expectText(al, 'could not open its window', 'team-no-window');
+  await expectText(al, 'Huddle cannot open its window on this computer.', 'team-no-window');
   await audit(al, 'team-no-window');
+  await press(al, 'Compare words');
+  checks++; if (!(await al.getByRole('button', { name: 'They all match' }).first().isDisabled())) fail('team-no-window', '"They all match" can be pressed though the window cannot open');
+  await expectText(al, 'Needs Huddle\u2019s window', 'team-no-window-mark');
+  await audit(al, 'team-no-window-compare');
   await world('team');
   await toTeam();
   await press(al, 'Invite someone');
@@ -406,10 +453,10 @@ async function teamScreens() {
   await press(al, 'Make the words');
   await audit(al, 'team-invite-me-code');
   await windowCode(al);
-  await expectText(al, 'Type them on your other computer', 'team-invite-me');
+  await expectText(al, 'maple-river-cloud-seven', 'team-invite-me');
   await audit(al, 'team-invite-me');
   await toTeam();
-  await al.locator('#tdraw .nm', { hasText: 'eli' }).click(); await sleep(800);
+  await al.locator('#team .tm-r .nm', { hasText: 'eli' }).click(); await sleep(800);
   await press(al, 'Take eli out of acme', { role: 'button' });
   await audit(al, 'team-remove-sure');
   await press(al, 'Take eli out', { exact: true });
@@ -418,17 +465,42 @@ async function teamScreens() {
   await audit(al, 'team-removed');
   await al.context().close();
   console.log('A big team');
-  await world('big');
-  const big = await open(A);
-  await big.click('[data-z=team]'); await sleep(1000);
-  await audit(big, 'team-big');
-  await colours(big, 'team-big');
-  await big.context().close();
+  for (const sc of ['big', 'huge']) {
+    await world(sc);
+    const big = await open(A);
+    await big.click('[data-z=team]'); await sleep(1200);
+    await audit(big, 'team-' + sc);
+    await colours(big, 'team-' + sc);
+    await drawing(big, 'team-' + sc);
+    await big.context().close();
+  }
+  console.log('The first day alone');
+  await world('alone');
+  const one = await open(A);
+  await one.click('[data-z=team]').catch(() => {}); await sleep(1000);
+  await expectText(one, 'Only you are in acme.', 'team-alone');
+  await expectText(one, 'Copy the link', 'team-alone-link');
+  await expectText(one, 'Connect your agents', 'team-alone-agents');
+  await audit(one, 'team-alone');
+  await sweep(one, 'team-alone', async () => { await one.reload(); await sleep(900); await one.click('[data-z=team]').catch(() => {}); await sleep(800); });
+  await one.context().close();
+  console.log('Before the team chose a relay');
+  await world('team', { relay: { kind: 'unset' } });
+  const un = await open(A);
+  await un.click('[data-z=team]'); await sleep(700); await press(un, 'This computer', { wait: 900 });
+  await press(un, /^Network, storage/);
+  await expectText(un, 'has no relay chosen yet', 'relay-unset');
+  await audit(un, 'computer-relay-unset');
+  await press(un, 'Choose', { exact: true });
+  await press(un, 'choose one');
+  await press(un, 'Our own server', { exact: true });
+  await audit(un, 'computer-relay-change');
+  await un.context().close();
 }
 
 async function computerScreens() {
   console.log('This computer');
-  await world('team', { doctor: 'problems' });
+  await world('team', { health: 'problems' });
   const al = await open(A);
   const go = async () => { await al.reload(); await sleep(900); await al.click('[data-z=team]'); await sleep(700); await press(al, 'This computer', { wait: 900 }); };
   await go();
@@ -459,7 +531,7 @@ async function computerScreens() {
   await audit(al, 'computer-more');
   await press(al, 'Delete them now');
   await press(al, 'Delete them', { exact: true });
-  await expectText(al, 'Deleted.', 'history-cleared');
+  await expectText(al, 'Deleted what was kept.', 'history-cleared');
   await go();
   await press(al, 'The record of approvals');
   await expectText(al, 'Every request asked', 'record');
@@ -467,7 +539,7 @@ async function computerScreens() {
   await press(al, 'Check a copy someone sent you');
   const tmp = path.join(require('os').tmpdir(), 'huddle-record-check.json'); fs.writeFileSync(tmp, '{"a":1}');
   await al.locator('#rec9f').setInputFiles(tmp); await sleep(700);
-  await expectText(al, 'It checks out.', 'record-check');
+  await expectText(al, 'It does not check out.', 'record-check');
   await audit(al, 'computer-record-check');
   await go();
   await press(al, 'Leave acme');

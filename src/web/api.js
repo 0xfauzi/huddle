@@ -1,7 +1,9 @@
 'use strict';
 /* Huddle's page: every call to Huddle on this computer goes through this file, one function per action. Each one's
-   request and answer are written down in docs/page-api.md, so that connecting the page to new or changed routes
-   changes this file only. The page's token is read here and kept here: it goes in a header and nowhere else. */
+   route and shapes are written down in docs/page-api.md: the routes Huddle serves (src/daemon/web.rs and web/*.rs)
+   with their exact shapes, and the few the page still needs, marked as new. Where a route's answer is shaped for the
+   daemon, it is read into the page's shape here, so that a change of route changes this file only. The page's token
+   is read here and kept here: it goes in a header and nowhere else. */
 const HUD={screens:{}};
 {
 const el=document.getElementById('boot'),B=JSON.parse(el.textContent);el.remove();
@@ -12,103 +14,164 @@ const opts=body=>({method:body?'POST':'GET',headers:body?{...HDR(),'Content-Type
 const q=o=>Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
 /* who hears that this page can no longer reach Huddle: the page sets it */
 let lost=()=>{};
-/* An answer is JSON. `{error, why?}` is a refusal in plain words (and a reason a program can read); anything else is the
-   action's own answer: `{said}`, `{confirm:{code,ticket}}` (Huddle opened its window) or `{restart:{code}}` (Huddle
-   starts again; the code lets this page back in). */
+/* `said` comes as one sentence or as lines: the page says it as one text */
+const one=s=>Array.isArray(s)?s.filter(Boolean).join(' '):s;
+/* An answer is JSON. `{error}` is a refusal in plain words, with `refusal:{kind}` (a join told apart, invite.rs),
+   `live:[...]` (the restart would end these live sessions) or `why` (a route's reason a program can read). Anything
+   else is the action's own answer: `{said}`, `{confirm:{code,ticket}}` (Huddle opened its window) or
+   `{restart:{code,answer}}` (Huddle starts again; the code lets this page back in). A route that answers both
+   (`said` for what happened at once, `error` for the part that needs the window and could not) is not a refusal. */
 async function call(path,body){let r;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this computer does not answer.')}
  if(r.status===403){lost(403);throw new Error('This page can no longer reach Huddle.')}
+ if(r.status===404){const e=new Error('This Huddle does not do that yet.');e.why='missing';throw e}
  if(!r.ok)throw new Error(`Huddle refused that (${r.status}).`);
  const j=await r.json();
- /* a restart's code and answer: the answer is what the next Huddle must give back for this page to trust it */
  if(j&&j.restart&&j.restart.code)expect(j.restart);
- /* {error, refusal:{kind,...}}: a join or link refused, told apart (src/invite.rs, Refusal); {error, live:[...]}: the
-    restart this asks for would end these live sessions; {error, why}: the other routes' refusals */
- if(j&&j.error){const e=new Error(j.error);e.why=j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
+ if(j&&j.said!=null)j.said=one(j.said);
+ if(j&&j.error&&!j.said&&!j.confirm){const e=new Error(j.error);e.why=j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
 const ANSWERS=new Map();
 function expect(r){ANSWERS.set(r.code,r.answer)}
-const get=(p,o)=>call(o?p+'?'+q(o):p),post=(p,b)=>call(p,b);
+const get=(p,o)=>call(o?p+'?'+q(o):p),post=(p,b)=>call(p,b||{});
+/* a route the page reads only for more detail: when this Huddle has no such route yet, the page goes on without it */
+const maybe=p=>p.catch(e=>{if(e.why==='missing')return null;throw e});
+
+/* ---- reading Huddle's shapes into the page's ---- */
+const DAY=86400000;
+/* local midnight of the day `ms` is in: days are this browser's days, which are this computer's */
+const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()};
+/* "name (short key)" as verify.rs shows a computer */
+const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
+/* GET /api/people: people and their computers, as the screens read them */
+function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,
+   /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
+   compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
+  const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
+  const removedAt=p.removed?Math.max(0,...(p.computers||[]).map(c=>c.removed_at||0))||null:null;
+  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,removed:p.removed?(removedAt||true):null,online:!!p.online,keys:st,machines,gone}});
+ return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps}}
+/* GET /api/agents: each agent found here; the days with sessions, counted on this computer's days */
+const LABEL={claude:'claude-code'};
+function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now())-13*DAY;
+ const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
+  const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
+   note:a.connected&&!a.finished&&pr.length?[pr[0].what,pr[0].todo||pr[0].detail].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,last_hook:a.last_hook||null}});
+ for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
+ return{agents:out,service:!!r.service,since,days_from:from}}
+/* GET /api/settings: the values by the keys `huddle config` uses */
+function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries(v))if(k.startsWith('inbound.people.')&&x)ppl[k.slice(15)]=x;
+ return{inbound:v['inbound.default']||'hold',inbound_people:ppl,share_paths:!!v.share_paths,share_unmanaged:!!v.share_unmanaged,activity_capture:v['activity.capture']!==false,lan:!!v.lan,
+  grants_max_hours:v['grants.max_hours']??8,activity_keep_days:v['activity.keep_days']??14,max_events:v['activity.max_events']??50000,overlap_minutes:v['activity.overlap_minutes']??120,history_keep_days:v['history.keep_days']??30,
+  port:v.port||null,debug_log:!!v.debug_log,tray:r.menu_bar?!!v.tray:null,pending:r.pending_restart||[],warning:r.warning||null,file:r.file||null,defaults:r.defaults||{}}}
+/* GET /api/health: the checks of `huddle doctor`, by section */
+function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[]).forEach((c,ci)=>checks.push({id:`${si}.${ci}`,section:s.title,title:c.what,detail:c.detail||'',todo:c.todo||null,state:c.state})));
+ const rep=r.repairs||[];for(const x of rep){const c=x.id==='agents'?checks.find(c=>c.state==='problem'&&/claude|codex|gemini|hook|agent/i.test(c.section+' '+c.title)):x.id==='gate'?checks.find(c=>c.state==='problem'&&/gate/i.test(c.section+' '+c.title)):null;if(c){c.fix=x.id;c.fix_label=x.id==='agents'?'Put them back':'Write them again';c.window=!!x.window}}
+ return{at:r.at,checks,sections:r.sections||[],report:r.report||'',repairs:rep}}
+/* GET /api/projects with GET /api/gate: each project with its people as names, who is not in yet, and its rules */
+function projects(r,g){const pol=new Map((g?.policies||[]).map(p=>[p.project,p]));
+ return{projects:(r.projects||[]).map(p=>{const gp=pol.get(p.id);return{id:p.id,name:p.name,owner:p.owner,mine:p.mine,admins:p.admins||[],people:Object.keys(p.people||{}),machines:p.people||{},repos:p.repos||[],keys:p.keys||{},
+   waiting:(p.left_out||[]).map(x=>{const[person,machine]=String(x).split('/');return{person,machine}}),gate:gp?{rules:gp.rules,approvers:gp.approvers,wait_s:gp.wait_secs}:null}}),
+  gate_here:g?!!g.on:null,repos_seen:r.repos_seen_here||[]}}
+/* GET /api/rights: every grant given or got; the screens read one person's */
+function rightsOf(all,person){const live=(all||[]).filter(x=>x.state==='live');const g=x=>({grant:x.id,right:x.right,project:x.project,session:x.label||x.session||null,until:x.expires_at,issued:x.issued_at,to:x.to||[],watching:x.watching||[]});
+ return{gave:live.filter(x=>x.mine&&x.grantee===person).map(g),got:live.filter(x=>!x.mine&&x.grantor===person).map(g)}}
+
 HUD.api={
  onLost:f=>{lost=f},
- /* the event stream: the raw response, read by page.js */
  events:()=>fetch('/events',{headers:HDR(),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}),
  /* After a restart: the code from `{restart}` lets this page in again, with a new token. No token is sent: the old
     one died with the old Huddle. */
  async resume(bye){const code=bye?.code;if(!code)return false;let r;try{r=await fetch('/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})}catch(e){return false}
   if(!r.ok)return false;const j=await r.json().catch(()=>null);
-  /* the next Huddle proves itself with the answer the one before gave this page; a program that took the port cannot */
   const want=bye.answer||ANSWERS.get(code);if(!j||!j.token||!want||j.answer!==want)return false;ANSWERS.delete(code);TOKEN=j.token;return true},
- /* a restart announced on the event stream: {k:'restart', code, answer} */
  expectRestart:bye=>{if(bye?.code)expect(bye)},
- /* Is Huddle there? true, false (no answer) or 'refused' (it answers, but not to this page) */
  async alive(){try{const r=await fetch('/api/team',opts());return r.ok?true:r.status===403?'refused':false}catch(e){return false}},
 
  /* ---- this computer and the team ---- */
- /* What the page knows at once: GET /api/team (this computer, and its team or none), and once in a team the people
-    (GET /api/people) and this computer's facts (GET /api/computer), each left out if Huddle does not answer it. */
- async state(){const t=await get('/api/team');const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,people:[],mine:[]};
-  if(st.team){const[p,c]=await Promise.all([get('/api/people').catch(()=>null),get('/api/computer').catch(()=>null)]);
-   if(p){st.people=p.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(p.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=p.since}
-   if(c){st.os=c.os;st.service=c.service;st.app=c.app}}
+ /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.
+    The operating system is the browser's: the page runs on this computer. */
+ async state(){const t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
+  const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,people:[],mine:[],os,app:t.app??null,version:t.version||null,
+   relay:t.team?.relay||null,window:t.window||null};
+  const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
+  if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
+  if(a)st.service=!!a.service;
   return st},
- people:()=>get('/api/people'),
- /* the next four restart Huddle: the answer carries {restart:{code,answer}} */
- createTeam:(team,person,end_live)=>post('/api/team/start',{name:team,person,end_live:!!end_live}),
+ people:async()=>people(await get('/api/people')),
+ /* starting, joining and leaving restart Huddle: the answer carries {restart:{code,answer}} */
+ createTeam:(team,person,end_live,relay)=>post('/api/team/start',relay?{name:team,person,end_live:!!end_live,relay}:{name:team,person,end_live:!!end_live}),
  readLink:text=>post('/api/team/read',{link:text}),
  joinTeam:(text,person,leave,end_live)=>post('/api/team/join',{link:text,person:person||undefined,leave:!!leave,end_live:!!end_live}),
  leaveTeam:(force,end_live)=>post('/api/team/leave',{force:!!force,end_live:!!end_live}),
  link:renew=>post('/api/team/link',{new:!!renew}),
  invite:(me,hours)=>post('/api/team/words',{me:!!me,hours}),
- removeFromTeam:(person,machine)=>post('/api/people',{act:'remove',person,machine:machine||null}),
- /* keys */
- keys:person=>get('/api/keys',{person}),
- compare:person=>post('/api/keys',{act:'compare',person}),
- forget:person=>post('/api/keys',{act:'forget',person}),
- /* rights: given and got. Giving is the existing /api/grant, with an optional session */
- rights:person=>get('/api/rights',{person}),
- grant:(to,right,project,minutes,session)=>post('/api/grant',session?{to,right,project,minutes,session}:{to,right,project,minutes}),
- revoke:grant=>post('/api/view-act',{action:{act:'revoke',grant}}),
- drop:grant=>post('/api/rights',{act:'drop',grant}),
- revokeAll:person=>post('/api/rights',{act:'revoke-all',person}),
- inbound:(person,policy)=>post('/api/settings',{key:person?'inbound.people':'inbound.default',person:person||null,value:policy}),
+ /* a person, or one computer of theirs */
+ removeFromTeam:(person,machine)=>post('/api/people/remove',{who:machine?`${person}/${machine}`:person}),
+ /* the twelve words, and the computers they cover */
+ async keys(person){const v=await get('/api/people/words',{person});return{words:v.words,digest:v.digest,status:v.status,legacy:!!v.legacy,mine:(v.mine||[]).map(nameKey),theirs:(v.theirs||[]).map(nameKey)}},
+ /* the window is for the words shown: the digest they came from goes with it */
+ compare:(person,digest)=>post('/api/people/compare',{person,digest}),
+ forget:person=>post('/api/people/forget',{person}),
+ /* each person's 13 days before today, and when you were in one session together: NEW, GET /api/team/days */
+ days:()=>maybe(get('/api/team/days')),
+
+ /* ---- rights ---- */
+ /* given and got, with what the giving sentence offers: the longest a grant may last, the projects shared, your
+    sessions in them, and how this person's messages reach you */
+ async rights(person){const[all,s,pr,v]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())})]);
+  const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
+  return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person]}},
+ grant:(to,right,project,minutes,session)=>post('/api/rights/give',session?{to,right,session,minutes}:{to,right,project,minutes}),
+ revoke:grant=>post('/api/rights/take',{grant}),
+ drop:grant=>post('/api/rights/take',{grant}),
+ revokeAll:person=>post('/api/rights/take',{to:person}),
+ inbound:(person,policy)=>post('/api/settings',{changes:{[person?`inbound.people.${person}`:'inbound.default']:policy}}),
 
  /* ---- this computer ---- */
- computer:()=>get('/api/computer'),
- connectAgents:(agents,service)=>post('/api/computer',{act:'connect',agents,service}),
- uninstall:()=>post('/api/computer',{act:'remove'}),
- historyClear:()=>post('/api/computer',{act:'history-clear'}),
- setting:(key,value)=>post('/api/settings',{key,value,person:null}),
- folderOff:path=>post('/api/settings',{key:'folders.off',value:path,person:null}),
- folderOn:path=>post('/api/settings',{key:'folders.on',value:path,person:null}),
- doctor:()=>get('/api/doctor'),
- checkAgain:()=>post('/api/doctor',{act:'run'}),
- fix:id=>post('/api/doctor',{act:'fix',id}),
- reach:person=>post('/api/doctor',{act:'peer',person}),
- relayTest:()=>post('/api/doctor',{act:'relay'}),
- report:()=>post('/api/doctor',{act:'report'}),
- approvals:range=>get('/api/approvals',{range}),
- approvalsExport:redact=>post('/api/approvals',{act:'export',redact:!!redact}),
- approvalsCheck:text=>post('/api/approvals',{act:'check',text}),
- licence:()=>get('/api/licence'),
+ /* the agents, the settings, the folders and what is kept, read together */
+ async computer(){const[a,s,f,hs,t,p]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null)]);
+  const A=agents(a),S=settings(s),mine=p?people(p).people.find(x=>x.me)?.machines.find(m=>m.here):null;
+  return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
+   folders_seen:f.sessions_ran_in||[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+ connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),
+ disconnectAgents:ids=>post('/api/agents',{disconnect:ids}),
+ serviceOff:()=>post('/api/agents',{service:false}),
+ uninstall:()=>post('/api/agents/take-off',{}),
+ historyClear:()=>post('/api/history/clear',{}),
+ setting:(key,value,end_live)=>post('/api/settings',{changes:{[key]:value},end_live:!!end_live}),
+ folderOff:(path,end_live)=>post('/api/folders',{folder:path,off:true,end_live:!!end_live}),
+ folderOn:(path,end_live)=>post('/api/folders',{folder:path,off:false,end_live:!!end_live}),
+ /* health runs when it is read; asking again runs it again */
+ doctor:async peer=>health(await get('/api/health',peer?{peer}:null)),
+ fix:id=>post('/api/health/repair',{repairs:[id]}),
+ /* the relay the team goes through: {kind:'own',url}, {kind:'here',address} or {kind:'none'}; the test is NEW */
+ relay:(relay,end_live)=>post('/api/relay',relay?.kind==='own'?{url:relay.url,relay,end_live:!!end_live}:{url:null,relay,end_live:!!end_live}),
+ relayTest:url=>post('/api/relay/test',{url}),
+ /* the record of approvals: rows to read are NEW (GET /api/record/rows); a copy is the bundle `huddle approvals
+    export` writes, saved by the page as a file */
+ approvals:days=>maybe(get('/api/record/rows',{days})),
+ approvalsExport:redact=>get('/api/record',redact?{redact:1}:null),
+ approvalsCheck:copy=>post('/api/record/check',{copy,strict:false}),
+ licence:()=>maybe(get('/api/licence')),
 
  /* ---- projects ---- */
- projects:()=>get('/api/projects'),
- projectCreate:(name,repos)=>post('/api/project',{act:'create',name,repos}),
- projectAdd:(name,person)=>post('/api/project',{act:'add',name,person}),
- projectRemove:(name,person)=>post('/api/project',{act:'remove',name,person}),
- projectLet:(name,machine)=>post('/api/project',{act:'let',name,machine}),
- projectAdmin:(name,person,on)=>post('/api/project',{act:'admin',name,person,on:!!on}),
- projectRepo:(name,repo,on)=>post('/api/project',{act:'repo',name,repo,on:!!on}),
- projectEnd:name=>post('/api/project',{act:'archive',name}),
- gateSet:(project,tools,approvers,wait_s)=>post('/api/gate',{act:'set',project,tools,approvers,wait_s}),
- gateHere:on=>post('/api/gate',{act:on?'on':'off'}),
- folders:project=>get('/api/folders',{project}),
- folderCheck:path=>post('/api/folders',{act:'check',path}),
- startNew:(agent,folder,project)=>post('/api/start-new',{agent,folder,project}),
- week:project=>get('/api/week',{project}),
- refuse:(id,note)=>post('/api/view-act',{action:{act:'refuse',id,note}}),
- askApprover:(id,person)=>post('/api/view-act',{action:{act:'ask',id,person}}),
+ async projects(){const[p,g]=await Promise.all([get('/api/projects'),get('/api/gate').catch(()=>null)]);return projects(p,g)},
+ projectCreate:(name,repos,people)=>post('/api/projects/create',{name,repos:repos||[],people:people||[]}),
+ projectAdd:(name,person)=>post('/api/projects/change',{project:name,add:[person]}),
+ projectRemove:(name,person)=>post('/api/projects/change',{project:name,remove:[person]}),
+ /* a person already in it: adding them again lets in their computers that are not */
+ projectLet:(name,person)=>post('/api/projects/change',{project:name,add:[person]}),
+ projectAdmin:(name,person,on)=>post('/api/projects/change',on?{project:name,add_admins:[person]}:{project:name,remove_admins:[person]}),
+ projectRepo:(name,repo,on)=>post('/api/projects/change',on?{project:name,add_repos:[repo]}:{project:name,remove_repos:[repo]}),
+ projectEnd:name=>post('/api/projects/change',{project:name,archive:true}),
+ gateSet:(project,rules,approvers,wait_secs)=>post('/api/gate/set',{project,rules,approvers,wait_secs}),
+ gateClear:project=>post('/api/gate/clear',{project}),
+ gateHere:on=>post(on?'/api/gate/on':'/api/gate/off',{}),
+ folders:async()=>{const f=await get('/api/folders');return{off:f.off||[],seen:f.sessions_ran_in||[],ran:f.ran||null}},
+ startNew:folder=>post('/api/sessions/new',{folder}),
+ refuse:(id,note)=>post('/api/approvals/refuse',{request:id,note:note||''}),
 
- /* ---- routes that exist in the daemon today (src/daemon/web.rs), with their exact shapes ---- */
+ /* ---- routes the session drawing uses (src/daemon/web.rs), unchanged ---- */
  view:(since,session)=>get('/api/view',{since,session}),
  diff:(session,turn,path,whole)=>get('/api/diff',{session,turn,path,whole:whole?1:0}),
  confirm:ticket=>get('/api/confirm',{ticket}),
@@ -118,5 +181,6 @@ HUD.api={
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
 };
+HUD.time={midnight,DAY};
 Object.freeze(HUD.api);
 }

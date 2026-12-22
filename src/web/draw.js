@@ -33,6 +33,12 @@ D.sure=(q,more,yes,doIt,keep,onKeep)=>h('div',{cls:'sure',role:'group','aria-lab
 D.ask=async(key,p)=>{try{const r=await p;if(r.confirm){C.showCode(key,r.confirm,r.said);return{ok:true,confirm:r.confirm,...r}}
  if(r.restart){HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}if(r.said)C.say(r.said);return{ok:true,...r}}
  catch(e){C.say(e.message);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
+/* Huddle's window: whatever gives rights or changes what reaches this computer is confirmed there, by the person at
+   this computer. Where it cannot open (a server, a workspace with no screen), the screen says so once, before anything
+   is started (winNote), and each action that needs it says so in the same words, and cannot be pressed (win). */
+const WIN=()=>HUD.state?.window&&HUD.state.window.ok===false?HUD.state.window:null;
+D.winNote=()=>{const w=WIN();if(!w)return null;return h('div',{cls:'nw9',role:'note',id:'nw9'},h('p',{},h('b',{},'Huddle cannot open its window on this computer.'),' ',String(w.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').replace(/^./,c=>c.toUpperCase())),h('p',{},'Some changes are confirmed only in that window, by whoever is at this computer: giving rights, comparing words, connecting agents. They are marked \u201cNeeds Huddle\u2019s window\u201d and cannot be made from this page here. Everything else works.'))};
+D.win=b=>{if(!WIN())return b;b.disabled=true;b.setAttribute('aria-describedby','nw9');b.classList.add('nwb');return h('span',{cls:'nw9b'},b,h('small',{},'Needs Huddle\u2019s window'))};
 D.code=key=>C.CODES.get(key)||null;
 D.hide=key=>{C.CODES.delete(key);C.redraw()};
 
@@ -78,7 +84,7 @@ D.dist=(i,j)=>DIST[i][j];
    used. A neighbour still closer than NEAR gets a pattern the close neighbour does not have. */
 D.assign=(order,parent={},fixed={})=>{const out={},used=Array(8).fill(0);
  order.forEach((n,i)=>{const nb=[order[i-1],order[i-2],parent[n]].filter(x=>x&&out[x]);
-  let best=fixed[n]??null;if(best==null){let score=-1e9;for(let c=0;c<8;c++){const m=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c]+(x===order[i-1]?0:4))):99;const s=Math.min(m,24)-used[c]*6;if(s>score){score=s;best=c}}}
+  let best=fixed[n]??null;if(best==null){let score=-1e9;for(let c=0;c<8;c++){const m=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c]+(x===order[i-1]?0:4))):99;const s=Math.min(m,24)-used[c]*6-(m<D.NEAR+1?100:0);if(s>score){score=s;best=c}}}
   used[best]++;let pat=0;const close=[order[i-1],parent[n]].filter(x=>x&&out[x]&&DIST[best][out[x].c]<D.NEAR);if(close.length){const taken=new Set(close.map(x=>out[x].pat));pat=[1,2,0].find(p=>!taken.has(p))}
   out[n]={c:best,pat}});return out};
 D.LOOK={};
