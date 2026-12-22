@@ -86,7 +86,7 @@ fn a_launch_is_claimed_only_from_the_file() {
 #[test]
 fn only_the_page_files_are_served_under_a_key() {
     let key = "fedcba9876543210fedcba9876543210";
-    for name in ["page.css", "page.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
+    for name in ["page.css", "api.js", "page.js", "draw.js", "start.js", "team.js", "computer.js", "day.js", "stopped.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
         assert_eq!(
             ask(Method::GET, &format!("/a/{key}/{name}"), &[HOST]),
             Ok(Route::Asset { key: key.into(), name: name.into() })
@@ -145,8 +145,11 @@ fn forms_and_queries_decode() {
 #[test]
 fn the_page_never_reads_text_as_html() {
     // The SVG namespace is a name, not an address anything is fetched from.
-    let js = PAGE_JS.replace("'http://www.w3.org/2000/svg'", "SVG");
-    for (name, text) in [("page.js", js.as_str()), ("page.html", PAGE_HTML), ("page.css", PAGE_CSS)] {
+    let mut files: Vec<(&str, String)> =
+        PAGE_SCRIPTS.iter().map(|(n, js)| (*n, js.replace("'http://www.w3.org/2000/svg'", "SVG"))).collect();
+    files.push(("page.html", PAGE_HTML.into()));
+    files.push(("page.css", PAGE_CSS.into()));
+    for (name, text) in &files {
         for bad in [
             "innerHTML",
             "outerHTML",
@@ -173,21 +176,37 @@ fn the_page_never_reads_text_as_html() {
         }
     }
     assert!(!PAGE_HTML.contains("style=") && !PAGE_HTML.contains("<style") && !PAGE_HTML.contains(" on"));
-    // Links are never made: no anchor element, no href.
-    assert!(!PAGE_JS.contains("h('a'") && !PAGE_JS.contains("href"));
-    // The token goes in a header and nowhere else: not in an address, not in storage.
-    assert!(PAGE_JS.contains("'X-Huddle-Token':TOKEN") && !PAGE_JS.contains("token="));
+    // Every script page.html loads is one the daemon serves, and every one it serves is loaded.
+    for (name, _) in PAGE_SCRIPTS {
+        assert!(PAGE_HTML.contains(&format!("/a/{{{{KEY}}}}/{name}\" nonce=\"{{{{NONCE}}}}\"")), "page.html loads {name}");
+    }
+    for (name, js) in PAGE_SCRIPTS {
+        // Links are never made: no anchor element, no href.
+        assert!(!js.contains("h('a'") && !js.contains("href"), "{name} makes a link");
+        // The token goes in a header and nowhere else: not in an address, not in storage.
+        assert!(!js.contains("token="), "{name} puts the token in an address");
+    }
+    // Only api.js holds the token: every call to the daemon goes through it.
+    let api = PAGE_SCRIPTS.iter().find(|(n, _)| *n == "api.js").unwrap().1;
+    assert!(api.contains("'X-Huddle-Token':TOKEN"));
+    for (name, js) in PAGE_SCRIPTS.iter().filter(|(n, _)| *n != "api.js") {
+        assert!(!js.contains("X-Huddle-Token") && !js.contains("/api/") && !js.contains("/events"), "{name} calls the daemon itself");
+    }
 }
 
 #[test]
 fn every_page_file_is_served_and_counted() {
-    for name in ["page.css", "page.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
+    for name in ["page.css", "api.js", "page.js", "draw.js", "start.js", "team.js", "computer.js", "day.js", "stopped.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
         let (kind, bytes) = asset(name).unwrap();
         assert!(!bytes.is_empty() && !kind.is_empty(), "{name}");
     }
     assert!(asset("page.html").is_none() && asset("../Cargo.toml").is_none());
-    let total =
-        PAGE_HTML.len() + PAGE_CSS.len() + PAGE_JS.len() + HOST_FONT.len() + MONO_FONT.len() + HYPHEN_FONT.len();
+    let total = PAGE_HTML.len()
+        + PAGE_CSS.len()
+        + PAGE_SCRIPTS.iter().map(|(_, js)| js.len()).sum::<usize>()
+        + HOST_FONT.len()
+        + MONO_FONT.len()
+        + HYPHEN_FONT.len();
     assert_eq!(page_bytes(), total);
 }
 

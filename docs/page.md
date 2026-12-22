@@ -62,7 +62,60 @@ Only on this person's own computer, only for sessions they host or take part in,
 - messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
 - Nothing kept here is ever sent to another computer because of this step. (Changed later, by the owner's decision: a guest who joins a live session gets its earlier turns kept here; see "Earlier turns of a guest" below.)
 
+## The page on its own (phase 9)
+
+Agreed by the owner on 2026-12-22, from the design files of phase 9. With these screens, nothing about a team needs a
+terminal: the page starts a team, joins one, invites, compares words, gives and takes back rights, makes projects and
+their rules, starts a session, and looks after this computer.
+
+- **Files.** `src/web/` holds one script per subject, served as `page.js` is (each named in `web.rs`, each loaded by
+  `page.html` with the nonce): `api.js` (every call to Huddle, one function per action, written down in
+  `docs/page-api.md`; the token lives only here), `page.js` (the project day and sessions), `draw.js` (pieces the new
+  screens share: sentences with changeable words, the window's code, strands, the colours of people), `start.js`,
+  `team.js`, `computer.js`, `day.js` (what the project day gains) and `stopped.js` (Huddle stopped, or starting again).
+- **Start.** A computer in no team: your strand comes in and forks into "Start a team" and "Join a team". Every step has
+  a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
+  names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
+  own words. The first run connects your agents and puts the link on a dotted thread for someone new.
+- **Team.** A family tree: each person branches off the strand of whoever let them in, on the day they joined; their
+  computers are fibres; an offline one ends short with an open ring; someone taken out ends with a flat cut. Words you
+  compared are a ring of your colour around the fibres of the computers you compared, and only those: a computer added
+  later stays outside it and the page says it is new since you compared. One panel holds a person (computers, what each
+  of you may do in the other's sessions, their agents' messages), compare words, give access (a sentence with
+  changeable words), and invite (the link, four words, another computer of yours through the window).
+- **Colours in large teams.** People get colours in tree order so that neighbours, and a person and whoever let them
+  in, are as far apart as the eight colours allow, measured in OKLab in light and dark and for protan, deutan and
+  tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
+  colour, everywhere that person is drawn; the tree's label shows the pattern too. The harness measures this again.
+- **This computer.** Its agents, each a line of its last 14 days feeding this computer's strand (one that is connected
+  but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
+  sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
+  approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
+- **The project day** gains "New project", the project's repositories under its people with a panel (people as strands
+  joining the project's bundle, computers not in yet, repositories, the rules before an agent acts as a sentence, ending
+  the project), a "New session" row, "This week" above "Earlier", refusing a request with a note, and a request that
+  waits for an approver who is away.
+- **Choosing a folder for a new session.** Redesigned from the design files: under the "New session" sentence, a list
+  of the folders this person's sessions of the project ran in on this computer, each with its last 14 days as a short
+  strand, its repository and when it was last used, chosen with the arrow keys as a radio group; another folder is typed
+  as its full path and Huddle says whether it is in a repository of the project. A browser cannot give a page a folder's
+  full path, so there is no folder dialog. The sentence changes with the choice.
+- **Huddle stopped.** A bar over whatever is open; the page behind fades; Huddle is looked for every few seconds and
+  nothing moves while it waits. A planned restart says so, and the page comes back by itself with the code Huddle handed
+  it, only if the next Huddle gives the answer the one before promised.
+- **Arrive.** A guest who joins a live session sees it from its start (built before, in `page.js`).
+- **Not in the built page.** No sample data, prototype bar or sample names. Where Huddle cannot know something, the
+  page does not show it.
+
 ## Checks
+`tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts
+a team, a second person joins, both reach a live session, then every screen and state on a full sample team and on
+one of 20 people. At 1440, 720 and 400 wide, light and dark, it fails on sideways scroll, text over text, cut text,
+contrast under 4.5:1 that is not deliberately faded, a CSP or page error, and markup from a name or text that ran; a
+sweep presses every control of the main states and fails on one that does nothing; and it measures the colours of
+neighbours in the team. Run: `NODE_PATH=$(npm root -g) node tests/web/run.js` (`--quick` for one width and theme).
+
+The reference's checks:
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
 
 

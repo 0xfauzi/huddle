@@ -69,6 +69,18 @@ const VIEW_CHECK_SECS: u64 = 5;
 const PAGE_HTML: &str = include_str!("../web/page.html");
 const PAGE_CSS: &str = include_str!("../web/page.css");
 const PAGE_JS: &str = include_str!("../web/page.js");
+/// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
+/// day and sessions (page.js), shared drawing (draw.js), then one file per screen.
+const PAGE_SCRIPTS: [(&str, &str); 8] = [
+    ("api.js", include_str!("../web/api.js")),
+    ("page.js", PAGE_JS),
+    ("draw.js", include_str!("../web/draw.js")),
+    ("start.js", include_str!("../web/start.js")),
+    ("team.js", include_str!("../web/team.js")),
+    ("computer.js", include_str!("../web/computer.js")),
+    ("day.js", include_str!("../web/day.js")),
+    ("stopped.js", include_str!("../web/stopped.js")),
+];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
 const HYPHEN_FONT: &[u8] = include_bytes!("../web/hyphen.woff2");
@@ -228,18 +240,25 @@ fn page_html(nonce: &str, key: &str, boot: &Value) -> String {
 fn asset(name: &str) -> Option<(&'static str, Bytes)> {
     Some(match name {
         "page.css" => ("text/css; charset=utf-8", Bytes::from_static(PAGE_CSS.as_bytes())),
-        "page.js" => ("text/javascript; charset=utf-8", Bytes::from_static(PAGE_JS.as_bytes())),
         "host.woff2" => ("font/woff2", Bytes::from_static(HOST_FONT)),
         "mono.woff2" => ("font/woff2", Bytes::from_static(MONO_FONT)),
         "hyphen.woff2" => ("font/woff2", Bytes::from_static(HYPHEN_FONT)),
-        _ => return None,
+        _ => {
+            let (_, js) = PAGE_SCRIPTS.iter().find(|(n, _)| *n == name)?;
+            ("text/javascript; charset=utf-8", Bytes::from_static(js.as_bytes()))
+        }
     })
 }
 
 /// The bytes the page's files add to the program.
 #[cfg(test)]
 pub fn page_bytes() -> usize {
-    PAGE_HTML.len() + PAGE_CSS.len() + PAGE_JS.len() + HOST_FONT.len() + MONO_FONT.len() + HYPHEN_FONT.len()
+    PAGE_HTML.len()
+        + PAGE_CSS.len()
+        + PAGE_SCRIPTS.iter().map(|(_, js)| js.len()).sum::<usize>()
+        + HOST_FONT.len()
+        + MONO_FONT.len()
+        + HYPHEN_FONT.len()
 }
 
 /// What a request is, once its headers passed the checks every request must pass.
