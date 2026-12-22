@@ -25,6 +25,7 @@ Not covered: AWS itself, a real load balancer, two computers, NAT.
 """
 import asyncio, os, re, shutil, signal, socket, ssl, subprocess, sys, tempfile, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves it out
 import person
 
 if len(sys.argv) == 6 and sys.argv[1] == "--tls-proxy":
