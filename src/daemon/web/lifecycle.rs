@@ -125,6 +125,7 @@ impl Daemon {
             "os": if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" },
             "relay_choices": ["here", "own", "none"],
             "relay_address": self.relay_address(),
+            "relay_addresses": self.relay_addresses(),
         })
     }
 
