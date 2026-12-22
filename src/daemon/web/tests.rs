@@ -711,13 +711,14 @@ async fn every_new_route_takes_only_its_own_fields() {
     assert_eq!(r.map(|r| r.status()), Some(StatusCode::BAD_REQUEST));
     assert!(d.web_actions_post(TOKEN, 0, "/api/nothing", b"{}").await.is_none());
     assert!(d.web_actions_get("/api/nothing", &HashMap::new()).await.is_none());
-    // A right that is not one, and a grant over both a session and a project, are refused before any window.
+    // A right that is not one is refused before any window; a grant over a session with the project it goes by is
+    // checked as one (before a team: refused in words, `why` for the page).
     let r =
         d.web_actions_post(TOKEN, 0, "/api/rights/give", br#"{"to":"bob","right":"root","project":"api","minutes":5}"#);
     assert_eq!(r.await.unwrap().status(), StatusCode::BAD_REQUEST);
     let both = br#"{"to":"bob","right":"drive","project":"api","session":"s","minutes":5}"#;
     let v = body_of(d.web_actions_post(TOKEN, 0, "/api/rights/give", both).await.unwrap()).await;
-    assert!(v["error"].as_str().unwrap().contains("not both"), "{v}");
+    assert!(v["error"].as_str().unwrap().contains("no team") && v["why"] == "team", "{v}");
     // Before a team: plain refusals, nothing done.
     let v = body_of(d.web_actions_get("/api/people", &HashMap::new()).await.unwrap()).await;
     assert!(v["error"].as_str().unwrap().contains("no team"), "{v}");

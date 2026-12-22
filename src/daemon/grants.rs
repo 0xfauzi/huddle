@@ -33,6 +33,12 @@ pub(super) struct Plan {
     pub(super) minutes: u64,
 }
 
+/// A grant taken back, and the machines that enforce it that have not heard yet.
+pub(super) struct Taken {
+    pub(super) grant: Grant,
+    pub(super) late: Vec<String>,
+}
+
 /// `90m`, `2h` or `3d`: a length of time as `--for` takes it.
 fn age(minutes: u64) -> String {
     if minutes > 0 && minutes.is_multiple_of(24 * 60) {
@@ -306,7 +312,13 @@ impl Daemon {
         };
         let g = self.inner.lock().unwrap();
         if let Some((key, label)) = g.store.activity_session_key(s)? {
-            let label = if label.is_empty() { name_of(&g, &key).unwrap_or_else(|| s.to_string()) } else { label };
+            // A session with no name is called as the page calls it: its agent and the end of its id.
+            let unnamed = || {
+                let agent = key.split_once(':').map_or("", |(a, _)| a);
+                let tail: String = s.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+                format!("{} {}", crate::agent::display_name(agent), tail.to_lowercase())
+            };
+            let label = if label.is_empty() { name_of(&g, &key).unwrap_or_else(unnamed) } else { label };
             let repo = self.repo_of_session(&g, &key, s);
             return Ok((key, s.to_string(), label, repo));
         }
@@ -403,6 +415,42 @@ impl Daemon {
         right: Option<Right>,
         all: bool,
     ) -> Result<String> {
+        let taken = self.grant_take(id, to, right, all)?;
+        if taken.is_empty() {
+            return Ok("No live grant matches.".into());
+        }
+        let lines: Vec<String> = taken
+            .iter()
+            .map(|t| {
+                let g = &t.grant;
+                let mut line =
+                    format!("Revoked grant {} ({}, {}). It stops here at once", g.id, g.grantee, g.right.as_str());
+                if !t.late.is_empty() {
+                    line.push_str(&format!(
+                        "; {} stop{} when they next hear from this machine or from {}, at the latest when it would end \
+                         at {}",
+                        t.late.join(", "),
+                        if t.late.len() == 1 { "s" } else { "" },
+                        g.grantee,
+                        hhmm(g.expires_at)
+                    ));
+                }
+                line.push('.');
+                line
+            })
+            .collect();
+        Ok(lines.join("\n"))
+    }
+
+    /// `grant_revoke`'s work: each grant taken back, with the machines that enforce it and have not heard yet (they
+    /// stop when they next hear from this machine or the grantee's, at the latest when it would have ended).
+    pub(super) fn grant_take(
+        &self,
+        id: Option<String>,
+        to: Option<String>,
+        right: Option<Right>,
+        all: bool,
+    ) -> Result<Vec<Taken>> {
         if id.is_none() && to.is_none() && !all {
             bail!("say which grant: an id, --to <person>, or --all");
         }
@@ -420,9 +468,6 @@ impl Daemon {
             .filter(|g| to.as_ref().is_none_or(|t| g.grantee == *t))
             .filter(|g| right.is_none_or(|r| g.right == r))
             .collect();
-        if matching.is_empty() {
-            return Ok("No live grant matches.".into());
-        }
         let mut said = Vec::new();
         for g in matching {
             let body = GrantRevoke { v: 1, grant: g.id.clone(), person: self.person.clone(), at: now };
@@ -440,21 +485,9 @@ impl Daemon {
                 })
                 .filter_map(|e| team.member(e).map(|m| m.machine.clone()))
                 .collect();
-            let mut line =
-                format!("Revoked grant {} ({}, {}). It stops here at once", g.id, g.grantee, g.right.as_str());
-            if !enforcers.is_empty() {
-                line.push_str(&format!(
-                    "; {} stop{} when they next hear from this machine or from {}, at the latest when it would end at {}",
-                    enforcers.join(", "),
-                    if enforcers.len() == 1 { "s" } else { "" },
-                    g.grantee,
-                    hhmm(g.expires_at)
-                ));
-            }
-            line.push('.');
-            said.push(line);
+            said.push(Taken { grant: g, late: enforcers });
         }
-        Ok(said.join("\n"))
+        Ok(said)
     }
 
     /// A grant from a teammate's machine: kept if `grant::accept` says so, and passed on to the grant's other machines

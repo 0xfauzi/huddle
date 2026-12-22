@@ -432,12 +432,41 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 
 
 /* ---------- team.js and computer.js: later additions ---------- */
+.tm-dt{stroke:var(--rule);stroke-width:1}
+.tm-dl.wd{font-size:11px;font-family:Spline,monospace;fill:var(--mid)}.tm-dl.wd.wk{fill:var(--off)}
+.tm-dl.dt{font-size:12px;fill:var(--ink)}
+.tm-jl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
+.tm-next{margin-top:34px}
+.tm-new{position:absolute;font-size:14px;line-height:18px;color:var(--ink);white-space:nowrap;padding:0;background:none;border:0;cursor:pointer;font-family:inherit}
+.tm-new b{font-weight:600}.tm-new:hover,.tm-new:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.tm-dim .tm-new,.tm-dim .tm-jl{opacity:.35}
+.hcx .lead9 b{color:var(--ink);font-weight:600}
+.hc9r{position:relative;margin:22px 0 4px;max-width:1180px}.hc9r:has(h3.side){min-height:96px}.hc9r h3.side{position:absolute;left:0;top:32px;width:180px;margin:0}.hc9r h3.side span{display:block;margin:0}.hc9r h3{margin:0 0 6px;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.02em}.hc9r h3 span{margin-left:10px;font-weight:400;color:var(--mid);font-size:15px}
+.hc9l{position:relative;height:64px}.hc9l svg{position:absolute;left:0;top:0;overflow:visible}
+.hc9m{position:absolute;top:0;height:36px;padding:0;border:0;background:none;font:inherit;font-size:14px;line-height:17px;color:var(--mid);text-align:left;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.hc9m.problem{color:var(--ink);font-weight:600}.hc9m[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.hc9m:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.hc9i{fill:var(--dot)}
+.hc9d{max-width:760px;font-size:16px;line-height:23px;color:var(--mid);margin:2px 0 0}.hc9d b{color:var(--ink);font-weight:600}.hc9d .todo{color:var(--ink)}.hc9d .row9{margin-top:10px}
+.hc9r.bad .hc9d{color:var(--ink)}
+.rl9b .f9.ra9in{display:inline-block;width:15em;max-width:100%;vertical-align:baseline}
+.tm-gh.nw{white-space:nowrap;background:var(--bg);padding-right:8px}
+.nwn{color:var(--mid);font-size:.82em}.nwv{font-weight:500}
+.tm-list li.tm-dhl{border:0;padding:0 0 2px}.tm-list li.tm-dhl svg{margin:0}
 
 
 /* ---------- the session: later additions ---------- */
 
 
 /* ---------- the project day: later additions ---------- */
+#cv .hr:first-of-type{transform:translateX(-50%)}
+.lb.gut{transform:translateY(-50%)}.lb.gut .nm9{font-size:19px;line-height:23px;overflow-wrap:anywhere}.en9m>.w9a>.two{display:flex;flex-wrap:wrap;gap:8px}
+#stitch{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}#stitch path,#stitch circle{fill:none}#stitch .gap{stroke:var(--bg);stroke-width:6}#stitch path.st{stroke:var(--ink);stroke-width:1.6}#stitch circle.st{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.st9{position:absolute;transform:translateY(-50%);font-size:12px;line-height:16px;color:var(--ink);background:var(--bg);padding:1px 3px;z-index:1;white-space:nowrap}
+.en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
+@media(max-width:899px){.en9m{display:flex;flex-direction:column;align-items:flex-start}.en9m>.w9a{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}}
+/* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
+.nw.sm{border-left:0}.nw.sm b{transform:translateX(-100%)}
 
 
 /* ---------- follow.js: later additions ---------- */

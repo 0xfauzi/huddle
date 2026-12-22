@@ -85,15 +85,126 @@ browser's clock, a session across midnight in both days) and the stretches you w
 of your colour under the bead). Today comes from `view()`. Without `days()` the history is left out and the key says
 so.
 
-## Rights
+## Rights and checks
+
+Served by `src/daemon/web/rights.rs` (and the give, take and project routes in `actions.rs`); driven against three real
+daemons by `tests/e2e/page_rights.py` (alice and bob compared words, carol is in the team and the project with no right
+at all). Every refusal below is a sentence for the person, in the page's words: none names a command. Where a program
+must tell refusals apart, `why` says which (`e.why` in `api.js`).
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `rights(person)` | `GET /api/rights`, `/api/settings`, `/api/projects`, `/api/view` | | `{gave, got, max_hours, projects, sessions, inbound, inbound_default}` |
-| `grant(to, right, project, minutes, session)` | `POST /api/rights/give` | `{to, right, project or session, minutes}` | `{confirm}` |
-| `revoke(grant)`, `drop(grant)` | `POST /api/rights/take` | `{grant}` | `{said}` |
-| `revokeAll(person)` | `POST /api/rights/take` | `{to}` | `{said}` |
-| `inbound(person, policy)` | `POST /api/settings` | `{changes: {"inbound.people.NAME" or "inbound.default": accept, hold or refuse}}` | `{said}`, or `{confirm}` for accept |
+| `access(person)` | `GET /api/access(?person=)` | | the drawing of what was given and got; below |
+| `rights(person)` | `GET /api/rights`, `/api/settings`, `/api/projects`, `/api/view` | | `{gave, got, max_hours, projects, sessions, inbound, inbound_default}`: what the Team panel reads today; `access()` holds all of it and more |
+| `grant(to, right, project, minutes, session)` | `POST /api/rights/give` | `{to, right, minutes}` and `session` (its `id` from `access().sessions`), `project`, or both | `{confirm}`; refused: `{error, why}` |
+| `revoke(grant)`, `drop(grant)` | `POST /api/rights/take` | `{grant}` | `{said, taken}` |
+| `revokeAll(person)` | `POST /api/rights/take` | `{to}` | `{said, taken}` |
+| `revokeEverything()` | `POST /api/rights/take` | `{all: true}` | `{said, taken}`: given and got |
+| `inbound(person, policy)` | `POST /api/settings` | `{changes: {"inbound.people.NAME": accept, hold, refuse or null}}`; `null` goes back to the default | `{said}`, or `{confirm}` when it lets more in (refuse to hold, hold to accept, back to a looser default) |
+| `reach(person)` | `GET /api/reach?person=` | `bob`, or `bob/laptop` for one computer | below; takes up to about 10 s a computer that does not answer |
+| `report()` | `GET /api/report` | | below; the page saves `text` itself, as `file` |
+| `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; with `redact=1` every tool call's input (the commands) is left out, and hashes and seals still hold |
+| `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}`: the bundle as read from the file | `{report: {ok, rows, checked_since, failures: [{seq, request, check, detail}], warnings: [...], counts: {requests, allowed, refused, timed_out, no_approver, withdrawn, ran, ran_changed, ran_after_deny, ungated, gate_off_periods, guest_turns, ...}, team, allows, guest_turns}, held_to_this_team, person, machine (short key), machine_name, exported_at, commands_left_out}` |
+| `relayKeys()` | `GET /api/keys` | | `{machine, machine_key, team, team_key, serve}` |
+| `loosens(project, repo, end)` | `GET /api/projects/loosens?project=&repo=` or `&end=1` | | `{window, lines}` |
+| `projectRepo(name, repo, false)`, `projectEnd(name)` | `POST /api/projects/change` | `{project, remove_repos}` or `{project, archive: true}` | `{said}` at once when no rules here are dropped; else `{confirm}`: the window names the rules that go |
+
+### `GET /api/access`
+
+```
+{
+  now, me, machine, team,
+  max_hours,          // the longest a right given here lasts (grants.max_hours, at most max_hours_cap)
+  max_hours_cap,      // 168
+  live_given, max_live,   // rights given that are on now, and the most there may be (64)
+  windows: {ok, why, open, left, free_at},
+                      // Huddle's window: whether it can open here (why not), whether one is up now, how many more may
+                      // open in these 10 minutes (3 at most; one the person confirmed or cancelled does not count), and
+                      // when the next may (ms) when none may now
+  inbound_default,    // accept, hold or refuse: what teammates' agents' messages get by default
+  grants: [{
+    id, right,                // watch-full, drive, approve
+    grantor, grantee, given, got,   // given: by me; got: to me
+    project,                  // its name
+    session, label, machine,  // one session: its activity id, its name (as the window called it), the computer it runs
+                              // on; null for every session in the project
+    to,                       // the grantee's computers that got it, as "name (short key)"
+    issued_at, expires_at,    // ms; expires_at is when it ends (or would have) on this computer
+    state, live,              // live, expired, revoked (taken back or dropped), void (the team or project changed)
+    ended_at,                 // when it ended here, null while live
+    ended_by,                 // who took it back or dropped it; null when it ran out or is void
+    mine, watching: [{machine, since}]   // for a live watch-full given: who watches now
+  }],                         // live and ended; an ended one stays a day after it would have ended
+  people: [{                  // each teammate (not me), by name
+    person,
+    words,                    // verified, unverified, changed (a computer since the words were compared)
+    projects,                 // projects we are both in now
+    can_give, why_not: {kind, words},    // whether a right can be given to them now, and why not:
+                              // kind words (compare words first), project (no project together), many (too many on), ...
+    inbound, inbound_own,     // how their agents' messages are handled here, and whether by a choice for them alone
+    held, held_since          // how many of their messages wait here now, and since when
+  }],
+  sessions: [{                // my sessions on this computer in the last 7 days, newest first, 40 at most
+    id, label, name, agent, repo, projects, start, end, last_at, live, line
+  }]
+}
+```
+
+`?person=bob` keeps `grants` to those between me and bob and `people` to bob: the person's own panel.
+
+`POST /api/rights/give` refuses before any window, with `why`: `team`, `self`, `person` (no one of that name), `long`
+(past `max_hours`; the sentence says the longest), `words`, `project` (no such project, or not both in it), `session`
+(not one of mine here, or its repository is not in the project), `which` (the session is in several projects with them:
+send `project` too), `many`. The window then says what, to whom, over which session or project, for how long and
+until when; once confirmed the grant goes to the grantee's computers at once (their `access()` shows it as `got`).
+A refusal from the window itself (one is open, three in 10 minutes, no screen here) comes as `{error}` with no `why`.
+
+`POST /api/rights/take` works at once and answers `said`, one sentence per person and direction ("bob may no longer
+drive or watch in full in your sessions.", "You dropped what bob gave you: ..."), and `taken: [{id, right, grantor,
+grantee, late, would_have_ended}]`: `late` names the computers that enforce it and have not heard yet (they stop when
+they next hear from this computer or the grantee's, at the latest at `would_have_ended`). Nothing matching: `taken: []`
+and a `said` that says so.
+
+### `GET /api/reach?person=`
+
+What `huddle doctor --peer` does: dials each computer of that person now and waits for each.
+
+```
+{person, asked, at, took_ms,
+ machines: [{machine, reached, link,   // direct or relay
+             rtt_ms, waited_ms,         // how long it took to answer, or how long was waited
+             was_online, last_seen,     // what this computer knew before asking
+             said}]}                    // one sentence: "Answered, directly." / "No answer in 10 seconds. ..."
+```
+
+Refused in words: no one of that name, my own name (This computer shows those), this computer not on the network.
+
+### `GET /api/report`
+
+The report `huddle doctor --report` writes, exactly as it would be saved: `{at, text, lines, bytes, removed: [{what,
+count}], file, holds: [sentences]}`. `removed` says what was taken out before (`home folder`, `account name`, `email
+address`, with how many); `holds` says in words what is in it (the checks, the names of the team, its people and their
+computers, and the addresses teammates reach this computer at). Nothing of a session (prompts, names, folders under
+home) is in it.
+
+### `GET /api/keys`
+
+`machine_key` is this computer's key (what teammates' computers know it by); `team_key` is what a relay server of the
+team's own is started with, the same on every computer of the team; `serve` is the line that starts one
+(`huddle relay serve --team KEY`). Both keys are public. No team: `team`, `team_key` and `serve` are null.
+
+### Projects: what loosens
+
+`GET /api/projects/loosens?project=api&repo=acme/web` (or `&end=1`) says, before anything is pressed, what taking that
+repository out of the project, or ending it, drops of the rules before an agent acts on this computer: `{window: false,
+lines: []}` when nothing (no rules here for it, or another project with rules here still lists the repository), else
+`{window: true, lines}` with the sentences the window will show ("Take acme/web out of project api. The project's rules
+stop counting there: changes and commands waited for bob to say yes. Your sessions in it run their tool calls without
+asking anyone."). `POST /api/projects/change` with `remove_repos` or `archive` then answers `{confirm}`, and the change
+is made only if the project and its rules are still as the window said. Such a change cannot be sent with additions in
+the same request (refused: two steps). Admins, people and computers not in yet (`waiting` in `projects()`, from
+`left_out`: computers of a person in the project that were let into the team by someone else) work as listed under
+"Projects and the day". Someone who is not an admin is refused in words, before any window.
 
 ## This computer
 
@@ -112,7 +223,7 @@ so.
 | `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key, why}`: it changes nothing, so no window |
 | `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, person, where, repo, tool, summary, asked_here, answer, by, note}]}` |
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
-| `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine}` |
+| `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
 | `licence()` | `GET /api/licence` | | `{text}` |
 
 `window: {ok: false, why}` in `GET /api/team` means Huddle cannot open its window here (a server, a developer

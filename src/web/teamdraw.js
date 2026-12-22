@@ -128,8 +128,14 @@ T.draw=(M,o)=>{
  if(B&&!tiny){const top=Math.min(...B.parts.map(n=>Y[n]));sesLab(B,X(B.start),top-BG/2-(narrow?24:50),'b')}
  if(!tiny)for(const p of M.people){const yh=Y[p.name];if(yh==null)continue;for(const s of p.solos){if(B&&s.id===B.id)continue;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;sesLab(s,X(s.start),yh-(narrow?22:27))}}
 
+ /* a computer let in since you compared words with its person: black, as all that waits for you, and named */
+ const fresh=[];for(const p of M.people){const yh=Y[p.name];if(yh==null)continue;for(const f of p.fresh||[]){const x=Math.min(nowX-3,Math.max(todayX0,c.XA(f.at)));
+  gTop.append(sv('rect',{x:x-2.5,y:yh-9,width:5,height:18,rx:2.5,class:'tm-blk'}));
+  if(!tiny){const e=h('button',{cls:'tm-new',on:()=>o.onFresh(p.name),'aria-label':`${f.name} is new since you compared words with ${p.name}: compare again`},h('b',{},f.name),' is new');fresh.push([e,x,yh]);stage.append(e)}}}
+ /* a young team: where each person came, said beside the dot their thread starts at */
+ if(!tiny)for(const p of M.people){if(!p.jl||Y[p.name]==null||!(p.joined>c.days[0].at))continue;const x=c.XA(p.joined),e=h('span',{cls:'tm-jl'},p.jl);D.at(e,x-4,Y[p.name]-(narrow?22:26));stage.append(e)}
  const names=[];
- for(const[t,yy]of headY)stage.append(D.at(h('p',{cls:'tm-gh'},t),nameX,yy));
+ for(const[t,yy]of headY)stage.append(narrow?D.at(h('p',{cls:'tm-gh nw'},t),0,yy+4):D.at(h('p',{cls:'tm-gh'},t),nameX,yy));
  M.people.forEach((p,i)=>{const s=p.say||{},yy=Y[p.name];if(yy==null)return;const off=!p.online||p.removed;
   const r=h('div',{cls:'tm-r'+(off?' off':'')+(two?' two':'')+(i===M.people.length-1?' last':''),'data-who':p.name});D.at(r,nameX,yy,{w:nameW});r.style.setProperty('--who',D.col(p.name));
   const nm=h('button',{cls:'nm','data-k':'nm:'+p.name,'aria-expanded':o.focus===p.name?'true':'false',on:()=>o.onName(p.name)},p.name===me?'You':p.name);
@@ -146,6 +152,9 @@ T.draw=(M,o)=>{
   for(const e of gTop.querySelectorAll(':scope>circle,:scope>rect')){const r=e.getBoundingClientRect();if(r.width)obs.push([r.left-sb.left-1,r.top-sb.top-1,r.right-sb.left+1,r.bottom-sb.top+1])}
   const free=(x0,y0,x1,y1)=>!obs.some(q=>q[2]>x0&&q[0]<x1&&q[3]>y0&&q[1]<y1);
   const firstHit=(x0,y0,y1,xmax)=>{let m=xmax;for(const q of obs)if(q[3]>y0&&q[1]<y1&&q[2]>x0&&q[0]<m)m=q[0];return m};
+  for(const e of stage.querySelectorAll('.tm-jl')){const over=e.offsetLeft+e.offsetWidth-(nowX-8);if(over>0)e.style.left=Math.max(0,e.offsetLeft-over)+'px'}
+  /* a new computer's name: under its mark, ending at it, or starting there when there is no room to its left */
+  for(const[e,x,yh]of fresh){const w=e.offsetWidth,l=x-w-8>=todayX0?x-w+2:Math.min(x-2,nowX-w);D.at(e,l,yh+12);const q=e.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
   /* names of sessions first in time win; a name is moved left of the ink it would touch, or left out */
   labs.sort((a,b)=>a.offsetLeft-b.offsetLeft);
   for(const lb of labs){const r=lb.getBoundingClientRect(),x0=r.left-sb.left,y0=r.top-sb.top,y1=r.bottom-sb.top;
@@ -165,18 +174,39 @@ T.draw=(M,o)=>{
  return{stage,place,nowX,nameX,Y,clock:c};
 };
 
-/* A person's 13 days, larger, for their panel and for narrow screens: the same beads as the row, the days named */
-T.strip=(p,W,now)=>{const c=K.make(0,W,{now,hist:Math.round(W*.86),gap:10,t0:K.midnight(now)+8*3600000});
- const s=sv('svg',{width:W,height:62,'aria-hidden':'true',class:'tm-days'}),col=D.col(p.name),y=20,me=C.me();
- const x0=p.joined>c.days[0].at?c.XA(p.joined):0;if(x0)s.append(sv('circle',{cx:x0,cy:y,r:2.6,style:`fill:${col}`}));
- s.append(sv('path',{d:`M${x0} ${y}H${W}`,style:`stroke:${col};stroke-width:1.25;fill:none`}));
- p.hist.forEach((r,i)=>{for(const[f,t]of r||[]){const a=c.XD(f),b=Math.max(c.XD(t),a+8);s.append(sv('rect',{x:a,y:y-4,width:b-a,height:8,rx:4,style:`fill:${col}`}))}
-  for(const[f,t]of p.tog[i]||[]){const a=c.XD(f),b=Math.max(c.XD(t),a+3);s.append(sv('rect',{x:a,y:y+6,width:b-a,height:2.2,rx:1.1,style:`fill:${D.col(me)}`}))}});
- const today=p.solos.length||p.online;if(today)s.append(sv('rect',{x:c.tx0,y:y-4,width:Math.max(8,W-c.tx0),height:8,rx:4,style:`fill:${col}`}));
- const W3=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],placed=[];const lab=(x,t,a)=>{const w=t.length*7;const l=a==='end'?x-w:x;if(placed.some(([p0,p1])=>l<p1+6&&l+w>p0-6))return;placed.push([l,l+w]);const e=sv('text',{x,y:54,class:'tm-dl'+(a==='end'?' now':''),'text-anchor':a||'start'});e.textContent=t;s.append(e)};
- lab(W,'Today','end');
- const ld=new Date(c.days[12].at);lab(c.cell[12][0],W3[ld.getDay()]+' '+ld.getDate());
- const fd=new Date(c.days[0].at);lab(c.cell[0][0],W3[fd.getDay()]+' '+fd.getDate());
- c.days.forEach((d,i)=>{const dd=new Date(d.at);if(dd.getDay()===1&&i&&i<12)lab(c.cell[i][0],'Mon '+dd.getDate())});
+/* A person's 13 days and today, larger, for their panel and for narrow screens. One column a day (weekend days half as
+   wide, as on the Team clock), a fine tick at each midnight; under the columns the weekday's letter, and the dates of
+   the first day, each Monday and yesterday. A bead over the hours (06:00 to 22:00) of each day with work in projects
+   you share; your colour under it where you were in one session together. o.labels false: the beads alone, for a row
+   under a shared header (T.daysHead). */
+const W3=['S','M','T','W','T','F','S'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const stripClock=(W,now)=>{const days=K.days(now),m0=K.midnight(now),units=days.reduce((s,d)=>s+(d.wk?.5:1),0)+1.4,u=W/units,cell=[];let x=0;
+ for(const d of days){const w=(d.wk?.5:1)*u;cell.push([x,x+w]);x+=w}cell.push([x,W]);
+ const all=[...days,{at:m0,end:m0+86400000,today:true}];
+ const XD=(i,ms)=>{const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),v=Math.max(0,Math.min(1,(ms-all[i].at-6*3600000)/(16*3600000)));return a+pad+(b-a-2*pad)*v};
+ return{days:all,cell,XD}};
+T.daysHead=(W,now,o={})=>{const c=stripClock(W,now),s=sv('svg',{width:W,height:o.h||36,'aria-hidden':'true',class:'tm-days tm-dh'}),placed=[];
+ const put=(x,t,y,cls,al)=>{const w=t.length*(cls.includes('wd')?6.4:7.2);const l=al==='end'?x-w:al==='middle'?x-w/2:x;if(placed.some(([a,b,yy])=>yy===y&&l<b+4&&l+w>a-4))return false;placed.push([l,l+w,y]);const e=sv('text',{x,y,class:'tm-dl '+cls,'text-anchor':al||'start'});e.textContent=t;s.append(e);return true};
+ c.days.forEach((d,i)=>{const[a,b]=c.cell[i],g=new Date(d.at);if(!d.today)put((a+b)/2,W3[g.getDay()],13,'wd'+(d.wk?' wk':''),'middle')});
+ const n=c.days.length-1;put(W,'Today',31,'now','end');
+ /* yesterday first, so that it always has its date; then the first day, then the Mondays */
+ const dl=(i,t)=>put(c.cell[i][0],t,31,'dt');const yd=new Date(c.days[n-1].at),fd=new Date(c.days[0].at);
+ dl(n-1,String(yd.getDate()));dl(0,fd.getDate()+' '+MON[fd.getMonth()]);
+ c.days.forEach((d,i)=>{if(i>0&&i<n-1&&new Date(d.at).getDay()===1)dl(i,String(new Date(d.at).getDate()))});
+ return s};
+T.strip=(p,W,now,o={})=>{const c=stripClock(W,now),labels=o.labels!==false,H=labels?66:16,y=labels?12:8;
+ const s=sv('svg',{width:W,height:H,'aria-hidden':'true',class:'tm-days'}),col=D.col(p.name),me=C.me();
+ /* midnights: fine ticks, so that each day can be told from the next */
+ for(let i=1;i<c.cell.length;i++)s.append(sv('line',{x1:c.cell[i][0],x2:c.cell[i][0],y1:y-7,y2:y+7,class:'tm-dt'}));
+ const j=p.joined||0,ji=c.days.findIndex(d=>j<d.end),x0=j>c.days[0].at&&ji>=0?c.XD(ji,j):0;
+ const xr=p.removed?c.XD(c.days.findIndex(d=>p.removed<d.end),p.removed):W;
+ if(x0)s.append(sv('circle',{cx:x0,cy:y,r:2.6,style:`fill:${col}`}));
+ s.append(sv('path',{d:`M${x0} ${y}H${xr}`,style:`stroke:${col};stroke-width:1.25;fill:none`}));
+ const bead=(i,f,t)=>{const a=Math.max(c.XD(i,f),x0),b=Math.max(c.XD(i,t),a+6);s.append(sv('rect',{x:a,y:y-4,width:b-a,height:8,rx:4,style:`fill:${col}`}))};
+ p.hist.forEach((r,i)=>{for(const[f,t]of r||[])bead(i,f,t);
+  for(const[f,t]of p.tog[i]||[]){const a=c.XD(i,f),b=Math.max(c.XD(i,t),a+3);s.append(sv('rect',{x:a,y:y+6,width:b-a,height:2.2,rx:1.1,style:`fill:${D.col(me)}`}))}});
+ /* today: the sessions of today, as beads over their hours; nothing drawn for being online */
+ const ti=c.days.length-1;for(const x of p.solos||[])bead(ti,x.start,x.end??now);
+ if(labels){const hd=T.daysHead(W,now),g=sv('g',{transform:`translate(0 ${y+12})`});g.append(...hd.childNodes);s.append(g)}
  return s};
 }
