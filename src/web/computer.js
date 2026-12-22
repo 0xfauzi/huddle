@@ -121,7 +121,7 @@ const cap=t=>String(t||'').replace(/^./,c=>c.toUpperCase());
 /* a check about a teammate's computer is named "person/computer": it is drawn in that person's colour, named by the computer */
 const whose=t=>{const m=/^([^/\s]+)\/(\S+)$/.exec(String(t||''));return m&&(HUD.state?.people||[]).includes(m[1])?m[1]:null};
 /* a check's name in plain words: what it is about, not how Huddle is built */
-const NAMES={'daemon':'Huddle running','daemon version':'Version running','udp port':'Port for direct links','mcp entry':'Huddle\u2019s tools in the agent','helper':'Window helper','last hook':'Last event seen','hosted by':'Started by','program':'Program'};
+const NAMES={'daemon':'Huddle running','daemon version':'version running','udp port':'port for direct links','mcp entry':'link to Huddle','helper':'window helper','last hook':'last event seen','hosted by':'started by'};
 const plainName=t=>String(t).replace(/(^|: )([^:]+)$/,(m,a,b)=>a+(NAMES[b.trim().toLowerCase()]||b));
 const name=t=>whose(t)?String(t).split('/')[1]:cap(plainName(t));
 function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2',{cls:'h9b'},'Every check'));
