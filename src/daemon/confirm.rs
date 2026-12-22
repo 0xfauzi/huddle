@@ -1187,8 +1187,8 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_code_cancel_or_silence_records_nothing() {
         for (answer, why) in [
-            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one shown"),
-            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one shown"),
+            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one Huddle showed"),
+            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one Huddle showed"),
             (DialogOutput::Answered { confirm: false, typed: String::new() }, "Cancel was pressed"),
             (DialogOutput::Closed, "closed without an answer"),
         ] {
