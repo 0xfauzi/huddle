@@ -479,7 +479,7 @@ mod tests {
     /// The files with code the daemon runs, and the setup functions it calls. Tests (a trailing `mod tests`) aside.
     fn daemon_sources() -> Vec<(std::path::PathBuf, String)> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files = vec![root.join("relays.rs")];
+        let mut files = vec![root.join("addrbook.rs")];
         for entry in std::fs::read_dir(root.join("daemon")).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|e| e == "rs") {

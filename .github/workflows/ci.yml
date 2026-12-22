@@ -35,7 +35,7 @@ jobs:
           if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
           test -s "$bin"
           for name in CONFIRM_BIN ALERT_BIN TEST_GATE_WAIT_MS TEST_APPROVAL_TAMPER TEST_NO_FEATURE TEST_STALE_EPOCH TEST_LIVE_GRACE_MS \
-            TEST_LIVE_END_MS FAKE_STREAM fake-claude-session fake-claude-stream; do
+            TEST_LIVE_END_MS PAGE_FILES FAKE_STREAM fake-claude-session fake-claude-stream; do
             if grep -a -q "$name" "$bin"; then echo "$bin contains $name"; exit 1; fi
           done
 

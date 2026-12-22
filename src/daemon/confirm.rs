@@ -231,7 +231,11 @@ impl Daemon {
                      starting another."
                 );
             }
-            if let Err(reason) = self.ready() {
+            if let super::elsewhere::Way::None(reason) = super::elsewhere::way(self.ready()) {
+                if super::elsewhere::no_screen(&reason) {
+                    let raise = super::elsewhere::Raise::Confirm { command: &text.command };
+                    bail!(super::elsewhere::refusal(&self.machine, &reason, raise));
+                }
                 bail!(
                     "Nothing was recorded: {} could not show a confirmation window here ({reason}). Try again while \
                      you are at this computer's screen.",
@@ -374,7 +378,11 @@ impl Daemon {
                      approvals refuse {request}`."
                 );
             }
-            if let Err(reason) = self.ready() {
+            if let super::elsewhere::Way::None(reason) = super::elsewhere::way(self.ready()) {
+                if super::elsewhere::no_screen(&reason) {
+                    let raise = super::elsewhere::Raise::Approval { request: &request };
+                    bail!(super::elsewhere::refusal(&self.machine, &reason, raise));
+                }
                 bail!(
                     "Nothing was answered: {} could not show an approval window here ({reason}). To refuse, run `{CLI} \
                      approvals refuse {request}`.",
@@ -494,6 +502,8 @@ fn dialog_ready() -> Result<(), String> {
     if test_dialog().is_some() {
         return Ok(());
     }
+    // `screen = no`, or a display that is named but does not answer (a workspace's `DISPLAY=:0` with nothing there).
+    crate::workspace::screen_here()?;
     os_ready()
 }
 
@@ -508,7 +518,11 @@ pub(crate) fn window_check() -> crate::proto::WindowCheck {
             not_ready: None,
         };
     }
-    os_window_check()
+    let mut w = os_window_check();
+    if let Err(why) = crate::workspace::screen_here() {
+        w.not_ready = Some(why);
+    }
+    w
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -1207,6 +1221,22 @@ mod tests {
         *d.fake_ready.lock().unwrap() = Some(Err("no desktop session".into()));
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was recorded: ") && e.contains("(no desktop session)"), "{e}");
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+        assert!(!d.confirms.lock().unwrap().open);
+    }
+
+    #[tokio::test]
+    async fn without_a_screen_nothing_starts_and_the_refusal_says_what_to_do_today() {
+        let d = daemon(|_| DialogOutput::Answered { confirm: true, typed: String::new() });
+        let why = format!("{}: DISPLAY=:0 does not answer", crate::workspace::NO_SCREEN);
+        *d.fake_ready.lock().unwrap() = Some(Err(why.clone()));
+        let runs = Arc::new(AtomicUsize::new(0));
+        let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
+        assert!(e.starts_with("Nothing was recorded on ") && e.contains(&why), "{e}");
+        assert!(e.contains("Today: run `huddle do it` on a computer of yours that has a screen"), "{e}");
+        let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
+        assert!(e.starts_with("Nothing was answered on ") && e.contains("`huddle approvals refuse R1`"), "{e}");
         assert_eq!(runs.load(Ordering::SeqCst), 0);
         assert!(!d.confirms.lock().unwrap().open);
     }

@@ -1,0 +1,91 @@
+name: relay image
+
+# Builds the relay server's container image (deploy/relay/Dockerfile) for linux/amd64 and linux/arm64 and checks it,
+# and checks the AWS template and the Kubernetes manifest. Nothing is pushed or published: each image is kept as this
+# run's artifact (`docker load` reads it). See docs/relay-server.md.
+on:
+  push:
+    tags: ["v*"]
+    branches: [main, "claude/**"]
+    paths:
+      - deploy/relay/**
+      - src/relay.rs
+      - src/main.rs
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/relay-image.yml
+  pull_request:
+    paths:
+      - deploy/relay/**
+      - src/relay.rs
+      - src/main.rs
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/relay-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: AWS template and YAML
+        run: |
+          python3 -m venv /tmp/lint
+          /tmp/lint/bin/pip install --quiet cfn-lint==1.64.0 yamllint==1.38.0
+          /tmp/lint/bin/cfn-lint deploy/relay/aws-ecs.yaml
+          /tmp/lint/bin/yamllint -c deploy/relay/.yamllint.yaml deploy/relay
+      - name: Kubernetes manifest
+        run: |
+          GOBIN=/tmp/bin go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+          /tmp/bin/kubeconform -strict -summary deploy/relay/kubernetes.yaml
+
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { arch: arm64, target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: ${{ matrix.target }}
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Build the image (not pushed)
+        run: |
+          mkdir image
+          cp target/${{ matrix.target }}/release/huddle image/
+          docker build --platform linux/${{ matrix.arch }} -f deploy/relay/Dockerfile -t huddle-relay:${{ github.sha }} image/
+          docker image ls huddle-relay
+      - name: The image runs as its user, reads nothing but its settings, and answers its health check
+        run: |
+          set -eu
+          test "$(docker image inspect -f '{{.Config.User}}' huddle-relay:${{ github.sha }})" = "65532:65532"
+          # A team key: this computer's id, from a throwaway home.
+          key=$(HUDDLE_HOME=$(mktemp -d) image/huddle endpoint)
+          docker run -d --name relay --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:3340:3340 \
+            -e HUDDLE_RELAY_TEAMS="$key" huddle-relay:${{ github.sha }}
+          test "$(curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:3340/healthz)" = ok
+          docker stop -t 10 relay
+          test "$(docker inspect -f '{{.State.ExitCode}}' relay)" = 0
+          docker logs relay 2>&1 | tee relay.log
+          grep -q "Huddle relay on 0.0.0.0:3340 (http, no TLS), for 1 team" relay.log
+          grep -q "stopping" relay.log
+      - name: Keep the image as this run's artifact
+        run: docker save huddle-relay:${{ github.sha }} | gzip > huddle-relay-linux-${{ matrix.arch }}.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: huddle-relay-linux-${{ matrix.arch }}
+          path: huddle-relay-linux-${{ matrix.arch }}.tar.gz
+          retention-days: 14

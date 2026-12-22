@@ -308,7 +308,7 @@ try:
     check("unknown fields are refused", s == 400, f"{s} {r}")
     s, r = A.post("/api/team/start", {"name": "acme"}, origin="http://attacker.example")
     check("another site cannot start a team", s == 403, f"{s} {r}")
-    s, r = A.post("/api/team/start", {"name": "acme", "person": "alice"})
+    s, r = A.post("/api/team/start", {"name": "acme", "person": "alice", "relay": {"kind": "none"}})
     check("alice starts acme from the page", s == 200 and r.get("team") == "acme" and r.get("person") == "alice", r)
     restarted(A, r, old, "start")
     browser_back = B.wait("alice", "performance.getEntriesByType('resource').some(e=>e.name.endsWith('/resume')&&"

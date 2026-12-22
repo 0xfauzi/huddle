@@ -120,9 +120,9 @@ fn trusted() -> &'static [(String, Key)] {
     })
 }
 
-/// Huddle has no sign-in: people go by the name they joined with, and nobody outside the team vouches for one. Reason's
-/// key still checks Reason's relay list (`verify_signed`), but a proof it signed counts for nothing here, so it can't
-/// decide who holds a name in a team. What reads proofs is kept, and tested, for a sign-in of this project's own.
+/// Huddle has no sign-in: people go by the name they joined with, and nobody outside the team vouches for one. A proof
+/// Reason's key signed counts for nothing here, so it can't decide who holds a name in a team. What reads proofs is
+/// kept, and tested, for a sign-in of this project's own.
 fn no_sign_in() -> Result<()> {
     if cfg!(test) {
         return Ok(());
@@ -167,12 +167,6 @@ fn verify_with(jws: &str, endpoint: &EndpointId, now: i64, keys: &[(String, Key)
         bail!("this sign-in proof's name isn't a valid name");
     }
     Ok(p)
-}
-
-/// The claims of `jws`, a compact JWS of type `typ` (a `what`, in errors) that one of Reason's keys signed, unparsed.
-/// What else they must say is the caller's to check.
-pub fn verify_signed(jws: &str, typ: &str, what: &str, max_len: usize) -> Result<Vec<u8>> {
-    signed_claims(jws, typ, what, max_len, trusted())
 }
 
 fn signed_claims(jws: &str, typ: &str, what: &str, max_len: usize, keys: &[(String, Key)]) -> Result<Vec<u8>> {

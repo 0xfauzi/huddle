@@ -71,11 +71,8 @@ pub struct Options {
     pub relays: Vec<String>,
 }
 
-/// How long one way to a relay or the lookup service gets.
+/// How long one way to a relay gets.
 const TCP_WAIT: Duration = Duration::from_secs(5);
-
-/// The lookup service iroh uses with the default relays (n0's): addresses are published there over HTTPS.
-const LOOKUP: &str = "dns.iroh.link";
 
 /// Where `--report` writes when given no file.
 pub fn default_report() -> PathBuf {
@@ -157,6 +154,7 @@ pub async fn sections(daemon: Daemon, opts: &Options) -> Vec<Section> {
     out.push(agents_section(info).await);
     out.push(sessions_section(info));
     out.push(window_section(info));
+    out.push(crate::workspace::doctor_section());
     out
 }
 
@@ -297,12 +295,12 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
     // The relays to check: those the running network uses, else those this machine would use.
     let mut relays: Vec<String> = match info {
         Some(i) if i.network_up => i.relays.iter().map(|r| r.url.clone()).collect(),
-        _ => net::relays_known(None).iter().map(|r| r.to_string()).collect(),
+        _ => Vec::new(),
     };
     if info.is_none() {
         c.push(Check::unknown(
             "relays in use",
-            "the daemon did not answer, so the team's own relay (if it has one) is not known: checking the default ones",
+            "the daemon did not answer, so the team's own relay (if it has one) is not known",
             &format!("start the daemon (`{CLI} who`) and run `{CLI} doctor` again"),
         ));
     }
@@ -316,7 +314,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
     for (url, check) in relays.iter().zip(checks) {
         c.push(check.await.unwrap_or_else(|e| Check::unknown(&format!("relay {url}"), &e.to_string(), "run it again")));
     }
-    if let Some(i) = info.filter(|i| i.network_up) {
+    if let Some(i) = info.filter(|i| i.network_up && !i.relays.is_empty()) {
         let on: Vec<&RelayState> = i.relays.iter().filter(|r| r.connected).collect();
         let way = i.way.clone().unwrap_or_default();
         c.push(match on.first() {
@@ -325,32 +323,38 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
                 let why = i.relays.iter().find_map(|r| r.error.clone()).unwrap_or_else(|| "no answer yet".into());
                 Check::problem(
                     "daemon's relay",
-                    &format!("on no relay ({way}): {why}. Teammates are then found only on this network"),
+                    &format!(
+                        "on no relay ({way}): {why}. Teammates are then reached only directly (this network, a VPN)"
+                    ),
                     "see the relay lines above for why",
                 )
             }
         });
     }
-    // The lookup service: with the default relays only.
-    if info.is_some_and(|i| i.own_relay) {
-        c.push(Check::info("lookup service", "not used: the team runs its own relay"));
-    } else {
-        let ways = ways_to(LOOKUP, 443).await;
-        c.push(match ways.working() {
-            Some(way) => Check::ok(
-                "lookup service",
-                &format!("{LOOKUP} reached {} ({})", net::way_shown(way.as_ref()), ways.said()),
+    if let Some(i) = info.filter(|i| i.network_up && !i.own_relay) {
+        c.push(Check::info(
+            "relay",
+            &format!(
+                "none yet: only computers on the same network or a VPN with this one connect. To reach teammates from \
+                 anywhere, the team needs its own: `{CLI} relay <url>`{}",
+                if i.machines.iter().any(|m| !m.is_me && !m.online) {
+                    " (a teammate is not connected now)"
+                } else {
+                    ""
+                }
             ),
-            None => Check::problem(
-                "lookup service",
-                &format!(
-                    "{LOOKUP} not reached ({}). Teammates' machines are then found through the relays and this network \
-                     only, and four-word invite codes do not work",
-                    ways.said()
-                ),
-                &unreached_todo(LOOKUP, &ways),
-            ),
-        });
+        ));
+    }
+    // Private (DESIGN.md, "Relays"): nothing is looked up or published on a public server.
+    if info.is_some_and(|i| i.team.is_some()) {
+        c.push(Check::info(
+            "address lookup",
+            "none on public servers: teammates are found through the team's relay, the addresses teammates pass on, \
+             and this network",
+        ));
+    }
+    if let Some(i) = info.filter(|i| i.network_up && !i.direct.is_empty()) {
+        c.push(Check::info("direct addresses", &format!("teammates reach this computer at {}", i.direct.join(", "))));
     }
     let lan = info.map_or_else(|| crate::config::Config::load().lan(), |i| i.lan);
     c.push(if lan {
@@ -358,7 +362,8 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
     } else {
         Check::problem(
             "local-network discovery",
-            "off: teammates on this network are reached only through a relay",
+            "off: teammates on this network are found only at the addresses in the team link and those teammates pass \
+             on, or through the team's relay",
             "remove `lan = false` from ~/.huddle/config.toml (and unset HUDDLE_NO_MDNS), then `huddle stop`",
         )
     });
@@ -398,12 +403,21 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
                     let seen = m.last_seen.map_or("never seen by this machine".into(), |t| {
                         format!("last seen {} ago", util::ago(t, now))
                     });
-                    Check::problem(
-                        &who,
-                        &format!("not connected; {seen}"),
-                        &format!("check that their computer is on and runs `{CLI} doctor` without problems"),
-                    )
+                    let todo = format!("check that their computer is on and runs `{CLI} doctor` without problems");
+                    let todo = if i.own_relay {
+                        todo
+                    } else {
+                        todo + "; the team has no relay, so it must be on the same network or a VPN with this one"
+                    };
+                    Check::problem(&who, &format!("not connected; {seen}"), &todo)
                 });
+                if m.older_network {
+                    c.push(Check::problem(
+                        &who,
+                        "runs an older Huddle, which still uses Reason's relays and public address lookup from its side",
+                        "update Huddle on that computer",
+                    ));
+                }
             }
         }
         Some(_) => c.push(Check::info("team", &format!("not in a team yet (`{CLI} init` or `{CLI} join`)"))),
@@ -465,6 +479,15 @@ async fn relay_check(url: String) -> Check {
             let how = net::way_shown(way.as_ref());
             if net::relay_answers(&parsed, way).await {
                 Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said()))
+            } else if crate::relay::is_huddle(&url).await {
+                // It refuses a test from outside its teams: the daemon's own line says whether this computer is on it.
+                Check::ok(
+                    &what,
+                    &format!(
+                        "answers as Huddle's own relay, which lets in only its teams' computers ({})",
+                        ways.said()
+                    ),
+                )
             } else {
                 Check::problem(
                     &what,

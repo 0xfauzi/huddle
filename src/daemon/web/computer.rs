@@ -10,7 +10,11 @@
 
 use super::actions::{and_list, page_text, parse};
 use super::*;
-use crate::{config::Config, settings, util};
+use crate::{
+    config::Config,
+    proto::{RelayChoice, RelaySet},
+    settings, util,
+};
 use std::collections::BTreeMap;
 
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
@@ -51,10 +55,62 @@ struct FolderBody {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RelayBody {
-    /// The team's own relay; null: Huddle's default relays.
+    relay: RelayPick,
+    /// The page also says the address by itself, as Huddles before the relay choice took it.
+    #[serde(default)]
+    #[allow(dead_code)]
     url: Option<String>,
     #[serde(default)]
     end_live: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RelayTestBody {
+    url: String,
+}
+
+/// The relay choice as the page sends it: this computer at the address teammates reach it at, a server of the team's
+/// own, or none yet.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+pub(super) enum RelayPick {
+    Here { address: String },
+    Own { url: String },
+    None {},
+}
+
+impl RelayPick {
+    /// Whether what was typed may be an address at all.
+    pub(super) fn fits(&self) -> bool {
+        match self {
+            RelayPick::Here { address: s } | RelayPick::Own { url: s } => {
+                !s.is_empty() && s.len() <= 2000 && util::one_line(s, 2000) == *s
+            }
+            RelayPick::None {} => true,
+        }
+    }
+
+    /// The choice as the daemon takes it, and the address of a relay on this computer.
+    pub(super) fn parts(self) -> (RelaySet, Option<String>) {
+        match self {
+            RelayPick::Here { address } => (RelayChoice::Direct.into(), Some(address)),
+            RelayPick::Own { url } => (RelayChoice::Own { url: with_scheme(&url) }.into(), None),
+            RelayPick::None {} => (RelayChoice::Direct.into(), None),
+        }
+    }
+}
+
+/// A relay's address as typed: a name alone is taken as https, which a server of one's own should have; a number, which
+/// rarely has a certificate, as http.
+fn with_scheme(typed: &str) -> String {
+    let t = typed.trim();
+    if t.contains("://") {
+        return t.to_string();
+    }
+    let host = t.trim_end_matches('/');
+    let number = host.parse::<std::net::SocketAddr>().is_ok() || host.parse::<std::net::Ipv4Addr>().is_ok();
+    format!("{}://{t}", if number { "http" } else { "https" })
 }
 
 #[derive(Deserialize)]
@@ -183,16 +239,23 @@ impl Daemon {
             }
             "/api/relay" => {
                 let b = body!(RelayBody);
-                if b.url.as_ref().is_some_and(|u| u.len() > 2000 || util::one_line(u, 2000) != *u) {
+                if !b.relay.fits() {
                     return Some(refuse(StatusCode::BAD_REQUEST));
                 }
                 if let Some(r) = self.live_would_end(b.end_live) {
                     return Some(r);
                 }
-                match self.relay_window(b.url) {
+                match self.relay_window(b.relay) {
                     Ok(c) => reply_json(json!({ "confirm": c })),
                     Err(e) => said_no(e),
                 }
+            }
+            "/api/relay/test" => {
+                let b = body!(RelayTestBody);
+                if !(RelayPick::Own { url: b.url.clone() }).fits() {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                self.relay_test(&with_scheme(&b.url)).await
             }
             "/api/sessions/new" => {
                 let b = body!(NewSessionBody);
@@ -582,47 +645,62 @@ impl Daemon {
         Ok(())
     }
 
+    /// `POST /api/relay/test`: whether the relay at `url` answers this computer and would serve the team (or, before
+    /// there is one, a team started here). It changes nothing, here or at the relay.
+    async fn relay_test(self: &Arc<Self>, url: &str) -> Response {
+        let team = self.team_state().unwrap_or_else(|| {
+            let name = "not started yet";
+            crate::team::TeamState::found(name, "nobody", &self.machine, &self.key)
+        });
+        let key = crate::relay::team_key(&team);
+        let tested = async {
+            crate::net::relays_for(Some(url))?;
+            anyhow::Ok(match crate::relay::serves(url, &team).await? {
+                Some(true) => (true, "It answered, and it serves your team.".to_string()),
+                Some(false) => (
+                    false,
+                    format!(
+                        "It answered, but it does not serve your team yet. Whoever runs it adds this team key: {key}"
+                    ),
+                ),
+                None => {
+                    crate::net::check_relay(self.key.clone(), url).await?;
+                    let open =
+                        "It answered. It is not Huddle's own relay, so it may carry other people's computers too.";
+                    (true, open.to_string())
+                }
+            })
+        };
+        reply_json(match tested.await {
+            Ok((ok, said)) => json!({ "ok": ok, "said": said, "url": url, "key": key }),
+            Err(e) => json!({ "ok": false, "said": format!("{e:#}"), "url": url, "key": key }),
+        })
+    }
+
     /// `POST /api/relay`: which relay the whole team goes through when two computers cannot reach each other
-    /// directly. It gives no one rights, but moves every teammate's traffic, so it goes through the window (a choice,
-    /// MAP.md section 3); then `huddle relay`'s own code, which restarts Huddle.
-    fn relay_window(self: &Arc<Self>, url: Option<String>) -> Result<ConfirmStarted> {
+    /// directly. It gives no one rights, but moves every teammate's traffic, and the relay learns who is in the team,
+    /// so it goes through the window; then `huddle relay`'s own code, which restarts Huddle.
+    fn relay_window(self: &Arc<Self>, pick: RelayPick) -> Result<ConfirmStarted> {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
-        if team.meta.body.relay == url {
-            bail!("The team uses that relay already.");
+        let (relays, here) = pick.parts();
+        let url = relays.choice.url().map(String::from);
+        if here.is_none() && team.meta.body.relay == url {
+            bail!(if url.is_some() { "The team uses that relay already." } else { "The team has no relay now." });
         }
-        let me = self.key.public();
-        let offline: Vec<String> = team
-            .active()
-            .filter(|m| m.endpoint != me && !self.net().is_some_and(|n| n.is_online(&m.endpoint)))
-            .map(|m| format!("{}/{}", m.person, m.machine))
-            .collect();
-        let mut lines = vec![match &url {
-            Some(u) => format!(
-                "The whole team {} goes through the relay {u} when two computers cannot reach each other directly, \
-                 and uses nothing of n0's (their address lookup included). Huddle first checks that the relay answers.",
-                team.shown_name()
-            ),
-            None => format!(
-                "The whole team {} goes through Huddle's default relays ({}) when two computers cannot reach each \
-                 other directly.",
-                team.shown_name(),
-                crate::render::default_relays()
-            ),
-        }];
-        lines.push("Team links made before stop working; the team link changes.".into());
-        if !offline.is_empty() {
-            lines.push(format!(
-                "Offline now, so they do not hear of it: {}. When back, each must be set to the same relay.",
-                and_list(&offline)
-            ));
-        }
-        lines.push(
-            "Huddle restarts on this computer for this, which ends sessions running live here and sessions here that \
-             teammates joined."
-                .into(),
-        );
-        let text = page_text(format!("Change the relay of {}", team.shown_name()), &lines);
-        self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { d.set_relay(url).await })))
+        let mut text =
+            self.relay_text(&team, here.as_deref(), url.as_deref(), crate::daemon::confirm::ON_THE_PAGE.into());
+        text.body = format!("{}\n\n{}", text.body, super::actions::ONLY_IF);
+        self.begin_confirm_async(
+            text,
+            Box::new(move |d| {
+                Box::pin(async move {
+                    match here {
+                        Some(address) => d.relay_here(&address).await,
+                        None => d.set_relay(relays).await,
+                    }
+                })
+            }),
+        )
     }
 
     /// `GET /api/folders`: the folders kept off the network, and the folders this computer's sessions ran in (to

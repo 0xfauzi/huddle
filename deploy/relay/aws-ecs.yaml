@@ -1,0 +1,482 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Huddle's relay server on ECS Fargate (one task, the smallest size) behind a Network Load Balancer, for the teams
+  named in Teams only. Private inside the VPC by default. Its output RelayAddress is what to paste into Huddle.
+  Guide: docs/relay-server.md in the Huddle repository.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Relay }
+        Parameters: [Image, CpuArchitecture, Teams, MaxClients]
+      - Label: { default: Who can reach it }
+        Parameters: [Exposure, ClientCidr, VpcId, LoadBalancerSubnets, TaskSubnets, TaskPublicIp]
+      - Label: { default: Address and TLS }
+        Parameters: [TlsAt, HostName, HostedZoneId, CertificateArn, TlsCertSecretArn, TlsKeySecretArn]
+      - Label: { default: Logs }
+        Parameters: [LogRetentionDays]
+
+Parameters:
+  Image:
+    Type: String
+    Description: >-
+      The relay image in your own registry, with its tag, for example
+      123456789012.dkr.ecr.eu-west-1.amazonaws.com/huddle-relay:0.1.0 (see the guide; no public image is used).
+    AllowedPattern: "^\\S+$"
+  CpuArchitecture:
+    Type: String
+    Description: The architecture the image was built for.
+    AllowedValues: [X86_64, ARM64]
+    Default: X86_64
+  Teams:
+    Type: String
+    Description: >-
+      The keys of the teams this relay serves, separated by commas (at most 16). `huddle relay key` on a computer of
+      the team shows its key. A key is public: it names the team's founding computer and lets nobody in by itself.
+    AllowedPattern: "^[0-9a-f]{64}(,[0-9a-f]{64}){0,15}$"
+    ConstraintDescription: one to 16 team keys of 64 hexadecimal digits, separated by commas, no spaces
+  MaxClients:
+    Type: Number
+    Description: Computers connected at once, at most.
+    Default: 1000
+    MinValue: 1
+    MaxValue: 100000
+  Exposure:
+    Type: String
+    Description: >-
+      private: the load balancer has addresses inside the VPC only; computers reach it over the company's network
+      (VPN, Direct Connect, peering). public: the load balancer has public addresses, for computers anywhere (people at
+      home, hosted workspaces); TLS is then required.
+    AllowedValues: [private, public]
+    Default: private
+  ClientCidr:
+    Type: String
+    Description: >-
+      The addresses computers connect from, as one CIDR block: the company's network for private (for example
+      10.0.0.0/8), 0.0.0.0/0 for public (anyone may try; only the teams' computers get in).
+    Default: 10.0.0.0/8
+    AllowedPattern: "^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$"
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The VPC to run in.
+  LoadBalancerSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >-
+      Subnets of that VPC for the load balancer, one per Availability Zone (two are enough). Private subnets for
+      private; public subnets (with a route to an internet gateway) for public.
+  TaskSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >-
+      Subnets for the relay task. They must reach your image registry and CloudWatch Logs (and Secrets Manager when
+      TlsAt is relay): through a NAT gateway, VPC endpoints, or a public address (TaskPublicIp).
+  TaskPublicIp:
+    Type: String
+    Description: >-
+      ENABLED gives the task a public address, so that it can pull its image from a public subnet without a NAT
+      gateway. Connections from computers still come only through the load balancer, and UDP 7842 when TlsAt is relay.
+    AllowedValues: [DISABLED, ENABLED]
+    Default: DISABLED
+  TlsAt:
+    Type: String
+    Description: >-
+      load-balancer: the load balancer ends TLS with a certificate in ACM (CertificateArn). relay: the relay ends TLS
+      itself with a certificate and key in Secrets Manager, and also answers address discovery on UDP 7842, which helps
+      computers connect directly. none: plain http on port 80, private only; anyone on the network path then sees which
+      computers use the relay, when, how much they send, and the team's member list (names of people and computers),
+      and can pose as the relay; what computers say to each other stays encrypted end to end either way.
+    AllowedValues: [load-balancer, relay, none]
+    Default: load-balancer
+  HostName:
+    Type: String
+    Description: >-
+      The relay's name, which the certificate is for, for example relay.example.com. Required with TLS. Leave empty
+      only with TlsAt none.
+    Default: ""
+    AllowedPattern: "^$|^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+  HostedZoneId:
+    Type: String
+    Description: >-
+      Optional. A Route 53 hosted zone for HostName (a private zone for private, a public zone for public): the stack
+      then creates the record. Empty: you point HostName at the load balancer yourself (output DnsRecordToCreate).
+    Default: ""
+  CertificateArn:
+    Type: String
+    Description: >-
+      For TlsAt load-balancer. The ARN of the ACM certificate for HostName (requested in ACM, or your company's own,
+      imported).
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:acm:[a-z0-9-]+:\\d{12}:certificate/[0-9a-f-]+$"
+  TlsCertSecretArn:
+    Type: String
+    Description: >-
+      For TlsAt relay. The ARN of the Secrets Manager secret holding the certificate chain for HostName, as PEM text;
+      its name starts with huddle-relay/ (for example huddle-relay/tls-cert).
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\\d{12}:secret:huddle-relay/.+$"
+    ConstraintDescription: the ARN of a secret whose name starts with huddle-relay/ (the task may read only those)
+  TlsKeySecretArn:
+    Type: String
+    Description: >-
+      For TlsAt relay. The ARN of the Secrets Manager secret holding the certificate's private key, as PEM text;
+      its name starts with huddle-relay/ (for example huddle-relay/tls-key).
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\\d{12}:secret:huddle-relay/.+$"
+    ConstraintDescription: the ARN of a secret whose name starts with huddle-relay/ (the task may read only those)
+  LogRetentionDays:
+    Type: Number
+    Description: Days the relay's log is kept (it holds its start, team sizes and short computer ids, never content).
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
+
+Rules:
+  PublicNeedsTls:
+    RuleCondition: !Equals [!Ref Exposure, public]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref TlsAt, none]]
+        AssertDescription: A public relay needs TLS (TlsAt load-balancer or relay).
+  PrivateIsNotOpenToAll:
+    RuleCondition: !Equals [!Ref Exposure, private]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ClientCidr, 0.0.0.0/0]]
+        AssertDescription: A private relay takes the company's addresses (ClientCidr), not 0.0.0.0/0.
+  TlsNeedsHostName:
+    RuleCondition: !Not [!Equals [!Ref TlsAt, none]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref HostName, ""]]
+        AssertDescription: With TLS, HostName is the name the certificate is for.
+  LoadBalancerTlsNeedsCertificate:
+    RuleCondition: !Equals [!Ref TlsAt, load-balancer]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref CertificateArn, ""]]
+        AssertDescription: TlsAt load-balancer needs CertificateArn.
+  RelayTlsNeedsSecrets:
+    RuleCondition: !Equals [!Ref TlsAt, relay]
+    Assertions:
+      - Assert: !And [!Not [!Equals [!Ref TlsCertSecretArn, ""]], !Not [!Equals [!Ref TlsKeySecretArn, ""]]]
+        AssertDescription: TlsAt relay needs TlsCertSecretArn and TlsKeySecretArn.
+
+Conditions:
+  IsPublic: !Equals [!Ref Exposure, public]
+  TlsAtLoadBalancer: !Equals [!Ref TlsAt, load-balancer]
+  TlsAtRelay: !Equals [!Ref TlsAt, relay]
+  NoTls: !Equals [!Ref TlsAt, none]
+  HasHostName: !Not [!Equals [!Ref HostName, ""]]
+  MakeRecord: !And [!Condition HasHostName, !Not [!Equals [!Ref HostedZoneId, ""]]]
+  RecordByHand: !And [!Condition HasHostName, !Equals [!Ref HostedZoneId, ""]]
+
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: CloudWatch Logs encrypts it already; the log holds only start lines, team sizes and short ids
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /huddle-relay/${AWS::StackName}
+      RetentionInDays: !Ref LogRetentionDays
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_65
+            comment: Container Insights is billed extra and not needed for one task
+    Properties:
+      ClusterSettings:
+        - Name: containerInsights
+          Value: disabled
+
+  # What ECS itself uses to start the task: pull the image, write the log, read the TLS secrets. The relay process gets
+  # no AWS rights at all (no task role).
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: start-the-relay
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: RegistryLogin
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: PullFromThisAccountsRegistry
+                Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer, ecr:BatchGetImage]
+                Resource: !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/*
+              - Sid: WriteTheLog
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub ${Logs.Arn}:log-stream:*
+              - !If
+                - TlsAtRelay
+                - Sid: ReadTheTlsSecrets
+                  Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Sub >-
+                    arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:huddle-relay/*
+                - !Ref AWS::NoValue
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub ${AWS::StackName}-relay
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: !Ref CpuArchitecture
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: relay
+          Image: !Ref Image
+          Essential: true
+          User: "65532:65532"
+          ReadonlyRootFilesystem: true
+          LinuxParameters:
+            Capabilities:
+              Drop: [ALL]
+          StopTimeout: 10
+          PortMappings: !If
+            - TlsAtRelay
+            - - { ContainerPort: 3340, Protocol: tcp }
+              - { ContainerPort: 7842, Protocol: udp }
+            - - { ContainerPort: 3340, Protocol: tcp }
+          Environment:
+            - { Name: HUDDLE_RELAY_LISTEN, Value: "0.0.0.0:3340" }
+            - { Name: HUDDLE_RELAY_TEAMS, Value: !Ref Teams }
+            - { Name: HUDDLE_RELAY_MAX_CLIENTS, Value: !Ref MaxClients }
+          # The relay reads PEM text from these variables as well as file names; ECS puts the secrets' text in them.
+          Secrets: !If
+            - TlsAtRelay
+            - - { Name: HUDDLE_RELAY_TLS_CERT, ValueFrom: !Ref TlsCertSecretArn }
+              - { Name: HUDDLE_RELAY_TLS_KEY, ValueFrom: !Ref TlsKeySecretArn }
+            - !Ref AWS::NoValue
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: relay
+
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_23
+            comment: every rule has a Description; the check does not read through Fn::If
+    Properties:
+      GroupDescription: Huddle relay load balancer - computers connect here
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - !If
+          - NoTls
+          - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref ClientCidr, Description: relay over http }
+          - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref ClientCidr, Description: relay over https }
+        - !If
+          - TlsAtRelay
+          - { IpProtocol: udp, FromPort: 7842, ToPort: 7842, CidrIp: !Ref ClientCidr, Description: address discovery }
+          - !Ref AWS::NoValue
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_23
+            comment: every rule has a Description; the check does not read through Fn::If
+    Properties:
+      GroupDescription: Huddle relay task - only the load balancer reaches it
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3340
+          ToPort: 3340
+          SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
+          Description: relay and health check, from the load balancer
+        # UDP through a Network Load Balancer keeps the computer's own address, so the rule names the computers.
+        - !If
+          - TlsAtRelay
+          - { IpProtocol: udp, FromPort: 7842, ToPort: 7842, CidrIp: !Ref ClientCidr, Description: address discovery }
+          - !Ref AWS::NoValue
+      # Out: https only, for the image registry, CloudWatch Logs and Secrets Manager. The relay itself connects nowhere.
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: image pull and logs }
+
+  LoadBalancerToTask:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref LoadBalancerSecurityGroup
+      IpProtocol: tcp
+      FromPort: 3340
+      ToPort: 3340
+      DestinationSecurityGroupId: !Ref TaskSecurityGroup
+      Description: to the relay task
+
+  LoadBalancerToTaskUdp:
+    Type: AWS::EC2::SecurityGroupEgress
+    Condition: TlsAtRelay
+    Properties:
+      GroupId: !Ref LoadBalancerSecurityGroup
+      IpProtocol: udp
+      FromPort: 7842
+      ToPort: 7842
+      DestinationSecurityGroupId: !Ref TaskSecurityGroup
+      Description: address discovery to the relay task
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_91
+            comment: access logs need an S3 bucket and are billed; the relay keeps its own log
+    Properties:
+      Type: network
+      Scheme: !If [IsPublic, internet-facing, internal]
+      IpAddressType: ipv4
+      Subnets: !Ref LoadBalancerSubnets
+      SecurityGroups: [!Ref LoadBalancerSecurityGroup]
+      LoadBalancerAttributes:
+        # The one task runs in one zone; every zone's address must reach it.
+        - { Key: load_balancing.cross_zone.enabled, Value: "true" }
+        - { Key: deletion_protection.enabled, Value: "false" }
+
+  RelayTargets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      TargetType: ip
+      Protocol: TCP
+      Port: 3340
+      HealthCheckProtocol: !If [TlsAtRelay, HTTPS, HTTP]
+      HealthCheckPort: "3340"
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher: { HttpCode: "200" }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "10" }
+
+  RelayListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_2
+            comment: TCP when the relay ends TLS itself (TlsAt relay) or with TlsAt none, which is private only
+          - id: CKV_AWS_103
+            comment: TLS 1.3 policy when the load balancer ends TLS; TCP otherwise (see CKV_AWS_2)
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: !If [TlsAtLoadBalancer, TLS, TCP]
+      Port: !If [NoTls, 80, 443]
+      Certificates: !If [TlsAtLoadBalancer, [{ CertificateArn: !Ref CertificateArn }], !Ref AWS::NoValue]
+      SslPolicy: !If [TlsAtLoadBalancer, ELBSecurityPolicy-TLS13-1-2-2021-06, !Ref AWS::NoValue]
+      DefaultActions:
+        - { Type: forward, TargetGroupArn: !Ref RelayTargets }
+
+  DiscoveryTargets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: TlsAtRelay
+    Properties:
+      VpcId: !Ref VpcId
+      TargetType: ip
+      Protocol: UDP
+      Port: 7842
+      HealthCheckProtocol: HTTPS
+      HealthCheckPort: "3340"
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher: { HttpCode: "200" }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "10" }
+
+  DiscoveryListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: TlsAtRelay
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: UDP
+      Port: 7842
+      DefaultActions:
+        - { Type: forward, TargetGroupArn: !Ref DiscoveryTargets }
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: [RelayListener]
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: 1
+      # Never two relays at once: computers on different relays of one team would not reach each other through them.
+      # An update stops the old task, then starts the new one.
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      HealthCheckGracePeriodSeconds: 60
+      EnableExecuteCommand: false
+      PropagateTags: SERVICE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref TaskSubnets
+          SecurityGroups: [!Ref TaskSecurityGroup]
+          AssignPublicIp: !Ref TaskPublicIp
+      LoadBalancers: !If
+        - TlsAtRelay
+        - - { ContainerName: relay, ContainerPort: 3340, TargetGroupArn: !Ref RelayTargets }
+          - { ContainerName: relay, ContainerPort: 7842, TargetGroupArn: !Ref DiscoveryTargets }
+        - - { ContainerName: relay, ContainerPort: 3340, TargetGroupArn: !Ref RelayTargets }
+
+  Record:
+    Type: AWS::Route53::RecordSet
+    Condition: MakeRecord
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref HostName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt LoadBalancer.DNSName
+        HostedZoneId: !GetAtt LoadBalancer.CanonicalHostedZoneID
+        EvaluateTargetHealth: false
+
+Outputs:
+  RelayAddress:
+    Description: Paste this into Huddle (Start a team, or `huddle relay ADDRESS`).
+    Value: !If
+      - HasHostName
+      - !If [NoTls, !Sub "http://${HostName}", !Sub "https://${HostName}"]
+      - !Sub http://${LoadBalancer.DNSName}
+  DnsRecordToCreate:
+    Condition: RecordByHand
+    Description: Point HostName at the load balancer in your DNS before using the address.
+    Value: !Sub "${HostName} CNAME ${LoadBalancer.DNSName}"
+  LoadBalancerName:
+    Description: The load balancer's own DNS name.
+    Value: !GetAtt LoadBalancer.DNSName
+  TeamsServed:
+    Description: The team keys this relay lets in.
+    Value: !Ref Teams
+  LogGroup:
+    Description: The relay's log in CloudWatch Logs.
+    Value: !Ref Logs

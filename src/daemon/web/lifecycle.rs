@@ -19,6 +19,9 @@ struct StartBody {
     /// Default: the name Huddle would take for this person, as `huddle init` does.
     #[serde(default)]
     person: Option<String>,
+    /// Which relay the team uses. Not said: refused, saying what to choose from.
+    #[serde(default)]
+    relay: Option<super::computer::RelayPick>,
     /// Go ahead though the restart ends live sessions.
     #[serde(default)]
     end_live: bool,
@@ -107,6 +110,7 @@ impl Daemon {
                 "name": t.shown_name(),
                 "people": people.len(),
                 "computers": t.active().count(),
+                "relay": self.relay_shown(&t),
                 "others": t.active().any(|m| m.endpoint != me),
             })
         });
@@ -119,6 +123,8 @@ impl Daemon {
             "version": env!("CARGO_PKG_VERSION"),
             "app": crate::setup::app_entry_installed(),
             "os": if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" },
+            "relay_choices": ["here", "own", "none"],
+            "relay_address": self.relay_address(),
         })
     }
 
@@ -137,7 +143,14 @@ impl Daemon {
                     return r;
                 }
                 let person = b.person.unwrap_or_else(|| Config::load().person());
-                match self.create_team(&b.name, &person, None, None).await {
+                let Some(pick) = b.relay else {
+                    return reply_json(json!({ "error": super::super::teamops::CHOOSE_RELAY }));
+                };
+                if !pick.fits() {
+                    return refuse(StatusCode::BAD_REQUEST);
+                }
+                let (relays, here) = pick.parts();
+                match self.found_team(&b.name, &person, relays, here.as_deref(), None).await {
                     Ok(t) => reply_json(json!({
                         "team": crate::team::shown_name(&t.name),
                         "person": t.person,

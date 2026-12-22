@@ -79,7 +79,15 @@ impl Shared {
             .collect();
         // Where each offline name works, so a teammate's agent can still be held to its own project.
         let places = known.iter().filter_map(|n| Some((n.clone(), self.offline.get(n)?.0.clone()?))).collect();
-        Presence { sessions, known, kept: Vec::new(), features: self.full.features.clone(), places }
+        // Addresses are added by the network, the same for every teammate (`Net::with_addrs`).
+        Presence {
+            sessions,
+            known,
+            kept: Vec::new(),
+            features: self.full.features.clone(),
+            places,
+            addrs: Default::default(),
+        }
     }
 }
 
@@ -430,6 +438,8 @@ impl Daemon {
             crate::joined::FEATURE.into(),
             crate::live::FEATURE.into(),
             crate::live::EARLIER_FEATURE.into(),
+            crate::net::PRIVATE_FEATURE.into(),
+            crate::relay::CHECK_FEATURE.into(),
         ];
         // An end-to-end test can stand in for an older Huddle that lacks one feature (debug builds only).
         features.retain(|f| !crate::paths::test_no_feature(f));
@@ -439,6 +449,7 @@ impl Daemon {
             kept: kept.into_iter().take(PRESENCE_NAMES).collect(),
             features,
             places: Default::default(),
+            addrs: Default::default(),
         }
     }
 
