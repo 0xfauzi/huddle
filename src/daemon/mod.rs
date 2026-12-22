@@ -18,6 +18,7 @@ mod history;
 mod joined;
 mod live;
 mod live_claude;
+mod live_codex;
 mod mail;
 mod notify;
 mod reason;
@@ -695,12 +696,13 @@ impl Daemon {
             Request::Turn { code, claude_session } => json!(self.turn(&code, claude_session.as_deref())?),
             Request::Ignore { code } => json!(self.ignore(&code)?),
             Request::Pass { person, session, minutes, direct } => {
-                json!(self.pass(&person, session.as_deref(), minutes, direct)?)
+                let gate = self.pass_codex_gate(session.as_deref(), direct).await;
+                json!(self.pass(&person, session.as_deref(), minutes, direct, gate)?)
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),
             Request::LiveStart { session, unbound, env, program } => {
-                json!(self.live_start((!unbound).then_some(conn), &session, env, program)?)
+                json!(self.live_start((!unbound).then_some(conn), &session, env, program).await?)
             }
             Request::LiveSince { session, peek, after, wait_secs } => {
                 json!(self.live_since((!peek).then_some(conn), session, after, wait_secs).await?)

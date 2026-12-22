@@ -1321,6 +1321,7 @@ mod tests {
             by: Some("alice".into()),
             too_large: false,
             cut: false,
+            terminal: false,
         };
         d.history_live("LIVE1", host, None, 14, &ask);
         let answered = live::Event::Answered { request: "r1".into(), outcome: "denied".into(), by: "bob".into() };

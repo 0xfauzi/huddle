@@ -2150,8 +2150,9 @@ on Linux, the guest's prompt was released 0.1 s after it was queued.
 
 ## Live sessions
 
-Step 1 of the build plan is built (the Claude Code engine, the commands, one MCP tool and a terminal view in place
-of the page; see "Built in step 1" below); the page (step 2) and the Codex engine (step 3) are designed, not built. A
+All three steps of the build plan are built: the Claude Code engine, the commands, one MCP tool and a terminal view
+(step 1), the page (step 2) and the Codex engine (step 3); "Built in step 1", "Built in step 2" and "Built in step 3"
+below say where each differs from this text. A
 live session is a joined session (see "Joined sessions") whose transcript the host and every
 guest see as it happens, in a page their own daemon serves on their own computer, and into which Huddle puts turns
 itself instead of through the agent's inbox or a printed code:
@@ -2928,7 +2929,13 @@ routes of "Joined sessions" stay available for Claude Code and Codex too.
 - What happens to a turn Huddle started when Huddle's Codex connection closes, whether `!` and `@` mean anything in
   Codex `turn/start` text, and Codex's control socket on macOS and Windows: unverified (the program's strings name the
   socket file and a `/tmp/codex-daemon-` directory and nothing about Windows pipes that could be read).
-- A self-started Claude Code turn can begin as the daemon writes a queued turn, and the two would merge.
+- A self-started Claude Code turn can begin as the daemon writes a queued turn, and the two would merge. For Codex, a
+  turn the host types in the terminal in the same instant as Huddle's `turn/start` is counted as the host's, and
+  Huddle's own turn is then shown as failed whether or not Codex runs it later (not seen; what Codex does with a
+  `turn/start` while a turn runs was not checked).
+- Codex: whether `thread/settings/updated` comes when the host changes `/permissions` in the terminal, and whether
+  approval requests of a turn Huddle started also reach the terminal (seen once each way: a request of bob's turn showed
+  on the page and in the terminal), rest on one run or on the protocol schema.
 - Up to 2 s of a guest's turn can run after their grant ends.
 - Every limit above marked "a choice" is policy, not measurement.
 
@@ -3060,7 +3067,7 @@ page follows the owner's specification, copied with build notes into [docs/page.
   a guest whose page still shows its end; before, a guest's ended join counted as live until its page closed.
 - **Not built.** The `live_state` broadcast to every machine with a grant, so a guest's page cannot tell which of a
   teammate's sessions are live: it offers "Join" on every running session of a teammate who gave watch-full in the
-  project, and a join of a session that is not live shows nothing on the page. The Codex states (step 3). The talk
+  project, and a join of a session that is not live shows nothing on the page. The Codex states (built in step 3). The talk
   box's "Let it finish first" and "Also show it to" (no daemon action has them).
 - **Sizes.** The page's files add 178,938 bytes to the program (page 869, stylesheet 27,628, script 92,793, fonts
   57,648) and the font licence 4,642; the release build grew from 27,708,032 bytes (the history step's commit, dbb8add) to
@@ -3088,6 +3095,123 @@ mutation observer counted none) at the project and at a session. The layout chec
 labels or end notes of the drawing overlapping) passed at 1440, 1280, 1100, 720 and 400 wide, light and dark, as host
 and as guest, on a session with a permission request and on a day of twelve sessions.
 
+### Built in step 3
+
+What step 3 built, and where it differs from the text above. Code: `src/daemon/live_codex.rs` (the tracker that turns
+the app-server's messages into the engine's `Out`, the facts read at attach, and the connection), `Engine::Codex` in
+`src/daemon/live_claude.rs`, and the Codex paths of `src/daemon/live.rs`.
+
+- **Attach.** The daemon takes the thread id from the session key (`codex:THREAD`, the hooks' `session_id`) and the
+  Codex home the hooks named (else its own `CODEX_HOME`, else `~/.codex`). It connects (WebSocket over the Unix socket,
+  `tokio-websockets` with its `client` feature), sends `initialize` and `initialized`, `thread/loaded/list`, `hooks/list`
+  with the thread id, and `thread/resume` with the thread id alone, in that order; before the window on a connection it
+  then closes (the window shows what it read), and again after the window on the connection it keeps. A setting that
+  got looser between the two refuses the start. A turn running when Huddle attaches (`thread.status` `active`) is the
+  terminal's, with its prompt from the resumed history.
+- **The socket's path.** Connected through the link's real path, and on Linux, when even that is longer than a socket
+  address holds (107 bytes), through its opened folder (`/proc/self/fd/N/NAME`). Found in the real run: the control
+  socket's own path under a deep home folder was too long ("path must be shorter than SUN_LEN"), and the start failed
+  until this was added.
+- **Forward mode, and why.** When the start cannot attach, the host is told why and that forward mode still works
+  (`huddle host SESSION`): no socket ("this Codex runs without its app-server daemon"), nothing answering on it, the
+  thread not loaded there, another owner (`already has an active writer`), an answer whose shape differs from what was
+  measured (a missing `userAgent`, a `thread/loaded/list` or `hooks/list` of another form, an unknown method), or any
+  other refusal. Huddle does not host the session in forward mode by itself: the host chooses. On Windows the engine
+  never attaches (the socket there is unverified), so a Codex session there stays in forward mode as designed. The
+  page's "Go live" for a Codex session checks only that the socket is there; the rest is read when it is pressed.
+- **The mode check (R6)** reads `approvalPolicy`, `sandbox.type` and `approvalsReviewer`. Refused: `never`, and granular
+  settings that do not ask for sandbox escapes and rules (a choice: they would let a guest's commands run without the
+  host). Named in the window: a sandbox of `dangerFullAccess` (or one not known), and a reviewer other than `user`.
+  `views` show the mode as "POLICY, SANDBOX".
+- **Settings that change during the session.** Codex sends `thread/settings/updated` (in its protocol schema; not seen
+  in a real run). If the policy, sandbox or reviewer it names lets more run without asking than what the host confirmed,
+  nothing more is released into the session (guests' prompts and sent suggestions wait) and the pages say why, until the
+  settings are back. Huddle never changes Codex's settings itself: the design's "set back" is for Claude Code only.
+- **Turns.** A released turn is `turn/start` with the thread id and one text input and nothing else; the e2e script
+  checks that every `turn/start` holds exactly those two keys. Which turns are Huddle's is known from `turn/start`'s
+  answer (its turn id), which came before the turn's `turn/started` in every recorded turn; if a `turn/started` came
+  first, the messages after it are held until the answer comes. Any other turn is the host's, typed in their terminal
+  (`source: "terminal"`, counted as the host's own prompt); whether Codex starts turns by itself was not checked, and such
+  a turn would show the same way. The host's own prompt from the page or a terminal view is refused for Codex ("type your
+  own prompts in your Codex terminal").
+- **Requests.** `item/commandExecution/requestApproval` (shown as the tool `Bash`, the whole command) and
+  `item/fileChange/requestApproval` (shown as `apply_patch`, each file's path, kind and diff, taken from the file-change
+  item, since the request itself holds no change) are answered from the host's page with `accept` or `decline` only.
+  Huddle never answers, and the page shows with no Allow or Deny ("Answer it in your Codex terminal"): a command
+  request that asks for more than the one command (`additionalPermissions`, a `networkApprovalContext`, a kind other than
+  `command`), a file change that asks for a folder for the rest of the session (`grantRoot`) or whose change Huddle did
+  not see, and `item/permissions/requestApproval`, `item/tool/requestUserInput`, `mcpServer/elicitation/request` and the
+  older `applyPatchApproval` and `execCommandApproval` (choices: each would allow more than one call, or answer for the
+  host in a way the page does not show). Requests that are not about the work (a client's own tools, tokens) are not
+  shown and never answered. A decline carries no reason: Codex's answer has no field for one, so the host's reason does
+  not reach the model (changed from the design's deny with a reason). The app-server numbers its requests per
+  connection; Huddle names each with a key of its own.
+- **Answered in the terminal.** When `serverRequest/resolved` comes for a request Huddle did not answer, the pages get
+  `Answered { outcome: "answered", by: "terminal" }`; Huddle cannot tell whether the terminal allowed or declined it (the
+  item that follows says whether the command ran). If the host answers on the page and in the terminal at once, the
+  app-server takes the first answer (Phase 7), and the page may show the other: a race left as it is.
+- **Interrupt.** `turn/interrupt`, then `thread/backgroundTerminals/list`, then `terminate` for each listed process whose
+  item is a command of the turn being stopped, then the list again after 500 ms (a choice); one still there is reported
+  (`Notice { still-running }`). Changed from the design's "each process it lists": a background terminal of an earlier
+  turn (a server the host started, say) is left alone. A turn the terminal interrupted (Esc) is reported as
+  `interrupted`, and its commands still listed are reported as still running, not stopped: the host chose that in their
+  terminal. Each turn is stopped once; a stop asked for before the turn's id is known is sent when it is.
+- **The gate (R3).** `hooks/list` gives Huddle's gate entry (a `preToolUse` hook whose command runs `gate-hook codex`) and
+  its `trustStatus`: `trusted` or `managed` runs; `untrusted`, `modified`, turned off, or no entry does not. While a gate
+  policy covers the project and the entry would not run, a pass is refused (asked again before each pass), and before
+  each guest prompt the daemon asks again: if it would not run, the prompt is refused and the driver right goes back to
+  the host (`driver_change` reason `gate-untrusted`). Added beyond the design: a Codex session hosted in the joined way
+  (not live) is checked the same way before `huddle pass --direct` (a connection of its own that resumes nothing); if
+  Huddle cannot see the trust (no socket), the direct pass is refused and forward mode offered. That route is checked at
+  the pass only, not before each prompt (unlike the live one).
+- **The end.** The daemon interrupts a turn Huddle put in (not one typed in the terminal), waits up to 5 s (a choice)
+  for its stop, and closes the connection; the pages say the terminal keeps the session, and there is no reopen command.
+  The app-server closing the connection, or `thread/closed` for the thread, ends the live session ("Codex's app-server
+  closed the connection").
+- **Bounds** (choices): a message from the app-server at most 64 MiB (a resumed history comes in one), 15 s for a call's
+  answer, 5 s to connect.
+- **The page.** A request only the terminal answers shows without buttons; a command still running after a stop shows
+  on the host's page until the next turn starts; looser settings show as "Nothing is sent now"; a turn from the terminal
+  is marked "in the terminal"; and when a gate entry does not run, the person's row says "Cannot drive" with the reason in
+  place of "Let drive". Two bugs of step 2 were found here and fixed: the drawing of a session read column widths from
+  before the session's turns had loaded, which with a stretch of driving and more turns than before made a path of
+  NaN that never ended, and the browser tab crashed (any session whose history loaded after its first draw could hit
+  it); and a view that named no session (`huddle live`) stopped at the end without reading it.
+
+Tests: unit tests in `src/daemon/live_codex/tests.rs` feed the tracker the message shapes recorded from Codex 0.179.0
+(`thread/resume`, `hooks/list`, the turn and item notifications, approval requests and `serverRequest/resolved`): the
+facts and the refusals, which turn is Huddle's, a terminal turn with its prompt, tool rows, accept and decline and
+nothing else, an answer from the terminal, requests left to the terminal, a file change shown from its item, a stop
+naming only its turn's commands, Esc, the thread's end, and a socket path too long for an address. `src/daemon/live.rs`
+has four Codex cases on the stand-in engine (a terminal turn is the host's and a page prompt is refused; looser settings
+hold the queue; the end lets a terminal turn run and offers no reopen; a closed connection ends the session).
+`tests/e2e/live.py codex` runs two daemons and `tests/e2e/fake_codex_appserver.py`, a stand-in for the app-server
+daemon that also plays the host's terminal, and Chromium for the page; its docstring lists the 72 checks (49 s in its
+last run here, alone).
+
+**Run against the real Codex** (2026-12-22, Codex 0.179.0 at `/opt/node22/bin/codex`, the smallest model with low
+effort, a temporary home and `CODEX_HOME` with a copy of the sign-in file at mode 600 that was deleted afterwards, the
+terminal in a tmux server of the script's own, two Huddle daemons as alice and bob with the window stand-in; a script
+kept outside the repository). Codex was set to `on-request` with a rule file making `touch` and `sleep` ask
+(`prefix_rule(..., decision = "prompt")` in `$CODEX_HOME/rules/default.rules`): this version refuses `approval_policy =
+"untrusted"` in `config.toml` ("no longer supported; remove this setting"), which the Phase 7 runs had set through the
+protocol instead. alice trusted Huddle's hooks in Codex's start screen ("2. Trust all and continue"), typed a first
+prompt in the terminal, and went live from her page (the window's code shown there, confirmed in the stand-in). bob
+joined; alice let him drive; his `:p` prompt showed in alice's terminal inside its `<huddle-drive>` frame and was
+answered there. His next prompt made Codex ask to run `touch page-ok.txt`: the request showed on alice's page and in her
+terminal, she pressed Allow once on the page, and the file was made. His next made Codex ask to run `sleep 30 && touch
+late.txt`: allowed on the page, it ran, and `huddle take` interrupted the turn; the `sleep` process was gone 1.12 s
+after the command (measured from the script) and `late.txt` was not there 32 s later. He drove again; Codex asked to
+run `touch term-no.txt`; alice chose "No, and tell Codex what to do differently" in her terminal (the prompt offered
+only that and "Yes, proceed"): her page heard it answered in the terminal, the file was not made, and the turn ended
+`interrupted` (that choice is Codex's `cancel`). alice ended the session from her page, which said her Codex terminal
+keeps the session, and a prompt typed in the terminal afterwards was answered there. 38 checks passed. Seen in this
+run and the attempts before it: Codex's managed app-server daemon outlives the terminal, and `codex app-server daemon
+stop` left a `pid-update-loop` process of it running, which the script then stopped by its pid; Codex's sandbox left
+empty `.git`, `.codex`, `.aws` and `.agents` folders in `/tmp`, removed afterwards. In an earlier attempt, a decline in the
+terminal right before a prompt to run a command made the model refuse the command ("the previous shell action was
+aborted by the user"); the final run asked for the take-back first.
+
 ### Build plan
 
 1. **Claude Code engine and commands.** (Built; what differs from this item is in "Built in step 1". The guest's
@@ -3109,9 +3233,10 @@ and as guest, on a session with a permission request and on a day of twelve sess
    `--trace off`, using the installed browser) for launch, binding, a second tab, streaming, the host-only buttons,
    the 700 ms refusal, a stale hash, the narrow layout, the cross-origin and reload refusals, and the no-`innerHTML`
    rule, at the sizes and in the cases the page specification lists.
-3. **The Codex engine.** `src/daemon/live_codex.rs` on the control socket: attach, the mode and trust checks, turns,
-   interrupt with terminate, approvals answered from the page or the terminal, end. Tests: a stand-in app-server on a
-   Unix socket for the e2e script, and one run against a real Codex terminal session, as measured here.
+3. **The Codex engine.** (Built; what differs from this item is in "Built in step 3".) `src/daemon/live_codex.rs` on
+   the control socket: attach, the mode and trust checks, turns, interrupt with terminate, approvals answered from the
+   page or the terminal, end. Tests: a stand-in app-server on a Unix socket for the e2e script, and one run against a
+   real Codex terminal session, as measured here.
 
 ### Measured
 
@@ -3152,6 +3277,10 @@ Scripts and logs are in the session's scratch folder, not the repository; each w
   work folder (all made in the same second of one run). The empty `/tmp/.git` made Huddle's unit test
   `activity::tests::repo_relative_paths` fail until it was removed, since the test's folder under `/tmp` then looked
   like part of a repository.
+- Step 3, Codex 0.179.0: 7 Codex terminal processes in all, started in the run's tmux server, each with its own
+  temporary home; 4 of them made a thread and called the model (1, 1, 6 and 6 turns: 14 turns), the others stopped
+  before any prompt (a configuration Codex refused, a tmux start that ended at once, the hook trust screen read wrongly
+  by the script; whether that last one sent its prompt to the model is unverified). No Claude Code process ran in step 3.
 - Child sessions: for the first draft, 10 Claude Code processes (8 of which called the model), 1 Codex terminal
   session (9 turns, 8 of them started on its socket), and 2 Codex app-server processes on standard input and output
   used only to mark hooks trusted (no model call); for the review checks, 1 Claude Code process and no Codex session.

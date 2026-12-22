@@ -101,9 +101,14 @@ pub enum Event {
         /// For a guest: the request was shortened to the watch-full caps.
         #[serde(default)]
         cut: bool,
+        /// Only the agent's own terminal answers it: Huddle never does (Codex: a request for more than one plain
+        /// command or change). Absent for older builds, which read it as false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        terminal: bool,
     },
-    /// A permission request no longer waits. `outcome`: `allowed`, `denied`, `cancelled`. `by`: the host's name, or
-    /// `cancelled` (the turn stopped or the agent withdrew it).
+    /// A permission request no longer waits. `outcome`: `allowed`, `denied`, `cancelled`, or `answered` (Codex: in the
+    /// host's terminal, which Huddle sees answered but not how). `by`: the host's name, `terminal`, or `cancelled` (the
+    /// turn stopped or the agent withdrew it).
     Answered {
         request: String,
         outcome: String,
@@ -236,6 +241,9 @@ pub struct Info {
     /// Why "let drive" is not offered, if it is not.
     #[serde(default)]
     pub no_pass: Option<String>,
+    /// Codex: why nothing is sent now (its settings let more run without asking than the host confirmed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
     /// `live` or `ended`.
     #[serde(default)]
     pub state: String,
@@ -393,10 +401,33 @@ pub fn shown(tool: &str, input: &Value) -> (String, u32) {
     let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default();
     let lines = |prefix: &str, text: &str| text.lines().map(|l| format!("{prefix}{l}")).collect::<Vec<_>>().join("\n");
     let raw = match tool {
+        "Bash" if input.get("asks").is_some() => format!(
+            "{}\n\nIt also asks for: {}",
+            s("command"),
+            serde_json::to_string_pretty(&input["asks"]).unwrap_or_default()
+        ),
         "Bash" => s("command").to_string(),
         "Edit" => format!("{}\n{}\n{}", s("file_path"), lines("- ", s("old_string")), lines("+ ", s("new_string"))),
         "Write" => format!("{}\n{}", s("file_path"), lines("+ ", s("content"))),
         "ExitPlanMode" => s("plan").to_string(),
+        // Codex's file changes: each path, how it changes, and its diff.
+        "apply_patch" if input.get("changes").is_some_and(Value::is_array) => {
+            let mut out = Vec::new();
+            for c in input["changes"].as_array().into_iter().flatten() {
+                let kind = c["kind"]["type"].as_str().unwrap_or("change");
+                let path = c["path"].as_str().unwrap_or_default();
+                match c["kind"]["move_path"].as_str() {
+                    Some(to) => out.push(format!("{path} ({kind}, moved to {to})")),
+                    None => out.push(format!("{path} ({kind})")),
+                }
+                out.push(c["diff"].as_str().unwrap_or_default().trim_end().to_string());
+            }
+            if let Some(root) = input.get("grantRoot").and_then(Value::as_str) {
+                out.push(format!("It also asks to write anywhere under {root} for the rest of the session."));
+            }
+            out.join("\n")
+        }
+
         "AskUserQuestion" => {
             let mut out = Vec::new();
             for q in input.get("questions").and_then(Value::as_array).into_iter().flatten() {
@@ -473,10 +504,11 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
         Event::ToolDone { call, output, error } => {
             Event::ToolDone { call: call.clone(), output: f(output, MAX_OUTPUT), error: *error }
         }
-        Event::Ask { request, kind, tool, shown, hidden, hash, turn, by, too_large, .. } => {
+        Event::Ask { request, kind, tool, shown, hidden, hash, turn, by, too_large, terminal, .. } => {
             let max = if tool == "Bash" { MAX_COMMAND } else { MAX_INPUT };
             let (shown, cut) = for_guest_field(shown, max, home);
             Event::Ask {
+                terminal: *terminal,
                 request: request.clone(),
                 kind: kind.clone(),
                 tool: tool.clone(),
@@ -544,12 +576,14 @@ pub fn line(item: &Item, agent: &str) -> String {
         Event::ToolDone { output, error, .. } => {
             format!("{clock}   {} {}", if *error { "failed:" } else { "->" }, crate::util::one_line(output, 200))
         }
-        Event::Ask { request, kind, tool, shown, hidden, by, too_large, cut, .. } => {
+        Event::Ask { request, kind, tool, shown, hidden, by, too_large, cut, terminal, .. } => {
             let what = match kind.as_str() {
                 "question" => format!("{agent} asks a question"),
                 "plan" => format!("{agent} asks to go ahead with a plan"),
                 _ if tool == "Bash" => format!("{agent} wants to run a command"),
-                _ if matches!(tool.as_str(), "Edit" | "Write") => format!("{agent} wants to edit a file"),
+                _ if matches!(tool.as_str(), "Edit" | "Write" | "apply_patch") => {
+                    format!("{agent} wants to edit a file")
+                }
                 _ => format!("{agent} wants to use the tool {tool}"),
             };
             let mut s = format!(
@@ -570,6 +604,9 @@ pub fn line(item: &Item, agent: &str) -> String {
             }
             if *cut {
                 s.push_str("\n      Shortened for you; the host sees it whole.");
+            }
+            if *terminal {
+                s.push_str(&format!("\n      Huddle does not answer this one: answer it in the {agent} terminal."));
             }
             s
         }
@@ -702,6 +739,7 @@ mod tests {
             by: None,
             too_large: false,
             cut: false,
+            terminal: false,
         };
         let Some(Event::Ask { cut, hash, .. }) = for_guest(&ask, "/home/alice") else { panic!() };
         assert!(cut && hash == "h");

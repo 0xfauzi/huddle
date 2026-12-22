@@ -682,7 +682,7 @@ impl Daemon {
                 let Some(b) = parse::<SessionBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 let program = self.agent_bin("claude").map(|p| p.display().to_string());
                 let env: Vec<(String, String)> = std::env::vars().collect();
-                confirm(self.live_start(Some(conn), &b.session, env, program))
+                confirm(self.live_start(Some(conn), &b.session, env, program).await)
             }
             "/api/bind" => {
                 let Some(b) = parse::<SessionBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
@@ -719,7 +719,8 @@ impl Daemon {
         // a choice: each is a look at its transcript and the processes).
         let mut n = 0;
         for s in view.sessions.iter().rev() {
-            if s.mine && !s.live && s.agent == crate::agent::CLAUDE_CODE && s.machine == self.machine && n < 40 {
+            let agent_ok = s.agent == crate::agent::CLAUDE_CODE || s.agent == crate::agent::CODEX;
+            if s.mine && !s.live && agent_ok && s.machine == self.machine && n < 40 {
                 n += 1;
                 let (state, why) = self.live_ready(&s.id);
                 ready.insert(s.id.clone(), json!({ "state": state, "why": why }));

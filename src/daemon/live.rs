@@ -21,6 +21,7 @@ use super::{
     confirm::ConfirmText,
     joined::{Driver, Hosted, Mode},
     live_claude::{self, Claude, Engine, Out, Spec},
+    live_codex::{self, Codex, Facts},
     log,
 };
 use crate::{
@@ -76,6 +77,8 @@ struct Started {
 #[derive(Debug, Clone, PartialEq)]
 enum Source {
     Host,
+    /// Codex: typed in the host's own terminal (or started there some other way).
+    Terminal,
     /// A guest's prompt, at the epoch it was released under.
     Guest {
         person: String,
@@ -118,6 +121,8 @@ struct Asked {
     /// When it was put on the views' stream.
     at: i64,
     too_large: bool,
+    /// Codex: only the host's terminal answers it; Huddle never does.
+    only_terminal: bool,
 }
 
 /// A host view of a live session: a connection that reads its stream.
@@ -133,11 +138,43 @@ pub(super) struct Run {
     key: String,
     label: String,
     folder: String,
+    /// Claude Code's configuration folder; Codex's home.
     config: PathBuf,
     start_mode: String,
     model: Option<String>,
+    /// `crate::agent::CLAUDE_CODE` or `crate::agent::CODEX`.
+    agent: &'static str,
+    /// Codex: the settings the host confirmed in the start window.
+    confirmed: Option<Facts>,
     engine: Engine,
     st: Mutex<RunState>,
+}
+
+impl Run {
+    fn codex(&self) -> bool {
+        self.agent == crate::agent::CODEX
+    }
+
+    /// The agent's name in a sentence.
+    fn agent_name(&self) -> &'static str {
+        if self.codex() { "Codex" } else { "Claude Code" }
+    }
+
+    /// How the host goes on alone after the end: Claude Code's resume command; none for Codex, whose terminal keeps the
+    /// session.
+    fn reopen(&self, st: &RunState) -> Option<String> {
+        (!self.codex()).then(|| format!("cd {} && claude --resume {}", self.folder, st.claude_id))
+    }
+}
+
+/// What a started engine runs with.
+struct Start {
+    folder: String,
+    mode: String,
+    model: Option<String>,
+    agent: &'static str,
+    /// Claude Code's session id; Codex's thread id.
+    agent_id: String,
 }
 
 #[derive(Default)]
@@ -159,6 +196,11 @@ struct RunState {
     /// `set_permission_mode` was sent and its `status` has not come.
     mode_fixing: bool,
     open_elsewhere: Option<String>,
+    /// Codex: its settings now let more run without asking than the host confirmed; nothing is released meanwhile.
+    held: Option<String>,
+    /// Codex: why a guest may not drive while a gate policy covers the session (Huddle's gate hook does not run), as
+    /// `hooks/list` said last.
+    gate_fault: Option<String>,
     /// A hook of the live process itself was heard (for the gate check of a pass).
     hooked: bool,
     views: BTreeMap<u64, View>,
@@ -220,7 +262,11 @@ impl RunState {
     }
 
     fn idle(&self) -> bool {
-        self.running.is_none() && self.ended.is_none() && self.open_elsewhere.is_none() && !self.mode_fixing
+        self.running.is_none()
+            && self.ended.is_none()
+            && self.open_elsewhere.is_none()
+            && self.held.is_none()
+            && !self.mode_fixing
     }
 
     /// The newest bound view: the one that acts.
@@ -246,6 +292,13 @@ fn cap(text: &str, max: usize) -> String {
 fn tool_shown(name: &str, input: &Value) -> String {
     match (name, input.get("command").and_then(Value::as_str)) {
         ("Bash", Some(c)) => c.to_string(),
+        ("apply_patch", _) => input["changes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| c["path"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
         _ => match input.get("file_path").and_then(Value::as_str) {
             Some(p) if matches!(name, "Read" | "Edit" | "Write") => p.to_string(),
             _ => input.to_string(),
@@ -327,7 +380,7 @@ impl Daemon {
     /// `huddle live SESSION`: checks the session and puts up the start window; once the host confirms it with the code
     /// shown on the terminal that asked (`conn`), the session goes live and that terminal is its bound view. For a
     /// session already live here, the window binds the terminal instead.
-    pub(super) fn live_start(
+    pub(super) async fn live_start(
         self: &Arc<Self>,
         conn: Option<u64>,
         session: &str,
@@ -340,10 +393,13 @@ impl Daemon {
             let Some(conn) = conn else { bail!("{label} is live already.") };
             return self.live_bind(conn, Some(&id));
         }
+        if let Some(thread) = key.strip_prefix("codex:").map(str::to_string) {
+            return self.live_start_codex(conn, key, id, label, repo, thread).await;
+        }
         let Some(claude_id) = key.strip_prefix("claude-code:").map(str::to_string) else {
             bail!(
-                "Only Claude Code sessions go live in this build ({label} is a {} session): host it with `{CLI} host \
-                 {label}` for a joined session.",
+                "Only Claude Code and Codex sessions go live in this build ({label} is a {} session): host it with \
+                 `{CLI} host {label}` for a joined session.",
                 crate::agent::display_name(key.split(':').next().unwrap_or("?"))
             );
         };
@@ -435,6 +491,161 @@ impl Daemon {
         self.begin_confirm(text, Box::new(then))
     }
 
+    /// The Codex home the session `key`'s hooks run with: the one they named, else this daemon's `CODEX_HOME`, else
+    /// `~/.codex`.
+    fn codex_home_of(&self, key: &str) -> PathBuf {
+        let named = self.inner.lock().unwrap().store.codex_home(key).ok().flatten();
+        named
+            .map(PathBuf::from)
+            .or_else(|| crate::paths::env_var_os("CODEX_HOME").map(PathBuf::from))
+            .unwrap_or_else(|| crate::paths::user_home().join(".codex"))
+    }
+
+    /// Going live with a Codex session (DESIGN.md, "Starting", Codex): Huddle reads the thread's settings and hooks on
+    /// the control socket of the Codex home its hooks named, refuses a policy that never asks, and puts up the start
+    /// window, which names a sandbox that is off or a reviewer that is not the host. Once confirmed it attaches.
+    async fn live_start_codex(
+        self: &Arc<Self>,
+        conn: Option<u64>,
+        key: String,
+        id: String,
+        label: String,
+        repo: Option<String>,
+        thread: String,
+    ) -> Result<ConfirmStarted> {
+        if self.live.lock().unwrap().starting.contains(&id) {
+            bail!("{label} is starting already.");
+        }
+        if self.joined.lock().unwrap().hosted.contains_key(&id) {
+            bail!("{label} is hosted by `{CLI} host` now: close that terminal first, then go live.");
+        }
+        let socket = live_codex::socket_of(&self.codex_home_of(&key));
+        let facts = Codex::probe(&socket, &thread).await.map_err(|f| anyhow!(codex_forward(&label, &f)))?;
+        if let Some(why) = facts.refusal() {
+            bail!(why);
+        }
+        let mut body = format!(
+            "Huddle will join {label}, the Codex session open in your terminal in {}, through Codex's app-server, until \
+             you end it. Your terminal stays as it is: you type your own prompts there, and your guests' turns show \
+             there as they run.\n\nApproval policy: {}. Sandbox: {}. Model: {}.\n\nTurns your guests send use your \
+             own plan and your own Codex settings: what your settings let run without asking runs in a guest's turn \
+             too. Every other approval request waits for you, on your page or in your terminal; guests cannot answer \
+             one.",
+            facts.cwd,
+            facts.policy,
+            facts.sandbox,
+            facts.model.as_deref().unwrap_or("Codex's default"),
+        );
+        for w in facts.warnings() {
+            body.push_str("\n\n");
+            body.push_str(&w);
+        }
+        if self.gate_covers(repo.as_deref())
+            && let Some(why) = facts.gate.fault()
+        {
+            body.push_str(&format!("\n\nYour guests can watch and suggest but not drive: {why}."));
+        }
+        body.push_str(&match conn {
+            Some(_) => "\n\nConfirming also lets the page or terminal that shows this code send your guests' \
+                        suggestions and allow requests."
+                .into(),
+            None => format!(
+                "\n\nAn agent asked for this through Huddle's MCP tool. Confirming starts it and lets nothing act in it: \
+                 run `{CLI} page` in your own terminal to answer requests from your page."
+            ),
+        });
+        let text = ConfirmText {
+            action: format!("Start a live session of {label}"),
+            body,
+            command: format!("{CLI} live {label}"),
+        };
+        let then = move |d: &Arc<Daemon>| -> Result<String> {
+            {
+                let mut l = d.live.lock().unwrap();
+                if !l.starting.insert(id.clone()) {
+                    bail!("{label} is starting already.");
+                }
+                l.failed.remove(&id);
+            }
+            let (id, key, label, repo, socket, thread, facts) =
+                (id.clone(), key.clone(), label.clone(), repo.clone(), socket.clone(), thread.clone(), facts.clone());
+            tokio::spawn(d.clone().live_launch_codex(conn, id, key, label.clone(), repo, socket, thread, facts));
+            Ok(format!("{label} is going live."))
+        };
+        self.begin_confirm(text, Box::new(then))
+    }
+
+    /// After the start window: attaches to the Codex thread and, if its settings are still what the host confirmed,
+    /// hosts the session live.
+    #[allow(clippy::too_many_arguments)]
+    async fn live_launch_codex(
+        self: Arc<Self>,
+        conn: Option<u64>,
+        id: String,
+        key: String,
+        label: String,
+        repo: Option<String>,
+        socket: PathBuf,
+        thread: String,
+        confirmed: Facts,
+    ) {
+        let r = self.live_launch_codex_inner(conn, &id, &key, &label, repo, &socket, &thread, confirmed).await;
+        let mut l = self.live.lock().unwrap();
+        l.starting.remove(&id);
+        if let Err(why) = r {
+            log(&format!("{label} did not go live: {why}"));
+            l.failed.insert(id.clone(), why);
+            drop(l);
+            self.live_changed.notify_waiters();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn live_launch_codex_inner(
+        self: &Arc<Self>,
+        conn: Option<u64>,
+        id: &str,
+        key: &str,
+        label: &str,
+        repo: Option<String>,
+        socket: &std::path::Path,
+        thread: &str,
+        confirmed: Facts,
+    ) -> Result<(), String> {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (codex, facts) = Codex::attach(socket, thread, tx).await.map_err(|f| codex_forward(label, &f))?;
+        if let Some(why) = confirmed.looser(&facts) {
+            codex.close().await;
+            return Err(format!("its settings changed since you confirmed ({why}): go live again"));
+        }
+        let gate_fault = facts.gate.fault();
+        let start = Start {
+            folder: facts.cwd.clone(),
+            mode: facts.mode(),
+            model: facts.model.clone(),
+            agent: crate::agent::CODEX,
+            agent_id: thread.to_string(),
+        };
+        let home = socket.parent().and_then(|p| p.parent()).map(PathBuf::from).unwrap_or_default();
+        let run =
+            self.live_install(conn, id, key, label, repo, &home, &start, Engine::Codex(codex), Some(confirmed)).await?;
+        run.st.lock().unwrap().gate_fault = gate_fault;
+        log(&format!("{label} is live (Codex thread {thread}, {})", facts.version));
+        let this = self.clone();
+        let r = run.clone();
+        tokio::spawn(async move {
+            while let Some(o) = rx.recv().await {
+                let closed = matches!(o, Out::Closed { .. });
+                this.live_out(&r, o);
+                if closed {
+                    break;
+                }
+            }
+        });
+        tokio::spawn(self.clone().live_watch(run));
+        Ok(())
+    }
+
     /// Whether this person's session `id` here could go live now, for the page: `ready`; `open` (another process has
     /// it open, and the words say which and how to close it); or `no`, with the reason. Reads what `live_start` reads,
     /// with this daemon's own environment, and opens no window.
@@ -442,8 +653,16 @@ impl Daemon {
         let Ok((key, _, label, _)) = self.resolve_session(id) else {
             return ("no", "This session is not on this computer.".into());
         };
+        if key.starts_with("codex:") {
+            // The rest is read on the socket when the host goes live.
+            let socket = live_codex::socket_of(&self.codex_home_of(&key));
+            if !cfg!(unix) || !socket.exists() {
+                return ("no", codex_forward(&label, &live_codex::Fault::NoSocket(socket)));
+            }
+            return ("ready", String::new());
+        }
         let Some(claude_id) = key.strip_prefix("claude-code:") else {
-            return ("no", "Only Claude Code sessions go live in this build.".into());
+            return ("no", "Only Claude Code and Codex sessions go live in this build.".into());
         };
         let config = crate::paths::env_var_os("CLAUDE_CONFIG_DIR").map_or_else(crate::paths::claude_dir, PathBuf::from);
         let Some(transcript) = crate::claude::transcript_in(&config, claude_id) else {
@@ -585,7 +804,14 @@ impl Daemon {
             engine.close().await;
             return Err(why);
         }
-        let run = self.live_install(conn, id, key, label, repo, config, spec, engine).await?;
+        let start = Start {
+            folder: spec.folder.clone(),
+            mode: spec.mode.clone(),
+            model: spec.model.clone(),
+            agent: crate::agent::CLAUDE_CODE,
+            agent_id: spec.session_id.clone(),
+        };
+        let run = self.live_install(conn, id, key, label, repo, config, &start, engine, None).await?;
         let pid = run.engine.pid();
         log(&format!("{label} is live (Claude Code pid {pid})"));
         let this = self.clone();
@@ -616,8 +842,9 @@ impl Daemon {
         label: &str,
         repo: Option<String>,
         config: &std::path::Path,
-        spec: &Spec,
+        spec: &Start,
         engine: Engine,
+        confirmed: Option<Facts>,
     ) -> Result<Arc<Run>, String> {
         let pid = engine.pid();
         let run = Arc::new(Run {
@@ -628,9 +855,11 @@ impl Daemon {
             config: config.to_path_buf(),
             start_mode: spec.mode.clone(),
             model: spec.model.clone(),
+            agent: spec.agent,
+            confirmed,
             engine,
             st: Mutex::new(RunState {
-                claude_id: spec.session_id.clone(),
+                claude_id: spec.agent_id.clone(),
                 mode_now: spec.mode.clone(),
                 ..Default::default()
             }),
@@ -649,7 +878,7 @@ impl Daemon {
                     session: id.to_string(),
                     label: label.to_string(),
                     repo,
-                    agent: crate::agent::CLAUDE_CODE.into(),
+                    agent: spec.agent.into(),
                     conn: 0,
                     driver: Driver::Host,
                     mode: Mode::Direct,
@@ -678,8 +907,15 @@ impl Daemon {
                 st.no_view_since = Some(now());
             }
             self.live.lock().unwrap().runs.insert(id.to_string(), run.clone());
-            let text =
-                format!("{label} is live: Claude Code (pid {pid}) runs in {}, in {} mode.", spec.folder, spec.mode);
+            let text = if run.codex() {
+                format!(
+                    "{label} is live: Huddle joined your Codex session in {} ({}). Type your own prompts in your Codex \
+                     terminal.",
+                    spec.folder, spec.mode
+                )
+            } else {
+                format!("{label} is live: Claude Code (pid {pid}) runs in {}, in {} mode.", spec.folder, spec.mode)
+            };
             self.live_notice(&run, &mut st, "started", text);
             self.live_info(&run, &mut st);
         }
@@ -745,11 +981,14 @@ impl Daemon {
             if st.ended.is_some() && !matches!(o, Out::Exited { .. }) {
                 return;
             }
-            // Output while no turn of Huddle's runs: a turn the agent started by itself.
-            if matches!(
-                o,
-                Out::Init { .. } | Out::Text(_) | Out::ToolUse { .. } | Out::ToolDone { .. } | Out::Ask { .. }
-            ) && st.running.is_none()
+            // Output while no turn of Huddle's runs: a turn the agent started by itself. (Codex says when each turn
+            // starts, and whose it is: `Out::Started`.)
+            if !run.codex()
+                && matches!(
+                    o,
+                    Out::Init { .. } | Out::Text(_) | Out::ToolUse { .. } | Out::ToolDone { .. } | Out::Ask { .. }
+                )
+                && st.running.is_none()
             {
                 st.turns += 1;
                 let by = driver.clone();
@@ -782,11 +1021,12 @@ impl Daemon {
                     self.live_notice(run, &mut st, "self-stopped", text);
                 }
             }
-            // A stop wanted for this turn goes again, at most every `STOP_AGAIN_MS`.
+            // A stop wanted for this turn goes again, at most every `STOP_AGAIN_MS` (and for Codex once its turn has an
+            // id: the engine stops each turn once).
             if let Some(t) = st.running.as_mut()
                 && t.stop
-                && now() - t.stop_sent >= STOP_AGAIN_MS
-                && !matches!(o, Out::Result { .. } | Out::Exited { .. })
+                && (now() - t.stop_sent >= STOP_AGAIN_MS || matches!(o, Out::Started { ours: true, .. }))
+                && !matches!(o, Out::Result { .. } | Out::Exited { .. } | Out::Closed { .. })
             {
                 t.stop_sent = now();
                 let _ = run.engine.interrupt();
@@ -833,7 +1073,7 @@ impl Daemon {
                     let output = cap(&output, MAX_HOST_FIELD);
                     self.live_emit(run, &mut st, Event::ToolDone { call, output, error });
                 }
-                Out::Ask { request, tool, input } => {
+                Out::Ask { request, tool, input, only_terminal } => {
                     let canonical = crate::approval::canonical_json(&input);
                     let too_large = canonical.len() > live::MAX_SHOWN_BYTES;
                     let (shown, hidden) = if too_large { (String::new(), 0) } else { live::shown(&tool, &input) };
@@ -845,15 +1085,109 @@ impl Daemon {
                     };
                     st.pending.insert(
                         request.clone(),
-                        Asked { tool: tool.clone(), input, hash: hash.clone(), at: now(), too_large },
+                        Asked { tool: tool.clone(), input, hash: hash.clone(), at: now(), too_large, only_terminal },
                     );
                     let kind = live::ask_kind(&tool).to_string();
                     self.live_emit(
                         run,
                         &mut st,
-                        Event::Ask { request, kind, tool, shown, hidden, hash, turn, by, too_large, cut: false },
+                        Event::Ask {
+                            request,
+                            kind,
+                            tool,
+                            shown,
+                            hidden,
+                            hash,
+                            turn,
+                            by,
+                            too_large,
+                            cut: false,
+                            terminal: only_terminal,
+                        },
                     );
                     self.live_info(run, &mut st);
+                }
+                Out::Answered { request } => {
+                    if st.pending.remove(&request).is_some() {
+                        let ev = Event::Answered { request, outcome: "answered".into(), by: "terminal".into() };
+                        self.live_emit(run, &mut st, ev);
+                        self.live_info(run, &mut st);
+                    }
+                }
+                Out::Started { ours, text } => {
+                    if ours {
+                        if let Some(t) = st.running.as_mut() {
+                            t.inited = true;
+                        }
+                    } else {
+                        // A turn the host typed in their own terminal: theirs, as a prompt of their own page would be.
+                        if let Some(t) = st.running.take() {
+                            self.live_emit(run, &mut st, Event::TurnEnded { turn: t.turn, how: "failed".into() });
+                        }
+                        st.turns += 1;
+                        let (turn, at) = (st.turns, now());
+                        st.running =
+                            Some(Turn { turn, source: Source::Terminal, at, stop: false, stop_sent: 0, inited: true });
+                        st.guest_drove = false;
+                        st.self_stopped = false;
+                        let ev = Event::TurnStarted {
+                            turn,
+                            source: "terminal".into(),
+                            by: Some(self.person.clone()),
+                            suggested_by: None,
+                            at,
+                            text: cap(&text, MAX_HOST_FIELD),
+                        };
+                        self.live_emit(run, &mut st, ev);
+                        self.live_info(run, &mut st);
+                    }
+                }
+                Out::Settings { policy, sandbox, reviewer } => {
+                    if let Some(confirmed) = &run.confirmed {
+                        let (policy, granular) = match &policy {
+                            Value::String(p) => (p.clone(), None),
+                            Value::Object(o) if o.contains_key("granular") => {
+                                ("granular".into(), o.get("granular").cloned())
+                            }
+                            other => (other.to_string(), None),
+                        };
+                        let now_f = Facts { policy, granular, sandbox, reviewer, ..confirmed.clone() };
+                        st.mode_now = now_f.mode();
+                        match (confirmed.looser(&now_f), st.held.is_some()) {
+                            (Some(why), _) => {
+                                let text = format!(
+                                    "Your Codex settings changed ({why}): nothing your guests send goes in until they \
+                                     are back as they were when you went live."
+                                );
+                                st.held = Some(text.clone());
+                                self.live_notice(run, &mut st, "held", text);
+                            }
+                            (None, true) => {
+                                st.held = None;
+                                let text = "Your Codex settings are back as they were: sending goes on.".to_string();
+                                self.live_notice(run, &mut st, "open-closed", text);
+                                kick = true;
+                            }
+                            _ => {}
+                        }
+                        self.live_info(run, &mut st);
+                    }
+                }
+                Out::Note { kind, text } => {
+                    let text = match kind.as_str() {
+                        "still-running" => format!(
+                            "The command is still running on {}'s computer: {}",
+                            self.person,
+                            util::one_line(&text, 300)
+                        ),
+                        _ => text,
+                    };
+                    self.live_notice(run, &mut st, &kind, text);
+                }
+                Out::Closed { why } => {
+                    if st.ended.is_none() {
+                        ended = Some(why);
+                    }
                 }
                 Out::Cancel { request } => {
                     if st.pending.remove(&request).is_some() {
@@ -862,7 +1196,7 @@ impl Daemon {
                         self.live_info(run, &mut st);
                     }
                 }
-                Out::Result { failed, session_id } => {
+                Out::Result { failed, session_id, interrupted } => {
                     if let Some(s) = session_id.filter(|s| !s.is_empty()) {
                         st.claude_id = s;
                     }
@@ -871,7 +1205,7 @@ impl Daemon {
                         self.live_emit(run, &mut st, ev);
                     }
                     if let Some(t) = st.running.take() {
-                        let how = if t.stop {
+                        let how = if t.stop || interrupted {
                             "interrupted"
                         } else if failed {
                             "failed"
@@ -967,6 +1301,13 @@ impl Daemon {
                 let sref = SessionRef { session: id.clone(), repo: repo.clone() };
                 self.may_use_under(&b.guest, &p.signed.by, Right::Drive, &sref, now(), &b.grant)
             });
+            // Codex: whether its hooks still run Huddle's gate, asked again before every guest turn (R3).
+            let gate_fault = match &next_guest {
+                Some((_, repo)) if idle && run.codex() && self.gate_covers(repo.as_deref()) => {
+                    self.live_gate_refresh(&run).await
+                }
+                _ => None,
+            };
             enum Next {
                 Host(Queued),
                 Guest(super::joined::Pending, u64),
@@ -1000,6 +1341,7 @@ impl Daemon {
                         .or_else(|| {
                             (!grant_ok).then(|| ("your drive grant no longer gives you this session".to_string(), true))
                         })
+                        .or_else(|| gate_fault.clone().map(|w| (w, true)))
                         .or_else(|| live::guest_text_fault(&p.text, &self.person).map(|w| (w, false)));
                     match fault {
                         Some((why, lost)) => Next::Refused(p, why, lost),
@@ -1021,7 +1363,7 @@ impl Daemon {
                     self.send_joined(&p.signed.by, None, w);
                     self.record_refused(&p.signed, &why);
                     if lost {
-                        self.driver_lost(&id, "grant-ended");
+                        self.driver_lost(&id, if gate_fault.is_some() { "gate-untrusted" } else { "grant-ended" });
                     }
                     let mut st = run.st.lock().unwrap();
                     let text = format!("{}'s prompt was refused: {why}", p.signed.body.guest);
@@ -1058,7 +1400,7 @@ impl Daemon {
                     let (state, note) = if written {
                         ("released", super::joined::DIRECT_RELEASED.to_string())
                     } else {
-                        ("failed", "not sent: Claude Code's input is closed".to_string())
+                        ("failed", format!("not sent: {}'s input is closed", run.agent_name()))
                     };
                     self.send_joined(
                         &p.signed.by,
@@ -1094,6 +1436,7 @@ impl Daemon {
         let turn = st.turns;
         let (src, by) = match &source {
             Source::Host => ("host", Some(self.person.clone())),
+            Source::Terminal => ("terminal", Some(self.person.clone())),
             Source::Guest { person, .. } => ("guest", Some(person.clone())),
             Source::SelfStarted { .. } => ("self", None),
         };
@@ -1219,6 +1562,9 @@ impl Daemon {
         if self.gate.lock().unwrap().off {
             return Some("the approval gate covers this project but is off: turn it on before you pass".into());
         }
+        if run.codex() {
+            return run.st.lock().unwrap().gate_fault.clone();
+        }
         if !run.st.lock().unwrap().hooked {
             return Some(
                 "Huddle has not heard a hook of the live Claude Code yet, so the approval gate may not run in it: send \
@@ -1227,6 +1573,55 @@ impl Daemon {
             );
         }
         None
+    }
+
+    /// Codex: asks the app-server again whether Huddle's gate hook runs for the thread, and keeps the answer for the
+    /// next pass. Why a guest may not drive, if they may not.
+    async fn live_gate_refresh(&self, run: &Run) -> Option<String> {
+        let Engine::Codex(c) = &run.engine else { return None };
+        let fault = match c.gate().await {
+            Ok(g) => g.fault(),
+            Err(e) => Some(format!("Huddle could not ask Codex whether its gate hook runs ({e})")),
+        };
+        let mut st = run.st.lock().unwrap();
+        st.gate_fault = fault.clone();
+        self.live_info(run, &mut st);
+        fault
+    }
+
+    /// Before a pass (`huddle pass`): for a live Codex session, asks again whether its gate hook runs (the pass reads
+    /// the answer); for a Codex session hosted in the joined way, with `direct` and a gate policy over it, why the
+    /// guest may not drive it directly, if they may not (R3: Codex skips a hook it has not trusted without a word).
+    pub(super) async fn pass_codex_gate(&self, session: Option<&str>, direct: bool) -> Option<String> {
+        let (id, _) = self.hosted_one(session).ok()?;
+        if self.is_live(&id) {
+            self.live_pass_refresh(&id).await;
+            return None;
+        }
+        if !direct {
+            return None;
+        }
+        let (agent, key, repo) = {
+            let js = self.joined.lock().unwrap();
+            let h = js.hosted.get(&id)?;
+            (h.agent.clone(), h.key.clone(), h.repo.clone())
+        };
+        if agent != crate::agent::CODEX || !self.gate_covers(repo.as_deref()) {
+            return None;
+        }
+        let thread = key.strip_prefix("codex:")?;
+        let socket = live_codex::socket_of(&self.codex_home_of(&key));
+        match Codex::hooks(&socket, thread).await {
+            Ok(g) => g.fault(),
+            Err(f) => Some(format!("Huddle could not see whether Codex runs its gate hook for this session ({f})")),
+        }
+    }
+
+    /// Before a pass of the live Codex session `id` (as a pass is refused while its gate hook does not run).
+    pub(super) async fn live_pass_refresh(&self, id: &str) {
+        if let Some(run) = self.live_run(id).filter(|r| r.codex()) {
+            self.live_gate_refresh(&run).await;
+        }
     }
 
     /// A hook of a Claude Code process: from the live process itself it shows its hooks run; a `SessionStart` of the
@@ -1265,9 +1660,10 @@ impl Daemon {
                 return;
             }
             self.live_sync(&run);
-            // Another holder of the session, by the registry.
+            // Another holder of the session, by the registry (Claude Code; Codex's app-server owns its thread).
             let (claude_id, pid) = (run.st.lock().unwrap().claude_id.clone(), run.engine.pid());
-            let others = crate::claude::open_holders(&run.config, &claude_id, Some(pid));
+            let others =
+                if run.codex() { Vec::new() } else { crate::claude::open_holders(&run.config, &claude_id, Some(pid)) };
             let mut kick = false;
             {
                 let mut st = run.st.lock().unwrap();
@@ -1452,11 +1848,12 @@ impl Daemon {
                 None => (None, 0, Vec::new(), None),
             }
         };
+        let no_pass = if run.codex() && self.gate_covers(repo.as_deref()) { st.gate_fault.clone() } else { None };
         Info {
             session: run.session.clone(),
             label: run.label.clone(),
             repo,
-            agent: crate::agent::CLAUDE_CODE.into(),
+            agent: run.agent.into(),
             host: self.person.clone(),
             machine: self.machine.clone(),
             folder: run.folder.clone(),
@@ -1469,12 +1866,13 @@ impl Daemon {
                 turn: t.turn,
                 source: match t.source {
                     Source::Host => "host",
+                    Source::Terminal => "terminal",
                     Source::Guest { .. } => "guest",
                     Source::SelfStarted { .. } => "self",
                 }
                 .into(),
                 by: match &t.source {
-                    Source::Host => Some(self.person.clone()),
+                    Source::Host | Source::Terminal => Some(self.person.clone()),
                     Source::Guest { person, .. } => Some(person.clone()),
                     Source::SelfStarted { by } => by.as_ref().map(|b| b.0.clone()),
                 },
@@ -1483,7 +1881,8 @@ impl Daemon {
             pending: st.pending.len() as u32,
             open_elsewhere: st.open_elsewhere.clone(),
             self_stopped: st.self_stopped,
-            no_pass: None,
+            no_pass,
+            held: st.held.clone(),
             state: if st.ended.is_some() { "ended" } else { "live" }.into(),
             acting: false,
         }
@@ -1502,7 +1901,9 @@ impl Daemon {
             }
             st.ended = Some(now());
             st.queue.clear();
-            if st.running.is_some() {
+            // Codex: a turn the host typed in their terminal is theirs and goes on; one Huddle put in is stopped, since
+            // whether it would go on once Huddle's connection closes is unverified.
+            if st.running.as_ref().is_some_and(|t| !(run.codex() && t.source == Source::Terminal)) {
                 let _ = run.engine.interrupt();
             }
         }
@@ -1510,16 +1911,22 @@ impl Daemon {
         // inputs dropped), and the process is closed.
         {
             let mut st = run.st.lock().unwrap();
-            let reopen = format!("cd {} && claude --resume {}", run.folder, st.claude_id);
+            let reopen = run.reopen(&st);
             for (request, _) in std::mem::take(&mut st.pending) {
                 let ev = Event::Answered { request, outcome: "cancelled".into(), by: "cancelled".into() };
                 self.live_emit(&run, &mut st, ev);
             }
             if let Some(t) = st.running.take() {
-                self.live_emit(&run, &mut st, Event::TurnEnded { turn: t.turn, how: "interrupted".into() });
+                let how = if run.codex() && t.source == Source::Terminal { "done" } else { "interrupted" };
+                self.live_emit(&run, &mut st, Event::TurnEnded { turn: t.turn, how: how.into() });
             }
             self.live_info(&run, &mut st);
-            self.live_emit(&run, &mut st, Event::Ended { why: why.to_string(), reopen: Some(reopen) });
+            let why = if run.codex() {
+                format!("{why}. Your Codex terminal keeps the session: go on there")
+            } else {
+                why.to_string()
+            };
+            self.live_emit(&run, &mut st, Event::Ended { why, reopen });
         }
         self.live_end_hosting(id, why);
         run.engine.close().await;
@@ -1588,7 +1995,15 @@ impl Daemon {
         let take = |items: &VecDeque<Item>| -> Vec<Item> {
             items.iter().filter(|i| i.seq > after).take(PAGE_ITEMS).cloned().collect()
         };
-        match self.live_host_run(sel) {
+        // A view that named no session keeps following the one it read, after it ends too (so it reads the end).
+        let viewed = match (sel, conn) {
+            (None, Some(c)) => {
+                let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+                runs.into_iter().find(|r| r.st.lock().unwrap().views.contains_key(&c))
+            }
+            _ => None,
+        };
+        match viewed.map(Ok).unwrap_or_else(|| self.live_host_run(sel)) {
             Ok(run) => {
                 let mut st = run.st.lock().unwrap();
                 if let Some(conn) = conn
@@ -1726,6 +2141,9 @@ impl Daemon {
         if run.st.lock().unwrap().ended.is_some() {
             bail!("The live session of {} ended.", run.label);
         }
+        if run.codex() && matches!(action, Action::Prompt { .. }) {
+            bail!("In a live Codex session you type your own prompts in your Codex terminal.");
+        }
         let acting = run.st.lock().unwrap().acting() == Some(conn);
         if action.raises() && !acting {
             return self.live_act_window(&run, action);
@@ -1737,7 +2155,8 @@ impl Daemon {
             Action::Answer { request, hash, answer } => said(self.live_answer(&run, &request, &hash, answer, acting)?),
             Action::Stop => said(self.live_stop(&run, None)?),
             Action::Pass { person } => {
-                let c = self.pass(&person, Some(&run.session), 60, true)?;
+                self.live_pass_refresh(&run.session).await;
+                let c = self.pass(&person, Some(&run.session), 60, true, None)?;
                 Ok(LiveActed {
                     said: format!("Confirm in the window huddle opened. {person} cannot drive until you do."),
                     confirm: Some(c),
@@ -1746,8 +2165,14 @@ impl Daemon {
             Action::Take => said(self.take(Some(&run.session), false)?),
             Action::End => {
                 self.live_end(&run.session, &format!("{} ended it", self.person)).await;
-                let reopen = format!("cd {} && claude --resume {}", run.folder, run.st.lock().unwrap().claude_id);
-                said(format!("The live session of {} ended. Reopen it in Claude Code: {reopen}", run.label))
+                match run.reopen(&run.st.lock().unwrap()) {
+                    Some(reopen) => {
+                        said(format!("The live session of {} ended. Reopen it in Claude Code: {reopen}", run.label))
+                    }
+                    None => {
+                        said(format!("The live session of {} ended. Your Codex terminal keeps the session.", run.label))
+                    }
+                }
             }
             Action::Input { .. } | Action::Leave => bail!("That is a guest's action."),
         }
@@ -1759,7 +2184,7 @@ impl Daemon {
         let (head, body) = match &action {
             Action::Prompt { text, .. } => (
                 format!("Send a prompt as you into the live session of {}", run.label),
-                format!("Claude Code gets this text as your own prompt:\n\n{}", live::mark_hidden(text).0),
+                format!("{} gets this text as your own prompt:\n\n{}", run.agent_name(), live::mark_hidden(text).0),
             ),
             Action::Send { code, .. } => (
                 format!("Send a waiting suggestion into the live session of {}", run.label),
@@ -1774,12 +2199,17 @@ impl Daemon {
                 }
                 if a.too_large {
                     bail!(
-                        "This request is too large to show: deny it, or end the live session and answer it in Claude Code."
+                        "This request is too large to show: deny it, or end the live session and answer it in {}.",
+                        run.agent_name()
                     );
+                }
+                if a.only_terminal {
+                    bail!("Answer this one in your Codex terminal: Huddle does not answer it.");
                 }
                 let (shown, hidden) = live::shown(&a.tool, &a.input);
                 let mut b = format!(
-                    "Claude Code asks to use {} once in {}:\n\n{shown}\n\nRequest {} (hash {}).",
+                    "{} asks to use {} once in {}:\n\n{shown}\n\nRequest {} (hash {}).",
+                    run.agent_name(),
                     a.tool,
                     run.label,
                     live::short_id(&full),
@@ -1790,7 +2220,7 @@ impl Daemon {
                 }
                 b.push_str(
                     "\n\nThis was asked from a command, not from your live terminal: if you did not run it yourself, \
-                     press Cancel. Claude Code may have run it to allow its own request.",
+                     press Cancel. The agent may have run it to allow its own request.",
                 );
                 (format!("Allow a permission request in the live session of {}", run.label), b)
             }
@@ -1843,7 +2273,7 @@ impl Daemon {
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
-        Ok("Queued: it goes in when Claude Code is idle.".into())
+        Ok(format!("Queued: it goes in when {} is idle.", run.agent_name()))
     }
 
     /// The host sends a waiting suggestion in (`huddle turn CODE`'s check and record row, then the queue).
@@ -1874,7 +2304,7 @@ impl Daemon {
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
-        Ok("Sent: it goes in when Claude Code is idle.".into())
+        Ok(format!("Sent: it goes in when {} is idle.", run.agent_name()))
     }
 
     /// The host's answer to a permission request: only while it waits, for the hash shown, at least
@@ -1892,10 +2322,14 @@ impl Daemon {
         if now() - a.at < live::ANSWER_WAIT_MS as i64 {
             bail!("Too soon: read the request first.");
         }
+        if a.only_terminal {
+            bail!("Answer this one in your Codex terminal: Huddle does not answer it.");
+        }
         let answer = match answer {
             Answer::Allow { .. } if a.too_large => {
                 bail!(
-                    "This request is too large to show: deny it, or end the live session and answer it in Claude Code."
+                    "This request is too large to show: deny it, or end the live session and answer it in {}.",
+                    run.agent_name()
                 )
             }
             Answer::Deny { message } if acting && !message.trim().is_empty() => {
@@ -2063,10 +2497,14 @@ impl Daemon {
             } else {
                 String::new()
             };
+            let what = if run.codex() {
+                format!("Codex thread {}", st.claude_id)
+            } else {
+                format!("Claude Code pid {}", run.engine.pid())
+            };
             out.push(format!(
-                "{} (Claude Code pid {}, {}): {state}, {} request(s) waiting, {} prompt(s) queued.{views}",
+                "{} ({what}, {}): {state}, {} request(s) waiting, {} prompt(s) queued.{views}",
                 run.label,
-                run.engine.pid(),
                 st.mode_now,
                 st.pending.len(),
                 st.queue.len()
@@ -2106,6 +2544,14 @@ impl Daemon {
         }
         out
     }
+}
+
+/// Why a Codex session cannot go live, with forward mode as the way on.
+fn codex_forward(label: &str, f: &live_codex::Fault) -> String {
+    format!(
+        "{label} cannot go live: {f}. Forward mode still works: `{CLI} host {label}`, and your guests' suggestions wait \
+         for you to send them."
+    )
 }
 
 /// Why a session may not go live now, if it may not: another process has it open.
@@ -2184,19 +2630,33 @@ mod tests {
 
     /// alice's web-1 live on a stand-in engine, her terminal (`HOST_CONN`) its bound view.
     async fn live(w: &World) -> Arc<Run> {
-        let spec = Spec {
-            program: PathBuf::from("/bin/claude"),
-            session_id: "s1".into(),
+        live_as(w, crate::agent::CLAUDE_CODE, None).await
+    }
+
+    /// The same as Codex would be: the host confirmed `facts`.
+    async fn live_as(w: &World, agent: &'static str, confirmed: Option<Facts>) -> Arc<Run> {
+        let spec = Start {
             folder: "/work/web".into(),
             mode: "default".into(),
             model: Some("m".into()),
-            env: Vec::new(),
+            agent,
+            agent_id: "s1".into(),
         };
         let engine = Engine::Test(StdMutex::new(Vec::new()));
         let run =
-            w.a.live_install(None, &w.id, &w.key, "web-1", Some("acme/web".into()), Path::new("/c"), &spec, engine)
-                .await
-                .unwrap();
+            w.a.live_install(
+                None,
+                &w.id,
+                &w.key,
+                "web-1",
+                Some("acme/web".into()),
+                Path::new("/c"),
+                &spec,
+                engine,
+                confirmed,
+            )
+            .await
+            .unwrap();
         run.st.lock().unwrap().views.insert(HOST_CONN, View { bound: Some(now()) });
         run
     }
@@ -2204,7 +2664,7 @@ mod tests {
     fn asked(run: &Run) -> Vec<String> {
         match &run.engine {
             Engine::Test(log) => std::mem::take(&mut *log.lock().unwrap()),
-            Engine::Claude(_) => unreachable!(),
+            _ => unreachable!(),
         }
     }
 
@@ -2217,7 +2677,7 @@ mod tests {
     }
 
     fn done() -> Out {
-        Out::Result { failed: false, session_id: Some("s1".into()) }
+        Out::Result { failed: false, session_id: Some("s1".into()), interrupted: false }
     }
 
     /// Until `f` holds, for at most 2 s: the release runs in a task of its own.
@@ -2313,7 +2773,10 @@ mod tests {
         until(|| run.st.lock().unwrap().running.is_some()).await;
         w.a.live_out(&run, init("default"));
         let input = serde_json::json!({ "command": "rm -rf build" });
-        w.a.live_out(&run, Out::Ask { request: "r-1".into(), tool: "Bash".into(), input: input.clone() });
+        w.a.live_out(
+            &run,
+            Out::Ask { request: "r-1".into(), tool: "Bash".into(), input: input.clone(), only_terminal: false },
+        );
         asked(&run);
         let answer = |hash: &str, a: Answer| Action::Answer { request: "r-1".into(), hash: hash.into(), answer: a };
         let allow = || Answer::Allow { answers: None };
@@ -2346,7 +2809,7 @@ mod tests {
         assert!(r.get("updatedPermissions").is_none(), "{line}");
         assert!(run.st.lock().unwrap().pending.is_empty());
         // A deny from a view that does not act goes without its reason.
-        w.a.live_out(&run, Out::Ask { request: "r-2".into(), tool: "Bash".into(), input });
+        w.a.live_out(&run, Out::Ask { request: "r-2".into(), tool: "Bash".into(), input, only_terminal: false });
         let (_, hash) = pending(&run);
         let deny = Action::Answer {
             request: "r-2".into(),
@@ -2367,7 +2830,7 @@ mod tests {
         until(|| run.st.lock().unwrap().running.is_some()).await;
         w.a.live_out(&run, init("default"));
         let input = serde_json::json!({ "command": "make" });
-        w.a.live_out(&run, Out::Ask { request: "r-9".into(), tool: "Bash".into(), input });
+        w.a.live_out(&run, Out::Ask { request: "r-9".into(), tool: "Bash".into(), input, only_terminal: false });
         pump_all(&w);
         let page = w.b.live_page(None, None, 0).unwrap();
         assert_eq!(page.role, "guest");
@@ -2409,7 +2872,7 @@ mod tests {
         assert!(waiting(&w).is_empty());
         pump_all(&w);
         // The turn ends as interrupted; the dropped prompt never goes in.
-        w.a.live_out(&run, Out::Result { failed: true, session_id: Some("s1".into()) });
+        w.a.live_out(&run, Out::Result { failed: true, session_id: Some("s1".into()), interrupted: false });
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(asked(&run).is_empty());
         let ev = events(&run);
@@ -2436,7 +2899,7 @@ mod tests {
         let ev = events(&run);
         assert!(ev.iter().any(|e| matches!(e, Event::TurnStarted { source, .. } if source == "self")), "{ev:?}");
         // The host's own prompt ends that state: a turn of hers by itself is hers.
-        w.a.live_out(&run, Out::Result { failed: true, session_id: None });
+        w.a.live_out(&run, Out::Result { failed: true, session_id: None, interrupted: false });
         w.a.live_act(HOST_CONN, None, Action::Prompt { text: "go on".into(), seen: 0, take: false }).await.unwrap();
         until(|| !run.st.lock().unwrap().guest_drove).await;
     }
@@ -2479,7 +2942,10 @@ mod tests {
         w.a.live_act(HOST_CONN, None, Action::Prompt { text: "go".into(), seen: 0, take: false }).await.unwrap();
         until(|| run.st.lock().unwrap().running.is_some()).await;
         w.a.live_out(&run, init("default"));
-        w.a.live_out(&run, Out::Ask { request: "r-3".into(), tool: "Bash".into(), input: serde_json::json!({}) });
+        w.a.live_out(
+            &run,
+            Out::Ask { request: "r-3".into(), tool: "Bash".into(), input: serde_json::json!({}), only_terminal: false },
+        );
         w.a.live_out(&run, Out::Exited { code: Some(137), stderr: String::new() });
         until(|| events(&run).iter().any(|e| matches!(e, Event::Ended { .. }))).await;
         let ev = events(&run);
@@ -2501,5 +2967,129 @@ mod tests {
             _ => None,
         });
         assert_eq!(theirs, Some(None), "{items:?}");
+    }
+
+    /// What alice confirmed for her Codex session.
+    fn codex_facts() -> Facts {
+        Facts {
+            version: "codex-tui/0.179.0".into(),
+            cwd: "/work/web".into(),
+            model: Some("m".into()),
+            policy: "on-request".into(),
+            granular: None,
+            sandbox: "workspaceWrite".into(),
+            reviewer: "user".into(),
+            running: None,
+            gate: live_codex::Gate::Trusted,
+        }
+    }
+
+    #[tokio::test]
+    async fn codex_a_turn_typed_in_the_terminal_is_the_host_s_and_prompts_go_there() {
+        let w = world();
+        let run = live_as(&w, crate::agent::CODEX, Some(codex_facts())).await;
+        let e = w.a.live_act(HOST_CONN, None, Action::Prompt { text: "go".into(), seen: 0, take: false }).await;
+        assert!(e.unwrap_err().to_string().contains("Codex terminal"));
+        w.a.live_out(&run, Out::Started { ours: false, text: "hello from the terminal".into() });
+        let ev = events(&run);
+        assert!(
+            ev.iter().any(|e| matches!(e, Event::TurnStarted { source, by: Some(b), text, .. }
+                if source == "terminal" && b == "alice" && text == "hello from the terminal")),
+            "{ev:?}"
+        );
+        assert_eq!(run.st.lock().unwrap().running.as_ref().map(|t| t.source.clone()), Some(Source::Terminal));
+        // A request only the terminal answers: the host's page cannot allow or deny it.
+        let input = serde_json::json!({ "command": "curl example.org", "asks": { "kind": "command" } });
+        w.a.live_out(&run, Out::Ask { request: "codex-1".into(), tool: "Bash".into(), input, only_terminal: true });
+        let (id, hash) = pending(&run);
+        for answer in [Answer::Allow { answers: None }, Answer::Deny { message: String::new() }] {
+            let act = Action::Answer { request: id.clone(), hash: hash.clone(), answer };
+            let e = w.a.live_act(HOST_CONN, None, act).await.unwrap_err();
+            assert!(e.to_string().contains("Codex terminal"), "{e}");
+        }
+        assert!(asked(&run).iter().all(|a| !a.starts_with("answer")));
+        // Answered in the terminal: the page hears it.
+        w.a.live_out(&run, Out::Answered { request: "codex-1".into() });
+        assert!(run.st.lock().unwrap().pending.is_empty());
+        assert!(events(&run).iter().any(|e| matches!(e, Event::Answered { request, outcome, by }
+            if request == "codex-1" && outcome == "answered" && by == "terminal")));
+        // Esc in the terminal.
+        w.a.live_out(&run, Out::Result { failed: false, session_id: None, interrupted: true });
+        assert!(events(&run).iter().any(|e| matches!(e, Event::TurnEnded { how, .. } if how == "interrupted")));
+        assert!(run.st.lock().unwrap().running.is_none());
+    }
+
+    #[tokio::test]
+    async fn codex_looser_settings_hold_what_huddle_sends_until_they_are_back() {
+        let w = world();
+        let run = live_as(&w, crate::agent::CODEX, Some(codex_facts())).await;
+        w.a.live_out(
+            &run,
+            Out::Settings {
+                policy: serde_json::json!("never"),
+                sandbox: "workspaceWrite".into(),
+                reviewer: "user".into(),
+            },
+        );
+        assert!(run.st.lock().unwrap().held.as_deref().is_some_and(|h| h.contains("approval policy is now never")));
+        assert!(run.st.lock().unwrap().last_info.as_ref().is_some_and(|i| i.held.is_some()));
+        run.st.lock().unwrap().queue.push_back(Queued {
+            text: "bob's idea".into(),
+            shown: "x".into(),
+            suggested_by: None,
+        });
+        w.a.live_kick(&w.id);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(asked(&run).is_empty(), "nothing goes in while held");
+        // A tighter change is not a hold.
+        w.a.live_out(
+            &run,
+            Out::Settings {
+                policy: serde_json::json!("untrusted"),
+                sandbox: "readOnly".into(),
+                reviewer: "user".into(),
+            },
+        );
+        until(|| run.st.lock().unwrap().queue.is_empty()).await;
+        assert_eq!(asked(&run), ["turn bob's idea"]);
+        assert!(run.st.lock().unwrap().held.is_none());
+    }
+
+    #[tokio::test]
+    async fn codex_the_end_lets_the_terminal_s_turn_run_and_offers_no_reopen_command() {
+        let w = world();
+        let run = live_as(&w, crate::agent::CODEX, Some(codex_facts())).await;
+        w.a.live_out(&run, Out::Started { ours: false, text: "mine".into() });
+        w.a.live_end(&w.id, "alice ended it").await;
+        let log = asked(&run);
+        assert!(!log.contains(&"interrupt".to_string()), "{log:?}");
+        assert!(log.contains(&"close".to_string()), "{log:?}");
+        let ended = events(&run).into_iter().find_map(|e| match e {
+            Event::Ended { why, reopen } => Some((why, reopen)),
+            _ => None,
+        });
+        let (why, reopen) = ended.expect("ended");
+        assert!(why.contains("Your Codex terminal keeps the session"), "{why}");
+        assert_eq!(reopen, None);
+        // A turn Huddle put in is stopped at the end.
+        let w = world();
+        let run = live_as(&w, crate::agent::CODEX, Some(codex_facts())).await;
+        run.st.lock().unwrap().queue.push_back(Queued { text: "t".into(), shown: "t".into(), suggested_by: None });
+        w.a.live_kick(&w.id);
+        until(|| run.st.lock().unwrap().running.is_some()).await;
+        w.a.live_end(&w.id, "alice ended it").await;
+        assert!(asked(&run).contains(&"interrupt".to_string()));
+    }
+
+    #[tokio::test]
+    async fn codex_a_closed_connection_ends_the_live_session() {
+        let w = world();
+        let run = live_as(&w, crate::agent::CODEX, Some(codex_facts())).await;
+        w.a.live_out(&run, Out::Closed { why: "Codex's app-server closed the connection".into() });
+        until(|| run.st.lock().unwrap().ended.is_some()).await;
+        assert!(
+            events(&run).iter().any(|e| matches!(e, Event::Ended { why, .. } if why.contains("app-server closed")))
+        );
+        assert!(!w.a.joined.lock().unwrap().hosted.contains_key(&w.id));
     }
 }

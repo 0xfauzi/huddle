@@ -145,6 +145,24 @@ Each point carries the weakest label of the cells it rests on.
      `promptAsync` (**doc (types)** [oc-sdk]); **unverified** against a running session.
    - Gemini CLI, Copilot CLI, Cursor and every other agent: refused ("no documented way to put a prompt into a running
      <agent> session: forward mode only").
+9. **Live sessions: Claude Code run by Huddle, Codex joined through its app-server** (DESIGN.md, "Live sessions").
+   - Claude Code: `claude -p` in stream-json mode resuming the host's session (**verified here, Claude Code 2.1.354,
+     Linux**; DESIGN.md, "Built in step 1").
+   - Codex: **verified here, Codex 0.179.0, Linux**: the interactive app runs a managed app-server daemon whose socket is
+     linked at `$CODEX_HOME/app-server-control/app-server-control.sock` (a symbolic link to a socket under
+     `/tmp/codex-daemon-<uid>/`; the link's own path can be too long for a socket address, so Huddle connects through the
+     real one). A client there (WebSocket, JSON-RPC) that resumes the thread with `thread/resume` gets every turn and
+     approval request of the thread, and its `turn/start` shows in the terminal as an ordinary prompt with its text. A
+     request is answered by whichever client answers first; the others get `serverRequest/resolved`. `hooks/list` with
+     the thread id gives each hook's `trustStatus`, which Huddle reads for its gate entry. `turn/interrupt` alone left a
+     running shell command running (3 of 3 runs); `thread/backgroundTerminals/terminate` stopped it (in the final real
+     run the process was gone 1.12 s after `huddle take`). Codex 0.179.0 refuses `approval_policy = "untrusted"` in
+     `config.toml`; a rule in `$CODEX_HOME/rules/*.rules` with `decision = "prompt"` made it ask before a command in
+     the workspace. The daemon outlives the terminal, and `codex app-server daemon stop` left a `pid-update-loop`
+     process of it running. **unverified**: the socket on macOS and Windows (on Windows Huddle does not try), what Codex
+     does with a `turn/start` while a turn runs, and whether `thread/settings/updated` comes when the host changes
+     `/permissions` in the terminal.
+   - Every other agent: forward mode, and the direct routes of point 8.
 
 ## Activity capture (Phase 1)
 

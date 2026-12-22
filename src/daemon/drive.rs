@@ -184,7 +184,7 @@ struct Back {
 impl Daemon {
     /// The session hosted here that `session` names (its activity id, label, or a start of its id of 6 characters or
     /// more), or the only one: its activity id and label.
-    fn hosted_one(&self, session: Option<&str>) -> Result<(String, String)> {
+    pub(super) fn hosted_one(&self, session: Option<&str>) -> Result<(String, String)> {
         let st = self.joined.lock().unwrap();
         let all: Vec<(&String, &String)> = st.hosted.values().map(|h| (&h.session, &h.label)).collect();
         match session {
@@ -222,12 +222,15 @@ impl Daemon {
     /// `huddle pass PERSON`: puts up a window asking the host to make the guest `person` the driver of a session hosted
     /// here. Only the host's answer there, with the code the terminal shows, makes them the driver; a drive grant over
     /// the session for `minutes` is given then if the guest holds no live one.
+    /// `codex_gate`: for a Codex session not live, whether its hooks run Huddle's gate, as `pass_codex_gate` found
+    /// (None: not asked, or no fault).
     pub(super) fn pass(
         self: &Arc<Self>,
         person: &str,
         session: Option<&str>,
         minutes: u64,
         direct: bool,
+        codex_gate: Option<String>,
     ) -> Result<ConfirmStarted> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
@@ -246,6 +249,15 @@ impl Daemon {
         let route = if live { Some(Route::Live) } else { direct_route(&agent) };
         if live && let Some(why) = self.live_pass_fault(&id, repo.as_deref()) {
             bail!("{why}.");
+        }
+        // R3: a guest may not drive a Codex session directly while a gate policy covers it and Codex does not run
+        // Huddle's gate hook for it (Codex skips hooks it has not trusted without a word).
+        if direct
+            && !live
+            && agent == crate::agent::CODEX
+            && let Some(why) = codex_gate
+        {
+            bail!("{why}: pass without --direct, and their prompts wait for you to send them.");
         }
         if direct && route.is_none() {
             bail!(
@@ -272,13 +284,16 @@ impl Daemon {
             None => GrantUse::Issue(Box::new(self.validate_issue(&person, Right::Drive, Some(&id), None, minutes)?)),
         };
         let mut body = match route.filter(|_| direct) {
-            Some(Route::Live) => format!(
-                "{person}'s prompts will go into the live session of {label} as soon as Claude Code is idle, without \
-                 you. You see every prompt and everything Claude does as it happens, and can stop a turn or take the \
-                 right back at any time. Claude Code's permission requests come to you only; {person} cannot answer \
-                 them. {person}'s turns use your plan and your permission settings: calls your settings allow run \
-                 without asking."
-            ),
+            Some(Route::Live) => {
+                let a = crate::agent::display_name(&agent);
+                format!(
+                    "{person}'s prompts will go into the live session of {label} as soon as {a} is idle, without you. \
+                     You see every prompt and everything {a} does as it happens, and can stop a turn or take the right \
+                     back at any time. {a}'s permission requests come to you only; {person} cannot answer them. \
+                     {person}'s turns use your plan and your permission settings: calls your settings allow run \
+                     without asking."
+                )
+            }
             Some(Route::ClaudeInbox) => format!(
                 "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each in \
                  full as a message from another Claude session, it cannot answer your permission prompts, and slash \
@@ -1389,7 +1404,7 @@ mod tests {
 
     async fn pass_in_window(w: &World, person: &str, direct: bool, typed: &str) -> (ConfirmStatus, ConfirmText) {
         let (t, shown) = at_the_screen(&w.a);
-        let started = w.a.pass(person, None, 60, direct).unwrap();
+        let started = w.a.pass(person, None, 60, direct, None).unwrap();
         *t.lock().unwrap() = if typed.is_empty() { started.code.clone() } else { typed.into() };
         let status = w.a.confirm_wait(&started.ticket, 10).await.unwrap();
         let text = shown.lock().unwrap().clone().unwrap();
@@ -1401,7 +1416,7 @@ mod tests {
         let w = world();
         grant(&w, "bob");
         hosting(&w);
-        let e = w.a.pass("bob", None, 60, false).unwrap_err().to_string();
+        let e = w.a.pass("bob", None, 60, false, None).unwrap_err().to_string();
         assert_eq!(e, format!("bob has not joined web-1: bob runs `{CLI} join-session alice/web-1` first."));
         bob_joins(&w).await.unwrap();
         // Cancelled in the window: nothing changes.
@@ -1460,7 +1475,7 @@ mod tests {
         for (agent, name) in [("gemini", "Gemini CLI"), ("copilot", "Copilot"), ("cursor", "Cursor"), ("grok", "Grok")]
         {
             w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = agent.into();
-            let e = w.a.pass("bob", None, 60, true).unwrap_err().to_string();
+            let e = w.a.pass("bob", None, 60, true, None).unwrap_err().to_string();
             assert_eq!(
                 e,
                 format!(
@@ -1482,9 +1497,9 @@ mod tests {
         assert!(body.contains("UNVERIFIED: whether it can answer Codex's approval prompts"), "{body}");
         // An Antigravity CLI conversation (no App hooks seen for it): forward mode only.
         w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "antigravity".into();
-        let e = w.a.pass("bob", None, 60, true).unwrap_err().to_string();
+        let e = w.a.pass("bob", None, 60, true, None).unwrap_err().to_string();
         assert!(e.starts_with("no documented way to put a prompt into a running Antigravity CLI session"), "{e}");
-        assert!(w.a.pass("bob", None, 60, false).is_ok());
+        assert!(w.a.pass("bob", None, 60, false, None).is_ok());
     }
 
     /// The Codex session `key` runs here, in this process as far as the daemon can tell.

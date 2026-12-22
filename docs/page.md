@@ -73,8 +73,12 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
 - **Messages in the drawing.** Only messages to or from sessions with a Huddle name (an agent session with Huddle's MCP
   server, or a terminal mailbox) have an address; messages between a person's terminals have no strand to join and
   show only in the conversation panel of a session they belong to.
-- **Codex.** The Codex engine is step 3; a Codex session is drawn from its history, and its states in the reference
-  (the "codex" state) are not reachable yet.
+- **Codex.** Built in step 3 (DESIGN.md, "Built in step 3"): the host's page of a live Codex session is the reference's
+  "codex" state ("Write in your Codex terminal", no box for prompts, "You can also answer in your Codex terminal" under a
+  request). Beyond the reference: a request Huddle leaves to the terminal shows with no Allow or Deny and says so; a
+  command still running after a stop is said under the state; settings that got looser show as "Nothing is sent now";
+  a turn typed in the terminal is marked "in the terminal"; and "Let drive" gives way to "Cannot drive" with the reason
+  while Codex does not run Huddle's gate hook.
 - **The talk box.** "Let it finish first" and "Also show it to" in the reference have no daemon action behind them
   (`ViewAction::Write` takes the address, the text and a reply id), so the built box has the text and Send only.
 - **Earlier turns of a guest.** A guest's page shows what the live stream carries since the join; turns before the join

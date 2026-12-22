@@ -8,6 +8,8 @@ use std::{
 };
 
 pub const CLAUDE_CODE: &str = "claude-code";
+/// Codex's agent id.
+pub const CODEX: &str = "codex";
 
 /// Best guess from the environment the agent gives its children. `HUDDLE_AGENT` (set by `huddle setup` in the
 /// MCP config) wins.

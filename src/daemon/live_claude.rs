@@ -63,8 +63,9 @@ impl Spec {
     }
 }
 
-/// What Claude Code said, as the live session needs it.
+/// What Claude Code said, as the live session needs it (and Codex, whose engine attaches only on Unix).
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(super) enum Out {
     /// A turn's first message.
     Init {
@@ -89,20 +90,49 @@ pub(super) enum Out {
         output: String,
         error: bool,
     },
-    /// A permission request (`can_use_tool`).
+    /// A permission request (`can_use_tool`; Codex: an approval request). `only_terminal`: Huddle never answers it,
+    /// the agent's own terminal does (Codex only).
     Ask {
         request: String,
         tool: String,
         input: Value,
+        only_terminal: bool,
     },
     /// Claude Code withdrew a permission request.
     Cancel {
         request: String,
     },
-    /// A turn ended: `done` or `failed` (`error_during_execution` and other errors; `interrupted` is the caller's).
+    /// A turn ended: `done` or `failed` (`error_during_execution` and other errors). `interrupted`: stopped by
+    /// something other than Huddle (Codex: Esc in the host's terminal); a stop Huddle asked for is the caller's.
     Result {
         failed: bool,
         session_id: Option<String>,
+        interrupted: bool,
+    },
+    /// Codex: a turn began. `ours`: one Huddle started with `turn/start`; else the host typed it in their terminal
+    /// (`text`, its prompt, when the app-server said it).
+    Started {
+        ours: bool,
+        text: String,
+    },
+    /// Codex: a waiting request was answered by another client of the thread (the host's terminal).
+    Answered {
+        request: String,
+    },
+    /// Codex: the thread's settings changed (`thread/settings/updated`).
+    Settings {
+        policy: Value,
+        sandbox: String,
+        reviewer: String,
+    },
+    /// Codex: something the views are told (`still-running` with the command, `refused` with the reason).
+    Note {
+        kind: String,
+        text: String,
+    },
+    /// Codex: the connection to the app-server ended, or the thread closed.
+    Closed {
+        why: String,
     },
     /// A hook ran (its `session_id`), or another message that is not a turn's.
     Quiet,
@@ -160,11 +190,13 @@ pub(super) fn parse(line: &str) -> Vec<Out> {
         (Some("result"), _) => vec![Out::Result {
             failed: v["is_error"].as_bool().unwrap_or(false) || v["subtype"] != "success",
             session_id: s(&v, "session_id"),
+            interrupted: false,
         }],
         (Some("control_request"), _) if v["request"]["subtype"] == "can_use_tool" => vec![Out::Ask {
             request: s(&v, "request_id").unwrap_or_default(),
             tool: s(&v["request"], "tool_name").unwrap_or_default(),
             input: v["request"]["input"].clone(),
+            only_terminal: false,
         }],
         (Some("control_cancel_request"), _) => vec![Out::Cancel { request: s(&v, "request_id").unwrap_or_default() }],
         _ => vec![Out::Quiet],
@@ -395,9 +427,11 @@ impl Claude {
     }
 }
 
-/// The engine of a live session. One kind now; Codex's comes with its build step (DESIGN.md, "One engine interface").
+/// The engine of a live session (DESIGN.md, "One engine interface"): Claude Code, run by Huddle; or Codex, a client
+/// of the host's own terminal session (it attaches only on Unix: Codex's control socket elsewhere is unverified).
 pub(super) enum Engine {
     Claude(Claude),
+    Codex(super::live_codex::Codex),
     /// A unit test's stand-in: what the daemon asked of it, in order.
     #[cfg(test)]
     Test(std::sync::Mutex<Vec<String>>),
@@ -407,6 +441,7 @@ impl Engine {
     pub(super) fn turn(&self, text: &str) -> Result<(), String> {
         match self {
             Engine::Claude(c) => c.turn(text),
+            Engine::Codex(c) => c.turn(text),
             #[cfg(test)]
             Engine::Test(log) => {
                 log.lock().unwrap().push(format!("turn {text}"));
@@ -418,6 +453,7 @@ impl Engine {
     pub(super) fn answer(&self, request: &str, input: &Value, answer: &Answer) -> Result<(), String> {
         match self {
             Engine::Claude(c) => c.answer(request, input, answer),
+            Engine::Codex(c) => c.answer(request, answer),
             #[cfg(test)]
             Engine::Test(log) => {
                 log.lock().unwrap().push(format!("answer {request} {}", answer_line(request, input, answer)));
@@ -429,6 +465,7 @@ impl Engine {
     pub(super) fn interrupt(&self) -> Result<(), String> {
         match self {
             Engine::Claude(c) => c.interrupt(),
+            Engine::Codex(c) => c.interrupt(),
             #[cfg(test)]
             Engine::Test(log) => {
                 log.lock().unwrap().push("interrupt".into());
@@ -437,9 +474,11 @@ impl Engine {
         }
     }
 
+    /// Sets the permission mode back (Claude Code only: Huddle never changes Codex's settings).
     pub(super) fn set_mode(&self, mode: &str) -> Result<(), String> {
         match self {
             Engine::Claude(c) => c.set_mode(mode),
+            Engine::Codex(_) => Err("Huddle does not change Codex's settings".into()),
             #[cfg(test)]
             Engine::Test(log) => {
                 log.lock().unwrap().push(format!("mode {mode}"));
@@ -451,14 +490,17 @@ impl Engine {
     pub(super) async fn close(&self) {
         match self {
             Engine::Claude(c) => c.close().await,
+            Engine::Codex(c) => c.close().await,
             #[cfg(test)]
             Engine::Test(log) => log.lock().unwrap().push("close".into()),
         }
     }
 
+    /// The process Huddle runs (Claude Code); 0 for Codex, which runs in the host's terminal.
     pub(super) fn pid(&self) -> u32 {
         match self {
             Engine::Claude(c) => c.pid,
+            Engine::Codex(_) => 0,
             #[cfg(test)]
             Engine::Test(_) => 4242,
         }
@@ -494,16 +536,21 @@ mod tests {
         let ask = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"ls"},"permission_suggestions":[],"tool_use_id":"t1"}}"#;
         assert_eq!(
             parse(ask),
-            vec![Out::Ask { request: "r1".into(), tool: "Bash".into(), input: json!({ "command": "ls" }) }]
+            vec![Out::Ask {
+                request: "r1".into(),
+                tool: "Bash".into(),
+                input: json!({ "command": "ls" }),
+                only_terminal: false
+            }]
         );
         assert_eq!(
             parse(r#"{"type":"control_cancel_request","request_id":"r1"}"#),
             vec![Out::Cancel { request: "r1".into() }]
         );
         let r = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"S","stop_reason":"tool_use"}"#;
-        assert_eq!(parse(r), vec![Out::Result { failed: true, session_id: Some("S".into()) }]);
+        assert_eq!(parse(r), vec![Out::Result { failed: true, session_id: Some("S".into()), interrupted: false }]);
         let ok = r#"{"type":"result","subtype":"success","is_error":false,"session_id":"S","result":"x"}"#;
-        assert_eq!(parse(ok), vec![Out::Result { failed: false, session_id: Some("S".into()) }]);
+        assert_eq!(parse(ok), vec![Out::Result { failed: false, session_id: Some("S".into()), interrupted: false }]);
         assert_eq!(
             parse(r#"{"type":"system","subtype":"status","status":null,"permissionMode":"plan"}"#),
             vec![Out::Status { mode: "plan".into() }]

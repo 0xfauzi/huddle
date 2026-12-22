@@ -38,6 +38,10 @@ ulid = "3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+# The Codex engine of a live session: a WebSocket client on Codex's app-server control socket (DESIGN.md, "The web
+# server"). Both are in Cargo.lock already, through iroh-relay.
+tokio-websockets = { version = "0.13", default-features = false, features = ["client"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 
 [target.'cfg(windows)'.dependencies]
 console = "0.16"

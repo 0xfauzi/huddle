@@ -328,25 +328,39 @@ mode only.
 To try it with a teammate on two computers, follow [docs/two-person-test.md](docs/two-person-test.md). How it is built,
 what is signed, and what was checked against real Claude Code 2.1.353: [DESIGN.md](DESIGN.md#joined-sessions).
 
-### Live sessions (Claude Code)
+### Live sessions (Claude Code and Codex)
 
-A live session is a joined session where Huddle runs Claude Code itself, resuming your session, so that everyone who
-joined sees the turns as they happen and only you answer its permission requests. Close the session in your own
-terminal first; Huddle refuses a session that is open anywhere else.
+A live session is a joined session that everyone who joined sees as it happens, where Huddle puts turns in itself and
+only you answer the agent's permission requests.
+
+- **Claude Code**: Huddle runs Claude Code itself, resuming your session. Close the session in your own terminal
+  first; Huddle refuses a session that is open anywhere else. You type your prompts in the page or your live view.
+- **Codex**: keep working in your own Codex terminal. Huddle joins that session as one more client of Codex's
+  app-server, so your guests' turns show in your terminal as they run, and you go on typing your own prompts there.
+  This needs the terminal's app-server daemon (the default; not `--no-daemon`). It was run on Linux; macOS is
+  unverified, and on Windows a Codex session stays in forward mode. When Huddle cannot join (no
+  socket, the session not open there, another process owns it, a Codex that answers differently from the version
+  Huddle was built for), it says why and offers forward mode (`huddle host SESSION`).
 
 ```sh
 huddle live web-1                 # you: a window confirms it; this terminal is your view of it
 huddle join-session alice/web-1   # bob: as before, and his view prints the live stream too
 huddle live status                # what is live here, and what this machine joined
-huddle live end                   # end it; it prints the `claude --resume ID` that reopens it in Claude Code
+huddle live end                   # end it: Claude Code prints the `claude --resume ID` that reopens it; Codex goes on in your terminal
 ```
 
-In your view a typed line is your prompt; `:allow ID`, `:deny ID [REASON]`, `:stop`, `:take`, `:pass NAME`,
-`:send CODE` and `:end` act on the session. Huddle keeps your permission mode (it refuses `bypassPermissions`), and no
-answer is never an allow: a request waits until you answer it, the turn is stopped, or the session ends. A one-shot
-`huddle live allow ID` from another terminal (or an agent's tool) only opens a window that shows the whole request.
-The page below does all of this in a browser. Codex comes in a later step; how it is built, and the run against real
-Claude Code: [DESIGN.md](DESIGN.md#live-sessions).
+In your view a typed line is your prompt (Claude Code only); `:allow ID`, `:deny ID [REASON]`, `:stop`, `:take`,
+`:pass NAME`, `:send CODE` and `:end` act on the session. Huddle keeps your permission settings: it refuses Claude
+Code's `bypassPermissions` and a Codex approval policy that never asks, and asks you to confirm by name a Codex session
+without its sandbox or with a reviewer other than you. No answer is never an allow: a request waits until you answer it
+(on the page, or for Codex in your terminal too), the turn is stopped, or the session ends. Huddle answers a Codex
+request only with "allow once" or "decline"; one that asks for more (extra permissions, a network rule, a folder for the
+rest of the session) shows on the page with no buttons, for you to answer in your terminal. Taking back stops a guest's
+running turn, and for Codex also stops the command that turn started (Codex's own interrupt leaves it running). While
+Codex has not trusted Huddle's approval-gate hook and a gate policy covers the project, nobody can drive the session
+directly. A one-shot `huddle live allow ID` from another terminal (or an agent's tool) only opens a window that shows the
+whole request. The page below does all of this in a browser. How it is built, and the runs against real Claude Code and
+Codex: [DESIGN.md](DESIGN.md#live-sessions).
 
 ## The page
 

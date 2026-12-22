@@ -232,7 +232,8 @@ enum ProjectCmd {
 enum LiveCmd {
     /// What is live here, the live session you joined, and Claude Code processes a restart left
     Status,
-    /// End a live session: Claude Code exits, and you get the command that reopens it
+    /// End a live session: Claude Code exits, and you get the command that reopens it; Codex is let go and goes on in
+    /// your terminal
     End { session: Option<String> },
     /// Stop the running turn (the host: any; a guest: their own)
     Stop { session: Option<String> },
@@ -579,14 +580,15 @@ enum Cmd {
         #[arg(long, conflicts_with = "print")]
         font_licence: bool,
     },
-    /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, in a view
-    /// in this terminal that shows everything it does; you type prompts and answer its permission requests here.
+    /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, or joins
+    /// the Codex session open in your Codex terminal, in a view in this terminal that shows everything it does; you
+    /// answer its permission requests here (and type Claude Code's prompts here; Codex's stay in its terminal).
     /// `huddle live` alone shows the live session here, or the one you joined
     #[command(args_conflicts_with_subcommands = true)]
     Live {
         #[command(subcommand)]
         cmd: Option<LiveCmd>,
-        /// The session to start or show: its name, activity id or Claude Code id
+        /// The session to start or show: its name, activity id, Claude Code id or Codex thread id
         session: Option<String>,
         /// One JSON object per line
         #[arg(long)]
@@ -2506,7 +2508,7 @@ async fn live_cmd(
         None => {
             if agent_shell() {
                 bail!(
-                    "A live view sends prompts as you and answers Claude Code's permission requests: run `{CLI} live` \
+                    "A live view sends prompts as you and answers the agent's permission requests: run `{CLI} live` \
                      in your own terminal, not through an agent."
                 );
             }
