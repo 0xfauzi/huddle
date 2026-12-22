@@ -133,7 +133,7 @@ function more(){const s=M.settings,os=HUD.state?.os,sec=h('section',{cls:'sec9',
 const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':b>=1e3?Math.round(b/1e3)+' KB':b+' bytes';
 
 /* the relay the team goes through, for the whole team: one of the team's computers, its own server, or none yet */
-function relayBlock(){const R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{});const cd=D.code('relay');
+function relayBlock(){const R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{cls:'rl9b'});const cd=D.code('relay');
  const now=R.kind==='own'?['its own server, ',h('span',{cls:'mono'},R.url||'')]:R.kind==='here'?['one of its computers, ',h('span',{cls:'mono'},R.address||'')]:R.kind==='none'?'nothing: they do not connect':null;
  b.append(now?sent(`When two of ${team}\u2019s computers cannot reach each other directly, they go through `,now,'. This is for the whole team. ',ui.relayEdit?null:D.lnk('Change',()=>{ui.relayEdit=true;ui.rel={kind:R.kind==='unset'?null:R.kind,url:R.url||'',address:R.address||'',test:null};C.redraw()}))
   :h('div',{cls:'tm-wait'},h('p',{},`${team} has no relay chosen yet. Computers that cannot reach each other directly do not connect.`),ui.relayEdit?null:D.btn('Choose',()=>{ui.relayEdit=true;ui.rel={kind:null,url:'',address:'',test:null};C.redraw()},'k s')));
@@ -142,7 +142,7 @@ function relayBlock(){const R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.t
   b.append(h('p',{cls:'sent2'},'Use ',D.pick(r.kind?O.find(o=>o[0]===r.kind)[1]:'choose one',O,v=>{r.kind=v;r.test=null;C.redraw()},'Relay'),'.'));
   if(r.kind==='here')b.append(sent('Teammates reach it at ',D.field('sm mono ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v}}),'.'));
   if(r.kind==='own'){const test=async()=>{try{const x=await API.relayTest(r.url.trim());r.test=x.ok?'ok':'bad';r.said=x.said}catch(e){r.test='bad';r.said=e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}C.redraw()};
-   b.append(sent('Its address: ',D.field('sm mono ra9in','The relay\u2019s address',{value:r.url,input:v=>{r.url=v;r.test=null},enter:test}),' ',D.btn('Test it',test,'k o s')),r.test?h('p',{cls:r.test==='ok'?'say did9':'bad',role:'status'},r.said||''):null)}
+   b.append(sent('Its address: ',D.field('sm mono ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;r.test=null},enter:test}),' ',D.btn('Test it',test,'k o s')),r.test?h('p',{cls:r.test==='ok'?'say did9':'bad',role:'status'},r.said||''):null)}
   if(r.kind==='none')b.append(D.say('Computers that cannot reach each other directly do not connect, and the Team page says which.','m'));
   const ok=r.kind&&!(r.kind==='own'&&r.test!=='ok')&&!(r.kind==='here'&&!r.address.trim());
   b.append(D.row(ok?D.win(D.btn('Use it',async()=>{const rel=r.kind==='own'?{kind:'own',url:r.url.trim()}:r.kind==='here'?{kind:'here',address:r.address.trim()}:{kind:'none'};const x=await D.ask('relay',API.relay(rel));if(x.ok&&!x.confirm){ui.relayEdit=false;C.redraw()}},'k s')):null,D.lnk('Cancel',()=>{ui.relayEdit=false;C.redraw()})))}

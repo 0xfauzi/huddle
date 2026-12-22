@@ -407,3 +407,4 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 #side9 .words,#side .words{grid-template-columns:repeat(2,auto)}
 .row9:has(.nw9b){align-items:flex-start}
 .fd9s .row9+.say{margin-top:8px}.fd9s>p.say,.fd9s .say.m{margin-top:8px}
+.rl9b{margin-bottom:18px}
