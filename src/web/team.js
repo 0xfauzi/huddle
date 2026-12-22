@@ -7,11 +7,12 @@
 {
 const C=HUD.core,D=HUD.draw,K=HUD.clock,API=HUD.api,{h}=C;
 const S={};HUD.screens.team=S;
-let T=null,DAYS=null,AG=null,err=null,loading=null;
+let T=null,DAYS=null,AG=null,AGat=0,err=null,loading=null;
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,justCompared:null,give:null,given:null,noWin:null,passed:null};
 const HOUR=3600000;
 async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d]=await Promise.all([API.people(),API.days().catch(()=>null)]);T=p;DAYS=d;err=null;D.setTeam(T.people);
-  if(!AG||T.people.filter(x=>!x.removed).length<2)AG=await API.computer().catch(()=>AG);
+  /* what this computer's agents are, for the first steps: read again when alone, or when older than a few seconds */
+  if(!AG||T.people.filter(x=>!x.removed).length<2||Date.now()-AGat>5000){AG=await API.computer().catch(()=>AG);AGat=Date.now()}
   if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
