@@ -184,13 +184,14 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         Some(match path {
-            "/api/agents" => r(self.page_agents().await),
+            // each agent's problems are the health checks' own lines (`web/words.rs`)
+            "/api/agents" => r(self.page_agents().await.map(words::page_words_deep)),
             "/api/settings" => reply_json(self.page_settings()),
             "/api/folders" => reply_json(self.page_folders()),
             "/api/history" => r(self.history_info(false).await.map(|s| json!(s))),
             "/api/health" => {
                 let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
-                reply_json(self.page_health(peer).await)
+                reply_json(words::health_words(self.page_health(peer).await))
             }
             _ => return None,
         })

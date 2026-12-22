@@ -335,7 +335,7 @@ impl Daemon {
             }
             "/api/record/check" => {
                 let b = body!(CheckBody);
-                reply_json(self.page_record_check(&b.copy, b.strict))
+                reply_json(words::page_words_deep(self.page_record_check(&b.copy, b.strict)))
             }
             _ => return self.web_computer_post(token, conn, path, body).await,
         })

@@ -1,0 +1,521 @@
+"""What a day or a week came to, and what the page does of the program, against real daemons (lane "cover";
+imports Part from page_story.py).
+
+    cargo build && python3 tests/e2e/page_cover.py [part ...]
+
+A week of real work is needed to look at a week, and hooks log an event at the time Huddle receives it. So each
+person's Huddle runs with its clock moved (a small LD_PRELOAD library, built here with cc, moves CLOCK_REALTIME by the
+seconds in a file that the script changes): alice's week first, then bob's and carol's side by side while alice's
+clock is back at now, so their events reach her as they would have. Every session is made by the hook calls Claude
+Code makes (`huddle hook claude-code ...`), in git checkouts: prompts, reads, edits, commands, and an edit of the same
+file by two people within the hour (a collision). Yesterday alice's agent asks bob three times through the approval
+gate: he allows, refuses with a note, and lets one time out. Nothing is written into Huddle's files by hand.
+
+- week: alice's page asks `GET /api/sum` (through the page's own api.js, with its token) for the week and for each day:
+  bob's and carol's sessions came from their own computers; who changed which file how often; the collision; the
+  three requests and how each ended; up to when each computer was heard from. A week older than what Huddle keeps,
+  a project alice is not in, and requests the route must refuse say so in plain words. carol's computer stops: alice's
+  summary says up to when it was heard from.
+- tour: every row of docs/page-coverage.md whose last column is a walk through the page is walked, with clicks, on
+  alice's page (and dave's, a computer in no team, for the start page); each place's words keep the page's rules.
+- words: errors provoked on purpose through the page's own calls (a teammate who is not there, words compared
+  against computers that changed, joining a team while in one, a copy of the record with a gate entry changed, and
+  more): no answer names a command or sends a person to a terminal.
+
+`HUDDLE_COVER_SERVE=1 python3 tests/e2e/page_cover.py` builds the week and leaves the daemons running, printing
+how to run each person's commands, until the file it names is deleted (for looking at the page by hand).
+"""
+import datetime, json, os, pty, random, re, select, subprocess, sys, threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S  # noqa: E402
+from page_story import Part, Step, until, text_of  # noqa: E402
+
+SHIFT_C = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <time.h>
+#include <sys/time.h>
+#include <stdio.h>
+#include <stdlib.h>
+static int (*real_cg)(clockid_t, struct timespec *);
+static long long shift_s, last_ns = -1000000000LL;
+static long long mono(void){struct timespec t; real_cg(CLOCK_MONOTONIC,&t); return (long long)t.tv_sec*1000000000LL+t.tv_nsec;}
+static void refresh(void){long long n=mono(); if(n-last_ns<50000000LL) return; last_ns=n;
+  const char*f=getenv("HUDDLE_TEST_CLOCK_FILE"); if(!f) return; FILE*fp=fopen(f,"r"); if(!fp) return;
+  long long v=0; if(fscanf(fp,"%lld",&v)==1) shift_s=v; fclose(fp);}
+int clock_gettime(clockid_t c, struct timespec *t){ if(!real_cg) real_cg=dlsym(RTLD_NEXT,"clock_gettime");
+  int r=real_cg(c,t); if(r==0&&(c==CLOCK_REALTIME||c==CLOCK_REALTIME_COARSE)){refresh(); t->tv_sec+=shift_s;} return r;}
+int gettimeofday(struct timeval *tv, void *tz){struct timespec t; int r=clock_gettime(CLOCK_REALTIME,&t);
+  if(tv){tv->tv_sec=t.tv_sec; tv->tv_usec=t.tv_nsec/1000;} return r;}
+time_t time(time_t *o){struct timespec t; clock_gettime(CLOCK_REALTIME,&t); if(o)*o=t.tv_sec; return t.tv_sec;}
+"""
+
+
+class Shifted(Part):
+    """A part whose people's Huddles each read the time from a clock that the script can move."""
+
+    def __init__(self, name, people):
+        super().__init__(name, people)
+        src = os.path.join(self.D, "shift.c")
+        open(src, "w").write(SHIFT_C)
+        self.so = os.path.join(self.D, "shift.so")
+        subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-o", self.so, src, "-ldl"], check=True)
+        for who in people:
+            self.set_clock(who, 0)
+
+    def clock(self, who):
+        return os.path.join(self.D, f"clock-{who}")
+
+    def set_clock(self, who, at):
+        """Moves `who`'s clock so that it reads `at` (seconds since the epoch) now; 0 puts it back."""
+        shift = 0 if not at else int(at - time.time())
+        tmp = self.clock(who) + ".t"
+        open(tmp, "w").write(str(shift))
+        os.replace(tmp, self.clock(who))
+        time.sleep(0.07)
+
+    def env(self, who):
+        e = super().env(who)
+        e.update(LD_PRELOAD=self.so, HUDDLE_TEST_CLOCK_FILE=self.clock(who), HUDDLE_TEST_GATE_WAIT_MS="25000")
+        return e
+
+    def hook(self, who, event, payload):
+        r = subprocess.run([S.BIN, "hook", "claude-code", event], env=self.env(who), capture_output=True,
+                           timeout=60, input=json.dumps(payload).encode())
+        return r.returncode
+
+
+def term(P, who, args, answer=None):
+    """The command line on a terminal, for setting up the world: once it shows the code for Huddle's window, the
+    window is answered with `answer(code)` (by default: confirmed with the code)."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(S.BIN, [S.BIN, *args], P.env(who))
+    out, answered, end = b"", False, time.time() + 120
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.2)
+        if r:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+        m = re.search(rb"type this code into it(?: to allow)?: (\w+)", out)
+        if m and not answered:
+            answered = True
+            part = os.path.join(P.hh(who), "confirm-answer.part")
+            with open(part, "w") as f:
+                f.write((answer or (lambda c: "confirm\n" + c))(m.group(1).decode()))
+            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
+    try:
+        os.waitpid(pid, 0)
+    except ChildProcessError:
+        pass
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out.decode(errors="replace"))
+
+
+def approvals(P, cwd, sid, at):
+    """Yesterday, from `at`: alice lets bob approve in api, makes commands wait for him, and her agent asks three
+    times: bob allows the first, refuses the second with a note, and lets the third time out. alice's and bob's
+    clocks read the same time throughout, as two computers' clocks do."""
+    for w in ("alice", "bob"):
+        P.set_clock(w, at)
+    for a, b in (("alice", "bob"), ("bob", "alice")):
+        out = term(P, a, ["verify", b])
+        if "keys verified" not in P.cli(a, "team").split(f"  {b} ", 1)[-1][:300]:
+            raise Step(f"{a} could not compare words with {b}: {out[-400:]}")
+    out = term(P, "alice", ["grant", "bob", "approve", "--project", "api", "--for", "8h"])
+    if not re.search(r"grant [0-9A-Z]{26}", out):
+        raise Step("alice could not let bob approve: " + out[-400:])
+    out = term(P, "alice", ["gate", "set", "api", "class:shell", "--approver", "bob"])
+    if "bob" not in out:
+        raise Step("alice could not make commands wait for bob: " + out[-400:])
+    answers = [lambda c: f"allow\n{c}\nlooks fine", lambda c: "refuse\n\nnot on main, open a branch", None]
+    cmds = ["cargo test --all", "git push origin main", "rm -rf target"]
+    for i, (cmd, ans) in enumerate(zip(cmds, answers)):
+        for w in ("alice", "bob"):
+            P.set_clock(w, at + 600 + i * 1500)
+        p = {"session_id": sid, "cwd": cwd, "permission_mode": "default", "hook_event_name": "PreToolUse",
+             "tool_name": "Bash", "tool_input": {"command": cmd}, "tool_use_id": f"toolu_{i:03d}"}
+        g = subprocess.Popen([S.BIN, "gate-hook", "claude-code", "--budget", "30"], env=P.env("alice"),
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        g.stdin.write(json.dumps(p).encode())
+        g.stdin.close()
+        def inbound():
+            try:
+                return [x["id"] for x in json.loads(P.cli("bob", "approvals", "--json")).get("inbound", [])]
+            except ValueError:
+                return None
+        ids = until(inbound, 20)
+        if ans and ids:
+            term(P, "bob", ["approvals", "answer", ids[0]], ans)
+        g.wait(60)
+    for w in ("alice", "bob"):
+        P.set_clock(w, 0)
+
+
+def checkout(P, who, name):
+    path = os.path.join(P.home(who), "code", name)
+    os.makedirs(os.path.join(path, "src"), exist_ok=True)
+    for args in (["init", "-q"], ["remote", "add", "origin", f"git@github.com:acme/{name}.git"]):
+        subprocess.run(["git", "-C", path, *args], capture_output=True)
+    return path
+
+
+def midnight(days_ago):
+    """Local midnight `days_ago` days before today, in seconds."""
+    d = datetime.date.today() - datetime.timedelta(days=days_ago)
+    return time.mktime(datetime.datetime(d.year, d.month, d.day).timetuple())
+
+
+FILES = ["src/auth/session.rs", "src/auth/token.rs", "src/routes/login.rs", "src/db/users.rs", "src/lib.rs",
+         "tests/login.rs", "src/routes/billing.rs", "README.md", "src/db/migrate.rs", "Cargo.toml"]
+COMMANDS = ["cargo test", "cargo build", "git status", "git diff", "cargo clippy", "git commit -m wip", "ls src"]
+PROMPTS = ["make login keep the session for 30 days", "why does the token test fail", "add a users table index",
+           "split billing routes out of lib.rs", "tidy the README", "fix the clippy warnings", "write a test for logout"]
+
+
+def session(P, who, sid, cwd, at, minutes, prompts, files, rng, ended=True):
+    """One Claude Code session by its hooks, from `at` (seconds) for `minutes`: each prompt followed by a burst of
+    reads, edits of `files` and commands a minute or two apart, then quiet until the next prompt, as people work."""
+    base = {"session_id": sid, "cwd": cwd}
+    steps = []
+    for i in range(prompts):
+        t = at + minutes * 60 * (i / prompts) + rng.uniform(0, 0.15) * minutes * 60 / prompts
+        steps.append((t, "user-prompt-submit", {"hook_event_name": "UserPromptSubmit", "prompt": rng.choice(PROMPTS)}))
+        for _ in range(rng.randint(3, 9)):
+            t += rng.uniform(20, 150)
+            k = rng.random()
+            f = rng.choice(files)
+            if k < 0.45:
+                ev = {"tool_name": "Edit", "tool_input": {"file_path": os.path.join(cwd, f), "old_string": "a",
+                                                          "new_string": "b"}}
+            elif k < 0.7:
+                ev = {"tool_name": "Read", "tool_input": {"file_path": os.path.join(cwd, f)}}
+            else:
+                ev = {"tool_name": "Bash", "tool_input": {"command": rng.choice(COMMANDS)}}
+            steps.append((t, "post-tool-use", {"hook_event_name": "PostToolUse", **ev}))
+        steps.append((t + 30, "stop", {"hook_event_name": "Stop"}))
+    end = max(at + minutes * 60, steps[-1][0] + 60)
+    P.set_clock(who, at)
+    P.hook(who, "session-start", {**base, "hook_event_name": "SessionStart", "source": "startup"})
+    for t, ev, p in steps:
+        P.set_clock(who, t)
+        P.hook(who, ev, {**base, **p})
+    if ended:
+        P.set_clock(who, end)
+        P.hook(who, "session-end", {**base, "hook_event_name": "SessionEnd", "reason": "exit"})
+
+
+# Each person's week in api: (days ago, start hour, minutes, prompts, files they touch most). Days 2 and 3 are left
+# quiet on purpose (a weekend in the week of the run, or not: it is just two days nobody worked).
+WEEK = {
+    "alice": [(6, 9.5, 150, 4, [0, 1, 2]), (5, 10, 90, 3, [1, 5]), (4, 14, 120, 3, [3, 8]), (1, 9.25, 200, 5, [0, 2, 5]),
+              (0, 8.5, 60, 2, [0, 4])],
+    "bob": [(6, 13, 80, 2, [6, 4]), (5, 9, 240, 5, [6, 4, 9]), (1, 9.75, 120, 3, [0, 6]), (1, 15, 60, 2, [7]),
+            (0, 9, 45, 1, [6])],
+    "carol": [(5, 16, 50, 2, [7]), (4, 9, 180, 4, [3, 8, 5]), (1, 11, 90, 3, [3, 1]), (0, 10, 30, 1, [5])],
+}
+
+
+def world(P, people=("alice", "bob", "carol")):
+    """acme with alice, bob and carol; project api with all three; a week of their sessions in it."""
+    link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
+    for w in people[1:]:
+        out = P.cli(w, "join", link, "--as", w, "--no-setup")
+        if w not in P.cli(w, "team"):
+            raise Step(f"{w} could not join: {out}")
+    for w in people[1:]:
+        until(lambda: w in P.cli("alice", "team"), 30)
+    P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+    for w in people[1:]:
+        out = P.in_terminal("alice", "project", "add", "api", w)
+        if not until(lambda: "api" in P.cli(w, "project"), 30):
+            raise Step(f"{w} is not in api: {out[-400:]}")
+    dirs = {w: checkout(P, w, "api") for w in people}
+    rng = random.Random(7)
+    plan = {w: [(d, h, m, n, [FILES[i] for i in fs]) for d, h, m, n, fs in WEEK[w]] for w in people}
+
+    def run(w):
+        for i, (d, hr, mins, n, fs) in enumerate(plan[w]):
+            at = midnight(d) + hr * 3600
+            # today's sessions only up to now; the last one of today is still running
+            if at + mins * 60 > time.time():
+                at = time.time() - mins * 60 - 1800
+            today = d == 0
+            session(P, w, f"{w}-{i}", dirs[w], at, mins, n, fs, random.Random(f"{w}{i}"), ended=not today)
+        P.set_clock(w, 0)
+
+    run("alice")
+    ts = [threading.Thread(target=run, args=(w,)) for w in people[1:]]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    approvals(P, dirs["alice"], "alice-3", midnight(1) + 10.5 * 3600)
+    return dirs
+
+
+def serve():
+    P = Shifted("world", {"alice": "mbp", "bob": "xps", "carol": "nuc"})
+    world(P)
+    stop = os.path.join(P.D, "STOP")
+    open(stop, "w").write("delete me to stop\n")
+    print(json.dumps({"bin": S.BIN, "envs": {w: P.env(w) for w in P.people}, "stop": stop}), flush=True)
+    with open(os.path.join(P.D, "envs.json"), "w") as f:
+        json.dump({"bin": S.BIN, "envs": {w: P.env(w) for w in P.people}, "stop": stop}, f)
+    print("SERVING", os.path.join(P.D, "envs.json"), flush=True)
+    while os.path.exists(stop):
+        time.sleep(1)
+    P.finish()
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# A sentence that sends a person to a command: a command of Huddle's in backticks, or one to type.
+COMMAND = re.compile(r"`huddle\b|\bhuddle (init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
+                     r"gate|remove|relay|folder|held|approve|reject|setup|watch|digest|host|join-session|turn|ignore|"
+                     r"pass|take|page|live|resume|doctor|stop|project|history|send|listen|status)\b|--force|\bterminal\b",
+                     re.I)
+
+
+def api(P, who, call):
+    """`call` made by `who`'s page through its own api.js (HUD.api), as the page makes it: its answer, or
+    {"error": what the page would show}."""
+    js = f"(async()=>{{try{{return {{ok:await {call}}}}}catch(e){{return {{error:e.message}}}}}})()"
+    r = P.B("eval", who, js=js)
+    if not r.get("ok"):
+        raise Step(f"{who}: {call}: {r.get('error')}")
+    return r.get("value") or {}
+
+
+def days_js(back, span):
+    """The page's own day: local midnight `back` days ago, and `span` days after it, in ms (as the page cuts days)."""
+    return (f"(()=>{{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-{back});const f=d.getTime();"
+            f"d.setDate(d.getDate()+{span});return [f,d.getTime()]}})()")
+
+
+def check_week(P):
+    """The summary of the week and of each day, from alice's page."""
+    f, t = P.B("eval", "alice", js=days_js(6, 7))["value"]
+    v = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
+    people = {p["person"]: p for p in v.get("people", [])}
+    P.check("alice's week of api names alice, bob and carol", sorted(people) == ["alice", "bob", "carol"], list(people))
+    for who, n in (("alice", 5), ("bob", 5), ("carol", 4)):
+        ss = people.get(who, {}).get("sessions", [])
+        P.check(f"{who}'s {n} sessions of the week are in it, each with when it was busy",
+                len(ss) == n and all(s["stretches"] and s["beats"] and s["busy_ms"] > 0 for s in ss),
+                [(s["first"], len(s["stretches"])) for s in ss])
+    theirs = [s for s in people.get("bob", {}).get("sessions", [])]
+    P.check("bob's sessions came from bob's computer (xps), not alice's",
+            theirs and all(s["machine"] == "xps" and not s["here"] for s in theirs), theirs[:1])
+    files = v.get("files", [])
+    top = files[0] if files else {}
+    P.check("the files that changed most come first, with who changed them and when",
+            files and top["total"] == sum(top["by"].values()) == len(top["at"])
+            and all(files[i]["total"] >= files[i + 1]["total"] for i in range(len(files) - 1)), files[:2])
+    both = [x for x in files if len(x["by"]) > 1]
+    P.check("files two people changed say so", both, [(x["file"], x["by"]) for x in files])
+    ov = v.get("overlaps", [])
+    P.check("the collision: two people changed one file close together",
+            ov and {ov[0]["a"]["person"], ov[0]["b"]["person"]} <= {"alice", "bob", "carol"}
+            and ov[0]["a"]["person"] != ov[0]["b"]["person"], ov)
+    asked = v.get("asked", [])
+    P.check("what alice's agent asked yesterday, and how each ended: allowed, refused with a note, no answer",
+            [(a["answer"], a["by"]) for a in asked] == [("allowed", "bob"), ("refused", "bob"), ("timeout", None)]
+            and asked[1]["note"] == "not on main, open a branch", asked)
+    k = v.get("known", {})
+    P.check("it says from when this computer keeps anything (14 days)",
+            k.get("keep_days") == 14 and abs(k.get("from", 0) - (v["now"] - 14 * 86400000)) < 120000, k)
+    comp = {c["machine"]: c for p in people.values() for c in p["computers"]}
+    P.check("each computer of the project, and up to when it was heard from",
+            set(comp) == {"mbp", "xps", "nuc"} and all(c["heard_until"] for c in comp.values()), comp)
+    # one day: yesterday
+    f, t = P.B("eval", "alice", js=days_js(1, 1))["value"]
+    y = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
+    n = sum(len(p["sessions"]) for p in y.get("people", []))
+    P.check("yesterday alone: its 4 sessions, and the three requests", n == 4 and len(y.get("asked", [])) == 3,
+            [(p["person"], len(p["sessions"])) for p in y.get("people", [])])
+    # two quiet days: everyone still listed, with nothing
+    f, t = P.B("eval", "alice", js=days_js(3, 2))["value"]
+    q = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
+    P.check("two days nobody worked: everyone in the project, with no session",
+            len(q.get("people", [])) == 3 and not any(p["sessions"] for p in q["people"]), q.get("people"))
+    # a week this computer cannot know
+    f, t = P.B("eval", "alice", js=days_js(27, 7))["value"]
+    o = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
+    P.check("a week older than what is kept: the answer says this computer keeps nothing from then",
+            o.get("known", {}).get("from", 0) > o.get("to", 1), o.get("known"))
+    # refusals, in plain words
+    for call, want in ((f"HUD.api.sum('api',{t},{f})", "covers a day"),
+                       (f"HUD.api.sum('api',{f},{f}+40*864e5)", "covers a day"),
+                       (f"HUD.api.sum('nope',{f},{t})", "no project called nope")):
+        e = api(P, "alice", call).get("error") or ""
+        P.check(f"refused in plain words: {want}", want in e and not COMMAND.search(e), e)
+    # carol's computer stops: alice's summary says up to when it was heard from
+    P.cli("carol", "stop", timeout=60)
+    def heard():
+        f, t = P.B("eval", "alice", js=days_js(6, 7))["value"]
+        v = api(P, "alice", f"HUD.api.sum('api',{f},{t})").get("ok") or {}
+        c = [c for p in v.get("people", []) for c in p["computers"] if c["machine"] == "nuc"]
+        return c and not c[0]["online"] and c[0]["heard_until"] and c[0]["heard_until"] < v["now"] and (c[0], v)
+    h = until(heard, 40)
+    P.check("carol's computer stopped: alice's summary says it was last heard from before now", h, h)
+    P.shot("alice", "week-day")
+
+
+def part_week():
+    P = Shifted("week", {"alice": "mbp", "bob": "xps", "carol": "nuc", "dave": "air"})
+    try:
+        world(P)
+        P.open_huddle("alice")
+        P.see("alice", "This week", ms=30000)
+        check_week(P)
+        # dave is in the team but not in api
+        link = re.search(r"hd1-\S+", P.cli("alice", "link"))
+        P.cli("dave", "join", link.group(0), "--as", "dave", "--no-setup")
+        P.open_huddle("dave")
+        f, t = P.B("eval", "dave", js=days_js(6, 7))["value"]
+        e = until(lambda: (api(P, "dave", f"HUD.api.sum('api',{f},{t})").get("error") or "") if "dave" in
+                  P.cli("dave", "team") else None, 30) or ""
+        P.check("someone in the team but not in api is not shown what it came to", "not in api" in e, e)
+    except Step as e:
+        P.check("the week goes on in the page", False, e)
+    P.finish()
+    return P
+
+
+# ---------------------------------------------------------------- the tour of docs/page-coverage.md
+
+def rows():
+    """(key, walk) of each row of docs/page-coverage.md whose last column is a walk through the page."""
+    out = []
+    for line in open(os.path.join(ROOT, "docs", "page-coverage.md")):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and cells[-1].startswith("`") and cells[-1].endswith("`"):
+            out.append((cells[0].strip("`"), cells[-1].strip("`")))
+    return out
+
+
+def go(P, who, place):
+    """`who`'s page at `place`, reached by clicking as a person does."""
+    zoom = lambda name: P.click(who, name, within="Zoom", withinRole="navigation")
+    if place in ("day", "week", "newproj"):
+        zoom("Project")
+        if place == "week" and "From what this computer keeps." not in P.text(who):
+            P.click(who, "This week")
+        if place == "newproj":
+            P.click(who, "New project")
+    elif place in ("team", "invite", "person"):
+        zoom("Team")
+        if place == "invite":
+            P.click(who, "Invite someone")
+        if place == "person":
+            P.click(who, "bob")
+    elif place in ("computer", "more", "record", "health"):
+        zoom("Team")
+        P.click(who, "This computer")
+        P.see(who, "Agents on this computer", ms=20000)
+        if place == "more":
+            P.click(who, "Network, storage")
+        if place == "record":
+            P.click(who, "The record of approvals")
+        if place == "health":
+            P.see(who, "Checked ", ms=60000)
+    elif place == "start":
+        pass
+    else:
+        raise Step(f"no place called {place}")
+
+
+def press(P, who, name):
+    """What a person presses by its words: a button, else a link, else the words themselves."""
+    for kw in ({"role": "button", "name": name}, {"role": "link", "name": name}, {"text": name, "exact": True}):
+        if P.B("count", who, **kw).get("value"):
+            return P.do(who, "click", **kw)
+    raise Step(f"{who}: nothing to press called {name}")
+
+
+def context(t, m):
+    return t[max(0, m.start() - 120):m.end() + 80].replace("\n", " / ")
+
+
+def tour(P):
+    seen = {}
+    for key, walk in rows():
+        steps, _, want = walk.partition(" = ")
+        place, *clicks = [x.strip() for x in steps.split(" > ")]
+        who = "dave" if place == "start" else "alice"
+        try:
+            go(P, who, place)
+            for c in clicks:
+                press(P, who, c)
+            P.see(who, want, ms=15000)
+            ok, why = True, ""
+        except Step as e:
+            ok, why = False, e
+        t = P.text(who)
+        seen[walk] = t
+        P.check(f"{key}: {walk}", ok, f"{why}\n{t[:1500]}")
+    # the words of every place walked keep the page's rules
+    bad = sorted({context(t, m) for t in seen.values() for m in [COMMAND.search(t)] if m})
+    P.check("no place walked names a command or sends a person to a terminal", not bad, bad)
+
+
+def part_tour():
+    P = Shifted("tour", {"alice": "mbp", "bob": "xps", "carol": "nuc", "dave": "air"})
+    try:
+        world(P)
+        P.open_huddle("alice")
+        P.open_huddle("dave")
+        P.see("dave", "Start a team", ms=30000)
+        tour(P)
+        words(P)
+    except Step as e:
+        P.check("the tour goes on in the page", False, e)
+    P.finish()
+    return P
+
+
+# ---------------------------------------------------------------- errors provoked on purpose
+
+def words(P):
+    """Errors and answers the page gets, provoked on purpose: none names a command or a terminal."""
+    said = {}
+    said["a right for someone not in the team"] = api(P, "alice", "HUD.api.grant('zed','watch-full','api',60)")
+    said["words compared against the wrong computers"] = api(P, "alice", "HUD.api.compare('carol','00'.repeat(32))")
+    link = re.search(r"hd1-\S+", P.cli("alice", "link")).group(0)
+    said["joining a team while in one"] = api(P, "alice", f"HUD.api.joinTeam('{link}','alice',false,false)")
+    said["taking this computer out of the team"] = api(P, "alice", "HUD.api.removeFromTeam('alice','mbp')")
+    said["a project made"] = api(P, "alice", "HUD.api.projectCreate('web',['acme/web'],[])")
+    said["a person in no team"] = api(P, "dave", "HUD.api.grant('alice','watch-full','api',60)")
+    said["the health checks"] = api(P, "alice", "HUD.api.doctor()")
+    # a copy of the record whose gate entry was changed by hand
+    cp = api(P, "alice", "HUD.api.approvalsExport(false)").get("ok")
+    if cp:
+        said["a copy of the record checked"] = api(P, "alice", f"HUD.api.approvalsCheck({json.dumps(cp)})")
+    for what, v in said.items():
+        t = json.dumps(v, ensure_ascii=False)
+        t = t.replace("huddle-approvals", "")
+        bad = [context(t, m) for m in COMMAND.finditer(t)]
+        P.check(f"{what}: no command, no terminal in what the page is told", not bad, bad)
+
+
+PARTS = {"week": part_week, "tour": part_tour}
+
+if __name__ == "__main__":
+    if os.environ.get("HUDDLE_COVER_SERVE"):
+        serve()
+        sys.exit(0)
+    want = sys.argv[1:] or list(PARTS)
+    done = []
+    threads = [threading.Thread(target=lambda n=n: done.append(PARTS[n]())) for n in want]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    bad = [n for P in done for n, ok in P.results if not ok]
+    print(f"{sum(len(P.results) for P in done) - len(bad)} passed, {len(bad)} failed", flush=True)
+    sys.exit(1 if bad else 0)
