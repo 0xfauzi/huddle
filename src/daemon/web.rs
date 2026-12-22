@@ -1510,6 +1510,6 @@ mod days;
 mod lifecycle;
 mod record;
 mod rights;
-mod write;
 #[cfg(test)]
 mod tests;
+mod write;
