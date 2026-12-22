@@ -8,7 +8,7 @@ test messages into that real session (they say "ignore this").
 """
 import base64, json, os, re, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from proofs import TRUST, keygen, proof
+from proofs import TRUST
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -55,9 +55,16 @@ def cli(who, *args):
     return (r.stdout + r.stderr).strip()
 
 
-def run(e, *args):
-    r = subprocess.run([BIN, *args], env=e, capture_output=True, text=True, timeout=90)
+def run(e, *args, cwd=None):
+    r = subprocess.run([BIN, *args], env=e, capture_output=True, text=True, timeout=90, cwd=cwd)
     return r.stdout.strip(), (r.stdout + r.stderr).strip()
+
+
+def text_of(path):
+    try:
+        return open(path, errors="replace").read()
+    except OSError:
+        return ""
 
 
 def as_json(text):
@@ -123,7 +130,7 @@ def shown(who):
 
 def link_relays(link):
     """A team link's relay fields: the team's own, and the inviting machine's (0xFF: one of n0's, by region)."""
-    t = re.split(r"#hd1-|#tincan1", link)[1]
+    t = re.split(r"hd1-|tincan1", link, maxsplit=1)[1]
     raw, at, fields = base64.urlsafe_b64decode(t + "=" * (-len(t) % 4)), 32, []
     for _ in range(3):  # the team name first
         short = raw[at] == 0xFF
@@ -135,11 +142,15 @@ def link_relays(link):
 
 def link_secret(link):
     """The team link's secret (the 16 bytes after the team id), as hex."""
-    t = re.split(r"#hd1-|#tincan1", link)[1]
+    t = re.split(r"hd1-|tincan1", link, maxsplit=1)[1]
     return base64.urlsafe_b64decode(t + "=" * (-len(t) % 4))[16:32].hex()
 
 
 os.makedirs(os.path.join(D, "work"), exist_ok=True)
+# Both folders are checkouts of one repository: teammates see each other's sessions only inside a common project.
+for folder in (SESSION_REPO, os.path.join(D, "work")):
+    for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:vibes/app.git"]):
+        subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True)
 
 # alice's and alex's machines keep the debug log (and bob's, below, which joins with a code); the others don't, as by
 # default.
@@ -148,77 +159,68 @@ for home in (H["alice"], H["alex"], os.path.join(D, "bob")):
     with open(os.path.join(home, "config.toml"), "w") as f:
         f.write("debug_log = true\n")
 
-# --- team formation, signed in with Reason ---
+# --- team formation ---
 ep = {who: cli(who, "endpoint") for who in H}
 check("endpoint prints this machine's id, before any team", all(re.fullmatch(r"[0-9a-f]{64}", e) for e in ep.values()), ep)
 check("…the same one each time", cli("alex", "endpoint") == ep["alex"], ep)
-out = cli("alex", "init", "vibes", "--as", "whoever", "--proof", proof("u_alex", "alex", ep["alex"]), "--no-setup", "--no-relay")
-check("init with a proof: the name is the proof's", "Created team vibes. You are alex on laptop." in out, out)
+out = cli("alex", "init", "vibes", "--as", "alex", "--no-setup", "--no-relay")
+check("init: the team and the name", "Created team vibes. You are alex on laptop." in out, out)
 check("…and says the team has no relay, what that means and how to add one",
       "Relay: none yet. Computers connect only directly" in out and "huddle relay <url>" in out and "not given" not in out, out)
-check("…and prints the invite line", re.search(r"Invite people with this line:\nJoin the Huddle: https://reasonmachines.com/network/join/#hd1-\S+", out) is not None, out)
+check("…and prints the invite line", re.search(r"Invite people with this line:\nhuddle join hd1-\S+", out) is not None, out)
 out = cli("alex", "invite")
-link = re.search(r"(https://\S+/join/#hd1-\S+)", out)
-check("invite prints the team link, as an rn1 link", bool(link), out)
-check("…in the invite line", f"Join the Huddle: {link.group(1) if link else '?'}" in out, out)
-out, _ = run(env("alice"), "join", link.group(1), "--as", "alice", "--proof", proof("u_alice", "alice", ep["alice"]), "--no-setup", "--json")
+link = re.search(r"huddle join (hd1-\S+)", out)
+check("invite prints the team link", bool(link), out)
+check("…in the invite line", f"huddle join {link.group(1) if link else '?'}" in out, out)
+out, _ = run(env("alice"), "join", link.group(1), "--as", "alice", "--no-setup", "--json")
 j = as_json(out)
-check("join with a proof and --json gives the team", j.get("team_name") == "vibes" and j.get("person") == "alice" and j.get("machine") == "desktop"
+check("join with --json gives the team", j.get("team_name") == "vibes" and j.get("person") == "alice" and j.get("machine") == "desktop"
       and j.get("endpoint") == ep["alice"] and re.fullmatch(r"[0-9a-f]{32}", j.get("team_id", "")) is not None, out)
-check("…with the link and invite line", j.get("link", "").startswith("https://reasonmachines.com/network/join/#hd1-")
-      and j.get("invite_line") == f"Join the Huddle: {j.get('link')}", out)
+check("…with the link and invite line", j.get("link", "").startswith("hd1-")
+      and j.get("invite_line") == f"huddle join {j.get('link')}", out)
 members = {m["person"]: m for m in j.get("members", [])}
-check("…and both people verified", members.get("alex", {}).get("verified") is True and members.get("alice", {}).get("verified") is True, out)
+check("…and both people, keys not compared yet", set(members) == {"alex", "alice"}
+      and members["alex"].get("keys") == "unverified" and members["alice"].get("keys") == "you", out)
 time.sleep(3)
 out = cli("alice", "team")
-check("joiner sees alex connected, verified", re.search(r"alex \(verified\)\s+laptop\s+(direct|relay)", out) is not None, out)
+check("joiner sees alex connected", re.search(r"alex\s+laptop\s+(direct|relay)", out) is not None, out)
 out = cli("alex", "team")
-check("founder sees alice connected, verified", re.search(r"alice \(verified\)\s+desktop\s+(direct|relay)", out) is not None, out)
+check("founder sees alice connected", re.search(r"alice\s+desktop\s+(direct|relay)", out) is not None, out)
 check("a team without a relay names none, in the link or the team: nothing public",
       link_relays(link.group(1)) == ["", ""] and "relay: none yet (direct connections only)" in out, out)
 book = json.load(open(os.path.join(H["alice"], "addrs.json")))
 check("the joiner keeps where alex's machine was reached", ep["alex"] in book and len(book[ep["alex"]]) >= 1, book)
 j = as_json(cli("alex", "team", "--json"))
-check("team --json marks people verified, and each machine's proof", [(m["verified"], m["has_proof"]) for m in j.get("members", [])] == [(True, True)] * 2
-      and j.get("team_name") == "vibes" and len(j.get("team_id", "")) == 32, j)
+check("team --json lists both machines, online", [(m["person"], m["online"]) for m in j.get("members", [])]
+      == [("alex", True), ("alice", True)] and j.get("team_name") == "vibes" and len(j.get("team_id", "")) == 32, j)
 check("…and leaves out the team link (agents run it)", "link" not in j and "invite_line" not in j and "hd1-" not in json.dumps(j), j)
 j = as_json(cli("alex", "link", "--json"))
-check("link --json gives the invite line", j.get("invite_line", "").startswith("Join the Huddle: https://reasonmachines.com/network/join/#hd1-"), j)
+check("link --json gives the invite line", j.get("invite_line", "").startswith("huddle join hd1-"), j)
 out = cli("alex", "link")
-check("link prints the invite line", "Join the Huddle: https://reasonmachines.com/network/join/#hd1-" in out, out)
+check("link prints the invite line", "huddle join hd1-" in out, out)
 j = as_json(cli("alex", "who", "--json"))
-check("who --json marks machines verified", all(m.get("verified") for m in j.get("machines", [])) and len(j.get("machines", [])) == 2, j)
-out = cli("alice", "proof", proof("u_alice", "alice", ep["alice"]))
-check("proof refreshes this machine's proof", "alice on desktop is verified, for 89 more days." in out or "for 90 more days." in out, out)
-out = cli("alice", "proof", proof("u_alice", "alicia", ep["alice"]))
-check("…but not one for another name", "this proof is for alicia, but this machine is alice in the team" in out, out)
-# Someone else signed in, or not at all, can't be alex or alice; a proof Reason didn't sign, or for another machine, gets nobody in.
+check("who --json lists both machines", len(j.get("machines", [])) == 2 and all(m.get("online") for m in j["machines"]), j)
+# A name in the team can't be taken by another computer, whoever asks.
 mal = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "mallory"), HUDDLE_MACHINE="evil")
 # mallory's machine keeps a debug log too: it dials the team's machines, which aren't its team's.
 os.makedirs(os.path.join(D, "mallory"), exist_ok=True)
 with open(os.path.join(D, "mallory", "config.toml"), "w") as f:
     f.write("debug_log = true\n")
 mal_ep = run(mal, "endpoint")[0]
-out, both = run(mal, "join", link.group(1), "--proof", proof("u_mallory", "alex", mal_ep), "--no-setup", "--json")
-check("a name verified by another account is taken: name_taken", as_json(out) == {"error": "name_taken"}, both)
+out, both = run(mal, "join", link.group(1), "--as", "alex", "--no-setup", "--json")
+check("a name in the team is taken: name_taken", as_json(out) == {"error": "name_taken"}, both)
 out, both = run(mal, "join", link.group(1), "--as", "alice", "--no-setup", "--json")
-check("…and without a proof too", as_json(out) == {"error": "name_taken"}, both)
-_, out = run(mal, "join", link.group(1), "--proof", proof("u_mallory", "mallory", mal_ep, key=keygen()), "--no-setup")
-check("a forged proof is refused", "signature doesn't verify" in out and "Joined" not in out, out)
-_, out = run(mal, "join", link.group(1), "--proof", proof("u_alex", "alex", ep["alex"]), "--no-setup")
-check("someone else's proof is refused", "for another machine" in out and "Joined" not in out, out)
-_, out = run(mal, "init", "x", "--proof", proof("u_mallory", "mallory", mal_ep, aud="reason"), "--no-setup")
-check("init refuses a proof for something else", "isn't from Huddle" in out and "Created" not in out, out)
-out, both = run(mal, "join", link.group(1), "--proof", "garbage", "--no-setup", "--json")
-check("with --json every failure is JSON", as_json(out) == {"error": "this sign-in proof is damaged"}, both)
-# The Reason CLI joins over the daemon's socket (the proof never on a command line): its error replies carry a code.
+check("…whichever name", as_json(out) == {"error": "name_taken"}, both)
+out, both = run(mal, "join", "hd1-garbage", "--no-setup", "--json")
+check("with --json every failure is JSON", "error" in as_json(out) and "Joined" not in both, both)
+# The Reason CLI joins over the daemon's socket: its error replies carry a code.
 sock_path = os.path.join(mal["HUDDLE_HOME"], "network.sock")
 if len(sock_path) < 100:  # longer ones get a hashed name elsewhere (see paths::socket)
     import socket
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(90)
         sock.connect(sock_path)
-        req = {"id": 1, "op": "join", "ticket": link.group(1), "person": "x", "proof": proof("u_mallory", "alex", mal_ep)}
+        req = {"id": 1, "op": "join", "ticket": link.group(1), "person": "alex"}
         sock.sendall((json.dumps(req) + "\n").encode())
         reply = as_json(sock.makefile().readline())
     check("over the socket, a taken name's error reply has code name_taken",
@@ -226,26 +228,19 @@ if len(sock_path) < 100:  # longer ones get a hashed name elsewhere (see paths::
           and "is already in this team" in reply.get("error", ""), reply)
 else:
     check("the socket's path is short enough to reach (set TMPDIR shorter)", False, sock_path)
-code = re.search(r"One-time code for a teammate: ([a-z]+(?:-[a-z]+){3})", cli("alex", "invite", "--code"))
-_, out = run(mal, "join", code.group(1), "--proof", proof("u_mallory", "mallory", mal_ep), "--no-setup")
-check("a sign-in joins only with a link, never a four-word code", "not a four-word code" in out and "Joined" not in out, out)
 run(mal, "stop")
 check("alex's team still has just the two", len(as_json(cli("alex", "team", "--json")).get("members", [])) == 2)
-# alex signed in on a second computer: the same account takes its name there, let in by anyone's machine.
-mini = dict(env("alex"), HUDDLE_HOME=os.path.join(D, "alex-mini"), HUDDLE_MACHINE="mini")
-mini_ep = run(mini, "endpoint")[0]
-alice_link = re.search(r"(https://\S+#hd1-\S+)", cli("alice", "link")).group(1)
-_, out = run(mini, "join", alice_link, "--proof", proof("u_alex", "alex", mini_ep), "--no-setup")
-check("another computer of the same account joins under its verified name (alice's link: alex's machine lets it in)", "Joined team vibes as alex on mini." in out, out)
-check("…and gets the invite line", "Join the Huddle: https://reasonmachines.com/network/join/#hd1-" in out, out)
-time.sleep(3)
-out = cli("alex", "team")
-check("…which every machine takes", re.search(r"alex \(verified\)\s+mini", out) is not None, out)
+# (Another computer of alex's joins with words for alex's computers, which need Huddle's window: lifecycle.py.)
 # A link this machine made names it first: after leaving, it rejoins through the others on it.
-mini_link = re.search(r"(https://\S+#hd1-\S+)", run(mini, "link")[1]).group(1)
+mini = dict(env("alex"), HUDDLE_HOME=os.path.join(D, "carol"), HUDDLE_MACHINE="mini")
+_, out = run(mini, "join", link.group(1), "--as", "carol", "--no-setup")
+check("a third person joins", "Joined team vibes as carol on mini." in out, out)
+check("…and gets the invite line", "huddle join hd1-" in out, out)
+mini_link = re.search(r"huddle join (hd1-\S+)", run(mini, "link")[1]).group(1)
+time.sleep(2)
 run(mini, "leave")
-_, out = run(mini, "join", mini_link, "--proof", proof("u_alex", "alex", mini_ep), "--no-setup")
-check("a machine that left rejoins with a link it made itself", "Joined team vibes as alex on mini." in out, out)
+_, out = run(mini, "join", mini_link, "--as", "carol", "--no-setup")
+check("a machine that left rejoins with a link it made itself", "Joined team vibes as carol on mini." in out, out)
 run(mini, "leave")
 run(mini, "stop")
 out = cli("alice", "join", link.group(1), "--as", "bob", "--no-setup")
@@ -254,12 +249,12 @@ check("joining a second team is refused while yours has others, and says how to 
 # Installed on its own and started a team by itself first: the team link still just works.
 sam = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "sam"), HUDDLE_MACHINE="mini")
 r = subprocess.run([BIN, "init", "solo", "--as", "sam", "--no-setup"], env=sam, capture_output=True, text=True, timeout=90)
-solo_link = re.search(r"(https://\S+#hd1-\S+)", run(sam, "link")[1]).group(1)
+solo_link = re.search(r"huddle join (hd1-\S+)", run(sam, "link")[1]).group(1)
 # (With a link as earlier builds wrote it.)
-old_link = link.group(1).replace("#hd1-", "#tincan1")
+old_link = link.group(1).replace("hd1-", "tincan1", 1)
 r = subprocess.run([BIN, "join", old_link, "--as", "sam", "--no-setup"], env=sam, capture_output=True, text=True, timeout=90)
 check("a team of one is swapped for the team you join (a tincan1 link)", "Joined team vibes as sam on mini." in r.stdout, r.stdout + r.stderr)
-check("…unverified, without a proof", re.search(r"sam\s+mini", r.stdout) is not None and "sam (verified)" not in r.stdout, r.stdout)
+check("…as sam on mini", re.search(r"sam\s+mini", r.stdout) is not None, r.stdout)
 subprocess.run([BIN, "leave"], env=sam, capture_output=True, timeout=60)
 _, out = run(sam, "join", solo_link, "--as", "sam", "--no-setup")
 check("a link that names only this machine, which left, says to ask for a fresh one",
@@ -279,7 +274,7 @@ r = subprocess.run([BIN, "join", code.group(1), "--as", "bob2", "--no-setup"], e
 check("a used one-time invite doesn't work twice", "Joined" not in r.stdout + r.stderr, r.stdout + r.stderr)
 subprocess.run([BIN, "stop"], env=dict(bob, HUDDLE_HOME=os.path.join(D, "bob2")), capture_output=True)
 out = subprocess.run([BIN, "link"], env=bob, capture_output=True, text=True, timeout=30).stdout
-check("any member can show the same team link", link.group(1).split("#")[1][:40] in out.replace("\n", ""), out)
+check("any member can show the same team link", link.group(1)[:44] in out.replace("\n", ""), out)
 subprocess.run([BIN, "stop"], env=bob, capture_output=True)
 
 # --- a team with a long name: shown cut, but whole where the Reason CLI keeps and compares it ---
@@ -301,7 +296,7 @@ def over_socket(e, req):
 _, out = run(lena, "init", LONG, "--as", "lena", "--no-setup")
 check("init with a long team name prints it cut", f"Created team {CUT}." in out and LONG not in out, out)
 lj = as_json(run(lena, "link", "--json")[0])
-check("…link --json too, with the link", lj.get("team_name") == CUT and lj.get("link", "").startswith("https://"), lj)
+check("…link --json too, with the link", lj.get("team_name") == CUT and lj.get("link", "").startswith("hd1-"), lj)
 run(lou, "who", "--json")  # starts lou's daemon
 joined = over_socket(lou, {"op": "join", "ticket": lj.get("link", ""), "person": "lou"})
 check("the join reply over the socket names the team whole (the Reason CLI keeps it)",
@@ -323,16 +318,24 @@ for _ in range(30):
     time.sleep(1)
 _, out = run(lena, "team")
 check("the joined machine connects to the founder's", re.search(r"lou\s+pad\s+(direct|relay)", out) is not None and CUT in out and LONG not in out, out)
-run(lena, "listen", "--as", "notes", "--wait", "0")
+notes = os.path.join(D, "notes")
+os.makedirs(notes)
+for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:vibes/notes.git"]):
+    subprocess.run(["git", "-C", notes, *args], check=True, capture_output=True)
+_, out = run(lena, "project", "create", "notes", cwd=notes)
+_, out = run(lena, "project", "add", "notes", "lou")
+check("…and the founder puts the joined machine in a project", "lena, lou" in out or "lou, lena" in out, out)
+run(lena, "listen", "--as", "notes", "--wait", "0", cwd=notes)
+time.sleep(3)
 _, out = run(lou, "send", "lena/notes", "hello across a team with a long name")
-_, out = run(lena, "listen", "--as", "notes", "--wait", "30")
+_, out = run(lena, "listen", "--as", "notes", "--wait", "30", cwd=notes)
 check("…and a message reaches it", "hello across a team with a long name" in out, out)
 for e in (lena, lou):
     subprocess.run([BIN, "stop"], env=e, capture_output=True)
 
 # --- removal while online: the removed machine never gets the link that replaces the one it knew ---
 eve = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "eve"), HUDDLE_MACHINE="tab")
-eve_link = re.search(r"(https://\S+#hd1-\S+)", cli("alex", "link")).group(1)
+eve_link = re.search(r"huddle join (hd1-\S+)", cli("alex", "link")).group(1)
 _, out = run(eve, "join", eve_link, "--as", "eve", "--no-setup")
 check("eve joins", "Joined team vibes as eve on tab." in out, out)
 for _ in range(30):
@@ -346,7 +349,7 @@ for _ in range(30):
         break
     time.sleep(1)
 check("eve's machine hears it was removed", "not in a team" in run(eve, "team")[1])
-new_link = re.search(r"(https://\S+#hd1-\S+)", cli("alex", "link")).group(1)
+new_link = re.search(r"huddle join (hd1-\S+)", cli("alex", "link")).group(1)
 new_secret = link_secret(new_link)
 check("the link changed", new_secret != link_secret(eve_link))
 held = b"".join(open(os.path.join(D, "eve", f), "rb").read() for f in ("network.db", "network.db-wal", "network.db-shm")
@@ -355,6 +358,11 @@ check("the removed machine's database and its log hold no current link secret", 
       f"{len(held)} bytes")
 seen = set(re.findall(rb'"secret":"([0-9a-f]{32})"', held))
 check("…nor any link secret it could rebuild a link from", all(sec.decode() != new_secret for sec in seen), seen)
+# Removed, the machine's Huddle starts again, team-less: what is typed then goes to the new one.
+for _ in range(30):
+    if "listening on" in text_of(os.path.join(D, "eve", "daemon.log")).split("this machine was removed from the team")[-1]:
+        break
+    time.sleep(0.5)
 _, out = run(eve, "join", eve_link, "--as", "eve2", "--no-setup")
 check("…so it can't rejoin with the old link", "Joined" not in out and "replaced" in out, out)
 if os.name != "nt":
@@ -363,7 +371,7 @@ if os.name != "nt":
     check("the database files are the user's alone", modes and all(m == "0o600" for m in modes.values()), modes)
 run(eve, "stop")
 out = cli("alice", "team")
-check("the others are still connected", re.search(r"alex \(verified\)\s+laptop\s+(direct|relay)", out) is not None, out)
+check("the others are still connected", re.search(r"alex\s+laptop\s+(direct|relay)", out) is not None, out)
 
 # --- a folder that is off: its sessions are never shared ---
 PRIVATE = os.path.join(D, "private")
@@ -375,6 +383,13 @@ out = cli("alex", "folder", os.path.join(PRIVATE, "sub"), "on")
 check("…and a folder in it stays off", "sub is still off: it is in" in out, out)
 time.sleep(3)
 
+# --- a project both are in: the repository of both folders ---
+r = subprocess.run([BIN, "project", "create", "app"], env=env("alex"), cwd=SESSION_REPO, capture_output=True, text=True)
+check("alex makes a project of the repository", "Created project app" in r.stdout + r.stderr, r.stdout + r.stderr)
+out = cli("alex", "project", "add", "app", "alice")
+check("…and adds alice", "alex, alice" in out, out)
+time.sleep(3)
+
 # --- sessions on both machines ---
 claude = Mcp("alex", "claude-code", strip_claude=False, cwd=SESSION_REPO)
 hidden = Mcp("alex", "claude-code", strip_claude=True, cwd=PRIVATE)
@@ -383,7 +398,7 @@ meta = {"sessionId": "11111111-aaaa", "threadId": "11111111-aaaa"}
 time.sleep(7)  # Claude's session registers after 3s; presence propagates every 2s
 out = codex.tool("list_team", {}, meta)
 claude_name = "project-claude"
-check("alice's agent sees alex's session across machines", claude_name in out and "alex (verified) · laptop" in out, out)
+check("alice's agent sees alex's session across machines", claude_name in out and "alex · laptop" in out, out)
 check("list_team gives no team link, and says who invites people", "hd1-" not in out and "your user runs `huddle invite`" in out, out)
 check("…but not the one in alex's folder that is off", "private-claude" not in out, out)
 out = hidden.tool("list_team", {})
@@ -660,7 +675,7 @@ check("remove alice (while her machine is off)", "Removed alice on desktop" in o
 check("removing someone replaces the team link", "team link changed" in out, out)
 out = cli("alex", "link")
 check("the new link differs from the old one", link.group(1) not in out, out)
-check("…and is still an rn1 link", "#hd1-" in out, out)
+check("…and is still a team link", "huddle join hd1-" in out, out)
 cli("alice", "team")  # alice's machine comes back and dials alex
 time.sleep(10)
 out = cli("alice", "team")
@@ -686,14 +701,16 @@ key = open(os.path.join(H["alice"], "machine.key"), "rb").read()
 said = ["hello from alex's terminal", "dinner at 8?", "can you approve the deploy?", "codex here", "yes, ship it",
         "first words from a new session", "answered at once", "broadcast", "sent while you were offline",
         "from an agent's shell there", "cross-machine push", "line two", '"port": 8080', "q" * 64]
-held = [link.group(1), link.group(1).split("#", 1)[1], link_secret(link.group(1)), "hd1-", "tincan1", "/join/#",
+held = [link.group(1), link_secret(link.group(1)), "hd1-", "tincan1", "/join/#",
         key.hex(), base64.b64encode(key).decode().rstrip("="), base64.urlsafe_b64encode(key).decode().rstrip("="), "eyJ"]
 found = [s for s in said + held if s in alltext]
 check("…with no message text, file, link, ticket, key or sign-in proof in it", not found, found)
 # The four-word code's own key (the inviting machine listens on it, the joiner dials it) is short enough to find from
 # offline: neither log shows it, not even the 10 characters iroh shows of an id. Every id left is a machine's.
-check("the invite code's key is hidden on both sides", "[invite]" in text["alex"] and "[invite]" in text["bob"],
-      [l for l in alltext.splitlines() if "bound" in l][:5])
+# (A code made where the local network is off names the inviting machine itself, and no key of its own: the logs
+# show "[invite]" only for a code that has one. The check below covers both: no id in them but a machine's.)
+check("the invite code's key is hidden on both sides, if it has one",
+      ("[invite]" in text["alex"]) == ("[invite]" in text["bob"]), [l for l in alltext.splitlines() if "bound" in l][:5])
 machines = [run(dict(env("alice"), HUDDLE_HOME=os.path.join(D, h)), "endpoint")[0] for h in os.listdir(D)
             if os.path.exists(os.path.join(D, h, "machine.key"))]
 ids = set(re.findall(r"(?<![0-9A-Za-z])([0-9a-f]{10})(?:…)?(?![0-9A-Za-z])", alltext))
