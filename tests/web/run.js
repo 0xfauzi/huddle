@@ -8,7 +8,7 @@
 //
 //   NODE_PATH=$(npm root -g) node tests/web/run.js            all of it
 //   NODE_PATH=$(npm root -g) node tests/web/run.js --quick    one width and theme, no sweep
-//   SHOTS=dir ...                                             also save a picture of each state
+//   SHOTS=dir ...                                             also save a picture of each state (DPR=2 for sharp ones)
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -103,7 +103,7 @@ async function colours(page, where) {
   const per = {};
   for (const theme of ['light', 'dark']) {
     await setTheme(page, theme);
-    const got = await page.evaluate(() => { const o = {}; for (const p of document.querySelectorAll('#tdraw path[data-who]')) { const n = p.dataset.who; if (o[n]) continue; const s = getComputedStyle(p); o[n] = { c: s.stroke, d: s.strokeDasharray === 'none' ? '' : s.strokeDasharray }; } const order = [...document.querySelectorAll('#tdraw .lb9:not(.new)')].map(l => ({ t: l.getBoundingClientRect().top, n: l.querySelector('.nm').dataset.k.slice(3) })).sort((a, b) => a.t - b.t).map(x => x.n); return { o, order }; });
+    const got = await page.evaluate(() => { const o = {}; for (const p of document.querySelectorAll('#tdraw path[data-who]')) { const n = p.dataset.who; if (o[n]) continue; const s = getComputedStyle(p); o[n] = { c: s.stroke, d: p.dataset.pat || '', dotted: s.strokeDasharray !== 'none' && s.strokeLinecap === 'round' && parseFloat(s.strokeDasharray) < 3 * parseFloat(s.strokeWidth) }; } const order = [...document.querySelectorAll('#tdraw .lb9:not(.new)')].map(l => ({ t: l.getBoundingClientRect().top, n: l.querySelector('.nm').dataset.k.slice(3) })).sort((a, b) => a.t - b.t).map(x => x.n); return { o, order }; });
     per[theme] = got;
   }
   const order = per.light.order; let worst = 1e9, pairs = 0;
@@ -114,6 +114,7 @@ async function colours(page, where) {
       if (!x || !y) continue;
       const d = dist(parseRgb(x.c), parseRgb(y.c)); pairs++; worst = Math.min(worst, d);
       checks++;
+      checks++; if (x.dotted) fail(where, `${a}'s strand is drawn dotted, which means waiting`);
       if (d < NEAR && x.d === y.d) fail(where, `${a} and ${b} side by side are ${d.toFixed(1)} apart in ${theme} (under ${NEAR}) and share one pattern`);
     }
   }
@@ -124,7 +125,7 @@ async function colours(page, where) {
 /* ---------------- the browser ---------------- */
 let browser;
 async function open(port, w = 1440) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, deviceScaleFactor: +(process.env.DPR || 1), permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.addInitScript(() => {
     window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
     window.__fetches = 0; const f = window.fetch; window.fetch = (...a) => { window.__fetches++; return f.apply(window, a); };

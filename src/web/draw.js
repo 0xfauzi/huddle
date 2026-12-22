@@ -43,7 +43,11 @@ D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;
 
 /* ---------- strands ---------- */
-D.fibre=(d,col,w,o={})=>{const p=sv('path',{d,style:`fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:${col};stroke-width:${w}${o.dash?';stroke-dasharray:'+o.dash:''}${o.op?';opacity:'+o.op:''}`});if(o.cls)p.setAttribute('class',o.cls);if(o.who)p.dataset.who=o.who;return p};
+/* o.dash is a dasharray (dotted threads: waiting, not yet in) or a person's pattern from D.dash: {on,off} in strand
+   widths. A person's pattern must never look dotted, because dotted means waiting: dashes with square ends, each at
+   least twice as long as the strand is wide. */
+D.fibre=(d,col,w,o={})=>{const pat=o.dash&&typeof o.dash==='object'?o.dash:null,dash=pat?`${+(w*pat.on).toFixed(1)} ${+(w*pat.off).toFixed(1)}`:o.dash;
+ const p=sv('path',{d,style:`fill:none;stroke-linecap:${pat?'butt':'round'};stroke-linejoin:round;stroke:${col};stroke-width:${w}${dash?';stroke-dasharray:'+dash:''}${o.op?';opacity:'+o.op:''}`});if(o.cls)p.setAttribute('class',o.cls);if(o.who)p.dataset.who=o.who;if(pat)p.dataset.pat=pat.on;return p};
 D.halo=(d,w,skip=0)=>sv('path',{d,style:`fill:none;stroke-linecap:round;stroke:var(--bg);stroke-width:${w}${skip?`;stroke-dasharray:0 ${skip} 99999`:''}`});
 D.ring=(x,y,col,r=4.4)=>sv('circle',{cx:x,cy:y,r,style:`fill:var(--bg);stroke:${col};stroke-width:2.2`});
 D.curve=(x1,y1,x2,y2,f=.58)=>{const dx=(x2-x1)*f;return`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`};
@@ -66,7 +70,7 @@ const lab=([r,g,b])=>{const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*
 /* the smallest distance between two of the colours, in OKLab x 100, over light and dark and the three kinds of vision */
 const DIST=[...Array(8)].map((_,i)=>[...Array(8)].map((_,j)=>{let m=1e9;for(const t of['light','dark'])for(const k of[null,'protan','deutan','tritan']){const a=lab(mul(CVD[k],rgb(PAL[t][i]))),b=lab(mul(CVD[k],rgb(PAL[t][j])));m=Math.min(m,100*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))}return m}));
 D.NEAR=10;/* closer than this, two strands side by side need a second cue */
-D.PATTERNS=['', '12 5', '2 5'];/* solid, long dashes, short dashes */
+D.PATTERNS=[null,{on:6,off:.8},{on:2.2,off:.8}];/* solid, long dashes, short dashes (in strand widths) */
 D.dist=(i,j)=>DIST[i][j];
 /* order: names top to bottom as drawn; parent: name -> who let them in. Returns name -> {c, pat} */
 /* In tree order: each person gets the colour farthest from the two people drawn just before and from whoever let
@@ -79,7 +83,7 @@ D.assign=(order,parent={},fixed={})=>{const out={},used=Array(8).fill(0);
   out[n]={c:best,pat}});return out};
 D.LOOK={};
 D.col=n=>D.LOOK[n]?`var(--p${D.LOOK[n].c})`:C.col(n);
-D.dash=n=>D.PATTERNS[D.LOOK[n]?.pat||0]||null;
+D.dash=n=>D.PATTERNS[D.LOOK[n]?.pat||0];
 /* a short sample of a person's strand, for lists: colour and pattern */
 D.swatch=(n,w=26)=>{const s=D.svg(w,10);s.append(D.fibre(`M3 5H${w-3}`,D.col(n),5,{dash:D.dash(n),who:n}));return s};
 
