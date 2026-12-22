@@ -1289,6 +1289,13 @@ impl Store {
         Ok(n > 0)
     }
 
+    /// When each grant of `team` that ended early ended here, and why (`revoked`, `void`), by grant id.
+    pub fn revoke_times(&self, team: &str) -> Result<HashMap<String, (i64, String)>> {
+        let mut st = self.db.prepare_cached("SELECT grant_id, at, reason FROM grant_revokes WHERE team = ?1")?;
+        let rows = st.query_map([team], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?))))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Every revoke kept in `team`, by grant id: the signed revoke, or `None` for a local void.
     #[allow(clippy::type_complexity)]
     pub fn revokes(&self, team: &str) -> Result<Vec<(String, Option<crate::team::Signed<crate::grant::GrantRevoke>>)>> {

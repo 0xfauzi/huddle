@@ -208,6 +208,19 @@ impl Daemon {
         dialog_ready()
     }
 
+    /// Room for windows now, for the page: whether one is up, how many more may open in these 10 minutes, and when the
+    /// next may (ms since the epoch) when none may now.
+    pub(super) fn window_room(&self) -> (bool, usize, Option<i64>) {
+        let c = self.confirms.lock().unwrap();
+        let recent: Vec<&Instant> = c.started.iter().filter(|t| t.elapsed() < TEN_MIN).collect();
+        let left = MAX_PER_10_MIN.saturating_sub(recent.len());
+        let free_at = recent
+            .first()
+            .filter(|_| left == 0)
+            .map(|t| crate::util::now_ms() + i64::try_from((TEN_MIN - t.elapsed()).as_millis()).unwrap_or(0));
+        (c.open, left, free_at)
+    }
+
     /// Puts up a window asking the person to confirm `text`, and returns the code for the requesting terminal to show.
     /// Once the person confirms with that code, `then` runs: it checks again what it depends on, and does the work.
     pub(super) fn begin_confirm(self: &Arc<Self>, text: ConfirmText, then: Then) -> Result<ConfirmStarted> {
