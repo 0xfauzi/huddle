@@ -1,0 +1,296 @@
+"""The first minutes, in the page, against real daemons (start.js): see page_story.py for how a part runs.
+
+    cargo build && python3 tests/e2e/page_start.py [part ...]
+
+- first: alice has Claude Code and Codex, and no other agent. She starts acme with a relay on her computer, picking
+  one of the addresses Huddle found on it; the agents found come first and are included, the others are one line,
+  and the button to connect them is on the first screen. She connects them; bob joins by the link while her page is
+  open, and comes in on it in his colour, the same colour as on bob's page and on Team; bob's page draws the team
+  from the moment each joined.
+- relay: alice starts acme on her own server, a real `huddle relay serve` that serves another team: the page says
+  it answered and shows acme's key; once the server serves that key too, acme starts on it.
+- states: a name taken, an old link, four words, a computer already in a team with someone, everyone offline.
+- nowindow: a workspace (`huddle up`, no screen), opened from its launch page: the page says before anything that
+  Huddle's window cannot open there, the agents `huddle up` connected are not asked for again, and the team starts.
+"""
+import json, os, re, subprocess, sys, threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S
+from page_story import Part, Step, until, T0
+
+# The colour each name's strand is drawn in, as the browser resolves it, on the screen shown and on every screen
+# (page.js's colours for projects and sessions).
+COLOURS = ("(()=>{const o={},t=document.createElement('i');document.body.append(t);"
+           "for(const n of NAMES){t.style.color=HUD.draw.col(n);const a=getComputedStyle(t).color;"
+           "t.style.color=HUD.core.col(n);o[n]=[a,getComputedStyle(t).color]}t.remove();return o})()")
+
+
+def colours(P, who, names):
+    return P.do(who, "eval", js=COLOURS.replace("NAMES", json.dumps(names)))
+
+
+def with_agents(P, *names):
+    """Agents found on everyone's computer besides Claude Code: a program of that name on the PATH."""
+    for n in names:
+        f = os.path.join(P.fake, n)
+        with open(f, "w") as o:
+            o.write("#!/bin/sh\necho 0.50.0\n")
+        os.chmod(f, 0o755)
+
+
+def begin(P, who, team, name=None):
+    P.open_huddle(who)
+    P.see(who, "Nobody else is here yet.")
+    P.fill(who, "Your name", name or who)
+    P.click(who, "Start a team", loose=True)
+    P.fill(who, "Team name", team)
+    P.click(who, "Next")
+    P.see(who, f"How {team} connects.")
+
+
+def paste(P, who, text, name=None):
+    P.open_huddle(who)
+    P.fill(who, "Your name", name or who)
+    P.click(who, "Join a team", loose=True)
+    P.fill(who, "Team link or four words", text)
+
+
+def part_first():
+    P = Part("first", {"alice": "mbp", "bob": "xps"})
+    try:
+        with_agents(P, "codex")
+        begin(P, "alice", "acme")
+        P.click("alice", "One of our computers", loose=True)
+        P.see("alice", "carries the traffic. Teammates reach it at:")
+        offered = P.do("alice", "eval", js="[...document.querySelectorAll('[role=radio]')].map(e=>e.innerText)")
+        P.check("with one of our computers, this computer's own addresses are offered before a team",
+                offered and P.do("alice", "eval", js="HUD.state.relayAddresses.length") >= 1, offered)
+        t = P.text("alice")
+        P.check("... with one line on what makes an address right", "same network, or over a VPN" in t, t[-600:])
+        # a port of its own: other teams on this computer may use the default one
+        P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3900 + os.getpid() % 500}")
+        P.shot("alice", "relay-here")
+        P.click("alice", "Start acme")
+        P.see("alice", "acme has started.", ms=60000)
+        P.see("alice", "Found on this computer.")
+        t = P.text("alice")
+        found = P.do("alice", "eval", js="[...document.querySelectorAll('.agp')].map(e=>[e.querySelector('b').innerText,e.getAttribute('aria-pressed')])")
+        P.check("the agents found here come first, both included", found == [["Claude Code", "true"], ["Codex", "true"]], found)
+        P.check("the agents not found are one line", re.search(r"Not found here: [^\n]+ and \d+ more", t)
+                and "Left out" not in t, t[:900])
+        box = P.do("alice", "eval", js="(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Connect '));return b&&b.getBoundingClientRect().bottom})()")
+        P.check("the button to connect them is on the first screen at 1440 by 900", box and box < 900, box)
+        P.shot("alice", "started")
+        P.says_true("alice", "acme has started")
+        P.click("alice", "Connect Claude Code and Codex")
+        P.confirm("alice")
+        P.see("alice", "Claude Code is connected.", ms=30000)
+        P.check("Codex's step left is said as a step", "One step left:" in P.text("alice"), P.text("alice")[:900])
+        P.click("alice", "Copy the link")
+        link = P.do("alice", "clipboard")
+        paste(P, "bob", link)
+        P.see("bob", "The link is for acme.")
+        P.click("bob", "Join acme as bob")
+        P.see("bob", "You are in acme.", ms=60000)
+        P.see("alice", "joined at", ms=30000)
+        P.check("bob comes in on alice's page while it is open", re.search(r"bob\s+joined at \d\d:\d\d on xps", P.text("alice")),
+                P.text("alice")[:1200])
+        P.see("alice", "Reached directly", ms=30000)
+        P.see("bob", "here, reached directly", ms=30000)
+        P.shot("alice", "bob-came")
+        P.shot("bob", "joined")
+        P.says_true("bob", "you are in acme")
+        ca, cb = colours(P, "alice", ["alice", "bob"]), colours(P, "bob", ["alice", "bob"])
+        P.check("alice and bob each have one colour, the same on both pages and every screen, before Team was opened",
+                ca == cb and ca["alice"][0] == ca["alice"][1] and ca["bob"][0] == ca["bob"][1]
+                and ca["alice"][0] != ca["bob"][0], f"{ca} {cb}")
+        drawn = P.do("bob", "eval", js="[...document.querySelectorAll('#sdraw path')].filter(e=>e.dataset.who).map(e=>[e.dataset.who,getComputedStyle(e).stroke])")
+        P.check("... and the strands on bob's page are drawn in them", drawn and all(
+            c == cb[w][0] for w, c in drawn), f"{drawn} {cb}")
+        P.click("alice", "Open the team")
+        P.see("alice", "bob")
+        P.check("... and still on alice's Team", colours(P, "alice", ["alice", "bob"]) == ca)
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.people:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_relay():
+    P = Part("relay", {"alice": "mbp", "other": "box"})
+    relay = None
+    try:
+        theirs = P.cli("other", "relay", "key").split()[-1]
+        mine = P.cli("alice", "relay", "key").split()[-1]
+        port = 3400 + os.getpid() % 500
+        home = os.path.join(P.D, "server")
+        os.makedirs(home)
+        env = {**P.env("other"), "HUDDLE_HOME": home, "HOME": home}
+        log = open(os.path.join(P.D, "relay.log"), "w")
+
+        def serve(*teams):
+            return subprocess.Popen([S.BIN, "relay", "serve", "--listen", f"127.0.0.1:{port}", "--team", ",".join(teams)],
+                                    env=env, stdout=log, stderr=log)
+        relay = serve(theirs)
+        time.sleep(1.5)
+        begin(P, "alice", "acme")
+        P.click("alice", "Our own server", loose=True)
+        P.fill("alice", "The relay\u2019s address", f"http://127.0.0.1:{port}")
+        P.click("alice", "Test it")
+        P.see("alice", "answered", ms=30000)
+        t = P.text("alice")
+        P.check("a Huddle relay that does not serve the new team says it answered, never that it did not",
+                "did not answer" not in t and "does not let acme in yet" in t, t[-900:])
+        P.check("... and shows acme's key, before acme exists", mine in t and f"--team {mine}" in t, t[-900:])
+        P.check("... and acme cannot start on it yet", not P.do("alice", "eval", js="[...document.querySelectorAll('button')].some(b=>b.innerText==='Start acme')"))
+        P.shot("alice", "relay-key")
+        P.says_true("alice", "the relay's key")
+        relay.terminate()
+        relay.wait(10)
+        relay = serve(theirs, mine)
+        time.sleep(1.5)
+        P.click("alice", "Test again")
+        P.see("alice", "it lets acme in", ms=30000)
+        P.shot("alice", "relay-ok")
+        P.click("alice", "Start acme")
+        P.see("alice", "acme has started.", ms=60000)
+        team = P.cli("alice", "team")
+        P.check("acme started on the relay the page tested", f"relay: http://127.0.0.1:{port}" in team, team)
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        P.shot("alice", "failed-alice")
+    finally:
+        if relay:
+            relay.terminate()
+        P.finish()
+    return P
+
+
+def part_states():
+    P = Part("states", {"alice": "mbp", "carol": "tp", "dan": "mini", "erin": "nuc", "frank": "box", "gina": "pi"})
+    try:
+        link1 = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
+        paste(P, "carol", link1, "alice")
+        P.see("carol", "The link is for acme.")
+        P.click("carol", "Join acme as alice")
+        P.see("carol", "alice is taken in acme.", ms=60000)
+        P.check("a taken name: the page asks for another, in its own words", "--as" not in P.text("carol"), P.text("carol"))
+        P.shot("carol", "taken")
+        P.fill("carol", "Your name", "carol")
+        P.click("carol", "Join acme as carol")
+        P.see("carol", "You are in acme.", ms=60000)
+        P.check("... and with another, carol is in", True)
+        link2 = json.loads(P.cli("alice", "link", "--new", "--json"))["link"]
+        paste(P, "dan", link1)
+        P.see("dan", "The link is for acme.")
+        P.click("dan", "Join acme as dan")
+        P.see("dan", "That link was replaced.", ms=60000)
+        P.shot("dan", "old")
+        words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
+        P.fill("dan", "Team link or four words", words)
+        P.click("dan", "Read it")
+        P.see("dan", "Four words.")
+        P.click("dan", "Join as dan")
+        P.see("dan", "You are in acme.", ms=60000)
+        P.check("an old link says so, and four words from alice let dan in", True)
+        P.shot("dan", "words-in")
+        # erin is in zeta with frank, and asks to join acme from the page
+        lz = json.loads(P.cli("erin", "init", "zeta", "--as", "erin", "--no-setup", "--no-relay", "--json"))["link"]
+        P.cli("frank", "join", lz, "--as", "frank", "--no-setup")
+        link = link2
+        P.open_huddle("erin")
+        P.do("erin", "eval", js="HUD.nav.place('start',{join:true})")
+        P.fill("erin", "Team link or four words", link)
+        P.see("erin", "The link is for acme.")
+        P.click("erin", "Join acme as erin")
+        P.see("erin", "This computer is in zeta, with frank.", ms=60000)
+        P.check("a computer in a team with someone is asked to leave it first, and told who stops seeing it",
+                "Leave zeta and join acme" in P.text("erin") and "frank stop" in P.text("erin"), P.text("erin")[:900])
+        P.shot("erin", "other")
+        P.click("erin", "Stay in zeta")
+        P.check("... staying goes back to zeta's Team, not to the first screen", "Nobody else is here yet" not in P.text("erin"))
+        for w in ("alice", "carol", "dan"):
+            P.cli(w, "stop", timeout=60)
+        paste(P, "gina", link)
+        P.see("gina", "The link is for acme.")
+        P.click("gina", "Join acme as gina")
+        P.see("gina", "No one in acme answered.", ms=90000)
+        P.check("everyone offline: the page says none of the computers answered, and offers to try again",
+                "Try again" in P.text("gina"), P.text("gina")[:800])
+        P.shot("gina", "offline")
+        for w in ("carol", "dan", "erin", "gina"):
+            P.says_true(w, "a join state")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.people:
+            if w in P.opened:
+                P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_nowindow():
+    P = Part("nowindow", {"wes": "ws-box"})
+    try:
+        with_agents(P, "codex")
+        env = P.env("wes")
+        env.pop("HUDDLE_CONFIRM_BIN")
+        env.pop("DISPLAY", None)
+        port = 7400 + os.getpid() % 500
+        up = subprocess.run([S.BIN, "up", "--state", P.hh("wes"), "--port", str(port), "--name", "wes", "--machine",
+                             "ws-box"], env=env, capture_output=True, text=True, timeout=120)
+        page = subprocess.run([S.BIN, "page"], env=env, capture_output=True, text=True, timeout=60).stdout
+        url = re.search(r"(http://localhost:\d+/#c=\w+)", page)
+        if not url:
+            raise Step(f"huddle up gave no page: {up.stdout} {up.stderr} {page}")
+        o = P.B("open", "wes", url=url.group(1), width=1440, height=900)
+        if not o.get("ok"):
+            raise Step(f"the launch page did not open: {o}")
+        P.opened["wes"] = True
+        P.see("wes", "Nobody else is here yet.")
+        t = P.text("wes")
+        P.check("no window here is said on the first screen, before anything starts",
+                "Huddle cannot open its window on this computer." in t, t[:900])
+        P.fill("wes", "Your name", "wes")
+        P.click("wes", "Start a team", loose=True)
+        P.fill("wes", "Team name", "cloud")
+        P.click("wes", "Next")
+        P.click("wes", "None yet", loose=True)
+        P.click("wes", "Start cloud")
+        P.see("wes", "connected.", ms=60000)
+        t = P.text("wes")
+        P.check("agents huddle up connected are not asked for again", "Connect Claude Code" not in t, t[:1200])
+        P.shot("wes", "started")
+        P.says_true("wes", "a workspace's first run")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        P.shot("wes", "failed-wes")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"first": part_first, "relay": part_relay, "states": part_states, "nowindow": part_nowindow}
+
+if __name__ == "__main__":
+    want = sys.argv[1:] or list(PARTS)
+    done = []
+    threads = [threading.Thread(target=lambda n=n: done.append(PARTS[n]())) for n in want]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    res = [r for P in done for r in P.results]
+    bad = [f"{P.name}: {n}" for P in done for n, ok in P.results if not ok]
+    print(f"{len(res) - len(bad)}/{len(res)} checks passed in {time.time() - T0:.0f} s")
+    if bad or len(done) < len(want):
+        print("Failed:\n  " + "\n  ".join(bad))
+        sys.exit(1)
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        import shutil
+        shutil.rmtree(S.TOP, ignore_errors=True)
