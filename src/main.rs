@@ -31,6 +31,7 @@ mod paths;
 mod project;
 mod proof;
 mod proto;
+mod relay;
 mod render;
 mod setup;
 mod snapshot;
@@ -455,12 +456,16 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
-    /// Use the team's own relay (an https:// address), or `none` for direct connections only. Huddle uses no public relay
+    /// Use the team's own relay (an https:// address), or `none` for direct connections only. Huddle uses no public relay.
+    /// With nothing: which relay the team uses, and whether it runs here
+    #[command(args_conflicts_with_subcommands = true)]
     Relay {
-        url: String,
+        url: Option<String>,
         /// Keep the relay even if it does not answer from here
         #[arg(long)]
         anyway: bool,
+        #[command(subcommand)]
+        what: Option<RelayCmd>,
     },
     /// Keep the agent sessions in a folder (and the folders in it) off the network, or put them back on
     Folder {
@@ -702,6 +707,52 @@ enum Cmd {
     },
 }
 
+#[derive(Subcommand)]
+enum RelayCmd {
+    /// Serve the team's relay on this computer: tested from teammates' computers, then the team uses it
+    Host {
+        /// TCP port to listen on (default 3340)
+        #[arg(long)]
+        port: Option<u16>,
+        /// The address teammates reach this computer at (default: one of its own, a private one first)
+        #[arg(long)]
+        address: Option<String>,
+        /// Stop serving it here
+        #[arg(long)]
+        off: bool,
+        /// Use it even if no teammate's computer reached it (with --off: stop it even if the team uses it)
+        #[arg(long)]
+        anyway: bool,
+    },
+    /// The team's key, for a relay server (`relay serve --team KEY`)
+    Key,
+    /// Run Huddle's relay alone, on a server, for the teams named: no team files, no agents. Lets in only those
+    /// teams' computers, learnt from their signed member lists
+    Serve {
+        /// Address and TCP port to listen on
+        #[arg(long, env = "HUDDLE_RELAY_LISTEN", default_value = "0.0.0.0:3340")]
+        listen: std::net::SocketAddr,
+        /// A team to serve, by its key (`huddle relay key`); repeat, or separate with commas
+        #[arg(long = "team", env = "HUDDLE_RELAY_TEAMS", value_delimiter = ',')]
+        teams: Vec<String>,
+        /// TLS certificate chain (PEM); with --tls-key, the relay serves https and address discovery on UDP
+        #[arg(long, env = "HUDDLE_RELAY_TLS_CERT", requires = "tls_key")]
+        tls_cert: Option<std::path::PathBuf>,
+        /// TLS private key (PEM)
+        #[arg(long, env = "HUDDLE_RELAY_TLS_KEY", requires = "tls_cert")]
+        tls_key: Option<std::path::PathBuf>,
+        /// UDP port for address discovery (with TLS only)
+        #[arg(long, env = "HUDDLE_RELAY_QUIC_PORT", default_value_t = relay::DEFAULT_QUIC_PORT)]
+        quic_port: u16,
+        /// Computers connected at once, at most
+        #[arg(long, env = "HUDDLE_RELAY_MAX_CLIENTS", default_value_t = relay::DEFAULT_MAX_CLIENTS)]
+        max_clients: usize,
+        /// Bytes per second each computer may send through the relay (default: no limit)
+        #[arg(long, env = "HUDDLE_RELAY_RATE")]
+        rate: Option<u32>,
+    },
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cmd = Cli::parse().cmd;
@@ -716,6 +767,11 @@ async fn main() -> Result<()> {
         Some(Cmd::Bridge) => bridge::run().await,
         // Blocks this (the main) thread with AppKit's event loop; its daemon calls run on the runtime's workers.
         Some(Cmd::Tray) => tray::run(),
+        // A server's relay: nothing of this computer's Huddle (no state folder, no daemon).
+        Some(Cmd::Relay {
+            what: Some(RelayCmd::Serve { listen, teams, tls_cert, tls_key, quic_port, max_clients, rate }),
+            ..
+        }) => relay::serve(relay::Serve { listen, teams, tls_cert, tls_key, quic_port, max_clients, rate }).await,
         Some(Cmd::Endpoint) => {
             paths::ensure_home()?;
             println!("{}", daemon::load_key()?.public());
@@ -1421,7 +1477,22 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));
             wait_exit(daemon_pid()).await;
         }
-        Cmd::Relay { url, anyway } => {
+        Cmd::Relay { what: Some(RelayCmd::Key), .. } => println!("{}", link.call::<String>(Request::RelayKey).await?),
+        Cmd::Relay { what: Some(RelayCmd::Host { port, address, off, anyway }), .. } => {
+            let req = Request::OwnRelay { host: Some(!off), port, address, anyway };
+            let out: String = link.call(req).await?;
+            println!("{}", shown(&out));
+            // Making it the team's relay restarts the daemon.
+            if !off && out.contains("The team now uses") {
+                wait_exit(daemon_pid()).await;
+            }
+        }
+        Cmd::Relay { what: Some(RelayCmd::Serve { .. }), .. } => unreachable!("served in main"),
+        Cmd::Relay { url: None, .. } => {
+            let req = Request::OwnRelay { host: None, port: None, address: None, anyway: false };
+            println!("{}", shown(&link.call::<String>(req).await?));
+        }
+        Cmd::Relay { url: Some(url), anyway, what: None } => {
             let choice = match url.trim() {
                 "default" => bail!("{}", render::NO_PUBLIC_RELAY),
                 "none" => RelayChoice::Direct,

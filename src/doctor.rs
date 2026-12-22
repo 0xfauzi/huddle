@@ -458,6 +458,15 @@ async fn relay_check(url: String) -> Check {
             let how = net::way_shown(way.as_ref());
             if net::relay_answers(&parsed, way).await {
                 Check::ok(&what, &format!("answers as a relay, {how} ({})", ways.said()))
+            } else if crate::relay::is_huddle(&url).await {
+                // It refuses a test from outside its teams: the daemon's own line says whether this computer is on it.
+                Check::ok(
+                    &what,
+                    &format!(
+                        "answers as Huddle's own relay, which lets in only its teams' computers ({})",
+                        ways.said()
+                    ),
+                )
             } else {
                 Check::problem(
                     &what,

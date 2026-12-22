@@ -188,6 +188,20 @@ pub enum Wire {
         session: String,
         page: Box<crate::live::Earlier>,
     },
+    // Relay-test frames. They go only to a machine whose presence announced `relay::CHECK_FEATURE`
+    // (`Net::send_featured`).
+    /// From a machine that serves a relay for its team (`huddle relay host`) to a teammate's: try to reach the relay
+    /// at `url` from there, as a computer of the team.
+    RelayCheckAsk {
+        url: String,
+    },
+    /// The answer: `why` says what went wrong when it was not reached.
+    RelayCheckAnswer {
+        url: String,
+        reached: bool,
+        #[serde(default)]
+        why: String,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -407,7 +421,7 @@ pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Res
     }
     let other = if first.is_some() { None } else { Some(proxy) };
     log(&format!("no relay {} ({}): trying {}", way(&first), unreached(&endpoint), way(&other)));
-    if !reaches(&relays, &other).await {
+    if !reaches(&key, &relays, &other).await {
         log(&format!("no relay {} either", way(&other)));
         return Ok((endpoint, relays));
     }
@@ -417,11 +431,11 @@ pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Res
     Ok((self::endpoint(&key, &relays, lan, other, None).await?.endpoint, relays))
 }
 
-/// Whether a relay answers the `proxy` way, asked by a throwaway endpoint that publishes nothing (this machine's own
-/// stays as it is).
-async fn reaches(relays: &[RelayUrl], proxy: &Option<RelayUrl>) -> bool {
-    let Ok(Bound { endpoint: probe, .. }) = endpoint(&SecretKey::generate(), relays, false, proxy.clone(), None).await
-    else {
+/// Whether a relay answers the `proxy` way, asked by an endpoint on `key` that publishes nothing (this machine's own
+/// stays as it is). The machine's key, while its own endpoint is not on the relay: Huddle's own relay lets in only the
+/// team's computers.
+async fn reaches(key: &SecretKey, relays: &[RelayUrl], proxy: &Option<RelayUrl>) -> bool {
+    let Ok(Bound { endpoint: probe, .. }) = endpoint(key, relays, false, proxy.clone(), None).await else {
         return false;
     };
     let reached = tokio::time::timeout(OTHER_WAY, probe.online()).await.is_ok();
@@ -449,6 +463,8 @@ async fn endpoint(
         let mut b = Endpoint::builder(presets::Minimal)
             .secret_key(key.clone())
             .relay_mode(relay_mode)
+            // A relay's certificate is checked against this system's trust (a company's own authority included).
+            .ca_tls_config(crate::relay::trust())
             .dns_resolver(private_dns());
         if let Some(at) = &at {
             b = b.proxy_url(at.clone().into());
@@ -673,7 +689,7 @@ fn pct_decode(s: &str) -> String {
 /// Whether `url` answers as an iroh relay, the `proxy` way, within 10 s: asked by a throwaway endpoint with a new key
 /// that publishes nothing and looks nothing up (this machine's own endpoint and key are not used).
 pub async fn relay_answers(url: &RelayUrl, proxy: Option<RelayUrl>) -> bool {
-    reaches(std::slice::from_ref(url), &proxy).await
+    reaches(&SecretKey::generate(), std::slice::from_ref(url), &proxy).await
 }
 
 impl Net {
@@ -804,13 +820,13 @@ async fn route_loop(net: Weak<Net>) {
             None => None,
         };
         let (other, note) = match fresh {
-            Some(at) if reaches(&this.relays, &Some(at.clone())).await => {
+            Some(at) if reaches(this.endpoint.secret_key(), &this.relays, &Some(at.clone())).await => {
                 (this.proxy.clone(), format!("{}, looked up again", way(&Some(at))))
             }
             _ => {
                 let other = if this.proxy.is_some() { None } else { Some(proxy) };
                 let note = way(&other);
-                if !reaches(&this.relays, &other).await {
+                if !reaches(this.endpoint.secret_key(), &this.relays, &other).await {
                     wait = (wait * 2).min(Duration::from_secs(60));
                     continue;
                 }
@@ -1313,6 +1329,15 @@ impl Net {
                 l.conn.close(403u32.into(), b"removed from the team");
             }
         });
+    }
+
+    /// Sends `w` to `peer` if it is online and its presence announced `feature` (an engine from before the feature
+    /// can't read the frame, and would drop the link).
+    pub fn send_featured(&self, peer: &EndpointId, feature: &str, w: Wire) -> bool {
+        if !self.remote.lock().unwrap().get(peer).is_some_and(|r| r.presence.has(feature)) {
+            return false;
+        }
+        self.links.lock().unwrap().get(peer).is_some_and(|l| l.tx.send(w).is_ok())
     }
 
     pub fn is_online(&self, peer: &EndpointId) -> bool {
@@ -1886,6 +1911,8 @@ impl Net {
                 let _ = daemon.take_approval_answer(peer, *answer);
             }
             Wire::ApprovalSettled { request, outcome } => daemon.take_approval_settled(peer, request, outcome),
+            Wire::RelayCheckAsk { url } => daemon.take_relay_check(peer, url),
+            Wire::RelayCheckAnswer { url, reached, why } => daemon.take_relay_checked(peer, url, reached, why),
             // Each needs the feature announced on this very link; anything else is ignored.
             _ if !announced(&self.joined_links.lock().unwrap(), &peer, link) => log(&format!(
                 "joined-session frame from {} on a link that does not take them: ignored",

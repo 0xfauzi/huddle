@@ -258,10 +258,11 @@ relay, no address lookup), with:
 A team's choice, asked when it is started (the guided setup, `huddle init --relay URL | --no-relay`, the daemon's
 `CreateTeam` with `relays: {"kind": "own", "url": ...}` or `{"kind": "none"}`; a request with neither is refused, so the
 page asks too; `huddle init` without a terminal and without either flag starts with none and says so):
-- *its own relay*: an iroh relay on one of its computers, or a server it runs (the `iroh-relay` binary, a small cloud
-  instance). Checked from this machine before it is kept; one that does not answer is refused
-  (`couldn't reach relay ...`) unless kept anyway (`--anyway`, `unchecked`), with a warning that until it answers
-  computers connect only directly. A relay sees which computers connect to it and when, never what they say.
+- *its own relay*: Huddle's own, on one of its computers (`huddle relay host`) or on a server it runs (`huddle relay
+  serve`, a small cloud instance; see "Huddle's own relay"), or an iroh relay. Checked from this machine before it is
+  kept; one that does not answer is refused (`couldn't reach relay ...`) unless kept anyway (`--anyway`,
+  `unchecked`), with a warning that until it answers computers connect only directly. A relay sees which computers
+  connect to it and when, never what they say.
 - *none yet*: computers that reach each other directly: on the same network, or over a VPN.
 
 It lies in the signed team state (the meta's `relay`: `None` is none) and goes with the team link. A team state from
@@ -303,6 +304,101 @@ DNS, an update check (off in tests), agents' own traffic.
 
 That is the "HTTPS and local network, MagicDNS style" requirement with one stack, with the team's own relay as the only
 server.
+
+**Huddle's own relay** (`src/relay.rs`, `src/daemon/ownrelay.rs`). The owner: "Huddle should have it's own local
+relay", "make it easy to setup a tiny ECS instance to act as a relay", and everything private. One piece of code, built
+on iroh's relay service (`iroh-relay`, feature `server`), runs in two places:
+- *one of our computers*: inside the daemon (`huddle relay host [--port P] [--address A]`, off by default). It listens
+  on TCP P (3340 unless told) on every IPv4 address of the computer, plain http. It starts, then this computer reaches
+  it at the address teammates will use, then every online teammate's computer whose engine can (presence feature
+  `relay-check-v1`) is asked to reach it as a computer of the team (`Wire::RelayCheckAsk`, answered with
+  `RelayCheckAnswer`; at most once per 10 s per teammate) and says whether it did and why not. Only when one did (or
+  with `--anyway`) does the team switch to it (`SetRelay`, which restarts the daemons). Otherwise the relay keeps
+  running and the person is told what it needs: the TCP port open in this computer's firewall, that a home router
+  lets nobody outside in without a forwarded port (across the internet: a VPN, or a computer others reach), and that
+  while this computer sleeps or is off the team has no relay and connects only directly. A failed test on a new
+  address or port puts back the relay the team was using here. `huddle relay host --off` stops it, and refuses while
+  the team still names it (unless `--anyway`). The setting is `own-relay.json` in the state folder; the relay starts
+  with the daemon. `huddle relay` says which relay the team uses, whether this computer is on it, and, when it runs
+  here, how many computers are connected.
+- *alone on a server*: `huddle relay serve --team KEY [--team KEY2 ...] [--listen 0.0.0.0:3340] [--tls-cert PEM
+  --tls-key PEM] [--quic-port 7842] [--max-clients 1000] [--rate BYTES_PER_S]`, or the same from `HUDDLE_RELAY_*`
+  variables in a container. It reads and writes no file but the certificate (no state folder, no team files, no
+  hooks, no daemon), answers `GET /healthz` with `ok` for a load balancer, and stops on SIGTERM or Ctrl-C.
+
+*Who gets in* (the same in both). Two ways were weighed. (a) A shared secret carried in the team state and given to
+the relay: every computer ever in the team knows it, so taking one out means a new secret on the server and on every
+computer, which the server's operator has to do; several teams on one relay need one secret each and the operator
+in the loop for every removal. (b) No secret: the relay is told which teams it serves by a public key, and learns
+each team's members from the team's own signed member list. (b) is what is built, because a removal reaches the
+relay by itself and several teams share a relay with nothing to keep secret:
+- A team's key is the id of the computer that founded it (`huddle relay key`; outside a team, this computer's own,
+  which a team it starts will have). The operator lists the keys; nothing else is configured.
+- Each computer of a team sends the relay the team's member list (`POST /huddle/roster`, at most 512 KiB): when it
+  starts, when the list changes, every 5 minutes while on the relay, and while not on it after 2 s, doubling up to a
+  minute (a relay that started again knows nobody until a list comes). The list is the team state without invites,
+  the link's secret, projects and sign-in proofs: the founder, the admissions and the member entries, every one
+  signed. The relay checks it as a joining computer does (`TeamState::verified`, then `merge`): every entry traces
+  back to the founder through computers of the team, newer entries win, so whoever sends it cannot add anyone, and an
+  older list does not undo a removal.
+- A connection is let in when its computer is active in a team the relay serves; the relay handshake (iroh's) proves
+  the computer's id. When a newer list takes a computer out, its connections are dropped at once (and every 5 s any
+  connection no longer let in is looked for), and it is refused from then on.
+- Limits (choices): 1000 connections at once by default (`--max-clients`), at most 256 connections being set up at
+  once, 30 s to become a relay connection, 16 teams per founder, an optional byte rate per computer.
+- What it keeps: the member lists, in memory only. They name the team's people and computers; the relay is the
+  team's or the company's own. It never sees what computers say: that is end to end encrypted between them.
+- Its log (stderr): its start, each team list taken (the team id's first 10 digits and how many computers it lets
+  in), and each computer let in, refused or dropped (the first 10 digits of its id). Checked in
+  `tests/e2e/ownrelay.py`, which allows no other line.
+- Limits of this: a computer taken out is still "admitted" in the team state (DESIGN, "Roster"), so a hostile one
+  could sign a new key into the team, and the relay, like every teammate, would take it; this is the team's own limit,
+  not the relay's. After a relay server restarts, until a teammate sends a newer list, a computer taken out could get
+  back in with an old list that still names it; teammates send theirs within seconds of the restart (measured below).
+  Computers of different teams on one relay can send each other packets through it; each computer still refuses
+  connections from outside its team, as it does from anywhere else.
+
+*Trust of a relay's certificate*: endpoints now check it against the system's trust store (`CaTlsConfig::system()`,
+the rustls platform verifier), so a relay with a certificate from a company's own authority, installed on its
+computers, is trusted. Before, only the public authorities compiled into iroh were. Member lists go to the relay over
+the same https, with the same trust; they go directly, not through an HTTP proxy (a relay reached only through a
+proxy does not get the list: not handled).
+
+*Checking a relay* (`huddle init --relay`, `huddle relay URL`, `relay host`): the member list is sent first, then this
+computer connects as itself. A relay that does not serve the team says so, and the person is told the command for
+its operator (`huddle relay serve --team KEY`). An iroh relay that is not Huddle's (no member list route) is still
+taken: it lets in any computer that reaches it. Doctor's test of a relay uses a throwaway key, which Huddle's relay
+refuses: it then asks the relay's `/` and says "answers as Huddle's own relay"; the daemon's own line says whether
+this computer is on it. The network's test of the way to the relay (directly or through a proxy) now uses the
+computer's own key.
+
+*Coder workspaces*: a workspace usually reaches other workspaces in the deployment, not a laptop at home. A relay
+server inside the company's network that both reach (next to the Coder server, or an ECS task in the same VPC) is the
+way to join them. A relay on a workspace (`relay host`) serves the team only while the workspace runs, and only
+computers that reach the workspace's address. Not checked in a Coder deployment.
+
+Measured (2026-12-22, one Linux computer, 4 cores; the clients in the load test are a debug build):
+- *Size*: the release binary (LTO, stripped, x86_64 Linux) grew from 28,691,872 to 30,629,856 bytes (+1,937,984,
+  6.8%) with the relay in it (`iroh-relay`'s `server` and `platform-verifier` features, `rustls`, `tokio-rustls`).
+  Other platforms not measured.
+- *A server's memory and processor* (`relay serve` from the release build, plain http, `measure_relay_load`): 8,340 kB
+  resident at start; with 100 computers of one team on it and idle, 14,652 kB; with 10 pairs of them sending to each
+  other through it for 10 s, 269 MB in all, it used 1.5 s of processor time (0.57 s per 100 MB) and peaked at
+  16,352 kB. The senders, not the relay, set that pace (the relay used about 15% of one core), so this is not its
+  ceiling. With 400 more computers of another team connected afterwards: 20,736 kB. How many computers or how much
+  traffic the smallest cloud instance carries was not measured; these figures are what to scale from.
+- *Switching*: after `relay host` or `relay URL`, each computer was on the new relay about 3 s after the daemons
+  restarted (`tests/e2e/ownrelay.py`). After a relay server restart, both computers were on it again after 1.1 s and
+  1.6 s (with the list first resent after 30 s while off the relay, the first build of this took 25 s and 36 s).
+- *Without TLS and UDP* (item 6 of the owner's list; `measure_relay_tls_and_udp`): on a relay with https and address
+  discovery, the relay answered both computers' address discovery (QUIC, UDP), and each then knew its address as the
+  relay sees it (here 127.0.0.1, behind a router the router's outside address) besides its own interface's; on a plain
+  http relay neither learnt any address but its interface's. On this one computer both went direct quickly (58 ms and
+  67 ms after the first byte through the relay), since their own addresses reach each other. What is lost without it
+  is the outside address that lets two computers behind different routers try to reach each other directly; then
+  they stay on the relay. Not measured: two computers behind real routers, with and without it. A relay on one of the
+  team's computers is plain http (no certificate on a laptop), so it never gives address discovery; a server with
+  `--tls-cert` does, on UDP 7842 (`--quic-port`).
 
 **Roster (membership).** Replicated to every machine, every entry signed by a member machine's key:
 - *admissions*: how each machine got in (the founder's self-signed entry, then each admission signed by an

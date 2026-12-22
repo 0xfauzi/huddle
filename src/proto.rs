@@ -410,6 +410,22 @@ pub enum Request {
         #[serde(default)]
         relays: Option<RelaySet>,
     },
+    /// The team's relay on this computer (`huddle relay host`): `host` true starts it here (on `port`, reached by
+    /// teammates at `address`), tests it from teammates' computers and, if one reached it (or `anyway`), makes it the
+    /// team's relay; false stops it. Neither: what the team's relay is and whether it runs here. Replies text.
+    OwnRelay {
+        #[serde(default)]
+        host: Option<bool>,
+        #[serde(default)]
+        port: Option<u16>,
+        #[serde(default)]
+        address: Option<String>,
+        #[serde(default)]
+        anyway: bool,
+    },
+    /// The key a relay server takes the team by (`huddle relay key`): the id of the computer that founded it; outside a
+    /// team, this computer's (a team started here gets it). Replies text.
+    RelayKey,
     /// The team's projects, as this machine may see them.
     Projects,
     /// The project view for this machine's person (`crate::history::View`): sessions from `since` to `until` (ms;

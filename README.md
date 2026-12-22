@@ -517,17 +517,32 @@ team members can connect, and a computer can only speak for its own person. Mess
 out when they are back. State lives in `~/.huddle`.
 
 **Private: no public servers.** Huddle uses no public relay and looks nothing up on public servers (not iroh's, not
-Reason's, nobody's). Whoever starts a team chooses: the team's own relay (an
-[iroh relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay) on one of your computers or a small server
-your company runs, checked before it is kept), or none yet, and then only computers on the same network or a VPN
-connect. A relay sees which computers connect and when, never what they say. Computers find each other through that
-relay, the addresses in the team link and those teammates pass on, and the local network.
+Reason's, nobody's). Whoever starts a team chooses: the team's own relay
+(Huddle's own, on one of your computers or on a small server your company runs, checked before it is kept), or none
+yet, and then only computers on the same network or a VPN connect. Huddle's relay lets in only the computers of the
+teams it serves, and drops one as soon as it is taken out of its team. A relay sees which computers connect and when,
+never what they say. Computers find each other through that relay, the addresses in the team link and those teammates
+pass on, and the local network.
 
 ```sh
 huddle init acme --relay https://relay.example.com   # start a team on its own relay
 huddle init acme --no-relay                          # or with none yet: same network or VPN only
 huddle relay https://relay.example.com               # the whole team switches; `huddle relay none` goes back
+huddle relay host                                    # this computer serves the team's relay: tested from
+                                                     # teammates' computers, then the team uses it
+huddle relay                                         # which relay the team uses, and whether this computer is on it
 ```
+
+On a server, for one team or several (no team files there, no agents; `GET /healthz` for a load balancer):
+
+```sh
+huddle relay key                                     # on a computer of the team: the team's key
+huddle relay serve --team KEY [--team KEY2] [--tls-cert cert.pem --tls-key key.pem]
+```
+
+In a container, the same settings come from `HUDDLE_RELAY_TEAMS` (keys separated by commas), `HUDDLE_RELAY_LISTEN`,
+`HUDDLE_RELAY_TLS_CERT` and `HUDDLE_RELAY_TLS_KEY`. A team started after the server is up can be served from the start:
+`huddle relay key` on the computer that will start it gives the key its team will have.
 
 **Verify the people you work with.** A person is whoever joined under that name with the team link. The first machine
 to take a name holds it; another machine joins it only with `huddle invite --me` from a machine that already has it.

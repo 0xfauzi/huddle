@@ -21,6 +21,7 @@ mod live_claude;
 mod live_codex;
 mod mail;
 mod notify;
+mod ownrelay;
 mod reason;
 mod record;
 #[cfg(test)]
@@ -117,6 +118,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().joined_loop());
     tokio::spawn(daemon.clone().history_prune_loop());
     tokio::spawn(daemon.clone().home_loop());
+    tokio::spawn(daemon.clone().relay_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -213,6 +215,8 @@ pub struct Daemon {
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
     /// off. For `huddle statusline` (see `statusline`).
     heard: Mutex<HashMap<String, bool>>,
+    /// The team's relay on this computer, and sending the team's member list to its relay (see `ownrelay`).
+    own_relay: ownrelay::Own,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
     #[cfg(test)]
     fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
@@ -428,6 +432,7 @@ impl Daemon {
             web: Mutex::new(web::Web::at(paths::home().join("live"))),
             hooks_seen: Default::default(),
             heard: Default::default(),
+            own_relay: Default::default(),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
             #[cfg(test)]
@@ -654,6 +659,10 @@ impl Daemon {
             Request::SetRelay { url, relays } => {
                 json!(self.set_relay(teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?).await?)
             }
+            Request::OwnRelay { host, port, address, anyway } => {
+                json!(self.own_relay(host, port, address, anyway).await?)
+            }
+            Request::RelayKey => json!(self.relay_key()),
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),

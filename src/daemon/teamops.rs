@@ -68,7 +68,9 @@ impl Daemon {
         match &g.team {
             Some(t) => g.store.set("team", &serde_json::to_string(t)?),
             None => g.store.delete_prefix("team"),
-        }
+        }?;
+        self.relay_team_changed(g.team.as_ref());
+        Ok(())
     }
 
     /// The network again, on the way to the relays that gets through now (see `net::route_loop`), if `net` is still
@@ -273,7 +275,7 @@ impl Daemon {
         }
         let relay = relays.choice.url().map(String::from);
         if let Some(u) = &relay {
-            relay_checked(self.key.clone(), u, relays.unchecked).await?;
+            relay_checked(self.key.clone(), u, relays.unchecked, &state).await?;
             state.set_relay(&self.key, relay.clone());
         }
         {
@@ -798,8 +800,9 @@ impl Daemon {
     pub(super) async fn set_relay(self: &Arc<Self>, relays: RelaySet) -> Result<String> {
         let url = relays.choice.url().map(String::from);
         let mut warning = String::new();
+        let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         if let Some(u) = &url
-            && let Some(why) = relay_checked(self.key.clone(), u, relays.unchecked).await?
+            && let Some(why) = relay_checked(self.key.clone(), u, relays.unchecked, &team).await?
         {
             warning =
                 format!("Kept without an answer from it: {why}. Until it answers, computers connect only directly.\n");
@@ -860,9 +863,14 @@ pub(super) const CHOOSE_RELAY: &str = "say which relay the team uses: its own (a
      VPN). Huddle uses no public relay";
 /// Checks that this machine reaches `url` as a relay. If it does not: refused (`RELAY_UNANSWERED`), unless `unchecked`,
 /// then why, for a warning.
-async fn relay_checked(key: iroh::SecretKey, url: &str, unchecked: bool) -> Result<Option<String>> {
+async fn relay_checked(key: iroh::SecretKey, url: &str, unchecked: bool, team: &TeamState) -> Result<Option<String>> {
     net::relays_for(Some(url))?;
-    match net::check_relay(key, url).await {
+    let checked = async {
+        // Huddle's own relay lets in only the team's computers: it learns which they are from this list.
+        crate::relay::introduce(url, team).await?;
+        net::check_relay(key, url).await
+    };
+    match checked.await {
         Ok(()) => Ok(None),
         Err(e) if unchecked => {
             log(&format!("relay kept without an answer: {e:#}"));
@@ -929,9 +937,11 @@ mod tests {
     async fn a_relay_that_does_not_answer_is_refused_unless_kept_anyway() {
         // Nothing listens on port 9 here.
         let url = "http://127.0.0.1:9";
-        let e = relay_checked(iroh::SecretKey::generate(), url, false).await.unwrap_err().to_string();
+        let key = iroh::SecretKey::generate();
+        let team = TeamState::found("acme", "alex", "mbp", &key);
+        let e = relay_checked(key.clone(), url, false, &team).await.unwrap_err().to_string();
         assert!(e.starts_with(RELAY_UNANSWERED), "{e}");
-        let kept = relay_checked(iroh::SecretKey::generate(), url, true).await.unwrap();
+        let kept = relay_checked(key, url, true, &team).await.unwrap();
         assert!(kept.is_some_and(|why| why.starts_with(RELAY_UNANSWERED)));
     }
 }

@@ -1,0 +1,464 @@
+//! The team's relay on this computer ("one of our computers", `huddle relay host`), and what every computer of a team
+//! does for the team's relay: send it the team's member list, so that Huddle's own relay knows whom to let in (see
+//! `crate::relay`, and DESIGN.md, "Huddle's own relay").
+
+use super::{Daemon, log};
+use crate::{
+    CLI,
+    net::{self, Wire},
+    paths,
+    proto::{RelayChoice, RelaySet},
+    relay::{self, Introduced},
+    team::TeamState,
+};
+use anyhow::{Result, anyhow, bail};
+use iroh::EndpointId;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::{Notify, oneshot};
+
+/// How long teammates get to answer whether they reached the relay (a choice: a relay check takes up to 20 s).
+const TEAMMATES_WAIT: Duration = Duration::from_secs(30);
+/// How often the member list goes to the team's relay while this computer is on it; while it is not (a relay that
+/// started again knows nobody until a list comes), after 2 s, doubling up to a minute. Choices.
+const SEND_ON: Duration = Duration::from_secs(300);
+const SEND_OFF_FIRST: Duration = Duration::from_secs(2);
+const SEND_OFF_MOST: Duration = Duration::from_secs(60);
+/// A teammate may ask this computer to test a relay at most this often (a choice).
+const ASK_EVERY: Duration = Duration::from_secs(10);
+
+/// Where a teammate's answer goes: whether it reached the relay, and why not.
+type Answer = oneshot::Sender<(bool, String)>;
+
+#[derive(Default)]
+pub(super) struct Own {
+    /// The relay running here, if any.
+    running: tokio::sync::Mutex<Option<relay::Running>>,
+    /// Its gate, given the team's member list whenever it changes.
+    gate: Mutex<Option<relay::Gate>>,
+    /// Woken when the team's member list changes, to send it to the team's relay.
+    changed: Notify,
+    /// Teammates' answers to "can you reach this relay", by teammate and address.
+    answers: Mutex<HashMap<(EndpointId, String), Answer>>,
+    /// When each teammate last asked this computer to test a relay.
+    asked: Mutex<HashMap<EndpointId, Instant>>,
+}
+
+/// That this computer serves the team's relay, kept across restarts (`own-relay.json` in the state folder).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Setting {
+    port: u16,
+    address: String,
+}
+
+fn setting_path() -> std::path::PathBuf {
+    paths::home().join("own-relay.json")
+}
+
+fn setting() -> Option<Setting> {
+    serde_json::from_str(&std::fs::read_to_string(setting_path()).ok()?).ok()
+}
+
+/// The address teammates reach a relay on this computer at.
+fn url(address: &str, port: u16) -> String {
+    match address.parse::<IpAddr>() {
+        Ok(IpAddr::V6(v6)) => format!("http://[{v6}]:{port}"),
+        _ => format!("http://{address}:{port}"),
+    }
+}
+
+/// An address of this computer teammates may reach: a private one (the same network, a VPN) before any other, never
+/// one only this computer reaches.
+fn guess(addrs: &[SocketAddr]) -> Option<String> {
+    let usable = |ip: &IpAddr| !ip.is_loopback() && !ip.is_unspecified() && !ip.is_multicast();
+    let private = |ip: &IpAddr| match ip {
+        IpAddr::V4(v4) => v4.is_private(),
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+    };
+    let mut ips: Vec<IpAddr> = addrs.iter().map(|a| a.ip()).filter(usable).collect();
+    // IPv4 first, then private first; link-local IPv6 addresses need an interface name, which a URL can't carry well.
+    ips.retain(|ip| !matches!(ip, IpAddr::V6(v6) if (v6.segments()[0] & 0xffc0) == 0xfe80));
+    ips.sort_by_key(|ip| (ip.is_ipv6(), !private(ip)));
+    ips.first().map(|ip| ip.to_string())
+}
+
+/// What the person is told about a relay on their computer, whichever way it went.
+fn what_it_needs(port: u16) -> String {
+    format!(
+        "For teammates to reach it, this computer must let them in on TCP port {port}: allow huddle when the system \
+         asks (macOS), allow it through the firewall on private networks (Windows), or open the port (Linux, for \
+         example `sudo ufw allow {port}/tcp`). A home router does not let computers outside the home in unless the \
+         port is forwarded to this computer: across the internet it works over a VPN, or on a computer others can \
+         reach. While this computer sleeps or is off, the team has no relay, and its computers connect only directly."
+    )
+}
+
+impl Daemon {
+    /// The team state was saved: the relay here lets in whom it now says, and the team's relay is sent the list.
+    pub(super) fn relay_team_changed(&self, team: Option<&TeamState>) {
+        if let Some(gate) = self.own_relay.gate.lock().unwrap().as_ref() {
+            match team {
+                Some(t) => {
+                    if let Err(e) = gate.take(&relay::roster(t)) {
+                        log(&format!("the relay here did not take the team's member list: {e:?}"));
+                    }
+                }
+                None => gate.clear(),
+            }
+        }
+        // Out of the team (left, or taken out): the relay here was the team's, and does not start again.
+        if team.is_none() {
+            let _ = std::fs::remove_file(setting_path());
+        }
+        self.own_relay.changed.notify_one();
+    }
+
+    /// The relay here, if this computer was set to serve it; then the team's member list to the team's relay: at
+    /// start, when it changes, and every few minutes (more often while this computer is not on its relay).
+    pub(super) async fn relay_loop(self: Arc<Self>) {
+        if let (Some(s), Some(t)) = (setting(), self.team_state())
+            && let Err(e) = self.serve_here(&t, s.port).await
+        {
+            log(&format!("the team's relay here did not start: {e:#}"));
+        }
+        let mut sent: Option<(String, Instant)> = None;
+        let mut said: Option<String> = None;
+        let mut not_huddle: Option<String> = None;
+        let mut changed = true;
+        let mut off_wait = SEND_OFF_FIRST;
+        loop {
+            if !changed {
+                changed = tokio::select! {
+                    _ = self.own_relay.changed.notified() => true,
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => false,
+                };
+            }
+            let now_changed = std::mem::take(&mut changed);
+            let Some(team) = self.team_state() else { continue };
+            let Some(url) = team.meta.body.relay.clone() else { continue };
+            if not_huddle.as_deref() == Some(url.as_str()) && !now_changed {
+                continue;
+            }
+            let on = self.net().is_some_and(|n| n.relay_connected());
+            let since = sent.as_ref().filter(|(u, _)| *u == url).map(|(_, at)| at.elapsed());
+            if on {
+                off_wait = SEND_OFF_FIRST;
+            }
+            if !now_changed && since.is_some_and(|s| s < if on { SEND_ON } else { off_wait }) {
+                continue;
+            }
+            if !on && since.is_some() {
+                off_wait = (off_wait * 2).min(SEND_OFF_MOST);
+            }
+            sent = Some((url.clone(), Instant::now()));
+            match relay::introduce(&url, &team).await {
+                Ok(Introduced::Served(_)) => {
+                    if said.take().is_some() {
+                        log(&format!("relay {url} takes the team's member list again"));
+                    }
+                }
+                Ok(Introduced::NotHuddle) => not_huddle = Some(url),
+                Err(e) => {
+                    let e = format!("{e:#}");
+                    if said.as_ref() != Some(&e) {
+                        log(&format!("the team's member list did not reach its relay: {e}"));
+                        said = Some(e);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Starts the relay here on `port` (all of this computer's IPv4 addresses), letting in the team's computers.
+    async fn serve_here(&self, team: &TeamState, port: u16) -> Result<SocketAddr> {
+        let mut running = self.own_relay.running.lock().await;
+        if let Some(r) = running.as_ref()
+            && r.addr.port() == port
+        {
+            return Ok(r.addr);
+        }
+        if let Some(r) = running.take() {
+            r.stop().await;
+        }
+        let gate = relay::Gate::new([team.founder], relay::DEFAULT_MAX_CLIENTS);
+        gate.take(&relay::roster(team)).map_err(|e| anyhow!("the team's member list does not verify: {e:?}"))?;
+        let o = relay::Options {
+            listen: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
+            tls: None,
+            quic: None,
+            max_clients: relay::DEFAULT_MAX_CLIENTS,
+            rate: None,
+        };
+        let r = relay::start(gate.clone(), o).await.map_err(|e| anyhow!("{e:#} (is another program using it?)"))?;
+        log(&format!("the team's relay runs here, on TCP {}", r.addr));
+        let addr = r.addr;
+        *self.own_relay.gate.lock().unwrap() = Some(gate);
+        *running = Some(r);
+        Ok(addr)
+    }
+
+    async fn stop_here(&self) {
+        *self.own_relay.gate.lock().unwrap() = None;
+        if let Some(r) = self.own_relay.running.lock().await.take() {
+            r.stop().await;
+            log("the team's relay here stopped");
+        }
+    }
+
+    /// `huddle relay key`.
+    pub(super) fn relay_key(&self) -> String {
+        match self.team_state() {
+            Some(t) => relay::team_key(&t),
+            None => self.key.public().to_string(),
+        }
+    }
+
+    /// `huddle relay host [--off]`, and `huddle relay` with nothing (`host` none).
+    pub(super) async fn own_relay(
+        self: &Arc<Self>,
+        host: Option<bool>,
+        port: Option<u16>,
+        address: Option<String>,
+        anyway: bool,
+    ) -> Result<String> {
+        match host {
+            None => Ok(self.own_relay_status().await),
+            Some(false) => self.host_off(anyway).await,
+            Some(true) => self.host_on(port, address, anyway).await,
+        }
+    }
+
+    async fn own_relay_status(&self) -> String {
+        let Some(team) = self.team_state() else {
+            return format!(
+                "Not in a team. A relay server takes a team started on this computer by the key `{}` (`{CLI} relay \
+                 key`).",
+                self.key.public()
+            );
+        };
+        let on = self.net().map(|n| n.relay_states());
+        let mut out = match &team.meta.body.relay {
+            Some(u) => match on.as_ref().and_then(|s| s.first().cloned()) {
+                Some(s) if s.connected => format!("The team's relay: {u}. This computer is on it now."),
+                Some(s) => format!(
+                    "The team's relay: {u}. This computer is not on it now{}.",
+                    s.error.map(|e| format!(" ({e})")).unwrap_or_default()
+                ),
+                None => format!("The team's relay: {u}."),
+            },
+            None => "The team has no relay: its computers connect only directly (the same network, or a VPN).".into(),
+        };
+        let here = self.own_relay.running.lock().await.as_ref().map(|r| (r.addr, r.gate.connected()));
+        match (here, setting()) {
+            (Some((addr, n)), Some(s)) => {
+                let u = url(&s.address, s.port);
+                out += &format!(
+                    "\nThis computer serves a relay for the team at {u} (TCP {}), {n} computer{} connected now.",
+                    addr.port(),
+                    if n == 1 { "" } else { "s" }
+                );
+                if team.meta.body.relay.as_deref() != Some(u.as_str()) {
+                    out += &format!(" The team does not use it: `{CLI} relay host` tests it and switches.");
+                }
+            }
+            (None, Some(s)) => {
+                out += &format!("\nThis computer is set to serve a relay on TCP {}, but it does not run.", s.port)
+            }
+            _ => {}
+        }
+        out += &format!(
+            "\nThe team's key, for a relay server (`{CLI} relay serve --team KEY`): {}",
+            relay::team_key(&team)
+        );
+        out
+    }
+
+    async fn host_off(&self, anyway: bool) -> Result<String> {
+        let team = self.team_state();
+        let mine = setting().map(|s| url(&s.address, s.port));
+        let used = team.as_ref().and_then(|t| t.meta.body.relay.clone());
+        if mine.is_some() && used == mine && !anyway {
+            bail!(
+                "this computer is the team's relay ({}). Choose another first (`{CLI} relay URL`, or `{CLI} relay none` \
+                 for direct connections only), or stop it anyway with `{CLI} relay host --off --anyway`: then the \
+                 team's computers connect only directly until it has a relay again",
+                mine.unwrap_or_default()
+            );
+        }
+        self.stop_here().await;
+        let _ = std::fs::remove_file(setting_path());
+        Ok(match used {
+            Some(u) if Some(&u) == mine.as_ref() => format!(
+                "The relay on this computer stopped. The team still names it ({u}): until it has another \
+                 (`{CLI} relay URL` or `{CLI} relay none`), its computers connect only directly."
+            ),
+            _ => "The relay on this computer stopped.".into(),
+        })
+    }
+
+    async fn host_on(self: &Arc<Self>, port: Option<u16>, address: Option<String>, anyway: bool) -> Result<String> {
+        let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let before = setting();
+        let port = port.or(before.as_ref().map(|s| s.port)).unwrap_or(relay::DEFAULT_PORT);
+        let address = address
+            .or(before.as_ref().map(|s| s.address.clone()))
+            .or_else(|| guess(&self.net().map(|n| n.direct_addrs()).unwrap_or_default()))
+            .ok_or_else(|| {
+                anyhow!("say which address teammates reach this computer at: `{CLI} relay host --address ADDRESS`")
+            })?;
+        let u = url(&address, port);
+        u.parse::<iroh::RelayUrl>().map_err(|_| anyhow!("not an address teammates can reach: {address}"))?;
+        self.serve_here(&team, port).await.map_err(|e| anyhow!("couldn't start the relay here: {e:#}"))?;
+        let s = Setting { port, address: address.clone() };
+        crate::util::write_atomic(&setting_path(), serde_json::to_vec(&s)?)?;
+        let used = team.meta.body.relay.as_deref() == Some(u.as_str());
+        let mut out = format!("A relay for the team runs on this computer, at {u}.\n");
+        // From here first: through the address teammates use, not only this computer's own loopback.
+        let here = async {
+            relay::introduce(&u, &team).await?;
+            // The network here is on this relay already when the team uses it: a second connection would stand in
+            // for it for a moment. The list above reaching it is the test then.
+            if !used {
+                net::check_relay(self.key.clone(), &u).await?;
+            }
+            anyhow::Ok(())
+        };
+        if let Err(e) = here.await {
+            out += &format!("This computer could not reach it at {u}: {e:#}\n{}\n", what_it_needs(port));
+            out += &format!("The team does not use it. Check the address, then run `{CLI} relay host` again.");
+            // The relay the team uses now, if it was this computer's, goes on as it was.
+            if let Some(b) =
+                before.filter(|b| team.meta.body.relay.as_deref() == Some(url(&b.address, b.port).as_str()))
+            {
+                self.serve_here(&team, b.port).await?;
+                crate::util::write_atomic(&setting_path(), serde_json::to_vec(&b)?)?;
+                out += &format!("\nThe team's relay here goes on as before, at {}.", url(&b.address, b.port));
+            } else {
+                self.stop_here().await;
+                let _ = std::fs::remove_file(setting_path());
+            }
+            return Ok(out);
+        }
+        let results = self.ask_teammates(&u).await;
+        let reached: Vec<&String> = results.iter().filter(|(_, ok, _)| *ok).map(|(who, _, _)| who).collect();
+        if results.is_empty() {
+            out += "No teammate's computer is online to test it from (or none runs a Huddle that can), so only this \
+                    computer reached it.\n";
+        }
+        for (who, ok, why) in &results {
+            out += &if *ok { format!("{who} reached it.\n") } else { format!("{who} could not reach it: {why}\n") };
+        }
+        if used {
+            out += "The team already uses it.";
+            return Ok(out);
+        }
+        if reached.is_empty() && !anyway {
+            out += &format!(
+                "{}\nThe team does not use it yet. When a teammate's computer can reach it, run `{CLI} relay host` \
+                 again; or `{CLI} relay host --anyway` to use it now.",
+                what_it_needs(port)
+            );
+            return Ok(out);
+        }
+        if reached.is_empty() {
+            out += "Used anyway: until teammates reach it, they connect only directly.\n";
+        }
+        out += "While this computer sleeps or is off, the team has no relay, and its computers connect only directly.
+";
+        let set = self.set_relay(RelaySet { choice: RelayChoice::Own { url: u }, unchecked: true }).await?;
+        Ok(out + &set)
+    }
+
+    /// Asks each online teammate's computer that can to reach the relay at `url`, and waits for their answers: who,
+    /// whether it reached it, and why not.
+    async fn ask_teammates(&self, url: &str) -> Vec<(String, bool, String)> {
+        let Some(net) = self.net() else { return Vec::new() };
+        let Some(team) = self.team_state() else { return Vec::new() };
+        let me = self.key.public();
+        let mut waiting = Vec::new();
+        for m in team.active().filter(|m| m.endpoint != me) {
+            let (tx, rx) = oneshot::channel();
+            self.own_relay.answers.lock().unwrap().insert((m.endpoint, url.to_string()), tx);
+            if net.send_featured(&m.endpoint, relay::CHECK_FEATURE, Wire::RelayCheckAsk { url: url.to_string() }) {
+                waiting.push((format!("{}/{}", m.person, m.machine), m.endpoint, rx));
+            } else {
+                self.own_relay.answers.lock().unwrap().remove(&(m.endpoint, url.to_string()));
+            }
+        }
+        let until = tokio::time::Instant::now() + TEAMMATES_WAIT;
+        let mut out = Vec::new();
+        for (who, id, rx) in waiting {
+            match tokio::time::timeout_at(until, rx).await {
+                Ok(Ok((ok, why))) => out.push((who, ok, why)),
+                _ => out.push((who, false, "no answer in time".into())),
+            }
+            self.own_relay.answers.lock().unwrap().remove(&(id, url.to_string()));
+        }
+        out
+    }
+
+    /// A teammate's computer asks this one to reach the relay at `url`, as a computer of the team; the answer goes back.
+    pub(crate) fn take_relay_check(self: &Arc<Self>, peer: EndpointId, url: String) {
+        if !self.is_member(&peer) {
+            return;
+        }
+        {
+            let mut asked = self.own_relay.asked.lock().unwrap();
+            if asked.get(&peer).is_some_and(|at| at.elapsed() < ASK_EVERY) {
+                return;
+            }
+            asked.insert(peer, Instant::now());
+        }
+        let this = self.clone();
+        tokio::spawn(async move {
+            log(&format!("{} asks this computer to test the relay {url}", peer.fmt_short()));
+            let checked = async {
+                url.parse::<iroh::RelayUrl>().map_err(|_| anyhow!("not a relay address"))?;
+                let team = this.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+                relay::introduce(&url, &team).await?;
+                net::check_relay(this.key.clone(), &url).await
+            };
+            let (reached, why) = match checked.await {
+                Ok(()) => (true, String::new()),
+                Err(e) => (false, format!("{e:#}")),
+            };
+            if let Some(net) = this.net() {
+                net.send_featured(&peer, relay::CHECK_FEATURE, Wire::RelayCheckAnswer { url, reached, why });
+            }
+        });
+    }
+
+    /// A teammate's answer to `take_relay_check`.
+    pub(crate) fn take_relay_checked(&self, peer: EndpointId, url: String, reached: bool, why: String) {
+        if let Some(tx) = self.own_relay.answers.lock().unwrap().remove(&(peer, url)) {
+            let _ = tx.send((reached, crate::util::one_line(&why, 300)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_address_teammates_are_given_is_one_they_may_reach() {
+        let a = |s: &str| s.parse::<SocketAddr>().unwrap();
+        let addrs = [a("127.0.0.1:1"), a("[fe80::1]:1"), a("203.0.113.5:1"), a("192.168.1.20:1"), a("[fd00::2]:1")];
+        assert_eq!(guess(&addrs).as_deref(), Some("192.168.1.20"));
+        assert_eq!(guess(&[a("127.0.0.1:1"), a("[::1]:1")]), None);
+        assert_eq!(guess(&[a("[fd00::2]:1")]).as_deref(), Some("fd00::2"));
+        assert_eq!(url("fd00::2", 3340), "http://[fd00::2]:3340");
+        assert_eq!(url("relay.corp", 80), "http://relay.corp:80");
+    }
+
+    #[test]
+    fn what_a_relay_here_needs_says_the_port_the_router_and_sleep() {
+        let t = what_it_needs(4000);
+        assert!(t.contains("TCP port 4000") && t.contains("router") && t.contains("sleeps"), "{t}");
+    }
+}

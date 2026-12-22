@@ -59,6 +59,7 @@ fn patience(req: &Request) -> Duration {
         | Request::Remove { .. }
         | Request::Leave { .. }
         | Request::SetRelay { .. }
+        | Request::OwnRelay { .. }
         | Request::Proof { .. } => Duration::from_secs(600),
         _ => Duration::from_secs(120),
     }
