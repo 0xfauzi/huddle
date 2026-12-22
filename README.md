@@ -541,8 +541,10 @@ huddle relay serve --team KEY [--team KEY2] [--tls-cert cert.pem --tls-key key.p
 ```
 
 In a container, the same settings come from `HUDDLE_RELAY_TEAMS` (keys separated by commas), `HUDDLE_RELAY_LISTEN`,
-`HUDDLE_RELAY_TLS_CERT` and `HUDDLE_RELAY_TLS_KEY`. A team started after the server is up can be served from the start:
-`huddle relay key` on the computer that will start it gives the key its team will have.
+`HUDDLE_RELAY_TLS_CERT` and `HUDDLE_RELAY_TLS_KEY` (file names, or the PEM text itself). A team started after the
+server is up can be served from the start: `huddle relay key` on the computer that will start it gives the key its team
+will have. [docs/relay-server.md](docs/relay-server.md) sets one up in AWS (ECS Fargate, one CloudFormation template, private
+by default) or on Kubernetes, from the files in `deploy/relay/`.
 
 **Verify the people you work with.** A person is whoever joined under that name with the team link. The first machine
 to take a name holds it; another machine joins it only with `huddle invite --me` from a machine that already has it.

@@ -377,6 +377,23 @@ server inside the company's network that both reach (next to the Coder server, o
 way to join them. A relay on a workspace (`relay host`) serves the team only while the workspace runs, and only
 computers that reach the workspace's address. Not checked in a Coder deployment.
 
+*Deployed* (`deploy/relay/`, guide `docs/relay-server.md`). The image is `FROM scratch` with the static Linux build
+(musl) only, user 65532, settings from `HUDDLE_RELAY_*`; CI builds it for amd64 and arm64 and checks it
+(`.github/workflows/relay-image.yml`) and publishes nothing. `aws-ecs.yaml` is one CloudFormation template: one Fargate
+task (0.25 vCPU, 0.5 GB) behind a Network Load Balancer (the stable address), private (`internal`, a company CIDR) by
+default and public as the other choice; TLS at the load balancer with an ACM certificate, or in the relay with the
+certificate and key from Secrets Manager (then also UDP 7842 for address discovery), or plain http when private. ECS
+gives secrets to a container as variables, so `HUDDLE_RELAY_TLS_CERT` and `_KEY` take PEM text as well as file names
+(`relay::tls_config`; errors never show the text). Never two relays at once (`MinimumHealthyPercent 0`, Kubernetes
+`Recreate`): computers of one team on two relays would not reach each other through them. The relay process has no AWS
+rights; ECS's execution role may pull from this account's ECR, write the log group, and read secrets named
+`huddle-relay/*`. `kubernetes.yaml` is the same as one pod, Service, Ingress and a NetworkPolicy that lets nothing
+out. Checked with cfn-lint, checkov, kubeconform, kube-linter, hadolint, yamllint and actionlint, and
+`tests/e2e/relay_deploy.py`: the relay from the image behind a proxy that ends TLS (as the load balancer's TLS listener
+does), behind nginx (as an Ingress controller), and ending TLS itself from PEM variables, each restarted while two
+computers that cannot reach each other directly talk through it (let in again 1.0 to 1.5 s after a relay restart,
+0.5 s after a proxy restart, on one computer). Not run in AWS or on a real cluster.
+
 Measured (2026-12-22, one Linux computer, 4 cores; the clients in the load test are a debug build):
 - *Size*: the release binary (LTO, stripped, x86_64 Linux) grew from 28,691,872 to 30,629,856 bytes (+1,937,984,
   6.8%) with the relay in it (`iroh-relay`'s `server` and `platform-verifier` features, `rustls`, `tokio-rustls`).

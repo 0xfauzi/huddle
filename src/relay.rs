@@ -532,22 +532,43 @@ pub fn founders(teams: &[String]) -> Result<Vec<EndpointId>> {
 }
 
 /// A TLS configuration from a certificate chain and its key, PEM files (a company's own, or one from its certificate
-/// authority).
+/// authority). Either may also be the PEM text itself, as a container gets a secret in a variable (`HUDDLE_RELAY_TLS_CERT`
+/// from a secret store), so that no file holds the key.
 pub fn tls_config(cert: &std::path::Path, key: &std::path::Path) -> Result<Arc<rustls::ServerConfig>> {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
-    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(cert)
-        .map_err(|e| anyhow!("couldn't read {}: {e}", cert.display()))?
-        .collect::<Result<_, _>>()
-        .map_err(|e| anyhow!("couldn't read {}: {e}", cert.display()))?;
-    if certs.is_empty() {
-        bail!("no certificate in {}", cert.display());
+    let certs: Vec<CertificateDer<'static>> = match pem_text(cert) {
+        Some(t) => CertificateDer::pem_slice_iter(t.as_bytes()).collect::<Result<_, _>>(),
+        None => CertificateDer::pem_file_iter(cert)
+            .map_err(|e| anyhow!("couldn't read {}: {e}", cert.display()))?
+            .collect::<Result<_, _>>(),
     }
-    let key = PrivateKeyDer::from_pem_file(key).map_err(|e| anyhow!("couldn't read {}: {e}", key.display()))?;
+    .map_err(|e| anyhow!("couldn't read the certificate {}: {e}", shown(cert)))?;
+    if certs.is_empty() {
+        bail!("no certificate in {}", shown(cert));
+    }
+    let key = match pem_text(key) {
+        Some(t) => PrivateKeyDer::from_pem_slice(t.as_bytes()),
+        None => PrivateKeyDer::from_pem_file(key),
+    }
+    .map_err(|e| anyhow!("couldn't read the key {}: {e}", shown(key)))?;
     let c = rustls::ServerConfig::builder_with_provider(iroh_relay::tls::default_provider())
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
     Ok(Arc::new(c))
+}
+
+/// The PEM text `p` holds in place of a file's name, if it does.
+fn pem_text(p: &std::path::Path) -> Option<&str> {
+    p.to_str().filter(|t| t.trim_start().starts_with("-----BEGIN "))
+}
+
+/// How a certificate or key is named in a message: its file, never the PEM text (a key).
+fn shown(p: &std::path::Path) -> String {
+    match pem_text(p) {
+        Some(_) => "(PEM text from the environment)".into(),
+        None => p.display().to_string(),
+    }
 }
 
 /// Runs the relay alone, until stopped: no team files, no agent hooks, nothing of this computer's Huddle.
@@ -724,6 +745,28 @@ mod tests {
         assert!(!online(&eb).await);
         assert!(gate.is_connected(&a.public()));
         r.stop().await;
+    }
+
+    #[test]
+    fn a_certificate_and_key_are_taken_as_files_or_as_pem_text_and_the_key_is_never_shown() {
+        let k = rcgen::generate_simple_self_signed(vec!["relay.example.com".into()]).unwrap();
+        let (cert, key) = (k.cert.pem(), k.signing_key.serialize_pem());
+        let dir = tempfile_dir();
+        let (cf, kf) = (dir.join("cert.pem"), dir.join("key.pem"));
+        std::fs::write(&cf, &cert).unwrap();
+        std::fs::write(&kf, &key).unwrap();
+        let p = |s: &str| std::path::PathBuf::from(s);
+        // Files, PEM text (a container's secret in a variable), and one of each.
+        tls_config(&cf, &kf).unwrap();
+        tls_config(&p(&cert), &p(&key)).unwrap();
+        tls_config(&cf, &p(&key)).unwrap();
+        // A key that is not one: the message names where it came from, never what it holds.
+        let broken = key.replace("-----END PRIVATE KEY-----", "-----END PRIVATE KEX-----");
+        let secret = key.lines().nth(1).unwrap();
+        let e = tls_config(&p(&cert), &p(&broken)).unwrap_err().to_string();
+        assert!(e.contains("PEM text from the environment") && !e.contains(secret), "{e}");
+        let e = tls_config(&p(&key), &p(&key)).unwrap_err().to_string();
+        assert!(e.contains("no certificate") && !e.contains("BEGIN"), "{e}");
     }
 
     #[tokio::test]
