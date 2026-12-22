@@ -256,7 +256,11 @@ impl Daemon {
             approvers: policy.approvers.clone(),
             wait_ms,
         };
+        // A live session's views show that the gate waits, and for whom (they have no buttons for it).
+        self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &policy.approvers, &rule, now + wait_ms);
         let decided = self.request_approval(ask).await;
+        let outcome = if matches!(decided, Decided::Allowed { .. }) { "approved" } else { "not approved" };
+        self.live_gate_settled(&session, &c.tool_use_id, outcome);
         let request = request_of(&decided);
         if let Some(r) = &request {
             let allowed = matches!(decided, Decided::Allowed { .. });
@@ -267,6 +271,15 @@ impl Daemon {
             Decided::Allowed { .. } => allow(request),
             other => deny(reason(other, &rule, wait_ms / 1000), request),
         })
+    }
+
+    /// Whether a gate policy of a project of this machine's that lists `repo` exists (a live session's pass checks
+    /// that the gate then runs).
+    pub(super) fn gate_covers(&self, repo: Option<&str>) -> bool {
+        let Some(team) = self.team_state() else { return false };
+        let me = self.key.public();
+        let policies = self.gate.lock().unwrap().policies.clone();
+        team.projects().into_iter().any(|p| !p.archived && p.has(&me) && p.lists(repo) && policies.contains_key(&p.id))
     }
 
     /// The repositories a call is judged in, each with the call's facts as seen from there: the working folder's (as

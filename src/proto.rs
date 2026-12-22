@@ -627,6 +627,40 @@ pub enum Request {
         #[serde(default)]
         session: Option<String>,
     },
+    /// Starts a live session of a Claude Code session of this machine (`huddle live SESSION`): the checks, then the
+    /// start window; once the host confirms it with the code, Claude Code starts and this connection is the bound view.
+    /// For a session already live, the window binds this connection. `env`: the command's environment, held in memory
+    /// to start Claude Code with; `program`: the `claude` it found. Replies `ConfirmStarted`.
+    LiveStart {
+        session: String,
+        /// Start without binding this connection (an agent's MCP tool asked): the host binds a terminal later.
+        #[serde(default)]
+        unbound: bool,
+        #[serde(default)]
+        env: Vec<(String, String)>,
+        #[serde(default)]
+        program: Option<String>,
+    },
+    /// The events of a live session after `after` (a host's session here, or this machine's live join), waiting up to
+    /// `wait_secs` for one. The connection asking becomes one of the session's views. Replies `LivePage`.
+    LiveSince {
+        #[serde(default)]
+        session: Option<String>,
+        /// Only read: this connection does not become a view.
+        #[serde(default)]
+        peek: bool,
+        after: u64,
+        #[serde(default)]
+        wait_secs: u64,
+    },
+    /// One action on a live session (`live::Action`). Replies `LiveActed`.
+    LiveAct {
+        #[serde(default)]
+        session: Option<String>,
+        action: crate::live::Action,
+    },
+    /// The live sessions here, this machine's live join, and processes a restart left. Replies a list of lines.
+    LiveStatus,
     /// What `huddle statusline` shows for one agent session of this machine (`agent`'s session `session_id`, as its
     /// hooks name it): whether the daemon sees it, who joined it, who drives and whether it is halted. Only reads.
     /// Replies `StatusLineInfo`.
@@ -1342,6 +1376,34 @@ pub struct JoinedPage {
     pub hosted: Vec<HostedView>,
     pub joined: Option<crate::joined::JoinedView>,
     pub cursor: u64,
+}
+
+/// A page of a live session's stream.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LivePage {
+    /// `host`, `guest`, or `starting` (the start window was confirmed and Claude Code is starting).
+    pub role: String,
+    pub session: String,
+    pub label: String,
+    pub info: Option<crate::live::Info>,
+    pub items: Vec<crate::live::Item>,
+    /// The last item's number (or `after`).
+    pub last: u64,
+    /// Items before these that are no longer kept.
+    pub not_kept: u64,
+    /// The session ended and this page holds its last item.
+    pub ended: bool,
+    /// This connection was bound in a window; it acts while it is the newest bound view.
+    pub bound: bool,
+    pub acting: bool,
+}
+
+/// What came of a live action: a line, and the window it put up, if it needs one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveActed {
+    pub said: String,
+    #[serde(default)]
+    pub confirm: Option<ConfirmStarted>,
 }
 
 /// What `huddle turn` prints into the session.

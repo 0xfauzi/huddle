@@ -464,6 +464,9 @@ impl Daemon {
         // A hosted session: whether it is in a turn, and (Claude Code only) the halt a take-back set (`drive`).
         let key = format!("{}:{}", h.agent, h.session_id);
         self.heard(&key, h.cwd.iter().chain(&h.dirs).any(|d| self.cfg.off_in(d)));
+        if h.agent == agent::CLAUDE_CODE && !h.subagent {
+            self.live_hook(&key, &h.event, h.pid);
+        }
         // A subagent's tool call says nothing of whether the session's own turn runs (it can run in the background
         // while the session is idle); its post-tool hook still gets a halt.
         let halt = if h.subagent {
@@ -863,6 +866,8 @@ impl Daemon {
         self.content_watch(conn, false);
         // So did hosting through it, and a join tied to it.
         self.joined_conn_closed(conn);
+        // And a live session's view.
+        self.live_conn_closed(conn);
         let now = util::now_ms();
         let mut g = self.inner.lock().unwrap();
         g.conns.remove(&conn);

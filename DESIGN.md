@@ -2143,7 +2143,9 @@ on Linux, the guest's prompt was released 0.1 s after it was queued.
 
 ## Live sessions
 
-Designed, not built. A live session is a joined session (see "Joined sessions") whose transcript the host and every
+Step 1 of the build plan is built (the Claude Code engine, the commands, one MCP tool and a terminal view in place
+of the page; see "Built in step 1" below); the page (step 2) and the Codex engine (step 3) are designed, not built. A
+live session is a joined session (see "Joined sessions") whose transcript the host and every
 guest see as it happens, in a page their own daemon serves on their own computer, and into which Huddle puts turns
 itself instead of through the agent's inbox or a printed code:
 
@@ -2185,8 +2187,8 @@ Changed files, reused rather than duplicated:
 
 - `src/joined.rs`: unchanged. A guest's suggestion or prompt is the same signed `GuestInput`, with the same checks;
   the live route adds its own checks on the text at release (see "What a guest's text may hold").
-- `src/daemon/joined.rs`: `Hosted` gains `live: Option<LiveKey>`; joining, guests, waiting inputs, epochs and the
-  receipts work as they do now.
+- `src/daemon/joined.rs`: `Hosted` gains `live: bool` (built so in step 1); joining, guests, waiting inputs, epochs and
+  the receipts work as they do now.
 - `src/daemon/drive.rs`: a new `Route::Live`, used for a pass in a live session and for the host's release of a
   waiting suggestion; `take` and `back_to_host` ask the engine to stop the running turn when it is a guest's or one the
   agent started by itself while a guest drove.
@@ -2284,10 +2286,16 @@ process with). From the start page the environment is the daemon's own, minus th
    `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_REMOTE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET` and
    `CLAUDE_CODE_MESSAGING_TOKEN`, with standard input and output one end of a socket pair (Unix) and standard error
    kept, cut to 64 KiB (a choice). The pid and `procStart` are added to the row.
-9. It waits at most 30 s (a choice) for the `system`/`init` message and checks that its `session_id`, `permissionMode`
-   and `cwd` are the ones it asked for; then that the registry holds no other live entry with this session id than
-   its own process (the open check a third time, now that its own entry exists). Any difference ends the process and
-   the start.
+9. It waits at most 30 s (a choice) for the process's own registry entry (`sessions/<pid>.json` with this session id
+   and the process's pid), then checks that the registry holds no other live entry with this session id than its own
+   process (the open check a third time, now that its own entry exists). At the first turn's `system`/`init` it
+   checks that its `session_id` and `cwd` are the ones it asked for, and ends the live session if not; the mode is
+   checked at every `init` (see "Plans and the mode"). A missing entry or another holder ends the process and the
+   start. (Corrected while building step 1: this step first waited for `init`, but Claude Code in stream-json mode
+   writes nothing before the first user message except the `SessionStart` hook's `hook_started` and `hook_response`;
+   in the measured run the first `init` came 4 s after start, right after the first user message was written, so a
+   wait for it before any message would never end. The registry entry was written before any message, as for an
+   interactive process.)
 10. It hosts the session as `huddle host` would (its guests' watch-full grants decide who may join), and sends
     `live_state` to the machines that may join it.
 
@@ -2734,8 +2742,13 @@ code nor a token.
 
 **The agent answering its own permission request (R5).** What makes it hard:
 
-- No request on the daemon's socket answers a live permission request, sends a host prompt or binds a page; only a
-  bound page can answer or prompt, and binding needs the code the page shows typed into the daemon's own window.
+- No request on the daemon's socket answers a live permission request, sends a host prompt or binds a page by itself;
+  only a bound page (in step 1, a bound terminal view) can answer or prompt, and binding needs the code the page shows
+  typed into the daemon's own window. A raising action from any other connection (a one-shot `huddle live allow`, the
+  MCP tool, a view that is not bound) only opens a window that shows the whole request and its hash and says that it
+  was asked from a command, which Claude Code may have run to allow its own request; the code goes to the caller.
+  This is the same protection as binding, with the same gap: the caller, an agent's shell among them, gets the code
+  and can ask the person to type it (changed while building step 1, which has no page: see "Built in step 1").
 - Claude Code's tool commands get `/dev/null` as standard input and a file as output, not the socket pair (measured);
   a same-user process cannot open the socket pair through `/proc` (measured, Linux); the inbox socket is closed to
   other sessions by the setting above, whatever the user's own settings file says (measured).
@@ -2852,6 +2865,9 @@ ended without `Ended`, and the page says the same for both.
 
 ### Commands and MCP tools
 
+Step 1 built the terminal form of these and one MCP tool (see "Built in step 1"); the list below is the design with
+the page.
+
 Commands:
 
 - `huddle live`: opens this person's page: the session page if something is live or joined here, else the start page.
@@ -2916,9 +2932,92 @@ that counts as ordinary, individual use is for Anthropic to say, not this docume
 tells the host that guests' turns use the host's plan. OpenAI's Codex terms could not be read from this container
 (the documentation host was blocked): unverified.
 
+### Built in step 1
+
+What step 1 built, and where it differs from the text above (each difference is also said where it applies):
+
+- **A terminal view in place of the page.** `huddle live SESSION` (refused in an agent's shell, as `huddle host` is,
+  by the variables agents set) asks for the start window and, once it is confirmed, is the session's bound view: it
+  prints the stream, one line per event (`--json`: one object per event), and takes typed lines. A line is the host's
+  prompt; `:allow ID`, `:answer ID CHOICE` (a question), `:deny ID [REASON]`, `:stop`, `:take [TEXT]` (take back, and
+  send TEXT if given), `:pass NAME`, `:send CODE` and `:dismiss CODE` (a waiting suggestion), `:end`, and `:quit`
+  (the view closes, the session stays live). Request ids are shown by their first 8 letters and digits, which the
+  commands take too. `huddle live SESSION` on a session that is already live asks for a window "Let a terminal act for
+  you" that binds it; the newest bound view acts. `huddle live` alone shows the live session here, or the live session
+  this machine joined. One-shot commands: `huddle live status`, `end`, `stop`, `allow ID [--choice C]`, `deny ID`,
+  `send TEXT`. A one-shot `allow` or `send` (a host's prompt) is a raising action from a connection that is not bound,
+  so it opens a window (see R5 above); a deny from it carries no reason.
+- **The guest's view** is `huddle join-session` as before: when the host's machine sends `live_state`, it also prints
+  the live stream, and `:stop` stops the guest's own running turn (`live_stop`). A guest's plain line is a suggestion
+  and `:p` a driver's prompt, as in a joined session. When the join ends, the view prints what the stream still holds
+  (the end, say) before it closes.
+- **One MCP tool**, `live`, with an `action` (`start`, `join`, `events`, `send`, `pass`, `take`, `stop`, `allow`,
+  `deny`, `end`, `status`), in place of `live_open` alone: step 1 has no page to open, and one tool keeps the agent's
+  context small. `start` binds no view (the window says so, and the person then runs `huddle live SESSION` to act);
+  `allow`, `send` (a host's prompt), `start` and `pass` each answer with the code of a window the agent is told to
+  hand to its user as their decision. Its description says to use it only when the user asks in their own words and
+  never to answer a request of the agent's own session (`src/skill.md` is unchanged in step 1; the tool's description
+  carries the rule). In step 2, `live_open` becomes an `open` action of this tool.
+- **`live_state`** goes only to joined guests whose machine announced `live-v1` on that link; the broadcast to every
+  machine with a watch-full grant, for the start page, comes with step 2. A new guest gets the state and the kept
+  events at once when they join.
+- **The engine.** `Engine` has the one variant `Claude` (and, in unit tests only, a stand-in that records what it was
+  asked). The engine does not make `live::Event`s itself: it reports what Claude Code said as `live_claude::Out`
+  (`Init`, `Status`, `Text`, `ToolUse`, `ToolDone`, `Ask`, `Cancel`, `Result`, `Exited`), and `daemon::live` turns
+  those into events, so the queue, the permissions, self-started turns and the failure handling stay in one place
+  for both engines. `turn`, `answer`, `interrupt` and `set_mode` hand a line to a writer task and return at once;
+  `close` waits as "Ending" says.
+- **Caps on the host's own view** (choices): an agent message or a tool's output is cut at 256 KiB, with the cut mark;
+  a permission request is never cut (above 1 MiB it is refused, as designed). The guest's caps are those of "What
+  guests see".
+- **The gate's events**: `Gate` and `GateSettled` go to the views when the approval gate asks about a call of a live
+  session (`request` is the tool call's id there).
+- **`huddle turn CODE`** on a live session queues the suggestion as `:send CODE` does; the guest's receipt says
+  released when it is queued.
+- **Debug-only seams**, absent from release builds (CI checks the release binary for their names):
+  `huddle fake-claude-stream` (the stand-in for `claude -p` in stream-json mode, shaped by the messages measured
+  here: no `init` before the first user message, one `init` per turn, `can_use_tool` with `control_response`,
+  interrupt with `control_cancel_request` for a waiting request, `set_permission_mode` answered and followed by a
+  `status`, a self-started turn after a `task_notification`, "Stream closed" when its input closes during a request,
+  a registry entry with `procStart` and `entrypoint: "sdk-cli"`, random UUIDs as request ids),
+  `HUDDLE_TEST_STALE_EPOCH` (a guest's prompts signed for the epoch before), and `HUDDLE_TEST_LIVE_GRACE_MS` and
+  `HUDDLE_TEST_LIVE_END_MS` (the 30-second and 15-minute view limits).
+- **Lock order**, a rule of the code: a run's lock is never taken while `joined` is held; `joined` may be taken while
+  a run's lock is held (the view's state reads it).
+
+Tests: unit tests in `src/live.rs` (the guest's text rules, the modes, hidden characters, the request's hash and
+whole input, a guest's caps with no home path, which actions raise, the wire names), `src/daemon/live_claude.rs` (the
+measured message forms, an allow that sends the input back and nothing more, the arguments), `src/claude.rs` (the
+transcript's mode and model, the registry check with `procStart`) and `src/daemon/live.rs` (the queue writing one turn
+at a time after each `result`; a request that waits, is refused too soon or with another hash, opens only a window
+from a connection that is not bound, and is allowed with the input sent back and no `updatedPermissions`; a deny's
+reason only from the acting view; a guest with no way to answer; take-back stopping a guest's turn and dropping their
+prompts; a self-started turn after a guest drove; the mode set back; an older guest getting no live frame; the agent
+exiting). `tests/e2e/live.py` runs two daemons and the stand-in through the cases its docstring lists (99 checks; 160
+s in its last run here, most of it a drive grant that must run out, about 65 s, and daemon restarts).
+
+**Run against the real Claude Code** (2026-12-22, Claude Code 2.1.354 as `claude --version` reports it, at
+`/opt/node22/bin/claude`, the smallest model, a temporary home and configuration folder with a copy of the sign-in file
+that was deleted afterwards, two Huddle daemons as alice and bob; a script kept outside the repository, run once; three
+child Claude Code processes): `claude -p` made a session in a fresh folder (one turn). alice went live with `huddle live
+SESSION` after the start window: Huddle started Claude Code resuming it, in mode `default` and with the transcript's
+model, and the daemon found the process's own registry entry before it had written any message (this run is what step
+9's correction rests on, beside the measured log). bob joined and got the stream; alice passed to him; his prompt went
+in by itself in the `<huddle-drive>` frame; Claude Code asked to run `touch allowed-...`, the request showed in both
+views, alice allowed it with `:allow`, and the file was made. alice then took back and sent her own prompt with `:take
+TEXT`; Claude Code asked to run `touch denied-...`, she denied it with a reason, the file was never made, and Claude
+Code's tool result and reply carried "alice denied this: not this one". `:end` ended it, printed `cd FOLDER && claude
+--resume ID` with the same session id, and the process's registry entry was gone. `claude --resume ID` in a tmux server
+of the script's own then showed both turns, bob's in its frame and alice's with the denial. The `init`'s `session_id`
+and `cwd` matched what Huddle asked for (the live session would have ended otherwise). The two turns took 3.1 s and 2.8
+s from being written to their `result`, including the 1 s the script waited before answering each request.
+
 ### Build plan
 
-1. **Claude Code engine and commands.** `src/live.rs`, `src/daemon/live.rs`, `src/daemon/live_claude.rs`, the
+1. **Claude Code engine and commands.** (Built; what differs from this item is in "Built in step 1". The guest's
+   terminal view is the ordinary `join-session` view, so `join-session --web` comes with step 2. A self-started turn
+   after a guest drove and take-back during a guest's turn are covered by unit tests; the e2e script takes back during
+   a running turn, not during one being written.) `src/live.rs`, `src/daemon/live.rs`, `src/daemon/live_claude.rs`, the
    registry check in `src/claude.rs`, `Route::Live` in `src/daemon/drive.rs`, the text rules, self-started turns, the
    mode check after each `init`, the requests, the three frames with `live-v1`, `huddle live SESSION|end|status`,
    `join-session --web` (without the page yet: the guest's terminal view prints the events), and a debug-only

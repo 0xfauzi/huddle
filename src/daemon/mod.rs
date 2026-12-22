@@ -15,6 +15,8 @@ mod drive;
 mod gate;
 mod grants;
 mod joined;
+mod live;
+mod live_claude;
 mod mail;
 mod notify;
 mod reason;
@@ -88,6 +90,7 @@ pub async fn run(service: bool) -> Result<()> {
     if daemon.team_state().is_some() {
         daemon.record_start();
         daemon.drive_restart();
+        daemon.live_restart();
         daemon.approvals_recover();
         daemon.gate_start();
     }
@@ -191,6 +194,10 @@ pub struct Daemon {
     joined_changed: Notify,
     /// Woken when a hosted session's hooks say it is idle, for direct releases (`drive`).
     drive_idle: Notify,
+    /// Live sessions, both sides (see `live`). Never held while `joined` or `inner` is taken.
+    live: Mutex<live::State>,
+    /// Woken on every live-session event, for `LiveSince` long-polls.
+    live_changed: Notify,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
@@ -396,6 +403,8 @@ impl Daemon {
             joined: Default::default(),
             joined_changed: Notify::new(),
             drive_idle: Notify::new(),
+            live: Default::default(),
+            live_changed: Notify::new(),
             hooks_seen: Default::default(),
             heard: Default::default(),
             #[cfg(test)]
@@ -483,6 +492,8 @@ impl Daemon {
                     | Request::GateCheck(_)
                     | Request::JoinSession { .. }
                     | Request::JoinedSince { .. }
+                    | Request::LiveSince { .. }
+                    | Request::LiveAct { .. }
             );
             let (this, tx) = (self.clone(), tx.clone());
             // Each request runs on its own task: an inbox long-poll must not block the connection.
@@ -667,6 +678,14 @@ impl Daemon {
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),
+            Request::LiveStart { session, unbound, env, program } => {
+                json!(self.live_start((!unbound).then_some(conn), &session, env, program)?)
+            }
+            Request::LiveSince { session, peek, after, wait_secs } => {
+                json!(self.live_since((!peek).then_some(conn), session, after, wait_secs).await?)
+            }
+            Request::LiveAct { session, action } => json!(self.live_act(conn, session, action).await?),
+            Request::LiveStatus => json!(self.live_status()),
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.

@@ -82,6 +82,8 @@ pub(super) struct FakeNet {
     pub links: HashMap<EndpointId, u64>,
     /// Machines connected whose links do not take these frames (an older Huddle).
     pub older: std::collections::HashSet<EndpointId>,
+    /// Machines whose links take joined-session frames but not live ones (a Huddle from before live sessions).
+    pub no_live: std::collections::HashSet<EndpointId>,
     pub sent: Vec<(EndpointId, Wire)>,
 }
 

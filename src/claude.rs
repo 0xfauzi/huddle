@@ -114,6 +114,11 @@ fn inbound_setting() -> Option<String> {
 
 /// The permission mode a session's transcript last records (Claude Code writes it with the session's entries).
 fn permission_mode(transcript: &std::path::Path) -> Option<String> {
+    last_in(transcript, |v| v.get("permissionMode")?.as_str().map(str::to_string))
+}
+
+/// The last value `pick` finds in the lines of the last 2 MiB of a transcript.
+fn last_in(transcript: &std::path::Path, pick: impl Fn(&serde_json::Value) -> Option<String>) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(transcript).ok()?;
     let len = file.metadata().ok()?.len();
@@ -123,8 +128,84 @@ fn permission_mode(transcript: &std::path::Path) -> Option<String> {
     // The first line may be cut by the seek; it just doesn't parse.
     tail.split(|&b| b == b'\n').rev().find_map(|line| {
         let v: serde_json::Value = serde_json::from_slice(line).ok()?;
-        v.get("permissionMode")?.as_str().map(str::to_string)
+        pick(&v)
     })
+}
+
+/// What a live session starts from: a transcript's last folder, permission mode and model.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TranscriptFacts {
+    pub cwd: Option<String>,
+    pub mode: Option<String>,
+    pub model: Option<String>,
+}
+
+pub fn transcript_facts(transcript: &std::path::Path) -> TranscriptFacts {
+    TranscriptFacts {
+        cwd: last_in(transcript, |v| v.get("cwd")?.as_str().map(str::to_string)),
+        mode: permission_mode(transcript),
+        // An assistant row's model; `<synthetic>` marks rows Claude Code made itself.
+        model: last_in(transcript, |v| {
+            (v.get("type")?.as_str()? == "assistant")
+                .then(|| v["message"]["model"].as_str().map(str::to_string))
+                .flatten()
+                .filter(|m| !m.starts_with('<'))
+        }),
+    }
+}
+
+/// The transcript of the Claude Code session `session_id` under the configuration folder `config`.
+pub fn transcript_in(config: &std::path::Path, session_id: &str) -> Option<std::path::PathBuf> {
+    let file = format!("{session_id}.jsonl");
+    std::fs::read_dir(config.join("projects")).ok()?.flatten().map(|e| e.path().join(&file)).find(|p| p.is_file())
+}
+
+/// A process that has a Claude Code session open, as its registry entry says.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Holder {
+    pub pid: u32,
+    pub cwd: Option<String>,
+}
+
+/// The processes the registry of the configuration folder `config` lists with the session `session_id` open, but
+/// `except`: alive and, on Linux, started when the entry says (`procStart`, field 22 of `/proc/<pid>/stat`), so an
+/// entry left by a killed process whose pid was reused does not count.
+pub fn open_holders(config: &std::path::Path, session_id: &str, except: Option<u32>) -> Vec<Holder> {
+    let Ok(dir) = std::fs::read_dir(config.join("sessions")) else { return Vec::new() };
+    let mut out: Vec<Holder> = dir
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(p).ok()?).ok())
+        .filter(|v| v["sessionId"].as_str() == Some(session_id))
+        .filter_map(|v| {
+            let pid = u32::try_from(v["pid"].as_u64()?).ok()?;
+            let started =
+                v["procStart"].as_str().map(str::to_string).or_else(|| v["procStart"].as_u64().map(|n| n.to_string()));
+            (Some(pid) != except && util::pid_alive(pid) && started_as(pid, started.as_deref()))
+                .then(|| Holder { pid, cwd: v["cwd"].as_str().map(str::to_string) })
+        })
+        .collect();
+    out.sort_by_key(|h| h.pid);
+    out.dedup();
+    out
+}
+
+/// Field 22 of `/proc/<pid>/stat`: when the process started, in clock ticks after boot. Linux only.
+pub fn proc_start(pid: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The command name, field 2, is in parentheses and may hold spaces: count from after its last `)`.
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.split_whitespace().nth(19).map(str::to_string)
+}
+
+/// Whether `pid` started when `recorded` says: on Linux, by `/proc`; elsewhere, and for an entry without one, only
+/// that it is alive (unverified there).
+fn started_as(pid: u32, recorded: Option<&str>) -> bool {
+    match (recorded, cfg!(target_os = "linux")) {
+        (Some(r), true) => proc_start(pid).as_deref() == Some(r),
+        _ => true,
+    }
 }
 
 /// The messaging socket of a live session, by its id or process.
@@ -188,6 +269,43 @@ mod tests {
         std::fs::write(&path, "not json\n{\"type\":\"user\"}\n").unwrap();
         assert_eq!(permission_mode(&path), None, "no mode recorded");
         assert_eq!(permission_mode(&dir.join("missing.jsonl")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn transcript_facts_take_the_last_of_each() {
+        let dir = std::env::temp_dir().join(format!("huddle-facts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.jsonl");
+        let lines = [
+            r#"{"type":"user","cwd":"/a","permissionMode":"default"}"#,
+            r#"{"type":"assistant","cwd":"/a","message":{"model":"m-1"}}"#,
+            r#"{"type":"assistant","cwd":"/b","message":{"model":"<synthetic>"}}"#,
+        ];
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let f = transcript_facts(&path);
+        assert_eq!(f.cwd.as_deref(), Some("/b"));
+        assert_eq!(f.mode.as_deref(), Some("default"));
+        assert_eq!(f.model.as_deref(), Some("m-1"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn open_holders_check_the_pid_and_its_start() {
+        let dir = std::env::temp_dir().join(format!("huddle-holders-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sessions")).unwrap();
+        let me = std::process::id();
+        let start = proc_start(me).unwrap();
+        let entry =
+            |pid: u32, start: &str| format!(r#"{{"pid":{pid},"sessionId":"S1","cwd":"/w","procStart":"{start}"}}"#);
+        std::fs::write(dir.join("sessions/a.json"), entry(me, &start)).unwrap();
+        assert_eq!(open_holders(&dir, "S1", None), vec![Holder { pid: me, cwd: Some("/w".into()) }]);
+        assert!(open_holders(&dir, "S1", Some(me)).is_empty(), "its own process is left out");
+        assert!(open_holders(&dir, "S2", None).is_empty());
+        // A reused pid: the start differs.
+        std::fs::write(dir.join("sessions/a.json"), entry(me, "1")).unwrap();
+        assert!(open_holders(&dir, "S1", None).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

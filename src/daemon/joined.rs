@@ -129,6 +129,9 @@ pub(super) struct Hosted {
     pub(super) taken_back: bool,
     /// The permission mode the session's Claude Code hooks last named (`auto`, `default`, ...), if any.
     pub(super) permission_mode: Option<String>,
+    /// A live session (`daemon::live`): its own daemon runs the agent, so no halt is set and its hooks' end does not
+    /// end hosting; `conn` is 0 and the live session's views keep it.
+    pub(super) live: bool,
 }
 
 /// This machine's join of a teammate's session. One at a time.
@@ -255,7 +258,7 @@ impl Daemon {
     // The network, or a test's stand-in for it.
 
     /// The link `peer` takes joined-session frames on now.
-    fn joined_link_of(&self, peer: &EndpointId) -> Option<u64> {
+    pub(super) fn joined_link_of(&self, peer: &EndpointId) -> Option<u64> {
         #[cfg(test)]
         if let Some(f) = self.fake_joined.lock().unwrap().as_ref() {
             return f.links.get(peer).copied();
@@ -316,6 +319,7 @@ impl Daemon {
                         busy: None,
                         taken_back,
                         permission_mode: None,
+                        live: false,
                     };
                     st.hosted.insert(id.clone(), h);
                     false
@@ -361,11 +365,23 @@ impl Daemon {
     pub(super) fn joined_session_ended(&self, key: &str) {
         let ended: Vec<String> = {
             let st = self.joined.lock().unwrap();
-            st.hosted.values().filter(|h| h.key == key).map(|h| h.session.clone()).collect()
+            // A live session ends with its own process, not with another holder's end.
+            st.hosted.values().filter(|h| h.key == key && !h.live).map(|h| h.session.clone()).collect()
         };
         for id in ended {
             self.end_hosting(&id, &|_| "the session ended".to_string(), "session-ended");
         }
+    }
+
+    /// Ends hosting the live session `id` (`why` as guests are told).
+    pub(super) fn end_hosting_now(&self, id: &str, why: &str) {
+        self.end_hosting(id, &|_| why.to_string(), "live-ended");
+    }
+
+    /// Whether this machine's join is of the session `session` hosted on `peer`'s machine.
+    pub(super) fn joined_with(&self, peer: &EndpointId, session: &str) -> bool {
+        let st = self.joined.lock().unwrap();
+        st.as_guest.as_ref().is_some_and(|g| g.origin == *peer && g.session == session)
     }
 
     /// Ends hosting the session `id`: each guest is told why, and each waiting input of theirs is dropped. A guest who
@@ -566,6 +582,8 @@ impl Daemon {
                 }
                 log(&format!("{person} ({}) joined a hosted session", peer.fmt_short()));
                 self.broadcast_view(&session);
+                // A live session's state and kept events, after the view that says they joined.
+                self.live_joined(&session);
                 self.joined_changed.notify_waiters();
             }
         }
@@ -1220,6 +1238,12 @@ impl Daemon {
                     view.driver.clone().unwrap_or_else(|| view.host.clone())
                 ),
             },
+        };
+        // An end-to-end test stands in for a prompt signed before the driver right changed (debug builds only).
+        #[cfg(debug_assertions)]
+        let epoch = match crate::paths::env_var_os("TEST_STALE_EPOCH") {
+            Some(_) if role == Role::Drive => epoch.saturating_sub(1),
+            _ => epoch,
         };
         let mut nonce = [0u8; 16];
         getrandom::fill(&mut nonce).map_err(|e| anyhow!("no randomness: {e}"))?;

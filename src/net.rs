@@ -162,6 +162,23 @@ pub enum Wire {
         state: String,
         note: String,
     },
+    // Live-session frames. They go only on a link whose other end announced `live::FEATURE` on it (`Net::live_tx`).
+    /// From the host's machine to a joined guest's: the hosted session is live, as `info` says (None: no longer).
+    LiveState {
+        session: String,
+        #[serde(default)]
+        info: Option<Box<crate::live::Info>>,
+    },
+    /// From the host's machine to a joined guest's: one event of the live session, held to the watch-full caps.
+    LiveEvent {
+        session: String,
+        item: Box<crate::live::Item>,
+    },
+    /// From a guest's machine to the host's: stop the turn `turn`, which is the guest's.
+    LiveStop {
+        session: String,
+        turn: u64,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -272,6 +289,9 @@ pub struct Net {
     /// Each teammate's machine that announced `joined::FEATURE`, with the link it did so on: joined-session frames go
     /// on that link only.
     joined_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `live::FEATURE`, with the link it did so on: live frames go on that link
+    /// only.
+    live_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -1134,6 +1154,7 @@ impl Net {
             content_links: Default::default(),
             approval_links: Default::default(),
             joined_links: Default::default(),
+            live_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1341,6 +1362,26 @@ impl Net {
         let links = self.links.lock().unwrap();
         let l = links.get(peer)?;
         announced(&self.joined_links.lock().unwrap(), peer, l.id).then(|| (l.id, l.tx.clone()))
+    }
+
+    /// The link `peer` takes live frames on now, if any: its other end announced `live::FEATURE` on it.
+    pub fn live_link(&self, peer: &EndpointId) -> Option<u64> {
+        let links = self.links.lock().unwrap();
+        let l = links.get(peer)?;
+        announced(&self.live_links.lock().unwrap(), peer, l.id).then_some(l.id)
+    }
+
+    /// Sends a live frame to `peer` on the link `link`, if that is still its link and it takes them there.
+    pub fn send_live(&self, peer: &EndpointId, link: u64, w: Wire) -> bool {
+        let tx = {
+            let links = self.links.lock().unwrap();
+            let Some(l) = links.get(peer).filter(|l| l.id == link) else { return false };
+            if !announced(&self.live_links.lock().unwrap(), peer, l.id) {
+                return false;
+            }
+            l.tx.clone()
+        };
+        tx.send(w).is_ok()
     }
 
     /// The link `peer` takes joined-session frames on now, if any.
@@ -1588,6 +1629,10 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.live_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         // Whatever it asked for on this link ends with it.
         if let Some(daemon) = self.daemon.upgrade() {
@@ -1658,6 +1703,9 @@ impl Net {
                     let has = rem.presence.has(crate::joined::FEATURE)
                         && !crate::paths::test_no_feature(crate::joined::FEATURE);
                     note_feature(&mut self.joined_links.lock().unwrap(), peer, link, current, has);
+                    let has =
+                        rem.presence.has(crate::live::FEATURE) && !crate::paths::test_no_feature(crate::live::FEATURE);
+                    note_feature(&mut self.live_links.lock().unwrap(), peer, link, current, has);
                 }
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
@@ -1747,6 +1795,12 @@ impl Net {
             Wire::JoinLeave { session } => daemon.take_join_leave(peer, link, session),
             Wire::GuestSend { input, text } => daemon.take_guest_send(peer, link, *input, text),
             Wire::GuestReceipt { id, state, note } => daemon.take_guest_receipt(peer, id, state, note),
+            _ if !announced(&self.live_links.lock().unwrap(), &peer, link) => {
+                log(&format!("live-session frame from {} on a link that does not take them: ignored", peer.fmt_short()))
+            }
+            Wire::LiveState { session, info } => daemon.take_live_state(peer, session, info),
+            Wire::LiveEvent { session, item } => daemon.take_live_event(peer, session, *item),
+            Wire::LiveStop { session, turn } => daemon.take_live_stop(peer, link, session, turn),
         }
         Ok(())
     }

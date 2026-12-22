@@ -22,6 +22,7 @@ mod hook;
 mod invite;
 mod ipc;
 mod joined;
+mod live;
 mod mcp;
 mod net;
 mod paths;
@@ -203,6 +204,39 @@ enum ProjectCmd {
     },
     /// End a project: its sessions are no longer shown to anyone through it
     Archive { project: String },
+}
+
+#[derive(Subcommand)]
+enum LiveCmd {
+    /// What is live here, the live session you joined, and Claude Code processes a restart left
+    Status,
+    /// End a live session: Claude Code exits, and you get the command that reopens it
+    End { session: Option<String> },
+    /// Stop the running turn (the host: any; a guest: their own)
+    Stop { session: Option<String> },
+    /// Allow one permission request, once: a window shows it and you confirm it there
+    Allow {
+        /// The request, as the view shows it
+        request: String,
+        /// For a question: the choice
+        #[arg(long)]
+        choice: Option<String>,
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Deny one permission request
+    Deny {
+        request: String,
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Send text: the host's prompt (a window shows it and you confirm it there), or a guest's suggestion, or their
+    /// prompt when they drive
+    Send {
+        text: String,
+        #[arg(long)]
+        session: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -502,6 +536,19 @@ enum Cmd {
         #[arg(long)]
         session: Option<String>,
     },
+    /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, in a view
+    /// in this terminal that shows everything it does; you type prompts and answer its permission requests here.
+    /// `huddle live` alone shows the live session here, or the one you joined
+    #[command(args_conflicts_with_subcommands = true)]
+    Live {
+        #[command(subcommand)]
+        cmd: Option<LiveCmd>,
+        /// The session to start or show: its name, activity id or Claude Code id
+        session: Option<String>,
+        /// One JSON object per line
+        #[arg(long)]
+        json: bool,
+    },
     /// Let a Claude Code session run tool calls again after a take-back ended its turn (no prompt clears that halt)
     Resume {
         /// The session, when more than one has a halt
@@ -583,6 +630,14 @@ enum Cmd {
         #[arg(long, default_value_t = 300)]
         step_ms: u64,
     },
+    /// Debug builds only: stands in for Claude Code in stream-json mode, for the live-session tests. Never contacts a
+    /// model
+    #[cfg(all(debug_assertions, unix))]
+    #[command(hide = true)]
+    FakeClaudeStream {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 #[tokio::main]
@@ -622,6 +677,11 @@ async fn main() -> Result<()> {
         #[cfg(all(debug_assertions, unix))]
         Some(Cmd::FakeClaudeSession { session_id, cwd, log, step_ms }) => {
             fakeclaude::run(&session_id, &cwd, &log, step_ms);
+            std::process::exit(0)
+        }
+        #[cfg(all(debug_assertions, unix))]
+        Some(Cmd::FakeClaudeStream { args }) => {
+            fakeclaude::run_stream(&args);
             std::process::exit(0)
         }
         Some(cmd) => {
@@ -1297,13 +1357,16 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let minutes = u64::try_from(activity::parse_age(&for_)? / 60_000)?;
             let req = Request::Pass { person, session, minutes, direct };
             match link.call::<ConfirmStarted>(req).await {
-                Ok(started) => confirm_flow(&link, started, json).await?,
+                Ok(started) => {
+                    confirm_flow(&link, started, json).await?;
+                }
                 Err(e) => println!("{}", shown(&format!("{e:#}"))),
             }
         }
         Cmd::Take { revoke, session } => {
             println!("{}", shown(&link.call::<String>(Request::Take { session, revoke }).await?));
         }
+        Cmd::Live { cmd, session, json } => live_cmd(&link, cmd, session, json).await?,
         Cmd::Resume { session } => {
             println!("{}", shown(&link.call::<String>(Request::Resume { session }).await?));
         }
@@ -1351,7 +1414,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             unreachable!("handled in main")
         }
         #[cfg(all(debug_assertions, unix))]
-        Cmd::FakeClaudeSession { .. } => unreachable!("handled in main"),
+        Cmd::FakeClaudeSession { .. } | Cmd::FakeClaudeStream { .. } => unreachable!("handled in main"),
     }
     Ok(())
 }
@@ -1768,6 +1831,15 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                 let Some(line) = typed_line(&mut lines).await? else { return Ok::<(), anyhow::Error>(()) };
                 let (send, text) = match line.trim_start() {
                     ":leave" => return Ok(()),
+                    // A live session: stop the running turn, if it is this guest's.
+                    ":stop" => {
+                        let req = Request::LiveAct { session: None, action: live::Action::Stop };
+                        match link.call::<LiveActed>(req).await {
+                            Ok(a) => println!("{}", shown(&a.said)),
+                            Err(e) => eprintln!("{}", shown(&format!("{e:#}"))),
+                        }
+                        continue;
+                    }
                     // The grantee may revoke its own grant: the host's machine then drives again.
                     ":give-back" => {
                         let grant = drive_grant.lock().unwrap().clone();
@@ -1803,11 +1875,61 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
         }
     };
     let events = follow_session(link, v.host.clone(), v.session.clone(), wants_content(false, agent_shell()), json);
-    tokio::select! {
+    // A live session's stream, once the host's machine sends one.
+    let live_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let print_live = move |page: &LivePage| {
+        let agent = page.info.as_ref().map(|i| i.agent.clone()).unwrap_or_default();
+        for item in &page.items {
+            if json {
+                println!("{}", typed("live", serde_json::json!(item)));
+            } else {
+                println!("{}", shown(&live::line(item, &agent)));
+            }
+        }
+    };
+    let live_events = {
+        let (link, id, seen) = (link.clone(), v.session.clone(), live_seen.clone());
+        async move {
+            let mut after = 0u64;
+            let mut said = false;
+            loop {
+                let req = Request::LiveSince { session: Some(id.clone()), peek: true, after, wait_secs: 30 };
+                match link.call::<LivePage>(req).await {
+                    Ok(page) if page.role == "guest" => {
+                        if !said && !json {
+                            said = true;
+                            println!(
+                                "This session is live: you see everything Claude does. :stop stops your own turn."
+                            );
+                        }
+                        print_live(&page);
+                        after = page.last.max(after);
+                        seen.store(after, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    _ => tokio::time::sleep(Duration::from_secs(2)).await,
+                }
+            }
+            #[allow(unreachable_code)]
+            Ok::<(), anyhow::Error>(())
+        }
+    };
+    let r = tokio::select! {
         r = rows => r,
         r = keys => r,
         r = events => r,
+        r = live_events => r,
+    };
+    // The join ended: what the live stream still holds (its end, say) is shown before the view closes.
+    let after = live_seen.load(std::sync::atomic::Ordering::Relaxed);
+    if after > 0 {
+        let req = Request::LiveSince { session: Some(v.session.clone()), peek: true, after, wait_secs: 1 };
+        if let Ok(page) = link.call::<LivePage>(req).await
+            && page.role == "guest"
+        {
+            print_live(&page);
+        }
     }
+    r
 }
 
 /// The team as `--json` gives it: `set_up_for` names the agents set up, when setup ran. `with_link`: with the team link
@@ -2201,7 +2323,211 @@ fn parse_pin(s: &str, flag: &str) -> anyhow::Result<(String, iroh::EndpointId)> 
 }
 
 /// Shows the code for a confirmation window, and what came of it.
-async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<()> {
+/// `huddle live ...`.
+async fn live_cmd(
+    link: &std::sync::Arc<Link>,
+    cmd: Option<LiveCmd>,
+    session: Option<String>,
+    json: bool,
+) -> Result<()> {
+    let act = |session: Option<String>, action: live::Action| Request::LiveAct { session, action };
+    let say = |acted: LiveActed| async move {
+        println!("{}", shown(&acted.said));
+        if let Some(c) = acted.confirm {
+            confirm_flow(link, c, false).await?;
+        }
+        Ok::<(), anyhow::Error>(())
+    };
+    match cmd {
+        Some(LiveCmd::Status) => {
+            let lines: Vec<String> = link.call(Request::LiveStatus).await?;
+            for l in lines {
+                println!("{}", shown(&l));
+            }
+        }
+        Some(LiveCmd::End { session }) => say(link.call(act(session, live::Action::End)).await?).await?,
+        Some(LiveCmd::Stop { session }) => say(link.call(act(session, live::Action::Stop)).await?).await?,
+        Some(LiveCmd::Deny { request, session }) => {
+            let answer = live::Answer::Deny { message: String::new() };
+            let hash = live_hash(link, session.clone(), &request).await?.unwrap_or_default();
+            say(link.call(act(session, live::Action::Answer { request, hash, answer })).await?).await?
+        }
+        Some(LiveCmd::Allow { request, choice, session }) => {
+            let Some(hash) = live_hash(link, session.clone(), &request).await? else {
+                bail!("No permission request {request} waits.");
+            };
+            let answer = live::Answer::Allow { answers: choice.map(serde_json::Value::String) };
+            say(link.call(act(session, live::Action::Answer { request, hash, answer })).await?).await?
+        }
+        Some(LiveCmd::Send { text, session }) => {
+            let action = live::Action::Prompt { text: text.clone(), seen: 0, take: false };
+            match link.call::<LiveActed>(act(session.clone(), action)).await {
+                Ok(a) => say(a).await?,
+                // Not a host here: the guest's input.
+                Err(_) => say(link.call(act(session, live::Action::Input { text })).await?).await?,
+            }
+        }
+        None => {
+            if agent_shell() {
+                bail!(
+                    "A live view sends prompts as you and answers Claude Code's permission requests: run `{CLI} live` \
+                     in your own terminal, not through an agent."
+                );
+            }
+            if let Some(s) = &session {
+                let page: Result<LivePage> = link
+                    .call(Request::LiveSince { session: Some(s.clone()), peek: true, after: u64::MAX, wait_secs: 0 })
+                    .await;
+                let live_here = page.as_ref().is_ok_and(|p| p.role == "host" && !p.ended);
+                let program = agent::find_bin("claude").map(|p| p.display().to_string());
+                let env: Vec<(String, String)> = std::env::vars().collect();
+                let req = Request::LiveStart { session: s.clone(), unbound: false, env, program };
+                match link.call::<ConfirmStarted>(req).await {
+                    Ok(started) => {
+                        let what = if live_here { "lets this terminal act in it" } else { "starts it" };
+                        println!("Confirming the window {what}.");
+                        if confirm_flow(link, started, json).await? != ConfirmState::Confirmed && !live_here {
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) if live_here => println!("{}", shown(&format!("{e:#}: this view only watches."))),
+                    Err(e) => return Err(e),
+                }
+            }
+            live_view(link, session, json).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The hash of the waiting permission request `request` (its id or the start of it), from the stream.
+async fn live_hash(link: &std::sync::Arc<Link>, session: Option<String>, request: &str) -> Result<Option<String>> {
+    let page: LivePage = link.call(Request::LiveSince { session, peek: true, after: 0, wait_secs: 0 }).await?;
+    Ok(page.items.iter().rev().find_map(|i| match &i.event {
+        live::Event::Ask { request: r, hash, .. } if r == request || live::short_id(r) == request => Some(hash.clone()),
+        _ => None,
+    }))
+}
+
+/// The view of a live session: its stream as lines, and what is typed as actions. Lines starting with `:` are
+/// commands; anything else is a prompt (the host's, or a guest's suggestion or prompt).
+async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: bool) -> Result<()> {
+    let asks: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, String>>> = Default::default();
+    let state: std::sync::Arc<std::sync::Mutex<(String, u64, String)>> = Default::default();
+    let stream = {
+        let (link, session, asks, state) = (link.clone(), session.clone(), asks.clone(), state.clone());
+        async move {
+            let mut after = 0u64;
+            let mut said_role = String::new();
+            loop {
+                let req = Request::LiveSince { session: session.clone(), peek: false, after, wait_secs: 30 };
+                let page: LivePage = link.call(req).await?;
+                if page.role != said_role && !json {
+                    said_role = page.role.clone();
+                    match page.role.as_str() {
+                        "starting" => println!("Starting Claude Code..."),
+                        "host" => println!(
+                            "Type a prompt and Enter to send it. :allow ID  :answer ID CHOICE  :deny ID [REASON]  :stop  \
+                             :take [TEXT]  :pass NAME  :send CODE  :dismiss CODE  :end  :quit (the session stays live)"
+                        ),
+                        "guest" => println!("Type a line to suggest it (or, when you drive, to send it). :stop  :quit"),
+                        _ => {}
+                    }
+                }
+                if page.not_kept > 0 && !json {
+                    println!("({} earlier events were not kept)", page.not_kept);
+                }
+                *state.lock().unwrap() = (
+                    page.role.clone(),
+                    page.info.as_ref().map_or(0, |i| i.version),
+                    page.info.as_ref().map(|i| i.agent.clone()).unwrap_or_default(),
+                );
+                let agent = state.lock().unwrap().2.clone();
+                for item in &page.items {
+                    if let live::Event::Ask { request, hash, .. } = &item.event {
+                        asks.lock().unwrap().insert(live::short_id(request), hash.clone());
+                    }
+                    if json {
+                        println!("{}", typed("event", serde_json::json!(item)));
+                    } else {
+                        println!("{}", shown(&live::line(item, &agent)));
+                    }
+                }
+                after = page.last.max(after);
+                if page.ended {
+                    return Ok::<(), anyhow::Error>(());
+                }
+            }
+        }
+    };
+    let keys = {
+        let (link, session, asks, state) = (link.clone(), session.clone(), asks.clone(), state.clone());
+        async move {
+            let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(tokio::io::stdin()));
+            loop {
+                let Some(line) = typed_line(&mut lines).await? else { return Ok::<(), anyhow::Error>(()) };
+                let t = line.trim();
+                if t.is_empty() {
+                    continue;
+                }
+                let (role, seen, _) = state.lock().unwrap().clone();
+                let hash = |id: &str| asks.lock().unwrap().get(&live::short_id(id)).cloned().unwrap_or_default();
+                let words: Vec<&str> = t.splitn(3, ' ').collect();
+                let action = match words.as_slice() {
+                    [":quit"] => return Ok(()),
+                    [":stop"] => live::Action::Stop,
+                    [":end"] => live::Action::End,
+                    [":take"] => live::Action::Take,
+                    [":take", rest @ ..] => live::Action::Prompt { text: rest.join(" "), seen, take: true },
+                    [":pass", name] => live::Action::Pass { person: name.to_string() },
+                    [":send", code] => live::Action::Send { code: code.to_string(), seen },
+                    [":dismiss", code] => live::Action::Dismiss { code: code.to_string() },
+                    [":allow", id] => live::Action::Answer {
+                        request: id.to_string(),
+                        hash: hash(id),
+                        answer: live::Answer::Allow { answers: None },
+                    },
+                    [":answer", id, choice] => live::Action::Answer {
+                        request: id.to_string(),
+                        hash: hash(id),
+                        answer: live::Answer::Allow { answers: Some(serde_json::Value::String(choice.to_string())) },
+                    },
+                    [":deny", id, rest @ ..] => live::Action::Answer {
+                        request: id.to_string(),
+                        hash: hash(id),
+                        answer: live::Answer::Deny { message: rest.join(" ") },
+                    },
+                    [c, ..] if c.starts_with(':') => {
+                        eprintln!("Unknown command {c}.");
+                        continue;
+                    }
+                    _ if role == "guest" => live::Action::Input { text: line.clone() },
+                    _ => live::Action::Prompt { text: line.clone(), seen, take: false },
+                };
+                match link.call::<LiveActed>(Request::LiveAct { session: session.clone(), action }).await {
+                    Ok(a) => {
+                        println!("{}", shown(&a.said));
+                        if let Some(c) = a.confirm {
+                            let link = link.clone();
+                            tokio::spawn(async move {
+                                if let Err(e) = confirm_flow(&link, c, false).await {
+                                    eprintln!("{e:#}");
+                                }
+                            });
+                        }
+                    }
+                    Err(e) => eprintln!("{}", shown(&format!("{e:#}"))),
+                }
+            }
+        }
+    };
+    tokio::select! {
+        r = stream => r,
+        r = keys => r,
+    }
+}
+
+async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<ConfirmState> {
     let wait = format!(
         "A Huddle window is open on this computer's screen. Check what it says, then type this code into it: \
          {}\nWaiting for the window (up to {} minutes)...",
@@ -2222,7 +2548,7 @@ async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json
             } else {
                 println!("{}", shown(&status.message));
             }
-            return Ok(());
+            return Ok(status.state);
         }
     }
 }

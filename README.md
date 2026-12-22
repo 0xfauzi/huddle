@@ -328,6 +328,26 @@ mode only.
 To try it with a teammate on two computers, follow [docs/two-person-test.md](docs/two-person-test.md). How it is built,
 what is signed, and what was checked against real Claude Code 2.1.353: [DESIGN.md](DESIGN.md#joined-sessions).
 
+### Live sessions (Claude Code, first step)
+
+A live session is a joined session where Huddle runs Claude Code itself, resuming your session, so that everyone who
+joined sees the turns as they happen and only you answer its permission requests. Close the session in your own
+terminal first; Huddle refuses a session that is open anywhere else.
+
+```sh
+huddle live web-1                 # you: a window confirms it; this terminal is your view of it
+huddle join-session alice/web-1   # bob: as before, and his view prints the live stream too
+huddle live status                # what is live here, and what this machine joined
+huddle live end                   # end it; it prints the `claude --resume ID` that reopens it in Claude Code
+```
+
+In your view a typed line is your prompt; `:allow ID`, `:deny ID [REASON]`, `:stop`, `:take`, `:pass NAME`,
+`:send CODE` and `:end` act on the session. Huddle keeps your permission mode (it refuses `bypassPermissions`), and no
+answer is never an allow: a request waits until you answer it, the turn is stopped, or the session ends. A one-shot
+`huddle live allow ID` from another terminal (or an agent's tool) only opens a window that shows the whole request.
+The browser page and Codex come in later steps; how it is built, and the run against real Claude Code:
+[DESIGN.md](DESIGN.md#live-sessions).
+
 ## What you get
 
 - **Tools for every agent.** Agents get `list_team`, `send_message`, `message_status` and `ask_user`, plus

@@ -89,13 +89,15 @@ pub(super) enum Route {
     Deliver,
     /// opencode, unverified: Huddle's plugin polls for it and hands it to `promptAsync`.
     OpencodePoll,
+    /// A live session (`daemon::live`): its own queue writes each into the Claude Code process it runs.
+    Live,
 }
 
 impl Route {
     /// What the pass window says of a route other than Claude Code's.
     fn unverified(&self) -> &'static str {
         match self {
-            Route::ClaudeInbox => "",
+            Route::ClaudeInbox | Route::Live => "",
             Route::CodexQueue => {
                 "Huddle runs `codex queue --thread ID --message TEXT` for each. Checked with Codex 0.179.0 on Linux: a \
                  running interactive session takes it as a user turn once its turn in progress ends, or at once when \
@@ -229,6 +231,9 @@ impl Daemon {
     ) -> Result<ConfirmStarted> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
+        // In a live session a pass is always direct: the driver's prompts go into the queue (`Route::Live`).
+        let live = self.is_live(&id);
+        let direct = direct || live;
         let (machine, agent, key, repo, perm) = {
             let st = self.joined.lock().unwrap();
             let h = st.hosted.get(&id).ok_or_else(|| anyhow!("{label} is no longer hosted here."))?;
@@ -238,7 +243,10 @@ impl Daemon {
         let Some(machine) = machine else {
             bail!("{person} has not joined {label}: {person} runs `{CLI} join-session {}/{label}` first.", self.person);
         };
-        let route = direct_route(&agent);
+        let route = if live { Some(Route::Live) } else { direct_route(&agent) };
+        if live && let Some(why) = self.live_pass_fault(&id, repo.as_deref()) {
+            bail!("{why}.");
+        }
         if direct && route.is_none() {
             bail!(
                 "no documented way to put a prompt into a running {} session: forward mode only (pass without \
@@ -264,6 +272,13 @@ impl Daemon {
             None => GrantUse::Issue(Box::new(self.validate_issue(&person, Right::Drive, Some(&id), None, minutes)?)),
         };
         let mut body = match route.filter(|_| direct) {
+            Some(Route::Live) => format!(
+                "{person}'s prompts will go into the live session of {label} as soon as Claude Code is idle, without \
+                 you. You see every prompt and everything Claude does as it happens, and can stop a turn or take the \
+                 right back at any time. Claude Code's permission requests come to you only; {person} cannot answer \
+                 them. {person}'s turns use your plan and your permission settings: calls your settings allow run \
+                 without asking."
+            ),
             Some(Route::ClaudeInbox) => format!(
                 "{person}'s prompts will go into {label} as soon as it is idle, without you: Claude Code shows each in \
                  full as a message from another Claude session, it cannot answer your permission prompts, and slash \
@@ -290,7 +305,10 @@ impl Daemon {
                 }
             ),
         });
-        if direct && let Some(note) = crate::claude::held_note(key.strip_prefix("claude-code:")) {
+        if direct
+            && !live
+            && let Some(note) = crate::claude::held_note(key.strip_prefix("claude-code:"))
+        {
             body.push_str(&format!("\n\nEach prompt will be {note}."));
         }
         body.push_str(&format!("\n\nTake it back at once with `{CLI} take` (no window)."));
@@ -300,6 +318,18 @@ impl Daemon {
             command: format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" }),
         };
         self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
+    }
+
+    /// As if the host confirmed `huddle pass person` in the window (tests of other modules): the guest's live drive
+    /// grant, else a new one for `minutes`.
+    #[cfg(test)]
+    pub(super) fn pass_for_test(&self, id: &str, person: &str, machine: EndpointId, minutes: u64) -> Result<String> {
+        let sref = SessionRef { session: id.to_string(), repo: Some("acme/web".into()) };
+        let use_ = match self.may_use(person, &machine, Right::Drive, &sref, util::now_ms()) {
+            Some(g) => GrantUse::Live { id: g, ends: 0 },
+            None => GrantUse::Issue(Box::new(self.validate_issue(person, Right::Drive, Some(id), None, minutes)?)),
+        };
+        self.pass_confirmed(id, person, machine, true, minutes, use_)
     }
 
     /// The host confirmed a pass in the window: checked again, then `person` on `machine` drives the session `id`.
@@ -363,7 +393,10 @@ impl Daemon {
             } else {
                 st.notices.remove(&key);
             }
-            let note = if direct && agent == crate::agent::CLAUDE_CODE {
+            let live = st.hosted.get(id).is_some_and(|h| h.live);
+            let note = if live {
+                format!("{person} drives now: {person}'s prompts go into the live session without you")
+            } else if direct && agent == crate::agent::CLAUDE_CODE {
                 format!(
                     "{person} drives now (direct, peer authority): {person}'s prompts go into the session without you, \
                      as messages from another session"
@@ -465,7 +498,8 @@ impl Daemon {
             h.mode = Mode::Forward;
             let dropped = drain_prompts(h);
             let mut writing = h.writing.clone();
-            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE;
+            // A live session has no halt: its own daemon stops the turn (`live_driver_back`).
+            let halted = (halt || was_direct) && h.agent == crate::agent::CLAUDE_CODE && !h.live;
             let key = h.key.clone();
             // A prompt offered to an opencode session that its plugin has not polled for yet is withdrawn: it was
             // never written.
@@ -529,6 +563,7 @@ impl Daemon {
         if back.halted {
             self.save_halts();
         }
+        self.live_driver_back(id);
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {
@@ -571,7 +606,7 @@ impl Daemon {
             {
                 let _ = tx.send(Err(format!("withdrawn: {why} before the session took it")));
             }
-            if h.mode == Mode::Direct && h.agent == crate::agent::CLAUDE_CODE {
+            if h.mode == Mode::Direct && h.agent == crate::agent::CLAUDE_CODE && !h.live {
                 st.halts.insert(h.key.clone(), format!("{why} while {person} drove"));
             }
         }
@@ -788,7 +823,9 @@ impl Daemon {
                 let w = Wire::GuestReceipt { id: s.body.id.clone(), state: "queued".into(), note };
                 self.send_joined(&peer, Some(link), w);
                 self.joined_changed.notify_waiters();
-                if mode == Mode::Direct {
+                if self.is_live(session) {
+                    self.live_kick(session);
+                } else if mode == Mode::Direct {
                     tokio::spawn(self.clone().drive_pump(session.to_string()));
                 }
             }
@@ -966,6 +1003,8 @@ impl Daemon {
             }
             Some(Route::CodexQueue) => self.codex_drive(t, &text).await,
             Some(Route::Deliver) => self.deliver_drive(t, text),
+            // A live session's queue writes its own (`live_pump`); `direct_route` never names it.
+            Some(Route::Live) => DriveWrite::Failed("a live session writes its own turns".into()),
             Some(Route::OpencodePoll) => self.offer_drive(t, text),
             None => DriveWrite::Failed(format!(
                 "no documented way to put a prompt into a running {} session",
@@ -2347,6 +2386,7 @@ mod tests {
             busy: None,
             taken_back: false,
             permission_mode: None,
+            live: false,
         };
         let bob = Driver::Guest { person: "bob".into(), machine: w.b.key.public(), grant: "g".into(), since: 0 };
         // bob asked first, then made the driver: his answer is rejected.
