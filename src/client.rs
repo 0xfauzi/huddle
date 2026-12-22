@@ -296,15 +296,55 @@ pub fn start_next_daemon() -> Result<std::process::Child> {
     spawn_daemon(Some("--after"))
 }
 
+/// The same, for a daemon the service manager started whose login service the page has since turned off. Under
+/// systemd, a child stays in the service's control group, which systemd empties once this daemon exits: it would
+/// stop the very daemon meant to take over. So the next one starts in a scope of its own (`systemd-run --scope`),
+/// and only where that cannot be done (no user systemd) as a plain child. launchd ends only the job's own process
+/// group, which the next one is out of already.
+pub fn start_next_daemon_out_of_service() -> Result<std::process::Child> {
+    if cfg!(target_os = "linux") {
+        let mut scoped = daemon_command(
+            "systemd-run",
+            &["--user", "--scope", "--quiet", "--collect", "--description=Huddle daemon", "--"],
+            Some("--after"),
+        )?;
+        if let Ok(mut c) = spawn(&mut scoped) {
+            // systemd-run gives up at once when it cannot make the scope; once made, it becomes the daemon.
+            for _ in 0..20 {
+                match c.try_wait() {
+                    Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+                    Ok(Some(_)) | Err(_) => return start_next_daemon(),
+                }
+            }
+            return Ok(c);
+        }
+    }
+    start_next_daemon()
+}
+
 fn spawn_daemon(flag: Option<&str>) -> Result<std::process::Child> {
+    spawn(&mut daemon_command("", &[], flag)?)
+}
+
+/// `huddle daemon [flag]`, logging to `~/.huddle/daemon.log`, run by `wrapper` (with its own arguments) if not empty.
+fn daemon_command(wrapper: &str, args: &[&str], flag: Option<&str>) -> Result<Command> {
     paths::ensure_home()?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(paths::log())?;
-    let mut cmd = Command::new(crate::util::current_exe()?);
+    let exe = crate::util::current_exe()?;
+    let mut cmd = if wrapper.is_empty() { Command::new(&exe) } else { Command::new(wrapper) };
+    if !wrapper.is_empty() {
+        cmd.args(args).arg(&exe);
+    }
     cmd.arg("daemon").args(flag).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    Ok(cmd)
+}
+
+/// Starts `cmd` detached from this process group (and on Windows, from this console).
+fn spawn(cmd: &mut Command) -> Result<std::process::Child> {
     #[cfg(unix)]
-    let child = std::os::unix::process::CommandExt::process_group(&mut cmd, 0).spawn()?;
+    let child = std::os::unix::process::CommandExt::process_group(cmd, 0).spawn()?;
     #[cfg(windows)]
-    let child = detach(&mut cmd)?;
+    let child = detach(cmd)?;
     Ok(child)
 }
 

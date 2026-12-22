@@ -957,6 +957,10 @@ impl Daemon {
                         let _ = crate::client::start_next_daemon();
                     }
                 }
+                // Started by a login service the page turned off since: the next one must not be the service's.
+                Next::Own if as_service => {
+                    let _ = crate::client::start_next_daemon_out_of_service();
+                }
                 Next::Own => {
                     let _ = crate::client::start_next_daemon();
                 }
