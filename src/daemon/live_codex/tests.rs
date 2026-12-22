@@ -28,7 +28,7 @@ fn hooks(list: Vec<Value>) -> Value {
 }
 
 fn resume(policy: Value, sandbox: &str, reviewer: &str, status: &str) -> Value {
-    json!({ "model": "gpt-6-luna", "modelProvider": "openai", "serviceTier": "default", "disabledPluginIds": [],
+    json!({ "model": "codex-test-model", "modelProvider": "openai", "serviceTier": "default", "disabledPluginIds": [],
             "cwd": "/w", "runtimeWorkspaceRoots": ["/w"], "instructionSources": [], "approvalPolicy": policy,
             "approvalsReviewer": reviewer,
             "sandbox": { "type": sandbox, "writableRoots": [], "networkAccess": false, "excludeTmpdirEnvVar": false,
@@ -114,7 +114,7 @@ fn the_measured_answers_give_the_thread_s_facts() {
     assert_eq!(f.sandbox, "workspaceWrite");
     assert_eq!(f.reviewer, "user");
     assert_eq!(f.cwd, "/w");
-    assert_eq!(f.model.as_deref(), Some("gpt-6-luna"));
+    assert_eq!(f.model.as_deref(), Some("codex-test-model"));
     assert_eq!(f.running, None);
     assert_eq!(f.gate, Gate::Missing);
     assert!(f.version.starts_with("codex-tui/0.179.0"));
