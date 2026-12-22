@@ -330,6 +330,8 @@ try:
     check("alice makes a passkey on the relay's register page; it shows six words", len(words.split()) == 6, json.dumps(r))
     browser("place", who="bob", place="team")
     p = browser("panel", who="bob", want=words)
+    browser("shot", who="bob", name="owner-team-bind-ask-1440", width=1440, height=900, scale=2)
+    browser("size", who="bob", width=1100, height=800)
     check("bob's page shows alice's request with the same six words", words in p.get("text", ""), p.get("text"))
     r = browser("bind")
     code = re.search(r"Type (\w+) into", r.get("said", ""))
@@ -517,6 +519,10 @@ try:
     check("G5. Given, confirmed with her passkey", "Gave" in r.get("said", ""), json.dumps(r)[:600])
     check("G6. bob's computer checked the passkey and holds the grant", until(held, 20), cli("bob", "grants") + log_of("bob")[mark:][-1500:])
 
+    out = cli("alice", "invite", "--me")
+    check("I1. the workspace makes no words for another computer of alice's, and says where to make them",
+          "No words were made" in out and "screen" in out, out)
+
     # Projects: what lets more in counts only with the passkey.
     out = cli("alice", "project", "create", "tools", cwd=REPO)
     check("alice makes project tools from the workspace (only she is in it)", "tools" in out, out)
@@ -535,6 +541,7 @@ try:
     check("P1. the agent signs bob into tools without a passkey: bob's computer does not count it", not bob_in_tools(),
           cli("bob", "project"))
     browser("place", who="alice", project="tools")
+    browser("press", who="alice", name="tools", quick=True)
     browser("press", who="alice", name="The project tools: people, repositories, rules", quick=True)
     t = browser("panel", who="alice", want="Yours.")
     browser("shot", who="alice", name="project-panel")
@@ -562,6 +569,9 @@ try:
     check("N2. alice's page says, beside the call, that bob's computer did not take the allow, and why",
           "did not take your allow" in seen.get("text", "") and "signature" in seen.get("text", ""), json.dumps(seen)[-600:])
     browser("shot", who="alice", name="not-taken")
+    browser("shot", who="alice", name="owner-allow-not-taken-1440", width=1440, height=900, scale=2)
+    browser("shot", who="alice", name="owner-allow-not-taken-400-dark", width=400, height=900, dark=True, scale=2)
+    browser("size", who="alice", width=1100, height=800, dark=False)
     r = browser("allow")
     code_, out_, err_ = done(g)
     check("N3. alice allows it again with her passkey: the call runs", code_ == 0 and "Allowed" in r.get("said", ""),
@@ -578,7 +588,8 @@ try:
     for name, place, w in (("computer", "computer", 1440), ("team", "team", 1440)):
         browser("place", who="alice", place=place)
         for width, dark in ((w, False), (720, True), (400, False)):
-            sh = browser("shot", who="alice", name=f"owner-{name}-{width}{'-dark' if dark else ''}", width=width, height=900, dark=dark, scale=2)
+            sh = browser("shot", who="alice", name=f"owner-{name}-{width}{'-dark' if dark else ''}", width=width, height=900, dark=dark,
+                         scale=2, sel="#pkey9" if name == "computer" and width < 1440 else None)
             check(f"the {name} page fits at {width} wide{' (dark)' if dark else ''}", not sh.get("overflow"), json.dumps(sh))
         browser("size", who="alice", width=1100, height=800, dark=False)
 
@@ -613,6 +624,9 @@ finally:
         relay.terminate()
         relay.wait(timeout=10)
 
+if not os.environ.get("HUDDLE_E2E_KEEP"):
+    import shutil
+    shutil.rmtree(D, ignore_errors=True)
 failed = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(failed)} of {len(results)} checks passed" + (f"; failed: {failed}" if failed else ""))
 sys.exit(1 if failed else 0)

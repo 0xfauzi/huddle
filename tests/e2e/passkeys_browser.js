@@ -138,22 +138,33 @@ const cmds = {
   async text({ who }) { return { text: await body(pages[who]), status: await status(pages[who]) }; },
   async press({ who, name, quick }) {
     const p = pages[who], before = await status(p);
-    await button(p, name).click();
+    try { await button(p, name).click({ timeout: 15000 }); } catch (e) {
+      const names = await p.evaluate(() => [...document.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.textContent).filter(Boolean));
+      throw new Error(`no button ${name}; the buttons: ${names.join(' | ')}`);
+    }
     if (quick) { await p.waitForTimeout(400); return { text: await body(p) }; }
     const said = await outcome(p, before).catch(() => status(p));
     return { said, text: await body(p) };
   },
-  async shot({ who, name, width, height, dark, scale }) {
+  async shot({ who, name, width, height, dark, scale, sel }) {
     const p = pages[who];
     if (width) await p.setViewportSize({ width, height: height || 900 });
     if (dark != null) await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+    if (sel) await p.evaluate(sel => document.querySelector(sel)?.scrollIntoView({ block: 'start' }), sel);
     let f;
     if (scale && scale > 1) {
+      // The page at the device scale, whole (to 6000 CSS pixels): Chromium's own capture, as Playwright's keeps 1.
       const s = await ctx.newCDPSession(p);
       const vp = p.viewportSize();
       await s.send('Emulation.setDeviceMetricsOverride', { width: vp.width, height: vp.height, deviceScaleFactor: scale, mobile: false });
-      f = await shot(p, name);
+      await p.waitForTimeout(300);
+      const { cssContentSize: c } = await s.send('Page.getLayoutMetrics');
+      const { data } = await s.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: vp.width, height: Math.min(Math.ceil(c.height), 6000), scale: 1 } });
+      f = path.join(shots, name + '.png');
+      fs.writeFileSync(f, Buffer.from(data, 'base64'));
       await s.send('Emulation.clearDeviceMetricsOverride');
+      await s.detach();
     } else f = await shot(p, name);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     return { file: f, overflow: wide };

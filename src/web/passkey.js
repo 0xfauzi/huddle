@@ -69,7 +69,7 @@ function register() {
   if (!w) { said = { t: 'Your browser kept the page from opening. Let this page open pop-ups, then press again.', bad: true }; redraw(); return; }
   adding = true; redraw();
   flow = { w, watch: 0 };
-  const end = t => { clearInterval(flow?.watch); removeEventListener('message', on); flow = null; adding = false; if (t) said = t; load(); redraw(); };
+  const end = t => { clearInterval(flow?.watch); removeEventListener('message', on); flow = null; adding = false; if (t) said = { ...t, n: S?.passkeys || 0 }; load(); redraw(); };
   const on = async e => {
     if (!flow?.r || e.origin !== flow.r.origin || e.source !== w) return;
     const d = e.data || {};
@@ -97,7 +97,7 @@ HUD.passkey = {
        did not take comes back as it was): read again, then draw again */
     if ((!w && S && !seen.has(id)) || Date.now() - loadedAt > 5000) { seen.add(id); load(); }
     if (!w || !w.not_taken) return null;
-    return h('span', { cls: 'pkey9n', role: 'alert' }, `${w.owner}\u2019s computer did not take your allow: ${String(w.not_taken).replace(/^not taken:\s*/, '')} Nothing ran. Allow it again, or refuse it.`);
+    return h('span', { cls: 'pkey9n', role: 'alert' }, `${w.owner}\u2019s computer did not take your allow: ${String(w.not_taken).replace(/^not taken:\s*/, '').replace(/[.\s]*$/, '.')} Nothing ran. Allow it again, or refuse it.`);
   },
   /* the note on a page whose window cannot open here: what the passkey covers, or how to have one */
   note() {
@@ -109,6 +109,8 @@ HUD.passkey = {
   /* the Computer page's part: on a computer without a screen, the person's passkeys */
   section() {
     if (!S || !S.no_screen) return null;
+    /* what was said on adding a passkey (bind it) is old once a teammate bound it */
+    if (said && !said.bad && said.n != null && (S.passkeys || 0) > said.n) said = null;
     const sec = h('section', { cls: 'pkey9', id: 'pkey9', 'aria-labelledby': 'pkey9h' }, h('h2', { cls: 'h9 mt4', id: 'pkey9h' }, 'Your passkey'));
     sec.append(h('p', {}, 'This computer has no screen only you reach, and an agent here acts as you. What your teammates\u2019 computers act on you confirm with a passkey, on your team\u2019s relay; their computers check it themselves. It does not stop an agent with a shell from what it can do on this computer.'));
     if (S.why_not) sec.append(h('p', { cls: 'bad' }, S.why_not));
