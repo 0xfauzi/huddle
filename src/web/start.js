@@ -153,8 +153,8 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim(),yl=
   if(ui.relayTest==='ok')f.append(h('p',{cls:'ra9r',role:'status'},mark(true),h('span',{},ui.relayMsg||'It answered.')));
   if(ui.relayTest==='bad')f.append(h('p',{cls:'ra9r',role:'alert'},mark(false),h('span',{},h('b',{},`${ui.relayUrl.trim()||'The relay'} did not answer. `),ui.relayMsg||'',' Check the address, that the server runs, and that its firewall lets computers in.')),D.row(D.lnk('None yet, for now',()=>{ui.relay='none';ui.relayTest=null;C.redraw()})))}
  if(ui.relay==='none')f.append(D.say(`Computers that cannot reach each other directly do not connect, and the Team page says which. You can add a relay later, on This computer.`,'m'));
- const ready=ui.relay&&!(ui.relay==='own'&&ui.relayTest!=='ok')&&!(ui.relay==='pc'&&!ui.relayAddr.trim());
- f.append(ui.err?D.bad(ui.err.msg):null,D.row(ready?D.btn(`Start ${team}`,create):null,D.lnk('Back',()=>go('name',{err:null}))));
+ const ready=ui.relay&&!(ui.relay==='own'&&ui.relayTest!=='ok'),begin=()=>{if(ui.relay==='pc'&&!ui.relayAddr.trim()){ui.err={msg:'Type the address teammates reach this computer at first.'};C.redraw();return}create()};
+ f.append(ui.err?D.bad(ui.err.msg):null,D.row(ready?D.btn(`Start ${team}`,begin):null,D.lnk('Back',()=>go('name',{err:null}))));
  requestAnimationFrame(()=>{const need=yl+30+box.offsetHeight+20;dw.style.minHeight=need+'px';svg.setAttribute('height',need)})}
 
 /* the field where the link is put, and what the link says before joining */

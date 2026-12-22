@@ -115,6 +115,9 @@ class Part:
         # Nothing of an agent's session this may run in reaches the programs it starts.
         agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
         e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
+        # the page's files read from a folder, so that a screen can be changed without a build (debug builds only)
+        if os.environ.get("HUDDLE_PAGE_FILES"):
+            e["HUDDLE_PAGE_FILES"] = os.environ["HUDDLE_PAGE_FILES"]
         for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"):
             e.pop(k, None)
         e.update(HUDDLE_HOME=self.hh(who), HUDDLE_MACHINE=self.people[who], HUDDLE_NO_SERVICE="1",
