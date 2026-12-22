@@ -157,7 +157,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  if(WT.length)top.append(h('div',{cls:'tm-waits'},WT.map(w=>h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,'k s')))));
  /* where Huddle's window cannot open, each action that needs it says so where it is (D.win), before it is pressed */
  if(HUD.state?.window?.ok===false)sec.append(h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle cannot open its window on this computer:\s*/,''):'.')));
- const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},D.lnk('Invite someone',()=>openPanel('invite',null)),D.lnk('This computer',()=>HUD.nav.place('computer')));
+ const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},D.lnk('Invite someone',()=>openPanel('invite',null)),HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('This computer',()=>HUD.nav.place('computer')));
  if(M.people.length>12){const f=D.field('sm tm-find','Find a person',{placeholder:'Find a person',input:v=>{const q=v.trim().toLowerCase();for(const r of document.querySelectorAll('#team .tm-r,#team .tm-list li[data-who]'))r.classList.toggle('tm-miss',!!q&&!r.dataset.who.toLowerCase().includes(q))},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}});acts.prepend(f)}
  const G=HUD.teamdraw.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,onName:openName,onSession:id=>HUD.nav.session(id),onFresh:n=>openPanel('compare',n)});
  if(!narrow&&!panel){D.at(acts,G.nameX,0);G.stage.querySelector('.tm-axis').append(acts)}else if(!panel)sec.append(acts);
@@ -233,15 +233,15 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    if(ui.cmpBad)S9.push(h('div',{cls:'sure'},h('p',{},`Then someone may be in ${T.name} as ${w}, or as you. Give ${w} nothing until you know. If ${w} does not know one of these computers, take it out.`),D.row(...ms.map(m=>D.btn(`Take out ${m.name}`,()=>{ui.panel='person';ui.sureMachine=m.name;C.redraw()},'k o')))))}}
  else if(k==='give'){top(w,inSince);giveBlock(S9,w)}
  else if(k==='person'&&p){top(w,inSince);const mp=M.people.find(q=>q.name===w);
-  if(mp){if(mp.say.d)S9.push(h('p',{cls:'tm-pl'},mp.say.d[0].toUpperCase()+mp.say.d.slice(1)+'.'));
+  if(mp){if(mp.say.d)S9.push(h('p',{cls:'tm-pl'},mp.say.d[0].toUpperCase()+mp.say.d.slice(1)+'.'));HUD.rights?.person?.(S9,w,{compare:()=>openPanel('compare',w)});
    S9.push(h('h3',{},'The last 13 days, in your projects'));const box=h('div',{cls:'strip9'});S9.push(box);requestAnimationFrame(()=>box.append(HUD.teamdraw.strip(mp,Math.max(200,box.clientWidth||330),Date.now())));
    const nd=mp.hist.filter(Boolean).length,nt=mp.tog.filter(Boolean).length;
    S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd?`${w} worked in your projects on ${C.plural(nd,'day')} of the 13${nt?`, and was in one session with you on ${nt}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects in these 13 days.`,'m'))}
-  S9.push(h('h3',{},'Computers'),h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
+  S9.push(h('h3',{cls:'rg-h3'},'Computers',HUD.rights?.reachLink?.(w)),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.ch)S9.push(D.say(`If ${w} did not add ${C.list(kk.ch.map(c=>c.name))}, take ${kk.ch.length===1?'it':'them'} out.`,'m'),D.row(D.btn('Compare again',()=>openPanel('compare',w))));
   else if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')));
   else S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})));
-  rights(S9,w);
+  if(!HUD.rights?.person)rights(S9,w);
   if(ui.sureTeam)S9.push(D.sure(`Take ${w} out of ${T.name}?`,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. To come back ${w} needs the team link, so make a new one if ${w} has it.`,`Take ${w} out`,async()=>{const r=await D.ask('remove',API.removeFromTeam(w,null));if(r.ok){ui.sureTeam=false;close();load()}},`Keep ${w}`,()=>{ui.sureTeam=false;C.redraw()}));
   else S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${T.name}`,()=>{ui.sureTeam=true;C.redraw()})))}
  const a=h('aside',{id:'side9','aria-label':'Details'},...S9);if(D.narrow())requestAnimationFrame(()=>a.scrollIntoView({block:'start',behavior:'auto'}));return a}
