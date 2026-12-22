@@ -63,7 +63,8 @@ async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let trie
   /* Huddle said it starts again: stopped.js brings the page back, so this is no stop */
   if(RESTARTING)break;
   /* the stream broke: ask once whether Huddle still answers, so the page says so at once when it does not */
-  if(!DOWN&&await API.alive()===false){gone();break}
+  /* (or answers, but no longer to this page: it started again while the stream was down) */
+  if(!DOWN&&await API.alive()!==true){gone();break}
   if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}if(my===GEN)streamOn=false}
 function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */

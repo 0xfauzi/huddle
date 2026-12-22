@@ -1,0 +1,186 @@
+"""Coming back, in the page against real daemons (page_story's Part: a HOME and a HUDDLE_HOME of their own per person,
+Chromium through page_story_browser.js): after a stop, a restart, a sleep or a busy moment, every open page and
+session finds its way back by itself.
+
+    build && clean python3 tests/e2e/page_back.py [part ...]
+
+- stop: alice's page is open; she stops Huddle by hand (`huddle stop`) and opens it again a while later (the app
+  entry's `huddle page --app`). The page she left open says Huddle stopped, and comes back by itself on the same port,
+  with what it showed; the new launch opens on that port too.
+- taken: the same, but while Huddle is stopped another program takes the page's port. Huddle starts on another port,
+  and the old page says that another program now uses its address, rather than looking for ever.
+- missed: a page whose event stream is down at the moment Huddle restarts (a busy computer: the stream was being
+  opened again, or the page was still loading) never hears the restart. It still comes back by itself, with the code
+  it was given when it opened, instead of staying out with 403s.
+"""
+import json, os, re, signal, socket, subprocess, sys, threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S
+from page_story import BIN, Step, until, text_of
+
+
+def Part(name, people):
+    P = S.Part(name, people)
+    if os.environ.get("HUDDLE_STORY_SCALE"):
+        import page_loose
+        P.B = page_loose._Scaled(P.B, float(os.environ["HUDDLE_STORY_SCALE"]))
+    return P
+
+
+def ev(P, who, js):
+    return P.B("eval", who, js=js).get("value")
+
+
+def api(P, who, js):
+    """Calls the page's own API (HUD.api), as its buttons do."""
+    return ev(P, who, f"(async()=>{{try{{return await HUD.api.{js}}}catch(e){{return {{error:String(e)}}}}}})()")
+
+
+def port_of(P, who):
+    return int(ev(P, who, "location.port") or 0)
+
+
+def back_on_its_own(P, who, limit=30):
+    """The open page reaches Huddle again and its bar is gone."""
+    return until(lambda: api(P, who, "alive()") is True and not ev(P, who, "!!document.getElementById('halt')"), limit)
+
+
+def requests_to(P, who, path):
+    return ev(P, who, f"performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname==='{path}')"
+                      ".map(e=>e.responseStatus)") or []
+
+
+def part_stop():
+    P = Part("stop", {"alice": "mbp"})
+    try:
+        P.open_huddle("alice")
+        P.see("alice", "Start a team")
+        port = port_of(P, "alice")
+        P.cli("alice", "stop")
+        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.shot("alice", "stopped")
+        P.says_true("alice", "Huddle stopped by hand")
+        time.sleep(8)
+        P.check("while Huddle is stopped, the page does not say it is back", api(P, "alice", "alive()") is False)
+        t0 = time.time()
+        opened = os.path.join(P.D, "opened-alice")
+        before = len(text_of(opened).split())
+        subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120,
+                       stdin=subprocess.DEVNULL)
+        ok = back_on_its_own(P, "alice")
+        P.check(f"opened again, the page left open came back by itself ({time.time() - t0:.1f} s)", ok,
+                P.text("alice")[:600])
+        P.check("on the same port", port_of(P, "alice") == port)
+        new = until(lambda: text_of(opened).split()[before:] or None, 20) or []
+        P.check("and the new launch opens on that port too", new and f"127.0.0.1:{port}/" in text_of(new[-1]),
+                new and text_of(new[-1])[:300])
+        P.shot("alice", "back")
+        P.see("alice", "Huddle is back", not_=True, ms=8000)
+        # a second stop and start, now with a team: the page comes back to the team
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
+        P.see("alice", "acme", ms=30000)
+        P.cli("alice", "stop")
+        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.cli("alice", "team")
+        P.check("started by any command, the page came back again", back_on_its_own(P, "alice"), P.text("alice")[:600])
+        P.see("alice", "acme")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_taken():
+    P = Part("taken", {"alice": "mbp"})
+    other = None
+    try:
+        P.open_huddle("alice")
+        P.see("alice", "Start a team")
+        port = port_of(P, "alice")
+        P.cli("alice", "stop")
+        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        # another program takes the port while Huddle is stopped
+        def free():
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.3).close()
+                return False
+            except OSError:
+                return True
+        until(free, 10)
+        other = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+                                 cwd=P.D, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        until(lambda: not free(), 10)
+        subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120,
+                       stdin=subprocess.DEVNULL)
+        P.see("alice", "Another program now uses this page", ms=20000)
+        P.shot("alice", "taken")
+        P.says_true("alice", "the port taken")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        if other:
+            other.kill()
+        P.finish()
+    return P
+
+
+# The page's stream, cut and held from the page's side (as a busy computer holds it): reads of a stream fail once CUT
+# is set, and a new /events waits while HOLD is set, then fails as a cut connection does.
+HOLD_JS = """(()=>{if(window.__held)return true;window.__held=true;const F=window.fetch.bind(window);
+ window.fetch=(u,o)=>String(u)==='/events'&&window.HOLD?new Promise((_,rej)=>{(window.WAIT=window.WAIT||[]).push(()=>rej(new TypeError('Failed to fetch')))}):F(u,o);
+ const R=ReadableStreamDefaultReader.prototype.read;ReadableStreamDefaultReader.prototype.read=function(){return window.CUT?Promise.reject(new TypeError('network error')):R.call(this)};return true})()"""
+
+
+def part_missed():
+    P = Part("missed", {"alice": "mbp"})
+    try:
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
+        P.open_huddle("alice")
+        P.see("alice", "acme", ms=30000)
+        ev(P, "alice", HOLD_JS)
+        ev(P, "alice", "window.HOLD=true;window.CUT=true;true")
+        # the stream breaks at its next ping (every 10 s) and the page asks for a new one, which is held
+        P.check("the page's stream is down", until(lambda: ev(P, "alice", "(window.WAIT||[]).length>0"), 30))
+        ev(P, "alice", "window.CUT=false;true")
+        old = P.pid("alice")
+        code = os.path.join(P.D, "code")
+        os.makedirs(code, exist_ok=True)
+        out = P.cli("alice", "folder", code, "off")
+        P.check("Huddle restarted meanwhile", until(lambda: P.pid("alice") not in (0, old), 30), out)
+        time.sleep(1)
+        # the held request fails now, as a cut one does, and the page finds Huddle answering, but not to it
+        ev(P, "alice", "window.HOLD=false;(window.WAIT||[]).forEach(f=>f());true")
+        t0 = time.time()
+        ok = back_on_its_own(P, "alice")
+        P.check(f"the page came back by itself, though it never heard the restart ({time.time() - t0:.1f} s)", ok,
+                P.text("alice")[:600])
+        P.check("with the code it was given when it opened (/resume answered 200)",
+                200 in requests_to(P, "alice", "/resume"), requests_to(P, "alice", "/resume"))
+        P.see("alice", "acme")
+        P.shot("alice", "missed-back")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"stop": part_stop, "taken": part_taken, "missed": part_missed}
+
+if __name__ == "__main__":
+    names = sys.argv[1:] or list(PARTS)
+    out = {}
+    ts = [threading.Thread(target=lambda n=n: out.__setitem__(n, PARTS[n]())) for n in names]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    res = [r for P in out.values() if P for r in P.results]
+    bad = [n for n, ok in res if not ok]
+    print(f"\n{len(res) - len(bad)}/{len(res)} checks passed" + (f"; failed: {bad}" if bad else ""), flush=True)
+    if not bad:
+        import shutil
+        shutil.rmtree(S.TOP, ignore_errors=True)
+    sys.exit(1 if bad else 0)

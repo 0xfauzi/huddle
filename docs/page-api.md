@@ -57,12 +57,15 @@ the page can be driven end to end without a daemon.
 
 Starting, joining or leaving a team, a new relay and a folder change restart Huddle. The reply carries
 `restart: {code, id, answer}`; other open pages get `{k: "restart", code, id, answer}` on their event stream. The page shows
-that Huddle is starting again, then asks `alive()` every second and sends the code once Huddle answers:
+that Huddle is starting again, then asks `alive()` every second and sends the code once Huddle answers. Each page holds
+that same code from the start (`back: {code, id, answer}` in the boot data and in each `/resume` answer), so a page that
+missed the line, or one left open across `huddle stop` and a later start, comes back with it when `alive()` says
+`'refused'`; the server keeps its port across runs when it is free:
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `resume(bye)` | `POST /resume` | first `{id}` (no token), which answers `{answer}`: the page goes on only if it is the `answer` the restart gave; then `{code}` | `{token, answer, me, machine}` |
-| `alive()` | `GET /api/team` | | `true` if it answers, `'refused'` on 403, `false` with no answer |
+| `resume(bye)` | `POST /resume` | first `{id}` (no token), which answers `{answer}`: the page goes on only if it is the `answer` the restart gave; then `{code}` | `{token, answer, me, machine, back}` |
+| `alive()` | `GET /api/team` | | `true` if it answers, `'refused'` on 403, `false` with no answer, `'other'` when an answer is not Huddle's (another program took the port) |
 | `events()` | `GET /events` | | ndjson: `hello`, `live`, `gone`, `view`, `ping`, `restart` |
 
 After 60 s with no answer the page says Huddle did not come back and what is true about starting it again on this
