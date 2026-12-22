@@ -43,7 +43,7 @@ const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()}
 const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
 /* GET /api/people: people and their computers, as the screens read them */
 function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
-  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,compared_at:c.compared_at||null,
    /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
@@ -72,7 +72,7 @@ function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[
  return{at:r.at,checks,sections:r.sections||[],report:r.report||'',repairs:rep}}
 /* GET /api/projects with GET /api/gate: each project with its people as names, who is not in yet, and its rules */
 function projects(r,g){const pol=new Map((g?.policies||[]).map(p=>[p.project,p]));
- return{projects:(r.projects||[]).map(p=>{const gp=pol.get(p.id);return{id:p.id,name:p.name,owner:p.owner,mine:p.mine,admins:p.admins||[],people:Object.keys(p.people||{}),machines:p.people||{},repos:p.repos||[],keys:p.keys||{},
+ return{projects:(r.projects||[]).map(p=>{const gp=pol.get(p.id);return{id:p.id,name:p.name,owner:p.owner,mine:p.mine,created:p.created||null,admins:p.admins||[],people:Object.keys(p.people||{}),machines:p.people||{},repos:p.repos||[],keys:p.keys||{},
    waiting:(p.left_out||[]).map(x=>{const[person,machine]=String(x).split('/');return{person,machine}}),gate:gp?{rules:gp.rules,approvers:gp.approvers,wait_s:gp.wait_secs}:null}}),
   gate_here:g?!!g.on:null,repos_seen:r.repos_seen_here||[]}}
 /* GET /api/rights: every grant given or got; the screens read one person's */
@@ -101,7 +101,9 @@ HUD.api={
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
    /* an address of this computer teammates may reach it at, to offer for a relay here */
-   relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null};
+   relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null,
+   /* when Huddle first opened on this computer: the first minutes are drawn from it */
+   firstOpened:t.first_opened||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
   if(a)st.service=!!a.service;

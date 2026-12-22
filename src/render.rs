@@ -1334,6 +1334,7 @@ mod tests {
             admins: vec!["alex".into()],
             owner: "alex".into(),
             mine: true,
+            created: None,
             left_out: Vec::new(),
             keys: [("alex", KeyCheck::You), ("bob", KeyCheck::Changed), ("carol", KeyCheck::Verified)]
                 .into_iter()

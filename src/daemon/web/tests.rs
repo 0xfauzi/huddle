@@ -240,6 +240,7 @@ fn only_the_page_files_are_served_under_a_key() {
         "draw.js",
         "clock.js",
         "teamdraw.js",
+        "first.js",
         "start.js",
         "team.js",
         "computer.js",
@@ -379,6 +380,7 @@ fn every_page_file_is_served_and_counted() {
         "draw.js",
         "clock.js",
         "teamdraw.js",
+        "first.js",
         "start.js",
         "team.js",
         "computer.js",
@@ -618,6 +620,8 @@ async fn before_a_team_the_page_reads_what_a_link_holds_and_nothing_more() {
     let t = d.page_team();
     assert_eq!(t["team"], Value::Null);
     assert_eq!(t["me"], json!("eli"));
+    let opened = &t["first_opened"];
+    assert!(opened.is_null() || opened.as_i64().is_some_and(|ms| ms > 0 && ms <= crate::util::now_ms()), "{opened}");
     let v = d.page_view(None, None).unwrap();
     assert_eq!(v["team"], Value::Null, "the view says there is no team");
     let read = |text: &str| {

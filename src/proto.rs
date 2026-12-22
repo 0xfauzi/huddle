@@ -924,6 +924,9 @@ pub struct ProjectInfo {
     /// leave it out.
     #[serde(default)]
     pub keys: std::collections::BTreeMap<String, KeyCheck>,
+    /// When it was made (its first signed entry), ms. Older engines leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<i64>,
 }
 
 /// Whether this machine verified a person's machine keys with `huddle verify`. Kept on this machine only.

@@ -75,6 +75,11 @@ impl Project {
         &self.head
     }
 
+    /// The entry that made it: its time is when the project was made.
+    pub fn first(&self) -> &Signed<ProjectEntry> {
+        &self.first
+    }
+
     pub fn has(&self, machine: &EndpointId) -> bool {
         self.people.values().any(|m| m.contains(machine))
     }

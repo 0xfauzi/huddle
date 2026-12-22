@@ -717,6 +717,7 @@ impl Daemon {
                         .map(|person| (person.clone(), self.person_keys(&team, &checks, person)))
                         .collect(),
                     mine: p.has(&me),
+                    created: Some(p.first().body.ts),
                     people: p
                         .people
                         .iter()

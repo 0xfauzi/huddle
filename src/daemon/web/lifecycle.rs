@@ -100,6 +100,14 @@ pub(super) fn window_state(c: &crate::proto::WindowCheck) -> Value {
     json!({ "ok": why.is_none(), "why": why })
 }
 
+/// When Huddle first ran on this computer: when its folder was made (the first run makes it, and nothing makes it
+/// again). The page's drawing of the first minutes starts its clock there. None where the file system keeps no
+/// such time.
+fn first_opened() -> Option<i64> {
+    let made = std::fs::metadata(crate::paths::home()).ok()?.created().ok()?;
+    i64::try_from(made.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
 impl Daemon {
     /// `GET /api/team`: whether this computer is in a team, and who it is; before a team, the name Huddle would take.
     pub(super) fn page_team(&self) -> Value {
@@ -126,6 +134,7 @@ impl Daemon {
             "relay_choices": ["here", "own", "none"],
             "relay_address": self.relay_address(),
             "relay_addresses": self.relay_addresses(),
+            "first_opened": first_opened(),
         })
     }
 

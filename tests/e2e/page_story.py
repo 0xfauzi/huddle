@@ -414,7 +414,7 @@ def part_team():
         P.check("bob joins acme by the link, in the page", True)
         P.says_true("bob", "joined")
         # the people's own lines (data-who), not the halo or the path of this computer
-        strokes = "[...new Set([...document.querySelectorAll('#sdraw path')].filter(e=>e.dataset.who).map(e=>getComputedStyle(e).stroke).concat([...document.querySelectorAll('#sdraw path')].filter(e=>parseFloat(getComputedStyle(e).strokeWidth)===5).map(e=>getComputedStyle(e).stroke)))]"
+        strokes = "[...new Set([...document.querySelectorAll('#start svg path')].filter(e=>e.dataset.who).map(e=>getComputedStyle(e).stroke).concat([...document.querySelectorAll('#start svg path')].filter(e=>parseFloat(getComputedStyle(e).strokeWidth)===5).map(e=>getComputedStyle(e).stroke)))]"
         cols = until(lambda: (lambda c: c if len(c) >= 2 else None)(P.do("bob", "eval", js=strokes)), 5) or P.do("bob", "eval", js=strokes)
         P.check("alice and bob have colours of their own on bob's page", len(cols) >= 2,
                 f"{cols} {P.do('bob', 'eval', js='JSON.stringify(HUD.draw.LOOK)')}")
@@ -422,12 +422,12 @@ def part_team():
 
         # ---- the twelve words: bob from where he joined, alice from the Team screen ----
         P.click("bob", "Compare words with alice")
-        P.see("bob", "Compare words with alice, by voice or in person.")
+        P.see("bob", "Compare words with alice.")
         words_b = P.do("bob", "eval", js="[...document.querySelectorAll('[aria-label=\"The twelve words\"] li')].map(e=>e.textContent)")
         P.click("bob", "They all match")
         w = P.confirm("bob")
         P.check("bob's window shows the same twelve words", words_b and all(x in w for x in words_b), f"{words_b}\n{w}")
-        P.see("bob", "Words compared with alice.")
+        P.see("bob", "You and alice compared words.")
         cols = P.do("bob", "eval", js=strokes)
         P.check("... and still after comparing words", len(cols) >= 2,
                 f"{cols} {P.do('bob', 'eval', js='JSON.stringify(HUD.draw.LOOK)')}")

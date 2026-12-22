@@ -2,11 +2,11 @@
 
     cargo build && python3 tests/e2e/page_start.py [part ...]
 
-- first: alice has Claude Code and Codex, and no other agent. She starts acme with a relay on her computer, picking
-  one of the addresses Huddle found on it; the agents found come first and are included, the others are one line,
-  and the button to connect them is on the first screen. She connects them; bob joins by the link while her page is
-  open, and comes in on it in his colour, the same colour as on bob's page and on Team; bob's page draws the team
-  from the moment each joined.
+- first: alice has Claude Code and Codex, and no other agent. She starts acme with a relay on her computer, at one
+  of the addresses Huddle found on it; the agents found are named on the left and included, each can be left out by
+  its name, and the button to connect them is on the first screen. She connects them; bob joins by the link while
+  her page is open, and comes in on it in his colour, the same colour as on bob's page and on Team; bob's page draws
+  the team from the moment each joined.
 - relay: alice starts acme on her own server, a real `huddle relay serve` that serves another team: the page says
   it answered and shows acme's key; once the server serves that key too, acme starts on it.
 - states: a name taken, an old link, four words, a computer already in a team with someone, everyone offline.
@@ -28,10 +28,10 @@ COLOURS = ("(()=>{const o={},t=document.createElement('i');document.body.append(
 
 
 # Text of the drawing that a strand runs through: the strands' points against the text's boxes.
-ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.querySelector('#sdraw'),NodeFilter.SHOW_TEXT);let n;"
+ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.querySelector('#start'),NodeFilter.SHOW_TEXT);let n;"
              "while(n=w.nextNode()){if(!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);"
              "for(const b of r.getClientRects())T.push([n.textContent.trim().slice(0,30),b])}const hit=new Set();"
-             "for(const p of document.querySelectorAll('#sdraw svg path')){const s=getComputedStyle(p);if(s.stroke==='none'||"
+             "for(const p of document.querySelectorAll('#start svg path')){const s=getComputedStyle(p);if(s.stroke==='none'||"
              "s.stroke===getComputedStyle(document.body).backgroundColor)continue;const m=p.getScreenCTM(),L=p.getTotalLength();"
              "for(let i=0;i<=L;i+=4){const q=p.getPointAtLength(i),x=m.a*q.x+m.c*q.y+m.e,y=m.b*q.x+m.d*q.y+m.f;"
              "for(const[t,b]of T)if(x>b.left&&x<b.right&&y>b.top+2&&y<b.bottom-2)hit.add(t)}}return[...hit]})()")
@@ -73,23 +73,25 @@ def part_first():
         with_agents(P, "codex")
         begin(P, "alice", "acme")
         P.click("alice", "One of our computers", loose=True)
-        P.see("alice", "carries the traffic. Teammates reach it at:")
-        offered = P.do("alice", "eval", js="[...document.querySelectorAll('[role=radio]')].map(e=>e.innerText)")
+        P.see("alice", "Teammates reach mbp at")
+        offered = P.do("alice", "eval", js="HUD.state.relayAddresses.map(a=>a.address)")
         P.check("with one of our computers, this computer's own addresses are offered before a team",
-                offered and P.do("alice", "eval", js="HUD.state.relayAddresses.length") >= 1, offered)
+                offered and P.do("alice", "eval", js="document.querySelector('[aria-label=\"The address teammates reach it at\"]').value") in offered, offered)
         t = P.text("alice")
-        P.check("... with one line on what makes an address right", "same network, or over a VPN" in t, t[-600:])
+        P.check("... with one line on when it is known to be right", "Whether they can is known when the first one joins" in t, t[-600:])
         # a port of its own: other teams on this computer may use the default one
         P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3900 + os.getpid() % 500}")
         P.shot("alice", "relay-here")
         P.click("alice", "Start acme")
         P.see("alice", "acme has started.", ms=60000)
-        P.see("alice", "Found on this computer.")
         t = P.text("alice")
-        found = P.do("alice", "eval", js="[...document.querySelectorAll('.agp')].map(e=>[e.querySelector('b').innerText,e.getAttribute('aria-pressed')])")
-        P.check("the agents found here come first, both included", found == [["Claude Code", "true"], ["Codex", "true"]], found)
-        P.check("the agents not found are one line", re.search(r"Not found here: [^\n]+ and \d+ more", t)
-                and "Left out" not in t, t[:900])
+        found = P.do("alice", "eval", js="[...document.querySelectorAll('.f1ag')].map(e=>[e.innerText,e.getAttribute('aria-pressed')])")
+        P.check("the agents found here are named on the left, both included", found == [["Claude Code", "true"], ["Codex", "true"]], found)
+        P.click("alice", "Codex: included. Press to leave out")
+        P.see("alice", "Connect Claude Code,")
+        P.click("alice", "Codex: left out. Press to include")
+        P.see("alice", "Connect Claude Code and Codex,")
+        P.check("an agent is left out and put in again by its name", True)
         box = P.do("alice", "eval", js="(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.startsWith('Connect '));return b&&b.getBoundingClientRect().bottom})()")
         P.check("the button to connect them is on the first screen at 1440 by 900", box and box < 900, box)
         P.shot("alice", "started")
@@ -97,18 +99,18 @@ def part_first():
         P.click("alice", "Connect Claude Code and Codex")
         P.confirm("alice")
         P.see("alice", "Claude Code is connected.", ms=30000)
-        P.check("Codex's step left is said as a step", "One step left:" in P.text("alice"), P.text("alice")[:900])
+        P.check("Codex's step left is said as a step", "needs one step" in P.text("alice"), P.text("alice")[:900])
         P.click("alice", "Copy the link")
         link = P.do("alice", "clipboard")
         paste(P, "bob", link)
         P.see("bob", "The link is for acme.")
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
-        P.see("alice", "joined at", ms=30000)
-        P.check("bob comes in on alice's page while it is open", re.search(r"bob\s+joined at \d\d:\d\d on xps", P.text("alice")),
+        P.see("alice", "bob is in acme.", ms=30000)
+        P.check("bob comes in on alice's page while it is open", re.search(r"bob\s+in since \d\d:\d\d", P.text("alice")),
                 P.text("alice")[:1200])
-        P.see("alice", "Reached directly", ms=30000)
-        P.see("bob", "here, reached directly", ms=30000)
+        P.see("alice", "xps reaches this computer directly", ms=30000)
+        P.see("bob", "let in by", ms=30000)
         P.shot("alice", "bob-came")
         P.shot("bob", "joined")
         P.says_true("bob", "you are in acme")
@@ -116,7 +118,7 @@ def part_first():
         P.check("alice and bob each have one colour, the same on both pages and every screen, before Team was opened",
                 ca == cb and ca["alice"][0] == ca["alice"][1] and ca["bob"][0] == ca["bob"][1]
                 and ca["alice"][0] != ca["bob"][0], f"{ca} {cb}")
-        drawn = P.do("bob", "eval", js="[...document.querySelectorAll('#sdraw path')].filter(e=>e.dataset.who).map(e=>[e.dataset.who,getComputedStyle(e).stroke])")
+        drawn = P.do("bob", "eval", js="[...document.querySelectorAll('#start svg path')].filter(e=>e.dataset.who).map(e=>[e.dataset.who,getComputedStyle(e).stroke])")
         P.check("... and the strands on bob's page are drawn in them", drawn and all(
             c == cb[w][0] for w, c in drawn), f"{drawn} {cb}")
         P.do("bob", "size", width=400, height=900)
@@ -208,10 +210,10 @@ def part_states():
         paste(P, "carol", link1, "alice")
         P.see("carol", "The link is for acme.")
         P.click("carol", "Join acme as alice")
-        P.see("carol", "alice is taken in acme.", ms=60000)
+        P.see("carol", "acme has someone called alice already.", ms=60000)
         P.check("a taken name: the page asks for another, in its own words", "--as" not in P.text("carol"), P.text("carol"))
         P.shot("carol", "taken")
-        P.fill("carol", "Your name", "carol")
+        P.fill("carol", "Your name in acme", "carol")
         P.click("carol", "Join acme as carol")
         P.see("carol", "You are in acme.", ms=60000)
         P.check("... and with another, carol is in", True)

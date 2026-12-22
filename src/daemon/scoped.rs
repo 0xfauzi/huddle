@@ -274,4 +274,6 @@ async fn the_directory_says_where_a_session_stands_and_lists_only_its_projects_s
     assert_eq!(listed.len(), 1);
     assert!(listed[0].mine && listed[0].owner == "alex" && listed[0].left_out.is_empty());
     assert_eq!(listed[0].people.keys().collect::<Vec<_>>(), ["alex", "bob"]);
+    let made = listed[0].created.expect("when it was made");
+    assert!(made > 0 && made <= crate::util::now_ms(), "{made}");
 }
