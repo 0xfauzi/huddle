@@ -784,7 +784,9 @@ def codex_part(ids):
 
 
 try:
-    out = cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json")
+    # HUDDLE_E2E_RELAY: the team's own relay (a local one), else none: found on the local network.
+    relay = ["--relay", os.environ["HUDDLE_E2E_RELAY"]] if os.environ.get("HUDDLE_E2E_RELAY") else ["--no-relay"]
+    out = cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json", *relay)
     link = json.loads(out)["link"]
     out = cli("bob", "join", link, "--as", "bob", "--no-setup")
     check("bob joins the team", "bob" in cli("bob", "team"), out)

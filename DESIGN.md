@@ -232,30 +232,77 @@ SDK) both exist and work today. Zig has neither, which is why agent-rpc's MCP sh
 ## Network layer (M1)
 
 **Transport: iroh 1.4.** Each daemon is an iroh `Endpoint` with a persistent secret key
-(`~/.huddle/machine.key`). Peers are dialed by `EndpointId`; iroh resolves addresses via n0 DNS/pkarr, finds
-LAN peers with `iroh-mdns-address-lookup` (works with no internet), hole-punches, and falls back to a relay
-over HTTPS. Relays only see encrypted QUIC. The default relays are Reason's, one per region, as Reason lists them at
-`https://reasonmachines.com/network/relays.json` (`src/relays.rs`), as n0's public relays are rate-limited and meant
-for development. Each machine makes the one with the lowest latency its home relay; relays don't talk to each other,
-but iroh reaches a peer through the peer's home relay, so machines homed on different ones still find each other. The
-list steers relay traffic (end-to-end encrypted, but a bad list could cut machines off or show who talks to whom), so
-it is taken only signed with the same key as sign-in proofs (its own `typ`, `huddle-relays`, and `iss`),
-fetched only over HTTPS from that address without following redirects, and rejected whole on any fault (an http
-relay, a duplicate, more than 16, over 64 KiB, expired). The daemon fetches it at start (waiting briefly for it on a
-machine's first network start) and every 6 hours, keeps the last good one in the state folder (`relays.json`, used
-even once expired while no newer comes), and applies a new one at the next network start. Without any, sfo1
-(`DEFAULT_RELAYS` in `src/net.rs`). A team without its own
-relay still looks addresses up on n0's DNS, where each machine publishes its home relay: that is how a machine on
-Reason's relay and one of an older build, on n0's, find each other (iroh dials a peer through whichever relay it is
-on), and what a four-word code needs. Teammates are also dialed through each of the default relays, so machines of this
-build find each other even without that lookup. A team can set its own relay
-(`huddle relay <url>` or `huddle init --relay <url>`; the `iroh-relay` binary on any VPS, Let's Encrypt on :443,
-access limited to the roster's endpoint ids). Then its machines never contact n0: they use only that relay
-(teammates are dialed through it) and mDNS on the LAN, and invites come in the long form, since a four-word code
-needs n0's lookup. A machine that was off while the team switched relays can't find it on its own; `huddle doctor`
-there says to set the same relay with `huddle relay`.
-That is the "HTTPS and local network, MagicDNS style" requirement with one stack, and a relay as the only server
-(Reason's, or the team's own).
+(`~/.huddle/machine.key`). Peers are dialed by `EndpointId`, at the direct addresses this machine knows for them,
+found on the LAN with `iroh-mdns-address-lookup` (works with no internet), and through the team's own relay if it has
+one. Relays only see encrypted QUIC.
+
+**Relays: private, the team's own or none.** The owner's rule: "we want NO public relays. Everything has to stay
+private." Huddle contacts no server of iroh/n0, Reason or any other third party, for relaying, for finding addresses
+(n0's DNS and pkarr), for checking the network or anything else; only what a person asks for that needs one (an
+update from the release page, an agent's own provider). Every endpoint is built from iroh's `presets::Minimal` (no
+relay, no address lookup), with:
+- *relays*: the team's own relay, or none (`RelayMode::Disabled`). iroh opens a connection to any relay an address
+  names, so nothing hands it one that is not the team's: a team link's relay hint is used only if it is the team's
+  relay (an older build's link names Reason's or n0's there), and mDNS results lose the relay a neighbour advertises
+  (`NoRelays` in `src/net.rs`).
+- *name lookups*: this computer's resolver only (`net::private_dns`). iroh's default asks Cloudflare's and Google's DNS
+  servers when that one fails, which would tell them which relay the team uses. The only name looked up is the team
+  relay's.
+- *addresses*: the address book (`src/addrbook.rs`, `addrs.json` in the state folder): where each teammate's machine
+  was last reached directly, newest first, at most 8 per machine, dropped after 30 days unseen. It is filled from the
+  team link (the inviting machine's addresses: without a relay every one it has, private first, at most 4; with one,
+  the private ones), from each connection's direct paths, and from teammates: every presence carries the sender's own
+  addresses and those it knows for the team's other machines (`Presence::addrs`; older engines ignore it), taken only
+  for machines in the team and never for the receiver itself. Each dial adds them to the teammate's id.
+
+A team's choice, asked when it is started (the guided setup, `huddle init --relay URL | --no-relay`, the daemon's
+`CreateTeam` with `relays: {"kind": "own", "url": ...}` or `{"kind": "none"}`; a request with neither is refused, so the
+page asks too; `huddle init` without a terminal and without either flag starts with none and says so):
+- *its own relay*: an iroh relay on one of its computers, or a server it runs (the `iroh-relay` binary, a small cloud
+  instance). Checked from this machine before it is kept; one that does not answer is refused
+  (`couldn't reach relay ...`) unless kept anyway (`--anyway`, `unchecked`), with a warning that until it answers
+  computers connect only directly. A relay sees which computers connect to it and when, never what they say.
+- *none yet*: computers that reach each other directly: on the same network, or over a VPN.
+
+It lies in the signed team state (the meta's `relay`: `None` is none) and goes with the team link. A team state from
+before this has `relay: None`, which meant Reason's relays then and means none now: it loads as it is, and nothing
+falls back to a public server. `huddle relay <url> | none` changes it for the whole team; `huddle relay default` (Reason's
+relays, before) is refused, saying why. `huddle team` and `huddle doctor` say which relay the team has, and without one
+what that means and what to do.
+
+Without a relay, how far it works (checked in `tests/e2e/private.py`, three machines on one computer with mDNS off):
+- *joining*: the joiner dials the inviting machine at the link's addresses (and finds it by mDNS on the same network).
+  It needs one of them to be reachable from the joiner: the same network, or a VPN address the link carries. The other
+  teammates are found through the addresses the machine that let it in passes on.
+- *an address change*: a machine whose address changed dials its teammates where they were; the first one it reaches
+  learns the new address from the connection and passes it on to the rest. Checked: a machine moved to another UDP port
+  is reached again by both others, and, with the third machine stopped, by the remaining one.
+- *where it cannot work*: two machines that both changed address while apart, with no third machine that reached
+  both, and not on the same network (mDNS), do not find each other again until one of them gets a new team link from
+  the other or the team adds a relay. A machine behind a NAT is not reached from outside it: without a relay there is
+  no hole punching (iroh starts it over a connection it already has, through a relay), so direct connections across
+  the internet work only to a machine with an address others can reach (a VPN, a public address, a forwarded port).
+  Not checked here: two computers, a VPN, a NAT.
+- *four-word codes*: the code's machine is found only by mDNS, so a code works only on the same local network; without
+  local discovery `huddle invite --code` gives the long form.
+- *Coder workspaces*: workspaces in one Coder deployment usually share a network (pod or VM addresses), but multicast
+  (mDNS) often does not cross between them, so the addresses in the link and those teammates pass on are what connect
+  them; a laptop outside that network reaches a workspace only through a relay both can reach (one inside the
+  company's network) or a VPN. Not checked in a Coder deployment.
+
+Measured (2026-12-22, `tests/e2e/net_trace.py` around `tests/e2e/live.py claude`: two daemons on one Linux computer,
+from start through `init`, `join` and a live Claude Code session with a guest, every process the test started traced
+with strace). Without a relay: UDP to the other daemon's address (192.0.2.2, this container's), mDNS
+(224.0.0.251:5353) and UPnP discovery of the local router by iroh's port mapper (239.255.255.250:1900), and no DNS
+question. With the team's own relay (`iroh-relay` 1.4.1 on this computer, `http://localhost:3340`): the same, plus TCP
+to the relay's port, UDP to its address-discovery port (7842) and TCP to port 80 of the relay's host (iroh's captive
+portal check), all to the relay's host; no DNS question (`localhost` comes from /etc/hosts; a relay named in DNS is
+looked up with this computer's resolver). Neither run contacted anything else. The connect to 10.254.254.254:1 in both is
+netdev finding the default route (a UDP connect, which sends nothing). Not measured: macOS, Windows, a relay named in
+DNS, an update check (off in tests), agents' own traffic.
+
+That is the "HTTPS and local network, MagicDNS style" requirement with one stack, with the team's own relay as the only
+server.
 
 **Roster (membership).** Replicated to every machine, every entry signed by a member machine's key:
 - *admissions*: how each machine got in (the founder's self-signed entry, then each admission signed by an
@@ -287,7 +334,8 @@ over 157 daemon starts; in 18 runs with this rule, none. Crossing dials can stil
 moment after it started; how often that happens was not measured.
 
 **Invites.** The main way in is the **team link**, a bare ticket `hd1-…` that packs the
-team id, the team link's secret, the inviting machine's relay and LAN address hints, and up to six members' keys.
+team id, the team link's secret, the team's relay, the inviting machine's address hints (at most 4; earlier builds
+read any number), and up to six members' keys.
 The link secret is a reusable invite in the team state (any member can show the link and any online member can
 redeem it), replaced with `huddle link --new` and whenever someone is removed; removed machines are never sent it.
 It travels as the invite line, `huddle join <team link>`, which the joiner runs with `--as <name>`. Four-word one-time codes
@@ -777,8 +825,8 @@ a binary only through `confirm.rs`.
   terminal, or `--from <you>/terminal` from a script. A machine also refuses a group message from a teammate's agent
   (an older Huddle's). It doesn't stop a teammate's agent from messaging your sessions one by one; the loop guard
   and the inbound policy cover that.
-- Relays see ciphertext only (and which machines talk to which); the default one is Reason's. With its own relay, a
-  team's machines contact neither Reason's relay nor n0.
+- Relays see ciphertext only (and which machines talk to which). There is no default one: a team uses its own relay
+  or none, and its machines contact neither Reason's servers nor n0's (see "Relays").
 
 ## Install UX
 
@@ -3725,7 +3773,8 @@ run again here).
 - **An agent doesn't have the Huddle tools:** restart that session; agents load MCP servers at startup.
 - **A teammate shows as offline:** their machine is asleep or Huddle isn't running there (`huddle doctor` on
   their side). Messages wait in your outbox and go out when they're back. If it was off while the team changed
-  relays, run `huddle relay` there with the team's relay (`huddle team` shows it).
+  relays, run `huddle relay` there with the team's relay (`huddle team` shows it). A team without a relay reaches only
+  computers on the same network or a VPN with this one.
 - **macOS asks to let Huddle find devices on your local network:** allow it for direct LAN connections. If you
   don't, Huddle still works over the internet.
 - **Windows asks to let Huddle through the firewall:** allow it for direct and LAN connections. If you don't,
@@ -3758,7 +3807,7 @@ fact), and a problem or an unknown has one more line saying what to do. It exits
 with `Link::existing`). Someone running it may be finding out why the daemon doesn't start, and a daemon started by
 the check would hide that and change what the next check sees. It sets nothing up and repairs nothing. The daemon's
 side is one request, `Doctor`, which only reads (unlike `Team`, it counts no usage). What it does do: run each agent's
-`--version` (below), open test connections to the relays and the lookup service, with `--peer bob` have the daemon
+`--version` (below), open test connections to the team's relay, with `--peer bob` have the daemon
 dial bob's machines now, and with `--report` write the report file. That dial is the one the network makes anyway, only
 sooner. The report's first line says which of these two it did. Claude Code is run only for `claude --version`, with a
 throwaway home (below), and not for its MCP entry (`claude mcp get` starts Huddle's MCP server, and with it the daemon): the entry is read from Claude Code's own
@@ -3769,15 +3818,14 @@ throwaway home (below), and not for its MCP entry (`claude mcp get` starts Huddl
 - *Huddle*: this program's version, OS and architecture; whether the daemon runs and answers; whether its version is
   this command's (an older daemon fails `Doctor` as a request it does not know, and is told apart from other failures
   by asking it `Diagnostics`, which every version knows); the login service; config warnings.
-- *Network*: for each relay the running network uses (else those this machine would use: the kept list or the built-in
-  one, never fetched; with no daemon, a team's own relay is not known and doctor says so), a TCP connection to port
+- *Network*: for the team's relay (with no daemon, it is not known and doctor says so), a TCP connection to port
   443 directly, and an HTTP `CONNECT` through the proxy the environment names for that host (picked as the daemon picks
   it: `https_proxy`, `HTTPS_PROXY`, `all_proxy`, `ALL_PROXY`, minus `NO_PROXY`). A proxy's answer other than 2xx is
   shown as it came (`the proxy refused: HTTP/1.1 403 Forbidden ...`); the proxy's user name and password never are.
   Then, the way that got through, a throwaway iroh endpoint (new key, no publishing, no lookups) checks that the host
-  answers as a relay within 10 s. Then whether the daemon's own endpoint is on a relay now, and its last error. The
-  lookup service (`dns.iroh.link`, where iroh publishes addresses over HTTPS with the default relays) is checked the
-  same two ways, and is "not used" for a team with its own relay. Then local-network discovery, the UDP port, and each
+  answers as a relay within 10 s. Then whether the daemon's own endpoint is on a relay now, and its last error; a team
+  without one is told what that means and how to set one. Address lookup: none on public servers, said as such. This
+  machine's direct addresses. Then local-network discovery, the UDP port, and each
   teammate's machine: connected now (direct or relayed, rtt) or when last seen. `--peer bob` (or `bob/laptop`) dials
   now and waits up to 20 s each. An https proxy is not checked (`CONNECT` through TLS to the proxy is not written).
 - *Agents*: for each agent found (by its program or its settings folder), the program and its first `--version` line;

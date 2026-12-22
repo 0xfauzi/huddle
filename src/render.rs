@@ -212,9 +212,29 @@ fn link(m: &MachineInfo, now: i64) -> String {
     m.last_seen.map_or_else(|| "not seen yet".to_string(), |t| format!("offline {}", util::ago(t, now)))
 }
 
-/// What a team that doesn't run its own relay uses: the nearest of Reason's (see `relays`).
-pub fn default_relays() -> String {
-    "Reason's (the default)".into()
+/// What a team without a relay of its own has (DESIGN.md, "Relays").
+pub fn no_relay() -> String {
+    "none yet (direct connections only)".into()
+}
+
+/// Why `relay default` is refused.
+pub const NO_PUBLIC_RELAY: &str = "Huddle no longer uses Reason's or anyone else's public relays. Give the team's own \
+     relay (`huddle relay https://relay.example.com`), or `huddle relay none` for direct connections only";
+
+/// What `init` says about the relay a team started with.
+pub fn relay_chosen(r: &RelaySet, asked: bool) -> String {
+    match &r.choice {
+        RelayChoice::Own { url } if r.unchecked => {
+            format!("Relay: {url}, kept without checking it answers. Until it does, computers connect only directly.")
+        }
+        RelayChoice::Own { url } => format!("Relay: {url}, the team's own. Huddle uses no other."),
+        RelayChoice::Direct => format!(
+            "Relay: {}none yet. Computers connect only directly: on the same network, or over a VPN. A relay of the \
+             team's own lets them reach each other from anywhere: `{} relay <url>`.",
+            if asked { "" } else { "not given (--relay or --no-relay), so " },
+            crate::CLI
+        ),
+    }
 }
 
 /// The team's projects, for a person.
@@ -302,7 +322,7 @@ pub fn projects(projects: &[ProjectInfo]) -> String {
 pub fn team(t: &TeamInfo) -> String {
     let now = util::now_ms();
     let mut out = String::new();
-    let relay = t.relay.clone().unwrap_or_else(default_relays);
+    let relay = t.relay.clone().unwrap_or_else(no_relay);
     let _ = writeln!(out, "team {} · relay: {relay}", crate::team::shown_name(&t.name));
     let pw = t.machines.iter().map(|m| person(m).chars().count()).max().unwrap_or(0);
     let mw = t.machines.iter().map(|m| m.machine.chars().count()).max().unwrap_or(0);
@@ -313,6 +333,24 @@ pub fn team(t: &TeamInfo) -> String {
     }
     if t.machines.iter().any(|m| matches!(m.keys, KeyCheck::Unverified | KeyCheck::Changed)) {
         let _ = writeln!(out, "`{} verify <person>` compares a code with them to verify their keys.", crate::CLI);
+    }
+    let older: Vec<String> =
+        t.machines.iter().filter(|m| m.older_network).map(|m| format!("{}/{}", m.person, m.machine)).collect();
+    if !older.is_empty() {
+        let _ = writeln!(
+            out,
+            "{} run(s) an older Huddle, which still uses Reason's relays and public address lookup from its side: \
+             update Huddle there.",
+            older.join(", ")
+        );
+    }
+    if t.relay.is_none() && t.machines.iter().any(|m| !m.is_me && !m.online) {
+        let _ = writeln!(
+            out,
+            "No relay: a computer not on this network or a VPN with this one is not reached. `{} relay <url>` sets \
+             the team's own.",
+            crate::CLI
+        );
     }
     out
 }
@@ -1192,7 +1230,7 @@ mod tests {
     }
 
     #[test]
-    fn a_team_shows_its_relay_or_the_default() {
+    fn a_team_shows_its_own_relay_or_that_it_has_none_and_what_that_means() {
         let mut t = TeamInfo {
             id: "00112233445566778899aabbccddeeff".into(),
             name: "vibes".into(),
@@ -1206,9 +1244,41 @@ mod tests {
             messages: Vec::new(),
             udp: None,
         };
-        assert_eq!(team(&t), "team vibes · relay: Reason's (the default)\n");
+        assert_eq!(team(&t), "team vibes · relay: none yet (direct connections only)\n");
+        // A teammate not reached: without a relay, say why and what to do; one on an older Huddle, say so.
+        t.machines.push(MachineInfo {
+            person: "bob".into(),
+            machine: "pad".into(),
+            endpoint: String::new(),
+            is_me: false,
+            online: false,
+            link: None,
+            rtt_ms: None,
+            last_seen: None,
+            verified: false,
+            has_proof: false,
+            keys: KeyCheck::You,
+            older_network: true,
+        });
+        let out = team(&t);
+        assert!(out.contains("bob/pad run(s) an older Huddle, which still uses Reason's relays"), "{out}");
+        assert!(
+            out.contains("No relay: a computer not on this network or a VPN with this one is not reached."),
+            "{out}"
+        );
         t.relay = Some("https://relay.example.com".into());
+        t.machines.clear();
         assert_eq!(team(&t), "team vibes · relay: https://relay.example.com\n");
+        assert!(!team(&t).contains("Reason"));
+    }
+
+    #[test]
+    fn init_says_which_relay_the_team_started_with() {
+        let none = relay_chosen(&RelayChoice::Direct.into(), false);
+        assert!(none.contains("not given (--relay or --no-relay)") && none.contains("only directly"), "{none}");
+        assert!(!relay_chosen(&RelayChoice::Direct.into(), true).contains("not given"));
+        let own = RelaySet { choice: RelayChoice::Own { url: "https://r.example".into() }, unchecked: true };
+        assert!(relay_chosen(&own, false).contains("kept without checking"));
     }
 
     #[test]
@@ -1225,6 +1295,7 @@ mod tests {
             verified: false,
             has_proof: false,
             keys,
+            older_network: false,
         };
         let t = TeamInfo {
             id: "00112233445566778899aabbccddeeff".into(),
@@ -1316,6 +1387,7 @@ mod tests {
             verified: false,
             has_proof: false,
             keys: KeyCheck::Unverified,
+            older_network: false,
         };
         let session = SessionInfo {
             address: format!("{person}/web"),

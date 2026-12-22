@@ -1,4 +1,5 @@
 mod activity;
+mod addrbook;
 mod agent;
 mod antigravity;
 mod approval;
@@ -30,7 +31,6 @@ mod paths;
 mod project;
 mod proof;
 mod proto;
-mod relays;
 mod render;
 mod setup;
 mod snapshot;
@@ -315,9 +315,15 @@ enum Cmd {
         /// Don't configure agents or install the background service
         #[arg(long)]
         no_setup: bool,
-        /// Your own iroh relay, from the start (see `relay`)
-        #[arg(long)]
+        /// The team's own relay, from the start (see `relay`): checked from here first
+        #[arg(long, conflicts_with = "no_relay")]
         relay: Option<String>,
+        /// No relay yet: computers connect only directly, on the same network or a VPN (the default without --relay)
+        #[arg(long)]
+        no_relay: bool,
+        /// Keep the relay given with --relay even if it does not answer from here
+        #[arg(long, requires = "relay")]
+        anyway: bool,
         /// Print the result as JSON
         #[arg(long)]
         json: bool,
@@ -449,8 +455,13 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
-    /// Use your own iroh relay for the team, so its machines never contact n0 (or `default` for Reason's relays)
-    Relay { url: String },
+    /// Use the team's own relay (an https:// address), or `none` for direct connections only. Huddle uses no public relay
+    Relay {
+        url: String,
+        /// Keep the relay even if it does not answer from here
+        #[arg(long)]
+        anyway: bool,
+    },
     /// Keep the agent sessions in a folder (and the folders in it) off the network, or put them back on
     Folder {
         path: String,
@@ -917,7 +928,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let r: Registered = link.call(Request::SetStatus { key, doing, name, reclaim }).await?;
             println!("You are {}.", r.address);
         }
-        Cmd::Init { team, person, no_setup: false, relay: None, json: false } if wizard::interactive() => {
+        Cmd::Init { team, person, no_setup: false, relay: None, no_relay: false, json: false, .. }
+            if wizard::interactive() =>
+        {
             wizard::guided(wizard::onboard(Some(true), team, None, person)).await?
         }
         Cmd::Join { invite, person, no_setup: false, json: false } if wizard::interactive() => {
@@ -942,11 +955,21 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Setup { dry_run: false, remove: false, no_service: false } if wizard::interactive() => {
             wizard::guided(wizard::setup_agents()).await?
         }
-        Cmd::Init { team, person, no_setup, relay, json } => {
+        Cmd::Init { team, person, no_setup, relay, no_relay, anyway, json } => {
             let Some(team) = team else {
                 bail!("name the team: `{CLI} init <team>` (or run it in a terminal to be asked)")
             };
-            let req = Request::CreateTeam { name: team, person: default_person(person), relay, proof: None };
+            let choice = match relay {
+                Some(url) => RelaySet { choice: RelayChoice::Own { url }, unchecked: anyway },
+                None => RelayChoice::Direct.into(),
+            };
+            let req = Request::CreateTeam {
+                name: team,
+                person: default_person(person),
+                relay: None,
+                relays: Some(choice.clone()),
+                proof: None,
+            };
             let t: TeamInfo = link.call(req).await?;
             wait_exit(daemon_pid()).await;
             if json {
@@ -956,6 +979,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             println!("Created team {}. You are {} on {}.", team::shown_name(&t.name), t.person, t.machine);
+            println!("{}", render::relay_chosen(&choice, no_relay));
             if !no_setup {
                 println!();
                 setup::run(false, false, false).await?;
@@ -1006,6 +1030,9 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             println!("They run `{AGENT_NAME} join {}`.", i.code);
             println!("It works once, within {}h, while this machine is online.", i.hours);
+            if i.code != i.ticket {
+                println!("A code is found only on this local network: Huddle looks nothing up on public servers.");
+            }
             println!("If this machine will be offline, use the long form instead: {AGENT_NAME} join {}", i.ticket);
         }
         Cmd::Listen { name, wait } => {
@@ -1394,9 +1421,14 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));
             wait_exit(daemon_pid()).await;
         }
-        Cmd::Relay { url } => {
-            let url = (url != "default").then_some(url);
-            println!("{}", shown(&link.call::<String>(Request::SetRelay { url }).await?));
+        Cmd::Relay { url, anyway } => {
+            let choice = match url.trim() {
+                "default" => bail!("{}", render::NO_PUBLIC_RELAY),
+                "none" => RelayChoice::Direct,
+                u => RelayChoice::Own { url: u.to_string() },
+            };
+            let relays = Some(RelaySet { choice, unchecked: anyway });
+            println!("{}", shown(&link.call::<String>(Request::SetRelay { url: None, relays }).await?));
             wait_exit(daemon_pid()).await;
         }
         Cmd::Folder { path, state } => {
@@ -3226,6 +3258,7 @@ mod tests {
             verified: true,
             has_proof: true,
             keys: KeyCheck::You,
+            older_network: false,
         };
         let mut t = TeamInfo {
             id: String::new(),

@@ -344,8 +344,13 @@ pub enum Request {
     CreateTeam {
         name: String,
         person: String,
+        /// The team's own relay, checked from this machine first: the same as `relays` with `own`.
         #[serde(default)]
         relay: Option<String>,
+        /// Which relay the team uses (see `RelaySet`). Neither this nor `relay`: refused, saying the choice is needed
+        /// (nothing is chosen for the person: there is no public relay to fall back to).
+        #[serde(default)]
+        relays: Option<RelaySet>,
         /// A Reason sign-in proof for this machine: then the name is the proof's.
         #[serde(default)]
         proof: Option<String>,
@@ -396,9 +401,14 @@ pub enum Request {
         #[serde(default)]
         force: bool,
     },
+    /// Changes the team's relay choice for every machine of the team.
     SetRelay {
+        /// The team's own relay, checked from this machine first: the same as `relays` with `own`. Neither this nor
+        /// `relays`: refused (an older client's `relay default` asked for Reason's relays, which are not used any more).
         #[serde(default)]
         url: Option<String>,
+        #[serde(default)]
+        relays: Option<RelaySet>,
     },
     /// The team's projects, as this machine may see them.
     Projects,
@@ -1077,7 +1087,53 @@ pub struct MachineInfo {
     /// Whether this machine verified the person's machine keys (`huddle verify`). Unrelated to `verified`.
     #[serde(default)]
     pub keys: KeyCheck,
+    /// The machine announced itself from a Huddle from before teams were private: from its side it still uses
+    /// Reason's relays and n0's address lookup, whatever the team chose. Updating Huddle there ends that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub older_network: bool,
 }
+
+/// Which relay a team's machines use (DESIGN.md, "Relays"). There is no public one: a relay the team runs, or none
+/// yet. In the signed team state it is the meta's `relay` (none: `None`), and it goes with the team link. As JSON:
+/// `{"kind": "own", "url": "https://relay.example.com"}` or `{"kind": "none"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RelayChoice {
+    /// The team's own iroh relay: one of its computers, or a server it runs.
+    Own { url: String },
+    /// No relay yet: only computers that reach each other directly (the same network, or a VPN) connect.
+    #[serde(rename = "none")]
+    Direct,
+}
+
+impl RelayChoice {
+    /// The relay as the team state holds it.
+    pub fn url(&self) -> Option<&str> {
+        match self {
+            RelayChoice::Own { url } => Some(url),
+            RelayChoice::Direct => None,
+        }
+    }
+}
+
+/// A relay choice as asked for: with `own`, `unchecked` keeps the relay even though it did not answer from this
+/// machine (it is checked otherwise, and refused with `RELAY_UNANSWERED` if it does not answer).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelaySet {
+    #[serde(flatten)]
+    pub choice: RelayChoice,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
+}
+
+impl From<RelayChoice> for RelaySet {
+    fn from(choice: RelayChoice) -> Self {
+        RelaySet { choice, unchecked: false }
+    }
+}
+
+/// How a refusal for a relay that did not answer begins: the guided setup offers to keep it anyway.
+pub const RELAY_UNANSWERED: &str = "couldn't reach relay";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TeamInfo {
@@ -1088,6 +1144,7 @@ pub struct TeamInfo {
     /// `name` again, under the name `team --json` gives it.
     #[serde(default)]
     pub team_name: String,
+    /// The team's own relay; `None` for a team with none yet (its computers then connect only directly).
     pub relay: Option<String>,
     /// Whether this machine is on its relay right now (`None` while the network isn't up).
     #[serde(default)]
@@ -1123,9 +1180,13 @@ pub struct DoctorInfo {
     /// The relays the network uses, each with whether it is connected now.
     #[serde(default)]
     pub relays: Vec<RelayState>,
-    /// The team runs its own relay (then nothing of n0's is used, its address lookup included).
+    /// The team runs its own relay (without one, computers connect only directly).
     #[serde(default)]
     pub own_relay: bool,
+    /// The direct addresses this machine has now (its own network interfaces): where teammates on the same network
+    /// or VPN reach it.
+    #[serde(default)]
+    pub direct: Vec<String>,
     /// How the relays are reached: "directly" or "through the proxy at host:port".
     #[serde(default)]
     pub way: Option<String>,

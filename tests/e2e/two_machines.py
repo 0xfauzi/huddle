@@ -2,12 +2,13 @@
 
     cargo build && env -u CLAUDE_CODE_MESSAGING_SOCKET python3 tests/e2e/two_machines.py
 
-Needs internet (iroh relays/discovery). Run inside a Claude Code session, the simulated Claude session pushes its
+Needs no internet: the team has no relay and local-network discovery is off, so machines find each other only by
+the addresses in the team link and those teammates pass on (DESIGN.md, "Relays"). Run inside a Claude Code session, the simulated Claude session pushes its
 test messages into that real session (they say "ignore this").
 """
 import base64, json, os, re, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from proofs import TRUST, keygen, proof, serve_relay_lists
+from proofs import TRUST, keygen, proof
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -25,8 +26,6 @@ IN_CLAUDE = "CLAUDE_CODE_MESSAGING_SOCKET" in os.environ
 # First on PATH: nothing here may open a browser or reach this machine's real notifications.
 FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
-# Reason's relay list, served here: never the real one.
-RELAYS_URL = serve_relay_lists({"all": ["sfo1", "iad1", "fra1", "sin1"]}) + "/all.json"
 results = []
 out_codes = ""
 
@@ -39,7 +38,7 @@ def check(name, ok, detail=""):
 def env(who, strip_claude=True):
     e = dict(os.environ, HUDDLE_HOME=H[who], HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_MDNS="1", HUDDLE_NO_SERVICE="1", HUDDLE_CODEX_BIN=FAKE_CODEX)
     e.update({"HOME": os.path.join(D, "home"), "PATH": FAKE_BIN + os.pathsep + os.environ["PATH"], "HUDDLE_NO_UPDATE": "1",
-              "HUDDLE_NO_TRAY": "1", "HUDDLE_TRUST_KEYS": TRUST, "HUDDLE_RELAYS_URL": RELAYS_URL})
+              "HUDDLE_NO_TRAY": "1", "HUDDLE_TRUST_KEYS": TRUST})
     e.update({"HUDDLE_OSASCRIPT_BIN": FAKE_NOTIFY, "HUDDLE_NOTIFY-SEND_BIN": FAKE_NOTIFY, "DBUS_SESSION_BUS_ADDRESS": "test",
               "NOTIFY_LOG": os.path.join(D, f"notify-{who}.log")})
     if strip_claude:
@@ -153,8 +152,10 @@ for home in (H["alice"], H["alex"], os.path.join(D, "bob")):
 ep = {who: cli(who, "endpoint") for who in H}
 check("endpoint prints this machine's id, before any team", all(re.fullmatch(r"[0-9a-f]{64}", e) for e in ep.values()), ep)
 check("…the same one each time", cli("alex", "endpoint") == ep["alex"], ep)
-out = cli("alex", "init", "vibes", "--as", "whoever", "--proof", proof("u_alex", "alex", ep["alex"]), "--no-setup")
+out = cli("alex", "init", "vibes", "--as", "whoever", "--proof", proof("u_alex", "alex", ep["alex"]), "--no-setup", "--no-relay")
 check("init with a proof: the name is the proof's", "Created team vibes. You are alex on laptop." in out, out)
+check("…and says the team has no relay, what that means and how to add one",
+      "Relay: none yet. Computers connect only directly" in out and "huddle relay <url>" in out and "not given" not in out, out)
 check("…and prints the invite line", re.search(r"Invite people with this line:\nJoin the Huddle: https://reasonmachines.com/network/join/#hd1-\S+", out) is not None, out)
 out = cli("alex", "invite")
 link = re.search(r"(https://\S+/join/#hd1-\S+)", out)
@@ -173,9 +174,10 @@ out = cli("alice", "team")
 check("joiner sees alex connected, verified", re.search(r"alex \(verified\)\s+laptop\s+(direct|relay)", out) is not None, out)
 out = cli("alex", "team")
 check("founder sees alice connected, verified", re.search(r"alice \(verified\)\s+desktop\s+(direct|relay)", out) is not None, out)
-check("a team without a relay of its own is on Reason's: the link names the one alex is on",
-      link_relays(link.group(1))[0] == "" and re.fullmatch(r"https://relay-\w+\.compute\.reasonmachines\.com/", link_relays(link.group(1))[1])
-      and "relay: Reason's (the default)" in out, out)
+check("a team without a relay names none, in the link or the team: nothing public",
+      link_relays(link.group(1)) == ["", ""] and "relay: none yet (direct connections only)" in out, out)
+book = json.load(open(os.path.join(H["alice"], "addrs.json")))
+check("the joiner keeps where alex's machine was reached", ep["alex"] in book and len(book[ep["alex"]]) >= 1, book)
 j = as_json(cli("alex", "team", "--json"))
 check("team --json marks people verified, and each machine's proof", [(m["verified"], m["has_proof"]) for m in j.get("members", [])] == [(True, True)] * 2
       and j.get("team_name") == "vibes" and len(j.get("team_id", "")) == 32, j)
@@ -266,14 +268,15 @@ subprocess.run([BIN, "stop"], env=sam, capture_output=True)
 bob = dict(env("alice"), HUDDLE_HOME=os.path.join(D, "bob"), HUDDLE_MACHINE="nuc")
 out = cli("alex", "invite", "--code")
 out_codes += out
-code = re.search(r"One-time code for a teammate: ([a-z]+(?:-[a-z]+){3})", out)
-check("invite --code prints a four-word code", bool(code), out)
-r = subprocess.run([BIN, "join", code.group(1).replace("-", " ").upper(), "--as", "bob", "--no-setup"], env=bob,
+# Local-network discovery is off here, and a code's machine is found nowhere else: the long form.
+code = re.search(r"One-time code for a teammate: (hd1-\S+)", out)
+check("invite --code without local discovery gives the long form", bool(code), out)
+r = subprocess.run([BIN, "join", code.group(1), "--as", "bob", "--no-setup"], env=bob,
                    capture_output=True, text=True, timeout=90)
-check("joining with just the code works", "Joined team vibes as bob on nuc." in r.stdout, r.stdout + r.stderr)
+check("joining with it works", "Joined team vibes as bob on nuc." in r.stdout, r.stdout + r.stderr)
 r = subprocess.run([BIN, "join", code.group(1), "--as", "bob2", "--no-setup"], env=dict(bob, HUDDLE_HOME=os.path.join(D, "bob2")),
                    capture_output=True, text=True, timeout=90)
-check("a used code doesn't work twice", "Joined" not in r.stdout + r.stderr, r.stdout + r.stderr)
+check("a used one-time invite doesn't work twice", "Joined" not in r.stdout + r.stderr, r.stdout + r.stderr)
 subprocess.run([BIN, "stop"], env=dict(bob, HUDDLE_HOME=os.path.join(D, "bob2")), capture_output=True)
 out = subprocess.run([BIN, "link"], env=bob, capture_output=True, text=True, timeout=30).stdout
 check("any member can show the same team link", link.group(1).split("#")[1][:40] in out.replace("\n", ""), out)

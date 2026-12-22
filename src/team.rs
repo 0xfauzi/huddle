@@ -45,8 +45,9 @@ impl<T: Serialize> Signed<T> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
     pub name: String,
-    /// A self-hosted iroh relay for the team (`https://relay.example.com`), which is then all its machines use: they
-    /// never contact n0. Reason's otherwise (see `relays`; an older Huddle uses n0's).
+    /// The team's own iroh relay (`https://relay.example.com`): one of its computers, or a server it runs. `None`: no
+    /// relay yet, and its machines connect only directly (DESIGN.md, "Relays"). There is no public one: a team state
+    /// from before this (`None` then meant Reason's relays) has none.
     pub relay: Option<String>,
     pub ts: i64,
 }
@@ -547,7 +548,8 @@ pub struct Ticket {
     pub secret: String,
     pub relay: Option<String>,
     /// How the first peer (the machine that made the ticket) was reachable then: its home relay and addresses.
-    /// Hints for a fast start; the keys are looked up for current addresses anyway.
+    /// The relay is used only if it is the team's own (`relay`): an older build names Reason's or n0's here, and
+    /// nothing of theirs is contacted. Without a team relay, the addresses are how a joiner finds the team at all.
     pub hint_relay: Option<String>,
     pub hint_ips: Vec<SocketAddr>,
     pub peers: Vec<EndpointId>,
@@ -639,6 +641,9 @@ fn unseen(c: char) -> bool {
         | '\u{E0000}'..='\u{E0FFF}')
 }
 
+/// How many of the first peer's addresses a link carries (earlier builds wrote at most 2, and read any number).
+pub const MAX_HINT_IPS: usize = 4;
+
 /// What a ticket starts with. The payload after it is shared with every peer (and earlier builds): never change it.
 const TICKET_PREFIX: &str = "hd1-";
 /// What earlier builds wrote: still read.
@@ -685,7 +690,7 @@ impl Ticket {
                 None => put_text(&mut b, relay),
             }
         }
-        let ips: Vec<&SocketAddr> = self.hint_ips.iter().take(2).collect();
+        let ips: Vec<&SocketAddr> = self.hint_ips.iter().take(MAX_HINT_IPS).collect();
         b.push(ips.len() as u8);
         for a in ips {
             match a.ip() {
@@ -760,15 +765,15 @@ impl Ticket {
         Ok(Ticket { team, name, secret, relay, hint_relay, hint_ips, peers })
     }
 
-    /// The peers to dial, the first with its hints. With the team's own relay, all of them are found there.
+    /// The peers to dial, the first with its addresses. With the team's own relay, all of them are found there. No
+    /// other relay is named: not the hint of a link from an older build (Reason's or n0's).
     pub fn addrs(&self) -> Vec<EndpointAddr> {
         self.peers
             .iter()
             .enumerate()
             .map(|(i, id)| {
                 let mut a = EndpointAddr::new(*id);
-                let relay = self.relay.as_deref().or(self.hint_relay.as_deref().filter(|_| i == 0));
-                if let Some(url) = relay.and_then(|u| u.parse().ok()) {
+                if let Some(url) = self.relay.as_deref().and_then(|u| u.parse::<iroh::RelayUrl>().ok()) {
                     a = a.with_relay_url(url);
                 }
                 if i == 0 {
@@ -1252,29 +1257,30 @@ mod tests {
     }
 
     #[test]
-    fn a_link_from_a_machine_on_the_default_relay_names_it_as_a_hint() {
+    fn a_link_from_an_older_build_naming_a_public_relay_draws_nobody_onto_it() {
         let (a, b, c) = (key(), key(), key());
-        let default = crate::net::default_relays()[0].to_string();
-        let t = Ticket {
+        // As an older build wrote it for a team on Reason's relays: their relay as the hint, no team relay.
+        let reasons = "https://relay-sfo1.compute.reasonmachines.com/";
+        let mut t = Ticket {
             team: "00112233445566778899aabbccddeeff".into(),
             name: "vibes".into(),
             secret: random_secret(),
-            // The team runs no relay of its own: nothing to name here, as before.
             relay: None,
-            hint_relay: Some(default.clone()),
-            hint_ips: vec!["192.168.1.20:51234".parse().unwrap()],
+            hint_relay: Some(reasons.into()),
+            hint_ips: vec!["192.168.1.20:51234".parse().unwrap(), "100.64.3.4:51234".parse().unwrap()],
             peers: vec![a.public(), b.public(), c.public()],
         };
-        let enc = t.encode();
-        assert!(enc.len() < 300, "short enough for a link: {}", enc.len());
-        // Spelled out, which every earlier build reads, unlike a marker of its own would be.
-        let raw = BASE64URL_NOPAD.decode(enc.strip_prefix(TICKET_PREFIX).unwrap().as_bytes()).unwrap();
-        assert!(raw.windows(default.len()).any(|w| w == default.as_bytes()));
-        assert_eq!(Ticket::decode(&enc).unwrap(), t);
-        // The machine that made it is dialed there; the others are looked up.
+        assert_eq!(Ticket::decode(&t.encode()).unwrap(), t);
+        // No relay is named for any machine: the first is dialed at its addresses, the others found later.
         let addrs = t.addrs();
-        assert_eq!(addrs[0].relay_urls().map(|u| u.to_string()).collect::<Vec<_>>(), [default]);
-        assert!(addrs[1..].iter().all(|a| a.relay_urls().next().is_none()));
+        assert!(addrs.iter().all(|a| a.relay_urls().next().is_none()), "{addrs:?}");
+        assert_eq!(addrs[0].ip_addrs().count(), 2);
+        // n0's, which links name by region, likewise.
+        t.hint_relay = Some("https://use1-1.relay.n0.iroh.link./".into());
+        assert!(Ticket::decode(&t.encode()).unwrap().addrs().iter().all(|a| a.relay_urls().next().is_none()));
+        // Up to four of the first machine's addresses go in a link (a VPN's and a LAN's, v4 and v6), no more.
+        t.hint_ips = (1..=6).map(|i| format!("10.0.0.{i}:4000").parse().unwrap()).collect();
+        assert_eq!(Ticket::decode(&t.encode()).unwrap().hint_ips.len(), MAX_HINT_IPS);
     }
 
     #[test]

@@ -180,8 +180,9 @@ try:
     check("local-network discovery is on", line(out, "ok", "local-network discovery: on") is not None, out)
     check("the window helper is named, and no window opened",
           line(out, "ok", "helper: a test's stand-in") is not None and not os.path.exists(WINDOW_OPENED), out)
-    check("each relay has a line saying whether it is reached",
-          any(line(out, label, "relay https://") for label in ("ok", "PROBLEM")), out)
+    check("a team without a relay says so, and that nothing is looked up on public servers",
+          line(out, "-", "relay: none yet") is not None and line(out, "-", "address lookup: none on public servers")
+          is not None and "relay https://" not in out, out)
     text = open(report).read() if os.path.exists(report) else ""
     check("--report writes the same report to the file", text and text.strip() in out, text[:300])
     check("the report holds no home folder path, no prompt text and no full machine key",

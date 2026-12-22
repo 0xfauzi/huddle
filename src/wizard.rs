@@ -42,6 +42,35 @@ fn invite_ok(s: &str) -> Result<(), &'static str> {
     }
 }
 
+/// The relay question of starting a team (DESIGN.md, "Relays"). Nothing is chosen for the person, and there is no
+/// public relay to offer: the team's own, or none yet.
+fn ask_relay() -> Result<RelaySet> {
+    note(
+        "When computers are not on the same network",
+        "they reach each other through a relay. Huddle uses no public one: your team runs its own (on one of your \
+         computers, or a server such as a small cloud instance), or has none and connects only on the same network or \
+         a VPN. A relay sees which computers connect and when, never what they say.",
+    )?;
+    let own = select("Which relay does the team use?")
+        .item(true, "Our own relay", "paste its address")
+        .item(false, "None yet", "same network or VPN only; you can add one later with `huddle relay`")
+        .interact()?;
+    if !own {
+        return Ok(RelayChoice::Direct.into());
+    }
+    let url: String = input("The relay's address")
+        .placeholder("https://relay.example.com")
+        .validate(|s: &String| {
+            if s.trim().starts_with("https://") || s.trim().starts_with("http://") {
+                Ok(())
+            } else {
+                Err("an address that starts with https://")
+            }
+        })
+        .interact()?;
+    Ok(RelayChoice::Own { url: url.trim().to_string() }.into())
+}
+
 fn ask_name() -> Result<String> {
     let name: String = input("What should teammates call you?")
         .default_input(&Config::load().person())
@@ -83,12 +112,47 @@ pub async fn onboard(
             Some(t) => t,
             None => input("Name your team").placeholder("the boys").validate(|s: &String| name_ok(s)).interact()?,
         };
+        let mut relays = ask_relay()?;
+        let t: TeamInfo = loop {
+            let sp = spinner();
+            sp.start(if relays.choice == RelayChoice::Direct {
+                "Creating the team..."
+            } else {
+                "Checking the relay..."
+            });
+            let req = Request::CreateTeam {
+                name: name.clone(),
+                person: person.clone(),
+                relay: None,
+                relays: Some(relays.clone()),
+                proof: None,
+            };
+            match link.call::<TeamInfo>(req).await {
+                Ok(t) => {
+                    sp.stop(render::relay_chosen(&relays, true));
+                    break t;
+                }
+                Err(e) if e.to_string().starts_with(RELAY_UNANSWERED) => {
+                    sp.error(crate::shown(&format!("{e:#}")));
+                    let keep = select("What now?")
+                        .item(0, "Type the address again", "")
+                        .item(1, "Keep it anyway", "until it answers, computers connect only directly")
+                        .item(2, "No relay yet", "")
+                        .interact()?;
+                    relays = match keep {
+                        0 => ask_relay()?,
+                        1 => RelaySet { unchecked: true, ..relays },
+                        _ => RelayChoice::Direct.into(),
+                    };
+                }
+                Err(e) => {
+                    sp.error(crate::shown(&format!("{e:#}")));
+                    return Err(e);
+                }
+            }
+        };
         let sp = spinner();
         sp.start("Creating the team...");
-        let t: TeamInfo = link
-            .call(Request::CreateTeam { name, person, relay: None, proof: None })
-            .await
-            .inspect_err(|e| sp.error(crate::shown(&format!("{e:#}"))))?;
         crate::wait_exit(crate::daemon_pid()).await;
         sp.stop(crate::shown(&format!("Created team {}. You are {} on {}.", shown_name(&t.name), t.person, t.machine)));
     } else {

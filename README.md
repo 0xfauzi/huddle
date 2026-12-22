@@ -511,19 +511,22 @@ huddle doctor                                                 # what is wrong on
 
 ## How it works
 
-Each computer runs a small daemon. Teammates' computers connect directly (on the same Wi-Fi, or across the internet
-with [iroh](https://iroh.computer)); if that fails, traffic goes through a relay that only sees encrypted bytes. Only
+Each computer runs a small daemon. Teammates' computers connect directly (on the same network, or a VPN, with
+[iroh](https://iroh.computer)); where they cannot, through the team's own relay, which only sees encrypted bytes. Only
 team members can connect, and a computer can only speak for its own person. Messages to someone offline wait and go
 out when they are back. State lives in `~/.huddle`.
 
-**Relays: the one thing still not yours by default.** Until you set your own, the fallback relay is the one Reason
-Machines runs for Reason Network, its list is fetched from reasonmachines.com, and computers find each other through
-the address lookup of n0 (the company behind iroh). Nobody has agreed to carry Huddle's traffic there, so treat it as
-a way to try things out. For real use, run an [iroh relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay)
-and point the team at it:
+**Private: no public servers.** Huddle uses no public relay and looks nothing up on public servers (not iroh's, not
+Reason's, nobody's). Whoever starts a team chooses: the team's own relay (an
+[iroh relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay) on one of your computers or a small server
+your company runs, checked before it is kept), or none yet, and then only computers on the same network or a VPN
+connect. A relay sees which computers connect and when, never what they say. Computers find each other through that
+relay, the addresses in the team link and those teammates pass on, and the local network.
 
 ```sh
-huddle relay https://relay.example.com   # the whole team switches; its computers then contact nothing else
+huddle init acme --relay https://relay.example.com   # start a team on its own relay
+huddle init acme --no-relay                          # or with none yet: same network or VPN only
+huddle relay https://relay.example.com               # the whole team switches; `huddle relay none` goes back
 ```
 
 **Verify the people you work with.** A person is whoever joined under that name with the team link. The first machine
@@ -606,8 +609,8 @@ huddle doctor --relay URL       # also check a relay, say before `huddle relay U
 huddle doctor --report          # also write the report to ~/huddle-doctor.txt (or --report FILE) to send a teammate
 ```
 
-It checks: this program's and the daemon's versions; each relay Huddle would use (reached directly, through the proxy
-in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), the address lookup service, local-network
+It checks: this program's and the daemon's versions; the team's relay, if it has one (reached directly, through the
+proxy in `HTTPS_PROXY`, or not, and why, such as a proxy that refuses it), and without one what that means; local-network
 discovery, and each teammate's machine (connected now, direct or relayed, or when last seen); each agent found here
 (its program and version, whether Huddle's hooks and MCP entry are what `huddle setup` writes today, Codex's hook
 trust, the approval gate); the last hook event of each agent and, where its hooks say, which program hosted that session

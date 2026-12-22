@@ -111,7 +111,6 @@ pub async fn run(service: bool) -> Result<()> {
     if daemon.cfg.reason {
         tokio::spawn(daemon.clone().reason_loop());
     }
-    tokio::spawn(daemon.clone().relays_loop());
     tokio::spawn(daemon.clone().grants_loop());
     tokio::spawn(daemon.clone().approvals_loop());
     tokio::spawn(daemon.clone().settings_loop());
@@ -622,8 +621,9 @@ impl Daemon {
             Request::Hook(h) => json!(self.hook(h).await?),
             Request::Attach { agent, cwd } => json!(self.attach(&agent, &cwd)?),
             Request::Linked { agent, pid } => json!(self.linked(&agent, pid)),
-            Request::CreateTeam { name, person, relay, proof } => {
-                json!(self.create_team(&name, &person, relay, proof).await?)
+            Request::CreateTeam { name, person, relay, relays, proof } => {
+                let relays = teamops::asked_relay(relay, relays, teamops::CHOOSE_RELAY)?;
+                json!(self.create_team(&name, &person, relays, proof).await?)
             }
             Request::Join { ticket, person, proof } => json!(self.join_team(&ticket, &person, proof).await?),
             Request::Proof { jws } => json!(self.attach_proof(&jws)?),
@@ -651,7 +651,9 @@ impl Daemon {
             Request::Link { new } => json!(self.link(new).await?),
             Request::Remove { who } => json!(self.remove(&who)?),
             Request::Leave { force } => json!(self.leave(force).await?),
-            Request::SetRelay { url } => json!(self.set_relay(url).await?),
+            Request::SetRelay { url, relays } => {
+                json!(self.set_relay(teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?).await?)
+            }
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),
@@ -735,16 +737,6 @@ impl Daemon {
                 Value::Null
             }
         })
-    }
-
-    /// Keeps Reason's relay list fresh, unless the team runs its own relay. A new list applies at the next start.
-    async fn relays_loop(self: Arc<Self>) {
-        loop {
-            if self.team_state().is_none_or(|t| t.meta.body.relay.is_none()) {
-                crate::relays::refresh().await;
-            }
-            tokio::time::sleep(crate::relays::EVERY).await;
-        }
     }
 
     /// Exits once its home folder is gone (deleted with what it held, as a test's temporary home is): a daemon whose

@@ -55,6 +55,7 @@ impl Daemon {
             relays: net.as_ref().map(|n| n.relay_states()).unwrap_or_default(),
             own_relay: team.as_ref().is_some_and(|t| t.meta.body.relay.is_some()),
             way: net.as_ref().map(|n| n.way()),
+            direct: net.as_ref().map(|n| n.direct_addrs().iter().map(|a| a.to_string()).collect()).unwrap_or_default(),
             lan: self.cfg.lan(),
             udp: net.as_ref().map(|n| n.udp()),
             machines: self.machines(),

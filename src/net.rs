@@ -39,13 +39,6 @@ const MAX_FRAME: usize = 4 << 20;
 const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Two machines that dial each other at once open their connections within this long of each other.
 const DIALED_TOGETHER: Duration = Duration::from_secs(5);
-/// The relay of a team that doesn't run its own while this machine has no list of Reason's relays (see `relays`).
-/// n0's public ones are rate-limited and meant for testing.
-pub const DEFAULT_RELAYS: &[&str] = &["https://relay-sfo1.compute.reasonmachines.com"];
-
-pub fn default_relays() -> Vec<RelayUrl> {
-    DEFAULT_RELAYS.iter().map(|u| u.parse().expect("default relays are urls")).collect()
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -214,7 +207,15 @@ pub struct Presence {
     /// The repository each offline name works in, where it has one (see `Shared::for_peer`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub places: std::collections::BTreeMap<String, String>,
+    /// Where team machines are reached directly, by endpoint id: this one's own addresses, and those it knows for its
+    /// teammates' (see `addrbook`). Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub addrs: std::collections::BTreeMap<String, Vec<std::net::SocketAddr>>,
 }
+
+/// Announced by an engine that uses no public relay or address lookup (DESIGN.md, "Relays"). A teammate's machine
+/// without it runs an older Huddle, which still uses Reason's relays and n0's address lookup from its side.
+pub const PRIVATE_FEATURE: &str = "private-v1";
 
 impl Presence {
     pub fn has(&self, feature: &str) -> bool {
@@ -270,8 +271,10 @@ struct Link {
 
 pub struct Net {
     endpoint: Endpoint,
-    /// Where teammates are dialed: the team's own relay (nothing looks them up on n0's DNS then), or the default ones.
+    /// The team's own relay, or none: teammates are dialed through it, and at the addresses in `book`.
     relays: Vec<RelayUrl>,
+    /// Where teammates' machines were last reached directly.
+    book: Arc<crate::addrbook::Book>,
     /// The proxy the relays are reached through, or none for directly.
     proxy: Option<RelayUrl>,
     /// The proxy's address as looked up for the endpoint.
@@ -322,10 +325,10 @@ pub struct Net {
 const FIRST_WAY: Duration = Duration::from_secs(5);
 const OTHER_WAY: Duration = Duration::from_secs(10);
 
-/// The relays an endpoint uses: the team's own (`relay`), or the default ones (fetching the list on a first start).
-pub async fn relays_for(relay: Option<&str>) -> Result<Vec<RelayUrl>> {
+/// The relays an endpoint uses: the team's own (`relay`), or none. There is no public one to fall back to.
+pub fn relays_for(relay: Option<&str>) -> Result<Vec<RelayUrl>> {
     Ok(match relay {
-        None => crate::relays::current_or_fetch().await,
+        None => Vec::new(),
         Some(url) => {
             vec![url.parse().map_err(|_| anyhow!("not a relay url: {url} (expected e.g. https://relay.example.com)"))?]
         }
@@ -384,21 +387,20 @@ pub struct Bound {
     udp: UdpPort,
 }
 
-/// An endpoint on the team's own relay (`relay`) or the default ones, the way that last got through, at once. A
+/// An endpoint on the team's own relay (`relay`) or on none, the way that last got through, at once. A
 /// running network that stays off its relays tries the other way itself (see `route_loop`). On UDP `port` if one is
 /// set and free (the network's own endpoint; anything else would take it from that one).
 pub async fn bind(key: SecretKey, relay: Option<&str>, lan: bool, port: Option<u16>) -> Result<Bound> {
-    let relays = relays_for(relay).await?;
-    endpoint(&key, &relays, relay.is_some(), lan, route(&relays), port).await
+    let relays = relays_for(relay)?;
+    endpoint(&key, &relays, lan, route(&relays), port).await
 }
 
 /// The same, for something a person waits on anyway (a join, checking a relay): if no relay answers the usual way
 /// and a proxy is set, the other way is tried, and kept if it gets through. Also the relays, for what to say if not.
 pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Result<(Endpoint, Vec<RelayUrl>)> {
-    let relays = relays_for(relay).await?;
-    let own = relay.is_some();
+    let relays = relays_for(relay)?;
     let first = route(&relays);
-    let endpoint = self::endpoint(&key, &relays, own, lan, first.clone(), None).await?.endpoint;
+    let endpoint = self::endpoint(&key, &relays, lan, first.clone(), None).await?.endpoint;
     let Some(proxy) = proxy_for(&relays) else { return Ok((endpoint, relays)) };
     if tokio::time::timeout(FIRST_WAY, endpoint.online()).await.is_ok() {
         return Ok((endpoint, relays));
@@ -412,14 +414,13 @@ pub async fn bind_settled(key: SecretKey, relay: Option<&str>, lan: bool) -> Res
     endpoint.close().await;
     keep_route(&other, &relays);
     log(&format!("on a relay {}", way(&other)));
-    Ok((self::endpoint(&key, &relays, own, lan, other, None).await?.endpoint, relays))
+    Ok((self::endpoint(&key, &relays, lan, other, None).await?.endpoint, relays))
 }
 
 /// Whether a relay answers the `proxy` way, asked by a throwaway endpoint that publishes nothing (this machine's own
 /// stays as it is).
 async fn reaches(relays: &[RelayUrl], proxy: &Option<RelayUrl>) -> bool {
-    let Ok(Bound { endpoint: probe, .. }) =
-        endpoint(&SecretKey::generate(), relays, true, false, proxy.clone(), None).await
+    let Ok(Bound { endpoint: probe, .. }) = endpoint(&SecretKey::generate(), relays, false, proxy.clone(), None).await
     else {
         return false;
     };
@@ -431,7 +432,6 @@ async fn reaches(relays: &[RelayUrl], proxy: &Option<RelayUrl>) -> bool {
 async fn endpoint(
     key: &SecretKey,
     relays: &[RelayUrl],
-    own: bool,
     lan: bool,
     proxy: Option<RelayUrl>,
     port: Option<u16>,
@@ -440,21 +440,21 @@ async fn endpoint(
         Some(p) => Some(looked_up(p.clone()).await),
         None => None,
     };
-    // The default relays, with n0's address lookup still: that is how a teammate on an older Huddle (on n0's
-    // relays) and this machine find each other, and what four-word codes need. The team's own relay and nothing of
-    // n0's: none of its relays, no publishing or looking up addresses in its DNS; teammates are dialed through it.
+    // Private (DESIGN.md, "Relays"): the team's own relay or none, and nothing of n0's or anyone else's: none of
+    // their relays, no publishing or looking up addresses in their DNS (pkarr), and no public DNS servers when this
+    // computer's own resolver fails. Teammates are dialed through the team's relay and at the direct addresses this
+    // machine knows for them (`addrbook`), and found on the local network.
     let builder = || -> Result<Builder> {
-        let relay_mode = RelayMode::custom(relays.to_vec());
-        let mut b = if own { Endpoint::builder(presets::Minimal) } else { Endpoint::builder(presets::N0) }
+        let relay_mode = if relays.is_empty() { RelayMode::Disabled } else { RelayMode::custom(relays.to_vec()) };
+        let mut b = Endpoint::builder(presets::Minimal)
             .secret_key(key.clone())
-            .relay_mode(relay_mode);
+            .relay_mode(relay_mode)
+            .dns_resolver(private_dns());
         if let Some(at) = &at {
             b = b.proxy_url(at.clone().into());
         }
-        if lan && own {
+        if lan {
             b = b.address_lookup(NoRelays(MdnsAddressLookup::builder().build(key.public())?));
-        } else if lan {
-            b = b.address_lookup(MdnsAddressLookup::builder());
         }
         Ok(b)
     };
@@ -482,6 +482,12 @@ async fn endpoint(
         None => builder()?.bind().await?,
     };
     Ok(Bound { udp: UdpPort { port: udp_port(&endpoint), fixed: port, fell_back }, endpoint, proxy, at })
+}
+
+/// The name lookups iroh makes (the team relay's name): this computer's own resolver only. iroh's default asks public
+/// DNS servers (Cloudflare's, Google's) when that one fails, which would tell them which relay this computer uses.
+pub fn private_dns() -> iroh::dns::DnsResolver {
+    iroh::dns::DnsResolver::builder().with_system_defaults().disable_fallback().build()
 }
 
 /// `b`, on UDP `port` on IPv4, and IPv6 if `v6`, in place of a random port.
@@ -532,8 +538,8 @@ fn way(proxy: &Option<RelayUrl>) -> String {
     }
 }
 
-/// Makes sure this machine reaches `url` as a relay. Nothing falls back to n0's, so a mistyped or unreachable relay
-/// would cut the team off.
+/// Makes sure this machine reaches `url` as a relay. Nothing falls back to a public one, so a mistyped or unreachable
+/// relay would leave the team on direct connections only.
 pub async fn check_relay(key: SecretKey, url: &str) -> Result<()> {
     let (endpoint, relays) = bind_settled(key, Some(url), false).await?;
     let reached = tokio::time::timeout(Duration::from_secs(10), endpoint.online()).await.is_ok();
@@ -548,13 +554,9 @@ pub async fn check_relay(key: SecretKey, url: &str) -> Result<()> {
 
 // ---- For `huddle doctor`: checks that change nothing ----
 
-/// The relays this machine would use with no team running: the team's own (`relay`), else the list kept here (or the
-/// built-in one). Never fetches the list.
+/// The relays this machine would use with no team running: the team's own (`relay`), else none.
 pub fn relays_known(relay: Option<&str>) -> Vec<RelayUrl> {
-    match relay {
-        Some(url) => url.parse().into_iter().collect(),
-        None => crate::relays::current(),
-    }
+    relay.and_then(|url| url.parse().ok()).into_iter().collect()
 }
 
 /// The proxy relay connections to `host` would be tried through, and the variable it came from (as [`proxy_for`]).
@@ -770,7 +772,7 @@ fn unreached(endpoint: &Endpoint) -> String {
 
 /// Why this machine isn't on a relay, if it isn't (and then no teammate is reached through one either).
 fn off_relay(endpoint: &Endpoint, relays: &[RelayUrl]) -> Option<String> {
-    if endpoint.home_relay_status().get().iter().any(|s| s.is_connected()) {
+    if relays.is_empty() || endpoint.home_relay_status().get().iter().any(|s| s.is_connected()) {
         return None;
     }
     let hint = match proxy_for(relays) {
@@ -850,12 +852,15 @@ async fn log_relay(endpoint: Endpoint) {
 }
 
 /// Says in the log when a connection to a teammate moves between a direct path and the relay, and the new one's rtt.
-async fn log_paths(conn: Connection, daemon: std::sync::Weak<Daemon>) {
-    let peer = conn.remote_id().fmt_short().to_string();
+/// Each direct address the teammate is reached at goes in the address book.
+async fn log_paths(conn: Connection, daemon: std::sync::Weak<Daemon>, book: Arc<crate::addrbook::Book>) {
+    let id = conn.remote_id();
+    let peer = id.fmt_short().to_string();
     let kind = |relay: bool| if relay { "relay" } else { "direct" };
     let mut lists = conn.paths_stream();
     let mut was = None;
     while let Some(list) = lists.next().await {
+        book.learn(&id, ip_paths(list.iter().map(|p| p.remote_addr().clone())), util::now_ms());
         let Some(p) = list.iter().find(|p| p.is_selected()) else { continue };
         let relay = p.is_relay();
         if let Some(from) = was
@@ -870,8 +875,9 @@ async fn log_paths(conn: Connection, daemon: std::sync::Weak<Daemon>) {
     }
 }
 
-/// mDNS, minus the relay a neighbour advertises: a teammate still on n0's relays (it missed a switch, or runs an older
-/// Huddle) must not draw this machine onto them.
+/// mDNS, minus the relay a neighbour advertises: a machine on someone else's relay (one that runs an older Huddle, or
+/// anything else on this network) must not draw this machine onto it. iroh opens a connection to any relay an address
+/// names.
 #[derive(Debug)]
 struct NoRelays(MdnsAddressLookup);
 
@@ -889,6 +895,16 @@ impl AddressLookup for NoRelays {
         };
         Some(self.0.resolve(id)?.map(move |r| r.map(strip)).boxed())
     }
+}
+
+/// The IP addresses among a connection's paths.
+fn ip_paths(paths: impl Iterator<Item = iroh::TransportAddr>) -> Vec<std::net::SocketAddr> {
+    paths
+        .filter_map(|a| match a {
+            iroh::TransportAddr::Ip(a) => Some(a),
+            _ => None,
+        })
+        .collect()
 }
 
 fn log(msg: &str) {
@@ -971,8 +987,9 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
             write_frame(&mut send, req).await?;
             send.finish()?;
             let reply: JoinReply = read_frame(&mut recv).await?;
+            let at = ip_paths(conn.paths().iter().map(|p| p.remote_addr().clone()));
             conn.close(0u32.into(), b"joined");
-            anyhow::Ok(reply)
+            anyhow::Ok((reply, at))
         };
         let deadline = tokio::time::Instant::now() + JOIN_WAIT;
         let reply = loop {
@@ -986,8 +1003,16 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
             }
         };
         match reply {
-            Ok(Ok(JoinReply::Ok { state })) => return Joined { result: Ok((*state, addr.id)), unreachable },
-            Ok(Ok(JoinReply::Err { error })) => {
+            Ok(Ok((JoinReply::Ok { state }, at))) => {
+                // Where the machine that let this one in was reached: the network dials it there first.
+                crate::addrbook::Book::open().learn(
+                    &addr.id,
+                    at.into_iter().chain(addr.ip_addrs().copied()),
+                    util::now_ms(),
+                );
+                return Joined { result: Ok((*state, addr.id)), unreachable };
+            }
+            Ok(Ok((JoinReply::Err { error }, _))) => {
                 // The other machine's words, for a terminal: no escape codes or line breaks.
                 if let Err(e) = refused.add(req, error.replace(char::is_control, " ")) {
                     return Joined { result: Err(e), unreachable };
@@ -1002,6 +1027,14 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
                 last = Some(match off_relay(endpoint, relays) {
                     // Not that they're offline: this computer got nowhere. (No "closed" in these: see `unreached`.)
                     Some(why) => anyhow!("this computer couldn't reach a relay ({why})"),
+                    None if relays.is_empty() && named > 1 => anyhow!(
+                        "couldn't reach any machine on this link (are they online?). The team has no relay, so one of \
+                         them must be reachable directly: on this network, or over a VPN"
+                    ),
+                    None if relays.is_empty() => anyhow!(
+                        "couldn't reach the machine that made the invite (is it online?). The team has no relay, so it \
+                         must be reachable directly: on this network, or over a VPN"
+                    ),
                     None if named > 1 => anyhow!("couldn't reach any machine on this link (are they online?)"),
                     None => anyhow!("couldn't reach the machine that made the invite (is it online?)"),
                 });
@@ -1140,7 +1173,7 @@ impl Net {
         relay: Option<&str>,
         remote: HashMap<EndpointId, Remote>,
     ) -> Arc<Net> {
-        let relays: Vec<RelayUrl> = relay.map_or_else(crate::relays::current, |u| u.parse().into_iter().collect());
+        let relays: Vec<RelayUrl> = relays_known(relay);
         let Bound { endpoint, proxy, at, udp } = bound;
         let net = Arc::new_cyclic(|weak: &Weak<Net>| Net {
             me: endpoint.id(),
@@ -1153,6 +1186,7 @@ impl Net {
             invites: Default::default(),
             endpoint,
             relays,
+            book: Arc::new(crate::addrbook::Book::open()),
             proxy,
             at,
             udp,
@@ -1178,6 +1212,9 @@ impl Net {
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
         });
+        if let Some(team) = daemon.team_state() {
+            net.book.keep_only(&team.active().map(|m| m.endpoint).collect());
+        }
         tokio::spawn(log_relay(net.endpoint.clone()));
         tokio::spawn(route_loop(Arc::downgrade(&net)));
         tokio::spawn(net.clone().dial_loop());
@@ -1197,9 +1234,17 @@ impl Net {
         self.udp
     }
 
-    /// Waits (up to `limit`) until this machine has a home relay, so addresses handed out include it.
+    /// Waits (up to `limit`) until this machine has a home relay, so addresses handed out include it. Without a relay
+    /// there is nothing to wait for.
     pub async fn online(&self, limit: Duration) {
-        let _ = tokio::time::timeout(limit, self.endpoint.online()).await;
+        if !self.relays.is_empty() {
+            let _ = tokio::time::timeout(limit, self.endpoint.online()).await;
+        }
+    }
+
+    /// This machine's direct addresses now: its network interfaces' (and, with a relay, the public one it sees).
+    pub fn direct_addrs(&self) -> Vec<std::net::SocketAddr> {
+        self.endpoint.addr().ip_addrs().copied().collect()
     }
 
     /// Whether this machine is connected to its relay right now.
@@ -1487,10 +1532,13 @@ impl Net {
     }
 
     async fn dial(self: Arc<Self>, id: EndpointId) {
-        // On the default relays, n0's address lookup runs too: a teammate may be on n0's (an older Huddle).
+        // Through the team's relay, if it has one, and at each direct address known for that machine.
         let mut addr = EndpointAddr::new(id);
         for url in &self.relays {
             addr = addr.with_relay_url(url.clone());
+        }
+        for ip in self.book.get(&id) {
+            addr = addr.with_ip_addr(ip);
         }
         match tokio::time::timeout(Duration::from_secs(20), self.endpoint.connect(addr, ALPN)).await {
             Ok(Ok(conn)) => {
@@ -1530,6 +1578,14 @@ impl Net {
         }
     }
 
+    /// `p`, saying where this machine and its teammates' are reached directly (the
+    /// same for every teammate).
+    fn with_addrs(&self, daemon: &Daemon, mut p: Presence) -> Presence {
+        let members = daemon.team_state().map(|t| t.active().map(|m| m.endpoint).collect()).unwrap_or_default();
+        p.addrs = self.book.told(&self.me, &self.direct_addrs(), &members);
+        p
+    }
+
     async fn presence_loop(self: Arc<Self>) {
         let mut last: HashMap<EndpointId, Presence> = HashMap::new();
         let mut sent = Instant::now();
@@ -1548,7 +1604,7 @@ impl Net {
                 self.links.lock().unwrap().iter().map(|(id, l)| (*id, l.tx.clone())).collect();
             last.retain(|id, _| links.iter().any(|(l, _)| l == id));
             for (id, tx) in links {
-                let p = shared.for_peer(&id);
+                let p = self.with_addrs(&daemon, shared.for_peer(&id));
                 if again || last.get(&id) != Some(&p) {
                     let _ = tx.send(Wire::Presence { presence: p.clone() });
                     last.insert(id, p);
@@ -1598,7 +1654,7 @@ impl Net {
         }
         log(&format!("connected to {} ({})", peer.fmt_short(), if outgoing { "out" } else { "in" }));
         daemon.usage_transport("reconnected", false, 0);
-        let paths = tokio::spawn(log_paths(conn.clone(), self.daemon.clone()));
+        let paths = tokio::spawn(log_paths(conn.clone(), self.daemon.clone(), self.book.clone()));
 
         let writer = tokio::spawn(async move {
             while let Some(w) = rx.recv().await {
@@ -1615,7 +1671,7 @@ impl Net {
         if let Some(state) = daemon.team_state() {
             let _ = tx.send(for_peer(&Wire::State { state: Box::new(state) }, &peer));
         }
-        let _ = tx.send(Wire::Presence { presence: daemon.sharing().await.for_peer(&peer) });
+        let _ = tx.send(Wire::Presence { presence: self.with_addrs(&daemon, daemon.sharing().await.for_peer(&peer)) });
         for msg in daemon.outbox_for(&peer) {
             let _ = tx.send(Wire::Msg { msg });
         }
@@ -1703,6 +1759,10 @@ impl Net {
             Wire::State { state } => daemon.merge_state(&state),
             Wire::Presence { presence } => {
                 let rem = Remote { presence: tidy_presence(presence), last_seen: util::now_ms(), online: true };
+                if let Some(team) = daemon.team_state() {
+                    let members = team.active().map(|m| m.endpoint).collect();
+                    self.book.learn_from(&self.me, &members, &rem.presence.addrs, util::now_ms());
+                }
                 // Activity frames go on this link from now on, and the first time it says so, this machine asks for
                 // what it missed: it is new, back, or reconnected.
                 let first = {
@@ -1986,6 +2046,15 @@ fn tidy_presence(mut p: Presence) -> Presence {
         .collect();
     p.features.truncate(20);
     p.features.iter_mut().for_each(|f| *f = util::slug(f).chars().take(32).collect());
+    // Taken from at most as many machines as a team has, each at most as many addresses as the book keeps.
+    p.addrs = std::mem::take(&mut p.addrs)
+        .into_iter()
+        .take(256)
+        .map(|(id, mut a)| {
+            a.truncate(crate::addrbook::PER_MACHINE);
+            (id, a)
+        })
+        .collect();
     p
 }
 
@@ -2311,11 +2380,53 @@ mod tests {
     }
 
     #[test]
-    fn the_default_relay_is_reasons_and_none_of_n0s() {
-        let relays = default_relays();
-        assert_eq!(relays.len(), DEFAULT_RELAYS.len());
-        assert_eq!(relays[0].to_string(), "https://relay-sfo1.compute.reasonmachines.com/");
-        assert!(relays.iter().all(|u| u.scheme() == "https" && !u.as_str().contains(".n0.iroh.link")));
+    fn no_relay_is_used_unless_the_team_runs_its_own() {
+        assert!(relays_for(None).unwrap().is_empty());
+        assert!(relays_known(None).is_empty());
+        let own = relays_for(Some("https://relay.example.com")).unwrap();
+        assert_eq!(own.iter().map(|u| u.to_string()).collect::<Vec<_>>(), ["https://relay.example.com/"]);
+        assert!(relays_for(Some("relay example")).is_err());
+    }
+
+    /// Without a relay, an endpoint has none and names none, and a teammate with no known address fails at once:
+    /// nothing is looked up anywhere (a public lookup would be tried first, and take its time).
+    #[tokio::test]
+    async fn an_endpoint_without_a_relay_names_none_and_looks_nothing_up() {
+        let Bound { endpoint, .. } = bind(SecretKey::generate(), None, false, None).await.unwrap();
+        assert!(endpoint.addr().relay_urls().next().is_none());
+        assert!(endpoint.home_relay_status().get().is_empty());
+        let started = Instant::now();
+        let e = endpoint.connect(EndpointAddr::new(SecretKey::generate().public()), ALPN).await.unwrap_err();
+        assert!(unpublished(&anyhow::Error::from(e)), "no address, and none looked up");
+        assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+        endpoint.close().await;
+    }
+
+    #[test]
+    fn presence_carries_addresses_and_older_engines_read_it_as_before() {
+        let p = Presence {
+            addrs: [("x".to_string(), vec!["10.0.0.1:5000".parse().unwrap()])].into(),
+            features: vec![PRIVATE_FEATURE.into()],
+            ..Default::default()
+        };
+        let wire = serde_json::to_string(&Wire::Presence { presence: p }).unwrap();
+        #[derive(Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        enum OlderWire {
+            Presence { presence: OlderPresence },
+        }
+        #[derive(Deserialize)]
+        struct OlderPresence {
+            features: Vec<String>,
+        }
+        let OlderWire::Presence { presence } = serde_json::from_str(&wire).unwrap();
+        assert_eq!(presence.features, [PRIVATE_FEATURE]);
+        // A presence with too many addresses is cut to what the book keeps.
+        let many = Presence {
+            addrs: [("x".to_string(), (0..50).map(|i| format!("10.0.0.{i}:1").parse().unwrap()).collect())].into(),
+            ..Default::default()
+        };
+        assert_eq!(tidy_presence(many).addrs["x"].len(), crate::addrbook::PER_MACHINE);
     }
 
     #[test]

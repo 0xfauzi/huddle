@@ -152,9 +152,11 @@ huddle doctor
 
 - Pass if both print a version. Write all four version lines in the report, and which way you installed.
 - `huddle doctor` checks this computer and changes nothing on it. Before step 1 it says the daemon is not running and
-  there is no team: that is expected (`huddle init` and `huddle join` start it). Look at its Network section: each
-  relay line should say `ok ... answers as a relay`. A `PROBLEM` line there says why not (for example, a proxy that
-  refuses the relay) and what to do; fix that first, or the two computers may only find each other on the same Wi-Fi.
+  there is no team: that is expected (`huddle init` and `huddle join` start it). Huddle uses no public relay: if the
+  two computers are not on the same network or a VPN, H needs the team's own relay (an
+  [iroh relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay) both computers reach) before step 1. Once in
+  a team, the Network section's relay line should say `ok ... answers as a relay`; a `PROBLEM` line there says why not
+  (for example, a proxy that refuses the relay) and what to do.
 - Later, to learn whether Claude Code's desktop app (or an editor extension) runs Huddle's hooks: send one prompt
   there, then run `huddle doctor`. Its "Sessions seen" section shows the last hook event of each agent and, where the
   hooks say so, which program hosted the session. No event from that agent after the prompt means its hooks did not
@@ -164,12 +166,13 @@ Result: ______
 
 ### 1. Team (H, then G). Checks U10.
 
-H: `huddle init --as <host>` then `huddle link`, and sends the link to G privately. G: `huddle join <link> --as
+H: `huddle init --as <host> --relay <the relay's address>` (or `--no-relay` on the same network or a VPN) then
+`huddle link`, and sends the link to G privately. G: `huddle join <link> --as
 <guest>`. Both: `huddle team`.
 
 - Pass if each computer lists both machines as online within 2 minutes. If not, run `huddle doctor --peer <the other
-  person>` on both: it dials the other person's machines and says whether they answered, and its relay lines say
-  whether each computer reaches the relays. Attach both reports (`huddle doctor --report` writes one to
+  person>` on both: it dials the other person's machines and says whether they answered, and its relay line says
+  whether each computer reaches the team's relay. Attach both reports (`huddle doctor --report` writes one to
   `~/huddle-doctor.txt`).
 
 Result: ______

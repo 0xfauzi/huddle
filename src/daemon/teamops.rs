@@ -22,6 +22,17 @@ fn is_private(ip: std::net::IpAddr) -> bool {
     }
 }
 
+/// The addresses of this machine a team link carries. With a relay, the private ones help (same LAN, no internet) and
+/// the public one is found through the relay. Without one, they are how a joiner finds the team at all: every one
+/// (a VPN's, a public one), private first.
+fn hint_ips(here: Option<&EndpointAddr>, relay: bool) -> Vec<std::net::SocketAddr> {
+    let Some(a) = here else { return Vec::new() };
+    let mut ips: Vec<std::net::SocketAddr> = a.ip_addrs().filter(|s| !relay || is_private(s.ip())).copied().collect();
+    ips.sort_by_key(|s| !is_private(s.ip()));
+    ips.truncate(team::MAX_HINT_IPS);
+    ips
+}
+
 impl Daemon {
     pub fn team_state(&self) -> Option<TeamState> {
         self.inner.lock().unwrap().team.clone()
@@ -239,12 +250,12 @@ impl Daemon {
         Ok(state)
     }
 
-    /// Starts a team, with its own relay from the first moment if `relay` is given.
+    /// Starts a team, on the relay it chose (its own, or none yet) from the first moment.
     pub(super) async fn create_team(
         self: &Arc<Self>,
         name: &str,
         person: &str,
-        relay: Option<String>,
+        relays: RelaySet,
         proof: Option<String>,
     ) -> Result<TeamInfo> {
         if let Some(t) = self.team_state() {
@@ -260,8 +271,9 @@ impl Daemon {
         if let Some(p) = &proof {
             state.attest(&self.key.public(), p);
         }
+        let relay = relays.choice.url().map(String::from);
         if let Some(u) = &relay {
-            net::check_relay(self.key.clone(), u).await?;
+            relay_checked(self.key.clone(), u, relays.unchecked).await?;
             state.set_relay(&self.key, relay.clone());
         }
         {
@@ -454,6 +466,9 @@ impl Daemon {
         let code = invite::generate();
         let secret = invite::secret(&code);
         let expires = util::now_ms() + hours as i64 * 3_600_000;
+        // A code's machine is found only on the local network (mDNS): nothing is looked up on a public server. Without
+        // local discovery, the long form.
+        let words = self.cfg.lan();
         let (state, ticket) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
@@ -462,15 +477,14 @@ impl Daemon {
             let ticket = self.ticket(team, secret);
             let state = team.clone();
             self.save_team(&g)?;
-            if state.meta.body.relay.is_none() {
+            if words {
                 g.store.set(&format!("code:{code}"), &expires.to_string())?;
             }
             (state, ticket)
         };
         let relay = state.meta.body.relay.clone();
         net.broadcast(&Wire::State { state: Box::new(state) });
-        // Finding the machine behind a code takes n0's address lookup: a team with its own relay gets the long form.
-        if relay.is_some() {
+        if !words {
             let ticket = ticket.encode();
             return Ok(InviteInfo { code: ticket.clone(), ticket, hours });
         }
@@ -492,8 +506,7 @@ impl Daemon {
             secret,
             relay: team.meta.body.relay.clone(),
             hint_relay: here.as_ref().and_then(|a| a.relay_urls().next().map(|u| u.to_string())),
-            // Private addresses are what helps (same LAN, no internet); public ones are found anyway.
-            hint_ips: here.map(|a| a.ip_addrs().filter(|s| is_private(s.ip())).copied().collect()).unwrap_or_default(),
+            hint_ips: hint_ips(here.as_ref(), team.meta.body.relay.is_some()),
             peers,
         }
     }
@@ -573,6 +586,7 @@ impl Daemon {
             verified: false,
             has_proof: false,
             keys: KeyCheck::You,
+            older_network: false,
         };
         let (Some(team), net) = (self.team_state(), self.net()) else { return vec![here] };
         let verified = team.verified_people();
@@ -594,6 +608,9 @@ impl Daemon {
                 verified: verified.contains_key(&m.person),
                 has_proof: team.has_proof(&m.endpoint),
                 keys: crate::verify::machine_status(&m.person, &m.endpoint, &self.person, &checks),
+                // Known only once it said what its engine takes, on a link now up.
+                older_network: net.as_ref().is_some_and(|n| n.is_online(&m.endpoint))
+                    && remotes.get(&m.endpoint).is_some_and(|r| !r.presence.has(net::PRIVATE_FEATURE)),
             });
         }
         out[1..].sort_by(|a, b| (&a.person, &a.machine).cmp(&(&b.person, &b.machine)));
@@ -778,9 +795,14 @@ impl Daemon {
         Ok(format!("Left team {}.", state.shown_name()))
     }
 
-    pub(super) async fn set_relay(self: &Arc<Self>, url: Option<String>) -> Result<String> {
-        if let Some(u) = &url {
-            net::check_relay(self.key.clone(), u).await?;
+    pub(super) async fn set_relay(self: &Arc<Self>, relays: RelaySet) -> Result<String> {
+        let url = relays.choice.url().map(String::from);
+        let mut warning = String::new();
+        if let Some(u) = &url
+            && let Some(why) = relay_checked(self.key.clone(), u, relays.unchecked).await?
+        {
+            warning =
+                format!("Kept without an answer from it: {why}. Until it answers, computers connect only directly.\n");
         }
         let state = {
             let mut g = self.inner.lock().unwrap();
@@ -803,13 +825,14 @@ impl Daemon {
         }
         self.restart_soon();
         let (now, cmd) = match &url {
-            Some(u) => (format!("The team now uses relay {u}, and nothing of n0's."), format!("{CLI} relay {u}")),
+            Some(u) => (format!("The team now uses its own relay {u}, and no other."), format!("{CLI} relay {u}")),
             None => (
-                format!("The team now uses relay {}.", crate::render::default_relays()),
-                format!("{CLI} relay default"),
+                "The team now uses no relay: its computers connect only directly (the same network, or a VPN)."
+                    .to_string(),
+                format!("{CLI} relay none"),
             ),
         };
-        let mut out = format!("{now} Team links from before stop working: `{CLI} link` shows the new one.");
+        let mut out = format!("{warning}{now} Team links from before stop working: `{CLI} link` shows the new one.");
         // A machine that is off can't hear about it, and won't find the team where it looks when it's back.
         if !away.is_empty() {
             out += &format!(
@@ -818,6 +841,34 @@ impl Daemon {
             );
         }
         Ok(out)
+    }
+}
+
+/// The relay choice a request asks for: `relays`, else the team's own relay `url`. Neither is refused with `missing`:
+/// there is no public relay to choose for the person.
+pub(super) fn asked_relay(url: Option<String>, relays: Option<RelaySet>, missing: &str) -> Result<RelaySet> {
+    match (relays, url) {
+        (Some(r), _) => Ok(r),
+        (None, Some(url)) => Ok(RelayChoice::Own { url }.into()),
+        (None, None) => bail!("{missing}"),
+    }
+}
+
+/// What a request without a relay choice is told.
+pub(super) const CHOOSE_RELAY: &str = "say which relay the team uses: its own (an address such as \
+     https://relay.example.com), or none yet (computers then connect only directly: on the same network, or over a \
+     VPN). Huddle uses no public relay";
+/// Checks that this machine reaches `url` as a relay. If it does not: refused (`RELAY_UNANSWERED`), unless `unchecked`,
+/// then why, for a warning.
+async fn relay_checked(key: iroh::SecretKey, url: &str, unchecked: bool) -> Result<Option<String>> {
+    net::relays_for(Some(url))?;
+    match net::check_relay(key, url).await {
+        Ok(()) => Ok(None),
+        Err(e) if unchecked => {
+            log(&format!("relay kept without an answer: {e:#}"));
+            Ok(Some(format!("{e:#}")))
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -845,5 +896,42 @@ mod tests {
         assert!(sign_in_needs_a_link(&code.replace('-', " "), Some("jws")).is_err());
         assert!(sign_in_needs_a_link(&code, None).is_ok(), "codes still work without signing in");
         assert!(sign_in_needs_a_link("https://reasonmachines.com/network/join/#hd1-AAAA", Some("jws")).is_ok());
+    }
+
+    #[test]
+    fn a_team_is_started_or_switched_only_on_a_relay_choice_never_a_default() {
+        // As the page and older clients send them: no choice is refused, saying what to choose.
+        let none: Request = serde_json::from_str(r#"{"op":"create_team","name":"acme","person":"alex"}"#).unwrap();
+        let Request::CreateTeam { relay, relays, .. } = none else { panic!() };
+        let e = asked_relay(relay, relays, CHOOSE_RELAY).unwrap_err().to_string();
+        assert!(e.contains("its own") && e.contains("none yet") && e.contains("no public relay"), "{e}");
+        let direct: Request =
+            serde_json::from_str(r#"{"op":"create_team","name":"acme","person":"alex","relays":{"kind":"none"}}"#)
+                .unwrap();
+        let Request::CreateTeam { relay, relays, .. } = direct else { panic!() };
+        assert_eq!(asked_relay(relay, relays, CHOOSE_RELAY).unwrap().choice, RelayChoice::Direct);
+        let own: Request = serde_json::from_str(
+            r#"{"op":"create_team","name":"acme","person":"alex","relays":{"kind":"own","url":"https://r.example","unchecked":true}}"#,
+        )
+        .unwrap();
+        let Request::CreateTeam { relay, relays, .. } = own else { panic!() };
+        let r = asked_relay(relay, relays, CHOOSE_RELAY).unwrap();
+        assert_eq!(r, RelaySet { choice: RelayChoice::Own { url: "https://r.example".into() }, unchecked: true });
+        // An older client's `huddle relay default` (Reason's relays) is refused, not taken as none.
+        let old: Request = serde_json::from_str(r#"{"op":"set_relay"}"#).unwrap();
+        let Request::SetRelay { url, relays } = old else { panic!() };
+        assert!(
+            asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY).unwrap_err().to_string().contains("no longer")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_relay_that_does_not_answer_is_refused_unless_kept_anyway() {
+        // Nothing listens on port 9 here.
+        let url = "http://127.0.0.1:9";
+        let e = relay_checked(iroh::SecretKey::generate(), url, false).await.unwrap_err().to_string();
+        assert!(e.starts_with(RELAY_UNANSWERED), "{e}");
+        let kept = relay_checked(iroh::SecretKey::generate(), url, true).await.unwrap();
+        assert!(kept.is_some_and(|why| why.starts_with(RELAY_UNANSWERED)));
     }
 }
