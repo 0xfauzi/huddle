@@ -33,6 +33,7 @@ const two=n=>String(n).padStart(2,'0'),hm=ms=>{const d=new Date(ms);return two(d
 const AGENTS={'claude-code':['Claude Code','Claude'],codex:['Codex','Codex'],antigravity:['Antigravity','Antigravity'],opencode:['opencode','opencode'],gemini:['Gemini CLI','Gemini'],copilot:['Copilot','Copilot'],cursor:['Cursor','Cursor'],pi:['pi','pi'],hermes:['Hermes','Hermes']};
 const agentName=(a,short)=>(AGENTS[a]||[a||'An agent',a||'The agent'])[short?1:0];
 const base=p=>String(p).split('/').pop();
+const tookW=p=>`${p===ME?'You':p} took the wheel back`;
 /* a session's name: its label, or its agent and the end of its id when it has none */
 const lab=s=>s?.label||(s?.id?`${agentName(s.agent)} ${String(s.id).slice(-4).toLowerCase()}`:'');
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
@@ -70,7 +71,7 @@ function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='r
  const ev=m.earlier||0,newEarlier=!fresh&&ev!==L.earlierV;L.earlierV=ev;
  let turnMoved=false;for(const it of m.items){if(L.items.length&&it.seq<=L.items.at(-1).seq)continue;L.items.push(it);const e=it.event;if(e.e==='info')L.info=e.info;
   if(e.e==='ended')L.endSeq=it.seq;else if(e.e==='info'&&it.seq>(L.endSeq??-1))L.endSeq=null;
-  if(e.e==='turn_started'||e.e==='turn_ended'||e.e==='ended')turnMoved=true;
+  if(e.e==='turn_started'||e.e==='turn_ended'||e.e==='ended'||e.e==='notice'&&e.kind==='files')turnMoved=true;
   if(!fresh)announce(m.s,L,e)}
  if(L.items.length>2500)L.items.splice(0,L.items.length-2000);
  if(L.endSeq!=null)L.ended=true;
@@ -105,10 +106,12 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   for(const x of tf.tools){if(ASKS[x.name])continue;const k=KIND[x.name]||'r';t.steps+=k;t.did.push([WORD[k]||x.name,x.shown||x.name,x.ok===false?'failed':x.ok?'worked':'',null,x.call]);if(k==='o')t.ran=[x.shown||'',x.ok===false?'Failed':x.ok?'Worked':'Ran','']}
   for(const r of tf.requests)if(r.outcome==='denied'&&t.ran&&r.tool==='Bash')t.ran=[r.shown||t.ran[0],'Not run',`${r.by||host} did not allow it`];
   for(const f of tf.files){const i=fi(f.path);t.d[i]=null;t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}
-  if(T.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',''];turns.push(t)}
+  if(T.how==='interrupted'){const k=drvAt.find(([at,g])=>g===host&&at>=T.started_at&&at<=(T.ended_at||T.started_at)+3000);t.ran=[t.ran?.[0]||'','Stopped',k&&t.drv!==host?tookW(host):'']}turns.push(t)}
  /* the live stream: turns not kept (history off, or before the page loaded them), and what the running turn does now */
  const reqs=new Map(),gates=new Map(),tools=new Map();let waiting=[],ended=null,notices=[];
- if(L){let cur=null;for(const it of L.items){const e=it.event;
+ if(L){let cur=null,dnow=null;for(const it of L.items){const e=it.event;
+  /* the wheel changed hands while a turn ran: the host took it back, and the turn was stopped for that */
+  if(e.e==='info'){const d=e.info.driver||e.info.host||host;if(dnow&&d!==dnow&&cur&&cur.st==='works'&&cur.drv!==d)cur.taken=d;dnow=d}
   if(e.e==='turn_started'){cur=turns.find(t=>Math.abs(t.ms-e.at)<2000&&(!t.lid));if(!cur){const by=e.by||host;cur={id:0,ms:e.at,at:hm(e.at),by:e.suggested_by||by,via:e.suggested_by?1:0,src:e.source,text:e.text||'',said:'',d:{},n:{},steps:'',did:[],ran:null,st:'works',drv:e.source==='guest'?by:e.suggested_by?host:by,live:1};if(e.source==='self')cur.self=1;turns.push(cur)}else if(!cur.text)cur.text=e.text||'';cur.lid=e.turn;cur.st=cur.how?'':'works'}
   else if(e.e==='text'){const t=turns.find(t=>t.lid===e.turn);if(t&&t.live)t.said=t.said?t.said+'\n\n'+e.text:e.text;else if(t&&!t.said)t.said=e.text}
   else if(e.e==='tool'&&ASKS[e.name])tools.set(e.call,null);
@@ -117,8 +120,8 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   else if(e.e==='ask')reqs.set(e.request,{...e,seq:it.seq,shownAt:it.at});
   else if(e.e==='answered'){const q=reqs.get(e.request);reqs.delete(e.request);if(q&&e.outcome==='denied'){const t=turns.find(t=>t.lid===q.turn);if(t&&q.tool==='Bash')t.ran=[q.shown,'Not run',`${e.by==='cancelled'?'Stopped':e.by+' did not allow it'}`]}}
   else if(e.e==='gate')gates.set(e.request,{...e,shownAt:it.at});else if(e.e==='gate_settled')gates.delete(e.request);
-  else if(e.e==='turn_ended'){const t=turns.find(t=>t.lid===e.turn);if(t){t.st='';t.how=e.how;if(e.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',''];t.doing=null}}
-  else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
+  else if(e.e==='turn_ended'){const t=turns.find(t=>t.lid===e.turn);if(t){t.st='';t.how=e.how;if(e.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',t.taken?tookW(t.taken):t.ran?.[1]==='Stopped'?t.ran[2]:''];t.doing=null}}
+  else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice'&&e.kind==='files'){const t=turns.find(t=>t.lid===e.turn);if(t&&!Object.keys(t.n).length)for(const f of e.files||[]){const i=fi(f.path);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}}else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
  /* Codex: a command of a stopped turn still running, said until the next turn starts */
  const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,still=[...notices].reverse().find(n=>n.kind==='still-running'&&n.seq>lastStart)?.text||null;
  /* one turn at most works: the one the live session says runs, or, for a session not live here, its last one while
@@ -137,12 +140,14 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  const st=info?.open_elsewhere?'elsewhere':role==='host'&&L&&!L.acting&&!over?'view':agent==='codex'&&isHost&&L?'codex':'';
  /* a guest's own suggestion waits until a turn from it starts (the host's clock may be a little off from this one) */
  const notes=isHost?waiting.map(w=>({id:w.code,by:w.person,text:w.text,code:w.code,st:'open'})):(MINE.get(sid)||[]).filter(n=>n.st==='open'&&!(turns.some(t=>t.by===ME&&t.via&&t.text.trim()===n.text.trim()&&t.ms>=n.at-60000)&&(n.st='sent')));
- return{sid,s,L,info,host,isHost,role,agent,ag:agentName(agent,1),files,turns,people,joined,driver,req,pend,notes,over,ended,st,notices,still,earlier:det?.earlier||null,live:!!L&&!over,draft:DRAFT.get(sid)||''}}
+ return{sid,s,L,info,host,isHost,role,agent,ag:agentName(agent,1),files,turns,people,joined,here:info?new Set([host,...(info.people||[]).map(q=>q.name)]):null,driver,req:over?null:req,pend,notes,over,ended,st,notices,still,earlier:det?.earlier||null,live:!!L&&!over,draft:DRAFT.get(sid)||''}}
 
 /* ---------- the drawing: session, turn and file ---------- */
 let S=null,cols=null,rows=null,lay=null,opened=false,lastReq=null,fly=null,hot=null,hotFile=null,lensAt=null,shown='',from=null;
 const me=()=>S.isHost,last=()=>S.turns.at(-1)||{id:0,st:'',d:{},n:{},steps:''},busy=()=>last().st==='works',HOLD=()=>!!S.over||S.st==='elsewhere',byOf=id=>S.turns.find(t=>t.id===id)?.by;
 const ok=t=>!/Failed|Not|Stopped/.test(t.ran?.[1]||'');
+/* what the running turn does now; while a request waits it does nothing but wait, and says for whom */
+const doingOf=t=>S.req&&S.req.turn===t.id?(S.req.kind==='gate'?`Waits for ${S.req.who}`:me()?'Waits for your answer':`Waits for ${S.host}\u2019s answer`):t.doing||'Working';
 function squeeze(o,P,open,k=0,cur=0){const n=S.turns.length,out=Array(n);let seg=[];S.turns.forEach((t,i)=>{if(open!=null?i===o:i>=o){out[i]=open??(i===n-1?cur:126);return}const l=seg.at(-1);l&&l.at(-1)===i-1&&S.turns[l[0]].drv===t.drv?l.push(i):seg.push([i])});
  const m=Math.min(13,P/Math.max(1,seg.length)*.75);let lo=0,hi=P;for(let i=0;i<40;i++){const u=(lo+hi)/2;seg.reduce((a,x)=>a+Math.max(m,x.length*u),0)>P?hi=u:lo=u}for(const x of seg)for(const i of x)out[i]=Math.max(m,x.length*lo)/x.length;return out}
 const folded=()=>new Set(S.turns.flatMap(t=>Object.keys(t.n))).size>8;
@@ -150,17 +155,22 @@ const size=(t,f)=>{const l=t.d[f];if(l)return l.filter(x=>x.t==='+'||x.t==='-').
 function rowPlan(w){const lv=U.level,near=S.turns.filter((t,i)=>lv==='session'?w[i+1]>=100:t.id===U.sel),lastOf={};S.turns.forEach(t=>{for(const f in t.n)lastOf[f]=t.id});const all=S.files.map((_,f)=>f).filter(f=>lastOf[f]);
  if(!folded())return{full:all,thin:[],rest:[],lastOf};const full=all.filter(f=>near.some(t=>t.n[f])).sort((a,b)=>lv==='file'?(b===U.file)-(a===U.file):a-b),thin=all.filter(f=>!full.includes(f)).sort((a,b)=>lastOf[b]-lastOf[a]||a-b);
  const H=$('#scroll').clientHeight,used=lv==='session'?200+140+250+full.reduce((a,f)=>a+Math.max(56,...near.filter(t=>t.n[f]).map(t=>(t.d[f]?.length||Math.min(12,size(t,f)))*8+26)),0):H,K=U.all?999:Math.max(3,Math.floor((H-used)/20)-1);return{full,thin:thin.slice(0,K),rest:thin.length-K>1?thin.slice(K):[],lastOf}}
-function widths(){const W=$('#scroll').clientWidth,sm=W<900,g=sm?16:172,pad=sm?16:28,n=Math.max(1,S.turns.length),now=sm?Math.max(190,W*.3):Math.min(340,W*.24);let free=W-g-pad-now,strip=sm?Math.max(14,Math.min(30,W*.035)):46;
+function widths(){const W=$('#scroll').clientWidth,sm=W<900,g=sm?16:172,pad=sm?16:28,n=Math.max(1,S.turns.length),now=sm?Math.max(W<520?150:190,W*.3):Math.min(340,W*.24);let free=W-g-pad-now,strip=sm?Math.max(14,Math.min(30,W*.035)):46;
  if(!S.turns.length)return[g,free,now];
  if(U.level!=='session'&&strip*(n-1)>free*.42){const o=S.turns.findIndex(t=>t.id===U.sel),P=free*(sm?.2:.36);return[g,...squeeze(o,P,free-P),now]}
  if(U.level!=='session')return[g,...S.turns.map(t=>t.id===U.sel?free-strip*(n-1):strip),now];
  if(n===1)return[g,free,now];
- const cur=Math.min(270,free*.34);let each=(free-cur)/(n-1);if(each>=118)return[g,...S.turns.map((t,i)=>i===n-1?cur:each),now];
- let fit=Math.max(0,Math.floor((free-cur-strip*(n-1))/(130-strip)));const rest=(free-cur-fit*130)/Math.max(1,n-1-fit);if(rest<34&&n>14){const c=Math.min(250,free*.4),k=sm?0:Math.max(1,Math.floor((free-c-free*.52)/126)),P=free-c-k*126;return[g,...squeeze(n-1-k,P,null,k,c),now]}
+ const cur=sm&&W<520?free*.62:Math.min(270,free*.34);let each=(free-cur)/(n-1);if(each>=118)return[g,...S.turns.map((t,i)=>i===n-1?cur:each),now];
+ let fit=Math.max(0,Math.floor((free-cur-strip*(n-1))/(130-strip)));const rest=(free-cur-fit*130)/Math.max(1,n-1-fit);if(rest<34&&n>14){const c=sm&&W<520?free*.62:Math.min(250,free*.4),k=sm?0:Math.max(1,Math.floor((free-c-free*.52)/126)),P=free-c-k*126;return[g,...squeeze(n-1-k,P,null,k,c),now]}
  return[g,...S.turns.map((t,i)=>i===n-1?cur:i>=n-1-fit?130:rest),now]}
 function tick(p,n,w){const H=n?Math.min(15,5+2.3*Math.sqrt(n)):3.5,b=n?Math.min(5,Math.max(2,w-2)):Math.min(3.5,w-1),s=sv('svg',{width:w,height:16,'aria-hidden':'true'});s.append(sv('rect',{x:((w-b)/2).toFixed(1),y:(16-H)/2,width:Math.max(.5,b).toFixed(1),height:H.toFixed(1),rx:b/2,style:`fill:${n?col(p):'var(--dot)'}`}));return s}
 /* every line of code keeps its shape: one mark per word. Without the lines (a guest, or none counted), one mark for the size */
-function shape(t,f,w){const l=t.d[f];if(w<34||!l||!l.length)return tick(t.by,size(t,f),Math.max(8,w<34?w:Math.min(w-14,40)));const W=widths(),k=U.level==='session'&&w>=100?W[Math.max(1,W.length-3)]>=200?1.35:1:.5,ls=l.filter(x=>x.t!=='~'),In=Math.min(...ls.filter(x=>x.s.trim()).map(x=>x.s.match(/^\s*/)[0].length),99),H=5*k,G=3*k,c=Math.min(2.55*k*(k<1?2:1),(w-14)/Math.max(1,Math.max(...ls.map(x=>x.s.length))-In)),s=sv('svg',{width:'100%',height:Math.min(ls.length,40)*(H+G),'aria-hidden':'true'});
+/* the size of a change whose lines are not here (a guest's page: they stay on the host's computer): a bar as long as
+   the lines added, then one as long as those removed, 3 px a line up to the column, and the numbers in words */
+function counted(t,f,w){const c=t.n[f];if(!c||c.bin||!(c.a+c.r))return null;const max=Math.max(20,w-130),k=Math.min(3,max/(c.a+c.r)),A=Math.max(c.a?2:0,c.a*k),Rm=Math.max(c.r?2:0,c.r*k),s=sv('svg',{width:A+Rm+(c.a&&c.r?3:0),height:6,'aria-hidden':'true'});
+ if(c.a)s.append(sv('rect',{x:0,y:0,width:A.toFixed(1),height:6,rx:1.5,style:`fill:${col(t.by)}`}));if(c.r)s.append(sv('rect',{x:(c.a?A+3:0).toFixed(1),y:2,width:Rm.toFixed(1),height:2,rx:1,style:'fill:var(--mid)'}));
+ return h('span',{cls:'cnt9'},s,...[c.a&&`${c.a} added`,c.r&&`${c.r} removed`].filter(Boolean).map(x=>h('small',{},x)))}
+function shape(t,f,w){const l=t.d[f];if(w>=100&&(!l||!l.length)&&!S.isHost){const k=counted(t,f,w);if(k)return k}if(w<34||!l||!l.length)return tick(t.by,size(t,f),Math.max(8,w<34?w:Math.min(w-14,40)));const W=widths(),k=U.level==='session'&&w>=100?W[Math.max(1,W.length-3)]>=200?1.35:1:.5,ls=l.filter(x=>x.t!=='~'),In=Math.min(...ls.filter(x=>x.s.trim()).map(x=>x.s.match(/^\s*/)[0].length),99),H=5*k,G=3*k,c=Math.min(2.55*k*(k<1?2:1),(w-14)/Math.max(1,Math.max(...ls.map(x=>x.s.length))-In)),s=sv('svg',{width:'100%',height:Math.min(ls.length,40)*(H+G),'aria-hidden':'true'});
  ls.slice(0,40).forEach((x,i)=>{const len=x.s.trim().length;if(!len)return;const del=x.t==='-',y=i*(H+G)+(del?H*.4:0),g=sv('g',{'data-l':`${t.id}:${f}:${x.n}${del?'-':'+'}`,style:`fill:${x.t==='+'?col(t.by):del?'var(--mid)':'var(--bar)'}`});
   if(del)g.append(sv('rect',{x:Math.max(0,(x.s.match(/^\s*/)[0].length-In)*c),y,width:len*c,height:Math.max(.8,H*.2)}));
   else for(const m of x.s.matchAll(/\S+/g))g.append(sv('rect',{x:Math.max(0,(m.index-In)*c).toFixed(2),y,width:Math.max(1,m[0].length*c-c*.35).toFixed(2),height:H,rx:Math.min(1.2,H*.25)}));s.append(g)});return s}
@@ -186,15 +196,19 @@ function note(n){const e=h('div',{cls:'q','data-q':n.id},h('small',{},n.by===ME?
 
 /* the request: the only solid black. Shown whole; only the host answers it */
 const firstSeen=q=>{const k=q.id+(q.hash||'');if(!SEEN.has(k))SEEN.set(k,{at:Date.now(),end:false});return SEEN.get(k)};
+/* a file's path in a request: the part inside the session's folder, which is what tells files apart; the whole on demand */
+const WHOLE=new Set();
+function pathBox(path){const f=String(S.info?.folder||'').replace(/\/+$/,''),p=String(path),inF=f&&p.startsWith(f+'/'),sg=p.split('/'),short=inF?p.slice(f.length+1):sg.length>4?'…/'+sg.slice(-3).join('/'):p;if(short===p)return h('div',{cls:'cmd mono path'},h('span',{},marked(p)));
+ const k=S.sid+p,open=WHOLE.has(k);return h('div',{cls:'pth9'},h('div',{cls:'cmd mono path'},h('span',{},marked(short))),h('button',{cls:'lnk9','aria-expanded':String(open),on:()=>{open?WHOLE.delete(k):WHOLE.add(k);draw()}},open?'Shorter path':'Whole path'),open&&h('p',{cls:'mono whole9'},marked(p)))}
 function request(){const q=S.req,k=q.kind,on=me()?'your':`${S.host}\u2019s`,wait=[' ',h('span',{cls:'wait'}),' ago. '],F=firstSeen(q);
  const code=()=>{const c=h('div',{cls:'cmd mono'+(k==='long'?' long':''),tabindex:0,'aria-label':'The whole request'});if(k==='long'){String(q.cmd).split('\n').forEach((l,i)=>c.append(h('div',{cls:'cl'},h('i',{},String(i+1)),h('span',{},marked(l)))));c.onscroll=()=>{if(c.scrollTop+c.clientHeight>c.scrollHeight-6&&!F.end){F.end=true;const y=$('#yes');if(y){y.disabled=false;y.textContent='Allow once'}}}}else String(q.cmd).split(' ').forEach((x,i)=>{if(i)c.append(' ');c.append(h('span',{},marked(x)))});return c};
  const guest=h('p',{cls:'inherit'},`Only ${S.host} can answer. ${S.ag} waits until ${S.host} does.`),why=h('input',{id:'why','aria-label':'Why not',placeholder:'Tell '+S.ag+' why not',maxlength:2000});why.onkeydown=e=>e.stopPropagation();
  const box=(...x)=>h('section',{id:'stop',cls:'stop','aria-label':'Permission request'},q.of&&h('span',{cls:'of'},q.of),...x);
  const hidden=q.hidden?h('p',{cls:'warn'},`It holds ${plural(q.hidden,'character')} you cannot see, marked where ${q.hidden===1?'it is':'they are'}.`):null,cut=q.cut?h('p',{cls:'warn'},'Shortened for you. alice sees it whole.'.replace('alice',S.host)):null,notes=(q.notes||[]).map(n=>h('p',{cls:'warn'},marked(n)));
  if(q.terminal)return box(h('p',{},`${S.ag} stopped`,...wait,`It asks this on ${on} computer:`),code(),hidden,cut,h('p',{cls:'inherit'},me()?`Huddle does not answer this one. Answer it in your ${agentName(S.agent)} terminal.`:`Only ${S.host} can answer, in ${S.host}\u2019s ${agentName(S.agent)} terminal.`));
- if(k==='question'){const qs=parseQuestions(q.cmd);return box(h('p',{},`${S.ag} asked`,...wait),qs.map(x=>[h('h3',{},marked(x.q)),me()&&!S.L?.acting?null:me()?h('div',{cls:'opts'},x.opts.map(o=>h('button',{on:()=>answer(1,{[x.q]:o})},h('b',{},marked(o))))):null]),me()?(S.L?.acting?null:h('p',{},'Type the code to answer from this page.')):guest,hidden)}
+ if(k==='question'){const qs=parseQuestions(q.cmd);return box(h('p',{},`${S.ag} asked`,...wait),qs.map(x=>[h('h3',{},marked(x.q)),me()&&S.L?.acting?h('div',{cls:'opts'},x.opts.map(o=>h('button',{on:()=>answer(1,{[x.q]:o})},h('b',{},marked(o))))):x.opts.length?h('ul',{cls:'opts9','aria-label':'The choices'},x.opts.map(o=>h('li',{},marked(o)))):null]),me()?(S.L?.acting?null:h('p',{},'Type the code to answer from this page.')):guest,hidden)}
  if(k==='gate'){const g=h('div',{cls:'gate'},h('b',{},`Waiting for ${q.who}`),h('span',{cls:'left'},''),h('i',{}));g.style.setProperty('--who',col(q.who));return box(h('p',{},`${S.ag} stopped`,...wait,`${list(q.all||[q.who])} must approve this before it can run on ${on} computer:`),code(),g,h('p',{},`No answer counts as no.${q.rule?' The rule: '+q.rule+'.':''}`))}
- if(k==='edit'){const parts=String(q.cmd).split('\n'),path=parts.shift();return box(h('p',{},`${S.ag} stopped`,...wait,`It wants to change this file on ${on} computer:`),h('div',{cls:'cmd mono path'},h('span',{},marked(path))),h('div',{cls:'df mono',tabindex:0,'aria-label':'The whole change'},parts.map(d=>h('div',{cls:d.startsWith('+ ')?'ad':''},h('i',{},d.slice(0,1)),h('span',{},marked(d.slice(2)))))),notes,hidden,cut,h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Allow once'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Do not allow')]:guest))}
+ if(k==='edit'){const parts=String(q.cmd).split('\n'),path=parts.shift();return box(h('p',{},`${S.ag} stopped`,...wait,`It wants to change this file on ${on} computer:`),pathBox(path),h('div',{cls:'df mono',tabindex:0,'aria-label':'The whole change'},parts.map(d=>h('div',{cls:d.startsWith('+ ')?'ad':''},h('i',{},d.slice(0,1)),h('span',{},marked(d.slice(2)))))),notes,hidden,cut,h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Allow once'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Do not allow')]:guest))}
  if(k==='plan')return box(h('p',{},`${S.ag} made a plan`,...wait),h('ol',{cls:'plan'},String(q.cmd).split('\n').map(x=>x.replace(/^\s*(?:[-*]|\d+[.)])\s+/,'')).filter(x=>x.trim()&&!/^#+\s/.test(x)).map(x=>h('li',{},marked(x)))),hidden,cut,h('div',{cls:'btns'},me()?[h('button',{cls:'k',id:'yes',on:()=>answer(1)},'Go ahead'),h('button',{cls:'k o',id:'no',on:()=>answer(0)},'Keep planning')]:guest));
  if(k==='big')return box(h('p',{},`${S.ag} stopped`,...wait,`It wants to use ${q.tool} on ${on} computer.`),h('p',{cls:'inherit big9'},`This request is too large to show here, so it cannot be allowed here. To allow it, end the live session and answer in ${agentName(S.agent)}.`),h('div',{cls:'btns'},me()?h('button',{cls:'k',id:'no',on:()=>answer(0)},'Do not allow'):guest));
  const what=q.tool==='Bash'?'It wants to run this on ':q.tool==='apply_patch'?'It wants to change files on ':`It wants to use ${q.tool} on `;
@@ -244,8 +258,9 @@ function send(){const ta=$('#msg');if(!ta)return;const v=ta.value.trim();if(!v){
  const pk=U.pick?.split(':'),text=pk?`About line ${pk[1]} of ${S.files[pk[0]]}: ${v}`:v;
  const a=me()?{act:'prompt',text,seen:S.info?.version||0,take:S.driver!==ME}:{act:'input',text};
  act(a,()=>{ta.value='';DRAFT.set(S.sid,'');U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
-function endIt(){if(S.isHost){if(!confirm9('End the live session? Guests can read it until they close their page.'))return;act({act:'end'})}else act({act:'leave'},()=>{LIVE.delete(S.sid);refetch(200)})}
-const confirm9=t=>window.confirm(t);
+/* ending asks on the page, beside what it ends, not in a browser dialog */
+let ENDING=null;
+function endIt(){if(S.isHost){ENDING=S.sid;draw();requestAnimationFrame(()=>$('#endno')?.focus());return}else act({act:'leave'},()=>{LIVE.delete(S.sid);refetch(200)})}
 
 /* motion: something moves only when something happened */
 const still=matchMedia('(prefers-reduced-motion:reduce)'),out=u=>1-(1-u)**4,spring=u=>u>=1?1:1-Math.exp(-6.2*u)*Math.cos(7.4*u);
@@ -255,7 +270,7 @@ function to(k,v,ms,ease=out,wait=0){if(A.run.get(k)?.b===v)return;if(A.v[k]==nul
 const kick=()=>{raf||=requestAnimationFrame(frame)};
 function frame(n){raf=0;for(const[k,m]of A.run){const u=(n-m.t)/m.ms;if(u<0)continue;A.v[k]=u>=1?m.b:m.a+(m.b-m.a)*m.ease(u);if(u>=1)A.run.delete(k)}
  if(lay){const u=Math.min(1,(n-lay.t)/lay.ms),e=out(u);cols=lay.c1.map((v,i)=>lay.c0[i]+(v-lay.c0[i])*e);rows=lay.r1.map((v,i)=>lay.r0[i]+(v-lay.r0[i])*e);const M=$('#map');M.style.gridTemplateColumns=cols.map(x=>x+'px').join(' ');M.style.gridTemplateRows=rows.map((x,i)=>i===rows.length-1?'1fr':x+'px').join(' ');if(u===1){lay=null;M.style.gridTemplateRows='';unpin()}}
- if(U.level!=='project'&&S)braid(n);if(A.run.size||lay||S&&U.level!=='project'&&busy()&&!still.matches)kick()}
+ if(U.level!=='project'&&S)braid(n);if(A.run.size||lay||S&&U.level!=='project'&&busy()&&!S.req&&!still.matches)kick()}
 const pin=()=>{for(const c of document.querySelectorAll('#map .c'))if(c.firstChild)c.firstChild.style.width=c.getBoundingClientRect().width+'px'},unpin=()=>{for(const c of document.querySelectorAll('#map .c'))if(c.firstChild)c.firstChild.style.width=''};
 const play=(e,k,o)=>still.matches||!e?null:e.animate(k,{easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards',...o});
 function rectsOf(){const o=$('#map').getBoundingClientRect(),R=new Map;for(const e of document.querySelectorAll('#map [data-l]')){const code=e.tagName==='BUTTON',t=code?$('.t',e):e;let r;if(code){const g=document.createRange();g.selectNodeContents(t);r=g.getBoundingClientRect();const pad=t.textContent.match(/^\s*/)[0].length*8.7;r={left:r.left+pad,top:r.top+8,width:r.width-pad,height:9}}else r=e.getBoundingClientRect();
@@ -298,9 +313,9 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
   if(m==='open'&&!Object.keys(t.n).length&&S.files.length)put(h('div',{cls:'cell open'},h('p',{cls:'said'},t.lines==='none'?'No lines: this folder is not a git repository.':t.lines&&t.lines!=='counted'&&S.isHost?'The lines of this turn were not counted.':!S.isHost?`Changed lines stay on ${S.host}\u2019s computer.`:'This turn changed none of these files.')),c,3,t.id);
   const one=m==='open'||!t.said?t.said:t.said.match(/^.*?[.?!](?=\s|$)/)?.[0]||t.said;
   if(w[i+1]<34){if(t.ran)put(h('div',{cls:'cell '+m},(()=>{const d=h('span',{cls:'did'+(ok(t)?'':' not')});d.style.width=Math.max(2,Math.min(5,w[i+1]-1.8))+'px';return d})()),c,SAID+1,t.id);return}
-  if(m==='open'){const ps=String(t.said||'').split(/\n\s*\n/).filter(x=>x.trim());put(h('div',{cls:'cell open'},h('div',{cls:'said full'},ps.length?ps.slice(0,U.whole?999:2).map(x=>h('p',{},marked(x))):h('p',{},t.st==='works'?(t.doing||'Working'):'Nothing kept of what it said.'),ps.length>2&&h('button',{on:()=>{U.whole=!U.whole;draw()}},U.whole?'Show less':'Read the rest'))),c,SAID,t.id);
+  if(m==='open'){const ps=String(t.said||'').split(/\n\s*\n/).filter(x=>x.trim());put(h('div',{cls:'cell open'},h('div',{cls:'said full'},ps.length?ps.slice(0,U.whole?999:2).map(x=>h('p',{},marked(x))):h('p',{},t.st==='works'?doingOf(t):'Nothing kept of what it said.'),ps.length>2&&h('button',{on:()=>{U.whole=!U.whole;draw()}},U.whole?'Show less':'Read the rest'))),c,SAID,t.id);
    put(h('div',{cls:'cell open'},t.did.length?h('ol',{cls:'did-l'},t.did.slice(0,400).map((d,k)=>{const o=U.out===k;return h('li',{},h('span',{},d[0]),h('b',{cls:'mono'},marked(String(d[1]).split('\n')[0].slice(0,300))),h('span',{cls:d[2]==='failed'?'bad':''},d[2]||''),d[3]&&h('button',{'aria-expanded':String(o),on:()=>{U.out=o?null:k;draw()}},o?'Hide what it printed':'What it printed'),o&&h('pre',{cls:'mono'},marked(d[3])))})):h('p',{cls:'said'},'It used no tools.')),c,SAID+1,t.id);return}
-  put(h('div',{cls:'cell '+m},h('p',{cls:'said'},t.st==='works'?(t.doing||'Working'):one?marked(one):'')),c,SAID,t.id);
+  put(h('div',{cls:'cell '+m},h('p',{cls:'said'},t.st==='works'?doingOf(t):one?marked(one):'')),c,SAID,t.id);
   if(t.ran&&!(S.req&&t.id===S.req.turn))put(h('div',{cls:'cell '+m},h('div',{cls:'ran'},h('b',{cls:ok(t)?'':'bad'},/^(Not|Stopped)/.test(t.ran[1])?t.ran[1]:t.ran[1]==='Ran'?String(t.ran[0]).split('\n')[0].slice(0,80)+' ran':ok(t)?String(t.ran[0]).split('\n')[0].slice(0,80)+' worked':String(t.ran[0]).split('\n')[0].slice(0,80)+' failed'),t.ran[2]&&h('span',{},t.ran[2]))),c,SAID+1,t.id)});
  if(folded())for(const f of order){const k=S.turns.map((t,i)=>t.n[f]?i:-1).filter(i=>i>=0);for(let q=1;q<k.length;){let e=q;const u=k[q-1];while(e<k.length-1&&w[k[e]+1]<34)e++;const v=k[e],L=w[u+1]<34?w[u+1]/2:w[u+1]+4,R0=w[v+1]<34?w[v+1]/2:w[v+1]+8;const l=at(h('div',{cls:'life'+(R.thin.includes(f)?'':' full'),'aria-hidden':'true'}),`${u+2}/${v+3}`,row[f]);l.style.marginLeft=L+'px';l.style.marginRight=R0+'px';q=e+1}}
  lensAt=longPast(w);if(lensAt)at(h('div',{id:'lens','aria-live':'polite'}),`${lensAt.i+2}/${lensAt.j+3}`,1);
@@ -316,13 +331,14 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
   if(me()&&S.driver===S.host&&p!==S.host&&S.info?.people?.some(q=>q.name===p&&q.connected!==false)&&!S.info?.no_pass)b=cd?.pass===p?h('span',{cls:'cw9'},`Type ${cd.code} into the window Huddle opened`):h('button',{cls:'k o s',id:'let',on:()=>act({act:'pass',person:p},()=>{})},'Let drive');
   else if(me()&&S.driver===S.host&&p!==S.host&&S.info?.no_pass)b=h('span',{cls:'cw9'},`Cannot drive: ${S.info.no_pass}`);
   if(!me()&&d&&p===ME)b=h('button',{cls:'k o s',id:'give',on:()=>act({act:'stop'})},'Stop');
-  if(HOLD()||!S.live)b=null;const pi=S.info?.people?.find(q=>q.name===p),off=pi&&pi.connected===false;const e=h('div',{cls:'end'+(d&&S.live?' d':'')+(!S.live?' gone':''),'data-p':p},h('b',{},p===ME?'You':p),h('span',{},!S.live?'':off?'not connected':d?(p===ME?'drive':'drives'):p===S.host&&!me()?'hosts':''),b);ends.append(e)}
+  if(HOLD()||!S.live)b=null;const pi=S.info?.people?.find(q=>q.name===p),off=pi&&pi.connected===false;const e=h('div',{cls:'end'+(d&&S.live?' d':'')+(!S.live||S.here&&!S.here.has(p)?' gone':''),'data-p':p},h('b',{},p===ME?'You':p),h('span',{},!S.live?'':off?'not connected':S.here&&!S.here.has(p)?'left':d?(p===ME?'drive':'drives'):p===S.host&&!me()?'hosts':''),b);ends.append(e)}
  if(!canWrite)nextFor(next);
  const todo=h('div',{id:'todo'},!!S.extra?.length&&canWrite===false&&h('div',{cls:'extra'},S.extra));
- if(busy()&&S.live&&!S.req){const t=last();t.since??=t.ms;todo.append(h('section',{cls:'working'},h('p',{},h('b',{},`${S.ag} is working`),h('span',{cls:'wt'},'0:00')),(me()||S.driver===ME)&&h('button',{cls:'k o s',id:'halt',on:halt},`Stop ${S.ag}`)))}
+ if(ENDING===S.sid&&me()&&S.live)todo.append(h('section',{cls:'end9','aria-label':'End the session'},h('p',{},h('b',{},'End the live session?'),` ${S.ag} stops. Guests can read it until they close their page.`),h('div',{cls:'btns'},h('button',{cls:'k s',id:'endyes',on:()=>{ENDING=null;act({act:'end'})}},'End it'),h('button',{cls:'k o s',id:'endno',on:()=>{ENDING=null;draw()}},'Keep it'))));
+ if(busy()&&S.live&&!S.req){const t=last();t.since??=t.ms;todo.append(h('section',{cls:'working'},h('p',{},h('b',{},`${S.ag} is working`),h('span',{cls:'wt'},'0:00')),(me()||S.driver===ME)&&h('button',{cls:'k o s',id:'stopc',on:halt},`Stop ${S.ag}`)))}
  if(S.info?.self_stopped&&me())todo.append(h('p',{cls:'notice9'},`${S.ag} began a turn by itself after a guest drove. Huddle stopped it. Your next prompt goes on.`));
  at(todo,n+2,`3 / ${SAID+(inbox.size?3:2)}`);
- if(S.req){todo.append(request());if(busy()&&S.live&&(me()||S.driver===ME))todo.append(h('section',{cls:'working'},h('button',{cls:'k o s',id:'halt',on:halt},`Stop ${S.ag}`)))}
+ if(S.req){todo.append(request());if(busy()&&S.live&&(me()||S.driver===ME))todo.append(h('section',{cls:'working'},h('button',{cls:'k o s',id:'stopc',on:halt},`Stop ${S.ag}`)))}
  todo.append(...S.notes.map(note));
  if(S.earlier)todo.append(h('p',{cls:'notice9'},S.earlier));
  if(S.L&&S.L.not_kept)todo.append(h('p',{cls:'notice9'},`${S.L.not_kept} earlier events were not kept.`));
@@ -340,11 +356,11 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
  const others=S.people.filter(p=>p!==S.driver),ms=first||resize?0:900;S.people.forEach(p=>{to('y'+S.sid+p,p===S.driver?0:p===others[0]?-1:1,ms,spring);to('w'+S.sid+p,p===S.driver?1:0,ms,spring)});
  newQ.forEach(e=>play(e,[{transform:'translateX(-26px)',opacity:0},{transform:'none',opacity:1}],{duration:520,delay:180}));
  const has=!!S.req,st=$('#stop'),rk=S.req?S.req.id+(S.req.hash||''):null;if(first){A.v.cut=0;A.v.bar=0}
- if(has&&lastReq!==rk){const d=still.matches?0:first?1150:entering?560:0;to('cut',1,520,spring,d);to('bar',1,260,out,d+140);if(st)play(st,[{clipPath:'inset(0 0 100% 0 round 18px)'},{clipPath:'inset(0 0 0% 0 round 0 18px 18px 18px)'}],{duration:460,delay:d+330})}
+ if(has&&lastReq!==rk){const d=still.matches?0:first?700:entering?560:0;to('cut',1,520,spring,d);to('bar',1,260,out,d+140);if(st)play(st,[{clipPath:'inset(0 0 100% 0 round 18px)'},{clipPath:'inset(0 0 0% 0 round 0 18px 18px 18px)'}],{duration:460,delay:d+330})}
  if(has&&S.req.kind==='long'&&$('#yes')){const c=$('.cmd.long'),F=firstSeen(S.req);if(!F.end&&c&&c.scrollHeight>c.clientHeight+6){$('#yes').disabled=true;$('#yes').textContent='Scroll to the end to allow'}else F.end=true}
  if(!has&&lastReq){to('bar',0,200,out,250);to('cut',0,620,out,380);if(oldStop&&!still.matches){const mb=box(M);oldStop.classList.add('leave');oldStop.style.left=oldStopBox.left-mb.left+'px';oldStop.style.top=oldStopBox.top-mb.top+'px';oldStop.style.width=oldStopBox.width+'px';M.append(oldStop);oldStop.id='gone';const g=play(oldStop,[{clipPath:'inset(0 0 0% 0)'},{clipPath:'inset(0 0 100% 0)'}],{duration:260,easing:'cubic-bezier(.6,0,.9,.4)',fill:'forwards'});if(g)g.onfinish=()=>oldStop.remove();else oldStop.remove()}}
  lastReq=rk;
- if(first){opened=true;A.v.in=0;to('in',1,1250,u=>u<.5?2*u*u:1-(2-2*u)**2/2);if(!still.matches){const span=w.reduce((a,b)=>a+b);document.querySelectorAll('#map .c[data-t]').forEach(c=>{const i=+c.dataset.t,x=w.slice(0,i).reduce((a,b)=>a+b,0),u=x/span,d=1250*(u<.5?Math.sqrt(u/2):1-Math.sqrt((1-u)/2));if(c.firstChild?.classList.contains('ask'))play(c.firstChild,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:560,delay:d});else if(c.firstChild)play(c.firstChild,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}],{duration:620,delay:d+120})});play($('#next'),[{opacity:0},{opacity:1}],{duration:500,delay:1000});play(ends,[{opacity:0},{opacity:1}],{duration:400,delay:1050})}}
+ if(first){opened=true;A.v.in=0;to('in',1,700,u=>u<.5?2*u*u:1-(2-2*u)**2/2);if(!still.matches){const span=w.reduce((a,b)=>a+b);document.querySelectorAll('#map .c[data-t]').forEach(c=>{const i=+c.dataset.t,x=w.slice(0,i).reduce((a,b)=>a+b,0),u=x/span,d=700*(u<.5?Math.sqrt(u/2):1-Math.sqrt((1-u)/2));if(c.firstChild?.classList.contains('ask'))play(c.firstChild,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:560,delay:d});else if(c.firstChild)play(c.firstChild,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}],{duration:620,delay:d+120})});play($('#next'),[{opacity:0},{opacity:1}],{duration:400,delay:560});play(ends,[{opacity:0},{opacity:1}],{duration:360,delay:600})}}
  shown=key;fly=null;lens();braid(performance.now());kick();if(entering&&from){const B=$('#braid'),b=box(B),e=play(B,[{transformOrigin:'0 0',transform:`translate(${from.left-b.left}px,${from.top-b.top}px) scale(${from.width/Math.max(1,b.width)},${from.height/Math.max(1,b.height)})`},{transformOrigin:'0 0',transform:'none'}],{duration:640});[...M.children].forEach(c=>c!==B&&c.id!=='ends'&&play(c,[{opacity:0},{opacity:1}],{duration:420,delay:260}))}from=null}
 
 const ruler=document.createElement('canvas').getContext('2d'),wideOf={};const wide=t=>{if(!wideOf[t]){ruler.font='600 13px Host';wideOf[t]=ruler.measureText(t).width}return wideOf[t]};
@@ -364,24 +380,18 @@ function braid(time){if(U.level==='project'||!S)return;const B=$('#braid'),ends=
  const ribbon=(p,a,b,grow,fill)=>{if(!(b>a)||!isFinite(a)||!isFinite(b))return;let u='',d='';const st=Math.max(1.5,(b-a)/520);for(let x=a;;x=Math.min(b,x+st)){const y=yy(p,x),k=ww(p,x)/2+grow;u+=`${u?'L':'M'}${x.toFixed(1)} ${(y-k).toFixed(2)}`;d=`L${x.toFixed(1)} ${(y+k).toFixed(2)}`+d;if(x>=b)break}Q.append(sv('path',{d:u+d+'Z',style:`fill:${fill}`}))};
  const cap=(p,x)=>{const r=ww(p,x)/2;Q.append(sv('circle',{cx:x,cy:yy(p,x),r,style:`fill:${col(p)}`}))};
  const cutX=nx-38,cut=val('cut'),stopBy=seq[n-1],endOf={};
- for(const p of[...P].sort((a,b)=>(a===S.driver)-(b===S.driver))){const jk=joinedAt[p],k0=segs.findIndex(x=>x.d===p),x0=jk?Math.min(C[jk][0]+8,k0>0?edges[k0]-J(k0)-3:1e9):px[0]<40?0:px[0]-26,isCut=cut>.001&&p===stopBy;let x1=isCut?lab+(cutX-lab)*cut:lab;if(!S.live&&!(S.over==='lost'&&p===ME))x1=nx-38;if(S.st==='elsewhere')x1=nx-38;const r=ww(p,Math.min(x1,reach))/2;x1=Math.min(x1-(isCut&&cut>.5?0:r),reach);endOf[p]=[x0,x1];if(x1<x0)continue;
+ for(const p of[...P].sort((a,b)=>(a===S.driver)-(b===S.driver))){const jk=joinedAt[p],k0=segs.findIndex(x=>x.d===p),x0=jk?Math.min(C[jk][0]+8,k0>0?edges[k0]-J(k0)-3:1e9):px[0]<40?0:px[0]-26,isCut=cut>.001&&p===stopBy;let x1=isCut?lab+(cutX+9-lab)*cut:lab;if(!S.live&&!(S.over==='lost'&&p===ME)||S.live&&S.here&&!S.here.has(p)&&!isCut)x1=nx-38;/* one who left: the strand ends with the last turn */if(S.st==='elsewhere')x1=nx-38;const r=ww(p,Math.min(x1,reach))/2;x1=Math.min(x1-(isCut&&cut>.5?0:r),reach);endOf[p]=[x0,x1];if(x1<x0)continue;
   const r0=px[0]>=40&&!jk?ww(p,x0)/2:0;if(x1>x0+r0)ribbon(p,x0+r0,x1,0,col(p));if(r0)cap(p,x0+r0);if(!(isCut&&cut>.5))cap(p,x1);
-  if(isCut&&cut>.5)Q.append(sv('path',{d:`M${cutX+32} ${yy(p,lab)}H${lab}`,style:`stroke:${col(p)};fill:none;opacity:${Math.min(1,cut*2-1)}`,'stroke-width':3,'stroke-linecap':'round','stroke-dasharray':'.1 7'}))}
+  /* a request waits: the driver's strand runs into the black bar of the request and stops there */}
  for(let b=1;b<=n;b++){const was=seq[b-1],is=b<n?seq[b]:S.driver;if(was===is||!endOf[is]||!endOf[was])continue;const k=J(b),a=edges[b]-k*.72,z=Math.min(edges[b]+k*.72,endOf[is][1]);if(z<=a)continue;const g=sc(edges[b]);if(g>.98){const id='sh'+b,G=sv('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:edges[b]-k*.95,x2:edges[b]+k*.95,y1:0,y2:0});[[0,0],[.5,.42],[1,0]].forEach(([o,v])=>G.append(sv('stop',{offset:o,'stop-color':'#000','stop-opacity':v})));Q.append(G);ribbon(was,edges[b]-k*.95,Math.min(edges[b]+k*.95,endOf[was][1]),0,`url(#${id})`)}ribbon(is,a+1.5,z-1.5,1+g*1.8,'var(--bg)');ribbon(is,a-1.5,Math.min(z+1.5,endOf[is][1]),0,col(is))}
  for(const p of P){const[x0]=endOf[p]||[0];if(joinedAt[p]&&reach>x0)Q.append(sv('circle',{cx:x0,cy:yy(p,x0+1),r:2.5+4*sc(x0),style:`fill:var(--bg);stroke:${col(p)}`,'stroke-width':1+3*sc(x0)}));
   if(px[0]>=40&&!joinedAt[p]){const t=sv('text',{x:28,y:Y(0,p)+5,style:'font:600 15px Host;fill:var(--ink)'});t.textContent=p===ME?'You':p;Q.append(t)}
   const l=ends.querySelector(`[data-p="${CSS.escape(p)}"]`);if(l){l.style.top=Y(n,p)+'px';l.style.paddingLeft='22px';l.style.opacity=p===S.driver?1:Math.min(1,Math.max(0,(Math.abs(Y(n,p)-Y(n,S.driver))/off-.35)/.5))}}
  const bar=val('bar');if(bar>.04){const x=cutX+4,t=mid-20,b=t+(H-t+1)*bar,f=16*Math.max(0,(bar-.7)/.3);Q.append(sv('path',{d:`M${x+5} ${t}a5 5 0 0 1 5 5V${b-f}q0 ${f} ${f} ${f}V${b+1}H${x}V${t+5}a5 5 0 0 1 5-5Z`,style:'fill:var(--ink)'}))}
- S.turns.forEach((t,i)=>{const[a,b]=C[i];if(b-a<70)return;const on=onc(t.drv),si=segs.findIndex(x=>i<=x.l),ends1=segs[si].l===i&&(seq[si+1]??S.driver)!==seq[si],big=b-a>400;const fl=Object.keys(t.n),stopAt=ends1?b-2*J(si+1):b-10;let ne=0,q=a+(big?0:5)+(i&&C[i-1][1]-C[i-1][0]<34&&S.turns.length>14?big?48:t.steps.length>9?33:40:0);const many=t.steps.length>9,NUM=k=>[...t.steps].filter(x=>x===k).length,W0=k=>({r:`read ${NUM(k)} files`,s:`searched ${NUM(k)} times`,w:`read ${plural(NUM(k),'web page')}`,e:`edited ${NUM(k)} times`,o:`ran ${plural(NUM(k),'command')}`})[k];let ks=many?['r','s','w','e','o'].filter(k=>t.steps.includes(k)):[...t.steps];if(many&&big)for(const x of['w','s','r'])if(q+ks.reduce((a,k)=>a+wide(W0(k))+22,-22)>stopAt-14)ks=ks.filter(k=>k!==x);
-  ks.forEach((k,j)=>{const cnt=many?NUM(k):0;if(many&&!big){const nw=String(cnt).length*7.4,adv=(k==='r'?8:12)+nw+(k==='e'?9:10);if(k==='s'||k==='w'||q+adv-10>stopAt)return;const y0=k==='r'?sv('circle',{cx:q,cy:mid,r:4,style:`fill:none;stroke:${on}`,'stroke-width':2.2}):k==='e'?sv('rect',{x:q-4,y:mid-2.2,width:12,height:4.4,rx:1,style:`fill:${on}`}):sv('rect',{x:q-4.5,y:mid-4.5,width:9,height:9,rx:1,style:`fill:${on}`}),n0=sv('text',{x:q+(k==='r'?8:12),y:mid+4.2,style:`font:600 12px Host;fill:${on}`});n0.textContent=cnt;Q.append(y0,n0);q+=adv;return}if(many){const e0=sv('text',{x:q,y:mid+4.5,style:`font:600 13px Host;fill:${on}`}),w0=W0(k);e0.textContent=w0;Q.append(e0);q+=wide(w0)+22;return}if(k==='o'&&S.req&&t.id===S.req.turn)return;if(q>reach||q>stopAt)return;let e;
-   if(big){e=sv('text',{x:q,y:mid+4.5,style:`font:600 13px Host;fill:${on}`});const d=t.did[j],w1={r:'read ',s:'search ',w:'web ',e:'edit ',o:'run '}[k]+(d?(k==='o'?String(d[1]).split(/\s+/).slice(0,2).join(' '):base(String(d[1]).split('\n')[0])).slice(0,24):'');e.textContent=w1;q+=wide(w1)+22}
-   else if(k==='r'||k==='s'||k==='w'){e=sv('circle',{cx:q,cy:mid,r:4,style:`fill:none;stroke:${on}`,'stroke-width':2.2});q+=16}
-   else if(k==='e'){e=sv('rect',{x:q-4,y:mid-2.2,width:12,height:4.4,rx:1,style:`fill:${on}`});q+=18}
-   else{e=sv('rect',{x:q-4.5,y:mid-4.5,width:9,height:9,rx:1,style:`fill:${on}`});q+=16}
-   Q.append(e)});
-  if(t.st==='works'&&S.live&&!still.matches&&b-a>60){const f=q+14,L=b-f-40;if(L<30)return;const u=(time/1300)%1,c=f+22+(L-22)*u,fade=Math.sin(Math.PI*u);Q.append(sv('rect',{x:c-22,y:mid-1.5,width:44,height:3,rx:1.5,style:`fill:${on};opacity:${(.8*fade).toFixed(2)}`}))}});
- S.turns.forEach((t,i)=>{const[a,b]=C[i];if(b-a>=34||a>reach)return;if(t.id===1||t.id%10===0&&S.turns.length-t.id>3){const n1=sv('text',{x:(a+b)/2,y:mid-off*.5-15,'text-anchor':'middle',style:'font:400 13px Host;fill:var(--mid)'});n1.textContent=t.id;Q.append(n1)}
-  if(t.via&&t.by!==t.drv)Q.append(sv('path',{d:`M${(a+b)/2} ${mid+8}V${mid+off*.5}`,style:`stroke:${col(t.by)};fill:none`,'stroke-width':2.2}))});
+ /* the strand carries people only: what a turn did is said in words in its column, never as marks to decode. While
+    the agent works (not while a request waits for someone) a light runs along the driver's strand of that turn. */
+ S.turns.forEach((t,i)=>{const[a,b]=C[i];if(t.st!=='works'||!S.live||S.req||still.matches||b-a<70)return;const si=segs.findIndex(x=>i<=x.l),ends1=segs[si].l===i&&(seq[si+1]??S.driver)!==seq[si],f=a+14,L=(ends1?b-2*J(si+1):b-10)-f-26;if(L<30)return;const u=(time/1300)%1,c=f+22+(L-22)*u,fade=Math.sin(Math.PI*u);Q.append(sv('rect',{x:c-22,y:mid-1.5,width:44,height:3,rx:1.5,style:`fill:var(--bg);opacity:${(.7*fade).toFixed(2)}`}))});
+ S.turns.forEach((t,i)=>{const[a,b]=C[i];if(b-a>=34||a>reach)return;if(t.id===1||t.id%10===0&&S.turns.length-t.id>3){const n1=sv('text',{x:(a+b)/2,y:mid-off*.5-15,'text-anchor':'middle',style:'font:400 13px Host;fill:var(--mid)'});n1.textContent=t.id;Q.append(n1)}});
  if(hotFile!=null)S.turns.forEach((t,i)=>{if(t.n[hotFile]){const[a,b]=C[i],x=Math.min((a+b)/2,a+6);Q.append(sv('circle',{cx:b-a<34?(a+b)/2:x,cy:b-a<34?mid+off*.5+16:mid-off-15,r:2.6,style:'fill:var(--ink)'}))}});
  if(hot&&C[hot-1]&&C[hot-1][1]-C[hot-1][0]<34){const[a,b]=C[hot-1],x=(a+b)/2;Q.append(sv('path',{d:`M${x} 2V${mid+16}`,style:'stroke:var(--ink);fill:none','stroke-width':1.5,'stroke-linecap':'round'}))}
  else if(hot){const i=S.turns.findIndex(t=>t.id===hot);if(i>=0){const[a,b]=C[i],y=mid-off-15;Q.append(sv('path',{d:`M${a+1} ${y}H${Math.max(a+6,b-14)}`,style:'stroke:var(--ink);fill:none','stroke-width':2,'stroke-linecap':'round'}))}}
@@ -402,7 +412,7 @@ const PROJ=()=>{const ps=(VIEW.projects||[]).filter(p=>p.people.some(q=>q.me));c
 /* messages of this person's own sessions, with the rows they join */
 function msgs(){const byAddr=new Map;for(const s of VIEW.sessions){byAddr.set(`${s.person}/${s.id}`,s.id);if(s.label)byAddr.set(`${s.person}/${s.label}`,s.id)}
  return(VIEW.messages||[]).map(m=>{const fs=m.from_session||byAddr.get(m.from)||null,ts=m.to_session||byAddr.get(m.to)||null;const stg=m.stage;const st=m.dir==='sent'?({queued:'going',accepted:'going',held:'held',handed_to_agent:'given',replied:'answered',rejected:'refused',expired:'expired'})[stg]||'going':({held:'held',waiting:'waiting',given:'given',replied:'answered',refused:'refused',dropped:'refused'})[stg]||'given';
-  return{id:m.id,at:m.at,from:m.from,to:m.to,fs,ts,text:m.body,st,dir:m.dir,fromHost:String(m.from).split('/')[0],toHost:String(m.to).split('/')[0]}})}
+  return{id:m.id,at:m.at,from:m.from,to:m.to,fs,ts,text:m.body,st,dir:m.dir,fromHost:String(m.from).split('/')[0],toHost:String(m.to).split('/')[0],files:m.files||[],notify:!!m.notify}})}
 const agentOfAddr=a=>{a=String(a).replace(/@[^/]*$/,'');const s=VIEW.sessions.find(x=>`${x.person}/${x.label}`===a||`${x.person}/${x.id}`===a);const p=String(a).split('/')[0];/* a person's own mailbox (`terminal`, what the page and the command line write from) is that person */
  if(!s){const box=String(a).split('/')[1];if(!box||box==='terminal')return p===ME?'you':p;return p===ME?'your '+box:a}return`${p===ME?'your':p+'\u2019s'} ${agentName(s.agent,1)}`};
 const cap1=t=>/^you/.test(t)?'Y'+t.slice(1):t;
@@ -498,7 +508,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
   else if(w0&&w0.kind==='permission'||x.asks&&LIVE.get(s.id)){const q=[...(LIVE.get(s.id)?.items||[])].reverse().find(i=>i.event.e==='ask')?.event;const isH=LIVE.get(s.id)?.role==='host';e=[h('b',{},isH?`${agentName(s.agent,1)} waits for you`:`${agentName(s.agent,1)} waits for ${s.person}`),h('span',{cls:q?.kind==='question'?'':'mono'},marked(String(q?.shown||w0?.text||'').split('\n')[0].slice(0,120))),b9(isH?'Answer':'Open',op,isH?'':' o')]}
   else if(w0&&w0.kind==='suggestion')e=[h('b',{},`${w0.from} suggests`),h('q',{},marked(w0.text)),b9('Open',op,' o')];
   else if(hostMe&&!x.live&&READY[s.id]){const r=READY[s.id],c=CODES.get(s.id);e=c?[h('span',{},'Type the code in the window'),b9('Show the code',()=>open9({code:s.id}),' o')]:r.state==='ready'?[h('span',{},'Ready to go live'),b9('Go live',()=>{goLive(s.id).then(()=>{if(CODES.get(s.id))open9({code:s.id})})},' o')]:r.state==='open'?[h('span',{},'Open in a terminal. Type ',h('i',{cls:'mono'},'/exit'),' there to go live.'),b9('Check again',()=>{say('Checking again');refetch(0)},' o')]:[h('b',{cls:'over9'},x.doing)]}
-  else{const canJoin=!in9&&!s.end&&s.online&&P.people.find(q=>q.me)?.may.some(m=>m.grantor===s.person&&m.right==='watch-full'&&(!m.session||m.session===lab(s)||m.session===s.id));e=[h('b',{cls:x.live?'':'over9'},x.doing),x.also&&h('span',{},x.also),x.live&&in9&&b9('Open',op,' o'),canJoin?b9('Join',()=>joinSession(s.person,s.label||s.id),' o'):!in9&&!s.end&&s.online&&s.label?b9('Ask to join',()=>open9({talk:s.id,ask:1}),' o'):null]}
+  else{/* one who was in it and lost the link joins again */const out9=!in9||!x.live,canJoin=out9&&!s.end&&s.online&&P.people.find(q=>q.me)?.may.some(m=>m.grantor===s.person&&m.right==='watch-full'&&(!m.session||m.session===lab(s)||m.session===s.id));e=[h('b',{cls:x.live?'':'over9'},x.doing),x.also&&h('span',{},x.also),x.live&&in9&&b9('Open',op,' o'),canJoin?b9('Join',()=>joinSession(s.person,s.label||s.id),' o'):out9&&!s.end&&s.online&&s.label?b9('Ask to join',()=>open9({talk:s.id,ask:1}),' o'):null]}
   if(rest.length)e=[e,...rest].map(q=>h('div',{cls:'w9a'},q.flat(3).filter(Boolean)));const en=h('div',{cls:'en'+(rest.length?' en9m':'')},e.flat(3).filter(Boolean));if(sm){en.style.left='0';en.style.top=yc+22+'px';en.style.width=W-pad*2+'px'}else{en.style.left=cw+k*6+'px';en.style.top=yc+'px';en.style.width=right-k*6+'px'}if(w0)en.dataset.w=1;
   const ov=h('button',{cls:'over',tabindex:-1,'aria-hidden':'true',on:op});ov.style.left=sx+'px';ov.style.top=yc-16*k+'px';ov.style.width=Math.max(10,X(mins(x.to))-sx)+'px';ov.style.height=32*k+'px';g.append(st,ov,lb);if(sm||!U.side)g.append(en);cv.append(g)});
  if(n)cv.style.height=yy+'px';
@@ -560,5 +570,5 @@ document.fonts.ready.then(async()=>{let st=null;try{st=await API.state()}catch(e
  size1=$('#scroll').clientWidth;ro.observe($('#scroll'));draw()});
 /* the new screens draw again when the width changes */
 new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(PLACE&&size0!==''&&k!==size0)draw(true);size0=k}).observe(document.body);
-HUD.back=back;HUD.stream=()=>{if(!streamOn)stream()};
+HUD.back=back;HUD.settled=()=>!A.run.size&&!lay&&!document.getAnimations().some(a=>a.playState==='running');HUD.stream=()=>{if(!streamOn)stream()};
 }

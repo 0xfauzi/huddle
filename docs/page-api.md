@@ -16,7 +16,11 @@ there, and `tests/e2e/page_story.py` drives the page against real daemons throug
     Huddle restarts.
   - `POST /api/relay/test` takes `{url}` and answers `{ok, answered, serves, said, url, key}`: `answered` false only when
     nothing answered at that address; `serves` true or false for Huddle's own relay (whether it lets the team in), null
-    for another relay. `key` is the team's key, this computer's before a team exists. It changes nothing, so no window.
+    for another relay. `key` is the team's key, this computer's before a team exists. A failed test also carries `why`:
+    `address` (not an address), `name` (no computer has that name), `nothing` (nothing listens there), `slow` (no
+    answer in time), `cert` (a certificate this computer does not trust), `tls` (it answered, not over https),
+    `not-relay` (a server answered, and it is not a Huddle relay) or `other`; the page says each in its own words and
+    never shows `said` for these. It changes nothing, so no window.
 
   Until then the page asks no relay question: it shows the relay step and the Network block on This computer only
   when `GET /api/team` lists `relay_choices`, and starts a team without a `relay` field (this daemon refuses unknown
@@ -216,7 +220,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `doctor(peer)` | `GET /api/health(?peer=)` | | `{sections: [{title, checks: [{what, detail, todo, state}]}], repairs}`; the page numbers the checks and draws them as branches with marks (ok, problem, unknown, info) |
 | `fix(id)` | `POST /api/health/repair` | `{repairs: [id]}` | `{said}` or `{confirm}` |
 | `relay(relay, end_live)` | `POST /api/relay` (+ `relay` **relay**) | `{url, relay, end_live}` | `{confirm}`, then a restart |
-| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key}`: it changes nothing, so no window |
+| `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key, why}`: it changes nothing, so no window |
 | `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, person, where, repo, tool, summary, asked_here, answer, by, note}]}` |
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
@@ -246,3 +250,72 @@ the daemon's message.
 The new-session folder list is `folders().ran`, kept to folders whose repository the project lists, with each one's
 last 14 days. A typed folder is not checked by a route: Huddle checks it when the session starts there. The week is
 drawn from `days()`.
+
+## Writing and held messages
+
+Routes in `src/daemon/web/write.rs`; what they do is in `docs/page.md`, "Writing to many, and all held at once".
+Times are ms since the epoch. Every route keeps the checks every route has; a body with a field Huddle does not know is
+400. Words in `why` and `note` are plain sentences for the person, shown as they are.
+
+**Whom (a choice).** The page never shows or builds an address code. It sends choices: `{kind: "session", session}`
+(the `session` key `writeTo()` gave a session; the page passes it back and never shows it), `{kind: "person",
+person}` (every agent session they run now), `{kind: "project", project}` (every agent session that works in one of
+its repositories now, of the people in it), `{kind: "everyone"}` (every agent session in the team now, this person's
+own too). At most 100 choices; they reach at most 200 sessions.
+
+**A session**, as these routes give it (`S` below): `{session, person, name, machine, agent, repo, branch, status,
+since, doing, mine, activity, via}`. `status`: `busy`, `idle`, `live` (running, activity unknown) or `offline`; `since`:
+when `status` last changed (for `offline`, when last seen). `activity`: its activity id on this computer, to place it
+on its strand (`null` for a teammate's, which the day draws from `view()`). `via`: the indexes of the choices that reach
+it.
+
+| Function | Route | Sends | Gets |
+|---|---|---|---|
+| `writeTo()` | `GET /api/write/to` | | `{me, machine, sessions: [S], people: [{person, me, sessions, running, computers: [{person, machine, me, online, last_seen}]}], projects: [{project, repos, people, running}], limits: {files, file_bytes, total_bytes, text_bytes, sessions}}` |
+| `writeCheck(to, {notify, fyi, files, reply})` | `POST /api/write/check` | `{to: [choice], notify, fyi, files: [{name, bytes}], reply_to}` | `{choices: [{choice, sessions, why}], recipients: [S + {will, why, until}], counts: {will: n}, cut, notify: {ok, why}, files: {ok, why, total_bytes, each: [{name, bytes, ok, why}]}, fyi}` |
+| `writeSend(to, body, {notify, fyi, files, reply})` | `POST /api/write/send` | `{to: [choice], body, notify, fyi, reply_to, files: [{name, content}]}` | `{ids, choices, recipients: [S + {at, id, state, note, screen, stage, stage_at}], files: [{name, bytes}]}` |
+| `writeSent(ids)` | `GET /api/write/sent?ids=a,b` | at most 100 | `{messages: [{id, to, stage, at, stage_at}]}` |
+| `heldList()` | `GET /api/write/held` | | `{held: [{id, at, from, from_person, from_agent, by_person, to, session, text, files, notify, wakes, reply_to, via, until}]}` |
+| `held(pass, ids)` | `POST /api/write/held` | `{pass, ids}` (none: all held now) | refuse: `{said, refused, ids}` at once; pass on: `{confirm, count}`, one window listing each |
+| `refused(since)` | `GET /api/write/refused?since=` | default: the last 7 days | `{rows: [{id, at, by, from, from_person, to, session, text}]}` |
+| `seen(id)` | `POST /api/write/seen` | `{id}` | `{seen, at}` |
+
+- **`will`** (before): `now` (given to the agent now: it wakes, or reads it between tool calls), `pause` (with `fyi`:
+  at its next pause, not woken), `inbox` (an agent that reads its inbox when it checks), `held` (that computer holds
+  this person's messages until its person passes them on), `waits` (a session that is not running: `until` is when a
+  session of this computer's may be dropped, `null` for a teammate's), `offline` (that computer is away: sent when it
+  is back, kept until `until`), `refused` (with `why`: "alice does not take messages from you.", "xps runs an older
+  Huddle that takes no files.", an address that matches nothing now). A choice that reaches nobody says why in
+  `choices[i].why` ("None of alice's agents runs with Huddle now.", "No agent works in api now.", "You are not in
+  secret.", "Nobody called zed is in the team."). `notify.ok` is true only for exactly one session that is not refused.
+- **`reply_to` with no choices**: an answer to the message `reply_to` this person got; it goes to whoever wrote it
+  (one recipient, with `person` and `name`, `agent: "person"` when that is a person's own mailbox, `status:
+  "unknown"` when Huddle does not list it). The computer it came from hears that it was answered.
+- **`files`** (check): names and sizes the browser knows before reading the files; `ok: false` with `why` for each too
+  large, and in all. (send): `{name, content}`, the text the browser read; Huddle holds them to the limits of
+  `huddle send --file` (at most 10, 256 KB each, 512 KB in all, text only: a binary file is refused) and makes each name
+  a plain one (no folders, `..`, leading dot or dash), which `files` in the answer gives as it was sent. Sending
+  refuses the whole message, with `{error}`, if one file fails.
+- **`state`** (after, at once): `pushed` (given to the session now), `queued` (waits: its inbox, a session not running,
+  a computer away), `held`, `refused`; `note` in words. **`stage`** (then, and from `writeSent`): `queued`, `accepted`
+  (that computer took it), `held`, `handed_to_agent`, `replied`, `rejected`, `expired`, and `unknown` once Huddle no
+  longer keeps it (7 days); `stage_at` is when it became that. A teammate's computer says when a message it took was
+  given to the agent, held, passed on (`accepted`), refused (`rejected`) or answered by its person (a Huddle older
+  than this one says only that it took it). **`screen`**, with `notify`: `{shown: true}`, or `{shown: false, why}`
+  ("mbp has no desktop to show it on", "mbp had one from bob a moment ago", "it's over 15 minutes old"), or
+  `{shown: null}` when that computer has not said; `null` without `notify`.
+- **Held** (`heldList`): `from_person`, and `by_person` (true when a person wrote it, from the page or their terminal;
+  else `from_agent` names the agent); `session`: the activity id of the session here it was written to; `files`: names;
+  `until`: a held message with files goes after a week, `null` otherwise (held until its person decides). The same
+  messages are in `view().view.waiting` as `kind: "held"`.
+- **Refused** (`refused`): `by` is `this_page`, `other_page` (another page of this computer that a browser showed),
+  `page_unseen` (a page's key used by a program that never showed the page: a script), or `program` (through Huddle's
+  socket: `huddle reject`, an agent's shell). `text` is `null` once history no longer keeps it; the rest stays 30 days
+  whatever history keeps. Refusing one held message from the session's box (`viewAct({act: 'held', pass: false})`) is at
+  once too, and answers `{said}`.
+- **`view()` adds** `view.shown: [{id, why, session, from, from_session, to, text, files, at, reply_to, answers}]`:
+  messages for the person themselves, until `seen(id)` or answered. `why`: `screen` (its sender asked for it to be
+  shown on this person's screen; it went to `session`'s agent too) or `to_you` (written to this person's own mailbox,
+  which no agent reads: an answer to what they wrote on the page or at their terminal). `answers`: `{id, text, at}` of
+  this person's message it answers, where the view has it. Each message in `view.messages` also has `files` (names) and
+  `notify` where it had them.
