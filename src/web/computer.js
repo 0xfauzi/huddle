@@ -87,29 +87,56 @@ function folders(){const s=M.settings,b=h('div',{cls:'fold9'});
 function health(){const b=h('div',{});if(!Doc)return D.say(loading?'Checking\u2026':'Not checked yet.','m');
  const bad=Doc.checks.filter(c=>c.state==='problem'),un=Doc.checks.filter(c=>c.state==='unknown');
  const all=D.lnk('See every check',()=>toggle('health'),{'aria-expanded':String(ui.open==='health')});
- if(bad.length){b.append(h('ul',{cls:'hl9'},bad.map(c=>h('li',{cls:'no'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},c.title),h('span',{},c.detail),c.todo&&!c.fix?h('span',{cls:'todo'},c.todo+'.'):null,fixBtn(c))))),
+ if(bad.length){b.append(h('ul',{cls:'hl9'},bad.map(c=>h('li',{cls:'no'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},cap(c.title)),h('span',{},plain(c.detail)),c.todo&&!c.fix?h('span',{cls:'todo'},plain(c.todo)+'.'):null,fixFor(c))))),
   sent(`Checked ${C.hm(Doc.at)}. ${C.plural(Doc.checks.length-bad.length,'other check')}: ${un.length?`${un.length} could not be made, the rest work.`:'they work.'} `,D.lnk('Check again',checkAgain),' ',all));return b}
  b.append(sent(`Checked ${C.hm(Doc.at)}. Everything works${un.length?`, but ${C.plural(un.length,'check')} could not be made`:''}. `,D.lnk('Check again',checkAgain),' ',all));return b}
 const fixBtn=c=>{if(!c.fix)return null;const cd=D.code('fix:'+c.id);return cd?D.wcode(cd.code,'Putting it back writes Huddle\u2019s entries into the agent\u2019s settings again.',()=>D.hide('fix:'+c.id)):D.row(D.win(D.btn(c.fix_label||'Put it back',async()=>{const r=await D.ask('fix:'+c.id,API.fix(c.fix));if(r.ok&&!r.confirm)load()},'k s')))};
 async function checkAgain(peer){Doc=null;C.redraw();try{Doc=await API.doctor(typeof peer==='string'?peer:null)}catch(e){C.say(e.message)}C.redraw()}
-/* Every check, drawn: this computer's strand runs down the left; each part of Huddle the checks look at leaves it as
-   a branch, and each check is a mark on its branch. A bead: it works. A ring: it could not be checked (no answer is
-   not a fault). A black bar: something is wrong, with what to do beside it. Read from left to right, each branch says
-   where the trouble is before a word is read. */
-function healthAll(){const s=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'Every check'),h('p',{cls:'lead9'},Doc?`Checked ${C.hm(Doc.at)}, on ${M.machine}.`:'Checking\u2026'));
- if(Doc?.sections){const col='var(--p0)',narrow=D.narrow(),W=Math.min(D.width()-(narrow?32:56),1100),xs=narrow?14:22,lx=narrow?34:60;
-  const box=h('div',{cls:'hc9'});box.style.paddingLeft=lx+'px';s.append(box);const svg=D.svg(lx,10);box.append(svg);
-  for(const sc of Doc.sections){const checks=sc.checks||[],bad=checks.filter(c=>c.state==='problem').length,un=checks.filter(c=>c.state==='unknown').length;
-   const row=h('div',{cls:'hc9s'+(bad?' bad':'')});box.append(row);
-   row.append(h('h3',{},sc.title,h('span',{},bad?` ${C.plural(bad,'problem')}`:un?` ${un} not checked`:' works')));
-   row.append(h('ul',{},checks.map(c=>{const id=Doc.checks.find(x=>x.section===sc.title&&x.title===c.what)||{};return h('li',{cls:'hc9c '+c.state},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},c.what),c.detail?h('span',{},c.detail):null,id.todo&&c.state==='problem'&&!id.fix?h('span',{cls:'todo'},id.todo+'.'):null,c.state==='problem'?fixBtn(id):null))})))}
-  /* the strand and its branches, once the words are laid out */
-  requestAnimationFrame(()=>{const rows=[...box.querySelectorAll('.hc9s')];if(!rows.length)return;const ys=rows.map(r=>r.offsetTop+12),H=box.offsetHeight;svg.setAttribute('height',H);
-   const ink=[D.fibre(`M${xs} 2V${ys[ys.length-1]-18}`,col,5)];for(const y of ys)ink.push(D.fibre(D.curve(xs,Math.max(2,y-30),lx-12,y,.7),col,2));svg.replaceChildren(...ink)});
-  const people=(HUD.state?.people||[]).filter(n=>n!==C.me());if(!ui.reach&&people.length)ui.reach=people[0];
-  if(people.length)s.append(sent('Try to reach ',D.pick(ui.reach,people,v=>{ui.reach=v;C.redraw()},'Who'),'\u2019s computers now. ',D.lnk('Try',()=>checkAgain(ui.reach))));
-  s.append(sent(D.lnk('Save the report',()=>{saveFile(`huddle-report-${M.machine}.txt`,Doc.report||'','text/plain');said('report','Saved to your downloads.')}),ui.said.report?[' ',h('span',{cls:'did9',role:'status'},ui.said.report)]:null))}
+/* Every check, drawn. Each part of Huddle the checks look at is one thread of this computer's colour, read from left to
+   right; each check is a mark on it, named above it. A bead: it works. A small dot: a fact, neither good nor bad. An
+   open ring: it could not be checked (no answer is not a fault). A black bar: something is wrong; what to do is said
+   under the thread, with the button that does it where the page can. Pressing a mark reads it under its thread. */
+const plain=t=>String(t||'').replace(/\s*[(:,]?\s*[^.;:()]*`huddle[^`]*`[^.;)]*\)?/g,'').replace(/`([^`]*)`/g,'$1').replace(/\s+([.,;])/g,'$1').trim();
+const cap=t=>String(t||'').replace(/^./,c=>c.toUpperCase());
+/* a check about a teammate's computer is named "person/computer": it is drawn in that person's colour, named by the computer */
+const whose=t=>{const m=/^([^/\s]+)\/(\S+)$/.exec(String(t||''));return m&&(HUD.state?.people||[]).includes(m[1])?m[1]:null};
+const name=t=>whose(t)?String(t).split('/')[1]:cap(t);
+function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2',{cls:'h9b'},'Every check'));
+ if(!Doc?.sections){s.append(h('p',{cls:'lead9'},'Checking\u2026'));return s}
+ const all=Doc.checks,bad=all.filter(c=>c.state==='problem'),un=all.filter(c=>c.state==='unknown');
+ s.append(h('p',{cls:'lead9'},`Checked ${C.hm(Doc.at)}, on ${M.machine}. `,bad.length?h('b',{},`${C.plural(bad.length,'problem')}: ${C.list(bad.map(c=>whose(c.title)?`${whose(c.title)}\u2019s ${name(c.title)}`:c.title))}.`):'Everything that could be checked works.',un.length?` ${C.plural(un.length,'check')} could not be made.`:''));
+ const narrow=D.narrow(),W=Math.min(D.width()-(narrow?32:56),1180),lw=narrow?0:180,x0=lw+(narrow?6:24),gap=narrow?92:118,per=Math.max(2,Math.floor((W-x0-20)/gap));
+ const col='var(--p0)';
+ for(const sc of Doc.sections){const checks=all.filter(c=>c.section===sc.title);if(!checks.length)continue;
+  const sbad=checks.filter(c=>c.state==='problem');
+  const row=h('div',{cls:'hc9r'+(sbad.length?' bad':'')});s.append(row);
+  row.append(h('h3',{cls:narrow?'':'side'},sc.title,h('span',{},sbad.length?C.plural(sbad.length,'problem'):checks.some(c=>c.state==='unknown')?'not all checked':'works')));
+  const lines=[];for(let i=0;i<checks.length;i+=per)lines.push(checks.slice(i,i+per));
+  const read=h('div',{cls:'hc9d',role:'status'});if(!narrow)read.style.marginLeft=(x0-8)+'px';
+  const show=c=>{ui.hc=c.id;const dt=plain(c.detail);read.replaceChildren(h('b',{},name(c.title)),' ',dt?dt.replace(/([^.])$/,'$1.'):'',c.state==='problem'&&c.todo&&!c.fix?h('span',{cls:'todo'},' '+plain(c.todo)+'.'):null,c.state==='problem'?fixFor(c):null);
+   for(const m of row.querySelectorAll('.hc9m'))m.setAttribute('aria-pressed',String(m.dataset.id===c.id))};
+  lines.forEach((ln,li)=>{const L=h('div',{cls:'hc9l'});row.append(L);const sp=Math.min(gap*1.4,(W-x0-20)/Math.max(1,ln.length)),x1=x0+sp*(ln.length-.4);
+   const svg=D.svg(W,64);L.append(svg);svg.append(D.fibre(`M${li?x0-14:x0-(narrow?0:24)} 44H${x1+(li<lines.length-1?24:0)}`,col,2.5));
+   ln.forEach((c,i)=>{const x=x0+sp*i,who=whose(c.title),cc=who?D.col(who):col;
+    if(c.state==='problem')svg.append(C.sv('rect',{x:x-3,y:31,width:6,height:26,rx:3,class:'tm-blk'}));
+    else if(c.state==='unknown')svg.append(D.ring(x,44,cc,5));
+    else if(c.state==='info')svg.append(C.sv('circle',{cx:x,cy:44,r:3,class:'hc9i'}));
+    else svg.append(D.fibre(`M${x-6} 44H${x+6}`,cc,8));
+    const m=h('button',{cls:'hc9m '+c.state,'data-id':c.id,'aria-pressed':'false','aria-label':`${name(c.title)}: ${c.state==='problem'?'a problem':c.state==='unknown'?'could not be checked':c.state==='info'?'a fact':'works'}. ${plain(c.detail)}`,on:()=>show(c)},name(c.title));
+    D.at(m,x-8,0,{w:sp-10});L.append(m)})});
+  row.append(read);
+  /* the first problem of the thread is read out at once; else what was pressed last */
+  const first=checks.find(c=>c.id===ui.hc)||sbad[0];if(first)show(first)}
+ s.append(h('p',{cls:'say m m9t'},'A bead works; a small dot is a fact; an open ring could not be checked; black is wrong. Press a mark to read it.'));
+ const people=(HUD.state?.people||[]).filter(n=>n!==C.me());if(!ui.reach&&people.length)ui.reach=people[0];
+ if(people.length)s.append(sent('Try to reach ',D.pick(ui.reach,people,v=>{ui.reach=v;C.redraw()},'Who'),'\u2019s computers now. ',D.lnk('Try',()=>checkAgain(ui.reach))));
+ s.append(sent(D.lnk('Check again',checkAgain),' ',D.lnk('Save the report',()=>{saveFile(`huddle-report-${M.machine}.txt`,Doc.report||'','text/plain');said('report','Saved to your downloads.')}),ui.said.report?[' ',h('span',{cls:'did9',role:'status'},ui.said.report)]:null));
  return s}
+/* what the page can do about a problem itself: put the agents' entries back, start Huddle at login, choose a relay */
+function fixFor(c){if(c.fix)return fixBtn(c);
+ if(/login service/i.test(c.title)){const cd=D.code('service');return cd?D.wcode(cd.code,'Huddle starts in the background each time you log in.',()=>D.hide('service')):D.row(D.win(D.btn('Start Huddle when I log in',async()=>{const r=await D.ask('service',API.connectAgents([],true));if(r.ok&&!r.confirm)load()},'k s')))}
+ if(/relay/i.test(c.title)&&HUD.state?.relays)return D.row(D.lnk('Choose a relay',()=>{ui.open='more';ui.relayEdit=true;ui.rel={kind:null,url:'',address:HUD.state?.relayAddress||'',test:null};ui.scrollTo=true;C.redraw()}));
+ return null}
 /* a file made here, saved by the browser to its downloads */
 function saveFile(name,text,type){const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 
