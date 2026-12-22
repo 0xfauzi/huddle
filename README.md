@@ -371,8 +371,10 @@ Until a session is live, bob's page offers "Join" on each running session of you
 cannot yet tell a live session from one that is not, and joining one that is not live shows nothing new on the page.
 A guest sees the session from its start. Each turn this computer kept from before it went live (see
 [History](#history), up to the latest 2,000) goes to a guest when they join, newest first, with who sent it and when, the
-prompt, the agent's last reply, the tools it used and whether they worked, and the names of changed files with line
-counts, never the changes themselves; everything since it went live comes as it happened. Those texts get the same
+prompt, the agent's last reply, each tool it used with its command or input and whether it worked, and the names of
+changed files with line counts; everything since it went live comes as it happened. A tool's input is what the live
+stream shows of it: for a file the agent wrote or edited, that is the text it wrote (up to 4,000 characters per tool
+call), so it can hold parts of your files. Those texts get the same
 treatment as the live stream (hidden characters marked, the same size limits, your home folder shown as `~`, file names
 an activity row would hide left out and counted). Going live says how many earlier turns people who join will see. To
 share a session only from now, run `huddle live web-1 --from-now`, or choose "from now" on the page before "Go live".
@@ -449,8 +451,9 @@ huddle history view --session ID       # one of your sessions in full
 - **On this computer**, in `~/.huddle/history/` (readable by you only) and the mail database. Any program running as
   you can read it from the daemon, as it can your messages. One part of it is sent to another computer: when you host a
   live session, the session's earlier turns go to the people who join it under a watch-full grant (who sent each and
-  when, the prompt, the last reply, the tools and whether they worked, the changed file names with line counts; never
-  file contents, snapshots, permission requests or messages). `--from-now` sends none ([Live
+  when, the prompt, the last reply, each tool's command or input and whether it worked, the changed file names with
+  line counts; a file tool's input holds the text it wrote, up to 4,000 characters; never snapshots, diffs, permission
+  requests or messages). `--from-now` sends none ([Live
   sessions](#live-sessions-claude-code-and-codex)). Nothing else of it leaves this computer.
 - **For 30 days** by default; `[history] keep_days` in `~/.huddle/config.toml` changes the number, and `0` keeps
   nothing (and deletes what was kept).

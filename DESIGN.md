@@ -2681,7 +2681,9 @@ whose events were no longer kept. They come from the host's `history.db`, so onl
 **What goes.** Per turn (`live::EarlierTurn`): who sent it and who suggested it, when it started and ended and how, the
 prompt, the agent's last reply, each tool's name and its command or input with whether it worked (at most 100, the rest
 counted), and the changed files with lines added and removed (at most 200, the rest counted), with the turn's line
-state. Not file contents, not snapshots, not permission requests, not messages. A running turn whose start is no
+state. Not snapshots or diffs, not permission requests, not messages. A tool's input is the live stream's: for a tool
+that writes or edits a file (Write, Edit) it holds the text written, cut at 4,000 characters, as it does live; the
+start window and the page say so. A running turn whose start is no
 longer in the kept events goes as its row says at that moment.
 
 **One text path.** Each turn is cut by `live::earlier_for_guest`, which puts its texts through `live::for_guest`, the
@@ -2709,7 +2711,10 @@ not sent.
 and `live-v1` on that link; a machine without it neither asks nor answers, and an older engine never sees the frames
 (it would drop the link on an unknown one). `live_earlier_ask { session, after, before }` (guest to host) asks for the
 turns with host ids in the open range; `live_earlier { session, page }` (host to guest) answers with one page, newest
-first: at most 50 turns (a choice) and never over the 64 KiB frame cap (turns are taken off the end until it fits),
+first: at most 50 turns (a choice) and never over the 64 KiB frame cap (turns are taken off the end until it fits; a
+turn too large alone loses tool calls, then files, each measured once: measured in a debug build, a page made from 50
+turns of 100 tool calls of 4,000 characters each takes 39 ms, against 973 ms when the whole turn was measured again
+after each call taken off),
 with whether more is left, how many turns were kept, how many are not sent, and a state: `shared`, `from-now`, `off`
 (the host keeps no history) or `none` (it kept none). The guest asks again for the range below the oldest it got
 until none is left. It holds what it got by host id, and on a new join asks only for the ranges it does not hold
@@ -2722,9 +2727,16 @@ twice. An ask with no answer is asked again after 10 s (a choice). Tested by
 **The host decides knowingly.** Going live says, before the window and in it, that people who join see the session
 from its start, with how many earlier turns this computer kept and what each holds; or that it keeps none, or no
 history. `huddle live SESSION --from-now` and the page's "from now" choice share it only from now: the run answers
-every ask with `from-now` and no turn. The default is from its start (the owner's decision).
+every ask with `from-now` and no turn. The default is from its start (the owner's decision). The choice is made when
+the session goes live: `--from-now` on a session already live from its start is refused, not taken as a bind (tested
+by `from_now_on_a_session_already_live_from_its_start_is_refused_not_ignored`).
 
-**On the guest's machine.** What came is held in memory for the join (so the page shows it even with history off)
+**On the guest's machine.** Each turn that came is put through `earlier_for_guest` and cut to what one page may carry
+of a turn (`live::EARLIER_TURN_BYTES`), as the host's machine does, so a host that sends more holds the guest to no
+more than an honest one would; a host id that is not above 0 is not taken; and once it holds `EARLIER_MAX_TURNS` it asks
+for no more, whatever the host says is left (tested by
+`a_hostile_host_cannot_make_a_guest_hold_more_than_an_honest_one_sends` and
+`a_guest_holding_all_that_is_sent_asks_no_more_whatever_the_host_says`). What came is held in memory for the join (so the page shows it even with history off)
 and kept in `history.db` as the session's turns, role `guest`, under the guest's own `keep_days`: a turn already kept
 with the same start and source is not kept again. The page reads them as turns of the session (`view_detail` adds the
 held ones it did not keep), and says above the drawing when they are on the way, not sent, or not kept, and why. The
@@ -3616,7 +3628,7 @@ to.
 
 - **"Nothing kept here is sent to another computer"** (this section, and the page's brief): a live session's earlier
   turns kept here now go to the guests who join it, under the checks "Earlier turns for a guest" lists, cut as the live
-  stream is, and never as file contents. Reason: the owner asked that a guest who joins late sees the session from its
+  stream is (tool inputs included, so the text a file tool wrote, cut at 4,000 characters), never as snapshots or diffs. Reason: the owner asked that a guest who joins late sees the session from its
   start. `--from-now` keeps the old behaviour for one live run.
 
 - **"Content leaves the hook only under watch-full"** (Watch in full): the hook now also hands content to its own

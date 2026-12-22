@@ -656,11 +656,15 @@ pub const EARLIER_PAGE_TURNS: usize = 50;
 /// The most tool calls and changed files sent per earlier turn (choices); the rest are counted.
 pub const EARLIER_TOOLS: usize = 100;
 pub const EARLIER_FILES: usize = 200;
+/// The most bytes of one earlier turn on the wire, and of a page's turns together: a frame less room for the rest of
+/// it.
+pub const EARLIER_TURN_BYTES: usize = MAX_FRAME_BYTES - 1024;
 /// The longest path of a changed file sent, in characters (a choice).
 const EARLIER_PATH: usize = 1000;
 
 /// One earlier turn of a live session, as the host's machine kept it (`crate::history`) and as a guest may see it.
-/// Never the contents of a change: file names and line counts only.
+/// Its changes as file names and line counts only; a tool's input goes as the live stream shows it, so for a file
+/// tool that edits or writes, the text written (cut as the live stream cuts it).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EarlierTurn {
     /// The host's own id of the turn: what a guest's next ask counts from. Not meaningful on any other machine.
@@ -817,9 +821,30 @@ pub fn earlier_bytes(t: &EarlierTurn) -> usize {
     serde_json::to_vec(t).map_or(usize::MAX, |v| v.len())
 }
 
+/// The size of a value on the wire, with the comma that follows it in a list.
+fn listed_bytes<T: Serialize>(v: &T) -> usize {
+    serde_json::to_vec(v).map_or(usize::MAX, |v| v.len()) + 1
+}
+
 /// `t` cut until it fits a page on its own: its tool calls, then its files, go from the end (counted), then its
 /// reply and its prompt are shortened.
 pub fn earlier_fit(mut t: EarlierTurn, max: usize) -> EarlierTurn {
+    // Each tool call and file is measured once and taken off by its own size, so a turn of large tool calls costs one
+    // pass, not one serialization per call taken off; the exact loops below then settle the last bytes.
+    let mut total = earlier_bytes(&t);
+    if total <= max {
+        return t;
+    }
+    while total > max && !t.tools.is_empty() {
+        let x = t.tools.pop().unwrap_or_default();
+        total = total.saturating_sub(listed_bytes(&x));
+        t.more_tools += 1;
+    }
+    while total > max && !t.files.is_empty() {
+        let f = t.files.pop().unwrap_or_default();
+        total = total.saturating_sub(listed_bytes(&f));
+        t.more_files += 1;
+    }
     while earlier_bytes(&t) > max && !t.tools.is_empty() {
         t.tools.pop();
         t.more_tools += 1;
@@ -846,7 +871,7 @@ pub fn earlier_fit(mut t: EarlierTurn, max: usize) -> EarlierTurn {
 /// `MAX_FRAME_BYTES` with room for the rest of the frame, at most `EARLIER_PAGE_TURNS`, at least one. Whether some
 /// were left out.
 pub fn earlier_page(turns: Vec<EarlierTurn>) -> (Vec<EarlierTurn>, bool) {
-    let room = MAX_FRAME_BYTES - 1024;
+    let room = EARLIER_TURN_BYTES;
     let mut out = Vec::new();
     let mut used = 0;
     let total = turns.len();

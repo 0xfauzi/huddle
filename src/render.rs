@@ -229,8 +229,8 @@ pub fn history_stats(st: &crate::history::Stats, cleared: bool) -> String {
     } else {
         out.push_str(&format!(
             "History keeps your own sessions' turns here for {} days (`[history] keep_days` in config.toml; 0 keeps \
-             nothing). When you host a live session, the people who join it get its earlier turns (not file \
-             contents; `huddle live SESSION --from-now` sends none). Nothing else of it is sent to another computer.\n",
+             nothing). When you host a live session, the people who join it get its earlier turns, tool inputs \
+             included (`huddle live SESSION --from-now` sends none). Nothing else of it is sent to another computer.\n",
             st.keep_days
         ));
     }

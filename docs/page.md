@@ -96,7 +96,8 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   (`ViewAction::Write` takes the address, the text and a reply id), so the built box has the text and Send only.
 - **Earlier turns of a guest.** A guest's page shows the session from its start: the turns the host's computer kept
   from before it went live (who, when, the prompt, the last reply, the tools with worked or failed, the changed file
-  names with line counts; no file contents, so no diff and no file level for them), then the live stream. The host
+  names with line counts, each tool's command or input as the live stream shows it, which for a file tool is the text
+  it wrote; no snapshots, so no diff and no file level for them), then the live stream. The host
   chooses "from its start" or "from now" in the "Not live" box; the window says it again. When none were kept, or the
   host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:

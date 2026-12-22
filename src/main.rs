@@ -594,8 +594,9 @@ enum Cmd {
         #[arg(long)]
         json: bool,
         /// Going live: people who join see the session only from now. Without it they see it from its start: the
-        /// earlier turns this computer kept (who, when, the prompt, the agent's last reply, the tools used, the names
-        /// of changed files with line counts; never the changes themselves)
+        /// earlier turns this computer kept (who, when, the prompt, the agent's last reply, each tool's command or
+        /// input, which for a file written or edited holds the text written, and the names of changed files with
+        /// line counts)
         #[arg(long)]
         from_now: bool,
     },

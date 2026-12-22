@@ -415,7 +415,7 @@ G: `huddle page`. On H's session, press "Join", then open the session.
 - Pass if G's page shows the session, H's name, and a box whose button says "Suggest". If there is no "Join", write down
   what G's page says on that session, and use `huddle join-session <host>/<name> --web`, with the name H's page shows.
 - Pass if G's page also shows the turns from before H went live (the `say hello` turn of L1): its prompt, Claude's
-  reply and the tools it used, and no file contents.
+  reply and the tools it used, and no diff or file level for it.
 
 Result: ______
 

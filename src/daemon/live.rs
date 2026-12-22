@@ -535,7 +535,14 @@ impl Daemon {
     ) -> Result<ConfirmStarted> {
         self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let (key, id, label, repo) = self.resolve_session(session)?;
-        if self.live_run(&id).is_some_and(|r| r.st.lock().unwrap().ended.is_none()) {
+        if let Some(run) = self.live_run(&id).filter(|r| r.st.lock().unwrap().ended.is_none()) {
+            // What people who join see is chosen when it goes live: binding a terminal does not change it.
+            if from_now && !run.from_now {
+                bail!(
+                    "{label} is live already, shared from its start: --from-now counts only when it goes live. To \
+                     share it only from now, end it and go live again with --from-now."
+                );
+            }
             let Some(conn) = conn else { bail!("{label} is live already.") };
             return self.live_bind(conn, Some(&id));
         }
@@ -2802,9 +2809,11 @@ impl Daemon {
         };
         format!(
             "People who join see {label} from its start: {which}, each with who sent it and when, the prompt, \
-             {agent}'s last reply, the tools it used and whether they worked, and the names of changed files with \
-             line counts (never the changes themselves). To share it only from now, cancel and run `{CLI} live \
-             {label} --from-now`, or choose \"From now\" on the page."
+             {agent}'s last reply, each tool it used with its command or input and whether it worked (for a file it \
+             wrote or edited, the input holds the text written, up to {} characters), and the names of changed files \
+             with line counts. To share it only from now, cancel and run `{CLI} live {label} --from-now`, or choose \
+             \"From now\" on the page.",
+            crate::grant::MAX_INPUT
         )
     }
 
@@ -2980,19 +2989,24 @@ impl Daemon {
             e.state = Some(state);
             e.kept = page.kept.max(0);
             e.not_sent = page.not_sent.max(0);
-            let in_range = |id: i64| page.after.is_none_or(|a| id > a) && page.before.is_none_or(|b| id < b);
+            // A host's id is a row id: above 0. Anything else is not taken (and could not be shown as a held turn).
+            let in_range = |id: i64| id > 0 && page.after.is_none_or(|a| id > a) && page.before.is_none_or(|b| id < b);
             let mut fresh = Vec::new();
             for t in page.turns.iter().take(live::EARLIER_PAGE_TURNS) {
                 if !in_range(t.id) || e.turns.contains_key(&t.id) || e.turns.len() >= live::EARLIER_MAX_TURNS {
                     continue;
                 }
-                let t = live::earlier_for_guest(t, "");
+                // Held to what one page may carry of a turn, as the host's machine holds it: whatever that machine
+                // sent, a turn here is never larger than one an honest host sends.
+                let t = live::earlier_fit(live::earlier_for_guest(t, ""), live::EARLIER_TURN_BYTES);
                 e.turns.insert(t.id, t.clone());
                 fresh.push(t);
             }
             let oldest = page.turns.iter().map(|t| t.id).filter(|id| in_range(*id)).min();
+            // Holding as many as are ever sent, nothing more is asked for, whatever the host's machine says is left.
+            let full = e.turns.len() >= live::EARLIER_MAX_TURNS;
             match oldest {
-                Some(o) if page.more && e.state.as_deref() == Some("shared") => {
+                Some(o) if page.more && !full && e.state.as_deref() == Some("shared") => {
                     e.todo[0] = (page.after, Some(o));
                 }
                 _ => {
@@ -3001,8 +3015,11 @@ impl Daemon {
                     {
                         e.complete = true;
                     }
-                    if e.state.as_deref() != Some("shared") {
+                    if e.state.as_deref() != Some("shared") || full {
                         e.todo.clear();
+                    }
+                    if full {
+                        e.complete = true;
                     }
                 }
             }
@@ -4071,7 +4088,10 @@ mod tests {
         kept_turns(&w, 12);
         let words = w.a.earlier_words(&w.id, "web-1", "Claude Code", false);
         assert!(words.starts_with("People who join see web-1 from its start: the 12 earlier turns"), "{words}");
-        assert!(words.contains("--from-now") && words.contains("never the changes themselves"), "{words}");
+        assert!(
+            words.contains("--from-now") && words.contains("command or input") && words.contains("the text written"),
+            "{words}"
+        );
     }
 
     #[tokio::test]
@@ -4165,5 +4185,120 @@ mod tests {
         assert_eq!(got.first().map(|t| t.id), Some(4));
         let note = w.b.view_detail(&w.id).unwrap().earlier.unwrap();
         assert_eq!(note, format!("The 3 oldest turns are not sent: only the latest {}.", live::EARLIER_MAX_TURNS));
+    }
+
+    /// alice kept one turn whose Write tool wrote a file: the text written goes with it, as it does live, and the
+    /// start window and the page say so.
+    #[tokio::test]
+    async fn a_file_tool_s_input_goes_with_an_earlier_turn_and_the_window_says_so() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 1);
+        {
+            let db = w.a.hist.db.lock().unwrap();
+            let t = db.turns(&w.id, 1).unwrap()[0].id;
+            let input = r#"{"file_path":"src/a.rs","content":"hdlbody fn main(){}"}"#;
+            db.tool(t, "c2", "Write", Some(input), Some(true), now()).unwrap();
+        }
+        let words = w.a.earlier_words(&w.id, "web-1", "Claude Code", false);
+        assert!(words.contains("command or input") && words.contains("the text written"), "{words}");
+        assert!(!words.contains("never the changes"), "{words}");
+        live(&w).await;
+        bob_in(&w).await;
+        let got = held(&w);
+        assert!(got[0].tools.iter().any(|x| x.name == "Write" && x.shown.contains("hdlbody")), "{:?}", got[0].tools);
+    }
+
+    /// The link bob's machine takes alice's frames on.
+    fn bob_link(w: &World) -> u64 {
+        w.b.fake_joined.lock().unwrap().as_ref().unwrap().links[&w.a.key.public()]
+    }
+
+    /// As if bob's machine had asked alice's for the range (`after`, `before`) last.
+    fn bob_asked(w: &World, after: Option<i64>, before: Option<i64>) {
+        let mut l = w.b.live.lock().unwrap();
+        let e = &mut l.guest.earlier;
+        e.todo.clear();
+        e.todo.push_back((after, before));
+    }
+
+    #[tokio::test]
+    async fn a_hostile_host_cannot_make_a_guest_hold_more_than_an_honest_one_sends() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 1);
+        live(&w).await;
+        bob_in(&w).await;
+        assert_eq!(held(&w).len(), 1);
+        // One turn far larger than a page: 100 tool calls of 4,000 three-byte characters each, and 200 long paths.
+        let fat = live::EarlierTurn {
+            id: 9_000,
+            source: "own".into(),
+            at: now(),
+            prompt: "\u{20AC}".repeat(4000),
+            reply: "\u{20AC}".repeat(4000),
+            tools: (0..100)
+                .map(|_| live::EarlierTool { name: "Write".into(), shown: "\u{20AC}".repeat(4000), ok: Some(true) })
+                .collect(),
+            files: (0..200)
+                .map(|i| live::EarlierFile {
+                    path: format!("src/{i}{}", "\u{20AC}".repeat(900)),
+                    added: None,
+                    removed: None,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        // Ids a host never has (a row id is above 0), one of which cannot even be negated.
+        let odd =
+            [i64::MIN, -3, 0].map(|id| live::EarlierTurn { id, source: "own".into(), at: 5, ..Default::default() });
+        let mut turns = vec![fat];
+        turns.extend(odd);
+        bob_asked(&w, None, None);
+        let page = live::Earlier { state: "shared".into(), turns, kept: 4, ..Default::default() };
+        w.b.take_live_earlier(w.a.key.public(), bob_link(&w), w.id.clone(), page);
+        let got = held(&w);
+        assert_eq!(got.iter().map(|t| t.id).collect::<Vec<_>>(), vec![1, 9_000]);
+        for t in &got {
+            assert!(live::earlier_bytes(t) <= live::EARLIER_TURN_BYTES, "{}", live::earlier_bytes(t));
+        }
+        let fat = &got[1];
+        assert_eq!(fat.tools.len() as i64 + fat.more_tools, 100);
+        // The page reads the session.
+        assert_eq!(w.b.view_detail(&w.id).unwrap().turns.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_guest_holding_all_that_is_sent_asks_no_more_whatever_the_host_says() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 1);
+        live(&w).await;
+        bob_in(&w).await;
+        take_sent(&w.b, &w.a.key.public());
+        {
+            let mut l = w.b.live.lock().unwrap();
+            let e = &mut l.guest.earlier;
+            for id in 10..10 + live::EARLIER_MAX_TURNS as i64 - 1 {
+                e.turns.insert(id, live::EarlierTurn { id, source: "own".into(), at: id, ..Default::default() });
+            }
+            e.complete = false;
+        }
+        bob_asked(&w, None, Some(5));
+        let t = live::EarlierTurn { id: 4, source: "own".into(), at: 4, ..Default::default() };
+        let page =
+            live::Earlier { state: "shared".into(), before: Some(5), turns: vec![t], more: true, ..Default::default() };
+        w.b.take_live_earlier(w.a.key.public(), bob_link(&w), w.id.clone(), page);
+        assert_eq!(held(&w).len(), live::EARLIER_MAX_TURNS);
+        let asks = take_sent(&w.b, &w.a.key.public());
+        assert!(!asks.iter().any(|f| matches!(f, Wire::LiveEarlierAsk { .. })), "{asks:?}");
+        let l = w.b.live.lock().unwrap();
+        assert!(l.guest.earlier.todo.is_empty() && l.guest.earlier.complete);
+    }
+
+    #[tokio::test]
+    async fn from_now_on_a_session_already_live_from_its_start_is_refused_not_ignored() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 2);
+        live(&w).await;
+        let e = w.a.live_start(Some(HOST_CONN), "web-1", Vec::new(), None, true).await.unwrap_err();
+        assert!(e.to_string().contains("--from-now counts only when it goes live"), "{e}");
     }
 }
