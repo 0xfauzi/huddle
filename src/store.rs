@@ -474,6 +474,21 @@ impl Store {
         if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='label'")?.exists([])? {
             db.execute("ALTER TABLE activity_sessions ADD COLUMN label TEXT", [])?;
         }
+        // For the page's messages (phase 9): whether one asked to be shown on the person's screen, the names of its
+        // files, and when the person said they saw it; and what refused held messages, kept apart from what history
+        // keeps so that a refusal always leaves a trace (see `refusals`).
+        for (column, definition) in
+            [("notify", "INTEGER NOT NULL DEFAULT 0"), ("files", "TEXT NOT NULL DEFAULT ''"), ("seen_at", "INTEGER")]
+        {
+            if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
+                db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
+            }
+        }
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS refusals (
+                id TEXT PRIMARY KEY, at INTEGER NOT NULL, by TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL
+            );",
+        )?;
         if !db.prepare("SELECT 1 FROM pragma_table_info('send_keys') WHERE name='nonce'")?.exists([])? {
             // Empty preserves the identity derivation of an unfinished send from an earlier engine. New keys get a nonce.
             db.execute("ALTER TABLE send_keys ADD COLUMN nonce TEXT NOT NULL DEFAULT ''", [])?;
@@ -492,9 +507,20 @@ impl Store {
             return Ok(());
         }
         self.db.execute(
-            "INSERT OR IGNORE INTO mail_kept (id, dir, sender, recipient, body, reply_to, sent_at, stage, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)",
-            params![m.id, dir, m.from, recipient, m.body, m.reply_to, m.sent_at, stage],
+            "INSERT OR IGNORE INTO mail_kept (id, dir, sender, recipient, body, reply_to, sent_at, stage, updated_at,
+             notify, files) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?9, ?10)",
+            params![
+                m.id,
+                dir,
+                m.from,
+                recipient,
+                m.body,
+                m.reply_to,
+                m.sent_at,
+                stage,
+                m.notify,
+                m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join("\n")
+            ],
         )?;
         // An answer from here: the message it answers was replied to.
         if dir == "sent"
@@ -528,6 +554,79 @@ impl Store {
                     ..Default::default()
                 })
             })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Messages kept for the page, received from `since` on, that asked to be shown on this person's screen or that
+    /// the person said they saw: (id, when the person said they saw it).
+    pub fn mail_shown(&self, since: i64) -> Result<Vec<(String, Option<i64>)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT id, seen_at FROM mail_kept WHERE dir = 'received' AND (notify = 1 OR seen_at IS NOT NULL)
+             AND sent_at >= ?1 ORDER BY sent_at",
+        )?;
+        let rows = st.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Messages kept for the page, sent from `since` on, that asked to be shown on the person's screen.
+    pub fn mail_notified(&self, since: i64) -> Result<HashSet<String>> {
+        let mut st = self.db.prepare_cached("SELECT id FROM mail_kept WHERE notify = 1 AND sent_at >= ?1")?;
+        let rows = st.query_map([since], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The person saw message `id` (one that asked to be shown on their screen, or written to them). Whether it is
+    /// kept.
+    pub fn mail_seen(&self, id: &str, at: i64) -> Result<bool> {
+        Ok(self.db.execute(
+            "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+            params![id, at],
+        )? > 0)
+    }
+
+    /// The sender and text of a message this machine received, kept for the page.
+    pub fn mail_kept_received(&self, id: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT sender, body FROM mail_kept WHERE dir = 'received' AND id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?)
+    }
+
+    /// The names of the files of each message kept for the page, by id, where it had any.
+    pub fn mail_files(&self, since: i64) -> Result<HashMap<String, Vec<String>>> {
+        let mut st = self.db.prepare_cached("SELECT id, files FROM mail_kept WHERE sent_at >= ?1 AND files <> ''")?;
+        let rows = st
+            .query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows.into_iter().map(|(id, f)| (id, f.split('\n').map(str::to_string).collect())).collect())
+    }
+
+    /// Held messages that were refused, and what refused them (`by`): kept whatever history keeps, for 30 days, so
+    /// that a refusal is never without a trace on the person's page. Not their text.
+    pub fn note_refused(&self, msgs: &[Message], by: &str, at: i64) -> Result<()> {
+        self.db.execute("DELETE FROM refusals WHERE at < ?1", [at - 30 * 86_400_000])?;
+        for m in msgs {
+            self.db.execute(
+                "INSERT OR IGNORE INTO refusals (id, at, by, sender, recipient) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![m.id, at, by, m.from, m.to],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Refusals from `since` on, oldest first: (id, at, by, sender, recipient, the text where history kept it).
+    #[allow(clippy::type_complexity)]
+    pub fn refusals(&self, since: i64) -> Result<Vec<(String, i64, String, String, String, Option<String>)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT r.id, r.at, r.by, r.sender, r.recipient,
+                    (SELECT k.body FROM mail_kept k WHERE k.id = r.id AND k.dir = 'received')
+             FROM refusals r WHERE r.at >= ?1 ORDER BY r.at, r.rowid",
+        )?;
+        let rows = st
+            .query_map([since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
@@ -663,6 +762,22 @@ impl Store {
     /// Who message `id` was sent to, as its receipt says.
     pub fn receipt_recipient(&self, id: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT recipient FROM sent_receipts WHERE id = ?1", [id], |r| r.get(0)).optional()?)
+    }
+
+    /// What the machine a message went to says became of it (`Wire::Fate`): never back from given or answered, and
+    /// never from refused to anything but itself.
+    pub fn receipt_fate(&self, id: &str, stage: &str) -> Result<()> {
+        let keep: &[&str] = match stage {
+            "replied" => &["replied"],
+            "handed_to_agent" => &["handed_to_agent", "replied"],
+            _ => &["handed_to_agent", "replied", "rejected"],
+        };
+        let keep = keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
+        self.db.execute(
+            &format!("UPDATE sent_receipts SET stage=?2,updated_at=?3 WHERE id=?1 AND stage NOT IN ({keep})"),
+            params![id, stage, crate::util::now_ms()],
+        )?;
+        Ok(())
     }
 
     fn observe_reply(&self, message: &Message) -> Result<()> {
@@ -1807,6 +1922,13 @@ impl Store {
     }
 
     /// The oldest event's time, if the log holds any.
+    /// For each machine (origin) with events kept here: how many, and the time of its earliest.
+    pub fn activity_floors(&self) -> Result<Vec<(String, i64, i64)>> {
+        let mut st = self.db.prepare_cached("SELECT origin, COUNT(*), MIN(at) FROM activity GROUP BY origin")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     pub fn activity_oldest(&self) -> Result<Option<i64>> {
         Ok(self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?)
     }

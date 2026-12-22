@@ -184,13 +184,14 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         Some(match path {
-            "/api/agents" => r(self.page_agents().await),
+            // each agent's problems are the health checks' own lines (`web/words.rs`)
+            "/api/agents" => r(self.page_agents().await.map(words::page_words_deep)),
             "/api/settings" => reply_json(self.page_settings()),
             "/api/folders" => reply_json(self.page_folders()),
             "/api/history" => r(self.history_info(false).await.map(|s| json!(s))),
             "/api/health" => {
                 let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
-                reply_json(self.page_health(peer).await)
+                reply_json(words::health_words(self.page_health(peer).await))
             }
             _ => return None,
         })
@@ -638,6 +639,10 @@ impl Daemon {
             bail!(w);
         }
         self.cfg_swap(self.cfg().with_live_from(&new));
+        // Teammates' machines are told what this one does with their messages (`Presence::inbound`).
+        if changes.iter().any(|c| c.key.starts_with("inbound.")) {
+            self.presence_changed();
+        }
         super::super::log(&format!(
             "settings changed from the page: {}",
             changes.iter().map(|c| c.key.as_str()).collect::<Vec<_>>().join(", ")

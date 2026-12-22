@@ -919,6 +919,8 @@ impl Daemon {
 
         // Messages of this person's sessions, with the sessions they are of where known.
         let names = self.session_ids_by_address();
+        let mut messages = messages;
+        self.page_messages_more(&mut messages);
         let messages: Vec<h::MessageView> = messages
             .into_iter()
             .map(|mut m| {
@@ -946,6 +948,7 @@ impl Daemon {
                 at: m.sent_at,
             });
         }
+        let shown = self.shown_waiting(&messages, &names);
         let mut questions: Vec<h::Waiting> = self
             .asks
             .lock()
@@ -968,6 +971,7 @@ impl Daemon {
         }
         waiting.append(&mut questions);
         waiting.extend(self.live_waiting());
+        waiting.extend(self.page_session_waits());
         for a in self.approvals_list().inbound {
             waiting.push(h::Waiting {
                 kind: "approval".into(),
@@ -999,6 +1003,7 @@ impl Daemon {
             earlier,
             messages,
             waiting,
+            shown,
             detail,
         })
     }
@@ -1193,7 +1198,7 @@ impl Daemon {
     }
 
     /// This machine's sessions' activity ids, by address, as far as the activity log knows them.
-    fn session_ids_by_address(&self) -> HashMap<String, String> {
+    pub(super) fn session_ids_by_address(&self) -> HashMap<String, String> {
         let g = self.inner.lock().unwrap();
         let mut out = HashMap::new();
         for (key, l) in &g.live {

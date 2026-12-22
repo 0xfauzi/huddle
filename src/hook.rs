@@ -250,8 +250,9 @@ fn plain_mode(m: &str) -> String {
 /// a driver could have set up) started, so a prompt clearing it would let such a turn clear it. With "Your next prompt
 /// clears this." in its place, a real Claude Code 2.1.353 session on a small model went on refusing a driver's prompts
 /// after the host passed the right again; the prompt hook's notice covers that case now.
-const HALT_TAIL: &str = ", so this turn was ended here. Until the host runs `huddle resume` or passes the driver \
-                                    right again, each tool call ends the turn the same way.";
+const HALT_TAIL: &str = ", so this turn was ended here. Until the host lets it use tools again on Huddle's page (or \
+                                    runs `huddle resume`) or passes the driver right again, each tool call ends the turn \
+                                    the same way.";
 
 /// What a Claude Code prompt hook prints when the daemon gives it a notice (the host passed the driver right again
 /// after a halt): the notice as `additionalContext`, which Claude Code adds to the model's context.
@@ -509,7 +510,7 @@ mod tests {
         let r = "alice took back the driver right";
         assert_eq!(
             claude_halt("tool", Some(r)).unwrap(),
-            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until the host runs `huddle resume` or passes the driver right again, each tool call ends the turn the same way."}"#
+            r#"{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until the host lets it use tools again on Huddle's page (or runs `huddle resume`) or passes the driver right again, each tool call ends the turn the same way."}"#
         );
         assert_eq!(claude_halt("tool", None), None);
         for ev in ["start", "prompt", "stop", "end"] {

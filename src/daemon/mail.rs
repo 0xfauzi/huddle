@@ -24,7 +24,7 @@ use std::{
 use ulid::Ulid;
 
 /// The most text a message carries, in bytes. A teammate's machine is held to it too (see [`clean`]).
-const MAX_BODY: usize = 64 * 1024;
+pub(super) const MAX_BODY: usize = 64 * 1024;
 /// Messages per minute accepted from one teammate's machine; more are deferred, not dropped.
 const RATE_LIMIT: usize = 60;
 /// Agent-to-agent messages allowed between one pair in `LOOP_WINDOW`; past that it is probably a loop.
@@ -792,7 +792,7 @@ impl Daemon {
             match res {
                 Ok(Ok(())) => {
                     let changed = g.store.mark_read(&ids, util::now_ms()).unwrap_or_default();
-                    let _ = g.store.handoff(&changed, util::now_ms());
+                    let _ = this.gave_agent(&g, &changed);
                     for id in &changed {
                         this.usage.stage(id, "delivered");
                     }
@@ -880,7 +880,7 @@ impl Daemon {
                 let changed = g.store.mark_read(ids, util::now_ms()).unwrap_or_default();
                 // A local native queue is an agent input handoff; the cloud command only acknowledges its server.
                 if bin != "reason" {
-                    let _ = g.store.handoff(&changed, util::now_ms());
+                    let _ = self.gave_agent(&g, &changed);
                     for id in &changed {
                         self.usage.stage(id, "delivered");
                     }
@@ -1102,6 +1102,55 @@ impl Daemon {
         if state != "retry" {
             self.outbox_done(id, state != "refused");
         }
+        // Taken, and held there until its person passes it on: the receipt says so (`Wire::Fate` says what follows).
+        if state == "held" {
+            let _ = self.inner.lock().unwrap().store.receipt_fate(id, "held");
+        }
+    }
+
+    /// `peer` says what became of message `id` it took from here (`Wire::Fate`): only for a message this machine
+    /// sent to a session of that machine's person, and only forward (never back from given or answered).
+    pub fn fate(&self, peer: &EndpointId, id: &str, stage: &str) {
+        if !matches!(stage, "handed_to_agent" | "held" | "accepted" | "rejected" | "replied") {
+            return;
+        }
+        let Some(person) = self.team_state().and_then(|t| t.member(peer).map(|m| m.person.clone())) else { return };
+        let g = self.inner.lock().unwrap();
+        let theirs = g
+            .store
+            .receipt_recipient(id)
+            .ok()
+            .flatten()
+            .is_some_and(|to| render::without_machine(&to).split_once('/').is_some_and(|(p, _)| p == person));
+        if theirs {
+            let _ = g.store.receipt_fate(id, stage);
+        }
+    }
+
+    /// Tells the machines that sent these messages what became of them (`Wire::Fate`), where they take it and are
+    /// connected now. A message from this machine itself needs nothing: its receipt is here.
+    /// `team` is the team as `Inner` holds it: this is called with it locked.
+    pub(super) fn tell_fate(&self, team: Option<&crate::team::TeamState>, msgs: &[(String, String)], stage: &str) {
+        let (Some(net), Some(team)) = (self.net(), team) else { return };
+        for (id, from) in msgs {
+            let Some((who, machine)) = from.rsplit_once('@') else { continue };
+            let person = who.split('/').next().unwrap_or_default();
+            if machine == self.machine && person == self.person {
+                continue;
+            }
+            if let Some(m) = team.active().find(|m| m.person == person && m.machine == machine) {
+                net.send_fate(&m.endpoint, id, stage);
+            }
+        }
+    }
+
+    /// Messages handed to their agent: the receipt here, and the machines they came from are told.
+    pub(super) fn gave_agent(&self, g: &Inner, ids: &[String]) -> Result<()> {
+        g.store.handoff(ids, util::now_ms())?;
+        let from: Vec<(String, String)> =
+            ids.iter().filter_map(|id| g.store.message(id).ok().flatten().map(|m| (m.id, m.from))).collect();
+        self.tell_fate(g.team.as_ref(), &from, "handed_to_agent");
+        Ok(())
     }
 
     /// `peer` delivered message `id` to `to`, the name the session it was sent to goes by now (see
@@ -1167,7 +1216,7 @@ impl Daemon {
                     let ids: Vec<String> = messages.iter().map(|m| m.id.clone()).collect();
                     let changed = g.store.mark_read(&ids, util::now_ms())?;
                     if g.live.get(&key).is_some_and(|l| l.through_reason == Some(false)) {
-                        g.store.handoff(&changed, util::now_ms())?;
+                        self.gave_agent(&g, &changed)?;
                         for id in &changed {
                             self.usage.stage(id, "delivered");
                         }
@@ -1198,8 +1247,19 @@ impl Daemon {
 
     /// Approves or drops held messages. Approved ones go to their session now.
     pub(super) fn settle(self: &Arc<Self>, ids: &[String], release: bool) -> Result<usize> {
+        self.settle_by(ids, release, "command")
+    }
+
+    /// As `settle`, saying what refused (`by`: `command` for a program on the socket, `page:N` for a page): a refusal
+    /// always leaves that trace for the person's page (`Store::note_refused`).
+    pub(super) fn settle_by(self: &Arc<Self>, ids: &[String], release: bool, by: &str) -> Result<usize> {
         let mut g = self.inner.lock().unwrap();
         let (msgs, unsaved) = g.store.settle_held(ids, release)?;
+        if !release {
+            g.store.note_refused(&msgs, by, util::now_ms())?;
+        }
+        let from: Vec<(String, String)> = msgs.iter().map(|m| (m.id.clone(), m.from.clone())).collect();
+        self.tell_fate(g.team.as_ref(), &from, if release { "accepted" } else { "rejected" });
         for (id, why) in &unsaved {
             log(&format!("held message {id} stays held: its files couldn't be saved ({why})"));
         }
