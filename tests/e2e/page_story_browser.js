@@ -58,7 +58,7 @@ const readline = require('readline');
       case 'open': {
         if (pages[m.page]) await pages[m.page].ctx.close();
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
-          deviceScaleFactor: 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
+          deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });

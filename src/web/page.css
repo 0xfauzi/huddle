@@ -413,6 +413,15 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 
 
 /* ---------- team.js and computer.js: later additions ---------- */
+.tm-dt{stroke:var(--rule);stroke-width:1}
+.tm-dl.wd{font-size:11px;font-family:Spline,monospace;fill:var(--mid)}.tm-dl.wd.wk{fill:var(--off)}
+.tm-dl.dt{font-size:12px;fill:var(--ink)}
+.tm-jl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
+.tm-next{margin-top:34px}
+.tm-new{position:absolute;font-size:14px;line-height:18px;color:var(--ink);white-space:nowrap;padding:0;background:none;border:0;cursor:pointer;font-family:inherit}
+.tm-new b{font-weight:600}.tm-new:hover,.tm-new:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.tm-dim .tm-new,.tm-dim .tm-jl{opacity:.35}
+.tm-list li.tm-dhl{border:0;padding:0 0 2px}.tm-list li.tm-dhl svg{margin:0}
 
 
 /* ---------- the session: later additions ---------- */
