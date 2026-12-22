@@ -197,6 +197,14 @@ pub(super) struct State {
     restart_notes: Vec<String>,
 }
 
+impl GuestLive {
+    /// The host said that the live session ended (its last event, or its state).
+    fn over(&self) -> bool {
+        self.info.as_ref().is_some_and(|i| i.state == "ended")
+            || self.items.back().is_some_and(|i| matches!(i.event, Event::Ended { .. }))
+    }
+}
+
 impl RunState {
     fn push(&mut self, at: i64, event: Event) -> Item {
         self.seq += 1;
@@ -386,7 +394,8 @@ impl Daemon {
             );
         }
         body.push_str(&match conn {
-            Some(_) => "\n\nConfirming also lets the terminal that shows this code send prompts and allow requests.".into(),
+            Some(_) => "\n\nConfirming also lets the page or terminal that shows this code send prompts and allow requests."
+                .into(),
             None => format!(
                 "\n\nAn agent asked for this through Huddle's MCP tool. Confirming starts it and lets nothing act in it: \
                  run `{CLI} live {label}` in your own terminal to send prompts and answer requests."
@@ -426,14 +435,47 @@ impl Daemon {
         self.begin_confirm(text, Box::new(then))
     }
 
+    /// Whether this person's session `id` here could go live now, for the page: `ready`; `open` (another process has
+    /// it open, and the words say which and how to close it); or `no`, with the reason. Reads what `live_start` reads,
+    /// with this daemon's own environment, and opens no window.
+    pub(super) fn live_ready(&self, id: &str) -> (&'static str, String) {
+        let Ok((key, _, label, _)) = self.resolve_session(id) else {
+            return ("no", "This session is not on this computer.".into());
+        };
+        let Some(claude_id) = key.strip_prefix("claude-code:") else {
+            return ("no", "Only Claude Code sessions go live in this build.".into());
+        };
+        let config = crate::paths::env_var_os("CLAUDE_CONFIG_DIR").map_or_else(crate::paths::claude_dir, PathBuf::from);
+        let Some(transcript) = crate::claude::transcript_in(&config, claude_id) else {
+            return (
+                "no",
+                format!("No transcript of {label} was found: Huddle resumes a session from its transcript."),
+            );
+        };
+        let facts = crate::claude::transcript_facts(&transcript);
+        if facts.cwd.as_ref().is_none_or(|f| !std::path::Path::new(f).is_dir()) {
+            return ("no", format!("The folder {label} ran in is not on this computer any more."));
+        }
+        if let Some(why) = live::mode_refusal(facts.mode.as_deref().unwrap_or("default")) {
+            return ("no", why);
+        }
+        if let Some(why) = open_refusal(&config, claude_id, None) {
+            return ("open", why);
+        }
+        if self.agent_bin("claude").is_none() {
+            return ("no", "Claude Code (`claude`) was not found on this computer.".into());
+        }
+        ("ready", String::new())
+    }
+
     /// Lets the terminal `conn` act in the live session `sel`, once the host confirms it in a window.
     pub(super) fn live_bind(self: &Arc<Self>, conn: u64, sel: Option<&str>) -> Result<ConfirmStarted> {
         let run = self.live_host_run(sel)?;
         let text = ConfirmText {
-            action: format!("Let a terminal act for you in the live session of {}", run.label),
+            action: format!("Let a page or terminal act for you in the live session of {}", run.label),
             body: format!(
-                "Confirm only if the code below is the one your own `{CLI} live` terminal shows now. That terminal \
-                 will then send prompts as you and allow Claude Code's permission requests in {}.",
+                "Confirm only if the code below is the one your own Huddle page or `{CLI} live` terminal shows now. \
+                 It will then send prompts as you and allow Claude Code's permission requests in {}.",
                 run.label
             ),
             command: format!("{CLI} live {}", run.label),
@@ -448,7 +490,7 @@ impl Daemon {
                     bail!("The live session ended.");
                 }
                 if !d.inner.lock().unwrap().conns.contains_key(&conn) {
-                    bail!("The terminal that asked is gone.");
+                    bail!("The page or terminal that asked is gone.");
                 }
                 st.views.insert(conn, View { bound: Some(now()) });
                 st.no_view_since = None;
@@ -1093,8 +1135,8 @@ impl Daemon {
         self.live_info(&run, &mut st);
     }
 
-    /// The session `id` is live here.
-    /// The live sessions hosted here and the one joined from here, by activity id.
+    /// The live sessions hosted here and the one joined from here, by activity id, ended ones included while their
+    /// views last (`live_running_ids` leaves those out).
     pub(super) fn live_ids(&self) -> std::collections::BTreeSet<String> {
         let l = self.live.lock().unwrap();
         let mut out: std::collections::BTreeSet<String> = l.runs.keys().cloned().collect();
@@ -1102,6 +1144,30 @@ impl Daemon {
             out.insert(l.guest.session.clone());
         }
         out
+    }
+
+    /// The live sessions hosted here and the one joined from here that have not ended, by activity id.
+    pub(super) fn live_running_ids(&self) -> std::collections::BTreeSet<String> {
+        // A run's lock is not taken while `live` is held.
+        let (runs, guest) = {
+            let l = self.live.lock().unwrap();
+            let runs: Vec<(String, Arc<Run>)> = l.runs.iter().map(|(k, r)| (k.clone(), r.clone())).collect();
+            (runs, (!l.guest.session.is_empty() && !l.guest.over()).then(|| l.guest.session.clone()))
+        };
+        let mut out: std::collections::BTreeSet<String> =
+            runs.into_iter().filter(|(_, r)| r.st.lock().unwrap().ended.is_none()).map(|(k, _)| k).collect();
+        out.extend(guest);
+        out
+    }
+
+    /// The live sessions this machine is in, for the page: (session, `host` or `guest`).
+    pub(super) fn live_roles(&self) -> Vec<(String, &'static str)> {
+        let l = self.live.lock().unwrap();
+        let mut v: Vec<(String, &'static str)> = l.runs.keys().map(|k| (k.clone(), "host")).collect();
+        if !l.guest.session.is_empty() {
+            v.push((l.guest.session.clone(), "guest"));
+        }
+        v
     }
 
     /// What waits for the host in the live sessions hosted here: permission requests, and guests' suggestions.
@@ -1518,7 +1584,7 @@ impl Daemon {
         }
     }
 
-    fn live_page(&self, conn: Option<u64>, sel: Option<&str>, after: u64) -> Result<LivePage> {
+    pub(super) fn live_page(&self, conn: Option<u64>, sel: Option<&str>, after: u64) -> Result<LivePage> {
         let take = |items: &VecDeque<Item>| -> Vec<Item> {
             items.iter().filter(|i| i.seq > after).take(PAGE_ITEMS).cloned().collect()
         };
@@ -1580,7 +1646,7 @@ impl Daemon {
                     && sel.is_none_or(|s| s == g.session || g.info.as_ref().is_some_and(|i| i.label == s))
                 {
                     let items = take(&g.items);
-                    let ended = g.info.as_ref().is_some_and(|i| i.state == "ended");
+                    let ended = g.over();
                     return Ok(LivePage {
                         role: "guest".into(),
                         session: g.session.clone(),

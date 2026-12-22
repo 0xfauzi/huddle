@@ -1,0 +1,83 @@
+# Huddle's page: specification
+
+Agreed by the owner on 2026-12-22, and copied here from the owner's design files as built in step 2 of "Live sessions"
+(DESIGN.md). Where the build had to differ, the text below says so in a **Built:** note, and the last section lists every
+difference with its reason. The page is `src/web/` (served by `src/daemon/web.rs`); `huddle page` opens it.
+
+The reference page (`page/index.html` in the owner's design files, with sample data, a foot bar only for the prototype,
+and its own check scripts) decides layout, type, colour, words and motion; it is not in this repository. Where this text
+and the reference differ, this text decides. A rule that cannot hold is changed openly, with the reason in DESIGN.md.
+
+## The idea
+- Each person is a strand of ink in their own colour. Colour never means anything but a person. The driver's strand is thick and in the middle; the others lie beside it; strands cross where driving changes hands. Black is only for what waits for the person looking.
+- Four levels: Project, Session, Turn, File. Moving between them keeps the strand on the screen and moves it to its new place.
+- Something moves only when something happened. Nothing moves while the page is idle. Under reduced motion nothing moves.
+
+## Project
+- Project names in the header (only projects this person is in), with the number of live sessions of the others. Then one line of people with what they may do in plain words.
+- One drawing of the day: every session is a strand on the same clock, from its real start to its end or to now. A vertical line marks now. The name, one line of text and the agent and computer sit where the strand begins.
+- What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
+- The line of text is the status a session set with `huddle status` if there is one, else the latest prompt (own or joined sessions), else the changed files. The branch goes on the small line after the agent.
+- Messages: a line leaves the sender's strand in the sender's colour and joins the receiver's. Not yet delivered: it stops short with an open ring. Held: it stops at a black bar. Pointing shows the text and its reply; a click opens the conversation. The number under a session opens the same by keyboard. Only messages sent or received by this person's own sessions. The word is "Given to dana's Codex", never "read".
+- Sessions that write to each other lie next to each other. The order is set when the page opens and does not change by itself; new sessions are added at the end.
+- At the right, level with each session: what waits for this person, or what is true now.
+  **Built:** a teammate's session that is live cannot be told from one that is not (the `live_state` broadcast to
+  every machine with a grant is not built), so "Join" is offered on every running session of a teammate who gave this
+  person watch-full in the project.
+- One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
+- Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, for example "2 wait for you", that scrolls to the first. It goes when nothing is hidden.
+- Earlier days: a list under the drawing. Empty project: one sentence that says what to do.
+
+## Session, Turn, File
+As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.
+
+## Rules that hold whatever the drawing does
+- Only the host answers the agent's permission requests. The command or change is shown whole. Hidden, control and direction-changing characters are marked where they are. If it scrolls, Allow stays off until the end was shown. Too large to show: deny only.
+- Allow and Deny ignore presses for 700 ms after a request appears or changes (a choice), and the daemon refuses earlier answers. An answer carries the request's id and the hash of what was shown. No key answers a request, and focus never moves to it by itself. No "always allow".
+- Text being written is never lost: not on a change of driver, a lost link or a refusal. The button says what sending does. After a change of driver it does nothing for 700 ms.
+- Anything that gives more rights (going live, letting someone drive, granting, approving for a teammate) is confirmed in the window Huddle opens, never by the page alone. Anything that takes rights back works at once.
+- Passing on or refusing a held message, and answering an agent's question, need a bound page (the code was typed). The existing window for an agent's question stays and the first answer counts.
+  **Built:** each of these opens its own window with the message or question in it, and the page shows that window's
+  code; the page holds no standing right for them. A binding is per live session ("Let this page act").
+- A guest's text starting with / or !, or with a word starting with @, is refused before sending, with the reason beside the box.
+- Everything from a person, an agent or a tool is put in as text, never as HTML. Links are not made clickable.
+- Every tab may watch, stop, take back and end; the newest bound tab acts.
+  **Built:** a host page opened for a session that is already live shows "Let this page act"; pressing it opens the
+  window (it is not opened by itself, so that a reload does not use up one of the three windows in 10 minutes).
+- The security of the web server is as in DESIGN.md "The web server" and requirement R5. The reference uses style attributes and fonts inside the file: the built page may use neither. Set styles through element.style or classes, and serve the fonts as files.
+
+## Type and words
+- Host Grotesk and Spline Sans Mono, from `page/host.woff2` and `page/mono.woff2` and the corrected hyphen font inside the reference. Before embedding them check each licence, including whether a changed font may keep its name, and add the notices. Report the added size.
+  **Built:** `src/web/host.woff2` (20,296 bytes), `src/web/mono.woff2` (36,476 bytes) and `src/web/hyphen.woff2` (876
+  bytes, taken out of the reference's inline data and served as a file). All three are under the SIL Open Font License
+  1.1 (`src/web/OFL.txt`, and NOTICE). The hyphen font is a modified Host Grotesk; its name table calls it
+  "HuddleHyphen", not "Host Grotesk", and none of the three name tables declares a Reserved Font Name.
+- Plain words. Never "driver right", "epoch", "grant" or "forward mode" on the page. No emoji, no em dashes. Names are written as people write them.
+- Sizes and colours as in the reference, light and dark after the system setting. Visible focus everywhere. Real buttons, labels and headings; finished messages, new requests and driver changes are announced once.
+
+## What Huddle must keep for this page (the history step)
+Only on this person's own computer, only for sessions they host or take part in, for 30 days (a choice; one setting changes the number, 0 keeps nothing, one command deletes it now), files readable by this user only:
+- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered;
+- changed files and changed lines per turn, from git snapshots before and after the turn, with a separate index and object folder so that the person's repository is never changed. Measured earlier: 23 ms median in Huddle's own repository, 84 ms median with 50,000 files, 1.8 s the first time. Ignored files are not seen; what the person edits by hand during a turn is counted with the agent's changes: the page says "changed during this turn". Files the redaction rules hide stay hidden. No git repository: no lines, and the page says so.
+- messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
+- Nothing kept here is ever sent to another computer because of this step. What a guest gets of turns before they joined stays as the engine does it now; the owner has not decided more.
+
+## Checks
+At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
+
+
+## Where the build differs, and why
+
+- **Names of sessions.** A session with no name (one known only from its hooks) is shown as its agent and the last four
+  characters of its id, for example "Claude Code 4yse".
+- **Messages in the drawing.** Only messages to or from sessions with a Huddle name (an agent session with Huddle's MCP
+  server, or a terminal mailbox) have an address; messages between a person's terminals have no strand to join and
+  show only in the conversation panel of a session they belong to.
+- **Codex.** The Codex engine is step 3; a Codex session is drawn from its history, and its states in the reference
+  (the "codex" state) are not reachable yet.
+- **The talk box.** "Let it finish first" and "Also show it to" in the reference have no daemon action behind them
+  (`ViewAction::Write` takes the address, the text and a reply id), so the built box has the text and Send only.
+- **Earlier turns of a guest.** A guest's page shows what the live stream carries since the join; turns before the join
+  are not sent (unchanged from the engine).
+- **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
+  the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.

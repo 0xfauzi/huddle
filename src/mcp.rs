@@ -112,7 +112,7 @@ pub struct InboxArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct LiveArgs {
-    /// start, join, events, send, pass, take, stop, allow, deny, end or status.
+    /// open, start, join, events, send, pass, take, stop, allow, deny, end or status.
     pub action: String,
     /// start: your session to go live. join: `person/session`. Otherwise which live session, when there is more than
     /// one.
@@ -331,7 +331,8 @@ impl ReasonNetworkMcp {
         Ok(self.finish(&key, res, false).await)
     }
 
-    #[tool(description = "Live sessions, only when your user asks in their own words: start (one of their Claude \
+    #[tool(description = "Live sessions, only when your user asks in their own words: open (their Huddle page, in \
+                          their browser: you get the path of a file to open, never a code), start (one of their Claude \
                           Code sessions goes live for teammates; a window asks them first), join (a teammate's), \
                           events, send, pass, take, stop, allow, deny, end, status. Allow, a host's send, start and \
                           pass open a window on your user's screen with a code: tell them the code and that it is \
@@ -361,6 +362,14 @@ impl ReasonNetworkMcp {
         let acted = |r: LiveActed| format!("{}{}", r.said, window(r.confirm));
         let text = || a.text.clone().filter(|t| !t.trim().is_empty()).ok_or_else(|| anyhow::anyhow!("text is needed"));
         Ok(match a.action.as_str() {
+            "open" => {
+                let o: crate::proto::PageOpened = self.link.call(Request::PageOpen { join: None }).await?;
+                format!(
+                    "Your user's Huddle page is ready: open this file in their browser within a minute (or tell them to \
+                     run `huddle page`): {}. Sending, allowing and going live there each ask them in a window first.",
+                    o.file
+                )
+            }
             "start" => {
                 let session = a.session.clone().ok_or_else(|| anyhow::anyhow!("session is needed"))?;
                 let program = agent::find_bin("claude").map(|p| p.display().to_string());

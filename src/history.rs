@@ -191,6 +191,15 @@ pub struct RequestRow {
     pub answered_at: Option<i64>,
 }
 
+/// Where a turn's snapshots are (`History::snap_trees`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnapTrees {
+    pub session: String,
+    pub store: Option<String>,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileRow {
     pub path: String,
@@ -403,6 +412,16 @@ impl History {
             params![turn, store, tree, ms],
         )?;
         Ok(())
+    }
+
+    /// A kept turn's session and its snapshot store and trees, where they were taken.
+    pub fn snap_trees(&self, turn: i64) -> Result<Option<SnapTrees>> {
+        Ok(self
+            .db
+            .query_row("SELECT session, store, before_tree, after_tree FROM turns WHERE id = ?1", [turn], |r| {
+                Ok(SnapTrees { session: r.get(0)?, store: r.get(1)?, before: r.get(2)?, after: r.get(3)? })
+            })
+            .optional()?)
     }
 
     /// Where the snapshot before the turn is, if it was taken: its store and tree.

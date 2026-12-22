@@ -532,6 +532,9 @@ enum Cmd {
         /// One JSON object per line
         #[arg(long)]
         json: bool,
+        /// Join in your Huddle page instead of this terminal: the join lasts while the page is open
+        #[arg(long, conflicts_with = "json")]
+        web: bool,
     },
     /// Print a guest's waiting suggestion or prompt for the hosted session: in Claude Code type `! huddle turn CODE`
     /// at its prompt; for other agents run it in a terminal and paste what it prints into the agent
@@ -565,6 +568,16 @@ enum Cmd {
         /// The hosted session, when you host more than one
         #[arg(long)]
         session: Option<String>,
+    },
+    /// Open your Huddle page in your browser: your projects, every session of the day and the messages between them,
+    /// and your live sessions. It is served by this computer's Huddle to this computer only
+    Page {
+        /// Print the file to open instead of opening the browser
+        #[arg(long)]
+        print: bool,
+        /// Print the licence of the page's fonts (the SIL Open Font License) and their copyright notices
+        #[arg(long, conflicts_with = "print")]
+        font_licence: bool,
     },
     /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, in a view
     /// in this terminal that shows everything it does; you type prompts and answer its permission requests here.
@@ -1417,7 +1430,16 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Setup { dry_run, remove, no_service } => setup::run(dry_run, remove, no_service).await?,
         Cmd::Host { session, json } => host_view(&link, &session, json).await?,
-        Cmd::JoinSession { target, json } => join_view(&link, &target, json).await?,
+        Cmd::JoinSession { target, web: true, .. } => {
+            let (host, session) = target
+                .split_once('/')
+                .ok_or_else(|| anyhow::anyhow!("Name the session as person/session, e.g. alice/web-1."))?;
+            let join = Some((host.to_string(), session.to_string()));
+            open_page(&link, join, false).await?
+        }
+        Cmd::JoinSession { target, json, .. } => join_view(&link, &target, json).await?,
+        Cmd::Page { font_licence: true, .. } => print!("{}", include_str!("web/OFL.txt")),
+        Cmd::Page { print, .. } => open_page(&link, None, print).await?,
         Cmd::Turn { code } => {
             // Printed into the session by Claude Code's shell mode: the frame and nothing else.
             let claude_session = std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|s| !s.is_empty());
@@ -1815,6 +1837,43 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
 
 /// `huddle join-session person/session`: joins a teammate's hosted session while it runs, shows it in full, and sends
 /// each line typed as a suggestion (`:s TEXT`; `:p TEXT` is a driver's prompt; `:leave` or the end of input leaves).
+/// Asks the daemon for a launch of the page and opens it in the browser (or prints where it is).
+async fn open_page(link: &std::sync::Arc<Link>, join: Option<(String, String)>, print: bool) -> Result<()> {
+    let o: crate::proto::PageOpened = link.call(Request::PageOpen { join }).await?;
+    if print || std::env::var_os("HUDDLE_NO_BROWSER").is_some() {
+        println!("{}", o.file);
+        return Ok(());
+    }
+    match open_in_browser(&o.file) {
+        Ok(()) => println!(
+            "Opening your Huddle page in your browser. If it does not open, open this file in it within a minute:\n{}",
+            o.file
+        ),
+        Err(e) => {
+            println!("Could not start a browser ({e}). Open this file in your browser within a minute:\n{}", o.file)
+        }
+    }
+    Ok(())
+}
+
+fn open_in_browser(file: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    let mut c = std::process::Command::new("open");
+    #[cfg(windows)]
+    let mut c = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut c = std::process::Command::new("xdg-open");
+    c.arg(file)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    c.spawn().map(|_| ())
+}
+
 async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Result<()> {
     let Some((host, session)) = target.split_once('/') else {
         bail!("Name the session as person/session, e.g. alice/web-1.");

@@ -2663,21 +2663,23 @@ the last page and live session end, on `127.0.0.1` and a port the system picks. 
 page is served by the guest's own daemon from what came over the link, so no web port is ever reached from another
 machine (R1).
 
-**Launch and token.** `huddle live` (or `live_open`) asks the daemon for a launch, at most one waiting at a time (a
-choice). The daemon writes `~/.huddle/live/<id>.html` (mode 600, directory 700): a form with a 128-bit launch code,
+**Launch and token.** `huddle page` (or the `live` MCP tool's `open` action; changed in step 2, see "Built in step
+2") asks the daemon for a launch, at most one waiting at a time (a choice). The daemon writes `~/.huddle/live/<id>.html` (mode 600, directory 700): a form with a 128-bit launch code,
 posted to `http://127.0.0.1:PORT/claim` by a script in the file. The code is single use and good for 60 s (a choice);
 the file is deleted when it is claimed. The answer is the page, with a 128-bit page token in its script and nowhere
 else: not in the address (which stays `/claim`), not in a cookie (cookies on `127.0.0.1` are shared by every port),
-not in storage. A reload re-posts a used code and is refused ("open it again with huddle live"); the page asks before
-it is closed or reloaded. Each request after that carries the token in an `X-Huddle-Token` header. A token is of one
-kind: the start page, a host page of one live session, or a guest page of one join. Measured in Chromium (the browser
+not in storage. A reload re-posts a used code and is refused ("Run `huddle page` again to open a new one"); the page
+asks before it is closed or reloaded. Each request after that carries the token in an `X-Huddle-Token` header. A token
+is of one kind only: a page of this person (changed in step 2: the page shows the whole project, so the host's and the
+guest's rights are decided per live session by the daemon, which refuses a guest's page every host action). Measured in Chromium (the browser
 installed here): the form post from the file arrived with `Origin: null`, `Sec-Fetch-Site: cross-site` and no
 `Referer`; the page read its stream and built 3 items; the address after it was `/claim`.
 
 **Binding.** A host page acts (sends a prompt, sends a suggestion, allows a request or answers a question) only once it
 is bound: the host typed the 4-character code it shows into the daemon's own confirmation window. At a start the one
-window of step 5 does both. A page opened for a session that is already live is a view at once, with its code and a
-window "Let this page act for you in the live session of SESSION". Actions that only lower what happens need no binding
+window of step 5 does both. A page opened for a session that is already live is a view at once, with a button "Let
+this page act" that opens the window "Let a page or terminal act for you in the live session of SESSION" and shows its
+code (changed in step 2: the window is not opened by itself, so a reload does not use up one of the three windows). Actions that only lower what happens need no binding
 and work from any host page of the session: stop, take back, deny, dismiss a suggestion, end; "Let drive" puts up the
 pass window, which decides. A deny from a page that is not bound carries no reason of the host's (the model is told only
 "The host denied this."), since a reason reaches the model as the host's words. A guest's page needs no binding:
@@ -2697,7 +2699,9 @@ permission requests wait, a driver's prompts go in as before, and an unbound pag
 Kept for both.
 
 A second claim of a used launch code means that two programs claimed one launch and one of them was not the host's
-browser: the daemon closes that launch's window, binds nothing for it, and the page of that launch stays a view. A
+browser: the daemon refuses the second claim and closes the page of the first (its token stops working, and what it
+was bound to or joined ends), so neither keeps a page (changed in step 2: closing it is simpler to test and leaves
+nothing that either program could use; the person runs `huddle page` again). A
 program that read and removed the launch file before the browser claimed it leaves no second claim; the host's browser
 then shows that the file is missing, the window asks for a code the host does not have, and its text says to type only a
 code shown on a page the host just opened.
@@ -2711,10 +2715,12 @@ most 2 event streams (a choice).
 - `Host` is exactly `127.0.0.1:PORT` (a DNS-rebinding name or `localhost` is refused);
 - `/claim`: `Origin` is `null` or absent, a form body of at most 256 bytes, a live unused code;
 - everything else: the token, an exact `Origin: http://127.0.0.1:PORT` on every `POST`, `Content-Type:
-  application/json`, a body of at most 32 KiB, headers of at most 8 KiB, and only the routes of the token's kind:
-  start page `GET /api/sessions`, `POST /api/start`, `/api/join`; host page `GET /events`, `POST /api/prompt`,
-  `/api/send`, `/api/dismiss`, `/api/answer`, `/api/stop`, `/api/pass`, `/api/take`, `/api/end`; guest page `GET
-  /events`, `POST /api/input`, `/api/stop`, `/api/leave`, `/api/join`; and the static files and fonts;
+  application/json`, a body of at most 32 KiB, headers of at most 8 KiB, and only these routes (changed in step 2:
+  one action route that takes `live::Action`, where the daemon decides by the session's role): `GET /events`,
+  `/api/view`, `/api/diff`, `/api/confirm`; `POST /api/act`, `/api/view-act`, `/api/start`, `/api/bind`,
+  `/api/join`, `/api/grant`; and the stylesheet, script and fonts under `/a/KEY/` with the page's own key;
+- a `Sec-Fetch-Site` other than `same-origin`, a header given twice, an absolute address, an `Upgrade` header (no
+  WebSocket) or a body field the route does not know is refused;
 - `OPTIONS` is always refused, so no cross-origin request with the token header can be made. Measured: a page on
   another origin that tried a `fetch` with that header sent only the preflight, which was refused, and the request
   never came; a plain `no-cors` post from it did arrive, without the token and with its own `Origin`, which the checks
@@ -2722,9 +2728,9 @@ most 2 event streams (a choice).
 - at most 32 connections and 10 s to send the headers. Every size and count in this list is a choice.
 
 **Every response** has `Content-Security-Policy: default-src 'none'; script-src 'nonce-N'; style-src 'self'; font-src
-'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` with a fresh nonce per page,
-`Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
-and `Cross-Origin-Opener-Policy: same-origin`. The stylesheet and the two fonts are the daemon's own files; the page
+'self'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` with a fresh
+nonce per page, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin`. The stylesheet and the two fonts are the daemon's own files; the page
 sets a person's colour from its script, never through a `style` attribute. Measured: an image from outside and an
 inline script without the nonce were both blocked, and the script with the nonce ran; with `style-src 'self'`, a
 `style` attribute and an inline `<style>` were blocked, a stylesheet from the server applied, and a colour the
@@ -2868,7 +2874,7 @@ ended without `Ended`, and the page says the same for both.
   reopen such a session was not checked), so only the command is shown.
 - "Use the agent's real name": "Send to Claude" becomes "Send to Codex" for Codex; and for a Codex host there is no
   text box, as above.
-- Fonts: the page's policy needs `font-src 'self'` for them; their added size was not measured (nothing is built).
+- Fonts: the page's policy needs `font-src 'self'` for them. Built: 57,648 bytes for the three (see "Built in step 2").
 
 ### Commands and MCP tools
 
@@ -2877,7 +2883,8 @@ the page.
 
 Commands:
 
-- `huddle live`: opens this person's page: the session page if something is live or joined here, else the start page.
+- `huddle page` (changed in step 2 from `huddle live`, which step 1 made the terminal view): opens this person's page,
+  the project with every session of the day; the live sessions are opened from it.
 - `huddle live SESSION`: starts a live session of SESSION, as above, and opens its page; for a session that is
   already live, opens a new page for it (a view until bound).
 - `huddle join-session HOST/SESSION --web`: join as now and open the guest's page; the join then lasts while a page of
@@ -2886,8 +2893,8 @@ Commands:
   from before a restart).
 - `huddle pass`, `take`, `turn`, `ignore` work on a live session as on any hosted one (a pass there is direct).
 
-One MCP tool, for desktop-app users with no terminal: `live_open {}`, which opens the same page as `huddle live` and
-answers with the launch file's path, never a code or a token. Starting and joining happen on the page; starting and
+One MCP tool, for desktop-app users with no terminal: `live_open {}` (built as the `open` action of the `live` tool),
+which opens the same page as `huddle page` and answers with the launch file's path, never a code or a token. Starting and joining happen on the page; starting and
 binding need the window. `src/skill.md` tells the agent to call it only when its user asked in their own words, and
 never to type or repeat a binding code. Whether the Claude desktop app runs its sessions through the same registry
 and hooks was not checked.
@@ -3019,6 +3026,68 @@ of the script's own then showed both turns, bob's in its frame and alice's with 
 and `cwd` matched what Huddle asked for (the live session would have ended otherwise). The two turns took 3.1 s and 2.8
 s from being written to their `result`, including the 1 s the script waited before answering each request.
 
+### Built in step 2
+
+What step 2 built, and where it differs from the text above (each difference is also said where it applies). The
+page follows the owner's specification, copied with build notes into [docs/page.md](docs/page.md).
+
+- **The server** is `src/daemon/web.rs`, on hyper 1 (`server`, `http1`), hyper-util and http-body-util, which were
+  already in `Cargo.lock`. It starts with the first launch and stops when no page and no launch is left. Limits, all
+  choices: bodies 32 KiB (a claim 256 bytes), headers 8 KiB and 64 of them, 32 connections, 10 s to send the
+  headers, a launch good for 60 s, 16 pages, 2 event streams a page, and a page whose streams all closed is dropped
+  30 s later (60 s if it never opened one), which ends what it joined or was let do, as a terminal's closing does.
+- **One page per person, not one per session.** The specification's page shows the whole project, so a token is the
+  page of a person and the daemon decides per live session what it may do: `live_act` refuses a guest every host
+  action, as it did a guest's terminal. The routes are one action route (`POST /api/act` with a `live::Action`), the
+  history step's read and actions (`GET /api/view`, `POST /api/view-act`), the lines of one file in one turn (`GET
+  /api/diff`, only for a session this person is in, a turn of it and a file the turn lists, read from the turn's
+  snapshots: at most 2,000 lines of a change and 5,000 of a whole file, choices), a window's state (`GET
+  /api/confirm`), going live (`POST /api/start`), binding (`POST /api/bind`), joining (`POST /api/join`) and giving a
+  right for an hour (`POST /api/grant`), and the event stream (`GET /events`: newline-separated JSON of each live
+  session's new events, a note when the project view changed, and a ping every 10 s).
+- **Commands.** `huddle page [--print]` (step 1 had made `huddle live` the terminal view, so the page has its own
+  command), `huddle page --font-licence`, and `huddle join-session HOST/SESSION --web`, which opens the page with the
+  join; the join lasts while that page is open. The `live` MCP tool has an `open` action that answers with the launch
+  file's path. With `HUDDLE_NO_BROWSER` set, both print the path instead of starting a browser.
+- **Binding** is per live session and asked for by a button, not by itself (see "Binding" above). Going live from the
+  page binds that page with the start window, as designed.
+- **Refusing a held message** from the page opens a window with the message in it, as passing one on and answering
+  an agent's question already did (the specification: these need the person, not only a program that can reach the
+  page). Each is a window of its own, not a standing right of a bound page: the history step's actions are not tied to
+  a live session, and a window per action is what the daemon already had.
+- **A second claim** of a launch closes the first page too (see above).
+- **A live session that ended** no longer counts as live in the project view (`SessionView.live`), for the host or for
+  a guest whose page still shows its end; before, a guest's ended join counted as live until its page closed.
+- **Not built.** The `live_state` broadcast to every machine with a grant, so a guest's page cannot tell which of a
+  teammate's sessions are live: it offers "Join" on every running session of a teammate who gave watch-full in the
+  project, and a join of a session that is not live shows nothing on the page. The Codex states (step 3). The talk
+  box's "Let it finish first" and "Also show it to" (no daemon action has them).
+- **Sizes.** The page's files add 178,938 bytes to the program (page 869, stylesheet 27,628, script 92,793, fonts
+  57,648) and the font licence 4,642; the release build grew from 27,708,032 bytes (the history step's commit, dbb8add) to
+  28,274,368 bytes (Linux x86-64, this container), the server's crates included.
+- **Fonts.** Host Grotesk and Spline Sans Mono, as the reference has them, and the reference's corrected hyphen, taken
+  out of its inline data into `src/web/hyphen.woff2`. All three are under the SIL Open Font License 1.1 (read from
+  their name tables: copyright, licence and licence address). The OFL lets a modified font be shipped under it but not
+  under a Reserved Font Name; none of the three name tables declares one (whether the projects' own `OFL.txt` files
+  declare one was not checked: unverified), and the modified hyphen font is named "HuddleHyphen", not Host Grotesk, so
+  it does not use the original's name either way. The licence and the notices are in `src/web/OFL.txt` and `NOTICE`,
+  and `huddle page --font-licence` prints them from the program, since a release archive holds only the program.
+
+Tests: unit tests in `src/daemon/web/tests.rs` (every request check: Host, token, Origin, `Sec-Fetch-Site`, type,
+method, preflight, absolute address, upgrade, duplicate headers, the claim's form, the files under a key; the policy;
+boot data that cannot end its script; the launch file; and the embedded files read for `innerHTML`, `eval`, a style
+attribute, storage, cookies and any address) and in `src/daemon/history.rs` (a unified diff read into numbered lines).
+`tests/e2e/web.py` runs two daemons, the stand-in for Claude Code and Chromium through Playwright (driven by
+`tests/e2e/web_browser.js`); its docstring lists what it checks (113 checks; 117 s in its last run here, alone).
+
+Measured with it (Chromium 1440 by 900, deviceScaleFactor 2, the debug build, one run): the longest frame of the move
+from the project to a session, from a session to a turn and back to the project was 16.8 ms each, over 98 to 101 frames in the 1.6 s measured (the frame
+interval at 60 Hz is 16.7 ms); with nothing happening for 3 s after the page settled, nothing on the page changed (a
+mutation observer counted none) at the project and at a session. The layout checks of the reference's own check script
+(nothing sideways, nothing cut at the right edge, no button label wider than its button, no stray "undefined", no two
+labels or end notes of the drawing overlapping) passed at 1440, 1280, 1100, 720 and 400 wide, light and dark, as host
+and as guest, on a session with a permission request and on a day of twelve sessions.
+
 ### Build plan
 
 1. **Claude Code engine and commands.** (Built; what differs from this item is in "Built in step 1". The guest's
@@ -3035,7 +3104,7 @@ s from being written to their `result`, including the 1 s the script waited befo
    being written, a self-started turn after take-back, end, and each failure row.
    **The history step** (built, before the page): what the page reads of this person's own sessions, and its
    actions. See "History and the project view".
-2. **The web page.** `src/daemon/web.rs`, the page files and fonts, the launch file and binding window, the start
+2. **The web page.** (Built; what differs from this item is in "Built in step 2".) `src/daemon/web.rs`, the page files and fonts, the launch file and binding window, the start
    page, the page actions and `live_open`. Tests: unit tests for every request check; a Playwright script (with
    `--trace off`, using the installed browser) for launch, binding, a second tab, streaming, the host-only buttons,
    the 700 ms refusal, a stale hash, the narrow layout, the cross-origin and reload refusals, and the no-`innerHTML`

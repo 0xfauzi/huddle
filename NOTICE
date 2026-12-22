@@ -15,3 +15,14 @@ This product includes software originally developed as tincan
 licensed under the Apache License, Version 2.0 (LICENSE-APACHE) or the MIT license
 (LICENSE-MIT), at your option. Reason Machines has modified it: it is renamed Reason Network,
 moves its state to ~/.reason/network, and is installed and updated by the Reason CLI.
+
+Fonts
+
+The page that `huddle page` opens embeds three fonts in the program, each licensed under the SIL Open Font License,
+Version 1.1 (src/web/OFL.txt). They are not covered by the Apache or MIT license above.
+- src/web/host.woff2: Host Grotesk, Copyright 2023 The Host Grotesk Project Authors
+  (https://github.com/Element-Type/HostGrotesk).
+- src/web/mono.woff2: Spline Sans Mono, Copyright 2022 The Spline Sans Mono Project Authors
+  (https://github.com/SorkinType/SplineSansMono).
+- src/web/hyphen.woff2: HuddleHyphen, a modified version of Host Grotesk that holds only the hyphen, with a corrected
+  shape. Copyright 2023 The Host Grotesk Project Authors. It is named HuddleHyphen, not Host Grotesk.

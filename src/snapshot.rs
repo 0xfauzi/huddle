@@ -172,6 +172,46 @@ impl Snaps {
         Ok(parse_numstat(&out))
     }
 
+    /// One file's changes between two trees of `store`, as a unified diff with `context` lines around each change.
+    pub async fn file_diff(
+        &self,
+        store: &str,
+        a: &str,
+        b: &str,
+        path: &str,
+        context: u32,
+        limit: Duration,
+    ) -> Result<String> {
+        let dir = self.dir(store)?;
+        for t in [a, b] {
+            if t.len() < 40 || !t.bytes().all(|c| c.is_ascii_hexdigit()) {
+                bail!("not a tree: {t}");
+            }
+        }
+        let mut c = self.git(&dir, None);
+        c.args(["diff-tree", "-p", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv"])
+            .arg(format!("-U{context}"))
+            .args([a, b, "--"])
+            .arg(format!(":(literal){path}"));
+        tokio::time::timeout(limit, self.run(c)).await.map_err(|_| anyhow!("the comparison took too long"))?
+    }
+
+    /// One file as it is in a tree of `store`; None when the tree has no such file.
+    pub async fn show(&self, store: &str, tree: &str, path: &str, limit: Duration) -> Result<Option<Vec<u8>>> {
+        let dir = self.dir(store)?;
+        if tree.len() < 40 || !tree.bytes().all(|c| c.is_ascii_hexdigit()) {
+            bail!("not a tree: {tree}");
+        }
+        if path.starts_with('/') || path.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
+            bail!("not a path in the tree: {path}");
+        }
+        let mut c = self.git(&dir, None);
+        c.args(["cat-file", "blob"]).arg(format!("{tree}:{path}"));
+        let out =
+            tokio::time::timeout(limit, c.output()).await.map_err(|_| anyhow!("reading the file took too long"))??;
+        Ok(out.status.success().then_some(out.stdout))
+    }
+
     /// Keeps only the trees in `keep` of the store (and what they hold), and lets git delete the rest now.
     pub async fn keep_only(&self, store: &str, keep: &HashSet<String>, limit: Duration) -> Result<()> {
         let dir = self.dir(store)?;

@@ -328,7 +328,7 @@ mode only.
 To try it with a teammate on two computers, follow [docs/two-person-test.md](docs/two-person-test.md). How it is built,
 what is signed, and what was checked against real Claude Code 2.1.353: [DESIGN.md](DESIGN.md#joined-sessions).
 
-### Live sessions (Claude Code, first step)
+### Live sessions (Claude Code)
 
 A live session is a joined session where Huddle runs Claude Code itself, resuming your session, so that everyone who
 joined sees the turns as they happen and only you answer its permission requests. Close the session in your own
@@ -345,12 +345,41 @@ In your view a typed line is your prompt; `:allow ID`, `:deny ID [REASON]`, `:st
 `:send CODE` and `:end` act on the session. Huddle keeps your permission mode (it refuses `bypassPermissions`), and no
 answer is never an allow: a request waits until you answer it, the turn is stopped, or the session ends. A one-shot
 `huddle live allow ID` from another terminal (or an agent's tool) only opens a window that shows the whole request.
-The browser page and Codex come in later steps; how it is built, and the run against real Claude Code:
-[DESIGN.md](DESIGN.md#live-sessions).
+The page below does all of this in a browser. Codex comes in a later step; how it is built, and the run against real
+Claude Code: [DESIGN.md](DESIGN.md#live-sessions).
+
+## The page
+
+```sh
+huddle page                          # your projects and today's sessions, in your browser
+huddle join-session alice/web-1 --web  # join a teammate's live session in your own page
+huddle page --font-licence           # the licence of the page's fonts
+```
+
+`huddle page` opens a page served by Huddle on your own computer, for your browser only. It shows each project you are
+in as one drawing of the day: every session a strand on the same clock, who drove when (for sessions you are in), the
+messages between your sessions, and at the right what waits for you. Open a session to see its turns and the files
+each one changed, then a turn, then a file and its lines. From the page you go live with a session, write in it, let
+a teammate drive and take it back, answer its permission requests (only you, the host, can), pass on or refuse held
+messages, and give or take back what a teammate may do. Anything that gives more rights asks you first in a window
+Huddle opens, with a code you type there; taking back works at once. A teammate who joins sees the session in their own
+page, served by their own computer.
+
+- **Only this computer's browser.** The server listens on `127.0.0.1`, accepts only that exact address as the host (so
+  a web page cannot reach it through a name that points there), and answers only requests that carry the page's own
+  token, which lives in the page's memory: not in the address, a cookie or the browser's storage. The file `huddle page`
+  opens holds a one-time code that is good for 60 seconds; a second use of it closes the page it opened.
+- **Nothing from elsewhere.** The page, its styles and its fonts are inside the program; its content security policy
+  forbids loading anything else, and everything a person, an agent or a tool wrote is shown as text.
+- **What it does not protect against:** another program running as you (it can read the code file before the browser
+  does, or press buttons on your screen), a browser extension that can read local pages, or an administrator. The
+  agent itself runs as you: Huddle makes it ask you, in a window it cannot type in, before a page may answer its
+  requests, but a program that can drive your screen could still press Allow. Details:
+  [DESIGN.md](DESIGN.md#the-web-server) and [docs/page.md](docs/page.md).
 
 ## History
 
-Your machine keeps the history of your own sessions for the project view (the page comes in a later step): for each
+Your machine keeps the history of your own sessions for the page ([The page](#the-page)): for each
 turn of a session you run on it, host live or joined live, who sent it and when, the prompt, the agent's last reply,
 each tool call with whether it worked, permission requests and who answered them (live sessions only), and the files
 it changed with lines added and removed, counted from snapshots of the work tree. Also the messages your sessions sent
@@ -359,7 +388,7 @@ and received, with their stage. Teammates' sessions you are not in show only wha
 ```sh
 huddle history                         # what is kept, and its size
 huddle history clear                   # delete all of it now
-huddle history view --since 2h         # the project view as JSON, as the page will read it
+huddle history view --since 2h         # the project view as JSON, as the page reads it
 huddle history view --session ID       # one of your sessions in full
 ```
 
@@ -551,7 +580,11 @@ cargo build && python3 tests/e2e/projects.py   # three machines on one box: what
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
+cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
 ```
+
+`web.py` needs Node.js with the `playwright` package and its Chromium installed; `HUDDLE_WEB_SHOTS=DIR` keeps its
+screenshots.
 
 When a check in `grants.py` or `joined.py` fails, the script keeps its working folder and prints its path last:
 `output.log` holds all it printed, each machine's folder its full `daemon.log`, and the wire taps are beside them.
@@ -566,5 +599,7 @@ Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)); see [NOTICE](NOTICE). Huddle is a
+MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)); see [NOTICE](NOTICE). The page's
+fonts (Host Grotesk, Spline Sans Mono, and a hyphen made from Host Grotesk) are under the SIL Open Font License 1.1
+([src/web/OFL.txt](src/web/OFL.txt)). Huddle is a
 fork of Reason Network by Reason Machines, originally tincan, by Lars Talian.

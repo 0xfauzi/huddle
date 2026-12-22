@@ -680,6 +680,12 @@ pub enum Request {
     },
     /// The live sessions here, this machine's live join, and processes a restart left. Replies a list of lines.
     LiveStatus,
+    /// Opens this person's page: a launch file for a browser (see `daemon::web`). `join`: a teammate's session (host,
+    /// session) the page joins once it is open. Replies `PageOpened`.
+    PageOpen {
+        #[serde(default)]
+        join: Option<(String, String)>,
+    },
     /// What `huddle statusline` shows for one agent session of this machine (`agent`'s session `session_id`, as its
     /// hooks name it): whether the daemon sees it, who joined it, who drives and whether it is halted. Only reads.
     /// Replies `StatusLineInfo`.
@@ -954,6 +960,13 @@ pub struct WatchingInfo {
 
 /// A confirmation window that is up on this computer: the ticket to wait on, and the code the requesting terminal shows
 /// for the person to type into the window.
+/// What `PageOpen` gives: the launch file to open in a browser, and the port the page is served on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageOpened {
+    pub file: String,
+    pub port: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfirmStarted {
     pub ticket: String,

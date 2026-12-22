@@ -1,0 +1,875 @@
+//! The page's web server (see DESIGN.md, "The web server" and "The page"): one per daemon, on `127.0.0.1` and a port
+//! the system picks, started when `huddle page` (or the MCP tool's `open`) asks for a launch and stopped once no page
+//! and no launch is left. It serves this person's page, and only to programs on this computer.
+//!
+//! - **Launch.** `page_open` writes a launch file (mode 600, folder 700) holding a 128-bit launch code and a form that
+//!   posts it to `/claim`. A code is good once, for 60 s (a choice), and the file is deleted when it is claimed.
+//! - **Token.** The answer to a claim is the page, with a 128-bit page token in a data block of its own and nowhere
+//!   else: not in the address (which stays `/claim`), not in a cookie, not in storage. Every later request carries it
+//!   in `X-Huddle-Token`. The page's stylesheet, script and fonts are fetched under a separate per-page key in the path
+//!   (`/a/KEY/...`), which opens nothing but those public files.
+//! - **Checks on every request**: the exact `Host`, no `OPTIONS`, origin-form targets only, `Sec-Fetch-Site` (when the
+//!   browser sends it) `same-origin` for everything but `/claim`, an exact `Origin` on every `POST`, `Content-Type:
+//!   application/json`, body and header sizes, and the token. A failed check is an empty 403 (or 404, 405, 413).
+//! - **Every response** carries a strict Content-Security-Policy and the other headers listed in `secure`.
+//!
+//! Each page token is a connection of the daemon's own (`conn`), so a page is a view of each live session hosted here
+//! as a terminal view is, binds through the same window, and its join ends with it (`drop_conn`).
+
+use super::Daemon;
+use crate::proto::{ConfirmStarted, PageOpened};
+use crate::util::now_ms;
+use anyhow::{Result, anyhow, bail};
+use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
+use hyper::{
+    Method, StatusCode,
+    body::{Bytes, Frame, Incoming},
+    header::{self, HeaderValue},
+    service::service_fn,
+};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, HashSet},
+    convert::Infallible,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+use tokio::sync::mpsc;
+
+/// A `POST` body, at most (a choice).
+pub const MAX_BODY: usize = 32 << 10;
+/// A claim's form body, at most (a choice).
+pub const MAX_CLAIM_BODY: usize = 256;
+/// The request line and headers, at most: hyper's read buffer, which cannot be set lower than 8 KiB.
+pub const MAX_HEADER_BYTES: usize = 8 << 10;
+/// Open connections, at most (a choice).
+pub const MAX_CONNS: usize = 32;
+/// Time to send the headers (a choice).
+pub const HEADER_SECS: u64 = 10;
+/// How long a launch code is good (a choice).
+pub const LAUNCH_MS: i64 = 60_000;
+/// How long a page token lives once its last event stream closed (a choice): a reload of the browser's connection
+/// fits, a closed tab does not come back.
+pub const PAGE_GRACE_MS: i64 = 30_000;
+/// Event streams per token, at most (a choice).
+pub const MAX_STREAMS: u32 = 2;
+/// Page tokens at once, at most (a choice).
+pub const MAX_PAGES: usize = 16;
+/// How often a stream says it is still there, so a closed tab is noticed.
+const PING_SECS: u64 = 10;
+/// How often a stream looks whether the project view changed.
+const VIEW_CHECK_SECS: u64 = 5;
+
+const PAGE_HTML: &str = include_str!("../web/page.html");
+const PAGE_CSS: &str = include_str!("../web/page.css");
+const PAGE_JS: &str = include_str!("../web/page.js");
+const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
+const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
+const HYPHEN_FONT: &[u8] = include_bytes!("../web/hyphen.woff2");
+
+type Body = UnsyncBoxBody<Bytes, Infallible>;
+type Response = hyper::Response<Body>;
+
+/// The web server's state, in memory only.
+#[derive(Default)]
+pub(super) struct Web {
+    /// Where launch files go (`<home>/live`).
+    pub(super) dir: Option<PathBuf>,
+    server: Option<Server>,
+    /// Launches, by their code.
+    launches: HashMap<String, Launch>,
+    /// Pages, by their token.
+    pages: HashMap<String, Page>,
+}
+
+struct Server {
+    port: u16,
+    accept: tokio::task::AbortHandle,
+}
+
+struct Launch {
+    file: PathBuf,
+    at: i64,
+    /// The token it was claimed for; a second claim finds it set.
+    claimed: Option<String>,
+    /// A join the page does once it is open (`huddle join-session --web`).
+    join: Option<(String, String)>,
+}
+
+struct Page {
+    conn: u64,
+    /// The key of its static files' path.
+    key: String,
+    streams: u32,
+    /// When its last event stream closed (or it was claimed, before its first).
+    idle_since: i64,
+    /// It had an event stream once.
+    streamed: bool,
+}
+
+/// 128 random bits, as hex.
+fn random_hex() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("system randomness");
+    data_encoding::HEXLOWER.encode(&b)
+}
+
+fn is_hex128(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// The policy every response carries; `nonce` lets the page's own scripts run, and nothing else.
+fn csp(nonce: Option<&str>) -> String {
+    let script = nonce.map_or_else(|| "'none'".to_string(), |n| format!("'nonce-{n}'"));
+    format!(
+        "default-src 'none'; script-src {script}; style-src 'self'; font-src 'self'; connect-src 'self'; img-src \
+         'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+}
+
+fn secure(mut r: Response, nonce: Option<&str>) -> Response {
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&csp(nonce)).expect("ascii"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+    r
+}
+
+fn full(status: StatusCode, kind: &'static str, body: impl Into<Bytes>) -> Response {
+    let mut r = hyper::Response::new(Full::new(body.into()).map_err(|e: Infallible| match e {}).boxed_unsync());
+    *r.status_mut() = status;
+    if !kind.is_empty() {
+        r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    }
+    secure(r, None)
+}
+
+/// A refusal: no body, so it says nothing to whoever asked.
+fn refuse(status: StatusCode) -> Response {
+    full(status, "", Bytes::new())
+}
+
+fn reply_json(v: Value) -> Response {
+    full(StatusCode::OK, "application/json", serde_json::to_vec(&v).expect("json"))
+}
+
+/// A refusal of the daemon's, in plain words, for the page to show.
+fn said_no(e: anyhow::Error) -> Response {
+    reply_json(json!({ "error": format!("{e:#}") }))
+}
+
+/// A small page of its own: a claim that cannot be served.
+fn notice(status: StatusCode, text: &str) -> Response {
+    let body = format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Huddle</title></head><body><p>{}</p>\
+         </body></html>",
+        text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    );
+    full(status, "text/html; charset=utf-8", body)
+}
+
+/// What the launch file holds: a form that posts its code to the server, sent at once by the file's own script.
+fn launch_html(port: u16, code: &str) -> String {
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Opening Huddle</title></head><body>\n\
+         <form method=\"post\" action=\"http://127.0.0.1:{port}/claim\"><input type=\"hidden\" name=\"code\" \
+         value=\"{code}\"><noscript><button>Open Huddle</button></noscript></form>\n\
+         <script>document.forms[0].submit()</script>\n</body></html>\n"
+    )
+}
+
+/// The page, with this claim's nonce, static key and boot data. `boot` is JSON with `<`, `>` and `&` escaped, so it
+/// cannot end its block.
+fn page_html(nonce: &str, key: &str, boot: &Value) -> String {
+    let boot = serde_json::to_string(boot)
+        .expect("json")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026");
+    PAGE_HTML.replace("{{NONCE}}", nonce).replace("{{KEY}}", key).replace("{{BOOT}}", &boot)
+}
+
+/// A static file of the page, by name.
+fn asset(name: &str) -> Option<(&'static str, Bytes)> {
+    Some(match name {
+        "page.css" => ("text/css; charset=utf-8", Bytes::from_static(PAGE_CSS.as_bytes())),
+        "page.js" => ("text/javascript; charset=utf-8", Bytes::from_static(PAGE_JS.as_bytes())),
+        "host.woff2" => ("font/woff2", Bytes::from_static(HOST_FONT)),
+        "mono.woff2" => ("font/woff2", Bytes::from_static(MONO_FONT)),
+        "hyphen.woff2" => ("font/woff2", Bytes::from_static(HYPHEN_FONT)),
+        _ => return None,
+    })
+}
+
+/// The bytes the page's files add to the program.
+#[cfg(test)]
+pub fn page_bytes() -> usize {
+    PAGE_HTML.len() + PAGE_CSS.len() + PAGE_JS.len() + HOST_FONT.len() + MONO_FONT.len() + HYPHEN_FONT.len()
+}
+
+/// What a request is, once its headers passed the checks every request must pass.
+#[derive(Debug, PartialEq)]
+enum Route {
+    Claim,
+    Asset { key: String, name: String },
+    Api { token: String, path: String, post: bool },
+}
+
+/// The checks on the request line and headers, before any body is read. `Err` is the status to refuse with.
+fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u16) -> Result<Route, StatusCode> {
+    let one = |name: &str| -> Result<Option<&str>, StatusCode> {
+        let mut all = headers.get_all(name).iter();
+        let first = all.next();
+        if all.next().is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        first.map(|v| v.to_str().map_err(|_| StatusCode::FORBIDDEN)).transpose()
+    };
+    // DNS rebinding: only the address itself, never a name that points at it.
+    if one("host")? != Some(format!("127.0.0.1:{port}").as_str()) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    // No preflight is ever answered, so no other site can send the token header.
+    if method == Method::OPTIONS {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if uri.scheme().is_some() || uri.authority().is_some() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    // The page never upgrades a connection (no WebSocket): one that asks to is not the page.
+    if headers.contains_key(hyper::header::UPGRADE) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let path = uri.path();
+    if path == "/claim" {
+        if method != Method::POST {
+            return Err(StatusCode::METHOD_NOT_ALLOWED);
+        }
+        // A launch file is opened from the disk: a browser says `null`, or nothing.
+        if !matches!(one("origin")?, None | Some("null")) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        if one("content-type")? != Some("application/x-www-form-urlencoded") {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        return Ok(Route::Claim);
+    }
+    // Everything else comes from the page itself.
+    if let Some(site) = one("sec-fetch-site")?
+        && site != "same-origin"
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let me = format!("http://127.0.0.1:{port}");
+    if let Some(origin) = one("origin")?
+        && origin != me
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if let Some(rest) = path.strip_prefix("/a/") {
+        if method != Method::GET {
+            return Err(StatusCode::METHOD_NOT_ALLOWED);
+        }
+        let (key, name) = rest.split_once('/').ok_or(StatusCode::NOT_FOUND)?;
+        if !is_hex128(key) || asset(name).is_none() {
+            return Err(StatusCode::NOT_FOUND);
+        }
+        return Ok(Route::Asset { key: key.into(), name: name.into() });
+    }
+    let token = one("x-huddle-token")?.filter(|t| is_hex128(t)).ok_or(StatusCode::FORBIDDEN)?;
+    let post = match *method {
+        Method::GET => false,
+        Method::POST => {
+            if one("origin")? != Some(me.as_str()) || one("content-type")? != Some("application/json") {
+                return Err(StatusCode::FORBIDDEN);
+            }
+            true
+        }
+        _ => return Err(StatusCode::METHOD_NOT_ALLOWED),
+    };
+    Ok(Route::Api { token: token.into(), path: path.into(), post })
+}
+
+fn query(uri: &hyper::Uri) -> HashMap<String, String> {
+    uri.query()
+        .unwrap_or("")
+        .split('&')
+        .filter_map(|kv| kv.split_once('='))
+        .map(|(k, v)| (k.to_string(), percent_decode(v)))
+        .collect()
+}
+
+/// `application/x-www-form-urlencoded` and query values: `+` is a space, `%XX` a byte.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() => {
+                match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                    Ok(v) => {
+                        out.push(v);
+                        i += 2;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+async fn read_body(body: Incoming, max: usize) -> Result<Bytes, StatusCode> {
+    let collect = Limited::new(body, max).collect();
+    match tokio::time::timeout(Duration::from_secs(HEADER_SECS), collect).await {
+        Ok(Ok(c)) => Ok(c.to_bytes()),
+        Ok(Err(_)) => Err(StatusCode::PAYLOAD_TOO_LARGE),
+        Err(_) => Err(StatusCode::REQUEST_TIMEOUT),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActBody {
+    session: String,
+    action: crate::live::Action,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SessionBody {
+    session: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinBody {
+    host: String,
+    session: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewActBody {
+    action: crate::history::ViewAction,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GrantBody {
+    to: String,
+    right: String,
+    project: String,
+    minutes: u64,
+}
+
+impl Web {
+    pub(super) fn at(dir: PathBuf) -> Web {
+        Web { dir: Some(dir), ..Default::default() }
+    }
+}
+
+impl Daemon {
+    /// A launch of the page: the file to open in a browser. At most one launch waits at a time (a choice): a new one
+    /// replaces the one before, whose file is deleted.
+    pub(super) async fn page_open(self: &Arc<Self>, join: Option<(String, String)>) -> Result<PageOpened> {
+        let port = self.web_start().await?;
+        let code = random_hex();
+        let dir = self.web.lock().unwrap().dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
+        std::fs::create_dir_all(&dir)?;
+        #[cfg(unix)]
+        crate::util::chmod(&dir, 0o700)?;
+        let file = dir.join(format!("{}.html", ulid::Ulid::generate()));
+        crate::util::write_private(&file, launch_html(port, &code).as_bytes())?;
+        let old: Vec<PathBuf> = {
+            let mut w = self.web.lock().unwrap();
+            let waiting: Vec<String> =
+                w.launches.iter().filter(|(_, l)| l.claimed.is_none()).map(|(c, _)| c.clone()).collect();
+            let old = waiting.iter().filter_map(|c| w.launches.remove(c)).map(|l| l.file).collect();
+            w.launches.insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join });
+            old
+        };
+        for f in old {
+            let _ = std::fs::remove_file(f);
+        }
+        Ok(PageOpened { file: file.display().to_string(), port })
+    }
+
+    /// The server's port, starting it if it is not running.
+    async fn web_start(self: &Arc<Self>) -> Result<u16> {
+        if let Some(s) = &self.web.lock().unwrap().server {
+            return Ok(s.port);
+        }
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+        let port = listener.local_addr()?.port();
+        let mut w = self.web.lock().unwrap();
+        if let Some(s) = &w.server {
+            return Ok(s.port);
+        }
+        let open = Arc::new(AtomicUsize::new(0));
+        let d = self.clone();
+        let accept = tokio::spawn(async move {
+            loop {
+                let Ok((stream, peer)) = listener.accept().await else {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    continue;
+                };
+                if !peer.ip().is_loopback() || open.load(Ordering::SeqCst) >= MAX_CONNS {
+                    continue;
+                }
+                open.fetch_add(1, Ordering::SeqCst);
+                let (d, open) = (d.clone(), open.clone());
+                tokio::spawn(async move {
+                    let svc = service_fn(move |req| {
+                        let d = d.clone();
+                        async move { Ok::<_, Infallible>(d.web_handle(req, port).await) }
+                    });
+                    let _ = hyper::server::conn::http1::Builder::new()
+                        .timer(TokioTimer::new())
+                        .header_read_timeout(Duration::from_secs(HEADER_SECS))
+                        .max_buf_size(MAX_HEADER_BYTES)
+                        .max_headers(64)
+                        .serve_connection(TokioIo::new(stream), svc)
+                        .await;
+                    open.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        })
+        .abort_handle();
+        w.server = Some(Server { port, accept });
+        drop(w);
+        tokio::spawn(self.clone().web_reaper());
+        Ok(port)
+    }
+
+    /// Drops launches that were not claimed in time, pages whose last stream closed a while ago, and the server once
+    /// nothing is left.
+    async fn web_reaper(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let now = now_ms();
+            let (files, conns, stop) = {
+                let mut w = self.web.lock().unwrap();
+                let files: Vec<PathBuf> = w
+                    .launches
+                    .iter()
+                    .filter(|(_, l)| l.claimed.is_none() && now - l.at >= LAUNCH_MS)
+                    .map(|(_, l)| l.file.clone())
+                    .collect();
+                // A claimed launch is kept as long as an unclaimed one would be, so a second claim of it is known as one.
+                w.launches.retain(|_, l| now - l.at < LAUNCH_MS);
+                let gone: Vec<String> = w
+                    .pages
+                    .iter()
+                    .filter(|(_, p)| {
+                        p.streams == 0 && now - p.idle_since >= if p.streamed { PAGE_GRACE_MS } else { LAUNCH_MS }
+                    })
+                    .map(|(t, _)| t.clone())
+                    .collect();
+                let conns: Vec<u64> = gone.iter().filter_map(|t| w.pages.remove(t)).map(|p| p.conn).collect();
+                let stop = w.pages.is_empty() && w.launches.is_empty();
+                if stop && let Some(s) = w.server.take() {
+                    s.accept.abort();
+                }
+                (files, conns, stop)
+            };
+            for f in files {
+                let _ = std::fs::remove_file(f);
+            }
+            for c in conns {
+                self.drop_conn(c);
+            }
+            if stop {
+                return;
+            }
+        }
+    }
+
+    /// A new connection of the daemon's own, for a page: views and joins are tied to it as to a terminal's.
+    fn web_conn(&self) -> u64 {
+        let (tx, _) = mpsc::unbounded_channel();
+        let mut g = self.inner.lock().unwrap();
+        g.next_conn += 1;
+        let id = g.next_conn;
+        g.conns.insert(id, tx);
+        id
+    }
+
+    async fn web_handle(self: Arc<Self>, req: hyper::Request<Incoming>, port: u16) -> Response {
+        let (parts, body) = req.into_parts();
+        let r = match route(&parts.method, &parts.uri, &parts.headers, port) {
+            Ok(r) => r,
+            Err(s) => return refuse(s),
+        };
+        match r {
+            Route::Claim => {
+                let body = match read_body(body, MAX_CLAIM_BODY).await {
+                    Ok(b) => b,
+                    Err(s) => return refuse(s),
+                };
+                self.web_claim(&body)
+            }
+            Route::Asset { key, name } => {
+                if !self.web.lock().unwrap().pages.values().any(|p| p.key == key) {
+                    return refuse(StatusCode::NOT_FOUND);
+                }
+                let (kind, bytes) = asset(&name).expect("route checked it");
+                full(StatusCode::OK, kind, bytes)
+            }
+            Route::Api { token, path, post } => {
+                let conn = match self.web.lock().unwrap().pages.get(&token) {
+                    Some(p) => p.conn,
+                    None => return refuse(StatusCode::FORBIDDEN),
+                };
+                if post {
+                    let body = match read_body(body, MAX_BODY).await {
+                        Ok(b) => b,
+                        Err(s) => return refuse(s),
+                    };
+                    self.web_post(conn, &path, &body).await
+                } else {
+                    self.web_get(&token, conn, &path, &query(&parts.uri)).await
+                }
+            }
+        }
+    }
+
+    /// `/claim`: a live, unused launch code gets the page and a new token. A code used before is refused, and the page
+    /// it was claimed for is closed (its token no longer works, and what it joined or was let do ends): two programs
+    /// claimed one launch, and one of them was not the person's browser.
+    fn web_claim(self: &Arc<Self>, body: &[u8]) -> Response {
+        let form = String::from_utf8_lossy(body);
+        let code = form
+            .split('&')
+            .filter_map(|kv| kv.split_once('='))
+            .find(|(k, _)| *k == "code")
+            .map(|(_, v)| percent_decode(v))
+            .filter(|c| is_hex128(c));
+        let Some(code) = code else { return refuse(StatusCode::FORBIDDEN) };
+        let now = now_ms();
+        let conn = self.web_conn();
+        let mut dropped = None;
+        let claimed = {
+            let mut w = self.web.lock().unwrap();
+            let state = w.launches.get(&code).map(|l| (l.claimed.clone(), now - l.at < LAUNCH_MS));
+            match state {
+                _ if w.pages.len() >= MAX_PAGES => {
+                    Err("Too many Huddle pages are open on this computer. Close one, then run `huddle page` again.")
+                }
+                Some((None, true)) => {
+                    let (token, key) = (random_hex(), random_hex());
+                    let l = w.launches.get_mut(&code).expect("looked up above");
+                    l.claimed = Some(token.clone());
+                    let (file, join) = (l.file.clone(), l.join.clone());
+                    let page = Page { conn, key: key.clone(), streams: 0, idle_since: now, streamed: false };
+                    w.pages.insert(token.clone(), page);
+                    Ok((token, key, file, join))
+                }
+                Some((Some(t), _)) => {
+                    dropped = w.pages.remove(&t).map(|p| p.conn);
+                    Err("This page was opened once already. Run `huddle page` again to open a new one.")
+                }
+                Some((None, false)) => Err("This link is too old. Run `huddle page` again to open a new one."),
+                None => Err("This link is not known here. Run `huddle page` to open a new one."),
+            }
+        };
+        if let Some(c) = dropped {
+            self.drop_conn(c);
+        }
+        match claimed {
+            Ok((token, key, file, join)) => {
+                let _ = std::fs::remove_file(file);
+                let nonce = random_hex();
+                let boot = json!({
+                    "token": token,
+                    "me": self.person,
+                    "machine": self.machine,
+                    "join": join.map(|(h, s)| json!({ "host": h, "session": s })),
+                });
+                let mut r = full(StatusCode::OK, "text/html; charset=utf-8", page_html(&nonce, &key, &boot));
+                r = secure(r, Some(&nonce));
+                r
+            }
+            Err(why) => {
+                self.inner.lock().unwrap().conns.remove(&conn);
+                notice(StatusCode::FORBIDDEN, why)
+            }
+        }
+    }
+
+    async fn web_get(self: &Arc<Self>, token: &str, conn: u64, path: &str, q: &HashMap<String, String>) -> Response {
+        match path {
+            "/events" => self.web_events(token, conn),
+            "/api/view" => {
+                let since = q.get("since").and_then(|s| s.parse().ok());
+                let session = q.get("session").filter(|s| !s.is_empty() && s.len() <= 200).cloned();
+                match self.page_view(since, session) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/diff" => {
+                let (Some(session), Some(turn), Some(path)) = (
+                    q.get("session"),
+                    q.get("turn").and_then(|t| t.parse::<i64>().ok()),
+                    q.get("path").filter(|p| p.len() <= 4096),
+                ) else {
+                    return refuse(StatusCode::NOT_FOUND);
+                };
+                match self.turn_diff(session, turn, path, q.get("whole").is_some_and(|w| w == "1")).await {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/confirm" => {
+                let Some(t) = q.get("ticket").filter(|t| t.len() <= 64) else { return refuse(StatusCode::NOT_FOUND) };
+                match self.confirm_wait(t, 0).await {
+                    Ok(s) => reply_json(json!(s)),
+                    Err(e) => said_no(e),
+                }
+            }
+            _ => refuse(StatusCode::NOT_FOUND),
+        }
+    }
+
+    async fn web_post(self: &Arc<Self>, conn: u64, path: &str, body: &[u8]) -> Response {
+        fn parse<T: serde::de::DeserializeOwned>(b: &[u8]) -> Option<T> {
+            serde_json::from_slice(b).ok()
+        }
+        let confirm = |r: Result<ConfirmStarted>| match r {
+            Ok(c) => reply_json(json!({ "confirm": c })),
+            Err(e) => said_no(e),
+        };
+        match path {
+            "/api/act" => {
+                let Some(b) = parse::<ActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                if let crate::live::Action::Leave = b.action {
+                    self.joined_conn_leave(conn);
+                    return reply_json(json!({ "said": "You left." }));
+                }
+                match self.live_act(conn, Some(b.session), b.action).await {
+                    Ok(a) => reply_json(json!(a)),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/view-act" => {
+                let Some(b) = parse::<ViewActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                // From the page, refusing a held message also takes the person's code in a window, as passing it on does
+                // (the page's rule: both need the person, not only a program that can reach the page).
+                if let crate::history::ViewAction::Held { id, pass: false } = &b.action {
+                    return confirm(self.refuse_held_window(id));
+                }
+                match self.view_act(b.action).await {
+                    Ok(a) => reply_json(json!(a)),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/start" => {
+                let Some(b) = parse::<SessionBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let program = self.agent_bin("claude").map(|p| p.display().to_string());
+                let env: Vec<(String, String)> = std::env::vars().collect();
+                confirm(self.live_start(Some(conn), &b.session, env, program))
+            }
+            "/api/bind" => {
+                let Some(b) = parse::<SessionBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                confirm(self.live_bind(conn, Some(&b.session)))
+            }
+            "/api/join" => {
+                let Some(b) = parse::<JoinBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                match self.join_session(conn, &b.host, &b.session).await {
+                    Ok(v) => reply_json(json!({ "joined": v })),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/grant" => {
+                let Some(b) = parse::<GrantBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let right = match b.right.as_str() {
+                    "watch-full" => crate::grant::Right::WatchFull,
+                    "drive" => crate::grant::Right::Drive,
+                    "approve" => crate::grant::Right::Approve,
+                    _ => return refuse(StatusCode::BAD_REQUEST),
+                };
+                confirm(self.grant_issue(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
+            }
+            _ => refuse(StatusCode::NOT_FOUND),
+        }
+    }
+
+    /// The project view as the page reads it: the daemon's view, and for each of this person's sessions here what
+    /// going live would meet.
+    fn page_view(&self, since: Option<i64>, session: Option<String>) -> Result<Value> {
+        let view = self.view(since, None, session)?;
+        let live: Vec<Value> = self.live_roles().into_iter().map(|(s, r)| json!({ "session": s, "role": r })).collect();
+        let mut ready = serde_json::Map::new();
+        // A session that ended in its terminal is the one that can go live, so ended ones count too (the latest 40,
+        // a choice: each is a look at its transcript and the processes).
+        let mut n = 0;
+        for s in view.sessions.iter().rev() {
+            if s.mine && !s.live && s.agent == crate::agent::CLAUDE_CODE && s.machine == self.machine && n < 40 {
+                n += 1;
+                let (state, why) = self.live_ready(&s.id);
+                ready.insert(s.id.clone(), json!({ "state": state, "why": why }));
+            }
+        }
+        Ok(json!({ "view": view, "live": live, "ready": ready }))
+    }
+
+    /// `GET /events`: newline-separated JSON, as things happen: each live session's new events (`live`), that the
+    /// project view changed (`view`), and a `ping` now and then.
+    fn web_events(self: &Arc<Self>, token: &str, conn: u64) -> Response {
+        {
+            let mut w = self.web.lock().unwrap();
+            let Some(p) = w.pages.get_mut(token) else { return refuse(StatusCode::FORBIDDEN) };
+            if p.streams >= MAX_STREAMS {
+                return refuse(StatusCode::TOO_MANY_REQUESTS);
+            }
+            p.streams += 1;
+            p.streamed = true;
+        }
+        let (tx, rx) = mpsc::channel::<Bytes>(64);
+        let (d, token) = (self.clone(), token.to_string());
+        tokio::spawn(async move {
+            d.web_stream(conn, &tx).await;
+            let mut w = d.web.lock().unwrap();
+            if let Some(p) = w.pages.get_mut(&token) {
+                p.streams = p.streams.saturating_sub(1);
+                p.idle_since = now_ms();
+            }
+        });
+        let stream = futures_lite::stream::unfold(rx, |mut rx| async move {
+            rx.recv().await.map(|b| (Ok::<_, Infallible>(Frame::data(b)), rx))
+        });
+        let mut r = hyper::Response::new(StreamBody::new(stream).boxed_unsync());
+        r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
+        secure(r, None)
+    }
+
+    async fn web_stream(&self, conn: u64, tx: &mpsc::Sender<Bytes>) {
+        let line = |v: Value| {
+            let mut s = serde_json::to_vec(&v).expect("json");
+            s.push(b'\n');
+            Bytes::from(s)
+        };
+        let mut after: HashMap<String, u64> = HashMap::new();
+        let mut said: HashMap<String, (bool, bool)> = HashMap::new();
+        let mut view_hash: Option<blake3::Hash> = None;
+        let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+        let mut ping_at = tokio::time::Instant::now();
+        if tx.send(line(json!({ "k": "hello" }))).await.is_err() {
+            return;
+        }
+        loop {
+            let woke = self.live_changed.notified();
+            tokio::pin!(woke);
+            woke.as_mut().enable();
+            let confirmed = self.confirm_done.notified();
+            tokio::pin!(confirmed);
+            confirmed.as_mut().enable();
+            let ids: HashSet<String> = self.live_ids().into_iter().collect();
+            for id in &ids {
+                let from = after.get(id).copied().unwrap_or(0);
+                let Ok(page) = self.live_page(Some(conn), Some(id), from) else { continue };
+                if page.role == "starting" {
+                    continue;
+                }
+                let state = (page.acting, page.bound);
+                if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
+                    continue;
+                }
+                said.insert(id.clone(), state);
+                after.insert(id.clone(), page.last.max(from));
+                let mut v = json!(page);
+                v["k"] = json!("live");
+                v["s"] = json!(id);
+                if tx.send(line(v)).await.is_err() {
+                    return;
+                }
+            }
+            // Sessions no longer live here: the page hears it once.
+            let gone: Vec<String> = after.keys().filter(|k| !ids.contains(*k)).cloned().collect();
+            for id in gone {
+                after.remove(&id);
+                said.remove(&id);
+                if tx.send(line(json!({ "k": "gone", "s": id }))).await.is_err() {
+                    return;
+                }
+            }
+            if view_at.elapsed() >= Duration::from_secs(VIEW_CHECK_SECS) {
+                view_at = tokio::time::Instant::now();
+                if let Ok(mut v) = self.page_view(None, None) {
+                    v["view"]["now"] = json!(0);
+                    v["view"]["since"] = json!(0);
+                    v["view"]["until"] = json!(0);
+                    let h = blake3::hash(&serde_json::to_vec(&v).unwrap_or_default());
+                    if view_hash.is_some_and(|o| o != h) && tx.send(line(json!({ "k": "view" }))).await.is_err() {
+                        return;
+                    }
+                    view_hash = Some(h);
+                }
+            }
+            if ping_at.elapsed() >= Duration::from_secs(PING_SECS) {
+                ping_at = tokio::time::Instant::now();
+                if tx.send(line(json!({ "k": "ping" }))).await.is_err() {
+                    return;
+                }
+            }
+            if tx.is_closed() {
+                return;
+            }
+            tokio::select! {
+                _ = woke => {}
+                _ = confirmed => {}
+                _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+            }
+        }
+    }
+
+    /// Leaving a join from the page that joined it.
+    fn joined_conn_leave(&self, conn: u64) {
+        self.joined_conn_closed(conn);
+    }
+
+    /// Refusing a held message from the page: through a window, with the message shown whole.
+    fn refuse_held_window(self: &Arc<Self>, id: &str) -> Result<ConfirmStarted> {
+        let held = self.inner.lock().unwrap().store.held()?;
+        let m = held.into_iter().find(|m| m.id == id).ok_or_else(|| anyhow!("That message is no longer held."))?;
+        let text = super::confirm::ConfirmText {
+            action: format!("Refuse a message from {}", m.from),
+            body: format!(
+                "{} wrote to {}:\n\n{}\n\nRefusing drops it and tells its sender. Confirm only if you just pressed \
+                 Refuse on your Huddle page.",
+                m.from,
+                m.to,
+                crate::live::mark_hidden(&m.body).0
+            ),
+            command: format!("{} page", crate::CLI),
+        };
+        let id = id.to_string();
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                if d.settle(std::slice::from_ref(&id), false)? == 0 {
+                    bail!("That message is no longer held.");
+                }
+                Ok("Refused: the message was dropped and its sender told.".into())
+            }),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

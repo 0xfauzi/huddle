@@ -19,6 +19,9 @@ data-encoding = "2"
 deunicode = { version = "=1.6.2", default-features = false }
 futures-lite = "2"
 getrandom = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 iroh = "1.4"
 iroh-mdns-address-lookup = "0.6"
 ring = "0.17"

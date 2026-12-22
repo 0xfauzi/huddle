@@ -304,6 +304,15 @@ pub fn one_line(s: &str, max: usize) -> String {
 }
 
 /// Text from a teammate with control characters (escape sequences) removed, keeping newlines and tabs.
+/// One line of a file as a page shows it: at most `max` characters, tabs kept, other control characters as `?`.
+pub fn one_line_keep(s: &str, max: usize) -> String {
+    let mut out: String = s.chars().take(max).map(|c| if c.is_control() && c != '\t' { '?' } else { c }).collect();
+    if s.chars().count() > max {
+        out.push_str(" [shortened]");
+    }
+    out
+}
+
 pub fn printable(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect()
 }

@@ -31,6 +31,7 @@ mod statusline;
 mod teamops;
 mod verify;
 mod watchfull;
+mod web;
 
 use crate::{
     config::Config,
@@ -202,6 +203,8 @@ pub struct Daemon {
     hist: history::Keeper,
     /// Woken on every live-session event, for `LiveSince` long-polls.
     live_changed: Notify,
+    /// The page's web server, its launches and its pages (see `web`). A leaf lock.
+    web: Mutex<web::Web>,
     /// The last hook event of each agent since this daemon started, for `huddle doctor` (see `diagnostics`).
     hooks_seen: Mutex<HashMap<String, HookSeen>>,
     /// The sessions whose hooks reached this daemon since it started, by key: whether the last one said its folder is
@@ -419,6 +422,7 @@ impl Daemon {
             live: Default::default(),
             hist: Default::default(),
             live_changed: Notify::new(),
+            web: Mutex::new(web::Web::at(paths::home().join("live"))),
             hooks_seen: Default::default(),
             heard: Default::default(),
             #[cfg(test)]
@@ -703,6 +707,7 @@ impl Daemon {
             }
             Request::LiveAct { session, action } => json!(self.live_act(conn, session, action).await?),
             Request::LiveStatus => json!(self.live_status()),
+            Request::PageOpen { join } => json!(self.page_open(join).await?),
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
             Request::GateShow => {
                 // `gate set`, `on`, `off` and `clear` ask for this once they have written the settings files.

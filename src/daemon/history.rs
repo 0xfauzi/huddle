@@ -545,7 +545,7 @@ impl Daemon {
             by_session.entry((e.origin.clone(), e.ev.session.clone())).or_default().push(e);
         }
         let kept = self.hist.with(|h| h.sessions_between(since, until)).unwrap_or_default();
-        let live_ids = self.live_ids();
+        let live_ids = self.live_running_ids();
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -812,6 +812,61 @@ impl Daemon {
     /// What the page does that the daemon had no action for. A raising action (passing on a held message, answering
     /// an agent's question) opens a window this person confirms in; refusing, taking back a right and writing act at
     /// once.
+    /// The lines one turn changed in one file, from the snapshots before and after it (`whole`: the file as it was
+    /// after the turn, with the turn's added lines marked). Only for a session this person is in, only for a turn of
+    /// it, and only for a file the turn lists, so a file the redaction rules hide is never read.
+    pub(super) async fn turn_diff(
+        &self,
+        session: &str,
+        turn: i64,
+        path: &str,
+        whole: bool,
+    ) -> Result<serde_json::Value> {
+        if self.hist.with(|h| h.role(session)).flatten().is_none() {
+            bail!("not in that session");
+        }
+        let trees = self.hist.with(|h| h.snap_trees(turn)).flatten().filter(|t| t.session == session);
+        let Some(trees) = trees else { bail!("That turn is not kept here.") };
+        let files = self.hist.with(|h| h.files(turn)).unwrap_or_default();
+        if !files.iter().any(|f| f.path == path) {
+            bail!("That file is not one this turn changed.");
+        }
+        let (Some(store), Some(before), Some(after)) = (trees.store, trees.before, trees.after) else {
+            bail!("The lines of this turn were not counted.");
+        };
+        let snaps = self.hist.snaps.lock().unwrap().clone().ok_or_else(|| anyhow!("No snapshots are kept here."))?;
+        let limit = Duration::from_secs(10);
+        let diff = snaps.file_diff(&store, &before, &after, path, if whole { 0 } else { 3 }, limit).await?;
+        let (lines, binary) = diff_lines(&diff);
+        if binary {
+            return Ok(serde_json::json!({ "binary": true, "lines": [] }));
+        }
+        if !whole {
+            let cut = lines.len() > MAX_DIFF_LINES;
+            return Ok(
+                serde_json::json!({ "lines": lines.into_iter().take(MAX_DIFF_LINES).collect::<Vec<_>>(), "cut": cut }),
+            );
+        }
+        let added: BTreeSet<i64> = lines.iter().filter(|l| l.t == "+").map(|l| l.n).collect();
+        let Some(bytes) = snaps.show(&store, &after, path, limit).await? else {
+            return Ok(serde_json::json!({ "gone": true, "lines": [] }));
+        };
+        if bytes.contains(&0) {
+            return Ok(serde_json::json!({ "binary": true, "lines": [] }));
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        let all: Vec<DiffLine> = text
+            .lines()
+            .enumerate()
+            .map(|(i, l)| {
+                let n = i as i64 + 1;
+                DiffLine { n, t: if added.contains(&n) { "+" } else { " " }.into(), s: util::one_line_keep(l, 1000) }
+            })
+            .collect();
+        let cut = all.len() > MAX_WHOLE_LINES;
+        Ok(serde_json::json!({ "lines": all.into_iter().take(MAX_WHOLE_LINES).collect::<Vec<_>>(), "cut": cut }))
+    }
+
     pub(super) async fn view_act(self: &Arc<Self>, a: h::ViewAction) -> Result<h::ViewActed> {
         use h::ViewAction as A;
         let plain = |said: String| Ok(h::ViewActed { said, confirm: None });
@@ -1288,5 +1343,92 @@ mod tests {
         let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
         assert!(marks.iter().any(|m| m.kind == "driver" && m.person == "alice"), "{marks:?}");
         assert_eq!(d.hist.with(|h| h.role("LIVE1")).unwrap().unwrap(), ("guest".to_string(), "bob".to_string()));
+    }
+}
+
+/// The most lines of one file's change the page gets, and of a whole file (choices).
+const MAX_DIFF_LINES: usize = 2000;
+const MAX_WHOLE_LINES: usize = 5000;
+
+/// One line of a turn's change: `t` is `+` (added), `-` (removed), ` ` (around a change) or `~` (lines left out
+/// between two changes); `n` its number (the old file's for a removed line).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub(super) struct DiffLine {
+    pub n: i64,
+    pub t: String,
+    pub s: String,
+}
+
+/// A unified diff's lines, and whether git called the file binary.
+pub(super) fn diff_lines(diff: &str) -> (Vec<DiffLine>, bool) {
+    let (mut out, mut old, mut new, mut started) = (Vec::new(), 0i64, 0i64, false);
+    for l in diff.lines() {
+        if l.starts_with("Binary files ") {
+            return (Vec::new(), true);
+        }
+        if let Some(h) = l.strip_prefix("@@ -") {
+            let mut parts = h.split(' ');
+            let a = parts.next().unwrap_or("0");
+            let b = parts.next().unwrap_or("+0").trim_start_matches('+');
+            old = a.split(',').next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            new = b.split(',').next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            if started {
+                out.push(DiffLine { n: new, t: "~".into(), s: String::new() });
+            }
+            started = true;
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        let (t, rest) = l.split_at(l.char_indices().nth(1).map_or(l.len(), |(i, _)| i));
+        let s = util::one_line_keep(rest, 1000);
+        match t {
+            "+" => {
+                out.push(DiffLine { n: new, t: "+".into(), s });
+                new += 1;
+            }
+            "-" => {
+                out.push(DiffLine { n: old, t: "-".into(), s });
+                old += 1;
+            }
+            " " => {
+                out.push(DiffLine { n: new, t: " ".into(), s });
+                old += 1;
+                new += 1;
+            }
+            _ => {}
+        }
+    }
+    (out, false)
+}
+
+#[cfg(test)]
+mod diff_tests {
+    use super::diff_lines;
+
+    #[test]
+    fn a_unified_diff_becomes_numbered_lines() {
+        let d = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n@@ -10,2 +10,3 @@ fn f\n x\n+y\n z\n";
+        let (l, bin) = diff_lines(d);
+        assert!(!bin);
+        let got: Vec<(i64, &str, &str)> = l.iter().map(|x| (x.n, x.t.as_str(), x.s.as_str())).collect();
+        assert_eq!(
+            got,
+            [
+                (1, " ", "a"),
+                (2, "-", "b"),
+                (2, "+", "B"),
+                (3, " ", "c"),
+                (10, "~", ""),
+                (10, " ", "x"),
+                (11, "+", "y"),
+                (12, " ", "z")
+            ]
+        );
+        assert!(diff_lines("Binary files a/x and b/x differ\n").1);
+        // A line with a control character in it stays one line, marked.
+        let (l, _) = diff_lines("@@ -0,0 +1 @@\n+a\u{1b}[31mb\n");
+        assert_eq!(l[0].s, "a?[31mb");
     }
 }
