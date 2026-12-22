@@ -636,8 +636,9 @@ def part_nowindow():
         P.click("alice", "Network, storage")
         P.see("alice", "What this computer keeps")
         t = P.text("alice")
-        P.check("the rare ones: shown, looking on this network, say so, the window named once", "Shown needs Huddle\u2019s window" in t and "More days or more events need the window too" in t
-                and t.count("which cannot open on this computer") == 1, t[-1500:])
+        P.check("the rare ones: shown, looking on this network, say so, the window named once", "Shown needs the window too" in t and "More days or more events need the window too" in t
+                and t.count("which cannot open on this computer") == 1,
+                [t[max(0, m.start() - 200):m.end()] for m in re.finditer("which cannot open on this computer", t)] or t[-1500:])
         number(P, "alice", "Days kept", 30)
         P.see("alice", "Between 1 and 14.")
         P.check("a number that shows teammates more cannot go above what it is",
