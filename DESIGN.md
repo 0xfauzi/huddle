@@ -3078,6 +3078,29 @@ This computer:
 
 Measured in `tests/e2e/actions.py` (two computers, the debug window, a stand-in for Claude Code; about 30 s).
 
+### Data for the drawings
+
+Phase 9. What the screens draw that the routes above did not serve: each person's sessions over the days the
+activity log keeps, with the stretches this person was in one of them with its owner (`GET /api/team/days`,
+`src/daemon/web/days.rs`); the other session behind each changed file two sessions share (`overlaps` in the view);
+sessions per folder (`ran` in `GET /api/folders`); whether Huddle's window can open here, the version, the system and
+whether Huddle is in the applications (`GET /api/team`); per computer, whether and when words were compared
+(`GET /api/people`); the approval record as rows (`GET /api/record/rows`); the fonts' licence. Shapes in
+docs/page.md, "Data for the drawings".
+
+What is true and what is not known. All of it is read from what this computer keeps: the activity log, history (join
+and leave marks of live sessions this person was in), the comparison records, the approval record and the signed team
+state. A teammate's session is held again to the projects as they stand when the page asks, so a project that ended
+or a person taken out of one takes their work off the drawing at once, before the log is pruned. What was never kept
+is `null`: who let a computer in, for a team state without its admission; a folder for a hook-only session from
+before this version. Two things are recorded from now on, in a way older stores still open with: the folder of each
+session of this computer's (`activity_sessions.cwd`, local only), and when a teammate's computer was last heard
+from (`seen:<key>` in the store, written when its link closes and every 5 minutes, a choice), so a computer that has
+been offline since before a restart is not shown with no time. A session counts as running only if it has said
+something in the last hour (a choice); else it ends at its last event, which may be early, never late.
+
+Measured in `tests/e2e/page_data.py` (two computers, about 45 s).
+
 ### Opening Huddle without a terminal
 
 Phase 9, part 3. A person opens Huddle as they open any program, and the page does the rest.

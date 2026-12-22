@@ -84,7 +84,7 @@ impl Default for Keeper {
 }
 
 impl Keeper {
-    fn with<T>(&self, f: impl FnOnce(&History) -> Result<T>) -> Option<T> {
+    pub(super) fn with<T>(&self, f: impl FnOnce(&History) -> Result<T>) -> Option<T> {
         let db = self.db.lock().unwrap();
         match f(&db) {
             Ok(v) => Some(v),
@@ -620,6 +620,7 @@ impl Daemon {
         let keep_ms = self.cfg().history.keep_ms();
         let team = self.team_state();
         let me = self.key.public().to_string();
+        let scope = team.as_ref().map(|t| t.scope(&self.key.public()));
         let machines = self.machines();
         let online: BTreeMap<String, bool> =
             machines.iter().map(|m| (m.endpoint.clone(), m.online || m.is_me)).collect();
@@ -741,6 +742,31 @@ impl Daemon {
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();
+            let overlap_refs: Vec<h::OverlapRef> = overlaps
+                .iter()
+                .filter_map(|o| {
+                    let other = if o.a.session == id && o.a.origin == origin {
+                        &o.b
+                    } else if o.b.session == id && o.b.origin == origin {
+                        &o.a
+                    } else {
+                        return None;
+                    };
+                    let visible = other.person == self.person
+                        || other
+                            .origin
+                            .parse::<iroh::EndpointId>()
+                            .ok()
+                            .is_some_and(|e| scope.as_ref().is_some_and(|s| s.covers(Some(o.repo.as_str()), &e)));
+                    visible.then(|| h::OverlapRef {
+                        file: o.target.clone(),
+                        session: other.session.clone(),
+                        person: other.person.clone(),
+                        at: o.at,
+                    })
+                })
+                .take(50)
+                .collect();
             let live = live_ids.contains(&id);
             let status = doing.get(&id).cloned();
             let mut sv = h::SessionView {
@@ -768,6 +794,7 @@ impl Daemon {
                 activity: activity.into_iter().collect(),
                 files,
                 also_changing,
+                overlaps: overlap_refs,
                 messages: 0,
                 strand: None,
             };

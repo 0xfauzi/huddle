@@ -1680,6 +1680,9 @@ impl Net {
         if let Some(r) = self.remote.lock().unwrap().get_mut(&peer) {
             r.last_seen = util::now_ms();
         }
+        if let Some(daemon) = self.daemon.upgrade() {
+            daemon.seen_note(&peer, util::now_ms(), true);
+        }
         writer.abort();
         paths.abort();
         conn.close(0u32.into(), b"bye");
@@ -1703,6 +1706,7 @@ impl Net {
             Wire::State { state } => daemon.merge_state(&state),
             Wire::Presence { presence } => {
                 let rem = Remote { presence: tidy_presence(presence), last_seen: util::now_ms(), online: true };
+                daemon.seen_note(&peer, rem.last_seen, false);
                 // Activity frames go on this link from now on, and the first time it says so, this machine asks for
                 // what it missed: it is new, back, or reconnected.
                 let first = {

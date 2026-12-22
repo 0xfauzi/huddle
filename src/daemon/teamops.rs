@@ -22,6 +22,10 @@ fn is_private(ip: std::net::IpAddr) -> bool {
     }
 }
 
+/// How often a teammate's computer's last presence is written down while its link is up (a choice): the time shown
+/// for a computer offline since before a restart is at most this much early.
+const SEEN_EVERY_MS: i64 = 300_000;
+
 impl Daemon {
     pub fn team_state(&self) -> Option<TeamState> {
         self.inner.lock().unwrap().team.clone()
@@ -556,6 +560,23 @@ impl Daemon {
         })
     }
 
+    /// Keeps when `peer` was last heard from, so a computer offline since before this daemon started still has a time:
+    /// at once when its link closes (`now`), else at most every `SEEN_EVERY_MS`.
+    pub(crate) fn seen_note(&self, peer: &EndpointId, at: i64, now: bool) {
+        let key = format!("seen:{peer}");
+        let g = self.inner.lock().unwrap();
+        let kept = g.store.get(&key).ok().flatten().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        if at > kept && (now || at - kept >= SEEN_EVERY_MS) {
+            let _ = g.store.set(&key, &at.to_string());
+        }
+    }
+
+    /// When `peer` was last heard from, as kept by `seen_note`.
+    pub(super) fn seen_kept(&self, peer: &EndpointId) -> Option<i64> {
+        let g = self.inner.lock().unwrap();
+        g.store.get(&format!("seen:{peer}")).ok().flatten().and_then(|v| v.parse::<i64>().ok()).filter(|t| *t > 0)
+    }
+
     /// Every team machine with how it is reached; just this one when not in a team.
     pub(super) fn machines(&self) -> Vec<MachineInfo> {
         let me = self.key.public();
@@ -588,7 +609,11 @@ impl Daemon {
                 online: net.as_ref().is_some_and(|n| n.is_online(&m.endpoint)),
                 link: link.as_ref().map(|l| if l.relay { "relay" } else { "direct" }.to_string()),
                 rtt_ms: link.map(|l| l.rtt_ms),
-                last_seen: remotes.get(&m.endpoint).map(|r| r.last_seen).filter(|t| *t > 0),
+                last_seen: remotes
+                    .get(&m.endpoint)
+                    .map(|r| r.last_seen)
+                    .filter(|t| *t > 0)
+                    .or_else(|| self.seen_kept(&m.endpoint)),
                 verified: verified.contains_key(&m.person),
                 has_proof: team.has_proof(&m.endpoint),
                 keys: crate::verify::machine_status(&m.person, &m.endpoint, &self.person, &checks),

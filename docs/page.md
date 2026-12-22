@@ -119,6 +119,52 @@ The reference's checks:
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
 
 
+## Data for the drawings (phase 9)
+
+What the screens read beyond the routes in DESIGN.md, "The page's actions". Every field is additive; nothing that
+existed changed shape. Times are ms since the epoch (UTC): the page cuts days on its own clock. Each route keeps the
+checks every page route has. Where Huddle does not know something it says `null`, never a guess. Nothing about work
+in a repository no project of this person's (shared with its owner) lists appears, in a list or in a count.
+
+- `GET /api/team/days` (`src/daemon/web/days.rs`): `{now, from, keep_days, cut, sessions: [{id, person, machine,
+  agent, label, start, end, last_at, project, together, with?}]}`. Every session the activity log holds
+  (`activity.keep_days`, 14 by default); `from` is the later of now minus those days and the log's oldest row. A
+  teammate's session is listed only if a project this computer and that session's computer are both in lists its
+  repository now (the log is held to the projects as they stand, whatever it was given before); `project` is the first
+  such project by name. This person's own sessions are listed with the first of their projects that lists the
+  repository, or `null`. `end` is `null` only while it runs: no end event after its start, its computer online, and
+  an event in the last hour (a choice); else its last event. `together`: `[[from, to], ...]`, the stretches this
+  person and `person` were both in the session, from the join and leave marks history keeps of a live session this
+  person joined as a guest (empty when there are none, and for this person's own sessions). `with`, on a live session
+  this person hosted: `[{person, together}]` for each person who joined it. Sessions history kept that the log no
+  longer has are listed from history. At most 20000 sessions, the latest, with `cut: true`.
+- `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
+  session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
+  later of the two changes); only where this person may see the other session. At most 50 a session.
+- `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms]}]` and `since`: each folder this computer's
+  sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
+  name (`null` outside a git repository) and when each of its sessions in the last 14 days started. The folder is kept
+  with the session's activity id from this version on (`activity_sessions.cwd`, on this computer only); a session
+  only its hooks knew, from before, has no folder and is not here.
+- `GET /api/team`: also `window: {ok, why}` (whether Huddle's window can open on this computer now, from the check
+  `huddle doctor` runs, which opens no window; `why` in plain words when it cannot), `version`, `app` (Huddle's entry
+  is in this person's applications) and `os` (`mac`, `windows`, `linux`).
+- `GET /api/people`: each computer also has `compared` (whether this computer compared words that cover that
+  computer's key as it is in the team now; `null` for this person's own) and `compared_at` (when, from the record of
+  the comparison; `null` when not compared). `last_seen` of a teammate's computer is kept across a restart (written
+  when its link closes, and every 5 minutes while it is up), so a computer offline since before Huddle started still
+  has a time, at most 5 minutes early; one never seen has `null`.
+- `GET /api/record/rows?days=N` (1 to 366; 0 or none: all) or `?since=ms`: `{count, since, from, cut, rows: [{id, at,
+  person, where, repo, tool, summary, asked_here, answer, by, note}]}`. One row per request this computer's record
+  holds: asked by an agent here (`asked_here: true`) or asked of this person. `answer`: `allowed`, `refused`,
+  `timeout`, `no-approver`, `busy`, `withdrawn`, or `null` while it waits; the first ending counts. `summary` is the
+  first line of the call as the window showed it, at most 80 characters (`null` in a copy without inputs). `count`
+  and `since` cover the whole record. At most 2000 rows, the latest, with `cut`. A `days` that is not a number is 400.
+- `GET /api/licence`: `{text}`, the fonts' licence (`src/web/OFL.txt`).
+
+Not here, because another part builds it: the relay (`team.relay`, the `relay` field of `POST /api/team/start`,
+`POST /api/relay/test`), from the relay work on its own branch.
+
 ## Where the build differs, and why
 
 - **Names of sessions.** A session with no name (one known only from its hooks) is shown as its agent and the last four

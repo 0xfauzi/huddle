@@ -83,6 +83,20 @@ fn refused(e: anyhow::Error, words: bool) -> Response {
     reply_json(json!({ "error": format!("{e:#}"), "refusal": refusal }))
 }
 
+/// Whether Huddle's window can open on this computer now, as `huddle doctor` finds it: `{ok, why}`, `why` in plain
+/// words when it cannot. Opens no window.
+pub(super) fn window_state(c: &crate::proto::WindowCheck) -> Value {
+    let found = c.found.as_ref().filter(|p| std::path::Path::new(p).exists());
+    let why = match (&c.not_ready, found) {
+        (Some(why), _) => {
+            Some(format!("Huddle cannot open its window on this computer: {}.", why.trim_end_matches('.')))
+        }
+        (None, None) => Some(format!("Huddle cannot open its window on this computer: no {} was found.", c.helper)),
+        (None, Some(_)) => None,
+    };
+    json!({ "ok": why.is_none(), "why": why })
+}
+
 impl Daemon {
     /// `GET /api/team`: whether this computer is in a team, and who it is; before a team, the name Huddle would take.
     pub(super) fn page_team(&self) -> Value {
@@ -101,6 +115,10 @@ impl Daemon {
             "me": self.person,
             "machine": self.machine,
             "default_name": Config::load().person(),
+            "window": window_state(&crate::daemon::confirm::window_check()),
+            "version": env!("CARGO_PKG_VERSION"),
+            "app": crate::setup::app_entry_installed(),
+            "os": if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" },
         })
     }
 

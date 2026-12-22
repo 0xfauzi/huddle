@@ -166,6 +166,13 @@ impl Scope {
         self.shared(peer).any(|p| p.lists(a) && p.lists(b))
     }
 
+    /// The names of the projects this machine and `peer` are both in that cover `repo`, in name order.
+    pub fn shared_names(&self, repo: Option<&str>, peer: &EndpointId) -> Vec<String> {
+        let mut v: Vec<String> = self.shared(peer).filter(|p| p.lists(repo)).map(|p| p.name.clone()).collect();
+        v.sort();
+        v
+    }
+
     /// The names of this machine's projects that cover `repo`.
     pub fn names(&self, repo: Option<&str>) -> Vec<String> {
         self.projects.iter().filter(|p| p.has(&self.me) && p.lists(repo)).map(|p| p.name.clone()).collect()
