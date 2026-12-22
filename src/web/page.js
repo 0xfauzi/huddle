@@ -161,7 +161,7 @@ function widths(){const W=$('#scroll').clientWidth,sm=W<900,g=sm?16:172,pad=sm?1
  if(U.level!=='session')return[g,...S.turns.map(t=>t.id===U.sel?free-strip*(n-1):strip),now];
  if(n===1)return[g,free,now];
  const cur=sm&&W<520?free*.62:Math.min(270,free*.34);let each=(free-cur)/(n-1);if(each>=118)return[g,...S.turns.map((t,i)=>i===n-1?cur:each),now];
- let fit=Math.max(0,Math.floor((free-cur-strip*(n-1))/(130-strip)));const rest=(free-cur-fit*130)/Math.max(1,n-1-fit);if(rest<34&&n>14){const c=Math.min(250,free*.4),k=sm?0:Math.max(1,Math.floor((free-c-free*.52)/126)),P=free-c-k*126;return[g,...squeeze(n-1-k,P,null,k,c),now]}
+ let fit=Math.max(0,Math.floor((free-cur-strip*(n-1))/(130-strip)));const rest=(free-cur-fit*130)/Math.max(1,n-1-fit);if(rest<34&&n>14){const c=sm&&W<520?free*.62:Math.min(250,free*.4),k=sm?0:Math.max(1,Math.floor((free-c-free*.52)/126)),P=free-c-k*126;return[g,...squeeze(n-1-k,P,null,k,c),now]}
  return[g,...S.turns.map((t,i)=>i===n-1?cur:i>=n-1-fit?130:rest),now]}
 function tick(p,n,w){const H=n?Math.min(15,5+2.3*Math.sqrt(n)):3.5,b=n?Math.min(5,Math.max(2,w-2)):Math.min(3.5,w-1),s=sv('svg',{width:w,height:16,'aria-hidden':'true'});s.append(sv('rect',{x:((w-b)/2).toFixed(1),y:(16-H)/2,width:Math.max(.5,b).toFixed(1),height:H.toFixed(1),rx:b/2,style:`fill:${n?col(p):'var(--dot)'}`}));return s}
 /* every line of code keeps its shape: one mark per word. Without the lines (a guest, or none counted), one mark for the size */
@@ -391,8 +391,7 @@ function braid(time){if(U.level==='project'||!S)return;const B=$('#braid'),ends=
  /* the strand carries people only: what a turn did is said in words in its column, never as marks to decode. While
     the agent works (not while a request waits for someone) a light runs along the driver's strand of that turn. */
  S.turns.forEach((t,i)=>{const[a,b]=C[i];if(t.st!=='works'||!S.live||S.req||still.matches||b-a<70)return;const si=segs.findIndex(x=>i<=x.l),ends1=segs[si].l===i&&(seq[si+1]??S.driver)!==seq[si],f=a+14,L=(ends1?b-2*J(si+1):b-10)-f-26;if(L<30)return;const u=(time/1300)%1,c=f+22+(L-22)*u,fade=Math.sin(Math.PI*u);Q.append(sv('rect',{x:c-22,y:mid-1.5,width:44,height:3,rx:1.5,style:`fill:var(--bg);opacity:${(.7*fade).toFixed(2)}`}))});
- S.turns.forEach((t,i)=>{const[a,b]=C[i];if(b-a>=34||a>reach)return;if(t.id===1||t.id%10===0&&S.turns.length-t.id>3){const n1=sv('text',{x:(a+b)/2,y:mid-off*.5-15,'text-anchor':'middle',style:'font:400 13px Host;fill:var(--mid)'});n1.textContent=t.id;Q.append(n1)}
-  if(t.via&&t.by!==t.drv)Q.append(sv('path',{d:`M${(a+b)/2} ${mid+8}V${mid+off*.5}`,style:`stroke:${col(t.by)};fill:none`,'stroke-width':2.2}))});
+ S.turns.forEach((t,i)=>{const[a,b]=C[i];if(b-a>=34||a>reach)return;if(t.id===1||t.id%10===0&&S.turns.length-t.id>3){const n1=sv('text',{x:(a+b)/2,y:mid-off*.5-15,'text-anchor':'middle',style:'font:400 13px Host;fill:var(--mid)'});n1.textContent=t.id;Q.append(n1)}});
  if(hotFile!=null)S.turns.forEach((t,i)=>{if(t.n[hotFile]){const[a,b]=C[i],x=Math.min((a+b)/2,a+6);Q.append(sv('circle',{cx:b-a<34?(a+b)/2:x,cy:b-a<34?mid+off*.5+16:mid-off-15,r:2.6,style:'fill:var(--ink)'}))}});
  if(hot&&C[hot-1]&&C[hot-1][1]-C[hot-1][0]<34){const[a,b]=C[hot-1],x=(a+b)/2;Q.append(sv('path',{d:`M${x} 2V${mid+16}`,style:'stroke:var(--ink);fill:none','stroke-width':1.5,'stroke-linecap':'round'}))}
  else if(hot){const i=S.turns.findIndex(t=>t.id===hot);if(i>=0){const[a,b]=C[i],y=mid-off-15;Q.append(sv('path',{d:`M${a+1} ${y}H${Math.max(a+6,b-14)}`,style:'stroke:var(--ink);fill:none','stroke-width':2,'stroke-linecap':'round'}))}}
