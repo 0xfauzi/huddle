@@ -1515,17 +1515,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Relay { what: Some(RelayCmd::Key), .. } => println!("{}", link.call::<String>(Request::RelayKey).await?),
         Cmd::Relay { what: Some(RelayCmd::Host { port, address, off, anyway }), .. } => {
             let req = Request::OwnRelay { host: Some(!off), port, address, anyway };
-            let out: String = link.call(req).await?;
-            println!("{}", shown(&out));
-            // Making it the team's relay restarts the daemon.
-            if !off && out.contains("The team now uses") {
-                wait_exit(daemon_pid()).await;
-            }
+            relay_acted(&link, req).await?;
         }
         Cmd::Relay { what: Some(RelayCmd::Serve { .. }), .. } => unreachable!("served in main"),
         Cmd::Relay { url: None, .. } => {
             let req = Request::OwnRelay { host: None, port: None, address: None, anyway: false };
-            println!("{}", shown(&link.call::<String>(req).await?));
+            relay_acted(&link, req).await?;
         }
         Cmd::Relay { url: Some(url), anyway, what: None } => {
             let choice = match url.trim() {
@@ -1534,8 +1529,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 u => RelayChoice::Own { url: u.to_string() },
             };
             let relays = Some(RelaySet { choice, unchecked: anyway });
-            println!("{}", shown(&link.call::<String>(Request::SetRelay { url: None, relays }).await?));
-            wait_exit(daemon_pid()).await;
+            relay_acted(&link, Request::SetRelay { url: None, relays }).await?;
         }
         Cmd::Folder { path, state } => {
             let off = state == "off";
@@ -2870,6 +2864,26 @@ async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: b
         r = stream => r,
         r = keys => r,
     }
+}
+
+/// `huddle relay ...`: does it, or waits for the window it needs. A new relay for the team restarts the daemon.
+async fn relay_acted(link: &std::sync::Arc<Link>, req: Request) -> Result<()> {
+    let pid = daemon_pid();
+    let acted: LiveActed = link.call(req).await?;
+    let changed = match acted.confirm {
+        Some(c) => match confirm_flow(link, c, false).await? {
+            ConfirmState::Confirmed => true,
+            _ => std::process::exit(1),
+        },
+        None => {
+            println!("{}", shown(&acted.said));
+            acted.said.contains("The team now uses")
+        }
+    };
+    if changed {
+        wait_exit(pid).await;
+    }
+    Ok(())
 }
 
 async fn confirm_flow(link: &std::sync::Arc<Link>, started: ConfirmStarted, json: bool) -> Result<ConfirmState> {

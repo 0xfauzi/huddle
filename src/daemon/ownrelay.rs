@@ -2,12 +2,12 @@
 //! does for the team's relay: send it the team's member list, so that Huddle's own relay knows whom to let in (see
 //! `crate::relay`, and DESIGN.md, "Huddle's own relay").
 
-use super::{Daemon, log};
+use super::{Daemon, confirm::ConfirmText, log};
 use crate::{
     CLI,
     net::{self, Wire},
     paths,
-    proto::{RelayChoice, RelaySet},
+    proto::{LiveActed, RelayChoice, RelaySet},
     relay::{self, Introduced},
     team::TeamState,
 };
@@ -287,6 +287,112 @@ impl Daemon {
             Some(false) => self.host_off(anyway).await,
             Some(true) => self.host_on(port, address, anyway, false).await,
         }
+    }
+
+    /// `huddle relay URL | none`, or any program on this computer's socket: once the team has other computers, the
+    /// person confirms it in Huddle's window, as on the page, since the relay learns who is in the team and carries
+    /// their traffic. An address where nothing answers is refused before that (`unchecked`: not).
+    pub(super) async fn relay_asked(self: &Arc<Self>, relays: RelaySet) -> Result<LiveActed> {
+        let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        if self.alone(&team) {
+            return Ok(LiveActed { said: self.set_relay(relays).await?, confirm: None });
+        }
+        let url = relays.choice.url().map(String::from);
+        if let Some(u) = url.as_deref().filter(|_| !relays.unchecked)
+            && relay::serves(u, &team).await? == Some(false)
+        {
+            bail!(relay::not_served(u, &team));
+        }
+        let command = format!("{CLI} relay {}", url.as_deref().unwrap_or("none"));
+        let text = self.relay_text(&team, None, url.as_deref(), command);
+        let c =
+            self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { d.set_relay(relays).await })))?;
+        Ok(LiveActed { said: String::new(), confirm: Some(c) })
+    }
+
+    /// `huddle relay host`, as `relay_asked`. Stopping it, asking about it, and testing again the one the team uses
+    /// need no window.
+    pub(super) async fn own_relay_asked(
+        self: &Arc<Self>,
+        host: Option<bool>,
+        port: Option<u16>,
+        address: Option<String>,
+        anyway: bool,
+    ) -> Result<LiveActed> {
+        let ask = match self.team_state() {
+            Some(t) if host == Some(true) && !self.alone(&t) => {
+                let same = setting()
+                    .filter(|s| port.is_none_or(|p| p == s.port) && address.as_ref().is_none_or(|a| *a == s.address));
+                let uses = |s: &Setting| t.meta.body.relay.as_deref() == Some(url(&s.address, s.port).as_str());
+                (!same.as_ref().is_some_and(uses)).then_some(t)
+            }
+            _ => None,
+        };
+        let Some(team) = ask else {
+            return Ok(LiveActed { said: self.own_relay(host, port, address, anyway).await?, confirm: None });
+        };
+        let port = port.or(setting().map(|s| s.port)).unwrap_or(relay::DEFAULT_PORT);
+        let address = address.or_else(|| self.relay_address()).ok_or_else(|| {
+            anyhow!("say which address teammates reach this computer at: `{CLI} relay host --address ADDRESS`")
+        })?;
+        let at = url(&address, port);
+        let text = self.relay_text(&team, Some(&at), None, format!("{CLI} relay host"));
+        let then = Box::new(move |d: Arc<Daemon>| {
+            Box::pin(async move { d.host_on(Some(port), Some(address), anyway, false).await }) as _
+        });
+        Ok(LiveActed { said: String::new(), confirm: Some(self.begin_confirm_async(text, then)?) })
+    }
+
+    /// Whether this is the team's only computer: then its relay is nobody else's matter yet.
+    fn alone(&self, team: &TeamState) -> bool {
+        let me = self.key.public();
+        !team.active().any(|m| m.endpoint != me)
+    }
+
+    /// The window that changes the team's relay: to this computer (`here`, its address), a server (`url`), or none.
+    pub(super) fn relay_text(
+        &self,
+        team: &TeamState,
+        here: Option<&str>,
+        url: Option<&str>,
+        command: String,
+    ) -> ConfirmText {
+        let me = self.key.public();
+        let offline: Vec<String> = team
+            .active()
+            .filter(|m| m.endpoint != me && !self.net().is_some_and(|n| n.is_online(&m.endpoint)))
+            .map(|m| format!("{}/{}", m.person, m.machine))
+            .collect();
+        let name = team.shown_name();
+        let sees = "It sees which of the team's computers connect, and their names, never what they say.";
+        let mut lines = vec![match (here, url) {
+            (Some(a), _) => format!(
+                "This computer becomes the relay of the whole team {name}, at {a}: when two computers cannot reach each \
+                 other directly, they go through it. {sees} While this computer sleeps or is off, the team has no \
+                 relay. Huddle first checks that it can be reached.",
+            ),
+            (None, Some(u)) => format!(
+                "The whole team {name} goes through the relay {u} when two computers cannot reach each other directly. \
+                 {sees} Huddle first checks that the relay answers.",
+            ),
+            (None, None) => format!(
+                "The whole team {name} uses no relay: computers that cannot reach each other directly (on the same \
+                 network, or over a VPN) do not connect.",
+            ),
+        }];
+        lines.push("Team links made before stop working; the team link changes.".into());
+        if !offline.is_empty() {
+            lines.push(format!(
+                "Offline now, so they do not hear of it: {}. When back, each must be set to the same relay.",
+                offline.join(", ")
+            ));
+        }
+        lines.push(
+            "Huddle restarts on this computer for this, which ends sessions running live here and sessions here that \
+             teammates joined."
+                .into(),
+        );
+        ConfirmText { action: format!("Change the relay of {name}"), body: lines.join("\n\n"), command }
     }
 
     /// The relay the team goes through, as the page shows it: on this computer, at an address, or none.

@@ -637,14 +637,19 @@ pub async fn introduce(url: &str, team: &TeamState, key: &iroh::SecretKey) -> Re
             Ok(Introduced::Served(n as usize))
         }
         StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Ok(Introduced::NotHuddle),
-        StatusCode::FORBIDDEN if text.starts_with(NOT_SERVED.as_bytes()) => bail!(
-            "relay {url} does not serve this team: whoever runs it adds the team with `{} relay serve --team {}` (or \
-             HUDDLE_RELAY_TEAMS)",
-            crate::CLI,
-            team_key(team)
-        ),
+        StatusCode::FORBIDDEN if text.starts_with(NOT_SERVED.as_bytes()) => bail!(not_served(url, team)),
         s => bail!("relay {url} refused the team's member list ({s}): {}", String::from_utf8_lossy(&text).trim()),
     }
+}
+
+/// What a person is told of a relay that does not serve their team.
+pub fn not_served(url: &str, team: &TeamState) -> String {
+    format!(
+        "relay {url} does not serve this team: whoever runs it adds the team with `{} relay serve --team {}` (or \
+         HUDDLE_RELAY_TEAMS)",
+        crate::CLI,
+        team_key(team)
+    )
 }
 
 /// Whether the relay at `url` is Huddle's own and, if so, whether it serves the team founded by `founder_entry`'s founder:

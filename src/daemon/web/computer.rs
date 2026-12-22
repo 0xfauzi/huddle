@@ -686,42 +686,9 @@ impl Daemon {
         if here.is_none() && team.meta.body.relay == url {
             bail!(if url.is_some() { "The team uses that relay already." } else { "The team has no relay now." });
         }
-        let me = self.key.public();
-        let offline: Vec<String> = team
-            .active()
-            .filter(|m| m.endpoint != me && !self.net().is_some_and(|n| n.is_online(&m.endpoint)))
-            .map(|m| format!("{}/{}", m.person, m.machine))
-            .collect();
-        let name = team.shown_name();
-        let sees = "It sees which of the team's computers connect, and their names, never what they say.";
-        let mut lines = vec![match (&here, &url) {
-            (Some(a), _) => format!(
-                "This computer becomes the relay of the whole team {name}, at {a}: when two computers cannot reach each \
-                 other directly, they go through it. {sees} While this computer sleeps or is off, the team has no \
-                 relay. Huddle first checks that it can be reached.",
-            ),
-            (None, Some(u)) => format!(
-                "The whole team {name} goes through the relay {u} when two computers cannot reach each other directly. \
-                 {sees} Huddle first checks that the relay answers.",
-            ),
-            (None, None) => format!(
-                "The whole team {name} uses no relay: computers that cannot reach each other directly (on the same \
-                 network, or over a VPN) do not connect.",
-            ),
-        }];
-        lines.push("Team links made before stop working; the team link changes.".into());
-        if !offline.is_empty() {
-            lines.push(format!(
-                "Offline now, so they do not hear of it: {}. When back, each must be set to the same relay.",
-                and_list(&offline)
-            ));
-        }
-        lines.push(
-            "Huddle restarts on this computer for this, which ends sessions running live here and sessions here that \
-             teammates joined."
-                .into(),
-        );
-        let text = page_text(format!("Change the relay of {name}"), &lines);
+        let mut text =
+            self.relay_text(&team, here.as_deref(), url.as_deref(), crate::daemon::confirm::ON_THE_PAGE.into());
+        text.body = format!("{}\n\n{}", text.body, super::actions::ONLY_IF);
         self.begin_confirm_async(
             text,
             Box::new(move |d| {

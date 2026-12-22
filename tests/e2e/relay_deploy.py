@@ -25,6 +25,8 @@ Not covered: AWS itself, a real load balancer, two computers, NAT.
 """
 import asyncio, os, re, shutil, signal, socket, ssl, subprocess, sys, tempfile, time
 
+import person
+
 if len(sys.argv) == 6 and sys.argv[1] == "--tls-proxy":
     # The proxy that ends TLS: python3 relay_deploy.py --tls-proxy PORT BACKEND_PORT CERT KEY
     _, _, port, backend, cert, key = sys.argv
@@ -62,6 +64,7 @@ BIN_SRC = os.environ.get("HUDDLE_BIN", os.path.join(ROOT, "target", "debug", "hu
 IMAGE = os.environ.get("HUDDLE_RELAY_IMAGE")
 UID = 64123  # the daemons' user: no other process runs as it
 D = tempfile.mkdtemp(prefix="huddle-relaydeploy-")
+WINDOW = person.window(D)
 os.chmod(D, 0o755)
 BIN = os.path.join(D, "huddle")
 shutil.copy(BIN_SRC, BIN)
@@ -85,13 +88,11 @@ def env(who):
     return dict(PATH=os.environ.get("PATH", "/usr/bin:/bin"), LANG="C.UTF-8", TERM="xterm", HOME=home,
                 HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
                 HUDDLE_NO_TRAY="1", HUDDLE_NO_MDNS="1", CLAUDE_CONFIG_DIR=os.path.join(home, ".claude"),
-                DO_NOT_TRACK="1", SSL_CERT_FILE=os.path.join(D, "ca.pem"))
+                DO_NOT_TRACK="1", SSL_CERT_FILE=os.path.join(D, "ca.pem"), HUDDLE_CONFIRM_BIN=WINDOW)
 
 
 def cli(who, *args, timeout=120):
-    r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=timeout,
-                       stdin=subprocess.DEVNULL, user=UID, group=UID, extra_groups=[], cwd=D)
-    return (r.stdout + r.stderr).strip()
+    return person.confirming([BIN, *args], env(who), timeout, user=UID, group=UID, extra_groups=[], cwd=D)
 
 
 def until(f, secs=60):

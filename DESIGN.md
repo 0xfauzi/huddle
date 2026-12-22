@@ -388,6 +388,12 @@ public one); on Linux it reads only the trust store on the disk. Not measured on
 the same https, with the same trust; they go directly, not through an HTTP proxy (a relay reached only through a
 proxy does not get the list: not handled).
 
+*Changing the relay needs the person.* Once the team has another computer, `huddle relay URL | none`, `relay host` and
+the same request from any program on the daemon's socket put up Huddle's window, as the page does: the relay learns who is
+in the team and carries its traffic. Nothing is sent to the new address before that but the founding entry (to learn
+whether it serves the team). Stopping a relay here, asking about it and testing again the one in use need no window. A
+team of one computer is not asked.
+
 *Checking a relay* (`huddle init --relay`, `huddle relay URL`, `relay host`): the member list is sent first, then this
 computer connects as itself. A relay that does not serve the team says so, and the person is told the command for
 its operator (`huddle relay serve --team KEY`). An iroh relay that is not Huddle's (no member list route) is still

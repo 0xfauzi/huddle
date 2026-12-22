@@ -21,10 +21,13 @@ changing address while apart (then they meet again only through a relay or on th
 """
 import json, os, re, subprocess, sys, tempfile, time
 
+import person
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.environ.get("HUDDLE_BIN", os.path.join(ROOT, "target", "debug", "huddle"))
 RELAY = sys.argv[1] if len(sys.argv) > 1 else None
 D = tempfile.mkdtemp(prefix="huddle-private-")
+WINDOW = person.window(D)
 PEOPLE = {"alex": "mbp", "bob": "xps", "carol": "nuc"}
 H = {who: os.path.join(D, who) for who in PEOPLE}
 results = []
@@ -42,14 +45,13 @@ def env(who):
     e = {k: v for k, v in os.environ.items() if not k.startswith(agentish)}
     e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
              HUDDLE_NO_TRAY="1", HUDDLE_NO_MDNS="1", HOME=os.path.join(D, "home-" + who),
-             CLAUDE_CONFIG_DIR=os.path.join(D, "home-" + who, ".claude"), DO_NOT_TRACK="1", TERM="xterm")
+             CLAUDE_CONFIG_DIR=os.path.join(D, "home-" + who, ".claude"), DO_NOT_TRACK="1", TERM="xterm",
+             HUDDLE_CONFIRM_BIN=WINDOW)
     return e
 
 
 def cli(who, *args, timeout=90):
-    r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=timeout,
-                       stdin=subprocess.DEVNULL)
-    return (r.stdout + r.stderr).strip()
+    return person.confirming([BIN, *args], env(who), timeout)
 
 
 def until(who, args, ok, secs=60):

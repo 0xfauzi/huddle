@@ -809,10 +809,11 @@ impl Daemon {
             Request::Remove { who } => json!(self.remove(&who)?),
             Request::Leave { force } => json!(self.leave(force).await?),
             Request::SetRelay { url, relays } => {
-                json!(self.set_relay(teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?).await?)
+                let relays = teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?;
+                json!(self.relay_asked(relays).await?)
             }
             Request::OwnRelay { host, port, address, anyway } => {
-                json!(self.own_relay(host, port, address, anyway).await?)
+                json!(self.own_relay_asked(host, port, address, anyway).await?)
             }
             Request::RelayKey => {
                 self.keep_key()?;
