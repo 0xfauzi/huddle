@@ -12,6 +12,7 @@ pub(crate) use confirm::window_check;
 mod diagnostics;
 mod directory;
 mod drive;
+mod elsewhere;
 mod gate;
 mod grants;
 mod history;
@@ -119,6 +120,7 @@ pub async fn run(service: bool) -> Result<()> {
     tokio::spawn(daemon.clone().history_prune_loop());
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
+    tokio::spawn(daemon.clone().web_keep_open());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -217,6 +219,8 @@ pub struct Daemon {
     heard: Mutex<HashMap<String, bool>>,
     /// The team's relay on this computer, and sending the team's member list to its relay (see `ownrelay`).
     own_relay: ownrelay::Own,
+    /// `machine.key` holds `key` (see `load_key`).
+    key_kept: std::sync::atomic::AtomicBool,
     /// A test's Claude Code directory, for the messaging socket of a hosted session.
     #[cfg(test)]
     fake_claude_dir: Mutex<Option<std::path::PathBuf>>,
@@ -313,17 +317,61 @@ struct Live {
     told_renamed: bool,
 }
 
-pub fn load_key() -> Result<SecretKey> {
-    let path = paths::home().join("machine.key");
-    if let Ok(bytes) = std::fs::read(&path) {
+/// This machine's key from `machine.key`; with no such file, a new key that is not written (`false` for whether it is
+/// kept). Only starting or joining a team, or asking for this machine's id (`huddle endpoint`, `huddle relay key`),
+/// keeps it (`keep_key`): a command run in a fresh or rebuilt state folder, or a build step that runs Huddle, leaves no
+/// identity behind for a later start to take as its own, or for every copy of an image to share.
+pub fn load_key() -> Result<(SecretKey, bool)> {
+    key_at(&paths::home().join("machine.key"))
+}
+
+fn key_at(path: &std::path::Path) -> Result<(SecretKey, bool)> {
+    if let Ok(bytes) = std::fs::read(path) {
         let arr: [u8; 32] = bytes.as_slice().try_into().map_err(|_| anyhow!("{} is corrupt", path.display()))?;
-        return Ok(SecretKey::from_bytes(&arr));
+        return Ok((SecretKey::from_bytes(&arr), true));
     }
-    let key = SecretKey::generate();
-    std::fs::write(&path, key.to_bytes())?;
+    Ok((SecretKey::generate(), false))
+}
+
+/// Writes `key` to `machine.key` unless a key is there already. A key there that is not `key` (written by an older
+/// build of Huddle while this daemon ran) is an error: this daemon's identity is the one teammates may have been told.
+pub(crate) fn save_key(key: &SecretKey) -> Result<()> {
+    paths::ensure_home()?;
+    save_key_at(&paths::home().join("machine.key"), key)
+}
+
+fn save_key_at(path: &std::path::Path, key: &SecretKey) -> Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
-    util::chmod(&path, 0o600)?;
-    Ok(key)
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    match opts.open(path) {
+        Ok(mut f) => Ok(f.write_all(&key.to_bytes())?),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            if std::fs::read(path)? != key.to_bytes() {
+                anyhow::bail!(
+                    "{} holds another key than this daemon's: run `{} stop` and try again",
+                    path.display(),
+                    crate::CLI
+                );
+            }
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+impl Daemon {
+    /// Keeps this daemon's key in `machine.key`, once: this machine starts or joins a team, or gives its id out.
+    pub(super) fn keep_key(&self) -> Result<()> {
+        use std::sync::atomic::Ordering;
+        if !self.key_kept.load(Ordering::SeqCst) {
+            save_key(&self.key)?;
+            self.key_kept.store(true, Ordering::SeqCst);
+        }
+        Ok(())
+    }
 }
 
 impl Daemon {
@@ -343,7 +391,9 @@ impl Daemon {
         if let Some(warning) = cfg.warning() {
             log(&warning);
         }
-        let mut daemon = Self::with(cfg, Store::open(&paths::db(), paths::inbox())?, load_key()?)?;
+        let (key, kept) = load_key()?;
+        let mut daemon = Self::with(cfg, Store::open(&paths::db(), paths::inbox())?, key)?;
+        daemon.key_kept.store(kept, std::sync::atomic::Ordering::SeqCst);
         // History: its own file, 0600 in a 0700 folder, and its snapshot stores. Opened even when nothing is kept, so
         // what an earlier setting kept is deleted at the first prune.
         match crate::history::History::open(&paths::history().join("history.db")) {
@@ -433,6 +483,8 @@ impl Daemon {
             hooks_seen: Default::default(),
             heard: Default::default(),
             own_relay: Default::default(),
+            // `open` says whether it is; a test's daemon never writes one.
+            key_kept: std::sync::atomic::AtomicBool::new(true),
             #[cfg(test)]
             fake_claude_dir: Default::default(),
             #[cfg(test)]
@@ -662,7 +714,15 @@ impl Daemon {
             Request::OwnRelay { host, port, address, anyway } => {
                 json!(self.own_relay(host, port, address, anyway).await?)
             }
-            Request::RelayKey => json!(self.relay_key()),
+            Request::RelayKey => {
+                self.keep_key()?;
+                json!(self.relay_key())
+            }
+            Request::Identity => {
+                self.keep_key()?;
+                json!(self.key.public().to_string())
+            }
+            Request::PageLink { join } => json!(self.page_link(join).await?),
             Request::Projects => json!(self.projects()?),
             Request::View { since, until, session } => json!(self.view(since, until, session)?),
             Request::ViewAct { action } => json!(self.view_act(action).await?),
@@ -825,6 +885,30 @@ fn test_daemon(cfg: Config) -> Daemon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_key_is_kept_only_when_asked_and_never_replaces_another() {
+        let dir = std::env::temp_dir().join(format!("huddle-key-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("machine.key");
+        let (key, kept) = key_at(&path).unwrap();
+        assert!(!kept && !path.exists(), "a key is made, and not written");
+        let (again, _) = key_at(&path).unwrap();
+        assert_ne!(again.public(), key.public(), "nothing was kept");
+        save_key_at(&path, &key).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let (read, kept) = key_at(&path).unwrap();
+        assert!(kept && read.public() == key.public());
+        save_key_at(&path, &key).unwrap();
+        let e = save_key_at(&path, &again).unwrap_err().to_string();
+        assert!(e.contains("holds another key"), "{e}");
+        assert_eq!(key_at(&path).unwrap().0.public(), key.public());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A daemon whose stored team has this machine in it as `machine`.
     fn in_team_as(machine: &str, cfg: Config) -> Daemon {

@@ -3878,6 +3878,57 @@ Code only (`tests/e2e/joined.py`). Against an older daemon (a build of the Phase
 request and fails it at once) the line was empty and the command did not wait (one run in the Phase 7 review; not
 run again here).
 
+## Remote workspaces
+
+A remote workspace (a dev container, GitHub Codespaces, Coder, DevPod, Eclipse Che, Ona, Google Cloud Workstations, a
+server over SSH) differs from a laptop in seven ways, each with one setting and no product name needed: where the state
+is kept, whether a screen exists, the page's outside address, the page's port, the interface it listens on (only
+`127.0.0.1`, for now), how Huddle is started again, and how the team is reached (its own relay). The guide is
+docs/workspaces.md.
+
+**`huddle up`** (`src/workspace.rs`) is the one command a start hook runs. It reads a small table of products once
+(Codespaces: state in `/workspaces/.huddle` and the port address; a dev container with the feature: its volume
+`/var/lib/huddle`; Coder, DevPod, Che, Daytona only named) and writes the result down in `~/.huddle/workspace.json` and
+`config.toml`, because variables differ between shells and two shells that disagree would be two identities. A value
+given by hand always wins. It links `~/.huddle` to the kept folder (a link already there is kept; a real folder that
+is not empty is never merged), sets it to 0700, writes a `.gitignore` of `*` into it, refuses a folder inside a Git
+checkout, writes `[web] port` (7317 unless given) and `[web] origin`, adds the agents' hooks with `setup
+--no-service`, starts the daemon in the background, prints one line and exits 0 whatever happened. It never starts or
+joins a team. In a workspace (`workspace.json` exists) `join` and `init` need `--as` unless `person` is set, since
+`$USER` is the same for everyone.
+
+**No silent identity.** The daemon holds a fresh key in memory until something needs it kept: `init`, `join`, `huddle
+endpoint` and `huddle relay key` (a relay for a team not yet started needs the key it will have). Until then
+`machine.key` is not written, and "not in a team" says that a rebuilt workspace whose state was not kept must join
+again. Saving never replaces a key file that holds another key. So `huddle team` in a fresh home, or an image built
+with Huddle started in it, leaves no key behind.
+
+**The page from another computer** (`src/daemon/web.rs`, `way_in` and `route_in`). Ways in: the daemon's own
+`127.0.0.1:PORT` (as before: the launch file posts from disk with `Origin: null`); a loopback name with any port or
+none (a forwarded port, or a proxy that rewrites Host); or exactly the configured host. Any other Host is refused, so
+DNS rebinding stays closed, and a refused `GET /` names the host and the setting that would let it in. On the two new
+ways every request but the launch page needs `Sec-Fetch-Site: same-origin`: with a proxy that rewrites Origin to
+localhost, that header is the only thing that tells another site's request from the page's own. Origin must be the
+page's own (`http(s)://` and the loopback Host, or the configured origin). `GET /` is a launch page with no secret: its
+script reads a code from `#c=` in the address, clears it and posts it to `/claim`, and a box takes a pasted code when
+a sign-in page in between lost the fragment. It sends `Referrer-Policy: same-origin`: with `no-referrer` Chromium sends
+`Origin: null` on the form, which these ways refuse. A code made for a link (`huddle page` when there is no screen to
+open a browser on) lives 5 minutes, single use; a launch file's code keeps 60 s. With `[web] port` set, the server is
+kept open (restarted within 2 s if it stops), since a provider's app names that port. The event stream sends
+`X-Accel-Buffering: no`.
+
+**No screen.** `screen_here()` treats `screen = "no"`, and on Linux a `DISPLAY` or `WAYLAND_DISPLAY` that does not
+answer (its socket, or TCP 6000+N), as no screen: Che sets `DISPLAY=:0` with nothing behind it. Then nothing that raises
+trust starts (verify, grant, allow, go live, bind a page): `src/daemon/elsewhere.rs` gives the refusal, which says what
+to do today (on a computer of yours with a screen, in the team; or refuse an approval in the workspace). That file is
+where a second way to confirm (passkeys, built separately) plugs in. In a workspace an agent with a shell acts as the
+person, so nothing typed there can confirm.
+
+**What was checked**: `tests/e2e/workspace.py` (two starts with only the home kept, and with only another folder kept;
+an imitated provider proxy that ends TLS and keeps Host and Origin; a forwarded port; a real Chromium; a teammate on a
+normal computer; from nothing to a shared live session). Not run: any real product. docs/workspaces.md lists what only
+a real installation can show.
+
 ## Troubleshooting
 
 - **`huddle doctor`** says what is wrong on this machine, and changes nothing (see below). An update doesn't redo

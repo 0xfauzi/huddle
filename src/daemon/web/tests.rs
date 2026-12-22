@@ -12,6 +12,16 @@ fn ask(method: Method, uri: &str, headers: &[(&str, &str)]) -> Result<Route, Sta
     route(&method, &uri, &h, PORT)
 }
 
+/// `ask`, with `[web]` set.
+fn ask_in(reach: &Reach, method: Method, uri: &str, headers: &[(&str, &str)]) -> Result<Route, StatusCode> {
+    let uri: hyper::Uri = uri.parse().unwrap();
+    let mut h = hyper::HeaderMap::new();
+    for (k, v) in headers {
+        h.append(hyper::header::HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
+    }
+    route_in(&method, &uri, &h, PORT, reach)
+}
+
 const HOST: (&str, &str) = ("host", "127.0.0.1:41234");
 const ORIGIN: (&str, &str) = ("origin", "http://127.0.0.1:41234");
 const JSON: (&str, &str) = ("content-type", "application/json");
@@ -84,6 +94,142 @@ fn a_launch_is_claimed_only_from_the_file() {
 }
 
 #[test]
+fn the_launch_page_answers_every_way_in_and_holds_no_secret() {
+    let outside = Reach::outside("https://huddle--main--ws--alice.apps.example.com");
+    let at = |host: &str| ask_in(&outside, Method::GET, "/", &[("host", host)]);
+    for host in [
+        "127.0.0.1:41234",
+        "localhost:9000",
+        "[::1]:41234",
+        "127.0.0.1:8080",
+        "huddle--main--ws--alice.apps.example.com",
+        // A proxy that rewrites Host may leave the port out.
+        "localhost",
+        "[::1]",
+    ] {
+        assert_eq!(at(host), Ok(Route::Launch), "{host}");
+    }
+    for host in [
+        "attacker.example",
+        "7317--main--ws--alice.apps.example.com",
+        "LOCALHOST:9000",
+        "localhost:09000",
+        "localhost:",
+    ] {
+        assert_eq!(at(host), Err(StatusCode::FORBIDDEN), "{host}");
+    }
+    // Only a plain GET of `/`.
+    assert_eq!(ask(Method::POST, "/", &[HOST, ORIGIN, JSON]), Err(StatusCode::FORBIDDEN));
+    assert_eq!(ask(Method::GET, "/?c=00112233445566778899aabbccddeeff", &[HOST]), Err(StatusCode::FORBIDDEN));
+    let page = launch_page("n1");
+    assert!(page.contains("action=\"/claim\"") && page.contains("#c=") && page.contains("nonce=\"n1\""), "{page}");
+    assert!(!page.contains("token") && !page.contains("127.0.0.1"), "{page}");
+    let r = launch_response();
+    let h = |n: &str| r.headers().get(n).unwrap().to_str().unwrap().to_string();
+    assert_eq!(h("referrer-policy"), "same-origin");
+    let policy = h("content-security-policy");
+    assert!(policy.contains("form-action 'self'") && policy.contains("frame-ancestors 'none'"), "{policy}");
+    assert!(!policy.contains("unsafe") && !policy.contains("http"), "{policy}");
+    assert_eq!(h("x-frame-options"), "DENY");
+}
+
+#[test]
+fn a_forwarded_port_or_a_proxy_reaches_the_page_only_from_the_page_itself() {
+    let same = ("sec-fetch-site", "same-origin");
+    let form = ("content-type", "application/x-www-form-urlencoded");
+    let none = Reach::default();
+    // A forwarded port: this computer's own names, any port, with the origin they make.
+    for host in ["localhost:9000", "127.0.0.1:9000", "[::1]:41234", "localhost:41234"] {
+        let me = format!("http://{host}");
+        let (h, o) = (("host", host), ("origin", me.as_str()));
+        assert_eq!(ask_in(&none, Method::GET, "/api/view", &[h, TOK, same]).map(|_| ()), Ok(()), "{host}");
+        assert_eq!(
+            ask_in(&none, Method::POST, "/api/act", &[h, TOK, JSON, o, same]),
+            Ok(Route::Api { token: TOKEN.into(), path: "/api/act".into(), post: true })
+        );
+        assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, o, form, same]), Ok(Route::Claim), "{host}");
+        // Not without the browser saying the page asked: a rewriting proxy can give another site's request this
+        // origin.
+        assert_eq!(ask_in(&none, Method::GET, "/api/view", &[h, TOK]), Err(StatusCode::FORBIDDEN), "{host}");
+        assert_eq!(ask_in(&none, Method::POST, "/api/act", &[h, TOK, JSON, o]), Err(StatusCode::FORBIDDEN));
+        assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, o, form]), Err(StatusCode::FORBIDDEN), "{host}");
+        for site in ["cross-site", "same-site", "none"] {
+            let s = ("sec-fetch-site", site);
+            assert_eq!(ask_in(&none, Method::GET, "/api/view", &[h, TOK, s]), Err(StatusCode::FORBIDDEN), "{site}");
+        }
+        // Another origin, or none, never claims from here: only a file opened on this computer does.
+        for bad in ["null", "http://attacker.example", "http://127.0.0.1:41234"] {
+            if bad == format!("http://{host}") {
+                continue;
+            }
+            let b = ("origin", bad);
+            assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, b, form, same]), Err(StatusCode::FORBIDDEN));
+            assert_eq!(ask_in(&none, Method::POST, "/api/act", &[h, TOK, JSON, b, same]), Err(StatusCode::FORBIDDEN));
+        }
+        assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, form, same]), Err(StatusCode::FORBIDDEN));
+    }
+    // A proxy that rewrites Host to localhost may say https.
+    let h = ("host", "localhost:9000");
+    let o = ("origin", "https://localhost:9000");
+    assert_eq!(ask_in(&none, Method::POST, "/api/act", &[h, TOK, JSON, o, same]).map(|_| ()), Ok(()));
+    // One that drops the port, and says https or http.
+    for o in ["https://localhost", "http://localhost"] {
+        let h = ("host", "localhost");
+        assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, ("origin", o), form, same]), Ok(Route::Claim), "{o}");
+        assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, ("origin", o), form]), Err(StatusCode::FORBIDDEN));
+    }
+    for host in ["localhost:", "localhost:0", "localhost:07317", "localhost:+1", "[::1]x", "127.0.0.1.example"] {
+        assert_eq!(ask_in(&none, Method::GET, "/api/view", &[("host", host), TOK, same]), Err(StatusCode::FORBIDDEN));
+    }
+    // A provider's proxy that keeps Host and Origin: only the one configured address.
+    let outside = Reach::outside("https://huddle--main--ws--alice.apps.example.com");
+    let h = ("host", "huddle--main--ws--alice.apps.example.com");
+    let o = ("origin", "https://huddle--main--ws--alice.apps.example.com");
+    assert_eq!(ask_in(&outside, Method::POST, "/claim", &[h, o, form, same]), Ok(Route::Claim));
+    assert_eq!(ask_in(&outside, Method::GET, "/events", &[h, TOK, same]).map(|_| ()), Ok(()));
+    assert_eq!(ask_in(&outside, Method::POST, "/api/act", &[h, TOK, JSON, o, same]).map(|_| ()), Ok(()));
+    assert_eq!(ask_in(&outside, Method::GET, "/events", &[h, TOK]), Err(StatusCode::FORBIDDEN));
+    assert_eq!(
+        ask_in(&outside, Method::POST, "/claim", &[h, ("origin", "null"), form, same]),
+        Err(StatusCode::FORBIDDEN)
+    );
+    assert_eq!(
+        ask_in(
+            &outside,
+            Method::POST,
+            "/api/act",
+            &[h, TOK, JSON, ("origin", "http://huddle--main--ws--alice.apps.example.com"), same]
+        ),
+        Err(StatusCode::FORBIDDEN)
+    );
+    // Another app or port share of the same owner, or the same host unconfigured, is refused outright.
+    for host in ["7317--main--ws--alice.apps.example.com", "huddle--main--ws--bob.apps.example.com"] {
+        assert_eq!(ask_in(&outside, Method::GET, "/events", &[("host", host), TOK, same]), Err(StatusCode::FORBIDDEN));
+    }
+    assert_eq!(ask_in(&none, Method::GET, "/events", &[h, TOK, same]), Err(StatusCode::FORBIDDEN));
+    // A proxy that rewrites Host to localhost and keeps the browser's Origin: the configured one only.
+    let h = ("host", "localhost:7317");
+    assert_eq!(ask_in(&outside, Method::POST, "/claim", &[h, o, form, same]), Ok(Route::Claim));
+    assert_eq!(ask_in(&none, Method::POST, "/claim", &[h, o, form, same]), Err(StatusCode::FORBIDDEN));
+    let other = ("origin", "https://huddle--main--ws--bob.apps.example.com");
+    assert_eq!(ask_in(&outside, Method::POST, "/claim", &[h, other, form, same]), Err(StatusCode::FORBIDDEN));
+    assert_eq!(ask_in(&outside, Method::POST, "/claim", &[h, o, form]), Err(StatusCode::FORBIDDEN));
+    // This computer's own address is as it was: the launch file still claims from disk.
+    assert_eq!(ask_in(&outside, Method::POST, "/claim", &[HOST, ("origin", "null"), form]), Ok(Route::Claim));
+    assert_eq!(ask_in(&outside, Method::GET, "/api/view", &[HOST, TOK]).map(|_| ()), Ok(()));
+}
+
+#[test]
+fn an_address_huddle_does_not_answer_to_is_named_with_the_setting_that_would() {
+    let r = not_this_address("ws.example.com<b>");
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let body = futures_lite::future::block_on(r.into_body().collect()).unwrap().to_bytes();
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains("ws.example.com&lt;b&gt;") && !text.contains("<b>"), "{text}");
+    assert!(text.contains("huddle up --origin https://"), "{text}");
+}
+
+#[test]
 fn only_the_page_files_are_served_under_a_key() {
     let key = "fedcba9876543210fedcba9876543210";
     for name in ["page.css", "page.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
@@ -92,7 +238,7 @@ fn only_the_page_files_are_served_under_a_key() {
             Ok(Route::Asset { key: key.into(), name: name.into() })
         );
     }
-    for path in [format!("/a/{key}/page.html"), format!("/a/{key}/../page.js"), "/a/x/page.js".into(), "/".into()] {
+    for path in [format!("/a/{key}/page.html"), format!("/a/{key}/../page.js"), "/a/x/page.js".into(), "/?x".into()] {
         assert!(ask(Method::GET, &path, &[HOST]).is_err_and(|s| s != StatusCode::OK), "{path}");
     }
     assert_eq!(ask(Method::POST, &format!("/a/{key}/page.js"), &[HOST, ORIGIN]), Err(StatusCode::METHOD_NOT_ALLOWED));

@@ -1,0 +1,193 @@
+# Huddle in a remote developer workspace
+
+A remote workspace is a computer you code on through an editor or a browser, that you did not set up by hand and that
+may be thrown away: GitHub Codespaces, a dev container, Coder, DevPod, Eclipse Che, Ona, Google Cloud Workstations, or a
+Linux server you reach over SSH. Huddle runs there as it does on a laptop, with four differences:
+
+1. **It is started by the workspace**, not by a login service: the start hook runs `huddle up`.
+2. **Its state must be kept** across a rebuild, in a folder the product keeps.
+3. **Its page is opened from your own computer's browser**, through a forwarded port or the product's own address.
+4. **There is no screen** to confirm what raises trust (verifying a person, granting, allowing an approval). That is
+   done on a computer of yours that has a screen and Huddle.
+
+What was checked, and how: `tests/e2e/workspace.py` acts as a workspace on one Linux computer (no screen, no service
+manager, only the home folder or only another folder kept between two starts, the page behind an imitated provider
+proxy that keeps Host and Origin, and through a forwarded port), with a teammate on a normal computer, from nothing to a
+shared live session. No real Codespaces, Coder, Che, Ona, Google or DevPod installation was used. "Should work" below
+means: built for, not tried there.
+
+| Product | In the first release | State kept in | Page |
+|---|---|---|---|
+| Dev container (VS Code, the `devcontainer` CLI) | yes, not yet tried in a real build | the feature's volume `/var/lib/huddle` | forwarded port |
+| GitHub Codespaces | yes, not yet tried in a real codespace | `/workspaces/.huddle` | forwarded port, or the codespace's port address |
+| Linux over SSH | yes | `~/.huddle` | `ssh -L` |
+| Coder | yes, not yet tried in a real deployment | `~/.huddle` (the template must keep the home) | the module's app, or `coder port-forward` |
+| DevPod, Eclipse Che, Ona, Google Cloud Workstations | should work, not tested | see below | forwarded port |
+| Daytona | not promised | | |
+
+## Start it
+
+Every product does the same thing at each start: `huddle up`. It
+- finds where state is kept (from `--state`, or the product, else `~/.huddle`), makes `~/.huddle` a link to it, sets it
+  to your user only (mode 700) and puts a `.gitignore` with `*` in it;
+- refuses a state folder inside a Git checkout, where `git add -A` would stage your machine's key;
+- writes the page's port (and address, if given) and your name and machine name into Huddle's settings;
+- adds Huddle's hooks and tools to the agents it finds (`huddle setup --no-service`), every time: a rebuild or an agent's
+  own setup can rewrite their settings;
+- starts Huddle in the background and prints one line;
+- always exits 0, so a problem in Huddle never stops your workspace from starting.
+
+It never starts or joins a team, and makes no identity. Join once, by hand, in the workspace's terminal:
+
+```
+huddle join <team link> --as <your name>
+```
+
+`--as` is needed in a workspace, because `$USER` there is the same for everybody (`vscode`, `coder`). `huddle up --name
+<your name>` sets it once instead. Never put the team link in a template parameter, a secret, an environment variable or
+a dotfiles repository: every program in the workspace, agents included, can read those.
+
+`huddle up` options: `--state DIR` (a folder the product keeps), `--origin https://...` (the product's address for the
+page), `--port N` (default 7317), `--name NAME`, `--machine NAME`.
+
+### Never make the identity at build time
+
+An image, a prebuild, a snapshot or a copied disk with `~/.huddle/machine.key` in it gives every copy the same machine.
+Huddle makes the key only at `init` or `join` (and when `huddle endpoint` or `huddle relay key` is asked for it), never
+in `huddle up`. Join after the workspace is created, not in its image.
+
+### When state was not kept
+
+If the workspace was rebuilt and its state folder was not kept, `huddle up` says "with no Huddle identity here" and
+`huddle team` says so too. Huddle does not make a new identity in silence. Join again with your team link; the
+machine the workspace had stays in the team (offline) until someone removes it with `huddle remove`.
+
+## Open the page
+
+`huddle page` in the workspace's terminal prints a link like `http://localhost:7317/#c=CODE`, and the code on its own.
+Open the link in your own computer's browser through a port forward (SSH, VS Code, JetBrains, `gh codespace ports
+forward`, `coder port-forward`, DevPod): any local port works, and no setting is needed. A code works once, for 5
+minutes. If a sign-in page comes first and the page then shows a box, paste the code into it.
+
+With the product's own address for the port (Coder's app, a codespace's port address), tell Huddle the address once:
+`huddle up --origin https://...`. `huddle page` then prints that link too. Huddle answers only to that one address and
+to `localhost`; any other address gets a page that names the address and this setting.
+
+How a request is checked: Host must be `127.0.0.1`, `localhost` or `[::1]` (any port), or exactly the configured
+address. Every request but the launch page must say it came from the page itself (`Sec-Fetch-Site: same-origin`), and
+a form or action must carry the page's own origin. The launch page holds no secret. After that a page token in memory
+is needed for everything, as on a laptop (docs/page.md).
+
+Keep the port private (owner only). A shared or public port shows the launch page and a box for codes, and lets anyone
+open connections up to the limit; it gives no team data without a code. Huddle cannot see which level was chosen.
+
+Huddle listens only on `127.0.0.1`. Products that reach a program only at the workspace's network address (Ona's shared
+port address, Che without its sign-in sidecar) need an editor or SSH forward for now.
+
+## Confirming what raises trust
+
+A workspace has no screen, and in a workspace an agent with a shell acts as you: anything it can type, it can confirm.
+So Huddle confirms nothing there that raises trust. `huddle verify`, `huddle grant`, allowing an approval and going live
+are refused in the workspace with what to do today:
+
+- verify and grant on a computer of yours that has a screen and is in the team (join it there with your team link);
+- an approval request reaches your other computers too: answer it there, or refuse it in the workspace with
+  `huddle approvals refuse <id>`. Refusing lowers trust, so it needs no screen.
+
+Huddle treats a display that does not answer as no screen (some products set `DISPLAY=:0` with no display behind it).
+`screen = "no"` in `~/.huddle/config.toml` says so for certain. Confirming with a passkey, on a page served from
+outside the workspace, is being built separately.
+
+## Reaching your team
+
+Workspaces often cannot reach each other or your laptop directly. Huddle uses no public relay: a team that uses
+workspaces needs its own relay, on a small machine that is always on (not inside a workspace: workspaces sleep, and
+their addresses need a sign-in). See docs/relay-server.md.
+
+| Team uses | Put the relay |
+|---|---|
+| Codespaces, Ona's cloud | a small server with a public name, https on 443, limited to the team's machines |
+| Coder, Che, other clusters | in the same cluster or network, at one name both laptops and workspaces reach |
+| Google Workstations, your own cloud | in the same cloud network, reachable by laptops too |
+| A Linux server | that server |
+| Local dev containers | as for laptops |
+
+Workspaces may sleep. A teammate then sees you offline; messages wait, and Huddle does not keep the workspace awake.
+
+## Each product
+
+### Dev containers
+
+Add the feature in `deploy/devcontainer/huddle` (not published yet: copy the folder next to your `devcontainer.json`):
+
+```json
+"features": { "./huddle": {} }
+```
+
+It installs the binary into `/usr/local/bin` (options `version`, and `downloadUrl` for your own mirror), keeps
+`/var/lib/huddle` in a named volume `huddle-${devcontainerId}` that survives a rebuild, and runs `huddle up` at each
+start. Then forward port 7317 (the editor usually does) and run `huddle join ...` once. Not tried in a real build;
+nor whether the volume keeps its owner when the tool changes the user's number (`updateRemoteUserUID`).
+
+### GitHub Codespaces
+
+The dev container feature works there too; `huddle up` keeps state in `/workspaces/.huddle`, which a full rebuild keeps,
+and offers the codespace's port address (`https://NAME-7317.app.github.dev`) as the page's address. Keep the port
+private. Open the page through VS Code's forward or `gh codespace ports forward 7317:7317`. Your team needs its own
+relay at an address the internet reaches. Only a real codespace can show what Host and Origin its proxy sends to the
+workspace, whether the `#c=` part of a link survives the editor's rewrite, and whether UDP gets out.
+
+### Linux over SSH
+
+Run `huddle init` or `huddle join` as on a laptop; `huddle setup` installs a systemd user service where systemd runs, and
+turns on lingering so it keeps running after you log out. Open the page with `ssh -L 7317:127.0.0.1:7317 server`,
+then `huddle page` there. Other users of a shared server can reach its 127.0.0.1 ports: they reach the launch page,
+never the page without a code.
+
+### Coder
+
+Use the module in `deploy/coder` (copy the folder next to your template):
+
+```hcl
+module "huddle" {
+  source      = "./huddle"
+  agent_id    = coder_agent.main.id
+  agent_name  = "main"
+  apps_domain = "apps.example.com" # your wildcard access URL, without "*."
+}
+```
+
+It runs `huddle up` with the app's address, the owner's Coder name and the workspace's name at each start (and does
+nothing while the owner is Coder's `prebuilds` user), and adds a "Huddle" subdomain app shared with the owner only. It
+installs Huddle into `~/.local/bin` if the image does not have it. The template must keep the home folder, or pass
+`state_dir`. Path-based apps cannot work: the page needs its own host name. Not tried in a real deployment: the app
+proxy's headers were read from Coder's source, which keeps Host and Origin as the browser sent them.
+
+### DevPod, Eclipse Che, Ona, Google Cloud Workstations
+
+Should work, not tested. Use the dev container feature where the product reads `devcontainer.json` (DevPod, Ona), or
+`deploy/workspace-start.sh` from the product's start hook (Che's devfile `postStart`, a script in Google's
+`/etc/workstation-startup.d`). Give `--state` a folder the product keeps: Che keeps `/projects` and, unless storage is
+ephemeral, the home; Google keeps `/home`. Open the page through a forward (`gcloud workstations start-tcp-tunnel`,
+the editor). Che sets `DISPLAY=:0` with no display: Huddle counts that as no screen.
+
+### Daytona
+
+Not promised: its sandboxes start from snapshots (a snapshot of a joined sandbox copies its identity), and on its
+restricted tiers the team's relay may not be reachable.
+
+## Checking
+
+`huddle doctor` has a "Remote workspace" part: where state is kept and whether it survives a rebuild (set by you, known
+from the product, or unknown), whether there is an identity, whether there is a screen, and at which addresses the page
+answers.
+
+## What only a real installation can show
+
+- Codespaces: the Host and Origin its proxy sends; whether a printed `localhost` link keeps its `#` part; UDP;
+  permissions in `/workspaces`; whether named volumes survive an ordinary rebuild.
+- Coder: the app proxy in front of the page, with the real sign-in; script order next to the agent modules; prebuilds.
+- Che, Ona, Google: Host and Origin behind their proxies; which folders are kept; whether an idle Huddle keeps them awake.
+- A real dev container build: the feature's volume and its owner.
+- Safari and Firefox: only Chromium was run against the page.
+- A network file system as the kept folder: Huddle's databases, lock and socket there were not tried.

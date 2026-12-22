@@ -134,6 +134,7 @@ async fn checks(opts: &Options) -> Vec<Section> {
     out.push(agents_section(info));
     out.push(sessions_section(info));
     out.push(window_section(info));
+    out.push(crate::workspace::doctor_section());
     out
 }
 

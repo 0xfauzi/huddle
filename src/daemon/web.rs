@@ -13,6 +13,15 @@
 //!   application/json`, body and header sizes, and the token. A failed check is an empty 403 (or 404, 405, 413).
 //! - **Every response** carries a strict Content-Security-Policy and the other headers listed in `secure`.
 //!
+//! - **From another computer** (a remote workspace: see `crate::workspace` and DESIGN.md, "Remote workspaces"): a
+//!   browser elsewhere reaches the page through a forwarded port (SSH, an editor) or a provider's proxy. The server then
+//!   also answers to `localhost` and `[::1]` and to `127.0.0.1` on any port (what a forward shows), and to one
+//!   configured outside address (`[web] origin`), always with the Origin of the address the request came in on. Every
+//!   way but the server's own address must also say `Sec-Fetch-Site: same-origin`, as a rewriting proxy can make a
+//!   request of another site arrive with this page's Origin. `GET /` answers a launch page with no secret: it takes the
+//!   code from the address's fragment (`/#c=CODE`, never sent to a server) or from a box, and claims the page from this
+//!   origin. Such a code is good for `LINK_MS`. With `[web] port` the server runs while the daemon does, on that port.
+//!
 //! Each page token is a connection of the daemon's own (`conn`), so a page is a view of each live session hosted here
 //! as a terminal view is, binds through the same window, and its join ends with it (`drop_conn`).
 
@@ -54,6 +63,11 @@ pub const MAX_CONNS: usize = 32;
 pub const HEADER_SECS: u64 = 10;
 /// How long a launch code is good (a choice).
 pub const LAUNCH_MS: i64 = 60_000;
+/// How long a code for a link (`huddle page` in a remote workspace) is good (a choice): a sign-in page of the
+/// workspace's provider may come in between.
+pub const LINK_MS: i64 = 5 * 60_000;
+/// How often a daemon with `[web] port` looks whether its page server still runs (a choice).
+const KEEP_OPEN_SECS: u64 = 2;
 /// How long a page token lives once its last event stream closed (a choice): a reload of the browser's connection
 /// fits, a closed tab does not come back.
 pub const PAGE_GRACE_MS: i64 = 30_000;
@@ -86,6 +100,72 @@ pub(super) struct Web {
     launches: HashMap<String, Launch>,
     /// Pages, by their token.
     pages: HashMap<String, Page>,
+    /// The ways in beyond `127.0.0.1:<port>`, as read when the server started.
+    reach: Reach,
+}
+
+/// `[web]` as the server uses it: the configured outside address, and a fixed port.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Reach {
+    /// `scheme://host[:port]`, as a browser sends it in `Origin`.
+    origin: Option<String>,
+    /// The `Host` that goes with it.
+    host: Option<String>,
+    port: Option<u16>,
+}
+
+impl Reach {
+    /// From config.toml. An outside address that does not read is left out (and logged): the page stays on this
+    /// computer's own addresses.
+    fn load() -> Reach {
+        let web = crate::config::Config::load().web;
+        let mut r = Reach { port: web.port.filter(|p| *p != 0), ..Default::default() };
+        if let Some(o) = web.origin.as_deref() {
+            match crate::workspace::parse_origin(o) {
+                Ok(o) => (r.origin, r.host) = (Some(o.origin), Some(o.host)),
+                Err(e) => super::log(&format!("[web] origin is not used: {e}")),
+            }
+        }
+        r
+    }
+
+    #[cfg(test)]
+    pub(super) fn outside(origin: &str) -> Reach {
+        let o = crate::workspace::parse_origin(origin).unwrap();
+        Reach { origin: Some(o.origin), host: Some(o.host), port: None }
+    }
+}
+
+/// How a request came in, by its `Host`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Way {
+    /// `127.0.0.1:<the server's port>`: a browser on this computer.
+    Own,
+    /// `127.0.0.1`, `localhost` or `[::1]` on any port: a forwarded port, or a proxy that rewrites `Host`.
+    Loopback,
+    /// The configured outside address.
+    Outside,
+}
+
+/// The way a `Host` names, if it is one this server answers to. A name other than these three and the configured one
+/// is refused, so a DNS name pointed at this computer (DNS rebinding) never is.
+fn way_in(host: &str, port: u16, reach: &Reach) -> Option<Way> {
+    if reach.host.as_deref() == Some(host) {
+        return Some(Way::Outside);
+    }
+    // A proxy that rewrites Host to this computer's name may leave the port out.
+    let (name, p) = match host.rsplit_once(':') {
+        Some((name, digits)) if !host.ends_with(']') => {
+            // The port as a browser writes it: digits, no sign, no leading zero.
+            let p: u16 = digits.parse().ok().filter(|p: &u16| *p != 0 && p.to_string() == digits)?;
+            (name, Some(p))
+        }
+        _ => (host, None),
+    };
+    if !matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
+        return None;
+    }
+    Some(if name == "127.0.0.1" && p == Some(port) { Way::Own } else { Way::Loopback })
 }
 
 /// The server's open connections, oldest first.
@@ -120,6 +200,8 @@ struct Server {
 
 struct Launch {
     file: PathBuf,
+    /// When it started; for a link's code (`page_link`), `LINK_MS - LAUNCH_MS` later, so that it is good for
+    /// `LINK_MS`.
     at: i64,
     /// The token it was claimed for; a second claim finds it set.
     claimed: Option<String>,
@@ -203,6 +285,56 @@ fn notice(status: StatusCode, text: &str) -> Response {
     full(status, "text/html; charset=utf-8", body)
 }
 
+/// What `GET /` answers (a browser on another computer, through a forwarded port or a proxy): no secret. Its script
+/// takes the code from the address's fragment (`/#c=CODE`), clears it from the address, and posts it to `/claim` from
+/// this origin; without one, a box takes the code `huddle page` printed (a sign-in page in between can lose the
+/// fragment).
+fn launch_page(nonce: &str) -> String {
+    let minutes = LINK_MS / 60_000;
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:16px/1.5 \
+         system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em}}input{{font:inherit;width:22em}}\
+         code{{font-size:.95em}}</style></head><body><main>\n<h1>Huddle</h1>\n<form method=\"post\" \
+         action=\"/claim\" id=\"f\"><p id=\"say\">Paste the code <code>huddle page</code> printed.</p>\
+         <p><label for=\"c\">Code</label> <input id=\"c\" name=\"code\" autocomplete=\"off\" spellcheck=\"false\" \
+         maxlength=\"32\" required> <button>Open</button></p></form>\n<p>Run <code>huddle page</code> in a terminal \
+         where Huddle runs. It prints an address that opens your page, and its code. A code works once, for \
+         {minutes} minutes.</p></main>\n<script nonce=\"{nonce}\">const m=/^#c=([0-9a-f]{{32}})$/.exec(location.hash);\
+         if(location.hash)history.replaceState(null,'',location.pathname);if(m){{document.getElementById('say').\
+         textContent='Opening your Huddle page\\u2026';document.getElementById('c').value=m[1];\
+         document.getElementById('f').submit()}}</script>\n</body></html>\n"
+    )
+}
+
+/// The launch page's response: its own policy (its form posts here; its referrer policy lets the browser send this
+/// origin with the post, which `no-referrer` turns into `null`).
+fn launch_response() -> Response {
+    let nonce = random_hex();
+    let mut r = full(StatusCode::OK, "text/html; charset=utf-8", launch_page(&nonce));
+    let h = r.headers_mut();
+    let policy = format!(
+        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; form-action 'self'; base-uri \
+         'none'; frame-ancestors 'none'"
+    );
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
+    r
+}
+
+/// What a browser that asked for `/` at an address this server does not answer to is told: the address it came in
+/// at, and the one setting that makes it one. Only for `GET /`, a person's navigation; every other refusal stays empty.
+fn not_this_address(host: &str) -> Response {
+    notice(
+        StatusCode::FORBIDDEN,
+        &format!(
+            "Huddle does not answer to the address {host}. If this is your workspace's own address for Huddle, tell \
+             Huddle once, in a terminal where it runs: huddle up --origin https://{host} (http:// if your browser \
+             shows http). Through a forwarded port, open it at localhost instead."
+        ),
+    )
+}
+
 /// What the launch file holds: a form that posts its code to the server, sent at once by the file's own script.
 fn launch_html(port: u16, code: &str) -> String {
     format!(
@@ -245,13 +377,34 @@ pub fn page_bytes() -> usize {
 /// What a request is, once its headers passed the checks every request must pass.
 #[derive(Debug, PartialEq)]
 enum Route {
+    /// `GET /`: the launch page.
+    Launch,
     Claim,
-    Asset { key: String, name: String },
-    Api { token: String, path: String, post: bool },
+    Asset {
+        key: String,
+        name: String,
+    },
+    Api {
+        token: String,
+        path: String,
+        post: bool,
+    },
 }
 
 /// The checks on the request line and headers, before any body is read. `Err` is the status to refuse with.
+#[cfg(test)]
 fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u16) -> Result<Route, StatusCode> {
+    route_in(method, uri, headers, port, &Reach::default())
+}
+
+/// `route`, with the ways in `[web]` adds.
+fn route_in(
+    method: &Method,
+    uri: &hyper::Uri,
+    headers: &hyper::HeaderMap,
+    port: u16,
+    reach: &Reach,
+) -> Result<Route, StatusCode> {
     let one = |name: &str| -> Result<Option<&str>, StatusCode> {
         let mut all = headers.get_all(name).iter();
         let first = all.next();
@@ -260,10 +413,20 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
         }
         first.map(|v| v.to_str().map_err(|_| StatusCode::FORBIDDEN)).transpose()
     };
-    // DNS rebinding: only the address itself, never a name that points at it.
-    if one("host")? != Some(format!("127.0.0.1:{port}").as_str()) {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    // DNS rebinding: only this computer's own names and the configured one, never a name that points at it.
+    let host = one("host")?.ok_or(StatusCode::FORBIDDEN)?;
+    let way = way_in(host, port, reach).ok_or(StatusCode::FORBIDDEN)?;
+    // The origin a request that came in this way has.
+    let me = match way {
+        Way::Outside => reach.origin.clone().expect("a configured host has its origin"),
+        Way::Own | Way::Loopback => format!("http://{host}"),
+    };
+    // A proxy that rewrites Host to localhost may say its scheme was https, or keep the configured origin.
+    let mine = |o: &str| {
+        o == me
+            || (way == Way::Loopback
+                && (o.strip_prefix("https://") == Some(host) || reach.origin.as_deref() == Some(o)))
+    };
     // No preflight is ever answered, so no other site can send the token header.
     if method == Method::OPTIONS {
         return Err(StatusCode::FORBIDDEN);
@@ -276,12 +439,21 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
         return Err(StatusCode::FORBIDDEN);
     }
     let path = uri.path();
+    // The launch page: nothing secret, for a navigation from anywhere (a sign-in page, a link).
+    if path == "/" && method == Method::GET && uri.query().is_none() {
+        return Ok(Route::Launch);
+    }
+    // Every way but this computer's own address: only from the page itself, which the browser says.
+    if way != Way::Own && one("sec-fetch-site")? != Some("same-origin") {
+        return Err(StatusCode::FORBIDDEN);
+    }
     if path == "/claim" {
         if method != Method::POST {
             return Err(StatusCode::METHOD_NOT_ALLOWED);
         }
-        // A launch file is opened from the disk: a browser says `null`, or nothing.
-        if !matches!(one("origin")?, None | Some("null")) {
+        // A launch file is opened from the disk: a browser says `null`, or nothing. The launch page says its origin.
+        let from_file = way == Way::Own && matches!(one("origin")?, None | Some("null"));
+        if !from_file && !one("origin")?.is_some_and(mine) {
             return Err(StatusCode::FORBIDDEN);
         }
         if one("content-type")? != Some("application/x-www-form-urlencoded") {
@@ -295,9 +467,8 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
     {
         return Err(StatusCode::FORBIDDEN);
     }
-    let me = format!("http://127.0.0.1:{port}");
     if let Some(origin) = one("origin")?
-        && origin != me
+        && !mine(origin)
     {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -315,7 +486,7 @@ fn route(method: &Method, uri: &hyper::Uri, headers: &hyper::HeaderMap, port: u1
     let post = match *method {
         Method::GET => false,
         Method::POST => {
-            if one("origin")? != Some(me.as_str()) || one("content-type")? != Some("application/json") {
+            if !one("origin")?.is_some_and(mine) || one("content-type")? != Some("application/json") {
                 return Err(StatusCode::FORBIDDEN);
             }
             true
@@ -443,14 +614,73 @@ impl Daemon {
         Ok(PageOpened { file: file.display().to_string(), port })
     }
 
+    /// A launch of the page by a link (`huddle page` where no browser opens here): the code for `/#c=CODE`, good for
+    /// `LINK_MS`.
+    pub(super) async fn page_link(self: &Arc<Self>, join: Option<(String, String)>) -> Result<crate::proto::PageLink> {
+        let opened = self.page_open(join).await?;
+        let mut w = self.web.lock().unwrap();
+        let file = PathBuf::from(&opened.file);
+        let (code, l) = w
+            .launches
+            .iter_mut()
+            .find(|(_, l)| l.file == file && l.claimed.is_none())
+            .ok_or_else(|| anyhow!("the launch went before it could be given"))?;
+        l.at = now_ms() + LINK_MS - LAUNCH_MS;
+        Ok(crate::proto::PageLink {
+            port: opened.port,
+            code: code.clone(),
+            origin: w.reach.origin.clone(),
+            minutes: (LINK_MS / 60_000) as u32,
+        })
+    }
+
+    /// With `[web] port`: the page's server runs while the daemon does, so a forwarded port or a provider's app finds
+    /// it. It stops once no page is left, as without, and starts again within `KEEP_OPEN_SECS`.
+    pub(super) async fn web_keep_open(self: Arc<Self>) {
+        if Reach::load().port.is_none() {
+            return;
+        }
+        let mut said = false;
+        loop {
+            let running = self.web.lock().unwrap().server.is_some();
+            if !running {
+                match self.web_start().await {
+                    Ok(port) if !said => {
+                        said = true;
+                        super::log(&format!("page served on 127.0.0.1:{port}"));
+                    }
+                    Err(e) if !said => {
+                        said = true;
+                        super::log(&format!("page not served: {e:#}"));
+                    }
+                    _ => {}
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(KEEP_OPEN_SECS)).await;
+        }
+    }
+
     /// The server's port, starting it if it is not running.
     async fn web_start(self: &Arc<Self>) -> Result<u16> {
         if let Some(s) = &self.web.lock().unwrap().server {
             return Ok(s.port);
         }
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+        let reach = Reach::load();
+        let listener = match tokio::net::TcpListener::bind(("127.0.0.1", reach.port.unwrap_or(0))).await {
+            Ok(l) => l,
+            Err(e) => {
+                if let Some(s) = &self.web.lock().unwrap().server {
+                    return Ok(s.port);
+                }
+                bail!(
+                    "the page's port {} on 127.0.0.1 is taken ({e}): set another with `huddle up --port`",
+                    reach.port.unwrap_or(0)
+                )
+            }
+        };
         let port = listener.local_addr()?.port();
         let mut w = self.web.lock().unwrap();
+        w.reach = reach;
         if let Some(s) = &w.server {
             return Ok(s.port);
         }
@@ -568,11 +798,19 @@ impl Daemon {
 
     async fn web_handle(self: Arc<Self>, req: hyper::Request<Incoming>, port: u16) -> Response {
         let (parts, body) = req.into_parts();
-        let r = match route(&parts.method, &parts.uri, &parts.headers, port) {
+        let reach = self.web.lock().unwrap().reach.clone();
+        let r = match route_in(&parts.method, &parts.uri, &parts.headers, port, &reach) {
             Ok(r) => r,
-            Err(s) => return refuse(s),
+            Err(s) => {
+                let host = parts.headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or_default();
+                if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
+                    return not_this_address(host);
+                }
+                return refuse(s);
+            }
         };
         match r {
+            Route::Launch => launch_response(),
             Route::Claim => {
                 let body = match read_body(body, MAX_CLAIM_BODY).await {
                     Ok(b) => b,
@@ -826,6 +1064,8 @@ impl Daemon {
         });
         let mut r = hyper::Response::new(StreamBody::new(stream).boxed_unsync());
         r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
+        // A proxy in front (nginx, an ingress) would hold the stream back to fill its buffer.
+        r.headers_mut().insert("x-accel-buffering", HeaderValue::from_static("no"));
         secure(r, None)
     }
 

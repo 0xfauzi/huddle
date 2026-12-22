@@ -60,6 +60,12 @@ huddle join hd1-... --as bob
 Anyone with the link can join the team, so send it privately; `huddle link --new` replaces it. For another computer
 of your own, use `huddle invite --me`.
 
+**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
+start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
+background; you join once by hand, open the page through a forwarded port, and confirm trust on a computer of yours
+with a screen. [docs/workspaces.md](docs/workspaces.md) has the steps for each product, the dev container feature
+(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
+
 At this point Alex and Bob are in the same team and see nothing of each other. That is the default. Sharing starts
 with a project:
 

@@ -65,6 +65,10 @@ impl Daemon {
 
     fn save_team(&self, g: &Inner) -> Result<()> {
         self.known_to_debug_log(g.team.as_ref());
+        // A team is never kept without the key it names this machine by.
+        if g.team.is_some() {
+            self.keep_key()?;
+        }
         match &g.team {
             Some(t) => g.store.set("team", &serde_json::to_string(t)?),
             None => g.store.delete_prefix("team"),
@@ -536,10 +540,18 @@ impl Daemon {
         Ok(LinkInfo { team: state.whole_name(), url: ticket.clone(), ticket })
     }
 
+    /// Why there is no team to show: none joined, or, with no identity kept here, perhaps a rebuilt workspace whose
+    /// state was not kept.
+    fn not_in_a_team(&self) -> anyhow::Error {
+        if self.key_kept.load(std::sync::atomic::Ordering::SeqCst) {
+            anyhow!("not in a team yet: `{CLI} init <team>` or `{CLI} join <invite>`")
+        } else {
+            anyhow!("not in a team yet. {}", crate::workspace::no_identity())
+        }
+    }
+
     pub(super) fn team_info(&self) -> Result<TeamInfo> {
-        let team = self
-            .team_state()
-            .ok_or_else(|| anyhow!("not in a team yet: `{CLI} init <team>` or `{CLI} join <invite>`"))?;
+        let team = self.team_state().ok_or_else(|| self.not_in_a_team())?;
         {
             let g = self.inner.lock().unwrap();
             let mut dims =

@@ -1,0 +1,30 @@
+{
+    "id": "huddle",
+    "version": "0.1.0",
+    "name": "Huddle",
+    "description": "Huddle for a team's coding agents. Installs the binary, keeps Huddle's state in a volume that survives a rebuild, and starts Huddle at each start with `huddle up`. It never starts or joins a team: run `huddle join <link> --as <your name>` once, by hand.",
+    "documentationURL": "https://github.com/0xfauzi/huddle/blob/main/docs/workspaces.md",
+    "options": {
+        "version": {
+            "type": "string",
+            "default": "latest",
+            "description": "Release to install, like v0.1.0, or latest."
+        },
+        "downloadUrl": {
+            "type": "string",
+            "default": "",
+            "description": "Your own mirror of the release files, fetched as <downloadUrl>/<version>/<file>. Empty: GitHub releases. With a mirror, name a version."
+        }
+    },
+    "mounts": [
+        {
+            "source": "huddle-${devcontainerId}",
+            "target": "/var/lib/huddle",
+            "type": "volume"
+        }
+    ],
+    "postStartCommand": "huddle up",
+    "installsAfter": [
+        "ghcr.io/devcontainers/features/common-utils"
+    ]
+}

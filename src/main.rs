@@ -43,6 +43,7 @@ mod usage;
 mod util;
 mod verify;
 mod wizard;
+mod workspace;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
@@ -368,6 +369,27 @@ enum Cmd {
     },
     /// Print this machine's endpoint id: its public key, which is what teammates' machines know it by
     Endpoint,
+    /// Start Huddle in a remote developer workspace, from its start hook: keep the state in a folder that survives a
+    /// rebuild, set the page's address, add the agents' hooks and start Huddle in the background. Never starts or
+    /// joins a team, and always exits 0
+    Up {
+        /// The folder that survives a rebuild (never inside a Git checkout); ~/.huddle becomes a link to it
+        #[arg(long, value_name = "DIR")]
+        state: Option<std::path::PathBuf>,
+        /// The page's address on the workspace provider's proxy, up to the first / (e.g.
+        /// https://huddle--main--ws--alice.coder.example.com)
+        #[arg(long, value_name = "URL")]
+        origin: Option<String>,
+        /// The page's port on this computer, served while Huddle runs (default 7317)
+        #[arg(long)]
+        port: Option<u16>,
+        /// Your name in the team, used when you join
+        #[arg(long)]
+        name: Option<String>,
+        /// This computer's name in the team, used when it joins
+        #[arg(long)]
+        machine: Option<String>,
+    },
     /// What this machine keeps of your own sessions for the project view (turns, lines changed, messages): how much,
     /// or delete it. Kept here only, for `[history] keep_days` days (30 unless set; 0 keeps nothing)
     History {
@@ -773,9 +795,11 @@ async fn main() -> Result<()> {
             ..
         }) => relay::serve(relay::Serve { listen, teams, tls_cert, tls_key, quic_port, max_clients, rate }).await,
         Some(Cmd::Endpoint) => {
-            paths::ensure_home()?;
-            println!("{}", daemon::load_key()?.public());
+            println!("{}", workspace::endpoint().await?);
             Ok(())
+        }
+        Some(Cmd::Up { state, origin, port, name, machine }) => {
+            std::process::exit(workspace::up(workspace::Up { state, origin, port, name, machine }).await)
         }
         Some(Cmd::Hook { agent, event, session, state, doing }) => {
             hook::run(&agent, &event, session, state, doing).await;
@@ -888,8 +912,8 @@ fn current_session() -> Option<String> {
     Some(format!("{agent}:{}", agent::env_session_id(agent)?))
 }
 
-fn default_person(p: Option<String>) -> String {
-    p.unwrap_or_else(|| config::Config::load().person())
+fn default_person(p: Option<String>) -> Result<String> {
+    workspace::person_for_team(p)
 }
 
 async fn cli(cmd: Cmd) -> Result<()> {
@@ -1021,7 +1045,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             };
             let req = Request::CreateTeam {
                 name: team,
-                person: default_person(person),
+                person: default_person(person)?,
                 relay: None,
                 relays: Some(choice.clone()),
                 proof: None,
@@ -1045,7 +1069,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Join { invite, person, no_setup, json } => {
             let Some(invite) = invite else { bail!("give the invite code: `{CLI} join <code>`") };
-            let req = Request::Join { ticket: invite, person: default_person(person), proof: None };
+            let req = Request::Join { ticket: invite, person: default_person(person)?, proof: None };
             let t: TeamInfo = link.call(req).await?;
             wait_exit(daemon_pid()).await;
             let agents = if no_setup || !json { None } else { Some(setup::quietly().await?) };
@@ -1620,7 +1644,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
         | Cmd::GateHook { .. }
         | Cmd::Statusline
         | Cmd::Tray
-        | Cmd::Endpoint => {
+        | Cmd::Endpoint
+        | Cmd::Up { .. } => {
             unreachable!("handled in main")
         }
         #[cfg(all(debug_assertions, unix))]
@@ -1950,6 +1975,10 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
 /// each line typed as a suggestion (`:s TEXT`; `:p TEXT` is a driver's prompt; `:leave` or the end of input leaves).
 /// Asks the daemon for a launch of the page and opens it in the browser (or prints where it is).
 async fn open_page(link: &std::sync::Arc<Link>, join: Option<(String, String)>, print: bool) -> Result<()> {
+    // No browser here the person would see (a remote workspace, a terminal over SSH): a link to open elsewhere.
+    if !print && std::env::var_os("HUDDLE_NO_BROWSER").is_none() && workspace::headless() {
+        return workspace::page_link(link, join).await;
+    }
     let o: crate::proto::PageOpened = link.call(Request::PageOpen { join }).await?;
     if print || std::env::var_os("HUDDLE_NO_BROWSER").is_some() {
         println!("{}", o.file);

@@ -242,7 +242,8 @@ try:
         print("SKIP: no window program: this host has an X display and zenity or kdialog, which carol's daemon finds")
     else:
         out = in_terminal("carol", ["verify", "bob"], lambda code: "confirm\n" + code)
-        check("no window program: nothing recorded", "could not show a confirmation window" in out
+        check("no screen: nothing recorded, and it says what to do today",
+              "there is no screen here to ask you on" in out and "Today: run `huddle verify bob` on a computer" in out
               and "type this code" not in out and keys("carol", "xps") == "unverified", out)
     out = in_terminal("alex", ["verify", "bob"], lambda code: "confirm\n" + code.lower())
     check("alex confirms in the window", "Verified bob's 1 machine" in out and "A Huddle window is open" in out

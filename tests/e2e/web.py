@@ -8,7 +8,8 @@ servers (R5):
 - the launch file is mode 600 in a 0700 folder, holds a one-use code and no token, and goes once claimed;
 - every request with no token, a wrong token, a wrong or missing Host (localhost, another port, a DNS name), a foreign
   Origin, a cross-site fetch, an absolute URL, a duplicate header or a WebSocket upgrade is refused, and so is the
-  event stream from another site; nothing is served without the token but the launch's claim;
+  event stream from another site; nothing is served without the token but the launch's claim and, at /, the launch
+  page, which holds no secret (it reads a code from the address's fragment or a box: tests/e2e/workspace.py);
 - a launch code used a second time opens nothing, and the first page loses the right to act;
 - bodies and headers over the limits are refused; unknown fields are refused;
 - every reply carries the CSP (no outside resource, no inline script but the nonce's), no-referrer, no-store, nosniff
@@ -451,7 +452,11 @@ try:
     t = text_of(f)
     check("it holds the claim form and no token", "/claim" in t and "X-Huddle-Token" not in t and "token" not in t, t)
     r = req(port, "GET", "/")
-    check("nothing is served without a token: / is refused", status(r) in (403, 404), r[:200])
+    check("without a token, / is only the launch page: no token, no code, no data",
+          status(r) == 200 and b"#c=" in body_of(r) and b"token" not in body_of(r) and code.encode() not in r
+          and b"alice" not in body_of(r), r[:300])
+    r = req(port, "GET", "/?x")
+    check("and nothing else is served without a token", status(r) in (403, 404), r[:200])
     for bad, host in [("localhost", f"localhost:{port}"), ("another port", f"127.0.0.1:{port + 1}"),
                       ("a DNS name", f"attacker.example:{port}"), ("no port", "127.0.0.1"), ("empty", "")]:
         r = req(port, "POST", "/claim", {"Origin": "null", "Content-Type": "application/x-www-form-urlencoded"},
