@@ -347,6 +347,18 @@ impl Daemon {
         Ok(view)
     }
 
+    /// A page closed while another page of this person's stays open: the join and the hosting tied to the closed one
+    /// are tied to the open one, so that reloading the page, or closing one of two tabs, does not leave the session.
+    pub(super) fn joined_move_conn(&self, from: u64, to: u64) {
+        let mut st = self.joined.lock().unwrap();
+        if let Some(g) = st.as_guest.as_mut().filter(|g| g.conn == from) {
+            g.conn = to;
+        }
+        for h in st.hosted.values_mut().filter(|h| h.conn == from) {
+            h.conn = to;
+        }
+    }
+
     /// The connection `conn` closed: hosting through it ends, and a join tied to it leaves.
     pub(super) fn joined_conn_closed(&self, conn: u64) {
         let ended: Vec<String> = {

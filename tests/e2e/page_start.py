@@ -10,6 +10,7 @@
 - relay: alice starts acme on her own server, a real `huddle relay serve` that serves another team: the page says
   it answered and shows acme's key; once the server serves that key too, acme starts on it.
 - states: a name taken, an old link, four words, a computer already in a team with someone, everyone offline.
+- twowin: two windows of the page on one computer; a team started in one is told as started in the other.
 - nowindow: a workspace (`huddle up`, no screen), opened from its launch page: the page says before anything that
   Huddle's window cannot open there, the agents `huddle up` connected are not asked for again, and the team starts.
 """
@@ -24,6 +25,16 @@ from page_story import Part, Step, until, T0
 COLOURS = ("(()=>{const o={},t=document.createElement('i');document.body.append(t);"
            "for(const n of NAMES){t.style.color=HUD.draw.col(n);const a=getComputedStyle(t).color;"
            "t.style.color=HUD.core.col(n);o[n]=[a,getComputedStyle(t).color]}t.remove();return o})()")
+
+
+# Text of the drawing that a strand runs through: the strands' points against the text's boxes.
+ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.querySelector('#sdraw'),NodeFilter.SHOW_TEXT);let n;"
+             "while(n=w.nextNode()){if(!n.textContent.trim())continue;const r=document.createRange();r.selectNodeContents(n);"
+             "for(const b of r.getClientRects())T.push([n.textContent.trim().slice(0,30),b])}const hit=new Set();"
+             "for(const p of document.querySelectorAll('#sdraw svg path')){const s=getComputedStyle(p);if(s.stroke==='none'||"
+             "s.stroke===getComputedStyle(document.body).backgroundColor)continue;const m=p.getScreenCTM(),L=p.getTotalLength();"
+             "for(let i=0;i<=L;i+=4){const q=p.getPointAtLength(i),x=m.a*q.x+m.c*q.y+m.e,y=m.b*q.x+m.d*q.y+m.f;"
+             "for(const[t,b]of T)if(x>b.left&&x<b.right&&y>b.top+2&&y<b.bottom-2)hit.add(t)}}return[...hit]})()")
 
 
 def colours(P, who, names):
@@ -108,6 +119,11 @@ def part_first():
         drawn = P.do("bob", "eval", js="[...document.querySelectorAll('#sdraw path')].filter(e=>e.dataset.who).map(e=>[e.dataset.who,getComputedStyle(e).stroke])")
         P.check("... and the strands on bob's page are drawn in them", drawn and all(
             c == cb[w][0] for w, c in drawn), f"{drawn} {cb}")
+        P.do("bob", "size", width=400, height=900)
+        time.sleep(0.6)
+        hit = P.do("bob", "eval", js=ON_STRAND)
+        P.check("at 400 wide, no name or phrase on bob's page lies on a strand", not hit, hit)
+        P.do("bob", "size", width=1440, height=900)
         P.click("alice", "Open the team")
         P.see("alice", "bob")
         P.check("... and still on alice's Team", colours(P, "alice", ["alice", "bob"]) == ca)
@@ -139,6 +155,21 @@ def part_relay():
         time.sleep(1.5)
         begin(P, "alice", "acme")
         P.click("alice", "Our own server", loose=True)
+        # each way a test fails is told apart, in the page's words: nothing there, a web server that is no relay, not an
+        # address; never Huddle's own error text
+        web = subprocess.Popen(["python3", "-m", "http.server", str(port + 1), "--bind", "127.0.0.1"], cwd=P.D,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+        for addr, want in ((f"http://127.0.0.1:{port + 2}", "Nothing answered at"),
+                           (f"http://127.0.0.1:{port + 1}", "and it is not a Huddle relay"),
+                           ("<b>not an address</b> x", "That is not an address.")):
+            P.fill("alice", "The relay\u2019s address", addr)
+            P.click("alice", "Test", loose=True)
+            P.see("alice", want, ms=30000)
+            t = P.text("alice")
+            P.check(f"a failed relay test says why in the page's words: {want}",
+                    not re.search(r"os error|DOCTYPE|couldn't reach|not a relay url", t), t[-600:])
+        web.terminate()
         P.fill("alice", "The relay\u2019s address", f"http://127.0.0.1:{port}")
         P.click("alice", "Test it")
         P.see("alice", "answered", ms=30000)
@@ -275,7 +306,31 @@ def part_nowindow():
     return P
 
 
-PARTS = {"first": part_first, "relay": part_relay, "states": part_states, "nowindow": part_nowindow}
+def part_twowin():
+    """Two windows of the page on one computer: a team started in one is told as started in the other, not as joined."""
+    P = Part("twowin", {"alice": "mbp"})
+    try:
+        begin(P, "alice", "acme")
+        f = os.path.join(P.D, "opened-alice")
+        before = len(S.text_of(f).split())
+        subprocess.run([S.BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+        files = until(lambda: S.text_of(f).split()[before:] or None, 30)
+        P.B("open", "alice2", file=files[-1], width=1440, height=900)
+        P.click("alice", "None yet", loose=True)
+        P.click("alice", "Start acme")
+        P.see("alice", "acme has started.", ms=60000)
+        r = P.B("see", "alice2", text="acme has started.", ms=30000)
+        t = P.B("text", "alice2").get("value") or ""
+        P.check("the other window says acme has started, not that someone let this computer in",
+                r.get("ok") and "let you in" not in t and "You are in" not in t, t[:600])
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"first": part_first, "relay": part_relay, "states": part_states, "nowindow": part_nowindow, "twowin": part_twowin}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)
