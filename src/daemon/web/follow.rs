@@ -613,6 +613,7 @@ impl Daemon {
                         from: p.signed.body.guest.clone(),
                         text: p.text.clone(),
                         at: p.arrived,
+                        ..Default::default()
                     })
                 })
                 .collect();
@@ -630,6 +631,7 @@ impl Daemon {
                     from: self.person.clone(),
                     text: why.clone(),
                     at: halt_at.get(key).copied().unwrap_or(0),
+                    ..Default::default()
                 });
             }
         }
@@ -642,6 +644,7 @@ impl Daemon {
                 from: crate::agent::display_name(crate::agent::CLAUDE_CODE).to_string(),
                 text: format!("Claude Code (process {pid}) still runs"),
                 at: l["started_at"].as_i64().unwrap_or(0),
+                ..Default::default()
             });
         }
         out

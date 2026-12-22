@@ -338,6 +338,8 @@ function days(){if(!DAYS.busy&&Date.now()-DAYS.at>60000){DAYS.busy=true;API.days
 const WT={at:0,r:null};
 function reach(s){if(Date.now()-WT.at>20000){WT.at=Date.now();API.writeTo().then(r=>{WT.r=r;C.redraw()},()=>{})}
  const L=WT.r?.sessions||[];return L.find(q=>q.activity&&q.activity===s.id)||L.find(q=>!q.mine&&q.person===s.person&&q.name===s.label)||null}
+/* the waits the day draws and answers; others in view.waiting (a session hosted elsewhere, a halt, a leftover process) belong to the session screens */
+const FOR_YOU=['held','question','approval','permission','suggestion','gate'];
 function people(){if(Date.now()-PEOPLE.at>30000){PEOPLE.at=Date.now();API.people().then(r=>{PEOPLE.r=r;C.redraw()},()=>{})}return PEOPLE.r}
 /* when a person's computer was last seen, where Huddle knows it */
 const lastSeen=(p,machine)=>{const q=people()?.people?.find(x=>x.name===p);const m=q?.computers?.find(c=>c.name===machine)||q?.computers?.find(c=>!c.online);return m&&!m.online&&m.last_seen?m.last_seen:null};
@@ -372,7 +374,7 @@ PD.model=P=>{const V=C.view(),now=Date.now(),since=K.midnight(now),me=ME(),LV=C.
   return x});
  const ids=new Set(sessions.map(s=>s.id));
  /* what waits for you, and what waited while the page was open */
- const W=(V.waiting||[]).filter(w=>['held','question','approval','permission','suggestion','gate'].includes(w.kind)).map(w=>{const s=V.sessions.find(x=>x.id===w.session),addr=String(w.from).replace(/@[^/]*$/,''),fromS=byAddr.get(addr),by=addr.split('/')[0],box=addr.split('/')[1]||'';
+ const W=(V.waiting||[]).filter(w=>FOR_YOU.includes(w.kind)).map(w=>{const s=V.sessions.find(x=>x.id===w.session),addr=String(w.from).replace(/@[^/]*$/,''),fromS=byAddr.get(addr),by=addr.split('/')[0],box=addr.split('/')[1]||'';
   const o={id:w.id,kind:w.kind,session:w.session&&ids.has(w.session)?w.session:null,at:w.at,deadline:w.deadline,text:w.text,by,agent:w.agent||fromS?.agent||s?.agent};
   if(w.kind==='held'){o.from=fromS&&ids.has(fromS.id)?fromS.id:null;o.byPerson=!box||box==='terminal'}
   if(w.kind==='question'||w.kind==='permission')o.agent=s?.agent||o.agent;
@@ -401,7 +403,7 @@ PD.model=P=>{const V=C.view(),now=Date.now(),since=K.midnight(now),me=ME(),LV=C.
 
 /* ---------- the header: the projects, with what waits for you in each ---------- */
 function header(P){const nav=C.$('#plist');if(!nav)return;const V=C.view(),me=ME(),ps=C.proj();
- const forYou=name=>(V.waiting||[]).filter(w=>{const s=V.sessions.find(x=>x.id===w.session);return s&&s.projects.includes(name)}).length;
+ const forYou=name=>(V.waiting||[]).filter(w=>FOR_YOU.includes(w.kind)).filter(w=>{const s=V.sessions.find(x=>x.id===w.session);return s&&s.projects.includes(name)}).length;
  nav.replaceChildren(...ps.map(p=>{const on=p.name===P.name,n=on?0:forYou(p.name);return h('button',{'aria-pressed':String(on),'aria-label':`${p.name}${n?`, ${n} for you`:''}`,on:()=>HUD.nav.project(p.name)},h('b',{},p.name),n?h('span',{cls:'pd-pw'},`${n} for you`):null)}),
   HUD.state?.team?h('button',{cls:'lnk pd-np',on:()=>HUD.nav.place('newproj')},'New project'):null)}
 /* ---------- the line under the header: which day, with whom ---------- */
