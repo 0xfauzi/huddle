@@ -132,6 +132,10 @@ pub(super) struct Hosted {
     /// A live session (`daemon::live`): its own daemon runs the agent, so no halt is set and its hooks' end does not
     /// end hosting; `conn` is 0 and the live session's views keep it.
     pub(super) live: bool,
+    /// When hosting began (a takeover by another view keeps it).
+    pub(super) since: i64,
+    /// Hosted from the page (`web::follow`): a guest's prompts wait on the page, not in a terminal's `huddle host`.
+    pub(super) page: bool,
 }
 
 /// This machine's join of a teammate's session. One at a time.
@@ -175,6 +179,8 @@ pub(super) struct State {
     /// whenever the driver right comes back to the host while a guest's prompt may be running; cleared only by the
     /// host's own prompt, a successful `huddle turn` or the next pass.
     pub(super) halts: HashMap<String, String>,
+    /// When each halt was set, by session key, where known (a halt kept from before a restart has none).
+    pub(super) halt_at: HashMap<String, i64>,
     /// By the session's key: what its next prompt hook tells the model once, after the host passed the driver right
     /// again following a halt (`drive::notice_text`). In memory only.
     pub(super) notices: HashMap<String, String>,
@@ -297,6 +303,7 @@ impl Daemon {
             let taken = match st.hosted.get_mut(&id) {
                 Some(h) => {
                     h.conn = conn;
+                    h.page = false;
                     true
                 }
                 None => {
@@ -320,6 +327,8 @@ impl Daemon {
                         taken_back,
                         permission_mode: None,
                         live: false,
+                        since: util::now_ms(),
+                        page: false,
                     };
                     st.hosted.insert(id.clone(), h);
                     false
@@ -1038,7 +1047,11 @@ impl Daemon {
 
     /// The session `s` of `host`'s, from what this machine's activity log holds of them: by label, or by activity id
     /// or a unique start of one (6 characters or more). Its machine, activity id, label and repository.
-    fn resolve_remote_session(&self, host: &str, s: &str) -> Result<(EndpointId, String, String, Option<String>)> {
+    pub(super) fn resolve_remote_session(
+        &self,
+        host: &str,
+        s: &str,
+    ) -> Result<(EndpointId, String, String, Option<String>)> {
         let rows = self.inner.lock().unwrap().store.activity_sessions_of(host)?;
         let up = s.to_uppercase();
         let matches: Vec<_> = rows
@@ -1302,8 +1315,11 @@ impl Daemon {
             if let Some(g) = st.as_guest.as_mut() {
                 g.sent.insert(id.clone(), (role, "sent".into()));
             }
-            let mut r =
-                row(role.noun(), &view.session, format!("your {} {} went to {}", role.noun(), short(&id), view.host));
+            let mut r = row(
+                role.noun(),
+                &view.session,
+                format!("your {} {} is on its way to {}", role.noun(), short(&id), view.host),
+            );
             (r.person, r.code, r.text, r.state) =
                 (Some(self.person.clone()), Some(id), Some(text.to_string()), Some("sent".into()));
             st.push(r);

@@ -168,6 +168,8 @@ function restart(c, after) {
   return { code, id, answer };
 }
 const said = s => ({ said: s });
+/* GET /api/hosting with nothing hosted, joined, halted or left over */
+const HOSTING0 = () => ({ cursor: 0, rows: [], hosted: [], hostable: [], joined: null, halts: [], leftovers: [], pages_open: 1, window: { open: false, left: 3, next_in_ms: null } });
 const refused = (text, kind, more) => ({ error: text, refusal: { kind, ...(more || {}) } });
 const no = text => ({ error: text });
 function liveMsg(c, s) {
@@ -263,6 +265,9 @@ function get(c, url, q) {
     case '/api/record/rows': return { count: 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
     case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
     case '/api/view': return view(c, q);
+    // sessions that are not live (docs/page-api.md): what a scenario put in W.hosting[person] and W.follow[person]
+    case '/api/hosting': return { ...HOSTING0(), ...(W.hosting?.[P] || {}) };
+    case '/api/follow': return W.follow?.[P]?.[q.session] || { error: `${q.person} has not let you watch this session in full, or no longer does.`, why: 'no-grant' };
     case '/api/confirm': { const x = c.confirms.get(q.ticket); if (!x) return { state: 'refused', message: 'The window is closed.' }; return x.state === 'pending' ? { state: 'pending', message: '' } : { state: x.state, message: x.said }; }
   }
   return null;
@@ -386,6 +391,17 @@ function post(c, url, b) {
       if (a.act === 'approval') return confirmFor(c, () => { W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== a.id); change(); }, 'Approved.');
       return said('Done.');
     }
+    case '/api/host': return confirmFor(c, () => {}, 'You host it. Teammates you let watch it in full can join it now.');
+    case '/api/host/pass': return confirmFor(c, () => {}, `${b.person} drives it now.`);
+    case '/api/resume': return confirmFor(c, () => {}, 'It runs tool calls again: the halt is cleared.');
+    case '/api/host/copy': return { text: `[a suggestion from a teammate]\n${b.code}`, session: '', label: '' };
+    case '/api/host/end': return said('You no longer host it. Whoever had joined it is told.');
+    case '/api/host/drop': return said('Dropped; its sender is told.');
+    case '/api/host/take': return said('You drive it again.');
+    case '/api/leftover/end': return said('Claude Code has ended.');
+    case '/api/follow/stop': return said('You no longer follow it.');
+    case '/api/guest/suggest': return { row: { id: 1, at: now(), kind: b.role === 'drive' ? 'prompt' : 'suggestion', session: '', person: P, code: hex(), text: b.text, state: 'sent', note: '' } };
+    case '/api/guest/leave': return said('You left.');
     case '/api/join': {
       const s = W.sessions.find(x => (x.label === b.session || x.id === b.session) && x.person === b.host);
       if (!s) return no('No such session.');
