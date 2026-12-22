@@ -382,6 +382,15 @@ struct SessionBody {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct StartBody {
+    session: String,
+    /// People who join see the session only from now.
+    #[serde(default)]
+    from_now: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct JoinBody {
     host: String,
     session: String,
@@ -727,10 +736,10 @@ impl Daemon {
                 }
             }
             "/api/start" => {
-                let Some(b) = parse::<SessionBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                let Some(b) = parse::<StartBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 let program = self.agent_bin("claude").map(|p| p.display().to_string());
                 let env: Vec<(String, String)> = std::env::vars().collect();
-                confirm(self.live_start(Some(conn), &b.session, env, program).await)
+                confirm(self.live_start(Some(conn), &b.session, env, program, b.from_now).await)
             }
             "/api/bind" => {
                 let Some(b) = parse::<SessionBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
@@ -771,7 +780,12 @@ impl Daemon {
             if s.mine && !s.live && agent_ok && s.machine == self.machine && n < 40 {
                 n += 1;
                 let (state, why) = self.live_ready(&s.id);
-                ready.insert(s.id.clone(), json!({ "state": state, "why": why }));
+                // What people who join would see: its earlier turns kept here (0 with history off).
+                let earlier = self.earlier_kept(&s.id, i64::MAX);
+                ready.insert(
+                    s.id.clone(),
+                    json!({ "state": state, "why": why, "earlier": earlier, "history": self.history_on() }),
+                );
             }
         }
         Ok(json!({ "view": view, "live": live, "ready": ready }))
@@ -822,7 +836,7 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool, bool)> = HashMap::new();
+        let mut said: HashMap<String, (bool, bool, bool, u64)> = HashMap::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
         let mut ping_at = tokio::time::Instant::now();
@@ -843,7 +857,7 @@ impl Daemon {
                 if page.role == "starting" {
                     continue;
                 }
-                let state = (page.acting, page.bound, page.lost);
+                let state = (page.acting, page.bound, page.lost, page.earlier);
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }

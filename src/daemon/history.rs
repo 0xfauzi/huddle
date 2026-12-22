@@ -4,8 +4,13 @@
 //! Where turns come from:
 //! - this machine's own sessions, from their hooks: the activity event of each hook says a turn started (`prompt`),
 //!   ran a tool (`tool`) or ended (`stop`); its text (the prompt, a tool's command or input, the agent's last reply)
-//!   comes from the hook with a content ticket (`watchfull`), kept here and sent nowhere;
-//! - a live session hosted here (`live_emit`) or joined from here (`take_live_event`): its stream's events.
+//!   comes from the hook with a content ticket (`watchfull`), kept here;
+//! - a live session hosted here (`live_emit`) or joined from here (`take_live_event`): its stream's events;
+//! - a live session joined from here: its turns from before it went live, from the host's machine
+//!   (`history_earlier`).
+//!
+//! What leaves this machine of it: a hosted live session's earlier turns, to a guest who joined it, cut as the live
+//! stream is (`Daemon::take_live_earlier_ask`). Nothing else.
 //!
 //! Lines per turn: a snapshot of the session's work tree when the turn starts and when it ends (`crate::snapshot`).
 //! The start waits for its snapshot at most `BEFORE_WAIT`; a later one leaves the turn's lines uncounted (`late`).
@@ -184,6 +189,44 @@ impl Keeper {
                 log(&format!("history: pruning snapshots: {e:#}"));
             }
         }
+    }
+}
+
+/// An earlier turn this machine holds in memory for its live join, as the view shows a kept one. Its id is the host's,
+/// negated: no turn kept here has it, and it names nothing on this machine.
+fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
+    h::TurnFull {
+        turn: h::Turn {
+            id: -t.id.abs(),
+            session: session.to_string(),
+            source: t.source.clone(),
+            by: t.by.clone(),
+            suggested_by: t.suggested_by.clone(),
+            started_at: t.at,
+            ended_at: t.end,
+            how: t.how.clone(),
+            prompt: (!t.prompt.is_empty()).then(|| t.prompt.clone()),
+            reply: (!t.reply.is_empty()).then(|| t.reply.clone()),
+            lines: if t.lines.is_empty() { lines::REMOTE.into() } else { t.lines.clone() },
+            snap_ms: None,
+            hidden_files: t.hidden_files,
+            more_files: t.more_files,
+            more_tools: t.more_tools,
+        },
+        tools: t
+            .tools
+            .iter()
+            .enumerate()
+            .map(|(i, x)| h::ToolRow {
+                call: format!("earlier-{i}"),
+                name: x.name.clone(),
+                shown: Some(x.shown.clone()),
+                ok: x.ok,
+                at: t.at,
+            })
+            .collect(),
+        requests: Vec::new(),
+        files: t.files.iter().map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed }).collect(),
     }
 }
 
@@ -424,6 +467,108 @@ impl Daemon {
             }
             _ => {}
         }
+    }
+
+    /// How many turns of `session` this machine keeps that started before `started_before`: what people who join
+    /// a live session of it are sent (`live::Earlier`).
+    pub(super) fn earlier_kept(&self, session: &str, started_before: i64) -> i64 {
+        if !self.history_on() {
+            return 0;
+        }
+        self.hist.with(|h| h.earlier_count(session, started_before, None)).unwrap_or(0)
+    }
+
+    /// One page of those turns, with a host id in the open range (`after`, `before`), newest first, as kept (not yet
+    /// held to what a guest may see): at most `limit`, and whether more of the range remain. The number of the
+    /// whole set's turns with an id at least the oldest here comes too, for the cap.
+    pub(super) fn earlier_rows(
+        &self,
+        session: &str,
+        started_before: i64,
+        after: Option<i64>,
+        before: Option<i64>,
+        limit: usize,
+    ) -> (Vec<live::EarlierTurn>, bool) {
+        self.hist
+            .with(|h| {
+                let turns = h.earlier_turns(session, started_before, after, before, limit + 1)?;
+                let more = turns.len() > limit;
+                let mut out = Vec::new();
+                for t in turns.into_iter().take(limit) {
+                    let tools = h.tools(t.id)?;
+                    let files = h.files(t.id)?;
+                    out.push(live::EarlierTurn {
+                        id: t.id,
+                        source: t.source,
+                        by: t.by,
+                        suggested_by: t.suggested_by,
+                        at: t.started_at,
+                        end: t.ended_at,
+                        how: t.how,
+                        prompt: t.prompt.unwrap_or_default(),
+                        reply: t.reply.unwrap_or_default(),
+                        tools: tools
+                            .into_iter()
+                            .map(|x| live::EarlierTool { name: x.name, shown: x.shown.unwrap_or_default(), ok: x.ok })
+                            .collect(),
+                        more_tools: t.more_tools,
+                        lines: t.lines,
+                        files: files
+                            .into_iter()
+                            .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed })
+                            .collect(),
+                        hidden_files: t.hidden_files,
+                        more_files: t.more_files,
+                    });
+                }
+                Ok((out, more))
+            })
+            .unwrap_or_default()
+    }
+
+    /// How many turns of the set (`session`, before `started_before`) have an id of at least `from`.
+    pub(super) fn earlier_rank(&self, session: &str, started_before: i64, from: i64) -> i64 {
+        self.hist.with(|h| h.earlier_count(session, started_before, Some(from))).unwrap_or(0)
+    }
+
+    /// Earlier turns of a session joined from here, as its host's machine sent them: kept like the rest of the
+    /// session, under this machine's own history setting.
+    pub(super) fn history_earlier(
+        &self,
+        session: &str,
+        host: &str,
+        info: Option<&live::Info>,
+        turns: &[live::EarlierTurn],
+    ) {
+        if !self.history_on() || turns.is_empty() {
+            return;
+        }
+        let k = &self.hist;
+        // A joined session never adds to one of this person's own that has the same id, nor to another host's.
+        if let Some((was, by)) = k.with(|h| h.role(session)).flatten()
+            && (was != "guest" || by != host)
+        {
+            return;
+        }
+        let first = turns.iter().map(|t| t.at).min().unwrap_or_default();
+        let row = SessionRow {
+            session: session.to_string(),
+            role: "guest".into(),
+            host: host.to_string(),
+            label: info.map(|i| i.label.clone()).unwrap_or_default(),
+            agent: info.map(|i| i.agent.clone()).unwrap_or_default(),
+            repo: info.and_then(|i| i.repo.clone()),
+            first_at: first,
+            last_at: first,
+        };
+        k.with(|h| {
+            h.session(&row)?;
+            h.session_began(session, first)?;
+            for t in turns {
+                h.earlier_turn(session, t)?;
+            }
+            Ok(())
+        });
     }
 
     /// `huddle history`: what is kept, or (`clear`) deletes it all now.
@@ -801,11 +946,27 @@ impl Daemon {
 
     /// The session `id` in full, if this person is in it: never one they are not in, whatever else this machine
     /// holds of it.
+    ///
+    /// Two sources only: `history.db`, which holds only sessions this person runs, hosts or joined; and, for the one
+    /// live session this machine has joined now, the earlier turns its host's machine sent for this join (held in
+    /// memory, so they show with this machine's history off too).
     pub(super) fn view_detail(&self, id: &str) -> Result<h::Detail> {
         let not_in = || anyhow!("{} is not in that session: only its activity is shown", self.person);
-        let role = self.hist.with(|h| h.role(id)).flatten().ok_or_else(not_in)?.0;
-        self.hist
+        let joined = self.live_join_earlier(id);
+        let kept_role = self.hist.with(|h| h.role(id)).flatten();
+        // Kept as another host's (or as this person's own): the join's turns are not mixed into it.
+        let joined = joined.filter(|_| kept_role.as_ref().is_none_or(|(r, _)| r == "guest"));
+        let role = match (&kept_role, &joined) {
+            (Some((r, _)), _) => r.clone(),
+            (None, Some(_)) => "guest".to_string(),
+            (None, None) => return Err(not_in()),
+        };
+        let mut detail = self
+            .hist
             .with(|h| {
+                if kept_role.is_none() {
+                    return Ok(h::Detail { session: id.to_string(), role: role.clone(), ..Default::default() });
+                }
                 let turns = h.turns(id, h::MAX_BRIEF)?;
                 let total = h.turn_count(id)?;
                 let mut out = Vec::new();
@@ -818,9 +979,22 @@ impl Daemon {
                     });
                 }
                 let older_turns = total - out.len() as i64;
-                Ok(h::Detail { session: id.to_string(), role: role.clone(), turns: out, older_turns })
+                Ok(h::Detail { session: id.to_string(), role: role.clone(), turns: out, older_turns, earlier: None })
             })
-            .ok_or_else(|| anyhow!("history could not be read"))
+            .ok_or_else(|| anyhow!("history could not be read"))?;
+        if let Some((earlier, note)) = joined {
+            detail.earlier = note;
+            let have: std::collections::HashSet<(i64, String)> =
+                detail.turns.iter().map(|t| (t.turn.started_at, t.turn.source.clone())).collect();
+            for t in earlier.iter().filter(|t| !have.contains(&(t.at, t.source.clone()))) {
+                detail.turns.push(held_turn(id, t));
+            }
+            detail.turns.sort_by_key(|t| (t.turn.started_at, t.turn.id));
+            let over = detail.turns.len().saturating_sub(h::MAX_BRIEF);
+            detail.turns.drain(..over);
+            detail.older_turns += over as i64;
+        }
+        Ok(detail)
     }
 
     /// What the page does that the daemon had no action for. A raising action (passing on a held message, answering
@@ -944,7 +1118,7 @@ impl Daemon {
             }
             A::Approval { id } => {
                 let o = self.open_approval_on_page(&id)?;
-                let started = crate::proto::ConfirmStarted { ticket: o.ticket, code: o.code, secs: o.secs };
+                let started = crate::proto::ConfirmStarted { ticket: o.ticket, code: o.code, secs: o.secs, note: None };
                 let said =
                     format!("Request hash: {}. The window shows the same.", super::approver::hash_short(&o.hash));
                 Ok(h::ViewActed { said, confirm: Some(started) })

@@ -149,6 +149,8 @@ pub(super) struct Run {
     agent: &'static str,
     /// Codex: the settings the host confirmed in the start window.
     confirmed: Option<Facts>,
+    /// The host chose to share the session only from when it went live: no earlier turn goes to a guest.
+    from_now: bool,
     engine: Engine,
     st: Mutex<RunState>,
 }
@@ -178,6 +180,8 @@ struct Start {
     agent: &'static str,
     /// Claude Code's session id; Codex's thread id.
     agent_id: String,
+    /// The host chose to share it only from now.
+    from_now: bool,
 }
 
 #[derive(Default)]
@@ -223,6 +227,85 @@ struct RunState {
     beat_at: i64,
 }
 
+/// What a guest's machine has of the earlier turns of the live session it joined, and what it still asks for.
+#[derive(Default)]
+struct EarlierHeld {
+    /// By the host's id.
+    turns: BTreeMap<i64, live::EarlierTurn>,
+    /// What the host's machine said last (`live::Earlier::state`); None before its first answer.
+    state: Option<String>,
+    kept: i64,
+    not_sent: i64,
+    /// The open ranges of host ids still to ask for, the one asked now first.
+    todo: VecDeque<(Option<i64>, Option<i64>)>,
+    /// Everything older than what is held came (or the cap was reached).
+    complete: bool,
+    /// The link this join's asks go on; None: a new join, which starts a new round.
+    link: Option<u64>,
+    /// When the range first in `todo` was asked for (0: not yet).
+    asked_at: i64,
+    /// The host's machine does not send earlier turns (a Huddle from before them).
+    old: bool,
+    /// Changes at each change, for the page.
+    version: u64,
+}
+
+/// How long a guest's machine waits for an answer to an ask for earlier turns before it asks again (a choice).
+const EARLIER_ASK_AGAIN_MS: i64 = 10_000;
+
+impl EarlierHeld {
+    /// The ranges a new join asks for: everything, or what is newer than what is held and, unless that came whole,
+    /// what is older. Nothing held is asked for again.
+    fn round(&mut self, link: u64) {
+        self.link = Some(link);
+        self.asked_at = 0;
+        self.todo.clear();
+        match (self.turns.keys().next().copied(), self.turns.keys().next_back().copied()) {
+            (Some(lo), Some(hi)) => {
+                self.todo.push_back((Some(hi), None));
+                if !self.complete {
+                    self.todo.push_back((None, Some(lo)));
+                }
+            }
+            _ => {
+                self.complete = false;
+                self.todo.push_back((None, None));
+            }
+        }
+    }
+
+    /// What the page says of the earlier turns, if anything: that they are coming, that there are none, or why.
+    fn note(&self, host: &str) -> Option<String> {
+        if self.old {
+            return Some(format!(
+                "{host}'s Huddle is an older version that does not send turns from before you joined: you see this \
+                 session from when you joined."
+            ));
+        }
+        match self.state.as_deref() {
+            None => Some(format!("Getting the earlier turns from {host}'s computer.")),
+            Some("from-now") => {
+                Some(format!("{host} shares this session only from when it went live: earlier turns are not sent."))
+            }
+            Some("off") => Some(format!(
+                "{host}'s computer keeps no history, so turns from before this session went live were not kept."
+            )),
+            Some("none") => Some(format!("{host}'s computer kept no turns of this session from before it went live.")),
+            _ if !self.todo.is_empty() => Some(format!(
+                "Getting the earlier turns from {host}'s computer: {} of {} so far.",
+                self.turns.len(),
+                self.kept.min(live::EARLIER_MAX_TURNS as i64)
+            )),
+            _ if self.not_sent > 0 => Some(format!(
+                "The {} oldest turns are not sent: only the latest {}.",
+                self.not_sent,
+                live::EARLIER_MAX_TURNS
+            )),
+            _ => None,
+        }
+    }
+}
+
 /// What a guest's machine has of the live session it joined.
 #[derive(Default)]
 struct GuestLive {
@@ -234,6 +317,7 @@ struct GuestLive {
     not_kept: u64,
     /// When the host's machine last sent a frame of it.
     heard: i64,
+    earlier: EarlierHeld,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -385,6 +469,28 @@ impl Daemon {
         self.net().is_some_and(|n| n.live_link(peer) == Some(link))
     }
 
+    /// Whether `peer` takes earlier-turn frames on `link` (`live::EARLIER_FEATURE` and `live::FEATURE` on it).
+    fn earlier_capable(&self, peer: &EndpointId, link: u64) -> bool {
+        #[cfg(test)]
+        if let Some(f) = self.fake_joined.lock().unwrap().as_ref() {
+            return f.links.get(peer) == Some(&link) && !f.no_live.contains(peer) && !f.no_earlier.contains(peer);
+        }
+        self.net().is_some_and(|n| n.earlier_link(peer) == Some(link))
+    }
+
+    /// Sends an earlier-turn frame to `peer` on `link`, if it takes them there.
+    fn send_earlier(&self, peer: &EndpointId, link: u64, w: Wire) -> bool {
+        #[cfg(test)]
+        if let Some(f) = self.fake_joined.lock().unwrap().as_mut() {
+            let ok = f.links.get(peer) == Some(&link) && !f.no_live.contains(peer) && !f.no_earlier.contains(peer);
+            if ok {
+                f.sent.push((*peer, w));
+            }
+            return ok;
+        }
+        self.net().is_some_and(|n| n.send_earlier(peer, link, w))
+    }
+
     fn live_run(&self, id: &str) -> Option<Arc<Run>> {
         self.live.lock().unwrap().runs.get(id).cloned()
     }
@@ -425,6 +531,7 @@ impl Daemon {
         session: &str,
         env: Vec<(String, String)>,
         program: Option<String>,
+        from_now: bool,
     ) -> Result<ConfirmStarted> {
         self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
         let (key, id, label, repo) = self.resolve_session(session)?;
@@ -433,7 +540,7 @@ impl Daemon {
             return self.live_bind(conn, Some(&id));
         }
         if let Some(thread) = key.strip_prefix("codex:").map(str::to_string) {
-            return self.live_start_codex(conn, key, id, label, repo, thread).await;
+            return self.live_start_codex(conn, key, id, label, repo, thread, from_now).await;
         }
         let Some(claude_id) = key.strip_prefix("claude-code:").map(str::to_string) else {
             bail!(
@@ -488,6 +595,8 @@ impl Daemon {
                  guest's turn. Confirm only if you want that.",
             );
         }
+        let earlier = self.earlier_words(&id, &label, "Claude Code", from_now);
+        body.push_str(&format!("\n\n{earlier}"));
         body.push_str(&match conn {
             Some(_) => "\n\nConfirming also lets the page or terminal that shows this code send prompts and allow requests."
                 .into(),
@@ -499,7 +608,7 @@ impl Daemon {
         let text = ConfirmText {
             action: format!("Start a live session of {label}"),
             body,
-            command: format!("{CLI} live {label}"),
+            command: format!("{CLI} live {label}{}", if from_now { " --from-now" } else { "" }),
         };
         let spec =
             Spec { program, session_id: claude_id.clone(), folder: folder.clone(), mode: mode.clone(), model, env };
@@ -524,10 +633,12 @@ impl Daemon {
                 config: cfg.display().to_string(),
             };
             d.save_started(&id, Some(started));
-            tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, cfg, spec));
+            tokio::spawn(d.clone().live_launch(conn, id, key, label.clone(), repo, cfg, spec, from_now));
             Ok(format!("{label} is going live."))
         };
-        self.begin_confirm(text, Box::new(then))
+        let mut started = self.begin_confirm(text, Box::new(then))?;
+        started.note = Some(earlier);
+        Ok(started)
     }
 
     /// The Codex home the session `key`'s hooks run with: the one they named, else this daemon's `CODEX_HOME`, else
@@ -543,6 +654,7 @@ impl Daemon {
     /// Going live with a Codex session (DESIGN.md, "Starting", Codex): Huddle reads the thread's settings and hooks on
     /// the control socket of the Codex home its hooks named, refuses a policy that never asks, and puts up the start
     /// window, which names a sandbox that is off or a reviewer that is not the host. Once confirmed it attaches.
+    #[allow(clippy::too_many_arguments)]
     async fn live_start_codex(
         self: &Arc<Self>,
         conn: Option<u64>,
@@ -551,6 +663,7 @@ impl Daemon {
         label: String,
         repo: Option<String>,
         thread: String,
+        from_now: bool,
     ) -> Result<ConfirmStarted> {
         if self.live.lock().unwrap().starting.contains(&id) {
             bail!("{label} is starting already.");
@@ -584,6 +697,8 @@ impl Daemon {
         {
             body.push_str(&format!("\n\nYour guests can watch and suggest but not drive: {why}."));
         }
+        let earlier = self.earlier_words(&id, &label, "Codex", from_now);
+        body.push_str(&format!("\n\n{earlier}"));
         body.push_str(&match conn {
             Some(_) => "\n\nConfirming also lets the page or terminal that shows this code send your guests' \
                         suggestions and allow requests."
@@ -596,7 +711,7 @@ impl Daemon {
         let text = ConfirmText {
             action: format!("Start a live session of {label}"),
             body,
-            command: format!("{CLI} live {label}"),
+            command: format!("{CLI} live {label}{}", if from_now { " --from-now" } else { "" }),
         };
         let then = move |d: &Arc<Daemon>| -> Result<String> {
             {
@@ -608,10 +723,22 @@ impl Daemon {
             }
             let (id, key, label, repo, socket, thread, facts) =
                 (id.clone(), key.clone(), label.clone(), repo.clone(), socket.clone(), thread.clone(), facts.clone());
-            tokio::spawn(d.clone().live_launch_codex(conn, id, key, label.clone(), repo, socket, thread, facts));
+            tokio::spawn(d.clone().live_launch_codex(
+                conn,
+                id,
+                key,
+                label.clone(),
+                repo,
+                socket,
+                thread,
+                facts,
+                from_now,
+            ));
             Ok(format!("{label} is going live."))
         };
-        self.begin_confirm(text, Box::new(then))
+        let mut started = self.begin_confirm(text, Box::new(then))?;
+        started.note = Some(earlier);
+        Ok(started)
     }
 
     /// After the start window: attaches to the Codex thread and, if its settings are still what the host confirmed,
@@ -627,8 +754,10 @@ impl Daemon {
         socket: PathBuf,
         thread: String,
         confirmed: Facts,
+        from_now: bool,
     ) {
-        let r = self.live_launch_codex_inner(conn, &id, &key, &label, repo, &socket, &thread, confirmed).await;
+        let r =
+            self.live_launch_codex_inner(conn, &id, &key, &label, repo, &socket, &thread, confirmed, from_now).await;
         let mut l = self.live.lock().unwrap();
         l.starting.remove(&id);
         if let Err(why) = r {
@@ -650,6 +779,7 @@ impl Daemon {
         socket: &std::path::Path,
         thread: &str,
         confirmed: Facts,
+        from_now: bool,
     ) -> Result<(), String> {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let (codex, facts) = Codex::attach(socket, thread, tx).await.map_err(|f| codex_forward(label, &f))?;
@@ -664,6 +794,7 @@ impl Daemon {
             model: facts.model.clone(),
             agent: crate::agent::CODEX,
             agent_id: thread.to_string(),
+            from_now,
         };
         let home = socket.parent().and_then(|p| p.parent()).map(PathBuf::from).unwrap_or_default();
         let run =
@@ -770,8 +901,9 @@ impl Daemon {
         repo: Option<String>,
         config: PathBuf,
         spec: Spec,
+        from_now: bool,
     ) {
-        let r = self.live_launch_inner(conn, &id, &key, &label, repo, &config, &spec).await;
+        let r = self.live_launch_inner(conn, &id, &key, &label, repo, &config, &spec, from_now).await;
         let mut l = self.live.lock().unwrap();
         l.starting.remove(&id);
         if let Err(why) = r {
@@ -793,6 +925,7 @@ impl Daemon {
         repo: Option<String>,
         config: &std::path::Path,
         spec: &Spec,
+        from_now: bool,
     ) -> Result<(), String> {
         // A kept halt belongs to the interactive process found closed; here this daemon stops turns itself.
         if self.joined.lock().unwrap().halts.remove(key).is_some() {
@@ -849,6 +982,7 @@ impl Daemon {
             model: spec.model.clone(),
             agent: crate::agent::CLAUDE_CODE,
             agent_id: spec.session_id.clone(),
+            from_now,
         };
         let run = self.live_install(conn, id, key, label, repo, config, &start, engine, None).await?;
         let pid = run.engine.pid();
@@ -896,6 +1030,7 @@ impl Daemon {
             model: spec.model.clone(),
             agent: spec.agent,
             confirmed,
+            from_now: spec.from_now,
             engine,
             st: Mutex::new(RunState {
                 claude_id: spec.agent_id.clone(),
@@ -2054,12 +2189,20 @@ impl Daemon {
         wait_secs: u64,
     ) -> Result<LivePage> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(wait_secs.min(MAX_WAIT_SECS));
+        let mut earlier = None;
         loop {
             let woke = self.live_changed.notified();
             tokio::pin!(woke);
             woke.as_mut().enable();
             let page = self.live_page(conn, sel.as_deref(), after)?;
-            if !page.items.is_empty() || page.ended || page.lost || tokio::time::Instant::now() >= deadline {
+            // Earlier turns that came for a guest's view wake it too.
+            let more_earlier = *earlier.get_or_insert(page.earlier) != page.earlier;
+            if !page.items.is_empty()
+                || page.ended
+                || page.lost
+                || more_earlier
+                || tokio::time::Instant::now() >= deadline
+            {
                 return Ok(page);
             }
             // A guest's page looks again every second: the host's machine going quiet changes nothing that wakes it.
@@ -2119,6 +2262,7 @@ impl Daemon {
                     bound: conn.and_then(|c| st.views.get(&c)).is_some_and(|v| v.bound.is_some()),
                     acting,
                     lost: false,
+                    earlier: 0,
                 })
             }
             Err(e) => {
@@ -2168,6 +2312,7 @@ impl Daemon {
                         ended,
                         bound: false,
                         acting: false,
+                        earlier: g.earlier.version,
                     });
                 }
                 Err(e)
@@ -2576,6 +2721,7 @@ impl Daemon {
         l.guest.heard = now();
         drop(l);
         self.live_changed.notify_waiters();
+        self.live_earlier_next();
     }
 
     /// From the host's machine: one event of the live session this machine joined.
@@ -2625,6 +2771,278 @@ impl Daemon {
         }
         drop(l);
         self.live_changed.notify_waiters();
+    }
+
+    // Earlier turns (DESIGN.md, "Earlier turns for a guest").
+
+    /// What people who join `label` will see of it, for the start window and the terminal that asked: from its
+    /// start (with how many earlier turns this machine kept) or, with `from_now`, only from now.
+    pub(super) fn earlier_words(&self, id: &str, label: &str, agent: &str, from_now: bool) -> String {
+        let n = self.earlier_kept(id, i64::MAX);
+        let turns = |n: i64| if n == 1 { "1 earlier turn".to_string() } else { format!("{n} earlier turns") };
+        if from_now {
+            return format!(
+                "People who join see {label} only from now: none of its {} kept on this computer is sent.",
+                turns(n)
+            );
+        }
+        if !self.history_on() {
+            return format!(
+                "People who join see {label} from now: this computer keeps no history (history keep_days is 0), so \
+                 it has no earlier turns to show them."
+            );
+        }
+        if n == 0 {
+            return format!("People who join see {label} from now: this computer kept no earlier turn of it.");
+        }
+        let which = if n as usize > live::EARLIER_MAX_TURNS {
+            format!("the latest {} of the {} this computer kept", live::EARLIER_MAX_TURNS, turns(n))
+        } else {
+            format!("the {} this computer kept", turns(n))
+        };
+        format!(
+            "People who join see {label} from its start: {which}, each with who sent it and when, the prompt, \
+             {agent}'s last reply, the tools it used and whether they worked, and the names of changed files with \
+             line counts (never the changes themselves). To share it only from now, cancel and run `{CLI} live \
+             {label} --from-now`, or choose \"From now\" on the page."
+        )
+    }
+
+    /// From a joined guest's machine: one page of the hosted live session's turns from before, if that machine may
+    /// have them now. The checks are made at each ask, so each page: the session is live here; the asking machine
+    /// joined it, on this link; its person's watch-full grant still gives them this session from that machine; and
+    /// the link takes the frame. Anything else is refused and logged, and nothing is sent.
+    pub fn take_live_earlier_ask(
+        &self,
+        peer: EndpointId,
+        link: u64,
+        session: String,
+        after: Option<i64>,
+        before: Option<i64>,
+    ) {
+        match self.earlier_page_for(&peer, link, &session, after, before) {
+            Ok(page) => {
+                self.send_earlier(&peer, link, Wire::LiveEarlier { session, page: Box::new(page) });
+            }
+            Err(why) => log(&format!("earlier turns asked by {}: refused ({why})", peer.fmt_short())),
+        }
+    }
+
+    fn earlier_page_for(
+        &self,
+        peer: &EndpointId,
+        link: u64,
+        session: &str,
+        after: Option<i64>,
+        before: Option<i64>,
+    ) -> Result<live::Earlier, &'static str> {
+        let run = self.live_run(session).ok_or("not live here")?;
+        let (person, grant, repo) = {
+            let js = self.joined.lock().unwrap();
+            let h = js.hosted.get(session).ok_or("not hosted")?;
+            let g = h.guests.get(peer).filter(|g| g.link == link).ok_or("not joined on this link")?;
+            (g.person.clone(), g.watch_grant.clone(), h.repo.clone())
+        };
+        let sref = SessionRef { session: session.to_string(), repo };
+        if !self.may_use_under(&person, peer, Right::WatchFull, &sref, now(), &grant) {
+            return Err("no live watch-full grant");
+        }
+        if !self.earlier_capable(peer, link) {
+            return Err("the link does not take them");
+        }
+        // Turns the live stream's kept events hold from their start go with those events, not here.
+        let live_from = {
+            let st = run.st.lock().unwrap();
+            if st.ended.is_some() {
+                return Err("ended");
+            }
+            st.items
+                .iter()
+                .find_map(|i| match &i.event {
+                    Event::TurnStarted { at, .. } => Some(*at),
+                    _ => None,
+                })
+                .unwrap_or(i64::MAX)
+        };
+        let mut page = live::Earlier { after, before, ..Default::default() };
+        if run.from_now {
+            page.state = "from-now".into();
+            return Ok(page);
+        }
+        if !self.history_on() {
+            page.state = "off".into();
+            return Ok(page);
+        }
+        page.kept = self.earlier_kept(session, live_from);
+        if page.kept == 0 {
+            page.state = "none".into();
+            return Ok(page);
+        }
+        page.state = "shared".into();
+        page.not_sent = (page.kept - live::EARLIER_MAX_TURNS as i64).max(0);
+        let (rows, more) = self.earlier_rows(session, live_from, after, before, live::EARLIER_PAGE_TURNS);
+        let home = crate::paths::user_home().display().to_string();
+        let ready: Vec<live::EarlierTurn> = rows.iter().map(|t| live::earlier_for_guest(t, &home)).collect();
+        let (mut turns, left) = live::earlier_page(ready);
+        page.more = more || left;
+        // At most `EARLIER_MAX_TURNS` of the newest: the turns at or after the oldest here, counted in the whole set.
+        if let Some(oldest) = turns.last().map(|t| t.id) {
+            let rank = self.earlier_rank(session, live_from, oldest);
+            let max = live::EARLIER_MAX_TURNS as i64;
+            if rank >= max {
+                let over = (rank - max) as usize;
+                turns.truncate(turns.len().saturating_sub(over));
+                page.more = false;
+            }
+        }
+        page.turns = turns;
+        Ok(page)
+    }
+
+    /// A guest's machine joins (again): the next answer starts a new round of asks.
+    pub(super) fn live_earlier_rejoin(&self) {
+        self.live.lock().unwrap().guest.earlier.link = None;
+    }
+
+    /// On a guest's machine: asks the host's machine for the next page of earlier turns, if one is due. Called at each
+    /// state the host's machine sends (every `live::BEAT_MS`), and when a page came.
+    fn live_earlier_next(&self) {
+        let (origin, session) = {
+            let l = self.live.lock().unwrap();
+            let Some(o) = l.guest.origin else { return };
+            (o, l.guest.session.clone())
+        };
+        if !self.joined_with(&origin, &session) {
+            return;
+        }
+        let Some(link) = self.joined_link_of(&origin) else { return };
+        let capable = self.earlier_capable(&origin, link);
+        let ask = {
+            let mut l = self.live.lock().unwrap();
+            if l.guest.origin != Some(origin) || l.guest.session != session {
+                return;
+            }
+            let e = &mut l.guest.earlier;
+            if !capable {
+                if !e.old {
+                    e.old = true;
+                    e.version += 1;
+                }
+                None
+            } else {
+                if e.old {
+                    e.old = false;
+                    e.version += 1;
+                }
+                if e.link != Some(link) {
+                    e.round(link);
+                    e.version += 1;
+                }
+                match e.todo.front().copied() {
+                    Some(range) if e.asked_at == 0 || now() - e.asked_at >= EARLIER_ASK_AGAIN_MS => {
+                        e.asked_at = now();
+                        Some(range)
+                    }
+                    _ => None,
+                }
+            }
+        };
+        if let Some((after, before)) = ask {
+            self.send_earlier(&origin, link, Wire::LiveEarlierAsk { session, after, before });
+        } else if !capable {
+            self.live_changed.notify_waiters();
+        }
+    }
+
+    /// From the host's machine: a page of the earlier turns of the live session this machine joined, for the range it
+    /// asked for last. Held to the caps here too, whatever the host's machine did, and kept under this machine's own
+    /// history setting.
+    pub fn take_live_earlier(&self, peer: EndpointId, link: u64, session: String, page: live::Earlier) {
+        if !self.joined_with(&peer, &session) {
+            return;
+        }
+        let (fresh, host, info) = {
+            let mut l = self.live.lock().unwrap();
+            let g = &mut l.guest;
+            if g.origin != Some(peer) || g.session != session {
+                return;
+            }
+            let host = g.info.as_ref().map(|i| i.host.clone());
+            let info = g.info.clone();
+            let e = &mut g.earlier;
+            if e.link != Some(link) || e.todo.front() != Some(&(page.after, page.before)) {
+                return;
+            }
+            let state = match page.state.as_str() {
+                "shared" | "from-now" | "off" | "none" => page.state.clone(),
+                _ => "none".to_string(),
+            };
+            e.state = Some(state);
+            e.kept = page.kept.max(0);
+            e.not_sent = page.not_sent.max(0);
+            let in_range = |id: i64| page.after.is_none_or(|a| id > a) && page.before.is_none_or(|b| id < b);
+            let mut fresh = Vec::new();
+            for t in page.turns.iter().take(live::EARLIER_PAGE_TURNS) {
+                if !in_range(t.id) || e.turns.contains_key(&t.id) || e.turns.len() >= live::EARLIER_MAX_TURNS {
+                    continue;
+                }
+                let t = live::earlier_for_guest(t, "");
+                e.turns.insert(t.id, t.clone());
+                fresh.push(t);
+            }
+            let oldest = page.turns.iter().map(|t| t.id).filter(|id| in_range(*id)).min();
+            match oldest {
+                Some(o) if page.more && e.state.as_deref() == Some("shared") => {
+                    e.todo[0] = (page.after, Some(o));
+                }
+                _ => {
+                    if let Some((after, _)) = e.todo.pop_front()
+                        && after.is_none()
+                    {
+                        e.complete = true;
+                    }
+                    if e.state.as_deref() != Some("shared") {
+                        e.todo.clear();
+                    }
+                }
+            }
+            e.asked_at = 0;
+            e.version += 1;
+            (fresh, host, info)
+        };
+        if let Some(host) = host.or_else(|| self.team_state().and_then(|t| t.member(&peer).map(|m| m.person.clone()))) {
+            self.history_earlier(&session, &host, info.as_ref(), &fresh);
+        }
+        self.live_changed.notify_waiters();
+        self.live_earlier_next();
+    }
+
+    /// The earlier turns of this machine's live join of `session`, if it is that one, and what its page says of them.
+    pub(super) fn live_join_earlier(&self, session: &str) -> Option<(Vec<live::EarlierTurn>, Option<String>)> {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        if g.origin.is_none() || g.session != session {
+            return None;
+        }
+        let host = g.info.as_ref().map(|i| i.host.clone()).unwrap_or_else(|| "the host".into());
+        Some((g.earlier.turns.values().cloned().collect(), g.earlier.note(&host)))
+    }
+
+    /// The join view's earlier turns: those held of this machine's live join, the oldest first.
+    pub(super) fn live_earlier_view(&self) -> crate::proto::LiveEarlierView {
+        let l = self.live.lock().unwrap();
+        let g = &l.guest;
+        if g.origin.is_none() {
+            return Default::default();
+        }
+        let host = g.info.as_ref().map(|i| i.host.clone()).unwrap_or_else(|| "the host".into());
+        let e = &g.earlier;
+        crate::proto::LiveEarlierView {
+            session: g.session.clone(),
+            turns: e.turns.values().cloned().collect(),
+            note: e.note(&host),
+            done: e.old || (e.state.is_some() && e.todo.is_empty()),
+        }
     }
 
     /// `huddle live status`: the live sessions hosted here, this machine's live join, and what a restart found.
@@ -2792,6 +3210,7 @@ mod tests {
             model: Some("m".into()),
             agent,
             agent_id: "s1".into(),
+            from_now: false,
         };
         let engine = Engine::Test(StdMutex::new(Vec::new()));
         let run =
@@ -2844,25 +3263,56 @@ mod tests {
 
     /// Frames between the two machines, live ones included, until none is left.
     fn pump_all(w: &World) {
+        pump_seen(w, &mut Vec::new());
+    }
+
+    /// One frame, the first waiting either way, taken in; the rest wait.
+    fn pump_step(w: &World) {
+        for (from, to) in [(&w.a, &w.b), (&w.b, &w.a)] {
+            let mut frames = take_sent(from, &to.key.public());
+            if frames.is_empty() {
+                continue;
+            }
+            let first = frames.remove(0);
+            let rest: Vec<_> = frames.into_iter().map(|x| (to.key.public(), x)).collect();
+            from.fake_joined.lock().unwrap().as_mut().unwrap().sent.splice(0..0, rest);
+            let link = to.fake_joined.lock().unwrap().as_ref().unwrap().links[&from.key.public()];
+            take_in(to, from.key.public(), link, first);
+            return;
+        }
+    }
+
+    fn take_in(to: &Arc<Daemon>, peer: EndpointId, link: u64, f: Wire) {
+        match f {
+            Wire::JoinAsk { session } => to.take_join_ask(peer, link, session),
+            Wire::JoinState { view } => to.take_join_state(peer, *view),
+            Wire::JoinLeave { session } => to.take_join_leave(peer, link, session),
+            Wire::GuestSend { input, text } => to.take_guest_send(peer, link, *input, text),
+            Wire::GuestReceipt { id, state, note } => to.take_guest_receipt(peer, id, state, note),
+            Wire::LiveState { session, info } => to.take_live_state(peer, session, info),
+            Wire::LiveEvent { session, item } => to.take_live_event(peer, session, *item),
+            Wire::LiveStop { session, turn } => to.take_live_stop(peer, link, session, turn),
+            Wire::LiveEarlierAsk { session, after, before } => {
+                to.take_live_earlier_ask(peer, link, session, after, before)
+            }
+            Wire::LiveEarlier { session, page } => to.take_live_earlier(peer, link, session, *page),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The same, with each frame from alice's machine to bob's kept in `seen` too.
+    fn pump_seen(w: &World, seen: &mut Vec<Wire>) {
         loop {
             let mut n = 0;
             for (from, to) in [(&w.a, &w.b), (&w.b, &w.a)] {
                 let frames = take_sent(from, &to.key.public());
+                if Arc::ptr_eq(from, &w.a) {
+                    seen.extend(frames.iter().cloned());
+                }
                 n += frames.len();
                 let link = to.fake_joined.lock().unwrap().as_ref().unwrap().links[&from.key.public()];
-                let peer = from.key.public();
                 for f in frames {
-                    match f {
-                        Wire::JoinAsk { session } => to.take_join_ask(peer, link, session),
-                        Wire::JoinState { view } => to.take_join_state(peer, *view),
-                        Wire::JoinLeave { session } => to.take_join_leave(peer, link, session),
-                        Wire::GuestSend { input, text } => to.take_guest_send(peer, link, *input, text),
-                        Wire::GuestReceipt { id, state, note } => to.take_guest_receipt(peer, id, state, note),
-                        Wire::LiveState { session, info } => to.take_live_state(peer, session, info),
-                        Wire::LiveEvent { session, item } => to.take_live_event(peer, session, *item),
-                        Wire::LiveStop { session, turn } => to.take_live_stop(peer, link, session, turn),
-                        other => panic!("{other:?}"),
-                    }
+                    take_in(to, from.key.public(), link, f);
                 }
             }
             if n == 0 {
@@ -3353,5 +3803,367 @@ mod tests {
             events(&run).iter().any(|e| matches!(e, Event::Ended { why, .. } if why.contains("app-server closed")))
         );
         assert!(!w.a.joined.lock().unwrap().hosted.contains_key(&w.id));
+    }
+
+    // Earlier turns: what a guest who joins late gets of the session from before.
+
+    /// alice kept `n` turns of web-1 from before it went live, its own (from its hooks): ids 1 to n, the oldest first.
+    fn kept_turns(w: &World, n: usize) {
+        let db = w.a.hist.db.lock().unwrap();
+        let row = crate::history::SessionRow {
+            session: w.id.clone(),
+            role: "own".into(),
+            host: "alice".into(),
+            label: "web-1".into(),
+            agent: "claude-code".into(),
+            repo: Some("acme/web".into()),
+            first_at: 1_000,
+            last_at: 1_000,
+        };
+        db.session(&row).unwrap();
+        let home = crate::paths::user_home().display().to_string();
+        let start = now() - 3_600_000;
+        for i in 1..=n {
+            let at = start + i as i64 * 10;
+            let prompt = format!("hdlearly{i} read {home}/notes.txt\u{200B}");
+            let t = db.turn_start(&w.id, "own", Some("alice"), None, at, Some(&prompt), "pending").unwrap();
+            db.tool(t, "c1", "Bash", Some("cargo test"), Some(i % 2 == 0), at + 1).unwrap();
+            let files = [
+                crate::history::FileRow { path: format!("src/f{i}.rs"), added: Some(i as i64), removed: Some(1) },
+                crate::history::FileRow { path: "/etc/shadow".into(), added: Some(1), removed: Some(0) },
+            ];
+            db.snap_after(t, "tree", 1, &files, 1).unwrap();
+            db.set_reply(t, &format!("reply {i}")).unwrap();
+            db.turn_end(t, at + 5, "done").unwrap();
+        }
+    }
+
+    /// What bob's machine holds of the earlier turns.
+    fn held(w: &World) -> Vec<live::EarlierTurn> {
+        w.b.live.lock().unwrap().guest.earlier.turns.values().cloned().collect()
+    }
+
+    /// The earlier-turn frames `from` sent to `to`, taken out of the stand-in network (the rest put back).
+    fn earlier_sent(from: &Daemon, to: &Daemon) -> Vec<Wire> {
+        let mut f = from.fake_joined.lock().unwrap();
+        let f = f.as_mut().unwrap();
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut f.sent).into_iter().partition(|(p, w)| {
+            *p == to.key.public() && matches!(w, Wire::LiveEarlier { .. } | Wire::LiveEarlierAsk { .. })
+        });
+        f.sent = rest;
+        mine.into_iter().map(|(_, w)| w).collect()
+    }
+
+    #[tokio::test]
+    async fn a_guest_who_joins_late_gets_the_session_from_its_start_newest_first_in_pages() {
+        for (agent, facts) in [(crate::agent::CLAUDE_CODE, None), (crate::agent::CODEX, Some(codex_facts()))] {
+            // bob's machine keeps no history: what came is held for his page all the same.
+            let w = world_keeping(30, 0);
+            kept_turns(&w, 120);
+            let run = live_as(&w, agent, facts).await;
+            // A turn of the live session itself goes with the live stream's kept events, not as an earlier turn.
+            if agent == crate::agent::CLAUDE_CODE {
+                let go = Action::Prompt { text: "go".into(), seen: 0, take: false };
+                w.a.live_act(HOST_CONN, None, go).await.unwrap();
+                until(|| run.st.lock().unwrap().running.is_some()).await;
+                w.a.live_out(&run, init("default"));
+                w.a.live_out(&run, Out::Text("hello".into()));
+                w.a.live_out(&run, done());
+            }
+            bob_in(&w).await;
+            let got = held(&w);
+            assert_eq!(got.len(), 120, "{agent}");
+            assert!(got.iter().all(|t| t.source == "own"), "{agent}");
+            {
+                let l = w.b.live.lock().unwrap();
+                let e = &l.guest.earlier;
+                assert!(e.complete && e.todo.is_empty() && e.state.as_deref() == Some("shared") && e.kept == 120);
+            }
+            // Held to what the live stream gives a guest: the home folder as ~, hidden characters marked, and only
+            // file names an edit's target may have.
+            let t = got.iter().find(|t| t.prompt.starts_with("hdlearly7 ")).unwrap();
+            assert_eq!(t.prompt, "hdlearly7 read ~/notes.txt[U+200B]");
+            assert_eq!(t.reply, "reply 7");
+            assert_eq!(
+                t.tools,
+                vec![live::EarlierTool { name: "Bash".into(), shown: "cargo test".into(), ok: Some(false) }]
+            );
+            assert_eq!(t.files, vec![live::EarlierFile { path: "src/f7.rs".into(), added: Some(7), removed: Some(1) }]);
+            assert_eq!(t.hidden_files, 2);
+            assert_eq!(t.by.as_deref(), Some("alice"));
+            // bob's page reads them as the session's turns, the oldest first, with nothing to say about them.
+            let d = w.b.view_detail(&w.id).unwrap();
+            assert_eq!(d.role, "guest");
+            assert_eq!(d.turns.len(), 120);
+            assert!(d.turns[0].turn.prompt.as_deref().unwrap().starts_with("hdlearly1 "));
+            assert!(d.turns.windows(2).all(|p| p[0].turn.started_at <= p[1].turn.started_at));
+            assert_eq!(d.earlier, None);
+            let page = w.b.live_page(None, Some(&w.id), 0).unwrap();
+            assert!(page.earlier > 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_first_page_is_the_newest_and_each_page_fits_a_frame() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 120);
+        live(&w).await;
+        grant(&w, "bob");
+        let b = w.b.clone();
+        let task = tokio::spawn(async move { b.join_session(JOIN_CONN, "alice", "web-1").await });
+        // Each answer is looked at: the order and the sizes.
+        let mut seen = Vec::new();
+        for _ in 0..400 {
+            pump_seen(&w, &mut seen);
+            if task.is_finished() && w.b.live.lock().unwrap().guest.earlier.complete {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(task.await.unwrap().unwrap().joined);
+        let mut pages = Vec::new();
+        for f in &seen {
+            if let Wire::LiveEarlier { page, .. } = f {
+                pages.push((**page).clone());
+                assert!(serde_json::to_vec(f).unwrap().len() <= live::MAX_FRAME_BYTES);
+            }
+        }
+        let ids: Vec<Vec<i64>> = pages.iter().map(|p| p.turns.iter().map(|t| t.id).collect()).collect();
+        assert_eq!(ids.len(), 3, "{ids:?}");
+        assert_eq!(ids[0].first(), Some(&120));
+        assert_eq!(ids[0].len(), live::EARLIER_PAGE_TURNS);
+        assert_eq!(ids.concat(), (1..=120).rev().collect::<Vec<i64>>());
+        assert_eq!((pages[0].more, pages[2].more), (true, false));
+        assert_eq!((pages[1].after, pages[1].before), (None, Some(71)));
+    }
+
+    #[tokio::test]
+    async fn earlier_turns_go_only_to_a_joined_guest_whose_grant_still_holds_on_its_link() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 3);
+        live(&w).await;
+        let bob = w.b.key.public();
+        let ask = |peer: EndpointId, link: u64, session: &str| {
+            w.a.take_live_earlier_ask(peer, link, session.to_string(), None, None);
+            earlier_sent(&w.a, &w.b).len() + {
+                let mut f = w.a.fake_joined.lock().unwrap();
+                let f = f.as_mut().unwrap();
+                let n = f.sent.iter().filter(|(_, x)| matches!(x, Wire::LiveEarlier { .. })).count();
+                f.sent.retain(|(_, x)| !matches!(x, Wire::LiveEarlier { .. }));
+                n
+            }
+        };
+        // Not joined: bob with no grant, bob with a grant, carol in the project with no grant.
+        assert_eq!(ask(bob, A_LINK, &w.id), 0);
+        let g = grant(&w, "bob");
+        assert_eq!(ask(bob, A_LINK, &w.id), 0);
+        assert_eq!(ask(w.air.public(), AIR_LINK, &w.id), 0);
+        bob_in(&w).await;
+        assert_eq!(held(&w).len(), 3);
+        // Joined: on his own link only, and only for the session he joined (not another of alice's, not one that is
+        // not live here).
+        assert_eq!(ask(bob, A_LINK, &w.id), 1);
+        assert_eq!(ask(bob, 77, &w.id), 0);
+        assert_eq!(ask(bob, A_LINK, "01OTHERSESSION00000000000000"), 0);
+        // The grant revoked in the store, the guest not yet removed: the check at the ask refuses it.
+        {
+            let team = w.a.team_state().unwrap();
+            let domain = crate::grant::domain(&team);
+            w.a.inner.lock().unwrap().store.put_revoke(&domain, &g, None, "revoked", now()).unwrap();
+        }
+        assert!(w.a.hosted_has_guests(&w.id));
+        assert_eq!(ask(bob, A_LINK, &w.id), 0);
+        // And the host's machine acting on it: he leaves, and nothing more goes.
+        w.a.joined_grant_ended(&g);
+        assert!(!w.a.hosted_has_guests(&w.id));
+        assert_eq!(ask(bob, A_LINK, &w.id), 0);
+    }
+
+    #[tokio::test]
+    async fn a_grant_that_ends_midway_stops_the_pages() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 120);
+        live(&w).await;
+        let g = grant(&w, "bob");
+        let b = w.b.clone();
+        let task = tokio::spawn(async move { b.join_session(JOIN_CONN, "alice", "web-1").await });
+        // One frame at a time, until the first page came to bob's machine.
+        for _ in 0..4000 {
+            pump_step(&w);
+            if !held(&w).is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert!(task.await.unwrap().unwrap().joined);
+        w.a.grant_revoke(Some(g), None, None, false).unwrap();
+        pump_all(&w);
+        let n = held(&w).len();
+        assert!(n > 0 && n < 120, "{n}");
+        // bob's machine asks again later; nothing comes.
+        w.b.live.lock().unwrap().guest.earlier.asked_at = 1;
+        w.b.live_earlier_next();
+        pump_all(&w);
+        assert_eq!(held(&w).len(), n);
+    }
+
+    #[tokio::test]
+    async fn the_host_may_share_only_from_now_and_the_guest_is_told() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 5);
+        let run = live(&w).await;
+        // As if alice chose "from now" in the start window.
+        let run2 = Arc::new(Run {
+            session: run.session.clone(),
+            key: run.key.clone(),
+            label: run.label.clone(),
+            folder: run.folder.clone(),
+            config: run.config.clone(),
+            start_mode: run.start_mode.clone(),
+            model: run.model.clone(),
+            agent: run.agent,
+            confirmed: None,
+            from_now: true,
+            engine: Engine::Test(StdMutex::new(Vec::new())),
+            st: Mutex::new(RunState { ended: None, ..Default::default() }),
+        });
+        w.a.live.lock().unwrap().runs.insert(w.id.clone(), run2);
+        bob_in(&w).await;
+        assert!(held(&w).is_empty());
+        let d = w.b.view_detail(&w.id).unwrap();
+        assert!(d.turns.is_empty());
+        assert_eq!(
+            d.earlier.as_deref(),
+            Some("alice shares this session only from when it went live: earlier turns are not sent.")
+        );
+        let words = w.a.earlier_words(&w.id, "web-1", "Claude Code", true);
+        assert!(words.contains("only from now") && words.contains("5 earlier turns"), "{words}");
+    }
+
+    #[tokio::test]
+    async fn the_page_says_when_no_earlier_turn_was_kept_or_the_host_keeps_no_history() {
+        // alice keeps history but kept no turn of web-1.
+        let w = world_keeping(30, 0);
+        live(&w).await;
+        bob_in(&w).await;
+        let d = w.b.view_detail(&w.id).unwrap();
+        assert_eq!(
+            d.earlier.as_deref(),
+            Some("alice's computer kept no turns of this session from before it went live.")
+        );
+        let words = w.a.earlier_words(&w.id, "web-1", "Claude Code", false);
+        assert!(words.contains("kept no earlier turn"), "{words}");
+        // alice keeps no history.
+        let w = world_keeping(0, 0);
+        live(&w).await;
+        bob_in(&w).await;
+        let d = w.b.view_detail(&w.id).unwrap();
+        assert_eq!(
+            d.earlier.as_deref(),
+            Some("alice's computer keeps no history, so turns from before this session went live were not kept.")
+        );
+        assert!(w.a.earlier_words(&w.id, "web-1", "Claude Code", false).contains("keeps no history"));
+    }
+
+    #[tokio::test]
+    async fn the_start_window_says_how_many_earlier_turns_people_who_join_see() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 12);
+        let words = w.a.earlier_words(&w.id, "web-1", "Claude Code", false);
+        assert!(words.starts_with("People who join see web-1 from its start: the 12 earlier turns"), "{words}");
+        assert!(words.contains("--from-now") && words.contains("never the changes themselves"), "{words}");
+    }
+
+    #[tokio::test]
+    async fn older_machines_on_either_side_get_no_earlier_frame() {
+        // An older host: bob's machine sees its link take live frames but not these, asks nothing, and says so.
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 3);
+        w.b.fake_joined.lock().unwrap().as_mut().unwrap().no_earlier.insert(w.a.key.public());
+        live(&w).await;
+        bob_in(&w).await;
+        assert!(held(&w).is_empty());
+        assert!(!take_sent(&w.b, &w.a.key.public()).iter().any(|f| matches!(f, Wire::LiveEarlierAsk { .. })));
+        let note = w.b.view_detail(&w.id).unwrap().earlier.unwrap();
+        assert!(note.contains("older version"), "{note}");
+        // An older guest: alice's machine sends it nothing, even when asked.
+        let w = world_keeping(30, 0);
+        kept_turns(&w, 3);
+        w.a.fake_joined.lock().unwrap().as_mut().unwrap().no_earlier.insert(w.b.key.public());
+        live(&w).await;
+        bob_in(&w).await;
+        w.a.take_live_earlier_ask(w.b.key.public(), A_LINK, w.id.clone(), None, None);
+        let sent = take_sent(&w.a, &w.b.key.public());
+        assert!(!sent.iter().any(|f| matches!(f, Wire::LiveEarlier { .. })), "{sent:?}");
+        assert!(held(&w).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_guest_who_joins_again_gets_no_turn_twice() {
+        // bob's machine keeps history: what came is kept there once.
+        let w = world_keeping(30, 30);
+        kept_turns(&w, 60);
+        live(&w).await;
+        bob_in(&w).await;
+        assert_eq!(held(&w).len(), 60);
+        let kept_b = || w.b.hist.db.lock().unwrap().turn_count(&w.id).unwrap();
+        assert_eq!(kept_b(), 60);
+        {
+            let db = w.b.hist.db.lock().unwrap();
+            assert_eq!(db.role(&w.id).unwrap(), Some(("guest".into(), "alice".into())));
+        }
+        // A turn alice's machine holds now that bob's has not seen (as a turn would whose live events were no longer
+        // kept when he left).
+        {
+            let db = w.a.hist.db.lock().unwrap();
+            db.turn_start(&w.id, "host", Some("alice"), None, now() - 1000, Some("hdllate"), "counted").unwrap();
+        }
+        w.b.joined_conn_closed(JOIN_CONN);
+        pump_all(&w);
+        let b = w.b.clone();
+        let task = tokio::spawn(async move { b.join_session(JOIN_CONN, "alice", "web-1").await });
+        let mut seen = Vec::new();
+        for _ in 0..400 {
+            pump_seen(&w, &mut seen);
+            if task.is_finished() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(task.await.unwrap().unwrap().joined);
+        // The host's machine's next beat (every few seconds) is when bob's machine asks, if the join's state did not.
+        w.b.live_earlier_next();
+        pump_seen(&w, &mut seen);
+        let turns_sent: usize = seen
+            .iter()
+            .map(|f| match f {
+                Wire::LiveEarlier { page, .. } => page.turns.len(),
+                _ => 0,
+            })
+            .sum();
+        assert_eq!(turns_sent, 1);
+        assert_eq!(held(&w).len(), 61);
+        assert_eq!(kept_b(), 61);
+        assert_eq!(w.b.view_detail(&w.id).unwrap().turns.len(), 61);
+    }
+
+    #[tokio::test]
+    async fn at_most_the_newest_earlier_turns_go_and_the_rest_are_counted() {
+        let w = world_keeping(30, 0);
+        kept_turns(&w, live::EARLIER_MAX_TURNS + 3);
+        live(&w).await;
+        bob_in(&w).await;
+        for _ in 0..200 {
+            if w.b.live.lock().unwrap().guest.earlier.complete {
+                break;
+            }
+            pump_all(&w);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let got = held(&w);
+        assert_eq!(got.len(), live::EARLIER_MAX_TURNS);
+        assert_eq!(got.first().map(|t| t.id), Some(4));
+        let note = w.b.view_detail(&w.id).unwrap().earlier.unwrap();
+        assert_eq!(note, format!("The 3 oldest turns are not sent: only the latest {}.", live::EARLIER_MAX_TURNS));
     }
 }

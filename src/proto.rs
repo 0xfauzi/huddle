@@ -659,6 +659,10 @@ pub enum Request {
         env: Vec<(String, String)>,
         #[serde(default)]
         program: Option<String>,
+        /// Share the session with people who join only from now: none of its earlier turns is sent. An older CLI
+        /// leaves it out: from the start, as the window says.
+        #[serde(default)]
+        from_now: bool,
     },
     /// The events of a live session after `after` (a host's session here, or this machine's live join), waiting up to
     /// `wait_secs` for one. The connection asking becomes one of the session's views. Replies `LivePage`.
@@ -680,6 +684,9 @@ pub enum Request {
     },
     /// The live sessions here, this machine's live join, and processes a restart left. Replies a list of lines.
     LiveStatus,
+    /// The turns from before this machine's live join that came from the host's machine, the oldest first, and what
+    /// to say of them. Replies `LiveEarlierView`.
+    LiveEarlier,
     /// Opens this person's page: a launch file for a browser (see `daemon::web`). `join`: a teammate's session (host,
     /// session) the page joins once it is open. Replies `PageOpened`.
     PageOpen {
@@ -973,6 +980,9 @@ pub struct ConfirmStarted {
     pub code: String,
     /// How long the window stays up.
     pub secs: u64,
+    /// A sentence the asking terminal says before the code (going live: what people who join will see).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1413,6 +1423,17 @@ pub struct JoinedPage {
     pub cursor: u64,
 }
 
+/// The turns from before a live join, as the join view prints them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LiveEarlierView {
+    pub session: String,
+    /// The oldest first.
+    pub turns: Vec<crate::live::EarlierTurn>,
+    pub note: Option<String>,
+    /// Nothing more is on the way.
+    pub done: bool,
+}
+
 /// A page of a live session's stream.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LivePage {
@@ -1435,6 +1456,10 @@ pub struct LivePage {
     /// connection to it counts as gone and nothing is sent.
     #[serde(default)]
     pub lost: bool,
+    /// A guest's page: changes whenever earlier turns came from the host's machine, or what it said of them did, so
+    /// the page reads the session again (`View::detail`).
+    #[serde(default)]
+    pub earlier: u64,
 }
 
 /// What came of a live action: a line, and the window it put up, if it needs one.

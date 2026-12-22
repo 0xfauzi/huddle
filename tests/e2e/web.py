@@ -431,6 +431,13 @@ try:
         return None
     S = until(own_session, 30) or "?"
     check("alice's watch gives the session's id", S != "?")
+    # A turn of that session before it goes live, kept by its hooks: bob joins later and sees it.
+    EARLY = "hdlearly" + uuid.uuid4().hex[:10]
+    claude("user-prompt-submit", sid=CLAUDE_ID, hook_event_name="UserPromptSubmit", prompt=f"plan the work {EARLY}")
+    claude("post-tool-use", sid=CLAUDE_ID, hook_event_name="PostToolUse", tool_name="Bash", tool_use_id="toolu_e1",
+           tool_input={"command": "ls"}, tool_response={"stdout": "", "stderr": ""})
+    claude("stop", sid=CLAUDE_ID, hook_event_name="Stop", stop_hook_active=False,
+           last_assistant_message=f"Planned. {EARLY}")
     out = one_shot("alice", ["verify", "bob"])
     check("alice verifies bob in the window", "Verified bob's 1 machine" in out, out)
     out = one_shot("alice", ["grant", "bob", "watch-full", "--session", S, "--for", "1h"])
@@ -573,6 +580,16 @@ try:
     check("her session says it is ready to go live", B.wait("alice", f"!!document.querySelector('{sel} .en button')"
                                                                      f"&&document.querySelector('{sel} .en').innerText.includes('Go live')"),
           B.js("alice", f"document.querySelector('{sel}')?.innerText"))
+    # Opened first: the session says who sees what, with how many earlier turns, and offers "from now".
+    B.ok("click", "alice", sel=f"{sel} .nm9")
+    check("before going live, her session says people who join see it from its start, with how many turns",
+          B.wait("alice", "(document.querySelector('#next .share')?.innerText||'').includes('from its start (1 earlier "
+                          "turn)')&&document.querySelector('#next .share').innerText.includes('from now')", 20),
+          B.js("alice", "document.querySelector('#next')?.innerText"))
+    shot(B, "alice", "host-golive-share-1440")
+    B.ok("press", "alice", key="Escape")
+    check("and Escape goes back to the project", B.wait("alice", f"!!document.querySelector('{sel} .en button')"),
+          B.js("alice", "document.body.innerText.slice(0,600)"))
     B.ok("click", "alice", sel=f"{sel} .en button")
     check("going live shows the window's code on the page", B.wait("alice", "!!document.querySelector('.code9')"),
           B.js("alice", "document.body.innerText.slice(0,900)"))
@@ -597,6 +614,9 @@ try:
     check("bob sees the session and a box for suggestions",
           B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
+    check("bob joined after it began: his page shows the turn from before he joined", B.wait("bob", has_text(EARLY), 30),
+          B.js("bob", "document.body.innerText.slice(0,900)"))
+    shot(B, "bob", "guest-earlier-1440")
 
     # alice's prompt, with markup in it and in the reply (the stand-in says what it read) and in a command's output.
     B.ok("type", "alice", sel="#msg", text=f"look at this {XSS} {'w' * 200}")

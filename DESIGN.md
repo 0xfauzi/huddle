@@ -2650,7 +2650,8 @@ Three frames appended to the frame enum, sent only on a link whose other end ann
 - `live_stop { session, turn }` (guest to host): the driver asks to stop a turn of theirs.
 
 No frame asks for events again: the link is one ordered stream, and a link that breaks ends the join, after which a
-new join gets the kept events again. Guests' inputs and receipts stay `guest_send` and `guest_receipt`, unchanged.
+new join gets the kept events again. Two more frames, `live_earlier_ask` and `live_earlier`, carry the turns from before
+the kept events, under a feature of their own ("Earlier turns for a guest"). Guests' inputs and receipts stay `guest_send` and `guest_receipt`, unchanged.
 Every earlier frame and the ALPN strings stay as they are (`net::tests::existing_wire_tags_unchanged`). A guest whose
 engine has no `live-v1` joins as today and gets the joined view and, through its watch-full grant, the content frames,
 since the hooks still run in a live session; a host whose engine has none answers a live join as an ordinary join,
@@ -2667,6 +2668,67 @@ mark such as `[U+200B]` instead of being taken out, so a guest sees that it is t
 field whole (it never leaves the host's computer), with the same marks for hidden and direction characters in every
 text that came from the agent, a tool or a teammate (`live::for_host`). Thinking is never sent. Absolute paths under the host's home
 folder are shown with `~` in its place to guests.
+
+### Earlier turns for a guest
+
+Asked for by the owner: a guest who joins late sees the session from its start, not only from the join. Before this,
+a join already got the events the host's machine keeps in memory for the live run (at most 2,000 events and 8 MiB,
+oldest first), so a guest saw everything since the session went live unless it was long. What was missing: the turns
+before the session went live (the person's own turns, from hooks, and earlier live runs of the same session) and turns
+whose events were no longer kept. They come from the host's `history.db`, so only for the days it keeps
+(`[history] keep_days`, 30 by default).
+
+**What goes.** Per turn (`live::EarlierTurn`): who sent it and who suggested it, when it started and ended and how, the
+prompt, the agent's last reply, each tool's name and its command or input with whether it worked (at most 100, the rest
+counted), and the changed files with lines added and removed (at most 200, the rest counted), with the turn's line
+state. Not file contents, not snapshots, not permission requests, not messages. A running turn whose start is no
+longer in the kept events goes as its row says at that moment.
+
+**One text path.** Each turn is cut by `live::earlier_for_guest`, which puts its texts through `live::for_guest`, the
+function the live stream's events go through: the prompt as a `TurnStarted`, the reply as a `Text`, each tool as a
+`Tool`. So hidden characters are marked, the caps are the stream's (prompt 4,000 characters, command and input 2,000
+and 4,000, reply 4,000), team links are taken out and the host's home folder shows as `~`. A file name goes only if
+`activity::valid_target("edit", path)` would let an activity row name it (the redaction rule); the others are counted
+as hidden. The guest's machine runs `earlier_for_guest` again on what it got, so an older or odd host cannot send
+longer texts. Tested by `live::tests::an_earlier_turn_goes_to_a_guest_as_the_live_stream_s_events_do`.
+
+**Who gets them.** Checked at each ask, so at each page (`Daemon::earlier_page_for`): the session is live here and
+not ended; the asking machine joined it, on this link; its person's watch-full grant (the one the join was checked
+under) still gives them this session from that machine (`may_use_under`); and the link announced the feature. A
+grant that ends or is revoked midway stops the pages that follow; a teammate who did not join, or asks for another
+session, gets nothing; nothing is answered to a refused ask, and the refusal is logged. Tested by
+`daemon::live::tests::earlier_turns_go_only_to_a_joined_guest_whose_grant_still_holds_on_its_link` and
+`a_grant_that_ends_midway_stops_the_pages`.
+
+**Which turns.** The host's kept turns of the session that started before the first turn the live stream's kept
+events hold (all of them when those hold none yet), so no turn comes both ways. At most the newest 2,000
+(`EARLIER_MAX_TURNS`, the same choice as the page's longest session); the guest's page says how many older ones were
+not sent.
+
+**The wire.** Feature `live-earlier-v1`, announced in presence, used on a link only when the other end announced it
+and `live-v1` on that link; a machine without it neither asks nor answers, and an older engine never sees the frames
+(it would drop the link on an unknown one). `live_earlier_ask { session, after, before }` (guest to host) asks for the
+turns with host ids in the open range; `live_earlier { session, page }` (host to guest) answers with one page, newest
+first: at most 50 turns (a choice) and never over the 64 KiB frame cap (turns are taken off the end until it fits),
+with whether more is left, how many turns were kept, how many are not sent, and a state: `shared`, `from-now`, `off`
+(the host keeps no history) or `none` (it kept none). The guest asks again for the range below the oldest it got
+until none is left. It holds what it got by host id, and on a new join asks only for the ranges it does not hold
+(above the newest it holds, and below the oldest when that was not finished), so a guest that reconnects gets no turn
+twice. An ask with no answer is asked again after 10 s (a choice). Tested by
+`the_first_page_is_the_newest_and_each_page_fits_a_frame`, `a_guest_who_joins_again_gets_no_turn_twice` and
+`older_machines_on_either_side_get_no_earlier_frame`; across two machines by `tests/e2e/live.py`, with
+`HUDDLE_TEST_NO_FEATURE=live-earlier-v1`.
+
+**The host decides knowingly.** Going live says, before the window and in it, that people who join see the session
+from its start, with how many earlier turns this computer kept and what each holds; or that it keeps none, or no
+history. `huddle live SESSION --from-now` and the page's "from now" choice share it only from now: the run answers
+every ask with `from-now` and no turn. The default is from its start (the owner's decision).
+
+**On the guest's machine.** What came is held in memory for the join (so the page shows it even with history off)
+and kept in `history.db` as the session's turns, role `guest`, under the guest's own `keep_days`: a turn already kept
+with the same start and source is not kept again. The page reads them as turns of the session (`view_detail` adds the
+held ones it did not keep), and says above the drawing when they are on the way, not sent, or not kept, and why. The
+join view in a terminal prints them once all came, each as `[earlier]`.
 
 ### The web server
 
@@ -3433,8 +3495,10 @@ delivery is still known: `Store::message` is how a retry is found). The copy kep
 Only on this person's own computer, only for sessions they run here (`own`), host live here (`host`) or joined live
 from here (`guest`): `<state home>/history/history.db`, a SQLite file of its own (0600, in a 0700 folder, deleted rows
 overwritten), and the snapshot stores under `<state home>/history/snap/` (0700). Messages are in `network.db`'s
-`mail_kept` table. Nothing of it is read by the network layer, and nothing kept here is sent to another computer: the
-only way out of the daemon is the local socket, which any program running as this user can already use.
+`mail_kept` table. Nothing of it is read by the network layer, and the only way out of the daemon is the local socket,
+which any program running as this user can already use, with one exception the owner asked for later: a live session
+hosted here sends its earlier turns to the guests who join it ("Earlier turns for a guest"). Nothing else kept here
+is sent to another computer.
 
 - `[history] keep_days`, 30 by default (a choice); at most 366 is counted (a choice); 0 keeps nothing: every prune
   then deletes all of it, so turning it to 0 deletes what an earlier setting kept. Settings that can't be read
@@ -3523,8 +3587,9 @@ file is not read); a clean filter in the person's global git config (Git LFS, sa
 
 The default period is the last 24 hours (a choice; the page will name its own day).
 
-**The privacy line.** A session's turns, prompts, replies, tools, requests and drivers come only from `history.db`,
-and `history.db` only ever holds sessions this person runs, hosts or joined. Every other session in the view is built
+**The privacy line.** A session's turns, prompts, replies, tools, requests and drivers come only from `history.db`
+(and, for a live join, the earlier turns held in memory for it), and `history.db` only ever holds sessions this person
+runs, hosts or joined. Every other session in the view is built
 from the activity log, which is metadata. Asking for any other session in full is refused ("not in that session"),
 whatever this machine holds of it in memory (a watch-full buffer, say). Tested by
 `daemon::history::tests::the_view_cannot_return_a_teammates_session_this_person_is_not_in`, which plants a teammate's
@@ -3548,6 +3613,11 @@ from any program on the socket, an agent's shell included. The page's action is 
 to.
 
 ### Rules changed openly
+
+- **"Nothing kept here is sent to another computer"** (this section, and the page's brief): a live session's earlier
+  turns kept here now go to the guests who join it, under the checks "Earlier turns for a guest" lists, cut as the live
+  stream is, and never as file contents. Reason: the owner asked that a guest who joins late sees the session from its
+  start. `--from-now` keeps the old behaviour for one live run.
 
 - **"Content leaves the hook only under watch-full"** (Watch in full): the hook now also hands content to its own
   daemon when history keeps the session's turns. What it hands over is stored in `history.db`, on this machine only,

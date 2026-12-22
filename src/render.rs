@@ -229,7 +229,8 @@ pub fn history_stats(st: &crate::history::Stats, cleared: bool) -> String {
     } else {
         out.push_str(&format!(
             "History keeps your own sessions' turns here for {} days (`[history] keep_days` in config.toml; 0 keeps \
-             nothing). It is never sent to another computer.\n",
+             nothing). When you host a live session, the people who join it get its earlier turns (not file \
+             contents; `huddle live SESSION --from-now` sends none). Nothing else of it is sent to another computer.\n",
             st.keep_days
         ));
     }
@@ -899,6 +900,12 @@ fn clock(ms: i64) -> String {
 pub(crate) fn hhmm(ms: i64) -> String {
     let (_, _, _, h, m, _) = local(ms);
     format!("{h:02}:{m:02}")
+}
+
+/// `ms` since the epoch as local `YYYY-MM-DD HH:MM`.
+pub(crate) fn day_hhmm(ms: i64) -> String {
+    let (y, mo, d, h, m, _) = local(ms);
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}")
 }
 
 /// `ms` since the epoch as local `HH:MM:SS`.

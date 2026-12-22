@@ -374,7 +374,7 @@ impl ReasonNetworkMcp {
                 let session = a.session.clone().ok_or_else(|| anyhow::anyhow!("session is needed"))?;
                 let program = agent::find_bin("claude").map(|p| p.display().to_string());
                 let env: Vec<(String, String)> = std::env::vars().collect();
-                let req = Request::LiveStart { session, unbound: true, env, program };
+                let req = Request::LiveStart { session, unbound: true, env, program, from_now: false };
                 let c: ConfirmStarted = self.link.call(req).await?;
                 format!(
                     "Asked to start it.{} Your user then runs `huddle live SESSION` in a terminal to act in it.",

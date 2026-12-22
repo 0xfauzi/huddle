@@ -60,7 +60,7 @@ Only on this person's own computer, only for sessions they host or take part in,
 - turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered;
 - changed files and changed lines per turn, from git snapshots before and after the turn, with a separate index and object folder so that the person's repository is never changed. Measured earlier: 23 ms median in Huddle's own repository, 84 ms median with 50,000 files, 1.8 s the first time. Ignored files are not seen; what the person edits by hand during a turn is counted with the agent's changes: the page says "changed during this turn". Files the redaction rules hide stay hidden. No git repository: no lines, and the page says so.
 - messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
-- Nothing kept here is ever sent to another computer because of this step. What a guest gets of turns before they joined stays as the engine does it now; the owner has not decided more.
+- Nothing kept here is ever sent to another computer because of this step. (Changed later, by the owner's decision: a guest who joins a live session gets its earlier turns kept here; see "Earlier turns of a guest" below.)
 
 ## Checks
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
@@ -94,7 +94,10 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   if it never said that it ended. A teammate's session of that kind cannot be told from an open one, and runs to now.
 - **The talk box.** "Let it finish first" and "Also show it to" in the reference have no daemon action behind them
   (`ViewAction::Write` takes the address, the text and a reply id), so the built box has the text and Send only.
-- **Earlier turns of a guest.** A guest's page shows what the live stream carries since the join; turns before the join
-  are not sent (unchanged from the engine).
+- **Earlier turns of a guest.** A guest's page shows the session from its start: the turns the host's computer kept
+  from before it went live (who, when, the prompt, the last reply, the tools with worked or failed, the changed file
+  names with line counts; no file contents, so no diff and no file level for them), then the live stream. The host
+  chooses "from its start" or "from now" in the "Not live" box; the window says it again. When none were kept, or the
+  host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.

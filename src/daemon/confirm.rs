@@ -272,7 +272,7 @@ impl Daemon {
             }
             this.confirm_done.notify_waiters();
         });
-        Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS })
+        Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None })
     }
 
     /// What came of the window `ticket`, waiting up to `wait_secs` for it. Waiting never confirms anything.
@@ -415,7 +415,7 @@ impl Daemon {
             }
             this.confirm_done.notify_waiters();
         });
-        Ok(ConfirmStarted { ticket, code, secs })
+        Ok(ConfirmStarted { ticket, code, secs, note: None })
     }
 
     /// Closes the approval window up for `request`, if one is: the request was settled (`outcome`).

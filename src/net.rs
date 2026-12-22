@@ -179,6 +179,22 @@ pub enum Wire {
         session: String,
         turn: u64,
     },
+    // Earlier-turn frames. They go only on a link whose other end announced both `live::FEATURE` and
+    // `live::EARLIER_FEATURE` on it (`Net::send_earlier`).
+    /// From a joined guest's machine to the host's: the session's turns from before, with a host id in the open range
+    /// (`after`, `before`), one page, newest first.
+    LiveEarlierAsk {
+        session: String,
+        #[serde(default)]
+        after: Option<i64>,
+        #[serde(default)]
+        before: Option<i64>,
+    },
+    /// From the host's machine to a joined guest's: the answer, held to the live stream's caps for a guest.
+    LiveEarlier {
+        session: String,
+        page: Box<crate::live::Earlier>,
+    },
 }
 
 /// What a machine tells its teammates about itself.
@@ -292,6 +308,8 @@ pub struct Net {
     /// Each teammate's machine that announced `live::FEATURE`, with the link it did so on: live frames go on that link
     /// only.
     live_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `live::EARLIER_FEATURE`, with the link it did so on.
+    earlier_links: Mutex<HashMap<EndpointId, u64>>,
     /// When this machine last asked each teammate's for events it missed (see `activity::GAP_PULL_EVERY`).
     gap_pulled: Mutex<HashMap<EndpointId, Instant>>,
     /// The history pull under way with each teammate's machine.
@@ -1155,6 +1173,7 @@ impl Net {
             approval_links: Default::default(),
             joined_links: Default::default(),
             live_links: Default::default(),
+            earlier_links: Default::default(),
             gap_pulled: Default::default(),
             pull_rounds: Default::default(),
             pull_answers: Default::default(),
@@ -1382,6 +1401,21 @@ impl Net {
             l.tx.clone()
         };
         tx.send(w).is_ok()
+    }
+
+    /// The link `peer` takes earlier-turn frames on now, if any: its other end announced `live::FEATURE` and
+    /// `live::EARLIER_FEATURE` on it.
+    pub fn earlier_link(&self, peer: &EndpointId) -> Option<u64> {
+        let l = self.live_link(peer)?;
+        announced(&self.earlier_links.lock().unwrap(), peer, l).then_some(l)
+    }
+
+    /// Sends an earlier-turn frame to `peer` on the link `link`, if that is still its link and it takes them there.
+    pub fn send_earlier(&self, peer: &EndpointId, link: u64, w: Wire) -> bool {
+        if self.earlier_link(peer) != Some(link) {
+            return false;
+        }
+        self.send_live(peer, link, w)
     }
 
     /// The link `peer` takes joined-session frames on now, if any.
@@ -1633,6 +1667,10 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.earlier_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
         }
         // Whatever it asked for on this link ends with it.
         if let Some(daemon) = self.daemon.upgrade() {
@@ -1706,6 +1744,9 @@ impl Net {
                     let has =
                         rem.presence.has(crate::live::FEATURE) && !crate::paths::test_no_feature(crate::live::FEATURE);
                     note_feature(&mut self.live_links.lock().unwrap(), peer, link, current, has);
+                    let has = rem.presence.has(crate::live::EARLIER_FEATURE)
+                        && !crate::paths::test_no_feature(crate::live::EARLIER_FEATURE);
+                    note_feature(&mut self.earlier_links.lock().unwrap(), peer, link, current, has);
                 }
                 daemon.save_presence(&peer, &rem);
                 self.remote.lock().unwrap().insert(peer, rem);
@@ -1801,6 +1842,13 @@ impl Net {
             Wire::LiveState { session, info } => daemon.take_live_state(peer, session, info),
             Wire::LiveEvent { session, item } => daemon.take_live_event(peer, session, *item),
             Wire::LiveStop { session, turn } => daemon.take_live_stop(peer, link, session, turn),
+            _ if !announced(&self.earlier_links.lock().unwrap(), &peer, link) => {
+                log(&format!("earlier-turn frame from {} on a link that does not take them: ignored", peer.fmt_short()))
+            }
+            Wire::LiveEarlierAsk { session, after, before } => {
+                daemon.take_live_earlier_ask(peer, link, session, after, before)
+            }
+            Wire::LiveEarlier { session, page } => daemon.take_live_earlier(peer, link, session, *page),
         }
         Ok(())
     }
@@ -2693,6 +2741,40 @@ mod tests {
             let back: Wire = serde_json::from_str(&json).unwrap();
             assert_eq!(serde_json::to_string(&back).unwrap(), json);
         }
+    }
+
+    #[test]
+    fn earlier_turn_frames_have_their_own_tags_and_their_own_feature() {
+        // An engine with live sessions but without earlier turns cannot read them: they go only where announced.
+        #[derive(Debug, Deserialize)]
+        #[serde(tag = "t", rename_all = "snake_case")]
+        #[allow(dead_code, clippy::enum_variant_names)]
+        enum LiveOnlyWire {
+            LiveState { session: String },
+            LiveEvent { session: String },
+            LiveStop { session: String, turn: u64 },
+        }
+        let page = crate::live::Earlier {
+            state: "shared".into(),
+            turns: vec![crate::live::EarlierTurn { id: 7, source: "own".into(), at: 1, ..Default::default() }],
+            more: true,
+            kept: 9,
+            ..Default::default()
+        };
+        let frames = [
+            Wire::LiveEarlierAsk { session: "S".into(), after: None, before: Some(8) },
+            Wire::LiveEarlier { session: "S".into(), page: Box::new(page) },
+        ];
+        for (w, tag) in frames.iter().zip(["live_earlier_ask", "live_earlier"]) {
+            let json = serde_json::to_string(w).unwrap();
+            assert!(json.starts_with(&format!("{{\"t\":\"{tag}\"")), "{json}");
+            assert!(serde_json::from_str::<LiveOnlyWire>(&json).is_err(), "{json}");
+            let back: Wire = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), json);
+        }
+        assert_ne!(crate::live::EARLIER_FEATURE, crate::live::FEATURE);
+        let p = tidy_presence(Presence { features: vec![crate::live::EARLIER_FEATURE.into()], ..Default::default() });
+        assert!(p.has("live-earlier-v1"));
     }
 
     #[test]

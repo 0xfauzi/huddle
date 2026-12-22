@@ -51,13 +51,15 @@ let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeo
 function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
+ /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
+ const ev=m.earlier||0,newEarlier=!fresh&&ev!==L.earlierV;L.earlierV=ev;
  let turnMoved=false;for(const it of m.items){if(L.items.length&&it.seq<=L.items.at(-1).seq)continue;L.items.push(it);const e=it.event;if(e.e==='info')L.info=e.info;
   if(e.e==='ended')L.endSeq=it.seq;else if(e.e==='info'&&it.seq>(L.endSeq??-1))L.endSeq=null;
   if(e.e==='turn_started'||e.e==='turn_ended'||e.e==='ended')turnMoved=true;
   if(!fresh)announce(m.s,L,e)}
  if(L.items.length>2500)L.items.splice(0,L.items.length-2000);
  if(L.endSeq!=null)L.ended=true;
- colours();if(turnMoved||fresh)refetch(400);redraw()}
+ colours();if(turnMoved||fresh||newEarlier)refetch(400);redraw()}
 function announce(sid,L,e){const ag=agentName(L.info?.agent,1);if(e.e==='ask')say(`${ag} asks to use ${e.tool}.`);else if(e.e==='turn_ended')say(`${ag} finished.`);else if(e.e==='ended')say('The live session ended.');else if(e.e==='info'){const d=e.info.driver||e.info.host;if(U.lastDriver[sid]&&U.lastDriver[sid]!==d){say(`${d===ME?'You':d} ${d===ME?'drive':'drives'} now.`);U.driverAt=Date.now()}U.lastDriver[sid]=d}}
 
 /* loading what Huddle keeps */
@@ -119,7 +121,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  const over=DOWN?'stopped':role==='guest'&&L?.lost&&!L.ended?'lost':ended||L?.ended?(role==='guest'&&/connection|link|gone|lost/i.test(ended?.why||'')?'lost':'ended'):null;
  const st=info?.open_elsewhere?'elsewhere':role==='host'&&L&&!L.acting&&!over?'view':agent==='codex'&&isHost&&L?'codex':'';
  const notes=isHost?waiting.map(w=>({id:w.code,by:w.person,text:w.text,code:w.code,st:'open'})):(MINE.get(sid)||[]).filter(n=>n.st==='open');
- return{sid,s,L,info,host,isHost,role,agent,ag:agentName(agent,1),files,turns,people,joined,driver,req,pend,notes,over,ended,st,notices,still,live:!!L&&!over,draft:DRAFT.get(sid)||''}}
+ return{sid,s,L,info,host,isHost,role,agent,ag:agentName(agent,1),files,turns,people,joined,driver,req,pend,notes,over,ended,st,notices,still,earlier:det?.earlier||null,live:!!L&&!over,draft:DRAFT.get(sid)||''}}
 
 /* ---------- the drawing: session, turn and file ---------- */
 let S=null,cols=null,rows=null,lay=null,opened=false,lastReq=null,fly=null,hot=null,hotFile=null,lensAt=null,shown='',from=null;
@@ -207,9 +209,14 @@ function nextFor(N){const box=(small,big,...k)=>N.replaceChildren(...[h('label',
  else if(st==='view'){if(cd)box('This page only watches',cd.code,g('Type this code into the window Huddle opened, and you can send and allow from here. Until then this page can stop '+S.ag+', take back and end.')),N.classList.add('code');else box('This page only watches','Another page or terminal acts for you now.',g(`This one can watch, stop ${S.ag}, take back and end. To send and allow from here, let it act. Huddle opens a window to ask you.`),btn('Let this page act',()=>bind(S.sid),' o'))}
  else if(st==='codex'&&S.info?.held){N.replaceChildren(h('label',{},'Nothing is sent now'),h('p',{cls:'big'},'Your Codex settings changed.'),g(S.info.held),g('Huddle goes on by itself once they are back.'));kept()}
  else if(st==='codex')box('You, next','Write in your Codex terminal.',g('What you type there shows up here for everyone. Suggestions and requests are below.'));
- else if(!S.live){const r=READY[S.sid],c=CODES.get(S.sid);if(c)box('Going live',c.code,g('Type this code into the window Huddle opened. Nothing has started yet.')),N.classList.add('code');else if(r?.state==='ready')box('Not live',`${S.ag} runs this session in your terminal.`,g('Go live to work in it here with your teammates.'),btn('Go live',()=>goLive(S.sid),' o'));else if(r?.state==='open')box('Not live','Open in a terminal.',g(r.why),btn('Check again',()=>refetch(0),' o'));else if(S.role==='guest'||!me())box('Not live',S.s?.end?`Ended ${hm(S.s.end)}.`:`${S.host}\u2019s session is not live now.`);else box('Not live',S.s?.end?`Ended ${hm(S.s.end)}.`:`It runs in your terminal.`,r?.why?g(r.why):null);N.classList.add('msgs')}
+ else if(!S.live){const r=READY[S.sid],c=CODES.get(S.sid);if(c)box('Going live',c.code,g('Type this code into the window Huddle opened. Nothing has started yet.')),N.classList.add('code');else if(r?.state==='ready')box('Not live',`${S.ag} runs this session in your terminal.`,g('Go live to work in it here with your teammates.'),share(S.sid,g),btn('Go live',()=>goLive(S.sid),' o'));else if(r?.state==='open')box('Not live','Open in a terminal.',g(r.why),btn('Check again',()=>refetch(0),' o'));else if(S.role==='guest'||!me())box('Not live',S.s?.end?`Ended ${hm(S.s.end)}.`:`${S.host}\u2019s session is not live now.`);else box('Not live',S.s?.end?`Ended ${hm(S.s.end)}.`:`It runs in your terminal.`,r?.why?g(r.why):null);N.classList.add('msgs')}
  if(S.still&&!S.over)X.push(h('p',{cls:'warn'},marked(S.still)))}
-async function goLive(sid){try{const r=await post('/api/start',{session:sid});if(r.confirm)showCode(sid,r.confirm)}catch(e){alert9(e.message)}}
+/* what people who join will see: from the session's start (its earlier turns kept here) or from now; the window says it again */
+const SHARE=new Map();
+function share(sid,g){const r=READY[sid]||{},n=r.earlier||0;if(!r.history)return g('People who join see it from when it goes live: this computer keeps no history.');if(!n)return g('People who join see it from when it goes live: this computer kept no earlier turn of it.');
+ const v=SHARE.get(sid)||'start',opt=(val,text)=>h('label',{},h('input',{type:'radio',name:'share-'+sid,value:val,checked:v===val?'':null,on:()=>{SHARE.set(sid,val)}}),text);
+ return h('div',{},h('div',{cls:'wopt share'},h('span',{},'People who join see it'),opt('start',`from its start (${plural(n,'earlier turn')})`),opt('now','from now')),g('From its start: each turn\u2019s prompt, the last reply, the tools used and the changed file names with line counts. Never the changes themselves.'))}
+async function goLive(sid){try{const r=await post('/api/start',{session:sid,from_now:SHARE.get(sid)==='now'});if(r.confirm)showCode(sid,r.confirm)}catch(e){alert9(e.message)}}
 async function bind(sid){try{const r=await post('/api/bind',{session:sid});if(r.confirm)showCode(sid,r.confirm)}catch(e){problem(e.message)}}
 async function joinSession(host,label){say(`Asking to join ${label}\u2026`);try{const r=await post('/api/join',{host,session:label});if(r.joined&&!r.joined.joined)alert9(`Not joined: ${r.joined.why||'no reason given'}.`);else{say(`You joined ${label}.`);refetch(300)}}catch(e){alert9(e.message)}}
 function halt(){act({act:'stop'})}
@@ -300,6 +307,7 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
  at(todo,n+2,`3 / ${SAID+(inbox.size?3:2)}`);
  if(S.req){todo.append(request());if(busy()&&S.live&&(me()||S.driver===ME))todo.append(h('section',{cls:'working'},h('button',{cls:'k o s',id:'halt',on:halt},`Stop ${S.ag}`)))}
  todo.append(...S.notes.map(note));
+ if(S.earlier)todo.append(h('p',{cls:'notice9'},S.earlier));
  if(S.L&&S.L.not_kept)todo.append(h('p',{cls:'notice9'},`${S.L.not_kept} earlier events were not kept.`));
  const br=$('#braid')||sv('svg',{id:'braid'});document.querySelectorAll('.ghost').forEach(e=>e.remove());M.replaceChildren(...kids,br);
  if(keep&&canWrite){ta.focus({preventScroll:true});ta.setSelectionRange(9e9,9e9)}tick1();heads();

@@ -86,6 +86,8 @@ pub(super) struct FakeNet {
     pub older: std::collections::HashSet<EndpointId>,
     /// Machines whose links take joined-session frames but not live ones (a Huddle from before live sessions).
     pub no_live: std::collections::HashSet<EndpointId>,
+    /// Machines whose links take live frames but not earlier turns (a Huddle from before them).
+    pub no_earlier: std::collections::HashSet<EndpointId>,
     pub sent: Vec<(EndpointId, Wire)>,
 }
 
@@ -214,7 +216,8 @@ impl Daemon {
         let t = self.full.lock().unwrap().tickets.remove(ticket).filter(|t| t.made.elapsed() < TICKET_TTL);
         let t = t.ok_or_else(|| anyhow!("no content ticket {} here", util::one_line(ticket, 40)))?;
         let c = grant::tidy_content(c);
-        // Kept on this machine only: never sent anywhere from history.
+        // Kept in history here; of it, only a live session's earlier turns ever go to another machine (to a guest who
+        // joined, `Daemon::take_live_earlier_ask`).
         if let Some(h) = &t.history {
             self.history_content(h, &t.kind, &c);
         }

@@ -74,7 +74,7 @@ FAKE_LOG = os.path.join(D, "fake-claude.log")
 STREAM_LOG = os.path.join(D, "fake-stream.log")
 CLAUDE_ID = str(uuid.uuid4())
 MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in
-        ("H1", "S1", "P0", "A1", "A2", "A3", "D1", "D2", "D3", "K1", "L1", "E1", "G1", "O1", "X1", "Z1")}
+        ("H1", "S1", "P0", "A1", "A2", "A3", "D1", "D2", "D3", "K1", "L1", "E1", "G1", "O1", "X1", "Z1", "Q1", "Q2")}
 procs = {}
 results = []
 
@@ -571,6 +571,9 @@ def codex_part(ids):
     start("cxb", "bob", ["join-session", f"alice/{S}", "--json"])
     check("codex: bob joins and gets the live stream", until(lambda: info("cxb", "live").get("host") == "alice", 45),
           text_of(out_of("cxb"))[-1500:])
+    check("codex: and sees the turn from before it went live, from alice's hooks", until(
+        lambda: any(r.get("prompt") == "earlier turn" and r.get("by") == "alice" for r in rows("cxb", "earlier")), 30),
+        text_of(out_of("cxb"))[:1500])
 
     # A turn alice types in her Codex terminal.
     ctl("type", text=f"hello {M['T1']}")
@@ -822,6 +825,27 @@ try:
         S = S[0] or "?"
         check("bob's machine has seen the session", until(lambda: S in cli("bob", "watch", "--once", "--json"), 30))
 
+        # Two turns of the session before it goes live, as alice's hooks record them in her history.
+        def claude_hook(event, **payload):
+            body = {"session_id": CLAUDE_ID, "cwd": REPO, "hook_event_name": event, **payload}
+            return subprocess.run([BIN, "hook", "claude-code", event], env=env("alice"), cwd=REPO,
+                                  input=json.dumps(body), capture_output=True, text=True, timeout=60)
+        for n, mark in enumerate((MARK["Q1"], MARK["Q2"])):
+            claude_hook("user-prompt-submit", prompt=f"earlier work {mark} in {home('alice')}/notes")
+            claude_hook("post-tool-use", tool_name="Bash", tool_use_id=f"toolu_q{n}",
+                        tool_input={"command": f"ls {mark}"}, tool_response={"stdout": "", "stderr": ""})
+            claude_hook("stop", stop_hook_active=False, last_assistant_message=f"done with {mark}")
+
+        def own_turns():
+            try:
+                d = json.loads(cli("alice", "history", "view", "--session", S)).get("detail") or {}
+            except ValueError:
+                return []
+            return [t["turn"] for t in d.get("turns", []) if t["turn"]["source"] == "own"]
+        check("alice's history keeps the two earlier turns as her own",
+              until(lambda: len(own_turns()) == 2 and all(t["lines"] != "pending" for t in own_turns()), 30),
+              json.dumps(own_turns())[:1200])
+
         out = one_shot("alice", ["verify", "bob"])
         check("alice verifies bob in the window", "Verified bob's 1 machine" in out, out)
         out = one_shot("alice", ["grant", "bob", "watch-full", "--session", S, "--for", "1h"])
@@ -841,6 +865,9 @@ try:
         # Start: the view in alice's terminal, confirmed in the window.
         start("view1", "alice", ["live", S, "--json"])
         check("starting opens a window, and alice confirms it", answer_window("view1"), text_of(out_of("view1")))
+        check("before the window, alice is told people who join see the session from its start, with how many turns",
+              "from its start: the 2 earlier turns this computer kept" in text_of(out_of("view1"))
+              and "--from-now" in text_of(out_of("view1")), text_of(out_of("view1"))[:1500])
         check("the live session starts: the view gets its state",
               until(lambda: info("view1").get("state") is not None, 30), text_of(out_of("view1"))[-1500:])
         args = [r["msg"] for r in stream_log() if r.get("dir") == "args"]
@@ -861,6 +888,17 @@ try:
         start("bob1", "bob", ["join-session", f"alice/{S}", "--json"])
         check("bob joins, and his view gets the live stream", until(lambda: info("bob1", "live").get("host") == "alice",
                                                                      45), text_of(out_of("bob1"))[-1500:])
+        # bob joined after the two earlier turns: his view shows them, the oldest first.
+        check("bob's view shows the session from its start: the two turns from before he joined, the oldest first",
+              until(lambda: len(rows("bob1", "earlier")) == 2, 30)
+              and MARK["Q1"] in rows("bob1", "earlier")[0].get("prompt", "")
+              and MARK["Q2"] in rows("bob1", "earlier")[1].get("prompt", ""), text_of(out_of("bob1"))[:2000])
+        q = (rows("bob1", "earlier") or [{}])[0]
+        check("each with who sent it, the reply, and the tools with whether they worked",
+              q.get("by") == "alice" and MARK["Q1"] in q.get("reply", "")
+              and [(t.get("name"), t.get("ok")) for t in q.get("tools", [])] == [("Bash", True)], json.dumps(q))
+        check("held to the live stream's text rules: alice's home folder shows as ~",
+              "~/notes" in q.get("prompt", "") and home("alice") not in text_of(out_of("bob1")), q.get("prompt"))
 
         # alice's prompt.
         type_into("view1", f"hello {MARK['H1']}")
@@ -962,7 +1000,11 @@ try:
                     for t in kept("alice")["turns"] for r in t["requests"]), json.dumps(kept("alice"))[:1500])
         check("bob's history keeps them as guest, without lines (alice's files are on her machine)", until(
             lambda: ("guest", "bob") in turns_by("bob"), 20) and kept("bob").get("role") == "guest"
-            and all(t["turn"]["lines"] == "remote" for t in kept("bob")["turns"]), json.dumps(kept("bob"))[:1500])
+            and all(t["turn"]["lines"] == "remote" for t in kept("bob")["turns"] if t["turn"]["source"] != "own"),
+            json.dumps(kept("bob"))[:1500])
+        check("and the turns from before he joined with alice's line counts", sum(
+            t["turn"]["source"] == "own" and t["turn"]["lines"] != "remote" for t in kept("bob")["turns"]) == 2,
+            json.dumps(kept("bob"))[:1500])
         flag = os.path.join(REPO, "flag-" + MARK["K1"])
         type_into("bob1", f":p RUN: sleep 4 && touch {flag}")
         check("bob's turn asks to run a command; alice allows it", until(lambda: ask_id("view1", "sleep 4"), 20))
@@ -1036,6 +1078,14 @@ try:
               and until(lambda: info("view2").get("state") is not None, 30), text_of(out_of("view2"))[-800:])
         start("bob2", "bob", ["join-session", f"alice/{S}", "--json"])
         check("bob joins", until(lambda: info("bob2", "live").get("host") == "alice", 45), text_of(out_of("bob2"))[-800:])
+        check("joining again, his view shows the earlier turns", until(
+            lambda: any(MARK["Q1"] in r.get("prompt", "") for r in rows("bob2", "earlier")), 30),
+            text_of(out_of("bob2"))[:1500])
+        check("and bob's history keeps each of them once", until(lambda: [
+            t["turn"].get("prompt", "") for t in kept("bob").get("turns", [])
+            if MARK["Q1"] in (t["turn"].get("prompt") or "")].__len__() == 1, 20)
+            and sum(MARK["Q2"] in (t["turn"].get("prompt") or "") for t in kept("bob").get("turns", [])) == 1,
+            json.dumps(kept("bob"))[:1500])
         out = one_shot("alice", ["pass", "bob", "--direct", "--for", "30m"])
         check("alice passes to bob", "drives" in out and until(lambda: info("view2").get("driver") == "bob", 20), out)
         flag2 = os.path.join(REPO, "flag-" + MARK["L1"])
@@ -1087,11 +1137,16 @@ try:
         # Batch 3: a grant that ends during bob's turn; an older guest; no host view.
         restart("bob")
         restart("alice", HUDDLE_TEST_LIVE_GRACE_MS="2000", HUDDLE_TEST_LIVE_END_MS="6000")
-        start("view3", "alice", ["live", S, "--json"])
-        check("batch 3: alice starts it again", answer_window("view3")
+        start("view3", "alice", ["live", S, "--json", "--from-now"])
+        check("batch 3: alice starts it again, sharing it only from now", answer_window("view3")
               and until(lambda: info("view3").get("state") is not None, 30), text_of(out_of("view3"))[-800:])
+        check("before the window she is told none of its earlier turns is sent",
+              "only from now: none of its" in text_of(out_of("view3")), text_of(out_of("view3"))[:1200])
         start("bob4", "bob", ["join-session", f"alice/{S}", "--json"])
         check("bob joins", until(lambda: info("bob4", "live").get("host") == "alice", 45), text_of(out_of("bob4"))[-800:])
+        check("his view says alice shares it only from when it went live, and shows no earlier turn", until(
+            lambda: any("only from when it went live" in r.get("note", "") for r in rows("bob4", "earlier_note")), 30)
+            and not rows("bob4", "earlier"), text_of(out_of("bob4"))[:1500])
         out = one_shot("alice", ["pass", "bob", "--direct", "--for", "1m"])
         check("alice passes to bob under a 1-minute drive grant", "drives" in out
               and until(lambda: info("view3").get("driver") == "bob", 20), out)
@@ -1111,6 +1166,21 @@ try:
         time.sleep(1)
         check("its command was killed: the file was never made", not os.path.exists(flag3))
         stop("bob4")
+
+        # A guest whose Huddle does not take earlier turns: the live stream still, and no earlier-turn frame.
+        restart("bob", HUDDLE_TEST_NO_FEATURE="live-earlier-v1")
+        tap_mark = len(tap_lines("alice"))
+        start("bob6", "bob", ["join-session", f"alice/{S}", "--json"])
+        check("a guest without earlier turns still joins and gets the live stream",
+              until(lambda: info("bob6", "live").get("host") == "alice", 45), text_of(out_of("bob6"))[-800:])
+        check("and its view says it sees the session from when it joined", until(
+            lambda: any("from when you joined" in r.get("note", "") for r in rows("bob6", "earlier_note")), 20),
+            text_of(out_of("bob6"))[:1500])
+        time.sleep(2)
+        sent = [x["frame"].get("t") for x in tap_lines("alice")[tap_mark:] if x["peer"] == ids["bob"]]
+        check("alice's machine sent it no earlier-turn frame", "live_earlier" not in sent and "live" in " ".join(
+            str(t) for t in sent), str(sorted(set(map(str, sent)))))
+        stop("bob6")
 
         # An older guest.
         restart("bob", HUDDLE_TEST_NO_FEATURE="live-v1")
@@ -1140,9 +1210,10 @@ try:
         check("alice's live frames went to bob's machine only", frames and {x["peer"] for x in frames} == {ids["bob"]},
               str({x["peer"][:8] for x in frames}))
         check("and carried no home path", not any(home("alice").encode() in x["raw"] for x in frames))
-        check("bob's machine sent no live frame but live_stop",
+        check("bob's machine sent no live frame but live_stop and asks for earlier turns",
               {x["frame"].get("t") for x in tap_lines("bob") if x["dir"] == "out"
-               and str(x["frame"].get("t", "")).startswith("live_")} <= {"live_stop"})
+               and str(x["frame"].get("t", "")).startswith("live_")} <= {"live_stop", "live_earlier_ask"})
+        check("alice's earlier turns went to bob's machine", any(x["frame"].get("t") == "live_earlier" for x in frames))
     if PART in ("all", "codex"):
         codex_part(ids)
 finally:

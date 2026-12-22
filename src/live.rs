@@ -568,7 +568,7 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
         Event::Text { turn, text } => Event::Text { turn: *turn, text: f(text, crate::joined::MAX_REPLY) },
         Event::Tool { turn, call, name, input } => {
             let max = if name == "Bash" { MAX_COMMAND } else { MAX_INPUT };
-            Event::Tool { turn: *turn, call: call.clone(), name: name.clone(), input: f(input, max) }
+            Event::Tool { turn: *turn, call: call.clone(), name: f(name, 200), input: f(input, max) }
         }
         Event::ToolDone { call, output, error } => {
             Event::ToolDone { call: call.clone(), output: f(output, MAX_OUTPUT), error: *error }
@@ -643,7 +643,279 @@ pub fn item_bytes(item: &Item) -> usize {
     serde_json::to_vec(item).map_or(usize::MAX, |v| v.len())
 }
 
+// Turns from before a guest joined (DESIGN.md, "Earlier turns for a guest").
+
+/// What a machine announces in its presence when it takes the frames that carry a live session's earlier turns
+/// (`live_earlier_ask`, `live_earlier`). A link whose other end did not announce it on that link gets neither.
+pub const EARLIER_FEATURE: &str = "live-earlier-v1";
+/// The most earlier turns a guest is sent of one session, the newest first (a choice: the page's own limit,
+/// `history::MAX_BRIEF`).
+pub const EARLIER_MAX_TURNS: usize = crate::history::MAX_BRIEF;
+/// The most turns one page holds (a choice); a page is also held to `MAX_FRAME_BYTES`.
+pub const EARLIER_PAGE_TURNS: usize = 50;
+/// The most tool calls and changed files sent per earlier turn (choices); the rest are counted.
+pub const EARLIER_TOOLS: usize = 100;
+pub const EARLIER_FILES: usize = 200;
+/// The longest path of a changed file sent, in characters (a choice).
+const EARLIER_PATH: usize = 1000;
+
+/// One earlier turn of a live session, as the host's machine kept it (`crate::history`) and as a guest may see it.
+/// Never the contents of a change: file names and line counts only.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EarlierTurn {
+    /// The host's own id of the turn: what a guest's next ask counts from. Not meaningful on any other machine.
+    pub id: i64,
+    /// `own` (the host's session before it went live), `host`, `guest`, `self` or `terminal`.
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_by: Option<String>,
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
+    #[serde(default)]
+    pub prompt: String,
+    /// The agent's last reply.
+    #[serde(default)]
+    pub reply: String,
+    #[serde(default)]
+    pub tools: Vec<EarlierTool>,
+    #[serde(default)]
+    pub more_tools: i64,
+    /// `crate::history::lines`: whether the host counted the lines.
+    #[serde(default)]
+    pub lines: String,
+    #[serde(default)]
+    pub files: Vec<EarlierFile>,
+    /// Changed files whose names the redaction rules hide, and changed files beyond the caps: counted only.
+    #[serde(default)]
+    pub hidden_files: i64,
+    #[serde(default)]
+    pub more_files: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EarlierTool {
+    pub name: String,
+    /// Its command, or its input, as the live stream would show it to a guest.
+    #[serde(default)]
+    pub shown: String,
+    /// Whether it worked; None: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ok: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EarlierFile {
+    pub path: String,
+    /// None for a binary file.
+    #[serde(default)]
+    pub added: Option<i64>,
+    #[serde(default)]
+    pub removed: Option<i64>,
+}
+
+/// One page of earlier turns, the answer to one ask. The turns are those of the open range of host ids (`after`,
+/// `before`) the ask named, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Earlier {
+    /// `shared`: turns follow (maybe none); `from-now`: the host shares the session only from when it went live;
+    /// `off`: the host's computer keeps no history; `none`: it kept no turn of this session from before.
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+    #[serde(default)]
+    pub turns: Vec<EarlierTurn>,
+    /// Older turns of the range remain: ask again with `before` the oldest id here.
+    #[serde(default)]
+    pub more: bool,
+    /// How many earlier turns the host's computer holds of the session, and how many of them are not sent at all
+    /// (beyond `EARLIER_MAX_TURNS`).
+    #[serde(default)]
+    pub kept: i64,
+    #[serde(default)]
+    pub not_sent: i64,
+}
+
+/// An earlier turn as a guest may see it, through the very function the live stream's events go through
+/// (`for_guest`): its prompt as a `TurnStarted`'s text, its reply as a `Text`, each tool as a `Tool`, so the caps,
+/// the marks for hidden characters, the host's home shown as `~` and team links taken out are the live stream's.
+/// Changed files: only names the activity log's rule for an edit's target accepts (`activity::valid_target`), so
+/// the redaction rules hide what they hide anywhere else; the rest are counted. Tool calls and files beyond
+/// `EARLIER_TOOLS` and `EARLIER_FILES` are counted only. Run again on the guest's machine for what it receives.
+pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
+    let prompt = match for_guest(
+        &Event::TurnStarted {
+            turn: 0,
+            source: t.source.clone(),
+            by: None,
+            suggested_by: None,
+            at: t.at,
+            text: t.prompt.clone(),
+        },
+        home,
+    ) {
+        Some(Event::TurnStarted { text, .. }) => text,
+        _ => String::new(),
+    };
+    let reply = match for_guest(&Event::Text { turn: 0, text: t.reply.clone() }, home) {
+        Some(Event::Text { text, .. }) => text,
+        _ => String::new(),
+    };
+    let tools: Vec<EarlierTool> = t
+        .tools
+        .iter()
+        .take(EARLIER_TOOLS)
+        .filter_map(|x| {
+            let ev = Event::Tool { turn: 0, call: String::new(), name: x.name.clone(), input: x.shown.clone() };
+            match for_guest(&ev, home) {
+                Some(Event::Tool { name, input, .. }) => Some(EarlierTool { name, shown: input, ok: x.ok }),
+                _ => None,
+            }
+        })
+        .collect();
+    let mut hidden = t.hidden_files.max(0);
+    let (mut files, mut beyond) = (Vec::new(), 0i64);
+    for f in &t.files {
+        if !crate::activity::valid_target("edit", &f.path) {
+            hidden += 1;
+        } else if files.len() < EARLIER_FILES {
+            let (path, _) = for_guest_field(&f.path, EARLIER_PATH, home);
+            files.push(EarlierFile { path, added: f.added, removed: f.removed });
+        } else {
+            beyond += 1;
+        }
+    }
+    let name = |s: &Option<String>| s.as_ref().map(|s| for_guest_field(s, 64, home).0);
+    let word = |s: &str, max: usize| for_guest_field(s, max, home).0;
+    EarlierTurn {
+        id: t.id,
+        source: word(&t.source, 16),
+        by: name(&t.by),
+        suggested_by: name(&t.suggested_by),
+        at: t.at,
+        end: t.end,
+        how: t.how.as_ref().map(|h| word(h, 16)),
+        prompt,
+        reply,
+        more_tools: t.more_tools.max(0) + t.tools.len().saturating_sub(tools.len()) as i64,
+        tools,
+        lines: word(&t.lines, 16),
+        hidden_files: hidden,
+        more_files: t.more_files.max(0) + beyond,
+        files,
+    }
+}
+
+/// The size of a turn on the wire.
+pub fn earlier_bytes(t: &EarlierTurn) -> usize {
+    serde_json::to_vec(t).map_or(usize::MAX, |v| v.len())
+}
+
+/// `t` cut until it fits a page on its own: its tool calls, then its files, go from the end (counted), then its
+/// reply and its prompt are shortened.
+pub fn earlier_fit(mut t: EarlierTurn, max: usize) -> EarlierTurn {
+    while earlier_bytes(&t) > max && !t.tools.is_empty() {
+        t.tools.pop();
+        t.more_tools += 1;
+    }
+    while earlier_bytes(&t) > max && !t.files.is_empty() {
+        t.files.pop();
+        t.more_files += 1;
+    }
+    for _ in 0..8 {
+        if earlier_bytes(&t) <= max {
+            break;
+        }
+        let half = |s: &str| format!("{}{CUT_MARK}", s.chars().take(s.chars().count() / 2).collect::<String>());
+        if t.reply.len() >= t.prompt.len() {
+            t.reply = half(&t.reply);
+        } else {
+            t.prompt = half(&t.prompt);
+        }
+    }
+    t
+}
+
+/// The turns that make one page, from `turns` (newest first, each already for a guest): as many as fit in
+/// `MAX_FRAME_BYTES` with room for the rest of the frame, at most `EARLIER_PAGE_TURNS`, at least one. Whether some
+/// were left out.
+pub fn earlier_page(turns: Vec<EarlierTurn>) -> (Vec<EarlierTurn>, bool) {
+    let room = MAX_FRAME_BYTES - 1024;
+    let mut out = Vec::new();
+    let mut used = 0;
+    let total = turns.len();
+    for t in turns {
+        let t = earlier_fit(t, room);
+        let n = earlier_bytes(&t) + 1;
+        if out.len() >= EARLIER_PAGE_TURNS || (!out.is_empty() && used + n > room) {
+            break;
+        }
+        used += n;
+        out.push(t);
+    }
+    let left = out.len() < total;
+    (out, left)
+}
+
 /// One line for a terminal view.
+/// One turn from before a join, as the join view prints it: who and when, the prompt, the reply, the tools and the
+/// files.
+pub fn earlier_line(t: &EarlierTurn, agent: &str) -> String {
+    let agent = crate::agent::display_name(agent);
+    let day = crate::render::day_hhmm(t.at);
+    let indent = |t: &str| t.replace('\n', "\n      | ");
+    let who = match (&t.by, &t.suggested_by) {
+        (Some(b), Some(s)) => format!("{s} (suggested, {b} sent it)"),
+        (Some(b), None) => b.clone(),
+        _ => "?".into(),
+    };
+    let mut s = format!("{day} [earlier] {who}: {}", indent(&t.prompt));
+    if !t.reply.is_empty() {
+        s.push_str(&format!("\n      {agent}: {}", indent(&t.reply)));
+    }
+    if !t.tools.is_empty() {
+        let tools: Vec<String> = t
+            .tools
+            .iter()
+            .map(|x| {
+                let how = match x.ok {
+                    Some(true) => "worked",
+                    Some(false) => "failed",
+                    None => "no result",
+                };
+                format!("{} ({how})", x.name)
+            })
+            .collect();
+        let more = if t.more_tools > 0 { format!(" and {} more", t.more_tools) } else { String::new() };
+        s.push_str(&format!("\n      tools: {}{more}", tools.join(", ")));
+    }
+    if !t.files.is_empty() || t.hidden_files > 0 {
+        let files: Vec<String> = t
+            .files
+            .iter()
+            .map(|f| match (f.added, f.removed) {
+                (Some(a), Some(r)) => format!("{} +{a} -{r}", f.path),
+                _ => f.path.clone(),
+            })
+            .collect();
+        let mut tail = String::new();
+        if t.more_files > 0 {
+            tail.push_str(&format!(" and {} more", t.more_files));
+        }
+        if t.hidden_files > 0 {
+            tail.push_str(&format!(" ({} not named)", t.hidden_files));
+        }
+        s.push_str(&format!("\n      files: {}{tail}", files.join(", ")));
+    }
+    s
+}
+
 pub fn line(item: &Item, agent: &str) -> String {
     let agent = crate::agent::display_name(agent);
     let clock = crate::render::hhmm(item.at);
@@ -747,6 +1019,101 @@ pub fn short_id(id: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn kept_turn(id: i64) -> EarlierTurn {
+        EarlierTurn {
+            id,
+            source: "own".into(),
+            by: Some("alice".into()),
+            at: 1_000 + id,
+            end: Some(2_000 + id),
+            how: Some("done".into()),
+            prompt: format!("fix the header {id}"),
+            reply: "Fixed.".into(),
+            tools: vec![EarlierTool { name: "Bash".into(), shown: "cargo test".into(), ok: Some(false) }],
+            lines: "counted".into(),
+            files: vec![EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1) }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_earlier_turn_goes_to_a_guest_as_the_live_stream_s_events_do() {
+        let home = "/home/alice";
+        let mut t = kept_turn(1);
+        t.prompt = format!("read {home}/notes.txt\u{202E}{}", "p".repeat(5000));
+        t.reply = format!("done\u{200B}{}", "r".repeat(5000));
+        t.tools = vec![
+            EarlierTool { name: "Bash".into(), shown: "c".repeat(3000), ok: Some(true) },
+            EarlierTool { name: "Read".into(), shown: format!("{home}/x"), ok: None },
+        ];
+        t.files = vec![
+            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1) },
+            EarlierFile { path: "/etc/passwd".into(), added: Some(1), removed: Some(0) },
+            EarlierFile { path: "../up.rs".into(), added: None, removed: None },
+        ];
+        let g = earlier_for_guest(&t, home);
+        // The same text the live stream's events would carry.
+        let started = for_guest(
+            &Event::TurnStarted {
+                turn: 0,
+                source: "own".into(),
+                by: None,
+                suggested_by: None,
+                at: t.at,
+                text: t.prompt.clone(),
+            },
+            home,
+        );
+        assert!(matches!(started, Some(Event::TurnStarted { text, .. }) if text == g.prompt));
+        assert!(g.prompt.starts_with("read ~/notes.txt[U+202E]") && g.prompt.ends_with(CUT_MARK), "{}", g.prompt);
+        assert_eq!(g.prompt.chars().count(), crate::grant::MAX_PROMPT + CUT_MARK.chars().count());
+        assert!(g.reply.starts_with("done[U+200B]") && g.reply.ends_with(CUT_MARK));
+        assert!(g.tools[0].shown.ends_with(CUT_MARK) && g.tools[0].shown.chars().count() < 2100);
+        assert_eq!(g.tools[1].shown, "~/x");
+        assert_eq!((g.tools[0].ok, g.tools[1].ok), (Some(true), None));
+        // Only names an edit's target may have: the rest are counted, never named.
+        assert_eq!(g.files.len(), 1);
+        assert_eq!(g.files[0], EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1) });
+        assert_eq!(g.hidden_files, 2);
+        let json = serde_json::to_string(&g).unwrap();
+        assert!(!json.contains("passwd") && !json.contains("up.rs") && !json.contains(home), "{json}");
+        // Run again on the guest's machine, it stays within the caps.
+        let again = earlier_for_guest(&g, "");
+        assert!(again.prompt.chars().count() <= crate::grant::MAX_PROMPT + CUT_MARK.chars().count());
+        assert_eq!(again.files, g.files);
+        assert_eq!(again.hidden_files, 2);
+    }
+
+    #[test]
+    fn tools_and_files_beyond_the_caps_are_counted_and_a_page_fits_a_frame() {
+        let mut t = kept_turn(1);
+        t.tools = (0..EARLIER_TOOLS + 5)
+            .map(|i| EarlierTool { name: "Bash".into(), shown: format!("{i} {}", "x".repeat(1900)), ok: None })
+            .collect();
+        t.files = (0..EARLIER_FILES + 7)
+            .map(|i| EarlierFile { path: format!("src/f{i}.rs"), added: Some(1), removed: Some(0) })
+            .collect();
+        t.more_tools = 2;
+        let g = earlier_for_guest(&t, "");
+        assert_eq!(g.tools.len(), EARLIER_TOOLS);
+        assert_eq!(g.more_tools, 7);
+        assert_eq!(g.files.len(), EARLIER_FILES);
+        assert_eq!(g.more_files, 7);
+        // One turn this large is cut to fit a frame on its own, its tools counted.
+        let (page, left) = earlier_page(vec![g.clone()]);
+        assert!(!left);
+        assert!(earlier_bytes(&page[0]) <= MAX_FRAME_BYTES - 1024);
+        assert_eq!(page[0].tools.len() as i64 + page[0].more_tools, EARLIER_TOOLS as i64 + 7);
+        // Many small turns: a page holds at most EARLIER_PAGE_TURNS, newest first as given.
+        let many: Vec<EarlierTurn> = (1..=80).rev().map(|i| earlier_for_guest(&kept_turn(i), "")).collect();
+        let (page, left) = earlier_page(many);
+        assert!(left);
+        assert_eq!(page.len(), EARLIER_PAGE_TURNS);
+        assert_eq!(page[0].id, 80);
+        let wire = serde_json::to_vec(&Earlier { state: "shared".into(), turns: page, ..Default::default() }).unwrap();
+        assert!(wire.len() <= MAX_FRAME_BYTES, "{}", wire.len());
+    }
 
     #[test]
     fn guest_text_rules() {

@@ -55,7 +55,8 @@ pub struct Config {
 }
 
 /// `[history]`: how long this machine keeps the history of its person's own sessions, the sessions they host or join,
-/// and their messages. Kept on this machine only; nothing of it is sent anywhere.
+/// and their messages. Kept on this machine; of it, only a hosted live session's earlier turns go to another machine,
+/// to the guests who join it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HistoryConfig {

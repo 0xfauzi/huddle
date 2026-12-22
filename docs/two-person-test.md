@@ -394,7 +394,7 @@ What was checked on one Linux computer (DESIGN.md, "Live sessions", "Run as two 
 people's daemons and pages on that one computer and the debug build's stand-in window. What this part adds: a real
 network between the two pages' daemons, the windows and the browsers of real systems, and the host's own model.
 Run it after step 13 or on its own after steps 0 to 5 (a watch-full grant for `<guest>` over the session is needed).
-Use a session with few turns: a guest sees no turns from before they joined.
+Use a session with a few turns before it goes live: a guest who joins sees them (step L2).
 
 #### L1. Go live from the page (H). A window on H.
 
@@ -402,7 +402,8 @@ H, terminal 1: in Claude Code, a prompt such as `say hello` (if the session from
 Terminal 2: `huddle page`. The browser opens H's page.
 
 - Expect, on the session: "Open in a terminal. Type /exit there to go live." Then type `/exit` in Claude Code, press
-  "Check again", then "Go live". The page shows a code; type it into the window Huddle opens.
+  "Check again". The box then says "People who join see it from its start (N earlier turns)" or "from now"; leave
+  "from its start", and check that N is the number of turns the session had. Press "Go live". The page shows a code; type it into the window Huddle opens.
 - Pass if the session turns live and the page has a box headed "What should Claude do?". Write down the window's look.
 
 Result: ______
@@ -413,6 +414,8 @@ G: `huddle page`. On H's session, press "Join", then open the session.
 
 - Pass if G's page shows the session, H's name, and a box whose button says "Suggest". If there is no "Join", write down
   what G's page says on that session, and use `huddle join-session <host>/<name> --web`, with the name H's page shows.
+- Pass if G's page also shows the turns from before H went live (the `say hello` turn of L1): its prompt, Claude's
+  reply and the tools it used, and no file contents.
 
 Result: ______
 

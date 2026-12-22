@@ -369,7 +369,17 @@ transcript, median 65 ms (57 to 91, 4 turns); from Claude's reply in the transcr
 
 Until a session is live, bob's page offers "Join" on each running session of yours that he may watch in full: it
 cannot yet tell a live session from one that is not, and joining one that is not live shows nothing new on the page.
-A guest sees the turns from the moment they joined, not the ones before. The session's name for `huddle live` and
+A guest sees the session from its start. Each turn this computer kept from before it went live (see
+[History](#history), up to the latest 2,000) goes to a guest when they join, newest first, with who sent it and when, the
+prompt, the agent's last reply, the tools it used and whether they worked, and the names of changed files with line
+counts, never the changes themselves; everything since it went live comes as it happened. Those texts get the same
+treatment as the live stream (hidden characters marked, the same size limits, your home folder shown as `~`, file names
+an activity row would hide left out and counted). Going live says how many earlier turns people who join will see. To
+share a session only from now, run `huddle live web-1 --from-now`, or choose "from now" on the page before "Go live".
+Only a guest who joined, whose watch-full grant for the session still holds, gets them, checked at each page sent; a
+teammate who did not join gets nothing of them. A guest's own computer keeps what it got under its own `[history]
+keep_days` (with `0`, only the open page has it). If your computer kept no history for the session, the guest's page
+says so. The session's name for `huddle live` and
 `join-session` is the one `huddle live status` and the page show (such as `web-claude`), not the title `huddle who`
 shows.
 
@@ -436,8 +446,12 @@ huddle history view --since 2h         # the project view as JSON, as the page r
 huddle history view --session ID       # one of your sessions in full
 ```
 
-- **Only on this computer**, in `~/.huddle/history/` (readable by you only) and the mail database. Nothing of it is
-  sent to another computer. Any program running as you can read it from the daemon, as it can your messages.
+- **On this computer**, in `~/.huddle/history/` (readable by you only) and the mail database. Any program running as
+  you can read it from the daemon, as it can your messages. One part of it is sent to another computer: when you host a
+  live session, the session's earlier turns go to the people who join it under a watch-full grant (who sent each and
+  when, the prompt, the last reply, the tools and whether they worked, the changed file names with line counts; never
+  file contents, snapshots, permission requests or messages). `--from-now` sends none ([Live
+  sessions](#live-sessions-claude-code-and-codex)). Nothing else of it leaves this computer.
 - **For 30 days** by default; `[history] keep_days` in `~/.huddle/config.toml` changes the number, and `0` keeps
   nothing (and deletes what was kept).
 - **Your repository is not touched.** Snapshots live in a git store of Huddle's own, with its own index; your `.git`,
@@ -445,7 +459,8 @@ huddle history view --session ID       # one of your sessions in full
   A turn waits at most 2 seconds for the snapshot before it; a later one leaves that turn's lines uncounted.
 - **What cannot be had:** for sessions you run outside a live session, permission requests and who answered them
   (Claude Code and Codex ask in their own terminal, and their hooks do not say); for Codex, whether a tool failed; for
-  other agents, the agent's reply. Joined sessions have no line counts (the files are on the host's computer).
+  other agents, the agent's reply. Joined sessions have no line counts for turns seen live (the files are on the host's
+  computer); turns from before you joined carry the host's counts.
 
 Measured, debug build, 20 turns: history adds a median of 8 ms per turn (prompt, tool and stop hooks together) in a
 repository of 127 files and 4.2 MB, and 23 ms in one of 2,000 files and 41 MB; the first turn in a repository takes

@@ -1,7 +1,10 @@
 //! What this machine keeps of its person's sessions for Huddle's page (the history step): the turns of their own
 //! sessions and of the sessions they host or join live, with the lines each turn changed. Kept in its own SQLite
-//! file, `<state>/history/history.db` (0600, in a 0700 folder), for `history.keep_days` days (0 keeps nothing), and
-//! never sent to another computer: nothing here is read by the network layer. `huddle history clear` deletes it.
+//! file, `<state>/history/history.db` (0600, in a 0700 folder), for `history.keep_days` days (0 keeps nothing).
+//! `huddle history clear` deletes it. Nothing here is read by the network layer; one part goes to another computer,
+//! through the daemon: a live session's earlier turns, to a guest who joined it (`History::earlier_turns`, sent by
+//! `Daemon::take_live_earlier_ask` after its checks, through `live::earlier_for_guest`). A guest's machine keeps
+//! what it got as the session's turns (`History::earlier_turn`).
 //!
 //! Also the types of the project view (`Request::View`), which reads this, the activity log, the mail kept for it
 //! (`Store::mail_kept`), and the team. A session's turns, prompts, replies, tools, requests and drivers are only ever
@@ -312,6 +315,12 @@ impl History {
         Ok(())
     }
 
+    /// The session `session` began no later than `at` (an earlier turn of a joined session came in).
+    pub fn session_began(&self, session: &str, at: i64) -> Result<()> {
+        self.db.execute("UPDATE sessions SET first_at = min(first_at, ?2) WHERE session = ?1", params![session, at])?;
+        Ok(())
+    }
+
     /// How this person is in `session`, if they are.
     pub fn role(&self, session: &str) -> Result<Option<(String, String)>> {
         Ok(self
@@ -549,6 +558,83 @@ impl History {
     #[cfg(test)]
     pub fn turn(&self, id: i64) -> Result<Option<Turn>> {
         Ok(self.db.query_row(&format!("SELECT {TURN_COLS} FROM turns WHERE id = ?1"), [id], turn_row).optional()?)
+    }
+
+    /// The turns of `session` that started before `started_before` with an id in the open range (`after`,
+    /// `before`), newest (highest id) first, at most `limit`: one page of what a guest who joins is sent.
+    pub fn earlier_turns(
+        &self,
+        session: &str,
+        started_before: i64,
+        after: Option<i64>,
+        before: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<Turn>> {
+        let mut st = self.db.prepare_cached(&format!(
+            "SELECT {TURN_COLS} FROM turns WHERE session = ?1 AND started_at < ?2 AND id > ?3 AND id < ?4
+             ORDER BY id DESC LIMIT ?5"
+        ))?;
+        let rows = st
+            .query_map(
+                params![session, started_before, after.unwrap_or(i64::MIN), before.unwrap_or(i64::MAX), limit as i64],
+                turn_row,
+            )?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// How many turns of `session` started before `started_before` and have an id of at least `from` (all of them
+    /// for None).
+    pub fn earlier_count(&self, session: &str, started_before: i64, from: Option<i64>) -> Result<i64> {
+        Ok(self.db.query_row(
+            "SELECT count(*) FROM turns WHERE session = ?1 AND started_at < ?2 AND id >= ?3",
+            params![session, started_before, from.unwrap_or(i64::MIN)],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Keeps a turn of a session joined from here that its host's machine sent from before the join
+    /// (`live::EarlierTurn`), with its tools and its changed files' names and line counts. A turn this machine
+    /// already has (the same session, start and source, say from the live stream) is left as it is. Whether it was
+    /// new.
+    pub fn earlier_turn(&self, session: &str, t: &crate::live::EarlierTurn) -> Result<bool> {
+        let had: Option<i64> = self
+            .db
+            .query_row(
+                "SELECT id FROM turns WHERE session = ?1 AND started_at = ?2 AND source = ?3",
+                params![session, t.at, t.source],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if had.is_some() {
+            return Ok(false);
+        }
+        let lines = if t.lines.is_empty() { lines::REMOTE } else { t.lines.as_str() };
+        let prompt = (!t.prompt.is_empty()).then_some(t.prompt.as_str());
+        let id =
+            self.turn_start(session, &t.source, t.by.as_deref(), t.suggested_by.as_deref(), t.at, prompt, lines)?;
+        if !t.reply.is_empty() {
+            self.set_reply(id, &t.reply)?;
+        }
+        if let (Some(end), Some(how)) = (t.end, t.how.as_deref()) {
+            self.turn_end(id, end, how)?;
+        }
+        for (i, x) in t.tools.iter().enumerate() {
+            self.tool(id, &format!("earlier-{i}"), &x.name, Some(&x.shown), x.ok, t.at)?;
+        }
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE turns SET hidden_files = ?2, more_files = ?3, more_tools = more_tools + ?4 WHERE id = ?1",
+            params![id, t.hidden_files, t.more_files, t.more_tools],
+        )?;
+        for f in t.files.iter().take(MAX_FILES) {
+            tx.execute(
+                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
+                params![id, cut(&f.path, MAX_SHOWN), f.added, f.removed],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
     }
 
     pub fn turn_count(&self, session: &str) -> Result<i64> {
@@ -864,6 +950,10 @@ pub struct Detail {
     pub role: String,
     pub turns: Vec<TurnFull>,
     pub older_turns: i64,
+    /// A session joined live from here: what the page says of its turns from before the join (that they are on the
+    /// way, that the host shares only from when it went live, that none were kept, or why), if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1019,6 +1109,55 @@ mod tests {
         h.prune(3000, 0).unwrap();
         assert!(h.turn(t).unwrap().is_none());
         assert!(h.all_text().trim().is_empty(), "{}", h.all_text());
+    }
+
+    #[test]
+    fn earlier_turns_are_read_newest_first_by_range_and_kept_once_on_a_guest_s_machine() {
+        let h = History::memory();
+        h.session(&s("S1", "own")).unwrap();
+        for i in 1..=5 {
+            h.turn_start("S1", "own", Some("alice"), None, i * 100, Some(&format!("p{i}")), lines::PENDING).unwrap();
+        }
+        // Started before 450: ids 1 to 4.
+        let ids = |v: Vec<Turn>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(h.earlier_turns("S1", 450, None, None, 10).unwrap()), vec![4, 3, 2, 1]);
+        assert_eq!(ids(h.earlier_turns("S1", 450, None, Some(3), 10).unwrap()), vec![2, 1]);
+        assert_eq!(ids(h.earlier_turns("S1", 450, Some(2), None, 1).unwrap()), vec![4]);
+        assert_eq!(h.earlier_count("S1", 450, None).unwrap(), 4);
+        assert_eq!(h.earlier_count("S1", 450, Some(3)).unwrap(), 2);
+        assert!(h.earlier_turns("S2", 450, None, None, 10).unwrap().is_empty());
+        // On a guest's machine: kept with its tools and files, and only once.
+        let g = History::memory();
+        g.session(&s("S9", "guest")).unwrap();
+        let t = crate::live::EarlierTurn {
+            id: 7,
+            source: "own".into(),
+            by: Some("alice".into()),
+            at: 500,
+            end: Some(600),
+            how: Some("done".into()),
+            prompt: "fix it".into(),
+            reply: "Fixed.".into(),
+            tools: vec![crate::live::EarlierTool { name: "Bash".into(), shown: "make".into(), ok: Some(true) }],
+            more_tools: 2,
+            lines: lines::COUNTED.into(),
+            files: vec![crate::live::EarlierFile { path: "a.rs".into(), added: Some(2), removed: Some(1) }],
+            hidden_files: 1,
+            more_files: 0,
+            ..Default::default()
+        };
+        assert!(g.earlier_turn("S9", &t).unwrap());
+        assert!(!g.earlier_turn("S9", &t).unwrap());
+        let kept = g.turns("S9", 10).unwrap();
+        assert_eq!(kept.len(), 1);
+        let k = &kept[0];
+        assert_eq!(
+            (k.prompt.as_deref(), k.reply.as_deref(), k.how.as_deref()),
+            (Some("fix it"), Some("Fixed."), Some("done"))
+        );
+        assert_eq!((k.lines.as_str(), k.hidden_files, k.more_tools), (lines::COUNTED, 1, 2));
+        assert_eq!(g.tools(k.id).unwrap()[0].ok, Some(true));
+        assert_eq!(g.files(k.id).unwrap(), vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1) }]);
     }
 
     #[test]

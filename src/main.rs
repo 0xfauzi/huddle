@@ -593,6 +593,11 @@ enum Cmd {
         /// One JSON object per line
         #[arg(long)]
         json: bool,
+        /// Going live: people who join see the session only from now. Without it they see it from its start: the
+        /// earlier turns this computer kept (who, when, the prompt, the agent's last reply, the tools used, the names
+        /// of changed files with line counts; never the changes themselves)
+        #[arg(long)]
+        from_now: bool,
     },
     /// Let a Claude Code session run tool calls again after a take-back ended its turn (no prompt clears that halt)
     Resume {
@@ -1467,7 +1472,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Take { revoke, session } => {
             println!("{}", shown(&link.call::<String>(Request::Take { session, revoke }).await?));
         }
-        Cmd::Live { cmd, session, json } => live_cmd(&link, cmd, session, json).await?,
+        Cmd::Live { cmd, session, json, from_now } => live_cmd(&link, cmd, session, json, from_now).await?,
         Cmd::Resume { session } => {
             println!("{}", shown(&link.call::<String>(Request::Resume { session }).await?));
         }
@@ -2028,6 +2033,7 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
     let live_events = {
         let (link, id, seen) = (link.clone(), v.session.clone(), live_seen.clone());
         async move {
+            let mut earlier = EarlierShown::default();
             let mut after = 0u64;
             let mut said = false;
             let mut lost = false;
@@ -2043,6 +2049,7 @@ async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Res
                                 "This session is live: you see everything Claude does. :stop stops your own turn."
                             );
                         }
+                        earlier.show(&link, &page, json).await;
                         print_live(&page);
                         after = page.last.max(after);
                         seen.store(after, std::sync::atomic::Ordering::Relaxed);
@@ -2488,6 +2495,7 @@ async fn live_cmd(
     cmd: Option<LiveCmd>,
     session: Option<String>,
     json: bool,
+    from_now: bool,
 ) -> Result<()> {
     let act = |session: Option<String>, action: live::Action| Request::LiveAct { session, action };
     let say = |acted: LiveActed| async move {
@@ -2540,10 +2548,13 @@ async fn live_cmd(
                 let live_here = page.as_ref().is_ok_and(|p| p.role == "host" && !p.ended);
                 let program = agent::find_bin("claude").map(|p| p.display().to_string());
                 let env: Vec<(String, String)> = std::env::vars().collect();
-                let req = Request::LiveStart { session: s.clone(), unbound: false, env, program };
+                let req = Request::LiveStart { session: s.clone(), unbound: false, env, program, from_now };
                 match link.call::<ConfirmStarted>(req).await {
                     Ok(started) => {
                         let what = if live_here { "lets this terminal act in it" } else { "starts it" };
+                        if let Some(note) = started.note.as_deref().filter(|_| !live_here) {
+                            println!("{}", shown(note));
+                        }
                         println!("Confirming the window {what}.");
                         if confirm_flow(link, started, json).await? != ConfirmState::Confirmed && !live_here {
                             std::process::exit(1);
@@ -2568,6 +2579,51 @@ async fn live_hash(link: &std::sync::Arc<Link>, session: Option<String>, request
     }))
 }
 
+/// What a guest's view printed of the turns from before its join.
+#[derive(Default)]
+struct EarlierShown {
+    version: u64,
+    said: std::collections::HashSet<i64>,
+    note: Option<String>,
+}
+
+impl EarlierShown {
+    /// The turns from before the join, printed once each when the host's machine sent them all, and what is said of
+    /// them, when the guest's page says they changed.
+    async fn show(&mut self, link: &std::sync::Arc<Link>, page: &LivePage, json: bool) {
+        if page.role != "guest" || page.earlier == self.version {
+            return;
+        }
+        let Ok(e) = link.call::<proto::LiveEarlierView>(Request::LiveEarlier).await else { return };
+        self.version = page.earlier;
+        let agent = page.info.as_ref().map(|i| i.agent.clone()).unwrap_or_default();
+        if e.done {
+            let new: Vec<_> = e.turns.iter().filter(|t| !self.said.contains(&t.id)).collect();
+            if !new.is_empty() && !json {
+                println!("Earlier turns of this session, from before you joined ({}):", new.len());
+            }
+            for t in new {
+                self.said.insert(t.id);
+                if json {
+                    println!("{}", typed("earlier", serde_json::json!(t)));
+                } else {
+                    println!("{}", shown(&live::earlier_line(t, &agent)));
+                }
+            }
+        }
+        // What is said of them: once each, and "on the way" only before anything else.
+        if e.note.is_some() && e.note != self.note && (e.done || self.note.is_none()) {
+            let n = e.note.clone().unwrap_or_default();
+            if json {
+                println!("{}", typed("earlier_note", serde_json::json!({ "note": n })));
+            } else {
+                println!("{}", shown(&n));
+            }
+        }
+        self.note = e.note;
+    }
+}
+
 /// The view of a live session: its stream as lines, and what is typed as actions. Lines starting with `:` are
 /// commands; anything else is a prompt (the host's, or a guest's suggestion or prompt).
 async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: bool) -> Result<()> {
@@ -2578,9 +2634,11 @@ async fn live_view(link: &std::sync::Arc<Link>, session: Option<String>, json: b
         async move {
             let mut after = 0u64;
             let mut said_role = String::new();
+            let mut earlier = EarlierShown::default();
             loop {
                 let req = Request::LiveSince { session: session.clone(), peek: false, after, wait_secs: 30 };
                 let page: LivePage = link.call(req).await?;
+                earlier.show(&link, &page, json).await;
                 if page.role != said_role && !json {
                     said_role = page.role.clone();
                     match page.role.as_str() {

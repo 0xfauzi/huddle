@@ -1122,6 +1122,8 @@ impl Daemon {
         if let Some(b) = before {
             self.send_joined(&b.origin, None, Wire::JoinLeave { session: b.session });
         }
+        // A new join asks for the earlier turns it does not hold yet.
+        self.live_earlier_rejoin();
         self.send_joined(&origin, None, Wire::JoinAsk { session: id.clone() });
         let deadline = tokio::time::Instant::now() + Duration::from_secs(joined::JOIN_WAIT_SECS);
         loop {
@@ -1483,15 +1485,19 @@ pub(crate) mod tests {
     pub(crate) fn world() -> World {
         // History off: these tests are about what watch-full hands out and sends; history's own tickets are
         // tested in `daemon::history`.
-        let off = crate::config::HistoryConfig { keep_days: 0 };
+        world_keeping(0, 0)
+    }
+
+    /// The same world, with alice's and bob's machines keeping history for these many days.
+    pub(crate) fn world_keeping(alice_days: u32, bob_days: u32) -> World {
         let a = Arc::new(super::super::test_daemon(Config {
             person: Some("alice".into()),
-            history: off.clone(),
+            history: crate::config::HistoryConfig { keep_days: alice_days },
             ..Default::default()
         }));
         let b = Arc::new(super::super::test_daemon(Config {
             person: Some("bob".into()),
-            history: off,
+            history: crate::config::HistoryConfig { keep_days: bob_days },
             ..Default::default()
         }));
         let (air, mini) = (SecretKey::generate(), SecretKey::generate());

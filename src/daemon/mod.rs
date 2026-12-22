@@ -704,14 +704,15 @@ impl Daemon {
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),
-            Request::LiveStart { session, unbound, env, program } => {
-                json!(self.live_start((!unbound).then_some(conn), &session, env, program).await?)
+            Request::LiveStart { session, unbound, env, program, from_now } => {
+                json!(self.live_start((!unbound).then_some(conn), &session, env, program, from_now).await?)
             }
             Request::LiveSince { session, peek, after, wait_secs } => {
                 json!(self.live_since((!peek).then_some(conn), session, after, wait_secs).await?)
             }
             Request::LiveAct { session, action } => json!(self.live_act(conn, session, action).await?),
             Request::LiveStatus => json!(self.live_status()),
+            Request::LiveEarlier => json!(self.live_earlier_view()),
             Request::PageOpen { join } => json!(self.page_open(join).await?),
             Request::StatusLine { agent, session_id } => json!(self.status_line(&agent, &session_id)),
             Request::GateShow => {
