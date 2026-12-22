@@ -1588,6 +1588,11 @@ impl Net {
         }
     }
 
+    /// The direct addresses known for a team machine (its own word, or a teammate's): what it is dialed at.
+    pub fn known_addrs(&self, id: &EndpointId) -> Vec<std::net::SocketAddr> {
+        self.book.get(id)
+    }
+
     async fn dial(self: Arc<Self>, id: EndpointId) {
         // Through the team's relay, if it has one, and at each direct address known for that machine.
         let mut addr = EndpointAddr::new(id);

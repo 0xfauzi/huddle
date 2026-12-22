@@ -19,14 +19,14 @@ and the reference differ, this text decides. A rule that cannot hold is changed 
 - What a strand may show: for a session this person hosts or takes part in, who drove and when. For any other session only what Huddle already shares: one thin strand in the host's colour that swells where activity was, and changed files. Never the prompts, commands, output or drivers of a session the person is not in.
 - The line of text is the status a session set with `huddle status` if there is one, else the latest prompt (own or joined sessions), else the changed files. The branch goes on the small line after the agent.
 - Messages: a line leaves the sender's strand in the sender's colour and joins the receiver's. Not yet delivered: it stops short with an open ring. Held: it stops at a black bar. Pointing shows the text and its reply; a click opens the conversation. The number under a session opens the same by keyboard. Only messages sent or received by this person's own sessions. The word is "Given to dana's Codex", never "read".
-- Sessions that write to each other lie next to each other. The order is set when the page opens and does not change by itself; new sessions are added at the end.
+- Sessions that write to each other, or changed the same file, lie next to each other; a session where something waits for this person goes first. The order is set when the page opens and does not change by itself; new sessions are added at the end.
 - At the right, level with each session: what waits for this person, or what is true now.
   **Built:** a teammate's session that is live cannot be told from one that is not (the `live_state` broadcast to
   every machine with a grant is not built), so "Join" is offered on every running session of a teammate who gave this
   person watch-full in the project.
 - One panel at the right for the one open thing: a conversation with a box to write in, a person's access, or the go-live code. On a narrow window it goes below.
-- Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, for example "2 wait for you", that scrolls to the first. It goes when nothing is hidden.
-- Earlier days: a list under the drawing. Empty project: one sentence that says what to do.
+- Added to the reference (built): when something that waits for this person is outside the visible part, the header shows one black button, "One more thing waits for you" or "3 more things wait for you" (each wait counted, also two in one session), that scrolls to the first. It goes when nothing is hidden.
+- Earlier days: a list under the drawing, of the sessions that ran in the project's repositories (the view's `earlier[].projects`). Empty project: one sentence that says what to do.
 
 ## Session, Turn, File
 As in the reference: columns are turns, rows are files; the request hangs from the cut in the strand; the box to write in stands where the next turn will be; a long session folds older turns. Changed lines come from the history step (see below); where a turn has none, say so in words and do not draw zero.

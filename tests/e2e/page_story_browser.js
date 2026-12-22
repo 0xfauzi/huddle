@@ -14,6 +14,8 @@
 //   {"id":8,"cmd":"eval","page":"alice","js":"..."}                               (reading only, for checks)
 //   {"id":9,"cmd":"shot","page":"alice","path":"/tmp/x.png"}
 //   {"id":10,"cmd":"log","page":"alice"}  (console errors, CSP reports, requests to other hosts, dialogs)
+//   {"id":11,"cmd":"upload","page":"alice","text":"Choose the file","path":"/tmp/x.json"}  (a file picked)
+//   {"id":12,"cmd":"download","page":"bob","role":"button","name":"Save it","path":"/tmp/y.txt"}
 const { chromium } = require('playwright');
 const readline = require('readline');
 
@@ -85,13 +87,10 @@ const readline = require('readline');
         return true;
       }
       case 'check': { await find(m).check({ timeout: ms }); return true; }
-      // a file chosen in the browser's own dialog: the next file chooser the page opens gets these files
-      case 'upload': {
-        const p = get(m.page).page, l = find(m);
-        const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: ms }), l.click({ timeout: ms })]);
-        await fc.setFiles(m.files);
-        return true;
-      }
+      // a file chosen in the file picker a label or button opens, as a person picks one
+      case 'upload': { const [fc] = await Promise.all([get(m.page).page.waitForEvent('filechooser', { timeout: ms }), find(m).click({ timeout: ms })]); await fc.setFiles(m.path); return true; }
+      // a press that saves a file: where the browser put it, copied to m.path
+      case 'download': { const [d] = await Promise.all([get(m.page).page.waitForEvent('download', { timeout: ms }), find(m).click({ timeout: ms })]); await d.saveAs(m.path); return d.suggestedFilename(); }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
       case 'size': await get(m.page).page.setViewportSize({ width: m.width, height: m.height || 900 }); return true;

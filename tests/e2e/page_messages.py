@@ -167,7 +167,7 @@ def part_many():
             f.write("# Parser\n\n- the lexer allocates per token\n")
         P.do("bob", "eval", js="(()=>{const i=document.createElement('input');i.type='file';i.multiple=true;"
              "i.setAttribute('aria-label','Attach files');i.id='pick9';document.body.append(i);return true})()")
-        P.do("bob", "upload", label="Attach files", files=[note])
+        P.do("bob", "upload", label="Attach files", path=note)
         P.do("bob", "eval", js="(async()=>{const fs=[...document.getElementById('pick9').files];window.F9=await "
              "Promise.all(fs.map(async f=>({name:f.name,content:await f.text()})));window.S9=fs.map(f=>({name:f.name,"
              "bytes:f.size}));return true})()")
