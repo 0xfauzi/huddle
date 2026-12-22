@@ -56,6 +56,13 @@ pub enum Wire {
     Msg {
         msg: Message,
     },
+    /// From the machine a message went to, back to the machine it came from: what happened to it later
+    /// (`handed_to_agent`, `held`, `accepted` once passed on, `rejected` once refused). Only on a link whose other end
+    /// announced `FATE_FEATURE` on it (see `Net::send_fate`): an engine from before it would drop the link.
+    Fate {
+        id: String,
+        stage: String,
+    },
     Ack {
         id: String,
         state: String,
@@ -225,11 +232,18 @@ pub struct Presence {
     /// teammates' (see `addrbook`). Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub addrs: std::collections::BTreeMap<String, Vec<std::net::SocketAddr>>,
+    /// What this machine does with messages from the person of the machine told (`accept`, `hold` or `refuse`), so
+    /// that their page can say before sending. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbound: Option<crate::config::Policy>,
 }
 
 /// Announced by an engine that uses no public relay or address lookup (DESIGN.md, "Relays"). A teammate's machine
 /// without it runs an older Huddle, which still uses Reason's relays and n0's address lookup from its side.
 pub const PRIVATE_FEATURE: &str = "private-v1";
+
+/// Announced by an engine that takes `Wire::Fate`: what became of a message after its machine took it.
+pub const FATE_FEATURE: &str = "mail-fate";
 
 impl Presence {
     pub fn has(&self, feature: &str) -> bool {
@@ -316,6 +330,8 @@ pub struct Net {
     /// Each teammate's machine that announced `grant::WATCH_FEATURE`, with the link it did so on: watch-full frames go
     /// on that link only.
     content_links: Mutex<HashMap<EndpointId, u64>>,
+    /// Each teammate's machine that announced `FATE_FEATURE`, with the link it did so on.
+    fate_links: Mutex<HashMap<EndpointId, u64>>,
     /// Each teammate's machine that announced `approval::FEATURE`, with the link it did so on: approval frames go on
     /// that link only.
     approval_links: Mutex<HashMap<EndpointId, u64>>,
@@ -1220,6 +1236,7 @@ impl Net {
             activity_links: Default::default(),
             grant_links: Default::default(),
             content_links: Default::default(),
+            fate_links: Default::default(),
             approval_links: Default::default(),
             joined_links: Default::default(),
             live_links: Default::default(),
@@ -1384,6 +1401,14 @@ impl Net {
                 None
             }
         }
+    }
+
+    /// Tells `peer` what became of its message `id` (`Wire::Fate`), if it takes that on its link now. Whether it went.
+    pub fn send_fate(&self, peer: &EndpointId, id: &str, stage: &str) -> bool {
+        let links = self.links.lock().unwrap();
+        let Some(l) = links.get(peer) else { return false };
+        announced(&self.fate_links.lock().unwrap(), peer, l.id)
+            && l.tx.send(Wire::Fate { id: id.to_string(), stage: stage.to_string() }).is_ok()
     }
 
     /// The link to `peer`, if activity frames may go on it: its other end announced `activity::FEATURE` on this very
@@ -1743,6 +1768,10 @@ impl Net {
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
             }
+            let mut capable = self.fate_links.lock().unwrap();
+            if capable.get(&peer) == Some(&id) {
+                capable.remove(&peer);
+            }
             let mut capable = self.approval_links.lock().unwrap();
             if capable.get(&peer) == Some(&id) {
                 capable.remove(&peer);
@@ -1825,6 +1854,12 @@ impl Net {
                     let has = rem.presence.has(crate::grant::WATCH_FEATURE);
                     note_feature(&mut self.content_links.lock().unwrap(), peer, link, current, has)
                 };
+                // Fate frames likewise.
+                {
+                    let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
+                    let has = rem.presence.has(FATE_FEATURE) && !crate::paths::test_no_feature(FATE_FEATURE);
+                    note_feature(&mut self.fate_links.lock().unwrap(), peer, link, current, has);
+                }
                 // Approval frames likewise; the first time, this machine sends the answers it could not deliver.
                 let approvals_first = {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
@@ -1871,6 +1906,10 @@ impl Net {
                 };
                 let _ = tx.send(Wire::Ack { id, state, note, to });
             }
+            Wire::Fate { id, stage } if announced(&self.fate_links.lock().unwrap(), &peer, link) => {
+                daemon.fate(&peer, &id, &stage)
+            }
+            Wire::Fate { .. } => {}
             Wire::Ack { id, state, note, to } => {
                 daemon.acked(&peer, &id, &state, to);
                 if let Some(waiter) = self.acks.lock().unwrap().remove(&id) {

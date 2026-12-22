@@ -402,7 +402,7 @@ const PROJ=()=>{const ps=(VIEW.projects||[]).filter(p=>p.people.some(q=>q.me));c
 /* messages of this person's own sessions, with the rows they join */
 function msgs(){const byAddr=new Map;for(const s of VIEW.sessions){byAddr.set(`${s.person}/${s.id}`,s.id);if(s.label)byAddr.set(`${s.person}/${s.label}`,s.id)}
  return(VIEW.messages||[]).map(m=>{const fs=m.from_session||byAddr.get(m.from)||null,ts=m.to_session||byAddr.get(m.to)||null;const stg=m.stage;const st=m.dir==='sent'?({queued:'going',accepted:'going',held:'held',handed_to_agent:'given',replied:'answered',rejected:'refused',expired:'expired'})[stg]||'going':({held:'held',waiting:'waiting',given:'given',replied:'answered',refused:'refused',dropped:'refused'})[stg]||'given';
-  return{id:m.id,at:m.at,from:m.from,to:m.to,fs,ts,text:m.body,st,dir:m.dir,fromHost:String(m.from).split('/')[0],toHost:String(m.to).split('/')[0]}})}
+  return{id:m.id,at:m.at,from:m.from,to:m.to,fs,ts,text:m.body,st,dir:m.dir,fromHost:String(m.from).split('/')[0],toHost:String(m.to).split('/')[0],files:m.files||[],notify:!!m.notify}})}
 const agentOfAddr=a=>{a=String(a).replace(/@[^/]*$/,'');const s=VIEW.sessions.find(x=>`${x.person}/${x.label}`===a||`${x.person}/${x.id}`===a);const p=String(a).split('/')[0];/* a person's own mailbox (`terminal`, what the page and the command line write from) is that person */
  if(!s){const box=String(a).split('/')[1];if(!box||box==='terminal')return p===ME?'you':p;return p===ME?'your '+box:a}return`${p===ME?'your':p+'\u2019s'} ${agentName(s.agent,1)}`};
 const cap1=t=>/^you/.test(t)?'Y'+t.slice(1):t;

@@ -85,6 +85,13 @@ const readline = require('readline');
         return true;
       }
       case 'check': { await find(m).check({ timeout: ms }); return true; }
+      // a file chosen in the browser's own dialog: the next file chooser the page opens gets these files
+      case 'upload': {
+        const p = get(m.page).page, l = find(m);
+        const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: ms }), l.click({ timeout: ms })]);
+        await fc.setFiles(m.files);
+        return true;
+      }
       case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
       case 'press': await get(m.page).page.keyboard.press(m.key); return true;
       case 'enabled': return await find(m).isEnabled({ timeout: ms });

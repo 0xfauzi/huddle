@@ -64,6 +64,9 @@ pub const MAX_BODY: usize = 32 << 10;
 /// The one route that takes more: a copy of an approval record to check (a choice; a record of some thousand rows).
 pub const MAX_RECORD_BODY: usize = 8 << 20;
 const RECORD_CHECK: &str = "/api/record/check";
+/// And a message written on the page, which may carry files (`files::MAX_TOTAL`, written as JSON text).
+pub const MAX_WRITE_BODY: usize = 2 << 20;
+const WRITE_SEND: &str = "/api/write/send";
 /// A claim's form body, at most (a choice).
 pub const MAX_CLAIM_BODY: usize = 256;
 /// The request line and headers, at most: hyper's read buffer, which cannot be set lower than 8 KiB.
@@ -981,7 +984,11 @@ impl Daemon {
                     None => return refuse(StatusCode::FORBIDDEN),
                 };
                 if post {
-                    let max = if path == RECORD_CHECK { MAX_RECORD_BODY } else { MAX_BODY };
+                    let max = match path.as_str() {
+                        RECORD_CHECK => MAX_RECORD_BODY,
+                        WRITE_SEND => MAX_WRITE_BODY,
+                        _ => MAX_BODY,
+                    };
                     let body = match read_body(body, max).await {
                         Ok(b) => b,
                         Err(s) => return refuse(s),
@@ -1111,7 +1118,10 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
-            _ => self.web_actions_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
+            _ => match self.web_write_get(conn, path, q).await {
+                Some(r) => r,
+                None => self.web_actions_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
+            },
         }
     }
 
@@ -1137,10 +1147,14 @@ impl Daemon {
             }
             "/api/view-act" => {
                 let Some(b) = parse::<ViewActBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
-                // From the page, refusing a held message also takes the person's code in a window, as passing it on does
-                // (the page's rule: both need the person, not only a program that can reach the page).
+                // From the page, refusing a held message is at once ("less at once", docs/page.md), and kept as this
+                // page's refusal, which every page shows; passing it on still takes the person's code in a window.
                 if let crate::history::ViewAction::Held { id, pass: false } = &b.action {
-                    return confirm(self.refuse_held_window(id));
+                    return match self.settle_by(std::slice::from_ref(id), false, &self.page_refuser(conn)) {
+                        Ok(0) => said_no(anyhow!("That message is no longer held.")),
+                        Ok(_) => reply_json(json!({ "said": "Refused." })),
+                        Err(e) => said_no(e),
+                    };
                 }
                 match self.view_act(b.action).await {
                     Ok(a) => reply_json(json!(a)),
@@ -1176,10 +1190,13 @@ impl Daemon {
             }
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
-                None => self
-                    .web_actions_post(token, conn, path, body)
-                    .await
-                    .unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
+                None => match self.web_write_post(conn, path, body).await {
+                    Some(r) => r,
+                    None => self
+                        .web_actions_post(token, conn, path, body)
+                        .await
+                        .unwrap_or_else(|| refuse(StatusCode::NOT_FOUND)),
+                },
             },
         }
     }
@@ -1482,33 +1499,6 @@ impl Daemon {
     fn joined_conn_leave(&self, conn: u64) {
         self.joined_conn_closed(conn);
     }
-
-    /// Refusing a held message from the page: through a window, with the message shown whole.
-    fn refuse_held_window(self: &Arc<Self>, id: &str) -> Result<ConfirmStarted> {
-        let held = self.inner.lock().unwrap().store.held()?;
-        let m = held.into_iter().find(|m| m.id == id).ok_or_else(|| anyhow!("That message is no longer held."))?;
-        let text = super::confirm::ConfirmText {
-            action: format!("Refuse a message from {}", m.from),
-            body: format!(
-                "{} wrote to {}:\n\n{}\n\nRefusing drops it and tells its sender. Confirm only if you just pressed \
-                 Refuse on your Huddle page.",
-                m.from,
-                m.to,
-                crate::live::mark_hidden(&m.body).0
-            ),
-            command: format!("{} page", crate::CLI),
-        };
-        let id = id.to_string();
-        self.begin_confirm(
-            text,
-            Box::new(move |d| {
-                if d.settle(std::slice::from_ref(&id), false)? == 0 {
-                    bail!("That message is no longer held.");
-                }
-                Ok("Refused: the message was dropped and its sender told.".into())
-            }),
-        )
-    }
 }
 
 mod actions;
@@ -1518,3 +1508,4 @@ mod lifecycle;
 mod record;
 #[cfg(test)]
 mod tests;
+mod write;

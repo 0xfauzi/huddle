@@ -638,6 +638,10 @@ impl Daemon {
             bail!(w);
         }
         self.cfg_swap(self.cfg().with_live_from(&new));
+        // Teammates' machines are told what this one does with their messages (`Presence::inbound`).
+        if changes.iter().any(|c| c.key.starts_with("inbound.")) {
+            self.presence_changed();
+        }
         super::super::log(&format!(
             "settings changed from the page: {}",
             changes.iter().map(|c| c.key.as_str()).collect::<Vec<_>>().join(", ")
