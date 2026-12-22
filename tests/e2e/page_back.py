@@ -9,6 +9,9 @@ session finds its way back by itself.
   with what it showed; the new launch opens on that port too.
 - taken: the same, but while Huddle is stopped another program takes the page's port. Huddle starts on another port,
   and the old page says that another program now uses its address, rather than looking for ever.
+- relay: alice moves the team to a relay of its own while bob's Huddle runs with no service and no page open (as on a
+  computer where Huddle was started by a command). bob's Huddle restarts for the new relay, and starts its next self:
+  it runs, and reaches alice through the relay, without bob doing anything.
 - missed: a page whose event stream is down at the moment Huddle restarts (a busy computer: the stream was being
   opened again, or the page was still loading) never hears the restart. It still comes back by itself, with the code
   it was given when it opened, instead of staying out with 403s.
@@ -167,7 +170,47 @@ def part_missed():
     return P
 
 
-PARTS = {"stop": part_stop, "taken": part_taken, "missed": part_missed}
+def alive_pid(pid):
+    return pid and os.path.exists(f"/proc/{pid}") and "huddle" in text_of(f"/proc/{pid}/cmdline") \
+        and " Z " not in text_of(f"/proc/{pid}/stat")
+
+
+def part_relay():
+    P = Part("relay", {"alice": "mbp", "bob": "xps"})
+    serve = None
+    try:
+        S.team_cli(P)
+        bob = P.pid("bob")
+        key = P.cli("alice", "relay", "key").split()[-1]
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        serve = subprocess.Popen([BIN, "relay", "serve", "--listen", f"127.0.0.1:{port}", "--team", key],
+                                 env=P.env("alice"), stdout=open(os.path.join(P.D, "serve.log"), "w"),
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        until(lambda: "listen" in text_of(os.path.join(P.D, "serve.log")).lower() or None, 10)
+        out = P.in_terminal("alice", "relay", f"http://127.0.0.1:{port}")
+        P.check("alice moved the team to its relay", "now uses its own relay" in out, out[-900:])
+        # bob does nothing: no command (one would start his Huddle), no page
+        moved = until(lambda: P.pid("bob") not in (0, bob) and alive_pid(P.pid("bob")), 60)
+        P.check("bob's Huddle restarted for the new relay", moved, text_of(os.path.join(P.hh("bob"), "daemon.log"))[-800:])
+        time.sleep(5)
+        P.check("and it still runs, with no service and no page to start it", alive_pid(P.pid("bob")),
+                text_of(os.path.join(P.hh("bob"), "daemon.log"))[-800:])
+        P.check("alice's computer and bob's are linked again", until(lambda: re.search(r"(direct|relay) \d", P.cli("alice", "team")
+                                                                            .split("  bob ", 1)[-1][:200]), 60),
+                P.cli("alice", "team"))
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+        if serve:
+            serve.kill()
+    return P
+
+
+PARTS = {"relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)
