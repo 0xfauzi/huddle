@@ -657,12 +657,15 @@ impl Daemon {
             crate::team::TeamState::found(name, "nobody", &self.machine, &self.key)
         });
         let key = crate::relay::team_key(&team);
+        // `serves`: Huddle's own relay, and whether it lets this team in; null for another relay. A relay that answered
+        // never reads as one that did not.
         let tested = async {
             crate::net::relays_for(Some(url))?;
             anyhow::Ok(match crate::relay::serves(url, &team).await? {
-                Some(true) => (true, "It answered, and it serves your team.".to_string()),
+                Some(true) => (true, Some(true), "It answered, and it serves your team.".to_string()),
                 Some(false) => (
                     false,
+                    Some(false),
                     format!(
                         "It answered, but it does not serve your team yet. Whoever runs it adds this team key: {key}"
                     ),
@@ -671,13 +674,21 @@ impl Daemon {
                     crate::net::check_relay(self.key.clone(), url).await?;
                     let open =
                         "It answered. It is not Huddle's own relay, so it may carry other people's computers too.";
-                    (true, open.to_string())
+                    (true, None, open.to_string())
                 }
             })
         };
         reply_json(match tested.await {
-            Ok((ok, said)) => json!({ "ok": ok, "said": said, "url": url, "key": key }),
-            Err(e) => json!({ "ok": false, "said": format!("{e:#}"), "url": url, "key": key }),
+            Ok((ok, serves, said)) => {
+                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key })
+            }
+            Err(e) => {
+                let said = format!("{e:#}");
+                let answered = crate::net::relays_for(Some(url)).is_ok()
+                    && !said.starts_with(crate::proto::RELAY_UNANSWERED)
+                    && !said.contains("timed out");
+                json!({ "ok": false, "answered": answered, "said": said, "url": url, "key": key })
+            }
         })
     }
 

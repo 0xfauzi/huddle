@@ -10,7 +10,7 @@ const S={};HUD.screens.team=S;
 let T=null,DAYS=null,AG=null,err=null,loading=null;
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,justCompared:null,give:null,given:null,noWin:null,passed:null};
 const HOUR=3600000;
-async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d]=await Promise.all([API.people(),API.days().catch(()=>null)]);T=p;DAYS=d;err=null;
+async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d]=await Promise.all([API.people(),API.days().catch(()=>null)]);T=p;DAYS=d;err=null;D.setTeam(T.people);
   if(T.people.filter(x=>!x.removed).length<2){AG=await API.computer().catch(()=>AG);if(!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
@@ -81,7 +81,7 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  const rows=groups.flatMap(g=>g.names);
  /* colours in the order the rows are drawn, each far from the rows next to it and from whoever let them in */
  /* neighbours are the rows above and below: who let whom in is not drawn here */
- D.LOOK=D.assign(rows,{});const cm={};for(const[n,v]of Object.entries(D.LOOK))cm[n]=v.c;HUD.nav.colours(cm);
+ D.LOOK=D.assign(rows,{},D.TEAM);const cm={};for(const[n,v]of Object.entries(D.LOOK))cm[n]=v.c;HUD.nav.colours(cm);
  for(const p of people)p.say=say(p,B);
  const sid=new Set((V.sessions||[]).map(s=>s.id));
  const msgs=(V.messages||[]).filter(m=>m.from_session&&m.to_session&&sid.has(m.from_session)&&sid.has(m.to_session)&&m.at>=m0).map(m=>({from:m.from_session,to:m.to_session,at:m.at,held:m.stage==='held',who:String(m.from).split('/')[0]}));
