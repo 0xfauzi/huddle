@@ -19,8 +19,8 @@ K.dayOf=(days,ms)=>{if(ms<days[0].at)return-1;for(let i=0;i<days.length;i++)if(m
    hours before now; never before midnight */
 K.first=(now,starts=[])=>{const m=K.midnight(now);let t=m+8*HOUR;for(const s of starts)if(s>=m&&s<t)t=Math.floor((s-m)/HOUR)*HOUR+m;return Math.max(m,Math.min(t,Math.floor((now-2*HOUR-m)/HOUR)*HOUR+m))};
 /* The clock from x0 to x1 (x1 is now). o.hist: the width of the 13 days (0: none), o.gap: the gap after them,
-   o.t0: the first moment of today's part. */
-K.make=(x0,x1,o={})=>{const now=o.now,days=K.days(now),histW=o.hist||0,gapW=histW?(o.gap??26):0;
+   o.t0: the first moment of today's part, o.from: a team younger than 13 days shows only the days since it began. */
+K.make=(x0,x1,o={})=>{const now=o.now,all=K.days(now),kept=all.filter(d=>!o.from||d.end>o.from),days=kept.length?kept:all,histW=kept.length?o.hist||0:0,gapW=histW?(o.gap??26):0;
  const units=days.reduce((s,d)=>s+(d.wk?.5:1),0),cell=[];let cx=x0;
  for(const d of days){const w=(d.wk?.5:1)*histW/units;cell.push([cx,cx+w]);cx+=w}
  const T0=o.t0??K.first(now),tx0=x0+histW+gapW,span=Math.max(60000,now-T0);
@@ -29,7 +29,7 @@ K.make=(x0,x1,o={})=>{const now=o.now,days=K.days(now),histW=o.hist||0,gapW=hist
  /* a past day: its hours from 06:00 to 22:00 across its cell; earlier or later sits at the cell's edge */
  const XD=ms=>{const i=K.dayOf(days,ms);if(i<0)return x0;if(i>12)return x0+histW;const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),u=Math.max(0,Math.min(1,(ms-days[i].at-6*HOUR)/(16*HOUR)));return a+pad+(b-a-2*pad)*u};
  /* any moment: in the days, in the gap (between the last day and today's first hour), or today */
- const XA=ms=>ms>=T0?X(ms):ms>=days[0].at&&histW?(ms>=days[12].end?x0+histW+gapW/2:XD(ms)):x0;
+ const XA=ms=>ms>=T0?X(ms):ms>=days[0].at&&histW?(ms>=days[days.length-1].end?x0+histW+gapW/2:XD(ms)):x0;
  return{x0,x1,now,days,cell,histW,gapW,tx0,nowX:x1,gx:x0+histW+gapW/2,T0,X,XD,XA}};
 /* The clock's words along y: the first day ("9 Dec"), each Monday and the last day before today (their dates), the
    hours of today, and now. Labels that would touch are left out, the first day's and now's last of all. */
@@ -39,8 +39,8 @@ K.axis=(box,c,o={})=>{const{h}=HUD.core,hm=HUD.core.hm,placed=[];
  lab(c.nowX,o.nowText||hm(c.now),'now en',wd(hm(c.now)));
  if(c.histW){const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const first=c.days[0],f=new Date(first.at),ft=f.getDate()+' '+MON[f.getMonth()];lab(c.cell[0][0],ft,'st',wd(ft));
-  const last=c.days[12],lt=String(new Date(last.at).getDate());lab(c.cell[12][1],lt,'en',wd(lt));
-  c.days.forEach((d,i)=>{if(i&&i<12&&new Date(d.at).getDay()===1){const t=String(new Date(d.at).getDate());lab(c.cell[i][0],t,'st',wd(t))}})}
+  const L=c.days.length-1,last=c.days[L],lt=String(new Date(last.at).getDate());if(L)lab(c.cell[L][1],lt,'en',wd(lt));
+  c.days.forEach((d,i)=>{if(i&&i<L&&new Date(d.at).getDay()===1){const t=String(new Date(d.at).getDate());lab(c.cell[i][0],t,'st',wd(t))}})}
  else lab(c.tx0,o.startText||'Today','st',wd(o.startText||'Today'));
  const pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=pxh<26?4:pxh<(o.tiny?44:60)?2:1;
  const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?4:wd('Today')+20))continue;lab(x,hm(t),'',wd('00:00'))}

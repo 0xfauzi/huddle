@@ -24,14 +24,22 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
  if(s.state==='unavailable')ui.noWin=s.message||'Huddle could not open its window, so nothing was done.';
  if(where==='compare'&&ok){ui.justCompared=ui.who;ui.panel='compared'}
  if(where==='me-words'&&ok){ui.meWords=s.message||null;ui.panel='invite'}
- if(where==='give'&&ok)ui.given=s.message||'Given.';
+ if(where==='give'&&ok)ui.given=true;
  load();if(ui.who)loadPanel();C.redraw()};
 
 /* ---------- what Huddle says, read into rows ---------- */
 const hm=C.hm;
 /* a session's name in a row's short line: long names end in an ellipsis here, and show whole in the drawing and panel */
-/* a session's name: its label, or the agent and the end of its id, as the rest of the page names it */
-const lab=s=>s?.label||(s?.id?`${C.agentName(s.agent)} ${String(s.id).slice(-4).toLowerCase()}`:'');
+/* a session's name, by what it is about as Huddle knows it: its label; else what was asked in it (known for one's own
+   sessions); else the repository and the files it changed; else the agent and the repository it runs in, or when it
+   started. Never a piece of its id: four letters of an id mean nothing to anyone. */
+const base=f=>String(f).split('/').pop(),repoOf=s=>s?.repo?String(s.repo).split('/').pop():null;
+const filesOf=s=>{const f=[...new Set((s?.files||[]).map(base))];return f.length>2?`${f[0]}, ${f[1]} and ${f.length-2} more`:C.list(f)};
+const asked=s=>{const l=s?.line;return l&&(l.kind==='prompt'||l.kind==='status')&&String(l.text||'').trim()?String(l.text).trim().replace(/\s+/g,' '):null};
+const lab=s=>{if(!s)return'';if(s.label)return s.label;const q=asked(s);if(q)return`\u201c${q.length>40?q.slice(0,38).trimEnd()+'\u2026':q}\u201d`;
+ const r=repoOf(s),f=filesOf(s);if(f)return r?`${r}, on ${f}`:f;return r?`${C.agentName(s.agent)} in ${r}`:`${C.agentName(s.agent)} from ${hm(s.start)}`};
+/* the words beside a session's name on the drawing: what its name does not already say */
+const txt=s=>s?.label?s.line?.text||null:asked(s)?filesOf(s)||null:null;
 const short=t=>{t=String(t||'');return t.length>26?t.slice(0,24).trimEnd()+'\u2026':t};
 /* when, in words: 13:40 today, yesterday 17:30, friday 16:10, then 14 Aug */
 const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/86400000);return d<=0?hm(ms):d<7?`${d>1?C.dayWord(ms).replace(/^./,c=>c.toUpperCase()):C.dayWord(ms)} at ${hm(ms)}`:D.day(ms)+(d>300?' '+new Date(ms).getFullYear():'')};
@@ -63,7 +71,7 @@ function braidOf(V,names){const me=C.me(),now=Date.now();
    if(present.size>1&&lanes[d]!==0){const o=[...present].find(p=>lanes[p]===0);if(o)lanes[o]=lanes[d];lanes[d]=0}}
   kf.push([t,lanes])}
  let cur=host,at=s.start;for(const[t,n]of drive){if(t>now)break;if(n!==cur){cur=n;at=t}}
- return{id:s.id,label:lab(s),text:s.line?.text||null,host,start:s.start,live:!!s.live,parts,kf,drive,turns:(s.strand.turns||[]).map(t=>t.at),
+ return{id:s.id,label:lab(s),text:txt(s),host,start:s.start,live:!!s.live,parts,kf,drive,turns:(s.strand.turns||[]).map(t=>t.at),
   driver,droveSince:cur===driver?at:s.start,inNow:Object.keys(kf[kf.length-1][1]),joinedAt:Object.fromEntries(marks.filter(m=>m.kind==='joined').map(m=>[m.person,m.at]))}}
 function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]},now=Date.now(),days=K.days(now),m0=K.midnight(now);
  const shown=T.people.filter(p=>!p.removed||(typeof p.removed==='number'&&p.removed>=days[0].at));
@@ -72,7 +80,7 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  /* a session that said nothing for an hour, or whose computer is gone, ended at its last moment */
  const ended=s=>s.live?null:s.end!=null?s.end:(s.online===false||now-(s.last_at||s.start)>HOUR?(s.last_at||s.start):null);
  const people=shown.map(p=>{const H=history(p.name,days),last=p.online?null:Math.max(0,...p.machines.map(m=>m.seen||0))||null;
-  const solos=(V.sessions||[]).filter(s=>s.person===p.name&&(ended(s)??now)>=m0).map(s=>({id:s.id,label:lab(s),text:s.line?.text||null,start:s.start,end:ended(s),ended:ended(s)!=null,live:!!s.live,moments:K.moments(s.start,s.bucket_ms||60000,s.activity)})).sort((a,b)=>a.start-b.start);
+  const solos=(V.sessions||[]).filter(s=>s.person===p.name&&(ended(s)??now)>=m0).map(s=>({id:s.id,label:lab(s),text:txt(s),start:s.start,end:ended(s),ended:ended(s)!=null,live:!!s.live,moments:K.moments(s.start,s.bucket_ms||60000,s.activity)})).sort((a,b)=>a.start-b.start);
   return{name:p.name,me:p.name===me,online:p.online,last,joined:p.joined||0,removed:typeof p.removed==='number'?p.removed:p.removed?now:null,by:p.by,hist:H.hist,tog:H.tog,solos,src:p}});
  const by=Object.fromEntries(people.map(p=>[p.name,p]));
  /* rows: you, then the people in your session, then whoever works in your projects now, then today, then the rest */
@@ -80,7 +88,8 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  const rest=people.filter(p=>!order.includes(p.name)&&!p.removed);
  const live=rest.filter(p=>p.solos.some(s=>!s.ended)).sort((a,b)=>a.solos.find(s=>!s.ended).start-b.solos.find(s=>!s.ended).start||(a.name<b.name?-1:1)).map(p=>p.name);
  const today=rest.filter(p=>!live.includes(p.name)&&p.solos.length).map(p=>p.name);
- const here=rest.filter(p=>!live.includes(p.name)&&!today.includes(p.name)&&p.online).map(p=>p.name);
+ /* those with nothing today, in the order they came: a young team reads as the story of who joined when */
+ const here=rest.filter(p=>!live.includes(p.name)&&!today.includes(p.name)&&p.online).sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1)).map(p=>p.name);
  const away=rest.filter(p=>!live.includes(p.name)&&!today.includes(p.name)&&!p.online).sort((a,b)=>(b.last||0)-(a.last||0)).map(p=>p.name);
  const gone=people.filter(p=>p.removed).map(p=>p.name);
  const big=people.length>12;
@@ -100,7 +109,7 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  const projs=(V.projects||[]).filter(p=>p.people.some(q=>q.me)&&!p.archived);
  if(young)for(const p of people)if(p.joined&&!p.removed){const f=people.filter(q=>q.joined).sort((a,b)=>a.joined-b.joined)[0];
   p.jl=p===f?`started ${T.name}, ${dayAt(p.joined)}`:`joined, ${dayAt(p.joined)}${p.by?`, let in by ${p.by===me?'you':p.by}`:''}`}
- return{now,people:rows.map(n=>by[n]),groups,braid:B,msgs,files,hist:!!DAYS&&people.some(p=>p.joined&&p.joined<days[12].end),first:names.size===1,young,projs}}
+ return{now,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people:rows.map(n=>by[n]),groups,braid:B,msgs,files,hist:!!DAYS&&people.some(p=>p.joined&&p.joined<days[12].end),first:names.size===1,young,projs}}
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(p,B){const me=C.me(),src=p.src,live=p.solos.filter(s=>!s.ended);
  if(p.name===me){const here=src.machines.find(m=>m.here)||src.machines[0],off=src.machines.filter(m=>!m.here&&!m.online);
@@ -108,7 +117,7 @@ function say(p,B){const me=C.me(),src=p.src,live=p.solos.filter(s=>!s.ended);
   const x=[here?`On ${here.name}.`:null,...off.map(m=>`${m.name} is offline since ${since(m.seen)}.`),!p.solos.length&&!p.hist.some(Boolean)?'No session has reached Huddle yet.':null].filter(Boolean).join(' ');
   return{d,x}}
  if(p.removed)return{d:`taken out ${since(p.removed)}`,x:`${p.name}\u2019s computers no longer reach yours.`};
- const k=KEYS(src),words=k.ch?`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words.`:k.all?'Words compared.':'Words not compared.';
+ const k=KEYS(src),words=k.ch?`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new.`:k.all?'Words compared.':'Words not compared.';
  const xl=k.ch?['Compare again',()=>openPanel('compare',p.name)]:k.none?['Compare words',()=>openPanel('compare',p.name)]:null;
  let d;
  if(B&&B.inNow.includes(p.name))d=B.driver===p.name?`drives since ${hm(B.droveSince)}`:p.name===B.host?`hosts ${short(B.label)}`:`watches since ${hm(B.joinedAt[p.name]||B.start)}`;
@@ -146,6 +155,10 @@ function lede(M){const me=C.me(),B=M.braid,ps=M.people.filter(p=>!p.me&&!p.remov
 
 /* ---------- the screen ---------- */
 function openPanel(kind,who,held){ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$('#side9 h2')?.focus())}
+/* an open person's rights are read again every few seconds while the page is in view: a right taken back by a
+   teammate goes from here within seconds, without a reload. Drawn again only when something changed. */
+setInterval(async()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState!=='visible'||!document.querySelector('#side9')||!ui.rights)return;
+ const r=await API.rights(w).catch(()=>null);if(!r||ui.who!==w)return;if(JSON.stringify(r)!==JSON.stringify(ui.rights)){ui.rights=r;C.redraw()}},6000);
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const[a,b]=await Promise.all([API.keys(w).catch(()=>null),API.rights(w).catch(()=>null)]);if(ui.who!==w)return;ui.keys=a;ui.rights=b}}catch(e){C.say(e.message)}C.redraw()}
 const close=()=>{const w=ui.who;ui.panel=null;ui.who=null;C.redraw();requestAnimationFrame(()=>(w&&C.$(`#p9 [data-k="nm:${CSS.escape(w)}"]`)||C.$('#p9 .nm'))?.focus())};
 const openName=n=>{if(n===C.me())HUD.nav.place('computer');else{const p=T.people.find(q=>q.name===n);if(p&&!p.removed)openPanel('person',n)}};
@@ -168,9 +181,9 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  if(M.young&&!panel)sec.append(youngSteps(M));
  /* narrow: under the drawing, each person in words, and their 13 days and today under one row of days */
  if(narrow&&!panel&&!M.first){const ul=h('ul',{cls:'tm-list','aria-label':'People'}),sw=W-32;sec.append(ul);
-  if(M.hist)ul.append(h('li',{cls:'tm-dhl','aria-hidden':'true'},h('span',{}),HUD.teamdraw.daysHead(sw,M.now)));
+  if(M.hist)ul.append(h('li',{cls:'tm-dhl','aria-hidden':'true'},h('span',{}),HUD.teamdraw.daysHead(sw,M.now,{from:M.from})));
   M.groups.forEach(g=>{if(g.head)ul.append(h('li',{cls:'tm-lh'},h('span',{}),h('p',{},g.head)));for(const n of g.names){const p=M.people.find(q=>q.name===n),s=p.say;
-   ul.append(h('li',{cls:(!p.online||p.removed)?'off':'','data-who':n},D.swatch(n,22),h('div',{},h('p',{},h('button',{cls:'nm',on:()=>openName(n)},n===C.me()?'You':n),' ',h('span',{cls:'d'},s.d||'')),s.x?h('p',{cls:'x'},s.x,s.xl?[' ',D.lnk(s.xl[0],s.xl[1])]:null):null,M.hist?HUD.teamdraw.strip(p,sw,M.now,{labels:false}):null)))}})}
+   ul.append(h('li',{cls:(!p.online||p.removed)?'off':'','data-who':n},D.swatch(n,22),h('div',{},h('p',{},h('button',{cls:'nm',on:()=>openName(n)},n===C.me()?'You':n),' ',h('span',{cls:'d'},s.d||'')),s.x?h('p',{cls:'x'},s.x,s.xl?[' ',D.lnk(s.xl[0],s.xl[1])]:null):null,M.hist?HUD.teamdraw.strip(p,sw,M.now,{labels:false,from:M.from}):null)))}})}
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
  G.place();
@@ -196,7 +209,7 @@ function youngSteps(M){const box=h('div',{cls:'fd9 tm-next'}),mach=HUD.state?.ma
   :D.say(`You share no project with ${C.list(others.map(p=>p.name))} yet. A project names repositories and people: sessions in those repositories show to those people, and no others.`),
   D.row(shared.length?D.lnk(`Open ${shared[0].name}`,()=>HUD.nav.project(shared[0].name)):D.btn('Make a project',()=>HUD.nav.place('newproj'),'k s'))));
  box.append(step(2,'Your agents',!AG?D.say('Reading this computer\u2026','m'):con.length?D.say(`${C.list(con.map(a=>a.name))} ${con.length===1?'is':'are'} connected on ${mach}.`):ag.length?D.say(`Huddle found ${C.list(found.map(a=>a.name))} on ${mach}, not connected yet.`):D.say(`Huddle found no agent it works with on ${mach}.`),
-  found.length?D.row(D.win(D.btn(con.length?'Connect the others':'Connect your agents',()=>HUD.nav.place('computer'),con.length?'k o s':'k s'))):null));
+  found.length?D.row(D.win(D.btn(con.length?'Connect the others':'Connect your agents',()=>HUD.nav.place('computer'),con.length||!shared.length?'k o s':'k s'))):null));
  const unc=others.filter(p=>!KEYS(p.src).all);
  box.append(step(3,'Twelve words',unc.length?D.say(`Read them with ${C.list(unc.map(p=>p.name))}, by voice or in person, before you give anyone rights in your sessions.`):D.say(`Compared with ${C.list(others.map(p=>p.name))}.`),
   unc.length?D.row(...unc.slice(0,3).map((p,i)=>D.btn(`Compare words with ${p.name}`,()=>openPanel('compare',p.name),i?'k o s':'k o s'))):null));
@@ -234,7 +247,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
  else if(k==='give'){top(w,inSince);giveBlock(S9,w)}
  else if(k==='person'&&p){top(w,inSince);const mp=M.people.find(q=>q.name===w);
   if(mp){if(mp.say.d)S9.push(h('p',{cls:'tm-pl'},mp.say.d[0].toUpperCase()+mp.say.d.slice(1)+'.'));
-   S9.push(h('h3',{},'The last 13 days, in your projects'));const box=h('div',{cls:'strip9'});S9.push(box);requestAnimationFrame(()=>box.append(HUD.teamdraw.strip(mp,Math.max(200,box.clientWidth||330),Date.now())));
+   S9.push(h('h3',{},isFinite(T.since)&&T.since>K.days(Date.now())[0].end?'The days since the team began, in your projects':'The last 13 days, in your projects'));const box=h('div',{cls:'strip9'});S9.push(box);requestAnimationFrame(()=>box.append(HUD.teamdraw.strip(mp,Math.max(200,box.clientWidth||330),Date.now(),{from:isFinite(T.since)?T.since:null})));
    const nd=mp.hist.filter(Boolean).length,nt=mp.tog.filter(Boolean).length;
    S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd?`${w} worked in your projects on ${C.plural(nd,'day')} of the 13${nt?`, and was in one session with you on ${nt}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects in these 13 days.`,'m'))}
   S9.push(h('h3',{},'Computers'),h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
@@ -262,10 +275,10 @@ function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026',
  const max=R.max_hours||8,g=ui.give||(ui.give={right:'watch-full',project:R.projects[0],session:null,hours:1});
  const RT={'watch-full':'watch in full','approve':'approve commands','drive':'drive when you allow it'},sess=(R.sessions||[]).filter(s=>s.project===g.project);
  const lens=[...new Set([1,4,max].filter(x=>x<=max))].map(x=>[x,x===max?`${C.plural(x,'hour')}, the longest you allow`:C.plural(x,'hour')]);
- S9.push(h('h3',{},`${w} may, in your sessions`),R.gave.length?h('ul',{cls:'l9'},R.gave.map(x=>h('li',{},h('div',{},h('b',{},RW[x.right]||x.right),h('span',{},`${x.session||x.project}, until ${D.when(x.until)}`))))):D.say('Nothing yet.','m'));
+ S9.push(h('h3',{},`${w} may, in your sessions`),R.gave.length?h('ul',{cls:'l9'},R.gave.map(x=>h('li',{},h('div',{},h('b',{},RW[x.right]||x.right),h('span',{},`${x.session||x.project}, until ${D.when(x.until)}`)),D.lnk('Take back',async()=>{const r=await D.ask('revoke',API.revoke(x.grant));if(r.ok){ui.given=null;loadPanel()}},{'aria-label':`Take back: ${RW[x.right]||x.right}`})))):D.say('Nothing yet.','m'));
  S9.push(h('h3',{},`Give ${w} more`));const cd=D.code('give');
  if(cd)S9.push(h('p',{cls:'give'},'Let ',w,' ',h('b',{},RT[g.right]),' in ',h('b',{},g.project),', ',h('b',{},g.session||'every session'),', for ',h('b',{},C.plural(g.hours,'hour')),'.'),D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('give')));
- else if(ui.given)S9.push(D.done(ui.given),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
+ else if(ui.given)S9.push(D.done(`Given: ${w} may ${RT[g.right]} in ${g.project}, ${g.session?g.session+' only':'every session'}, for ${C.plural(g.hours,'hour')}. Take it back above, at any time.`),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
  else S9.push(h('p',{cls:'give'},'Let ',w,' ',D.pick(RT[g.right],Object.entries(RT),v=>{g.right=v;C.redraw()},'What'),' in ',D.pick(g.project,R.projects,v=>{g.project=v;g.session=null;C.redraw()},'Project'),', ',D.pick(g.session||'every session',[[null,'every session'],...sess.map(s=>[s.label,s.label+' only'])],v=>{g.session=v;C.redraw()},'Sessions'),', for ',D.pick(C.plural(g.hours,'hour'),lens,v=>{g.hours=v;C.redraw()},'How long'),'.'),
-  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=r.said||'Given.';C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
+  ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=true;C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
 }
