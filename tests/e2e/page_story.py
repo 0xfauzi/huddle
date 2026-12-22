@@ -384,7 +384,7 @@ def part_team():
         P.see("alice", "How acme connects.")
         P.shot("alice", "relay")
         P.click("alice", "One of our computers", loose=True)
-        P.fill("alice", "The address teammates reach it at", "127.0.0.1")
+        P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3400 + os.getpid() % 400}")  # a port of its own: other runs may use the default
         P.click("alice", "Start acme")
         P.see("alice", "acme has started.", ms=60000)
         P.check("alice starts acme from the page, and the page comes back after Huddle restarts", True)
