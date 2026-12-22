@@ -22,15 +22,18 @@ const HEAD={
  'not-link':()=>['That is not a team link.','A team link starts with hd1-. Four words look like four words with dashes between them.'],
  old:()=>['That link was replaced.',`Someone in ${ui.read?.team||'the team'} made a newer link, or the computer that made this one left. It no longer lets anyone in.`],
  used:()=>['Those words were used.','Four words let in one computer, once, within the hours they were made for.'],
- taken:()=>[`${ui.read.team||'The team'} has a ${ui.err.name} already.`,'Names in a team are unique. Pick another, or join as yourself with four words from your other computer.'],
- other:()=>[`This computer is in ${ui.err.other}.`,'A computer is in one team at a time.'],
+ taken:()=>[`${ui.err.name} is taken in ${ui.read.team||'the team'}.`,`Names in a team are unique: pick another. If that ${ui.err.name} is you on another computer, join with four words made there instead.`],
+ other:()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return[`This computer is in ${ui.err.other}${o.length?`, with ${C.list(o.length>3?[...o.slice(0,3),`${o.length-3} more`]:o)}`:''}.`,`A computer is in one team at a time. Joining ${ui.read?.team||'another'} takes it out of ${ui.err.other}.`]},
  unanswered:()=>['No computer answered the words.','The words were used, their hours are over, or the computer that made them is offline. From here these look the same.'],
  'name-bad':()=>['That name cannot be used.','A name needs letters or digits. Type another.'],
  offline:()=>[`No one in ${ui.read.team} answered.`,`Huddle asked the ${C.plural(ui.read.computers,'computer')} the link names. None answered: they may be asleep or offline.`],
  joined:()=>ui.read?.kind==='me'?[`This computer is in ${ui.read.team||'the team'}.`,`It is one of your computers. ${ui.by||'Your other computer'} let it in, so your projects count it as yours.`]:[`You are in ${ui.read?.team||ui.team}.`,`${ui.by||'A computer in the team'} let you in. Nothing is shared yet: a project decides who sees whose sessions.`]};
-S.open=o=>{if(o.left){ui.left=o.left;ui.step='first';ui.from='left'}};
+/* o.left: this computer just left a team. o.join: someone in a team asks to join another one (This computer, Team):
+   the paste step, and joining says which team it leaves first */
+S.open=o=>{if(o.left){ui.left=o.left;ui.step='first';ui.from='left'}if(o.join){ui.left=null;ui.from=null;ui.read=null;ui.text='';ui.err=null;ui.step='paste'}};
 S.head=()=>{};
 S.refresh=()=>{};
+const home=()=>{if(HUD.state?.team){ui.read=null;ui.text='';ui.err=null;HUD.nav.place('team')}else go('first',{read:null,text:'',err:null})};
 const go=(step,o={})=>{Object.assign(ui,o);ui.step=step;C.redraw();requestAnimationFrame(()=>{const f=C.$('#p9 [data-first]');if(f)f.focus({preventScroll:true});else C.$('#p9 h1')?.focus({preventScroll:true})})};
 /* your colour: the team's colours are given once the team is known (team.js), the same everywhere */
 const mine=()=>HUD.state?.me&&D.LOOK[HUD.state.me]?D.col(HUD.state.me):'var(--p0)';
@@ -45,19 +48,21 @@ S.resumed=async()=>{const was=HUD.state?.team?.name;let st=null;try{st=await API
  await HUD.screens.team.prime?.();
  if(ui.from==='start'){try{const t=await API.people();D.setTeam(t.people);ui.teamData=t}catch(e){}go('done');loadFirstRun()}else{let t=null;try{t=await API.people()}catch(e){}ui.teamData=t;
   /* colours are the team's, the same on every screen: someone the Team screen had not read yet gets theirs now */
-  if(t)D.setTeam(t.people);const me=t?.people.find(p=>p.me),here=me?.machines.find(m=>m.here);ui.by=here?.by_machine||null;go('joined')}};
+  if(t)D.setTeam(t.people);const me=t?.people.find(p=>p.me),here=me?.machines.find(m=>m.here);ui.by=here?.by_machine||null;go('joined');watchTeam()}};
 S.failed=()=>go('fail');
 
 /* the agents of this computer: the ones found here first, each included until left out; the ones not found, by name */
 const readAgents=c=>{ui.agents=c.agents.filter(a=>a.state!=='missing').map(a=>({...a,on:true}));ui.missing=c.agents.filter(a=>a.state==='missing').map(a=>a.name);ui.service=c.service!==false};
-async function loadFirstRun(){try{readAgents(await API.computer())}catch(e){ui.agents=ui.agents||[]}C.redraw();
+async function loadFirstRun(){try{readAgents(await API.computer())}catch(e){ui.agents=ui.agents||[]}
+ /* every agent here is connected already (Huddle set up from a workspace's start, or before): nothing to ask */
+ const ag=ui.agents||[];if(ui.step==='done'&&ag.length&&!ag.some(a=>a.state==='found'))go('agents-done',{connected:ag.filter(a=>a.state==='connected').map(a=>a.name),unfinished:ag.filter(a=>a.state==='unfinished').map(a=>a.name)});else C.redraw();
  try{ui.link=(await API.link(false)).link}catch(e){}C.redraw();watchTeam()}
 /* Someone joins while this page is open: their strand comes in where the link waits. Read every few seconds while the
    first run shows, and drawn again only when what is true changed. */
 let watchT=0,peopleKey='';
 async function readPeople(){let t=null;try{t=await API.people()}catch(e){return}if(!t)return;D.setTeam(t.people);ui.teamData=t;
  const k=JSON.stringify(t.people.map(p=>[p.name,p.removed,p.online,p.keys,p.machines.map(m=>[m.name,m.online,m.via,m.compared])]));if(k!==peopleKey){peopleKey=k;C.redraw()}}
-function watchTeam(){clearTimeout(watchT);if(!['done','agents-done'].includes(ui.step)||HUD.nav.where()!=='start')return;
+function watchTeam(){clearTimeout(watchT);if(!['done','agents-done','joined'].includes(ui.step)||HUD.nav.where()!=='start')return;
  (document.hidden?Promise.resolve():readPeople()).then(()=>{watchT=setTimeout(watchTeam,4000)})}
 
 function toRelay(){const name=(ui.name||HUD.state?.suggest||'').trim(),team=ui.team.trim();if(!name){go('first',{err:{msg:'Type the name teammates will see.'}});return}
@@ -76,9 +81,11 @@ let readT=0,readN=0;
 async function read(){const t=ui.text.trim();if(!t)return;const n=++readN;const r=await D.ask('read',API.readLink(t));if(n!==readN)return;
  if(!r.ok){const why=r.why==='bad'?'not-link':r.why;go(['old','used'].includes(why)?why:'not-link',{read:null,err:{msg:r.error}});return}
  ui.read={team:r.kind==='link'?r.team:null,computers:r.computers||0,kind:r.kind,name:null,here:r.here||null};ui.err=null;go('read')}
+/* a refusal here has its own step that says it in the page's words: Huddle's own sentence is not announced over it */
+const quiet=async p=>{try{const r=await p;if(r.restart)HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}catch(e){return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
 /* Each refusal is told apart by Huddle (src/invite.rs, Refusal), and each has its own step here. */
 async function join(leave){const name=(ui.read.kind==='me'?ui.read.name:ui.joinName||ui.name||HUD.state?.suggest||'').trim();if(!name){ui.err={msg:'Type the name teammates will see.'};C.redraw();return}
- ui.from='join';go('joining');const r=await D.ask('join',API.joinTeam(ui.text.trim(),name,leave));
+ ui.from='join';go('joining');const r=await quiet(API.joinTeam(ui.text.trim(),name,leave));
  if(r.ok){if(r.team)ui.read.team=r.team;if(!r.restart)S.resumed();return}
  const w=r.why;
  if(w==='taken')go('taken',{err:{name,msg:r.error}});
@@ -94,7 +101,7 @@ async function join(leave){const name=(ui.read.kind==='me'?ui.read.name:ui.joinN
 S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=D.width()-(narrow?32:56),st=HUD.state||{};
  const tight=['done','agents-done','joined'].includes(k),sec=h('section',{id:'start',cls:tight?'tight':''});
  const L=(HEAD[k]||HEAD.first)();const head=ui.left&&k==='first'?HEAD.left():L;
- sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On this computer, ${st.machine}`):null),h('h1',{cls:'lede',tabindex:-1},head[0]),h('p',{cls:'lede2'},head[1]));
+ sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On this computer, ${st.machine}`):null),h('h1',{cls:'lede',tabindex:-1},head[0]),h('p',{cls:'lede2'},head[1]),['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
  const dw=h('div',{id:'sdraw'});sec.append(dw);const svg=D.svg(W,440);dw.append(svg);const B=[],F=[];
  if(k==='done'||k==='agents-done')firstRun(dw,svg,B,F,W,narrow);
  else if(k==='joined'||k==='joining')joinedDraw(dw,svg,B,F,W,narrow);
@@ -133,7 +140,7 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
    thread from one point under the team's strand; the chosen one is inked and its one follow-up opens under the three.
    The strand keeps one width from your name to the team's, so it bends without a kink; the team's name sits clear above
    it; the choice and Start stay in the first screen at 1440 by 900. */
-const RELAY_OPT=[['pc','One of our computers',t=>`Huddle on it carries traffic for ${t}\u2019s computers, and only theirs. It must stay on, where everyone can reach it.`],
+const RELAY_OPT=[['pc','One of our computers',t=>`Huddle on it carries traffic for ${t}\u2019s computers, and only theirs. It must stay on, where everyone can reach it.${HUD.state?.window?.ok===false?' This one has no screen: if it is a workspace that sleeps, pick a server instead.':''}`],
  ['own','Our own server',()=>'A relay set up once for everyone, for example in your cloud. You paste its address.'],
  ['none','None yet',()=>'Only computers that reach each other directly connect: on one network, or over one VPN.']];
 function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim(),yl=narrow?44:40,xt=narrow?Math.min(W*.42,150):W*.3;
@@ -188,18 +195,19 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
   if(!off){const y=by+n*22;B.push(D.fibre(`M${bx} ${y}H${W-4}`,col,3,{dash:'1 8'}));dw.append(D.at(h('div',{cls:'pn'},h('span',{},'you?')),null,y,{right:W-bx+12}))}}
  const f=D.at(h('div',{cls:'step9'}),0,fieldTop,{w:Math.min(560,narrow?W:bx-60)});f.style.setProperty('--mine',col);dw.append(f);
  const inp=D.field('code','Team link or four words',{placeholder:'hd1-\u2026 or four words',value:ui.text,max:2000,input:v=>{ui.text=v;clearTimeout(readT);if(v.trim().length>12)readT=setTimeout(read,350)},enter:read});inp.dataset.first=1;f.append(inp);
- if(k==='paste')f.append(D.row(D.btn('Read it',read,'k o'),D.lnk('Back',()=>go('first',{err:null}))));
- if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say m9t'},`You join as ${ui.joinName||ui.name||HUD.state?.suggest||'the name above'}, with this computer, ${HUD.state?.machine||'this computer'}. Joining shows you to everyone in ${r.team||'the team'} and them to you. Nothing else is shared until a project includes you.`),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(r.team?`Join ${r.team} as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`:`Join as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`,()=>join(false)),D.lnk('Not now',()=>go('first',{read:null,text:'',err:null}))));
- if(k==='read'&&r.kind==='me')f.append(h('p',{cls:'say m9t'},`${HUD.state?.machine||'This computer'} joins as one more of ${r.name}\u2019s computers.`),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(`Join as ${r.name}`,()=>join(false)),D.lnk('Not now',()=>go('first',{read:null,text:'',err:null}))));
+ if(k==='paste')f.append(D.row(D.btn('Read it',read,'k o'),D.lnk('Back',home)));
+ if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say m9t'},`You join as ${ui.joinName||ui.name||HUD.state?.suggest||'the name above'}, with this computer, ${HUD.state?.machine||'this computer'}. Joining shows you to everyone in ${r.team||'the team'} and them to you. Nothing else is shared until a project includes you.`,r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(r.team?`Join ${r.team} as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`:`Join as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`,()=>join(false)),D.lnk('Not now',()=>home())));
+ if(k==='read'&&r.kind==='me')f.append(h('p',{cls:'say m9t'},`${HUD.state?.machine||'This computer'} joins as one more of ${r.name}\u2019s computers.`),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(`Join as ${r.name}`,()=>join(false)),D.lnk('Not now',()=>home())));
  if(k==='unanswered')f.append(D.say('Ask for new words, made while that computer is online, or for the team link.','m'),D.row(D.btn('Try again',()=>join(false),'k o'),D.lnk('Back',()=>go('paste',{err:null}))),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  if(k==='name-bad'){const nm=D.field('mid','Your name',{value:'',input:v=>{ui.joinName=v;ui.name=v},max:32,placeholder:'Another name'});nm.dataset.first=1;
   f.append(h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},'Teammates will see this name.')),D.row(D.btn('Join',()=>join(false))))}
  if(k==='not-link')f.append(D.bad('Huddle could not read a team link or four words in that.'),D.say('Open the message it came from and copy the hd1- link inside it.','m'));
- if(k==='old')f.append(D.bad('Ask the person who sent it for the new link.'));
- if(k==='used')f.append(D.bad('These were used, or their hours are over.'),D.say('Ask the person who gave them to you for new ones.','m'));
+ if(k==='old')f.append(D.bad('Ask the person who sent it for the new link, and paste it here.'),D.row(D.btn('Read it',read,'k o'),D.lnk('Back',()=>home())));
+ if(k==='used')f.append(D.bad('These were used, or their hours are over.'),D.say('Ask the person who gave them to you for new ones.','m'),D.row(D.btn('Read it',read,'k o'),D.lnk('Back',()=>home())));
  if(k==='taken'){const nm=D.field('mid','Your name',{value:ui.joinName===ui.err.name?'':ui.joinName,input:v=>{ui.joinName=v},max:32,placeholder:'Another name'});
-  f.append(D.say(`If that ${ui.err.name} is you on another computer, use four words from that computer instead of the link.`,'m'),h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),D.row(D.btn(`Join ${r.team} as ${ui.joinName&&ui.joinName!==ui.err.name?ui.joinName:'\u2026'}`,()=>{if(!ui.joinName||ui.joinName===ui.err.name){nm.focus();return}join(false)})))}
- if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`Joining ${r.team} takes this computer out of ${ui.err.other}: its people stop seeing it, and you leave its projects.`,'m'),D.row(D.btn(`Leave ${ui.err.other} and join ${r.team}`,()=>join(true)),D.btn(`Stay in ${ui.err.other}`,()=>go('first',{read:null,text:'',err:null}),'k o')));
+  nm.dataset.first=1;inp.removeAttribute('data-first');nm.oninput=()=>{ui.joinName=nm.value;const b=f.querySelector('[data-k=join-as]');if(b)b.textContent=nm.value.trim()&&nm.value.trim()!==ui.err.name?`Join ${r.team} as ${nm.value.trim()}`:`Join ${r.team}`};
+  f.append(h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),D.row(D.btn(ui.joinName&&ui.joinName!==ui.err.name?`Join ${r.team} as ${ui.joinName}`:`Join ${r.team}`,()=>{if(!ui.joinName?.trim()||ui.joinName.trim()===ui.err.name){nm.focus();return}join(false)},'k',{'data-k':'join-as'})))}
+ if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`${(()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return o.length?C.list(o.slice(0,3))+(o.length>3?' and the others':''):'Its people'})()} stop seeing this computer, and you leave ${ui.err.other}\u2019s projects. Coming back to ${ui.err.other} takes a new link from it.`,'m'),D.row(D.btn(`Leave ${ui.err.other} and join ${r.team}`,()=>join(true)),D.btn(`Stay in ${ui.err.other}`,()=>home(),'k o')));
  if(k==='offline')f.append(D.say('Ask the person who sent it to open Huddle on their computer, or for a new link made while they are online. Then try again.','m'),D.row(D.btn('Try again',()=>join(false),'k o')),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  const need=Math.max(fieldTop+(narrow?380:320),by+120);dw.style.minHeight=need+'px';dw.querySelector('svg').setAttribute('height',need)}
 
@@ -218,7 +226,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  if(AG.length===0&&ui.agents)dw.append(D.at(D.say(`No agent was found on this computer. Install one, then connect it from This computer.`,'m'),0,yM,{w:Math.min(560,W)})),yM+=60;
  const yS=Math.max(yM+(narrow?60:56),narrow?200:150);
  AG.forEach((a,i)=>{const y=Ys[i],lock=done||!!cd;
-  const txt=a.on?(done?(a.state==='unfinished'?stepLeft(a):a.state==='connected'?'Connected. Restart its open sessions.':'Connected.'):a.state==='connected'?'Connected already.':a.state==='unfinished'?'Connected, with a step left.':'Found on this computer.'):(done?'Left out. Connect it later from This computer.':lock?'Left out.':'Left out. Press to include it.');
+  const txt=a.on?(done?(a.state==='unfinished'?stepLeft(a):a.state==='connected'?'Connected. Restart its open sessions.':'Connected.'):a.state==='connected'?'Connected already.':a.state==='unfinished'?stepLeft(a):'Found on this computer.'):(done?'Left out. Connect it later from This computer.':lock?'Left out.':'Left out. Press to include it.');
   const nb=D.at(h(lock?'div':'button',{cls:'agp'+(a.on?'':' out')+(done&&a.state==='unfinished'?' w':''),'aria-pressed':lock?null:String(!!a.on),'data-k':'ag:'+a.id,on:lock?null:()=>{a.on=!a.on;C.redraw()}},h('b',{},a.name),h('span',{},txt)),0,y-16,{w:xl-20});
   if(!lock&&i===0)nb.dataset.first=1;dw.append(nb);const x0=Math.min(xl,a.name.length*12+26),d=`M${x0} ${y}H${xl}`+D.curve(xl,y,xj,yS,.55).replace(/^M[^C]*/,'');
   if(!a.on)B.push(D.fibre(`M${x0} ${y}H${xl+90}`,'var(--bar)',2.5,{dash:'1 7'}));
@@ -228,11 +236,10 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  dw.append(D.at(h('div',{cls:'pn'},ui.team+' ',h('span',{},`since ${C.hm(st.team?.since||ui.teamData?.since||Date.now())}: you, on ${st.machine||ui.machine}`)),0,yS+22));
  /* what to do now, above the strand where the agents' threads meet it */
  const cz=D.at(h('div',{cls:'cz'}),narrow?0:xj+30,narrow?yS+50:Math.max(0,yS-150),{w:narrow?W-20:Math.min(560,W-xj-40)});dw.append(cz);
- const on=AG.filter(a=>a.on&&a.state!=='connected');
+ const on=AG.filter(a=>a.on&&a.state==='found');
  if(done)cz.append(D.row(D.btn('Open the team',()=>HUD.nav.place('team'),others().length?'k o':'k'),D.lnk('Make a project',()=>HUD.screens.day.newProject())));
  else if(cd)cz.append(D.wcode(cd.code,'It lists the same files. Nothing is written until you confirm there.',()=>D.hide('agents')));
- else{if(noWin)cz.append(h('p',{cls:'say b'},`${st.window.why} Connecting agents asks you there first, so it cannot be done from this page here.`));
-  cz.append(D.row(noWin?null:D.btn(on.length?'Connect '+C.list(on.map(a=>a.name)):'Connect nothing yet',connect),noWin?D.lnk('Go on without them',()=>go('agents-done',{connected:[],unfinished:[]})):null),
+ else{cz.append(D.row(D.win(D.btn(on.length?'Connect '+C.list(on.map(a=>a.name)):'Connect nothing yet',connect)),noWin?D.lnk('Go on without them',()=>go('agents-done',{connected:[],unfinished:[]})):null),
    noWin?null:h('p',{cls:'say m m9t'},'Huddle also starts in the background when you log in: ',D.pick(ui.service?'yes':'no',['yes','no'],v=>{ui.service=v==='yes';C.redraw()},'Start in the background'),'.'))}
  /* who joined since: each on the thread the link waited on, in their own colour, with what is true of them now */
  const xn=narrow?W-70:xj+70,xr=narrow?W-14:xj+210;let yN=narrow?yS+50+(cz.offsetHeight||120)+60:yS+92;
@@ -244,7 +251,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   const cdC=D.code('compare-run');
   if(ui.cmpWho===p.name&&ui.cmp&&!cdC){acts.append(h('p',{cls:'say b'},`Compare words with ${p.name}, by voice or in person.`),...wordsBlock(ui.cmp,p.name),D.row(D.btn('They all match',async()=>{await D.ask('compare-run',API.compare(p.name,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),D.lnk('Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${ui.team} as ${p.name}. Tell ${p.name} another way, and give no one access until you know.`)):null);yN+=360}
   else if(cdC&&ui.cmpWho===p.name)acts.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-run')));
-  else acts.append(D.row(D.btn(`Make a project with ${p.name}`,()=>HUD.screens.day.newProject()),p.keys!=='verified'&&!noWin?D.btn(`Compare words with ${p.name}`,async()=>{try{ui.cmp=await API.keys(p.name);ui.cmpWho=p.name;ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},'k o'):null),
+  else acts.append(D.row(D.btn(`Make a project with ${p.name}`,()=>HUD.screens.day.newProject()),p.keys!=='verified'?D.win(D.btn(`Compare words with ${p.name}`,async()=>{try{ui.cmp=await API.keys(p.name);ui.cmpWho=p.name;ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},'k o')):null),
    h('p',{cls:'say m m9t'},`A project decides who sees whose sessions: until one includes you both, ${p.name} sees only that you are in ${ui.team}.`));
   yN+=narrow?250:170}
  const yR=yN,lead=others().length>0;
@@ -257,7 +264,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
 const stepLeft=a=>{const t=a.problems?.[0]?.todo;return t&&!/`/.test(t)?`One step left: ${t.replace(/\.$/,'')}.`:a.note||'One step left there.'};
 /* the people in the team besides you, in the order they joined */
 const others=()=>(ui.teamData?.people||[]).filter(p=>!p.me&&!p.removed).sort((a,b)=>(a.joined||0)-(b.joined||0));
-async function connect(){const ids=(ui.agents||[]).filter(a=>a.on&&a.state!=='connected').map(a=>a.id);if(!ids.length){go('agents-done',{connected:[],unfinished:[]});return}
+async function connect(){const ids=(ui.agents||[]).filter(a=>a.on&&a.state==='found').map(a=>a.id);if(!ids.length){go('agents-done',{connected:[],unfinished:[]});return}
  const r=await D.ask('agents',API.connectAgents(ids,ui.service?true:null));if(r.ok&&!r.confirm)afterConnect();else C.redraw()}
 async function afterConnect(){try{const c=await API.computer();ui.agents=c.agents.filter(a=>a.state!=='missing').map(a=>({...a,on:a.state!=='found'}))}catch(e){}
  const ag=ui.agents||[];go('agents-done',{connected:ag.filter(a=>a.state==='connected').map(a=>a.name),unfinished:ag.filter(a=>a.state==='unfinished').map(a=>a.name)})}
@@ -272,41 +279,45 @@ D.copyBtn=copyBtn;
 function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=ui.read?.kind==='me',me=t.people.find(p=>p.me),now=Date.now(),st=HUD.state||{};
  const ps=t.people.filter(p=>!p.removed).sort((a,b)=>(a.joined||0)-(b.joined||0)),DAY=86400000;
  const t0=Math.min(...ps.map(p=>p.joined||now)),old=now-t0>DAY,from=old?Math.max(t0,now-13*DAY):t0;
- const labW=narrow?0:Math.min(420,W*.3),x0=narrow?8:40,xT=narrow?W-20:W-labW-36,X=ms=>x0+(xT-x0)*Math.max(0,Math.min(1,(ms-from)/Math.max(60000,now-from)));
+ const labW=narrow?0:Math.min(420,W*.3),x0=narrow?8:40,xT=narrow?W-20:W-labW-36;
+ /* a team older than a day: real time over its last 13 days. A younger one: each joining gets its own place, in order,
+    with its time written under it, so a team started a minute ago is not drawn as one point */
+ const joins=[...new Set(ps.map(p=>p.joined||from))].sort((a,b)=>a-b),X=old?ms=>x0+(xT-x0)*Math.max(0,Math.min(1,(ms-from)/Math.max(60000,now-from)))
+  :ms=>{let i=joins.findIndex(j=>j>=ms);if(i<0)i=joins.length;const step=(xT-x0)/(joins.length+.6);return ms>=now?xT:x0+step*(i<joins.length&&joins[i]===ms?i:i-.5)};
  const top=narrow?40:56,rowH=narrow?84:74,Y=i=>top+40+i*rowH;
  /* the time line: days when the team is older than a day, else the hour it started and now */
  const ax=[];if(old){for(let d=new Date(now);d.getTime()>from;d.setDate(d.getDate()-1)){d.setHours(0,0,0,0);if(d.getTime()>from)ax.push([d.getTime(),d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})])}}
- else ax.push([from,`${C.hm(from)}, ${ps[0]?.name===me?.name?'you':ps[0]?.name} started ${t.name}`]);
+ else ps.forEach((p,i)=>ax.push([p.joined||from,i===0?`${C.hm(p.joined||from)}, ${p.me?'you':p.name} started ${t.name}`:`${C.hm(p.joined)}, ${p.me?'you':p.name}`]));
  const lastY=Y(ps.length-1);
  /* the time line under the strands: when the team started (or the days), and now */
- for(const[ms,l]of ax){const x=X(ms);if(old)B.push(D.fibre(`M${x} ${top+14}V${lastY+24}`,'var(--rule)',1));dw.append(D.at(h('div',{cls:'ax9'},l),old?x-30:x-2,lastY+30))}
+ let axEnd=-1e9;for(const[ms,l]of ax){const x=X(ms);if(x<axEnd+8||x>xT-150)continue;if(old)B.push(D.fibre(`M${x} ${top+14}V${lastY+24}`,'var(--rule)',1));const e=D.at(h('div',{cls:'ax9'},l),old?x-30:x-2,lastY+30);dw.append(e);axEnd=x+l.length*7.4}
  B.push(D.fibre(`M${xT} ${top+14}V${lastY+24}`,'var(--rule)',1.5));dw.append(D.at(h('div',{cls:'ax9 now'},`now, ${C.hm(now)}`),xT-80,lastY+30));
  ps.forEach((p,i)=>{const y=Y(i),pc=D.col(p.name),mine=p.me,onl=mine||p.machines.some(m=>m.online),xs=X(p.joined||from);
-  const lastSeen=Math.max(0,...p.machines.map(m=>m.since||m.seen||0)),xe=onl?xT:X(lastSeen||p.joined);
+  const lastSeen=Math.max(0,...p.machines.map(m=>m.since||m.seen||0)),unknown=!onl&&!lastSeen,xe=onl||unknown?xT:X(Math.max(lastSeen,p.joined||0));
   if(mine&&!second){/* yours comes in from the left, through the computer that let you in */
    const inv=ps.findIndex(q=>q.machines.some(m=>m.name===p.machines.find(x=>x.here)?.by_machine)),yi=inv>=0?Y(inv):y,ye=top+6,xin=Math.max(x0+40,xs-Math.min(200,(xT-x0)*.25));
    const d=`M${x0} ${ye}H${xin}C${xin+(xs-xin)*.6} ${ye} ${xs-30} ${yi} ${xs} ${yi}C${xs+22} ${yi} ${xs+10} ${y} ${xs+40} ${y}H${xT}`;
    B.push(D.halo(d,10,40),D.drawIn(D.fibre(d,pc,5,{who:p.name})));F.push(D.ring(xs,yi,pc,4));
    const by=p.machines.find(x=>x.here)?.by_machine;dw.append(D.at(h('div',{cls:'ev9'},h('b',{},st.machine||'this computer'),by?` let in by ${by} at ${C.hm(p.joined)}`:` in since ${C.hm(p.joined)}`),x0,ye-30))}
-  else{B.push(D.fibre(`M${xs} ${y}H${xe}`,pc,5,{dash:D.dash(p.name),who:p.name}),C.sv('circle',{cx:xs,cy:y,r:3.5,style:`fill:${pc}`}));if(!onl){B.push(D.fibre(`M${xe} ${y}H${xT}`,'var(--rule)',1.5));F.push(D.ring(xe,y,pc,5))}}
+  else{B.push(D.fibre(`M${xs} ${y}H${xe}`,pc,5,{dash:unknown?'1 9':D.dash(p.name),who:p.name}),C.sv('circle',{cx:xs,cy:y,r:3.5,style:`fill:${pc}`}));if(!onl&&!unknown){B.push(D.fibre(`M${xe} ${y}H${xT}`,'var(--rule)',1.5));F.push(D.ring(xe,y,pc,5))}if(unknown)F.push(D.ring(xT,y,pc,5))}
   /* at the right: the name, and what is true of them now */
   const m0=p.machines,away=m0.filter(m=>!m.online&&!m.here).length,via=m0.find(m=>m.via&&m.online);
-  const line=mine?`${m0.map(m=>m.name).join(' and ')}, in since ${C.hm(p.joined)}`:[m0.length>1?`${m0.length} computers${away?`, ${away} away`:''}`:onl?'here':`away since ${C.hm(lastSeen||p.joined)}`,
+  const line=mine?`${m0.map(m=>m.name).join(' and ')}, in since ${C.hm(p.joined)}`:[m0.length>1?`${m0.length} computers${away?`, ${away} away`:''}`:onl?'here':unknown?'not reached yet':`away since ${C.hm(lastSeen)}`,
    via?(via.via==='direct'?`reached directly${via.rtt!=null?`, ${via.rtt} ms`:''}`:`through the relay${via.rtt!=null?`, ${via.rtt} ms`:''}`):null,p.keys==='verified'?'words compared':null].filter(Boolean).join(', ');
   dw.append(D.at(h('div',{cls:'pr9'+(onl?'':' off')},h('b',{},mine?'You':p.name),h('span',{},line)),narrow?x0:xT+24,narrow?y+10:y,narrow?{w:W-x0}:{w:labW}))});
  const yB=lastY+(narrow?110:90);
  /* what to do now: agents of this computer, words, a project */
  const nz=D.at(h('div',{cls:'cz'}),narrow?0:xT+24,yB,{w:narrow?W:labW+8});dw.append(nz);
- const cap=D.at(h('p',{cls:'say m cap9'},`Each line is a person, from the moment they joined ${t.name}${old?'':' today'}. An open ring is the last time a computer that is away was seen. Nothing is shared yet: a project decides who sees whose sessions.`),0,yB,{w:narrow?W:Math.min(560,xT-40)});if(!narrow)dw.append(cap);
+ const cap=D.at(h('p',{cls:'say m cap9'},`Each line is a person, from the moment they joined ${t.name}${old?'':' today'}. An open ring is a computer that is away, or not reached yet. Nothing is shared yet: a project decides who sees whose sessions.`),0,yB,{w:narrow?W:Math.min(560,xT-40)});if(!narrow)dw.append(cap);
  const cdA=D.code('agents-join'),cdC=D.code('compare-join'),found=(ui.agents||[]).filter(a=>a.state==='found'),inv=ps.find(q=>q.machines.some(m=>m.name===me?.machines.find(x=>x.here)?.by_machine)),who=inv&&!inv.me?inv.name:null,noWin=st.window&&st.window.ok===false;
  if(cdA)nz.append(D.wcode(cdA.code,`It connects ${C.list(found.map(a=>a.name))}, found on this computer.`,()=>D.hide('agents-join')));
  else if(ui.cmp&&!cdC){nz.append(h('p',{cls:'say b'},`Compare words with ${who}, by voice or in person.`),...wordsBlock(ui.cmp,who),D.row(D.btn('They all match',async()=>{await D.ask('compare-join',API.compare(who,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),D.lnk('Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${t.name} as ${who}, or as you. Tell ${who} another way, and give no one access until you know.`)):null);nz.dataset.k='cmp'}
  else if(cdC)nz.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join')));
- else{const agentsBtn=found.length&&!ui.joinedAgents&&!noWin,cmpBtn=who&&!second&&!ui.compared&&inv.keys!=='verified'&&!noWin;
-  nz.append(D.row(agentsBtn?D.btn(found.length===1?`Connect ${found[0].name}`:'Connect your agents',async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm){ui.joinedAgents=true;C.redraw()}}):null,
-   cmpBtn?D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k'):null,agentsBtn||cmpBtn?null:D.btn('Make a project',()=>HUD.screens.day.newProject(),'k')),
-   h('p',{cls:'say m m9t'},noWin?`${st.window.why} Connecting agents and comparing words ask you there, so do them on a computer of yours with a screen. `:'',ui.joinedAgents?`${C.list(found.map(a=>a.name))} ${found.length===1?'is':'are'} connected. `:found.length&&!noWin?`${C.list(found.map(a=>a.name))} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',
-    second?'Your projects let it in. ':`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name))||'someone in the team'} to add you to a project, or `,second?null:h('span',{cls:'nw9'},D.lnk('make one',()=>HUD.screens.day.newProject()),'.')),
+ else{const agentsBtn=found.length&&!ui.joinedAgents,cmpBtn=who&&!second&&!ui.compared&&inv.keys!=='verified';
+  nz.append(D.row(agentsBtn?D.win(D.btn(found.length===1?`Connect ${found[0].name}`:'Connect your agents',async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm){ui.joinedAgents=true;C.redraw()}})):null,
+   cmpBtn?D.win(D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null,agentsBtn||cmpBtn?null:D.btn('Make a project',()=>HUD.screens.day.newProject(),'k')),
+   h('p',{cls:'say m m9t'},ui.joinedAgents?`${C.list(found.map(a=>a.name))} ${found.length===1?'is':'are'} connected. `:found.length?`${C.list(found.map(a=>a.name))} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',
+    second?'Your projects let it in. ':`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name))||'someone in the team'} to add you to a project, or `,second?null:h('span',{cls:'nwr9'},D.lnk('make one',()=>HUD.screens.day.newProject()),'.')),
   D.row(D.lnk('Open the team',()=>HUD.nav.place('team'))))}
  requestAnimationFrame(()=>{const Hh=Math.max(yB+nz.offsetHeight,yB+(narrow?0:cap.offsetHeight))+40;svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px'});
  if(narrow){cap.style.position='static'}}
