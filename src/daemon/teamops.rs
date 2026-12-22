@@ -380,7 +380,15 @@ impl Daemon {
                 (String::new(), invite::secret(&code), None, vec![EndpointAddr::new(invite::key(&code).public())])
             }
             invite::Invitation::Link(t) => {
-                let addrs = t.addrs();
+                // A link gives addresses for the machine that made it only. Where this computer has reached the others
+                // before (it was in the team: it left, and joins again), it dials them there too: with no relay and
+                // nobody on this network, that is the only way to them.
+                let book = crate::addrbook::Book::open();
+                let addrs = t
+                    .addrs()
+                    .into_iter()
+                    .map(|a| book.get(&a.id).into_iter().fold(a, |a, ip| a.with_ip_addr(ip)))
+                    .collect();
                 (t.team, t.secret, t.relay, addrs)
             }
         };

@@ -20,7 +20,27 @@ import json, os, re, shutil, signal, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
-from page_story import BIN, Part, Step, until, text_of
+from page_story import BIN, Step, until, text_of
+
+
+class _Scaled:
+    """The browser, opening pages at HUDDLE_STORY_SCALE device pixels a pixel (2 for pictures for the owner)."""
+
+    def __init__(self, b, scale):
+        self.b, self.scale = b, scale
+
+    def __call__(self, cmd, *a, **kw):
+        return self.b(cmd, *a, **(dict(kw, scale=self.scale) if cmd == "open" else kw))
+
+    def __getattr__(self, k):
+        return getattr(self.b, k)
+
+
+def Part(name, people):
+    P = S.Part(name, people)
+    if os.environ.get("HUDDLE_STORY_SCALE"):
+        P.B = _Scaled(P.B, float(os.environ["HUDDLE_STORY_SCALE"]))
+    return P
 
 
 def page_call(P, who, js):
@@ -243,8 +263,343 @@ def part_asleep():
         P.finish()
     return P
 
+class CodexSocket:
+    """A JSON-RPC client of the real Codex app-server daemon's control socket (WebSocket over a Unix socket): what a
+    Codex terminal or editor is to it. Here it only starts a thread, as opening Codex in a folder does."""
 
-PARTS = {"service": part_service, "asleep": part_asleep}
+    def __init__(self, path):
+        import base64, socket
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.connect(os.path.realpath(path))
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(f"GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                       f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            buf += self.s.recv(4096)
+        head, self.buf = buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise RuntimeError(head.decode(errors="replace"))
+
+    def send(self, obj):
+        import struct
+        d, m = json.dumps(obj).encode(), os.urandom(4)
+        n = bytes([0x80 | len(d)]) if len(d) < 126 else bytes([0x80 | 126]) + struct.pack(">H", len(d))
+        self.s.sendall(bytes([0x81]) + n + m + bytes(b ^ m[i % 4] for i, b in enumerate(d)))
+
+    def _n(self, n):
+        while len(self.buf) < n:
+            self.buf += self.s.recv(65536)
+        r, self.buf = self.buf[:n], self.buf[n:]
+        return r
+
+    def recv(self):
+        import struct
+        b0, b1 = self._n(2)
+        n = b1 & 0x7F
+        n = struct.unpack(">H", self._n(2))[0] if n == 126 else struct.unpack(">Q", self._n(8))[0] if n == 127 else n
+        d = self._n(n)
+        return json.loads(d) if b0 & 0x0F == 1 else None
+
+    def call(self, i, method, params):
+        self.send({"jsonrpc": "2.0", "id": i, "method": method, "params": params})
+        while True:
+            r = self.recv()
+            if r and r.get("id") == i:
+                return r
+
+
+def part_codex():
+    """alice's real Codex (the installed CLI's app-server daemon, with a Codex home of her own and no account): what
+    can be checked without signing in to it. Her Codex thread goes live through Huddle's window, Huddle resumes it on
+    the real daemon and reads its policy; bob joins from his page and suggests a turn; alice sends it. Codex has no
+    account here, so the turn cannot reach a model: what both people are told then is the check. Skipped where
+    `codex` is not installed."""
+    P = Part("codex", {"alice": "mbp", "bob": "xps"})
+    codex = shutil.which("codex") or ("/opt/node22/bin/codex" if os.path.exists("/opt/node22/bin/codex") else None)
+    if not codex:
+        print("SKIP: codex: Codex is not installed here", flush=True)
+        return P
+    base_env = P.env
+
+    def env(who):
+        e = base_env(who)
+        e["PATH"] = e["PATH"] + os.pathsep + os.path.dirname(codex)
+        return e
+    P.env = env
+    chome = os.path.join(P.home("alice"), ".codex")
+    dead = "http://127.0.0.1:9"
+    cenv = dict(base_env("alice"), CODEX_HOME=chome, HTTPS_PROXY=dead, HTTP_PROXY=dead, ALL_PROXY=dead,
+                https_proxy=dead, http_proxy=dead, all_proxy=dead, NO_PROXY="", no_proxy="")
+    started = False
+    try:
+        S.team_cli(P)
+        repo = S.checkout(P, "alice", "web")
+        subprocess.run([BIN, "project", "create", "web"], env=P.env("alice"), cwd=repo, capture_output=True)
+        P.in_terminal("alice", "project", "add", "web", "bob")
+        os.makedirs(chome, exist_ok=True)
+        # A model provider of its own, at an address where nothing answers, and every proxy there too: Codex reaches
+        # no server at all from here (not its makers', not this computer's network), as on a computer offline.
+        with open(os.path.join(chome, "config.toml"), "w") as f:
+            f.write('model_provider = "nowhere"\n\n[model_providers.nowhere]\nname = "nowhere"\n'
+                    'base_url = "http://127.0.0.1:9/v1"\nwire_api = "responses"\n'
+                    'request_max_retries = 0\nstream_max_retries = 0\n')
+        r = subprocess.run([codex, "app-server", "daemon", "start"], env=cenv,
+                           capture_output=True, text=True, timeout=60, cwd=repo)
+        started = True
+        got = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
+        P.check("the real Codex app-server daemon runs, with a home of alice's", got.get("status") == "started",
+                r.stdout[-600:] + r.stderr[-600:])
+        version = got.get("appServerVersion")
+        print(f"      Codex app-server {version}", flush=True)
+        sock = os.path.join(chome, "app-server-control", "app-server-control.sock")
+        c = CodexSocket(sock)
+        c.call(1, "initialize", {"clientInfo": {"name": "codex-tui", "version": version or "0"}})
+        c.send({"jsonrpc": "2.0", "method": "initialized"})
+        th = c.call(2, "thread/start", {"cwd": repo}).get("result", {}).get("thread", {})
+        P.check("a Codex thread is open in alice's checkout", th.get("id"), th)
+        tid = th.get("id", "?")
+        # A first turn, as alice typed one: Codex writes the thread's record then (a thread with none cannot be
+        # resumed). With no network Codex says it keeps trying; alice stops it, as with Esc in her terminal.
+        c.call(3, "turn/start", {"threadId": tid, "input": [{"type": "text", "text": "say hello"}]})
+        seen, end, turn = [], time.time() + 30, None
+        while time.time() < end:
+            m = c.recv()
+            if not m:
+                continue
+            seen.append(m)
+            if m.get("method") == "turn/started":
+                turn = m["params"]["turn"]["id"]
+            if m.get("method") == "error":
+                break
+        err = next((m["params"] for m in seen if m.get("method") == "error"), {})
+        print(f"      Codex with no network: {json.dumps(err)[:300]}", flush=True)
+        P.check("with no network Codex says it keeps trying (willRetry), and the turn goes on", err.get("willRetry"), seen[-3:])
+        c.call(4, "turn/interrupt", {"threadId": tid, "turnId": turn})
+        end = time.time() + 20
+        while time.time() < end:
+            m = c.recv()
+            if m and m.get("method") == "turn/completed":
+                print(f"      alice stops it: {m['params']['turn']['status']}", flush=True)
+                break
+        # Codex's hooks tell Huddle of the session, as they do once `huddle setup` connected Codex.
+        for event in ("session-start", "user-prompt-submit"):
+            subprocess.run([BIN, "hook", "codex", event], env=dict(P.env("alice"), CODEX_HOME=chome), cwd=repo,
+                           input=json.dumps({"session_id": tid, "cwd": repo, "prompt": "an earlier turn"}),
+                           capture_output=True, text=True, timeout=30)
+        sess = until(lambda: next((json.loads(l)["session"] for l in P.cli("alice", "watch", "--once", "--json")
+                                   .splitlines() if l.startswith("{") and '"codex"' in l), None), 20)
+        P.check("alice's computer knows the Codex session", sess, P.cli("alice", "watch", "--once"))
+        P.in_terminal("alice", "grant", "bob", "watch-full", "--session", sess or "?", "--for", "1h")
+        out = os.path.join(P.D, "live-alice.out")
+        live = subprocess.Popen([BIN, "live", sess or "?", "--json"], env=dict(P.env("alice"), CODEX_HOME=chome),
+                                stdin=subprocess.PIPE, stdout=open(out, "w"), stderr=subprocess.STDOUT, cwd=repo)
+        code = until(lambda: re.findall(r"type this code into it: (\w{4})", text_of(out)), 30)
+        if code:
+            P.answer_window("alice", code[0])
+        def info():
+            rows = []
+            for l in text_of(out).splitlines():
+                try:
+                    rows.append(json.loads(l))
+                except ValueError:
+                    pass
+            ev = [r["event"] for r in rows if isinstance(r, dict) and isinstance(r.get("event"), dict)]
+            return next((e.get("info") for e in reversed(ev) if e.get("e") == "info"), {})
+
+        def events():
+            rows = []
+            for l in text_of(out).splitlines():
+                try:
+                    r = json.loads(l)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and isinstance(r.get("event"), dict):
+                    rows.append(r["event"])
+            return rows
+        live_ok = until(lambda: (info() or {}).get("state") == "live", 40)
+        P.check("alice's Codex session goes live through Huddle's window, on the real daemon", live_ok,
+                text_of(out)[-1500:])
+        print(f"      as Huddle reads it: {json.dumps(info())[:300]}", flush=True)
+        P.check("Huddle reads the real thread's policy and sandbox", (info() or {}).get("agent") == "codex"
+                and (info() or {}).get("mode"), info())
+        # bob, on his page: the live session, and a suggestion
+        P.open_huddle("bob")
+        shot = lambda who, n: P.shot(who, n)
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        P.see("bob", "Your suggestion", ms=30000)
+        P.check("bob joins alice's live Codex session from his page", True)
+        P.fill("bob", "Suggest something to alice", "Say what is in this folder")
+        P.click("bob", "Suggest")
+        waiting = lambda: next((it.get("code") for e in events() if e.get("e") == "waiting" for it in e.get("items", [])
+                                if "Say what is in this folder" in it.get("text", "")), None)
+        code = until(waiting, 30)
+        P.check("bob's suggestion waits in alice's view", code, events()[-4:])
+        live.stdin.write(f":send {code}\n".encode())
+        live.stdin.flush()
+        note = until(lambda: [e for e in events() if e.get("e") == "notice" and e.get("kind") == "retrying"], 40)
+        print("      after alice sends it, her view says: " + json.dumps(note)[:400], flush=True)
+        P.check("alice sends it: real Codex takes the turn, cannot reach its model, and Huddle says so", note,
+                events()[-6:])
+        P.see("bob", "cannot reach its model", ms=20000)
+        shot("bob", "codex-no-network")
+        tb = P.text("bob")
+        print("      bob's page then: " + tb[:900].replace("\n", " | "), flush=True)
+        P.check("bob's page says Codex cannot reach its model, beside that it is working",
+                "cannot reach its model" in tb and "is working" in tb, tb[:1200])
+        P.says_true("bob", "Codex that cannot reach its model")
+        live.stdin.write(b":stop\n")
+        live.stdin.flush()
+        stopped = until(lambda: [e for e in events() if e.get("e") == "turn_ended"], 30)
+        P.check("alice stops the turn from her view, and Codex ends it", stopped, events()[-4:])
+        P.see("bob", "Stopped", ms=20000)
+        P.check("bob's page no longer says Codex keeps trying", until(lambda: "cannot reach its model"
+                                                                       not in P.text("bob"), 15), P.text("bob")[:900])
+
+        try:
+            live.stdin.write(b":end\n")
+            live.stdin.flush()
+        except OSError:
+            pass
+    except Step as e:
+        P.check("the part goes on", False, e)
+        P.shot("bob", "failed")
+        print("      bob's page: " + P.text("bob")[:1200].replace("\n", " | "), flush=True)
+    finally:
+        if started:
+            subprocess.run([codex, "app-server", "daemon", "stop"], env=cenv,
+                           capture_output=True, timeout=60)
+        P.finish()
+    return P
+
+
+REAL_CLAUDE = os.environ.get("HUDDLE_REAL_CLAUDE") or shutil.which("claude") or (
+    "/opt/node22/bin/claude" if os.path.exists("/opt/node22/bin/claude") else None)
+
+
+def part_claude():
+    """The real Claude Code (the installed one, its smallest model, a home of alice's own), started live from alice's
+    page: bob drives a turn, its command waits for alice, who allows it on her page; then Claude asks alice a question
+    and she answers it on her page. Real model turns: run only with HUDDLE_REAL_CLAUDE_OK=1 and where Claude Code can
+    reach its model."""
+    P = Part("claude", {"alice": "mbp", "bob": "xps"})
+    if not REAL_CLAUDE or os.environ.get("HUDDLE_REAL_CLAUDE_OK") != "1":
+        print("SKIP: claude: set HUDDLE_REAL_CLAUDE_OK=1 to run the real Claude Code", flush=True)
+        return P
+    # In place of the stand-in: the real one, with what lets it reach its model (the proxy the page story's
+    # environment leaves out) and none of what would tie it to a session that runs it.
+    keep = {k: os.environ[k] for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy",
+                                       "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE") if k in os.environ}
+    keep.update({k: v for k, v in os.environ.items() if k.startswith("ANTHROPIC_")})
+    # Nothing of the session that runs this test: not its plugins, connectors, messaging or account settings.
+    drop = sorted(k for k in os.environ if k != "CLAUDE_CONFIG_DIR" and re.match(
+        r"(CLAUDE|CCR_|SESSION_INGRESS|DOCUMENTS_MCP|AI_AGENT|GLOBAL_AGENT|JAVA_TOOL|PLAYWRIGHT|npm_config)", k))
+    with open(os.path.join(P.fake, "claude"), "w") as f:
+        f.write("#!/bin/sh\nexec env " + " ".join(f"-u {k}" for k in drop) + " "
+                + " ".join(f"{k}='{v}'" for k, v in keep.items())
+                + f" PATH='{os.path.dirname(os.path.realpath(REAL_CLAUDE))}:{os.path.dirname(REAL_CLAUDE)}:'\"$PATH\""
+                + f" '{REAL_CLAUDE}' \"$@\" --model haiku\n")
+    os.chmod(os.path.join(P.fake, "claude"), 0o755)
+    try:
+        S.team_cli(P)
+        P.cli("alice", "setup", "--no-service")
+        code = S.checkout(P, "alice")
+        subprocess.run([BIN, "project", "create", "api"], env=P.env("alice"), cwd=code, capture_output=True)
+        P.in_terminal("alice", "project", "add", "api", "bob")
+        until(lambda: "api" in P.cli("bob", "project"), 20)
+        for right in ("watch-full", "drive"):
+            out = P.in_terminal("alice", "grant", "bob", right, "--project", "api", "--for", "1h")
+            P.check(f"alice gives bob {right} over api", "grant" in out, out[-400:])
+        P.open_huddle("alice")
+        P.open_huddle("bob")
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        P.click("alice", "Check it")
+        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start it")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=60000)
+        P.check("the real Claude Code starts live from alice's page", True)
+        P.click("alice", "Open")
+        P.fill("alice", "What should Claude do?", "Reply with the single word ready, and nothing else.")
+        P.click("alice", "Send to Claude")
+        P.check("alice's first turn: the real Claude answers on her page",
+                until(lambda: re.search(r"\bready\b", P.text("alice").split("and nothing else.", 1)[-1],
+                                        re.I), 90), P.text("alice")[:1500])
+        P.shot("alice", "first-turn")
+
+        # bob joins and drives; his turn's command waits for alice, who allows it on her page
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        P.see("bob", "Reply with the single word ready", ms=30000)
+        P.check("bob joins and sees alice's turn from the start", True)
+        until(lambda: "Let drive" in P.text("alice"), 30)
+        time.sleep(1.5)  # a press as the page changes is not taken
+        P.click("alice", "Let drive", ms=30000)
+        # The code as the page says it for a screen reader too ("Type W R 5 2 into the window"): the status that
+        # says it last is this window's.
+        js = "[...document.querySelectorAll('[role=status]')].map(e=>e.innerText).join(' || ')"
+        def new_code():
+            found = re.findall(r"Type ((?:[A-Z0-9] ){3}[A-Z0-9]) into the window", P.B("eval", "alice", js=js).get("value") or "")
+            return found[-1].replace(" ", "") if found else None
+        w = P.answer_window("alice", until(new_code, 20))
+        P.check("passing the wheel to bob goes through Huddle's window, which names him", "bob" in w, w)
+        P.see("bob", "Send to Claude", ms=30000)
+        time.sleep(1)
+        P.fill("bob", "What should Claude do?",
+               "Use the Bash tool to run exactly this command: touch made-by-bob.txt. Then reply done.")
+        P.click("bob", "Send to Claude")
+        P.see("alice", "It wants to run this on your computer", ms=90000)
+        P.shot("alice", "approval")
+        P.check("bob drives: the real Claude's command waits for alice, on her page",
+                "touch made-by-bob.txt" in P.text("alice"), P.text("alice")[:1500])
+        time.sleep(1)
+        P.click("alice", "Allow once")
+        P.check("alice allows it: the command ran in her checkout",
+                until(lambda: os.path.exists(os.path.join(code, "made-by-bob.txt")), 90), os.listdir(code))
+        P.see("bob", "worked", ms=60000)
+        P.shot("bob", "drove")
+        P.says_true("bob", "drove-real")
+        P.click("alice", "Take back", ms=60000)
+        P.see("bob", "Send to Claude", not_=True, ms=30000)
+
+        # Claude asks alice a question; she answers on her page
+        until(lambda: "Send to Claude" in P.text("alice"), 60)
+        P.fill("alice", "What should Claude do?",
+               "Use the AskUserQuestion tool to ask me one question, 'Which colour?', with the options Red and Blue."
+               " If I answer Red, use the Bash tool to run: touch red.txt. If I answer Blue, run: touch blue.txt.")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "Claude asked", ms=90000)
+        P.shot("alice", "question")
+        P.check("the real Claude's question shows on alice's page, with its options",
+                "Red" in P.text("alice") and "Blue" in P.text("alice"), P.text("alice")[:1500])
+        time.sleep(1)
+        P.click("alice", "Blue", loose=True, within="Claude asked")
+        # The small model may take more than one command to get there: alice allows each, as she would.
+        for _ in range(4):
+            until(lambda: "It wants to run this on your computer" in P.text("alice")
+                  or os.path.exists(os.path.join(code, "blue.txt")), 90)
+            if os.path.exists(os.path.join(code, "blue.txt")):
+                break
+            time.sleep(1)
+            P.click("alice", "Allow once")
+            time.sleep(2)
+        P.check("alice answers Blue on her page, and Claude goes on with it",
+                until(lambda: os.path.exists(os.path.join(code, "blue.txt")), 90), os.listdir(code))
+        P.shot("alice", "answered")
+        P.says_true("alice", "answered-real")
+    except Step as e:
+        P.check("the part goes on", False, e)
+        for w in P.people:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:2500]}", flush=True)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"service": part_service, "asleep": part_asleep, "codex": part_codex, "claude": part_claude}
 
 if __name__ == "__main__":
     S.PARTS.clear()

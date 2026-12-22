@@ -80,7 +80,7 @@ function got(m){lastBeat=Date.now();if(m.k==='view'){if(PLACE==='team')HUD.scree
  if(L.items.length>2500)L.items.splice(0,L.items.length-2000);
  if(L.endSeq!=null)L.ended=true;
  colours();if(turnMoved||fresh||newEarlier)refetch(400);redraw()}
-function announce(sid,L,e){const ag=agentName(L.info?.agent,1);if(e.e==='ask')say(`${ag} asks to use ${e.tool}.`);else if(e.e==='turn_ended')say(`${ag} finished.`);else if(e.e==='ended')say('The live session ended.');else if(e.e==='info'){const d=e.info.driver||e.info.host;if(U.lastDriver[sid]&&U.lastDriver[sid]!==d){say(`${d===ME?'You':d} ${d===ME?'drive':'drives'} now.`);U.driverAt=Date.now()}U.lastDriver[sid]=d}}
+function announce(sid,L,e){const ag=agentName(L.info?.agent,1);if(e.e==='ask')say(`${ag} asks to use ${e.tool}.`);else if(e.e==='turn_ended')say(e.how==='failed'?`${ag} could not finish the turn.`:`${ag} finished.`);else if(e.e==='ended')say('The live session ended.');else if(e.e==='info'){const d=e.info.driver||e.info.host;if(U.lastDriver[sid]&&U.lastDriver[sid]!==d){say(`${d===ME?'You':d} ${d===ME?'drive':'drives'} now.`);U.driverAt=Date.now()}U.lastDriver[sid]=d}}
 
 /* loading what Huddle keeps */
 const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
@@ -125,7 +125,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   else if(e.e==='turn_ended'){const t=turns.find(t=>t.lid===e.turn);if(t){t.st='';t.how=e.how;if(e.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',''];t.doing=null}}
   else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
  /* Codex: a command of a stopped turn still running, said until the next turn starts */
- const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,still=[...notices].reverse().find(n=>n.kind==='still-running'&&n.seq>lastStart)?.text||null;
+ const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,lastEnd=L?[...L.items].reverse().find(i=>i.event.e==='turn_ended')?.seq||0:0,still=[...notices].reverse().find(n=>(n.kind==='still-running'||n.kind==='failed'||n.kind==='refused'||n.kind==='retrying'&&n.seq>lastEnd)&&n.seq>lastStart)?.text||null;
  /* one turn at most works: the one the live session says runs, or, for a session not live here, its last one while
     it has no end */
  turns.sort((a,b)=>a.ms-b.ms).forEach((t,i)=>{t.id=i+1;t.st=L?(info?.running&&!L.ended&&t.lid===info.running.turn?'works':''):(!t.how&&!s?.end&&i===turns.length-1?'works':'');if(t.st==='works'&&L)t.since=info.running.at});
@@ -325,6 +325,7 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
  if(!canWrite)nextFor(next);
  const todo=h('div',{id:'todo'},!!S.extra?.length&&canWrite===false&&h('div',{cls:'extra'},S.extra));
  if(busy()&&S.live&&!S.req){const t=last();t.since??=t.ms;todo.append(h('section',{cls:'working'},h('p',{},h('b',{},`${S.ag} is working`),h('span',{cls:'wt'},'0:00')),(me()||S.driver===ME)&&h('button',{cls:'k o s',id:'halt',on:halt},`Stop ${S.ag}`)))}
+ if(S.still&&!S.over&&canWrite!==false)todo.append(h('div',{cls:'wq'},h('p',{},marked(S.still))));
  if(S.info?.self_stopped&&me())todo.append(h('p',{cls:'notice9'},`${S.ag} began a turn by itself after a guest drove. Huddle stopped it. Your next prompt goes on.`));
  at(todo,n+2,`3 / ${SAID+(inbox.size?3:2)}`);
  if(S.req){todo.append(request());if(busy()&&S.live&&(me()||S.driver===ME))todo.append(h('section',{cls:'working'},h('button',{cls:'k o s',id:'halt',on:halt},`Stop ${S.ag}`)))}
