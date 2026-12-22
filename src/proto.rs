@@ -586,6 +586,9 @@ pub enum Request {
         release: bool,
     },
     Shutdown,
+    /// Restarts the daemon to read changed settings, handing open pages over to the next one; answers with what the
+    /// restart ends (live sessions, sessions teammates joined).
+    Restart,
     /// Hosts a session of this machine's person (by activity id, address or name) while this connection lasts: guests
     /// with a live watch-full grant for it can join. Replies `HostedView`.
     Host {

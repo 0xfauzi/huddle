@@ -26,12 +26,14 @@ mod joined;
 mod live;
 mod mcp;
 mod net;
+mod open;
 mod paths;
 mod project;
 mod proof;
 mod proto;
 mod relays;
 mod render;
+mod settings;
 mod setup;
 mod snapshot;
 mod statusline;
@@ -482,6 +484,10 @@ enum Cmd {
         /// Don't install the background service
         #[arg(long)]
         no_service: bool,
+        /// Only put Huddle in your applications (an entry that opens your Huddle page), and the program in its fixed
+        /// place if it runs from a download folder: no agent, no service
+        #[arg(long, conflicts_with_all = ["remove", "no_service"])]
+        app: bool,
     },
     /// Follow what agent sessions you may see are doing (metadata only)
     Watch {
@@ -579,6 +585,9 @@ enum Cmd {
         /// Print the licence of the page's fonts (the SIL Open Font License) and their copyright notices
         #[arg(long, conflicts_with = "print")]
         font_licence: bool,
+        /// As the app entries run it: say what went wrong in a window of the system's, not in a terminal
+        #[arg(long, hide = true, conflicts_with_all = ["print", "font_licence"])]
+        app: bool,
     },
     /// Live sessions: `huddle live SESSION` runs a Claude Code session of yours for you and your guests, or joins
     /// the Codex session open in your Codex terminal, in a view in this terminal that shows everything it does; you
@@ -645,6 +654,9 @@ enum Cmd {
         /// Wait for a running daemon to exit instead of quitting (for service managers, and Windows' logon entry)
         #[arg(long)]
         service: bool,
+        /// Take over from a daemon that is restarting, once it has exited (it starts this one)
+        #[arg(long, hide = true)]
+        after: bool,
     },
     /// Restart the daemon
     Stop,
@@ -695,8 +707,8 @@ enum Cmd {
 async fn main() -> Result<()> {
     let cmd = Cli::parse().cmd;
     match cmd {
-        Some(Cmd::Daemon { service }) => {
-            let r = daemon::run(service).await;
+        Some(Cmd::Daemon { service, after }) => {
+            let r = daemon::run(service, after).await;
             debuglog::flush();
             r
         }
@@ -939,7 +951,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             );
         }
         Cmd::Invite { me: false, code: false, .. } => Box::pin(cli(Cmd::Link { new: false, json: false })).await?,
-        Cmd::Setup { dry_run: false, remove: false, no_service: false } if wizard::interactive() => {
+        Cmd::Setup { dry_run: false, remove: false, no_service: false, app: false } if wizard::interactive() => {
             wizard::guided(wizard::setup_agents()).await?
         }
         Cmd::Init { team, person, no_setup, relay, json } => {
@@ -1315,7 +1327,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let g: GateShown =
                 link.call(Request::GateSet { project: project.clone(), rules, approvers, wait_secs }).await?;
             let p = g.policies.iter().find(|p| p.name == project || p.project == project).cloned();
-            let lines = if g.on { setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)? } else { Vec::new() };
+            let lines = if g.on { setup::settle_gate(&g)? } else { Vec::new() };
             settings_seen().await;
             if let Some(p) = p {
                 let who = if p.approvers.is_empty() {
@@ -1339,8 +1351,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateClear { project: project.clone() }).await?;
-            let spec = if g.on { g.spec.as_ref() } else { None };
-            let lines = setup::write_gate(&setup::exe()?, spec, false)?;
+            let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             println!(
                 "Project {project} has no policy now: its tool calls wait for nobody. Recorded in the approval record."
@@ -1380,7 +1391,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             let g: GateShown = link.call(Request::GateOn).await?;
-            let lines = setup::write_gate(&setup::exe()?, g.spec.as_ref(), false)?;
+            let lines = setup::settle_gate(&g)?;
             settings_seen().await;
             if g.policies.is_empty() {
                 println!("The approval gate is on on this machine. No policy: no tool call needs approval.");
@@ -1403,8 +1414,11 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let off = state == "off";
             let (name, changed) = config::set_folder(&path, off)?;
             // The daemon reads the config when it starts.
-            if changed && stop_daemon().await {
+            if changed && let Some(ends) = restart_daemon().await {
                 let _ = Link::new(None).call::<TeamInfo>(Request::Team).await;
+                if !ends.is_empty() {
+                    println!("Huddle restarted to take this, which ended: {}.", ends.join(", "));
+                }
             }
             if off {
                 println!(
@@ -1436,7 +1450,8 @@ async fn cli(cmd: Cmd) -> Result<()> {
             let n: usize = link.call(Request::Settle { ids, release: false }).await?;
             println!("Dropped {n}.");
         }
-        Cmd::Setup { dry_run, remove, no_service } => setup::run(dry_run, remove, no_service).await?,
+        Cmd::Setup { dry_run, app: true, .. } => setup::app_only(dry_run)?,
+        Cmd::Setup { dry_run, remove, no_service, .. } => setup::run(dry_run, remove, no_service).await?,
         Cmd::Host { session, json } => host_view(&link, &session, json).await?,
         Cmd::JoinSession { target, web: true, .. } => {
             let (host, session) = target
@@ -1447,6 +1462,7 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::JoinSession { target, json, .. } => join_view(&link, &target, json).await?,
         Cmd::Page { font_licence: true, .. } => print!("{}", include_str!("web/OFL.txt")),
+        Cmd::Page { app: true, .. } => std::process::exit(open::from_entry(&link).await),
         Cmd::Page { print, .. } => open_page(&link, None, print).await?,
         Cmd::Turn { code } => {
             // Printed into the session by Claude Code's shell mode: the frame and nothing else.
@@ -1847,39 +1863,18 @@ async fn host_view(link: &std::sync::Arc<Link>, session: &str, json: bool) -> Re
 /// each line typed as a suggestion (`:s TEXT`; `:p TEXT` is a driver's prompt; `:leave` or the end of input leaves).
 /// Asks the daemon for a launch of the page and opens it in the browser (or prints where it is).
 async fn open_page(link: &std::sync::Arc<Link>, join: Option<(String, String)>, print: bool) -> Result<()> {
-    let o: crate::proto::PageOpened = link.call(Request::PageOpen { join }).await?;
+    let file = open::launch_file(link, join).await?;
     if print || std::env::var_os("HUDDLE_NO_BROWSER").is_some() {
-        println!("{}", o.file);
+        println!("{file}");
         return Ok(());
     }
-    match open_in_browser(&o.file) {
-        Ok(()) => println!(
-            "Opening your Huddle page in your browser. If it does not open, open this file in it within a minute:\n{}",
-            o.file
+    match open::opener(&file).spawn() {
+        Ok(_) => println!(
+            "Opening your Huddle page in your browser. If it does not open, open this file in it within a minute:\n{file}"
         ),
-        Err(e) => {
-            println!("Could not start a browser ({e}). Open this file in your browser within a minute:\n{}", o.file)
-        }
+        Err(e) => println!("Could not start a browser ({e}). Open this file in your browser within a minute:\n{file}"),
     }
     Ok(())
-}
-
-fn open_in_browser(file: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    let mut c = std::process::Command::new("open");
-    #[cfg(windows)]
-    let mut c = {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]);
-        c
-    };
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut c = std::process::Command::new("xdg-open");
-    c.arg(file)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    c.spawn().map(|_| ())
 }
 
 async fn join_view(link: &std::sync::Arc<Link>, target: &str, json: bool) -> Result<()> {
@@ -2967,6 +2962,25 @@ async fn wait_exit(pid: Option<u32>) {
 }
 
 /// Asks a running daemon to exit and waits until it has. False if none was running.
+/// Restarts the daemon, open pages coming back on the next one; `None` when none runs. What the restart ended, as the
+/// daemon says it. A daemon from before `Restart` is stopped instead.
+pub async fn restart_daemon() -> Option<Vec<String>> {
+    if ipc::connect().await.is_err() {
+        return None;
+    }
+    let pid = daemon_pid();
+    let ends = match Link::existing().call::<Vec<String>>(Request::Restart).await {
+        Ok(ends) => ends,
+        Err(e) if e.to_string().starts_with("bad request") => {
+            let _ = Link::existing().call::<serde_json::Value>(Request::Shutdown).await;
+            Vec::new()
+        }
+        Err(_) => Vec::new(),
+    };
+    wait_exit(pid).await;
+    Some(ends)
+}
+
 pub async fn stop_daemon() -> bool {
     if ipc::connect().await.is_err() {
         return false;

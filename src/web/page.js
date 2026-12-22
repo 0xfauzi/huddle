@@ -52,7 +52,7 @@ async function stream(){if(streamOn)return;streamOn=true;let tries=0;
   if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}streamOn=false}
 function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
-function back(){DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
+function back(){if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
 function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='restart'){API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}

@@ -6,9 +6,10 @@
 #   sh install.sh --dir ~/bin     somewhere else (default: ~/.local/bin)
 #
 # It downloads the archive for this computer and its .sha256 file, checks the archive against it before unpacking,
-# and puts `huddle` in the folder. It changes nothing else: no sudo, no shell profile, no service (`huddle init` or
-# `huddle join` does the setting up). A plain download is tried first; while the repository is private that is
-# refused, and the GitHub CLI (`gh`, signed in) is used instead.
+# and puts `huddle` in the folder. With a desktop (macOS, or DISPLAY or WAYLAND_DISPLAY set) it then puts Huddle in
+# your applications (`huddle setup --app`) and opens your Huddle page, where you start or join a team; HUDDLE_NO_OPEN=1
+# skips that. It changes nothing else: no sudo, no shell profile, no service. A plain download is tried first; while
+# the repository is private that is refused, and the GitHub CLI (`gh`, signed in) is used instead.
 #
 # HUDDLE_DOWNLOAD_URL replaces https://github.com/0xfauzi/huddle/releases/download (a mirror, or a test): files are
 # then fetched from $HUDDLE_DOWNLOAD_URL/<version>/<file>, and a version must be named.
@@ -196,4 +197,18 @@ case ":$PATH:" in
 	say "  export PATH=\"$dir:\$PATH\""
 	;;
 esac
-say "Next: \`huddle init <team> --as <you>\` to start a team, or \`huddle join <link> --as <you>\` to join one."
+
+# With a desktop to show it on, put Huddle in the applications and open its page, where a team is started or joined.
+# Without one (a server over SSH), or with HUDDLE_NO_OPEN set, say what to type instead.
+desktop=""
+if [ -z "${HUDDLE_NO_OPEN:-}" ]; then
+	if [ "$os" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+		desktop=1
+	fi
+fi
+if [ -n "$desktop" ] && "$dir/huddle" setup --app; then
+	say "Later, open Huddle from your applications to come back to your Huddle page."
+	"$dir/huddle" page || say "The page did not open: run \`$dir/huddle page\` to try again."
+else
+	say "Next: \`huddle init <team> --as <you>\` to start a team, or \`huddle join <link> --as <you>\` to join one."
+fi

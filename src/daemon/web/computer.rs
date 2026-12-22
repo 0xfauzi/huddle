@@ -1,0 +1,785 @@
+//! The page's routes for this computer (see DESIGN.md, "The page's actions"): the agents found here and connecting
+//! them (the code `huddle setup` runs, `setup::apply`), the settings of config.toml (`settings`), folders kept off
+//! the network (`config::set_folder`, as `huddle folder`), what history keeps, and health (`doctor::sections`, as
+//! `huddle doctor`) with what of it can be put right.
+//!
+//! Connecting an agent and every setting that shows teammates more go through Huddle's window, one window for all the
+//! additions of one request; the rest happens at once. Settings the daemon reads only at start, and folder changes,
+//! restart it (the page comes back, see "Restart" in `web`); a restart that would end a live session is refused until
+//! the page says to go ahead (`end_live`).
+
+use super::actions::{and_list, page_text, parse};
+use super::*;
+use crate::{config::Config, settings, util};
+
+/// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
+const AGENT_DAYS: i64 = 14;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentsBody {
+    /// Agents to connect, by `setup`'s ids (`claude`, `codex`): through the window.
+    #[serde(default)]
+    connect: Vec<String>,
+    /// Agents to take Huddle out of: at once.
+    #[serde(default)]
+    disconnect: Vec<String>,
+    /// Keep Huddle running in the background (the login service, and Huddle in the person's applications): through
+    /// the same window. `false`: Huddle no longer starts at login, at once; the daemon running now runs on.
+    #[serde(default)]
+    service: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsBody {
+    changes: serde_json::Map<String, Value>,
+    #[serde(default)]
+    end_live: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FolderBody {
+    folder: String,
+    off: bool,
+    #[serde(default)]
+    end_live: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RelayBody {
+    /// The team's own relay; null: Huddle's default relays.
+    url: Option<String>,
+    #[serde(default)]
+    end_live: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewSessionBody {
+    /// The folder to start it in, full or from `~`.
+    folder: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RepairBody {
+    /// From `GET /api/health`'s `repairs`: `agents`, `gate`.
+    repairs: Vec<String>,
+}
+
+/// The activity log's name for an agent `setup` calls `id`.
+fn activity_agent(id: &str) -> &str {
+    match id {
+        "claude" => crate::agent::CLAUDE_CODE,
+        other => other,
+    }
+}
+
+fn state_word(s: crate::doctor::State) -> &'static str {
+    match s {
+        crate::doctor::State::Ok => "ok",
+        crate::doctor::State::Problem => "problem",
+        crate::doctor::State::Unknown => "unknown",
+        crate::doctor::State::Info => "info",
+    }
+}
+
+/// What keeping Huddle running in the background does on this system, for the window.
+fn service_words() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Keep Huddle running: it then starts when you log in, as a launchd agent in ~/Library/LaunchAgents, and starts \
+         again if it stops, with its menu bar icon unless that is turned off. Huddle is also put in your Applications \
+         folder, to open this page. The Huddle running now carries on; the service's takes over when it stops."
+    } else if cfg!(windows) {
+        "Keep Huddle running: it then starts when you log in, from an entry in your account's Run key, and Huddle is \
+         put in your Start menu, to open this page. The Huddle running now carries on."
+    } else {
+        "Keep Huddle running: it then starts when you log in, as a systemd user service, and starts again if it stops. \
+         Huddle also asks the system to keep it running after you log out (loginctl enable-linger), which some systems \
+         refuse. Huddle is put in your applications, to open this page. The Huddle running now carries on; the \
+         service's takes over when it stops."
+    }
+}
+
+/// "updated ~/.claude/settings.json" as a dry run says it: what will change.
+fn will(line: &str) -> String {
+    match line.strip_prefix("updated ") {
+        Some(path) => format!("{path} changes"),
+        None => line.to_string(),
+    }
+}
+
+impl Daemon {
+    pub(super) async fn web_computer_get(
+        self: &Arc<Self>,
+        path: &str,
+        q: &HashMap<String, String>,
+    ) -> Option<Response> {
+        let r = |v: Result<Value>| match v {
+            Ok(v) => reply_json(v),
+            Err(e) => said_no(e),
+        };
+        Some(match path {
+            "/api/agents" => r(self.page_agents().await),
+            "/api/settings" => reply_json(self.page_settings()),
+            "/api/folders" => reply_json(self.page_folders()),
+            "/api/history" => r(self.history_info(false).await.map(|s| json!(s))),
+            "/api/health" => {
+                let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
+                reply_json(self.page_health(peer).await)
+            }
+            _ => return None,
+        })
+    }
+
+    pub(super) async fn web_computer_post(
+        self: &Arc<Self>,
+        token: &str,
+        conn: u64,
+        path: &str,
+        body: &[u8],
+    ) -> Option<Response> {
+        macro_rules! body {
+            ($t:ty) => {
+                match parse::<$t>(body) {
+                    Some(b) => b,
+                    None => return Some(refuse(StatusCode::BAD_REQUEST)),
+                }
+            };
+        }
+        Some(match path {
+            "/api/agents" => {
+                let b = body!(AgentsBody);
+                if b.connect.len() + b.disconnect.len() > 64 {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                self.page_agents_change(b.connect, b.disconnect, b.service).await
+            }
+            "/api/agents/take-off" => {
+                body!(Nothing);
+                self.page_take_off().await
+            }
+            "/api/settings" => {
+                let b = body!(SettingsBody);
+                if b.changes.is_empty() || b.changes.len() > settings::MAX_CHANGES {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                self.page_settings_change(token, b.changes, b.end_live)
+            }
+            "/api/folders" => {
+                let b = body!(FolderBody);
+                if b.folder.is_empty() || b.folder.len() > 4096 || util::one_line(&b.folder, 4096) != b.folder {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                self.page_folder(token, &b.folder, b.off, b.end_live)
+            }
+            "/api/relay" => {
+                let b = body!(RelayBody);
+                if b.url.as_ref().is_some_and(|u| u.len() > 2000 || util::one_line(u, 2000) != *u) {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                if let Some(r) = self.live_would_end(b.end_live) {
+                    return Some(r);
+                }
+                match self.relay_window(b.url) {
+                    Ok(c) => reply_json(json!({ "confirm": c })),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/sessions/new" => {
+                let b = body!(NewSessionBody);
+                if b.folder.is_empty() || b.folder.len() > 4096 || util::one_line(&b.folder, 4096) != b.folder {
+                    return Some(refuse(StatusCode::BAD_REQUEST));
+                }
+                // As `/api/start`: the daemon's own environment, less what ties a process to another session.
+                let program = self.agent_bin("claude").map(|p| p.display().to_string());
+                let env: Vec<(String, String)> = std::env::vars().collect();
+                match self.live_start_new(Some(conn), &b.folder, env, program).await {
+                    Ok(c) => reply_json(json!({ "confirm": c })),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/history/clear" => {
+                body!(Nothing);
+                match self.history_info(true).await {
+                    Ok(s) => reply_json(json!({ "said": "Deleted what was kept.", "history": s })),
+                    Err(e) => said_no(e),
+                }
+            }
+            "/api/health/repair" => {
+                let b = body!(RepairBody);
+                self.page_repair(&b.repairs).await
+            }
+            _ => return None,
+        })
+    }
+
+    /// `GET /api/agents`: each agent found here, whether Huddle is connected to it and whether its setup is finished
+    /// (no problem in the checks `huddle doctor` runs on its files), when its sessions here started in the last 14
+    /// days (from the activity log), and its last hook event; the agents not found; whether the login service is
+    /// installed.
+    async fn page_agents(self: &Arc<Self>) -> Result<Value> {
+        let exe = crate::setup::exe()?;
+        let (found, checks) =
+            tokio::task::spawn_blocking(move || (crate::setup::detect(&exe), crate::setup::agent_checks(&exe, false)))
+                .await?;
+        let since = util::now_ms() - AGENT_DAYS * 86_400_000;
+        let starts = self
+            .inner
+            .lock()
+            .unwrap()
+            .store
+            .activity_session_starts(&self.key.public().to_string(), since)
+            .unwrap_or_default();
+        let hooks = self.hooks_known();
+        let agents: Vec<Value> = found
+            .iter()
+            .map(|f| {
+                let problems: Vec<Value> = checks
+                    .0
+                    .iter()
+                    .filter(|a| a.id == f.id)
+                    .flat_map(|a| &a.checks)
+                    .filter(|c| c.state == crate::doctor::State::Problem)
+                    .map(|c| json!({ "what": c.what, "detail": c.detail, "todo": c.todo }))
+                    .collect();
+                let name = activity_agent(f.id);
+                json!({
+                    "id": f.id,
+                    "name": f.name,
+                    "hint": f.hint,
+                    "connected": f.wired,
+                    "finished": f.wired && problems.is_empty(),
+                    "problems": problems,
+                    "sessions": starts.iter().filter(|(a, _)| a == name).map(|(_, at)| at).collect::<Vec<_>>(),
+                    "last_hook": hooks.iter().find(|h| h.agent == name).map(|h| h.at),
+                })
+            })
+            .collect();
+        Ok(json!({
+            "agents": agents,
+            "not_found": checks.1,
+            "service": crate::setup::service_installed(),
+            "since": since,
+        }))
+    }
+
+    /// `POST /api/agents`: taking Huddle out of agents happens at once; connecting goes through one window that lists
+    /// every agent and the files each changes, found by a dry run of the same code.
+    async fn page_agents_change(
+        self: &Arc<Self>,
+        connect: Vec<String>,
+        disconnect: Vec<String>,
+        service: Option<bool>,
+    ) -> Response {
+        let exe = match crate::setup::exe() {
+            Ok(e) => e,
+            Err(e) => return said_no(e),
+        };
+        let known: Vec<&'static str> = {
+            let exe = exe.clone();
+            tokio::task::spawn_blocking(move || crate::setup::detect(&exe).iter().map(|f| f.id).collect())
+                .await
+                .unwrap_or_default()
+        };
+        let pick = |ids: &[String]| -> Result<Vec<&'static str>> {
+            ids.iter()
+                .map(|i| {
+                    known
+                        .iter()
+                        .copied()
+                        .find(|k| *k == i)
+                        .ok_or_else(|| anyhow!("{} is not an agent found on this computer", util::one_line(i, 64)))
+                })
+                .collect()
+        };
+        let (connect, disconnect) = match (pick(&connect), pick(&disconnect)) {
+            (Ok(c), Ok(d)) => (c, d),
+            (Err(e), _) | (_, Err(e)) => return said_no(e),
+        };
+        if service.is_some() && crate::paths::env_var_os("NO_SERVICE").is_some() {
+            return said_no(anyhow!("This Huddle is set not to touch the login service (HUDDLE_NO_SERVICE)."));
+        }
+        let mut out = json!({});
+        let off = service == Some(false);
+        if !disconnect.is_empty() || off {
+            let did =
+                crate::setup::apply_in(&exe, &[], &disconnect, off.then_some(false), false, super::super::running())
+                    .await;
+            out["said"] = json!(did.lines);
+            out["notes"] = json!(did.notes);
+            if let Some(e) = did.service_error {
+                out["error"] = json!(e);
+            }
+        }
+        if !connect.is_empty() || service == Some(true) {
+            match self.connect_window(exe, connect, service == Some(true)).await {
+                Ok(c) => out["confirm"] = json!(c),
+                Err(e) => out["error"] = json!(format!("{e:#}")),
+            }
+        }
+        if out.as_object().is_some_and(|o| o.is_empty()) {
+            return said_no(anyhow!("Nothing to change."));
+        }
+        reply_json(out)
+    }
+
+    /// The window for connecting agents and keeping Huddle running: what each does, and each file that changes, as a
+    /// dry run of the same code finds them.
+    async fn connect_window(
+        self: &Arc<Self>,
+        exe: std::path::PathBuf,
+        ids: Vec<&'static str>,
+        service: bool,
+    ) -> Result<ConfirmStarted> {
+        let running = super::super::running();
+        let on = service.then_some(true);
+        let dry = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
+        if let Some(e) = &dry.service_error {
+            bail!("Huddle cannot run in the background here: {e}");
+        }
+        if service && crate::setup::service_installed() && ids.is_empty() && dry.changes.is_empty() {
+            bail!("Huddle already runs in the background here.");
+        }
+        let names: Vec<String> = dry.agents.iter().map(|n| n.to_string()).collect();
+        if names.is_empty() && !service {
+            bail!("Nothing to connect: {}", dry.lines.join("; "));
+        }
+        let title = match (names.is_empty(), service) {
+            (false, false) => format!("Connect {} to Huddle", and_list(&names)),
+            (true, _) => "Keep Huddle running in the background".to_string(),
+            (false, true) => format!("Connect {} to Huddle, and keep Huddle running", and_list(&names)),
+        };
+        let mut lines = Vec::new();
+        if !names.is_empty() {
+            lines.push(self.connect_words(&names));
+        }
+        if service {
+            lines.push(service_words().to_string());
+        }
+        for (agent, changes) in &dry.changes {
+            if !changes.is_empty() {
+                lines.push(format!("{agent}: {}.", changes.iter().map(|l| will(l)).collect::<Vec<_>>().join("; ")));
+            }
+        }
+        for n in &dry.notes {
+            lines.push(n.clone());
+        }
+        let text = page_text(title, &lines);
+        self.begin_confirm_async(
+            text,
+            Box::new(move |_d| {
+                Box::pin(async move {
+                    // The window listed each change a dry run found. Files changed while it was open could make the
+                    // run change more than it said: then nothing is done, and the page asks again.
+                    let again = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
+                    if again.changes != dry.changes || again.notes != dry.notes {
+                        bail!(
+                            "Nothing was changed: the files to change are not the ones the window listed any more. Ask \
+                             again to see what connecting changes now."
+                        );
+                    }
+                    let did = crate::setup::apply_in(&exe, &ids, &[], on, false, running).await;
+                    let mut said = did.lines.join("\n");
+                    if !did.notes.is_empty() {
+                        said.push_str(&format!("\n{}", did.notes.join("\n")));
+                    }
+                    Ok(said)
+                })
+            }),
+        )
+    }
+
+    /// What connecting agents does, for the window.
+    fn connect_words(&self, names: &[String]) -> String {
+        let cfg = self.cfg();
+        let delivery = match cfg.inbound.default {
+            crate::config::Policy::Accept => "delivered at once",
+            crate::config::Policy::Hold => "held until you pass them on",
+            crate::config::Policy::Refuse => "refused",
+        };
+        format!(
+            "Connect {} to Huddle. {} sessions on this computer are then shown to the people in your projects whose \
+             repositories they work in, with what they are doing{}. Teammates' agents in those projects can message \
+             them; such messages are {delivery}.",
+            and_list(names),
+            if names.len() == 1 { "Its" } else { "Their" },
+            if cfg.activity.capture { ", and what they do (tools and files, never their text)" } else { "" },
+        )
+    }
+
+    /// `POST /api/agents/take-off`: what `huddle setup --remove` does, at once. Huddle comes out of every agent here
+    /// and the gate's entries out of their settings before the reply; once the reply has gone, the app entry, the
+    /// copy of the program setup made and the login service go, and this daemon stops, so the page closes. The team
+    /// stays on this computer: setting Huddle up again brings it back as it was.
+    async fn page_take_off(self: &Arc<Self>) -> Response {
+        let exe = match crate::setup::exe() {
+            Ok(e) => e,
+            Err(e) => return said_no(e),
+        };
+        let ids = {
+            let exe = exe.clone();
+            tokio::task::spawn_blocking(move || crate::setup::to_take_off(&crate::setup::detect(&exe)))
+                .await
+                .unwrap_or_default()
+        };
+        let did = crate::setup::apply(&exe, &[], &ids, None, false).await;
+        let gate = {
+            let exe = exe.clone();
+            tokio::task::spawn_blocking(move || crate::setup::write_gate(&exe, None, false)).await
+        };
+        let gate = match gate {
+            Ok(Ok(l)) => l,
+            Ok(Err(e)) => vec![format!("approval gate: skipped ({e:#})")],
+            Err(e) => vec![format!("approval gate: skipped ({e})")],
+        };
+        let this = self.clone();
+        tokio::spawn(async move {
+            // The reply goes out first.
+            tokio::time::sleep(super::HAND_OVER_WAIT).await;
+            for l in crate::setup::take_off_rest(false) {
+                super::super::log(&format!("take off: {l}"));
+            }
+            // As `setup --remove`: the service's daemon stops with its service (this one, when the service started it).
+            let out = crate::setup::apply(&exe, &[], &[], Some(false), false).await;
+            for l in out.lines.iter().chain(&out.notes) {
+                super::super::log(&format!("take off: {l}"));
+            }
+            this.exit_soon();
+        });
+        reply_json(json!({
+            "said": did.lines,
+            "gate": gate,
+            "notes": did.notes,
+            "stopping": true,
+            "next": "Huddle's app entry and its login service go now, and Huddle stops here, so this page closes. \
+                     Your team stays on this computer: setting Huddle up again brings it back as it was.",
+        }))
+    }
+
+    /// `GET /api/settings`: each setting as config.toml has it now, which ones take a restart, and which of those
+    /// differ from what this daemon runs with (changed in the file since it started).
+    fn page_settings(&self) -> Value {
+        let saved = Config::load();
+        let running = self.cfg();
+        let values = settings::values(&saved);
+        let pending: Vec<&str> = settings::SETTINGS
+            .iter()
+            .filter(|s| s.restart && settings::value(&saved, s.key) != settings::value(&running, s.key))
+            .map(|s| s.key)
+            .collect();
+        let restart: Vec<&str> = settings::SETTINGS.iter().filter(|s| s.restart).map(|s| s.key).collect();
+        json!({
+            "values": values,
+            "defaults": settings::values(&Config::default()),
+            "restart": restart,
+            "pending_restart": pending,
+            "warning": saved.warning(),
+            "menu_bar": cfg!(target_os = "macos"),
+            "file": util::tilde(&crate::paths::config().display().to_string()),
+        })
+    }
+
+    /// `POST /api/settings`: each change is checked first, all or nothing. Those that show teammates less, or change
+    /// nothing for them, are written at once; those that show them more go through one window that lists them. A
+    /// change the daemon reads only at start restarts it.
+    fn page_settings_change(
+        self: &Arc<Self>,
+        token: &str,
+        changes: serde_json::Map<String, Value>,
+        end_live: bool,
+    ) -> Response {
+        let now = Config::load();
+        if let Some(w) = now.warning() {
+            return said_no(anyhow!(w));
+        }
+        let mut checked = Vec::new();
+        for (k, v) in &changes {
+            match settings::check(&now, k, v) {
+                Ok(c) => checked.push(c),
+                Err(e) => return said_no(e),
+            }
+        }
+        let (more, less): (Vec<_>, Vec<_>) = checked.into_iter().partition(|c| c.raises);
+        let restart_now = less.iter().any(|c| settings::needs_restart(&c.key));
+        let restart_later = more.iter().any(|c| settings::needs_restart(&c.key));
+        // A restart now would close the window the rest needs before the person answers it.
+        if restart_now && !more.is_empty() {
+            return said_no(anyhow!(
+                "Nothing was changed: {} restart Huddle at once, and {} need Huddle's window. Change them one after \
+                 the other.",
+                and_list(
+                    &less.iter().filter(|c| settings::needs_restart(&c.key)).map(|c| c.key.clone()).collect::<Vec<_>>()
+                ),
+                and_list(&more.iter().map(|c| c.key.clone()).collect::<Vec<_>>()),
+            ));
+        }
+        if (restart_now || restart_later)
+            && let Some(r) = self.live_would_end(end_live)
+        {
+            return r;
+        }
+        let mut out = json!({});
+        if !less.is_empty() {
+            if let Err(e) = self.settings_apply(&less) {
+                return said_no(e);
+            }
+            out["said"] = json!(less.iter().map(|c| c.said.clone()).collect::<Vec<_>>());
+            if restart_now {
+                self.restart_soon();
+                out["restart"] = json!(self.web_bye(token));
+            }
+        }
+        if !more.is_empty() {
+            let mut lines: Vec<String> = more.iter().map(|c| c.said.clone()).collect();
+            if restart_later {
+                lines.push(
+                    "Huddle restarts on this computer for this, which ends sessions running live here and sessions \
+                     here that teammates joined."
+                        .into(),
+                );
+            }
+            let text = page_text("Show teammates more".into(), &lines);
+            let r = self.begin_confirm(
+                text,
+                Box::new(move |d| {
+                    d.settings_apply(&more)?;
+                    if restart_later {
+                        d.restart_soon();
+                        return Ok(format!("{} Huddle is restarting.", lines.join(" ")));
+                    }
+                    Ok(lines.join(" "))
+                }),
+            );
+            match r {
+                Ok(c) => out["confirm"] = json!(c),
+                Err(e) => out["error"] = json!(format!("{e:#}")),
+            }
+        }
+        reply_json(out)
+    }
+
+    /// Writes `changes` into config.toml and takes in at once what the daemon reads where it uses it.
+    fn settings_apply(&self, changes: &[settings::Change]) -> Result<()> {
+        settings::write(changes)?;
+        let new = Config::load();
+        if let Some(w) = new.warning() {
+            bail!(w);
+        }
+        self.cfg_swap(self.cfg().with_live_from(&new));
+        super::super::log(&format!(
+            "settings changed from the page: {}",
+            changes.iter().map(|c| c.key.as_str()).collect::<Vec<_>>().join(", ")
+        ));
+        Ok(())
+    }
+
+    /// `POST /api/relay`: which relay the whole team goes through when two computers cannot reach each other
+    /// directly. It gives no one rights, but moves every teammate's traffic, so it goes through the window (a choice,
+    /// MAP.md section 3); then `huddle relay`'s own code, which restarts Huddle.
+    fn relay_window(self: &Arc<Self>, url: Option<String>) -> Result<ConfirmStarted> {
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
+        if team.meta.body.relay == url {
+            bail!("The team uses that relay already.");
+        }
+        let me = self.key.public();
+        let offline: Vec<String> = team
+            .active()
+            .filter(|m| m.endpoint != me && !self.net().is_some_and(|n| n.is_online(&m.endpoint)))
+            .map(|m| format!("{}/{}", m.person, m.machine))
+            .collect();
+        let mut lines = vec![match &url {
+            Some(u) => format!(
+                "The whole team {} goes through the relay {u} when two computers cannot reach each other directly, \
+                 and uses nothing of n0's (their address lookup included). Huddle first checks that the relay answers.",
+                team.shown_name()
+            ),
+            None => format!(
+                "The whole team {} goes through Huddle's default relays ({}) when two computers cannot reach each \
+                 other directly.",
+                team.shown_name(),
+                crate::render::default_relays()
+            ),
+        }];
+        lines.push("Team links made before stop working; the team link changes.".into());
+        if !offline.is_empty() {
+            lines.push(format!(
+                "Offline now, so they do not hear of it: {}. When back, each must be set to the same relay.",
+                and_list(&offline)
+            ));
+        }
+        lines.push(
+            "Huddle restarts on this computer for this, which ends sessions running live here and sessions here that \
+             teammates joined."
+                .into(),
+        );
+        let text = page_text(format!("Change the relay of {}", team.shown_name()), &lines);
+        self.begin_confirm_async(text, Box::new(move |d| Box::pin(async move { d.set_relay(url).await })))
+    }
+
+    /// `GET /api/folders`: the folders kept off the network, and the folders this computer's sessions ran in (to
+    /// choose from: a browser does not give a page the path of a folder it picks).
+    fn page_folders(&self) -> Value {
+        let saved = Config::load();
+        let off: Vec<&String> = saved.folders.iter().filter(|(_, v)| *v == "off").map(|(k, _)| k).collect();
+        let mut ran: Vec<String> = self
+            .inner
+            .lock()
+            .unwrap()
+            .store
+            .sessions()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| !s.mailbox && !s.cwd.is_empty())
+            .map(|s| util::tilde(&s.cwd))
+            .collect();
+        ran.sort();
+        ran.dedup();
+        json!({ "off": off, "sessions_ran_in": ran, "odd": saved.odd_folders() })
+    }
+
+    /// `POST /api/folders`: a folder off is at once; on again goes through the window. Either restarts Huddle, as
+    /// `huddle folder` does (the same `config::set_folder`).
+    fn page_folder(self: &Arc<Self>, token: &str, folder: &str, off: bool, end_live: bool) -> Response {
+        if let Some(r) = self.live_would_end(end_live) {
+            return r;
+        }
+        if off {
+            return match crate::config::set_folder(folder, true) {
+                Ok((name, changed)) => {
+                    if !changed {
+                        return reply_json(
+                            json!({ "said": format!("Sessions in {name} were off the network already.") }),
+                        );
+                    }
+                    self.restart_soon();
+                    reply_json(json!({
+                        "said": format!("Sessions in {name} stay off the network. Huddle restarts for this."),
+                        "restart": self.web_bye(token),
+                    }))
+                }
+                Err(e) => said_no(e),
+            };
+        }
+        let Some(entry) = crate::config::off_by(folder) else {
+            return said_no(anyhow!("{} is not kept off the network.", util::one_line(folder, 200)));
+        };
+        let lines = vec![
+            format!(
+                "Sessions in {entry} are on the network again: shown to the people in your projects whose \
+                 repositories they work in, and their agents can message them."
+            ),
+            "Huddle restarts on this computer for this, which ends sessions running live here and sessions here that \
+             teammates joined."
+                .into(),
+        ];
+        let text = page_text(format!("Put {entry} back on the network"), &lines);
+        let r = self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                let (name, changed) = crate::config::set_folder(&entry, false)?;
+                if changed {
+                    d.restart_soon();
+                    Ok(format!("Sessions in {name} are on the network again. Huddle is restarting."))
+                } else {
+                    Ok(format!("Sessions in {name} were on the network already."))
+                }
+            }),
+        );
+        match r {
+            Ok(c) => reply_json(json!({ "confirm": c })),
+            Err(e) => said_no(e),
+        }
+    }
+
+    /// `GET /api/health`: the checks `huddle doctor` runs (the same code, given this daemon's own answer), the report
+    /// as `doctor --report` writes it (for "save the report"), and what of it the page can put right.
+    async fn page_health(self: &Arc<Self>, peer: Option<String>) -> Value {
+        let info = self.doctor(peer.clone()).await;
+        let gate_bad = info
+            .gate
+            .iter()
+            .any(|l| ["broken", "missing", "not read", "without onFailure"].iter().any(|w| l.contains(w)));
+        let opts = crate::doctor::Options { report: None, peer, relays: Vec::new() };
+        let sections = crate::doctor::sections(crate::doctor::Daemon::Answered(Box::new(info)), &opts).await;
+        let now = util::now_ms();
+        let report = crate::doctor::report_text(&sections, now, &opts);
+        let shown: Vec<Value> = sections
+            .iter()
+            .map(|s| {
+                json!({
+                    "title": s.title,
+                    "checks": s.checks.iter().map(|c| json!({
+                        "state": state_word(c.state),
+                        "what": c.what,
+                        "detail": c.detail,
+                        "todo": c.todo,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let mut repairs = Vec::new();
+        let agents = self.agents_to_repair().await;
+        if !agents.is_empty() {
+            repairs.push(json!({ "id": "agents", "agents": agents, "window": true }));
+        }
+        if gate_bad {
+            repairs.push(json!({ "id": "gate", "window": false }));
+        }
+        json!({ "at": now, "sections": shown, "report": report, "repairs": repairs })
+    }
+
+    /// Agents connected to Huddle whose files the checks find a problem in: connecting them again rewrites Huddle's
+    /// entries.
+    async fn agents_to_repair(&self) -> Vec<&'static str> {
+        let Ok(exe) = crate::setup::exe() else { return Vec::new() };
+        tokio::task::spawn_blocking(move || {
+            let wired: Vec<&'static str> =
+                crate::setup::detect(&exe).into_iter().filter(|f| f.wired).map(|f| f.id).collect();
+            let (found, _) = crate::setup::agent_checks(&exe, false);
+            found
+                .into_iter()
+                .filter(|a| a.checks.iter().any(|c| c.state == crate::doctor::State::Problem))
+                .map(|a| a.id)
+                .filter(|id| wired.contains(id))
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// `POST /api/health/repair`: the gate's entries are written as the gate needs them at once (as `huddle gate`
+    /// writes them after a change); connecting agents again goes through the window, as connecting does.
+    async fn page_repair(self: &Arc<Self>, repairs: &[String]) -> Response {
+        let mut out = json!({});
+        for r in repairs {
+            match r.as_str() {
+                "gate" => out["gate"] = self.gate_settled().await,
+                "agents" => {
+                    let ids = self.agents_to_repair().await;
+                    if ids.is_empty() {
+                        out["agents"] = json!("No connected agent has a problem to put right.");
+                        continue;
+                    }
+                    let exe = match crate::setup::exe() {
+                        Ok(e) => e,
+                        Err(e) => return said_no(e),
+                    };
+                    match self.connect_window(exe, ids, false).await {
+                        Ok(c) => out["confirm"] = json!(c),
+                        Err(e) => out["error"] = json!(format!("{e:#}")),
+                    }
+                }
+                _ => return refuse(StatusCode::BAD_REQUEST),
+            }
+        }
+        reply_json(out)
+    }
+}

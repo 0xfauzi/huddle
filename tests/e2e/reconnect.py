@@ -1,16 +1,15 @@
 """A reconnect never delivers a message twice: not when the receiving machine comes back, not when both daemons restart
 after delivery, and not when the sender resends a message whose ack it never saw (its outbox as a lost ack leaves it:
-the messages put back while its daemon is stopped). Two machines (two HUDDLE_HOMEs) on one box, over iroh,
-with a session of each kind: a pull session (check_inbox), a pushed one (`codex queue`), a hooked one (Claude Code's
+the messages put back while its daemon is stopped). Two machines (two HUDDLE_HOMEs) on one box, over iroh, found on
+the local network (no internet needed),
+with a session of each kind: a pull session (check_inbox), a pushed one (`codex queue`), a hooked one (Gemini CLI's
 hooks) and `listen` mailboxes, both ways, with a reply.
 
-    cargo build && env -u CLAUDE_CODE_MESSAGING_SOCKET python3 tests/e2e/reconnect.py
-
-Needs internet (iroh relays/discovery).
+    cargo build && python3 tests/e2e/reconnect.py
 """
 import json, os, re, sqlite3, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from proofs import TRUST, proof, serve_relay_lists
+from leftovers import stop_at_exit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
@@ -21,10 +20,10 @@ UNEXPECTED = os.path.join(D, "unexpected.log")
 # Stands in for `codex queue`: each push into the Codex session is a line here.
 FAKE_CODEX = os.path.join(D, "fake-codex.sh")
 QUEUE_LOG = os.path.join(D, "codex-queue.log")
-RELAYS_URL = serve_relay_lists({"all": ["sfo1", "iad1", "fra1", "sin1"]}) + "/all.json"
 PULL, PUSH, HOOKED = (os.path.join(D, d) for d in ("pull", "push", "hooked"))
 META = {"sessionId": "pull-thread", "threadId": "pull-thread"}
 results = []
+stop_at_exit(D)
 
 
 def check(name, ok, detail=""):
@@ -33,11 +32,14 @@ def check(name, ok, detail=""):
 
 
 def env(who):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+    # Nothing of an agent's session this may run in reaches the programs it starts; and no proxy to try a relay through.
+    agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
+    proxies = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")
+    e = {k: v for k, v in os.environ.items() if not k.startswith(agentish) and k.upper() not in proxies}
     e.update(HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"], CLAUDE_CONFIG_DIR=os.path.join(D, "claude"),
-             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_MDNS="1",
+             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=MACHINE[who],
              HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
-             HUDDLE_TRUST_KEYS=TRUST, HUDDLE_RELAYS_URL=RELAYS_URL, HUDDLE_CODEX_BIN=FAKE_CODEX,
+             HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json", HUDDLE_CODEX_BIN=FAKE_CODEX,
              HUDDLE_OSASCRIPT_BIN=os.path.join(FAKE_BIN, "osascript"))
     return e
 
@@ -116,7 +118,7 @@ def queued():
 
 
 def linked(a, b):
-    return until(lambda: cli(a, "team"), lambda o: re.search(rf"{b} \(verified\)\s+{MACHINE[b]}\s+(direct|relay)", o) is not None)
+    return until(lambda: cli(a, "team"), lambda o: re.search(rf"{b}\s+{MACHINE[b]}\s+(direct|relay)", o) is not None)
 
 
 for d in (FAKE_BIN, os.path.join(D, "home"), os.path.join(D, "claude", "sessions"), PULL, PUSH, HOOKED):
@@ -131,28 +133,31 @@ os.chmod(FAKE_CODEX, 0o755)
 
 pull = None
 try:
-    ep = {w: cli(w, "endpoint") for w in MACHINE}
-    out = cli("alex", "init", "again", "--proof", proof("u_alex", "alex", ep["alex"]), "--no-setup")
+    out = cli("alex", "init", "again", "--as", "alex", "--no-setup")
     check("a team", "You are alex on laptop." in out, out)
-    link = re.search(r"(https://\S+#hd1-\S+)", cli("alex", "link")).group(1)
-    out = cli("alice", "join", link, "--proof", proof("u_alice", "alice", ep["alice"]), "--no-setup")
+    link = re.search(r"huddle join (hd1-\S+)", cli("alex", "link")).group(1)
+    out = cli("alice", "join", link, "--as", "alice", "--no-setup")
     check("alice joins", "Joined team again as alice on desktop." in out, out)
     linked("alex", "alice")
+    # They see each other's sessions, and may message them, only in a project: one that covers sessions outside any
+    # repository too, as these are.
+    out = cli("alex", "project", "create", "all", "--repo", "*") + "\n" + cli("alex", "project", "add", "all", "alice")
+    check("a project with both", "Created project all" in out and "alex, alice" in out, out)
 
     # alice's sessions: pull, pushed, hooked, and two mailboxes; alex's: hooked, and a mailbox.
     pull = Mcp("alice", PULL)
     pull.tool("list_team", {})
     hook("alice", "codex", "session-start", "push-thread", PUSH)
-    hook("alice", "claude-code", "session-start", "alice-conv", HOOKED)
+    hook("alice", "gemini", "session-start", "alice-conv", HOOKED)
     cli("alice", "listen", "--as", "desk", "--wait", "0")
     cli("alice", "listen", "--as", "later", "--wait", "0")
-    hook("alex", "claude-code", "session-start", "alex-conv", HOOKED)
+    hook("alex", "gemini", "session-start", "alex-conv", HOOKED)
     cli("alex", "listen", "--as", "lap", "--wait", "0")
-    to_alice = ["alice/pull-codex", "alice/push-codex", "alice/hooked-claude", "alice/desk", "alice/later"]
+    to_alice = ["alice/pull-codex", "alice/push-codex", "alice/hooked-gemini", "alice/desk", "alice/later"]
     out = until(lambda: cli("alex", "who"), lambda o: all(s.split("/")[1] in o for s in to_alice))
     check("alex sees alice's sessions", all(s.split("/")[1] in out for s in to_alice), out)
-    out = until(lambda: cli("alice", "who"), lambda o: "hooked-claude" in o and "lap" in o)
-    check("…and alice alex's", "hooked-claude" in out and "lap" in out, out)
+    out = until(lambda: cli("alice", "who"), lambda o: "hooked-gemini" in o and "lap" in o)
+    check("…and alice alex's", "hooked-gemini" in out and "lap" in out, out)
 
     # --- 1. the receiving machine is off: what waits in the sender's outbox reaches each session once ---
     pull.close()
@@ -170,7 +175,7 @@ try:
     pull = Mcp("alice", PULL)
     pull.tool("list_team", {})
     hook("alice", "codex", "session-start", "push-thread", PUSH)
-    hook("alice", "claude-code", "session-start", "alice-conv", HOOKED)
+    hook("alice", "gemini", "session-start", "alice-conv", HOOKED)
     cli("alex", "team")
     linked("alex", "alice")
     left = until(lambda: outbox("alex"), lambda o: not o)
@@ -183,10 +188,10 @@ try:
     shown = hook("alice", "codex", "post-tool-use", "push-thread", PUSH) + hook("alice", "codex", "stop", "push-thread", PUSH)
     check("the Codex session gets it pushed, once", times(queued(), ids["alice/push-codex"]) == 1 and ids["alice/push-codex"] not in shown,
           (queued(), shown))
-    out = hook("alice", "claude-code", "stop", "alice-conv", HOOKED)
-    check("the hooked session gets it once", times(out, ids["alice/hooked-claude"]) == 1, out)
-    out = hook("alice", "claude-code", "stop", "alice-conv", HOOKED)
-    check("…and not again", ids["alice/hooked-claude"] not in out, out)
+    out = hook("alice", "gemini", "stop", "alice-conv", HOOKED)
+    check("the hooked session gets it once", times(out, ids["alice/hooked-gemini"]) == 1, out)
+    out = hook("alice", "gemini", "stop", "alice-conv", HOOKED)
+    check("…and not again", ids["alice/hooked-gemini"] not in out, out)
     out = cli("alice", "listen", "--as", "desk", "--wait", "5")
     check("listen shows it once", times(out, ids["alice/desk"]) == 1, out)
     out = cli("alice", "listen", "--as", "desk", "--wait", "1")
@@ -198,7 +203,7 @@ try:
     time.sleep(1)
     out = pull.tool("send_message", {"to": "alex/lap", "message": "a reply while alex is off (e2e test, ignore)", "reply_to": ids["alice/pull-codex"]})
     check("a reply for alex waits while his machine is off", "not connected" in out or "no answer" in out, out)
-    out = cli("alice", "send", "alex/hooked-claude", "--from", "alice/desk", "for alex's hooked session while he is off (e2e test, ignore)")
+    out = cli("alice", "send", "alex/hooked-gemini", "--from", "alice/desk", "for alex's hooked session while he is off (e2e test, ignore)")
     check("…and a message for his hooked session", "not connected" in out or "no answer" in out, out)
     sent_back = outbox("alice")
     check("…in alice's outbox", len(sent_back) == 2, sent_back)
@@ -210,8 +215,8 @@ try:
     out = cli("alex", "listen", "--as", "lap", "--wait", "5")
     check("listen shows the reply once, naming what it answers",
           times(out, back["alex/lap"]) == 1 and f'reply_to="{ids["alice/pull-codex"]}"' in out, out)
-    out = hook("alex", "claude-code", "stop", "alex-conv", HOOKED)
-    check("alex's hooked session gets its message once", times(out, back["alex/hooked-claude"]) == 1, out)
+    out = hook("alex", "gemini", "stop", "alex-conv", HOOKED)
+    check("alex's hooked session gets its message once", times(out, back["alex/hooked-gemini"]) == 1, out)
 
     # --- 2. both daemons restart after delivery: nothing comes again ---
     pull.close()
@@ -229,13 +234,13 @@ try:
     shown = hook("alice", "codex", "session-start", "push-thread", PUSH) + hook("alice", "codex", "stop", "push-thread", PUSH)
     time.sleep(2)
     check("…nor the pushed session", ids["alice/push-codex"] not in shown and times(queued(), ids["alice/push-codex"]) == 1, (shown, queued()))
-    shown = hook("alice", "claude-code", "session-start", "alice-conv", HOOKED) + hook("alice", "claude-code", "stop", "alice-conv", HOOKED)
-    check("…nor the hooked session", ids["alice/hooked-claude"] not in shown, shown)
+    shown = hook("alice", "gemini", "session-start", "alice-conv", HOOKED) + hook("alice", "gemini", "stop", "alice-conv", HOOKED)
+    check("…nor the hooked session", ids["alice/hooked-gemini"] not in shown, shown)
     out = cli("alice", "listen", "--as", "desk", "--wait", "1")
     check("…nor listen", out.startswith("No messages"), out)
-    shown = hook("alex", "claude-code", "session-start", "alex-conv", HOOKED) + hook("alex", "claude-code", "stop", "alex-conv", HOOKED)
+    shown = hook("alex", "gemini", "session-start", "alex-conv", HOOKED) + hook("alex", "gemini", "stop", "alex-conv", HOOKED)
     out = cli("alex", "listen", "--as", "lap", "--wait", "1")
-    check("…nor anything the other way", back["alex/hooked-claude"] not in shown and out.startswith("No messages"), (shown, out))
+    check("…nor anything the other way", back["alex/hooked-gemini"] not in shown and out.startswith("No messages"), (shown, out))
     check("…and both outboxes are empty", outbox("alex") == [] and outbox("alice") == [], (outbox("alex"), outbox("alice")))
 
     # --- 3. the acks were lost: the sender resends on reconnect, and no session sees any of it twice ---
@@ -251,8 +256,8 @@ try:
     check("a resend isn't shown again: check_inbox", out.startswith("No messages."), out)
     shown = hook("alice", "codex", "post-tool-use", "push-thread", PUSH) + hook("alice", "codex", "stop", "push-thread", PUSH)
     check("…nor pushed again", ids["alice/push-codex"] not in shown and times(queued(), ids["alice/push-codex"]) == 1, (shown, queued()))
-    out = hook("alice", "claude-code", "stop", "alice-conv", HOOKED)
-    check("…nor handed to the hooked session", ids["alice/hooked-claude"] not in out, out)
+    out = hook("alice", "gemini", "stop", "alice-conv", HOOKED)
+    check("…nor handed to the hooked session", ids["alice/hooked-gemini"] not in out, out)
     out = cli("alice", "listen", "--as", "desk", "--wait", "1")
     check("…nor shown by listen", out.startswith("No messages"), out)
     out = cli("alice", "listen", "--as", "later", "--wait", "5")
@@ -269,8 +274,8 @@ try:
     time.sleep(2)
     out = cli("alex", "listen", "--as", "lap", "--wait", "1")
     check("the resent reply isn't shown again", out.startswith("No messages"), out)
-    out = hook("alex", "claude-code", "stop", "alex-conv", HOOKED)
-    check("…nor the resent message to the hooked session", back["alex/hooked-claude"] not in out, out)
+    out = hook("alex", "gemini", "stop", "alex-conv", HOOKED)
+    check("…nor the resent message to the hooked session", back["alex/hooked-gemini"] not in out, out)
 finally:
     if pull:
         pull.close()

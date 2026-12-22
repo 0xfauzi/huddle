@@ -88,18 +88,33 @@ pub async fn run(opts: Options) -> Result<i32> {
     // Teammates' text is in it (the team's name, their people and machines): without characters that hide what is
     // there, and defanged where an agent may read it, as `huddle team` shows it. The report file is defanged always, as
     // whoever it is sent to may hand it to an agent.
-    let text = util::plain(&scrub(&render(&sections, util::now_ms(), &opts), &Scrub::here()));
+    let now = util::now_ms();
+    let text = util::plain(&scrub(&render(&sections, now, &opts), &Scrub::here()));
     print!("{}", crate::shown(&text));
     if let Some(file) = &opts.report {
         let path = if file.is_empty() { default_report() } else { PathBuf::from(file) };
-        std::fs::write(&path, crate::shown_to(false, &text))?;
+        std::fs::write(&path, report_text(&sections, now, &opts))?;
         println!("Report written to {} (read it before you send it).", util::tilde(&path.display().to_string()));
     }
     Ok(if sections.iter().flat_map(|s| &s.checks).any(|c| c.state == State::Problem) { 1 } else { 0 })
 }
 
+/// The report as `huddle doctor` prints it and `--report` writes it: without the home folder, the account's name or
+/// anything shaped like an email address, and defanged where an agent may read it.
+/// Runs the checks and writes the report to `path`, printing nothing: for an app entry whose page could not open.
+pub async fn write_report(path: &std::path::Path) -> Result<()> {
+    let opts = Options { report: None, peer: None, relays: Vec::new() };
+    let sections = checks(&opts).await;
+    std::fs::write(path, report_text(&sections, util::now_ms(), &opts))?;
+    Ok(())
+}
+
+pub fn report_text(sections: &[Section], now: i64, opts: &Options) -> String {
+    crate::shown_to(false, &util::plain(&scrub(&render(sections, now, opts), &Scrub::here())))
+}
+
 /// What the daemon said, or why it said nothing.
-enum Daemon {
+pub enum Daemon {
     Answered(Box<DoctorInfo>),
     /// It runs and answers, but not this question: an older version.
     Older,
@@ -127,14 +142,19 @@ async fn ask_daemon(peer: Option<String>) -> Daemon {
 }
 
 async fn checks(opts: &Options) -> Vec<Section> {
-    let daemon = ask_daemon(opts.peer.clone()).await;
+    sections(ask_daemon(opts.peer.clone()).await, opts).await
+}
+
+/// The checks, given what the daemon said. `huddle doctor` asks the daemon first; the daemon, for its page, answers
+/// itself (see `Daemon::health` in the daemon).
+pub async fn sections(daemon: Daemon, opts: &Options) -> Vec<Section> {
     let info = match &daemon {
         Daemon::Answered(i) => Some(i.as_ref()),
         _ => None,
     };
     let mut out = vec![huddle_section(&daemon)];
     out.push(network_section(info, opts).await);
-    out.push(agents_section(info));
+    out.push(agents_section(info).await);
     out.push(sessions_section(info));
     out.push(window_section(info));
     out
@@ -460,13 +480,15 @@ fn short_id(endpoint: &str) -> String {
     endpoint.chars().take(10).collect()
 }
 
-fn agents_section(info: Option<&DoctorInfo>) -> Section {
+async fn agents_section(info: Option<&DoctorInfo>) -> Section {
     let mut c = Vec::new();
     let Ok(exe) = setup::exe() else {
         c.push(Check::unknown("agents", "this program's own path is not known", "run huddle by its full path"));
         return Section { title: "Agents".into(), checks: c };
     };
-    let (found, missing) = setup::agent_checks(&exe, true);
+    // Each agent's `--version` runs and waits: off the async threads (the daemon answers its page with this too).
+    let (found, missing) =
+        tokio::task::spawn_blocking(move || setup::agent_checks(&exe, true)).await.unwrap_or_default();
     if found.is_empty() {
         c.push(Check::problem(
             "agents",

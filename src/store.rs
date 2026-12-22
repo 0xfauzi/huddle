@@ -1633,6 +1633,16 @@ impl Store {
     }
 
     /// The repositories `origin`'s events name (None: in no repository).
+    /// When each of `origin`'s sessions since `since` first did something, with its agent: the days an agent's
+    /// sessions ran, for the page.
+    pub fn activity_session_starts(&self, origin: &str, since: i64) -> Result<Vec<(String, i64)>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT agent, MIN(at) FROM activity WHERE origin = ?1 AND at >= ?2 GROUP BY agent, session ORDER BY 2",
+        )?;
+        let rows = statement.query_map(rusqlite::params![origin, since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn activity_repos(&self, origin: &str) -> Result<Vec<Option<String>>> {
         let mut statement = self.db.prepare_cached("SELECT DISTINCT repo FROM activity WHERE origin = ?1")?;
         let repos = statement.query_map([origin], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;

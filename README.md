@@ -22,7 +22,9 @@ It does not connect to Reason Network builds.
 **Install script** (macOS, Linux, Windows), once a release is published. It picks the archive for your computer,
 downloads it and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a
 folder of your own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on
-your PATH and changes nothing else. The repository is public, so a plain download works (if github.com refuses one,
+your PATH. On a computer with a desktop it then puts Huddle in your applications (`huddle setup --app`) and opens your
+Huddle page, where you start or join a team; later, open Huddle from your applications to come back to it. It needs
+no administrator rights. The repository is public, so a plain download works (if github.com refuses one,
 the script uses the GitHub CLI when you are signed in to it). Download the script, read it, then run it:
 
 ```sh
@@ -631,8 +633,9 @@ run `huddle doctor` and look under "Sessions seen". More in [DESIGN.md](DESIGN.m
 huddle leave && huddle setup --remove && rm -rf ~/.huddle && cargo uninstall huddle
 ```
 
-Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on Windows, delete
-`%LOCALAPPDATA%\Programs\huddle`).
+`huddle setup --remove` also takes Huddle out of your applications, and the copy of the program setup made when it ran
+from a download folder. Installed with the script: `rm ~/.local/bin/huddle` in place of `cargo uninstall huddle` (on
+Windows, delete `%LOCALAPPDATA%\Programs\huddle`).
 
 ## Build and test
 
@@ -642,6 +645,10 @@ cargo build && python3 tests/e2e/projects.py   # three machines on one box: what
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
+cargo build && python3 tests/e2e/hooks.py     # hooks and setup of five agents, the team link kept out of what agents read
+cargo build && python3 tests/e2e/names.py     # a session keeps its name and mail across restarts and computers
+cargo build && python3 tests/e2e/reconnect.py # a reconnect or a restart never delivers a message twice
+cargo build && python3 tests/e2e/open.py        # the app entry, the program's fixed place, the message, take off
 cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
 ```
 

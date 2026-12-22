@@ -23,11 +23,8 @@ impl Daemon {
         self.hooks_seen.lock().unwrap().insert(h.agent.clone(), seen);
     }
 
-    /// The daemon's side of `huddle doctor`. Changes nothing (it counts no usage either); `peer` dials that person's
-    /// machines now and waits for them.
-    pub(super) async fn doctor(self: &Arc<Self>, peer: Option<String>) -> DoctorInfo {
-        let team = self.team_state();
-        let net = self.net();
+    /// The last hook event of each agent here: seen since this daemon started, else from the activity log.
+    pub(super) fn hooks_known(&self) -> Vec<HookSeen> {
         let mut hooks: Vec<HookSeen> = self.hooks_seen.lock().unwrap().values().cloned().collect();
         let me = self.key.public().to_string();
         let stored = self.inner.lock().unwrap().store.activity_last_by_agent(&me).unwrap_or_default();
@@ -42,6 +39,15 @@ impl Daemon {
             }
         }
         hooks.sort_by(|a, b| a.agent.cmp(&b.agent));
+        hooks
+    }
+
+    /// The daemon's side of `huddle doctor`. Changes nothing (it counts no usage either); `peer` dials that person's
+    /// machines now and waits for them.
+    pub(super) async fn doctor(self: &Arc<Self>, peer: Option<String>) -> DoctorInfo {
+        let team = self.team_state();
+        let net = self.net();
+        let hooks = self.hooks_known();
         let peer = match (peer, &net) {
             (Some(asked), Some(net)) => Some(self.probe_person(net, asked).await),
             (Some(asked), None) => Some(PeerProbe { asked, machines: Vec::new() }),
@@ -55,7 +61,7 @@ impl Daemon {
             relays: net.as_ref().map(|n| n.relay_states()).unwrap_or_default(),
             own_relay: team.as_ref().is_some_and(|t| t.meta.body.relay.is_some()),
             way: net.as_ref().map(|n| n.way()),
-            lan: self.cfg.lan(),
+            lan: self.cfg().lan(),
             udp: net.as_ref().map(|n| n.udp()),
             machines: self.machines(),
             hooks,

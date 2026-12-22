@@ -650,8 +650,10 @@ fn message_text(v: &Value) -> Option<String> {
 /// Runs until its input closes and its last turn is done.
 pub fn run_stream(args: &[String]) {
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
-    let Some(session_id) = arg("--resume") else {
-        eprintln!("fake-claude-stream: --resume ID is needed");
+    // A session resumed, or a new one started with its id.
+    let new = arg("--resume").is_none();
+    let Some(session_id) = arg("--resume").or_else(|| arg("--session-id")) else {
+        eprintln!("fake-claude-stream: --resume ID or --session-id ID is needed");
         std::process::exit(2);
     };
     let cwd = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_else(|_| "/".into());
@@ -700,11 +702,13 @@ pub fn run_stream(args: &[String]) {
     let present: Vec<&str> =
         crate::live::DROPPED_VARS.iter().copied().filter(|v| std::env::var_os(v).is_some()).collect();
     s.note("args", &json!({ "args": args, "cwd": s.cwd, "dropped_vars_present": present }));
-    s.system("hook_started", json!({ "hook_name": "SessionStart:resume", "hook_event": "SessionStart" }));
-    s.hook("session-start", "SessionStart", json!({ "source": "resume" }));
+    let source = if new { "startup" } else { "resume" };
+    let hook_name = format!("SessionStart:{source}");
+    s.system("hook_started", json!({ "hook_name": hook_name, "hook_event": "SessionStart" }));
+    s.hook("session-start", "SessionStart", json!({ "source": source }));
     s.system(
         "hook_response",
-        json!({ "hook_name": "SessionStart:resume", "hook_event": "SessionStart",
+        json!({ "hook_name": hook_name, "hook_event": "SessionStart",
                                        "exit_code": 0, "outcome": "success" }),
     );
     loop {

@@ -19,7 +19,7 @@ impl Daemon {
             for candidate in candidates {
                 if g.store
                     .native_app_roots(&candidate.0.key)?
-                    .is_some_and(|roots| roots.iter().all(|root| !self.cfg.off_in(root)))
+                    .is_some_and(|roots| roots.iter().all(|root| !self.cfg().off_in(root)))
                 {
                     allowed.push(candidate);
                 }

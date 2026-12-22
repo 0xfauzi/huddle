@@ -30,7 +30,7 @@ async function call(path,body){let r;try{r=await fetch(path,opts(body))}catch(e)
  if(j&&j.said!=null)j.said=one(j.said);
  if(j&&j.error&&!j.said&&!j.confirm){const e=new Error(j.error);e.why=j.refusal?.kind||(j.live?'live':null)||j.why||null;e.data=j;throw e}return j}
 const ANSWERS=new Map();
-function expect(r){ANSWERS.set(r.code,r.answer)}
+function expect(r){ANSWERS.set(r.code,{answer:r.answer,id:r.id})}
 const get=(p,o)=>call(o?p+'?'+q(o):p),post=(p,b)=>call(p,b||{});
 /* a route the page reads only for more detail: when this Huddle has no such route yet, the page goes on without it */
 const maybe=p=>p.catch(e=>{if(e.why==='missing')return null;throw e});
@@ -79,11 +79,13 @@ function rightsOf(all,person){const live=(all||[]).filter(x=>x.state==='live');c
 HUD.api={
  onLost:f=>{lost=f},
  events:()=>fetch('/events',{headers:HDR(),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}),
- /* After a restart: the code from `{restart}` lets this page in again, with a new token. No token is sent: the old
-    one died with the old Huddle. */
- async resume(bye){const code=bye?.code;if(!code)return false;let r;try{r=await fetch('/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})}catch(e){return false}
-  if(!r.ok)return false;const j=await r.json().catch(()=>null);
-  const want=bye.answer||ANSWERS.get(code);if(!j||!j.token||!want||j.answer!==want)return false;ANSWERS.delete(code);TOKEN=j.token;return true},
+ /* After a restart: the code from `{restart:{code,id,answer}}` lets this page in again, with a new token. No token
+    is sent: the old one died with the old Huddle. The code's id goes first, and the code only to a server that says
+    the answer this page was given for it: a program that took the port in the gap never learns the code. */
+ async resume(bye){const code=bye?.code;if(!code)return false;const want=bye.answer||ANSWERS.get(code)?.answer,id=bye.id||ANSWERS.get(code)?.id;if(!want||!id)return false;
+  const ask=async b=>{try{const r=await fetch('/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});return r.ok?await r.json().catch(()=>null):null}catch(e){return null}};
+  const k=await ask({id});if(!k||k.answer!==want)return false;
+  const j=await ask({code});if(!j||!j.token||j.answer!==want)return false;ANSWERS.delete(code);TOKEN=j.token;if(j.me)HUD.resumedAs={me:j.me,machine:j.machine||null};return true},
  expectRestart:bye=>{if(bye?.code)expect(bye)},
  async alive(){try{const r=await fetch('/api/team',opts());return r.ok?true:r.status===403?'refused':false}catch(e){return false}},
 

@@ -10,6 +10,8 @@ stand-in versions, serves them from 127.0.0.1, and checks that install.sh:
 - reads a .sha256 file with Windows line ends, and takes `--dir=~/bin` as the home folder's bin;
 - fails with a plain message for a version that does not exist;
 - through a file:// URL too;
+- with a desktop (DISPLAY set), puts Huddle in the applications and opens the page (the program's own stand-in for the
+  browser: HUDDLE_NO_BROWSER), and says how to come back; with HUDDLE_NO_OPEN set, or no desktop, says what to type;
 - falls back to `gh release download` (a stand-in `gh` on PATH) when a plain download is refused, with the version
   named or not, and checks that download the same way (and says so when it lacks the .sha256); with gh not signed in,
   says what to do.
@@ -124,6 +126,25 @@ try:
     code, out = run(home, "v9.9.9", HUDDLE_DOWNLOAD_URL="file://" + REL)
     check("installs from a file:// URL", code == 0 and os.path.exists(os.path.join(home, ".local", "bin", "huddle")),
           out)
+
+    # With a desktop: Huddle goes in the applications and the page opens. The program starts a daemon in this HOME,
+    # stopped again here.
+    home = os.path.join(D, "home-desktop")
+    os.makedirs(home)
+    quiet = dict(HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1", HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json")
+    code, out = run(home, "v9.9.9", HUDDLE_DOWNLOAD_URL=URL, DISPLAY=":99", HUDDLE_NO_BROWSER="1", **quiet)
+    desktop = os.path.join(home, ".local", "share", "applications", "huddle.desktop")
+    launch = [l for l in out.splitlines() if l.strip().endswith(".html")]
+    check("with a desktop: Huddle is put in the applications and the page opens",
+          code == 0 and os.path.exists(desktop) and launch and os.path.exists(launch[-1].strip())
+          and "open Huddle from your applications" in out and "Next:" not in out, out)
+    subprocess.run([os.path.join(home, ".local", "bin", "huddle"), "stop"], capture_output=True, timeout=60,
+                   env={"HOME": home, "PATH": os.environ["PATH"], **quiet})
+    home = os.path.join(D, "home-no-open")
+    os.makedirs(home)
+    code, out = run(home, "v9.9.9", HUDDLE_DOWNLOAD_URL=URL, DISPLAY=":99", HUDDLE_NO_OPEN="1")
+    check("with HUDDLE_NO_OPEN: nothing opened, and it says what to type",
+          code == 0 and "Next:" in out and files_under(home) == [".local/bin/huddle"], out)
 
     # A plain download refused: the GitHub CLI, signed in, downloads instead. Its stand-in copies from REL and logs.
     fake = os.path.join(D, "fakebin")
