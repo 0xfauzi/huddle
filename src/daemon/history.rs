@@ -872,6 +872,11 @@ impl Daemon {
             x.label = e.ev.label.clone();
             x.agent = e.ev.agent.clone();
             x.end = e.ev.at;
+            if x.projects.is_empty()
+                && let (Some(repo), Some(t)) = (&e.ev.repo, &team)
+            {
+                x.projects = t.projects().iter().filter(|p| p.repos.contains(repo)).map(|p| p.name.clone()).collect();
+            }
             if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                 && let Some(t) = &e.ev.target
             {

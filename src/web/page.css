@@ -437,6 +437,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .st9{position:absolute;transform:translateY(-50%);font-size:12px;line-height:16px;color:var(--ink);background:var(--bg);padding:1px 3px;z-index:1;white-space:nowrap}
 .en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
 @media(max-width:899px){.en9m{display:flex;flex-direction:column;align-items:flex-start}.en9m>.w9a{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}}
+/* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
+.nw.sm{border-left:0}.nw.sm b{transform:translateX(-100%)}
 
 
 /* ---------- follow.js: later additions ---------- */
