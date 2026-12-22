@@ -27,6 +27,7 @@ mod joined;
 mod live;
 mod mcp;
 mod net;
+mod passkey;
 mod paths;
 mod project;
 mod proof;

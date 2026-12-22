@@ -105,6 +105,10 @@ pub struct TeamState {
     /// all of them, so nothing is ever replaced here.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub projects: BTreeMap<String, Signed<crate::project::ProjectEntry>>,
+    /// Kinds of computers, passkeys and the confirm origin (see [`crate::passkey::team`]): never pruned but for bind
+    /// requests, and whether an entry counts is worked out from all of it.
+    #[serde(default, skip_serializing_if = "crate::passkey::team::PasskeyState::is_empty")]
+    pub passkeys: crate::passkey::team::PasskeyState,
 }
 
 /// A join refused because one of the person's own computers should let this one in (another computer of the same
@@ -151,6 +155,7 @@ impl TeamState {
             link: None,
             attestations: BTreeMap::new(),
             projects: BTreeMap::new(),
+            passkeys: Default::default(),
         };
         state.put_member(key, key.public(), person, machine, true);
         state.new_link(key);
@@ -501,6 +506,7 @@ impl TeamState {
         }
         self.attestations.retain(|k, _| self.members.contains_key(k));
         changed |= self.merge_projects(other);
+        changed |= crate::passkey::team::merge(self, &other.passkeys);
         Ok(changed || self.attestations != proofs_before)
     }
 
@@ -516,6 +522,7 @@ impl TeamState {
             link: None,
             attestations: BTreeMap::new(),
             projects: BTreeMap::new(),
+            passkeys: Default::default(),
         };
         s.merge(other)?;
         let admitted = s.admitted();

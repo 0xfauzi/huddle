@@ -76,6 +76,7 @@ pub fn roster(t: &TeamState) -> TeamState {
     r.link = None;
     r.attestations.clear();
     r.projects.clear();
+    r.passkeys = Default::default();
     r
 }
 
@@ -369,6 +370,17 @@ fn reply(status: StatusCode, body: impl Into<Bytes>) -> Result<Response<BytesBod
         .map_err(|e| Box::new(e) as HyperError)
 }
 
+/// One of the passkey pages, with its headers.
+fn page_reply(path: &str) -> Result<Response<BytesBody>, HyperError> {
+    let (kind, body, csp) = crate::passkey::pages::serve(path).expect("the route checked it");
+    let mut r = Response::builder().status(StatusCode::OK).header("Content-Type", kind);
+    for (k, v) in crate::passkey::pages::headers(csp) {
+        r = r.header(k, v);
+    }
+    let body: BytesBody = Box::new(Full::new(Bytes::from_static(body)));
+    r.body(body).map_err(|e| Box::new(e) as HyperError)
+}
+
 async fn route(
     req: Request<Incoming>,
     relay: RelayServiceWithNotify,
@@ -377,6 +389,8 @@ async fn route(
     match (req.method(), req.uri().path()) {
         (&Method::GET, iroh_relay::http::RELAY_PATH) => relay.call(req).await,
         (&Method::GET, "/healthz") => reply(StatusCode::OK, "ok\n"),
+        // The passkey pages (`passkey::pages`).
+        (&Method::GET, p) if crate::passkey::pages::serve(p).is_some() => page_reply(p),
         (&Method::GET, "/") => reply(StatusCode::OK, "Huddle relay\n"),
         // iroh's latency check, and its captive portal check, which echoes a challenge.
         (&Method::GET, "/ping") => reply(StatusCode::OK, ""),

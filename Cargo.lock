@@ -1316,6 +1316,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "spki",
  "tokio",
  "tokio-rustls",
  "tokio-websockets",
