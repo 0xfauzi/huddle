@@ -1,26 +1,25 @@
 """A session's name stays with its conversation across daemon restarts, here and on the person's other machine.
 
-    cargo build && [HUDDLE_OLD_BIN=<an older huddle, e.g. 0.12.6>] \
-        env -u CLAUDE_CODE_MESSAGING_SOCKET python3 tests/e2e/names.py
+    cargo build && python3 tests/e2e/names.py
 
-Needs internet for the other machines (iroh relays/discovery). With an older build, it also checks terminals with an
-older engine in the team.
+The machines are on one computer and find each other on the local network: no internet needed. It also checks terminals
+with an older engine in the team, for which this build stands in with the feature turned off (HUDDLE_TEST_NO_FEATURE,
+debug builds only).
 """
 import json, os, re, socket, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from proofs import TRUST, proof, serve_relay_lists
+from leftovers import stop_at_exit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "debug", "huddle")
 D = tempfile.mkdtemp(prefix="huddle-names-")
 MACHINE = {"one": "laptop", "two": "desk", "three": "pad", "olga": "oldbox"}
-OLD = os.environ.get("HUDDLE_OLD_BIN")
 FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
-RELAYS_URL = serve_relay_lists({"all": ["sfo1", "iad1", "fra1", "sin1"]}) + "/all.json"
 PROJ = os.path.join(D, "proj")
 PROJ2 = os.path.join(D, "batch")
 results = []
+stop_at_exit(D)
 
 
 def check(name, ok, detail=""):
@@ -29,28 +28,62 @@ def check(name, ok, detail=""):
 
 
 def env(who, **extra):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+    # Nothing of an agent's session this may run in reaches the programs it starts; and no proxy to try a relay through.
+    agentish = ("CLAUDE", "CODEX", "AI_AGENT", "HUDDLE", "TINCAN", "CURSOR", "GEMINI", "COPILOT")
+    proxies = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")
+    e = {k: v for k, v in os.environ.items() if not k.startswith(agentish) and k.upper() not in proxies}
     e.update(HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"], CLAUDE_CONFIG_DIR=os.path.join(D, "claude"),
-             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_MDNS="1",
+             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=MACHINE[who],
              HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
-             HUDDLE_TRUST_KEYS=TRUST, HUDDLE_RELAYS_URL=RELAYS_URL,
+             HUDDLE_RELAYS_URL="http://127.0.0.1:9/none.json",
              HUDDLE_OSASCRIPT_BIN=os.path.join(FAKE_BIN, "osascript"), HUDDLE_CODEX_BIN=os.path.join(FAKE_BIN, "codex"))
+    if who == "olga":
+        # Stands in for an engine from before terminals were told apart by machine.
+        e["HUDDLE_TEST_NO_FEATURE"] = "terminals"
     e.update(extra)
     return e
 
 
 def cli(who, *args, **extra):
-    exe = OLD if who == "olga" else BIN
-    r = subprocess.run([exe, *args], env=env(who, **extra), capture_output=True, text=True, timeout=90, cwd=PROJ)
+    r = subprocess.run([BIN, *args], env=env(who, **extra), capture_output=True, text=True, timeout=90, cwd=PROJ)
     return (r.stdout + r.stderr).strip()
 
 
-def claude(who, event, sid, cwd=PROJ):
-    """A hook of a Claude Code session `sid` working in `cwd`; what it prints."""
-    payload = {"session_id": sid, "cwd": cwd}
-    r = subprocess.run([BIN, "hook", "claude-code", event], env=env(who), capture_output=True, text=True,
-                       input=json.dumps(payload), timeout=30, cwd=cwd)
+def hook(who, agent, event, sid, cwd=PROJ):
+    """A hook of `agent`'s session `sid` working in `cwd`; what it prints."""
+    r = subprocess.run([BIN, "hook", agent, event], env=env(who), capture_output=True, text=True,
+                       input=json.dumps({"session_id": sid, "cwd": cwd}), timeout=30, cwd=cwd)
     return r.stdout.strip()
+
+
+# Claude Code's conversations that are on: each is its MCP server, which registers it and hands it mail (its hooks only
+# feed the activity log, and print nothing).
+on = {}
+
+
+def begin(who, sid):
+    """Conversation `sid` starts, or is resumed; its address."""
+    hook(who, "claude-code", "session-start", sid)
+    on[who, sid] = Mcp(who, "claude-code", CLAUDE_CODE_SESSION_ID=sid)
+    on[who, sid].tool("list_team", {})
+    return name_of(who, sid)
+
+
+def end(who, sid):
+    on.pop((who, sid)).close()
+    hook(who, "claude-code", "session-end", sid)
+
+
+def mail(who, sid):
+    """What conversation `sid` finds in its inbox."""
+    return on[who, sid].tool("check_inbox", {})
+
+
+def words_for_me(who):
+    """The one-time words for another computer of `who`'s person."""
+    out = cli(who, "invite", "--me")
+    m = re.search(r"huddle join ([a-z]+(?:-[a-z]+){3})", out)
+    return m.group(1) if m else out
 
 
 def you_are(out):
@@ -111,42 +144,37 @@ for name in ("open", "xdg-open", "osascript", "notify-send", "codex"):
     os.chmod(os.path.join(FAKE_BIN, name), 0o755)
 
 try:
-    ep = {w: cli(w, "endpoint") for w in ("one", "two")}
-    out = cli("one", "init", "names", "--proof", proof("u_lars", "lars", ep["one"]), "--no-setup")
-    check("a team, signed in", "You are lars on laptop." in out, out)
+    out = cli("one", "init", "names", "--as", "lars", "--no-setup")
+    check("a team", "You are lars on laptop." in out, out)
 
     # --- one machine: restarts ---
     # Two Claude Code conversations, each with its hooks and its MCP server (which Claude Code gives the session id).
-    servers = {}
-    for sid in ("conv-a", "conv-b"):
-        claude("one", "session-start", sid)
-        servers[sid] = Mcp("one", "claude-code", CLAUDE_CODE_SESSION_ID=sid)
-        servers[sid].tool("list_team", {})
-    a, b = name_of("one", "conv-a"), name_of("one", "conv-b")
+    a, b = begin("one", "conv-a"), begin("one", "conv-b")
     check("two Claude Code conversations in one folder", (a, b) == ("lars/proj-claude", "lars/proj-claude-2"), (a, b))
     # Both end (Claude Code restarts), and so does the daemon.
-    for sid, server in servers.items():
-        server.close()
-        claude("one", "session-end", sid)
+    end("one", "conv-a")
+    end("one", "conv-b")
     out = cli("one", "send", "proj-claude", "bug report for conversation A")
     check("mail for the offline conversation waits for it, and the sender is told so",
           "it reaches that session when it's back" in out and "a new session that takes this name" not in out, out)
     cli("one", "stop")
     # After the restart a new conversation in the same folder registers first.
-    c = claude("one", "session-start", "conv-c")
-    check("…a new conversation after the restart gets the next free name", you_are(c) == "lars/proj-claude-3", c)
-    check("…and none of the other's mail", "bug report" not in c, c)
+    c = begin("one", "conv-c")
+    check("…a new conversation after the restart gets the next free name", c == "lars/proj-claude-3", c)
+    got = mail("one", "conv-c")
+    check("…and none of the other's mail", got.startswith("No messages."), got)
     out = cli("one", "status", "--name", "proj-claude", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="conv-c")
     wait = re.search(r"try again in about (\d+) minutes?\.", out)
     check("an explicit rename explains how soon to retry or recover the unseen name",
           "'proj-claude' has not reconnected since the daemon restart" in out
           and "Resume the original conversation" in out and "end it and retry" in out
           and wait is not None and 1 <= int(wait[1]) <= 360, out)
-    back = claude("one", "session-start", "conv-a")
-    check("the first conversation comes back as itself", name_of("one", "conv-a") == "lars/proj-claude", name_of("one", "conv-a"))
-    check("…and its mail reaches it", "bug report for conversation A" in back, back)
-    out = claude("one", "session-start", "conv-b")
-    check("so does the second, whose name was kept through the restart", you_are(out) == "lars/proj-claude-2", out)
+    out = begin("one", "conv-a")
+    check("the first conversation comes back as itself", out == "lars/proj-claude", out)
+    got = mail("one", "conv-a")
+    check("…and its mail reaches it", "bug report for conversation A" in got, got)
+    out = begin("one", "conv-b")
+    check("so does the second, whose name was kept through the restart", out == "lars/proj-claude-2", out)
     out = cli("one", "who")
     check("who lists each under its own name", all(n in out for n in ("proj-claude ", "proj-claude-2", "proj-claude-3")), out)
 
@@ -155,37 +183,36 @@ try:
     check("the original conversation names itself handoff", "You are lars/handoff." in out, out)
     out = cli("one", "status", "--name", "handoff", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="conv-c")
     check("a live owner keeps its name", "taken by a live session" in out, out)
-    claude("one", "session-end", "conv-a")
+    end("one", "conv-a")
     cli("one", "send", "handoff", "--fyi", "mail for the handoff")
     out = cli("one", "status", "--name", "handoff", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="conv-c")
     check("an explicit rename takes the offline name", "You are lars/handoff." in out, out)
-    got = claude("one", "stop", "conv-c")
+    got = mail("one", "conv-c")
     check("the new owner receives the queued mail", "mail for the handoff" in got, got)
-    back = claude("one", "session-start", "conv-a")
+    out = begin("one", "conv-a")
+    got = mail("one", "conv-a")
     check("the former owner resumes under a free name without that mail",
-          name_of("one", "conv-a") == "lars/proj-claude" and "mail for the handoff" not in back, back)
+          out == "lars/proj-claude" and got.startswith("No messages."), (out, got))
     cli("one", "send", "proj-claude", "--fyi", "for the resumed conversation")
-    got = claude("one", "stop", "conv-a")
+    got = mail("one", "conv-a")
     check("the resumed conversation receives new mail at its own address", "for the resumed conversation" in got, got)
-    claude("one", "session-end", "conv-a")
+    end("one", "conv-a")
     out = cli("one", "status", "--name", "auth", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="conv-c")
     check("…another name is fine", "You are lars/auth." in out, out)
     out = cli("one", "listen", "--as", "proj-claude", "--wait", "0")
     check("listen --as the offline conversation's name gets the next free one", "You are lars/proj-claude-3." in out, out)
 
-    # A headless run only its hooks saw couldn't be messaged: its name isn't kept from the next one.
+    # A run only its hooks saw, which they handed no mail: its name isn't kept from the next one.
     os.makedirs(PROJ2)
-    first = you_are(claude("one", "session-start", "run-1", cwd=PROJ2))
-    claude("one", "session-end", "run-1", cwd=PROJ2)
-    second = you_are(claude("one", "session-start", "run-2", cwd=PROJ2))
-    claude("one", "session-end", "run-2", cwd=PROJ2)
-    check("a one-shot run's name goes to the next run, not a suffix", first == second == "lars/batch-claude", (first, second))
+    first = you_are(hook("one", "gemini", "session-start", "run-1", cwd=PROJ2))
+    hook("one", "gemini", "session-end", "run-1", cwd=PROJ2)
+    second = you_are(hook("one", "gemini", "session-start", "run-2", cwd=PROJ2))
+    hook("one", "gemini", "session-end", "run-2", cwd=PROJ2)
+    check("a one-shot run's name goes to the next run, not a suffix", first == second == "lars/batch-gemini", (first, second))
 
     # Gemini is reached through its hooks only: once they hand it mail, its name is kept like any other.
     def gemini(event, sid):
-        r = subprocess.run([BIN, "hook", "gemini", event], env=env("one"), capture_output=True, text=True,
-                           input=json.dumps({"session_id": sid, "cwd": PROJ}), timeout=30, cwd=PROJ)
-        return r.stdout.strip()
+        return hook("one", "gemini", event, sid)
     gemini("session-start", "g1")
     g1 = until(lambda: cli("one", "who"), lambda o: "proj-gemini" in o)
     cli("one", "send", "proj-gemini", "for gemini g1")
@@ -263,17 +290,16 @@ try:
             replacement.close()
 
     # --- two machines of the same person ---
-    link = re.search(r"https://\S+/join/#\S+", cli("one", "link")).group(0)
-    out = cli("two", "join", link, "--proof", proof("u_lars", "lars", ep["two"]), "--no-setup")
+    out = cli("two", "join", words_for_me("one"), "--as", "lars", "--no-setup")
     check("lars's second computer joins", "Joined team names as lars on desk." in out, out)
     out = until(lambda: cli("two", "who"), lambda o: "proj-claude-2" in o)
     check("the second computer sees the first's sessions", "proj-claude-2" in out, out)
     # Its presence once proj-claude-2 is offline too: both names are kept on the first computer.
-    claude("one", "session-end", "conv-b")
+    end("one", "conv-b")
     out = until(lambda: cli("two", "who"), lambda o: "proj-claude-2" not in o)
     check("…and when one goes offline", "auth" in out and "proj-claude-2" not in out, out)
-    d = claude("two", "session-start", "conv-d")
-    check("a new conversation there gets none of the names kept on the first", you_are(d) not in ("lars/proj-claude", "lars/proj-claude-2"), d)
+    d = begin("two", "conv-d")
+    check("a new conversation there gets none of the names kept on the first", d.startswith("lars/proj-claude") and d not in ("lars/proj-claude", "lars/proj-claude-2"), d)
     out = cli("two", "status", "--name", "proj-claude", CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="conv-d")
     check("an explicit rename cannot take a name kept on another machine", "another of your machines" in out, out)
     # Each computer has its own terminal, whatever the other's is doing.
@@ -285,8 +311,9 @@ try:
     out = cli("two", "send", "lars/proj-claude", "from the desk")
     check("mail from there to the kept name goes to the first computer, for its conversation",
           "it reaches that session when it's back" in out, out)
-    back = until(lambda: claude("one", "session-start", "conv-a"), lambda o: "from the desk" in o, secs=20)
-    check("…which gets it when it's back, as itself", "from the desk" in back and name_of("one", "conv-a") == "lars/proj-claude", back)
+    out = begin("one", "conv-a")
+    back = until(lambda: mail("one", "conv-a"), lambda o: "from the desk" in o, secs=20)
+    check("…which gets it when it's back, as itself", "from the desk" in back and out == "lars/proj-claude", (out, back))
     check("…from the desk's terminal, by name", 'send_message to "lars/terminal@desk"' in back, back)
     out = cli("one", "send", "lars/terminal@desk", "--from", "proj-claude", "got it, desk")
     check("a reply to it goes to that computer", "→ lars/terminal" in out and "refused" not in out, out)
@@ -297,25 +324,25 @@ try:
 
     # An older engine can't tell two terminals of one person apart in a reply: while one is in the team, a second
     # terminal on at once is `terminal-2`, as before.
-    if OLD:
-        out = cli("olga", "join", link, "--as", "olga", "--no-setup")
-        check("an older engine joins", "Joined team names as olga on oldbox." in out, out)
-        until(lambda: cli("two", "team"), lambda o: re.search(r"olga\s+oldbox\s+(direct|relay)", o) is not None)
-        out = until(lambda: cli("two", "listen", "--as", "terminal", "--wait", "0"), lambda o: "terminal-2" in o)
-        check("…so the second computer's terminal, used again, is terminal-2", "You are lars/terminal-2." in out, out)
-        # With the older machine off, a new computer of lars's joins: never having heard from it, it still counts it.
-        cli("olga", "stop")
-        until(lambda: cli("one", "team"), lambda o: not re.search(r"olga\s+oldbox\s+(direct|relay)", o))
-        link = re.search(r"https://\S+/join/#\S+", cli("one", "link")).group(0)
-        out = cli("three", "join", link, "--proof", proof("u_lars", "lars", cli("three", "endpoint")), "--no-setup")
-        check("a third computer joins while the older one is off", "Joined team names as lars on pad." in out, out)
-        until(lambda: cli("three", "who"), lambda o: "terminal-2" in o)
-        out = cli("three", "listen", "--as", "terminal", "--wait", "0")
-        check("…and its terminal takes the next free name", "You are lars/terminal-3." in out, out)
+    link = re.search(r"huddle join (hd1-\S+)", cli("one", "link")).group(1)
+    out = cli("olga", "join", link, "--as", "olga", "--no-setup")
+    check("an older engine joins", "Joined team names as olga on oldbox." in out, out)
+    until(lambda: cli("two", "team"), lambda o: re.search(r"olga\s+oldbox\s+(direct|relay)", o) is not None)
+    out = until(lambda: cli("two", "listen", "--as", "terminal", "--wait", "0"), lambda o: "terminal-2" in o)
+    check("…so the second computer's terminal, used again, is terminal-2", "You are lars/terminal-2." in out, out)
+    # With the older machine off, a new computer of lars's joins: never having heard from it, it still counts it.
+    cli("olga", "stop")
+    until(lambda: cli("one", "team"), lambda o: not re.search(r"olga\s+oldbox\s+(direct|relay)", o))
+    out = cli("three", "join", words_for_me("one"), "--as", "lars", "--no-setup")
+    check("a third computer joins while the older one is off", "Joined team names as lars on pad." in out, out)
+    until(lambda: cli("three", "who"), lambda o: "terminal-2" in o)
+    out = cli("three", "listen", "--as", "terminal", "--wait", "0")
+    check("…and its terminal takes the next free name", "You are lars/terminal-3." in out, out)
 finally:
+    for server in on.values():
+        server.p.kill()
     for w in MACHINE:
-        if w != "olga" or OLD:
-            subprocess.run([OLD if w == "olga" else BIN, "stop"], env=env(w), capture_output=True, timeout=30)
+        subprocess.run([BIN, "stop"], env=env(w), capture_output=True, timeout=30)
 log = open(UNEXPECTED).read() if os.path.exists(UNEXPECTED) else ""
 check("nothing opened a browser or reached the real notifications", log == "", log)
 print(f"\n{sum(results)}/{len(results)} checks passed  (state in {D})")

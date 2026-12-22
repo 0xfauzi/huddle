@@ -14,7 +14,8 @@ def main():
         state = root / 'network'; executables = root / 'bin'; executables.mkdir()
         log = root / 'calls.jsonl'; fail = root / 'refuse'
         env = {k:v for k,v in os.environ.items() if not k.startswith(('CLAUDE','CODEX','GEMINI','HUDDLE','TINCAN'))}
-        env.update(HUDDLE_HOME=str(state),HUDDLE_NO_SERVICE='1',HUDDLE_NO_UPDATE='1',HUDDLE_NO_TRAY='1',HUDDLE_NO_MDNS='1',HUDDLE_MACHINE='fixture',PATH=str(executables)+os.pathsep+env.get('PATH',''),ANTIGRAVITY_PROBE_LOG=str(log),ANTIGRAVITY_PROBE_FAIL=str(fail))
+        home=root/'user';home.mkdir()
+        env.update(HOME=str(home),HUDDLE_HOME=str(state),HUDDLE_NO_SERVICE='1',HUDDLE_NO_UPDATE='1',HUDDLE_NO_TRAY='1',HUDDLE_NO_MDNS='1',HUDDLE_MACHINE='fixture',PATH=str(executables)+os.pathsep+env.get('PATH',''),ANTIGRAVITY_PROBE_LOG=str(log),ANTIGRAVITY_PROBE_FAIL=str(fail))
         api = executables / 'agentapi'
         api.write_text('#!/usr/bin/env python3\nimport os,sys,json\nif os.path.exists(os.environ["ANTIGRAVITY_PROBE_FAIL"]): sys.exit(1)\nwith open(os.environ["ANTIGRAVITY_PROBE_LOG"],"a") as f: print(json.dumps(sys.argv[1:]),file=f)\n')
         api.chmod(0o700)

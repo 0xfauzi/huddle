@@ -91,6 +91,17 @@ const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
 const HYPHEN_FONT: &[u8] = include_bytes!("../web/hyphen.woff2");
 
+/// The port the pages know, once the daemon before this one lets go of it; `None` when it does not in time.
+async fn bind_again(port: u16) -> Option<tokio::net::TcpListener> {
+    for _ in 0..PORT_TRIES {
+        match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            Ok(l) => return Some(l),
+            Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+        }
+    }
+    None
+}
+
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
 
@@ -1083,17 +1094,7 @@ impl Daemon {
         if !(0..LAUNCH_MS).contains(&age) || over.pages.is_empty() {
             return;
         }
-        let mut listener = None;
-        for _ in 0..PORT_TRIES {
-            match tokio::net::TcpListener::bind(("127.0.0.1", over.port)).await {
-                Ok(l) => {
-                    listener = Some(l);
-                    break;
-                }
-                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
-            }
-        }
-        let Some(listener) = listener else {
+        let Some(listener) = bind_again(over.port).await else {
             return super::log(&format!("port {} is taken: open pages do not come back", over.port));
         };
         {

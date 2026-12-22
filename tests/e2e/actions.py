@@ -375,10 +375,10 @@ try:
     cfg = os.path.join(H["alice"], "config.toml")
     with open(cfg, "a") as f:
         f.write("\n# my own note\nfuture_key = 7\n")
-    s, r = A.post("/api/settings", {"changes": {"activity.keep_days": 20, "inbound.default": "hold"}})
+    s, r = A.post("/api/settings", {"changes": {"activity.keep_days": 7, "inbound.default": "hold"}})
     t = text_of(cfg)
     check("settings that show teammates less are written at once, the file's comment and unknown key kept",
-          "said" in r and "confirm" not in r and "keep_days = 20" in t and "# my own note" in t
+          "said" in r and "confirm" not in r and "keep_days = 7" in t and "# my own note" in t
           and "future_key = 7" in t, f"{r}\n{t}")
     s, r = A.post("/api/settings", {"changes": {"share_paths": True, "inbound.people.bob": "accept"}})
     text, out = window(A, r)
@@ -386,6 +386,13 @@ try:
     check("two that show more share one window that names both",
           "full folder" in text and "bob's agents" in text and out.get("state") == "confirmed"
           and "share_paths = true" in t and "bob = \"accept\"" in t, f"{text}\n{out}\n{t}")
+    s, r = A.post("/api/settings", {"changes": {"activity.keep_days": 90, "history.keep_days": 10}})
+    at_once = text_of(cfg)
+    text, out = window(A, r)
+    check("keeping the activity log longer goes through the window, which says teammates can read further back",
+          "90 days, not 7" in text and "teammates" in text and "keep_days = 90" not in at_once
+          and "keep_days = 10" in at_once and out.get("state") == "confirmed" and "keep_days = 90" in text_of(cfg),
+          f"{text}\n{out}\n{at_once}")
     s, r = A.post("/api/settings", {"changes": {"port": 70000}})
     check("a value out of range is refused", "error" in r, r)
     old = pid("alice")

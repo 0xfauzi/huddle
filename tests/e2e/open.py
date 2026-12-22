@@ -13,7 +13,8 @@ to), and the debug build's stand-in for the message window (`HUDDLE_ALERT_BIN`) 
 - when no browser takes the page, and when Huddle cannot start, a message says so, with the file, the log and a report;
 - from the page, keeping Huddle running is refused with the reason when there is no user systemd here;
 - from the page, taking Huddle off removes the entry and the copy setup made, and Huddle stops;
-- `setup --remove` takes the entry away, and leaves a program in ~/.local/bin that setup did not put there.
+- `setup --remove` takes the entry away, and leaves a program in ~/.local/bin that setup did not put there, or that an
+  installer updated since setup did.
 Not covered: a real desktop (no display here), macOS and Windows, and a working systemd user session.
 """
 import hashlib, http.client, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
@@ -227,7 +228,7 @@ try:
     exec_line = next((l[5:] for l in text_of(entry).splitlines() if l.startswith("Exec=")), "")
     check("run from ~/Downloads, setup --app copies the program to ~/.local/bin and the entry runs that copy",
           code == 0 and "copied" in out and sha(fixed) == sha(BIN) and os.access(fixed, os.X_OK)
-          and shlex.split(exec_line)[2:3] == [fixed] and text_of(os.path.join(HH, "program-copy")).strip() == fixed,
+          and shlex.split(exec_line)[2:3] == [fixed] and text_of(os.path.join(HH, "program-copy")).splitlines()[:1] == [fixed],
           f"{code} {out} {exec_line}")
     code, out = run("setup", "--app", exe=dl)
     check("again from ~/Downloads: nothing copied, unchanged", code == 0 and "copied" not in out and "unchanged" in out,
@@ -249,6 +250,18 @@ try:
     code, out = run("setup", "--remove", HUDDLE_NO_SERVICE="1")
     check("setup --remove takes the entry away and leaves a program it did not copy",
           code == 0 and not os.path.exists(entry) and os.path.exists(fixed) and "removed" in out, out)
+    os.remove(fixed)
+    code, out = run("setup", "--app", exe=dl)
+    copied = "copied" in out and os.path.exists(fixed)
+    # As install.sh does it: another version, beside the old one and then renamed over it.
+    shutil.copy(BIN, fixed + ".new")
+    with open(fixed + ".new", "ab") as f:
+        f.write(b"a later version")
+    os.replace(fixed + ".new", fixed)
+    code, out = run("setup", "--remove", HUDDLE_NO_SERVICE="1")
+    check("setup --remove leaves the copy setup made once an installer updated it",
+          copied and code == 0 and os.path.exists(fixed) and "is left" in out
+          and not os.path.exists(os.path.join(HH, "program-copy")), out)
     stop_all()
 
     # Huddle cannot start: a message with the log and a report.

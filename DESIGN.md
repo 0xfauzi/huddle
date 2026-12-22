@@ -2950,7 +2950,9 @@ was refused (one run, Linux). Built:
   page's static key. It waits 400 ms (a choice) for these to go out, stops taking connections, and exits. When no
   service manager starts the next daemon, it starts one itself: with no service installed, `daemon --after`, which
   waits up to 30 s (a choice) for the lock and exits if another daemon got it first; with Windows' logon entry,
-  `daemon --service`, as before.
+  `daemon --service`, as before. A service manager restarts only a daemon it started: one started some other way, where
+  the service is installed, asks for the service to be started (`setup::start_service`; it waits for the lock), and
+  starts `daemon --after` when that is refused (`next_after` in `src/daemon/mod.rs`).
 - The next daemon reads the file first thing and deletes it, read or not. A file older than 60 s (the launch code's
   time) brings nothing back. It serves the same port (it tries for 4 s while the one before lets go), so the page
   stays on its own origin and every check stays as it was. `POST /resume {id}` answers with the answer for that code
@@ -3053,10 +3055,16 @@ This computer:
 - `GET /api/settings`, `POST /api/settings {changes, end_live?}`: the settings in config.toml the design shows,
   checked one by one (`src/settings.rs`) and written with `toml_edit`, so comments, order and keys this version does
   not know stay. A change that shows teammates more (more delivery, `share_paths`, `share_unmanaged`, capture on,
-  `grants.max_hours` up, `lan` on) goes through the window, all of them in one; the rest are written at once. Most
+  `activity.keep_days`, `activity.max_events` or `history.keep_days` up, `grants.max_hours` up, `lan` on) goes through
+  the window, all of them in one; the rest are written at once. Most
   apply in place; `lan`, `port`, `debug_log` and `tray` are read at start, so Huddle restarts for them (and the page
   comes back), refused while a live session would end unless `end_live`. One request does not mix a change that
-  restarts Huddle at once with one that needs the window: the restart would close the window first.
+  restarts Huddle at once with one that needs the window: the restart would close the window first. Why the three that
+  keep more: a teammate who may see a session asks this computer for its events as far back as `activity.keep_days`
+  and `activity.max_events` leave them, one who joins later or was offline too; and a guest of a live session shared
+  from its start gets the turns `history.keep_days` keeps. Raising one brings back nothing already deleted (events go
+  within a minute, turns within an hour). `activity.overlap_minutes` shows teammates nothing: each computer works
+  overlaps out for itself, from the events it may see.
 - `GET /api/folders`, `POST /api/folders {folder, off, end_live?}`: kept off at once; on again through the window.
   Both restart Huddle, as `huddle folder` does. `POST /api/relay {url, end_live?}`: through the window, then a
   restart.
@@ -3105,8 +3113,9 @@ macOS runs a quarantined app), setup first copies it to where the installers put
 `%LOCALAPPDATA%\Programs\huddle\huddle.exe`, through a file beside it and a rename (on Windows the running copy is
 renamed aside first), and points everything at the copy. `setup::exe()` then answers with that copy too, so later
 checks agree. A program anywhere else (a cargo or Homebrew folder, a build folder) stays where it is: copying it would
-leave an old copy behind at its next update. The copy's path is kept in `~/.huddle/program-copy`, so removal takes away
-the copy setup made and never one the installer or the person put there.
+leave an old copy behind at its next update. `~/.huddle/program-copy` keeps the copy's path, its
+content's hash and when it was written, so removal takes away the copy setup made only while it is as setup wrote it,
+and never one the installer or the person put there, before or since (install.sh updates the program in the same place).
 
 **Who writes them.** `huddle setup` writes the entry with the login service (and `init`, `join` and the guided setup
 with it); `huddle setup --app` writes only the entry, and is what install.sh and install.ps1 run before they open the
@@ -3129,7 +3138,7 @@ a unit test holds that no command that stops it is run then. `POST /api/agents/t
 agents and the gate's entries before the reply, then the entry, setup's copy and the service, and the daemon stops.
 The reply says the page closes.
 
-Measured in `tests/e2e/open.py` (Linux, no display: a stand-in opener and message; 17 checks, 3 to 4 s in the
+Measured in `tests/e2e/open.py` (Linux, no display: a stand-in opener and message; 18 checks, 3 to 7 s in the
 runs here). Not run: macOS, Windows, a Linux desktop, and a working systemd user session. The macOS code was
 type-checked and linted (`cargo clippy --target aarch64-apple-darwin`, with the C parts of dependencies stubbed, since
 there is no macOS SDK here); the Windows code was built and linted with the x86_64-pc-windows-gnu target.

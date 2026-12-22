@@ -645,6 +645,9 @@ cargo build && python3 tests/e2e/projects.py   # three machines on one box: what
 cargo build && python3 tests/e2e/joined.py      # five machines on one box: a hosted session, guests, suggestions
 cargo build && python3 tests/e2e/doctor.py      # two machines on one box: what doctor says, healthy and not
 cargo build && python3 tests/e2e/install.py     # install.sh against a local stand-in release: checksums, gh fallback
+cargo build && python3 tests/e2e/hooks.py     # hooks and setup of five agents, the team link kept out of what agents read
+cargo build && python3 tests/e2e/names.py     # a session keeps its name and mail across restarts and computers
+cargo build && python3 tests/e2e/reconnect.py # a reconnect or a restart never delivers a message twice
 cargo build && python3 tests/e2e/open.py        # the app entry, the program's fixed place, the message, take off
 cargo build && python3 tests/e2e/web.py         # the page in Chromium (Playwright), as host and guest, and its server
 ```

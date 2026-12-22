@@ -249,19 +249,30 @@ fn a_page_comes_back_only_from_the_page_itself() {
 
 /// One request on its own connection; the status and the body.
 async fn http(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
+    try_http(port, method, path, headers, body).await.unwrap()
+}
+
+/// `http`, where nothing may be serving the port.
+async fn try_http(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> std::io::Result<(u16, String)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
     for (k, v) in headers {
         req += &format!("{k}: {v}\r\n");
     }
     req += &format!("Content-Length: {}\r\n\r\n{body}", body.len());
-    s.write_all(req.as_bytes()).await.unwrap();
+    s.write_all(req.as_bytes()).await?;
     let mut got = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut got)).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut got)).await??;
     let text = String::from_utf8_lossy(&got).to_string();
     let status = text.get(9..12).and_then(|c| c.parse().ok()).unwrap_or(0);
-    (status, text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default())
+    Ok((status, text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default()))
 }
 
 /// A page opened on one daemon, and that daemon handing it over to the next (as a restart does).
@@ -352,16 +363,29 @@ async fn an_old_hand_over_brings_no_page_back() {
     assert!(new.web.lock().unwrap().server.is_none() && new.web.lock().unwrap().resumes.is_empty());
     let post = [("Origin", format!("http://127.0.0.1:{port}")), ("Content-Type", "application/json".into())];
     let post: Vec<(&str, &str)> = post.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let refused = tokio::time::timeout(Duration::from_secs(2), async {
-        tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err()
-    })
-    .await
-    .unwrap_or(true);
-    if !refused {
-        let (s, _) = http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await;
+    // Nothing of Huddle's serves the port now, so the request fails, at whichever step (the first daemon's listener is
+    // closed only once this test waits, so a connection may still be taken and then dropped). Should another program
+    // have taken the port meanwhile, it does not answer 200.
+    if let Ok((s, _)) = try_http(port, "POST", "/resume", &post, &json!({ "code": code }).to_string()).await {
         assert_ne!(s, 200);
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A page keeps its event stream open until the daemon exits, so the port has connections closed from this side only
+/// when the next daemon wants it. It gets it all the same (Windows, unlike the rest, binds without `SO_REUSEADDR`).
+#[tokio::test]
+async fn the_next_daemon_gets_the_port_while_a_page_holds_its_side_open() {
+    let first = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = first.local_addr().unwrap().port();
+    let page = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let (served, _) = first.accept().await.unwrap();
+    drop(served);
+    drop(first);
+    let next = bind_again(port).await.expect("the port, though the page has not closed its side");
+    let again = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    assert_eq!(next.accept().await.unwrap().1, again.local_addr().unwrap());
+    drop(page);
 }
 
 #[test]

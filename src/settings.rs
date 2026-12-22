@@ -152,7 +152,8 @@ fn on_off(b: bool) -> &'static str {
 }
 
 /// Checks a change to `key` against `now` (the config as it is), and says what it does. A change gives teammates more,
-/// and so `raises`, when it lets more of their messages through, shows them more of this computer, keeps a longer
+/// and so `raises`, when it lets more of their messages through, shows them more of this computer, keeps what they can
+/// ask this computer for longer (its activity log, and the kept turns a guest of a live session gets), makes a longer
 /// grant possible, or lets this computer be found on the local network.
 pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
     let int = |n: u64| Some(toml_edit::Value::from(n as i64));
@@ -224,11 +225,33 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
             }
             "activity.keep_days" => {
                 let n = number(v, key, 3650)?;
-                (int(n), false, format!("The activity log keeps {n} days."))
+                let before = u64::from(now.activity.keep_days);
+                let more = n > before;
+                let said = if more {
+                    format!(
+                        "The activity log keeps {n} days, not {before}: teammates who may see a session of yours, and \
+                         those who join later, can read what it did (tools used and files touched, never their text) \
+                         for up to {n} days. What was already deleted stays deleted."
+                    )
+                } else {
+                    format!("The activity log keeps {n} days.")
+                };
+                (int(n), more, said)
             }
             "activity.max_events" => {
                 let n = number(v, key, 10_000_000)?;
-                (int(n), false, format!("The activity log keeps at most {n} events."))
+                let before = now.activity.max_events as u64;
+                let more = n > before;
+                let said = if more {
+                    format!(
+                        "The activity log keeps at most {n} events, not {before}: teammates who may see a session of \
+                         yours, and those who join later, can read further back in what it did (tools used and files \
+                         touched, never their text). What was already deleted stays deleted."
+                    )
+                } else {
+                    format!("The activity log keeps at most {n} events.")
+                };
+                (int(n), more, said)
             }
             "activity.overlap_minutes" => {
                 let n = number(v, key, 24 * 60)?;
@@ -247,13 +270,24 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
             }
             "history.keep_days" => {
                 let n = number(v, key, u64::from(MAX_HISTORY_DAYS))?;
+                let before = u64::from(now.history.keep_days.min(MAX_HISTORY_DAYS));
+                let more = n > before;
                 (
                     int(n),
-                    false,
+                    more,
                     if n == 0 {
                         "Huddle keeps no turns of sessions here, and deletes those it kept.".into()
+                    } else if more {
+                        format!(
+                            "Huddle keeps the turns of sessions you were in for {n} days on this computer, not \
+                             {before}. People who join a live session of yours shared from its start are sent its kept \
+                             turns (prompts, replies, tools and files changed), so they can read up to {n} days back."
+                        )
                     } else {
-                        format!("Huddle keeps the turns of sessions you were in for {n} days, on this computer only.")
+                        format!(
+                            "Huddle keeps the turns of sessions you were in for {n} days, on this computer. Only people \
+                             who join a live session of yours are sent any."
+                        )
                     },
                 )
             }
@@ -395,6 +429,26 @@ mod tests {
         assert!(!raises("grants.max_hours", json!(2)));
         assert!(!raises("activity.capture", json!(false)));
         assert!(!raises("lan", json!(false)));
+        // Teammates ask this computer for what its activity log keeps, and guests of a live session get its kept turns.
+        // The defaults: 14 days, 50,000 events, 30 days.
+        for (k, same) in [("activity.keep_days", 14), ("activity.max_events", 50_000), ("history.keep_days", 30)] {
+            assert!(raises(k, json!(same + 1)), "{k} up");
+            assert!(!raises(k, json!(same)) && !raises(k, json!(same - 1)) && !raises(k, json!(0)), "{k} down");
+        }
+        let said = check(&now, "activity.keep_days", &json!(90)).unwrap().said;
+        assert!(said.contains("90 days, not 14") && said.contains("teammates"), "{said}");
+        // More days than count (a hand-written file) are no fewer than the most the page takes.
+        let year = Config { history: crate::config::HistoryConfig { keep_days: 1000 }, ..Config::default() };
+        assert!(!check(&year, "history.keep_days", &json!(MAX_HISTORY_DAYS)).unwrap().raises);
+        // Each computer works out overlaps for itself, from what it may see anyway; the rest stay on this computer.
+        for (k, v) in [
+            ("activity.overlap_minutes", json!(1000)),
+            ("port", json!(4000)),
+            ("debug_log", json!(true)),
+            ("tray", json!(true)),
+        ] {
+            assert!(!raises(k, v), "{k}");
+        }
         let held = Config { inbound: crate::config::Inbound { default: Policy::Hold, ..Default::default() }, ..now };
         assert!(check(&held, "inbound.default", &json!("accept")).unwrap().raises);
         assert!(check(&held, "inbound.people.bob", &json!("accept")).unwrap().raises);

@@ -169,6 +169,30 @@ async fn next_lock() -> Result<Option<util::Lock>> {
     }
 }
 
+/// Who starts the daemon that follows this one at a restart.
+#[derive(Debug, PartialEq)]
+enum Next {
+    /// The service manager, which started this one; or, with no page open, whoever needs one next.
+    Itself,
+    /// This one, as the logon entry does (Windows).
+    LogonEntry,
+    /// The service manager, asked by this one, which is not its own: the service may not be running.
+    Service,
+    /// This one, with `daemon --after`.
+    Own,
+}
+
+/// `installed`: the login service is; `as_service`: it started this daemon; `page`: an open page waits for the next.
+fn next_after(windows: bool, installed: bool, as_service: bool, page: bool) -> Next {
+    match (installed, page) {
+        // Windows has no service manager to bring us back: start the one that takes over once we're gone.
+        (true, _) if windows => Next::LogonEntry,
+        (true, true) if !as_service => Next::Service,
+        (false, true) => Next::Own,
+        _ => Next::Itself,
+    }
+}
+
 /// Keeps the menu bar icon up while we run. It exits 0 when the user hides it, and on its own when we exit.
 async fn tray() {
     let Ok(exe) = util::current_exe() else { return };
@@ -843,7 +867,8 @@ impl Daemon {
 
     /// Exits shortly (after the reply goes out). The service manager, or the next client, starts a fresh
     /// daemon, which picks up changed config and team state. Each open page is handed a one-use code to come back
-    /// with (see `web`), and when one is open and no service manager will start the next daemon, this one starts it.
+    /// with (see `web`), and when one is open and no service manager will start the next daemon by itself, this one
+    /// sees to it (`next_after`).
     fn restart_soon(self: &Arc<Self>) {
         let ends = self.restart_ends();
         if !ends.is_empty() {
@@ -857,12 +882,22 @@ impl Daemon {
                 tokio::time::sleep(web::HAND_OVER_WAIT).await;
             }
             this.shut_down().await;
-            // Windows has no service manager to bring us back: start the one that takes over once we're gone.
-            let service = crate::setup::service_installed();
-            if cfg!(windows) && service {
-                let _ = crate::client::start_daemon(true);
-            } else if handed && !service {
-                let _ = crate::client::start_next_daemon();
+            let as_service = AS_SERVICE.load(std::sync::atomic::Ordering::Relaxed);
+            match next_after(cfg!(windows), crate::setup::service_installed(), as_service, handed) {
+                Next::Itself => {}
+                Next::LogonEntry => {
+                    let _ = crate::client::start_daemon(true);
+                }
+                Next::Service => {
+                    // Already waiting for the lock, or started now to wait for it. Where it cannot be started (no
+                    // session of the service manager's here, say), a daemon of our own takes over.
+                    if paths::env_var_os("NO_SERVICE").is_some() || !crate::setup::start_service() {
+                        let _ = crate::client::start_next_daemon();
+                    }
+                }
+                Next::Own => {
+                    let _ = crate::client::start_next_daemon();
+                }
             }
             crate::debuglog::flush();
             std::process::exit(0);
@@ -949,6 +984,21 @@ mod tests {
     }
 
     /// `util::hostname` owns the order and has its own test; this is that the daemon hands it the config's name.
+    /// An open page comes back only if a daemon follows: the service manager restarts only a daemon it started.
+    #[test]
+    fn a_page_left_open_at_a_restart_always_gets_a_next_daemon() {
+        assert_eq!(next_after(false, true, true, true), Next::Itself);
+        assert_eq!(next_after(false, true, false, true), Next::Service);
+        assert_eq!(next_after(false, false, false, true), Next::Own);
+        // The service taken off from the page: nothing restarts the daemon it had started.
+        assert_eq!(next_after(false, false, true, true), Next::Own);
+        for (installed, as_service) in [(true, true), (true, false), (false, false)] {
+            assert_eq!(next_after(false, installed, as_service, false), Next::Itself);
+        }
+        assert_eq!(next_after(true, true, false, false), Next::LogonEntry);
+        assert_eq!(next_after(true, false, false, true), Next::Own);
+    }
+
     #[test]
     fn outside_a_team_the_machine_name_is_the_configs() {
         let d = test_daemon(named("Studio Box"));

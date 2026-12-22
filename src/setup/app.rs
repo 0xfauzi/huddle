@@ -63,10 +63,22 @@ pub fn running_transient(exe: &Path) -> bool {
     transient(exe, &home(), &temp_dir())
 }
 
-/// Where the record of setup's copy is kept: the path of the copy, so `setup --remove` takes away only a copy setup
-/// made (never one install.sh or the person put there).
+/// Where the record of setup's copy is kept: the path of the copy, and what it was (`stamp`), so `setup --remove` takes
+/// away only a copy setup made and nobody changed since (never one install.sh or the person put there, before or after).
 fn copy_record() -> PathBuf {
     paths::home().join("program-copy")
+}
+
+/// What tells the file setup wrote from one put in its place later: its content's hash, and when it was written (an
+/// installer may put the same version there again, and the file is then the installer's).
+fn stamp(path: &Path) -> Result<String> {
+    let at = std::fs::metadata(path)?.modified()?.duration_since(std::time::UNIX_EPOCH)?.as_nanos();
+    Ok(format!("{} {at}", blake3::hash(&std::fs::read(path)?).to_hex()))
+}
+
+fn record_copy(record: &Path, copy: &Path) -> Result<()> {
+    std::fs::write(record, format!("{}\n{}\n", copy.display(), stamp(copy)?))?;
+    Ok(())
 }
 
 /// The program setup points the agents, the service and the entry at: `exe`, or, when `exe` runs from a download
@@ -89,7 +101,7 @@ pub fn settle(exe: &Path, dry: bool) -> Result<(PathBuf, Option<String>)> {
     }
     copy_program(exe, &fixed)?;
     paths::ensure_home()?;
-    std::fs::write(copy_record(), fixed.display().to_string())?;
+    record_copy(&copy_record(), &fixed)?;
     Ok((fixed, Some(line)))
 }
 
@@ -123,17 +135,33 @@ fn copy_program(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Takes away the copy setup made, if it is still there and is not the program running (Windows cannot delete that).
-/// Returns a line for the report, or none when setup made no copy.
+/// Takes away the copy setup made, if it is still there, is as setup wrote it, and is not the program running (Windows
+/// cannot delete that). Returns a line for the report, or none when setup made no copy.
 pub fn forget_copy(dry: bool) -> Option<String> {
-    let path = PathBuf::from(std::fs::read_to_string(copy_record()).ok()?.trim());
+    forget_copy_in(&copy_record(), dry)
+}
+
+fn forget_copy_in(record: &Path, dry: bool) -> Option<String> {
+    let text = std::fs::read_to_string(record).ok()?;
+    let mut lines = text.lines();
+    let path = PathBuf::from(lines.next()?);
+    let written = lines.next();
     if !path.is_file() {
         if !dry {
-            let _ = std::fs::remove_file(copy_record());
+            let _ = std::fs::remove_file(record);
         }
         return None;
     }
     let shown = util_tilde(&path);
+    // Updated since (install.sh puts new versions in the same place), or a record that does not say what was written.
+    if written.is_none() || stamp(&path).ok().as_deref() != written {
+        if !dry {
+            let _ = std::fs::remove_file(record);
+        }
+        return Some(format!(
+            "{shown} is left: it is not the copy setup made (an installer or you put it there since)"
+        ));
+    }
     if dry {
         return Some(format!("would remove {shown} (the copy setup made)"));
     }
@@ -143,7 +171,7 @@ pub fn forget_copy(dry: bool) -> Option<String> {
     }
     match std::fs::remove_file(&path) {
         Ok(()) => {
-            let _ = std::fs::remove_file(copy_record());
+            let _ = std::fs::remove_file(record);
             Some(format!("removed {shown} (the copy setup made)"))
         }
         Err(e) => Some(format!("{shown} is left: {e}")),
@@ -433,6 +461,34 @@ fn write_ours(path: &Path, content: &str, run: bool) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// Windows paths, in whatever case and with either slash.
+    #[cfg(windows)]
+    #[test]
+    fn transient_is_downloads_desktop_and_temp_in_any_case() {
+        let home = Path::new(r"C:\Users\Ann");
+        let temp = Path::new(r"C:\Users\Ann\AppData\Local\Temp\");
+        for p in [
+            r"C:\Users\Ann\Downloads\huddle.exe",
+            r"c:\users\ann\downloads\huddle-x86_64\Huddle.EXE",
+            r"C:/Users/Ann/Downloads/huddle.exe",
+            r"C:\Users\Ann\Desktop\huddle.exe",
+            r"C:\Users\Ann\AppData\Local\Temp\huddle\huddle.exe",
+            r"C:\USERS\ANN\APPDATA\LOCAL\TEMP\huddle.exe",
+        ] {
+            assert!(transient(Path::new(p), home, temp), "{p}");
+        }
+        for p in [
+            r"C:\Users\Ann\AppData\Local\Programs\huddle\huddle.exe",
+            r"C:\Users\Ann\.cargo\bin\huddle.exe",
+            r"C:\Users\Ann\DownloadsOld\huddle.exe",
+            r"C:\Users\Ann\AppData\Local\Temporary\huddle.exe",
+            r"D:\Downloads\huddle.exe",
+        ] {
+            assert!(!transient(Path::new(p), home, temp), "{p}");
+        }
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn transient_is_downloads_desktop_temp_and_mounted_images() {
         let home = Path::new("/home/ann");
@@ -459,6 +515,42 @@ mod tests {
         ] {
             assert!(!transient(Path::new(p), home, temp), "{p}");
         }
+    }
+
+    #[test]
+    fn only_the_copy_setup_made_is_taken_away() {
+        let dir = std::env::temp_dir().join(format!("huddle-copy-{}", ulid::Ulid::generate()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (record, copy) = (dir.join("program-copy"), dir.join("huddle"));
+        let made = || {
+            std::fs::write(&copy, "version 1").unwrap();
+            record_copy(&record, &copy).unwrap();
+        };
+        // As setup left it: a dry run says so, then it goes, with its record.
+        made();
+        assert!(forget_copy_in(&record, true).unwrap().starts_with("would remove"));
+        assert!(copy.exists() && record.exists());
+        assert!(forget_copy_in(&record, false).unwrap().starts_with("removed"));
+        assert!(!copy.exists() && !record.exists());
+        // An installer put another version there: left, and no longer setup's.
+        made();
+        std::fs::write(&copy, "version 2").unwrap();
+        assert!(forget_copy_in(&record, true).unwrap().contains("is left"));
+        assert!(record.exists());
+        assert!(forget_copy_in(&record, false).unwrap().contains("is left"));
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "version 2");
+        assert!(!record.exists() && forget_copy_in(&record, false).is_none());
+        // The same version put there again is the installer's too.
+        made();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options().write(true).open(&copy).unwrap().set_modified(later).unwrap();
+        assert!(forget_copy_in(&record, false).unwrap().contains("is left"));
+        assert!(copy.exists());
+        // A record that does not say what was written.
+        std::fs::write(&record, copy.display().to_string()).unwrap();
+        assert!(forget_copy_in(&record, false).unwrap().contains("is left"));
+        assert!(copy.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

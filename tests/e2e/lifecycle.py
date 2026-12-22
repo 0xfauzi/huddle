@@ -17,7 +17,9 @@ alice (mbp) and eli (xps) start with no team. Checks:
   taken (taken); then eli joins with the link, and eli's page comes back after the restart, in the team;
 - in a team with others, joining is refused (other); leaving and joining in one go leaves, and the page comes back;
 - a folder change from a terminal (`huddle folder`) restarts the daemon and the open page comes back; `huddle stop`
-  stops it, and the page is not brought back.
+  stops it, and the page is not brought back;
+- the same with the login service installed but not running (a stand-in `systemctl`), on a daemon the service did not
+  start: the page comes back on the service's daemon when it can be started, and on one of Huddle's own when it cannot.
 """
 import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
@@ -28,6 +30,8 @@ PEOPLE = {"alice": "mbp", "eli": "xps"}
 H = {who: os.path.join(D, who) for who in PEOPLE}
 FAKE_BIN = os.path.join(D, "bin")
 results = []
+# Who has the login service (a stand-in systemctl); the rest are set not to touch it.
+with_service = set()
 T0 = time.time()
 print(f"Working folder (kept if a check fails): {D}", flush=True)
 
@@ -51,7 +55,9 @@ def env(who):
     # Machines on one computer, found on the local network: no relay, and no proxy to try one through.
     for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"):
         e.pop(k, None)
-    e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1",
+    if who not in with_service:
+        e["HUDDLE_NO_SERVICE"] = "1"
+    e.update(HUDDLE_HOME=H[who], HUDDLE_MACHINE=PEOPLE[who], HUDDLE_NO_UPDATE="1",
              HUDDLE_NO_TRAY="1", HOME=home(who), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"],
              CLAUDE_CONFIG_DIR=os.path.join(home(who), ".claude"), DO_NOT_TRACK="1", TERM="xterm",
              HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"),
@@ -59,8 +65,8 @@ def env(who):
     return e
 
 
-def cli(who, *args):
-    r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=180,
+def cli(who, *args, **extra):
+    r = subprocess.run([BIN, *args], env={**env(who), **extra}, capture_output=True, text=True, timeout=180,
                        stdin=subprocess.DEVNULL)
     return (r.stdout + r.stderr).strip()
 
@@ -269,6 +275,15 @@ with open(os.path.join(FAKE_BIN, "fake-confirm"), "w") as f:
             'while [ ! -f "$f" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done\n'
             '[ -f "$f" ] || exit 0\ncat "$f"\nrm -f "$f"\n')
 os.chmod(os.path.join(FAKE_BIN, "fake-confirm"), 0o755)
+# Says yes to all, and starts nothing, but `start` only while the file `service-starts` is there: then the unit's daemon.
+STARTS = os.path.join(D, "service-starts")
+with open(os.path.join(FAKE_BIN, "systemctl"), "w") as f:
+    f.write(f'#!/bin/sh\n[ "$2" = start ] || exit 0\n[ -f "{STARTS}" ] || exit 1\n'
+            f'setsid "{BIN}" daemon --service </dev/null >/dev/null 2>&1 &\nexit 0\n')
+with open(os.path.join(FAKE_BIN, "loginctl"), "w") as f:
+    f.write("#!/bin/sh\n")
+for name in ("systemctl", "loginctl"):
+    os.chmod(os.path.join(FAKE_BIN, name), 0o755)
 
 B = None
 try:
@@ -399,6 +414,30 @@ try:
     after = [p for p in after if f"HUDDLE_HOME={H['alice']}" in text_of(f"/proc/{p}/environ").replace("\0", " ")]
     check("`huddle stop` stops: no code, and nothing comes back", gone and A.bye() is None and not after
           and not alive(pid("alice")), f"{A.lines} {after}")
+
+    # ---- the login service is installed, and not running ----
+    with_service.add("alice")
+    # A PATH without this computer's agents: only the service is set up.
+    out = cli("alice", "setup", PATH=FAKE_BIN + os.pathsep + "/usr/bin:/bin")
+    units = os.path.join(home("alice"), ".config", "systemd", "user")
+    check("the login service is installed", os.path.isdir(units) and len(os.listdir(units)) == 1, out)
+
+    def command_of(p):
+        return text_of(f"/proc/{p}/cmdline").replace("\0", " ").strip()
+    for starts, what, how in ((False, "cannot be started", "daemon --after"), (True, "can", "daemon --service")):
+        A = Page("alice")
+        old = pid("alice")
+        check(f"the service {what}: a daemon that is not the service's serves the page",
+              alive(old) and not command_of(old).endswith("--service"), command_of(old))
+        if starts:
+            open(STARTS, "w").close()
+        # Asked for from the page: a command would start a daemon itself, for its own next request.
+        s, r = A.post("/api/settings", {"changes": {"debug_log": not starts}})
+        bye = r.get("restart") or {}
+        back = bye and A.resume(bye["code"], bye["answer"], limit=30, id=bye.get("id"))
+        now = pid("alice")
+        check(f"... and after a restart it comes back on `{how}`", back and now != old and command_of(now).endswith(how),
+              f"{r} / {back} / {command_of(now)}")
 finally:
     if B:
         B.close()
