@@ -661,7 +661,7 @@ PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowind
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]
+    a = sys.argv[1:] or ["story"]  # run bare, as every e2e script is: its checks
     if a[0] == "up":
         P = up(a[1], a[2], history="--no-history" not in a)
         P.B.close()
