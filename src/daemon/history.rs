@@ -615,6 +615,7 @@ impl Daemon {
                 } else {
                     None
                 },
+                last_at: last.map(|e| e.ev.at).or(row.map(|r| r.last_at)).unwrap_or(start),
                 online: online.get(&origin).copied().unwrap_or(false) || origin == me,
                 live,
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
@@ -741,22 +742,35 @@ impl Daemon {
                 at: m.sent_at,
             });
         }
-        for (key, a) in self.asks.lock().unwrap().iter() {
-            waiting.push(h::Waiting {
+        let mut questions: Vec<h::Waiting> = self
+            .asks
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(key, a)| h::Waiting {
                 kind: "question".into(),
                 id: key.clone(),
                 session: None,
                 from: a.asker.clone(),
                 text: a.question().to_string(),
                 at: a.at,
-            });
+            })
+            .collect();
+        {
+            let g = self.inner.lock().unwrap();
+            for q in &mut questions {
+                q.session = g.store.activity_session_of(&q.id).unwrap_or(None);
+            }
         }
+        waiting.append(&mut questions);
         waiting.extend(self.live_waiting());
         for a in self.approvals_list().inbound {
             waiting.push(h::Waiting {
                 kind: "approval".into(),
                 id: a.id.clone(),
-                session: None,
+                // The session the request names, only where it is the asking person's: a request cannot put itself
+                // on another person's session.
+                session: sessions.iter().any(|s| s.id == a.session && s.person == a.owner).then_some(a.session),
                 from: format!("{}/{}", a.owner, a.label),
                 text: format!("{}: {}", a.tool, a.summary),
                 at: a.deadline,
@@ -899,7 +913,7 @@ impl Daemon {
                 let text = super::confirm::ConfirmText {
                     action: format!("Pass on {}'s message to {}", m.from, m.to),
                     body: util::one_line(&util::plain(&m.body), 600),
-                    command: "the project view".into(),
+                    command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let ids = vec![id];
                 let started = self.begin_confirm(
@@ -922,11 +936,18 @@ impl Daemon {
                 let text = super::confirm::ConfirmText {
                     action: format!("Answer {} to an agent's question", if approve { "yes" } else { "no" }),
                     body: util::one_line(&question, 600),
-                    command: "the project view".into(),
+                    command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let started =
                     self.begin_confirm(text, Box::new(move |d: &Arc<Daemon>| d.answer_from_page(&id, approve, &note)))?;
                 Ok(h::ViewActed { said: "Confirm it in the window on this computer.".into(), confirm: Some(started) })
+            }
+            A::Approval { id } => {
+                let o = self.open_approval_on_page(&id)?;
+                let started = crate::proto::ConfirmStarted { ticket: o.ticket, code: o.code, secs: o.secs };
+                let said =
+                    format!("Request hash: {}. The window shows the same.", super::approver::hash_short(&o.hash));
+                Ok(h::ViewActed { said, confirm: Some(started) })
             }
             A::Revoke { grant } => plain(self.grant_revoke(Some(grant), None, None, false)?),
         }

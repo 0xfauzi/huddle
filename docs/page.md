@@ -79,6 +79,19 @@ At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: eve
   command still running after a stop is said under the state; settings that got looser show as "Nothing is sent now";
   a turn typed in the terminal is marked "in the terminal"; and "Let drive" gives way to "Cannot drive" with the reason
   while Codex does not run Huddle's gate hook.
+- **Stop, while a request waits.** "Claude is working" does not show then: it is not working. "Stop Claude" is under the
+  request, so that nothing cuts the black shape.
+- **Ask to join.** Offered on a running session of a teammate who has not given this person watch-full, if the session has
+  a name. It opens the talk box with "Please ask dana whether I can join this session." for this person to change or
+  send: it goes to that session's agent, as any message does, and gives no right. The host gives access from their own page.
+- **A teammate's request for approval.** "Open the window" opens the approval window and shows its code and the request's
+  hash; only that window answers. A request too long for the window to show whole is left to
+  `huddle approvals answer`, which shows all of it. The request is drawn on a session only if that session is the asking
+  person's.
+- **Waits with no strand.** A held message, question or request whose session is not in the day (for example, one whose
+  agent has closed) shows above the drawing.
+- **Where a strand ends.** This person's own Claude Code session that is no longer open ends at its last event, even
+  if it never said that it ended. A teammate's session of that kind cannot be told from an open one, and runs to now.
 - **The talk box.** "Let it finish first" and "Also show it to" in the reference have no daemon action behind them
   (`ViewAction::Write` takes the address, the text and a reply id), so the built box has the text and Send only.
 - **Earlier turns of a guest.** A guest's page shows what the live stream carries since the join; turns before the join

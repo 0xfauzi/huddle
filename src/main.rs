@@ -3037,6 +3037,7 @@ mod tests {
                 summary: "git push".into(),
                 deadline: now + 125_000,
                 opens: 0,
+                session: String::new(),
             }],
             outbound: vec![OutboundInfo {
                 id: "r2".into(),

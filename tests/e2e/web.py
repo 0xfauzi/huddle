@@ -759,6 +759,40 @@ try:
           not B.js("bob", "document.body.innerText.includes('alice drives')"), B.js("bob", "document.body.innerText.slice(0,600)"))
     check("bob's page shows none of alice's messages", B.js("bob", "!document.querySelector('#threads .hit')")
           and not B.js("bob", "document.body.innerText.includes('note 1 ')"))
+    # A teammate's approval, from bob's page: alice's gate asks, the request shows on her session's strand, its button
+    # opens the window, and only the window's answer lets the call run.
+    out = one_shot("bob", ["verify", "alice"])
+    out = one_shot("alice", ["grant", "bob", "approve", "--project", "web", "--for", "1h"])
+    check("alice gives bob approve", re.search(r"\(grant [0-9A-Z]{26}\)", out), out)
+    out = one_shot("alice", ["gate", "set", "web", "class:shell", "--approver", "bob"])
+    check("alice's gate asks bob before shell commands", "now wait for bob's approval" in out, out)
+    for allow in (True, False):
+        call = {"session_id": "busy3", "cwd": REPO, "permission_mode": "default", "hook_event_name": "PreToolUse",
+                "tool_name": "Bash", "tool_input": {"command": f"git push origin page-{allow}"},
+                "tool_use_id": f"toolu_page_{allow}"}
+        g = subprocess.Popen([BIN, "gate-hook", "claude-code", "--budget", "120"], env=env("alice"),
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        g.stdin.write(json.dumps(call).encode())
+        g.stdin.close()
+        row = "[...document.querySelectorAll('#proj .sess .en')].find(e=>e.innerText.includes('asks for your approval'))"
+        check(f"alice's request shows on her session's strand on bob's page ({allow})",
+              B.wait("bob", f"!!{row} && {row}.innerText.includes('page-{allow}')", 30)
+              and B.js("bob", "!document.querySelector('#stray')"), B.js("bob", "document.body.innerText.slice(0,1500)"))
+        shot(B, "bob", f"guest-approval-{allow}-1440")
+        check("and the call still waits", g.poll() is None)
+        B.js("bob", f"{row}.querySelector('button').click()")
+        check("its button opens the window and shows the code", B.wait("bob", f"!!{row}?.querySelector('.cw9')", 15),
+              B.js("bob", "document.body.innerText.slice(0,1500)"))
+        code = re.search(r"Type (\w{4}) ", B.js("bob", f"{row}.querySelector('.cw9').textContent")).group(1)
+        time.sleep(1)
+        check("opening it answered nothing", g.poll() is None)
+        write_answer("bob", f"allow\n{code}\n" if allow else "refuse\n\nnot today")
+        g.wait(timeout=60)
+        said = g.stdout.read().decode()
+        check("allowed in the window, the call runs" if allow else "refused in the window, the call is denied with the note",
+              (g.returncode == 0 and "deny" not in said) if allow else (g.returncode == 2 and '"deny"' in said and "not today" in said),
+              (g.returncode, said, g.stderr.read().decode()[-500:]))
+        check("and the request leaves the page", B.wait("bob", f"!{row}", 20))
     # The longest frame of each transition.
     first = B.js("alice", "document.querySelector('#proj .sess .nm9')?.textContent")
     for name, sel in [("project to session", f"#proj [data-s=\"{S}\"] .nm9"), ("session to turn", "#map .ask"),

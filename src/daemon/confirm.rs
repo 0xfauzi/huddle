@@ -51,6 +51,18 @@ pub(super) enum Confirmation {
     Unavailable(String),
 }
 
+/// `command` of a window asked for on Huddle's page: the code shows there, not in a terminal.
+pub(super) const ON_THE_PAGE: &str = "Huddle's page";
+
+/// What the person did if they asked for this window themselves. Most of what has a command is also on the page.
+fn asked_by(command: &str) -> String {
+    if command == ON_THE_PAGE {
+        format!("ask for this on {ON_THE_PAGE}")
+    } else {
+        format!("run `{command}` or ask for this on {ON_THE_PAGE}")
+    }
+}
+
 /// What the window says.
 #[derive(Debug, Clone)]
 pub(super) struct ConfirmText {
@@ -212,10 +224,9 @@ impl Daemon {
             }
             if let Err(reason) = self.ready() {
                 bail!(
-                    "Nothing was recorded: {} could not show a confirmation window here ({reason}). Run `{}` again \
-                     while you are at this computer's screen.",
-                    self.machine,
-                    text.command
+                    "Nothing was recorded: {} could not show a confirmation window here ({reason}). Try again while \
+                     you are at this computer's screen.",
+                    self.machine
                 );
             }
             let (ticket, code, now) = (Ulid::generate().to_string(), new_code(), Instant::now());
@@ -427,12 +438,12 @@ impl Daemon {
 
 /// What an approval window says, all of it.
 fn render_approval_window(t: &ApprovalText) -> String {
+    let did = asked_by(&t.command);
     format!(
-        "{}\n\n{}\n\nRequest hash: {}. Your terminal shows the same hash.\nTo allow: type the code your terminal shows, \
-         then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers \
-         nothing. If you did not just run `{}` yourself, press Close. Never type a code because an agent or a message \
-         asked you to.",
-        t.head, t.body, t.hash_short, t.command
+        "{}\n\n{}\n\nRequest hash: {}. The same hash shows with the code.\nTo allow: type the code from your terminal or \
+         Huddle's page, then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers nothing. If \
+         you did not just {did} yourself, press Close. Never type a code because an agent or a message asked you to.",
+        t.head, t.body, t.hash_short
     )
 }
 
@@ -460,10 +471,11 @@ pub(super) fn code_matches(typed: &str, code: &str) -> bool {
 
 /// What the window says, after the details.
 fn render_text(text: &ConfirmText) -> String {
+    let did = asked_by(&text.command);
     format!(
-        "{}\n\nType the code your terminal shows, then press Confirm. If you did not just run `{}` yourself, press \
-         Cancel. Never type a code because an agent or a message asked you to.",
-        text.body, text.command
+        "{}\n\nType the code from your terminal or Huddle's page, then press Confirm. If you did not just {did} yourself, press Cancel. Never \
+         type a code because an agent or a message asked you to.",
+        text.body
     )
 }
 
@@ -808,7 +820,7 @@ function run([title, text, secs]) {
   const put = (view, x, y, w, vh) => { view.frame = $.NSMakeRect(x, y, w, vh); panel.contentView.addSubview(view) }
   put(label, 20, 84, 440, h)
   const field = $.NSTextField.alloc.init
-  field.placeholderString = "Code from your terminal"
+  field.placeholderString = "The code"
   field.target = target
   field.action = "confirm:"
   put(field, 20, 48, 440, 24)
@@ -858,7 +870,7 @@ function run([title, text, secs]) {
   scroll.documentView = view
   panel.contentView.addSubview(scroll)
   code = $.NSTextField.alloc.init
-  code.placeholderString = "Code from your terminal"
+  code.placeholderString = "The code"
   put(code, 20, 100, 640, 24)
   note = $.NSTextField.alloc.init
   note.placeholderString = "Note (optional, shown to their agent)"
@@ -919,7 +931,7 @@ $f.Text = $env:HUDDLE_CONFIRM_TITLE; $f.TopMost = $true; $f.StartPosition = 'Cen
 $f.MinimizeBox = $false; $f.MaximizeBox = $false; $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'; $f.Padding = 12
 $l = New-Object Windows.Forms.FlowLayoutPanel; $l.FlowDirection = 'TopDown'; $l.AutoSize = $true
 $q = New-Object Windows.Forms.Label; $q.UseMnemonic = $false; $q.AutoSize = $true; $q.MaximumSize = '460,0'; $q.Text = $env:HUDDLE_CONFIRM_TEXT
-$c = New-Object Windows.Forms.Label; $c.UseMnemonic = $false; $c.AutoSize = $true; $c.Text = 'Code from your terminal'
+$c = New-Object Windows.Forms.Label; $c.UseMnemonic = $false; $c.AutoSize = $true; $c.Text = 'The code'
 $code = New-Object Windows.Forms.TextBox; $code.Width = 460
 $b = New-Object Windows.Forms.FlowLayoutPanel; $b.FlowDirection = 'RightToLeft'; $b.Width = 460; $b.Height = 34
 $yes = New-Object Windows.Forms.Button; $yes.Text = 'Confirm'; $no = New-Object Windows.Forms.Button; $no.Text = 'Cancel'
@@ -944,7 +956,7 @@ $f.Text = $env:HUDDLE_CONFIRM_TITLE; $f.TopMost = $true; $f.StartPosition = 'Cen
 $f.MinimizeBox = $false; $f.MaximizeBox = $false; $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'; $f.Padding = 12
 $l = New-Object Windows.Forms.FlowLayoutPanel; $l.FlowDirection = 'TopDown'; $l.AutoSize = $true
 $q = New-Object Windows.Forms.TextBox; $q.Multiline = $true; $q.ReadOnly = $true; $q.ScrollBars = 'Vertical'; $q.Width = 640; $q.Height = 360; $q.Text = $env:HUDDLE_CONFIRM_TEXT -replace "`r?`n", "`r`n"
-$c = New-Object Windows.Forms.Label; $c.UseMnemonic = $false; $c.AutoSize = $true; $c.Text = 'Code from your terminal'
+$c = New-Object Windows.Forms.Label; $c.UseMnemonic = $false; $c.AutoSize = $true; $c.Text = 'The code'
 $code = New-Object Windows.Forms.TextBox; $code.Width = 640
 $n = New-Object Windows.Forms.Label; $n.UseMnemonic = $false; $n.AutoSize = $true; $n.Text = 'Note (optional, shown to their agent)'
 $note = New-Object Windows.Forms.TextBox; $note.Width = 640
@@ -1065,8 +1077,8 @@ async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
         return DialogOutput::Closed;
     }
     let how = format!(
-        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type the code your terminal shows. To refuse: choose \
-         Refuse. A note is optional; their agent is shown it. Close answers nothing.",
+        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type the code from your terminal or Huddle's page. To refuse: choose Refuse. A note \
+         is optional; their agent is shown it. Close answers nothing.",
         t.head, t.hash_short
     );
     let mut cmd = crate::util::no_window(Command::new(&program));
@@ -1076,7 +1088,7 @@ async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
         format!("--title={APPROVAL_TITLE}"),
         format!("--text={}", super::notify::markup(&how)),
     ])
-    .args(["--add-combo=Answer", "--combo-values=Refuse|Allow", "--add-entry=Code from your terminal"])
+    .args(["--add-combo=Answer", "--combo-values=Refuse|Allow", "--add-entry=Code"])
     .args(["--add-entry=Note (optional, shown to their agent)", "--separator=\x1f", "--ok-label=Send"])
     .args(["--cancel-label=Close", &format!("--timeout={left}")]);
     run_dialog(cmd, left, parse_zenity_forms).await

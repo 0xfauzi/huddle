@@ -593,6 +593,7 @@ impl Daemon {
                     summary: summary(&r.tool, &i.input),
                     deadline: r.deadline,
                     opens: opens(&r.id),
+                    session: r.session.clone(),
                 }
             })
             .collect();

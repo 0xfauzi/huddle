@@ -799,6 +799,9 @@ pub struct SessionView {
     pub start: i64,
     /// Its last event, or None while it is running.
     pub end: Option<i64>,
+    /// Its last event, running or not.
+    #[serde(default)]
+    pub last_at: i64,
     pub online: bool,
     pub live: bool,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
@@ -935,6 +938,8 @@ pub enum ViewAction {
         #[serde(default)]
         note: String,
     },
+    /// Opens the approval window for a teammate's request. It answers nothing: only the window does.
+    Approval { id: String },
     /// Takes back a right this person gave, at once.
     Revoke { grant: String },
 }

@@ -352,6 +352,16 @@ impl Daemon {
     /// Opens an approval window for the request `id`, or the one with the earliest deadline: the ticket and code, and
     /// all of what the terminal shows.
     pub(super) fn open_approval(self: &Arc<Self>, id: Option<String>) -> Result<ApprovalOpened> {
+        self.open_approval_from(id, false)
+    }
+
+    /// `open_approval` for Huddle's page. The page shows the code, not all of the request as a terminal does, so a
+    /// request that the window would cut is left to the terminal.
+    pub(super) fn open_approval_on_page(self: &Arc<Self>, id: &str) -> Result<ApprovalOpened> {
+        self.open_approval_from(Some(id.to_string()), true)
+    }
+
+    fn open_approval_from(self: &Arc<Self>, id: Option<String>, page: bool) -> Result<ApprovalOpened> {
         let team = self.team_state().ok_or_else(|| anyhow!("Nothing was answered: this machine is in no team."))?;
         let domain = grant::domain(&team);
         let now = util::now_ms();
@@ -375,8 +385,18 @@ impl Daemon {
             bail!("Too little time is left to answer this request.");
         }
         self.grantee_holds(&team, &domain, &entry.grant, &r, now).map_err(|w| anyhow!("Nothing was answered: {w}."))?;
-        let window = self.approval_text(&team, &entry, now, MAX_SHOWN_CHARS);
+        let mut window = self.approval_text(&team, &entry, now, MAX_SHOWN_CHARS);
         let terminal = self.approval_text(&team, &entry, now, usize::MAX);
+        if page {
+            if window.body != terminal.body {
+                bail!(
+                    "This request is too long for the window to show whole. Run `{CLI} approvals answer {}` in a \
+                     terminal, which shows all of it.",
+                    r.id
+                );
+            }
+            window.command = super::confirm::ON_THE_PAGE.into();
+        }
         let text = format!("{}\n\n{}", terminal.head, terminal.body);
         let hash = approval::request_hash(&domain, &r);
         let secs = CONFIRM_SECS.min(u64::try_from(left - 5).unwrap_or(0));
@@ -647,6 +667,75 @@ mod tests {
         assert_eq!((last.kind.as_str(), last.request.as_deref()), ("expired_unanswered", Some(r.body.id.as_str())));
         assert!(w.b.open_approval(Some(r.body.id.clone())).is_err());
         const { assert!(MAX_WAIT_SECS < 600) };
+    }
+
+    /// The page: a request shows on the asking session's strand, never on another person's, and its button opens the
+    /// window, which alone answers.
+    #[tokio::test]
+    async fn the_page_shows_a_request_on_its_session_and_only_opens_the_window() {
+        use crate::history::ViewAction;
+        let w = world();
+        let (r, input) = request(&w, &w.a.key);
+        assert_eq!(ask_b(&w, r.clone(), input), "queued");
+        let waits = |d: &Daemon| {
+            let v = d.view(None, None, None).unwrap();
+            v.waiting.into_iter().find(|x| x.kind == "approval").expect("the request waits")
+        };
+        // The session is one this machine knows nothing of, then another person's: named on neither.
+        assert_eq!(waits(&w.b).session, None);
+        let ev = |origin: String, person: &str| crate::activity::Event {
+            id: 0,
+            origin,
+            person: person.into(),
+            received_at: util::now_ms(),
+            ev: crate::activity::WireEvent {
+                session: r.body.session.clone(),
+                seq: 1,
+                at: util::now_ms() - 1000,
+                label: "api-claude".into(),
+                agent: "claude-code".into(),
+                repo: Some("acme/api".into()),
+                kind: "start".into(),
+                tool: None,
+                class: None,
+                target: None,
+            },
+        };
+        let put = |e| w.b.inner.lock().unwrap().store.activity_insert(&[e]).unwrap();
+        put(ev(w.air.public().to_string(), "carol"));
+        assert_eq!(waits(&w.b).session, None);
+        put(ev(w.a.key.public().to_string(), "alex"));
+        assert_eq!(waits(&w.b).session.as_ref(), Some(&r.body.session));
+
+        // The button: a window with the page's words, and nothing answered by opening it.
+        let act = |id: &str| w.b.view_act(ViewAction::Approval { id: id.into() });
+        assert!(act("01NOTTHERE").await.is_err());
+        let code = at_the_screen(&w.b, true, "");
+        let opened = act(&r.body.id).await.unwrap();
+        assert!(
+            opened
+                .said
+                .contains(&hash_short(&approval::request_hash(&grant::domain(&w.b.team_state().unwrap()), &r.body)))
+        );
+        let c = opened.confirm.unwrap();
+        assert_eq!(inbox(&w.b), 1);
+        *code.lock().unwrap() = c.code.clone();
+        let s = w.b.confirm_wait(&c.ticket, 5).await.unwrap();
+        assert_eq!(s.state, ConfirmState::Confirmed, "{s:?}");
+        assert_eq!(inbox(&w.b), 0);
+
+        // One the window would cut is left to the terminal.
+        let long = approval::canonical_json(&serde_json::json!({"command": "x".repeat(MAX_SHOWN_CHARS + 1)}));
+        let (r, _) = request(&w, &w.a.key);
+        let mut body = r.body;
+        body.input_hash = approval::input_hash(&long);
+        body.input_len = long.len() as u64;
+        let domain = grant::domain(&w.a.team_state().unwrap());
+        let r = Signed::new(body, &w.a.key, &domain, REQUEST_KIND);
+        assert_eq!(ask_b(&w, r.clone(), long), "queued");
+        let e = act(&r.body.id).await.unwrap_err().to_string();
+        assert!(e.contains("approvals answer"), "{e}");
+        assert_eq!(inbox(&w.b), 1);
     }
 
     #[tokio::test]

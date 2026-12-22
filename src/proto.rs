@@ -1010,6 +1010,9 @@ pub struct InboundInfo {
     pub deadline: i64,
     /// How many windows were opened for it.
     pub opens: u8,
+    /// The owner's session it is of (its activity id), as the request says.
+    #[serde(default)]
+    pub session: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
