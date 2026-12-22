@@ -170,7 +170,9 @@ function more(){const s=M.settings,os=HUD.state?.os,sec=h('section',{cls:'sec9',
 const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':b>=1e3?Math.round(b/1e3)+' KB':b+' bytes';
 
 /* the relay the team goes through, for the whole team: one of the team's computers, its own server, or none yet */
-function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{cls:'rl9b'});const cd=D.code('relay');
+function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{cls:'rl9b'});
+ /* the window's code goes once the team's relay is no longer the one it was asked from: answered, and Huddle started again */
+ const was=R.kind+' '+(R.url||'');if(D.code('relay')&&ui.relayFrom!=null&&ui.relayFrom!==was)D.hide('relay');const cd=D.code('relay');
  /* whose computer carries it, when Huddle knows that from the addresses teammates' computers are reached at; else
     the address alone, and who chose it: never "a server" when it may be someone's computer */
  const pc=R.computer,by=R.chosen_by,url=h('span',{cls:'mono'},String(R.url||'').replace(/^https?:\/\//,''));
@@ -188,7 +190,7 @@ function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HU
    b.append(sent('Its address: ',D.field('sm mono ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;r.test=null},enter:test}),' ',D.btn('Test it',test,'k o s')),r.test?h('p',{cls:r.test==='ok'?'say did9':'bad',role:'status'},r.said||''):null)}
   if(r.kind==='none')b.append(D.say('Computers that cannot reach each other directly do not connect, and the Team page says which.','m'));
   const ok=r.kind&&!(r.kind==='own'&&r.test!=='ok')&&!(r.kind==='here'&&!r.address.trim());
-  b.append(D.row(ok?D.win(D.btn('Use it',async()=>{const rel=r.kind==='own'?{kind:'own',url:r.url.trim()}:r.kind==='here'?{kind:'here',address:r.address.trim()}:{kind:'none'};const x=await D.ask('relay',API.relay(rel));if(x.ok){ui.relayEdit=false;C.redraw()}},'k s')):null,D.lnk('Cancel',()=>{ui.relayEdit=false;C.redraw()})))}
+  b.append(D.row(ok?D.win(D.btn('Use it',async()=>{const rel=r.kind==='own'?{kind:'own',url:r.url.trim()}:r.kind==='here'?{kind:'here',address:r.address.trim()}:{kind:'none'};ui.relayFrom=was;const x=await D.ask('relay',API.relay(rel));if(x.ok){ui.relayEdit=false;C.redraw()}},'k s')):null,D.lnk('Cancel',()=>{ui.relayEdit=false;C.redraw()})))}
  return b}
 
 /* the signed record of approvals on this computer: rows to read where Huddle gives them; a copy to save and check */
