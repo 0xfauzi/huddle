@@ -153,10 +153,17 @@ pub enum Event {
         outcome: String,
     },
     /// A quiet line: `mode-restored`, `self-stopped`, `open-elsewhere`, `open-closed`, `refused`, `not-kept`, `driver`,
-    /// `joined`, `left`, `stopped`, `still-running`, `gate`, `note`.
+    /// `joined`, `left`, `stopped`, `still-running`, `gate`, `note`, `files`.
+    /// `files`: the changed files of turn `turn`, by name and line counts, once the host's machine counted them from
+    /// its snapshots (after the turn's end); a guest's page has no other way to know them. Older builds read it as a
+    /// quiet line and leave `turn` and `files` out.
     Notice {
         kind: String,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        turn: Option<u64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<EarlierFile>,
     },
     /// The live session is over. `reopen`: the command that goes on with it alone.
     Ended {
@@ -605,7 +612,17 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
             i.acting = false;
             Event::Info { info: Box::new(i) }
         }
-        Event::Notice { kind, text } => Event::Notice { kind: kind.clone(), text: f(text, 1000) },
+        Event::Notice { kind, text, turn, files } => Event::Notice {
+            kind: kind.clone(),
+            text: f(text, 1000),
+            turn: *turn,
+            files: files
+                .iter()
+                .filter(|x| crate::activity::valid_target("edit", &x.path))
+                .take(EARLIER_FILES)
+                .map(|x| EarlierFile { path: f(&x.path, EARLIER_PATH), added: x.added, removed: x.removed })
+                .collect(),
+        },
         Event::Ended { why, reopen: _ } => Event::Ended { why: f(why, 1000), reopen: None },
         other => other.clone(),
     })
@@ -632,7 +649,12 @@ pub fn for_host(ev: Event) -> Event {
         Event::Waiting { items } => {
             Event::Waiting { items: items.into_iter().map(|i| WaitingItem { text: m(i.text), ..i }).collect() }
         }
-        Event::Notice { kind, text } => Event::Notice { kind, text: m(text) },
+        Event::Notice { kind, text, turn, files } => Event::Notice {
+            kind,
+            text: m(text),
+            turn,
+            files: files.into_iter().map(|x| EarlierFile { path: m(x.path), ..x }).collect(),
+        },
         Event::Ended { why, reopen } => Event::Ended { why: m(why), reopen },
         other => other,
     }
@@ -1249,7 +1271,7 @@ mod tests {
             Event::Text { turn: 1, text: "a\u{2066}b".into() },
             Event::Tool { turn: 1, call: "c".into(), name: "Read".into(), input: "f\u{202E}.rs".into() },
             Event::ToolDone { call: "c".into(), output: "o\u{200B}".into(), error: false },
-            Event::Notice { kind: "note".into(), text: "n\u{202D}".into() },
+            Event::Notice { kind: "note".into(), text: "n\u{202D}".into(), turn: None, files: vec![] },
             Event::Waiting {
                 items: vec![WaitingItem { code: "A".into(), person: "bob".into(), text: "s\u{202E}".into(), at: 0 }],
             },

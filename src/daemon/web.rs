@@ -891,7 +891,7 @@ impl Daemon {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             let now = now_ms();
-            let (files, conns, stop) = {
+            let (files, conns, stop, heir) = {
                 let mut w = self.web.lock().unwrap();
                 let files: Vec<PathBuf> = w
                     .launches
@@ -911,16 +911,21 @@ impl Daemon {
                     .map(|(t, _)| t.clone())
                     .collect();
                 let conns: Vec<u64> = gone.iter().filter_map(|t| w.pages.remove(t)).map(|p| p.conn).collect();
+                // A page still open (the newest that streams) takes over what the closed ones held: a reload is not a leave.
+                let heir = w.pages.values().filter(|p| p.streams > 0).max_by_key(|p| p.conn).map(|p| p.conn);
                 let stop = w.pages.is_empty() && w.launches.is_empty() && w.resumes.is_empty();
                 if stop && let Some(s) = w.server.take() {
                     s.accept.abort();
                 }
-                (files, conns, stop)
+                (files, conns, stop, heir)
             };
             for f in files {
                 let _ = std::fs::remove_file(f);
             }
             for c in conns {
+                if let Some(h) = heir {
+                    self.joined_move_conn(c, h);
+                }
                 self.drop_conn(c);
             }
             if stop {

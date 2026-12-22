@@ -57,6 +57,13 @@ function braidOf(V,names){const me=C.me(),now=Date.now();
  let cur=host,at=s.start;for(const[t,n]of drive){if(t>now)break;if(n!==cur){cur=n;at=t}}
  return{id:s.id,label:s.label,text:s.line?.text||null,host,start:s.start,live:!!s.live,parts,kf,drive,turns:(s.strand.turns||[]).map(t=>t.at),
   driver,droveSince:cur===driver?at:s.start,inNow:Object.keys(kf[kf.length-1][1]),joinedAt:Object.fromEntries(marks.filter(m=>m.kind==='joined').map(m=>[m.person,m.at]))}}
+/* the team as a family tree, the same for everyone: whoever let nobody here in first, then depth first, each one's
+   newcomers by the day they joined. Returns the order and who let each in. */
+function colourOrder(all){const by=Object.fromEntries(all.map(p=>[p.name,p])),kids={},roots=[];
+ const when=(a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:a.name>b.name?1:0);
+ for(const p of all)(p.by&&by[p.by]&&p.by!==p.name?(kids[p.by]||=[]):roots).push(p);
+ const order=[],parent={},walk=p=>{if(order.includes(p.name))return;order.push(p.name);for(const k of(kids[p.name]||[]).sort(when)){parent[k.name]=p.name;walk(k)}};
+ roots.sort(when).forEach(walk);for(const p of all)if(!order.includes(p.name))order.push(p.name);return[order,parent]}
 function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]},now=Date.now(),days=K.days(now),m0=K.midnight(now);
  const shown=T.people.filter(p=>!p.removed||(typeof p.removed==='number'&&p.removed>=days[0].at));
  const names=new Set(shown.filter(p=>!p.removed).map(p=>p.name));
@@ -81,7 +88,9 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  const rows=groups.flatMap(g=>g.names);
  /* colours in the order the rows are drawn, each far from the rows next to it and from whoever let them in */
  /* neighbours are the rows above and below: who let whom in is not drawn here */
- D.LOOK=D.assign(rows,{});const cm={};for(const[n,v]of Object.entries(D.LOOK))cm[n]=v.c;HUD.nav.colours(cm);
+ /* ... but in an order that is the same on every page (who let whom in, by when they joined), so that each person has
+    one colour on everyone's page */
+ D.LOOK=D.assign(...colourOrder(T.people));const cm={};for(const[n,v]of Object.entries(D.LOOK))cm[n]=v.c;HUD.nav.colours(cm);
  for(const p of people)p.say=say(p,B);
  const sid=new Set((V.sessions||[]).map(s=>s.id));
  const msgs=(V.messages||[]).filter(m=>m.from_session&&m.to_session&&sid.has(m.from_session)&&sid.has(m.to_session)&&m.at>=m0).map(m=>({from:m.from_session,to:m.to_session,at:m.at,held:m.stage==='held',who:String(m.from).split('/')[0]}));

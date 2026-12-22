@@ -165,7 +165,7 @@ impl Daemon {
         let c = match out {
             DialogOutput::Answered { confirm: true, typed } if code_matches(&typed, code) => Confirmation::Confirmed,
             DialogOutput::Answered { confirm: true, .. } => {
-                Confirmation::Refused("the code typed in the window was not the one shown in your terminal".into())
+                Confirmation::Refused("the code typed in the window was not the one Huddle showed".into())
             }
             DialogOutput::Answered { confirm: false, .. } => Confirmation::Refused(CANCELLED.into()),
             DialogOutput::Closed => Confirmation::Refused("the confirmation window closed without an answer".into()),
@@ -319,7 +319,7 @@ impl Daemon {
                 ApprovalOutcome::Allowed { note }
             }
             DialogOutput::Chose { allow: true, .. } => {
-                ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+                ApprovalOutcome::Closed("the code typed in the window was not the one Huddle showed".into())
             }
             DialogOutput::Chose { allow: false, note, .. } => ApprovalOutcome::Refused { note },
             DialogOutput::Answered { .. } => ApprovalOutcome::Closed(CLOSE_PRESSED.into()),
@@ -1436,7 +1436,7 @@ mod tests {
         assert_eq!(got.lock().unwrap().len(), 1);
         assert_eq!(
             d.approve_in_person(&approval_text(), "ABCD", 60).await,
-            ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+            ApprovalOutcome::Closed("the code typed in the window was not the one Huddle showed".into())
         );
     }
 
