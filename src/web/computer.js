@@ -17,22 +17,29 @@ async function set(key,value){const r=await D.ask('set:'+key,API.setting(key,val
 const saved=k=>ui.saved===k?h('span',{cls:'did9 blk',role:'status'},'Saved.'):null;
 const code=(k,what)=>{const cd=D.code('set:'+k);return cd?D.wcode(cd.code,what,()=>D.hide('set:'+k)):null};
 const sent=(...b)=>h('p',{cls:'sent2'},...b);
+/* Where Huddle's window cannot open here, what would show teammates more cannot be chosen, and the sentence says so
+   before anything is pressed: the choice that needs the window is left out, and a number cannot be raised. */
+const NOWIN=()=>HUD.state?.window?.ok===false;
+const needs=t=>h('span',{cls:'nwn'},` ${t} needs Huddle\u2019s window, which cannot open on this computer.`);
+const pickW=(val,opts,onPick,label,more)=>{if(!NOWIN())return D.pick(val,opts,onPick,label);const cur=opts.find(o=>o[1]===val);
+ if(cur&&cur[0]===more)return D.pick(val,opts,onPick,label);return[h('b',{cls:'nwv'},val),needs(cap(opts.find(o=>o[0]===more)?.[1]||'That'))]};
+const numW=(val,label,onSave,o)=>NOWIN()?[D.num(val,label,onSave,{...o,max:val}),needs('More')]:D.num(val,label,onSave,o);
 
 S.draw=()=>{if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls:'lede c'},'Huddle is off this computer.'),h('p',{cls:'lead9'},ui.gone)));return}
  if(!M){D.mount(h('section',{id:'comp'},h('p',{cls:'lead9'},err||'Reading this computer\u2026')));if(!err&&!loading)load();return}
  const s=M.settings,team=HUD.state?.team?.name||M.team,me=C.me(),os=HUD.state?.os;
  const sec=h('section',{id:'comp'});
- sec.append(h('h1',{cls:'lede c'},M.machine),D.winNote(),h('p',{cls:'lead9'},`This computer${os==='mac'?', a Mac':os==='windows'?', a Windows computer':os==='linux'?', a Linux computer':''}, in ${team} as ${me}. Key `,h('span',{cls:'mono'},M.key),'. ',M.service?'Huddle starts in the background when you log in.':'Huddle does not start by itself when you log in.'));
+ sec.append(h('h1',{cls:'lede c'},M.machine),NOWIN()?h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer.'):null,h('p',{cls:'lead9'},`This computer${os==='mac'?', a Mac':os==='windows'?', a Windows computer':os==='linux'?', a Linux computer':''}, in ${team} as ${me}. Key `,h('span',{cls:'mono'},M.key),'. ',M.service?'Huddle starts in the background when you log in.':'Huddle does not start by itself when you log in.'));
  const grid=h('div',{cls:'cgrid'}),L=h('div',{cls:'c9l'}),R=h('div',{cls:'c9r'});grid.append(L,R);sec.append(grid);
  L.append(h('h2',{cls:'h9'},'Agents on this computer'),agents());
  /* the settings people change */
  R.append(h('h2',{cls:'h9'},'How Huddle behaves here'));
  const IN={accept:'delivered',hold:'held for you',refuse:'refused'},ex=Object.entries(s.inbound_people||{}).filter(([,v])=>v!==s.inbound);
- R.append(sent('Messages from teammates\u2019 agents to yours are ',D.pick(IN[s.inbound],Object.entries(IN),v=>set('inbound.default',v),'Messages from teammates\u2019 agents'),'.',ex.length?' '+ex.map(([n,v])=>`${n}\u2019s are ${IN[v]}.`).join(' '):'',saved('inbound.default')),code('inbound.default','Delivered means teammates\u2019 agents reach yours without asking you first.'));
- R.append(sent('Teammates see ',D.pick(s.share_paths?'the full path':'the last folder and the branch',[[false,'the last folder and the branch'],[true,'the full path']],v=>set('share_paths',v),'What teammates see'),' of where your sessions run.',saved('share_paths')),code('share_paths','The full path shows teammates in your projects every folder above your repositories.'));
+ R.append(sent('Messages from teammates\u2019 agents to yours are ',pickW(IN[s.inbound],Object.entries(IN),v=>set('inbound.default',v),'Messages from teammates\u2019 agents','accept'),'.',ex.length?' '+ex.map(([n,v])=>`${n}\u2019s are ${IN[v]}.`).join(' '):'',saved('inbound.default')),code('inbound.default','Delivered means teammates\u2019 agents reach yours without asking you first.'));
+ R.append(sent('Teammates see ',pickW(s.share_paths?'the full path':'the last folder and the branch',[[false,'the last folder and the branch'],[true,'the full path']],v=>set('share_paths',v),'What teammates see',true),' of where your sessions run.',saved('share_paths')),code('share_paths','The full path shows teammates in your projects every folder above your repositories.'));
  if(ui.folders)R.append(folders());
  else R.append(sent(s.folders_off.length?['Sessions in ',...s.folders_off.flatMap((f,i)=>[i?', ':'',h('span',{cls:'mono'},f)]),' stay off the network. ']:'Every folder\u2019s sessions can reach the network. ',D.lnk(s.folders_off.length?'Change':'Keep a folder off',()=>{ui.folders=true;C.redraw()})));
- R.append(sent('Access you give lasts at most ',D.num(s.grants_max_hours,'Longest access, in hours',v=>set('grants.max_hours',v),{min:1,max:24}),' hours.',saved('grants.max_hours')),code('grants.max_hours','Longer access lets teammates act in your sessions for longer.'));
+ R.append(sent('Access you give lasts at most ',numW(s.grants_max_hours,'Longest access, in hours',v=>set('grants.max_hours',v),{min:1,max:24}),' hours.',saved('grants.max_hours')),code('grants.max_hours','Longer access lets teammates act in your sessions for longer.'));
  R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
  const less=h('div',{cls:'less9'},h('h2',{cls:'h9'},'Less often'),h('p',{},D.lnk('Network, storage'+(os==='mac'?' and the menu bar':''),()=>toggle('more'),{'aria-expanded':String(ui.open==='more')}),D.lnk('The record of approvals',()=>toggle('record'),{'aria-expanded':String(/^record/.test(ui.open||''))}),D.lnk(`Leave ${team}`,()=>{ui.sure='leave';C.redraw()}),D.lnk('Take Huddle off this computer',()=>{ui.sure='remove';C.redraw()})));
  R.append(less);
@@ -75,7 +82,7 @@ function agents(){const narrow=D.narrow(),box=h('div',{cls:'agd'}),me='var(--p0)
 /* folders kept off the network */
 function folders(){const s=M.settings,b=h('div',{cls:'fold9'});
  b.append(h('p',{cls:'sent2'},s.folders_off.length?'Sessions in these folders stay off the network:':'No folder is kept off the network.'));
- for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load()},{'aria-label':`Put ${f} back on the network`})))}
+ for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?needs('Putting it back'):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load()},{'aria-label':`Put ${f} back on the network`})))}
  const seen=(M.folders_seen||[]).filter(f=>!s.folders_off.includes(f));
  b.append(h('p',{cls:'sent2 m9t'},'Keep another folder off.'+(seen.length?' Folders your sessions ran in:':'')));
  if(seen.length)b.append(h('div',{cls:'opts9 big',role:'group','aria-label':'Folders your sessions ran in'},seen.map(f=>h('button',{cls:'mono','aria-pressed':String(ui.folderPick===f),on:()=>{ui.folderPick=f;ui.folderTyped='';C.redraw()}},f))));
@@ -143,12 +150,12 @@ function saveFile(name,text,type){const u=URL.createObjectURL(new Blob([text],{t
 /* the rare settings */
 function more(){const s=M.settings,os=HUD.state?.os,sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'Less often'));const g=t=>h('h3',{cls:'h9 mt5'},t);
  sec.append(g('What teammates see'));
- sec.append(sent('Claude Code sessions started without Huddle are ',D.pick(s.share_unmanaged?'shown':'not shown',[[false,'not shown'],[true,'shown']],v=>set('share_unmanaged',v),'Sessions started without Huddle'),' to teammates.',saved('share_unmanaged')),code('share_unmanaged','Shown means teammates in your projects see sessions you started without Huddle.'));
- sec.append(sent('What your sessions do, the tools and files but never the text, is ',D.pick(s.activity_capture?'shown':'not recorded',[[true,'shown'],[false,'not recorded']],v=>set('activity.capture',v),'What sessions do'),' to people who may see the session.',saved('activity.capture')),code('activity.capture','Shown sends which tools and files your sessions use to people in your projects.'));
- sec.append(sent('Huddle ',D.pick(s.lan?'looks':'does not look',[[true,'looks'],[false,'does not look']],v=>set('lan',v),'Local network'),' for teammates on this local network.',saved('lan')),code('lan','Looking shows this computer to others on this local network. Keys are still needed to reach it.'));
+ sec.append(sent('Claude Code sessions started without Huddle are ',pickW(s.share_unmanaged?'shown':'not shown',[[false,'not shown'],[true,'shown']],v=>set('share_unmanaged',v),'Sessions started without Huddle',true),' to teammates.',saved('share_unmanaged')),code('share_unmanaged','Shown means teammates in your projects see sessions you started without Huddle.'));
+ sec.append(sent('What your sessions do, the tools and files but never the text, is ',pickW(s.activity_capture?'shown':'not recorded',[[true,'shown'],[false,'not recorded']],v=>set('activity.capture',v),'What sessions do',true),' to people who may see the session.',saved('activity.capture')),code('activity.capture','Shown sends which tools and files your sessions use to people in your projects.'));
+ sec.append(sent('Huddle ',pickW(s.lan?'looks':'does not look',[[true,'looks'],[false,'does not look']],v=>set('lan',v),'Local network',true),' for teammates on this local network.',saved('lan')),code('lan','Looking shows this computer to others on this local network. Keys are still needed to reach it.'));
  sec.append(g('What this computer keeps'));
- sec.append(sent('What sessions did: ',D.num(s.activity_keep_days,'Days kept',v=>set('activity.keep_days',v),{min:1,max:365}),' days, at most ',D.num(s.max_events,'Events kept',v=>set('activity.max_events',v),{min:1000,max:1000000,wide:1}),' events. Two sessions are changing the same file when they touch it within ',D.num(s.overlap_minutes,'Minutes',v=>set('activity.overlap_minutes',v),{min:1,max:1440}),' minutes.',saved('activity.keep_days')||saved('activity.max_events')||saved('activity.overlap_minutes')));
- sec.append(sent('The turns of sessions you were in: ',D.num(s.history_keep_days,'Days the turns are kept',v=>set('history.keep_days',v),{min:0,max:3650}),' days, on this computer only. ',M.history_bytes!=null?`${size(M.history_bytes)} now. `:'',ui.sure==='history'?null:D.lnk('Delete them now',()=>{ui.sure='history';C.redraw()}),saved('history.keep_days')));
+ sec.append(sent('What sessions did: ',numW(s.activity_keep_days,'Days kept',v=>set('activity.keep_days',v),{min:1,max:365}),' days, at most ',numW(s.max_events,'Events kept',v=>set('activity.max_events',v),{min:1000,max:1000000,wide:1}),' events. Two sessions are changing the same file when they touch it within ',D.num(s.overlap_minutes,'Minutes',v=>set('activity.overlap_minutes',v),{min:1,max:1440}),' minutes.',saved('activity.keep_days')||saved('activity.max_events')||saved('activity.overlap_minutes')));
+ sec.append(sent('The turns of sessions you were in: ',numW(s.history_keep_days,'Days the turns are kept',v=>set('history.keep_days',v),{min:0,max:3650}),' days, on this computer only. ',M.history_bytes!=null?`${size(M.history_bytes)} now. `:'',ui.sure==='history'?null:D.lnk('Delete them now',()=>{ui.sure='history';C.redraw()}),saved('history.keep_days')));
  if(ui.said.history)sec.append(D.done(ui.said.history));
  if(ui.sure==='history')sec.append(D.sure('Delete the turns of every session you were in, from this computer?','Copies on teammates\u2019 computers stay.','Delete them',async()=>{const r=await D.ask('history',API.historyClear());ui.sure=null;if(r.ok){said('history',r.said||'Deleted. Nothing is kept now.');load()}},'Keep them',()=>{ui.sure=null;C.redraw()}));
  if(HUD.state?.relays)sec.append(g('Network'),relayBlock());
@@ -160,12 +167,18 @@ function more(){const s=M.settings,os=HUD.state?.os,sec=h('section',{cls:'sec9',
 const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':b>=1e3?Math.round(b/1e3)+' KB':b+' bytes';
 
 /* the relay the team goes through, for the whole team: one of the team's computers, its own server, or none yet */
-function relayBlock(){const R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{cls:'rl9b'});const cd=D.code('relay');
- const now=R.kind==='own'?['its own server, ',h('span',{cls:'mono'},R.url||'')]:R.kind==='here'?['one of its computers, ',h('span',{cls:'mono'},R.address||'')]:R.kind==='none'?'nothing: they do not connect':null;
- b.append(now?sent(`When two of ${team}\u2019s computers cannot reach each other directly, they go through `,now,'. This is for the whole team. ',ui.relayEdit?null:D.lnk('Change',()=>{ui.relayEdit=true;ui.rel={kind:R.kind==='unset'?null:R.kind,url:R.url||'',address:R.address||HUD.state?.relayAddress||'',test:null};C.redraw()}))
+function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HUD.state?.team?.name||M.team,b=h('div',{cls:'rl9b'});const cd=D.code('relay');
+ /* whose computer carries it, when Huddle knows that from the addresses teammates' computers are reached at; else
+    the address alone, and who chose it: never "a server" when it may be someone's computer */
+ const pc=R.computer,by=R.chosen_by,url=h('span',{cls:'mono'},String(R.url||'').replace(/^https?:\/\//,''));
+ const now=R.kind==='here'?[`this computer, ${M.machine}, at `,h('span',{cls:'mono'},R.address||''),'.']
+  :R.kind==='own'?(pc?[`${pc.machine}, ${pc.person===me?'your':pc.person+'\u2019s'} computer, at `,url,'.']:['the relay at ',url,'.',by?` ${by.person===me?'You':by.person} chose it, on ${by.machine}.`:''])
+  :R.kind==='none'?'none':null;
+ b.append(now?sent(...(now==='none'?[`${team} has no relay: two of its computers that cannot reach each other directly do not connect.`]:[`When two of ${team}\u2019s computers cannot reach each other directly, they go through `,now]),' This is for the whole team. ',ui.relayEdit?null:D.lnk('Change',()=>{ui.relayEdit=true;ui.rel={kind:R.kind==='unset'?null:R.kind,url:R.url||'',address:R.address||HUD.state?.relayAddress||'',test:null};C.redraw()}))
   :h('div',{cls:'tm-wait'},h('p',{},`${team} has no relay chosen yet. Computers that cannot reach each other directly do not connect.`),ui.relayEdit?null:D.btn('Choose',()=>{ui.relayEdit=true;ui.rel={kind:null,url:'',address:HUD.state?.relayAddress||'',test:null};C.redraw()},'k s')));
+ if(R.kind==='here'&&!ui.relayEdit)b.append(D.say(`While ${M.machine} is off, computers of ${team} that cannot reach each other directly do not connect.`,'m'));
  if(cd)b.append(D.wcode(cd.code,`Every computer in ${team} goes through this relay when it cannot reach another directly. Huddle starts again to use it.`,()=>D.hide('relay')));
- else if(ui.relayEdit){const r=ui.rel,O=[['here',`One of our computers: ${M.machine}`],['own','Our own server'],['none','None yet']];
+ else if(ui.relayEdit){const r=ui.rel,O=[['here',`This computer, ${M.machine}`],['own','A server or another computer of ours'],['none','None yet']];
   b.append(h('p',{cls:'sent2'},'Use ',D.pick(r.kind?O.find(o=>o[0]===r.kind)[1]:'choose one',O,v=>{r.kind=v;r.test=null;C.redraw()},'Relay'),'.'));
   if(r.kind==='here')b.append(sent('Teammates reach it at ',D.field('sm mono ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v}}),'.'));
   if(r.kind==='own'){const test=async()=>{try{const x=await API.relayTest(r.url.trim());r.test=x.ok?'ok':'bad';r.said=x.said}catch(e){r.test='bad';r.said=e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}C.redraw()};

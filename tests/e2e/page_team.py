@@ -14,10 +14,7 @@ import json, os, random, re, shutil, sqlite3, subprocess, sys, threading, time, 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story
 from page_story import Part, Step, until, text_of, BIN
-try:
-    os.rmdir(page_story.TOP)  # its own working folder, unused here
-except OSError:
-    pass
+os.rmdir(page_story.TOP)  # its own working folder, unused here
 
 DAY = 86_400_000
 
@@ -332,6 +329,121 @@ def look(name, who, out, widths=(1440, 720, 400), dark=False, scale=1, js=None, 
     return shots
 
 
+# ---------------------------------------------------------------- the story parts (run with `story`)
+
+def conf(P, who):
+    return text_of(os.path.join(P.hh(who), "config.toml"))
+
+
+def change(P, who, label, now, to, window=False):
+    """A setting in a sentence: its underlined words pressed, another choice pressed; through Huddle's window if it
+    shows teammates more."""
+    P.click(who, f"{label}: {now}. Change")
+    P.click(who, to)
+    if window:
+        P.confirm(who)
+    if not until(lambda: P.B("count", who, role="button", name=f"{label}: {to}. Change").get("value"), 30):
+        raise Step(f"{who}: {label} did not become {to}")
+
+
+def number(P, who, label, value):
+    P.fill(who, label, str(value))
+    P.do(who, "press", key="Enter")
+
+
+def part_computer():
+    """Every setting on This computer, changed by clicks on a real daemon, and still changed after Huddle restarts."""
+    P = Part("computer", {"alice": "alice-laptop", "bob": "bob-xps"})
+    try:
+        page_story.team_cli(P)
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        P.click("alice", "This computer")
+        P.see("alice", "How Huddle behaves here")
+        P.says_true("alice", "This computer")
+        P.shot("alice", "before")
+        c = lambda: conf(P, "alice")
+        # the daily four
+        change(P, "alice", "Messages from teammates\u2019 agents", "delivered", "held for you")
+        P.check("held: saved at once", until(lambda: re.search(r'default\s*=\s*"hold"', c()), 10), c())
+        change(P, "alice", "Messages from teammates\u2019 agents", "held for you", "refused")
+        P.check("refused: saved at once", until(lambda: re.search(r'default\s*=\s*"refuse"', c()), 10), c())
+        change(P, "alice", "What teammates see", "the last folder and the branch", "the full path", window=True)
+        P.check("the full path: through the window, then saved", until(lambda: re.search(r"share_paths\s*=\s*true", c()), 15), c())
+        number(P, "alice", "Longest access, in hours", 3)
+        P.check("access lasts at most 3 hours: saved at once", until(lambda: re.search(r"max_hours\s*=\s*3\b", c()), 10), c())
+        # the rare ones
+        P.click("alice", "Network, storage")
+        P.see("alice", "What this computer keeps")
+        change(P, "alice", "Sessions started without Huddle", "not shown", "shown", window=True)
+        P.check("sessions started without Huddle shown", until(lambda: re.search(r"share_unmanaged\s*=\s*true", c()), 15), c())
+        change(P, "alice", "What sessions do", "shown", "not recorded")
+        P.check("activity not recorded", until(lambda: re.search(r"capture\s*=\s*false", c()), 10), c())
+        number(P, "alice", "Days kept", 7)
+        P.check("activity kept 7 days", until(lambda: re.search(r"keep_days\s*=\s*7\b", c()), 10), c())
+        number(P, "alice", "Events kept", 20000)
+        P.check("at most 20000 events", until(lambda: re.search(r"max_events\s*=\s*20000", c()), 10), c())
+        number(P, "alice", "Minutes", 45)
+        P.check("overlap within 45 minutes", until(lambda: re.search(r"overlap_minutes\s*=\s*45", c()), 10), c())
+        number(P, "alice", "Days the turns are kept", 9)
+        P.check("turns kept 9 days", until(lambda: re.search(r"\[history\][^\[]*keep_days\s*=\s*9\b", c(), re.S), 10), c())
+        change(P, "alice", "Debug log", "not written", "written")
+        P.check("a debug log is written", until(lambda: re.search(r"debug_log\s*=\s*true", c()), 10), c())
+        P.shot("alice", "changed")
+        # settings Huddle reads only when it starts: it starts again, and the page comes back by itself
+        lan_now = "looks" if "Huddle looks for" in P.text("alice") else "does not look"
+        change(P, "alice", "Local network", lan_now, "does not look" if lan_now == "looks" else "looks",
+               window=lan_now != "looks")
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.check("local network changed, Huddle started again, the page came back",
+                until(lambda: re.search(r"\blan\s*=\s*(true|false)", c()), 10), c())
+        P.click("alice", "Choose a port")
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.see("alice", "Teammates reach this computer on port", ms=60000)
+        port = random.randint(42000, 48999)
+        number(P, "alice", "Port", port)
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.check("a port chosen, then typed", until(lambda: re.search(rf"\bport\s*=\s*{port}\b", c()), 30), c())
+        # a folder kept off the network
+        P.click("alice", "Keep a folder off")
+        os.makedirs(os.path.join(P.home("alice"), "private"), exist_ok=True)
+        P.fill("alice", "A folder\u2019s full path", os.path.join(P.home("alice"), "private"))
+        P.click("alice", "Keep it off")
+        P.see("alice", "Huddle is starting again", not_=True, ms=60000)
+        P.see("alice", "stay off the network", ms=60000)
+        P.check("a folder kept off the network", "private" in c(), c())
+        # and all of it once Huddle has started again from nothing
+        before = c()
+        P.cli("alice", "stop")
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        P.click("alice", "This computer")
+        P.see("alice", "How Huddle behaves here")
+        P.click("alice", "Network, storage")
+        P.see("alice", "What this computer keeps")
+        t = P.text("alice")
+        want = ["refused", "the full path", "lasts at most", "shown to teammates", "not recorded", "written",
+                "stay off the network", "on port"]
+        P.check("after Huddle started again, the page shows every change", all(w in t for w in want)
+                and c() == before, [w for w in want if w not in t])
+        vals = P.do("alice", "eval", js="[...document.querySelectorAll('input.num9')].map(i=>i.getAttribute('aria-label')+'='+i.value)")
+        P.check("... and every number", all(x in vals for x in ["Longest access, in hours=3", "Days kept=7",
+                "Events kept=20000", "Minutes=45", "Days the turns are kept=9"]), vals)
+        P.shot("alice", "after-restart")
+        P.says_true("alice", "after restart")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+            print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"computer": part_computer}
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "up":
@@ -341,5 +453,22 @@ if __name__ == "__main__":
         print(look(a[1], a[2], a[3], [int(x) for x in a[4].split(",")] if len(a) > 4 else (1440, 720, 400),
                    "--dark" in a, 2 if "--2x" in a else 1, place="computer" if "--computer" in a else "team",
                    clicks=[x[8:] for x in a if x.startswith("--click=")]))
+    elif a[0] == "story":
+        page_story.TOP = f"/tmp/ht-story-{os.getpid()}"
+        print(f"Working folder (kept if a check fails): {page_story.TOP}", flush=True)
+        want = a[1:] or list(PARTS)
+        done = []
+        ths = [threading.Thread(target=lambda n=n: done.append(PARTS[n]())) for n in want]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join()
+        bad = [f"{P.name}: {n}" for P in done for n, ok in P.results if not ok]
+        print(f"{sum(len(P.results) for P in done) - len(bad)}/{sum(len(P.results) for P in done)} checks passed")
+        if bad or len(done) < len(want):
+            print("Failed:\n  " + "\n  ".join(bad))
+            sys.exit(1)
+        if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+            shutil.rmtree(page_story.TOP, ignore_errors=True)
     elif a[0] == "down":
         down(a[1])

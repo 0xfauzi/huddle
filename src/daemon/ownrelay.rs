@@ -402,7 +402,29 @@ impl Daemon {
             Some(s) if url(&s.address, s.port) == *u => {
                 serde_json::json!({ "kind": "here", "address": s.address, "port": s.port, "url": u })
             }
-            _ => serde_json::json!({ "kind": "own", "url": u }),
+            _ => {
+                // A teammate's computer may carry it: said only when its address is one this computer knows for that
+                // machine (the address book teammates' computers keep); a name is not looked up.
+                let host = u.split("://").nth(1).unwrap_or(u).split('/').next().unwrap_or("");
+                let ip = host.parse::<std::net::SocketAddr>().map(|a| a.ip()).ok().or_else(|| host.parse().ok());
+                let me = self.key.public();
+                let on = ip.and_then(|ip| {
+                    let net = self.net()?;
+                    team.members.values().map(|m| &m.body).filter(|m| m.active).find(|m| {
+                        if m.endpoint == me {
+                            return net.direct_addrs().iter().any(|a| a.ip() == ip);
+                        }
+                        net.known_addrs(&m.endpoint).iter().any(|a| a.ip() == ip)
+                    })
+                });
+                let chosen = team.member(&team.meta.by);
+                serde_json::json!({
+                    "kind": "own",
+                    "url": u,
+                    "computer": on.map(|m| serde_json::json!({ "person": m.person, "machine": m.machine, "me": m.endpoint == me })),
+                    "chosen_by": chosen.map(|m| serde_json::json!({ "person": m.person, "machine": m.machine })),
+                })
+            }
         }
     }
 

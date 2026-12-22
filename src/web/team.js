@@ -154,7 +154,8 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  const top=h('div',{cls:'tm-top'+(panel&&!narrow?' tm-col':'')});sec.append(top);
  top.append(h('h1',{cls:'tm-lede'},L[0],h('span',{},L[1])));
  if(WT.length)top.append(h('div',{cls:'tm-waits'},WT.map(w=>h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,'k s')))));
- sec.append(D.winNote());
+ /* where Huddle's window cannot open, each action that needs it says so where it is (D.win), before it is pressed */
+ if(HUD.state?.window?.ok===false)sec.append(h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer.'));
  const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},D.lnk('Invite someone',()=>openPanel('invite',null)),D.lnk('This computer',()=>HUD.nav.place('computer')));
  if(M.people.length>12){const f=D.field('sm tm-find','Find a person',{placeholder:'Find a person',input:v=>{const q=v.trim().toLowerCase();for(const r of document.querySelectorAll('#team .tm-r,#team .tm-list li[data-who]'))r.classList.toggle('tm-miss',!!q&&!r.dataset.who.toLowerCase().includes(q))},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}});acts.prepend(f)}
  const G=HUD.teamdraw.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,onName:openName,onSession:id=>HUD.nav.session(id),onFresh:n=>openPanel('compare',n)});
@@ -254,7 +255,7 @@ function rights(S9,w){const R=ui.rights;S9.push(h('h3',{},`${w} may, in your ses
  S9.push(D.row(R.projects?.length?D.lnk(`Give ${w} more`,()=>{ui.panel='give';ui.give=null;C.redraw()}):D.say(`You share no project with ${w}, so there is nothing to give.`,'m'),R.gave.length>1?D.lnk('Take back everything',async()=>{const r=await D.ask('revoke-all',API.revokeAll(w));if(r.ok)loadPanel()}):null));
  if(R.got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},R.got.map(g=>h('li',{},h('div',{},h('b',{},RG[g.right]||g.right),h('span',{},`${g.session||g.project}, until ${D.when(g.until)}`)),D.lnk('Drop',async()=>{const r=await D.ask('drop',API.drop(g.grant));if(r.ok)loadPanel()},{'aria-label':`Drop: ${RG[g.right]||g.right}`})))));
  const P={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=R.inbound||'hold',def=R.inbound_default||'hold';
- S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},'They are ',D.pick(P[pol],[['accept',P.accept],['hold',P.hold],['refuse',P.refuse]],async v=>{const r=await D.ask('inbound:'+w,API.inbound(w,v));if(r.ok)loadPanel();else C.redraw()},`Messages from ${w}\u2019s agents`),pol===def?', as for everyone.':'.'));
+ S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},'They are ',D.pick(P[pol],[['accept',P.accept],['hold',P.hold],['refuse',P.refuse]].filter(o=>!(HUD.state?.window?.ok===false&&o[0]==='accept'&&pol!=='accept')),async v=>{const r=await D.ask('inbound:'+w,API.inbound(w,v));if(r.ok)loadPanel();else C.redraw()},`Messages from ${w}\u2019s agents`),pol===def?', as for everyone.':'.',HUD.state?.window?.ok===false&&pol!=='accept'?h('span',{cls:'nwn'},' Delivered needs Huddle\u2019s window, which cannot open on this computer.'):null));
  const cd=D.code('inbound:'+w);if(cd)S9.push(D.wcode(cd.code,`Delivered means ${w}\u2019s agents reach yours without asking you first.`,()=>D.hide('inbound:'+w)))}
 function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026','m'));return}
  const max=R.max_hours||8,g=ui.give||(ui.give={right:'watch-full',project:R.projects[0],session:null,hours:1});
