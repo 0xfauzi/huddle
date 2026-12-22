@@ -110,7 +110,7 @@ function folderList(P,st,F){const box=h('div',{cls:'fold9l',id:'fold9'});
 async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw()}
 
 /* ---------- this week ---------- */
-/* the last seven days of this project, from each person's days (GET /api/team/days), in this computer's days */
+/* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */
 function weekOf(r,name){if(!r)return{error:'This Huddle does not keep each person\u2019s days yet.'};const M=HUD.time.midnight,DAY=HUD.time.DAY,t0=M(Date.now()),out=[];
  for(let b=1;b<=7;b++){const a=M(t0-b*DAY+DAY/2),e=M(a+DAY*1.5),ss=(r.sessions||[]).filter(s=>s.project===name&&s.start<e&&(s.end??Date.now())>a);if(!ss.length)continue;
   const hr=t=>(Math.max(a,Math.min(e,t))-a)/3600000;out.push({day:b===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}),count:ss.length,sessions:ss.map(s=>({person:s.person,from:hr(s.start),to:hr(s.end??Date.now())}))})}
@@ -144,13 +144,13 @@ S.gateWait=w0=>{const ap=w0.approvers||[],off=ap.filter(a=>!a.online),on=ap.filt
 const NP={name:'',repos:new Set(),typed:'',err:null};
 HUD.screens.newproj={open(){NP.name='';NP.repos=new Set();NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
  draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'});
-  const nm=D.field('big','Project name',{placeholder:'Name the project',value:NP.name,input:v=>{NP.name=v},max:40});nm.style.setProperty('--mine',D.col(C.me()));
+  const nm=D.field('big','Project name',{placeholder:'Name the project',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=v.trim()?`Make ${v.trim()}`:'Make it'},max:40});nm.style.setProperty('--mine',D.col(C.me()));
   box.append(h('h1',{cls:'lede'},'Make a project.'),h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people.'),h('div',{cls:'mt4'},nm),
    h('p',{cls:'say b mt4'},'Its repositories'),D.say(seen.length?'Sessions in these repositories belong to the project. These ran on this computer lately.':'Sessions in these repositories belong to the project.','m'),
    seen.length?h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories'},seen.map(r=>h('button',{cls:'mono','aria-pressed':String(NP.repos.has(r)),on:()=>{NP.repos.has(r)?NP.repos.delete(r):NP.repos.add(r);C.redraw()}},r))):null,
    h('div',{cls:'m9t mw'},D.field('sm mono','Repository, as owner/name',{placeholder:'or type owner/name',value:NP.typed,input:v=>{NP.typed=v}})),
    D.say('Only you are in it until you add people.','m m9t'),NP.err?D.bad(NP.err):null,
-   D.row(D.btn(NP.name.trim()?`Make ${NP.name.trim()}`:'Make it',make),D.lnk('Cancel',()=>HUD.nav.project(null))));
+   D.row(D.btn(NP.name.trim()?`Make ${NP.name.trim()}`:'Make it',make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null))));
   D.mount(box)}};
 async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
  if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}

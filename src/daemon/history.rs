@@ -1112,8 +1112,14 @@ impl Daemon {
                     .find(|m| m.id == id)
                     .ok_or_else(|| anyhow!("no held message {id}"))?;
                 let text = super::confirm::ConfirmText {
-                    action: format!("Pass on {}'s message to {}", m.from, m.to),
-                    body: util::one_line(&util::plain(&m.body), 600),
+                    action: format!("Pass on {} to {}", sender_words(&m.from), m.to),
+                    // The window shows the body alone: it says what passing on does, then the message.
+                    body: format!(
+                        "Pass on {} to {}, which you held:\n\n{}",
+                        sender_words(&m.from),
+                        m.to,
+                        util::one_line(&util::plain(&m.body), 600)
+                    ),
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let ids = vec![id];
@@ -1202,6 +1208,16 @@ fn ended(evs: &[&Event]) -> bool {
     }
 }
 
+/// Who wrote a message, in a sentence: `bob/terminal@xps` (what a person writes, on the page or the command line) is
+/// bob's own message; `bob/api-claude@xps` is from bob's agent api-claude.
+fn sender_words(from: &str) -> String {
+    let (person, rest) = from.split_once('/').unwrap_or((from, ""));
+    match rest.split('@').next().unwrap_or("") {
+        "" | "terminal" => format!("{person}'s message"),
+        name => format!("a message from {person}'s agent {name}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1210,6 +1226,13 @@ mod tests {
         proto::{ActivityInput, ClaudeFacts, HookCall, SeenCall},
     };
     use std::process::Command;
+
+    #[test]
+    fn a_held_message_is_named_by_who_wrote_it() {
+        assert_eq!(sender_words("bob/terminal@xps"), "bob's message");
+        assert_eq!(sender_words("bob"), "bob's message");
+        assert_eq!(sender_words("bob/api-claude@xps"), "a message from bob's agent api-claude");
+    }
 
     fn git(dir: &Path, args: &[&str]) {
         let out = Command::new("git")

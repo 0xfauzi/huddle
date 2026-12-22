@@ -25,7 +25,10 @@ const LIVE=new Map();/* session -> {role,info,items,ended,acting,bound,last} */
 const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map();let WR='';
 let PLACE=null,TEAMORDER=null;
 const U={level:'project',proj:null,sid:null,sel:null,file:0,all:false,pick:null,whole:false,out:null,allTalk:false,side:null,said1:null,driverAt:0,lastDriver:{}};
-const say=t=>{$('#tell').textContent='';requestAnimationFrame(()=>$('#tell').textContent=vist(t))};
+/* What Huddle said, for a person on this page: a sentence naming a command (in backticks) is for the command line,
+   where the page has its own button, and a grant's id means nothing here. */
+const plainSaid=t=>String(t).replace(/ \(grant [0-9A-Z]+\)|,? under [a-z-]+ grant [0-9A-Z]+| \((direct|relay|relayed)\)/g,'').split(/(?<=[.!?])\s+/).filter(x=>!x.includes('`')).join(' ');
+const say=t=>{$('#tell').textContent='';requestAnimationFrame(()=>$('#tell').textContent=vist(plainSaid(String(t).replace(/([^.:\n])\n+/g,'$1. ').replace(/\n+/g,' '))))};
 const two=n=>String(n).padStart(2,'0'),hm=ms=>{const d=new Date(ms);return two(d.getHours())+':'+two(d.getMinutes())},mins=ms=>{const d=new Date(ms);return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
 const AGENTS={'claude-code':['Claude Code','Claude'],codex:['Codex','Codex'],antigravity:['Antigravity','Antigravity'],opencode:['opencode','opencode'],gemini:['Gemini CLI','Gemini'],copilot:['Copilot','Copilot'],cursor:['Cursor','Cursor'],pi:['pi','pi'],hermes:['Hermes','Hermes']};
 const agentName=(a,short)=>(AGENTS[a]||[a||'An agent',a||'The agent'])[short?1:0];
@@ -43,18 +46,24 @@ const marked=s=>String(s).split(/(\[U\+[0-9A-F]{4,6}\])/).map((x,i)=>i%2?h('mark
 
 /* the event stream: one per page, as things happen */
 let streamOn=false,lastBeat=Date.now();
-async function stream(){if(streamOn)return;streamOn=true;let tries=0;
- while(!DOWN){let r;try{r=await API.events()}catch(e){r=null}
+/* RESTARTING: Huddle said it starts again. GEN: the one stream that is this page's; one from before a restart ends
+   at its next step, so a page never hears an event twice */
+let RESTARTING=false,GEN=0;
+async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let tries=0;
+ while(!DOWN&&my===GEN){let r;try{r=await API.events()}catch(e){r=null}
+  if(my!==GEN){try{r?.body?.cancel()}catch(e){}break}
   if(r&&r.status===403){gone();break}
-  if(r&&r.ok&&r.body){tries=0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';try{for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(line.trim())got(JSON.parse(line))}}}catch(e){}}
+  if(r&&r.ok&&r.body){tries=0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';try{for(;;){const{value,done}=await rd.read();if(done||my!==GEN)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(line.trim())got(JSON.parse(line))}}}catch(e){}if(my!==GEN){rd.cancel().catch(()=>{});break}}
+  /* Huddle said it starts again: stopped.js brings the page back, so this is no stop */
+  if(RESTARTING)break;
   /* the stream broke: ask once whether Huddle still answers, so the page says so at once when it does not */
   if(!DOWN&&await API.alive()===false){gone();break}
-  if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}streamOn=false}
+  if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}if(my===GEN)streamOn=false}
 function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
-function back(){if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
+function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='restart'){API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
@@ -124,9 +133,10 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   const kind=q.too_large?'big':q.kind==='question'?'question':q.kind==='plan'?'plan':/^(Edit|Write|MultiEdit)$/.test(q.tool)?'edit':cmd.includes('\n')||cmd.length>400?'long':'tool';req={id:q.request,hash:q.hash,kind,tool:q.tool,cmd,notes:nt,hidden:q.hidden,cut:q.cut,by:q.by,turn:turns.find(t=>t.lid===q.turn)?.id,at:q.shownAt,of:pend.length>1?`1 of ${pend.length}`:null,terminal:!!q.terminal}}
  else{const g=[...gates.values()][0];if(g)req={id:g.request,kind:'gate',cmd:g.shown,tool:g.tool,who:g.approvers[0]||'',all:g.approvers,rule:g.rule,deadline:g.deadline,at:g.shownAt,turn:turns.at(-1)?.id}}
  if(req)req.seen=SEEN.get(req.id+(req.hash||''))?.end||false;
- const over=DOWN?'stopped':role==='guest'&&L?.lost&&!L.ended?'lost':ended||L?.ended?(role==='guest'&&/connection|link|gone|lost/i.test(ended?.why||'')?'lost':'ended'):null;
+ const over=DOWN?'stopped':role==='guest'&&L?.lost&&!L.ended?'lost':ended||L?.ended?(role==='guest'&&/grant ended/i.test(ended?.why||'')?'out':role==='guest'&&/connection|link|gone|lost/i.test(ended?.why||'')?'lost':'ended'):null;
  const st=info?.open_elsewhere?'elsewhere':role==='host'&&L&&!L.acting&&!over?'view':agent==='codex'&&isHost&&L?'codex':'';
- const notes=isHost?waiting.map(w=>({id:w.code,by:w.person,text:w.text,code:w.code,st:'open'})):(MINE.get(sid)||[]).filter(n=>n.st==='open');
+ /* a guest's own suggestion waits until a turn from it starts (the host's clock may be a little off from this one) */
+ const notes=isHost?waiting.map(w=>({id:w.code,by:w.person,text:w.text,code:w.code,st:'open'})):(MINE.get(sid)||[]).filter(n=>n.st==='open'&&!(turns.some(t=>t.by===ME&&t.via&&t.text.trim()===n.text.trim()&&t.ms>=n.at-60000)&&(n.st='sent')));
  return{sid,s,L,info,host,isHost,role,agent,ag:agentName(agent,1),files,turns,people,joined,driver,req,pend,notes,over,ended,st,notices,still,earlier:det?.earlier||null,live:!!L&&!over,draft:DRAFT.get(sid)||''}}
 
 /* ---------- the drawing: session, turn and file ---------- */
@@ -196,11 +206,11 @@ async function answer(y,choice){const q=S.req;if(!q)return;const F=firstSeen(q);
  const reason=!y&&$('#why')?.value.trim()||'';const answer=y?{decision:'allow',...(choice?{answers:choice}:{})}:{decision:'deny',message:reason};
  act({act:'answer',request:q.id,hash:q.hash,answer})}
 let busyAct=false;
-async function act(a,then){if(busyAct)return;busyAct=true;try{const r=await API.act(S.sid,a);then?.();if(r.confirm)showCode(S.sid,r.confirm,r.said);else if(r.said)say(r.said)}catch(e){problem(e.message)}finally{busyAct=false}}
+async function act(a,then){if(busyAct)return;busyAct=true;try{const r=await API.act(S.sid,a);then?.();if(r.confirm)showCode(S.sid,r.confirm,r.said,a.act==='pass'?{pass:a.person}:null);else if(r.said)say(r.said)}catch(e){problem(e.message)}finally{busyAct=false}}
 function problem(t){say(t);const n=$('#next');if(n){$('#no-send')?.remove();const ta=$('#msg');(ta||n.lastChild)?.after(h('p',{id:'no-send',role:'alert'},t))}else alert9(t)}
 function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=vist(t);clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
 /* a window of Huddle's: the code the person types there is shown where they pressed */
-function showCode(where,c,said){CODES.set(where,{code:c.code,ticket:c.ticket,said});say(`Type ${c.code.split('').join(' ')} into the window Huddle opened.`);redraw();watchCode(where,c.ticket)}
+function showCode(where,c,said,more){CODES.set(where,{code:c.code,ticket:c.ticket,said,...more});say(`Type ${c.code.split('').join(' ')} into the window Huddle opened.`);redraw();watchCode(where,c.ticket)}
 async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>setTimeout(f,1500));try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
 
 /* the place for the next turn says what is possible now */
@@ -208,7 +218,8 @@ const copy=t=>h('div',{cls:'copy'},h('code',{cls:'mono'},t),h('button',{cls:'k o
 function nextFor(N){const box=(small,big,...k)=>N.replaceChildren(...[h('label',{},small),h('p',{cls:'big'},big),...k].filter(Boolean)),st=S.st,g=(...x)=>h('p',{cls:'sub'},...x),btn=(t,f,o)=>h('div',{cls:'act'},h('span',{}),h('button',{cls:'k'+(o||''),on:f},t));
  const X=S.extra=[],kept=()=>S.draft&&X.push(h('div',{cls:'kept'},h('small',{},'What you wrote is kept'),S.draft));N.classList.toggle('msgs',!!(S.over||['elsewhere','view','codex','still'].includes(st)));const endAt=S.ended?hm(Date.now()):'';
  const cd=CODES.get(S.sid);
- if(S.over==='lost'){box(endAt,`The connection to ${S.host}\u2019s computer is gone.`,g(`Driving went back to ${S.host}.`));kept();X.push(btn('Join again',()=>joinSession(S.host,S.s?.label||S.sid)))}
+ if(S.over==='out'){box(endAt,`${S.host} took back your right to watch.`,g(`You can read what you saw until you close this page. Nothing new comes to you, and nothing you write goes to ${S.ag}.`));kept()}
+ else if(S.over==='lost'){box(endAt,`The connection to ${S.host}\u2019s computer is gone.`,g(`Driving went back to ${S.host}.`));kept();X.push(btn('Join again',()=>joinSession(S.host,S.s?.label||S.sid)))}
  else if(S.over==='stopped'){box(hm(DOWN),'Huddle on this computer has stopped.',g('Nothing you do here is sent.'));X.push(g('This page comes back by itself when Huddle does.'));kept()}
  else if(S.over==='ended'){const why=S.ended?.why||'';me()?box('Ended',`Go on alone in ${agentName(S.agent)}.`,S.ended?.reopen?copy(S.ended.reopen):null,g(why?why+'.':''),S.people.length>1?g(`${list(S.people.filter(p=>p!==ME))} can read this until they close their page.`):null):box('Ended',`${S.host} ended this session.`,g(`You can read it until you close this page. After that it is only on ${S.host}\u2019s computer.`))}
  else if(st==='elsewhere'){N.replaceChildren(h('label',{},'Nothing is sent now'),h('p',{cls:'big'},'This session is also open somewhere else.'),g(S.info.open_elsewhere),g(`Huddle goes on by itself once it is closed.`));kept()}
@@ -227,12 +238,12 @@ async function bind(sid){try{const r=await API.bind(sid);if(r.confirm)showCode(s
 async function joinSession(host,label){say(`Asking to join ${label}\u2026`);try{const r=await API.joinSession(host,label);if(r.joined&&!r.joined.joined)alert9(`Not joined: ${r.joined.why||'no reason given'}.`);else{say(`You joined ${label}.`);refetch(300)}}catch(e){alert9(e.message)}}
 function halt(){act({act:'stop'})}
 function take(){act({act:'take'})}
-function send(){const ta=$('#msg');if(!ta)return;const v=ta.value.trim();if(!v){ta.focus();return}if(Date.now()-U.driverAt<RW)return;$('#no-send')?.remove();
+function send(){const ta=$('#msg');if(!ta)return;const v=ta.value.trim();if(!v){ta.focus();return}$('#no-send')?.remove();if(Date.now()-U.driverAt<RW){problem(`${S.driver===ME?'You':S.driver} just took the wheel: check where this goes, then send again.`);return}
  const drive=S.driver===ME;const no=me()?'':/^[\/!]/.test(v)?`Text starting with ${v[0]} is for ${S.host} to type.`:/(^|\s)@\S/.test(v)?`A word starting with @ would attach a file from ${S.host}\u2019s computer. Write it without the @.`:'';
  if(no){ta.after(h('p',{id:'no-send',role:'alert'},no));rows=null;return}
  const pk=U.pick?.split(':'),text=pk?`About line ${pk[1]} of ${S.files[pk[0]]}: ${v}`:v;
  const a=me()?{act:'prompt',text,seen:S.info?.version||0,take:S.driver!==ME}:{act:'input',text};
- act(a,()=>{ta.value='';DRAFT.set(S.sid,'');U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
+ act(a,()=>{ta.value='';DRAFT.set(S.sid,'');U.pick=null;if(!me()&&!drive){const l=MINE.get(S.sid)||[];l.push({id:'m'+Date.now(),at:Date.now(),by:ME,text:v,st:'open'});MINE.set(S.sid,l)}else fly='msg';redraw()})}
 function endIt(){if(S.isHost){if(!confirm9('End the live session? Guests can read it until they close their page.'))return;act({act:'end'})}else act({act:'leave'},()=>{LIVE.delete(S.sid);refetch(200)})}
 const confirm9=t=>window.confirm(t);
 
@@ -278,7 +289,7 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
  const inbox=new Map;for(const q of msgs().filter(q=>q.st!=='held'&&(q.fs===S.sid||q.ts===S.sid))){const t=S.turns.findLast(t=>t.ms<=q.at);if(t)inbox.set(t.id,[...inbox.get(t.id)||[],q])}
  if(inbox.size){at(h('div',{cls:'row'}),`1/${n+2}`,SAID+2);if(!small)put(h('div',{cls:'cell g'},'Messages'),1,SAID+2)}
  S.turns.forEach((t,i)=>{const m=mode(t,i),c=i+2,ib=inbox.get(t.id);
-  if(ib){const cell=h('div',{cls:'cell inb '+m},w[i+1]<34?h('span',{cls:'mt'}):ib.map(q=>{const inn=q.ts===S.sid,o=inn?q.from:q.to;const im=h('div',{cls:'im'},h('small',{},`${inn?'From':'To'} ${o}`),h('p',{},marked(q.text)),(m==='open'||q.st==='away')&&h('small',{cls:q.st==='away'?'wait9':''},stateOf(q)));im.style.setProperty('--by',col(q.fromHost));return im}));if(w[i+1]<34)cell.firstChild.style.setProperty('--by',col(ib[0].fromHost));put(cell,c,SAID+2,t.id)}
+  if(ib){const cell=h('div',{cls:'cell inb '+m},w[i+1]<34?h('span',{cls:'mt'}):ib.map(q=>{const inn=q.ts===S.sid,o=inn?q.from:q.to;const im=h('div',{cls:'im'},h('small',{},`${inn?'From':'To'} ${agentOfAddr(o)}`),h('p',{},marked(q.text)),(m==='open'||q.st==='away')&&h('small',{cls:q.st==='away'?'wait9':''},stateOf(q)));im.style.setProperty('--by',col(q.fromHost));return im}));if(w[i+1]<34)cell.firstChild.style.setProperty('--by',col(ib[0].fromHost));put(cell,c,SAID+2,t.id)}
   const ask=h('button',{cls:'ask '+m,tabindex:w[i+1]<34?-1:0,'data-id':t.id,'aria-label':`Turn ${t.id}, ${t.by}: ${t.text}`,on:()=>go(lv!=='session'&&t.id===U.sel?'session':'turn',t.id)},h('small',{},m.startsWith('strip')?(w[i+1]>=34||t.id===1||t.id%10===0?String(t.id):''):[h('em',{},t.by===ME?'You':t.by),` ${t.at}${t.via&&m==='open'?`, sent by ${S.host}`:''}${t.self?', started by '+S.ag:''}${t.src==='terminal'?', in the terminal':''}`]),h('b',{},t.text?marked(t.text):t.self?`${S.ag} went on by itself`:'(no prompt kept)'));ask.style.setProperty('--who',col(t.by));put(ask,c,1,t.id);
   if(R.rest.length){const k=R.rest.filter(f=>t.n[f]);if(k.length)put(h('div',{cls:'cell thin more-t '+m},tick(t.by,k.reduce((a,f)=>a+size(t,f),0),w[i+1])),c,SAID-1,t.id)}
   S.files.forEach((f,fi)=>{if(!t.n[fi]||!row[fi])return;if(R.thin.includes(fi)){put(h('button',{cls:'cell thin '+m,tabindex:-1,'aria-label':`${f} in turn ${t.id}`,on:()=>go('turn',t.id,fi)},tick(t.by,size(t,fi),w[i+1])),c,row[fi],t.id).dataset.f=fi;return}const full=m==='open'&&(lv==='turn'||fi===U.file);
@@ -295,7 +306,7 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
  lensAt=longPast(w);if(lensAt)at(h('div',{id:'lens','aria-live':'polite'}),`${lensAt.i+2}/${lensAt.j+3}`,1);
  const pk=U.pick&&U.pick.split(':');
  const canWrite=S.live&&!HOLD()&&S.st!=='codex';
- const ta=h('textarea',{id:'msg',maxlength:20000,placeholder:drive||me()?`What should ${S.ag} do?`:`Suggest something to ${S.host}`});ta.value=S.draft;
+ const ta=h('textarea',{id:'msg',maxlength:20000,placeholder:drive||me()?`What should ${S.ag} do?`:`Suggest something to ${S.host}`,'aria-label':drive||me()?`What should ${S.ag} do?`:`Suggest something to ${S.host}`});ta.value=S.draft;
  ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}if(e.key!=='Escape')e.stopPropagation();else ta.blur()};const fit=()=>{ta.style.height='0';ta.style.height=ta.scrollHeight+'px';$('#send')?.classList.toggle('idle',!ta.value.trim())};ta.oninput=()=>{DRAFT.set(S.sid,ta.value);const y=ta.offsetHeight;fit();if(ta.offsetHeight!==y){rows=null;braid(performance.now())}};
  const sendWord=drive?`Send to ${S.ag}`:me()?'Take back and send':'Suggest';
  const next=h('div',{cls:'nowc',id:'next'},h('label',{for:'msg'},pk?`About line ${pk[1]} of ${base(S.files[pk[0]])}`:drive||me()?'You, next':'Your suggestion'),ta,h('div',{cls:'act'},pk?h('button',{on:()=>{U.pick=null;draw()}},'Not about a line'):h('span',{cls:'key'},(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter'),h('button',{cls:'k'+(S.draft.trim()?'':' idle'),id:'send',on:send},sendWord)));next.style.setProperty('--mine',col(ME));at(next,n+2,1);
@@ -392,11 +403,12 @@ const PROJ=()=>{const ps=(VIEW.projects||[]).filter(p=>p.people.some(q=>q.me));c
 function msgs(){const byAddr=new Map;for(const s of VIEW.sessions){byAddr.set(`${s.person}/${s.id}`,s.id);if(s.label)byAddr.set(`${s.person}/${s.label}`,s.id)}
  return(VIEW.messages||[]).map(m=>{const fs=m.from_session||byAddr.get(m.from)||null,ts=m.to_session||byAddr.get(m.to)||null;const stg=m.stage;const st=m.dir==='sent'?({queued:'going',accepted:'going',held:'held',handed_to_agent:'given',replied:'answered',rejected:'refused',expired:'expired'})[stg]||'going':({held:'held',waiting:'waiting',given:'given',replied:'answered',refused:'refused',dropped:'refused'})[stg]||'given';
   return{id:m.id,at:m.at,from:m.from,to:m.to,fs,ts,text:m.body,st,dir:m.dir,fromHost:String(m.from).split('/')[0],toHost:String(m.to).split('/')[0]}})}
-const agentOfAddr=a=>{const s=VIEW.sessions.find(x=>`${x.person}/${x.label}`===a||`${x.person}/${x.id}`===a);const p=String(a).split('/')[0];if(!s)return p===ME?(a.includes('/')?'your '+String(a).split('/')[1]:'you'):a;return`${p===ME?'your':p+'\u2019s'} ${agentName(s.agent,1)}`};
+const agentOfAddr=a=>{a=String(a).replace(/@[^/]*$/,'');const s=VIEW.sessions.find(x=>`${x.person}/${x.label}`===a||`${x.person}/${x.id}`===a);const p=String(a).split('/')[0];/* a person's own mailbox (`terminal`, what the page and the command line write from) is that person */
+ if(!s){const box=String(a).split('/')[1];if(!box||box==='terminal')return p===ME?'you':p;return p===ME?'your '+box:a}return`${p===ME?'your':p+'\u2019s'} ${agentName(s.agent,1)}`};
 const cap1=t=>/^you/.test(t)?'Y'+t.slice(1):t;
 const stateOf=m=>({answered:'Answered',given:`Given to ${agentOfAddr(m.to)}`,waiting:`Waits for ${agentOfAddr(m.to)}`,held:m.dir==='sent'?`Held by ${m.toHost}`:'Held until you pass it on',going:'On its way',refused:'Refused',expired:'Not delivered in time'})[m.st];
 const withS=id=>msgs().filter(m=>m.fs===id||m.ts===id);
-function talkBox(sx){const id=sx.id,L=withS(id),shown9=U.allTalk?L:L.slice(-6),dest=`${sx.person===ME?'your':sx.person+'\u2019s'} ${agentName(sx.agent,1)}`,ta=h('textarea',{id:'wmsg',rows:1,maxlength:20000,placeholder:`Write to ${dest} in ${lab(sx)}`});ta.value=WR;ta.oninput=()=>{WR=ta.value;ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
+function talkBox(sx){const id=sx.id,L=withS(id),shown9=U.allTalk?L:L.slice(-6),dest=`${sx.person===ME?'your':sx.person+'\u2019s'} ${agentName(sx.agent,1)}`,ta=h('textarea',{id:'wmsg',rows:1,maxlength:20000,placeholder:`Write to ${dest} in ${lab(sx)}`,'aria-label':`Write to ${dest} in ${lab(sx)}`});ta.value=WR;ta.oninput=()=>{WR=ta.value;ta.style.height='0';ta.style.height=ta.scrollHeight+'px'};
  const go1=async()=>{const v=ta.value.trim();if(!v){ta.focus();return}try{await API.viewAct({act:'write',to:`${sx.person}/${sx.label||sx.id}`,body:v});WR='';ta.value='';say('Sent.');refetch(200)}catch(e){$('#wno')?.remove();ta.after(h('p',{id:'wno',role:'alert',cls:'no9'},e.message))}};
  ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();go1()}if(e.key==='Escape'){U.side=null;project()}};
  const sec=h('section',{cls:'talk','data-talk':id,'aria-label':`Messages with ${lab(sx)}`},
@@ -427,9 +439,12 @@ function order(p,L){const key=p.name;const M=msgs(),ids=L.map(x=>x.id);const cos
 function mayWords(P,p){const out=[];for(const m of p.may){if(m.grantor===ME)out.push(m.right==='drive'?'can drive':m.right==='watch-full'?'can suggest':'can approve');}
  const mine=P.people.find(q=>q.me);for(const m of mine?.may||[])if(m.grantor===p.name)out.push(m.right==='drive'?'lets you drive':m.right==='watch-full'?'lets you watch':'lets you approve');
  if(!p.online)out.push('away');return[...new Set(out.includes('can drive')?out.filter(x=>x!=='can suggest'):out)].join(', ')}
+/* whether each person's words were compared (`verified`, `unverified`, `partial`), read again when a person's panel opens */
+const KEYS=new Map();let keysAt=0;
+function keysOf(p){if(Date.now()-keysAt>5000){keysAt=Date.now();API.people().then(r=>{let ch=false;for(const q of r.people)if(KEYS.get(q.name)!==q.keys){KEYS.set(q.name,q.keys);ch=true}if(ch&&U.side?.who)project()}).catch(()=>{})}return KEYS.get(p)}
 function access(P,p){const pp=P.people.find(q=>q.name===p),mineMay=pp.may.filter(m=>m.grantor===ME),theirs=(P.people.find(q=>q.me)?.may||[]).filter(m=>m.grantor===p);
  const rows=[['watch-full','Watch your sessions in full'],['drive','Drive when you let them'],['approve','Approve commands']].map(([r,w])=>{const g=mineMay.find(m=>m.right===r);return h('li',{},h('b',{},w),h('span',{},g?`${g.session?g.session+', ':''}until ${hm(g.until)}`:'not given'),g?h('button',{cls:'k o s',on:async()=>{try{await API.revoke(g.grant);say('Taken back');refetch(100)}catch(e){alert9(e.message)}}},'Take back'):CODES.get('grant:'+p+r)?h('span',{cls:'cw'},`Type ${CODES.get('grant:'+p+r).code} into the window Huddle opened`):h('button',{cls:'k o s',on:async()=>{try{const x=await API.grant(p,r,P.name,60);if(x.confirm)showCode('grant:'+p+r,x.confirm)}catch(e){alert9(e.message)}}},'Allow for 1 hour'))});
- const sec=h('section',{id:'access','aria-label':`What ${p} may do`},theirs.length?h('p',{},`${p} lets you ${list(theirs.map(m=>m.right==='drive'?'drive when '+p+' passes it to you':m.right==='watch-full'?'watch '+p+'\u2019s sessions':'approve'))}, until ${hm(Math.min(...theirs.map(m=>m.until)))}. Only ${p} can change that.`):null,P.loose?null:h('ul',{},rows),h('p',{cls:'as'},'Taking back works at once. Giving asks you in a window Huddle opens. Giving to someone whose words you have not compared is refused.'),h('div',{cls:'row9'},h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{who:p})},`Compare words with ${p} on the Team page`)));sec.style.setProperty('--who',col(p));return sec}
+ const sec=h('section',{id:'access','aria-label':`What ${p} may do`},theirs.length?h('p',{},`${p} lets you ${list(theirs.map(m=>m.right==='drive'?'drive when '+p+' passes it to you':m.right==='watch-full'?'watch '+p+'\u2019s sessions':'approve'))}, until ${hm(Math.min(...theirs.map(m=>m.until)))}. Only ${p} can change that.`):null,P.loose?null:h('ul',{},rows),h('p',{cls:'as'},keysOf(p)==='verified'?'Taking back works at once. Giving asks you in a window Huddle opens.':'Taking back works at once. Giving asks you in a window Huddle opens. Giving to someone whose words you have not compared is refused.'),keysOf(p)==='verified'?null:h('div',{cls:'row9'},h('button',{cls:'lnk',on:()=>HUD.nav.place('team',{who:p})},`Compare words with ${p} on the Team page`)));sec.style.setProperty('--who',col(p));return sec}
 function heads(){if(PLACE){$('h1').hidden=true;$('#where').replaceChildren();$('#plist')?.remove();$('#leave').hidden=true;$('#waits').hidden=true;HUD.screens[PLACE].head?.();zoomTo(PLACE==='start'?null:PLACE==='newproj'?'project':'team');return}const pj=U.level==='project'||!U.sid,ps=VIEW?PROJ():[];const P=ps.find(p=>p.name===U.proj)||ps[0];
  const h1=$('h1');h1.textContent=vist(pj?'':lab(S?.s)||LIVE.get(U.sid)?.label||'');h1.hidden=pj;$('#plist')?.remove();
  if(pj&&P)$('#where').before(h('nav',{id:'plist','aria-label':'Projects'},ps.map(p=>h('button',{'aria-pressed':String(p===P),on:()=>{U.proj=p.name;U.said1=U.side=null;project()}},h('b',{},p.name),p!==P&&p.live_others?h('span',{},`${p.live_others} live`):null))));
@@ -456,7 +471,7 @@ function row9(s,now){const L=LIVE.get(s.id),info=L?.info,inIt9=!!s.role||!!L,hos
  return{x,inIt:inIt9,hostMe}}
 /* a held message, an agent's question or a teammate's request for approval, with what this person can do about it */
 function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t);const cdS=CODES.get('held:'+w0?.id)||CODES.get('ask:'+w0?.id)||CODES.get('approval:'+w0?.id);
- if(w0.kind==='held')e=[h('b',{},`${w0.from.split('/')[0]}\u2019s agent wrote. You hold what ${w0.from.split('/')[0]}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))];
+ if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]}
  else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):[nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
  else if(w0.kind==='approval'&&HUD.screens.day.refusing(w0.id))e=HUD.screens.day.refuseBox(w0);
  else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:two9(b9('Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))];
@@ -539,7 +554,8 @@ HUD.nav={
 let size0='';
 document.fonts.ready.then(async()=>{let st=null;try{st=await API.state()}catch(e){}
  if(st){ME=st.me||ME;HUD.state=st}
- if(st&&!st.team){PLACE='start'}
+ /* before a team too, the page hears Huddle: a restart another page or the command line asks for brings it back */
+ if(st&&!st.team){PLACE='start';stream()}
  else{await load();stream();if(BOOT.join)joinSession(BOOT.join.host,BOOT.join.session);HUD.screens.team.prime?.()}
  size1=$('#scroll').clientWidth;ro.observe($('#scroll'));draw()});
 /* the new screens draw again when the width changes */

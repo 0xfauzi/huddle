@@ -50,12 +50,15 @@ function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
   const removedAt=p.removed?Math.max(0,...(p.computers||[]).map(c=>c.removed_at||0))||null:null;
   return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,removed:p.removed?(removedAt||true):null,online:!!p.online,keys:st,machines,gone}});
  return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps}}
+/* What `huddle doctor` says to do, as the page can do it: the setup it names is connecting again, here; any other
+   command is left out, since the page never sends a person to a terminal. */
+const todo=(t,agent=true)=>!t?null:/`huddle setup/.test(t)?(agent?'Connect it again here to finish':null):/`/.test(t)?null:t;
 /* GET /api/agents: each agent found here; the days with sessions, counted on this computer's days */
 const LABEL={claude:'claude-code'};
 function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now())-13*DAY;
  const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
-   note:a.connected&&!a.finished&&pr.length?[pr[0].what,pr[0].todo||pr[0].detail].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,last_hook:a.last_hook||null}});
+   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,last_hook:a.last_hook||null}});
  for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
  return{agents:out,service:!!r.service,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
@@ -64,7 +67,7 @@ function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries
   grants_max_hours:v['grants.max_hours']??8,activity_keep_days:v['activity.keep_days']??14,max_events:v['activity.max_events']??50000,overlap_minutes:v['activity.overlap_minutes']??120,history_keep_days:v['history.keep_days']??30,
   port:v.port||null,debug_log:!!v.debug_log,tray:r.menu_bar?!!v.tray:null,pending:r.pending_restart||[],warning:r.warning||null,file:r.file||null,defaults:r.defaults||{}}}
 /* GET /api/health: the checks of `huddle doctor`, by section */
-function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[]).forEach((c,ci)=>checks.push({id:`${si}.${ci}`,section:s.title,title:c.what,detail:c.detail||'',todo:c.todo||null,state:c.state})));
+function health(r){const checks=[];(r.sections||[]).forEach((s,si)=>(s.checks||[]).forEach((c,ci)=>checks.push({id:`${si}.${ci}`,section:s.title,title:c.what,detail:c.detail||'',todo:todo(c.todo,/claude|codex|gemini|hook|agent|MCP/i.test(s.title+' '+c.what)),state:c.state})));
  const rep=r.repairs||[];for(const x of rep){const c=x.id==='agents'?checks.find(c=>c.state==='problem'&&/claude|codex|gemini|hook|agent/i.test(c.section+' '+c.title)):x.id==='gate'?checks.find(c=>c.state==='problem'&&/gate/i.test(c.section+' '+c.title)):null;if(c){c.fix=x.id;c.fix_label=x.id==='agents'?'Put them back':'Write them again';c.window=!!x.window}}
  return{at:r.at,checks,sections:r.sections||[],report:r.report||'',repairs:rep}}
 /* GET /api/projects with GET /api/gate: each project with its people as names, who is not in yet, and its rules */
@@ -94,7 +97,11 @@ HUD.api={
     The operating system is the browser's: the page runs on this computer. */
  async state(){const t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
   const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,people:[],mine:[],os,app:t.app??null,version:t.version||null,
-   relay:t.team?.relay||null,window:t.window||null};
+   relay:t.team?.relay||null,
+   /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
+   relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
+   /* an address of this computer teammates may reach it at, to offer for a relay here */
+   relayAddress:t.relay_address||null,window:t.window||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
   if(a)st.service=!!a.service;

@@ -43,7 +43,9 @@ K.axis=(box,c,o={})=>{const{h}=HUD.core,hm=HUD.core.hm,placed=[];
   c.days.forEach((d,i)=>{if(i&&i<12&&new Date(d.at).getDay()===1){const t=String(new Date(d.at).getDate());lab(c.cell[i][0],t,'st',wd(t))}})}
  else lab(c.tx0,o.startText||'Today','st',wd(o.startText||'Today'));
  const pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=pxh<26?4:pxh<(o.tiny?44:60)?2:1;
- const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?4:wd('Today')+20))continue;lab(x,hm(t),'',wd('00:00'))}};
+ const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?4:wd('Today')+20))continue;lab(x,hm(t),'',wd('00:00'))}
+ /* the widths above are estimates: once laid out, an hour that still touches the first label or now gives way */
+ requestAnimationFrame(()=>{const keep=[...box.querySelectorAll('.tm-t.st,.tm-t.now')].map(e=>e.getBoundingClientRect());for(const e of box.querySelectorAll('.tm-t')){if(e.matches('.st,.now'))continue;const q=e.getBoundingClientRect();if(keep.some(r=>q.left<r.right+8&&q.right>r.left-8))e.hidden=true}})};
 /* the now line and the fine line between the days and today */
 K.lines=(g,c,y0,y1)=>{const sv=HUD.core.sv;g.append(sv('line',{x1:c.nowX,x2:c.nowX,y1:y0,y2:y1,class:'tm-now'}));if(c.histW)g.append(sv('line',{x1:c.gx,x2:c.gx,y1:y0,y2:y1,class:'tm-gap'}))};
 /* A ribbon through sampled points {x, y, w}: a round cap where it starts; where it ends, round (o.round) or flat.

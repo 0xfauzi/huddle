@@ -115,6 +115,14 @@ contrast under 4.5:1 that is not deliberately faded, a CSP or page error, and ma
 sweep presses every control of the main states and fails on one that does nothing; and it measures the colours of
 neighbours in the team. Run: `NODE_PATH=$(npm root -g) node tests/web/run.js` (`--quick` for one width and theme).
 
+`tests/e2e/page_story.py` is the same story with no stub: real daemons, two people with homes of their own, Claude
+Code's stand-in, Huddle's window's stand-in, and only clicks and typing in the page (through
+`tests/e2e/page_story_browser.js`). Starting a team, connecting an agent, joining by the link, comparing words,
+settings, taking a person out; a project, a live session watched from its start, a held message passed on, a
+suggestion, driving, an approval, rights taken back, and leaving. Its parts run side by side, in under a minute. Run:
+`cargo build && NODE_PATH=$(npm root -g) python3 tests/e2e/page_story.py` (name parts to run only those;
+`HUDDLE_STORY_SHOTS=folder` keeps the screenshots).
+
 The reference's checks:
 At 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest: every state of the reference, compared with it by picture; labels never overlap; a day with 41 messages and one with twelve sessions; a 300-line command; hidden characters; a 200-character word; markup in every text; text arriving while the pointer is over Allow; a driver change while typing; a session of 2,000 turns; no redraw while idle; the longest frame of each transition, measured.
 

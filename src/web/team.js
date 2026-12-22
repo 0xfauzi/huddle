@@ -11,7 +11,7 @@ let T=null,DAYS=null,AG=null,err=null,loading=null;
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,justCompared:null,give:null,given:null,noWin:null,passed:null};
 const HOUR=3600000;
 async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d]=await Promise.all([API.people(),API.days().catch(()=>null)]);T=p;DAYS=d;err=null;
-  if(T.people.filter(x=>!x.removed).length<2){if(!AG)AG=await API.computer().catch(()=>null);if(!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}}
+  if(T.people.filter(x=>!x.removed).length<2){AG=await API.computer().catch(()=>AG);if(!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
 S.open=o=>{ui.panel=null;ui.who=null;if(o.who)openPanel('compare',o.who);load()};
@@ -124,7 +124,7 @@ function lede(M){const me=C.me(),B=M.braid,ps=M.people.filter(p=>!p.me&&!p.remov
  const away=ps.filter(p=>!p.online&&p.last&&p.last>=K.midnight(M.now)).sort((a,b)=>b.last-a.last)[0];
  if(!black.length&&ws.length)black.push(ws.shift());
  grey.push(...ws);if(away)grey.push(`${away.name} has been away since ${hm(away.last)}.`);
- if(!black.length){const here=ps.filter(p=>p.online).length;black.push(here?'No one else works in your projects right now.':'Everyone else is away.');if(here)grey.push(`${here} of ${ps.length} ${here===1?'is':'are'} here.`)}
+ if(!black.length){const here=ps.filter(p=>p.online).length;black.push(here?'No one else works in your projects right now.':'Everyone else is away.');if(here){const hn=ps.filter(p=>p.online).map(p=>p.name);grey.push(here===ps.length?(here===1?`${hn[0]} is here.`:here===2?`${C.list(hn)} are here.`:`All ${here} are here.`):`${here===1?hn[0]:here===2?C.list(hn):here} of ${ps.length} ${here===1?'is':'are'} here.`)}}
  return[black.join(' '),grey.length?' '+grey.join(' '):'']}
 
 /* ---------- the screen ---------- */

@@ -151,6 +151,8 @@ pub(super) struct Run {
     confirmed: Option<Facts>,
     /// The host chose to share the session only from when it went live: no earlier turn goes to a guest.
     from_now: bool,
+    /// Huddle started it, live from its first turn: there is no turn from before it went live.
+    fresh: bool,
     engine: Engine,
     st: Mutex<RunState>,
 }
@@ -182,6 +184,8 @@ struct Start {
     agent_id: String,
     /// The host chose to share it only from now.
     from_now: bool,
+    /// Huddle started it new, live from its first turn.
+    fresh: bool,
 }
 
 #[derive(Default)]
@@ -291,6 +295,7 @@ impl EarlierHeld {
                 "{host}'s computer keeps no history, so turns from before this session went live were not kept."
             )),
             Some("none") => Some(format!("{host}'s computer kept no turns of this session from before it went live.")),
+            Some("start") => None,
             _ if !self.todo.is_empty() => Some(format!(
                 "Getting the earlier turns from {host}'s computer: {} of {} so far.",
                 self.turns.len(),
@@ -693,8 +698,21 @@ impl Daemon {
         let key = format!("{}:{claude_id}", crate::agent::CLAUDE_CODE);
         let base =
             std::path::Path::new(&folder).file_name().map(|n| util::slug(&n.to_string_lossy())).unwrap_or_default();
-        let label = if base.is_empty() { "session".to_string() } else { base };
-        let repo = crate::git::lookup(&folder).repo;
+        let base = if base.is_empty() { "session".to_string() } else { base };
+        // Its name in the team, which messages are sent to: one no other session here keeps, kept for this one below
+        // so that its registration (Claude Code's MCP server) takes the same name the page shows.
+        let label = {
+            let g = self.inner.lock().unwrap();
+            let mut n = base.clone();
+            let mut i = 2;
+            while g.store.session_by_name(&n)?.is_some_and(|r| r.key != key) || n == self.person {
+                n = util::joined(&base, &i.to_string());
+                i += 1;
+            }
+            n
+        };
+        let git = crate::git::lookup(&folder);
+        let repo = git.repo.clone();
         let shown = util::tilde(&folder);
         let body = format!(
             "Huddle will start {program} in {shown}, as a new Claude Code session, live from its start, until you end it.\n\n\
@@ -727,6 +745,22 @@ impl Daemon {
             let id = {
                 let g = d.inner.lock().unwrap();
                 g.store.activity_pin_label(&key, &label, util::now_ms())?;
+                g.store.upsert_session(
+                    &crate::store::Remembered {
+                        name: label.clone(),
+                        key: key.clone(),
+                        agent: crate::agent::CLAUDE_CODE.into(),
+                        cwd: spec.folder.clone(),
+                        repo: git.repo.clone(),
+                        branch: git.branch.clone(),
+                        doing: None,
+                        tier: crate::proto::Tier::Push,
+                        last_seen: util::now_ms(),
+                        attached: true,
+                        mailbox: false,
+                    },
+                    &d.person,
+                )?;
                 g.store.activity_session_of(&key)?.ok_or_else(|| anyhow!("no activity id for the new session"))?
             };
             {
@@ -905,6 +939,7 @@ impl Daemon {
             agent: crate::agent::CODEX,
             agent_id: thread.to_string(),
             from_now,
+            fresh: false,
         };
         let home = socket.parent().and_then(|p| p.parent()).map(PathBuf::from).unwrap_or_default();
         let run =
@@ -1093,6 +1128,7 @@ impl Daemon {
             agent: crate::agent::CLAUDE_CODE,
             agent_id: spec.session_id.clone(),
             from_now,
+            fresh: spec.new,
         };
         let run = self.live_install(conn, id, key, label, repo, config, &start, engine, None).await?;
         let pid = run.engine.pid();
@@ -1141,6 +1177,7 @@ impl Daemon {
             agent: spec.agent,
             confirmed,
             from_now: spec.from_now,
+            fresh: spec.fresh,
             engine,
             st: Mutex::new(RunState {
                 claude_id: spec.agent_id.clone(),
@@ -2834,6 +2871,25 @@ impl Daemon {
         self.live_earlier_next();
     }
 
+    /// The host's machine says this machine is no longer in the live session it joined (a grant taken back, the
+    /// host stopped hosting): its stream ends here, saying why, so the page shows that and not a lost connection.
+    pub(super) fn live_guest_closed(&self, peer: &EndpointId, session: &str, why: &str) {
+        let mut l = self.live.lock().unwrap();
+        let g = &mut l.guest;
+        if g.origin != Some(*peer) || g.session != session || g.over() {
+            return;
+        }
+        let seq = g.items.back().map_or(1, |i| i.seq + 1);
+        let it = Item { seq, at: now(), event: Event::Ended { why: why.to_string(), reopen: None } };
+        g.bytes += live::item_bytes(&it);
+        g.items.push_back(it);
+        if let Some(i) = g.info.as_mut() {
+            i.state = "ended".into();
+        }
+        drop(l);
+        self.live_changed.notify_waiters();
+    }
+
     /// From the host's machine: one event of the live session this machine joined.
     pub fn take_live_event(&self, peer: EndpointId, session: String, item: Item) {
         if !self.joined_with(&peer, &session) {
@@ -2981,6 +3037,11 @@ impl Daemon {
             page.state = "from-now".into();
             return Ok(page);
         }
+        // Started live by Huddle: nothing came before, so nothing is missing and the guest is told nothing.
+        if run.fresh {
+            page.state = "start".into();
+            return Ok(page);
+        }
         if !self.history_on() {
             page.state = "off".into();
             return Ok(page);
@@ -3086,7 +3147,7 @@ impl Daemon {
                 return;
             }
             let state = match page.state.as_str() {
-                "shared" | "from-now" | "off" | "none" => page.state.clone(),
+                "shared" | "from-now" | "off" | "none" | "start" => page.state.clone(),
                 _ => "none".to_string(),
             };
             e.state = Some(state);
@@ -3347,6 +3408,7 @@ mod tests {
             agent,
             agent_id: "s1".into(),
             from_now: false,
+            fresh: false,
         };
         let engine = Engine::Test(StdMutex::new(Vec::new()));
         let run =
@@ -4160,6 +4222,7 @@ mod tests {
             agent: run.agent,
             confirmed: None,
             from_now: true,
+            fresh: false,
             engine: Engine::Test(StdMutex::new(Vec::new())),
             st: Mutex::new(RunState { ended: None, ..Default::default() }),
         });

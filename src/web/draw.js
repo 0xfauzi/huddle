@@ -15,9 +15,15 @@ D.row=(...k)=>h('div',{cls:'row9'},...k);
 D.done=t=>h('p',{cls:'say did9',role:'status'},t);
 D.bad=t=>h('p',{cls:'bad',role:'alert'},t);
 /* a choice inside a sentence: the chosen words underlined; pressing them shows the others in place */
-D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'});const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null},val);
- b.onclick=()=>{const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),on:()=>{if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));s.replaceChildren(g);g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
- s.append(b);return s};
+/* A choice inside a sentence. Open, it stays open when the screen is drawn again (news from Huddle can come at any
+   time), until the person chooses. */
+let pickOpen=null;
+D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null},val);
+ const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),on:()=>{pickOpen=null;if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
+ b.onclick=()=>open(true);s.append(b);
+ /* drawn again while open: open again, and keep the focus in it if the old one had it */
+ if(pickOpen===key)queueMicrotask(()=>open(!document.activeElement||document.activeElement===document.body));
+ return s};
 /* a number inside a sentence, saved when it changes */
 D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),value:String(val),inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
  i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')i.blur()};i.onchange=()=>{const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=String(val);C.say(`Between ${o.min} and ${o.max}.`);return}onSave(v)};return i};

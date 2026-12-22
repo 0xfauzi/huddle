@@ -41,7 +41,7 @@ function agentsFor(kind) {
   return { list: ag, missing: AGENTS.filter(([id]) => !st[id]).map(([, n]) => n).concat(['Cursor', 'pi']) };
 }
 function computer(port, machine, o = {}) {
-  return { port, machine, person: o.person || null, team: o.team || null, key: o.key || '4f2a91c0', tokens: new Set(), resume: new Map(), down: false, agents: agentsFor(o.agents), service: o.service !== false,
+  return { port, machine, person: o.person || null, team: o.team || null, key: o.key || '4f2a91c0', tokens: new Set(), resume: new Map(), resumeIds: new Map(), down: false, agents: agentsFor(o.agents), service: o.service !== false,
     settings: { 'inbound.default': 'hold', share_paths: false, share_unmanaged: false, 'activity.capture': true, 'activity.keep_days': 14, 'activity.max_events': 50000, 'activity.overlap_minutes': 120, 'grants.max_hours': 8, 'history.keep_days': 30, lan: true, port: 0, debug_log: false, tray: true },
     people_inbound: {}, folders_off: [], ran: [], history: { keep_days: 30, sessions: 41, turns: 388, messages: 12, db_bytes: 180e6, snapshot_bytes: 32e6, oldest: now() - 30 * DAY },
     gate_here: true, confirms: new Map(), streams: new Set(), suggest: o.suggest || machine.split('-')[0], health: 'fine', relayTest: 'ok' };
@@ -161,10 +161,11 @@ function confirmFor(c, apply, said) {
   const t = hex().slice(0, 16), code = code4(); c.confirms.set(t, { code, state: 'pending', apply, said }); return { confirm: { code, ticket: t, secs: 120 } };
 }
 function restart(c, after) {
-  const code = hex(), answer = hex(); c.resume.set(code, answer); c.down = true;
-  for (const s of c.streams) { s.write(JSON.stringify({ k: 'restart', code, answer }) + '\n'); s.end(); } c.streams.clear();
+  // As web.rs: the page first asks by `id` (which spends nothing) for the answer, then sends the code
+  const code = hex(), id = hex(), answer = hex(); c.resume.set(code, answer); c.resumeIds.set(id, answer); c.down = true;
+  for (const s of c.streams) { s.write(JSON.stringify({ k: 'restart', code, id, answer }) + '\n'); s.end(); } c.streams.clear();
   setTimeout(() => { c.tokens.clear(); c.down = false; after && after(); change(); }, 1500);
-  return { code, answer };
+  return { code, id, answer };
 }
 const said = s => ({ said: s });
 const refused = (text, kind, more) => ({ error: text, refusal: { kind, ...(more || {}) } });
@@ -181,11 +182,11 @@ const shared = (t, a, b) => t.projects.filter(p => !p.archived && p.people.inclu
 const keyOf = n => crypto.createHash('sha256').update(n).digest('hex').slice(0, 8);
 
 /* ---------------- GET routes ---------------- */
-// GET /api/team (lifecycle.rs), with the new fields: team.relay, window, version
+// GET /api/team (lifecycle.rs), with the relay work's fields (team.relay, relay_choices, relay_address) unless noRelayChoice
 function teamNow(c) {
   const t = team(c), live = t ? t.people.filter(p => online(p) || active(p).length) : [];
   return { team: t ? { name: t.name, people: live.length, computers: live.reduce((a, p) => a + active(p).length, 0), others: live.some(p => p.name !== me(c)), relay: t.relay || { kind: 'unset' } } : null,
-    me: c.person || c.suggest, machine: c.machine, default_name: c.suggest, version: '0.1.0', window: W.noWindow ? { ok: false, why: 'This computer has no screen for Huddle\u2019s window: no desktop session is running.' } : { ok: true, why: null } };
+    me: c.person || c.suggest, machine: c.machine, default_name: c.suggest, version: '0.1.0', relay_choices: W.noRelayChoice ? undefined : ['here', 'own', 'none'], relay_address: W.noRelayChoice ? undefined : '192.168.1.20', window: W.noWindow ? { ok: false, why: 'This computer has no screen for Huddle\u2019s window: no desktop session is running.' } : { ok: true, why: null } };
 }
 // GET /api/people (actions.rs page_people)
 function peopleNow(c) {
@@ -428,7 +429,7 @@ function serve(port) {
         const a = u.pathname.match(/^\/a\/([0-9a-f]{32})\/([\w.]+)$/);
         if (a && ASSETS[a[2]]) return send(200, ASSETS[a[2]], fs.readFileSync(path.join(WEB, a[2])));
         if (c.down) { res.writeHead(503); return res.end(); }
-        if (u.pathname === '/resume') { const b = JSON.parse(body || '{}'); if (!c.resume.has(b.code)) { res.writeHead(403); return res.end(); } const answer = c.resume.get(b.code); c.resume.delete(b.code); const tok = hex(); c.tokens.add(tok); return json({ token: tok, answer, me: c.person, machine: c.machine }); }
+        if (u.pathname === '/resume') { const b = JSON.parse(body || '{}'); if (b.id && !b.code) { if (!c.resumeIds.has(b.id)) { res.writeHead(403); return res.end(); } return json({ answer: c.resumeIds.get(b.id) }); } if (!c.resume.has(b.code)) { res.writeHead(403); return res.end(); } const answer = c.resume.get(b.code); c.resume.delete(b.code); const tok = hex(); c.tokens.add(tok); return json({ token: tok, answer, me: c.person, machine: c.machine }); }
         const tok = req.headers['x-huddle-token'];
         if (!tok || !c.tokens.has(tok)) { res.writeHead(403); return res.end(); }
         if (req.method === 'POST' && (req.headers['content-type'] !== 'application/json' || req.headers.origin !== `http://127.0.0.1:${port}`)) { res.writeHead(403); return res.end(); }

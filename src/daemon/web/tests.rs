@@ -86,7 +86,22 @@ fn a_launch_is_claimed_only_from_the_file() {
 #[test]
 fn only_the_page_files_are_served_under_a_key() {
     let key = "fedcba9876543210fedcba9876543210";
-    for name in ["page.css", "api.js", "page.js", "draw.js", "start.js", "team.js", "computer.js", "day.js", "stopped.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
+    for name in [
+        "page.css",
+        "api.js",
+        "page.js",
+        "draw.js",
+        "clock.js",
+        "teamdraw.js",
+        "start.js",
+        "team.js",
+        "computer.js",
+        "day.js",
+        "stopped.js",
+        "host.woff2",
+        "mono.woff2",
+        "hyphen.woff2",
+    ] {
         assert_eq!(
             ask(Method::GET, &format!("/a/{key}/{name}"), &[HOST]),
             Ok(Route::Asset { key: key.into(), name: name.into() })
@@ -178,10 +193,17 @@ fn the_page_never_reads_text_as_html() {
     assert!(!PAGE_HTML.contains("style=") && !PAGE_HTML.contains("<style") && !PAGE_HTML.contains(" on"));
     // Every script page.html loads is one the daemon serves, and every one it serves is loaded.
     for (name, _) in PAGE_SCRIPTS {
-        assert!(PAGE_HTML.contains(&format!("/a/{{{{KEY}}}}/{name}\" nonce=\"{{{{NONCE}}}}\"")), "page.html loads {name}");
+        assert!(
+            PAGE_HTML.contains(&format!("/a/{{{{KEY}}}}/{name}\" nonce=\"{{{{NONCE}}}}\"")),
+            "page.html loads {name}"
+        );
     }
+    // The one anchor allowed: a file the page saves (a report, a copy of the record) is handed to the browser as a
+    // download of a blob made here, and the anchor is gone at once. It never points anywhere else.
+    const SAVE: &str = "const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();";
     for (name, js) in PAGE_SCRIPTS {
         // Links are never made: no anchor element, no href.
+        let js = js.replace(SAVE, "");
         assert!(!js.contains("h('a'") && !js.contains("href"), "{name} makes a link");
         // The token goes in a header and nowhere else: not in an address, not in storage.
         assert!(!js.contains("token="), "{name} puts the token in an address");
@@ -190,13 +212,31 @@ fn the_page_never_reads_text_as_html() {
     let api = PAGE_SCRIPTS.iter().find(|(n, _)| *n == "api.js").unwrap().1;
     assert!(api.contains("'X-Huddle-Token':TOKEN"));
     for (name, js) in PAGE_SCRIPTS.iter().filter(|(n, _)| *n != "api.js") {
-        assert!(!js.contains("X-Huddle-Token") && !js.contains("/api/") && !js.contains("/events"), "{name} calls the daemon itself");
+        assert!(
+            !js.contains("X-Huddle-Token") && !js.contains("/api/") && !js.contains("/events"),
+            "{name} calls the daemon itself"
+        );
     }
 }
 
 #[test]
 fn every_page_file_is_served_and_counted() {
-    for name in ["page.css", "api.js", "page.js", "draw.js", "start.js", "team.js", "computer.js", "day.js", "stopped.js", "host.woff2", "mono.woff2", "hyphen.woff2"] {
+    for name in [
+        "page.css",
+        "api.js",
+        "page.js",
+        "draw.js",
+        "clock.js",
+        "teamdraw.js",
+        "start.js",
+        "team.js",
+        "computer.js",
+        "day.js",
+        "stopped.js",
+        "host.woff2",
+        "mono.woff2",
+        "hyphen.woff2",
+    ] {
         let (kind, bytes) = asset(name).unwrap();
         assert!(!bytes.is_empty() && !kind.is_empty(), "{name}");
     }

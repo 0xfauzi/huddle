@@ -706,6 +706,7 @@ try:
           all(abs(a - b) < 0.5 for a, b in zip(json.loads(before).values(), json.loads(
               B.js("alice", "JSON.stringify(document.querySelector('#yes').getBoundingClientRect())")).values())),
           (before, B.js("alice", "JSON.stringify(document.querySelector('#yes')?.getBoundingClientRect())")))
+    time.sleep(0.8)  # the request appeared under a second ago: presses in its first 700 ms are not taken
     B.ok("click", "alice", sel="#no")
     check("Do not allow denies it", B.wait("alice", "!document.querySelector('#stop')", 20))
 

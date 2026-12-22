@@ -1,0 +1,127 @@
+// The browser side of page_story.py: one Chromium, driven by one JSON command per line on standard input, one JSON
+// answer per line on standard output. Each named page has its own browser context (its own storage, as two people's
+// browsers would). A person's actions are found the way a person finds them: a button or field by its role and its
+// accessible name (its words or its label), never by a class or an id. Nothing here decides a check: page_story.py
+// does.
+//
+//   {"id":1,"cmd":"open","page":"alice","file":"/path/launch.html","width":1440,"height":900}
+//   {"id":2,"cmd":"click","page":"alice","role":"button","name":"Start acme"}     (a real pointer click)
+//   {"id":3,"cmd":"click","page":"alice","text":"Copy"}                          (a visible text, clicked)
+//   {"id":4,"cmd":"fill","page":"alice","label":"Your name","text":"alice"}      (focused, cleared, typed)
+//   {"id":5,"cmd":"press","page":"alice","key":"Enter"}
+//   {"id":6,"cmd":"see","page":"alice","text":"Only you are in acme","ms":20000} (waits until that text shows)
+//   {"id":7,"cmd":"text","page":"alice"}                                         (what the page says, as text)
+//   {"id":8,"cmd":"eval","page":"alice","js":"..."}                               (reading only, for checks)
+//   {"id":9,"cmd":"shot","page":"alice","path":"/tmp/x.png"}
+//   {"id":10,"cmd":"log","page":"alice"}  (console errors, CSP reports, requests to other hosts, dialogs)
+const { chromium } = require('playwright');
+const readline = require('readline');
+
+(async () => {
+  const browser = await chromium.launch();
+  const pages = {};
+  const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+  const rl = readline.createInterface({ input: process.stdin });
+  const get = (n) => { const p = pages[n]; if (!p) throw new Error('no page ' + n); return p; };
+  let queue = Promise.resolve();
+  rl.on('line', (line) => {
+    queue = queue.then(async () => {
+      let m;
+      try { m = JSON.parse(line); } catch (e) { return; }
+      try {
+        out({ id: m.id, ok: true, value: await run(m) });
+      } catch (e) {
+        out({ id: m.id, ok: false, error: String(e && e.message || e).slice(0, 2000) });
+      }
+    });
+  });
+  rl.on('close', async () => { await queue; await browser.close(); process.exit(0); });
+
+  // The thing a person means: by role and name (exact unless `loose`), by label, or by its visible words. With
+  // `within`, inside the element whose accessible name or text holds those words (a dialog, a panel, a row).
+  function find(m) {
+    let p = get(m.page).page;
+    let root = p;
+    // `withinRole`: the element of that role named `within` (a list, a region); else the innermost part holding those words
+    if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within }).last();
+    let l;
+    if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose });
+    else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
+    else if (m.placeholder) l = root.getByPlaceholder(m.placeholder);
+    else l = root.getByText(m.text, { exact: !!m.exact });
+    return m.nth != null ? l.nth(m.nth) : (m.last ? l.last() : l.first());
+  }
+
+  async function run(m) {
+    const ms = m.ms || 15000;
+    switch (m.cmd) {
+      case 'open': {
+        if (pages[m.page]) await pages[m.page].ctx.close();
+        const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
+          deviceScaleFactor: 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
+        const page = await ctx.newPage();
+        const rec = { ctx, page, log: [], requests: [] };
+        page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
+        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
+        page.on('request', (r) => { if (!/^http:\/\/127\.0\.0\.1:\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
+        pages[m.page] = rec;
+        await page.goto('file://' + m.file);
+        await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/claim$/, { timeout: 20000 });
+        await page.waitForLoadState('domcontentloaded');
+        return page.url();
+      }
+      case 'click': {
+        const l = find(m);
+        await l.scrollIntoViewIfNeeded({ timeout: ms }).catch(() => {});
+        await l.click({ timeout: ms });
+        return true;
+      }
+      case 'fill': {
+        const l = find(m);
+        await l.click({ timeout: ms });
+        await l.fill('');
+        await l.pressSequentially(m.text, { delay: 0 });
+        return true;
+      }
+      case 'check': { await find(m).check({ timeout: ms }); return true; }
+      case 'choose': { await find(m).selectOption(m.value, { timeout: ms }); return true; }
+      case 'press': await get(m.page).page.keyboard.press(m.key); return true;
+      case 'enabled': return await find(m).isEnabled({ timeout: ms });
+      case 'visible': return await find(m).isVisible();
+      case 'count': return await find(m).count();
+      case 'see': {
+        // Polled with evaluate: waitForFunction would compile text in the page, which its CSP forbids.
+        const p = get(m.page).page, end = Date.now() + ms;
+        for (;;) {
+          const t = await p.evaluate(() => document.body.innerText).catch(() => '');
+          const hit = m.re ? new RegExp(m.re).test(t) : t.includes(m.text);
+          if (m.not ? !hit : hit) return true;
+          if (Date.now() > end) throw new Error((m.not ? 'still shows ' : 'never showed ') + (m.re || m.text) + '\n--- the page said:\n' + t.slice(0, 1500));
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      case 'wait': {
+        const p = get(m.page).page, end = Date.now() + ms;
+        let last;
+        for (;;) {
+          try { if (await p.evaluate(m.js)) return true; last = null; } catch (e) { last = e; }
+          if (Date.now() > end) throw new Error('timed out' + (last ? ': ' + last.message : ''));
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      case 'text': return await get(m.page).page.evaluate(() => document.body.innerText);
+      case 'eval': return await get(m.page).page.evaluate(m.js);
+      case 'focused': return await get(m.page).page.evaluate(() => { const e = document.activeElement; return e ? (e.getAttribute('aria-label') || e.innerText || e.value || e.tagName).slice(0, 200) : null; });
+      case 'clipboard': return await get(m.page).page.evaluate(() => navigator.clipboard.readText());
+      case 'shot': {
+        const p = get(m.page).page;
+        await p.screenshot({ path: m.path, fullPage: !!m.full, animations: 'disabled' });
+        return m.path;
+      }
+      case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
+      case 'close': { const r = pages[m.page]; if (r) { await r.ctx.close(); delete pages[m.page]; } return true; }
+      default: throw new Error('unknown command ' + m.cmd);
+    }
+  }
+})();
