@@ -762,6 +762,17 @@ impl Daemon {
     }
 
     pub(super) fn project_change(self: &Arc<Self>, which: &str, change: &crate::project::Change) -> Result<String> {
+        // On a computer without a screen, once the team checks passkeys, what lets more people into a project is
+        // confirmed with the person's passkey, which starts only on the Huddle page (DESIGN.md 1.1, decision 5).
+        if let Some(team) = self.team_state()
+            && self.passkey_project_entry(&team, which, change)?.is_some()
+        {
+            bail!(
+                "Nothing was changed: on this computer, which has no screen, you let more into a project on your \
+                 Huddle page here (`{CLI} page`), where you confirm it with your passkey. The other computers of the \
+                 team would not take it otherwise."
+            );
+        }
         self.change_projects(|team| {
             let p = team.project_change(&self.key, which, change)?;
             if p.archived {
@@ -885,6 +896,16 @@ impl Daemon {
     }
 
     pub(super) async fn set_relay(self: &Arc<Self>, relays: RelaySet) -> Result<String> {
+        self.set_relay_with(relays, None).await
+    }
+
+    /// `set_relay`; with `pre`, the team's metadata signed already and its passkey confirmation (a computer without a
+    /// screen, `passkeys`), which goes into the team state with it.
+    pub(super) async fn set_relay_with(
+        self: &Arc<Self>,
+        relays: RelaySet,
+        pre: Option<(crate::team::Signed<crate::team::Meta>, crate::passkey::Proof)>,
+    ) -> Result<String> {
         let url = relays.choice.url().map(String::from);
         let mut warning = String::new();
         let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
@@ -897,7 +918,17 @@ impl Daemon {
         let state = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
-            team.set_relay(&self.key, url.clone());
+            match pre {
+                Some((meta, proof)) => {
+                    if meta.body.relay != url {
+                        bail!("Nothing changed: the relay confirmed is not the one asked for.");
+                    }
+                    let sig = meta.sig.clone();
+                    team.meta = meta;
+                    crate::passkey::team::attach(team, &self.key, &sig, proof);
+                }
+                None => team.set_relay(&self.key, url.clone()),
+            }
             let state = team.clone();
             self.save_team(&g)?;
             state

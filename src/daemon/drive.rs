@@ -166,9 +166,23 @@ pub(super) fn drive_fault(h: &Hosted, s: &Signed<GuestInput>, host: &str) -> Opt
 }
 
 /// The grant a pass uses: the guest's live drive grant, or one to give once the host confirms.
-enum GrantUse {
+pub(super) enum GrantUse {
     Live { id: String, ends: i64 },
     Issue(Box<Plan>),
+    /// A grant signed already and confirmed with the host's passkey (a computer without a screen, `passkeys`).
+    Given(Box<crate::team::Signed<crate::grant::Grant>>, Box<crate::passkey::Proof>),
+}
+
+/// A pass worked out and checked, waiting for the host to confirm it: in a window, or with a passkey.
+pub(super) struct PassPrep {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) person: String,
+    pub(super) machine: EndpointId,
+    pub(super) direct: bool,
+    pub(super) minutes: u64,
+    pub(super) use_: GrantUse,
+    pub(super) text: ConfirmText,
 }
 
 /// What a return of the driver right to the host took away.
@@ -232,6 +246,20 @@ impl Daemon {
         direct: bool,
         codex_gate: Option<String>,
     ) -> Result<ConfirmStarted> {
+        let p = self.pass_prepare(person, session, minutes, direct, codex_gate)?;
+        let PassPrep { id, person, machine, direct, minutes, use_, text, .. } = p;
+        self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
+    }
+
+    /// `pass`, up to the confirmation: who, which session and grant, and what the window says.
+    pub(super) fn pass_prepare(
+        &self,
+        person: &str,
+        session: Option<&str>,
+        minutes: u64,
+        direct: bool,
+        codex_gate: Option<String>,
+    ) -> Result<PassPrep> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
         // In a live session a pass is always direct: the driver's prompts go into the queue (`Route::Live`).
@@ -319,6 +347,7 @@ impl Daemon {
                     format!("{} minutes", plan.minutes)
                 }
             ),
+            GrantUse::Given(g, _) => format!("Gives {person} the drive grant {} over {label}.", g.body.id),
         });
         if direct
             && !live
@@ -332,7 +361,7 @@ impl Daemon {
             body,
             command: format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" }),
         };
-        self.begin_confirm(text, Box::new(move |d| d.pass_confirmed(&id, &person, machine, direct, minutes, use_)))
+        Ok(PassPrep { id, label, person, machine, direct, minutes, use_, text })
     }
 
     /// As if the host confirmed `huddle pass person` in the window (tests of other modules): the guest's live drive
@@ -348,7 +377,7 @@ impl Daemon {
     }
 
     /// The host confirmed a pass in the window: checked again, then `person` on `machine` drives the session `id`.
-    fn pass_confirmed(
+    pub(super) fn pass_confirmed(
         &self,
         id: &str,
         person: &str,
@@ -376,6 +405,15 @@ impl Daemon {
                     bail!("Nothing changed: the team changed while the window was up. Run the command again.");
                 }
                 self.give_grant(&again, Right::Drive)?.id
+            }
+            GrantUse::Given(signed, proof) => {
+                let again = self
+                    .validate_issue(person, Right::Drive, Some(id), None, minutes)
+                    .map_err(|e| anyhow!("Nothing changed: {e:#}"))?;
+                if again.to != signed.body.to || again.project.id != signed.body.project {
+                    bail!("Nothing changed: the team changed while you confirmed. Start again.");
+                }
+                self.give_signed(&signed, Some(*proof))?.id
             }
         };
         let sref = SessionRef { session: id.to_string(), repo };

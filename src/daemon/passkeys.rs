@@ -8,9 +8,17 @@
 //! A confirmation starts only from the Huddle page (its token), never from the CLI, the socket or MCP: a program with
 //! only Huddle's tools cannot make a record for the relay's operator to have confirmed (DESIGN.md, section 5).
 
-use super::{Daemon, approver::Inbound};
+use super::{
+    Daemon,
+    approver::Inbound,
+    drive::{GrantUse, PassPrep},
+};
 use crate::{
     approval::{self, ApprovalAnswer, ApprovalRequest, Decision},
+    grant::{Grant, Right},
+    project::{Change, ProjectEntry},
+    proto::RelaySet,
+    team::Meta,
     passkey::{
         self, Assertion, CONFIRM_LABEL, MAX_LIFE_MS, NonceBook, Proof, Stamp, b64,
         team::{self as pt, NO_SCREEN, SCREEN, SEEN},
@@ -42,6 +50,16 @@ pub(super) struct State {
 enum What {
     Approval { request: String },
     Register { base: Value },
+    /// A grant, signed already and given once the passkey confirms it.
+    Grant { signed: Box<Signed<Grant>>, ask: GrantAsk },
+    /// Making a teammate the driver: with a new drive grant (signed already), or one they hold.
+    Pass { prep: Box<PassPrep>, signed: Option<Box<Signed<Grant>>> },
+    /// Marking a teammate's computers verified here, once the words were compared (counts only here).
+    Verify { person: String, digest: String },
+    /// A project entry that lets more in, signed already, published with its proof.
+    Project { entry: Box<Signed<ProjectEntry>> },
+    /// The team's metadata moving it to another relay, signed already.
+    Relay { meta: Box<Signed<Meta>>, relays: RelaySet },
 }
 
 struct Pending {
@@ -52,26 +70,10 @@ struct Pending {
     expires_at: i64,
 }
 
-/// The kinds of remote workspace products whose own variables say there is no screen here (WORKSPACES.md, the defaults
-/// table). Only fills in a default: `HUDDLE_SCREEN=no` says it on any host.
-const NO_SCREEN_VARS: [(&str, Option<&str>); 8] = [
-    ("CODESPACES", Some("true")),
-    ("REMOTE_CONTAINERS", Some("true")),
-    ("CODER", Some("true")),
-    ("GITPOD_WORKSPACE_ID", None),
-    ("DEVWORKSPACE_ID", None),
-    ("DAYTONA_WS_ID", None),
-    ("DEVPOD", Some("true")),
-    ("CLOUD_WORKSTATIONS_CONFIG", None),
-];
-
-/// Whether this computer says of itself that no screen here is only the person's: the setting, or a workspace product
-/// it runs in. A failed display check says nothing (a laptop whose daemon started before its desktop).
+/// Whether this computer says of itself that no screen here is only the person's (`workspace::no_screen_said`: the
+/// setting, or a workspace product it runs in). A failed display check says nothing.
 pub(super) fn no_screen_here() -> bool {
-    if let Some(v) = crate::paths::env_var_os("SCREEN") {
-        return v == "no";
-    }
-    NO_SCREEN_VARS.iter().any(|(k, want)| std::env::var(k).is_ok_and(|v| want.is_none_or(|w| v == w)))
+    crate::workspace::no_screen_said().is_some()
 }
 
 /// Debug builds only: `HUDDLE_TEST_PASSKEY_AGENT` lets an end-to-end test play an agent that controls this computer's
@@ -157,10 +159,126 @@ pub(crate) fn approval_record(
     }))
 }
 
+/// The record of giving the signed grant `g`, as the giving computer writes it and every computer that takes the grant
+/// expects it: the grant's own fields, and the hash of its signature, so that the proof belongs to this grant only.
+pub(crate) fn grant_record(team: &TeamState, g: &Signed<Grant>, stamp: &Stamp, rp: &str) -> Result<Vec<u8>, String> {
+    let machine = |e: &EndpointId| team.member(e).map(|m| m.machine.clone()).unwrap_or_default();
+    let b = &g.body;
+    let project = team.projects().into_iter().find(|p| p.id == b.project).map(|p| p.name).unwrap_or_default();
+    let to: Vec<Value> = b
+        .to
+        .iter()
+        .map(|p| json!({ "endpoint": p.endpoint.to_string(), "machine": machine(&p.endpoint) }))
+        .collect();
+    passkey::record_bytes(&json!({
+        "v": 1,
+        "action": "grant",
+        "team": { "id": team.id, "founder": team.founder.to_string(), "name": team.name() },
+        "person": b.grantor,
+        "from": { "endpoint": g.by.to_string(), "machine": machine(&g.by) },
+        "checker": "team",
+        "what": {
+            "grant": b.id, "grantee": b.grantee, "right": b.right.as_str(),
+            "project": { "id": b.project, "name": project },
+            "session": b.session.as_ref().map(|s| json!({ "machine": machine(&s.origin), "session": s.session })),
+            "to": to, "issued_at": b.issued_at, "expires_at": b.expires_at,
+        },
+        "object": passkey::sha256_hex(g.sig.as_bytes()),
+        "nonce": stamp.nonce,
+        "made_at": stamp.made_at,
+        "expires_at": stamp.expires_at,
+        "rp": rp,
+    }))
+}
+
+/// The record of making `person` the driver of a session here under a drive grant they hold: checked only here.
+fn pass_record(team: &TeamState, me: &EndpointId, p: &PassPrep, grant: &str, stamp: &Stamp, rp: &str) -> Result<Vec<u8>, String> {
+    let what = json!({ "driver": p.person, "session": p.id, "label": p.label, "grant": grant });
+    local_record(team, me, "pass", what, stamp, rp)
+}
+
+/// The record of an action that counts only on this computer (`what` says it): checked only here (DESIGN.md 1.1).
+fn local_record(team: &TeamState, me: &EndpointId, action: &str, what: Value, stamp: &Stamp, rp: &str) -> Result<Vec<u8>, String> {
+    let m = team.member(me);
+    passkey::record_bytes(&json!({
+        "v": 1,
+        "action": action,
+        "team": { "id": team.id, "founder": team.founder.to_string(), "name": team.name() },
+        "person": m.map(|m| m.person.clone()).unwrap_or_default(),
+        "from": { "endpoint": me.to_string(), "machine": m.map(|m| m.machine.clone()).unwrap_or_default() },
+        "checker": { "endpoint": me.to_string(), "machine": m.map(|m| m.machine.clone()).unwrap_or_default(),
+                     "person": m.map(|m| m.person.clone()).unwrap_or_default() },
+        "what": what,
+        "object": null,
+        "nonce": stamp.nonce,
+        "made_at": stamp.made_at,
+        "expires_at": stamp.expires_at,
+        "rp": rp,
+    }))
+}
+
+/// What the page asks to confirm with a passkey: a request waiting here (an allow), a grant, or a pass.
 #[derive(Deserialize)]
 struct BeginBody {
-    request: String,
+    #[serde(default)]
+    request: Option<String>,
+    #[serde(default)]
+    grant: Option<GrantAsk>,
+    #[serde(default)]
+    pass: Option<PassAsk>,
+    #[serde(default)]
+    project: Option<ProjectAsk>,
+    #[serde(default)]
+    relay: Option<RelayAsk>,
+    #[serde(default)]
+    verify: Option<VerifyAsk>,
     opener: String,
+}
+
+/// Comparing words with a teammate, as the page asks it (`/api/people/compare`).
+#[derive(Deserialize)]
+struct VerifyAsk {
+    person: String,
+    digest: String,
+}
+
+/// A project change as the page asks it (`/api/projects/change`).
+#[derive(Deserialize)]
+struct ProjectAsk {
+    project: String,
+    #[serde(flatten)]
+    change: Change,
+}
+
+/// A move of the team's relay as the page asks it (`/api/relay`).
+#[derive(Deserialize)]
+struct RelayAsk {
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    relay: Option<RelaySet>,
+}
+
+/// A grant as the page's Give asks it (`/api/rights/give`).
+#[derive(Deserialize, Clone)]
+struct GrantAsk {
+    to: String,
+    right: String,
+    #[serde(default)]
+    project: Option<String>,
+    #[serde(default)]
+    session: Option<String>,
+    minutes: u64,
+}
+
+/// A pass as the page's Let drive asks it.
+#[derive(Deserialize)]
+struct PassAsk {
+    person: String,
+    #[serde(default)]
+    session: Option<String>,
+    #[serde(default)]
+    minutes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -332,6 +450,80 @@ impl Daemon {
         }
     }
 
+    /// As a computer that takes a grant (the grantee's, or another of the grantor's): why `g` does not count, if it
+    /// does not. Once the team checks, a grant signed by a computer that is not screen-trusted counts only with its
+    /// grantor's passkey confirmation of exactly this grant.
+    pub(super) fn passkey_grant_fault(&self, team: &TeamState, g: &Signed<Grant>, proof: Option<&Proof>) -> Option<String> {
+        if !pt::checking(team) || pt::screen_trusted(team, &g.by) {
+            return None;
+        }
+        let machine = team.member(&g.by).map_or_else(|| g.by.fmt_short().to_string(), |m| m.machine.clone());
+        let from = format!("{}/{machine}, a computer without a screen that only its person reaches", g.body.grantor);
+        let Some(origin) = pt::confirm_origin(team) else {
+            return Some(format!("it was given from {from}, and the team checks passkeys but no confirm origin counts now"));
+        };
+        let Some(p) = proof else {
+            return Some(format!("it was given from {from}, and carries no passkey confirmation"));
+        };
+        let check = || -> Result<(), String> {
+            let bytes = passkey::unb64(&p.record, passkey::MAX_RECORD, "record")?;
+            let stamp = Stamp::of(&passkey::parse_record(&bytes)?)?;
+            let expected = grant_record(team, g, &stamp, &origin)?;
+            passkey::check_proof(p, &expected, CONFIRM_LABEL, &origin, &pt::counting(team, &g.body.grantor))
+        };
+        match check() {
+            Err(why) => Some(format!("its passkey confirmation does not hold: {why}")),
+            Ok(()) => {
+                log(&format!("grant {}: confirmed by {}'s passkey", g.body.id, g.body.grantor));
+                None
+            }
+        }
+    }
+
+    /// What the record keeps of an allow's passkey confirmation, once `passkey_answer_fault` took it: the proof and the
+    /// passkey it was checked against. Nothing when no proof was needed.
+    pub(super) fn passkey_seen(
+        &self,
+        team: &TeamState,
+        a: &Signed<ApprovalAnswer>,
+        proof: Option<&Proof>,
+    ) -> Option<Box<approval::PasskeySeen>> {
+        let p = proof?;
+        if a.body.decision != Decision::Allow || !pt::checking(team) || pt::screen_trusted(team, &a.by) {
+            return None;
+        }
+        let origin = pt::confirm_origin(team)?;
+        let k = pt::counting(team, &a.body.approver).into_iter().find(|k| k.credential == p.assertion.id)?;
+        Some(Box::new(approval::PasskeySeen {
+            proof: p.clone(),
+            key: b64(&k.key),
+            alg: k.alg,
+            user_id: k.user_id,
+            origin,
+        }))
+    }
+
+    /// The entry a project change would add, and the entry it replaces, when it lets more in and this computer's
+    /// signature alone would not count (a computer without a screen, once the team checks): it needs a passkey.
+    pub(super) fn passkey_project_entry(
+        &self,
+        team: &TeamState,
+        which: &str,
+        change: &Change,
+    ) -> Result<Option<(Signed<ProjectEntry>, Option<ProjectEntry>)>> {
+        let me = self.key.public();
+        if !pt::checking(team) || pt::screen_trusted(team, &me) {
+            return Ok(None);
+        }
+        let mut t = team.clone();
+        t.project_change(&self.key, which, change)?;
+        let Some(e) = t.projects.iter().find(|(k, _)| !team.projects.contains_key(*k)).map(|(_, e)| e.clone()) else {
+            return Ok(None);
+        };
+        let prev = e.body.prev.as_ref().and_then(|p| team.projects.get(p)).map(|p| p.body.clone());
+        Ok(passkey::records::project_raises(prev.as_ref(), &e.body).then_some((e, prev)))
+    }
+
     /// What the page's passkey part shows.
     fn passkey_state(&self) -> Value {
         let Some(team) = self.team_state() else { return json!({ "in_team": false }) };
@@ -350,7 +542,7 @@ impl Daemon {
                     let owner_machine = team.member(&r.origin).map(|m| m.machine.clone()).unwrap_or_default();
                     json!({
                         "id": r.id, "owner": r.owner, "machine": owner_machine, "tool": r.tool, "label": r.label,
-                        "deadline": r.deadline,
+                        "deadline": r.deadline, "not_taken": ap.not_taken.get(&r.id),
                     })
                 })
                 .collect()
@@ -410,57 +602,175 @@ impl Daemon {
         })
     }
 
-    /// `POST /api/passkey/begin`: the record of allowing a request waiting for this person's answer, for the confirm
-    /// page, and the request's input, which the page hands it by message.
+    /// `POST /api/passkey/begin`: the record of what the person chose on this computer's page (allowing a request
+    /// waiting for their answer, a grant, a pass), for the confirm page. For an allow, the request's input too, which
+    /// the page hands the confirm page by message. Only on a computer without a screen: elsewhere Huddle's window asks.
     fn passkey_begin(&self, b: BeginBody) -> Result<Value> {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        if !no_screen_here() {
+            bail!("This computer has a screen: Huddle asks in its own window here, not with a passkey.");
+        }
         let origin = origin_for(&team).map_err(|e| anyhow!(e))?;
         if !plain_opener(&b.opener) {
             bail!("This page's address is not one a confirmation can go back to.");
         }
         let keys = pt::counting(&team, &self.person);
         if keys.is_empty() {
-            bail!("No passkey of yours counts in this team yet: add one first.");
+            bail!("No passkey of yours counts in this team yet: add one first, on the Team page beside your name.");
         }
         let now = util::now_ms();
-        let entry = self.approvals.lock().unwrap().inbound.get(&b.request).cloned();
-        let entry = entry
-            .ok_or_else(|| anyhow!("No request {} waits for your answer here.", util::one_line(&b.request, 40)))?;
-        let r = &entry.request.body;
-        if r.deadline - now < 30_000 {
-            bail!("Too little time is left to answer this request.");
-        }
-        let domain = crate::grant::domain(&team);
-        self.grantee_holds(&team, &domain, &entry.grant, r, now).map_err(|w| anyhow!("Nothing was answered: {w}."))?;
-        let stamp = Stamp { nonce: random_hex(), made_at: now, expires_at: (now + MAX_LIFE_MS).min(r.deadline) };
-        let record = approval_record(&team, r, &entry.input, &entry.grant, &self.key.public(), &stamp, &origin)
-            .map_err(|e| anyhow!(e))?;
+        let me = self.key.public();
+        let stamp = |deadline: i64| Stamp { nonce: random_hex(), made_at: now, expires_at: (now + MAX_LIFE_MS).min(deadline) };
+        let (what, record, stamp, input, shown) = if let Some(request) = b.request {
+            let entry = self.approvals.lock().unwrap().inbound.get(&request).cloned();
+            let entry = entry
+                .ok_or_else(|| anyhow!("No request {} waits for your answer here.", util::one_line(&request, 40)))?;
+            let r = &entry.request.body;
+            if r.deadline - now < 30_000 {
+                bail!("Too little time is left to answer this request.");
+            }
+            let domain = crate::grant::domain(&team);
+            self.grantee_holds(&team, &domain, &entry.grant, r, now)
+                .map_err(|w| anyhow!("Nothing was answered: {w}."))?;
+            let st = stamp(r.deadline);
+            let record = approval_record(&team, r, &entry.input, &entry.grant, &me, &st, &origin)
+                .map_err(|e| anyhow!(e))?;
+            (What::Approval { request: r.id.clone() }, record, st, Some(entry.input.clone()), None)
+        } else if let Some(ask) = b.grant {
+            let right = Right::parse(&ask.right)?;
+            let plan = self.validate_issue(&ask.to, right, ask.session.as_deref(), ask.project.as_deref(), ask.minutes)?;
+            let text = self.issue_text(&plan, right);
+            let signed = self.sign_grant(&plan, right)?;
+            let st = stamp(i64::MAX);
+            let record = grant_record(&team, &signed, &st, &origin).map_err(|e| anyhow!(e))?;
+            (What::Grant { signed: Box::new(signed), ask }, record, st, None, Some(text))
+        } else if let Some(ask) = b.pass {
+            let prep = self.pass_prepare(&ask.person, ask.session.as_deref(), ask.minutes.unwrap_or(60), true, None)?;
+            let st = stamp(i64::MAX);
+            let (signed, record) = match &prep.use_ {
+                GrantUse::Issue(plan) => {
+                    let signed = self.sign_grant(plan, Right::Drive)?;
+                    let record = grant_record(&team, &signed, &st, &origin).map_err(|e| anyhow!(e))?;
+                    (Some(Box::new(signed)), record)
+                }
+                GrantUse::Live { id, .. } => (None, pass_record(&team, &me, &prep, id, &st, &origin).map_err(|e| anyhow!(e))?),
+                GrantUse::Given(..) => bail!("This pass was confirmed already."),
+            };
+            let text = super::confirm::ConfirmText {
+                action: prep.text.action.clone(),
+                body: prep.text.body.clone(),
+                command: prep.text.command.clone(),
+            };
+            (What::Pass { prep: Box::new(prep), signed }, record, st, None, Some(text))
+        } else if let Some(ask) = b.project {
+            let (entry, prev) = self
+                .passkey_project_entry(&team, &ask.project, &ask.change)?
+                .ok_or_else(|| anyhow!("This change lets nobody more in: it needs no passkey. Make it as it is."))?;
+            let st = stamp(i64::MAX);
+            let record = passkey::records::project(&team, &entry, prev.as_ref(), &st, &origin).map_err(|e| anyhow!(e))?;
+            (What::Project { entry: Box::new(entry) }, record, st, None, None)
+        } else if let Some(ask) = b.verify {
+            let info = self.verify_code(&ask.person)?;
+            if info.digest != ask.digest {
+                bail!("{}'s computers changed since the words were shown: compare the new words.", ask.person);
+            }
+            let st = stamp(i64::MAX);
+            let what = json!({ "person": ask.person, "words": info.words.join(" "), "theirs": info.theirs, "mine": info.mine });
+            let record = local_record(&team, &me, "verify", what, &st, &origin).map_err(|e| anyhow!(e))?;
+            (What::Verify { person: ask.person, digest: ask.digest }, record, st, None, None)
+        } else if let Some(ask) = b.relay {
+            let relays = super::teamops::asked_relay(ask.url, ask.relay, crate::render::NO_PUBLIC_RELAY)?;
+            let url = relays.choice.url().map(String::from);
+            let mut t = team.clone();
+            t.set_relay(&self.key, url);
+            let meta = t.meta.clone();
+            let st = stamp(i64::MAX);
+            let record = passkey::records::relay(&team, &meta, &st, &origin).map_err(|e| anyhow!(e))?;
+            (What::Relay { meta: Box::new(meta), relays }, record, st, None, None)
+        } else {
+            bail!("Nothing to confirm was named.");
+        };
         let creds: Vec<String> = keys.iter().map(|k| k.credential.clone()).collect();
-        let url =
-            format!("{origin}{}#r={}&c={}&o={}", passkey::pages::CONFIRM_PATH, b64(&record), creds.join(","), b.opener);
+        let url = format!(
+            "{origin}{}#r={}&c={}&o={}",
+            passkey::pages::CONFIRM_PATH,
+            b64(&record),
+            creds.join(","),
+            b.opener
+        );
         self.passkeys.pending.lock().unwrap().insert(
             stamp.nonce.clone(),
-            Pending {
-                what: What::Approval { request: r.id.clone() },
-                record,
-                origin: origin.clone(),
-                expires_at: stamp.expires_at,
-            },
+            Pending { what, record, origin: origin.clone(), expires_at: stamp.expires_at },
         );
-        Ok(json!({ "url": url, "nonce": stamp.nonce, "origin": origin, "input": entry.input }))
+        let shown = shown.map(|t| json!({ "action": t.action, "body": t.body }));
+        Ok(json!({ "url": url, "nonce": stamp.nonce, "origin": origin, "input": input, "shown": shown,
+                   "until": stamp.expires_at }))
     }
 
-    /// `POST /api/passkey/finish`: the confirm page's answer. Checked here against the record this computer made, then
-    /// the allow is signed and sent with the proof; the gate computer checks it again.
-    fn passkey_finish(&self, b: FinishBody) -> Result<Value> {
+    /// `POST /api/passkey/finish`: the confirm page's answer. Checked here against the record this computer made; then
+    /// the action is done, with the proof beside what goes to the computers that check it again.
+    fn passkey_finish(self: &Arc<Self>, b: FinishBody) -> Result<Value> {
         let p = self.passkeys.pending.lock().unwrap().remove(&b.nonce);
         let p = p.ok_or_else(|| anyhow!("This confirmation does not wait here: it was used, or it expired."))?;
-        let What::Approval { request } = p.what else { bail!("This answer is not a confirmation.") };
+        if matches!(p.what, What::Register { .. }) {
+            bail!("This answer is not a confirmation.");
+        }
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
         let proof = Proof { record: b64(&p.record), assertion: b.assertion };
         passkey::check_proof(&proof, &p.record, CONFIRM_LABEL, &p.origin, &pt::counting(&team, &self.person))
-            .map_err(|why| anyhow!("Nothing was answered: the passkey's answer does not hold ({why})."))?;
-        let said = self.answer_approval_with(&request, Decision::Allow, "", Some(proof))?;
+            .map_err(|why| anyhow!("Nothing was done: the passkey's answer does not hold ({why})."))?;
+        let said = match p.what {
+            What::Approval { request } => self.answer_approval_with(&request, Decision::Allow, "", Some(proof))?,
+            What::Grant { signed, ask } => {
+                let right = Right::parse(&ask.right)?;
+                let again = self
+                    .validate_issue(&ask.to, right, ask.session.as_deref(), ask.project.as_deref(), ask.minutes)
+                    .map_err(|e| anyhow!("Nothing was given: {e:#}"))?;
+                if again.to != signed.body.to || again.project.id != signed.body.project {
+                    bail!("Nothing was given: the team changed while you confirmed. Start again.");
+                }
+                let g = self.give_signed(&signed, Some(proof))?;
+                log(&format!("grant {} given, confirmed by {}'s passkey", g.id, self.person));
+                format!(
+                    "Gave {} {} until {}. Their computers check your passkey's confirmation as it reaches them.",
+                    g.grantee,
+                    g.right.as_str(),
+                    crate::render::hhmm(g.expires_at)
+                )
+            }
+            What::Pass { prep, signed } => {
+                let PassPrep { id, person, machine, direct, minutes, use_, .. } = *prep;
+                let use_ = match signed {
+                    Some(s) => GrantUse::Given(s, Box::new(proof)),
+                    None => use_,
+                };
+                self.pass_confirmed(&id, &person, machine, direct, minutes, use_)?
+            }
+            What::Verify { person, digest } => self.verified_in_person(&person, &digest)?,
+            What::Project { entry } => {
+                let name = entry.body.name.clone();
+                self.change_projects(|t| {
+                    t.projects.entry(entry.sig.clone()).or_insert_with(|| (*entry).clone());
+                    pt::attach(t, &self.key, &entry.sig, proof);
+                    Ok(String::new())
+                })?;
+                log(&format!("project {name}: entry confirmed by {}'s passkey", self.person));
+                format!(
+                    "Changed project {name}. Your teammates' computers check your passkey's confirmation as it reaches them."
+                )
+            }
+            What::Relay { meta, relays } => {
+                let d = self.clone();
+                let to = meta.body.relay.clone().unwrap_or_else(|| "no relay".into());
+                tokio::spawn(async move {
+                    if let Err(e) = d.set_relay_with(relays, Some((*meta, proof))).await {
+                        log(&format!("relay change not made: {e:#}"));
+                    }
+                });
+                format!("Moving the team to {to}. Huddle starts again here; your teammates' computers check your passkey's confirmation.")
+            }
+            What::Register { .. } => unreachable!(),
+        };
         Ok(json!({ "said": said }))
     }
 
@@ -909,11 +1219,5 @@ mod tests {
         assert!(proof.is_some());
         assert_eq!(w.a.take_approval_answer_with(w.b.key.public(), answer, proof), Ok(()));
         assert!(matches!(h.await.unwrap(), super::super::approvals::Decided::Allowed { .. }));
-    }
-
-    #[test]
-    fn no_screen_comes_from_the_setting_or_a_workspace_product() {
-        // Read from the environment: only checked here that the table is well formed.
-        assert!(NO_SCREEN_VARS.iter().all(|(k, _)| k.chars().all(|c| c.is_ascii_uppercase() || c == '_')));
     }
 }

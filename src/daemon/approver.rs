@@ -88,6 +88,13 @@ pub(super) struct Inbound {
     pub from: EndpointId,
 }
 
+/// How a gate's `approval_settled` frame starts when it did not take this machine's answer (the rest is why). An
+/// older approver reads it as a settled request it no longer holds, and does nothing.
+pub(super) const NOT_TAKEN: &str = "not taken: ";
+
+/// How many answered requests are kept for a gate to hand back.
+const MAX_ANSWERED_KEPT: usize = 64;
+
 /// Debug builds only: `HUDDLE_TEST_APPROVAL_TAMPER` makes this machine misbehave as an approver, for end-to-end tests
 /// of the gate's checks. `replay`: each answer is sent twice, and the last one again when the next request arrives.
 /// `hash`: answers are signed over a hash with its last hex digit changed. `sig`: answers go with their signature's
@@ -267,6 +274,7 @@ impl Daemon {
         let expired: Vec<Inbound> = {
             let mut ap = self.approvals.lock().unwrap();
             ap.undelivered.retain(|a| now < a.body.expires_at);
+            ap.answered.retain(|_, i| now < i.request.body.deadline);
             let ids: Vec<String> =
                 ap.inbound.iter().filter(|(_, i)| now >= i.request.body.deadline).map(|(k, _)| k.clone()).collect();
             ids.iter().filter_map(|k| ap.inbound.remove(k)).collect()
@@ -289,8 +297,26 @@ impl Daemon {
     /// How a request this person was asked was settled, from the gate machine that asked: it leaves the inbox, and a
     /// window up for it closes. From any other machine, nothing.
     pub fn take_approval_settled(&self, peer: EndpointId, request: String, outcome: String) {
+        if let Some(why) = outcome.strip_prefix(NOT_TAKEN) {
+            // The gate did not take this machine's answer: the request waits here again, with why, until its deadline.
+            let now = util::now_ms();
+            let mut ap = self.approvals.lock().unwrap();
+            if let Some(i) = ap.answered.get(&request).filter(|i| i.from == peer && now < i.request.body.deadline) {
+                let i = i.clone();
+                ap.answered.remove(&request);
+                ap.inbound.insert(request.clone(), i);
+                ap.not_taken.insert(request.clone(), util::one_line(why, 300));
+                drop(ap);
+                log(&format!("approval {request}: the gate did not take the answer: {why}"));
+            }
+            return;
+        }
         let gone = {
             let mut ap = self.approvals.lock().unwrap();
+            if ap.answered.get(&request).is_some_and(|i| i.from == peer) {
+                ap.answered.remove(&request);
+            }
+            ap.not_taken.remove(&request);
             match ap.inbound.get(&request) {
                 Some(i) if i.from == peer => ap.inbound.remove(&request),
                 _ => None,
@@ -476,9 +502,12 @@ impl Daemon {
         }
         let more = {
             let mut ap = self.approvals.lock().unwrap();
-            if ap.inbound.remove(id).is_none() {
-                bail!("the request was settled meanwhile");
+            let Some(kept) = ap.inbound.remove(id) else { bail!("the request was settled meanwhile") };
+            ap.not_taken.remove(id);
+            if ap.answered.len() >= MAX_ANSWERED_KEPT {
+                ap.answered.pop_first();
             }
+            ap.answered.insert(id.to_string(), kept);
             ap.inbound.len()
         };
         if let Some(p) = &proof {

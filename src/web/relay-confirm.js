@@ -10,6 +10,48 @@ const templates = {
       el('p', '', 'Rule: ', b(w.rule), ' · Folder: ', el('span', 'mono', shown(w.cwd)), w.repo ? ' · Repository: ' : '', w.repo ? b(w.repo) : '', ` · Answer by ${hhmm(w.deadline)}`));
     return true;
   },
+  'grant': (r, w) => {
+    const rights = { 'watch-full': 'watch everything in', 'approve': 'answer approval requests from', 'drive': 'send prompts into' };
+    const scope = w.session ? ['your session ', el('span', 'mono', shown(String(w.session.session).slice(0, 12))), ' on ', b(`${r.person}/${w.session.machine}`)]
+      : ['every session of yours'];
+    $('title').textContent = `Give ${shown(w.grantee)} a right`;
+    $('body').replaceChildren(
+      el('p', 'big', 'Give ', b(w.grantee), ' the right to ', b(rights[w.right] || w.right), ' ', ...scope, ' in project ', b(w.project && w.project.name), ' until ', b(hhmm(w.expires_at)), '.'),
+      el('p', '', `${shown(w.grantee)}'s computers that get it: `, b((w.to || []).map(t => `${w.grantee}/${t.machine}`).join(', ')), '.'),
+      el('p', '', 'It counts once their computers check this confirmation. You can take it back at any time, at once.'));
+    return true;
+  },
+  'pass': (r, w) => {
+    $('title').textContent = `Let ${shown(w.driver)} drive`;
+    $('body').replaceChildren(
+      el('p', 'big', 'Make ', b(w.driver), ' the driver of your session ', b(w.label), ' on ', b(`${r.person}/${r.from.machine}`), ': their prompts go in without you.'),
+      el('p', '', 'Under the drive grant ', el('span', 'mono', shown(String(w.grant).slice(0, 12))), ' they hold. You take the wheel back at any time, at once.'));
+    return true;
+  },
+  'project': (r, w) => {
+    const a = w.adds || {}, list = (xs) => (xs || []).map(shown).join(', ');
+    const adds = [];
+    if ((a.people || []).length) adds.push(['people: ', b(list(a.people))]);
+    if ((a.computers || []).length) adds.push(['computers: ', b(list(a.computers))]);
+    if ((a.repos || []).length) adds.push(['repositories: ', b(list(a.repos))]);
+    if (a.every_repo) adds.push([b('every repository')]);
+    if ((a.admins || []).length) adds.push(['admins: ', b(list(a.admins))]);
+    if (a.unarchives) adds.push([b('out of the archive')]);
+    $('title').textContent = `Let more into project ${shown(w.name)}`;
+    const who = Object.entries(w.members || {}).map(([p, ms]) => `${p} (${(ms || []).map(m => `${p}/${m}`).join(', ') || 'no computer'})`);
+    $('body').replaceChildren(
+      el('p', 'big', 'Project ', b(w.name), ' gets ', ...adds.flatMap((x, i) => i ? ['; ', ...x] : x), '.'),
+      el('p', '', 'They see the sessions of this project that you and your teammates share, and can write to them. Then the project is: ', b(who.join(', ')),
+        ' · repositories: ', b((w.repos || []).length ? list(w.repos) : 'every repository'), ' · admins: ', b(list(w.admins)), '.'));
+    return true;
+  },
+  'relay': (r, w) => {
+    $('title').textContent = 'Move the whole team to another relay';
+    $('body').replaceChildren(
+      el('p', 'big', 'Move the whole team ', b(r.team.name), ' to ', w.relay ? ['the relay ', b(w.relay)] : b('no relay (direct connections only)'), '.'),
+      el('p', '', 'Every computer of the team then goes through it. Whoever runs it sees which computers talk, never what they say.'));
+    return true;
+  },
 };
 try {
   RB = unb64u(F.get('r') || '');

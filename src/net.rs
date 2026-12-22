@@ -88,6 +88,10 @@ pub enum Wire {
     /// A grant, from a machine of its grantor to the grantor's other machines and the grantee's it names.
     Grant {
         grant: Box<Signed<crate::grant::Grant>>,
+        /// The passkey confirmation of a grant from a computer without a screen (see `passkey`). An engine from before
+        /// it leaves it out, and ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proof: Option<Box<crate::passkey::Proof>>,
     },
     /// Takes back a grant: to the same machines as the grant.
     GrantRevoke {
@@ -1911,7 +1915,7 @@ impl Net {
                 }
             }
             Wire::ActivityPull { .. } => {}
-            Wire::Grant { grant } => daemon.take_grant(peer, *grant),
+            Wire::Grant { grant, proof } => daemon.take_grant(peer, *grant, proof.map(|p| *p)),
             Wire::GrantRevoke { revoke } => daemon.take_revoke(peer, *revoke),
             Wire::ContentWanted { grants } => daemon.content_wanted(peer, link, grants),
             Wire::Content { content } => daemon.take_content(peer, *content),
@@ -2631,7 +2635,7 @@ mod tests {
         };
         let revoke = crate::grant::GrantRevoke { v: 1, grant: grant.id.clone(), person: "alex".into(), at: 2 };
         for w in [
-            Wire::Grant { grant: Box::new(Signed::new(grant, &key, &domain, crate::grant::KIND)) },
+            Wire::Grant { grant: Box::new(Signed::new(grant, &key, &domain, crate::grant::KIND)), proof: None },
             Wire::GrantRevoke { revoke: Box::new(Signed::new(revoke, &key, &domain, crate::grant::REVOKE_KIND)) },
         ] {
             let json = serde_json::to_string(&w).unwrap();
@@ -2966,7 +2970,7 @@ mod tests {
             expires_at: 3_600_001,
         };
         let signed = Signed::new(g, &key, "d", crate::grant::KIND);
-        assert_eq!(tag(&Wire::Grant { grant: Box::new(signed) }), "grant");
+        assert_eq!(tag(&Wire::Grant { grant: Box::new(signed), proof: None }), "grant");
         let request = crate::approval::ApprovalRequest {
             v: 1,
             id: ulid::Ulid::generate().to_string(),

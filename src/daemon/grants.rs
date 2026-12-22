@@ -3,6 +3,7 @@
 //! grant is, and the rules it is checked by, are in `crate::grant`; DESIGN.md ("Grants") says why it is built so.
 
 use super::{Daemon, Inner, confirm::ConfirmText, log, verify::shown};
+use crate::passkey::Proof;
 use crate::{
     CLI,
     approval::Evidence,
@@ -101,7 +102,7 @@ impl Daemon {
     }
 
     /// What the window says for a grant.
-    fn issue_text(&self, plan: &Plan, right: Right) -> ConfirmText {
+    pub(super) fn issue_text(&self, plan: &Plan, right: Right) -> ConfirmText {
         let team = self.team_state();
         let scope = self.scope_text(plan);
         let until = util::now_ms().saturating_add(minutes_ms(plan.minutes));
@@ -256,9 +257,15 @@ impl Daemon {
 
     /// `give`: the grant given.
     pub(super) fn give_grant(&self, plan: &Plan, right: Right) -> Result<Grant> {
+        let signed = self.sign_grant(plan, right)?;
+        self.give_signed(&signed, None)
+    }
+
+    /// The grant `plan` gives, signed by this machine, not kept or sent yet.
+    pub(super) fn sign_grant(&self, plan: &Plan, right: Right) -> Result<Signed<Grant>> {
         let team = self.team_state().ok_or_else(|| anyhow!("Nothing was given: not in a team"))?;
         let domain = grant::domain(&team);
-        let (me, now) = (self.key.public(), util::now_ms());
+        let now = util::now_ms();
         let body = Grant {
             v: 1,
             id: ulid::Ulid::generate().to_string(),
@@ -271,11 +278,26 @@ impl Daemon {
             issued_at: now,
             expires_at: now.saturating_add(minutes_ms(plan.minutes)),
         };
-        let signed = Signed::new(body, &self.key, &domain, grant::KIND);
-        grant::accept(&team, &domain, &signed, &me, &me, now).map_err(|e| anyhow!("Nothing was given: {e}"))?;
-        self.inner.lock().unwrap().store.put_grant(&domain, &signed, now)?;
-        self.send_grant(&team, &signed.body, &Wire::Grant { grant: Box::new(signed.clone()) }, None);
-        Ok(signed.body)
+        Ok(Signed::new(body, &self.key, &domain, grant::KIND))
+    }
+
+    /// Keeps and sends a grant this machine signed, with its passkey confirmation when a computer without a screen
+    /// gave it (`passkeys`).
+    pub(super) fn give_signed(&self, signed: &Signed<Grant>, proof: Option<Proof>) -> Result<Grant> {
+        let team = self.team_state().ok_or_else(|| anyhow!("Nothing was given: not in a team"))?;
+        let domain = grant::domain(&team);
+        let (me, now) = (self.key.public(), util::now_ms());
+        grant::accept(&team, &domain, signed, &me, &me, now).map_err(|e| anyhow!("Nothing was given: {e}"))?;
+        {
+            let g = self.inner.lock().unwrap();
+            g.store.put_grant(&domain, signed, now)?;
+            if let Some(p) = &proof {
+                g.store.put_grant_proof(&signed.body.id, p)?;
+            }
+        }
+        let w = Wire::Grant { grant: Box::new(signed.clone()), proof: proof.map(Box::new) };
+        self.send_grant(&team, &signed.body, &w, None);
+        Ok(signed.body.clone())
     }
 
     /// Sends a grant frame to the machines `g` goes to, but this one and `except`. Returns those that got it now and
@@ -459,7 +481,7 @@ impl Daemon {
 
     /// A grant from a teammate's machine: kept if `grant::accept` says so, and passed on to the grant's other machines
     /// when this is a machine of the grantor's.
-    pub fn take_grant(&self, peer: EndpointId, g: Signed<Grant>) {
+    pub fn take_grant(&self, peer: EndpointId, g: Signed<Grant>, proof: Option<Proof>) {
         let Some(team) = self.team_state() else { return };
         let domain = grant::domain(&team);
         let (me, now) = (self.key.public(), util::now_ms());
@@ -467,13 +489,28 @@ impl Daemon {
             log(&format!("grant from {} refused: {why}", peer.fmt_short()));
             return;
         }
-        let new = match self.inner.lock().unwrap().store.put_grant(&domain, &g, now) {
-            Ok(new) => new,
-            Err(e) => return log(&format!("grant not kept: {e:#}")),
+        // From a computer without a screen, a grant counts only with its person's passkey confirmation, checked here.
+        // The refusal is not kept: the copy with the proof, sent by the grantor's computer itself, is taken when it
+        // comes (an older computer of the grantor's passes it on without one).
+        if let Some(why) = self.passkey_grant_fault(&team, &g, proof.as_ref()) {
+            log(&format!("grant {} from {} refused: {why}", g.body.id, peer.fmt_short()));
+            return;
+        }
+        let new = {
+            let s = &self.inner.lock().unwrap().store;
+            let new = match s.put_grant(&domain, &g, now) {
+                Ok(new) => new,
+                Err(e) => return log(&format!("grant not kept: {e:#}")),
+            };
+            if let Some(p) = &proof {
+                let _ = s.put_grant_proof(&g.body.id, p);
+            }
+            new
         };
         // Only a grantor's machine passes it on: the others' copies would be refused (`grant::accept`).
         if new && team.member(&me).is_some_and(|m| m.person == g.body.grantor) {
-            self.send_grant(&team, &g.body, &Wire::Grant { grant: Box::new(g.clone()) }, Some(peer));
+            let w = Wire::Grant { grant: Box::new(g.clone()), proof: proof.map(Box::new) };
+            self.send_grant(&team, &g.body, &w, Some(peer));
         }
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
@@ -525,7 +562,8 @@ impl Daemon {
             let live = now < grant::effective_expiry(&signed.body, received_at);
             let theirs = grant::targets(&team, &signed.body).contains(peer);
             if live && theirs && reason.is_none() && grantor_here(&signed.body) {
-                out.push(Wire::Grant { grant: Box::new(signed.clone()) });
+                let proof = self.inner.lock().unwrap().store.grant_proof(&signed.body.id).map(Box::new);
+                out.push(Wire::Grant { grant: Box::new(signed.clone()), proof });
             }
             by_id.insert(signed.body.id.clone(), (signed.body, received_at));
         }
@@ -1130,7 +1168,7 @@ mod tests {
         assert_eq!(w.d.grants_list(true).unwrap()[0].state, GrantState::Void);
         // A copy of it that comes again is not kept.
         let (signed, ..) = rows(&w.d).remove(0);
-        w.d.take_grant(w.desk.public(), signed);
+        w.d.take_grant(w.desk.public(), signed, None);
         assert_eq!(w.d.grants_list(true).unwrap().len(), 1);
         assert_eq!(w.d.grants_list(true).unwrap()[0].state, GrantState::Void);
         // An archived project voids its grants as well.
@@ -1169,7 +1207,7 @@ mod tests {
             issued_at: now,
             expires_at: now + 3_600_000,
         };
-        w.d.take_grant(w.desk.public(), Signed::new(body, &w.desk, &domain, grant::KIND));
+        w.d.take_grant(w.desk.public(), Signed::new(body, &w.desk, &domain, grant::KIND), None);
         assert_eq!(w.d.grants_list(false).unwrap().len(), 1);
         w.d.remove("alex/desk").unwrap();
         assert_eq!(w.d.grants_list(true).unwrap()[0].state, GrantState::Void);
@@ -1235,13 +1273,13 @@ mod tests {
         };
         let signed = Signed::new(body.clone(), &w.desk, &domain, grant::KIND);
         // Sent on by bob's machine: refused; from alex's desk: kept, and enforced here.
-        w.d.take_grant(w.xps.public(), signed.clone());
+        w.d.take_grant(w.xps.public(), signed.clone(), None);
         assert!(rows(&w.d).is_empty());
-        w.d.take_grant(w.desk.public(), signed.clone());
+        w.d.take_grant(w.desk.public(), signed.clone(), None);
         assert_eq!(may(&w.d, &w.xps, "bob", Right::WatchFull, &key), Some(body.id.clone()));
         // This machine passes on to bob's machine what bob should hold, once its link says it takes grants.
         let sync = w.d.grant_sync_for(&w.xps.public());
-        assert!(matches!(sync.as_slice(), [Wire::Grant { grant }] if grant.body.id == body.id), "{sync:?}");
+        assert!(matches!(sync.as_slice(), [Wire::Grant { grant, .. }] if grant.body.id == body.id), "{sync:?}");
         assert!(w.d.grant_sync_for(&w.air.public()).is_empty());
         // carol's revoke counts for nothing; bob's does.
         let revoke = |person: &str, k: &SecretKey| {
@@ -1258,7 +1296,7 @@ mod tests {
         let other = Grant { id: ulid::Ulid::generate().to_string(), ..body.clone() };
         let r = GrantRevoke { v: 1, grant: other.id.clone(), person: "alex".into(), at: now };
         w.d.take_revoke(w.desk.public(), Signed::new(r, &w.desk, &domain, grant::REVOKE_KIND));
-        w.d.take_grant(w.desk.public(), Signed::new(other, &w.desk, &domain, grant::KIND));
+        w.d.take_grant(w.desk.public(), Signed::new(other, &w.desk, &domain, grant::KIND), None);
         assert_eq!(rows(&w.d).len(), 1);
     }
 }

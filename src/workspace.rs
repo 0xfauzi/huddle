@@ -59,8 +59,12 @@ pub fn offer(var: impl Fn(&str) -> Option<String>, exists: impl Fn(&Path) -> boo
         Some("DevPod")
     } else if set("DEVWORKSPACE_ID").is_some() {
         Some("Eclipse Che")
-    } else if set("DAYTONA_SANDBOX_ID").is_some() {
+    } else if set("DAYTONA_SANDBOX_ID").is_some() || set("DAYTONA_WS_ID").is_some() {
         Some("Daytona")
+    } else if set("GITPOD_WORKSPACE_ID").is_some() {
+        Some("Ona (Gitpod)")
+    } else if set("CLOUD_WORKSTATIONS_CONFIG").is_some() {
+        Some("Cloud Workstations")
     } else if set("REMOTE_CONTAINERS").is_some() || volume.is_some() {
         Some("a dev container")
     } else {
@@ -138,12 +142,23 @@ pub fn parse_origin(s: &str) -> Result<Origin, String> {
     Ok(Origin { origin: format!("{scheme}://{host}"), host })
 }
 
+/// Whether this computer says of itself that it has no screen only its person reaches, and why: `screen = "no"`, or a
+/// workspace product the defaults table (`offer`) names. Agents there act as the person, so it declares itself a
+/// computer without a screen to the team, for good (passkeys, `daemon::passkeys`). A display that does not answer says
+/// nothing of the kind: a laptop whose daemon started before its desktop is still a laptop.
+pub fn no_screen_said() -> Option<String> {
+    if crate::config::Config::load().screen == crate::config::Screen::No {
+        return Some(format!("{NO_SCREEN}: `screen = \"no\"` is set in config.toml"));
+    }
+    offer_here(DEFAULT_PORT).product.map(|p| format!("{NO_SCREEN}: this is a workspace in {p}"))
+}
+
 /// Whether a screen a person sits at is here, for confirming in person (`daemon::confirm`): `Err` with why not, which
 /// starts with `NO_SCREEN`. `screen = "no"` says there is none. On Linux a display the variables name must answer: a
 /// workspace can set `DISPLAY=:0` with nothing behind it. With neither variable set, the window's own check says why.
 pub fn screen_here() -> Result<(), String> {
-    if crate::config::Config::load().screen == crate::config::Screen::No {
-        return Err(format!("{NO_SCREEN}: `screen = \"no\"` is set in config.toml"));
+    if let Some(why) = no_screen_said() {
+        return Err(why);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -547,7 +562,9 @@ pub fn doctor_section() -> crate::doctor::Section {
         Err(why) => c.push(Check::info(
             "screen",
             &format!(
-                "{why}: nothing that raises trust can be confirmed here; do that on a computer of yours with a screen"
+                "{why}: no window is shown here. What your teammates' computers act on (allowing their calls, grants, \
+                 projects) you confirm with your passkey on the Huddle page here; what counts only here, on a \
+                 computer of yours with a screen"
             ),
         )),
     }

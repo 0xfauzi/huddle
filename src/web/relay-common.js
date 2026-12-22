@@ -37,7 +37,7 @@ const shown = s => String(s).replace(/[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\p{Cs}]/gu,
 const el = (tag, cls, ...kids) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  for (const k of kids) e.append(typeof k === 'string' ? k : k);
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k);
   return e;
 };
 const b = s => el('b', '', shown(s));

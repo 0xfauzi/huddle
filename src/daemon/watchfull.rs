@@ -758,7 +758,7 @@ mod tests {
     fn hand_over(w: &World, id: &str) {
         let team = w.a.team_state().unwrap();
         let signed = w.a.inner.lock().unwrap().store.grant(&grant::domain(&team), id).unwrap().unwrap().0;
-        w.b.take_grant(w.a.key.public(), signed);
+        w.b.take_grant(w.a.key.public(), signed, None);
     }
 
     /// Frames `from` sent to `to` since last time, taken in by `to` as its network would.

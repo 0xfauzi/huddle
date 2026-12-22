@@ -3002,7 +3002,10 @@ fn verify_text(r: &approval::VerifyReport, b: &approval::Bundle) -> String {
                 "witness" => "in that machine's own bundle",
                 _ => "named only by this record's own evidence",
             };
-            out.push_str(&format!("  row {}: {} on machine {} ({how})\n", a.seq, a.approver, a.machine));
+            let pk = a.passkey.as_ref().map_or_else(String::new, |c| {
+                format!(", confirmed with {}'s passkey {}, checked again here", a.approver, util::one_line(c, 16))
+            });
+            out.push_str(&format!("  row {}: {} on machine {} ({how}{pk})\n", a.seq, a.approver, a.machine));
         }
     }
     out.push_str(&format!("\n{}\n", approval::NOT_CHECKED));
@@ -3223,6 +3226,7 @@ mod tests {
                 approver: "bob".into(),
                 machine: b.machine,
                 identity: "evidence".into(),
+                passkey: None,
             }],
             guest_turns: Vec::new(),
         };

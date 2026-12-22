@@ -18,6 +18,7 @@
 //!   not the owner, neither can lock the other out for certain.
 
 use crate::{
+    passkey::{records, team::Fold},
     team::{Signed, TeamState, next_ts, plausible},
     util,
 };
@@ -215,12 +216,16 @@ pub struct Change {
 impl TeamState {
     /// The machines `person` has in a project that pins `pins` for them: those, and every machine one of them let
     /// into the team under the same name (another computer of the person's, added by the person).
-    fn person_machines(&self, person: &str, pins: &[EndpointId]) -> BTreeSet<EndpointId> {
+    fn person_machines(&self, fold: &Fold, person: &str, pins: &[EndpointId]) -> BTreeSet<EndpointId> {
         let mut set: BTreeSet<EndpointId> = pins.iter().copied().collect();
         loop {
             let before = set.len();
             for a in self.admissions.values() {
-                if a.by != a.body.endpoint && a.body.person == person && set.contains(&a.by) {
+                // Once the team checks passkeys, only a screen-trusted computer brings the computers it lets in into
+                // the person's projects: an agent in a workspace cannot put a computer of its own there (DESIGN.md
+                // 4.7). Such a computer is in once a project entry pins it.
+                let vouches = !fold.on || fold.trusted.contains(&a.by);
+                if a.by != a.body.endpoint && a.body.person == person && set.contains(&a.by) && vouches {
                     set.insert(a.body.endpoint);
                 }
             }
@@ -231,8 +236,8 @@ impl TeamState {
     }
 
     /// The person `machine` is in `entry`, if any.
-    fn person_in(&self, entry: &ProjectEntry, machine: &EndpointId) -> Option<String> {
-        entry.members.iter().find(|(p, pins)| self.person_machines(p, pins).contains(machine)).map(|(p, _)| p.clone())
+    fn person_in(&self, fold: &Fold, entry: &ProjectEntry, machine: &EndpointId) -> Option<String> {
+        entry.members.iter().find(|(p, pins)| self.person_machines(fold, p, pins).contains(machine)).map(|(p, _)| p.clone())
     }
 
     /// The owner of the project `first` starts: the person its signer pinned itself as, who must be an admin of it.
@@ -242,21 +247,22 @@ impl TeamState {
     }
 
     /// Whether `machine` is the owner's: one pinned in the first entry, or one of the owner's as `entry` has them.
-    fn is_owners(&self, first: &Signed<ProjectEntry>, entry: &ProjectEntry, machine: &EndpointId) -> bool {
+    fn is_owners(&self, fold: &Fold, first: &Signed<ProjectEntry>, entry: &ProjectEntry, machine: &EndpointId) -> bool {
         let Some(owner) = Self::owner_of(first) else { return false };
         let pinned =
-            |e: &ProjectEntry| e.members.get(owner).is_some_and(|p| self.person_machines(owner, p).contains(machine));
+            |e: &ProjectEntry| e.members.get(owner).is_some_and(|p| self.person_machines(fold, owner, p).contains(machine));
         pinned(&first.body) || pinned(entry)
     }
 
     /// Whether `machine` may sign the entry that replaces `entry`.
-    fn may_change(&self, first: &Signed<ProjectEntry>, entry: &ProjectEntry, machine: &EndpointId) -> bool {
-        self.is_owners(first, entry, machine)
-            || self.person_in(entry, machine).is_some_and(|p| entry.admins.contains(&p))
+    fn may_change(&self, fold: &Fold, first: &Signed<ProjectEntry>, entry: &ProjectEntry, machine: &EndpointId) -> bool {
+        self.is_owners(fold, first, entry, machine)
+            || self.person_in(fold, entry, machine).is_some_and(|p| entry.admins.contains(&p))
     }
 
     /// Every project as it stands, archived ones too, by name.
     pub fn projects(&self) -> Vec<Project> {
+        let fold = &Fold::of(self);
         let admitted = self.admitted();
         let active: BTreeSet<EndpointId> = self.active().map(|m| m.endpoint).collect();
         let mut by_project: BTreeMap<&str, Vec<&Signed<ProjectEntry>>> = BTreeMap::new();
@@ -265,15 +271,17 @@ impl TeamState {
         }
         let mut out = Vec::new();
         for entries in by_project.values() {
-            let firsts = entries.iter().filter(|e| e.body.seq == 0 && Self::owner_of(e).is_some());
+            let firsts = entries
+                .iter()
+                .filter(|e| e.body.seq == 0 && Self::owner_of(e).is_some() && self.entry_counts(fold, e, None));
             // Only the creating machine can sign a first entry for an id; if it signed two, the branch that wins below.
-            let best = firsts.filter_map(|first| self.head(first, entries).map(|(score, head)| (score, first, head)));
+            let best = firsts.filter_map(|first| self.head(fold, first, entries).map(|(score, head)| (score, first, head)));
             let Some((_, first, head)) = best.max_by(|a, b| a.0.cmp(&b.0)) else { continue };
             let b = &head.body;
             let people = b
                 .members
                 .iter()
-                .map(|(p, pins)| (p.clone(), self.person_machines(p, pins).intersection(&active).copied().collect()))
+                .map(|(p, pins)| (p.clone(), self.person_machines(fold, p, pins).intersection(&active).copied().collect()))
                 .collect();
             out.push(Project {
                 id: b.project.clone(),
@@ -295,6 +303,7 @@ impl TeamState {
     /// allowed replacement whose own branch has the most owner-signed entries, then is longest, then is oldest.
     fn head<'a>(
         &self,
+        fold: &Fold,
         first: &'a Signed<ProjectEntry>,
         entries: &[&'a Signed<ProjectEntry>],
     ) -> Option<(Score<'a>, &'a Signed<ProjectEntry>)> {
@@ -315,10 +324,11 @@ impl TeamState {
                 .into_iter()
                 .flatten()
                 .filter(|c| c.body.seq == e.body.seq + 1 && c.body.project == e.body.project)
-                .filter(|c| self.may_change(first, &e.body, &c.by))
+                .filter(|c| self.may_change(fold, first, &e.body, &c.by))
+                .filter(|c| self.entry_counts(fold, c, Some(&e.body)))
                 .filter_map(|c| best.get(c.sig.as_str()).map(|(score, end)| (score.clone(), *end)))
                 .max_by(|a, b| a.0.cmp(&b.0));
-            let owners = usize::from(e.body.seq > 0 && self.is_owners(first, &e.body, &e.by));
+            let owners = usize::from(e.body.seq > 0 && self.is_owners(fold, first, &e.body, &e.by));
             let (score, end) = match next {
                 Some((s, end)) => (Score { owners: s.owners + owners, len: s.len + 1, ..s }, end),
                 None => (Score { owners, len: 1, ts: std::cmp::Reverse(e.body.ts), sig: std::cmp::Reverse(&e.sig) }, e),
@@ -328,6 +338,36 @@ impl TeamState {
             best.insert(e.sig.as_str(), (score, end));
         }
         best.remove(first.sig.as_str())
+    }
+
+    /// Whether the entry `e`, replacing `prev`, counts: once the team checks passkeys, an entry that lets more in,
+    /// signed by a computer that is not screen-trusted, counts only with its person's passkey confirmation of exactly
+    /// it (DESIGN.md 4.7). One that does not count is as if absent, and the entries after it fall with it.
+    fn entry_counts(&self, fold: &Fold, e: &Signed<ProjectEntry>, prev: Option<&ProjectEntry>) -> bool {
+        if !fold.on || fold.trusted.contains(&e.by) || !records::project_raises(prev, &e.body) {
+            return true;
+        }
+        fold.counts(self, &e.by, &e.sig, |stamp, rp| records::project(self, e, prev, stamp, rp))
+    }
+
+    /// Why the newest entries of project `which` that let more in do not count here yet, if any: for `huddle doctor`
+    /// and the page, on the computer that signed them.
+    pub fn project_unconfirmed(&self, by: &EndpointId) -> Vec<(String, String)> {
+        let fold = Fold::of(self);
+        if !fold.on || fold.trusted.contains(by) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for e in self.projects.values().filter(|e| e.by == *by) {
+            let prev = e.body.prev.as_ref().and_then(|p| self.projects.get(p)).map(|p| &p.body);
+            if records::project_raises(prev, &e.body)
+                && let Err(why) =
+                    fold.confirmed(self, &e.by, &e.sig, |stamp, rp| records::project(self, e, prev, stamp, rp))
+            {
+                out.push((e.body.name.clone(), why));
+            }
+        }
+        out
     }
 
     /// What this machine may show and take.
@@ -415,12 +455,13 @@ impl TeamState {
 
     /// Changes a project, as one new entry signed by `key`, which must be an admin's (or the owner's).
     pub fn project_change(&mut self, key: &SecretKey, which: &str, change: &Change) -> Result<Project> {
+        let fold = &Fold::of(self);
         let me = key.public();
         if !self.is_active(&me) {
             bail!("not in a team");
         }
         let p = self.project(which)?;
-        if !self.may_change(&p.first, &p.head.body, &me) {
+        if !self.may_change(fold, &p.first, &p.head.body, &me) {
             bail!("only an admin of {} changes it (admins: {})", p.name, p.admins.join(", "));
         }
         let mut e = p.head.body.clone();
@@ -457,7 +498,7 @@ impl TeamState {
         admins.retain(|a| e.members.contains_key(a));
         // The owner, signing, is an admin of what they sign whenever they are in it: back in after an admin took
         // them out, they are not left with a project nobody may change.
-        if self.is_owners(&p.first, &p.head.body, &me) && e.members.contains_key(&p.owner) {
+        if self.is_owners(fold, &p.first, &p.head.body, &me) && e.members.contains_key(&p.owner) {
             admins.insert(p.owner.clone());
         }
         if admins.is_empty() {

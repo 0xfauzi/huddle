@@ -22,6 +22,7 @@ pub const BIND_KIND: &str = "passkey-bind-v1";
 pub const REMOVE_KIND: &str = "passkey-remove-v1";
 pub const ORIGIN_KIND: &str = "confirm-origin-v1";
 pub const SECOND_KIND: &str = "confirm-second-v1";
+pub const PROOF_KIND: &str = "passkey-proof-v1";
 
 /// Counting passkeys per person, at most (a choice).
 pub const MAX_PER_PERSON: usize = 8;
@@ -115,6 +116,17 @@ pub struct OriginSecond {
     pub ts: i64,
 }
 
+/// A passkey confirmation of a team entry (a project entry, the team's metadata), signed by the computer that signed
+/// that entry: only it can attach one, so nobody else can crowd an entry's proof out (DESIGN.md 4.1, 4.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryProof {
+    pub v: u32,
+    /// The signature of the entry it confirms.
+    pub entry: String,
+    pub proof: super::Proof,
+    pub ts: i64,
+}
+
 /// The team state's passkey part. Each map is keyed by the entry's signature.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PasskeyState {
@@ -130,6 +142,8 @@ pub struct PasskeyState {
     pub origins: BTreeMap<String, Signed<OriginSet>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub seconds: BTreeMap<String, Signed<OriginSecond>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub proofs: BTreeMap<String, Signed<EntryProof>>,
 }
 
 impl PasskeyState {
@@ -140,6 +154,7 @@ impl PasskeyState {
             && self.removes.is_empty()
             && self.origins.is_empty()
             && self.seconds.is_empty()
+            && self.proofs.is_empty()
     }
 }
 
@@ -183,6 +198,7 @@ pub fn merge(team: &mut TeamState, other: &PasskeyState) -> bool {
     changed |= take(&mut p.removes, &other.removes, |e| signer(&e.by, e.body.ts) && e.verify(&id, REMOVE_KIND));
     changed |= take(&mut p.origins, &other.origins, |e| signer(&e.by, e.body.ts) && e.verify(&id, ORIGIN_KIND));
     changed |= take(&mut p.seconds, &other.seconds, |e| signer(&e.by, e.body.ts) && e.verify(&id, SECOND_KIND));
+    changed |= take(&mut p.proofs, &other.proofs, |e| signer(&e.by, e.body.ts) && e.verify(&id, PROOF_KIND));
     if changed {
         prune_asks(team);
     }
@@ -571,6 +587,71 @@ pub fn set_origin(team: &mut TeamState, key: &SecretKey, origin: &str) -> Signed
 pub fn second(team: &mut TeamState, key: &SecretKey, entry: &str) {
     let s = Signed::new(OriginSecond { v: 1, entry: entry.into(), ts: now_after(0) }, key, &team.id, SECOND_KIND);
     team.passkeys.seconds.insert(s.sig.clone(), s);
+}
+
+/// Attaches a passkey confirmation to the entry signed `entry` (this computer signed it).
+pub fn attach(team: &mut TeamState, key: &SecretKey, entry: &str, proof: super::Proof) {
+    let s = Signed::new(EntryProof { v: 1, entry: entry.into(), proof, ts: now_after(0) }, key, &team.id, PROOF_KIND);
+    team.passkeys.proofs.insert(s.sig.clone(), s);
+}
+
+/// What folding the team state needs to know about passkeys, worked out once per question (DESIGN.md 4.7): whether the
+/// team checks, which computers are screen-trusted, and the confirm origin.
+pub struct Fold {
+    pub on: bool,
+    pub trusted: HashSet<EndpointId>,
+    pub origin: Option<String>,
+}
+
+impl Fold {
+    pub fn of(team: &TeamState) -> Fold {
+        if !checking(team) {
+            return Fold { on: false, trusted: HashSet::new(), origin: None };
+        }
+        Fold { on: true, trusted: trusted_set(team), origin: confirm_origin(team) }
+    }
+
+    /// Whether an entry that raises, signed by `by`, counts: always when the team does not check or `by` is
+    /// screen-trusted; else only with a proof that `by` attached and that holds for the record `expected` builds.
+    pub fn counts(
+        &self,
+        team: &TeamState,
+        by: &EndpointId,
+        sig: &str,
+        expected: impl Fn(&Stamp, &str) -> Result<Vec<u8>, String>,
+    ) -> bool {
+        if !self.on || self.trusted.contains(by) {
+            return true;
+        }
+        self.confirmed(team, by, sig, expected).is_ok()
+    }
+
+    /// Whether a proof attached by `by` to the entry `sig` holds, and why not.
+    pub fn confirmed(
+        &self,
+        team: &TeamState,
+        by: &EndpointId,
+        sig: &str,
+        expected: impl Fn(&Stamp, &str) -> Result<Vec<u8>, String>,
+    ) -> Result<(), String> {
+        let Some(origin) = &self.origin else { return Err("no confirm origin counts now".into()) };
+        let Some(person) = team.member(by).map(|m| m.person.clone()) else { return Err("its signer is unknown".into()) };
+        let keys = counting(team, &person);
+        let mut why = "it carries no passkey confirmation".to_string();
+        for p in team.passkeys.proofs.values().filter(|p| p.by == *by && p.body.entry == sig) {
+            let check = || -> Result<(), String> {
+                let bytes = unb64(&p.body.proof.record, super::MAX_RECORD, "record")?;
+                let stamp = Stamp::of(&parse_record(&bytes)?)?;
+                let want = expected(&stamp, origin)?;
+                super::check_proof(&p.body.proof, &want, super::CONFIRM_LABEL, origin, &keys)
+            };
+            match check() {
+                Ok(()) => return Ok(()),
+                Err(w) => why = format!("its passkey confirmation does not hold: {w}"),
+            }
+        }
+        Err(why)
+    }
 }
 
 #[cfg(test)]

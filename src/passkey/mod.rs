@@ -12,6 +12,7 @@
 //! maker).
 
 pub mod pages;
+pub mod records;
 pub mod team;
 
 use crate::approval::canonical_json;

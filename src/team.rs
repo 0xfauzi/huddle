@@ -474,11 +474,15 @@ impl TeamState {
                 changed = true;
             }
         }
+        // Passkeys before the metadata: a relay change from a computer without a screen counts only with its
+        // person's passkey confirmation, which comes in this map.
+        changed |= crate::passkey::team::merge(self, &other.passkeys);
         let m = &other.meta;
         if newer(m.body.ts, &m.sig, Some((self.meta.body.ts, &self.meta.sig)))
             && plausible(m.body.ts)
             && admitted.contains(&m.by)
             && m.verify(&self.id, "meta")
+            && self.relay_change_counts(m)
         {
             self.meta = m.clone();
             changed = true;
@@ -506,8 +510,26 @@ impl TeamState {
         }
         self.attestations.retain(|k, _| self.members.contains_key(k));
         changed |= self.merge_projects(other);
-        changed |= crate::passkey::team::merge(self, &other.passkeys);
         Ok(changed || self.attestations != proofs_before)
+    }
+
+    /// Whether the metadata `m` may replace this state's: a change of relay signed by a computer that is not
+    /// screen-trusted counts, once the team checks passkeys, only with its person's passkey confirmation (DESIGN.md
+    /// 4.7). Until then this computer keeps the relay it has (`relay_unconfirmed` says why).
+    pub fn relay_change_counts(&self, m: &Signed<Meta>) -> bool {
+        self.relay_unconfirmed(m).is_none()
+    }
+
+    /// Why the metadata `m` does not move this team's relay here, if it does not.
+    pub fn relay_unconfirmed(&self, m: &Signed<Meta>) -> Option<String> {
+        if m.body.relay == self.meta.body.relay {
+            return None;
+        }
+        let fold = crate::passkey::team::Fold::of(self);
+        if !fold.on || fold.trusted.contains(&m.by) {
+            return None;
+        }
+        fold.confirmed(self, &m.by, &m.sig, |stamp, rp| crate::passkey::records::relay(self, m, stamp, rp)).err()
     }
 
     /// Validates a state received from a stranger (the join reply): every entry must trace back to the founder.

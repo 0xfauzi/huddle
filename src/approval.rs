@@ -539,6 +539,61 @@ pub struct Evidence {
     pub project: Option<Signed<ProjectEntry>>,
 }
 
+/// An allow's passkey confirmation as the gate checked it: the proof (the record's bytes and the assertion), and the
+/// passkey bound to the approver then. `huddle approvals verify` checks the assertion again with that key, and that the
+/// record names exactly this request, its input, the grant and the approver's machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PasskeySeen {
+    pub proof: crate::passkey::Proof,
+    /// The passkey's SubjectPublicKeyInfo (base64url), its algorithm and the `user.id` it was made with.
+    pub key: String,
+    pub alg: i64,
+    pub user_id: String,
+    /// The team's confirm origin the record was made for.
+    pub origin: String,
+}
+
+/// Why `seen` does not confirm the allow `a` of `req` (whose input is `input`, when the bundle has it), if it does not.
+pub fn passkey_fault(
+    domain: &str,
+    req: &ApprovalRequest,
+    input: Option<&str>,
+    a: &Signed<ApprovalAnswer>,
+    seen: &PasskeySeen,
+) -> Option<String> {
+    use crate::passkey;
+    let check = || -> Result<(), String> {
+        let bytes = passkey::unb64(&seen.proof.record, passkey::MAX_RECORD, "record")?;
+        let r = passkey::parse_record(&bytes)?;
+        let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
+        let w = &r["what"];
+        let want = |ok: bool, why: &str| if ok { Ok(()) } else { Err(why.to_string()) };
+        want(r["action"] == "approval-allow", "its record is not of an allow")?;
+        want(s(&w["request"]).as_deref() == Some(req.id.as_str()), "its record names another request")?;
+        want(s(&w["request_hash"]) == Some(request_hash(domain, req)), "its record names another request hash")?;
+        want(s(&w["request_nonce"]).as_deref() == Some(req.nonce.as_str()), "its record names another request nonce")?;
+        want(s(&w["grant"]).as_deref() == Some(a.body.grant.as_str()), "its record names another grant")?;
+        want(s(&r["person"]).as_deref() == Some(a.body.approver.as_str()), "its record names another person")?;
+        want(s(&r["from"]["endpoint"]) == Some(a.by.to_string()), "its record names another approver machine")?;
+        want(s(&r["rp"]).as_deref() == Some(seen.origin.as_str()), "its record is for another confirm origin")?;
+        if let Some(i) = input {
+            want(
+                s(&w["input_sha256"]) == Some(passkey::sha256_hex(i.as_bytes())),
+                "its record is of another input",
+            )?;
+        }
+        let key = passkey::unb64(&seen.key, passkey::MAX_KEY, "key")?;
+        let bound = passkey::Bound {
+            credential: seen.proof.assertion.id.clone(),
+            user_id: seen.user_id.clone(),
+            alg: seen.alg,
+            key,
+        };
+        passkey::check_proof(&seen.proof, &bytes, passkey::CONFIRM_LABEL, &seen.origin, &[bound])
+    };
+    check().err()
+}
+
 /// A row's body. Variants keep their field order, and new ones are only appended.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -562,6 +617,10 @@ pub enum RecordBody {
         answer: Signed<ApprovalAnswer>,
         decided_at: i64,
         evidence: Evidence,
+        /// The passkey confirmation an allow from a computer without a screen carried, and the passkey the gate checked
+        /// it against (see `passkey`). Left out when there was none, so rows written before it keep their bytes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        passkey: Option<Box<PasskeySeen>>,
     },
     AnswerRejected {
         from: EndpointId,
@@ -832,6 +891,9 @@ pub struct AllowSeen {
     /// `pinned` (a key given with `--approver`), `witness` (in that machine's own bundle, given with `--witness`) or
     /// `evidence` (only the record's own roster evidence names it: the gate's owner chose that evidence).
     pub identity: String,
+    /// The passkey that confirmed it, when it came from a computer without a screen: its credential id. Checked again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passkey: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1440,6 +1502,7 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
     let gap_ms = 2 * HEARTBEAT_SECS as i64 * 1000;
     let any_policy = |p: &HashMap<(String, String), Option<String>>| p.values().any(Option::is_some);
     let mut allows: Vec<AllowSeen> = Vec::new();
+    let mut inputs: HashMap<String, Option<String>> = HashMap::new();
     let mut cleared_since: HashMap<(String, String), &RecordRow> = HashMap::new();
     // Each session's driver, from the driver change rows so far: (person, machine, epoch, mode).
     let mut drivers: HashMap<String, (Option<String>, Option<EndpointId>, u64, String)> = HashMap::new();
@@ -1528,6 +1591,7 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                     _ => f.fail(r, "policy", "policy changed outside `huddle gate`: the request was judged under a policy no policy row before it holds"),
                 }
                 requests.insert(rb.id.clone(), rb.clone());
+                inputs.insert(rb.id.clone(), input.clone());
             }
             RecordBody::Received { request, input, .. } => {
                 if let Some(i) = &input
@@ -1536,7 +1600,7 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                     f.fail(r, "received", why);
                 }
             }
-            RecordBody::Answer { answer, decided_at, evidence } => {
+            RecordBody::Answer { answer, decided_at, evidence, passkey } => {
                 let ab = &answer.body;
                 let n = answers.entry(ab.request.clone()).or_insert(0);
                 *n += 1;
@@ -1575,6 +1639,14 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                 }
                 if let Err(why) = check_entries(&evidence) {
                     f.fail(r, "roster", why);
+                }
+                if let Some(p) = &passkey {
+                    let input = inputs.get(&ab.request).cloned().flatten();
+                    if ab.decision != Decision::Allow {
+                        f.fail(r, "passkey", "a passkey confirmation kept with an answer that is not an allow");
+                    } else if let Some(why) = passkey_fault(&r.team, req, input.as_deref(), &answer, p) {
+                        f.fail(r, "passkey", format!("the passkey confirmation kept with it does not hold: {why}"));
+                    }
                 }
                 if let Err(why) = check_grant_at(&evidence, req, ab, decided_at) {
                     f.fail(r, "grant", why);
@@ -1628,6 +1700,7 @@ pub fn verify_bundle(b: &Bundle, o: &VerifyOpts, now: i64) -> VerifyReport {
                         approver: ab.approver.clone(),
                         machine: answer.by,
                         identity: identity.into(),
+                        passkey: passkey.as_ref().map(|p| p.proof.assertion.id.clone()),
                     });
                 }
             }
@@ -2373,8 +2446,8 @@ mod tests {
         let s = scenario(Extra::default()).await;
         let mut b = s.gate.clone();
         let i = nth(&b, "answer", 0);
-        let RecordBody::Answer { answer, decided_at, evidence } = body(&b.rows[i]) else { panic!() };
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at: decided_at + 1, evidence });
+        let RecordBody::Answer { answer, decided_at, evidence, passkey } = body(&b.rows[i]) else { panic!() };
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at: decided_at + 1, evidence, passkey });
         let r = verify(&b);
         let seq = b.rows[i].seq;
         assert!(!r.ok);
@@ -2422,14 +2495,14 @@ mod tests {
         let mut b = s.gate.clone();
         let (i, j) = (nth(&b, "answer", 0), nth(&b, "answer", 1));
         let (
-            RecordBody::Answer { answer: x, decided_at: dx, evidence: ex },
-            RecordBody::Answer { answer: y, decided_at: dy, evidence: ey },
+            RecordBody::Answer { answer: x, decided_at: dx, evidence: ex, .. },
+            RecordBody::Answer { answer: y, decided_at: dy, evidence: ey, .. },
         ) = (body(&b.rows[i]), body(&b.rows[j]))
         else {
             panic!()
         };
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer: y, decided_at: dx, evidence: ex });
-        set_body(&mut b.rows[j], &RecordBody::Answer { answer: x, decided_at: dy, evidence: ey });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer: y, decided_at: dx, evidence: ex, passkey: None });
+        set_body(&mut b.rows[j], &RecordBody::Answer { answer: x, decided_at: dy, evidence: ey, passkey: None });
         let r = verify(&b);
         let f = failed(&r);
         for k in [i, j] {
@@ -2476,17 +2549,17 @@ mod tests {
                 |r| matches!(body(r), RecordBody::Answer { answer, .. } if answer.body.decision == Decision::Refuse),
             )
             .unwrap();
-        let RecordBody::Answer { mut answer, decided_at, evidence } = body(&b.rows[i]) else { panic!() };
+        let RecordBody::Answer { mut answer, decided_at, evidence, .. } = body(&b.rows[i]) else { panic!() };
         answer.body.decision = Decision::Allow;
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence, passkey: None });
         reseal(&mut b, &s.gate_key);
         let r = verify(&b);
         assert!(failed(&r).contains(&(Some(b.rows[i].seq), "approver signature".into())), "{r:#?}");
         // Signed by the gate's own key instead: still not the approver's.
-        let RecordBody::Answer { mut answer, decided_at, evidence } = body(&b.rows[i]) else { panic!() };
+        let RecordBody::Answer { mut answer, decided_at, evidence, .. } = body(&b.rows[i]) else { panic!() };
         let domain = grant::domain(b.team.as_ref().unwrap());
         answer = Signed::new(answer.body, &s.gate_key, &domain, ANSWER_KIND);
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence, passkey: None });
         reseal(&mut b, &s.gate_key);
         assert!(failed(&verify(&b)).contains(&(Some(b.rows[i].seq), "approver signature".into())));
     }
@@ -2498,7 +2571,7 @@ mod tests {
         let i = nth(&b, "answer", 0);
         let RecordBody::Answer { answer, evidence, .. } = body(&b.rows[i]) else { panic!() };
         let end = grant::effective_expiry(&evidence.grant.body, evidence.grant_received_at);
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at: end, evidence });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at: end, evidence, passkey: None });
         reseal(&mut b, &s.gate_key);
         let r = verify(&b);
         let f = r.failures.iter().find(|f| f.seq == Some(b.rows[i].seq) && f.check == "grant");
@@ -2512,13 +2585,13 @@ mod tests {
         let team = b.team.clone().unwrap();
         let domain = grant::domain(&team);
         let i = nth(&b, "answer", 0);
-        let RecordBody::Answer { answer, decided_at, mut evidence } = body(&b.rows[i]) else { panic!() };
+        let RecordBody::Answer { answer, decided_at, mut evidence, .. } = body(&b.rows[i]) else { panic!() };
         // bob's tablet signs the same answer: it is bob's, active and in the project, but the grant does not pin it.
         let tablet = s.tablet.public();
         let answer = Signed::new(answer.body, &s.tablet, &domain, ANSWER_KIND);
         evidence.approver_entry = team.members[&tablet.to_string()].clone();
         evidence.admissions.push(team.admissions[&tablet.to_string()].clone());
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence, passkey: None });
         reseal(&mut b, &s.gate_key);
         let r = verify(&b);
         let f = r.failures.iter().find(|f| f.seq == Some(b.rows[i].seq) && f.check == "grant");
@@ -2701,7 +2774,7 @@ mod tests {
                 |r| matches!(body(r), RecordBody::Answer { answer, .. } if answer.body.decision == Decision::Refuse),
             )
             .unwrap();
-        let RecordBody::Answer { answer, decided_at, mut evidence } = body(&b.rows[i]) else { panic!() };
+        let RecordBody::Answer { answer, decided_at, mut evidence, .. } = body(&b.rows[i]) else { panic!() };
         let fake = SecretKey::generate();
         let alex = &s.gate_key;
         let team_id = evidence.team_id.clone();
@@ -2738,7 +2811,7 @@ mod tests {
         ab.grant = evidence.grant.body.id.clone();
         ab.note = String::new();
         let forged = Signed::new(ab, &fake, &domain, ANSWER_KIND);
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer: forged, decided_at, evidence });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer: forged, decided_at, evidence, passkey: None });
         reseal(&mut b, &s.gate_key);
         let seq = b.rows[i].seq;
         // Alone, the record cannot tell: but the allow is listed with its full key, named by evidence only, and warned.
@@ -2765,13 +2838,13 @@ mod tests {
         let s = scenario(Extra::default()).await;
         let mut b = s.gate.clone();
         let i = nth(&b, "answer", 0);
-        let RecordBody::Answer { answer, decided_at, mut evidence } = body(&b.rows[i]) else { panic!() };
+        let RecordBody::Answer { answer, decided_at, mut evidence, .. } = body(&b.rows[i]) else { panic!() };
         let mut pe = evidence.project.clone().unwrap().body;
         pe.admins.retain(|a| a != "alex");
         pe.admins.push("bob".into());
         pe.admins.sort();
         evidence.project = Some(Signed::new(pe, &s.gate_key, &evidence.team_id, "project"));
-        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence });
+        set_body(&mut b.rows[i], &RecordBody::Answer { answer, decided_at, evidence, passkey: None });
         reseal(&mut b, &s.gate_key);
         let r = verify(&b);
         assert!(

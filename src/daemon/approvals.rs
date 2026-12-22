@@ -85,6 +85,11 @@ pub(super) struct Approvals {
     pub(super) outbound: HashMap<String, Outbound>,
     pub(super) inbound: BTreeMap<String, super::approver::Inbound>,
     pub(super) undelivered: Vec<Signed<ApprovalAnswer>>,
+    /// Requests this machine answered, kept until their deadline: the gate that asked can say it did not take the
+    /// answer (`approver::NOT_TAKEN`), and then the request waits here again, with why (`not_taken`).
+    pub(super) answered: BTreeMap<String, super::approver::Inbound>,
+    /// Why the gate did not take this machine's answer to a request that waits here again.
+    pub(super) not_taken: HashMap<String, String>,
     /// Per gate machine: the asks it made of this machine lately (when, and the input's size), when a `queue_full`
     /// row was last written about it, and when it last caused a notification. Bounds what one machine can make this
     /// one record and show (`approver::ASKS_PER_MINUTE`, `INPUT_BYTES_PER_HOUR`, `QUIET_MS`).
@@ -482,7 +487,8 @@ impl Daemon {
                 let written = {
                     let mut g = self.inner.lock().unwrap();
                     self.evidence(&g, &a.body.grant, &a.by).and_then(|evidence| {
-                        let row = RecordBody::Answer { answer: a.clone(), decided_at: now, evidence };
+                        let passkey = self.passkey_seen(&team, &a, proof.as_ref());
+                        let row = RecordBody::Answer { answer: a.clone(), decided_at: now, evidence, passkey };
                         self.record(&mut g, &domain, &row, refs, Some(&id))
                     })
                 };
@@ -529,6 +535,12 @@ impl Daemon {
             && o.rejected < MAX_REJECTED_ROWS
         {
             o.rejected += 1;
+            // The approver's machine hears why, and the request waits there again: an answer that a person gave in
+            // good faith (a passkey binding that has not reached this computer yet) is not lost in silence.
+            if o.sent.iter().any(|s| s.endpoint == peer) {
+                let outcome = format!("{}{}", super::approver::NOT_TAKEN, util::one_line(&why, 300));
+                self.send_approval_wire(&peer, Wire::ApprovalSettled { request: id.clone(), outcome });
+            }
             let r = &o.request.body;
             let row = RecordBody::AnswerRejected {
                 from: peer,
@@ -695,7 +707,7 @@ pub(super) mod tests {
         b.inner.lock().unwrap().team = Some(team.clone());
         if grant {
             let signed = a.inner.lock().unwrap().store.grant(&grant::domain(&team), &id).unwrap().unwrap().0;
-            b.take_grant(a.key.public(), signed);
+            b.take_grant(a.key.public(), signed, None);
         }
         let links = |peers: Vec<EndpointId>| {
             Some(super::super::watchfull::FakeNet {

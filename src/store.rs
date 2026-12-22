@@ -202,6 +202,11 @@ CREATE TABLE IF NOT EXISTS grants (
     expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS grants_lookup ON grants (team, grantee, right);
+-- A grant's passkey confirmation, when a computer without a screen gave it (see `passkey`): kept and sent with it.
+CREATE TABLE IF NOT EXISTS grant_proofs (
+    grant_id TEXT PRIMARY KEY,
+    proof TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS grant_revokes (
     grant_id TEXT PRIMARY KEY,
     team TEXT NOT NULL,
@@ -1270,6 +1275,26 @@ impl Store {
             )
             .optional()?;
         Ok(row.and_then(|(s, at, reason)| Some((serde_json::from_str(&s).ok()?, at, reason))))
+    }
+
+    /// Keeps the passkey confirmation of the grant `id` (the first one kept stays).
+    pub fn put_grant_proof(&self, id: &str, proof: &crate::passkey::Proof) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO grant_proofs (grant_id, proof) VALUES (?1, ?2)",
+            params![id, serde_json::to_string(proof)?],
+        )?;
+        Ok(())
+    }
+
+    /// The passkey confirmation kept with the grant `id`, if any.
+    pub fn grant_proof(&self, id: &str) -> Option<crate::passkey::Proof> {
+        let s: Option<String> = self
+            .db
+            .query_row("SELECT proof FROM grant_proofs WHERE grant_id = ?1", [id], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten();
+        s.and_then(|s| serde_json::from_str(&s).ok())
     }
 
     /// Records that the grant `id` ended early: `revoked` (with the signed revoke), or `void` here. True when new.
