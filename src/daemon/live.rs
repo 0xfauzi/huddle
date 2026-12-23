@@ -2095,7 +2095,13 @@ impl Daemon {
                     );
                     let files = files
                         .into_iter()
-                        .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed, shape: f.shape })
+                        .map(|f| live::EarlierFile {
+                            path: f.path,
+                            added: f.added,
+                            removed: f.removed,
+                            shape: f.shape,
+                            at: None,
+                        })
                         .collect();
                     self.live_emit(run, &mut st, Event::Notice { kind: "files".into(), text, turn: Some(turn), files });
                 }
@@ -2591,6 +2597,7 @@ impl Daemon {
                         said(r.note)
                     }
                     Action::Stop => said(self.live_guest_stop()?),
+                    Action::GiveBack => said(self.live_guest_give_back()?),
                     Action::Leave => {
                         bail!("Leave by closing the join view (`:leave`).")
                     }
@@ -2638,7 +2645,7 @@ impl Daemon {
                     }
                 }
             }
-            Action::Input { .. } | Action::Leave => bail!("That is a guest's action."),
+            Action::Input { .. } | Action::Leave | Action::GiveBack => bail!("That is a guest's action."),
         }
     }
 
@@ -4153,7 +4160,13 @@ mod tests {
             );
             assert_eq!(
                 t.files,
-                vec![live::EarlierFile { path: "src/f7.rs".into(), added: Some(7), removed: Some(1), shape: None }]
+                vec![live::EarlierFile {
+                    path: "src/f7.rs".into(),
+                    added: Some(7),
+                    removed: Some(1),
+                    shape: None,
+                    at: None
+                }]
             );
             assert_eq!(t.hidden_files, 2);
             assert_eq!(t.by.as_deref(), Some("alice"));
@@ -4494,6 +4507,7 @@ mod tests {
                     added: None,
                     removed: None,
                     shape: None,
+                    at: None,
                 })
                 .collect(),
             ..Default::default()

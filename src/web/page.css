@@ -637,6 +637,14 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #next .arr9.top9{margin:0 0 26px;max-width:none}
 #map .none9{padding-top:14px}#map .none9 .said{margin:0}
 #map.late9 #ends .end>*{visibility:hidden}
+/* (p9-live, director's notes) the guest who has just come: "You joined at ..." on its own line, the rest grey at 15 px; who is in it right
+   under the box, where the names at the strands' ends would stand, with a turn that works as one grey line over it */
+#next .arr9.top9 p{margin:0}#next .arr9.top9 .j9{color:var(--ink);font-weight:600}
+#ends .inses{position:relative;margin-top:4px}#ends .wk9{position:relative;margin:4px 0 0 22px}#map.tiny .wk9{margin-left:0}
+#next .act .key.kw9{font-size:15px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}#map:not(.tiny) #ends .inses,#map:not(.tiny) #ends .wk9{margin-left:0}
+/* the send pill reads ready when the box is empty: outlined in ink, never ghosted; a press then puts the keys in the box and says why */
+#next #send.idle{opacity:1;cursor:pointer;background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+#next #no-send[role=status]{color:var(--mid);font-weight:400}
 
 
 /* ---------- the project day: later additions ---------- */

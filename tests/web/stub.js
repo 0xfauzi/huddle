@@ -310,6 +310,7 @@ function proto8(t, ports, o) {
     const tools = q.did ? q.did.map((d, j) => ({ call: `c${q.id}.${j}`, name: NAME[d[0]], shown: d[1], ok: d[2] === 'failed' ? false : true, at: st + j * 5000 }))
       : [...q.steps].map((c, j) => ({ call: `c${q.id}.${j}`, name: KIND[c], shown: c === 'o' ? q.ran?.[0] || '' : F[ks[Math.min(j, ks.length - 1)]] || '', ok: c === 'o' && /failed/.test(q.ran?.[1] || '') ? false : true, at: st + j * 5000 }));
     for (const k of ks) W.diffs[`${sid}|${q.id}|${F[k]}`] = { lines: q.d[k].map(l => ({ n: l.n, t: l.t, s: l.s })), cut: false };
+    W.firstLines ||= {}; for (const k of ks) W.firstLines[`${sid}|${F[k]}`] ||= q.d[k].filter(l => l.t !== '-' && l.t !== '~').map(l => l.s);
     return { turn: { id: q.id, session: sid, source: q.via || q.by === 'alice' ? 'host' : 'guest', by: q.via || q.by === 'alice' ? null : q.by, suggested_by: q.via ? q.by : null, started_at: st, ended_at: last ? null : Math.min(HM(next.at) - 30000, st + 4 * MIN), how: last ? null : 'done',
       prompt: q.text, reply: q.long ? q.long.join('\n\n') : q.said, lines: 'counted', snap_ms: 40, hidden_files: 0, more_files: 0, more_tools: 0 },
       tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length, shape: shapeOf(q.d[k]) })) };
@@ -321,7 +322,8 @@ function proto8(t, ports, o) {
     const info = { session: sid, label: sid, repo: 'acme/payments', agent: 'claude-code', host: 'alice', machine: 'alice-laptop', folder: '~/code/payments', mode: 'default', driver: 'bob', version: 1, people: people.map(p => ({ name: p, connected: true })), running: { turn: 'L' + L.id, at: lat }, pending: 1, state: 'waiting' };
     const items = [{ seq: 1, at: rt.start, event: { e: 'info', info } }, { seq: 2, at: lat, event: { e: 'turn_started', turn: 'L' + L.id, at: lat, by: L.by, source: 'guest', text: L.text } },
       { seq: 3, at: now() - 4000, event: { e: 'ask', request: 'q1', turn: 'L' + L.id, tool: 'Bash', shown: 'cargo test webhook::retry -- --nocapture', kind: 'tool', hash: 'h1' } }];
-    if (role === 'host') items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: 'n1', person: 'carol', text: 'About line 43 of src/webhook/retry.rs: 423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
+    /* the suggestions that wait: the host's view with their codes, a guest's without (live.rs for_guest) */
+    items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: role === 'host' ? 'n1' : '', person: 'carol', text: 'About line 43 of src/webhook/retry.rs: 423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
     return { k: 'live', s: sid, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: sid, info, items, earlier: 0 };
   };
   const st9 = { answered: ['replied', 'replied'], given: ['handed_to_agent', 'given'], away: ['queued', 'waiting'], held: ['held', 'held'] }, hostOf = id => W.sessions.find(s => s.id === id)?.person || 'alice';
@@ -337,7 +339,8 @@ function proto8(t, ports, o) {
 }
 
 // the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
-const shapeOf = ls => ls.map(l => l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`).slice(0, 60).join(' ') || undefined;
+// as the guest's Huddle keeps it (live.rs shape_of_diff): each part starts with where it starts in the file (@OLD.NEW)
+const shapeOf = ls => ls.slice(0, 60).flatMap((l, i, a) => { const one = l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`; return (i === 0 || a[i - 1].t === '~') && l.t !== '~' && l.n ? [`@${l.n}.${l.n}`, one] : [one]; }).join(' ') || undefined;
 // design3's ?p9=arrive: bob joins retry-timeouts at 14:20 while alice drives; carol came at 10:12 (her question went in
 // as a suggestion alice sent) and drove at 13:05.
 // how: 'shared' (the six turns came from alice's computer), 'getting' (asked, none came yet), 'none' (alice shares only
@@ -537,7 +540,11 @@ function get(c, url, q) {
     case '/api/projects/loosens': { const g = (t?.gate || []).find(x => x.project === q.project); if (!g || (!q.repo && q.end !== '1')) return { window: false, lines: [] }; return { window: true, lines: [q.end === '1' ? `End project ${q.project}. Its rules before an agent acts go: in its repositories, ${g.rules.join(', ')} waited for someone to say yes. Your sessions there run their tool calls without asking anyone.` : `Take ${q.repo} out of project ${q.project}. The project\u2019s rules stop counting there: ${g.rules.join(', ')} waited for someone to say yes. Your sessions in it run their tool calls without asking anyone.`, 'Rules others in it set on their own computers stop counting there too.'] }; }
     case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
     case '/api/view': return view(c, q);
-    case '/api/diff': return W.diffs?.[`${q.session}|${q.turn}|${q.path}`] || no('That turn is not kept here.');
+    case '/api/diff': { const d = W.diffs?.[`${q.session}|${q.turn}|${q.path}`]; if (!d) return no('That turn is not kept here.'); if (!q.whole || q.whole === '0') return d;
+      // the whole file around the change: the lines before it as the file's first turn wrote them (the stub keeps no files)
+      const first = d.lines.find(l => l.t !== '-' && l.t !== '~'); const old = W.firstLines?.[`${q.session}|${q.path}`] || []; const k = first ? old.findIndex(s => s.trim() === first.s.trim()) : -1;
+      const pre = k > 0 ? old.slice(Math.max(0, k - 5), k).map((s, i, a) => ({ n: first.n - a.length + i, t: ' ', s })) : [];
+      return { ...d, lines: [...pre.filter(l => l.n > 0), ...d.lines] }; }
     // sessions that are not live (docs/page-api.md): what a scenario put in W.hosting[person] and W.follow[person]
     case '/api/hosting': return { ...HOSTING0(), ...(W.hosting?.[P] || {}) };
     case '/api/follow': return W.follow?.[P]?.[q.session] || { error: `${q.person} has not let you watch this session in full, or no longer does.`, why: 'no-grant' };
