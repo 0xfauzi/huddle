@@ -383,21 +383,22 @@ function keepDraw(keep){keep.replaceChildren();const s=M.settings,me=C.me(),DAY=
    up), or not: offline (a ring), or no relay to go through (a short bar). In each person's colour. */
 function netDraw(net){net.replaceChildren();const me=C.me(),R=HUD.state?.relay||{kind:'unset'},N=M.net||[];
  if(!N.length){net.style.height='0';return}
- const noRelay=R.kind==='unset'||R.kind==='none',W=Math.max(300,Math.min(620,net.getBoundingClientRect().width||420)),xn=W-210,xr=xn*.55;
+ const noRelay=R.kind==='unset'||R.kind==='none',W=Math.max(300,Math.min(620,net.getBoundingClientRect().width||420)),xn=W-210;
  const ORD={direct:0,relay:1,cut:2,off:3},L=N.map(c=>({...c,way:!c.online?'off':c.via==='relay'?(noRelay?'cut':R.kind==='here'?'direct':'relay'):'direct'})).sort((a,b)=>ORD[a.way]-ORD[b.way]);
  const P=L.length>10?24:34,y0=20+(L.length-1)*P/2,yR=20+L.length*P,thru=L.some(c=>c.way==='relay'),Hn=20+L.length*P+(thru?46:0);
  net.style.height=(Hn+10)+'px';const svg=D.svg(W,Hn);svg.style.position='relative';net.append(svg);
+ /* this computer's name stands under its dot and ends at it, so no way leaving the dot runs through it */
+ const lab=h('span',{cls:'kl'},h('b',{},M.machine));net.append(lab);const lw=lab.offsetWidth,ox=Math.max(70,lw-4),xr=ox+(xn-ox)*.45;D.at(lab,ox+4-lw,y0+12);
  const cv=(x1,y1,x2,y2)=>D.curve(x1,y1,x2,y2,.55);
  L.forEach((c,i)=>{const y=20+i*P;
-  if(c.way==='off')svg.append(D.fibre(cv(70,y0,xn-14,y),'var(--life)',1.25),D.ring(xn-8,y,c.person,{r:4}));
-  else if(c.way==='direct')svg.append(D.fibre(cv(70,y0,xn,y),D.col(c.person),2.4));
-  else if(c.way==='cut')svg.append(D.fibre(cv(70,y0,xn-18,y),'var(--life)',1.25),D.cut(xn-14,y,{half:8}));
-  else svg.append(D.fibre(cv(70,y0,xr,yR),D.col(c.person),2.4),D.fibre(cv(xr,yR,xn,y),D.col(c.person),2.4));
+  if(c.way==='off')svg.append(D.fibre(cv(ox,y0,xn-14,y),'var(--life)',1.25),D.ring(xn-8,y,c.person,{r:4}));
+  else if(c.way==='direct')svg.append(D.fibre(cv(ox,y0,xn,y),D.col(c.person),2.4));
+  else if(c.way==='cut')svg.append(D.fibre(cv(ox,y0,xn-18,y),'var(--life)',1.25),D.cut(xn-14,y,{half:8}));
+  else svg.append(D.fibre(cv(ox,y0,xr,yR),D.col(c.person),2.4),D.fibre(cv(xr,yR,xn,y),D.col(c.person),2.4));
   net.append(D.at(h('span',{cls:'kl'},h('b',{},c.machine),' ',c.way==='off'?'offline':c.way==='cut'?'cannot connect':c.way==='relay'?'through the relay':'directly'),xn+12,y-9))});
  if(thru){svg.append(D.ring(xr,yR,null,{r:6,col:'var(--mid)'}));const host=R.kind==='own'?(R.computer?R.computer.machine:String(R.url||'').replace(/^https?:\/\//,'')):'';
   if(host)net.append(D.at(h('span',{cls:'kl c'},h('span',{cls:'mono'},host)),xr-70,yR+10,{w:140}))}
- svg.append(D.pin(70,y0,me,{r:5}));
- net.append(D.at(h('span',{cls:'kl'},h('b',{},M.machine)),0,y0+12))}
+ svg.append(D.pin(ox,y0,me,{r:5}))}
 
 /* The relay the team goes through, for the whole team: one of the team's computers, its own server, or none yet. Said
    in one sentence with the choice underlined; choosing another way opens the three ways, drawn as in the first
