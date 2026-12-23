@@ -351,6 +351,7 @@ const SHARED: &[(&str, &str)] = &[
     ("Check the address, then run `{CLI} relay host` again.", "relay host, command line only"),
     ("When a teammate's computer can reach it, run `{CLI} relay host`", "relay host, command line only"),
     ("again; or `{CLI} relay host --anyway` to use it now.", "relay host, command line only"),
+    ("or `{CLI} relay host --anyway` to use it all the same.", "relay host, command line only: the page refuses"),
     // The app entry's own file, on disk.
     ("# Written by `huddle setup`: opens the Huddle page.", "the app entry's own file"),
     // Agents read these (MCP tools, hooks, a broken settings file named to the agent).
