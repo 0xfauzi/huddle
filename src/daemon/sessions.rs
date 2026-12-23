@@ -613,7 +613,10 @@ impl Daemon {
         let shown = msgs
             .iter()
             .map(|m| {
-                let who = m.from.split_once('/').map_or(m.from.as_str(), |(p, _)| p);
+                // A person writes from their own box, `terminal`; an agent from its session's name.
+                let (person, rest) = m.from.split_once('/').unwrap_or((m.from.as_str(), "terminal"));
+                let box_ = rest.split('@').next().unwrap_or(rest);
+                let who = if box_ == "terminal" { person.to_string() } else { format!("{person}'s agent in {box_}") };
                 format!("A message from {who}: {}", m.body.trim())
             })
             .collect::<Vec<_>>()

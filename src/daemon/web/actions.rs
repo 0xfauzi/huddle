@@ -661,7 +661,8 @@ impl Daemon {
             b.approvers.join(" or ")
         };
         // The rules in the page's words ("commands", "changes to files"), never as the gate writes them.
-        let words = |rules: &[String]| and_list(&rules.iter().map(|r| super::rights::rule_words(r)).collect::<Vec<_>>());
+        let words =
+            |rules: &[String]| and_list(&rules.iter().map(|r| super::rights::rule_words(r)).collect::<Vec<_>>());
         let mut lines = vec![format!(
             "In project {}, {} of your sessions wait for {who} to say yes, up to {}, then are refused.",
             p.name,

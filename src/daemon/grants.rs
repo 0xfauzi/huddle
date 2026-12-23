@@ -802,7 +802,12 @@ impl Daemon {
     pub(super) fn grant_ended_by(&self, id: &str) -> Option<String> {
         let g = self.inner.lock().unwrap();
         let domain = grant::domain(g.team.as_ref()?);
-        g.store.revokes(&domain).ok()?.into_iter().find(|(gid, _)| gid == id).and_then(|(_, s)| s.map(|s| s.body.person))
+        g.store
+            .revokes(&domain)
+            .ok()?
+            .into_iter()
+            .find(|(gid, _)| gid == id)
+            .and_then(|(_, s)| s.map(|s| s.body.person))
     }
 
     pub(super) fn grant_revoked(&self, id: &str) -> bool {

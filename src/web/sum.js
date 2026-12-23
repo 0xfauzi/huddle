@@ -152,10 +152,12 @@ W.make=(src,scope,P,o={})=>{const now=src.now,me=C.me(),began=src.began&&src.beg
  const mine=x=>scope.kind!=='person'||x.includes(scope.person);
  for(const[pn,pd]of srcs){
   for(const s of pd.overlaps||[]){if(!inP(s.at))continue;const A=laneOf(s.a.person,s.a.label,pn,s.a.at??s.at),B=laneOf(s.b.person,s.b.label,pn,s.b.at??s.at);if(!A||!B||!mine([s.a.person,s.b.person]))continue;const a={...s.a,at:s.a.at??s.at},b={...s.b,at:s.b.at??s.at},[x,y]=a.at<=b.at?[a,b]:[b,a];stitches.push({...s,a:x,b:y,A:x===a?A:B,B:x===a?B:A,project:pn,mins:Math.round(Math.abs(y.at-x.at)/60000)})}
-  for(const m of pd.messages||[]){if(!inP(m.at))continue;const A=laneOf(m.from.person,m.from.label,pn,m.at,m.from.session),B=laneOf(m.to.person,m.to.label,pn,m.at,m.to.session)||null;if(!A||!mine([m.from.person,m.to.person]))continue;
+  /* an answer is drawn as the dot of what it answers, never as a question of its own */
+  for(const m of pd.messages||[]){if(!inP(m.at)||m.reply_to)continue;const A=laneOf(m.from.person,m.from.label,pn,m.at,m.from.session),B=laneOf(m.to.person,m.to.label,pn,m.at,m.to.session)||null;if(!A||!mine([m.from.person,m.to.person]))continue;
    const answered=!!m.answer&&m.answer.at<=now&&(!src.cut||m.answer.at<src.cut);
    asks.push({kind:'question',id:m.id,at:m.at,from:m.from.person,A,to:m.to.person,B,label:B?B.label:m.to.label||'session',toSession:m.to.session,fromSession:m.from.session,body:m.body,held:m.held,answer:answered?m.answer:null,
-    end:answered?'dot':m.to.person===me?'wait':'ring',by:answered?m.answer.person:m.to.person,project:pn})}
+    /* it waits for you when it was written to you, or to your agent and is held for you; one your agent was given waits for nobody */
+    end:answered?'dot':m.to.person===me&&(m.held||!m.to.label||m.to.label==='terminal')?'wait':'ring',by:answered?m.answer.person:m.to.person,project:pn})}
   for(const r of pd.asked||[]){if(!inP(r.at))continue;const A=laneOf(r.person,r.where,pn,r.at);if(!A||!mine([r.person,r.by]))continue;
    asks.push({kind:'approval',id:r.id,at:r.at,from:r.person,A,to:r.by||null,B:null,summary:r.summary,tool:r.tool,note:r.note||null,answer:r.answer,
     end:r.answer==='allowed'||r.answer==='approved'?'dot':r.answer==='refused'?'cut':'ring',by:r.by||null,project:pn})}}
@@ -605,7 +607,7 @@ SC.lede=Md=>{const P=Md.P,pw=W.periodWords(Md.week||P,Md.now),wk=P.kind==='week'
   if(Md.close&&ppl.length===2)grey.push(`${ppl.some(p=>p.person===me)?'Both of you':'Both'} changed ${W.base(st[0].file)} ${st.length>1&&st.every(x=>x.file===st[0].file)?`${st.length===2?'twice':W.count(st.length)+' times'} close together, the nearest ${W.apart(Math.min(...st.map(x=>x.mins)))}`:W.apart(st[0].mins)}.`);
   else grey.push(`${W.cap(a[0])} and ${a[1]} changed ${W.base(st[0].file)} ${W.apart(Math.round(Math.abs(st[0].b.at-st[0].a.at)/60000))}${wk?` on ${W.dow(st[0].at)}`:''}${st.length>1&&!wk?`; ${C.list(pair(st[1]))} did the same with ${W.base(st[1].file)}`:''}.`)}
  const qs=Md.asks.filter(a=>a.kind==='question'),open=qs.filter(a=>!a.answer&&a.end!=='wait');
- if(qs.length&&!st.length&&sc.kind!=='person')grey.push(qs.length===1?(open.length?`${W.cap(W.whose(qs[0].from))} question to ${W.who(qs[0].to)} has no answer.`:qs[0].end==='wait'?'':'One question went between sessions, and was answered.')
+ if(qs.length&&!st.length&&sc.kind!=='person')grey.push(qs.length===1?(open.length?`${W.cap(W.whose(qs[0].from))} question to ${qs[0].to===me&&qs[0].end!=='wait'?'your '+qs[0].label:W.who(qs[0].to)} has no answer.`:qs[0].end==='wait'?'':'One question went between sessions, and was answered.')
   :`${W.Count(qs.length)} questions went between sessions${open.length?`; ${W.count(open.length)} ${open.length===1?'has':'have'} no answer`:qs.some(a=>a.end==='wait')?'':', all answered'}.`);
  if(ppl.length===1&&sc.kind==='project'){const ap=Md.asks.find(r=>r.kind==='approval'&&r.end!=='dot');if(ap)grey.push(`${W.cap(W.whose(ap.from))} ${ap.summary} ${ap.end==='ring'?'asked for a yes; nobody answered in 5 minutes, so it did not run':'was refused'}.`)}
  if(Md.team.length===1)grey.push(sc.kind==='project'?`Nobody else is in ${sc.project} yet.`:'Nobody else is in the team yet.');

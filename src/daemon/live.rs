@@ -748,7 +748,9 @@ impl Daemon {
             .map(|n| {
                 n.remotes()
                     .values()
-                    .flat_map(|r| r.presence.sessions.iter().map(|s| s.name.clone()).chain(r.presence.known.iter().cloned()))
+                    .flat_map(|r| {
+                        r.presence.sessions.iter().map(|s| s.name.clone()).chain(r.presence.known.iter().cloned())
+                    })
                     .collect()
             })
             .unwrap_or_default();
