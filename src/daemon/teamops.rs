@@ -252,7 +252,7 @@ impl Daemon {
         }
         if gone {
             log("this machine was removed from the team");
-            let was_in = self.guest_in();
+            let was_in = self.guest_was_in();
             let mut g = self.inner.lock().unwrap();
             g.team = None;
             let _ = self.save_team(&g);

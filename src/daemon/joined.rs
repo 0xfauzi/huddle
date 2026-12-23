@@ -1350,16 +1350,16 @@ impl Daemon {
         Ok(format!("You gave the wheel back. {host} drives again."))
     }
 
-    /// What the host's machine says of this machine's join: taken only from the machine joined, about the session
-    /// joined, from the host it names.
     /// The session this machine is in as a guest, as `(host, label)`: what a page is told it was in when it is no
     /// longer in the team.
-    pub(super) fn guest_in(&self) -> Option<(String, String)> {
+    pub(super) fn guest_was_in(&self) -> Option<(String, String)> {
         let st = self.joined.lock().unwrap();
         let g = st.as_guest.as_ref()?;
         Some((g.host.clone(), g.view.as_ref().map_or_else(|| g.session.clone(), |v| v.label.clone())))
     }
 
+    /// What the host's machine says of this machine's join: taken only from the machine joined, about the session
+    /// joined, from the host it names.
     pub fn take_join_state(&self, peer: EndpointId, view: JoinedView) {
         let Some(team) = self.team_state() else { return };
         let host = team.member(&peer).filter(|_| team.is_active(&peer)).map(|m| m.person.clone());
