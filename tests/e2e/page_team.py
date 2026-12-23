@@ -738,6 +738,22 @@ def part_evening():
                     not re.search(r"has no session|have no session|No session has reached|No session with anyone",
                                   t), t[:900])
             W.shot(who, "morning-team")
+        # a person's panel: a link beside a heading is not read as part of it (keyboard.json 15)
+        W.click("alice", "bob", exact=True)
+        W.see("alice", "Computers")
+        hs = W.do("alice", "eval", js="[...document.querySelectorAll('#side9 h3')].map(e=>[e.innerText,e.querySelectorAll('button,a').length])")
+        W.check("alice's panel for bob: no heading holds a button or a link",
+                hs and all(n == 0 for _, n in hs) and any(t == "Computers" for t, _ in hs), hs)
+        W.shot("alice", "morning-bob")
+        W.do("alice", "click", text="Close", exact=True)
+        # the record says what it holds: a request alice allows on her own is not in it (newcomers.json 8)
+        W.click("alice", "This computer")
+        W.click("alice", "The record of approvals")
+        W.see("alice", "rule made wait")
+        t = W.text("alice")
+        W.check("the record of approvals says what it holds",
+                "Every request asked and answered on this computer" not in t
+                and "An agent\u2019s question you answer yourself is not in it." in t, t[:900])
     except Exception as e:
         traceback.print_exc()
         W.check("the evening part ran to its end", False, e)

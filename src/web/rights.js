@@ -498,7 +498,7 @@ function personParts(w,o={}){
  const gv=s.give;
  if(gv){const pl=placesForA(A,w).find(p=>p.key===gv.where);if(pl)items.push({g:{id:'~give',grantor:me,grantee:w,right:gv.right,project:pl.project,label:pl.label,issued_at:Date.now(),expires_at:Date.now()+gv.hours*HOUR,state:'give'},side:'they'})}
  const live=items.filter(t=>t.side==='they'&&t.g.state==='live');
- out.push(h('h3',{cls:'rg-h3'},'Rights today',live.length>1&&!gv?D.lnk(`Take back all ${live.length}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);s.said=r.said;C.say(r.said);await personLoad(w);load()}}):null));
+ out.push(R.h3('Rights today',live.length>1&&!gv?D.lnk(`Take back all ${live.length}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);s.said=r.said;C.say(r.said);await personLoad(w);load()}}):null));
  const st=R.strip(items,{me,who:w,now:Date.now(),width:PW(),onTake:async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));if(r.ok){noteLate(r.taken);s.said=takeWords(g,r,me);C.say(s.said);await personLoad(w);load();requestAnimationFrame(()=>(C.$('.rg-strip .rg-stake')||C.$('.rg-h3 button'))?.focus())}}});
  out.push(st||D.say('None either way today.','m'));
  if(s.said)out.push((x=>{/* (named, so the keyboard stays on it when the panel is drawn again) */x.dataset.k='said9';return x})(D.done(s.said)));
@@ -532,6 +532,9 @@ const placesForA=(A,w)=>{const a=A.people.find(p=>p.person===w),shared=a?a.proje
  return[...ss.map(s=>({key:'s:'+s.id,label:sname(s)||s.name,session:s.id,project:(s.projects||[]).find(p=>shared.includes(p))})),...shared.map(p=>({key:'p:'+p,label:null,project:p}))]};
 const lengthsA=A=>{const mx=A.max_hours||8;return[[.5,'30 minutes'],[1,'an hour'],[2,'2 hours'],[4,'4 hours']].filter(l=>l[0]<mx).concat([[mx,`${C.plural(mx,'hour')}, the longest`]])};
 /* reaching their computers now (GET /api/reach): a link beside "Computers", and the drawing in place of the list */
+/* a heading with a link beside it: the link sits next to the heading, not inside it, so a screen reader's list of
+   headings reads 'Computers', not 'ComputersTry to reach them now' */
+R.h3=(t,link)=>link?h('div',{cls:'rg-h3'},h('h3',{},t),link):h('h3',{cls:'rg-h3'},t);
 R.reachLink=w=>{const s=pst(w);return s.reach&&s.reach.state==='trying'?null:D.lnk(s.reach?'Try again':'Try to reach them now',()=>reachNow(w))};
 async function reachNow(w){const s=pst(w);s.reach={state:'trying',res:null};C.redraw();try{const r=await API.reach(w);s.reach={state:'done',res:r}}catch(e){s.reach={state:'done',err:e.message}}C.redraw()}
 R.reach9=(w,machines)=>{const s=pst(w);if(!s.reach)return null;const out=[];
@@ -637,7 +640,7 @@ function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.
  if(!p){ui.panel=null;return null}
  S9.push(h('button',{cls:'shut',on:closePerson},'Close'),h('h2',{tabindex:-1},w),h('p',{cls:'as'},`In ${ui.T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`));
  S9.push(...personParts(w,{compare:()=>HUD.nav.place('team',{who:w})}));
- S9.push(h('h3',{cls:'rg-h3'},'Computers',R.reachLink(w)));
+ S9.push(R.h3('Computers',R.reachLink(w)));
  const rr=R.reach9(w,p.machines);
  if(rr)S9.push(...rr);
  else S9.push(h('ul',{cls:'pc9'},p.machines.map(m=>{const sw=D.svg(30,12);sw.append(D.fibre(m.online?'M2 6H28':'M2 6H18',D.col(w),5,{dash:D.dash(w)}));if(!m.online)sw.append(D.ring(24,6,D.col(w),3.6));

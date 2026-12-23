@@ -967,6 +967,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-si .lnk{flex:none;font-size:15px;color:var(--ink)}
 #side9 .rg-h3{display:flex;align-items:baseline;gap:12px}
 #side9 .rg-h3 .lnk{margin-left:auto;font-size:15px;font-weight:400}
+#side9 div.rg-h3{margin:28px 0 6px}#side9 div.rg-h3>h3{margin:0}
 #side9 .rg-why{margin-top:8px}
 .rg-msg{position:relative;margin:10px 0 4px}
 .rg-ml{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap}

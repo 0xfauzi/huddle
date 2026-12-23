@@ -542,7 +542,7 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
    how it ended; a copy to save and check */
 const RANGE={'today and yesterday':2,'this week':7,'everything':0};
 const midnightBack=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(n-1));return d.getTime()};
-function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request asked and answered on this computer, each signed.'));
+function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request a project\u2019s rule made wait for a teammate\u2019s answer, asked here or of you, each signed. An agent\u2019s question you answer yourself is not in it.'));
  if(ui.open==='record-check')return check(sec);
  if(Rec===null){Rec=false;const n=RANGE[ui.range];API.approvalsSince(n?midnightBack(n):0).then(r=>{Rec=r||{missing:true};C.redraw()},e=>{Rec={error:e.message};C.redraw()})}
  if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}
@@ -551,7 +551,7 @@ function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls
  /* nothing asked yet: the 50 days are drawn all the same, an even hair to today, so the record shows where its requests
     will stand */
  else if(!Rec.count){const strip=h('div',{cls:'rec-strip'});sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)});
-  sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request an agent asks here, and each answer, is kept here from the first one on.'))}
+  sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request a project\u2019s rule makes wait, and each answer, is kept here from the first one on.'))}
  else{const strip=h('div',{cls:'rec-strip'});if(Rec.hours?.length){sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)})}
   const all='everything since '+D.day(Rec.since),opts=Object.keys(RANGE).map(k=>k==='everything'?all:k);
   sec.append(sentC('rec9s',`${C.plural(Rec.count,'request')} since ${D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),Rec.hours?.length&&Rec.rows.length?', inked above.':'.'));
