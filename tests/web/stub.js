@@ -202,10 +202,12 @@ function protoWorld(name, ports, o) {
   W.messages.push({ id: 'm1', dir: 'received', from: 'dana/refund-emails', to: 'alice/retry-timeouts', body: 'The refund emails now read the retry limit from src/config.rs. Please keep the key name max_retries.', at: HM('10:05'), stage: 'held', from_session: 're', to_session: 'rt' },
     { id: 'm2', dir: 'sent', from: 'alice/retry-timeouts', to: 'eli/faster-ci', body: 'Can the build run the new retry test as well?', at: HM('13:36'), stage: 'handed_to_agent', from_session: 'rt', to_session: 'fc' });
   W.waiting.alice = [{ kind: 'held', id: 'm1', session: 'rt', from: 'dana/refund-emails', text: W.messages[0].body, at: HM('10:05') }];
+  // a call of retry-timeouts waits at the gate: bob was asked, dana holds approve but is offline (design3 offline)
+  W.gates = { alice: [{ id: 'q9', session: 'rt', text: 'Bash: git push origin retry-timeouts', at: HM('14:16'), deadline: HM('14:25'), approvers: [{ name: 'bob', online: true }, { name: 'dana', online: false, since: HM('11:40') }] }] };
   // the 13 days before today: each person's first and last activity in projects you share, and the stretch in one session with you
   const hist = ps => { for (const p of ps) for (const [d, [a, b]] of Object.entries(p.hist || {})) { const tg = p.tog?.[d]; W.hist.push({ person: p.n, start: DEC(a, +d), end: DEC(b, +d), project: 'payments-api', together: tg ? [[DEC(tg[0], +d), DEC(tg[1], +d)]] : [] }); } };
   if (o.v === 'noproj') { // alice in no project yet: her own sessions on this computer, by repository (design3's REPOS)
-    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.grants = [];
+    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.gates = {}; W.grants = [];
     W.sessions = PR.REPOS.flatMap((r, i) => r.today.map(([a, b], j) => ses(`r${i}${j}`, '', 'alice', 'alice-laptop', null, HM(a), b ? HM(b) : null, { live: !b, repo: r.n })));
     // the folders her sessions started in: one per repository, each start of the days before and of today
     A.ran = PR.REPOS.map(r => ({ folder: '~/code/' + r.n.split('/')[1], repo: r.n, sessions: [...Object.entries(r.hist).map(([d, [x]]) => DEC(x, +d)), ...r.today.map(([x]) => HM(x))] }));
@@ -214,13 +216,13 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'first' || o.v === 'start') {
     t.since = HM('14:18'); t.people = [{ ...people[0], joined: HM('14:18'), machines: [{ ...people[0].machines[0], joined: HM('14:18') }] }]; t.projects = []; t.gate = [];
-    W.sessions = []; W.messages = []; W.waiting = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
+    W.sessions = []; W.messages = []; W.waiting = {}; W.gates = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
     if (o.v === 'start') { A.team = null; A.person = null; delete W.teams.acme; W.protoLink = PR.LINK; A.agents = agentsFor('found'); }
     return;
   }
   if (o.v === 'two') {
     t.since = HM('09:12'); t.people = [{ name: 'alice', joined: HM('09:12'), by: null, machines: [{ ...mach('alice-laptop', HM('09:12'), null), port: ports[0] }] }, { name: 'bob', joined: HM('09:40'), by: 'alice', machines: [mach('bob-studio', HM('09:40'), 'alice/alice-laptop')] }];
-    t.projects = []; t.gate = []; W.grants = []; W.messages = []; W.waiting = {}; W.compared.alice = new Set();
+    t.projects = []; t.gate = []; W.grants = []; W.messages = []; W.waiting = {}; W.gates = {}; W.compared.alice = new Set();
     const tw = ['09:44', '09:58', '10:31', '11:20', '12:05', '13:12', '13:50'].map(x => HM(x));
     W.sessions = [ses('rp', 'readme-pass', 'alice', 'alice-laptop', null, HM('09:31'), null, { live: true, text: 'Say in the readme how to run the tests.', turns: tw, acts: tw })];
     return;
