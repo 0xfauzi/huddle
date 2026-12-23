@@ -715,9 +715,10 @@ impl Daemon {
             env.into_iter().filter(|(k, _)| !live_claude::DROPPED_VARS.contains(&k.as_str())).collect();
         let claude_id = new_session_id();
         let key = format!("{}:{claude_id}", crate::agent::CLAUDE_CODE);
-        let base =
-            std::path::Path::new(&folder).file_name().map(|n| util::slug(&n.to_string_lossy())).unwrap_or_default();
-        let base = if base.is_empty() { "session".to_string() } else { base };
+        // Named as every other session is: its repository (or folder) and its agent, `api-claude`, never the folder's
+        // name alone, which the page shows beside it as the project.
+        let git = crate::git::lookup(&folder);
+        let base = crate::agent::default_name(crate::agent::CLAUDE_CODE, &folder, &git);
         // Its name in the team, which messages are sent to: one no other session here keeps, kept for this one below
         // so that its registration (Claude Code's MCP server) takes the same name the page shows.
         let label = {
@@ -730,7 +731,6 @@ impl Daemon {
             }
             n
         };
-        let git = crate::git::lookup(&folder);
         let repo = git.repo.clone();
         let shown = util::tilde(&folder);
         let body = format!(
