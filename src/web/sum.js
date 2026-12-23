@@ -37,6 +37,8 @@ W.who=p=>p===C.me()?'you':p;W.Who=p=>p===C.me()?'You':p;W.whose=p=>p===C.me()?'y
 W.base=f=>String(f).split('/').pop();
 W.dir=f=>{const a=String(f).split('/');return a.length>1?a.slice(0,-1).join('/')+'/':''};
 /* how far apart two changes were, as a person says it */
+/* two pieces of work called alike (drawn close, each by its file) are told apart by whose agent did it */
+W.lnameBeside=(t,u)=>t.label===u.label&&t!==u?`${W.whose(t.sessions[0].person)} ${C.agentName(t.sessions[0].agent)} session`:W.lname(t);
 W.apart=m=>m<1?'in the same minute':m===1?'a minute apart':`${m} minutes apart`;
 W.later=m=>m<1?'in the same minute':m===1?'a minute later':`${m} minutes later`;
 W.count=n=>['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'][n]??String(n);
@@ -183,6 +185,7 @@ CV.ribbon=(pts,flatEnd)=>{const f=v=>v.toFixed(1),T=pts.map(p=>[p.x,p.y-p.w/2]),
 const cnv=document.createElement('canvas').getContext('2d');
 const tw=(s,px,wt=400,fam='Host')=>{cnv.font=`${wt} ${px}px ${fam}`;return cnv.measureText(s).width};
 /* lines of a text in a width, broken at spaces (and after hyphens, when a word does not fit whole) */
+CV.tw=tw;
 CV.wrap=(s,px,wd,wt=400)=>{const out=[];let cur='';for(const word of String(s).split(' ')){const tryw=cur?cur+' '+word:word;if(tw(tryw,px,wt)<=wd){cur=tryw;continue}
   if(cur)out.push(cur);cur='';let rest=word;while(tw(rest,px,wt)>wd&&rest.includes('-')){const parts=rest.split('-');let k=parts.length-1;while(k>0&&tw(parts.slice(0,k).join('-')+'-',px,wt)>wd)k--;if(k<=0)break;out.push(parts.slice(0,k).join('-')+'-');rest=parts.slice(k).join('-')}cur=rest}
  if(cur)out.push(cur);return out};
@@ -442,7 +445,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
   const e=h('span',{cls:'cv-sn'+(at[0]<m.x?' l':''),'data-who':`${st.a.person} ${st.b.person}`,'data-mk':'stitch'+m.i},h('code',{cls:'mono'},f),h('span',{},W.apart(st.mins)));D.at(e,at[0],at[1],{w:wd+4});box.append(e)}
  /* every mark can be pressed: a target on its end */
  for(const m of marks){const it=m.it;let say;
-  if(m.kind==='stitch')say=`${it.file}: changed by ${W.who(it.a.person)} in ${W.lname(it.A)} ${W.dw(it.a.at)} ${C.hm(it.a.at)}, and by ${W.who(it.b.person)} in ${W.lname(it.B)} at ${C.hm(it.b.at)}, ${W.later(it.mins)}. Show both`;
+  if(m.kind==='stitch')say=`${it.file}: changed by ${W.who(it.a.person)} in ${W.lnameBeside(it.A,it.B)} ${W.dw(it.a.at)} ${C.hm(it.a.at)}, and by ${W.who(it.b.person)} in ${W.lnameBeside(it.B,it.A)} at ${C.hm(it.b.at)}, ${W.later(it.mins)}. Show both`;
   else if(it.kind==='question')say=`${W.cap(W.whose(it.from))} ${it.A.label} asked ${it.to===me?'your':W.whose(it.to)} ${it.label}, ${W.dw(it.at)} ${C.hm(it.at)}: ${it.answer?'answered':it.end==='wait'?'it waits for you':'no answer'}. Show it`;
   else say=`${W.cap(W.whose(it.from))} agent in ${it.A?W.lname(it.A):'a session'} asked to run ${it.summary}, ${W.dw(it.at)} ${C.hm(it.at)}: ${it.end==='dot'?'yes, from '+W.who(it.by):it.end==='cut'?'refused by '+W.who(it.by):'nobody answered'}. Show it`;
   const on=o.open&&o.open.kind===m.kind&&o.open.i===m.i;
@@ -556,7 +559,8 @@ SC.detail=(Md,open,close)=>{let node,key=null,at=0,col='var(--mid)',label;const 
    return h('li',{},h('p',{},h('b',{},`${W.cap(W.whose(s.person))} ${agentOf(s)}`),` on ${s.machine}, ${C.plural(s.prompts,'prompt')}, ${daysOf(s.beats.map(b=>b[0]))}.`,g.length?' '+W.cap(C.list(g))+'.':''),D.lnk('Open the session',()=>HUD.nav.session(s.id),{'aria-label':`Open ${W.whose(s.person)} ${agentOf(s)} on ${s.machine}`}))});
   node=[full,h('ul',{cls:'cv-ss'},rows),h('p',{cls:'cv-dm'},`${SC.cameTo(t,Md)} ${t.files.length?`Most changed: ${C.list(t.files.slice(0,2).map(W.base))}.`:''}`),D.row(D.lnk('Close',close))]}
  else if(open.kind==='stitch'){const s=Md.stitches[open.i];at=Math.max(s.a.at,s.b.at);key=lower(s.A,s.B).key;label='Two changes to one file';
-  node=[h('code',{cls:'mono cv-df'},s.file),h('p',{},`${W.Who(s.a.person)} changed it ${W.when(s.a.at,Md.now)}, in ${W.lname(s.A)}.`),h('p',{},`${W.Who(s.b.person)} changed it at ${C.hm(s.b.at)}, in ${W.lname(s.B)}: ${mins(s.b.at-s.a.at)} later.`),D.row(...[s.a,s.b].map(x=>{const id=SC.sessionAt(Md,x.person,x.at);return id?D.lnk(x.person===me?'Your change':`${x.person}\u2019s change`,()=>HUD.nav.session(id)):null}),D.lnk('Close',close))]}
+  const ln=W.lnameBeside;
+  node=[h('code',{cls:'mono cv-df'},s.file),h('p',{},`${W.Who(s.a.person)} changed it ${W.when(s.a.at,Md.now)}, in ${ln(s.A,s.B)}.`),h('p',{},`${W.Who(s.b.person)} changed it at ${C.hm(s.b.at)}, in ${ln(s.B,s.A)}: ${W.later(Math.round((s.b.at-s.a.at)/60000))}.`),D.row(...[s.a,s.b].map(x=>{const id=SC.sessionAt(Md,x.person,x.at);return id?D.lnk(x.person===me?'Your change':`${x.person}\u2019s change`,()=>HUD.nav.session(id)):null}),D.lnk('Close',close))]}
  else if(open.kind==='ask'){const a=Md.asks[open.i];at=a.at;key=lower(a.A,a.B).key;col=D.col(a.from);
   if(a.kind==='question'){label='A question between sessions';
    node=[h('small',{},h('b',{},`${W.cap(W.whose(a.from))} ${a.A.label}`),` asked ${a.to===me?'your':W.whose(a.to)} ${a.label} ${W.when(a.at,Md.now)}${a.held?'. It was held, then passed on':''}`),h('q',{},a.body),
@@ -710,7 +714,7 @@ function notKept(Md,v,Wd,tiny){const P=Md.P,now=v.now,pw=W.periodWords(P,now),ag
  for(const t of mons){const x=X(t);s.append(sv('line',{x1:x,x2:x,y1:36,y2:hh-10,class:'tm-gap'}))}
  const kx=X(Md.kept_from);s.append(D.hair(kx,DW,y,C.me()));
  const byDay=new Map();for(const x of mine)for(const[t,n]of x.beats)if(t>=Md.kept_from)byDay.set(M(t),(byDay.get(M(t))||0)+n);
- const mx=Math.max(1,...byDay.values());for(const[d,n]of byDay){const a=X(d+8*3600000),b=X(d+19*3600000);s.append(...D.pill(a+2,Math.max(a+3,b-2),y,C.me()))}
+ const mx=Math.max(1,...byDay.values());for(const[d,n]of byDay){const b=Math.min(DW,X(d+19*3600000)),a=Math.min(X(d+8*3600000),b-4);s.append(...D.pill(a+2,Math.max(a+3,b-2),y,C.me()))}
  s.append(D.cut(kx-2,y,{half:13}));
  const a=X(P.from),b=X(P.end);s.append(sv('path',{d:`M${a} ${y}H${b}`,style:'stroke:var(--bar);stroke-width:1.3'}));s.append(D.ring((a+b)/2,y,'var(--mid)',6));
  let i=0;for(const t of mons){i++;if(tiny&&i%2)continue;if(X(t)+60>DW-50)continue;const l=h('span',{cls:'tm-t st'},`${new Date(t).getDate()} ${W.mon(t).slice(0,3)}`);D.at(l,X(t)+4,8);box.append(l)}
@@ -747,7 +751,7 @@ function nobody(Md,v,Wd,tiny){/* where the two ends of a row cannot each hold a 
   if(tiny){if(b){const e=h('button',{cls:'cv-nb one','aria-label':`${W.Who(p)}: ${b.ln} until ${W.dayFull(b.last)} ${C.hm(b.last)}. Open that day`,on:()=>open(b.last,-1)},h('b',{},`${W.Who(p)}, ${b.ln}`),` until ${at(b.last)}`);D.at(e,0,y-34,{w:Wd});box.append(e)}
    if(a){const e=h('button',{cls:'cv-nb one r','aria-label':`${W.Who(p)}: ${a.ln} from ${W.dayFull(a.first)} ${C.hm(a.first)}. Open that day`,on:()=>open(a.first,1)},b?'then ':`${W.Who(p)}, `,h('b',{},a.ln),` from ${at(a.first)}`);D.at(e,null,y+4,{right:0,w:Wd});box.append(e)}return}
   /* a name of work on one line over its stub; the whole of it is said, and is in the day it opens */
-  const nw=(x1-x0)/2-stub-10,one=t=>{if(tw(t,15,600)<=nw)return t;let k=t;while(k.length>4&&tw(k+' \u2026',15,600)>nw)k=k.replace(/\s*\S+\s*$/,'');return k+' \u2026'};
+  const nw=(x1-x0)/2-stub-10,one=t=>{if(CV.tw(t,15,600)<=nw)return t;let k=t;while(k.length>4&&CV.tw(k+' \u2026',15,600)>nw)k=k.replace(/\s*\S+\s*$/,'');return k+' \u2026'};
   if(b){const e=h('button',{cls:'cv-nb','aria-label':`${W.Who(p)}: ${b.ln} until ${W.dayFull(b.last)} ${C.hm(b.last)}. Open that day`,on:()=>open(b.last,-1)},h('b',{},one(b.ln)),`until ${at(b.last)}`);D.at(e,x0+stub+10,y-24,{w:(x1-x0)/2-stub-10});box.append(e)}
   if(a){const e=h('button',{cls:'cv-nb r','aria-label':`${W.Who(p)}: ${a.ln} from ${W.dayFull(a.first)} ${C.hm(a.first)}. Open that day`,on:()=>open(a.first,1)},h('b',{},one(a.ln)),`from ${at(a.first)}`);D.at(e,null,y-24,{right:Wd-x1+stub+10,w:(x1-x0)/2-stub-10});box.append(e)}});
  out.push(h('div',{cls:'cv-d'},box));return out}

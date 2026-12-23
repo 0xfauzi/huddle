@@ -55,7 +55,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
 | `huddle invite --code` | Team: Invite someone, Make four words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
-| `huddle team` | Team: each person, their computers, how each is reached | `team = On xps.` |
+| `huddle team` | Team: each person, their computers, how each is reached | `team = xps, let in by mbp` |
 | `huddle team --json` | No screen: agents and scripts | - |
 | `huddle who` | The project day (who works on what now) and Team | `day = Running now` |
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
@@ -110,12 +110,12 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle verify` | Team: Compare words (the twelve words, then Huddle's window) | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
-| `huddle grant` | Team: a teammate, Give bob more (through Huddle's window) | `person = Give bob more` |
+| `huddle grant` | Team: a teammate, Give bob a right (through Huddle's window) | `person = Give bob a right` |
 | `huddle grant --session` | Giving one session only: lane rights | lane rights |
 | `huddle grant --project` | Giving a whole project: lane rights | lane rights |
 | `huddle grant --for` | How long a right lasts: lane rights | lane rights |
 | `huddle grant --json` | No screen: agents and scripts | - |
-| `huddle grants` | Team: a teammate, bob may, in your sessions | `person = bob may, in your sessions` |
+| `huddle grants` | Team: a teammate, Rights today | `person = Rights today` |
 | `huddle grants --all` | Rights that ended today: lane rights | lane rights |
 | `huddle grants --json` | No screen: agents and scripts | - |
 | `huddle revoke` | The project, a person in it: Take back, beside each right | story:live |
@@ -181,7 +181,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 |---|---|---|
 | `huddle watch` | The project day: each session as it runs, what it changed | `day = Running now` |
 | `huddle watch --project` | The project day: one project at a time | `day = acme/api` |
-| `huddle watch --person` | Team: a teammate, The last 13 days, in your projects | `person = The last 13 days, in your projects` |
+| `huddle watch --person` | Team: a teammate, The days since the team began, in your projects | `person = The days since the team began, in your projects` |
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
@@ -324,7 +324,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Invite: team link with Copy; replace the link | Team: Invite someone | `invite = Make a new link` |
 | Invite: four words for a friend, with hours | Team: Invite someone, Make four words | `invite = Make four words` |
 | Invite: words for another computer of yours (window, then words, hours) | Team: Invite someone, Another computer of yours | `invite = Make the words` |
-| Team: people, machines, online, how reached, offline since, keys compared or not | Team | `team = Words compared.` |
+| Team: people, machines, online, how reached, offline since, keys compared or not | Team; a teammate, Computers | `person = Online, directly. Words compared.` |
 | Team: remove a person or machine (are you sure); leave (are you sure); back to Start | Team: a teammate; This computer: Leave acme | `person = Take bob out of acme` |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
