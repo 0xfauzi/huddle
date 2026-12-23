@@ -154,9 +154,14 @@ S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  if(RF.focus)requestAnimationFrame(()=>{if(nt.isConnected&&document.activeElement!==nt){nt.focus();nt.setSelectionRange(nt.value.length,nt.value.length)}});
  const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){RF.said=r.said||`Refused. ${who}\u2019s agent got your note.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
  return[h('b',{},`Refuse ${who}\u2019s request`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()}))]};
-S.gateWait=w0=>{const ap=w0.approvers||[],off=ap.filter(a=>!a.online),on=ap.filter(a=>a.online);const first=ap[0]?.name||'';
- const said=[off.map(a=>`${a.name} is offline since ${C.hm(a.since)}.`).join(' '),on.length?` ${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?` If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].join('');
- return[h('b',{},`Waits for ${first}\u2019s approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('span',{cls:'gw9'},said),null]};
+/* a call of yours that waits at the gate (the view's `gates`): for whom, and whether they can answer now. The one named
+   first is the first of the project's approvers it waits for; one whose computers Huddle cannot reach is offline */
+S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
+ const rank=a=>{const i=pol.indexOf(a.name);return i<0?99:i},L=[...ap].sort((a,b)=>rank(a)-rank(b)),first=L[0]?.name,off=L.filter(a=>!a.online),on=L.filter(a=>a.online&&a.name!==first);
+ const since=a=>a.since?(D.today(a.since)?` since ${C.hm(a.since)}`:` since ${D.day(a.since)}`):'';
+ const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?`If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].filter(Boolean).join(' ');
+ const cmd=String(w0.text).replace(/^Bash: /,'').split('\n')[0];
+ return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said)]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};

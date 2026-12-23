@@ -285,7 +285,7 @@ body.bare header{display:none}
 .ft9{display:flex;gap:12px;align-items:flex-end;margin-top:14px;max-width:640px}.ft9 .f9{flex:1}
 .wk9{margin:0 28px 6px;padding:14px 0 0;border-top:1px solid var(--rule)}.wk9 h2{margin:0 0 6px;font-size:15px;font-weight:600}.wk9 h2 .lnk{font-size:15px;color:var(--ink);font-weight:600}
 .wk9 ul{list-style:none;margin:10px 0 0;padding:0}.wk9 li{display:grid;grid-template-columns:120px 300px minmax(0,1fr);gap:6px 18px;align-items:center;padding:8px 0;font-size:16px}.wk9 li span{color:var(--mid)}
-.gw9{color:var(--ink)}
+.gw9h{color:var(--ink)}
 /* Huddle stopped */
 .stopped9 #scroll,.stopped9 header{opacity:.22;pointer-events:none}
 #halt{position:fixed;left:0;right:0;top:0;z-index:20;background:var(--bg);padding:22px 28px 26px;box-shadow:0 1px 0 var(--rule)}

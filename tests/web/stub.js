@@ -314,6 +314,8 @@ function proto8(t, ports, o) {
   for (const m of PR.MSG) { const mine = hostOf(m.from) === 'alice'; W.messages.push({ id: 'm' + m.id, dir: mine ? 'sent' : 'received', from: `${hostOf(m.from)}/${m.from}`, to: `${hostOf(m.to)}/${m.to}`, body: m.text, at: HM(m.at), stage: st9[m.st][mine ? 0 : 1], from_session: m.from, to_session: m.to }); }
   W.waiting.alice = [];
   if (o.v === 'noproj') t.projects = [];
+  // a call of alice's error-pages waits at the gate for dana, who is offline since 11:40; bob was asked too (the view's gates)
+  W.gates = o.st === 'offline' ? { alice: [{ id: 'q1', session: 'error-pages', text: 'Bash: git push origin error-pages', at: now() - 2 * MIN, deadline: HM('14:25'), approvers: [{ name: 'bob', online: true }, { name: 'dana', online: false, since: HM('11:40') }] }] } : {};
   if (o.st === 'approve') W.waiting.alice.push({ kind: 'approval', id: 'w1', session: 'refund-emails', from: 'dana/refund-emails', text: 'git push origin refund-emails', at: now() - 2 * MIN });
   if (o.st === 'asks') W.waiting.alice.push({ kind: 'question', id: 'w2', session: 'rate-limits', from: 'alice/rate-limits', text: 'dana wants the limit at 20 calls for refunds. Shall I do that?', at: now() - 2 * MIN });
   if (o.st === 'held') { W.messages.push({ id: 'm8', dir: 'received', from: 'eli/faster-ci', to: 'alice/error-pages', body: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02'), stage: 'held', from_session: 'faster-ci', to_session: 'error-pages' }); W.waiting.alice.push({ kind: 'held', id: 'm8', session: 'error-pages', from: 'eli/faster-ci', text: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02') }); }
@@ -390,7 +392,7 @@ function view(c, q) {
   const v = { person: P, machine: c.machine, now: now(), since, until: now(), keep_days: 30,
     projects: projects.map(p => ({ id: p.name, name: p.name, repos: p.repos, mine: true, live_others: W.sessions.filter(s => s.project === p.name && s.live && s.person !== P).length,
       people: p.people.map(n => ({ name: n, me: n === P, online: t && person(t, n) ? online(person(t, n)) : true, machines: [], may: may(n, p.name) })) })),
-    sessions: vis.map(sv), earlier: (W.earlier || []).filter(e => e.start >= since - 7 * DAY), messages: W.messages.filter(m => m.at >= since), waiting: W.waiting[P] || [] };
+    sessions: vis.map(sv), earlier: (W.earlier || []).filter(e => e.start >= since - 7 * DAY), messages: W.messages.filter(m => m.at >= since), waiting: W.waiting[P] || [], gates: (W.gates || {})[P] || [] };
   if (q.session && W.detail?.[q.session]) v.detail = W.detail[q.session](P);
   else if (q.session) { const s = W.sessions.find(x => x.id === q.session); if (s) v.detail = { session: s.id, role: s.person === P ? 'host' : 'guest', turns: [], older_turns: 0 }; }
   return { team: t ? t.name : null, view: v, live: vis.filter(s => s.live && (s.person === P || s.guests.some(g => g.name === P))).map(s => ({ session: s.id, role: s.person === P ? 'host' : 'guest' })), ready: W.ready || {} };

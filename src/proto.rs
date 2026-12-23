@@ -1086,6 +1086,12 @@ pub struct OutboundInfo {
     pub summary: String,
     /// The people asked.
     pub asked: Vec<String>,
+    /// The people who hold approve over the session, but none of whose computers could be reached to ask.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreached: Vec<String>,
+    /// The session's activity id.
+    #[serde(default)]
+    pub session: String,
     pub created_at: i64,
     pub deadline: i64,
 }
