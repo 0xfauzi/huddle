@@ -592,9 +592,12 @@ def part_claude():
         P.check("the week, all of it today, is drawn as today: the same words under the lane's name",
                 want in t and "lib.rs" in t, t[:1500])
         P.shot("alice", "week")
-        # all of it one press away: the lane, then its session
+        # all of it one press away: drawn as today, the lane of one session opens that session, as its name says
+        lane = P.B("eval", "alice", js="[...document.querySelectorAll('button.cv-ln')].map(b=>b.getAttribute('aria-label'))")
+        lane = (lane.get("value") or [""])[0] or ""
+        P.check("the lane's name says what pressing it does", lane.startswith("Your Claude Code, " + want)
+                and lane.endswith("Open the session"), lane)
         P.click("alice", "Your Claude Code, " + want, loose=True)
-        P.click("alice", "Open the session", exact=True)
         P.see("alice", ask, ms=20000)
         P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
                 P.text("alice")[:1200])
