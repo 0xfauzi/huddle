@@ -23,8 +23,8 @@ D.pickClose=()=>{pickOpen=null};
 D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null,'data-k':'pick:'+key},val);
  const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),'data-k':`pick:${key}:${t}`,on:()=>{pickOpen=null;pickBack={key,at:Date.now()};if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));
   /* arrows move between the choices; Escape closes them and keeps what was chosen */
-  g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pickOpen=null;pickBack={key,at:Date.now()};s.replaceChildren(b);b.focus()}});
-  s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
+  g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(/^Arrow(Down|Up|Left|Right)$/.test(e.key)){e.preventDefault();L[(i+(/Down|Right/.test(e.key)?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pickOpen=null;pickBack={key,at:Date.now()};s.replaceChildren(b);b.focus()}});
+  s.replaceChildren(g);if(focus)(g.querySelector('[aria-pressed=true]')||g.firstChild)?.focus()};
  b.onclick=()=>open(true);s.append(b);
  /* chosen, and drawn again: the keyboard goes back to the words that now say the choice */
  if(pickBack?.key===key&&Date.now()-pickBack.at<2000){pickBack=null;requestAnimationFrame(()=>{if(b.isConnected)b.focus()})}
@@ -40,7 +40,12 @@ D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,p
 D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
    the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));
 /* are you sure: for what cannot be undone */
-D.sure=(q,more,yes,doIt,keep,onKeep)=>h('div',{cls:'sure',role:'group','aria-label':q},h('p',{},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},D.btn(yes,doIt),D.btn(keep,onKeep,'k o')));
+/* the question keeps the control that asked it: Escape, like its keep button, closes it and the keyboard goes back there */
+const SURE=new Map;
+D.sure=(q,more,yes,doIt,keep,onKeep)=>{const a=document.activeElement;if(!SURE.has(q)&&a&&a!==document.body&&!a.closest('.sure'))SURE.set(q,SIG(a));
+ const kb=D.btn(keep,()=>{const sg=SURE.get(q);SURE.delete(q);onKeep();requestAnimationFrame(()=>{const r=C.$('#p9'),n=sg&&r&&[...r.querySelectorAll(FOC)].find(x=>SIG(x)===sg&&x.offsetParent);n?.focus({preventScroll:true})})},'k o');
+ const g=h('div',{cls:'sure',role:'group','aria-label':q},h('p',{tabindex:'-1'},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},D.btn(yes,()=>{SURE.delete(q);return doIt()}),kb));
+ g.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();kb.click()}});return g};
 
 /* Ask Huddle for something. Its answer: words, a window code (shown under `key`), a restart, or a refusal. Returns
    {ok, said, confirm, restart, error, why}. */
@@ -57,8 +62,23 @@ D.code=key=>C.CODES.get(key)||null;
 D.hide=key=>{C.CODES.delete(key);C.redraw()};
 
 /* draw a screen into #p9, keeping focus and what was typed on the control that had it */
-D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;
- root.replaceChildren(...nodes.flat(9).filter(Boolean));if(k){const n=root.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}};
+/* a control without a key of its own is found again by what it is and says (the n-th of its kind) */
+const SIG=e=>e.tagName+'|'+(e.getAttribute('aria-label')||e.textContent).trim().replace(/\s+/g,' ').slice(0,120),FOC=':is(button,input,textarea,select,[tabindex]):not([aria-hidden=true] *,[aria-hidden=true])',TAB=':is(button,input,textarea,select,[tabindex]):not([tabindex="-1"],[aria-hidden=true] *,[aria-hidden=true])';
+/* where focus was, to come back to after a panel closes, even when the screen was drawn again in between */
+D.spot=(e,root=C.$('#p9'))=>{if(!e||!root||!root.contains(e)||e===root)return null;const g=SIG(e),A=[...root.querySelectorAll(FOC)];return{k:e.dataset?.k||null,sig:g,nth:A.filter(x=>SIG(x)===g).indexOf(e),idx:[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(e),code:!!e.closest('.code,.wc'),sel:'selectionStart' in e?[e.selectionStart,e.selectionEnd]:null}};
+D.back=(m,root=C.$('#p9'))=>{if(!m||!root)return null;const L=[...root.querySelectorAll(FOC)].filter(x=>x.offsetParent&&!x.disabled&&SIG(x)===m.sig),A=[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled);
+ /* the same control; else the one that says the same; else the one in its place (its words changed: Copy became Copied) */return(m.k&&root.querySelector(`[data-k="${CSS.escape(m.k)}"]`))||L[Math.min(Math.max(0,m.nth),L.length-1)]||code(root)||/* the code answered: the box to write in, where there is one */(m.code?root.querySelector('#msg,#wmsg'):null)||(m.idx>=0?A[Math.min(m.idx,A.length-1)]:null)||null};
+/* a code to type into Huddle's window that took the place of the button that asked for it */
+const code=root=>{const c=[...root.querySelectorAll('.wc .lnk,.cw9,.code>.big')].find(x=>x.offsetParent);if(c&&!c.matches(FOC))c.tabIndex=-1;return c||null};
+/* draw again without losing the keyboard: what had focus in root has it again after */
+D.keep=(root,draw)=>{const m=D.spot(document.activeElement,root);draw();D.again(m,root)};
+D.again=(m,root)=>{if(!m||root.contains(document.activeElement)&&document.activeElement!==root)return;const n=D.back(m,root);if(n){n.focus({preventScroll:true});if(m.sel&&n.setSelectionRange)try{n.setSelectionRange(...m.sel)}catch(e){}}};
+let opened9=null;
+D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1;
+ root.replaceChildren(...nodes.flat(9).filter(Boolean));let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
+ /* the control is gone (pressed, or the screen moved on): the keyboard stays on the page, at the code it asked for, else at the headline */
+ if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
+ if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}};
 D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;
 
@@ -68,6 +88,16 @@ D.narrow=()=>D.width()<900;
    least twice as long as the strand is wide. */
 D.fibre=(d,col,w,o={})=>{const pat=o.dash&&typeof o.dash==='object'?o.dash:null,dash=pat?`${+(w*pat.on).toFixed(1)} ${+(w*pat.off).toFixed(1)}`:o.dash;
  const p=sv('path',{d,style:`fill:none;stroke-linecap:${pat?'butt':'round'};stroke-linejoin:round;stroke:${col};stroke-width:${w}${dash?';stroke-dasharray:'+dash:''}${o.op?';opacity:'+o.op:''}`});if(o.cls)p.setAttribute('class',o.cls);if(o.who)p.dataset.who=o.who;if(pat)p.dataset.pat=pat.on;return p};
+/* LIMB: a line that leaves a level one and turns into another direction, in one soft bend, never a corner.
+   D.limb(x, y0, y, x1): down (or up) at x from y0, then level at y out to x1: the ways of a list hang from one stem.
+   D.drop(x0, y0, x, y): level from (x0, y0), then straight down (or up) at x to y. The bend fits in the room there is. */
+D.limb=(x,y0,y,x1)=>{const s=y<y0?-1:1,r=Math.min(24,Math.abs(y-y0),Math.abs(x1-x));return`M${x} ${y0}V${y-s*r}C${x} ${y-s*r*.42} ${x+r*.42} ${y} ${x+r} ${y}H${x1}`};
+D.drop=(x0,y0,x,y)=>{const s=y<y0?-1:1,r=Math.min(Math.abs(x-x0),Math.abs(y-y0)),k=x<x0?-1:1;return`M${x0} ${y0}H${x-k*r}C${x-k*r*.42} ${y0} ${x} ${y0+s*r*.42} ${x} ${y0+s*r}V${y}`};
+/* FALL: from one row to another far above or below, in little width: a bend out of the row, straight down, a bend into
+   the other. Where there is room for it the soft S of D.curve is drawn instead: an S squeezed narrow only leans.
+   at 0 to 1: where in that width it falls, so that several people's falls stand side by side. */
+D.fall=(x1,y1,x2,y2,at=.5)=>{const dx=x2-x1,dy=y2-y1,s=Math.sign(dy);if(Math.abs(dy)<dx*2.4)return D.curve(x1,y1,x2,y2,.5);const r=Math.min(dx*.34,14),x=x1+r+(dx-2*r)*at,q=r*1.5,k=.45;
+ return`M${x1} ${y1}H${x-r}C${x-r*k} ${y1} ${x} ${y1+s*q*k} ${x} ${y1+s*q}V${y2-s*q}C${x} ${y2-s*q*k} ${x+r*k} ${y2} ${x+r} ${y2}H${x2}`};
 D.halo=(d,w,skip=0)=>sv('path',{d,style:`fill:none;stroke-linecap:round;stroke:var(--bg);stroke-width:${w}${skip?`;stroke-dasharray:0 ${skip} 99999`:''}`});
 D.curve=(x1,y1,x2,y2,f=.58)=>{const dx=(x2-x1)*f;return`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`};
 /* a strand draws itself once, when something happened; never while idle, never with reduced motion */
@@ -174,9 +204,9 @@ const f1=v=>(+v).toFixed(1);
 /* the prototype's measures (team(): hair, SW, BG, TH, HW, ramp, TW; the marks between rows), at 1440 (wide), under 900
    (narrow) and under 560 (tiny). A screen may scale a whole set (D.M(size, k)) where its rows are taller. */
 D.HAND={
- wide:  {hair:1.25,sw:3.6,swell:5,  spread:5,drive:16,in:3.6,pill:8,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:30,join:56,edge:1.8,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.5},
- narrow:{hair:1.25,sw:3.6,swell:3.5,spread:4,drive:12,in:3.6,pill:6,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:22,join:40,edge:1.6,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.2},
- tiny:  {hair:1,   sw:3,  swell:3.5,spread:4,drive:9, in:2.6,pill:4.6,under:1.6,underGap:1.2,pin:2.4,ring:3,  ringW:2.2,ramp:6,cross:18,join:28,edge:1.4,dot:2.2,knot:2.4,wait:5,waitOver:7,turn:2}};
+ wide:  {rise:26,hair:1.25,sw:3.6,swell:5,  spread:5,drive:16,in:3.6,pill:8,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:30,join:56,edge:1.8,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.5},
+ narrow:{rise:20,hair:1.25,sw:3.6,swell:3.5,spread:4,drive:12,in:3.6,pill:6,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:22,join:40,edge:1.6,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.2},
+ tiny:  {rise:14,hair:1,   sw:3,  swell:3.5,spread:4,drive:9, in:2.6,pill:4.6,under:1.6,underGap:1.2,pin:2.4,ring:3,  ringW:2.2,ramp:6,cross:18,join:28,edge:1.4,dot:2.2,knot:2.4,wait:5,waitOver:7,turn:2}};
 D.size=()=>{const s=C.$&&C.$('#scroll'),w=s?s.clientWidth:innerWidth;return w<560?'tiny':w<900?'narrow':'wide'};
 const SCALE=['sw','swell','spread','drive','in','pill','under','join','cross'];
 D.M=(size,k=1)=>{const m=D.HAND[size||D.size()];if(k===1)return m;const o={...m};for(const q of SCALE)o[q]=+(m[q]*k).toFixed(2);return o};
@@ -252,6 +282,10 @@ D.ring=(x,y,who,o={})=>{if(typeof o==='number')o={r:o};if(typeof who==='string'&
    weight goes from w0 to w1. Returns the ribbon; D.ring at (x1, y1) says it joined there. */
 /* o.lead: the points of the strand it goes on from (D.strand's pts, ending at x0): one path from the strand into the
    curve, which leaves at the strand's end weight and takes its own over its first eighth, so no joint shows */
+/* SWEEP: a whole strand in one piece: level from x at y0 to x0, one curve, level at both ends, to (x1, y1), its weight
+   going from w0 to w1 along the curve, so a strand that ends in a finer line runs into it without a step */
+D.sweep=(x,y0,x0,x1,y1,who,o={})=>{const w0=o.w0??8,w1=o.w1??w0,pts=[{x,y:y0,w:w0}],k=(x1-x0)*.55,n=48;
+ for(let i=0;i<=n;i++){const u=i/n,v=1-u;pts.push({x:v*v*v*x0+3*v*v*u*(x0+k)+3*v*u*u*(x1-k)+u*u*u*x1,y:(v*v*v+3*v*v*u)*y0+(3*v*u*u+u*u*u)*y1,w:w0+(w1-w0)*sst(u)})}return D.ribbon(pts,who,{col:o.col,flat:o.flat??(w1<w0?'end':'')})};
 D.join=(x0,y0,x1,y1,who,o={})=>{const M=o.M||D.M(o.size),L=o.lead?.length?o.lead:null,w0=L?L[L.length-1].w:o.w0??M.hair,w1=o.w1??M.in,pts=L?[...L]:[];
  for(let i=L?1:0;i<=32;i++){const u=i/32,e=sst(u);pts.push({x:x0+(x1-x0)*u,y:y0+(y1-y0)*e,w:w0+(w1-w0)*(L?sst(u/.12):sst((u-.75)/.25))})}return D.ribbon(pts,who,{flat:o.flat??(L?'end':'both'),col:o.col,cls:o.cls})};
 /* AWAY: a ring at the end of a strand, where Huddle last saw them; a grey hair runs on to `to` (now) */
@@ -268,7 +302,7 @@ D.cut=(x,y,o={})=>sv('line',{x1:f1(x+2),x2:f1(x+2),y1:f1(y-(o.half??8)),y2:f1(y+
    end}; x in px; to: where they left (null: still in at end); row: the y of their own row, which they leave in a level
    curve before `from` and go back to after `to` (null: they start at `from`, with a ring). o.lane(i): y of lane i (i
    may be fractional while moving); o.M: the measures. Returns {els, laneY(n, x), width(n, x), driverAt(x), pts}. */
-D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,hair=M.hair,ramp=M.ramp,JN=o.join??M.join,CR=o.cross??M.cross,CRW=o.crowd??1,end=B.end,NOW=B.now??end;
+D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,hair=M.hair,ramp=o.rise??M.rise??M.ramp,JN=o.join??M.join,CR=o.cross??M.cross,CRW=o.crowd??1,end=B.end,NOW=B.now??end;
  const lane=i=>{const a=Math.floor(i),b=Math.ceil(i);return a===b?o.lane(a):o.lane(a)+(o.lane(b)-o.lane(a))*(i-a)};
  const mem=B.members.filter(m=>m.from<NOW),names=mem.map(m=>m.name),by=Object.fromEntries(mem.map(m=>[m.name,m]));
  {const dr=[...B.drive].sort((a,b)=>a[0]-b[0]),keep=[];dr.forEach((d,i)=>{const nx=i<dr.length-1?dr[i+1][0]:NOW;if(nx-d[0]>=(o.minRun??6)||!i||i===dr.length-1&&!o.ahead)keep.push(d)});
@@ -298,7 +332,7 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
  /* o.ahead (design10's project day): a change is done by the moment it happens, its crossing just before it */
  const mid=t=>o.ahead&&cross.has(t)?t-tw(t):t;
  const room=t=>{const j=hand.indexOf(t),m=mid(t);return Math.min(j>0?m-mid(hand[j-1]):1e9,j<hand.length-1?mid(hand[j+1])-m:1e9)/2};
- const ease=(k,x,fast)=>{let v=k[0][1];for(let i=1;i<k.length;i++){const t=k[i][0],w=fast&&!cross.has(t)?Math.min(5,tw(t)):tw(t);v+=(k[i][1]-k[i-1][1])*sst((x-mid(t))/(2*w)+.5)}return v};
+ const ease=(k,x,fast)=>{let v=k[0][1];for(let i=1;i<k.length;i++){const t=k[i][0],w=fast&&!cross.has(t)?Math.min(ramp/2,tw(t)):tw(t);v+=(k[i][1]-k[i-1][1])*sst((x-mid(t))/(2*w)+.5)}return v};
  const laneY=(n,x)=>lane(ease(kf[n],Math.min(x,NOW))),width=(n,x)=>TH+(BG-TH)*ease(dk[n],Math.min(x,NOW),true);
  const driverAt=x=>{const d=drv(x);return d&&by[d]&&by[d].from<=x?d:names.find(n=>by[n].from<=x)??names[0]};
  const els=[],pts={};
@@ -340,19 +374,19 @@ D.wait=(x,y,o={})=>{const M=o.M||D.M(o.size),hw=o.hw??M.in/2,w=o.w??M.wait;retur
 /* beside the words: a black rule on their left, the sentence, the one thing to press (team.js .tm-wait) */
 D.waitWords=(text,button)=>h('div',{cls:'tm-wait'},h('p',{},text),button);
 /* MESSAGE THREAD, in the sender's colour. From the sender's strand at a = {x, y, hw} to the strand it reached at b: it
-   leaves the edge of the strand and arrives at the edge of the other, edged with paper where it crosses others; where it
+   leaves along the edge of the strand, turns once and runs straight up or down to the edge of the other, edged with paper where it crosses others; where it
    was given, a dot of its colour; held for you, it stops short and the black bar of a wait stands across that strand.
    o.level: the project day's form (design10 weave()): it leaves level from a, runs into b level, and ends on o.end:
-   'held' (black; o.held a colour: a teammate holds it), 'open' (not yet there: a ring) or 'given' (a short bar in the receiver's strand). Returns {line, end}. */
+   'held' (black; o.held a colour: a teammate holds it), 'open' (not yet there: a ring) or 'given' (a dot of its colour on the receiver's strand). Returns {line, end}. */
 D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
- if(o.level){const dx=Math.max(34,Math.min(120,Math.abs(b.y-a.y)*.62)),d=`M${f1(o.free?a.x:a.x-10)} ${f1(a.y)}H${f1(a.x)}C${f1(a.x+dx*.56)} ${f1(a.y)} ${f1(b.x-dx*.56)} ${f1(b.y)} ${f1(b.x)} ${f1(b.y)}${o.end==='given'||o.tail?`H${f1(b.x+9)}`:''}`;
+ if(o.level){const dx=Math.max(34,Math.min(120,Math.abs(b.y-a.y)*.62)),gx=b.x+3,d=`M${f1(a.x)} ${f1(a.y)}`+(o.end==='given'?/* given: it comes down onto the strand and ends on its dot there */`C${f1(a.x+(gx-a.x)*.62)} ${f1(a.y)} ${f1(gx)} ${f1(b.y-(b.y-a.y)*.62)} ${f1(gx)} ${f1(o.at??b.y)}`:`C${f1(a.x+dx*.56)} ${f1(a.y)} ${f1(b.x-dx*.56)} ${f1(b.y)} ${f1(b.x)} ${f1(b.y)}${o.tail?`H${f1(b.x+9)}`:''}`);
   const line=[sv('path',{d,class:'gap'}),tag(sv('path',{d,class:'f',style:`stroke:${c}`}),who)];if(o.free)line.push(D.pin(a.x,a.y,who,{r:4,col:o.col}));
-  const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:`stroke:${c};stroke-width:4`})]:[];
+  const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[tag(sv('circle',{cx:f1(b.x+3),cy:f1(o.at??b.y),r:3.6,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')]:[];
   return{line,end,d}}
- const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),k=(ye-ys)*.5,d=`M${f1(a.x)} ${f1(ys)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
+ const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),sg=down?1:-1,r=Math.max(1,Math.min(b.x-a.x,Math.abs(ye-ys)*.6)),bend=`C${f1(b.x-r*.42)} ${f1(ys)} ${f1(b.x)} ${f1(ys+sg*r*.5)} ${f1(b.x)} ${f1(ys+sg*r*1.2)}V${f1(ye)}`,/* from a wide band there is nothing to turn out of: it stands on the band's edge */d=a.hw>4?`M${f1(b.x)} ${f1(ys)}V${f1(ye)}`:`M${f1(b.x-r)} ${f1(ys)}${bend}`;
  /* (the paper edge starts its own half width clear of the sender's strand, so its round end meets the strand's edge and
     never cuts through a strand thinner than itself, a hair at 400; the thread itself stands on the strand) */
- const hr=3*(down?1:-1),dh=`M${f1(a.x)} ${f1(ys+hr)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
+ const dh=`M${f1(b.x)} ${f1(ys+sg*Math.min(r*1.2+2,Math.abs(ye-ys)*.8))}V${f1(ye)}`;
  const line=[sv('path',{d:dh,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
  const end=o.held?[D.wait(b.x,b.y,{hw:b.hw,M})]:[tag(sv('circle',{cx:f1(b.x),cy:f1(b.y),r:M.dot,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')];
  return{line,end,d}};
@@ -370,7 +404,7 @@ D.gap=(x,y0,y1)=>sv('line',{x1:f1(x),x2:f1(x),y1:f1(y0),y2:f1(y1),class:'tm-gap'
    when kind has 'en'; 'st': starting at x; else centred). A label that would come within 8 px of one placed before
    it is left out; once laid out, an hour that still touches a kept label gives way. */
 D.axis=(box,labels,o={})=>{const placed=[],em=o.em||6.9,G=o.gap??6;
- for(const[x,t,cl='']of labels){const e=D.at(h('span',{cls:'tm-t'+(cl?' '+cl:'')},t),x,o.y||0);box.append(e);/* measured where the box is laid out, else estimated */
+ for(const[x,t,cl='']of labels){const e=D.at(h('span',{cls:'tm-t'+(cl?' '+cl:''),/* the hours are for the eye: what happened when is said in words where it is drawn */'aria-hidden':'true'},t),x,o.y||0);box.append(e);/* measured where the box is laid out, else estimated */
   const w=e.offsetWidth||String(t).length*em+2,al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al,b=a+w;if(placed.some(([p,q])=>a<q+G&&b>p-G)){e.remove();continue}placed.push([a,b])}
  requestAnimationFrame(()=>{const keep=[...box.querySelectorAll('.tm-t.st,.tm-t.now')].map(e=>e.getBoundingClientRect());for(const e of box.querySelectorAll('.tm-t')){if(e.matches('.st,.now'))continue;const q=e.getBoundingClientRect();if(keep.some(r=>q.left<r.right+2&&q.right>r.left-2))e.hidden=true}});return box};
 

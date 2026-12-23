@@ -1160,7 +1160,9 @@ impl Daemon {
                 }
                 Some((Some(t), _)) => {
                     dropped = w.pages.remove(&t).map(|p| p.conn);
-                    Err("This page was opened once already. Open Huddle again to get a new page.")
+                    Err(
+                        "This page was opened once already: a Huddle page opens once, and a reload counts. Open Huddle again to get a new page.",
+                    )
                 }
                 Some((None, false)) => Err("This link is too old. Open Huddle again to get a new page."),
                 None => Err("This link is not known here. Open Huddle again to get a new page."),

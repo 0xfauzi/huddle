@@ -120,7 +120,7 @@ G.young=(M,nowX,tiny,full)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),sta
  return{x0:0,x1:nowX,now,days:K.days(now),cell:[],histW:0,gapW:0,tx0:0,nowX,gx:null,T0:segs[0][0],X,XD:X,XA:X,segs,xs,gaps,k,ks,some}};
 G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
  const ind=matchMedia('(max-width:899px)').matches?0:26;/* (a first label stands 26 px in, as the prototype's "9 Dec": page.css .st) */
- const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al+(/st/.test(cl)?ind:0),b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl},t),x,4))};
+ const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al+(/st/.test(cl)?ind:0),b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl,'aria-hidden':'true'},t),x,4))};
  const wd=t=>t.length*(/\d/.test(t)?7.6:8.6)+4;lab(c.nowX,hm(c.now),'now',wd('00:00'));
  c.segs.forEach(([a,b],i)=>{const d=K.midnight(a),n=Math.round((m0-d)/86400000),t=n===0?'Today':n===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long'});lab(c.xs[i],t,'st',wd(t))});
  c.segs.forEach(([a,b],i)=>{const pxh=c.ks[i]*3600000,st=pxh<(tiny?40:56)&&pxh*.5<(tiny?64:112)?2*3600000:c.some?K.step(pxh,tiny,15):3600000,o0=new Date(a).getTimezoneOffset()*60000;
