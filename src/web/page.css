@@ -84,8 +84,6 @@ header p{margin:0;color:var(--mid)}
 .ask{align-self:end;padding:22px 14px 8px 0;display:block;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
 .ask small{font-size:13px;color:var(--mid);display:block;margin-bottom:5px;white-space:nowrap}.ask small em{font-style:normal;font-weight:600;color:var(--ink)}.ask small em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}.ask.strip small em{font-weight:400;color:var(--mid)}
 .ask b{display:block;font-weight:500;font-size:16px;line-height:20px;letter-spacing:-.01em;text-wrap:pretty}
-/* a turn whose words this page does not have (a teammate's, before it was followed): what was done, in grey */
-.ask.was9 b{color:var(--mid)}
 .ask.now b{font-size:23px;line-height:26px;margin-bottom:-2px;letter-spacing:-.025em}
 .ask.open b{font-size:clamp(30px,3.3vw,50px);line-height:1.02;letter-spacing:-.04em;max-width:19ch;text-wrap:balance}
 .file .ask.open b{font-size:28px;line-height:1.08;max-width:28ch}.cell.now{padding-right:44px}
@@ -660,138 +658,13 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 
 
 /* ---------- follow.js: later additions ---------- */
-.sx{display:grid;grid-template-columns:minmax(0,1fr) var(--rw,340px);column-gap:44px;margin-top:34px;align-items:start}
-.sx.one{grid-template-columns:minmax(0,1fr);margin-top:22px}
-.sx-draw{position:relative}
-.sx-ink{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.sx-ink path,.sx-ink line{fill:none}
-.sx-hair{fill:none;stroke-width:1.5;stroke-linecap:round}
-.sx-life{stroke:var(--life)}
-.sx-band{fill:var(--bg);stroke-width:1.6}
-.sx-file{stroke-width:2.6;stroke-linecap:butt}
-.sx-rst{stroke:var(--bar);stroke-width:1}
-.sx-blk{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;fill:none}
-.sx-gone{stroke:var(--dot);stroke-width:1.6;fill:none}
-/* the turns: one column each, bottom-aligned over the braid, as on the guest's arrival */
-.sx-col{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;padding-right:22px}
-.sx-col small{display:block;font-size:14px;line-height:18px;color:var(--mid);font-variant-numeric:tabular-nums;white-space:nowrap}
-.sx-col small b{color:var(--ink);font-weight:600}
-.sx-col small b::before,.sx-r b::before,.sx-w small b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:7px;vertical-align:1px}
-.sx-col .sx-q{margin:6px 0 0;font-size:18px;line-height:23px;font-weight:500;letter-spacing:-.015em;text-wrap:pretty;overflow-wrap:anywhere}
-.sx-col.cur .sx-q{font-size:clamp(25px,2.2vw,31px);line-height:1.08;letter-spacing:-.032em;text-wrap:balance}
-.sx-col .s{margin:9px 0 0;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty;overflow-wrap:anywhere}
-.sx-col .s .mono{font-size:13.5px}
-.sx-col .s.ink{color:var(--ink)}
-.sx-col.grey small b{color:var(--mid);font-weight:500}
-.sx-col.grey small b::before{background:var(--dot)}
-.sx-col.grey .sx-q{font-size:16px;line-height:22px;color:var(--mid);font-weight:400;letter-spacing:0}
-.sx-col.fold .sx-q{font-size:18px;line-height:23px}
-.sx-col.fold ul{list-style:none;margin:8px 0 0;padding:0;font-size:15px;line-height:21px;color:var(--mid)}
-.sx-col.fold li{display:flex;gap:6px;white-space:nowrap}.sx-col.fold li b{color:var(--ink);font-weight:600}.sx-col.fold li b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px;vertical-align:1px}
-.sx-col.fold .lnk{margin-top:8px;align-self:flex-start;font-size:15px}
-.sx-col.fresh{animation:sxrise .5s cubic-bezier(.2,.8,.2,1) backwards}
-@keyframes sxrise{from{opacity:0;transform:translateY(12px)}}
-/* steps of the turn followed in full */
-.sx-steps{list-style:none;margin:12px 0 0;padding:0;font-size:15px;line-height:21px}
-.sx-steps li{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:8px;padding:3px 0}
-.sx-steps li>i{font-style:normal;color:var(--mid);font-size:14px;font-variant-numeric:tabular-nums}
-.sx-steps li>span{overflow-wrap:anywhere}.sx-steps li>span b{font-weight:600;margin-right:6px}.sx-steps .mono{font-size:13.5px}
-.sx-steps pre{grid-column:2;margin:5px 0 3px;padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.sx-steps .more{grid-column:2;font-size:14px;color:var(--mid)}
-.sx-steps li.now>span{font-weight:600}
-/* the rule over the turns that came before you followed or joined */
-.sx-before{position:absolute;display:flex;align-items:center;gap:12px;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
-.sx-before::before,.sx-before::after{content:"";flex:1;height:1px;background:var(--bar)}
-/* names at the start of their lane, files at the start of their row */
-.sx-ln{position:absolute;transform:translateY(-50%);font-size:16px;line-height:20px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;text-align:right}
-.sx-ln.off{color:var(--mid);font-weight:500}
-.sx-fl{position:absolute;transform:translateY(-50%);font-size:15px;line-height:19px;color:var(--mid);overflow-wrap:anywhere}
-.sx-fl b{display:block;color:var(--ink);font-weight:600;font-size:16px}
-.sx-fl.one b{display:inline}
-.sx-tl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums;transform:translate(-100%,-100%)}
-.sx-tl b{color:var(--ink);font-weight:600}
-.sx-tl.st{transform:translate(0,-100%)}.sx-tl.c{transform:translate(-50%,-100%)}
-/* the right column: what is true now, what waits for you, then who is in it, level with their lanes */
-.sx-side{position:relative;min-height:100%}
-.sx-st{margin:0;font-size:18px;line-height:25px;color:var(--mid);text-wrap:pretty;max-width:40ch}
-.sx-st b{display:block;color:var(--ink);font-weight:600}
-.sx-st+.sx-st{margin-top:12px}
-.sx-acts{margin-top:18px;display:flex;flex-direction:column;gap:20px}
-.sx-w{border-left:3px solid var(--ink);padding:1px 0 2px 16px}
-.sx-w small{display:block;font-size:14px;line-height:18px;color:var(--mid);font-variant-numeric:tabular-nums}
-.sx-w small b{color:var(--ink);font-weight:600}
-.sx-w q{display:block;quotes:none;margin:6px 0 0;font-size:19px;line-height:25px;font-weight:500;letter-spacing:-.015em;text-wrap:pretty;overflow-wrap:anywhere}
-.sx-w p{margin:6px 0 0;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
-.sx-w p.m,.sx-w .m{font-weight:400;color:var(--mid);font-size:15px;line-height:21px}
-.sx-w .row9{margin-top:12px}
-.sx-w.calm{border-left-color:var(--bar)}
-.sx-w.calm p{font-weight:500}
-.sx-w.more{border-left-color:var(--bar)}
-.sx-w.more q{font-size:16px;line-height:22px;font-weight:400}
-.sx-w .wc{padding-top:6px}
-.sx-sent2{margin:10px 0 0;font-size:16px;line-height:26px;text-wrap:pretty}
-.sx-who{list-style:none;margin:0;padding:0}
-.sx-r{position:absolute;left:0;right:0;transform:translateY(-50%);font-size:16px;line-height:21px;color:var(--mid);text-wrap:pretty}
-.sx-r b{color:var(--ink);font-weight:600;font-size:17px}
-.sx-r b.gone{color:var(--mid);font-weight:500}.sx-r b.gone::before{background:var(--dot)}
-.sx-r b.off{color:var(--mid);font-weight:500}.sx-r b.off::before{background:var(--bg);box-shadow:inset 0 0 0 2px var(--who)}
-.sx-r .lnk{font-size:16px}
-.sx-who.flow .sx-r{position:static;transform:none;padding:5px 0}
-.sx-who.list{margin-top:28px}
-.sx-who.list .sx-r{position:static;transform:none;padding:9px 0;border-top:1px solid var(--rule)}
-.sx-key{margin:18px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:62ch;text-wrap:pretty}
-.sx-box{margin-top:14px}.sx-box label{display:block;font-size:14px;color:var(--mid);margin-bottom:4px}
-.sx-box textarea{display:block;width:100%;height:58px;resize:none;border:0;border-radius:0;background:none;box-shadow:inset 0 -2px var(--mine,var(--ink));font:500 23px/26px Host,sans-serif;letter-spacing:-.025em;color:var(--ink);padding:0 0 10px;outline:none;caret-color:var(--mine,var(--ink))}
-.sx-box textarea::placeholder{color:var(--mid);opacity:1}
-.sx-box textarea:focus{box-shadow:inset 0 -4px var(--mine,var(--ink))}
-.sx-box .row9{justify-content:space-between}
-.sx-box .row9 span{font-size:15px;line-height:21px;color:var(--mid);flex:1;min-width:12ch}
-/* the project day: a session's end and its label */
-.sx-day{position:relative;margin-top:26px}
-.sx-dl{position:absolute;transform:translateY(-100%);max-width:var(--lw,520px)}
-.sx-dl.r{text-align:right}
-.sx-dl b{display:block;font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em}
-.sx-dl p{margin:2px 0 0;font-size:15px;line-height:20px;text-wrap:pretty}
-.sx-dl small{display:block;font-size:14px;line-height:19px;color:var(--mid);margin-top:2px}
-.sx-dl small .lnk{font-size:14px}
-.sx-dl.r p,.sx-dl.r small{margin-left:auto}
-.sx-ppl{display:flex;flex-wrap:wrap;gap:4px 24px;margin:14px 0 0;font-size:15px;line-height:22px;color:var(--mid);list-style:none;padding:0}
-.sx-ppl b{color:var(--ink);font-weight:600}.sx-ppl b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}
-.sx-dw{position:absolute;width:var(--ww,340px)}
-/* motion: once, from where it was to where it is; never while idle, never with reduced motion */
-.sx-in{animation:sxin .45s .1s cubic-bezier(.2,.8,.2,1) backwards}@keyframes sxin{from{opacity:0}}
-.sx-out{animation:sxout .5s cubic-bezier(.4,0,.2,1) forwards}@keyframes sxout{to{opacity:0}}
-.sx-pop{transform-box:fill-box;transform-origin:center;animation:sxpop .45s .15s cubic-bezier(.2,.9,.3,1.3) backwards}@keyframes sxpop{from{transform:scale(0)}}
-.sx-grow{transform-box:fill-box;transform-origin:left center;animation:sxgrow .7s cubic-bezier(.2,.8,.2,1) backwards}@keyframes sxgrow{from{transform:scaleX(0)}}
-.sx-shrink{transform-box:fill-box;transform-origin:left center;animation:sxshrink .6s cubic-bezier(.4,0,.2,1) forwards}@keyframes sxshrink{to{transform:scaleX(0);opacity:.4}}
-@media(prefers-reduced-motion:reduce){.sx-in,.sx-pop,.sx-grow,.sx-col.fresh{animation:none}.sx-out,.sx-shrink{animation:none;opacity:0}}
-@media(max-width:899px){.sx{margin-top:22px}.sx-st{font-size:17px;line-height:24px}.sx-col.cur .sx-q{font-size:24px}}
-/* at 400 every button is 44px high and every link in a sentence 24px, as the bar asks */
-@media(max-width:599px){.sx .k,.sx-acts .k,.sx-box .k{min-height:44px}.sx .lnk,.sx-acts .lnk,.sx-dl .lnk,.sx-key .lnk,.sx-sent2 .lnk{display:inline-block;padding:3px 0;line-height:18px}}
-.sx-next{border-left:0;padding-left:0}
-.sx.one>.sx-draw{margin-top:30px}
-.sx-col.fold .m{margin:4px 0 0;font-size:14px;color:var(--mid)}
-.sx-steps li.more{display:block;color:var(--mid);font-size:14px}
-.sx-w .m{margin:8px 0 0}.sx-w .bad{margin-top:10px}
+/* A session that is not live is drawn by the live session's own drawing (page.js); these are the few things it adds. */
+/* notes under the box keep their distance, as the live session's suggestions do */
+.extra>.q+.q{margin-top:20px}
+/* a button that cannot do anything yet: not pressable, and seen to be so */
 .k.idle,.k[disabled]{opacity:.45;cursor:not-allowed}
-/* a long question reads at the size of words, not of a headline; the answer as the agent wrote it */
-.sx-col.cur .sx-q.long{font-size:21px;line-height:27px;letter-spacing:-.02em;text-wrap:pretty}
-.sx-reply{color:var(--mid)}.sx-reply>*{margin:0}.sx-reply>*+*{margin-top:8px}
-.sx-reply ul,.sx-reply ol{padding-left:20px}.sx-reply li+li{margin-top:2px}
-.sx-reply code.ic{font:13.5px/19px Spline,ui-monospace,monospace;color:var(--ink)}
-.sx-reply strong{color:var(--ink);font-weight:600}
-.sx-reply pre{padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.sx-rule{height:1px;background:var(--rule)}
-.sx-rl{font-size:15px;line-height:21px;color:var(--mid);text-wrap:balance}
-/* the row's name sits on the baseline of the row's first line */
-.sx-rl{padding-top:1px}.sx-rl.few{padding-top:3px}
-.sx-cell{font-size:16px;line-height:23px;color:var(--mid);overflow-wrap:anywhere;text-wrap:pretty}.sx-cell .sx-reply.ink{color:var(--ink)}.sx-cell .m{margin:0;font-size:15px;line-height:21px}
-.sx-cell .sx-reply code.ic{font:14px/21px Spline,ui-monospace,monospace}
-.sx-cell>p{margin:0}.sx-cell .ink{color:var(--ink)}
-/* few turns: what was said reads at the size of words one reads, not of a note */
-.sx-cell.few{font-size:19px;line-height:26px}.sx-cell.few .sx-reply code.ic{font:15px/22px Spline,ui-monospace,monospace}.sx-cell.few .sx-ran li{font-size:17px;line-height:24px}.sx-cell.few .sx-ran .mono{font:15px/22px Spline,ui-monospace,monospace}
-.sx-ran pre{margin:6px 0 2px;padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}.sx-ran .m{display:block;font-size:14px;line-height:19px}
-.sx-ran{list-style:none;margin:0;padding:0}.sx-ran li{font-size:15px;line-height:21px;color:var(--mid)}.sx-ran li+li{margin-top:4px}.sx-ran b{color:var(--ink);font-weight:600}.sx-ran .mono{font:14px/21px Spline,ui-monospace,monospace;color:var(--ink)}
+/* a turn whose words this page does not have (a teammate's, before it was followed): what was done, in grey */
+.ask.was9 b{color:var(--mid)}
 
 
 /* ---------- write.js: later additions ---------- */

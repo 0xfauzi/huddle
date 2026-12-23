@@ -42,9 +42,11 @@ const leftOf=sid=>H?.leftovers?.find(x=>x.session===sid)||null;
 const joinedOf=sid=>H?.joined&&H.joined.session===sid?H.joined:null;
 const rowsOf=sid=>ROWS.filter(r=>r.session===sid);
 /* a guest's side: when this person joined, and since when they drive, from the rows Huddle wrote them */
+const inOut=sid=>{const r=ROWS.filter(r=>r.session===sid&&r.kind==='note'),i=[...r].reverse().find(x=>/^joined /.test(x.note||''));if(!i)return null;const o=r.find(x=>x.at>=i.at&&/no longer in|stopped hosting|hosting ended|you left/i.test(x.note||''));return{from:i.at,to:o?.at||null,why:o?.note||''}};
 const joinedAt=sid=>[...ROWS].reverse().find(r=>r.session===sid&&r.kind==='note'&&/^joined /.test(r.note||''))?.at||joinedOf(sid)?.epoch||Date.now();
 const driveUntil=j=>j?.drive_until||(ACC?.grants||[]).find(g=>g.id===j?.drive_grant)?.expires_at||null;
 const drivesAt=sid=>[...ROWS].reverse().find(r=>r.session===sid&&r.kind==='driver'&&/^you drive/.test(r.note||''))?.at||null;
+const backFrom=sid=>{const d=drivesAt(sid);return d?ROWS.find(r=>r.session===sid&&r.kind==='driver'&&r.at>=d&&!/^you drive/.test(r.note||''))||null:null};
 /* the watch-full grants this person got, by whom; and those they gave, with who watches now */
 const gotWatch=(person,s)=>(ACC?.grants||[]).filter(g=>g.got&&g.live&&g.right==='watch-full'&&g.grantor===person&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
 const gaveWatch=s=>(ACC?.grants||[]).filter(g=>g.mine&&g.live&&g.right==='watch-full'&&(!g.session||g.session===s?.id||g.label===s?.label)&&(!g.project||(s?.projects||[]).includes(g.project)));
@@ -118,7 +120,7 @@ function followTurns(F,St){const ev=F.events.filter(e=>e.kind!=='overlap').sort(
   if(!tt){tt={by:F.person,at:c.at,seq:c.seq,ev:[],steps:[],q:null};out.push(tt);out.sort((a,b)=>a.seq-b.seq)}
   if(c.kind==='prompt'){const f=unframe(c.prompt);tt.q=f?.q||c.prompt;tt.grey=false;if(f){tt.by=f.by;tt.via=f.via}}
   else if(c.kind==='stop'){tt.end=tt.end||c.at;if(c.reply)tt.reply=c.reply}
-  else if(c.kind==='tool'){const ev1=ev.find(e=>e.seq===c.seq&&e.kind==='tool');tt.steps.push({at:c.at,tool:c.tool||ev1?.tool||'Tool',cls:ev1?.class,target:ev1?.target,w:stepWords(c.tool,c.command??c.input,c.output,ev1?.target,files)});tt.full=1}}
+  else if(c.kind==='tool'){const ev1=ev.find(e=>e.seq===c.seq&&e.kind==='tool');tt.steps.push({at:c.at,seq:c.seq,tool:c.tool||ev1?.tool||'Tool',cls:ev1?.class,target:ev1?.target,out0:c.output,w:stepWords(c.tool,c.command??c.input,c.output,ev1?.target,files)});tt.full=1}}
  /* what this person sent and the host copied in is theirs, with their words, though it came before they followed */
  for(const r of ROWS)if(r.session===F.sid&&(r.kind==='suggestion'||r.kind==='prompt')&&r.text){const rc=ROWS.find(x=>x.kind==='receipt'&&x.code===r.code&&x.state==='released');if(!rc)continue;
   const tt=out.find(x=>x.at>=rc.at-2000&&x.at-rc.at<10*MIN&&(!x.q||/^!\s*huddle turn/.test(x.q)));if(tt){tt.grey=false;tt.q=r.text;tt.by=me();tt.via=r.kind==='prompt'?'prompt':'suggest'}}
@@ -128,12 +130,14 @@ function followTurns(F,St){const ev=F.events.filter(e=>e.kind!=='overlap').sort(
   const st=x.steps.length?x.steps:x.ev.map(e=>({at:e.at,tool:e.tool||'Tool',cls:e.class,target:e.target,w:{t:e.target||e.tool||'',out:null}}));
   const T=turn9({at:x.at,by:x.by,via:x.via,run,drv:x.via==='prompt'?x.by:F.person,
    text:x.grey?'':x.q,said:x.reply||'',x:{grey:x.grey&&!x.q,end:x.end}});
-  for(const s of st){const k=kindOf(s.tool,s.cls);T.steps+=k;T.did.push([WORD[k]||s.tool,s.w.t||s.target||s.tool,x.steps.length&&!run?'worked':'',s.w.out,null]);if(k==='o'&&x.steps.length)T.ran=[s.w.t,'Ran',''];
+  for(const s of st){const k=kindOf(s.tool,s.cls);T.steps+=k;const bad=/"(is_error|interrupted)"\s*:\s*true/.test(String(s.out0||''));T.did.push([WORD[k]||s.tool,s.w.t||s.target||s.tool,s.w.out!=null?(bad?'failed':'worked'):'',s.w.out,null]);if(k==='o'&&x.steps.length)T.ran=[s.w.t,s.w.out==null?'Ran':bad?'Failed':'Worked',''];
    if(k==='e'&&s.target){const j=fi(s.target);T.n[j]=T.n[j]||{a:0,r:0,bin:false,seen:1}}}
   if(!T.ran&&T.did.length&&x.steps.length){const d=T.did.at(-1);T.ran=[`${{Read:'Read',Search:'Searched',Web:'Looked up',Edit:'Edited'}[d[0]]||'Used'} ${split(d[1])[1]||d[1]}`,'Did','']}
   /* before this page followed: what was done, never what was said */
   if(T.grey){const n=st.length;T.text=n?`${NUM[n]||n} step${n===1?'':'s'}`:'Nothing run';T.said='';T.before=1}
   else if(!T.said&&x.end&&x.end<F.at)T.before=1;
+  const bk=backFrom(F.sid),nx=out[i+1]?.seq??Infinity,lastAt=nx<Infinity?0:Math.max(x.at,...ev.filter(e=>e.seq>=x.seq).map(e=>e.at));
+  if(!x.end&&bk&&ag==='Claude Code'&&x.steps.length&&x.steps.at(-1).w.out!=null&&x.at>=bk.at-60000&&Date.now()-lastAt>8000){T.st='';T.how='halted';T.ran=[x.steps.at(-1).w.t,'Stopped',`Huddle ended this turn after its tool call: ${F.person} had taken the wheel back.`]}
   if(T.st==='works'&&x.steps.length)T.doing=(st.at(-1).tool==='Bash'?'Running ':'')+String(st.at(-1).w.t||'').slice(0,60);
   return T})}
 
@@ -151,7 +155,11 @@ function hostModel(sid,St){
  for(const t of St.turns){const bang=/^!\s*huddle turn\s+(\w+)/.exec(t.text||'')||(!t.text&&relAt(t.ms)),br=bang&&byCode(bang[1]),f=br?{by:br.person,q:br.text,via:br.kind==='prompt'?'prompt':'suggest'}:unframe(t.text);
   if(f){t.by=f.by;t.text=f.q;t.via=f.via==='suggest'?1:0;t.drv=f.via==='prompt'?f.by:me()}else t.drv=me();
   /* a turn Huddle ended at its first tool call while the wheel was taken back has no end of its own: say so */
-  if(t.st==='works'&&hw&&t.did.length){const k=t.did.at(-1);t.st='';t.how='halted';t.ran=[k[1],'Stopped',`Huddle ended this turn at its first tool call: you had taken the wheel back.`]}}
+  if((lo||said(sid)?.kind==='ended-left')&&t.st==='works'){t.st='';t.doing=null;t.ran=[t.ran?.[0]||'','Not seen',`Huddle has not seen what it did since it started again${UP?' at '+hm(UP):''}.`]}
+  const nxt=St.turns.find(x=>x.ms>t.ms)?.ms??Infinity,hr=rows.find(r=>r.kind==='halt'&&/ended/.test(r.note||'')&&r.at>=t.ms&&r.at<nxt);
+  if(t.did.length&&(hr||t.st==='works'&&hw)){const k=t.did.at(-1);t.st='';t.how='halted';t.ran=[k[1],'Stopped',`Huddle ended this turn after its tool call: you had taken the wheel back.`]}}
+ /* let go on: said for ten minutes, also after a reload */
+ {const rs=[...rows].reverse().find(r=>r.kind==='halt'&&/resumed/.test(r.note||''));if(rs&&!UI.msg.has(sid)&&now-rs.at<10*MIN)UI.msg.set(sid,{kind:'resumed',at:rs.at})}
  /* when hosting ended, and why: the last "hosting ended" row after it began, or the page saw it go */
  const endRow=[...rows].reverse().find(r=>r.kind==='note'&&/^hosting ended/.test(r.note||'')&&(!hostAt||r.at>=hostAt));
  const hostEnd=Hh?null:endRow?endRow.at:MEM.gone.get(sid)||null;
@@ -186,12 +194,12 @@ function guestModel(sid,St,F){
  let turns=F?followTurns(F,St):[];
  if(!turns.length&&s){/* not followed: what the team's day has, the stretches it worked in, each with its count of steps (no words) */
   const bm=s.bucket_ms||0,act=(s.activity||[]).filter(x=>x[1]>0).sort((a,b)=>a[0]-b[0]),runs=[];for(const[i,n]of act){const r=runs.at(-1);if(r&&i-r.b<=1){r.b=i;r.n+=n}else runs.push({a:i,b:i,n})}
-  const one=(a,b,n)=>turn9({at:a,by:host,x:{grey:true,before:1}});
-  if(bm&&runs.length>1)for(const r of runs.slice(-6)){const a=s.start+r.a*bm,b=Math.min(s.last_at||now,s.start+(r.b+1)*bm),T=one(a,b,r.n);T.text=`${NUM[r.n]||r.n} step${r.n===1?'':'s'}, ${hm(a)} to ${hm(b)}`;turns.push(T)}
-  else{const n=runs.reduce((a,x)=>a+x.n,0),T=one(s.start);T.text=n?`${NUM[n]||n} ${n===1?'step':'steps'}${(s.last_at||s.start)-s.start>=MIN?`, ${hm(s.start)} to ${hm(s.last_at)}`:''}`:'Nothing yet';turns.push(T)}}
+  const one=(a,b,n)=>turn9({at:a,by:host,x:{grey:true,before:1}}),when=(a,b)=>b-a>=MIN&&hm(a)!==hm(b)?`Worked ${hm(a)} to ${hm(b)}`:`Worked at ${hm(a)}`;
+  if(bm&&runs.length>1)for(const r of runs.slice(-6)){const a=s.start+r.a*bm,b=Math.min(s.last_at||now,s.start+(r.b+1)*bm),T=one(a,b,r.n);T.text=when(a,b);turns.push(T)}
+  else{const n=runs.reduce((a,x)=>a+x.n,0),T=one(s.start);T.text=n?when(s.start,s.last_at||s.start):'Nothing yet';turns.push(T)}}
  const lanes=[{p:host,from:s?.start||turns[0]?.ms||now}];
  if(j&&j.joined!==false){for(const g of j.guests||[])if(g!==host)lanes.push({p:g,from:g===me()?joinedAt(sid):(ROWS.find(r=>r.session===sid&&r.kind==='joined'&&r.person===g)?.at||joinedAt(sid))})}
- else if(j&&j.joined===false&&UI.sent.get('joinedAt:'+sid))lanes.push({p:me(),from:UI.sent.get('joinedAt:'+sid),to:UI.sent.get('leftAt:'+sid)||[...ROWS].reverse().find(r=>r.session===sid&&r.kind==='note'&&/stopped hosting|hosting ended|ended/i.test(r.note||''))?.at||now});
+ else if(j&&j.joined===false&&(inOut(sid)||UI.sent.get('joinedAt:'+sid))){const io=inOut(sid);lanes.push({p:me(),from:io?.from||UI.sent.get('joinedAt:'+sid),to:io?.to||UI.sent.get('leftAt:'+sid)||now,was:1})}
  const g0=!j?.joined&&!F?.on&&gotWatch(host,s)[0];if(g0&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),may:'offer',until:g0.expires_at});
  if(F&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),from:F.at,follow:1,to:F.ended?F.ended.at:null});
  const drive=[];for(const r of ROWS)if(r.session===sid&&r.kind==='driver'&&r.at>=J0){if(/^you drive/.test(r.note||''))drive.push([r.at,me()]);else{const w=/^(\S+) drives now/.exec(r.note||'');if(w)drive.push([r.at,w[1]])}}
@@ -228,15 +236,17 @@ function hostSide(M){const{sid,ag,label,Hh,Hs,lo,ht,now}=M,c=code(sid),w=winNow(
   return box(UP?`Huddle started again at ${hm(UP)}`:'Huddle started again',`Nobody sees what ${ag} does now.`,[`Huddle started it live at ${hm(lo.started_at||M.s?.start||now)}. Since Huddle started again, it runs on, and Huddle cannot answer what it asks.`])}
  if(m?.kind==='ended-left')return box(`Ended at ${hm(m.at)}`,`${ag} for ${label} has ended.`,['What it changed stays.']);
  /* a halt: what to do is in the black box on the strand */
- if(ht)return box(ht.at?`Since ${hm(ht.at)}`:'From before Huddle started again',`${ag} stops at each tool call.`,[Hh?holdWords(Hh):null]);
+ if(ht&&!Hh)return box(ht.at?`Since ${hm(ht.at)}`:'From before Huddle started again',`${ag} stops at each tool call.`,[Hh?holdWords(Hh):null]);
  if(m?.kind==='resumed'&&now-m.at<10*MIN&&!Hh)return box(`Since ${hm(m.at)}`,`${ag} uses its tools again.`,[`${ag} is not told: if it says it still cannot use its tools, tell it that it can.`]);
  /* hosted */
  if(Hh){
+  if(UI.pick&&UI.pick.sid===sid&&Hh.driver?.person===UI.pick.p)UI.pick=null;
   if(UI.pick&&UI.pick.sid===sid)return pickBox(M);
   const W=Hh.waiting||[];
   const small=`You host it since ${hm(Hh.since)}`;
   if(m?.kind==='copied'&&!ROWS.some(r=>r.kind==='receipt'&&r.code===m.code&&r.state==='released'))return box(small,m.copied===false?`Copy it from here, then paste it into ${ag}.`:`Copied. Paste it into ${ag}${m.line?' and press Enter':''}.`,[m.line?`It is one line that brings ${m.p}\u2019s words in, marked as theirs; ${ag} acts on it because you typed it. ${m.p} sees that you took it once it runs.`:`It is framed as ${m.p}\u2019s, so ${ag} knows who asked. ${m.p} sees that you took it.`],m.copied===false?lnk('Copy it',()=>navigator.clipboard?.writeText(m.text).then(()=>C.say('Copied.')).catch(()=>{})):null);
   if(m?.kind==='dropped'&&!W.length)return box(small,`Dropped at ${hm(m.at)}.`,[`Nothing of ${m.p}\u2019s words reached ${ag}. ${m.p} sees that you did not take it.`]);
+  if(m?.kind==='resumed'&&now-m.at<10*MIN&&!W.length)return box(small,`${ag} uses its tools again, since ${hm(m.at)}.`,[`${ag} is not told: if it says it still cannot use its tools, tell it that it can.`,bad]);
   if(W.length)return box(small,W.length===1?`${W[0].person} ${W[0].role==='prompt'?'drives, and wrote':'suggests'}. It waits for you.`:`${NUM[W.length]||W.length} wait for you.`,[`Nothing reaches ${ag} unless you copy it in. You paste it into ${ag} yourself.`,bad]);
   const ex=M.marks.filter(x=>x.fate==='expired'&&x.at>=Hh.since).at(-1);if(ex&&now-ex.at<TTL*MIN+10*MIN&&!m)return box(small,`${ex.p}\u2019s words dropped by themselves at ${hm(ex.at+TTL*MIN)}.`,[`They waited ${TTL} minutes. ${ex.p} was told they did not reach ${ag}: ask ${ex.p} to send them again if you want them now.`]);
   const tb=[...M.rows].reverse().find(r=>r.kind==='driver');const tm=m?.kind==='taken'?m:tb&&/^you took back/.test(tb.note||'')&&now-tb.at<30*MIN?{at:tb.at,p:tb.person,dropped:+(/(\d+) waiting prompt/.exec(tb.note)?.[1]||0)}:null;
@@ -246,6 +256,7 @@ function hostSide(M){const{sid,ag,label,Hh,Hs,lo,ht,now}=M,c=code(sid),w=winNow(
   const gs=Hh.guests||[],lastJ=gs.slice().sort((a,b)=>b.since-a.since)[0];
   if(gs.length&&now-lastJ.since<10*MIN)return box(small,`${lastJ.person} joined at ${hm(lastJ.since)}.`,[`${C.list(gs.map(g=>g.person))} ${gs.length===1?'reads':'read'} ${label} as it happens and may suggest. What they suggest waits here for you; nothing reaches ${ag} unless you copy it in.`,bad]);
   if(gs.length)return box(small,`${C.list(gs.map(g=>g.person))} ${gs.length===1?'is':'are'} in it.`,[`Nothing reaches ${ag} unless you copy it in. ${holdWords(Hh)}`,bad]);
+  const fb=followedBy(M.s);if(fb.length)return box(small,`${C.list(fb.map(x=>x.p))} ${fb.length>1?'follow':'follows'} it; nobody has joined yet.`,[`${fb.length>1?'They':fb[0].p} can join it from their page now. ${holdWords(Hh)}`,bad]);
   return box(small,(Hh.may_join||[]).length?'Nobody has joined yet.':'Nobody may join it yet.',[holdWords(Hh),bad])}
  /* not hosted (any more) */
  if(M.hostEnd&&now-M.hostEnd<60*MIN){const gone=M.lanes.filter(l=>l.to&&l.p!==me()),who=C.list(gone.map(l=>l.p));
@@ -292,7 +303,8 @@ async function take(M){const lease=M.Hh?.driver;const r=await ask(M.sid,A.hostTa
 function blackBox(M){const{sid,ag,label,lo,ht,now}=M,w=winNow(),err=UI.err?.sid===sid?UI.err:null;
  const sec=(...k)=>h('section',{id:'stop',cls:'stop','aria-label':'What waits for you'},...k);
  if(lo&&!MEM.left.has(sid)){
-  if(lo.checked===false)return sec(h('p',{},`Since Huddle started again${UP?' at '+hm(UP):''}, ${ag} may still run ${label} on its own.`),h('h3',{},'Huddle cannot tell here whether that program is still the one it started, so it does not end it.'),h('p',{},`If it still runs, quit ${ag} as you quit any program on this computer, then say so here.`),h('div',{cls:'btns'},btn('I have ended it',()=>{MEM.left.set(sid,Date.now());C.redraw()},'k'),btn('Leave it running',()=>{MEM.left.set(sid,Date.now());note(sid,'left')},'k o')));
+  if(lo.checked===false||err?.why==='unchecked')return sec(h('p',{},`Since Huddle started again${UP?' at '+hm(UP):''}, ${ag} may still run ${label} on its own.`),h('h3',{},'Huddle cannot tell here whether that program is still the one it started, so it does not end it.'),h('p',{},`If it still runs, quit ${ag} as you quit any program on this computer, then say so here.`),h('div',{cls:'btns'},btn('I have ended it',()=>{UI.endTry=sid;endLeft(sid)},'k'),btn('Leave it running',()=>{MEM.left.set(sid,Date.now());note(sid,'left')},'k o')),
+   err&&(err.why!=='unchecked'||UI.endTry===sid)?h('p',{cls:'warn',role:'alert'},err.why==='unchecked'?`${ag} still runs: Huddle still sees that program.`:err.text):null);
   return sec(h('p',{},`Since Huddle started again${UP?' at '+hm(UP):''}:`),h('h3',{},`${ag} still runs ${label}, on its own.`),h('p',{},'Huddle checked it is the one it started. Nobody sees what it does or answers what it asks. Ending it stops what it is doing now; what it changed stays.'),
    h('div',{cls:'btns'},btn('End it',()=>endLeft(sid),'k'),btn('Leave it running',()=>{MEM.left.set(sid,Date.now());note(sid,'left');C.say(`${ag} runs on, on its own.`)},'k o')),
    err?h('p',{cls:'warn',role:'alert'},err.why==='gone'?'Huddle did not end it: that process had already stopped. Nothing is left running.':err.why==='unchecked'?'Huddle cannot check here that it is still the one it started, so it did not end it. Quit it as you quit any program, then press Leave it running.':err.text):null)}
@@ -309,13 +321,14 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
  if(j&&j.joined){
   if(j.host_online===false||M.lost&&!F?.lostAt)return box(hm(M.lost||now),`The link to ${host}\u2019s computer closed.`,[`Nothing new reaches you, and what you write does not reach ${host}. Huddle tries again when you join again.`],btn('Join again',()=>joinIt(M),'k o'));
   return{box:suggestBox(M),err:err?.text}}
- if(j&&j.joined===false&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid))){const at=[...ROWS].reverse().find(r=>r.session===sid&&r.kind==='note'&&/stopped hosting|hosting ended|ended/i.test(r.note||''))?.at||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
+ if(j&&j.joined===false&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid)||inOut(sid)?.to)){const at=inOut(sid)?.to||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
   return box(`Since ${hm(at)}`,stop?`${host} stopped hosting ${label}.`:`You are not in ${label} now.`,[stop?`You are no longer in it, and nothing you write reaches ${ag}. What you saw stays on this page until you leave it.${may?' You may still follow it in full.':''}`:String(j.why||'').replace(/^./,c=>c.toUpperCase())+(/\.$/.test(j.why||'')?'':'.'),err?.text],
    stop&&may&&!F?.on?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()},'k o')]:[may&&!F?.on?lnk('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
  if(F){
   if(F.ended)return box(`Since ${hm(F.ended.at)}`,F.ended.why==='taken'?`${host} took back your right to watch in full.`:'You stopped following.',[F.ended.why==='taken'?`You no longer follow ${label}. What you saw stays on this page until you leave it.`:`${host} was told. What you saw stays on this page until you leave it; Huddle does not keep it.`],F.ended.why!=='taken'?btn('Follow it again',()=>{FOL.delete(F.person+'/'+sid);follow(host,sid);C.redraw()},'k o'):null);
   if(F.lostAt)return box(`Since ${hm(F.lostAt)}`,`${host}\u2019s computer does not answer.`,[`It may be asleep. You still follow ${label}: what happens there shows here once it answers again.`],btn('Stop following',()=>unfollow(F),'k o'));
   const lt=St.turns.at(-1),before=St.turns.filter(t=>t.before).length;
+  if(M.s?.hosted&&!j?.joined)return box(`You follow it since ${hm(F.at)}`,`${host} hosts ${label} now.`,[`Join it, and you read what ${ag} says too and may suggest; ${host} copies into ${ag} what ${host} wants.`,err?.text],lnk('Stop following',()=>unfollow(F)),btn('Join it',()=>joinIt(M),'k'));
   return box(`You follow it since ${hm(F.at)}`,lt&&!lt.before&&lt.st!=='works'&&lt.text?`${ag} waits for ${host}.`:`You follow ${label} in full.`,
    [`Each step shows here as it happens, while this page is open, and ${host} sees that you follow.${before?` Of the ${before===1?'turn':before+' turns'} before ${hm(F.at)}, Huddle has what ${ag} did, not what was said.`:''}`,M.s?.hosted&&!j?.joined?`${host} hosts it now: join it to suggest.`:`When ${host} hosts it, you can join it: then you read what ${ag} says too, and may suggest.`,err?.text],
    M.s?.hosted&&!j?.joined?lnk(`Join it`,()=>joinIt(M)):null,btn('Stop following',()=>unfollow(F),'k o'))}
@@ -325,7 +338,7 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
  if(g)return box(`You may follow it until ${hm(g.expires_at)}`,`Follow ${label} in full?`,[`You see each step as it happens and write nothing; ${host} sees that you follow. When ${host} hosts it, you can join it and suggest.`,err?.text],btn('Follow it',()=>{follow(host,sid);C.redraw()},'k'));
  return box('Not live',`${host} has not let you watch ${label} in full.`,[`You see when it ran and what it changed. Ask ${host} if you want to follow it.`])}
 /* the guest's box, as the live session's: what you suggest (or, driving, your prompt), and who sends it on */
-function suggestBox(M){const drives=M.j?.you==='driver',ta=h('textarea',{id:'sx-ta',maxlength:16000,placeholder:`What should ${M.ag} do?`,'aria-label':drives?`Your prompt for ${M.ag}`:`Suggest something to ${M.host}`,'data-k':'sx-box:'+M.sid});
+function suggestBox(M){const drives=M.j?.you==='driver',ta=h('textarea',{id:'sx-ta',maxlength:16000,placeholder:`What should ${M.ag} do?`,'data-k':'sx-box:'+M.sid});
  ta.value=UI.box;const fit=()=>{ta.style.height='0';ta.style.height=ta.scrollHeight+'px';ta.closest('#next')?.querySelector('.k')?.classList.toggle('idle',!ta.value.trim())};
  ta.oninput=()=>{UI.box=ta.value;fit()};ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();sendIt(M,ta)}if(e.key==='Escape')ta.blur()};requestAnimationFrame(fit);
  return{label:drives?(driveUntil(M.j)?`You drive until ${hm(driveUntil(M.j))}`:'You drive'):'Your suggestion',ta,key:(/Mac/.test(navigator.platform)?'Cmd':'Ctrl')+' Enter',send:btn(drives?`Send to ${M.host}`:`Suggest to ${M.host}`,()=>sendIt(M,ta),'k'+(UI.box.trim()?'':' idle'))}}
@@ -338,8 +351,9 @@ function guestNotes(M){const out=[],{host,ag,now}=M;const rcOf=x=>ROWS.filter(r=
   const st=!rc||rc.state==='sent'?`On its way to ${host}\u2019s computer. It drops by itself at ${hm(x.at+TTL*MIN)} if ${host} does nothing.`:rc.state==='queued'?`Waiting for ${host}. It drops by itself at ${hm(x.at+TTL*MIN)} if ${host} does nothing.`:rc.state==='released'?`${host} copied it into ${ag} at ${hm(rc.at)}, as your words.`:rc.state==='ignored'?`${host} did not take it, at ${hm(rc.at)}. Nothing of it reached ${ag}.`:tb?`${host} took the wheel back at ${hm(rc.at)}, so it was dropped. You may still suggest.`:ex?`It dropped by itself at ${hm(rc.at)}. Nothing of it reached ${ag}.`:rc.state==='refused'?'Huddle refused it.':`It did not reach ${ag}.`;
   out.push(noteEl({by:me(),at:x.at,role:x.kind==='prompt'?'prompt':'suggest',text:x.text},[h('small',{},st)]))}
  /* the wheel taken back from this guest, and what that did to the turn that ran for them */
- const tb=[...ROWS].reverse().find(r=>r.session===M.sid&&r.kind==='driver'&&/took back|drive(s)? again|ended|expired/i.test(r.note||'')&&!/^you drive/.test(r.note||'')&&r.at>=(drivesAt(M.sid)||1e18));
- if(tb&&M.j?.you!=='driver'&&now-tb.at<30*MIN)out.unshift(h('p',{cls:'notice9'},`${host} took the wheel back at ${hm(tb.at)}.${(M.s?.agent||M.j?.agent)==='claude-code'?` What ${ag} was doing for you ended at its next tool call, and it stops at each tool call until ${host} lets it go on.`:''} You may still suggest.`));
+ const tb=backFrom(M.sid);
+ if(tb&&M.j?.joined&&M.j?.you!=='driver'&&now-tb.at<30*MIN){const ran=/expired|ran out|ended/i.test(tb.note||''),e=h('div',{cls:'q'},h('small',{},`${host}, ${hm(tb.at)}`),h('p',{},ran?'Your time to drive ran out.':`${host} took the wheel back.`),
+  h('small',{},`${!ran&&(M.s?.agent||M.j?.agent)==='claude-code'&&!M.turns.some(t=>t.ms>tb.at&&t.did.some(d=>d[2]==='worked')&&!t.how)?`What ${ag} was doing then ended at its next tool call, and it stops at each tool call until ${host} lets it go on. `:''}You may still suggest.`));e.style.setProperty('--who',col(host));out.unshift(e)}
  return out}
 /* one person's words in the column, as the live session's note: who, when, the words, then what can be done or what
    became of them */
@@ -351,26 +365,31 @@ function waitNote(M,w,first,count){const ag=M.ag,left=w.expires_at||w.at+TTL*MIN
 /* who is in it, at the strands' ends: since when, what they do now, and the one thing that can be done to them */
 function hostEnd(M,p){const Hh=M.Hh,d=Hh?.driver?.person,l=M.lanes.find(x=>x.p===p);if(!l)return null;
  if(p===me()){if(M.lo)return{phrase:MEM.left.has(M.sid)?'left it running':'started it live, before the restart',off:1};
-  return{phrase:Hh?(d?'host it':M.ht?'host it and drive again':'host it and drive'):M.agentEnd?'ended it':'drive',d:!d,act:Hh?lnk('Stop hosting',()=>ask(M.sid,A.hostEnd(M.sid),r=>{note(M.sid,'stopped');MEM.gone.set(M.sid,Date.now());C.say(r.said||'')})):null}}
+  {const e=said(M.sid);if(e?.kind==='ended-left')return{phrase:`ended it at ${hm(e.at)}`,off:1}}
+  return{phrase:Hh?(d?'host it':M.ht?'host it and drive again':'host it and drive'):M.agentEnd?'ended it':'drive',d:!d}}
  /* who may come in: whether they follow it now, in two or three words; until when is said in the column */
  if(l.follow)return{phrase:`follows, since ${hm(l.from)}`};
- if(l.may)return{phrase:l.may==='host'?'may join, not here':'not following',off:1};
+ if(l.may)return{phrase:l.may==='host'?'may join, not in it now':'may follow, not watching now',off:1};
  if(l.to)return{phrase:`was in it ${hm(l.from)} to ${hm(l.to)}`,off:1};
- if(d===p)return{phrase:`drives until ${hm(Hh.driver.until)}`,d:1,act:btn('Take back',()=>take(M),'k s')};
+ if(d===p)return{phrase:`drives until ${hm(Hh.driver.until)}`,d:1,act:btn('Take back',()=>take(M),'k o s')};
  const md=Hh?.may_drive?.find(x=>x.person===p),was=M.drive.filter(([,q])=>q===p),w1=was.at(-1),w2=w1&&(M.drive.find(([t,q])=>t>w1[0]&&q!==p)?.[0]||M.now);
- const phrase=was.length?`drove ${hm(w1[0])===hm(w2)?'at '+hm(w2)+', for less than a minute':hm(w1[0])+' to '+hm(w2)}; can suggest`:`since ${hm(l.from)}, can suggest`;
- return{phrase,act:!Hh||Hh.driver||UI.pick?.sid===M.sid&&UI.pick.p===p?null:md&&!md.why?btn(was.length?'Let drive again':'Let drive',()=>{UI.pick={sid:M.sid,p,min:60};UI.err=null;UI.msg.delete(M.sid);C.redraw()},'k o s'):null}}
-function guestEnd(M,p){const{host,j,F}=M,dr=j?.driver,l=M.lanes.find(x=>x.p===p);if(!l)return null;
- if(p===host)return{phrase:j?.joined?(dr&&dr!==host?'hosts it':'hosts it and drives'):M.lost?`not reached since ${hm(M.lost)}`:M.s?.hosted?'hosts it':M.s?.end?`ended it at ${hm(M.s.end)}`:'drives',d:!dr||dr===host,off:!!M.lost};
- if(l.may)return{phrase:'not following',off:1};
+ const phrase=was.length||M.now-l.from>=10*MIN?'can suggest':`since ${hm(l.from)}, can suggest`;
+ return{phrase,act:!Hh||Hh.driver||UI.pick?.sid===M.sid&&UI.pick.p===p?null:md&&!md.why?btn('Let drive',()=>{UI.pick={sid:M.sid,p,min:60};UI.err=null;UI.msg.delete(M.sid);C.redraw()},'k o s'):null}}
+function guestEnd(M,p){const{host,j,F}=M,dr=j?.driver,l=M.lanes.find(x=>x.p===p);if(!l)return null;const hosted=M.s?.hosted&&!(j&&j.joined===false&&/stopped hosting|hosting ended/.test(j.why||''));
+ if(p===host)return{phrase:j?.joined?(dr&&dr!==host?'hosts it':'hosts it and drives'):M.lost?`not reached since ${hm(M.lost)}`:hosted?'hosts it':M.s?.end?`ended it at ${hm(M.s.end)}`:'drives',d:!dr||dr===host,off:!!M.lost};
+ if(l.may)return{phrase:hosted?'may join':'may follow',off:1};
  if(p===me()){if(l.follow)return F?.ended?{phrase:`followed ${hm(F.at)} to ${hm(F.ended.at)}`,off:1}:{phrase:`follow, since ${hm(F.at)}`};
   if(l.to)return{phrase:`were in it ${hm(l.from)} to ${hm(l.to)}`,off:1};
   if(j?.you==='driver')return{phrase:driveUntil(j)?`drive until ${hm(driveUntil(j))}`:'drive now',d:1};
   const d0=M.drive.find(d=>d[1]===me()),d1=d0&&M.drive.find(d=>d[0]>d0[0]&&d[1]!==me());
-  if(d0&&d1)return{phrase:d1[0]-d0[0]<MIN?`drove at ${hm(d0[0])}, for less than a minute; can suggest`:`drove ${hm(d0[0])} to ${hm(d1[0])}; can suggest`};
+  if(d0&&d1)return{phrase:hm(d0[0])===hm(d1[0])?`drove at ${hm(d0[0])}, can suggest`:`drove ${hm(d0[0])} to ${hm(d1[0])}, can suggest`};
   return{phrase:`since ${hm(l.from)}, can suggest`}}
  return{phrase:dr===p?'drives':'in it, can suggest',d:dr===p}}
 
+/* a phone's width: the strand's end has room for two or three words */
+const SHORT=[[/^(drives?) until/,'$1'],[/^(follows?), since/,'$1'],[/^may follow/,'may follow'],[/^may join/,'may join'],[/^(was|were) in it/,'$1 in it'],[/can suggest$/,'can suggest'],
+ [/^host it and drive/,'host it'],[/^hosts it and drives/,'hosts it'],[/^started it live/,'left over'],[/^not reached/,'not reached'],[/^ended it/,'ended it'],[/^followed /,'followed']];
+const short=t=>{for(const[rx,w]of SHORT){const m=rx.exec(t||'');if(m)return w.replace('$1',m[1]||'')}return t};
 /* the host's view of a teammate who follows (alice): from the grants given, who watches now */
 function followedBy(s){const out=[];if(!s)return out;for(const g of gaveWatch(s))for(const w of g.watching||[])out.push({p:g.grantee,since:w.since,grant:g});return out}
 
@@ -379,7 +398,7 @@ function followedBy(s){const out=[];if(!s)return out;for(const g of gaveWatch(s)
    over; or a teammate's this person joined, follows, or may watch in full */
 S._dbg=()=>({F:[...FOL.values()].map(F=>({content:F.content.map(c=>({...c,output:String(c.output??"").slice(0,80),input:String(c.input??"").slice(0,80)})),evs:F.events,p:F.person,sid:F.sid,on:F.on,ended:F.ended,ev:F.events.length,lost:F.lostAt})),sid:UI.sid});
 S.joined=sid=>!!joinedOf(sid)?.joined;
-S.takes=sid=>{if(!sid)return false;const s=sessOf(sid);if(!H&&s?.mine&&!s.live)hloop();/* asked before Huddle said what it hosts: ask now, not after the fonts */if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;
+S.takes=sid=>{if(!sid)return false;if(said(sid)?.kind==='ended-left')return true;const s=sessOf(sid);if(!H&&s?.mine&&!s.live)hloop();/* asked before Huddle said what it hosts: ask now, not after the fonts */if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;
  return!!(joinedOf(sid)||[...FOL.values()].some(F=>F.sid===sid)||s&&gotWatch(s.person,s).length)};
@@ -405,8 +424,10 @@ S.feed=St=>{ME=C.me();const sid=St.sid,s=sessOf(sid),own=s?s.mine:!!leftOf(sid);
  const runs=p=>{const l=M.lanes.find(x=>x.p===p);if(!l||l.may||l.to||(l.follow&&F?.ended))return false;if(own)return p===me()?!M.agentEnd:l.follow?true:!!M.Hh;return p===M.host?!M.s?.end&&!M.lost:!!(M.j?.joined||F?.on)};
  St.x9={kind:M.kind,
   runs,skip:p=>!!M.lanes.find(x=>x.p===p)?.may,
-  end:p=>own?hostEnd(M,p):guestEnd(M,p),
-  where:()=>M.j?.joined?[' ',D.lnk('Leave',async()=>{try{const r=await A.guestLeave();UI.sent.set('leftAt:'+sid,Date.now());C.say(r.said||'You left.')}catch(e){C.say(e.message)}HKEY='';C.redraw()})]:null,
+  end:p=>{const r=own?hostEnd(M,p):guestEnd(M,p);if(r&&innerWidth<560)r.phrase=short(r.phrase);return r},
+  where:()=>null,
+  leave:()=>M.j?.joined?['Leave',async()=>{try{const r=await A.guestLeave();UI.sent.set('leftAt:'+sid,Date.now());C.say(r.said||'You left.')}catch(e){C.say(e.message)}HKEY='';C.redraw()}]
+   :own&&M.Hh?['Stop hosting',()=>ask(M.sid,A.hostEnd(M.sid),r=>{note(M.sid,'stopped');MEM.gone.set(M.sid,Date.now());C.say(r.said||'')})]:null,
   note:n=>own&&n.w?waitNote(M,n.w,W.indexOf(n.w)===0,W.length>1?`${W.indexOf(n.w)+1} of ${W.length}`:null):noteEl({by:n.by,at:n.at||Date.now(),text:n.text},[h('small',{},`Waiting for ${M.host||'the host'}`)]),
   side:(N,X)=>side(M,St,N,X),
   marks:k=>marks(M,St,k)}}
@@ -420,19 +441,14 @@ function side(M,St,N,X){const own=M.kind==='host',b=own?hostSide(M):guestSide(M,
   X.push(...guestNotes(M));return}
  const subs=(b.sub||[]).filter(Boolean).map(t=>h('p',{cls:'sub'},t));
  /* a code for Huddle's window: the letters big, as the live session shows its own, read out where it is said */
- N.replaceChildren(h('label',{},b.small||''),...(b.code?[h('div',{role:'status'},h('p',{cls:'big'},h('strong',{'aria-label':'Code '+String(b.code).split('').join(' ')},b.code)),subs)]:[h('p',{cls:'big'},b.big),subs]),b.acts?.length?h('div',{cls:'act'},h('span',{}),...b.acts):null);
+ N.replaceChildren(h('label',{},b.small||''),...(b.code?[h('div',{role:'status'},h('p',{cls:'big'},h('strong',{'aria-label':'Code '+String(b.code).split('').join(' ')},b.code)),subs)]:[h('p',{cls:'big'},b.big),subs]),b.acts?.length?h('div',{cls:'act'},h('span',{}),...b.acts.filter(x=>x.classList?.contains('lnk')),...b.acts.filter(x=>!x.classList?.contains('lnk'))):null);
  if(own&&M.Hh){const W=M.Hh.waiting||[];/* eight is as many as wait at once */if(W.length>=8)X.push(h('p',{cls:'notice9'},`Eight is as many as wait at once: what anyone sends now is refused, and they are told. Each drops by itself ${TTL} minutes after it came.`))}
  if(!own)X.push(...guestNotes(M))}
 
-/* on the braid: who may join (an open ring where their strand would be) and Huddle's restart (a fine line across,
-   named). A follower's strand starts with the ring of the live session's arrivals, at the minute they began to follow */
-function marks(M,St,k){const{Q,C:cols,nx,lab,mid,off,H:Ht,endOf}=k,n=St.turns.length;
- const X=t=>{const T=St.turns;if(!T.length||t<=T[0].ms)return cols[0]?.[0]??0;for(let i=0;i<T.length;i++){const a=T[i].ms,b=T[i+1]?.ms??Date.now();if(t<b||i===T.length-1){const[x0,x1]=cols[i];return x0+(x1-x0)*Math.max(0,Math.min(1,(t-a)/Math.max(1,b-a)))}}return nx};
- const laneY=p=>{const l=C.$(`#ends [data-p="${CSS.escape(p)}"]`);return l?parseFloat(l.style.top)||mid:mid};
- for(const l of M.lanes.filter(l=>l.may)){const y=laneY(l.p);Q.append(sv('circle',{cx:lab-4,cy:y,r:4.4,style:`fill:var(--bg);stroke:${col(l.p)}`,'stroke-width':2.2}))}
- const rst=M.lo?UP:null;
- if(rst&&cols.length){const x=Math.min(X(rst),nx-46);Q.append(sv('line',{x1:x,x2:x,y1:4,y2:Ht-4,style:'stroke:var(--mid);stroke-width:1;stroke-dasharray:2 3'}));const t=sv('text',{x:x+6,y:12,style:'font:400 13px Host;fill:var(--mid)'});t.textContent=`Huddle started again ${hm(rst)}`;Q.append(t)}
-}
+/* on the braid: who may come in and is not here now stands as an open ring (expected) at the end of their lane, the
+   ring of draw.js. A restart is said in the column and the black box, not drawn across the turns. */
+function marks(M,St,k){const{Q,lab}=k;
+ for(const l of M.lanes.filter(l=>l.may)){const e=C.$(`#ends [data-p="${CSS.escape(l.p)}"]`),y=e?parseFloat(e.style.top):NaN;if(isFinite(y))Q.append(D.ring(lab-4,y,l.p))}}
 
 /* the zoom row presses Session while this screen is shown */
 /* a minute passes: the times on the page are drawn again, once a minute, not while idle or typing */

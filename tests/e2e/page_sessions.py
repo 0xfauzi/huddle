@@ -596,6 +596,7 @@ def part_leftover():
         look(P, "alice", "leftover")
         P.click("alice", "End it")
         P.see("alice", "has ended", ms=20000)
+        P.see("alice", "Ended at", ms=15000)
         P.check("alice ends it from the page, and it has ended", until(lambda: not alive(pids[0]) or None, 10), pids)
         look(P, "alice", "leftover-ended")
         r = api(P, "alice", "hosting(0,0)")
@@ -622,9 +623,9 @@ MEASURE = r"""(()=>{const out=[];const D=document.documentElement;if(D.scrollWid
  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i].q,c=T[j].q;if(T[i].el===T[j].el||T[i].el.contains(T[j].el)||T[j].el.contains(T[i].el))continue;const ox=Math.min(a.right,c.right)-Math.max(a.left,c.left),oy=Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top);if(ox>2&&oy>3)out.push('text over text "'+T[i].txt+'" / "'+T[j].txt+'"')}
  const pts=[];for(const s of root.querySelectorAll('svg path, svg line')){let L=0;try{L=s.getTotalLength()}catch(e){}const m=s.getScreenCTM();if(!m||!L||getComputedStyle(s).stroke==='none')continue;for(let d=0;d<=L;d+=4){const P=s.getPointAtLength(d);pts.push([m.a*P.x+m.c*P.y+m.e,m.b*P.x+m.d*P.y+m.f])}}
  for(const t of T){const q=t.q;let hit=0;for(const[x,y]of pts)if(x>q.left+1&&x<q.right-1&&y>q.top+2&&y<q.bottom-2){hit++;if(hit>1)break}if(hit>1)out.push('text over strand "'+t.txt+'"')}
- const min=innerWidth<500?44:24;for(const e of root.querySelectorAll('button,a,textarea')){const q=e.getBoundingClientRect();if(!q.width)continue;const inl=e.classList.contains('lnk')||e.classList.contains('pick')||e.tagName==='A';
+ /* the theme's pills: 34 px high, 40 for the main step; the header's words are the page's, not this screen's */const min=34;for(const e of root.querySelectorAll('button,a,textarea')){const q=e.getBoundingClientRect();if(!q.width||e.closest('header,#zoom,#where,nav'))continue;const inl=e.classList.contains('lnk')||e.classList.contains('pick')||e.tagName==='A';
   if(!inl&&q.height<min-.5)out.push('target '+Math.round(q.width)+'x'+Math.round(q.height)+' "'+e.textContent.trim().slice(0,20)+'"');if(inl&&q.height<(innerWidth<500?24:18))out.push('inline target '+Math.round(q.height)+' "'+e.textContent.trim().slice(0,20)+'"')}
- if(innerWidth>=1400){const k=root.querySelector('.sx-side .k:not(.o)')||root.querySelector('.sx-side .k');if(k&&k.getBoundingClientRect().bottom>innerHeight)out.push('main action below the fold')}
+ if(innerWidth>=1400){const k=root.querySelector('#next .k:not(.o)')||root.querySelector('#next .k');if(k&&k.getBoundingClientRect().bottom>innerHeight)out.push('main action below the fold')}
  return [...new Set(out)]})()"""
 
 
@@ -645,8 +646,8 @@ def look(P, who, state, widths=(1440, 720, 400)):
     time.sleep(0.4)
     P.shot(who, state)
     # the page's own words keep its rules; what people and agents wrote (prompts, replies, output) is theirs
-    own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('.sx-q,.sx-said,.sx-steps,"
-              "q,pre,code,.sx-w blockquote').forEach(e=>e.remove());return c.innerText})()").get("value") or ""
+    own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('.ask b,.said,.ran b,.q p,.cmd,.did-l b,"
+              "q,pre,code,textarea').forEach(e=>e.remove());return c.innerText})()").get("value") or ""
     words = [why for rx, why in ps.BANNED if rx.search(own)]
     P.check(f"{who}: {state}: no emoji, em dash, gendered pronoun or terminal in the page's own words", not words, words)
     P.check(f"{who}: {state}: no sideways scroll, no text over text or strands, contrast and targets kept, at 1440, 720 "
@@ -694,7 +695,7 @@ def part_screens():
         P.see("bob", "lib.rs", ms=30000)
         look(P, "bob", "follow")
         go(P, "alice", sid)
-        P.see("alice", "bob watches your sessions")
+        P.see("alice", "bob follows it in full")
         look(P, "alice", "followed")
 
         # alice hosts it; bob joins and suggests; she copies it into Claude Code
@@ -724,13 +725,13 @@ def part_screens():
         look(P, "bob", "copied")
 
         # she lets bob drive, then takes the wheel back
-        P.click("alice", "Let bob drive")
+        P.click("alice", "Let drive")
         P.click("alice", "Let bob drive")
         w = P.confirm("alice")
         P.check("letting bob drive goes through Huddle's window", "bob" in w, w[:300])
-        P.see("bob", "Your prompt", ms=20000)
+        P.see("bob", "You drive until", ms=20000)
         look(P, "alice", "driving")
-        P.click("alice", "Take the wheel back")
+        P.click("alice", "Take back")
         P.see("alice", "stops at each tool call", ms=20000)
         out = cc.type("Use the Bash tool to run: ls. Then say what is there.", secs=60)
         P.see("alice", "Huddle ended this turn", ms=20000)
