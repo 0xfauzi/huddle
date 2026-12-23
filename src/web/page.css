@@ -651,6 +651,8 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.act.side small{margin:0;flex:1}
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
 :is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
+/* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
+.pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}
 /* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
 .repo9 code{font-family:Spline,ui-monospace,monospace;line-height:21px}:is(#side,#side9) p.g9n{line-height:21px}.rf9r .f9,.rf9r .lnk{font-size:15px;line-height:20px}
 /* a field for a path or a repository: its hint is a sentence, in the page's face; only what is typed is mono */
