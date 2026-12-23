@@ -83,7 +83,8 @@ pub(super) fn page_name(
         && i > 0
     {
         let rest = &l[i + 1 + short.len()..];
-        if rest.is_empty() || (rest.starts_with('-') && rest.len() > 1 && rest[1..].chars().all(|c| c.is_ascii_digit())) {
+        if rest.is_empty() || (rest.starts_with('-') && rest.len() > 1 && rest[1..].chars().all(|c| c.is_ascii_digit()))
+        {
             l.truncate(i);
         }
     }
@@ -968,7 +969,10 @@ mod tests {
             "\u{201c}Make 409 final, and add a test that fa\u{2026}\u{201d}"
         );
         let files = ["src/a.rs".to_string(), "src/b.rs".into(), "lib/a.rs".into(), "c.rs".into()];
-        assert_eq!(page_name("", "codex", Some("acme/api"), None, &files), "the session on a.rs, b.rs and 1 more in api");
+        assert_eq!(
+            page_name("", "codex", Some("acme/api"), None, &files),
+            "the session on a.rs, b.rs and 1 more in api"
+        );
         assert_eq!(page_name("", "claude-code", Some("acme/api"), None, &[]), "Claude Code in api");
         assert_eq!(right_words(Right::WatchFull), "watch in full");
     }

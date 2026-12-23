@@ -379,8 +379,7 @@ impl Daemon {
                 if g.label.is_none()
                     && g.machine.as_deref() == Some(self.machine.as_str())
                     && let Some(id) = &g.session
-                    && let Some(label) =
-                        called(id).or_else(|| self.resolve_session(id).ok().map(|(_, _, l, _)| l))
+                    && let Some(label) = called(id).or_else(|| self.resolve_session(id).ok().map(|(_, _, l, _)| l))
                 {
                     v["label"] = json!(label);
                 }
