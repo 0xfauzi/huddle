@@ -248,7 +248,7 @@ S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  return[h('b',{},`${who} asks for your approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()})))]};
 /* a call of yours that waits at the gate (the view's `gates`): for whom, and whether they can answer now. The one named
    first is the first of the project's approvers it waits for; one whose computers Huddle cannot reach is offline */
-S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
+S.gateWait=w0=>{/* one asked while their computer was on may have gone since: the team view says who is away now */const away=n=>(C.view()?.projects||[]).some(P=>P.people?.some(q=>q.name===n&&!q.me&&q.online===false)),ap=(w0.approvers||[]).map(a=>a.online&&away(a.name)?{...a,online:false}:a),pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
  const rank=a=>{const i=pol.indexOf(a.name);return i<0?99:i},L=[...ap].sort((a,b)=>rank(a)-rank(b)),first=L[0]?.name,off=L.filter(a=>!a.online),on=L.filter(a=>a.online&&a.name!==first);
  const since=a=>a.since?(D.today(a.since)?` since ${C.hm(a.since)}`:` since ${D.day(a.since)}`):'';
  const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?`If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].filter(Boolean).join(' ');
