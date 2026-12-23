@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS key_checks (
     at INTEGER NOT NULL,
     entry INTEGER NOT NULL DEFAULT 0,
     confirmed INTEGER NOT NULL DEFAULT 0,
+    mine INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (team, endpoint)
 );
 CREATE TABLE IF NOT EXISTS activity (
@@ -542,6 +543,11 @@ impl Store {
         // not count: they get 0, and are kept only so `huddle verify` can say why the mark went away.
         if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='confirmed'")?.exists([])? {
             db.execute("ALTER TABLE key_checks ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0", [])?;
+        }
+        // The `ts` of this machine's own member entry when the words were compared (see `Daemon::key_checks`). Rows
+        // from before it get 0: for those the time of the comparison is all there is.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('key_checks') WHERE name='mine'")?.exists([])? {
+            db.execute("ALTER TABLE key_checks ADD COLUMN mine INTEGER NOT NULL DEFAULT 0", [])?;
         }
         // The label a session's events carry, fixed when it is first logged (see `activity_next`).
         if !db.prepare("SELECT 1 FROM pragma_table_info('activity_sessions') WHERE name='label'")?.exists([])? {
@@ -1261,6 +1267,15 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The `ts` of this machine's own member entry when each machine of `team` was marked as compared (0: not known,
+    /// a mark from before it was recorded), for marks made through the window.
+    pub fn key_check_mine(&self, team: &str) -> Result<HashMap<String, i64>> {
+        let mut st =
+            self.db.prepare_cached("SELECT endpoint, mine FROM key_checks WHERE team = ?1 AND confirmed = 1")?;
+        let rows = st.query_map([team], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Whether `team` holds marks for `person` made before marks needed a confirmation window.
     pub fn legacy_key_checks(&self, team: &str, person: &str) -> Result<bool> {
         let mut st =
@@ -1277,14 +1292,15 @@ impl Store {
         machines: &[(iroh::EndpointId, i64)],
         digest: &str,
         at: i64,
+        mine: i64,
     ) -> Result<()> {
         let transaction = self.db.unchecked_transaction()?;
         transaction.execute("DELETE FROM key_checks WHERE team = ?1 AND person = ?2", params![team, person])?;
         for (e, entry) in machines {
             transaction.execute(
-                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at, entry, confirmed) VALUES (?1, \
-                 ?2, ?3, ?4, ?5, ?6, 1)",
-                params![team, e.to_string(), person, digest, at, entry],
+                "INSERT OR REPLACE INTO key_checks (team, endpoint, person, digest, at, entry, confirmed, mine) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7)",
+                params![team, e.to_string(), person, digest, at, entry, mine],
             )?;
         }
         transaction.commit()?;
@@ -2616,8 +2632,8 @@ mod tests {
         let store = Store::open(Path::new(":memory:"), temp_inbox()).unwrap();
         let k = |b: u8| iroh::SecretKey::from_bytes(&[b; 32]).public();
         let (b1, b2, b3, c1) = (k(1), k(2), k(3), k(4));
-        store.put_key_checks("t/f", "bob", &[(b1, 11), (b2, 12)], "d1", 1).unwrap();
-        store.put_key_checks("t/f", "carol", &[(c1, 13)], "d2", 2).unwrap();
+        store.put_key_checks("t/f", "bob", &[(b1, 11), (b2, 12)], "d1", 1, 0).unwrap();
+        store.put_key_checks("t/f", "carol", &[(c1, 13)], "d2", 2, 0).unwrap();
         let got = store.key_checks("t/f").unwrap();
         assert_eq!(got.len(), 3);
         assert_eq!(
@@ -2625,13 +2641,13 @@ mod tests {
             (&("bob".into(), 11, true), &("bob".into(), 12, true), &("carol".into(), 13, true))
         );
         // Verifying again replaces the person's whole set, and leaves others'.
-        store.put_key_checks("t/f", "bob", &[(b3, 14)], "d3", 3).unwrap();
+        store.put_key_checks("t/f", "bob", &[(b3, 14)], "d3", 3, 0).unwrap();
         let got = store.key_checks("t/f").unwrap();
         assert_eq!(got.keys().filter(|e| got[*e].0 == "bob").collect::<Vec<_>>(), vec![&b3]);
         assert_eq!(got.get(&c1).map(|r| r.0.as_str()), Some("carol"));
         // Another team (or a copy of this one under another founder) sees none of it.
         assert!(store.key_checks("t/other").unwrap().is_empty());
-        store.put_key_checks("t/other", "bob", &[(b1, 11)], "d4", 4).unwrap();
+        store.put_key_checks("t/other", "bob", &[(b1, 11)], "d4", 4, 0).unwrap();
         assert_eq!(store.key_checks("t/f").unwrap().get(&b1), None);
         // Forgetting a person drops theirs only, in that team only.
         assert_eq!(store.forget_key_checks("t/f", "bob").unwrap(), 1);
@@ -3238,7 +3254,7 @@ mod tests {
         assert!(store.legacy_key_checks("t/f", "bob").unwrap());
         assert!(!store.legacy_key_checks("t/f", "carol").unwrap());
         // A mark made now replaces it and counts.
-        store.put_key_checks("t/f", "bob", &[(b1, 5)], "d2", 2).unwrap();
+        store.put_key_checks("t/f", "bob", &[(b1, 5)], "d2", 2, 0).unwrap();
         assert_eq!(store.key_checks("t/f").unwrap().get(&b1), Some(&("bob".to_string(), 5, true)));
         assert!(!store.legacy_key_checks("t/f", "bob").unwrap());
         drop(store);

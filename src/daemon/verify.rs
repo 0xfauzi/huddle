@@ -19,17 +19,27 @@ impl Daemon {
     /// a window count: older ones could have been written by any local process (DESIGN.md, "Confirming in person").
     pub(super) fn key_checks(&self, team: &TeamState) -> HashMap<EndpointId, verify::Record> {
         let key = verify::team_key(&team.id, &team.founder);
-        let (rows, times) = {
+        let (rows, times, then) = {
             let g = self.inner.lock().unwrap();
-            (g.store.key_checks(&key).unwrap_or_default(), g.store.key_check_times(&key).unwrap_or_default())
+            (
+                g.store.key_checks(&key).unwrap_or_default(),
+                g.store.key_check_times(&key).unwrap_or_default(),
+                g.store.key_check_mine(&key).unwrap_or_default(),
+            )
         };
         // Words compared before this machine left the team and came back are not current: the other side compared
-        // them with the entry this machine had then, and forgot them when it left.
+        // them with the entry this machine had then, and forgot them when it left. Compared with the entry this
+        // machine had when the words were compared, never by time: this machine's entry carries the clock of the
+        // machine that let it in, the comparison this machine's own.
         let mine = team.members.get(&self.key.public().to_string()).map(|m| m.body.ts);
         rows.into_iter()
             .filter(|(_, (_, _, confirmed))| *confirmed)
             .map(|(e, (person, entry, _))| {
-                let since_mine = mine.is_none_or(|t| times.get(&e.to_string()).is_none_or(|at| *at >= t));
+                let since_mine = mine.is_none_or(|t| match then.get(&e.to_string()).copied().unwrap_or(0) {
+                    // a mark from before this was recorded: its time is all there is
+                    0 => times.get(&e.to_string()).is_none_or(|at| *at >= t),
+                    was => was == t,
+                });
                 let current =
                     since_mine && team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
                 (e, verify::Record { person, current })
@@ -121,7 +131,9 @@ impl Daemon {
         // Each machine with the member entry it has now: if it leaves the team and comes back, it has another.
         let machines: Vec<(EndpointId, i64)> =
             theirs.iter().map(|e| (*e, team.members.get(&e.to_string()).map_or(0, |m| m.body.ts))).collect();
-        self.inner.lock().unwrap().store.put_key_checks(&key, person, &machines, digest, util::now_ms())?;
+        // This machine's own entry now: the comparison holds while it is the same (see `key_checks`).
+        let mine = team.members.get(&self.key.public().to_string()).map_or(0, |m| m.body.ts);
+        self.inner.lock().unwrap().store.put_key_checks(&key, person, &machines, digest, util::now_ms(), mine)?;
         let n = theirs.len();
         Ok(format!(
             "Verified {person}'s {n} machine{} on this machine. Your other machines verify on their own; {person} runs \
