@@ -203,7 +203,7 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | --- | --- | --- |
 | Someone wrote to them (their own mailbox, or "show it on their screen") | bob wrote to you; bob's api-claude wrote to you; bob answered you | the message, one line |
 | A session they may watch or drive runs, and waits for them to join | bob lets you watch api-claude (drive) | It runs now on bob's computer. Join it from Huddle's page. |
-| They are asked to approve | bob asks you to approve | bob's session api-claude wants to use Bash. Answer by 14:05. |
+| They are asked to approve | bob asks you to approve | bob's session api-claude wants to run git push. Answer by 14:05. |
 | Their own agent asks for permission in a live session | api-claude asks you | Claude Code wants to use Bash in api-claude. Only you can answer. |
 | The wheel was given to them | bob lets you drive api-claude | You drive now: what you write goes to the agent. |
 | The wheel was taken back (not when they gave it back) | You no longer drive api-claude | bob drives it again. What you write is a suggestion. |
