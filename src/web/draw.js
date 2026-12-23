@@ -416,7 +416,7 @@ D.axis=(box,labels,o={})=>{const placed=[],em=o.em||6.9,G=o.gap??6;
    o.x, a second line, under them. o.on: pressing the name opens the person; o.off: away or out (the name grey);
    o.act: [words, f], one underlined thing to do, at the row's right. Place it with D.at at (nameX, y of the strand). */
 D.who=(name,phrase,o={})=>{const you=o.you??(C.me&&name===C.me()),r=h('div',{cls:'tm-r'+(o.off?' off':'')+(o.x?' two':'')+(o.cls?' '+o.cls:''),'data-who':name});r.style.setProperty('--who',D.col(name));
- r.append(h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:'+name,on:o.on||null,'aria-expanded':o.open==null?null:String(!!o.open),'aria-label':o.aria||null},you?'You':name),phrase?h('span',{cls:'d'},phrase):null,o.act?h('button',{cls:'tm-do',on:o.act[1]},o.act[0]):null));
+ r.append(h('div',{cls:'l1'},h('button',{cls:'nm','data-k':'nm:'+name,on:o.on||null,'aria-expanded':o.open==null?null:String(!!o.open),'aria-label':o.aria||null},you?'You':name),phrase?h('span',{cls:'d'},phrase):null,o.act?h('button',{cls:'tm-do',on:o.act[1],'aria-label':o.act[2]||null},o.act[0]):null));
  if(o.x){const x=h('p',{cls:'x'+(o.xb?' b':'')},o.x);if(o.xl)x.append(' ',D.lnk(o.xl[0],o.xl[1],o.xl[2]?{'aria-label':o.xl[2]}:undefined));r.append(x)}return r};
 /* TITLE WITH ITS LINE: a session's name and, after it (o.big: under it, larger), the line of what was asked. On the
    Team drawing it stands just above where its strand begins. o.day: the project day's form (design10): the name, the
