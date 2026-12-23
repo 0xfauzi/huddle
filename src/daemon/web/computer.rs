@@ -658,6 +658,7 @@ impl Daemon {
             crate::team::TeamState::found(name, "nobody", &self.machine, &self.key)
         });
         let key = crate::relay::team_key(&team);
+        let began = std::time::Instant::now();
         // `serves`: Huddle's own relay, and whether it lets this team in; null for another relay. A relay that answered
         // never reads as one that did not.
         let tested = async {
@@ -681,7 +682,9 @@ impl Daemon {
         };
         reply_json(match tested.await {
             Ok((ok, serves, said)) => {
-                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key })
+                // `ms`: how long the test took, asked and answered, as the page says it ("Reached it in 38 ms").
+                let ms = began.elapsed().as_millis() as u64;
+                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key, "ms": ms })
             }
             Err(e) => {
                 let said = format!("{e:#}");

@@ -581,7 +581,7 @@ function post(c, url, b) {
       return confirmFor(c, () => { c.folders_off = c.folders_off.filter(f => f !== b.folder); restart(c); }, 'Huddle starts again.');
     }
     case '/api/relay': return confirmFor(c, () => { t.relay = b.relay || (b.url ? { kind: 'own', url: b.url } : { kind: 'none' }); restart(c); }, 'Huddle starts again with the new relay.');
-    case '/api/relay/test': return c.relayTest === 'ok' && !/fail|bad/.test(b.url) ? { ok: true, ms: 38, said: `Reached ${b.url} in 38 ms. It is a Huddle relay.` } : { ok: false, said: `Nothing answered at ${b.url} on port 443.` };
+    case '/api/relay/test': return c.relayTest === 'ok' && !/fail|bad/.test(b.url) ? { ok: true, answered: true, serves: true, ms: 38, said: 'It answered, and it serves your team.' } : { ok: false, said: `Nothing answered at ${b.url} on port 443.` };
     case '/api/sessions/new': return confirmFor(c, () => { const id = 's' + (W.seq++); const repo = (c.ran.find(r => r.folder === b.folder) || {}).repo || 'acme/payments', pj = (t.projects.find(p => p.repos.includes(repo)) || { name: 'payments-api' }).name; W.sessions.push(ses(id, path.basename(b.folder) + '-' + id, P, c.machine, pj, now(), null, { live: true, folder: b.folder, repo, text: 'Started live from the page.' })); change(); }, 'Started. People in the project can join.');
     case '/api/history/clear': c.history = { ...c.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, snapshot_bytes: 0, oldest: null }; return { said: 'Deleted what was kept.', history: c.history };
     case '/api/health/repair': if (b.repairs.includes('agents')) return confirmFor(c, () => { c.health = 'fine'; }, 'Put back.'); return { said: 'The agents\u2019 settings were as they should be.' };
