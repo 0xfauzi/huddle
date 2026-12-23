@@ -1225,6 +1225,8 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #comp .less9 .sure{scroll-margin-bottom:28px}
 /* an opened section can stand at the top of the screen, however short */
 #comp .sec9[data-scroll]{min-height:calc(100vh - 110px)}
+/* the folders kept off: the session's arrive form also names a .fold9 (its folded turns); here it is a plain block */
+#comp .fold9{align-self:auto;padding:0;min-width:0}#comp .fold9 .fl .lnk{font-size:16px}#comp .fold9>.row9 .lnk{font-size:15px}
 /* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
 .cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1;background:var(--bg);box-shadow:0 0 0 4px var(--bg)}
 .cv-tn>span{display:block}

@@ -7,7 +7,11 @@ const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.computer=S;
 let M=null,Doc=null,Rec=null,err=null,loading=null;
 const ui={will:{},open:null,saved:null,connecting:null,sure:null,folders:false,folderTyped:'',folderPick:null,relayTyped:'',reach:'',said:{},check:null,range:'today and yesterday',licence:null,gone:false};
-async function load(){if(loading)return loading;loading=(async()=>{try{const[m,st]=await Promise.all([API.computer(),API.state().catch(()=>null)]);M=m;if(st)HUD.state=st;err=null}catch(e){err=e.message}try{Doc=tidy(await following(API.doctor()))}catch(e){Doc=null}loading=null;C.redraw()})();return loading}
+/* this computer is read and drawn at once; the checks, which take seconds (they reach teammates' computers), run beside
+   it and are drawn when they end. A saved setting reads the computer again, not the checks. */
+let docLoading=null;
+async function load(checks=true){if(!loading)loading=(async()=>{try{const[m,st]=await Promise.all([API.computer(),API.state().catch(()=>null)]);M=m;if(st)HUD.state=st;err=null}catch(e){err=e.message}loading=null;C.redraw()})();const l=loading;if(checks||!Doc)runChecks();return l}
+function runChecks(){if(docLoading)return docLoading;docLoading=(async()=>{let d=null;try{d=await following(API.doctor())}catch(e){}if(loading)await loading;Doc=d?tidy(d):null;docLoading=null;C.redraw()})();return docLoading}
 /* another window or another person may change this computer's settings: while this screen is in view they are read
    again every few seconds, and when the window comes back to the front. Drawn again only when something changed,
    and never under a field being typed in. */
@@ -21,13 +25,13 @@ S.open=o=>{ui.open=o.open||null;ui.sure=null;load()};
 S.refresh=()=>load();
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
 S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{},!P?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
-S.confirmed=(where,s)=>{if(where.startsWith('set:')&&s.state==='confirmed'){ui.saved=where.slice(4);ui.less=false}if(where.startsWith('set:')&&s.state!=='confirmed')ui.saved=null;if(where.startsWith('agent:'))ui.connecting=null;if(where==='fix')Doc=null;load()};
+S.confirmed=(where,s)=>{if(where.startsWith('set:')&&s.state==='confirmed'){ui.saved=where.slice(4);ui.less=false}if(where.startsWith('set:')&&s.state!=='confirmed')ui.saved=null;if(where.startsWith('agent:'))ui.connecting=null;if(where==='fix')Doc=null;load(where==='fix'||where==='service'||where.startsWith('agent:'))};
 const said=(k,t)=>{ui.said[k]=t;C.redraw()};
 /* a change starts: the last note goes, as it no longer says what is true. Saved at once, a setting that shares
    something shares less (more goes through Huddle's window), and says so; confirmed in the window, it says Saved. A
    window that cannot open now is said under the sentence. */
 async function set(key,value){(ui.ask||(ui.ask={}))[key]=value;ui.saved=null;ui.said['set:'+key]=null;const r=await D.ask('set:'+key,API.setting(key,value));
- if(r.ok&&!r.confirm&&!r.restart){ui.saved=key;ui.less=SHARING.has(key);await load()}else{if(!r.ok)ui.said['set:'+key]=winSaid(r.error);C.redraw()}}
+ if(r.ok&&!r.confirm&&!r.restart){ui.saved=key;ui.less=SHARING.has(key);await load(false)}else{if(!r.ok)ui.said['set:'+key]=winSaid(r.error);C.redraw()}}
 /* Huddle's window refused to open: why, in the page's words, so the person knows what to do */
 const winSaid=e=>/Another confirmation window is open/i.test(e||'')?'Huddle\u2019s window is already open for another change. Answer or close it first.':/confirmation windows were opened/i.test(e||'')?'Huddle\u2019s window opened three times in the last 10 minutes. Wait a few minutes, then try again.':String(e||'Huddle could not open its window.')
 /* a setting that shares something saved without Huddle's window: it shares less, and says so (as agreed) */
@@ -189,18 +193,18 @@ async function connect(a){ui.said['agent:'+a.id]=null;C.redraw();const r=await D
 /* folders kept off the network */
 function folders(){const s=M.settings,b=h('div',{cls:'fold9'});
  if(s.folders_off.length)b.append(h('p',{cls:'sent2'},'Sessions in these folders stay off the network:'));
- for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?h('span',{cls:'nwn'},'Putting it back needs Huddle\u2019s window, which cannot open on this computer.'):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load()},{'aria-label':`Put ${f} back on the network`})))}
+ for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?h('span',{cls:'nwn'},'Putting it back needs Huddle\u2019s window, which cannot open on this computer.'):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load(false)},{'aria-label':`Put ${f} back on the network`})))}
  const seen=(M.folders_seen||[]).filter(f=>!s.folders_off.includes(f));
  b.append(h('p',{cls:'sent2'+(s.folders_off.length?' m9t':'')},s.folders_off.length?'Keep another folder off.'+(seen.length?' Folders your sessions ran in:':''):'Keep a folder off the network'+(seen.length?'. Folders your sessions ran in:':':')));
  if(seen.length)b.append(h('div',{cls:'opts9 big',role:'group','aria-label':'Folders your sessions ran in'},seen.map(f=>h('button',{cls:'mono','aria-pressed':String(ui.folderPick===f),on:()=>{ui.folderPick=f;ui.folderTyped='';C.redraw()}},f))));
  b.append(D.field('sm mono mw','A folder\u2019s full path',{placeholder:'or type the folder\u2019s full path',value:ui.folderTyped,input:v=>{ui.folderTyped=v;ui.folderPick=null},max:4096}));
- b.append(ui.said.folder?D.done(ui.said.folder):null,D.row(D.btn('Keep it off',async()=>{const f=ui.folderPick||ui.folderTyped.trim();if(!f){C.say('Choose a folder first.');return}const r=await D.ask('set:folder',API.folderOff(f));if(r.ok){ui.folderPick=null;ui.folderTyped='';said('folder',r.said||`Saved. Sessions in ${f} stay off the network.`);load()}},'k s'),D.lnk('Done',()=>{ui.folders=false;ui.said.folder=null;C.redraw()})));
+ b.append(ui.said.folder?D.done(ui.said.folder):null,D.row(D.btn('Keep it off',async()=>{const f=ui.folderPick||ui.folderTyped.trim();if(!f){C.say('Choose a folder first.');return}const r=await D.ask('set:folder',API.folderOff(f));if(r.ok){ui.folderPick=null;ui.folderTyped='';said('folder',r.said||`Saved. Sessions in ${f} stay off the network.`);load(false)}},'k s'),D.lnk('Done',()=>{ui.folders=false;ui.said.folder=null;C.redraw()})));
  return b}
 
 /* health: one line unless something waits. Huddle checks when asked: reading the checks runs them. */
 function health(){const b=h('div',{});
  /* while Every check is open, the run is drawn there, and here the last answer stays */
- if(ui.checking&&!(ui.open==='health'&&Doc)||!Doc){if(!loading&&!ui.checking)return D.say('Not checked yet.','m');b.append(checkingNow());return b}
+ if(ui.checking&&!(ui.open==='health'&&Doc)||!Doc){if(!docLoading&&!ui.checking)return D.say('Not checked yet.','m');b.append(checkingNow());return b}
  const bad=Doc.checks.filter(c=>c.state==='problem'),un=Doc.checks.filter(c=>c.state==='unknown');
  const all=D.lnk('See every check',()=>toggle('health'),{'aria-expanded':String(ui.open==='health')});
  /* something waits: the verdict, each problem behind the black rule with what puts it right, then what could not be
@@ -245,6 +249,8 @@ const problemSaid=c=>{const ti=String(c.title||''),t=whose(ti)?`${whose(ti)}\u20
    nothing to do, kept for the report. */
 function tidy(d){if(!d?.checks)return d;for(const c of d.checks){const t=String(c.title||''),ag=agentOf(c);
   if(ag&&ag.state==='found'&&!(ag.spans||[]).length&&!ag.last_hook){c.state='info';continue}
+  /* no agent here is connected yet: that none has reached Huddle is no news, and the agents' rows say Connect */
+  if(/^hook events$/i.test(t)&&c.state==='unknown'&&!(M?.agents||[]).some(a=>a.state==='connected'||a.state==='unfinished'||(a.spans||[]).length)){c.state='info';continue}
   if(c.state==='problem'&&whose(t)&&/^not connected/.test(String(c.detail||''))){const mc=t.split('/')[1],n=(M?.net||[]).find(x=>x.machine===mc);
    c.state='unknown';c.todo=null;c.detail=`did not answer; it is offline${n?.since?` since ${C.hm(n.since)}`:''}, so that says nothing about the network`}
   else if(c.state==='unknown'&&/: hosted by$/i.test(t))c.state='info'}
@@ -347,7 +353,7 @@ function more(){const s=M.settings,os=HUD.state?.os,sec=h('section',{cls:'sec9 m
   sent('What sessions did: ',numW(s.activity_keep_days,'Days kept',v=>set('activity.keep_days',v),{min:1,max:365,more:'days'}),' days, at most ',numW(s.max_events,'Events kept',v=>set('activity.max_events',v),{min:1000,max:1000000,wide:1,more:'events'}),' events. Two sessions are changing the same file when they touch it within ',D.num(s.overlap_minutes,'Minutes',v=>set('activity.overlap_minutes',v),{min:1,max:1440}),' minutes.',saved('activity.keep_days')||saved('activity.max_events')||saved('activity.overlap_minutes')),
   sent('The turns of sessions you were in: ',numW(s.history_keep_days,'Days the turns are kept',v=>set('history.keep_days',v),{min:0,max:3650,more:'days'}),' days, on this computer only. ',ui.sure==='history'?null:D.lnk('Delete them now',()=>{ui.sure='history';C.redraw()}),saved('history.keep_days')),
   ui.said.history?D.done(ui.said.history):null,
-  ui.sure==='history'?D.sure('Delete the turns of every session you were in, from this computer?','Copies on teammates\u2019 computers stay.','Delete them',async()=>{const r=await D.ask('history',API.historyClear());ui.sure=null;if(r.ok){said('history',r.said||'Deleted. Nothing is kept now.');load()}},'Keep them',()=>{ui.sure=null;C.redraw()}):null],keep);
+  ui.sure==='history'?D.sure('Delete the turns of every session you were in, from this computer?','Copies on teammates\u2019 computers stay.','Delete them',async()=>{const r=await D.ask('history',API.historyClear());ui.sure=null;if(r.ok){said('history',r.said||'Deleted. Nothing is kept now.');load(false)}},'Keep them',()=>{ui.sure=null;C.redraw()}):null],keep);
  const net=h('div',{cls:'net9'});requestAnimationFrame(()=>{if(net.isConnected)netDraw(net)});
  row([g('Network'),HUD.state?.relays?relayBlock():null,
   sent('Teammates reach this computer on ',s.port?['port ',D.num(s.port,'Port',v=>set('port',v),{min:1024,max:65535,wide:1})]:pick9('any free port',['any free port','port 41641'],v=>{if(v!=='any free port')set('port',41641)},'Port'),'. ',s.port?D.lnk('Use any free port',()=>set('port',null)):null,saved('port'),' A debug log is ',pick9(s.debug_log?'written':'not written',[[false,'not written'],[true,'written']],v=>set('debug_log',v),'Debug log'),'.',saved('debug_log'))],net);
