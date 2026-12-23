@@ -323,6 +323,9 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-top{display:flex;align-items:flex-start;gap:40px;margin-top:34px}
 .tm-lede{font-size:clamp(28px,2.9vw,42px);line-height:1.12;letter-spacing:-.035em;font-weight:500;margin:0;flex:1;max-width:22em;text-wrap:balance;overflow-wrap:anywhere}
 .tm-lede span{color:var(--mid)}
+/* a headline the page puts the keyboard on (on arrival, after a panel closes) is a place to start reading from, not a
+   control: no ring round it, on any screen (a ring round the whole sentence read as something to press) */
+#p9 h1[tabindex="-1"]:focus,#p9 h1[tabindex="-1"]:focus-visible{outline:none}
 .tm-waits{width:380px;flex:none;display:flex;flex-direction:column;gap:18px;padding-top:6px}
 .tm-wait{border-left:3px solid var(--ink);padding:1px 0 2px 16px}
 .tm-wait p{margin:0 0 10px;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
