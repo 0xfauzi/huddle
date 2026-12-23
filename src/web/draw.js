@@ -111,16 +111,16 @@ const like9=(a,n,inner)=>{for(const x of[...a.attributes])if(!n.hasAttribute(x.n
 D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);const a=document.activeElement;
  if(!a||a===root||!root.contains(a)){root.replaceChildren(...nodes);return false}
  const m=desc9(a,root),inNew=s=>nodes.flatMap(n=>n.nodeType!==1?[]:[...(n.matches(s)?[n]:[]),...n.querySelectorAll(s)]),n=find9(m,inNew);
- if(root.moveBefore){const old=[...root.childNodes],put=t=>{t.parentNode.moveBefore(a,t);t.remove();like9(a,t,true)};root.append(...nodes);
+ /* the old control stands in for its twin only when the twin holds text alone (or is a field): code that drew the twin
+    may still measure or read what is inside it (start.js reads an agent row's name), which must stay the twin's own.
+    Else, and where moveBefore is missing, the new drawing goes in whole and the keyboard is put on the twin. */
+ const ok=t=>FIELD9.test(t.tagName)||!t.firstElementChild;
+ if(root.moveBefore&&!(n&&!ok(n))){const old=[...root.childNodes],put=t=>{t.parentNode.moveBefore(a,t);t.remove();like9(a,t,true)};root.append(...nodes);
   try{if(n)put(n);else{const pk=h('div',{css:'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden'});root.append(pk);pk.moveBefore(a,null);
    queueMicrotask(()=>{/* (a later redraw placed it already, or the screen put the keyboard elsewhere on purpose) */if(!pk.contains(a)||document.activeElement!==a){pk.remove();return}let t=find9(m,s=>[...root.querySelectorAll(s)].filter(x=>!pk.contains(x)));
-    try{if(t)put(t)}catch(e){t=null}pk.remove();if(!t)lost?.()})}}catch(e){}
+    try{if(t&&ok(t))put(t);else t=null}catch(e){t=null}pk.remove();if(!t)lost?.()})}}catch(e){}
   for(const o of old)if(o!==a&&o.isConnected&&o.parentNode===root)o.remove();if(document.activeElement===a)return true;lost?.();return true}
- if(!n){root.replaceChildren(...nodes);return false}
- const up=(e,top)=>{const c=[];for(;e&&e!==top;e=e.parentNode)c.push(e);return e===top?c:null},tmp=document.createElement('div');tmp.append(...nodes);const A=up(a,root),B=up(n,tmp);
- if(!A||!B||A.length!==B.length||A.some((x,i)=>x.tagName!==B[i].tagName)){root.replaceChildren(...tmp.childNodes);return false}
- for(let i=A.length-1;i>=0;i--){const o=A[i],nw=B[i],P=o.parentNode,kids=[...nw.parentNode.childNodes],at=kids.indexOf(nw);for(const c of[...P.childNodes])if(c!==o)c.remove();o.before(...kids.slice(0,at));o.after(...kids.slice(at+1));like9(o,nw,!i)}
- return document.activeElement===a};
+ root.replaceChildren(...nodes);return false};
 D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1,ra=inside?a.getBoundingClientRect():null,box=inside?a.closest('aside[id]')?.id:null;
  /* the control and its twin: kept in place (graft); else found again here, now or once the drawing is whole */
  const again=()=>{let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
