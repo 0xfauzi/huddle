@@ -1030,12 +1030,26 @@ impl Daemon {
         }
         let b = &p.signed.body;
         let note = format!("{} dropped it", self.person);
-        let told = self.send_joined(&p.signed.by, None, Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note });
+        let told = self.send_joined(
+            &p.signed.by,
+            None,
+            Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note },
+        );
         // Said as it is: the guest's computer heard it now, or hears what became of it when its link is back.
         Ok(if told {
-            format!("Set {}'s {} aside. Nothing of it went in; {} sees that under what they wrote.", b.guest, b.role.noun(), b.guest)
+            format!(
+                "Set {}'s {} aside. Nothing of it went in; {} sees that under what they wrote.",
+                b.guest,
+                b.role.noun(),
+                b.guest
+            )
         } else {
-            format!("Set {}'s {} aside. Nothing of it went in; {}'s computer is not connected now.", b.guest, b.role.noun(), b.guest)
+            format!(
+                "Set {}'s {} aside. Nothing of it went in; {}'s computer is not connected now.",
+                b.guest,
+                b.role.noun(),
+                b.guest
+            )
         })
     }
 

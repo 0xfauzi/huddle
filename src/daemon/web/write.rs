@@ -461,9 +461,8 @@ impl Daemon {
                         let rem = remotes.get(machine);
                         let running = rec.agent == "person"
                             || rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
-                        let turns_only = rem.is_some_and(|r| {
-                            r.presence.sessions.iter().any(|s| s.name == rec.name && s.turns_only)
-                        });
+                        let turns_only =
+                            rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name && s.turns_only));
                         let pull = rem.is_some_and(|r| {
                             r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
                         });
