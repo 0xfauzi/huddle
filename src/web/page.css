@@ -966,6 +966,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-bar{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 28px;margin-top:26px}
 .cv-say{margin:0;font-size:19px;line-height:30px;letter-spacing:-.012em}
 .cv-date{color:var(--mid)}
+.cv-say .opts9{margin-right:0}
 .cv-steps{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;align-items:baseline}
 .cv-steps .lnk{font-size:15px;display:inline-flex;align-items:center;min-height:24px}
 .cv-copy.cv-done{color:var(--ink);text-decoration-color:var(--ink)}
