@@ -236,8 +236,10 @@ D.pin=(x,y,who,o={})=>{const M=o.M||D.M(o.size);return tag(sv('circle',{cx:f1(x)
 D.ring=(x,y,who,o={})=>{if(typeof o==='number')o={r:o};if(typeof who==='string'&&/^(var\(|#|rgb)/.test(who)){o={...o,col:who};who=null}const M=o.M||D.M(o.size);return tag(sv('circle',{cx:f1(x),cy:f1(y),r:o.r??M.ring,class:'tm-ring',style:`stroke:${ink(who,o)};stroke-width:${o.sw??M.ringW}`}),who,'tm-ring')};
 /* the curve by which a strand leaves its row and settles on a lane: level where it leaves and where it arrives; its
    weight goes from w0 to w1. Returns the ribbon; D.ring at (x1, y1) says it joined there. */
-D.join=(x0,y0,x1,y1,who,o={})=>{const M=o.M||D.M(o.size),w0=o.w0??M.hair,w1=o.w1??M.in,pts=[];
- for(let i=0;i<=32;i++){const u=i/32,e=sst(u);pts.push({x:x0+(x1-x0)*u,y:y0+(y1-y0)*e,w:w0+(w1-w0)*sst((u-.75)/.25)})}return D.ribbon(pts,who,{flat:o.flat??'both',col:o.col,cls:o.cls})};
+/* o.lead: the points of the strand it goes on from (D.strand's pts, ending at x0): one path from the strand into the
+   curve, which leaves at the strand's end weight and takes its own over its first eighth, so no joint shows */
+D.join=(x0,y0,x1,y1,who,o={})=>{const M=o.M||D.M(o.size),L=o.lead?.length?o.lead:null,w0=L?L[L.length-1].w:o.w0??M.hair,w1=o.w1??M.in,pts=L?[...L]:[];
+ for(let i=L?1:0;i<=32;i++){const u=i/32,e=sst(u);pts.push({x:x0+(x1-x0)*u,y:y0+(y1-y0)*e,w:w0+(w1-w0)*(L?sst(u/.12):sst((u-.75)/.25))})}return D.ribbon(pts,who,{flat:o.flat??(L?'end':'both'),col:o.col,cls:o.cls})};
 /* AWAY: a ring at the end of a strand, where Huddle last saw them; a grey hair runs on to `to` (now) */
 D.away=(x,y,who,o={})=>{const M=o.M||D.M(o.size),out=[];if(o.to!=null&&o.to>x+1)out.push(tag(sv('path',{d:`M${f1(x)} ${f1(y)}H${f1(o.to)}`,class:'tm-hair',style:`stroke:var(--life);stroke-width:${M.hair}`}),who,'tm-hair tm-life'));
  out.push(D.ring(x,y,who,{M}));return out};

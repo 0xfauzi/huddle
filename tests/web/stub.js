@@ -503,7 +503,7 @@ function sum(c, q) {
 }
 function agentsNow(c) {
   const since = now() - 14 * DAY;
-  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), spans: (a.spans || a.sessions.map(x => ({ start: x, last: x + 40 * MIN, ended: true, turns: [] }))).filter(x => x.last >= since), connected_at: a.connected_at || null, last_hook: a.last_hook || (a.sessions.length ? Math.max(...a.sessions) : null) })),
+  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), spans: (a.spans || a.sessions.map(x => ({ start: x, last: x + 40 * MIN, ended: true, turns: [] }))).filter(x => x.last >= since), connected_at: a.connected_at || null, last_hook: a.last_hook || (a.sessions.length ? Math.max(...a.sessions) : null) })),
     not_found: c.agents.missing, service: c.service, since };
 }
 function health(c, peer) {
