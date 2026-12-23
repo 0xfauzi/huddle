@@ -147,7 +147,9 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
    if(!narrow&&!t.live&&t.ex<c.nowX+4&&t.ex+t.ew>c.nowX-6){t.ex=c.nowX+10;t.ew+=t.ex-t.x2}}
   /* lanes: each thread takes the lane nearest the strand that is free from its words before it to its words after */
   let nUp=0,nDn=0;
-  for(const side of['they','you']){const L=[];const list=it.filter(q=>q.side===side).sort((a,b)=>(b.g.state==='give')-(a.g.state==='give')||(b.live-a.live)||a.g.issued_at-b.g.issued_at);
+  for(const side of['they','you']){const L=[];/* the newest right nearest the strand: it rises after the others, so it crosses none of them, and a right just given
+     stays where its preview was */
+  const list=it.filter(q=>q.side===side).sort((a,b)=>(b.g.state==='give')-(a.g.state==='give')||(b.live-a.live)||b.g.issued_at-a.g.issued_at);
    for(const t of list){let k=0;const a=t.x1-(t.after?0:t.lw+10),b=t.x2+(narrow?14:t.ew+18);
     if(t.g.state==='give'){t.lane=1;L[0]=b;nUp=Math.max(nUp,1);continue}
     while(L[k]!=null&&L[k]>a)k++;L[k]=b;t.lane=k+1;if(side==='they')nUp=Math.max(nUp,k+1);else nDn=Math.max(nDn,k+1)}}
