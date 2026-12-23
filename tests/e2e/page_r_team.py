@@ -2,7 +2,9 @@
 world runs on its own clock).
 
     python3 tests/e2e/page_r_team.py up WORLD      builds WORLD in /tmp/rt-WORLD and keeps it running (touch stop)
-    python3 tests/e2e/page_r_team.py story         the Team story by clicks on the five, side by side with the rest
+
+It checks nothing by itself: it builds the worlds the Team screens are looked at in. The Team story by clicks is
+tests/e2e/page_team.py.
 
 Worlds, each looked at from alice's page:
 - five: a working Tuesday. alice hosts retry-timeouts, a live session bob and carol joined; the wheel went to bob at
@@ -29,9 +31,6 @@ import page_story  # noqa: E402
 from page_story import BIN, ROOT, Step, until, text_of  # noqa: E402
 import page_day  # noqa: E402
 from page_day import World, Session, Page, MIN, HOUR, DAY, real_ms  # noqa: E402
-
-PICS = os.environ.get("RT_PICS") or "/tmp/claude-0/s/695587826819/scratchpad/p9/built"
-
 
 def now_ms():
     return int(time.time() * 1000)
@@ -639,5 +638,7 @@ def up(name):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["up"]:
+    if sys.argv[1:2] == ["up"] and len(sys.argv) == 3:
         up(sys.argv[2])
+    else:
+        sys.exit(__doc__.split("\n\n")[1])

@@ -225,7 +225,9 @@ def part_host():
         r = poll(P, "alice", "hosting(0,0)", lambda r: (hosted_of(r, sid) or {}).get("waiting"))
         code2 = hosted_of(r, sid)["waiting"][0]["code"]
         d = api(P, "alice", f"hostDrop({json.dumps(code2)})")
-        P.check("alice drops a suggestion, at once", "Dropped" in (d.get("said") or ""), d)
+        P.check("alice drops a suggestion, at once: nothing of it went in, and bob is told",
+                "Set bob\u2019s suggestion aside" in (d.get("said") or "").replace("'", "\u2019")
+                and "Nothing of it went in" in (d.get("said") or ""), d)
         words_ok(P, "dropping", d.get("said"))
         r = poll(P, "bob", "hosting(0,0)", lambda r: any(x.get("state") == "ignored" for x in r["rows"]))
         P.check("bob's Huddle hears that alice dropped it", any(x.get("state") == "ignored" for x in r["rows"]), r["rows"])
@@ -825,12 +827,28 @@ def part_screens():
                 "src" in out.split(txt.strip()[-6:])[-1] and "bob" in out, out[-900:])
         P.see("bob", "copied", ms=20000)
         look(P, "bob", "copied")
+        # a second suggestion, which she drops: bob is told nothing of it reached Claude Code
+        P.fill("bob", "Your suggestion", "Use the Bash tool to run: rm -rf src.")
+        P.click("bob", "Suggest to alice")
+        P.see("alice", "rm -rf src", ms=20000)
+        P.click("alice", "Drop")
+        P.see("alice", "Dropped at", ms=10000)
+        P.see("bob", "alice did not take it", ms=20000)
+        P.check("... a dropped suggestion is gone from what waits, on her side",
+                "Copy for Claude Code" not in P.text("alice"), P.text("alice")[-1500:])
+        look(P, "bob", "dropped")
 
         # she lets bob drive, then takes the wheel back
         P.click("alice", "Let bob drive")  # the pill at bob's strand
+        P.click("alice", "How long bob drives: an hour. Change")
+        P.click("alice", "half an hour")
         P.click("alice", "Let bob drive")  # the one in the column, under how long
         w = P.confirm("alice")
         P.check("letting bob drive goes through Huddle's window", "bob" in w, w[:300])
+        P.see("bob", "You drive until", ms=20000)
+        d = [h["driver"] for h in api(P, "alice", "hosting(0,0)").get("hosted", []) if h.get("driver")]
+        P.check("... for the half hour picked in the sentence",
+                len(d) == 1 and 28 <= (d[0]["until"] - time.time() * 1000) / 60000 <= 30.5, d)
         P.see("bob", "You drive until", ms=20000)
         look(P, "alice", "driving")
         P.click("alice", "Take back")
@@ -885,3 +903,6 @@ if __name__ == "__main__":
     if bad or len(done) < len(want):
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(ps.TOP, ignore_errors=True)

@@ -557,6 +557,16 @@ async fn relay_check(url: String) -> Check {
                         ways.said()
                     ),
                 )
+            } else if crate::relay::untrusted_certificate(&url).await {
+                Check::problem(
+                    &what,
+                    &format!(
+                        "reached {how}: it answered, with a certificate this computer does not trust ({})",
+                        ways.said()
+                    ),
+                    "if it is your company's own certificate, install the company's certificate authority on this \
+                     computer; otherwise give the relay a certificate from a public authority",
+                )
             } else {
                 Check::problem(
                     &what,
@@ -728,6 +738,20 @@ fn window_section(info: Option<&DoctorInfo>) -> Section {
     let found = w.found.as_deref().map(|p| format!("found at {p}")).unwrap_or_else(|| "not found".into());
     let check = match (&w.found, &w.not_ready) {
         (Some(_), None) => Check::ok("helper", &format!("{}, {found}, {whose}; no window was opened", w.helper)),
+        // A remote workspace or a server has no screen by its nature: a fact, with nothing to repair here.
+        (_, Some(why))
+            if crate::workspace::record().is_some()
+                || why.starts_with(crate::workspace::NO_SCREEN)
+                || why.contains("neither WAYLAND_DISPLAY nor DISPLAY") =>
+        {
+            Check::info(
+                "helper",
+                &format!(
+                    "no window opens here ({why}); what needs Huddle's window (codes, approvals, grants) is done on a \
+                     computer of yours with a screen"
+                ),
+            )
+        }
         (_, Some(why)) => Check::problem(
             "helper",
             &format!("{}, {found}, {whose}: {why}", w.helper),

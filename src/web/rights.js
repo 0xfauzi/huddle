@@ -54,10 +54,10 @@ R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&
 const when=ms=>D.today(ms)?hm(ms):K.midnight(ms)-K.midnight(Date.now())===86400000||Math.round((K.midnight(ms)-K.midnight(Date.now()))/86400000)===1?`${hm(ms)} tomorrow`:`${D.day(ms)}, ${hm(ms)}`;
 R.when=when;
 R.endWords=(g,me)=>g.state==='live'?`until ${when(g.expires_at)}`:g.state==='expired'?`ran out at ${when(g.expires_at)}`:
- g.ended_by===me?`taken back at ${when(g.ended_at)}`:`${g.ended_by===g.grantor?g.grantor:g.ended_by||'it was'} took it back at ${when(g.ended_at)}`;
+ g.ended_by===me?`${g.grantee===me?'given':'taken'} back at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} gave it back at ${when(g.ended_at)}`:`${g.ended_by===g.grantor?g.grantor:g.ended_by||'it was'} took it back at ${when(g.ended_at)}`;
 /* the whole sentence: for a screen reader, the panel, and narrow screens */
 R.sentence=(g,me)=>{const who=g.grantor===me?g.grantee:'You';const s=`${who} ${g.state==='live'?'may':'could'} ${R.may(g,me)}`;
- return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. It ran out at ${when(g.expires_at)}.`:`. ${g.ended_by===me?'You':g.ended_by} took it back at ${when(g.ended_at)}.`)};
+ return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. It ran out at ${when(g.expires_at)}.`:`. ${g.ended_by===me?'You':g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} at ${when(g.ended_at)}.`)};
 R.late=g=>g.late&&g.late.length?`${C.list(g.late)} ${g.late.length>1?'have':'has'} not heard yet. It stops when it does, and at ${hm(g.expires_at)} at the latest.`:'';
 const left=ms=>{const m=Math.max(0,Math.round((ms-Date.now())/MIN));return m<60?C.plural(m,'minute'):m%60?`${Math.floor(m/60)} h ${m%60} min`:C.plural(m/60,'hour')};
 R.left=left;
@@ -120,7 +120,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
  for(const r of M.rows){r.items=[...r.they,...r.you].map(t=>({...t}));
   if(G&&G.to===r.name)r.items.push({g:{id:'~give',grantor:me,grantee:r.name,right:G.right,project:G.project,label:G.label,issued_at:now,expires_at:now+G.hours*HOUR,state:'give'},side:'they'});
   for(const t of r.items){const g=t.g;t.live=g.state==='live'||g.state==='give';t.tag=R.tag(g,me);t.lw=narrow?0:tw(t.tag,14,600)+8;
-   t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`ran out ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} took it back ${hm(g.ended_at)}`:`taken back ${hm(g.ended_at)}`;
+   t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`ran out ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} ${hm(g.ended_at)}`:`${g.ended_by===me&&g.grantee===me?'given':'taken'} back ${hm(g.ended_at)}`;
    t.ew=narrow?0:tw(t.end,14)+(t.live&&g.state!=='give'?84:0)}}
  /* what the clock spans: from a little before the first right drawn to now, and on to a little after the last ring */
  const items=M.rows.flatMap(r=>r.items),firsts=items.map(t=>t.g.issued_at).filter(t=>t>=M.since);
@@ -317,7 +317,7 @@ const ui={A:null,T:null,err:null,loading:null,give:null,sel:null,said:null,sureA
 /* the people as the drawing reads them: who is here, since when away, their computers */
 const teamOf=T=>T.people.filter(p=>!p.removed).map(p=>({name:p.name,me:p.me,online:p.online,joined:p.joined,let_in_by:p.by,
  last_seen:p.online?null:Math.max(0,...p.machines.map(m=>m.seen||0))||null,computers:p.machines.map(m=>({name:m.name,online:m.online,compared:m.compared,via:m.via,last_seen:m.seen,here:m.here,joined:m.joined,by:m.by_machine}))}));
-async function load(){if(ui.loading)return ui.loading;ui.loading=(async()=>{try{const[a,t]=await Promise.all([API.access(),API.people()]);ui.A=a;ui.T=t;ui.err=null;D.setTeam(t.people)}catch(e){ui.err=e.message}finally{ui.loading=null}C.redraw()})();return ui.loading}
+async function load(){if(ui.loading)return ui.loading;ui.loading=(async()=>{try{const[a,t]=await Promise.all([API.access(),API.people()]);ui.A=a;ui.T=t;ui.Aat=Date.now();ui.err=null;D.setTeam(t.people)}catch(e){ui.err=e.message}finally{ui.loading=null}C.redraw()})();return ui.loading}
 R.reload=load;
 /* a code shown for Huddle's window, followed here: when it is settled (wherever the page is), then() with how */
 const settle=(key,then)=>{const c=C.CODES.get(key);if(!c)return;const t=c.ticket;const iv=setInterval(async()=>{if(C.CODES.get(key)?.ticket===t)return;clearInterval(iv);let s=null;try{s=await API.confirm(t)}catch(e){if(/^no confirmation/.test(e.message||''))s={state:'unavailable',message:'Huddle on this computer was started again, and its window closed with it. Nothing was given.'}}then(s||{})},600);setTimeout(()=>clearInterval(iv),600000)};
@@ -466,7 +466,7 @@ function giveBlock(M){const g=ui.give,A=ui.A,box=h('div',{cls:'tm-waits rg-give'
  if(g.state==='code'&&cd){box.append(D.wcode(cd.code,`It says what ${g.to} may do, where, and until when.`,()=>{D.hide('rgive');g.state='pick';C.redraw()}));return box}
  if(!ok.ok){box.append(D.bad(ok.words));
   box.append(D.row(ok.why==='words'?D.btn(`Compare words with ${g.to}`,()=>HUD.nav.place('team',{who:g.to}),'k o'):ok.why==='project'&&A.people.length?D.lnk('Open the project',()=>HUD.nav.project()):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));return box}
- if(g.err)box.append(D.bad(g.err));
+ if(g.err)box.append(D.bad(g.err,g.errWhy==='closed'));
  const P2=ui.T.people.find(p=>p.name===g.to),limit=A.windows&&A.windows.ok===false&&A.windows.free_at,stuck=g.errWhy==='many';
  box.append(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k o idle',{disabled:true}):stuck?null:D.win(D.btn(g.errWhy==='closed'?'Try again':'Give it',()=>giveIt())),stuck?D.lnk('Take some back',()=>{ui.give=null;ui.focusTo='#rights .rg-tag';C.redraw()}):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));
  if(!g.err&&cur){const off=P2&&!P2.online,last=P2?Math.max(0,...P2.machines.map(m=>m.seen||0)):0;
@@ -502,10 +502,10 @@ function personParts(w,o={}){
  /* giving, from here: the same sentence, short */
  if(gv){const pl=placesForA(A,w),lens=lengthsA(A),cur=pl.find(p=>p.key===gv.where),cd=D.code('rpgive:'+w),fixed=!!cd;
   const P=(v,opts,on,lab)=>fixed?h('b',{},v):D.pick(v,opts,on,lab),lenW=(lens.find(l=>l[0]===gv.hours)||[0,C.plural(gv.hours,'hour')])[1].replace(', the longest','');
-  out.push(h('p',{cls:'sent2 rg-sent s'},'Let ',w,' ',P(Object.fromEntries(VERBS)[gv.right],VERBS,v=>{gv.right=v;gv.err=null;C.redraw()},'May do what'),' ',P(cur?cur.label||'all of '+cur.project:'',pl.map(p=>[p.key,p.label||'all of '+p.project]),v=>{gv.where=v;gv.err=null;C.redraw()},'Where'),gv.right==='watch-full'?' in full':'',' for ',P(lenW,lens,v=>{gv.hours=v;gv.err=null;C.redraw()},'For how long'),`, until ${hm(Date.now()+gv.hours*HOUR)}.`));
-  if(gv.err)out.push(D.bad(gv.err));
+  out.push(h('p',{cls:'sent2 rg-sent s'},'Let ',w,' ',P(Object.fromEntries(VERBS)[gv.right],VERBS,v=>{gv.right=v;gv.err=null;gv.closed=false;C.redraw()},'May do what'),' ',P(cur?cur.label||'all of '+cur.project:'',pl.map(p=>[p.key,p.label||'all of '+p.project]),v=>{gv.where=v;gv.err=null;gv.closed=false;C.redraw()},'Where'),gv.right==='watch-full'?' in full':'',' for ',P(lenW,lens,v=>{gv.hours=v;gv.err=null;gv.closed=false;C.redraw()},'For how long'),`, until ${hm(Date.now()+gv.hours*HOUR)}.`));
+  if(gv.err)out.push(D.bad(gv.err,gv.closed));
   if(cd)out.push(D.wcode(cd.code,`It says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
-  else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
+  else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;gv.closed=false;
    const r=await ask('rpgive:'+w,API.grant(w,gv.right,cur.project,Math.round(gv.hours*60),cur.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
     if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
    if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;C.redraw()})))}
@@ -590,10 +590,10 @@ R.teamRights=(S9,w,o={})=>{
    /* a right they hold already: giving it again only makes it last longer, said so */
    const had=holds(gv.right,gv.project,gv.session);
    if(had){const to=Date.now()+gv.hours*HOUR;S9.push(D.say(to>had.expires_at?`${w} may already, until ${when(had.expires_at)}. This makes it longer: until ${when(to)}.`:`${w} may already, until ${when(had.expires_at)}, which is longer than this.`,'m'))}
-   if(gv.err)S9.push(D.bad(gv.err));
+   if(gv.err)S9.push(D.bad(gv.err,gv.closed));
    if(cd)S9.push(D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
    else{const limit=A.windows&&A.windows.ok===false&&A.windows.free_at;
-    S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
+    S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;gv.closed=false;
      const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
       if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
       else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
@@ -736,9 +736,9 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
  const team=Y.team||'the team';
  if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),D.lnk(KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine')))),D.row(back()));D.mount(sec);return}
  sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${team}\u2019s own is started with ${team}\u2019s key.`,h('span',{},` It then lets ${team}\u2019s computers through, and no one else\u2019s.`)));
- sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},Y.serve),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
+ sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},...String(Y.serve).split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w])),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
  /* who goes through a relay now: from this computer, straight to those reached directly, through the relay to the rest */
- const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):'offline']));
+ const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),rlNow=HUD.state?.team?.relay||HUD.state?.relay,down=!!rlNow&&rlNow.kind!=='none'&&rlNow.reached===false,net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):down&&m.lastVia==='relay'?'not reached: the relay is down':'offline']));
  /* HUD.state.relay is {kind:'own',url}|{kind:'here',address}|{kind:'none'|'unset'}: only a chosen one has a name to draw */
  const rs=HUD.state?.relay||{},relay=rs.kind==='own'&&rs.url||rs.kind==='here'&&(rs.address||Y.machine)||null,relayName=relay?String(relay).replace(/^\w+:\/\//,'').replace(/[:/].*$/,''):null;
  if(net.length){const Wd=Math.min(1100,D.width()-(narrow?32:56)),box=h('div',{cls:'rg-net'}),n=net.length,pitch=narrow?50:40,anyRelay=net.some(x=>x[2]==='through the relay'),top=narrow?28:0,H=top+n*pitch+(anyRelay?(narrow?64:54):14);box.style.height=H+'px';sec.append(box);
@@ -749,12 +749,14 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
   s.append(sv('circle',{cx:ax,cy:ay,r:4.2,style:`fill:${D.col(C.me())}`}));
   net.forEach(([m,p,how],i)=>{const y=top+14+i*pitch,col=D.col(p);
    if(how==='directly')s.append(sv('path',{d:D.curve(ax,ay,ex,y),style:`fill:none;stroke:${col};stroke-width:2`}));
-   else if(how==='offline')s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
+   else if(how==='offline'||/^not reached/.test(how))s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
    else s.append(sv('path',{d:`${D.curve(ax,ay,rx,ry,.55)}${D.curve(rx,ry,ex,y,.55).replace(/^M[^C]+/,'')}`,style:`fill:none;stroke:${col};stroke-width:2`}));
    box.append(D.at(h('span',{cls:'rg-nl'+(narrow?' two':'')},h('b',{},m),narrow?h('br'):' ',h('span',{},how)),ex+12,y-10))});
   if(anyRelay){s.append(sv('circle',{cx:rx,cy:ry,r:6,class:'tm-ring',style:'stroke:var(--ink)'}));box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},relayName||'the relay')),rx-50,ry+12))}
   box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},Y.machine||HUD.state?.machine||'this computer')),0,narrow?ay-36:ay-10));
-  sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
+  /* this computer cannot reach the relay now: who went through it is not reached through it today */
+  const cutOff=net.filter(x=>x[2]==='not reached: the relay is down').map(x=>x[0]);
+  if(cutOff.length)sec.append(h('p',{cls:'say m'},`${C.list(cutOff)} ${cutOff.length===1?'comes':'come'} through ${relayName||'the relay'}, which this computer cannot reach now. Started again with the line above, it lets ${cutOff.length===1?'it':'them'} through again.`));else sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
  sec.append(h('div',{cls:'rg-keys'},
   h('div',{},h('p',{cls:'say'},h('b',{},`${team}\u2019s key`)),h('code',{cls:'mono'},Y.team_key),D.lnk(KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'))),
   /* from real data, a team's key is the key of the computer that founded it, so on that computer the two are one */
@@ -784,7 +786,8 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
  const made=p.created_at||HUD.screens.day?.madeAt?.(P.name),fresh=own&&made&&Date.now()-made<10*60000;
  out.push(h('p',{cls:'as'+(fresh&&!ended?' as9new':'')},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Yours. Made just now.':'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
- if(can&&!ui.T&&!ui.loading)load();
+ /* who holds which right is read again when it is older than a quarter minute: the rules' sentence below says who may approve now */
+ if(!ui.loading&&(!ui.T||!ui.Aat||Date.now()-ui.Aat>15000))load();
  const team=(ui.T?.people||[]).filter(q=>!q.removed&&!q.me).map(q=>q.name),outside=can?team.filter(n=>!p.people.includes(n)):[];
  const adding=outside.find(n=>D.code('rpadd:'+n))||(PU.adding&&outside.includes(PU.adding)?PU.adding:null);
  out.push(h('h3',{cls:'h9'},'People'),projDraw(p,{can,ended,outside,adding,Wd:D.narrow()?Math.min(420,D.width()-32):340,
@@ -820,7 +823,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
    if(seen.length)out.push(D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r))));
    out.push(D.field('sm mono m9t','Repository, as owner/name',{placeholder:seen.length?'or type owner/name':'owner/name',value:PU.typed,input:v=>{PU.typed=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(PU.typed.trim()))add(PU.typed.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Cancel',()=>{PU.addRepo=false;C.redraw()})))}
   else if(step()!=='repo')out.push(D.row(D.lnk('Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())})))}
- out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can));
+ out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can,ui.A));
  if(step()==='end'){const cd=D.code('rpend');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
   else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?'Its rules before an agent acts go with it, so Huddle asks in its window first. ':'',`Nothing is deleted from anyone\u2019s computer.`),

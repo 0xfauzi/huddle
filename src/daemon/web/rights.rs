@@ -27,7 +27,7 @@ const SESSIONS_BACK_MS: i64 = 7 * 86_400_000;
 const MAX_SESSIONS: usize = 40;
 
 /// A rule of the gate (`src/gate.rs`) in the page's words.
-fn rule_words(r: &str) -> String {
+pub(crate) fn rule_words(r: &str) -> String {
     match r {
         "all" => "every tool call".into(),
         "writes" => "changes and commands".into(),
@@ -551,7 +551,7 @@ impl Daemon {
             "machine_key": self.key.public().to_string(),
             "team": team.as_ref().map(|t| t.shown_name()),
             "team_key": team_key,
-            "serve": team_key.as_ref().map(|k| format!("huddle relay serve --team {k}")),
+            "serve": team_key.as_ref().map(|k| crate::relay::serve_line(k, team.as_ref().and_then(|t| t.meta.body.relay.as_deref()))),
         })
     }
 

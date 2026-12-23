@@ -336,11 +336,10 @@ impl ReasonNetworkMcp {
     #[tool(description = "Live sessions, only when your user asks in their own words: open (their Huddle page, in \
                           their browser: you get the path of a file to open, never a code), start (one of their Claude \
                           Code or Codex sessions goes live for teammates; a window asks them first), join (a teammate's), \
-                          events, send, pass, take, stop, allow, deny, end, status. Allow, a host's send, start and \
-                          pass open a window on your user's screen with a code: tell them the code and that it is \
-                          their decision. Never answer a request of your own session. Send puts text into a live session \
-                          as your user's own prompt to its agent: it is never a way to answer a person; to answer \
-                          someone who wrote to you, use send_message to their address.")]
+                          events, pass, take, stop, allow, deny, end, status. Allow, start and pass open a window on \
+                          your user's screen with a code: tell them the code and that it is their decision. Never answer \
+                          a request of your own session. You cannot put a prompt into a live session: your user types \
+                          their own. To answer someone who wrote to you, use send_message to their address.")]
     async fn live(&self, Parameters(a): Parameters<LiveArgs>) -> Result<CallToolResult, McpError> {
         let res = self.live_action(a).await.map(|t| render::defang(&t));
         Ok(match res {
@@ -408,13 +407,14 @@ impl ReasonNetworkMcp {
                 out.push(format!("(last event {}{})", page.last, if page.ended { ", ended" } else { "" }));
                 out.join("\n")
             }
-            "send" => {
-                let t = text()?;
-                match self.link.call::<LiveActed>(act(Action::Prompt { text: t.clone(), seen: 0, take: false })).await {
-                    Ok(r) => acted(r),
-                    Err(_) => acted(self.link.call(act(Action::Input { text: t })).await?),
-                }
-            }
+            // A prompt or a suggestion in the user's name is theirs to send (an agent never speaks as a person): an
+            // agent's call opens no window whose code it would then hand them, as the window says never to type one an
+            // agent gives. The answer to a person who wrote goes to that person.
+            "send" => anyhow::bail!(
+                "Not sent. send puts text into a live session as your user's own prompt or suggestion, so only they \
+                 send it: ask them to type it on Huddle's page or in the session. If you meant to answer someone who \
+                 wrote to you, use send_message to their address (a person by their name: it shows on their Huddle page)."
+            ),
             "pass" => acted(self.link.call(act(Action::Pass { person: text()? })).await?),
             "take" => acted(self.link.call(act(Action::Take)).await?),
             "stop" => acted(self.link.call(act(Action::Stop)).await?),

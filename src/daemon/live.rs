@@ -88,6 +88,9 @@ enum Source {
     SelfStarted {
         by: Option<(String, u64)>,
     },
+    /// Mail for the session, written in as a turn of its own while the host drives and it is idle (`live_mail_turn`):
+    /// the host's turn, as a message posted to an ordinary session's inbox would start one.
+    Mail,
 }
 
 #[derive(Debug, Clone)]
@@ -345,6 +348,9 @@ struct GuestLive {
     /// When the host's machine last sent a frame of it.
     heard: i64,
     earlier: EarlierHeld,
+    /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
+    /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
+    left: Option<(i64, bool)>,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -738,6 +744,20 @@ impl Daemon {
         let base = crate::agent::default_name(crate::agent::CLAUDE_CODE, &folder, &git);
         // Its name in the team, which messages are sent to: one no other session here keeps, kept for this one below
         // so that its registration (Claude Code's MCP server) takes the same name the page shows.
+        // A teammate's session of that name, open or offline (theirs in the same repository, most often), makes it two
+        // of one name in the project: this one then has its host's name in it, `api-claude-felix`.
+        let theirs: HashSet<String> = self
+            .net()
+            .map(|n| {
+                n.remotes()
+                    .values()
+                    .flat_map(|r| {
+                        r.presence.sessions.iter().map(|s| s.name.clone()).chain(r.presence.known.iter().cloned())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let base = if theirs.contains(&base) { util::joined(&base, &util::slug(&self.person)) } else { base };
         let label = {
             let g = self.inner.lock().unwrap();
             let mut n = base.clone();
@@ -1626,6 +1646,17 @@ impl Daemon {
         tokio::spawn(self.clone().live_pump(id.to_string()));
     }
 
+    /// `live_kick` for the live session whose activity key is `key`, if Huddle runs one (mail came for it).
+    pub(super) fn live_kick_key(self: &Arc<Self>, key: &str) {
+        let id = {
+            let Ok(l) = self.live.try_lock() else { return };
+            l.runs.iter().find(|(_, r)| r.key == key && !r.codex()).map(|(id, _)| id.clone())
+        };
+        if let Some(id) = id {
+            self.live_kick(&id);
+        }
+    }
+
     /// Writes the next turn into the session if it is idle: the host's queued prompt while the host drives, the
     /// driver's waiting prompt while a guest drives. The check that it may go in, its removal from its queue and the
     /// mark that a turn runs are one step under the joined-session lock and the run's, the locks `take` takes before it
@@ -1642,6 +1673,8 @@ impl Daemon {
                 let st = run.st.lock().unwrap();
                 (st.idle(), !st.queue.is_empty())
             };
+            // Mail waiting for it, while the host drives: it goes in as a turn of its own (`live_mail_turn`).
+            let queued = queued || (!run.codex() && self.live_driver(&id).is_none() && self.live_mail_waits(&run.key));
             // The run's lock is never taken while `joined` is held.
             let something = idle
                 && (queued
@@ -1671,6 +1704,7 @@ impl Daemon {
             };
             enum Next {
                 Host(Queued),
+                Mail(String, String, Vec<String>),
                 Guest(super::joined::Pending, u64),
                 Refused(super::joined::Pending, String, bool),
                 Nothing,
@@ -1679,14 +1713,20 @@ impl Daemon {
             let next = if !run.st.lock().unwrap().idle() {
                 Next::Nothing
             } else if self.live_driver(&id).is_none() {
-                match run.st.lock().unwrap().queue.pop_front() {
+                // (taken out first: the run's lock is not held below, where the queue is put back to or mail is read)
+                let popped = run.st.lock().unwrap().queue.pop_front();
+                match popped {
                     // A pass that came in between: the prompt waits for the host again.
                     Some(q) if self.live_driver(&id).is_some() => {
                         run.st.lock().unwrap().queue.push_front(q);
                         Next::Nothing
                     }
                     Some(q) => Next::Host(q),
-                    None => Next::Nothing,
+                    None if run.codex() => Next::Nothing,
+                    None => match self.live_mail_turn(&run.key) {
+                        Some((text, shown, ids)) => Next::Mail(text, shown, ids),
+                        None => Next::Nothing,
+                    },
                 }
             } else {
                 let mut js = self.joined.lock().unwrap();
@@ -1735,6 +1775,19 @@ impl Daemon {
                 Next::Host(q) => {
                     let mut st = run.st.lock().unwrap();
                     if !self.live_write(&run, &mut st, &q.text, Source::Host, q.shown.clone(), q.suggested_by.clone()) {
+                        return;
+                    }
+                }
+                Next::Mail(text, shown, ids) => {
+                    // The host's session takes it: the turn is the host's, its text says whose message it is (the
+                    // writer is not in the session, so is never drawn as one who sent it a turn).
+                    let written = {
+                        let mut st = run.st.lock().unwrap();
+                        self.live_write(&run, &mut st, &text, Source::Mail, shown, None)
+                    };
+                    // Given to the agent as a hook's would be; one not written waits for the next turn's hook.
+                    self.live_mail_given(&run.key, ids, written);
+                    if !written {
                         return;
                     }
                 }
@@ -1800,6 +1853,7 @@ impl Daemon {
             Source::Terminal => ("terminal", Some(self.person.clone())),
             Source::Guest { person, .. } => ("guest", Some(person.clone())),
             Source::SelfStarted { .. } => ("self", None),
+            Source::Mail => ("message", Some(self.person.clone())),
         };
         st.running = Some(Turn { turn, source, at: now(), stop: false, stop_sent: 0, inited: false });
         let at = now();
@@ -2328,10 +2382,11 @@ impl Daemon {
                     Source::Terminal => "terminal",
                     Source::Guest { .. } => "guest",
                     Source::SelfStarted { .. } => "self",
+                    Source::Mail => "message",
                 }
                 .into(),
                 by: match &t.source {
-                    Source::Host | Source::Terminal => Some(self.person.clone()),
+                    Source::Host | Source::Terminal | Source::Mail => Some(self.person.clone()),
                     Source::Guest { person, .. } => Some(person.clone()),
                     Source::SelfStarted { by } => by.as_ref().map(|b| b.0.clone()),
                 },
@@ -2516,6 +2571,8 @@ impl Daemon {
                     acting,
                     others_act: acts.is_some() && !acting,
                     lost: false,
+                    left_at: None,
+                    left_closed: false,
                     earlier: 0,
                     mine: Vec::new(),
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
@@ -2524,8 +2581,9 @@ impl Daemon {
             Err(e) => {
                 // A start that failed, or is still starting.
                 {
-                    let l = self.live.lock().unwrap();
+                    // Resolved before the lock: resolving a name can read the sessions' view, which takes it too.
                     let id = sel.and_then(|s| self.resolve_session(s).ok()).map(|r| r.1);
+                    let l = self.live.lock().unwrap();
                     if let Some(why) = id.as_ref().and_then(|i| l.failed.get(i)) {
                         let item = Item { seq: 1, at: now(), event: Event::Ended { why: why.clone(), reopen: None } };
                         return Ok(LivePage {
@@ -2555,10 +2613,13 @@ impl Daemon {
                 {
                     let items = take(&g.items);
                     let ended = g.over();
-                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed).
-                    let lost = !ended && (g.lost(now()) || ended_there);
+                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed). A join
+                    // this machine ended itself is left, not lost.
+                    let lost = !ended && g.left.is_none() && (g.lost(now()) || ended_there);
                     return Ok(LivePage {
                         lost,
+                        left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
+                        left_closed: g.left.is_some_and(|(_, closed)| closed),
                         role: "guest".into(),
                         session: g.session.clone(),
                         label: g.info.as_ref().map(|i| i.label.clone()).unwrap_or_default(),
@@ -2589,6 +2650,17 @@ impl Daemon {
                 v.idle = Some(at);
             }
         }
+    }
+
+    /// This machine's join of the live session it is in ended from here: the last page holding it closed
+    /// (`page_closed`), or the person left. Said on the page as theirs, with when.
+    pub(super) fn live_guest_left(&self, page_closed: bool) {
+        let mut l = self.live.lock().unwrap();
+        if l.guest.origin.is_some() && !l.guest.over() {
+            l.guest.left = Some((now(), page_closed));
+        }
+        drop(l);
+        self.live_changed.notify_waiters();
     }
 
     /// The connection `conn` closed: it is no longer a view.
@@ -2657,7 +2729,13 @@ impl Daemon {
                         }
                         let r = self.guest_send(&text, role)?;
                         // Said on a page: the row's note carries the input's short id, which no page shows.
-                        let host = r.note.rsplit(" is on its way to ").next().unwrap_or_default().to_string();
+                        let host = r
+                            .note
+                            .rsplit(" is on its way to ")
+                            .next()
+                            .unwrap_or_default()
+                            .trim_end_matches('.')
+                            .to_string();
                         said(format!("Your {} is on its way to {host}.", role.noun()))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
@@ -2681,7 +2759,7 @@ impl Daemon {
         }
         let acting = run.st.lock().unwrap().acting() == Some(conn);
         if action.raises() && !acting {
-            return self.live_act_window(&run, action);
+            return self.live_act_window(&run, action, conn);
         }
         match action {
             Action::Prompt { text, seen, take } => said(self.live_prompt(&run, text, seen, take)?),
@@ -2715,7 +2793,7 @@ impl Daemon {
 
     /// A raising action from a channel that does not act (a one-shot command, an MCP tool, a view that is not bound):
     /// only through a window the host confirms with the code the caller shows.
-    fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action) -> Result<LiveActed> {
+    fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action, conn: u64) -> Result<LiveActed> {
         let (head, body) = match &action {
             Action::Prompt { text, .. } => (
                 format!("Send a prompt as you into the live session of {}", run.label),
@@ -2761,11 +2839,33 @@ impl Daemon {
             }
             _ => unreachable!("only raising actions"),
         };
-        let waits_for = match &action {
-            Action::Prompt { text, .. } => Some(text.clone()),
-            _ => None,
+        // Who asked, as the host's page says it under the window that waits: an agent's own tool call (its connection
+        // owns a session here), or a command or page of this computer. The code went to whoever asked, never to the page.
+        let asker = {
+            let g = self.inner.lock().unwrap();
+            g.live.values().find(|l| l.conn == Some(conn)).map(|l| l.name.clone())
         };
-        let text = ConfirmText { action: head.clone(), body, command: format!("{CLI} live") };
+        let who = match &asker {
+            Some(n) if *n == run.label => format!("{}, in this session,", run.agent_name()),
+            Some(n) => format!("An agent in your session {n}"),
+            None => "A command on this computer, or a Huddle page that may not act here,".to_string(),
+        };
+        let now = crate::util::now_ms();
+        let (at, until) =
+            (crate::render::hhmm(now), crate::render::hhmm(now + super::confirm::CONFIRM_SECS as i64 * 1000));
+        let what = match &action {
+            Action::Prompt { text, .. } => format!(
+                "{who} asked at {at} to put \u{201c}{}\u{201d} into this session as your prompt.",
+                crate::util::one_line(text, 300)
+            ),
+            Action::Send { .. } => format!("{who} asked at {at} to send a waiting suggestion into this session."),
+            _ => format!("{who} asked at {at} to allow a request of {} in this session.", run.agent_name()),
+        };
+        let what = format!(
+            "{what} Huddle showed the window\u{2019}s code to whoever asked, not on this page. The window closes by \
+             itself at {until}."
+        );
+        let text = ConfirmText { action: head, body, command: format!("{CLI} live") };
         let id = run.session.clone();
         let c = self.begin_confirm(
             text,
@@ -2779,10 +2879,6 @@ impl Daemon {
                 }
             }),
         )?;
-        let what = match &waits_for {
-            Some(t) => format!("{head}: \u{201c}{}\u{201d}", crate::util::one_line(t, 300)),
-            None => format!("{head}."),
-        };
         run.st.lock().unwrap().window = Some((c.ticket.clone(), what));
         self.live_changed.notify_waiters();
         Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c) })
@@ -2807,17 +2903,23 @@ impl Daemon {
             }
             self.take(Some(&run.session), false)?;
         }
+        // Said as it is: in at once when the agent is idle and nothing waits before it, else after what runs.
+        let at_once;
         {
             let mut st = run.st.lock().unwrap();
             if st.queue.len() >= live::MAX_HOST_QUEUE {
                 bail!("{} of your prompts are waiting already.", live::MAX_HOST_QUEUE);
             }
+            at_once = st.idle() && st.queue.is_empty();
             st.queue.push_back(Queued { text: text.clone(), shown: text, suggested_by: None });
             st.guest_drove = false;
             st.self_stopped = false;
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
+        if at_once {
+            return Ok(format!("Sent to {}.", run.agent_name()));
+        }
         Ok(format!("Queued: it goes in when {} is idle.", run.agent_name()))
     }
 
@@ -2845,13 +2947,19 @@ impl Daemon {
         // checks the guest's join and grant, takes it off the waiting list and tells the guest
         self.turn(code, None)?;
         let prompt = crate::render::guest_sent_text(&input, &text);
+        let guest = input.guest.clone();
+        let at_once;
         {
             let mut st = run.st.lock().unwrap();
+            at_once = st.idle() && st.queue.is_empty();
             st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest) });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
-        Ok(format!("Sent: it goes in when {} is idle.", run.agent_name()))
+        if at_once {
+            return Ok(format!("{guest}\u{2019}s suggestion is sent to {}.", run.agent_name()));
+        }
+        Ok(format!("Sent: {guest}\u{2019}s suggestion goes in when {} is idle.", run.agent_name()))
     }
 
     /// The host's answer to a permission request: only while it waits, for the hash shown, at least
@@ -3006,6 +3114,7 @@ impl Daemon {
         }
         l.guest.info = info.map(|i| *i);
         l.guest.heard = now();
+        l.guest.left = None;
         drop(l);
         self.live_changed.notify_waiters();
         self.live_earlier_next();

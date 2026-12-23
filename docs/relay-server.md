@@ -183,10 +183,14 @@ computers connected.
 - A new template from a newer Huddle: the same command with the new file.
 ECS stops the old task, then starts the new one (never two relays at once: computers of one team on two relays would
 not reach each other through them). Until the new one answers, computers connect only directly; then they get on it by
-themselves. The address does not change. Measured on one computer (tests/e2e/relay_deploy.py): after the relay server
-restarted, it let both computers of a test team in again 1.0 to 1.5 s later, and after the proxy in front of it
-restarted, 0.5 s later. On Fargate the time ECS takes to stop one task and start the next comes on top; it was not
-measured. A new certificate: in ACM, re-import it under the same ARN (nothing else to do); with `TlsAt=relay`,
+themselves. The address does not change. A relay that starts again knows no team until a computer of it sends the
+team's member list: each computer tries 2 s after it lost the relay, then waits twice as long each time, up to 15 s.
+Until a list arrives the relay refuses the team's computers, and its log says it waits for the member list of that
+team (by the team's key); a refused computer tries again on its own, waiting longer each time, up to 16 s. Measured
+on one computer (tests/e2e/relay_deploy.py), when the relay was down only a moment: both computers of a test team
+were back on it 1.0 to 1.5 s after it restarted, and 0.5 s after the proxy in front of it restarted. Measured with
+three computers after the relay was down for a minute (the relay part of tests/e2e/page_loose.py): the list came
+12.5 s after the restart, and the three computers were back on it 14.5 to 20.6 s after it. On Fargate the time ECS takes to stop one task and start the next comes on top; it was not measured. A new certificate: in ACM, re-import it under the same ARN (nothing else to do); with `TlsAt=relay`,
 `aws secretsmanager put-secret-value`, then
 `aws ecs update-service --cluster CLUSTER --service SERVICE --force-new-deployment` (names from
 `aws cloudformation describe-stack-resources --stack-name huddle-relay`).
@@ -227,7 +231,9 @@ hotspot), and check, writing down what you see:
    `huddle relay` on both says "on it" again, and that `RelayAddress` is unchanged.
 7. A team the relay does not serve: on a third computer `huddle init test --relay https://relay.example.com` is refused
    with "does not serve this team".
-8. Take a computer out of the team (`huddle remove`, then yes in Huddle's window): the log shows "dropped" for it within seconds:
+8. Take a computer out of the team (`huddle remove`, then yes in Huddle's window): the log shows "dropped" for it
+   within seconds, if it was still connected (a computer that leaves by itself, or stops, closes its connection first:
+   then the log shows only the smaller team size, and the computer is refused if it comes back):
    `aws logs tail /huddle-relay/huddle-relay --since 10m`. The log has nothing but start lines, team sizes and short ids.
 9. Rights: `aws ecs describe-task-definition --task-definition huddle-relay-relay --query taskDefinition.taskRoleArn`
    prints `None` (the relay has no AWS rights).

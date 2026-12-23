@@ -17,7 +17,7 @@ Parts (side by side):
   same right for less time than is left opens no window.
 - live, alone, words, older, claude: see each part. days: bob's days counted as the Team strip draws them, today too.
 """
-import json, os, random, re, subprocess, sys, threading, time, uuid
+import json, os, random, re, shutil, subprocess, sys, threading, time, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Step, team_cli, checkout, until, text_of, BIN
@@ -233,6 +233,8 @@ def part_live():
             raise Step("bob is not in project api")
         P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
         P.open_huddle("alice")
+        # nothing ran in api yet: the day offers Start a session, which opens the New session row
+        P.click("alice", "Start a session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -251,13 +253,16 @@ def part_live():
         P.check("bob's project says it is live now, with Join", "Join" in P.text("bob"), P.text("bob")[-1200:])
         P.shot("bob", "project-live")
         P.do("bob", "eval", js="HUD.nav.session(%s)" % j(hers["id"]))
-        P.see("bob", "alice hosts api now.", ms=20000)
+        # the session's name is what Huddle calls it on both pages (its title), here the address it gave it
+        label = hers.get("label") or "api"
+        P.see("bob", f"alice hosts {label} now.", ms=20000)
         t = P.text("bob")
         P.check("bob's session page says it is live, not 'Not live'", "Not live" not in t, t[-1200:])
         P.says_true("bob", "session-live")
         P.shot("bob", "session-live")
-        P.click("bob", "Join api", ms=20000)
-        P.see("bob", "alice hosts api now.", not_=True, ms=30000)
+        P.click("bob", "Join it", ms=20000)
+        P.see("bob", f"alice hosts {label} now.", not_=True, ms=30000)
+        P.see("bob", f"You joined {label}.", ms=30000)
         P.check("bob joins it from there", True)
     except Step as e:
         P.check("the part ran to its end", False, e)
@@ -372,10 +377,6 @@ def part_claude():
         out = cc.type("Run exactly this shell command and nothing else: huddle status --name parser-work",
                       wait="parser-work", secs=120)
         mine = until(lambda: [x for x in sessions_of(P, "alice") if x.get("mine") and x["label"] == "parser-work"], 30)
-        if not mine:  # the terminal can drop what is typed while it redraws: type it once more
-            out = cc.type("Run exactly this shell command and nothing else: huddle status --name parser-work",
-                          wait="parser-work", secs=120)
-            mine = until(lambda: [x for x in sessions_of(P, "alice") if x.get("mine") and x["label"] == "parser-work"], 30)
         P.check("alice's page calls her session parser-work once Claude Code named it", mine,
                 (cc.screen()[-1500:], sessions_of(P, "alice")))
         theirs = until(lambda: [x for x in sessions_of(P, "bob") if x["person"] == "alice" and x["label"] == "parser-work"], 30)
@@ -388,13 +389,21 @@ def part_claude():
         until(lambda: "Only you see" in P.text("alice"), 20)
         time.sleep(2)
         P.click("alice", "Turn")
-        if not until(lambda: "Everything it did" in P.text("alice"), 20):
+        # the last turn: what it ran, in its own row (Claude Code's own words about it vary from run to run)
+        if not until(lambda: "\nRun\nhuddle status --name parser-work\nworked\n" in P.text("alice")
+                     and "Run exactly this shell command and nothing else" in P.text("alice"), 20):
             raise Step("Turn did not open the last turn: " + P.text("alice")[:1500])
+        P.shot("alice", "last-turn")
         P.do("alice", "press", key="ArrowLeft")
-        edit = lambda: re.search(r"\nEdit\nsrc/lib\.rs\nworked\n", P.text("alice"))
+        # the turn's rows: the file it edited, by its folder in the repository and its name, with what changed in it;
+        # no "What was run" row, as it ran no command
+        edit = lambda: re.search(r"\nsrc/\nlib\.rs\n(.|\n)*\nlib\.rs\n1 added, 1 removed\n(.|\n)*pub fn a\(\) \{\}\nremoved\n"
+                                 r"(.|\n)*pub fn answer\(\) \{\}\n", P.text("alice"))
         until(edit, 30)
         t = P.text("alice")
-        P.check("under Everything it did, the edit turn says what it edited, by its path in the repository", edit(), t[-2000:])
+        P.shot("alice", "edit-turn")
+        P.check("the edit turn says what it edited, by its path in the repository, and what changed in it; it ran nothing",
+                edit() and "In src/lib.rs rename the function a to answer" in t and "What was run" not in t, t[-2000:])
         # what the daemon keeps of the edit, for "Everything it did": the file, not the tool's input as JSON
         det = (api(P, "alice", "view(%d,%s)" % (int(time.time() * 1000) - 86_400_000, j(sid))).get("view") or {}) \
             .get("detail") or {}
@@ -473,4 +482,8 @@ if __name__ == "__main__":
     bad = [(p.name, n) for p in out.values() for n, ok in p.results if not ok]
     total = sum(len(p.results) for p in out.values())
     print(f"{total - len(bad)}/{total} checks passed in {time.time() - S.T0:.0f} s")
-    sys.exit(1 if bad or len(out) < len(names) else 0)
+    if bad or len(out) < len(names):
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

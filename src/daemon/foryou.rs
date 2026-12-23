@@ -24,10 +24,12 @@ use std::{
 const BUNCH: Duration = Duration::from_millis(1200);
 /// At most one notification on the screen in this time, of every kind and every teammate together (a choice).
 const LIMIT_GAP: Duration = Duration::from_secs(5);
-/// At most one notification naming the same teammate in this time; what they send meanwhile is told with the next.
+/// At most `LIMIT_PERSON_COUNT` notifications naming the same teammate in this time (a choice: a few quick ones, as an
+/// evening brings, go at once; past it, what they send waits and is told with the next).
 const LIMIT_PERSON: Duration = Duration::from_secs(60);
+const LIMIT_PERSON_COUNT: usize = 4;
 /// At most this many notifications in `LIMIT_WINDOW`, all together. Past it, the page alone counts what comes.
-const LIMIT_COUNT: usize = 8;
+const LIMIT_COUNT: usize = 20;
 const LIMIT_WINDOW: Duration = Duration::from_secs(600);
 /// What waited this long for the limits is no longer news: the page has it, the screen does not.
 const STALE: Duration = Duration::from_secs(600);
@@ -92,12 +94,15 @@ impl Thing {
             format!("{guest} watches it with you now."),
             &format!("session:{session}"),
         )
+        // Team draws them joining its braid, and says so.
+        .also("team")
     }
 
     /// The wheel of `host`'s session, given to the person (`to_you`) or gone from them.
-    pub fn wheel(host: &str, label: &str, session: &str, to_you: bool) -> Thing {
+    pub fn wheel((host, agent): (&str, &str), label: &str, session: &str, to_you: bool) -> Thing {
+        let agent = if agent.is_empty() { "the agent" } else { crate::agent::display_name(agent) };
         let (title, body) = if to_you {
-            (format!("{host} lets you drive {label}"), "You drive now: what you write goes to the agent.".to_string())
+            (format!("{host} lets you drive {label}"), format!("You drive now: what you write goes to {agent}."))
         } else {
             (format!("You no longer drive {label}"), format!("{host} drives it again. What you write is a suggestion."))
         };
@@ -170,7 +175,7 @@ pub(super) struct ForYou {
     queue: Vec<(Thing, Instant)>,
     /// Notifications shown, all, and per teammate.
     popped: VecDeque<Instant>,
-    by: HashMap<String, Instant>,
+    by: HashMap<String, VecDeque<Instant>>,
     seq: u64,
     /// The things told to pages, newest last.
     said: VecDeque<Thing>,
@@ -293,18 +298,20 @@ impl Daemon {
                 "held" => held.entry(person_of(&w.from).to_string()).or_default().push(w),
                 "approval" => {
                     let who = person_of(&w.from).to_string();
-                    let (tool, _) = w.text.split_once(':').unwrap_or((&w.text, ""));
+                    let (tool, what) = w.text.split_once(':').unwrap_or((&w.text, ""));
+                    // the session by its name (its address names only the agent), and the command itself
+                    let name =
+                        label(&w.session).unwrap_or_else(|| w.from.split_once('/').map_or("", |x| x.1).to_string());
+                    let what = util::one_line(what.trim().trim_start_matches("$ "), 120);
+                    let does =
+                        if what.is_empty() { format!("wants to use {tool}") } else { format!("wants to run {what}") };
                     out.push(
                         Thing::new(
                             format!("approval:{}", w.id),
                             "approval",
                             &who,
                             format!("{who} asks you to approve"),
-                            format!(
-                                "{who}'s session {} wants to use {tool}. Answer by {}.",
-                                w.from.split_once('/').map_or("", |x| x.1),
-                                crate::render::hhmm(w.at)
-                            ),
+                            format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at)),
                             "team",
                         )
                         .waits(util::now_ms())
@@ -380,41 +387,54 @@ impl Daemon {
         }
         // A teammate lets them watch or drive: a session of theirs that runs now waits for them to join.
         if let Ok(grants) = self.grants_list(false) {
-            let joined: HashSet<String> = self.live_ids().into_iter().collect();
+            // In it now, as its guest (a guest link that ended, was left or was lost is not in it: the page offers to
+            // join again).
+            let joined: HashSet<String> = self.guest_in().into_iter().collect();
             for g in grants.iter().filter(|g| !g.mine && g.grantee == self.person) {
                 let right = match g.right.as_str() {
                     "watch-full" => "watch",
                     "drive" => "drive",
                     _ => continue,
                 };
-                let runs = view.sessions.iter().find(|s| {
+                let runs = view.sessions.iter().filter(|s| {
                     s.person == g.grantor
                         && s.hosted
                         && s.online
                         && s.end.is_none()
-                        && g.session.as_ref().is_none_or(|id| id == &s.id)
+                        && g.session.as_ref().is_none_or(|id| id == &s.id || id == &s.label)
                         && (s.projects.is_empty() || s.projects.contains(&g.project))
                 });
-                let Some(s) = runs else { continue };
-                // Already in it: nothing waits.
-                if s.live || joined.contains(&s.id) {
-                    continue;
+                for s in runs {
+                    // Already in it: nothing waits.
+                    if joined.contains(&s.id) {
+                        continue;
+                    }
+                    let name = if s.label.is_empty() {
+                        crate::agent::display_name(&s.agent).to_string()
+                    } else {
+                        s.label.clone()
+                    };
+                    // One session, one thing: driving says more than watching.
+                    if let Some(i) = out.iter().position(|t| t.kind == "join" && t.session.as_deref() == Some(&s.id)) {
+                        if right == "watch" {
+                            continue;
+                        }
+                        out.remove(i);
+                    }
+                    out.push(
+                        Thing::new(
+                            format!("join:{}:{}", g.id, s.id),
+                            "join",
+                            &g.grantor,
+                            format!("{} lets you {right} {name}", g.grantor),
+                            format!("It runs now on {}'s computer. Join it from Huddle's page.", g.grantor),
+                            "project",
+                        )
+                        .about(&s.id, &name)
+                        .waits(g.issued_at)
+                        .also("team"),
+                    );
                 }
-                let name =
-                    if s.label.is_empty() { crate::agent::display_name(&s.agent).to_string() } else { s.label.clone() };
-                out.push(
-                    Thing::new(
-                        format!("join:{}:{}", g.id, s.id),
-                        "join",
-                        &g.grantor,
-                        format!("{} lets you {right} {name}", g.grantor),
-                        format!("It runs now on {}'s computer. Join it from Huddle's page.", g.grantor),
-                        "project",
-                    )
-                    .about(&s.id, &name)
-                    .waits(g.issued_at)
-                    .also("team"),
-                );
             }
         }
         out
@@ -539,23 +559,30 @@ impl Daemon {
         while st.popped.front().is_some_and(|t| t.elapsed() >= LIMIT_WINDOW) {
             st.popped.pop_front();
         }
-        st.by.retain(|_, t| t.elapsed() < LIMIT_PERSON);
+        st.by.retain(|_, l| {
+            l.retain(|t| t.elapsed() < LIMIT_PERSON);
+            !l.is_empty()
+        });
         let too_soon = st.popped.back().is_some_and(|t| t.elapsed() < LIMIT_GAP);
         let full = st.popped.len() >= LIMIT_COUNT;
         if too_soon || full {
             st.queue = keep;
             return;
         }
-        // A teammate named in the last minute waits for the next; the rest go now, together.
-        let (go, wait): (Vec<_>, Vec<_>) = keep.drain(..).partition(|(t, _)| !st.by.contains_key(&t.from));
+        // A teammate named often of late waits for the next; the rest go now, together.
+        let (go, wait): (Vec<_>, Vec<_>) =
+            keep.drain(..).partition(|(t, _)| st.by.get(&t.from).map_or(0, VecDeque::len) < LIMIT_PERSON_COUNT);
         st.queue = wait;
         if go.is_empty() {
             return;
         }
         let things: Vec<Thing> = go.into_iter().map(|(t, _)| t).collect();
         st.popped.push_back(Instant::now());
-        for t in &things {
-            st.by.insert(t.from.clone(), Instant::now());
+        let mut named: Vec<&String> = things.iter().map(|t| &t.from).collect();
+        named.sort();
+        named.dedup();
+        for from in named {
+            st.by.entry(from.clone()).or_default().push_back(Instant::now());
         }
         st.shown += 1;
         drop(st);
@@ -619,11 +646,30 @@ fn words(things: &[Thing], show: Show, after_quiet: bool) -> (String, String) {
     if n == 1 && !after_quiet {
         return (things[0].title.clone(), things[0].body.clone());
     }
+    // All of one kind from one teammate (a run of messages): that, how many, and the last one's words.
+    if !after_quiet && things.iter().all(|t| t.title == things[0].title) {
+        let last = &things[n - 1].body;
+        let body = if last.is_empty() { "On Huddle's page.".to_string() } else { format!("The last: {last}") };
+        return (format!("{}, {} times", things[0].title, number(n).to_lowercase()), body);
+    }
     let title = if after_quiet { "While it was quiet".to_string() } else { format!("{} things for you", number(n)) };
-    let shown: Vec<String> = things.iter().take(3).map(|t| t.title.clone()).collect();
-    let mut body = shown.join(". ");
-    if n > 3 {
-        body.push_str(&format!(". And {} more on Huddle's page.", n - 3));
+    // The same words from the same teammate are said once, with how many times (a flood reads as one line).
+    let mut groups: Vec<(&str, usize)> = Vec::new();
+    for t in things {
+        match groups.iter_mut().find(|(g, _)| *g == t.title) {
+            Some((_, k)) => *k += 1,
+            None => groups.push((&t.title, 1)),
+        }
+    }
+    let said: Vec<String> = groups
+        .iter()
+        .take(3)
+        .map(|(g, k)| if *k > 1 { format!("{g}, {} times", number(*k).to_lowercase()) } else { g.to_string() })
+        .collect();
+    let rest: usize = groups.iter().skip(3).map(|(_, k)| k).sum();
+    let mut body = said.join(". ");
+    if rest > 0 {
+        body.push_str(&format!(". And {} more on Huddle's page.", number(rest).to_lowercase()));
     } else {
         body.push('.');
     }
@@ -655,10 +701,12 @@ mod tests {
         let t = vec![thing("a", "bob"), thing("b", "carol"), thing("c", "bob"), thing("d", "dana")];
         let (title, body) = words(&t, Show::Words, false);
         assert_eq!(title, "Four things for you");
-        assert!(body.starts_with("bob wrote to you. carol wrote to you. bob wrote to you. And 1 more"), "{body}");
+        assert_eq!(body, "bob wrote to you, two times. carol wrote to you. dana wrote to you.");
         let (title, body) = words(&t, Show::Plain, false);
         assert_eq!(title, "Huddle");
         assert_eq!(body, "Four things are for you on Huddle's page.");
+        let (title, body) = words(&[thing("a", "bob"), thing("b", "bob")], Show::Words, false);
+        assert_eq!((title.as_str(), body.as_str()), ("bob wrote to you, two times", "The last: hello"));
         assert!(!body.contains("bob"));
         let (_, body) = words(&t[..1], Show::Plain, true);
         assert_eq!(body, "While it was quiet: something is for you on Huddle's page.");

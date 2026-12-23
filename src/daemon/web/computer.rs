@@ -370,6 +370,9 @@ impl Daemon {
                     })).collect::<Vec<_>>(),
                     "connected_at": connected.get(f.id).filter(|_| f.wired),
                     "last_hook": hooks.iter().find(|h| h.agent == name).map(|h| h.at),
+                    // Claude Code's sessions open now (its registry): those started before it was connected get
+                    // Huddle once restarted. Unknown for the other agents.
+                    "open": (f.id == "claude").then(|| crate::claude::scan().len()),
                 })
             })
             .collect();

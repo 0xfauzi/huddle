@@ -2508,7 +2508,9 @@ would be lost both in the live session and when the host reopens it. `--model` b
 stream without the flag was not measured. `crossSessionInbound` because a post to the streamed process's own inbox
 socket started a turn that the model answered, and with the setting nothing arrived in 40 s (measured); with the
 user's own settings file saying `"crossSessionInbound": "accept"` and the flag saying `refuse`, a post again started
-nothing in 40 s (measured), so the flag wins over the user's file. The socket pair because a same-user process could
+nothing in 40 s (measured), so the flag wins over the user's file. Mail for the session is written in by the daemon instead, through the one queue: as a turn of its own (source
+`message`, the host's turn, its text the sender's framed message) once the session is idle while its host drives
+(`live_mail_turn`); while a guest drives, the next turn's `UserPromptSubmit` hook hands it over. The socket pair because a same-user process could
 write into the agent's standard input through `/proc/<pid>/fd/0` when it was a pipe, and could not when it was a
 socket (`ENXIO`, measured); the same holds for standard output, which a writer could otherwise fill with made-up
 `result` or `can_use_tool` lines. The folder's hooks still ran with `--settings` given (`SessionStart` seen), and
