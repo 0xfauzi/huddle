@@ -16,7 +16,7 @@
    Everything here is counted from what Huddle keeps; nothing is estimated. */
 {
 const C=HUD.core;
-const DAY=86400000,STEP=300000,SIT=30*60000,BUSY=3*60000;
+const DAY=86400000,STEP=300000,SIT=30*60000,BUSY=60000;
 const M=t=>HUD.time.midnight(t);
 const DOW=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],DW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -53,6 +53,7 @@ W.period=(kind,from,now)=>{if(kind==='day'){const a=M(from),b=M(a+DAY*1.5);retur
  let a=M(from);while(new Date(a).getDay()!==1)a=M(a-DAY/2);const days=[...Array(7)].map((_,i)=>M(a+i*DAY+DAY/2)),b=M(days[6]+DAY*1.5);
  return{kind,from:a,to:Math.min(b,now),end:b,days:days.filter(x=>x<now),all:days,live:now<b}};
 /* when, said from now: today at 10:05, yesterday at 15:10, on Thursday at 11:00, on Monday 30 November at 9:00 */
+W.beganOn=t=>`on ${W.dayFull(t)} at ${C.hm(t)}`;
 W.when=(t,now)=>{const d=W.dayLong(M(t),now);return`${d==='today'||d==='yesterday'?d:Math.round((M(now)-M(t))/DAY)<7?'on '+W.dow(t):'on '+W.dayFull(t)} at ${C.hm(t)}`};
 W.periodWords=(P,now)=>{const t0=M(now),wk=P.kind==='week';
  if(!wk){const n=W.dayLong(P.from,now),rel=n==='today'||n==='yesterday';return{subject:rel?W.cap(n):W.dow(P.from),name:rel?W.cap(n):W.dayFull(P.from),short:rel?n:`on ${W.dow(P.from)}`,date:W.dayFull(P.from)}}
@@ -79,7 +80,8 @@ W.named=s=>{const lab0=String(s.label||'').trim(),lab=W.auto(lab0)?'':lab0,txt=S
 /* src: {sessions, overlaps, messages, asked, kept_from, keep_days, overlap_minutes, now, cut?}; scope: {kind:
    'project'|'all'|'person', project, person, projects: {name: d}} */
 W.make=(src,scope,P,o={})=>{const now=src.now,me=C.me(),began=src.began&&src.began>src.kept_from?src.began:null,kept=began??src.kept_from;
- const inP=t=>t>=P.from&&t<P.to&&t>=kept;
+ /* a beat stands for the start of its step: the step in which Huddle began holds work from after it */
+ const keptIn=began!=null?began-(src.step||300000):kept,inP=t=>t>=P.from&&t<P.to&&t>=keptIn;
  let pool=[];
  if(scope.kind==='all')for(const[pn,pd]of Object.entries(scope.projects))pool.push(...(pd.sessions||[]).map(s=>({...s,project:pn})));
  else if(scope.kind==='person')for(const[pn,pd]of Object.entries(scope.projects))pool.push(...(pd.sessions||[]).filter(s=>s.person===scope.person||(s.with||[]).some(w=>w.person===scope.person)).map(s=>({...s,project:pn})));
@@ -295,6 +297,8 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  const slotY=(t,person)=>{const l=L.find(q=>q.t===laneOf(t)),p=l.t.people.find(q=>q.person===person);return l.sy(p?p.slot:0)};
  /* each person's stations, in time order */
  const paths=Md.people.map(p=>{let st=p.sits.map(x=>({...x,lane:laneOf(x.lane),y:slotY(x.lane,p.person),xa:c.X(close&&x.rfrom!=null?x.rfrom:x.from),xb:c.X(close&&x.rto!=null?x.rto:x.to)})).sort((a,b)=>a.from-b.from);
+  /* a day's body ends round a ramp after its last busy stretch: what follows, idle, is the hair (DECISIONS 33) */
+  if(!wk)for(const x of st)if(!x.guest&&!x.live&&x.parts?.length){const e=c.X(Math.max(...x.parts.map(q=>q[1])))+MAXW*1.2;if(x.xb>e)x.xb=Math.max(x.xa+.5,e)}
   /* across a week, sittings of one day in one lane closer than a bead's width are one bead: at an hour to eleven pixels
      a row of dots would only say the clock was fine */
   if(wk){const out=[];for(const x of st){const l=out.at(-1);if(l&&!l.guest&&!x.guest&&l.lane===x.lane&&l.y===x.y&&M(l.from)===M(x.from)&&x.xa-l.xb<MAXW*1.6){l.xb=Math.max(l.xb,x.xb);l.to=Math.max(l.to,x.to);l.beats=[...l.beats,...x.beats];l.live=l.live||x.live}else out.push({...x})}st=out}
@@ -693,7 +697,7 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  if(!Md.lanes.length){done(nobody(Md,v,Wd,tiny));return}
  const L=SC.lede(Md),waits=SC.waits(Md),nodes=[];
  nodes.push(h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede',tabindex:-1},L.ink,L.grey?[' ',h('span',{},L.grey)]:null),waits.length?h('div',{cls:'tm-waits'},waits):null));
- if(Md.unknown)nodes.push(h('p',{cls:'cv-note'},Md.began?`Huddle on this computer began ${W.beganOn(Md.began)}: it knows nothing from before, so the drawing starts there.`:`This computer keeps what agents did for ${C.plural(Md.keep_days,'day')}. Nothing from before ${W.dayFull(Md.kept_from)} at ${C.hm(Md.kept_from)} is left, so the drawing starts there.`));
+ if(Md.unknown)nodes.push(h('p',{cls:'cv-note'},Md.began?`Huddle on this computer began ${W.beganOn(Md.began)}: it knows nothing from before then.`:`This computer keeps what agents did for ${C.plural(Md.keep_days,'day')}. Nothing from before ${W.dayFull(Md.kept_from)} at ${C.hm(Md.kept_from)} is left, so the drawing starts there.`));
  if(Md.cut)nodes.push(h('p',{cls:'cv-note'},`${W.cap(W.periodWords(P,v.now).short)} had more events than this computer reads at once. What came after ${W.dow(Md.cut)} ${C.hm(Md.cut)} is not drawn.`));
  const late=lateComputers(v,P);if(late)nodes.push(h('p',{cls:'cv-note'},late));
  if(ui.focus){const p=Md.people.find(x=>x.person===ui.focus);if(p)nodes.push(h('p',{cls:'cv-note cv-fol'},h('b',{},`Following ${W.who(p.person)}: `),`${W.span(p.ms)} on ${C.plural(p.days,'day')}, ${p.lanes.length>1?orderOf(p).map(W.lname).join(', then '):W.lname(orderOf(p)[0])}. `,D.lnk('Show everyone',()=>{ui.focus=null;C.say('Showing everyone.');go({focus:true})})));else ui.focus=null}
@@ -842,12 +846,28 @@ function ghost(Md,Wd){const S2=CV.size(Wd),x0=S2.LW+S2.LG,x1=Wd-S2.PW-S2.SW,c=CV
  return h('div',{cls:'cv-d'},box)}
 
 /* ---------- on the project day: before today ---------- */
-/* This week, as design3 has it: the days before today with work, each a line that opens it; then Last week and the week
-   before, each drawn as one on this screen. day.js puts it between "New session" and "Earlier". */
-/* the project day's Before today: S.before(name) or S.before({project, width}) */
+/* Before today (DECISIONS 31): the sentence with its links, Last week and Yesterday, as design/cover has it; then the day
+   rows of design3's week; then The week before. day.js puts it between "New session" and "Earlier". S.beforeSay(v, name)
+   is the sentence alone, for a block built elsewhere; S.before(name) or S.before({project, width}) the whole block. */
 const thisWkStart=(t0,now)=>W.period('week',t0,now).from;
+/* what last week and yesterday came to, in true words: what Huddle here cannot know is said as when it began (DECISIONS 36) */
+S.beforeSay=(v,name,o={})=>{const now=v.now||Date.now(),t0=M(now),wkP=o.wkP||W.period('week',W.period('week',t0,now).from-DAY,now),yP=o.yP||W.period('day',t0-DAY,now);
+ const place=o.place||(q=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...q})),sc={kind:'project',project:name};
+ const lw=t=>D.lnk(t,()=>place({period:'lastweek'})),yd=t=>D.lnk(t,()=>place({period:'yesterday'}));
+ const began=v.began&&v.began>(v.kept_from||0)?v.began:null,since=began??v.kept_from??0,bw=began?`Huddle on this computer began ${W.beganOn(began)}`:`This computer keeps only what came after ${W.dayFull(since)} at ${C.hm(since)}`;
+ const p=h('p',{cls:'cv-bs'});
+ /* both before what this computer knows: one sentence for the two */
+ if(yP.end<=since){p.append(`${bw}, so it knows nothing of `,lw('last week'),' or ',yd('yesterday'),'.');return p}
+ const team=(v.people||[]).map(q=>q.person),wk=W.make(v,sc,wkP,{team}),y=W.make(v,sc,yP,{team}),who=m=>C.list([...m.people].sort((a,b)=>a.person===C.me()?-1:b.person===C.me()?1:b.ms-a.ms).map(q=>W.who(q.person)));
+ if(wkP.end<=since)p.append(`${bw}, so it knows nothing of `,lw('last week'),'. ');
+ else if(!wk.total)p.append(wk.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,lw('last week'),'. ');
+ else{const t=wk.lanes[0];p.append(lw('Last week'),` went ${wk.lanes.length>1?'mostly ':''}into ${t.label}: ${W.span(t.ms)}, by ${C.list(t.people.map(q=>W.who(q.person)))}. `);
+  const st=wk.stitches[0];if(st)p.append(h('span',{},`${W.cap(W.who(st.b.person))} and ${W.who(st.a.person)} changed ${W.base(st.file)} ${W.span(Math.abs(st.b.at-st.a.at))} apart on ${W.dow(st.at)}. `))}
+ if(!y.total)p.append(y.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,yd('yesterday'),'.');
+ else p.append(yd('Yesterday'),` ${who(y)} worked ${W.span(y.total)}${y.lanes.length>1?`, the most in ${y.lanes[0].label}`:` in ${y.lanes[0].label}`}.`);
+ return p};
 S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&&x.width)||D.width()-(D.narrow()?32:56)-(!D.narrow()&&C.$('#proj #side:not(.in)')?432:0),now=Date.now(),t0=M(now),wkP=W.period('week',W.period('week',t0,now).from-DAY,now),yP=W.period('day',t0-DAY,now),a=Math.min(wkP.from,t0-8*DAY);
- const sec=h('section',{cls:'cv-before wk9','aria-label':'This week'},h('h2',{},'This week'));
+ const sec=h('section',{cls:'cv-before wk9','aria-label':'Before today'},h('h2',{},'Before today'));
  const place=o=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...o});
  const got=read({kind:'project',project:name},a,t0);
  if(!got){sec.append(h('p',{cls:'say m cv-wait9'},'Reading the days before today from what this computer keeps.'));return sec}
@@ -865,13 +885,10 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
   const st=ss.map(x=>({p:x.person,a:(Math.max(d0,x.first)-d0)/3600000,b:(Math.min(d1,x.last)-d0)/3600000})).filter(q=>q.b>=q.a).sort((x,y)=>x.a-y.a);
   days.push({d0,n:ss.length,files:by.size,most,st})}
  /* seven empty days are not drawn at all: the empty day above already says nothing ran */
- const older=h('p',{cls:'cv-older row9'},D.lnk('Last week',()=>place({period:'lastweek'})),D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY})));
- if(!days.length){sec.append(h('p',{cls:'say m'},`Before today, nothing ran in ${name} in the last seven days.`),older);return sec}
- /* where the seven days went: each session's span, by its name */
- const spans=new Map();for(const x of allSessions(v)){const a2=Math.max(d7,x.first),b2=Math.min(t0,x.last);if(!(b2>a2))continue;/* a session with no name is named as Earlier names it, its agent and the end of its id: never all of them under the agent's name */const k=x.label||`${C.agentName(x.agent)} ${String(x.id||'').slice(-4).toLowerCase()}`.trim(),q=spans.get(k)||{ms:0,people:new Set};q.ms+=b2-a2;q.people.add(x.person);spans.set(k,q)}
- const hm9=ms=>{const m=Math.max(1,Math.round(ms/60000)),hh=Math.floor(m/60),r=m%60;return hh?`${hh} h${r?` ${r} min`:''}`:`${m} min`};
- const tops=[...spans].sort((x,y)=>y[1].ms-x[1].ms),t1=tops[0],whoL=q=>C.list([...q.people].sort((x,y)=>x===C.me()?-1:y===C.me()?1:0).map(W.who));
- sec.append(h('p',{cls:'say m'},'From what this computer keeps.',t1?` ${tops.length===1?'All of it':'The most'} went into ${t1[0]}: ${hm9(t1[1].ms)}, by ${whoL(t1[1])}.`:''));
+ /* the week before is offered only where this computer can know something of it */
+ const known=v.began&&v.began>(v.kept_from||0)?v.began:v.kept_from||0,older=known<wkP.from?h('p',{cls:'cv-older row9'},D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY}))):null;
+ sec.append(S.beforeSay(v,name,{wkP,yP,place}));
+ if(!days.length){sec.append(older);return sec}
  {const all=days.flatMap(d=>d.st),h0=Math.min(8,Math.floor(Math.min(...all.map(q=>q.a)))),h1=Math.max(19,Math.ceil(Math.max(...all.map(q=>q.b)))),narrow=Wd<640,SW=narrow?Math.min(300,Wd):300,X=t=>(t-h0)/(h1-h0)*SW;
   const ul=h('ul',{});sec.append(ul);
   for(const d of days){const lanes=[],ls=[];for(const q of d.st){const a2=q.a,b2=q.b;let l=0;while(lanes[l]!=null&&lanes[l]>a2)l++;lanes[l]=b2+.15;ls.push([X(a2),Math.max(X(a2)+3,X(b2)),l,q.p])}

@@ -1134,6 +1134,15 @@ impl Store {
         Ok(self.db.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
     }
 
+    /// Since when this computer can know what agents did: when its store was made, or the first activity it holds if
+    /// that is older (a teammate's work, or one read from before). None for a store made before this was kept.
+    pub fn began(&self) -> Result<Option<i64>> {
+        let made: Option<i64> = self.get("began")?.and_then(|v| v.parse().ok());
+        let Some(made) = made else { return Ok(None) };
+        let first: Option<i64> = self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?;
+        Ok(Some(first.map_or(made, |f| f.min(made))))
+    }
+
     pub fn set(&self, key: &str, value: &str) -> Result<()> {
         self.db.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)", params![key, value])?;
         Ok(())

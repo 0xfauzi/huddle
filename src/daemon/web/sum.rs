@@ -230,9 +230,9 @@ impl Daemon {
             "step": STEP_MS,
             "quiet": QUIET_MS,
             "kept_from": kept_from,
-            // When Huddle on this computer began, where it knows that (a store made before this was kept says nothing):
-            // before then it cannot know that nobody worked.
-            "began": self.inner.lock().unwrap().store.get("began").ok().flatten().and_then(|v| v.parse::<i64>().ok()),
+            // When Huddle on this computer began, where it knows that (a store made before this was kept says nothing),
+            // or its first activity if older: before then it cannot know that nobody worked.
+            "began": self.inner.lock().unwrap().store.began().ok().flatten(),
             "keep_days": a.keep_days,
             "overlap_minutes": a.overlap_minutes,
             // The log is read whole for the period: nothing is cut at a number of events.
