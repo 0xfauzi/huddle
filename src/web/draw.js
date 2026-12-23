@@ -37,7 +37,8 @@ D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),v
 /* a field, typed where its words will live */
 D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);return i};
 /* the code for Huddle's window, shown where it was asked for */
-D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,' ',/* the page cannot close Huddle's window (no route cancels it), so it says so: hiding the code leaves the window open */hide?[D.lnk('Hide the code',hide),'. The window stays open.']:null));
+D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
+   the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',D.lnk('Hide the code',hide)]:null));
 /* are you sure: for what cannot be undone */
 D.sure=(q,more,yes,doIt,keep,onKeep)=>h('div',{cls:'sure',role:'group','aria-label':q},h('p',{},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},D.btn(yes,doIt),D.btn(keep,onKeep,'k o')));
 
@@ -75,13 +76,14 @@ D.svg=(w,hgt,label)=>sv('svg',{width:w,height:hgt,'aria-hidden':'true',class:'s9
 D.at=(e,x,y,o={})=>{e.style.position='absolute';if(x!=null)e.style.left=x+'px';if(y!=null)e.style.top=y+'px';if(o.w!=null)e.style.width=o.w+'px';if(o.right!=null)e.style.right=o.right+'px';return e};
 
 /* ---------- people's colours ----------
-   Nineteen colours, light and dark (page.css --p0 to --p18): the eight of the agreed look, then the prototype's further
-   hues (design3 tools/pal2.py) that stand clear of those eight. In the Team drawing each strand lies next to the ones
+   Twenty-four colours, light and dark (page.css --p0 to --p23): the eight of the agreed look, then the prototype's further
+   hues (design3 tools/pal2.py) that stand clear of those eight, then five more found as far as can be from all of them
+   (CIEDE2000, also as a panel dims the drawing), so that a team of twenty and more never repeats a colour. In the Team drawing each strand lies next to the ones
    above and below it and branches off the one that let it in: those are its neighbours. Distances are in OKLab x 100,
    the smaller of light and dark: DISTN as most people see, DIST also as people with protanopia, deuteranopia or
    tritanopia see it (after Machado, Oliveira and Fernandes 2009). */
-const PAL={light:['#2350ff','#ff5a1f','#00a878','#8a35f0','#e0308a','#0a8fb8','#b07d00','#5f7d14','#ba1d27','#ca61d1','#9931a0','#575e0a','#7491d0','#93532d','#803e60','#067094','#c47890','#6434b4','#6f6bad'],
- dark:['#6d8dff','#ff7a47','#2cc896','#b68cff','#ff77b7','#41c3ea','#e6b43a','#9fc24a','#e54c4a','#f6acfa','#c058c7','#798136','#b4cbf9','#c68c6b','#ad7b92','#4d93b3','#dea5b5','#976ef1','#9291cb']};
+const PAL={light:['#2350ff','#ff5a1f','#00a878','#8a35f0','#e0308a','#0a8fb8','#b07d00','#5f7d14','#ba1d27','#ca61d1','#9931a0','#575e0a','#7491d0','#93532d','#803e60','#067094','#c47890','#6434b4','#6f6bad','#00a51e','#2d693c','#785a1e','#ff002d','#1e5a96'],
+ dark:['#6d8dff','#ff7a47','#2cc896','#b68cff','#ff77b7','#41c3ea','#e6b43a','#9fc24a','#e54c4a','#f6acfa','#c058c7','#798136','#b4cbf9','#c68c6b','#ad7b92','#4d93b3','#dea5b5','#976ef1','#9291cb','#52d656','#5a9666','#a6864c','#ff5a5f','#4c87c6']};
 const NC=PAL.light.length;D.NC=NC;
 const CVD={protan:[[.152286,1.052583,-.204868],[.114503,.786281,.099216],[-.003882,-.048116,1.051998]],deutan:[[.367322,.860646,-.227968],[.280085,.672501,.047413],[-.01182,.04294,.968881]],tritan:[[1.255528,-.076749,-.178779],[-.078411,.930809,.147602],[.004733,.691367,.3039]]};
 const lin=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4,rgb=x=>[1,3,5].map(i=>lin(parseInt(x.slice(i,i+2),16)/255));
@@ -89,18 +91,31 @@ const mul=(m,v)=>m?m.map(r=>Math.min(1,Math.max(0,r[0]*v[0]+r[1]*v[1]+r[2]*v[2])
 const lab=([r,g,b])=>{const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return[.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s]};
 const dtab=kinds=>[...Array(NC)].map((_,i)=>[...Array(NC)].map((_,j)=>{let m=1e9;for(const t of['light','dark'])for(const k of kinds){const a=lab(mul(CVD[k],rgb(PAL[t][i]))),b=lab(mul(CVD[k],rgb(PAL[t][j])));m=Math.min(m,100*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))}return m}));
 const DISTN=dtab([null]),DIST=dtab([null,'protan','deutan','tritan']);
+/* CIEDE2000 between two colours of the palette, the smallest of light and dark, as drawn and as a panel dims the drawing
+   (.35 on the paper): what a person tells apart side by side */
+const lab76=(x,a=1,bg=[1,1,1])=>{const[r,g,b]=[1,3,5].map((i,k)=>lin(a*parseInt(x.slice(i,i+2),16)/255+(1-a)*bg[k])),f=t=>t>.008856?Math.cbrt(t):7.787*t+16/116,X=f((r*.4124+g*.3576+b*.1805)/.95047),Y=f(r*.2126+g*.7152+b*.0722),Z=f((r*.0193+g*.1192+b*.9505)/1.08883);return[116*Y-16,500*(X-Y),200*(Y-Z)]};
+const de00=([L1,a1,b1],[L2,a2,b2])=>{const r=Math.PI/180,C1=Math.hypot(a1,b1),C2=Math.hypot(a2,b2),Cb=(C1+C2)/2,G=.5*(1-Math.sqrt(Cb**7/(Cb**7+25**7))),A1=(1+G)*a1,A2=(1+G)*a2,c1=Math.hypot(A1,b1),c2=Math.hypot(A2,b2);
+ let h1=Math.atan2(b1,A1)/r;if(h1<0)h1+=360;let h2=Math.atan2(b2,A2)/r;if(h2<0)h2+=360;let dh=c1*c2?h2-h1:0;if(dh>180)dh-=360;else if(dh<-180)dh+=360;
+ const dL=L2-L1,dC=c2-c1,dH=2*Math.sqrt(c1*c2)*Math.sin(dh*r/2),Lb=(L1+L2)/2,cb=(c1+c2)/2;let hb=h1+h2;if(c1*c2){if(Math.abs(h1-h2)>180)hb+=hb<360?360:-360;hb/=2}
+ const T=1-.17*Math.cos((hb-30)*r)+.24*Math.cos(2*hb*r)+.32*Math.cos((3*hb+6)*r)-.2*Math.cos((4*hb-63)*r),dth=30*Math.exp(-(((hb-275)/25)**2)),Rc=2*Math.sqrt(cb**7/(cb**7+25**7)),Sl=1+.015*(Lb-50)**2/Math.sqrt(20+(Lb-50)**2),Sc=1+.045*cb,Sh=1+.015*cb*T;
+ return Math.sqrt((dL/Sl)**2+(dC/Sc)**2+(dH/Sh)**2-Math.sin(2*dth*r)*Rc*(dC/Sc)*(dH/Sh))};
+const PAPER={light:[1,1,1],dark:[16/255,17/255,19/255]};
+const DE=[...Array(NC)].map((_,i)=>[...Array(NC)].map((_,j)=>Math.min(...['light','dark'].flatMap(t=>[1,.35].map(a=>de00(lab76(PAL[t][i],a,PAPER[t]),lab76(PAL[t][j],a,PAPER[t])))))));
+D.de=(i,j)=>DE[i][j];
 D.NEAR=10;/* closer than this (as most people see), two strands side by side need a second cue */
 D.PATTERNS=[null,{on:6,off:.8},{on:2.2,off:.8}];/* solid, long dashes, short dashes (in strand widths) */
 D.dist=(i,j)=>DISTN[i][j];
 /* order: names in the order they joined; parent: name -> who let them in. Returns name -> {c, pat}.
-   Each person takes a colour nobody has yet while one is left (so a team of nineteen has nineteen hues); among those,
-   the first in the palette that is far enough (18) from the two who joined just before and from whoever let them in,
-   as most people see it, and not nearly the same to people with colour blindness; else the farthest. Once all are
-   taken, the one used least, by the same distances. A neighbour
+   Each person takes a colour nobody has yet while one is left (so a team of twenty-five has twenty-five hues): the one
+   farthest (CIEDE2000, light and dark) from every colour already given, never a copy of one. Once all are taken, the
+   one used least, far from the two who joined just before and from whoever let them in. A neighbour
    still closer than NEAR gets a pattern the close neighbour does not have. */
 D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
  order.forEach((n,i)=>{const nb=[order[i-1],order[i-2],parent[n]].filter(x=>x&&out[x]);
-  let best=fixed[n]??null;if(best==null){let score=-1e9;for(let c=0;c<NC;c++){const mn=nb.length?Math.min(...nb.map(x=>DISTN[c][out[x].c]+(x===order[i-1]?0:4))):99,mc=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c])):99;
+  let best=fixed[n]??null;
+  /* while a colour is left that nobody has: the farthest from all those given (ties: the first in the palette) */
+  if(best==null&&used.some(u=>!u)){let far=-1;const given=used.map((u,c)=>u?c:-1).filter(c=>c>=0);for(let c=0;c<NC;c++){if(used[c])continue;const m=given.length?Math.min(...given.map(g=>DE[c][g])):99;if(m>far+1e-9){far=m;best=c}}}
+  if(best==null){let score=-1e9;for(let c=0;c<NC;c++){const mn=nb.length?Math.min(...nb.map(x=>DISTN[c][out[x].c]+(x===order[i-1]?0:4))):99,mc=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c])):99;
     const s=-used[c]*100+Math.min(mn,18)-(mc<2?4:0);if(s>score){score=s;best=c}}}
   used[best]++;let pat=0;const close=[order[i-1],parent[n]].filter(x=>x&&out[x]&&DISTN[best][out[x].c]<D.NEAR);if(close.length){const taken=new Set(close.map(x=>out[x].pat));pat=[1,2,0].find(p=>!taken.has(p))}
   out[n]={c:best,pat}});return out};
