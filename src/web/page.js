@@ -17,12 +17,17 @@ const API=HUD.api,BOOT=HUD.boot;let ME=BOOT.me;
 /* talking to Huddle on this computer */
 let DOWN=null;
 API.onLost(()=>gone());
+/* A Huddle that stops answering without closing (its computer asleep, a workspace suspended, the process stuck) sends
+   no ping (every 10 s): after 35 s of silence the page says so, and comes back once it answers. A page that was itself
+   asleep (its timer late) first waits for the stream to catch up. */
+{let tick=Date.now();setInterval(()=>{const n=Date.now();if(n-tick>15000)lastBeat=n;tick=n;
+ if(streamOn&&!DOWN&&!RESTARTING&&n-lastBeat>35000){DOWN=n;say('Huddle on this computer does not answer.');HUD.screens.stopped?.silent?.(lastBeat)}},5000)}
 
 
 /* what Huddle said, kept here */
 let VIEW=null,READY={},LIVEROLE={},DETAIL=new Map(),DIFF=new Map(),COL={},SINCE=0;
 const LIVE=new Map();/* session -> {role,info,items,ended,acting,bound,last} */
-const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map();let WR='';
+const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map(),ANSWERED=new Map();let WR='';
 let PLACE=null,TEAMORDER=null;
 const U={level:'project',proj:null,sid:null,sel:null,file:0,all:false,pick:null,whole:false,out:null,allTalk:false,side:null,said1:null,driverAt:0,lastDriver:{}};
 /* What Huddle said, for a person on this page: a sentence naming a command (in backticks) is for the command line,
@@ -58,13 +63,14 @@ async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let trie
   /* Huddle said it starts again: stopped.js brings the page back, so this is no stop */
   if(RESTARTING)break;
   /* the stream broke: ask once whether Huddle still answers, so the page says so at once when it does not */
-  if(!DOWN&&await API.alive()===false){gone();break}
+  /* (or answers, but no longer to this page: it started again while the stream was down) */
+  if(!DOWN&&await API.alive()!==true){gone();break}
   if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}if(my===GEN)streamOn=false}
 function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
 function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='confirm')return confirmNow();if(m.k==='view'){if(PLACE==='team')HUD.screens.team?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
@@ -76,7 +82,7 @@ function got(m){lastBeat=Date.now();if(m.k==='view')return refetch();if(m.k==='r
  if(L.items.length>2500)L.items.splice(0,L.items.length-2000);
  if(L.endSeq!=null)L.ended=true;
  colours();if(turnMoved||fresh||newEarlier)refetch(400);redraw()}
-function announce(sid,L,e){const ag=agentName(L.info?.agent,1);if(e.e==='ask')say(`${ag} asks to use ${e.tool}.`);else if(e.e==='turn_ended')say(`${ag} finished.`);else if(e.e==='ended')say('The live session ended.');else if(e.e==='info'){const d=e.info.driver||e.info.host;if(U.lastDriver[sid]&&U.lastDriver[sid]!==d){say(`${d===ME?'You':d} ${d===ME?'drive':'drives'} now.`);U.driverAt=Date.now()}U.lastDriver[sid]=d}}
+function announce(sid,L,e){const ag=agentName(L.info?.agent,1);if(e.e==='ask')say(`${ag} asks to use ${e.tool}.`);else if(e.e==='turn_ended')say(e.how==='failed'?`${ag} could not finish the turn.`:`${ag} finished.`);else if(e.e==='ended')say('The live session ended.');else if(e.e==='info'){const d=e.info.driver||e.info.host;if(U.lastDriver[sid]&&U.lastDriver[sid]!==d){say(`${d===ME?'You':d} ${d===ME?'drive':'drives'} now.`);U.driverAt=Date.now()}U.lastDriver[sid]=d}}
 
 /* loading what Huddle keeps */
 const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
@@ -123,7 +129,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   else if(e.e==='turn_ended'){const t=turns.find(t=>t.lid===e.turn);if(t){t.st='';t.how=e.how;if(e.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',t.taken?tookW(t.taken):t.ran?.[1]==='Stopped'?t.ran[2]:''];t.doing=null}}
   else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice'&&e.kind==='files'){const t=turns.find(t=>t.lid===e.turn);if(t&&!Object.keys(t.n).length)for(const f of e.files||[]){const i=fi(f.path);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}}else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
  /* Codex: a command of a stopped turn still running, said until the next turn starts */
- const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,still=[...notices].reverse().find(n=>n.kind==='still-running'&&n.seq>lastStart)?.text||null;
+ const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,lastEnd=L?[...L.items].reverse().find(i=>i.event.e==='turn_ended')?.seq||0:0,still=[...notices].reverse().find(n=>(n.kind==='still-running'||n.kind==='failed'||n.kind==='refused'||n.kind==='retrying'&&n.seq>lastEnd)&&n.seq>lastStart)?.text||null;
  /* one turn at most works: the one the live session says runs, or, for a session not live here, its last one while
     it has no end */
  turns.sort((a,b)=>a.ms-b.ms).forEach((t,i)=>{t.id=i+1;t.st=L?(info?.running&&!L.ended&&t.lid===info.running.turn?'works':''):(!t.how&&!s?.end&&i===turns.length-1?'works':'');if(t.st==='works'&&L)t.since=info.running.at});
@@ -225,7 +231,10 @@ function problem(t){say(t);const n=$('#next');if(n){$('#no-send')?.remove();cons
 function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=vist(t);clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
 /* a window of Huddle's: the code the person types there is shown where they pressed */
 function showCode(where,c,said,more){CODES.set(where,{code:c.code,ticket:c.ticket,said,...more});say(`Type ${c.code.split('').join(' ')} into the window Huddle opened.`);redraw();watchCode(where,c.ticket)}
-async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>setTimeout(f,1500));try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
+/* Huddle says on the stream when one of its windows was answered or closed: each window this page waits on is asked
+   about at once, not at its next look */
+let confirmPoke=()=>{};const confirmNow=()=>{const f=confirmPoke;confirmPoke=()=>{};f()};
+async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>{const t=setTimeout(f,1500),was=confirmPoke;confirmPoke=()=>{clearTimeout(t);f();was()}});try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);ANSWERED.set(where,{state:s.state,message:s.message||''});if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
 
 /* the place for the next turn says what is possible now */
 const copy=t=>h('div',{cls:'copy'},h('code',{cls:'mono'},t),h('button',{cls:'k o s',on:e=>{navigator.clipboard?.writeText(t).catch(()=>{});e.target.textContent='Copied'}},'Copy'));
@@ -282,7 +291,10 @@ function morph(a,b){const M=$('#map');let n=0;for(const[k,p]of a){const q=b.get(
 /* ---------- one draw ---------- */
 let drawnKey='';
 function draw(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$('#p9').hidden=false;heads();HUD.screens[PLACE].draw(resize);return}$('#p9').hidden=true;if(!VIEW){$('#proj').hidden=false;$('#proj').replaceChildren(h('p',{cls:'none pad'},DOWN?'Huddle on this computer has stopped.':'Reading what Huddle keeps\u2026'));return}
- if(U.level==='project'||!U.sid)return project(resize);
+ /* the project view is drawn anew on each change: a field being typed in keeps the focus and the caret (a change while a
+    person types, on a busy team or a busy computer, used to drop the rest of what they typed) */
+ if(U.level==='project'||!U.sid){const a=document.activeElement,k=a?.dataset?.k,sel=k&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;project(resize);
+  if(k&&!a.isConnected){const n=$('#proj').querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}return}
  /* a session that is not live, with something of follow.js to do on it: drawn there */
  if(U.level==='session'&&HUD.screens.sess?.takes?.(U.sid)){PLACE='sess';HUD.screens.sess.open({sid:U.sid});return draw(resize)}
  if($('#msg'))DRAFT.set(S?.sid,$('#msg').value);
@@ -338,6 +350,7 @@ function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.
  const todo=h('div',{id:'todo'},!!S.extra?.length&&canWrite===false&&h('div',{cls:'extra'},S.extra));
  if(ENDING===S.sid&&me()&&S.live)todo.append(h('section',{cls:'end9','aria-label':'End the session'},h('p',{},h('b',{},'End the live session?'),` ${S.ag} stops. Guests can read it until they close their page.`),h('div',{cls:'btns'},h('button',{cls:'k s',id:'endyes',on:()=>{ENDING=null;act({act:'end'})}},'End it'),h('button',{cls:'k o s',id:'endno',on:()=>{ENDING=null;draw()}},'Keep it'))));
  if(busy()&&S.live&&!S.req){const t=last();t.since??=t.ms;todo.append(h('section',{cls:'working'},h('p',{},h('b',{},`${S.ag} is working`),h('span',{cls:'wt'},'0:00')),(me()||S.driver===ME)&&h('button',{cls:'k o s',id:'stopc',on:halt},`Stop ${S.ag}`)))}
+ if(S.still&&!S.over&&canWrite!==false)todo.append(h('div',{cls:'wq'},h('p',{},marked(S.still))));
  if(S.info?.self_stopped&&me())todo.append(h('p',{cls:'notice9'},`${S.ag} began a turn by itself after a guest drove. Huddle stopped it. Your next prompt goes on.`));
  at(todo,n+2,`3 / ${SAID+(inbox.size?3:2)}`);
  if(S.req){todo.append(request());if(busy()&&S.live&&(me()||S.driver===ME))todo.append(h('section',{cls:'working'},h('button',{cls:'k o s',id:'stopc',on:halt},`Stop ${S.ag}`)))}
@@ -483,10 +496,15 @@ function row9(s,now){const L=LIVE.get(s.id),info=L?.info,inIt9=!!s.role||!!L,hos
  return{x,inIt:inIt9,hostMe}}
 /* a held message, an agent's question or a teammate's request for approval, with what this person can do about it */
 function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t);const cdS=CODES.get('held:'+w0?.id)||CODES.get('ask:'+w0?.id)||CODES.get('approval:'+w0?.id);
- if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]}
- else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):[nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
+ /* the window for it was answered (what came of it, until the request is gone) or closed without an answer (said,
+    and the buttons again) */
+ const an=cdS?null:ANSWERED.get({held:'held:',question:'ask:',approval:'approval:'}[w0?.kind]+w0?.id),again=an&&an.state!=='confirmed';
+ const done9=()=>h('span',{cls:'did9 blk',role:'status'},plainSaid(an.message)||'Answered in the window.');
+ const closed9=()=>h('span',{role:'status'},an.state==='unavailable'?plainSaid(an.message)||'Huddle could not open its window here.':'The window closed without an answer.');
+ if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):an&&!again?done9():[again?closed9():null,two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]]}
+ else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):an&&!again?done9():[again?closed9():null,nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
  else if(w0.kind==='approval'&&HUD.screens.day.refusing(w0.id))e=HUD.screens.day.refuseBox(w0);
- else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:two9(b9('Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))];
+ else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:an&&!again?done9():[again?closed9():null,two9(b9(again?'Open the window again':'Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))]];
  else if(w0.kind==='gate')e=HUD.screens.day.gateWait(w0);
  else if(/^(hosted|halt|leftover)$/.test(w0.kind))e=HUD.screens.sess?.dayWait(w0,s)||null;
  return e}

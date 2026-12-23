@@ -32,6 +32,9 @@
 //!   and deletes the file, serves the same port (same origin), and takes each code once, for 60 s, at `POST /resume`,
 //!   with the checks every `POST` gets but the token: it answers with a new token and the answer, which the page
 //!   checks, so a program that took the port in between learns a code that opens nothing and cannot pass for Huddle.
+//!   Each page is given its code with its token (`back` in the boot data and in each `/resume` answer), so a page whose
+//!   stream was down at that moment comes back too. `huddle stop` hands over the same way, for up to
+//!   `STOPPED_KEEP_MS`, and the server takes the port it had last time when that is free (`PORT_FILE`).
 
 use super::Daemon;
 use crate::proto::{ConfirmStarted, PageOpened};
@@ -100,6 +103,12 @@ pub(super) const HAND_OVER_WAIT: Duration = Duration::from_millis(400);
 const HAND_OVER_FILE: &str = "hand-over.json";
 /// How long the next daemon tries for the port a page knows, while the one before lets go of it (a choice).
 const PORT_TRIES: u32 = 40;
+/// The port the last server had, in the launch files' folder: the next one takes it again when it is free, so a page
+/// left open finds Huddle where it was.
+const PORT_FILE: &str = "port";
+/// After `huddle stop`, how long a page left open may still come back once Huddle starts again (a choice: a stop
+/// for the night, or the weekend).
+const STOPPED_KEEP_MS: i64 = 7 * 24 * 3600 * 1000;
 
 const PAGE_HTML: &str = include_str!("../web/page.html");
 const PAGE_CSS: &str = include_str!("../web/page.css");
@@ -155,6 +164,8 @@ pub(super) struct Web {
     reach: Reach,
     /// Pages the daemon before this one handed over, by the hash of their reconnect code.
     resumes: HashMap<String, Resume>,
+    /// This daemon is exiting and handed its pages over: `Some(true)` for a stop, `Some(false)` for a restart.
+    leaving: Option<bool>,
 }
 
 /// `[web]` as the server uses it: the configured outside address, and a fixed port.
@@ -239,6 +250,9 @@ struct Resume {
 struct HandOver {
     port: u16,
     at: i64,
+    /// Written by `huddle stop`: the next daemon may start much later.
+    #[serde(default)]
+    stopped: bool,
     pages: Vec<HandedPage>,
 }
 
@@ -301,8 +315,21 @@ struct Page {
     idle_since: i64,
     /// It had an event stream once.
     streamed: bool,
-    /// Its reconnect code and answer, once this daemon is restarting.
-    bye: Option<(String, String)>,
+    /// The code and answer it comes back with once this daemon restarts or stops, given with its token: a page whose
+    /// stream was not open at that moment (a busy computer, a page still loading) comes back all the same. A code
+    /// opens nothing until a hand-over file holds its hash.
+    bye: (String, String),
+}
+
+impl Page {
+    fn new(conn: u64, key: String, now: i64) -> Page {
+        Page { conn, key, streams: 0, idle_since: now, streamed: false, bye: (random_hex(), random_hex()) }
+    }
+
+    /// The code as the page holds it.
+    fn back(&self) -> Value {
+        json!({ "code": self.bye.0, "id": code_id(&self.bye.0), "answer": self.bye.1 })
+    }
 }
 
 /// 128 random bits, as hex.
@@ -807,7 +834,17 @@ impl Daemon {
             return Ok(s.port);
         }
         let reach = Reach::load();
-        let listener = match tokio::net::TcpListener::bind(("127.0.0.1", reach.port.unwrap_or(0))).await {
+        // The port the server had last time, when it is free: a page left open across a stop finds Huddle again.
+        let last = reach.port.is_none().then(|| self.web_last_port()).flatten();
+        let taken = match last {
+            Some(p) => tokio::net::TcpListener::bind(("127.0.0.1", p)).await.ok(),
+            None => None,
+        };
+        let bound = match taken {
+            Some(l) => Ok(l),
+            None => tokio::net::TcpListener::bind(("127.0.0.1", reach.port.unwrap_or(0))).await,
+        };
+        let listener = match bound {
             Ok(l) => l,
             Err(e) => {
                 if let Some(s) = &self.web.lock().unwrap().server {
@@ -830,6 +867,10 @@ impl Daemon {
         w.reach = reach;
         if let Some(s) = &w.server {
             return Ok(s.port);
+        }
+        if w.reach.port.is_none() {
+            let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
+            let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(PORT_FILE), port.to_string()));
         }
         let conns = Arc::new(std::sync::Mutex::new(Conns::default()));
         let d = self.clone();
@@ -1035,9 +1076,10 @@ impl Daemon {
                     let l = w.launches.get_mut(&code).expect("looked up above");
                     l.claimed = Some(token.clone());
                     let (file, join) = (l.file.clone(), l.join.clone());
-                    let page = Page { conn, key: key.clone(), streams: 0, idle_since: now, streamed: false, bye: None };
+                    let page = Page::new(conn, key.clone(), now);
+                    let back = page.back();
                     w.pages.insert(token.clone(), page);
-                    Ok((token, key, file, join))
+                    Ok((token, key, file, join, back))
                 }
                 Some((Some(t), _)) => {
                     dropped = w.pages.remove(&t).map(|p| p.conn);
@@ -1051,7 +1093,7 @@ impl Daemon {
             self.drop_conn(c);
         }
         match claimed {
-            Ok((token, key, file, join)) => {
+            Ok((token, key, file, join, back)) => {
                 let _ = std::fs::remove_file(file);
                 let nonce = random_hex();
                 let boot = json!({
@@ -1059,6 +1101,7 @@ impl Daemon {
                     "me": self.person,
                     "machine": self.machine,
                     "join": join.map(|(h, s)| json!({ "host": h, "session": s })),
+                    "back": back,
                 });
                 let mut r = full(StatusCode::OK, "text/html; charset=utf-8", page_html(&nonce, &key, &boot));
                 r = secure(r, Some(&nonce));
@@ -1316,8 +1359,11 @@ impl Daemon {
         }
         let mut said_bye = false;
         loop {
-            // Restarting: the page's code to come back with, once.
-            let bye = self.web.lock().unwrap().pages.get(token).and_then(|p| p.bye.clone());
+            // Restarting: the page's code to come back with, once. A stop says nothing: the stream ends.
+            let bye = {
+                let w = self.web.lock().unwrap();
+                w.pages.get(token).filter(|_| w.leaving == Some(false)).map(|p| p.bye.clone())
+            };
             if let Some((code, answer)) = bye.filter(|_| !said_bye) {
                 said_bye = true;
                 let id = code_id(&code);
@@ -1366,6 +1412,12 @@ impl Daemon {
                     v["view"]["now"] = json!(0);
                     v["view"]["since"] = json!(0);
                     v["view"]["until"] = json!(0);
+                    // Who is online too: a teammate's computer that goes to sleep or wakes changes what the team
+                    // screen says, though no session changed.
+                    let mut on: Vec<String> =
+                        self.machines().into_iter().filter(|m| m.online).map(|m| m.endpoint).collect();
+                    on.sort();
+                    v["online"] = json!(on);
                     let h = blake3::hash(&serde_json::to_vec(&v).unwrap_or_default());
                     if view_hash.is_some_and(|o| o != h) && tx.send(line(json!({ "k": "view" }))).await.is_err() {
                         return;
@@ -1384,7 +1436,13 @@ impl Daemon {
             }
             tokio::select! {
                 _ = woke => {}
-                _ = confirmed => {}
+                _ = confirmed => {
+                    // A window of Huddle's was answered or closed: the page asks about its own at once, rather than
+                    // at its next look, and says so.
+                    if tx.send(line(json!({ "k": "confirm" }))).await.is_err() {
+                        return;
+                    }
+                }
                 _ = tokio::time::sleep(Duration::from_secs(1)) => {}
             }
         }
@@ -1394,21 +1452,32 @@ impl Daemon {
     /// page that asked for the restart) and writes the hand-over file. False when no page is open, or the file could not
     /// be written (the pages then see Huddle stop, as before).
     pub(super) fn web_hand_over(&self) -> bool {
+        self.hand_over(false)
+    }
+
+    /// Before `huddle stop`: as a restart, but the pages hear nothing (their stream ends, and they say Huddle
+    /// stopped), and the next daemon, whenever it starts, takes them back on the same port.
+    pub(super) fn web_hand_over_stopping(&self) -> bool {
+        self.hand_over(true)
+    }
+
+    fn hand_over(&self, stopped: bool) -> bool {
         let (dir, over) = {
             let mut w = self.web.lock().unwrap();
             let Some(port) = w.server.as_ref().map(|s| s.port) else { return false };
             if w.pages.is_empty() {
                 return false;
             }
-            let mut pages = Vec::new();
-            for p in w.pages.values_mut() {
-                // A second restart asked for before this one is done keeps each page's code: a page may have it on
-                // its stream already, and is told only once.
-                let (code, answer) = p.bye.clone().unwrap_or_else(|| (random_hex(), random_hex()));
-                pages.push(HandedPage { hash: code_id(&code), answer: answer.clone(), key: p.key.clone() });
-                p.bye = Some((code, answer));
-            }
-            (w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live")), HandOver { port, at: now_ms(), pages })
+            // Each page keeps the code it was given with its token: a second restart asked for before this one is
+            // done, too.
+            let pages = w
+                .pages
+                .values()
+                .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                .collect();
+            w.leaving = Some(stopped && w.leaving != Some(false));
+            let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
+            (dir, HandOver { port, at: now_ms(), stopped, pages })
         };
         let written = (|| -> Result<()> {
             std::fs::create_dir_all(&dir)?;
@@ -1419,9 +1488,7 @@ impl Daemon {
         })();
         if let Err(e) = written {
             super::log(&format!("pages not handed over: {e:#}"));
-            for p in self.web.lock().unwrap().pages.values_mut() {
-                p.bye = None;
-            }
+            self.web.lock().unwrap().leaving = None;
             return false;
         }
         self.live_changed.notify_waiters();
@@ -1431,11 +1498,7 @@ impl Daemon {
     /// The code and answer the page with `token` was given for this restart, if any.
     fn web_bye(&self, token: &str) -> Option<Value> {
         let w = self.web.lock().unwrap();
-        w.pages
-            .get(token)?
-            .bye
-            .as_ref()
-            .map(|(code, answer)| json!({ "code": code, "id": code_id(code), "answer": answer }))
+        w.leaving.is_some().then(|| w.pages.get(token).map(Page::back)).flatten()
     }
 
     /// At start: the pages the daemon before this one handed over, on the port they know. The file goes at once,
@@ -1448,17 +1511,20 @@ impl Daemon {
         let Ok(over) = serde_json::from_slice::<HandOver>(&bytes) else {
             return super::log("hand-over file unreadable: no page comes back");
         };
-        let age = now_ms() - over.at;
-        if !(0..LAUNCH_MS).contains(&age) || over.pages.is_empty() {
+        let now = now_ms();
+        let age = now - over.at;
+        if !(0..if over.stopped { STOPPED_KEEP_MS } else { LAUNCH_MS }).contains(&age) || over.pages.is_empty() {
             return;
         }
         let Some(listener) = bind_again(over.port).await else {
             return super::log(&format!("port {} is taken: open pages do not come back", over.port));
         };
+        // After a stop, the pages have as long from now as after a restart.
+        let at = if over.stopped { now } else { over.at };
         {
             let mut w = self.web.lock().unwrap();
             for p in over.pages.into_iter().filter(|p| is_hex128(&p.answer) && is_hex128(&p.key)) {
-                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at: over.at, claimed: None });
+                w.resumes.insert(p.hash, Resume { key: p.key, answer: p.answer, at, claimed: None });
             }
         }
         if let Err(e) = self.web_serve(listener) {
@@ -1515,9 +1581,18 @@ impl Daemon {
         }
         let Some((token, key, answer)) = got else { return refuse(StatusCode::FORBIDDEN) };
         let conn = self.web_conn();
-        let page = Page { conn, key, streams: 0, idle_since: now, streamed: false, bye: None };
+        let page = Page::new(conn, key, now);
+        let back = page.back();
         self.web.lock().unwrap().pages.insert(token.clone(), page);
-        reply_json(json!({ "token": token, "answer": answer, "me": self.person, "machine": self.machine }))
+        reply_json(
+            json!({ "token": token, "answer": answer, "me": self.person, "machine": self.machine, "back": back }),
+        )
+    }
+
+    /// The port the last server here had, if one did.
+    fn web_last_port(&self) -> Option<u16> {
+        let dir = self.web.lock().unwrap().dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
+        std::fs::read_to_string(dir.join(PORT_FILE)).ok()?.trim().parse().ok().filter(|p| *p != 0)
     }
 
     /// Before an exit: no new connection is taken, so the next daemon can have the port.

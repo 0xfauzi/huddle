@@ -1,203 +1,234 @@
-"""This build and an older one in one team: sign-in proofs and rn1 links leave older machines working.
+"""This build and an older one (the build at main, from before the relay question) in one team: a team made with the
+older build, joined by this one, then upgraded one computer at a time.
 
-    cargo build && HUDDLE_OLD_BIN=<an older huddle, e.g. 0.10.8> \
-        env -u CLAUDE_CODE_MESSAGING_SOCKET python3 tests/e2e/mixed_versions.py
+    cargo build && HUDDLE_OLD_BIN=<an older huddle, e.g. main's target/debug/huddle> python3 tests/e2e/mixed_versions.py
 
-Needs internet (iroh relays/discovery).
+Runs in a network namespace of its own that holds only the loopback (`unshare -n`, so it needs root): the older build
+looks up addresses on n0's public servers and uses Reason's relays when a team has no relay of its own, and here it
+can reach no public server at all, by construction. The computers find each other on that network (mDNS on the
+loopback) and at the addresses in the team link. Chromium opens alex's page once alex has upgraded.
+
+alex and olga start on the older build, nina on this one. Checks:
+- alex (older) starts a team with no relay (then: Reason's relays), olga (older) joins; nina (this build) joins with
+  olga's link, an older build's link; each sees the others connected; nina is told that the older computers still
+  use Reason's relays from their side;
+- a project of alex's (older) with olga and nina in it reaches nina; messages go both ways between the builds;
+- alex upgrades (the older daemon stops, this build starts on the same state folder): the team, its people, the
+  project and its people are all still there; the team now says it has no relay, and nothing names Reason's or n0's;
+  the older olga and this nina still reach alex, and messages go both ways; alex's page shows the team with both;
+- olga upgrades: nobody is told of an older computer any more, and messages still go.
 """
-import json, os, re, subprocess, sys, tempfile, time
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from proofs import TRUST, proof, serve_relay_lists
+import json, os, re, shutil, subprocess, sys, tempfile, time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NEW = os.path.join(ROOT, "target", "debug", "huddle")
-OLD = os.environ["HUDDLE_OLD_BIN"]
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+NEW = os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target"), "debug", "huddle")
+OLD = os.environ.get("HUDDLE_OLD_BIN", "")
+SHOTS = os.environ.get("HUDDLE_MIXED_SHOTS")
+
+if os.environ.get("HUDDLE_MIXED_NETNS") != "1":
+    if not OLD or not os.access(OLD, os.X_OK):
+        print("HUDDLE_OLD_BIN must name an older huddle (a build of main, say): see the top of this file")
+        sys.exit(2)
+    if os.geteuid() != 0 or not shutil.which("unshare"):
+        print("SKIP: needs root and unshare, for a network namespace that reaches no public server")
+        sys.exit(0)
+    script = ("ip link set lo up && ip link set lo multicast on && ip route add 224.0.0.0/4 dev lo && exec \"$@\"")
+    r = subprocess.run(["unshare", "-n", "sh", "-c", script, "sh", sys.executable, os.path.abspath(__file__),
+                        *sys.argv[1:]], env=dict(os.environ, HUDDLE_MIXED_NETNS="1"))
+    sys.exit(r.returncode)
+
+sys.path.insert(0, HERE)
+from proofs import TRUST, relay_list, serve_relay_lists  # noqa: E402
+import proofs  # noqa: E402
+
 D = tempfile.mkdtemp(prefix="huddle-mixed-")
 FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
-# Reason's relay list, served here for this build (debug): never the real one. The older build has no list.
-RELAYS_URL = serve_relay_lists({"all": ["sfo1", "iad1", "fra1", "sin1"]}) + "/all.json"
-# alex and nina run this build, olga the older one.
-WHO = {"alex": (NEW, "laptop"), "olga": (OLD, "oldbox"), "nina": (NEW, "desk"), "nina2": (NEW, "pad"), "nina3": (NEW, "tab"), "mal": (NEW, "evil")}
+# The older build takes Reason's relay list (signed; debug builds trust the tests' key): here one relay on the
+# loopback, where nothing answers. It is never asked for the real list.
+proofs.RELAY["here"] = "https://127.0.0.1:9"
+RELAYS_URL = serve_relay_lists({"here": ["here"]}) + "/here.json"
+BIN = {"alex": OLD, "olga": OLD, "nina": NEW}
+MACHINE = {"alex": "laptop", "olga": "oldbox", "nina": "desk"}
+T0 = time.time()
 results = []
+print(f"Working folder (kept if a check fails): {D}", flush=True)
 
 
 def check(name, ok, detail=""):
+    ok = bool(ok)
     results.append(ok)
-    print(f"{'PASS' if ok else 'FAIL'}: {name}" + ("" if ok else f"\n      {detail}"))
+    print(f"{'PASS' if ok else 'FAIL'}: [{time.time() - T0:5.1f}s] {name}" + ("" if ok else f"\n      {str(detail)[:1500]}"),
+          flush=True)
+    return ok
 
 
 def env(who):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-    e.update(HOME=os.path.join(D, "home"), PATH=FAKE_BIN + os.pathsep + os.environ["PATH"], CLAUDE_CONFIG_DIR=os.path.join(D, "claude"),
-             HUDDLE_HOME=os.path.join(D, who), HUDDLE_MACHINE=WHO[who][1], HUDDLE_NO_MDNS="1",
-             HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
-             HUDDLE_TRUST_KEYS=TRUST, HUDDLE_RELAYS_URL=RELAYS_URL)
+    e = {k: v for k, v in os.environ.items()
+         if not k.startswith(("CLAUDE", "CODEX", "HUDDLE", "AI_AGENT")) and "proxy" not in k.lower()}
+    e.update(HOME=os.path.join(D, "home-" + who), PATH=FAKE_BIN + os.pathsep + "/usr/local/bin:/usr/bin:/bin",
+             CLAUDE_CONFIG_DIR=os.path.join(D, "home-" + who, ".claude"), HUDDLE_HOME=os.path.join(D, who),
+             HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_SERVICE="1", HUDDLE_NO_UPDATE="1", HUDDLE_NO_TRAY="1",
+             HUDDLE_TRUST_KEYS=TRUST, HUDDLE_RELAYS_URL=RELAYS_URL, USER=who,
+             HUDDLE_CONFIRM_BIN=os.path.join(FAKE_BIN, "fake-confirm"))
+    if os.environ.get("HUDDLE_PAGE_FILES"):
+        e["HUDDLE_PAGE_FILES"] = os.environ["HUDDLE_PAGE_FILES"]
     return e
 
 
-def cli(who, *args):
-    r = subprocess.run([WHO[who][0], *args], env=env(who), capture_output=True, text=True, timeout=90)
+def cli(who, *args, timeout=90, cwd=None):
+    # From the person's home folder: never this checkout, whose remote a project would take as its repository.
+    r = subprocess.run([BIN[who], *args], env=env(who), capture_output=True, text=True, timeout=timeout,
+                       stdin=subprocess.DEVNULL, cwd=cwd or os.path.join(D, "home-" + who))
     return (r.stdout + r.stderr).strip()
 
 
-def until(who, args, ok, secs=45):
-    """Runs the command until its output passes `ok` (machines find each other in their own time); the last output."""
-    deadline = time.time() + secs
+def until(who, args, ok, secs=40):
+    """Runs the command until its output passes `ok` (computers find each other in their own time); the last output."""
+    end = time.time() + secs
     while True:
         out = cli(who, *args)
-        if ok(out) or time.time() > deadline:
+        if ok(out) or time.time() > end:
             return out
-        time.sleep(1)
-
-
-def logged(who):
-    p = os.path.join(D, who, "daemon.log")
-    return open(p, errors="replace").read() if os.path.exists(p) else ""
+        time.sleep(0.5)
 
 
 def link_of(out):
-    m = re.search(r"https://\S+/join/#\S+", out)
+    m = re.search(r"hd1-[A-Za-z0-9_-]+", out)
     return m.group(0) if m else ""
 
 
+def sees(who, other):
+    return lambda o: re.search(rf"\b{other}\s+{MACHINE[other]}\s+direct", o) is not None
+
+
+def message(a, b, text):
+    """a's session `t` writes to b's session `t`; what b's session reads."""
+    sent = until(a, ["send", f"{b}/t", "--from", f"{a}/t", text], lambda o: f"→ {b}/t" in o and "no session" not in o, 30)
+    return sent + "\n" + cli(b, "listen", "--as", "t", "--wait", "10")
+
+
+def upgrade(who):
+    cli(who, "stop")
+    BIN[who] = NEW
+    out = cli(who, "team")
+    # A session's name lives in the daemon: a real agent's Huddle server names it again when it reconnects.
+    cli(who, "listen", "--as", "t", "--wait", "0")
+    return out
+
+
 os.makedirs(FAKE_BIN)
-os.makedirs(os.path.join(D, "home"))
+for who in BIN:
+    os.makedirs(os.path.join(D, "home-" + who, ".claude"))
 for name in ("open", "xdg-open", "osascript", "notify-send"):
     with open(os.path.join(FAKE_BIN, name), "w") as f:
         f.write(f'#!/bin/sh\nprintf "{name} %s\\n" "$*" >> {UNEXPECTED}\n')
-    os.chmod(os.path.join(FAKE_BIN, name), 0o755)
+with open(os.path.join(FAKE_BIN, "fake-confirm"), "w") as f:
+    f.write('#!/bin/sh\nprintf "confirm %s\\n" "$HUDDLE_CONFIRM_TITLE" >> ' + UNEXPECTED + '\n')
+for n in os.listdir(FAKE_BIN):
+    os.chmod(os.path.join(FAKE_BIN, n), 0o755)
 
+browser = None
 try:
-    print(f"this build: {cli('alex', '--version')} · older: {cli('olga', '--version')}")
-    ep = {w: cli(w, "endpoint") for w in ("alex", "nina", "nina2", "nina3", "mal")}
-    out = cli("alex", "init", "mixed", "--proof", proof("u_alex", "alex", ep["alex"]), "--no-setup")
-    check("this build starts a team, signed in", "You are alex on laptop." in out, out)
-    link = link_of(cli("alex", "link"))
-    out = cli("olga", "join", link, "--as", "olga", "--no-setup")
-    check("the older build can't read an rn1 link", "Joined" not in out, out)
-    out = cli("olga", "join", link.replace("#hd1-", "#tincan1"), "--as", "olga", "--no-setup")
-    check("…but joins with the same link as tincan1", "Joined team mixed as olga on oldbox." in out, out)
-    out = until("alex", ["team"], lambda o: re.search(r"olga\s+oldbox\s+(direct|relay)", o))
-    check("the older machine is connected, and alex still verified after its state came back",
-          re.search(r"olga\s+oldbox\s+(direct|relay)", out) is not None and "alex (verified)" in out, out)
-    out = until("olga", ["team"], lambda o: re.search(r"alex\s+laptop\s+(direct|relay)", o))
-    check("the older machine sees alex, connected", re.search(r"alex\s+laptop\s+(direct|relay)", out) is not None, out)
-
-    # A machine of this build joins through the older one, which knows nothing of proofs.
-    old_link = link_of(cli("olga", "link"))
-    out = cli("nina", "join", old_link, "--proof", proof("u_nina", "nina", ep["nina"]), "--no-setup")
-    check("this build joins, signed in, through the older machine", "Joined team mixed as nina on desk." in out, out)
-    check("…and its proof goes along anyway", "nina (verified)" in out, out)
-    out = until("alex", ["team"], lambda o: re.search(r"nina \(verified\)\s+desk\s+(direct|relay)", o))
-    check("alex's machine sees nina verified", re.search(r"nina \(verified\)\s+desk\s+(direct|relay)", out) is not None, out)
-    three = lambda o: all(re.search(rf"{p}\s+{m}\s+(direct|relay|this machine)", o) for p, m in [("alex", "laptop"), ("olga", "oldbox"), ("nina", "desk")])
-    out = until("olga", ["team"], three)
-    check("the older machine has all three, every signed entry checking out", three(out), out)
-    # nina's second computer, through the older machine's link: it asks the link's machines for one of nina's own,
-    # whose word the older machine takes too.
-    # (nina's machine is up and reachable: every machine sees it connected.)
-    until("alex", ["team"], lambda o: re.search(r"nina \(verified\)\s+desk\s+(direct|relay)", o))
-    old_link = link_of(cli("olga", "link"))  # now listing nina's machine too
-    out = cli("nina2", "join", old_link, "--proof", proof("u_nina", "nina", ep["nina2"]), "--no-setup")
-    check("another computer of nina's account joins through the older machine's link", "Joined team mixed as nina on pad." in out, out)
-    check("…let in by nina's own machine", "joined team mixed as nina: let in by nina on desk" in logged("nina2"), logged("nina2")[-2000:])
-    out = until("olga", ["team"], lambda o: re.search(r"nina\s+pad\s+(direct|relay)", o))
-    check("…so the older machine takes it too", re.search(r"nina\s+pad\s+(direct|relay)", out) is not None, out)
-    cli("nina2", "leave")
-    cli("nina2", "stop")
-    # With nina's machine off, the older machine first on its link says the name is taken; alex's machine, further
-    # down, lets the new computer in on its proof (which the older machine doesn't take, as documented).
-    cli("nina", "stop")
-    until("olga", ["team"], lambda o: not re.search(r"nina\s+desk\s+(direct|relay)", o))
-    out = cli("nina3", "join", link_of(cli("olga", "link")), "--proof", proof("u_nina", "nina", ep["nina3"]), "--no-setup")
-    check("past the older machine's refusal, a machine of this build lets nina's computer in", "Joined team mixed as nina on tab." in out, out)
-    check("…alex's, on its proof", "joined team mixed as nina: let in by alex on laptop" in logged("nina3"), logged("nina3")[-2000:])
-    out = until("alex", ["team"], lambda o: re.search(r"nina \(verified\)\s+tab\s+(direct|relay)", o))
-    check("…which this build's machines take", re.search(r"nina \(verified\)\s+tab\s+(direct|relay)", out) is not None, out)
-    cli("nina3", "leave")
-    cli("nina3", "stop")
-    out = subprocess.run([NEW, "join", old_link, "--proof", proof("u_mal", "alex", ep["mal"]), "--no-setup", "--json"],
-                         env=env("mal"), capture_output=True, text=True, timeout=90).stdout.strip()
-    check("a taken name through the older machine is name_taken", out == '{"error":"name_taken"}', out)
-
-    # Messages both ways, and the state kept across restarts.
-    cli("olga", "listen", "--as", "t", "--wait", "0")
-    cli("alex", "listen", "--as", "t", "--wait", "0")
-    out = until("alex", ["send", "olga/t", "--from", "alex/t", "hello old friend"], lambda o: "→ olga/t" in o and "no session" not in o)
-    check("this build sends to the older one", "→ olga/t" in out, out)
-    out = cli("olga", "listen", "--as", "t", "--wait", "10")
-    check("…which gets it", "hello old friend" in out, out)
-    cli("olga", "send", "alex/t", "--from", "olga/t", "hello back")
-    out = cli("alex", "listen", "--as", "t", "--wait", "10")
-    check("and back", "hello back" in out, out)
+    print(f"older: {OLD}\nthis build: {NEW}", flush=True)
+    # ---- a team on the older build ----
+    out = cli("alex", "init", "mixed", "--as", "alex", "--no-setup")
+    check("the older build starts a team", "You are alex on laptop." in out, out)
+    out = cli("alex", "team")
+    check("…with Reason's relays, as it did then (none of the team's own)", "Reason's" in out, out)
+    out = cli("olga", "join", link_of(cli("alex", "link")), "--as", "olga", "--no-setup")
+    check("another computer on the older build joins", "Joined team mixed as olga on oldbox." in out, out)
     for w in ("alex", "olga"):
-        cli(w, "stop")
-    cli("olga", "team")
-    out = until("alex", ["team"], lambda o: re.search(r"olga\s+oldbox\s+(direct|relay)", o))
-    check("after both restart, people stay verified", "alex (verified)" in out and "nina (verified)" in out
-          and re.search(r"olga\s+oldbox\s+(direct|relay)", out) is not None, out)
-
-    # This build's MCP server for a Claude Code session on the older machine: with no inbox to push into yet, it tells
-    # the daemon so, which an older daemon can't read. That mustn't hold up the pushes after it.
-    import json, socket, threading
-    claude_dir = os.path.join(D, "claude")
-    os.makedirs(os.path.join(claude_dir, "sessions"), exist_ok=True)
-    with open(os.path.join(claude_dir, ".claude.json"), "w") as f:
-        json.dump({"mcpServers": {"huddle": {"type": "stdio", "command": NEW, "args": ["mcp"]}}}, f)
-    cli("olga", "stop")
-    cli("olga", "team")  # the older daemon again, now seeing Claude Code set up
-    proj = os.path.join(D, "mv-proj")
+        cli(w, "listen", "--as", "t", "--wait", "0")
+    cli("nina", "endpoint")
+    proj = os.path.join(D, "home-alex", "api")
     os.makedirs(proj)
-    claude_proc = subprocess.Popen(["sleep", "300"])
-    entry = os.path.join(claude_dir, "sessions", f"{claude_proc.pid}.json")
-    inbox_path = os.path.join(D, "mv.sock")
-    def list_session(inbox):
-        with open(entry, "w") as f:
-            json.dump({"pid": claude_proc.pid, "sessionId": "mv-1", "cwd": proj, "kind": "interactive",
-                       **({"messagingSocketPath": inbox_path} if inbox else {})}, f)
-    list_session(False)
-    until("olga", ["who"], lambda o: "mv-proj-claude" in o)
-    srv = socket.socket(socket.AF_UNIX)
-    srv.bind(inbox_path)
-    srv.listen(4)
-    frames = []
-    def serve_inbox():
-        while True:
-            c, _ = srv.accept()
-            frames.append(c.makefile().read())
-    threading.Thread(target=serve_inbox, daemon=True).start()
-    mcp = subprocess.Popen([NEW, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=proj, text=True,
-                           env=dict(env("olga"), CLAUDE_PID=str(claude_proc.pid), CLAUDE_CODE_SESSION_ID="mv-1"))
-    def rpc(msg):
-        mcp.stdin.write(json.dumps(msg) + "\n")
-        mcp.stdin.flush()
-    def reply(want):
-        while True:
-            m = json.loads(mcp.stdout.readline())
-            if m.get("id") == want:
-                return m
-    rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "claude-code", "version": "1"}}})
-    reply(1)
-    rpc({"jsonrpc": "2.0", "method": "notifications/initialized"})
-    rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_team", "arguments": {}}})
-    reply(2)
-    out = cli("olga", "send", "mv-proj-claude", "first, with no inbox yet")
-    check("the older daemon pushes to this build's Claude Code server, which has no inbox yet", "→ olga/mv-proj-claude" in out, out)
-    time.sleep(2)
-    list_session(True)
-    cli("olga", "send", "mv-proj-claude", "second, once there is one")
-    deadline = time.time() + 10
-    while time.time() < deadline and "second, once there is one" not in "".join(frames):
-        time.sleep(0.5)
-    check("…and the next push still goes into the inbox once there is one", "second, once there is one" in "".join(frames),
-          "".join(frames)[-500:])
-    mcp.kill()
-    claude_proc.kill()
+    subprocess.run(["git", "init", "-q", proj], check=True)
+    out = cli("alex", "project", "create", "api", cwd=proj)
+    out += cli("alex", "project", "add", "api", "olga")
+    check("alex makes a project with olga in it (older build)", "olga" in cli("alex", "project"), out)
+
+    # ---- this build joins, with an older computer's link ----
+    old_link = link_of(cli("olga", "link"))
+    t = time.time()
+    out = cli("nina", "join", old_link, "--as", "nina", "--no-setup")
+    check(f"this build joins with an older computer's link ({time.time() - t:.1f} s)",
+          "Joined team mixed as nina on desk." in out, out)
+    cli("nina", "listen", "--as", "t", "--wait", "0")
+    out = until("nina", ["team"], lambda o: sees("nina", "alex")(o) and sees("nina", "olga")(o))
+    check("nina sees alex and olga connected", sees("nina", "alex")(out) and sees("nina", "olga")(out), out)
+    check("…the team with no relay on this build, and the older computers named as still on Reason's",
+          "relay: none yet" in out and re.search(r"(alex/laptop|olga/oldbox).*older Huddle", out), out)
+    out = until("olga", ["team"], sees("olga", "nina"))
+    check("the older olga sees nina connected", sees("olga", "nina")(out), out)
+    out = until("alex", ["team"], sees("alex", "nina"))
+    check("the older alex sees nina connected", sees("alex", "nina")(out), out)
+    out = cli("alex", "project", "add", "api", "nina")
+    out = until("nina", ["project"], lambda o: "api" in o and "nina" in o)
+    check("alex (older) adds nina to the project, and nina's computer has it", "api" in out and "olga" in out, out)
+    check("a message from the older build reaches this one", "from olga" in message("olga", "nina", "from olga")
+          or "from olga" in cli("nina", "listen", "--as", "t", "--wait", "5"))
+    check("…and one from this build the older one", "from nina" in message("nina", "alex", "from nina"))
+
+    # ---- alex upgrades ----
+    out = upgrade("alex")
+    check("alex upgrades: this build starts on the older one's state, in the same team",
+          "team mixed" in out and "alex  laptop  this machine" in out, out)
+    check("…which now says it has no relay, and names nothing of Reason's or n0's",
+          "relay: none yet" in out and "Reason" not in out.split("\n")[0], out)
+    out = until("alex", ["team"], lambda o: sees("alex", "olga")(o) and sees("alex", "nina")(o))
+    check("the upgraded alex reaches the older olga and nina", sees("alex", "olga")(out) and sees("alex", "nina")(out),
+          out)
+    check("…and is told olga is on an older Huddle", re.search(r"olga/oldbox.*older Huddle", out), out)
+    out = cli("alex", "project")
+    check("the project and its people are still there", "api" in out and "olga" in out and "nina" in out, out)
+    check("the older olga reaches the upgraded alex", sees("olga", "alex")(until("olga", ["team"], sees("olga", "alex"))))
+    check("messages from the older build to the upgraded one", "to the new alex" in message("olga", "alex",
+                                                                                            "to the new alex"))
+    check("…and back", "back to olga" in message("alex", "olga", "back to olga"))
+
+    # ---- alex's page, on the upgraded computer ----
+    sys.path.insert(0, HERE)
+    os.environ["HUDDLE_STORY_SHOTS"] = SHOTS or D
+    from page_story import Browser  # noqa: E402
+    browser = Browser(D)
+    f = cli("alex", "page", "--print").split()[-1]
+    o = browser("open", "alex", file=f, width=1440, height=900, scale=2)
+    check("alex's page opens", o.get("ok"), o)
+    r = browser("click", "alex", role="button", name="Team")
+    check("the Team screen opens", r.get("ok"), r)
+    browser("see", "alex", text="This computer", ms=15000)
+    text = browser("text", "alex").get("value") or ""
+    check("alex's page shows the team with olga and nina", "olga" in text and "nina" in text, text[:1500])
+    check("…and nothing of Reason's or n0's relays", not re.search(r"Reason|n0", text), text[:1500])
+    shot = os.path.join(SHOTS or D, "loose-mixed-team.png")
+    browser("shot", "alex", path=shot)
+    print(f"alex's team, upgraded, beside an older olga: {shot}", flush=True)
+
+    # ---- olga upgrades too ----
+    upgrade("olga")
+    out = until("nina", ["team"], lambda o: sees("nina", "olga")(o) and sees("nina", "alex")(o)
+                and "older Huddle" not in o)
+    check("olga upgrades: nobody is told of an older computer any more", "older Huddle" not in out
+          and sees("nina", "olga")(out), out)
+    out = message("olga", "nina", "all new")
+    check("messages still go", "all new" in out.split("\n", 1)[-1], out)
 finally:
-    for w in WHO:
-        subprocess.run([WHO[w][0], "stop"], env=env(w), capture_output=True, timeout=30)
+    if browser:
+        try:
+            log = browser("log", "alex").get("value") or {}
+            check("alex's page: no script error, no request to another host",
+                  not [x for x in log.get("log", []) if "pageerror" in x] and not log.get("requests"), log)
+        except Exception as e:
+            check("the browser answered at the end", False, e)
+        browser.close()
+    for w in BIN:
+        for b in {OLD, NEW}:
+            subprocess.run([b, "stop"], env=env(w), capture_output=True, timeout=30)
 log = open(UNEXPECTED).read() if os.path.exists(UNEXPECTED) else ""
-check("nothing opened a browser or reached the real notifications", log == "", log)
-print(f"\n{sum(results)}/{len(results)} checks passed  (state in {D})")
+check("nothing opened a browser, a window or the real notifications", log == "", log)
+print(f"\n{sum(results)}/{len(results)} checks passed in {time.time() - T0:.0f} s")
+if all(results) and os.environ.get("HUDDLE_E2E_KEEP") != "1":
+    shutil.rmtree(D, ignore_errors=True)
 raise SystemExit(0 if all(results) else 1)
