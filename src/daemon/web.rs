@@ -70,6 +70,8 @@ pub const MAX_BODY: usize = 32 << 10;
 /// The one route that takes more: a copy of an approval record to check (a choice; a record of some thousand rows).
 pub const MAX_RECORD_BODY: usize = 8 << 20;
 const RECORD_CHECK: &str = "/api/record/check";
+/// This Huddle's own mark, the same for as long as it runs and new each time it starts (`GET /api/view`'s `up`).
+static UP: std::sync::LazyLock<i64> = std::sync::LazyLock::new(now_ms);
 /// And a message written on the page, which may carry files (`files::MAX_TOTAL`, written as JSON text).
 pub const MAX_WRITE_BODY: usize = 2 << 20;
 const WRITE_SEND: &str = "/api/write/send";
@@ -1383,7 +1385,9 @@ impl Daemon {
         }
         // Before there is a team, the view says so.
         let team = self.team_state().map(|t| t.shown_name());
-        Ok(json!({ "view": view, "live": live, "ready": ready, "team": team }))
+        // Which Huddle answers: a page that sees it change knows Huddle started again, and that the live sessions it
+        // showed and this one does not run ended with the one before.
+        Ok(json!({ "view": view, "live": live, "ready": ready, "team": team, "up": *UP }))
     }
 
     /// `GET /events`: newline-separated JSON, as things happen: each live session's new events (`live`), that the

@@ -25,7 +25,7 @@ API.onLost(()=>gone());
 
 
 /* what Huddle said, kept here */
-let VIEW=null,READY={},LIVEROLE={},DETAIL=new Map(),DIFF=new Map(),COL={},SINCE=0,EVE=0;
+let VIEW=null,READY={},LIVEROLE={},UPV=null,BROKE=0,DETAIL=new Map(),DIFF=new Map(),COL={},SINCE=0,EVE=0;
 const LIVE=new Map();/* session -> {role,info,items,ended,acting,bound,last} */
 const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map(),ANSWERED=new Map();let WR='';
 let PLACE=null,TEAMORDER=null;
@@ -82,7 +82,7 @@ async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let trie
  while(!DOWN&&my===GEN){let r;try{r=await API.events()}catch(e){r=null}
   if(my!==GEN){try{r?.body?.cancel()}catch(e){}break}
   if(r&&r.status===403){gone();break}
-  if(r&&r.ok&&r.body){tries=0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';try{for(;;){const{value,done}=await rd.read();if(done||my!==GEN)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(line.trim())got(JSON.parse(line))}}}catch(e){}if(my!==GEN){rd.cancel().catch(()=>{});break}}
+  if(r&&r.ok&&r.body){tries=0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';try{for(;;){const{value,done}=await rd.read();if(done||my!==GEN)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(line.trim())got(JSON.parse(line))}}}catch(e){}if(my!==GEN){rd.cancel().catch(()=>{});break}BROKE=Date.now()}
   /* Huddle said it starts again: stopped.js brings the page back, so this is no stop */
   if(RESTARTING)break;
   /* the stream broke: ask once whether Huddle still answers, so the page says so at once when it does not */
@@ -92,9 +92,13 @@ async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let trie
 function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
 function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
+/* Huddle started again (its `up` changed): a live session this page knew from before, that the new Huddle neither runs
+   nor joined, ended with the one before. Its page says so, and why, instead of showing it live for ever. */
+function restarted(t0){const at=DOWN||BROKE||t0;for(const[sid,L]of LIVE){if(L.ended||(L.born||0)>=t0||sid in LIVEROLE)continue;
+ const seq=(L.items.at(-1)?.seq||0)+1;L.items.push({seq,at,event:{e:'ended',why:L.role==='guest'?`Huddle on this computer stopped at ${hm(at)}, and you left the session with it`:`Huddle on this computer stopped at ${hm(at)}, and the live session ended with it`,restart:true}});L.endSeq=seq;L.ended=true;L.lost=false}}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
 function got(m){lastBeat=Date.now();if(m.k==='confirm')return confirmNow();if(m.k==='view'){if(PLACE==='team'||PLACE==='rights')HUD.screens[PLACE]?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
- let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
+ let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false,born:Date.now()};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
  const ev=m.earlier||0,newEarlier=!fresh&&ev!==L.earlierV;L.earlierV=ev;
@@ -110,7 +114,7 @@ function announce(sid,L,e){const ag=agentName(L.info?.agent,1);if(e.e==='ask')sa
 /* loading what Huddle keeps */
 const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
 let loading=null,lastView='';
-async function load(){if(loading)return loading;loading=(async()=>{try{SINCE=dayStart();let v=await API.view(SINCE);/* a day does not end at midnight: a session of the evening before that runs on into today (it is among today's and among the earlier ones) begins the day, and every session of that evening is seen */{const cross=(v.view?.earlier||[]).filter(e=>e.start>=SINCE-12*3600000&&v.view.sessions?.some(s=>s.id===e.id));EVE=SINCE;if(cross.length){EVE=Math.min(...cross.map(e=>e.start));try{v=await API.view(EVE)}catch(e){EVE=SINCE}}}VIEW=v.view;READY=v.ready||{};LIVEROLE={};for(const x of v.live||[])LIVEROLE[x.session]=x.role;colours();
+async function load(){if(loading)return loading;loading=(async()=>{try{SINCE=dayStart();const t0=Date.now();let v=await API.view(SINCE);/* a day does not end at midnight: a session of the evening before that runs on into today (it is among today's and among the earlier ones) begins the day, and every session of that evening is seen */{const cross=(v.view?.earlier||[]).filter(e=>e.start>=SINCE-12*3600000&&v.view.sessions?.some(s=>s.id===e.id));EVE=SINCE;if(cross.length){EVE=Math.min(...cross.map(e=>e.start));try{v=await API.view(EVE)}catch(e){EVE=SINCE}}}VIEW=v.view;READY=v.ready||{};LIVEROLE={};for(const x of v.live||[])LIVEROLE[x.session]=x.role;if(v.up){if(UPV&&v.up!==UPV)restarted(t0);UPV=v.up}colours();
   const sid=U.sid;let det=null;if(sid&&(inIt(sid)||LIVE.has(sid)||HUD.screens.sess?.takes?.(sid))){try{const d=await API.view(SINCE-30*86400000,sid);det=d.view.detail;if(det)DETAIL.set(sid,det)}catch(e){}}
   /* nothing is drawn again when nothing changed */
   const key=JSON.stringify([{...v.view,now:0,until:0},v.ready,v.live,sid,det]);if(key===lastView)return;lastView=key;
@@ -367,7 +371,7 @@ function nextFor(N){const box=(small,big,...k)=>N.replaceChildren(...[h('label',
  if(S.over==='out'){box(endAt,/taken back/.test(S.ended?.why||'')?`${S.host} took back your right to watch.`:/ran out/.test(S.ended?.why||'')?`Your right to watch ran out.`:'Your right to watch ended.',g(`You can read what you saw until you close this page. Nothing new comes to you, and nothing you write goes to ${S.ag}.`));kept()}
  else if(S.over==='lost'){box(endAt,`The connection to ${S.host}\u2019s computer is gone.`,g(`Driving went back to ${S.host}.`));kept();X.push(btn('Join again',()=>joinSession(S.host,S.s?.label||S.sid)))}
  else if(S.over==='stopped'){box(hm(DOWN),'Huddle on this computer has stopped.',g('Nothing you do here is sent.'));X.push(g('This page comes back by itself when Huddle does.'));kept()}
- else if(S.over==='ended'){const why=S.ended?.why||'';me()?box('Ended',`Go on alone in ${agentName(S.agent)}.`,S.ended?.reopen?copy(S.ended.reopen):null,g(why?why+'.':''),S.people.length>1?g(`${list(S.people.filter(p=>p!==ME))} can read this until they close their page.`):null):box('Ended',`${S.host} ended this session.`,g(`You can read it until you close this page. After that it is only on ${S.host}\u2019s computer.`))}
+ else if(S.over==='ended'){const why=S.ended?.why||'';if(me()&&READY[S.sid]?.state==='ready'&&!/ ended it$/.test(why))X.push(btn('Go live again',()=>goLive(S.sid),' o'));me()?box('Ended',`Go on alone in ${agentName(S.agent)}.`,S.ended?.reopen?copy(S.ended.reopen):null,g(why?why+'.':''),S.people.length>1?g(`${list(S.people.filter(p=>p!==ME))} can read this until they close their page.`):null):box('Ended',`${S.host} ended this session.`,g(`You can read it until you close this page. After that it is only on ${S.host}\u2019s computer.`))}
  else if(st==='elsewhere'){N.replaceChildren(h('label',{},'Nothing is sent now'),h('p',{cls:'big'},'This session is also open somewhere else.'),g(S.info.open_elsewhere),g(`Huddle goes on by itself once it is closed.`));kept()}
  else if(st==='view'){if(cd)box('This page only watches',cd.code,g('Type this code into the window Huddle opened, and you can send and allow from here. Until then this page can stop '+S.ag+', take back and end.')),N.classList.add('code');else box('This page only watches','Another page of yours, or Huddle outside the page, acts for you now.',g(`This one can watch, stop ${S.ag}, take back and end. To send and allow from here, let it act. Huddle opens a window to ask you.`),btn('Let this page act',()=>bind(S.sid),' o'))}
  else if(st==='codex'&&S.info?.held){N.replaceChildren(h('label',{},'Nothing is sent now'),h('p',{cls:'big'},'Your Codex settings changed.'),g(S.info.held),g('Huddle goes on by itself once they are back.'));kept()}
@@ -876,7 +880,9 @@ addEventListener('beforeunload',e=>{if([...LIVE.values()].some(L=>!L.ended)||[..
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
 HUD.core={$,h,sv,say,cmd9,vis,vist,marked,md,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
- me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
+ me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},
+ /* how a live session this page held ended: its reason and time, as its host's Huddle (or this page, after a restart) said */
+ liveEnd:id=>{const L=LIVE.get(id);if(!L||!L.ended)return null;const e=[...L.items].reverse().find(i=>i.event.e==='ended');return{role:L.role,why:e?.event.why||'',at:e?.at||null,restart:!!e?.event.restart}},openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
 HUD.nav={
  /* a place of the new screens ('start', 'team', 'computer'), or null for the project day and the session */
  place(p,o){PLACE=p;if(p)HUD.screens[p].open?.(o||{});else U.level='project';$('#scroll').scrollTop=0;draw()},
