@@ -52,7 +52,7 @@ D.sure=(q,more,yes,doIt,keep,onKeep,win)=>{const a=document.activeElement;if(!SU
    {ok, said, confirm, restart, error, why}. */
 D.ask=async(key,p)=>{try{const r=await p;if(r.confirm){C.showCode(key,r.confirm,r.said);return{ok:true,confirm:r.confirm,...r}}
  if(r.restart){HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}if(r.said)C.say(r.said);return{ok:true,...r}}
- catch(e){C.say(e.message);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
+ catch(e){C.say(e.message);C.failed?.(key,e.message);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
 /* Huddle's window: whatever gives rights or changes what reaches this computer is confirmed there, by the person at
    this computer. Where it cannot open (a server, a workspace with no screen), the screen says so once, before anything
    is started (winNote), and each action that needs it says so in the same words, and cannot be pressed (win). */
