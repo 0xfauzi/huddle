@@ -2004,15 +2004,15 @@ impl Store {
     /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
     /// said, else as a remembered session's) and the repository its events name, the earliest first. Sessions whose
     /// folder this machine never kept are not here.
-    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64)>> {
+    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64, i64)>> {
         let mut st = self.db.prepare_cached(
-            "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at) FROM activity a
+            "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at), MAX(a.at) FROM activity a
                JOIN activity_sessions k ON k.session = a.session
                LEFT JOIN sessions s ON s.key = k.key AND s.mailbox = 0 AND s.cwd <> ''
               WHERE a.origin = ?1 AND a.at >= ?2 AND COALESCE(k.cwd, s.cwd) IS NOT NULL
               GROUP BY a.session ORDER BY 3 LIMIT 20000",
         )?;
-        let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let rows = st.query_map(params![origin, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 

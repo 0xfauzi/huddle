@@ -1398,6 +1398,7 @@ async fn folders_carry_the_starts_of_the_sessions_that_ran_in_them() {
     assert_eq!(ran[0]["folder"], json!("/work/api"));
     assert_eq!(ran[0]["repo"], json!("acme/api"));
     assert_eq!(ran[0]["sessions"], json!([now - 3000, now - 2000]));
+    assert_eq!(ran[0]["ends"], json!([now - 3000, now - 2000]), "each session's last event, beside its start");
     assert_eq!(ran[1]["folder"], json!("/work/notes"));
     assert_eq!(ran[1]["repo"], json!("acme/notes"), "the repository its events name");
     assert_eq!(ran[1]["sessions"], json!([now - 1000, now - 500]));

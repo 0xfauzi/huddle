@@ -41,7 +41,7 @@ function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RA
  const mine=(V.projects||[]).filter(p=>p.people.some(q=>q.me)),by=new Map();
  const row=k=>{if(!by.has(k))by.set(k,{n:k,past:[],today:[],starts:[],last:0});return by.get(k)};
  for(const f of RAN.F.ran||[]){const r=row(f.repo||f.folder);if(!f.repo)r.folder=true;
-  for(const s of f.sessions||[]){r.starts.push(s);r.last=Math.max(r.last,s);if(s>=from&&s<m0){const e=E.find(x=>near(x.start,s));r.past.push([s,e?.end??s+40*60000])}}}
+  (f.sessions||[]).forEach((s,i)=>{r.starts.push(s);r.last=Math.max(r.last,s);if(s>=from&&s<m0){/* as long as it ran: its last event (`ends`), else the day's record, else 40 minutes */const e=E.find(x=>near(x.start,s)),z=f.ends?.[i];r.past.push([s,z>s?z:e?.end??s+40*60000])}})}
  for(const s of T){const r=row(s.repo);r.today.push([s.start,s.end??null,s]);r.last=Math.max(r.last,s.end??now);if(!r.starts.some(x=>near(x,s.start)))r.starts.push(s.start)}
  const rows=[...by.values()].filter(r=>r.starts.length).map(r=>{const pj=mine.filter(p=>(p.repos||[]).includes(r.n)).map(p=>p.name);return{...r,count:r.starts.length,c:`${C.plural(r.starts.length,'session')} here${pj.length?', in '+C.list(pj):''}`,pj}}).sort((a,b)=>b.last-a.last);
  return{rows:rows.slice(0,8),more:Math.max(0,rows.length-8)}}
@@ -54,8 +54,12 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
  const ty=i=>y0+i*P+(narrow?18:0);
  const draw=()=>{gM.replaceChildren();gT.replaceChildren();
   rows.forEach((r,i)=>{const y=ty(i),on=mode!=='project'||r.on,op=on?{}:{col:'var(--bar)'},HW=on?7:4;
-   gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:r.today.map(([a,b])=>({a:c.X(a),b:b==null?null:c.X(b)}))}).els);
-   for(const[a,b]of r.past){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
+   /* as agreed (design3 repoDraw): today is one run, from the first of today's sessions to the last one's end (or now,
+      while one runs); each past day is one bead over the hours its sessions took, first start to last end */
+   const run=r.today.length?[{a:c.X(Math.min(...r.today.map(t=>t[0]))),b:r.today.some(t=>t[1]==null)?null:c.X(Math.max(...r.today.map(t=>t[1])))}]:[];
+   gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:run}).els);
+   const days=new Map();for(const[a,b]of r.past){const k=new Date(a).toDateString(),d=days.get(k);days.set(k,d?[Math.min(d[0],a),Math.max(d[1],b)]:[a,b])}
+   for(const[a,b]of days.values()){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
    if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
   if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
