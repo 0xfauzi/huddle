@@ -13,7 +13,8 @@ D.lnk=(t,f,o={})=>h('button',{cls:'lnk',on:f,...o},t);
 D.say=(t,c)=>h('p',{cls:'say'+(c?' '+c:'')},t);
 D.row=(...k)=>h('div',{cls:'row9'},...k);
 D.done=t=>h('p',{cls:'say did9',role:'status'},t);
-D.bad=t=>h('p',{cls:'bad',role:'alert'},t);
+/* quiet: the page has said it already (a window's answer is said where the window is watched): shown, not said again */
+D.bad=(t,quiet)=>h('p',{cls:'bad',role:quiet?null:'alert'},t);
 /* a choice inside a sentence: the chosen words underlined; pressing them shows the others in place */
 /* A choice inside a sentence. Open, it stays open when the screen is drawn again (news from Huddle can come at any
    time), until the person chooses. */
@@ -84,10 +85,11 @@ const code=root=>{const c=[...root.querySelectorAll('.wc .lnk,.cw9,.code>.big')]
 D.keep=(root,draw)=>{const m=D.spot(document.activeElement,root);draw();D.again(m,root)};
 D.again=(m,root)=>{if(!m||root.contains(document.activeElement)&&document.activeElement!==root)return;const n=D.back(m,root);if(n){n.focus({preventScroll:true});if(m.sel&&n.setSelectionRange)try{n.setSelectionRange(...m.sel)}catch(e){}}};
 let opened9=null;
-D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1;
+const near9=(r,ra)=>{if(!r||!ra)return null;const d=x=>{const b=x.getBoundingClientRect();return Math.abs(b.top-ra.top)*4+Math.abs(b.left-ra.left)};return[...r.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled&&x.tabIndex>=0).sort((p,q)=>d(p)-d(q))[0]||null};
+D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1,ra=inside?a.getBoundingClientRect():null,box=inside?a.closest('aside[id]')?.id:null;
  root.replaceChildren(...nodes.flat(9).filter(Boolean));let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
  /* the control is gone (pressed, or the screen moved on): the keyboard stays on the page, at the code it asked for, else at the headline */
- if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
+ if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||/* its words changed (Give became Try again): the control nearest to where it stood, in the same panel */near9(box?root.querySelector('#'+CSS.escape(box)):null,ra)||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
  if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}};
 D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;

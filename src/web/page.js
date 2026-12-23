@@ -393,9 +393,9 @@ function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});doc
 /* a window of Huddle's: the code the person types there is shown where they pressed */
 /* the control that asked for a window: the keyboard goes back to it when the window closes without a yes (refused, a wrong code) */
 const sig9=e=>e.tagName+'|'+(e.getAttribute('aria-label')||e.textContent).trim().replace(/\s+/g,' ').slice(0,120);
-function spot9(a=document.activeElement){const r=a?.closest?.('#p9,#proj,#map,header');return r&&a!==r&&/^(BUTTON|INPUT|TEXTAREA)$/.test(a.tagName)?{root:r.id||'',sig:sig9(a),y:a.getBoundingClientRect().top}:null}
+function spot9(a=document.activeElement){const r=a?.closest?.('#side9,#side,#p9,#proj,#map,header');return r&&a!==r&&/^(BUTTON|INPUT|TEXTAREA)$/.test(a.tagName)?{root:r.id||'',sig:sig9(a),y:a.getBoundingClientRect().top}:null}
 /* the control again: the same words (or the same words and more: Open the window again), the nearest to where it was */
-function pick9(r,m){const L=r?[...r.querySelectorAll('button,input,textarea')].filter(x=>x.offsetParent&&!x.disabled):[],y=x=>Math.abs(x.getBoundingClientRect().top-(m.y??0)),near=a=>a.sort((p,q)=>y(p)-y(q))[0];return near(L.filter(x=>sig9(x)===m.sig))||near(L.filter(x=>sig9(x).startsWith(m.sig)))||null}
+function pick9(r,m){const L=r?[...r.querySelectorAll('button,input,textarea')].filter(x=>x.offsetParent&&!x.disabled):[],y=x=>Math.abs(x.getBoundingClientRect().top-(m.y??0)),near=a=>a.sort((p,q)=>y(p)-y(q))[0];return near(L.filter(x=>sig9(x)===m.sig))||near(L.filter(x=>sig9(x).startsWith(m.sig)))||/* its words changed (Give became Try again): the control nearest to where it was */near(L.filter(x=>x.tabIndex>=0))||null}
 function codeBack(m){if(!m)return;const a0=document.activeElement,t=()=>{const a=document.activeElement;if(a0&&a0!==document.body&&a0.isConnected&&a===a0)return;const r=m.root?document.getElementById(m.root):document.querySelector('header'),n=pick9(r,m);if(n&&n!==a)n.focus({preventScroll:true})};setTimeout(t,80);setTimeout(t,500)}
 /* a window said yes: the control that asked is gone (Allow became Take back): the keyboard goes to the control now nearest
    to where it was, not to the top of the page */
