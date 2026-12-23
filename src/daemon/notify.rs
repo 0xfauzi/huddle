@@ -137,7 +137,19 @@ enum Waited {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn show_waiting(title: &str, body: &str) -> Waited {
     use std::io::{BufRead, Read};
-    let Some(mut cmd) = notify_send() else { return Waited::Failed("no notify-send".into()) };
+    // notify-send prints the id and then waits, but its output to a pipe waits in its buffer until it ends (libnotify
+    // 0.8): stdbuf (coreutils) has it write each line at once, so the next one can replace this one. Without stdbuf
+    // the id comes when it ends (pressed, closed or gone by itself), and is kept for the next all the same.
+    let Some(bin) = agent::find_bin("notify-send") else { return Waited::Failed("no notify-send".into()) };
+    let Some(mut cmd) = (match agent::find_bin("stdbuf") {
+        Some(stdbuf) => notify_send_at(stdbuf).map(|mut c| {
+            c.arg("-oL").arg(&bin);
+            c
+        }),
+        None => notify_send_at(bin),
+    }) else {
+        return Waited::Failed("no notification server".into());
+    };
     let id_file = crate::paths::home().join("notify-id");
     let before = std::fs::read_to_string(&id_file).ok().and_then(|s| s.trim().parse::<u32>().ok());
     cmd.args(["--app-name=Huddle", "--action=default=Open Huddle", "--wait", "--print-id"]);

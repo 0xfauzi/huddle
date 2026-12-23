@@ -568,7 +568,7 @@ impl Daemon {
             net: RwLock::new(None),
             net_lock: tokio::sync::Mutex::new(()),
             rate: Mutex::new(HashMap::new()),
-            foryou: Default::default(),
+            foryou: Mutex::new(foryou::ForYou::new()),
             foryou_changed: Notify::new(),
             foryou_poke: Notify::new(),
             asks: Mutex::new(HashMap::new()),

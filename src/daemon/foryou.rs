@@ -215,6 +215,13 @@ pub(super) struct ForYou {
 }
 
 impl ForYou {
+    /// Made when Huddle starts: what came after this came while it ran, not while it was off.
+    pub(super) fn new() -> Self {
+        ForYou { began: util::now_ms(), ..Default::default() }
+    }
+}
+
+impl ForYou {
     /// Whether `key` was told before; it is told from now on, here and on disk.
     fn told(&mut self, key: &str) -> bool {
         if self.told.contains(key) {
@@ -592,7 +599,9 @@ impl Daemon {
         let first = !st.started;
         if first {
             st.started = true;
-            st.began = util::now_ms();
+            if st.began == 0 {
+                st.began = util::now_ms();
+            }
             st.load();
         }
         // A session they may join that they are in, or were in and left or lost themselves: not news to them (the page
