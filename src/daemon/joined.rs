@@ -1102,7 +1102,19 @@ impl Daemon {
         for (session, repo, peer, person, grant) in guests {
             let sref = SessionRef { session: session.clone(), repo };
             if !self.may_use_under(&person, &peer, Right::WatchFull, &sref, now, &grant) {
-                let why = "your watch-full grant ended";
+                // Why, as the guest's page says it: taken back, or its time ran out ("grant ended" first, which an
+                // older guest's page reads).
+                let row = {
+                    let g = self.inner.lock().unwrap();
+                    g.team.as_ref().and_then(|t| g.store.grant(&crate::grant::domain(t), &grant).ok().flatten())
+                };
+                let why = match &row {
+                    Some((_, _, Some(_))) => "your watch-full grant ended: it was taken back",
+                    Some((s, at, None)) if now >= crate::grant::effective_expiry(&s.body, *at) => {
+                        "your watch-full grant ended: its time ran out"
+                    }
+                    _ => "your watch-full grant ended",
+                };
                 let what = "left: their watch-full grant ended";
                 if self.remove_guest(&session, &peer, None, what, Some(why), "grant-ended") {
                     self.broadcast_view(&session);
@@ -2031,6 +2043,29 @@ pub(crate) mod tests {
         assert!(take_sent(&w.a, &w.b.key.public()).is_empty());
     }
 
+    /// A race seen with real daemons under load (page_back.py asleep): alice's computer wakes, takes bob's suggestion
+    /// from the link that was open before, then sees that link close, which drops it. bob's Huddle joins again and sends
+    /// what had no answer: it must wait for alice, not be refused as already received.
+    #[tokio::test]
+    async fn an_input_dropped_with_a_closed_link_is_taken_when_sent_again() {
+        let w = world();
+        let g = grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+        let s = input(&w, &w.b.key, "bob", &g, "are you there?");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "are you there?".into());
+        assert_eq!(waiting(&w).len(), 1);
+        w.a.joined_link_closed(&w.b.key.public(), A_LINK);
+        assert_eq!(waiting(&w).len(), 0);
+        bob_joins(&w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "are you there?".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued"], "{r:?}");
+        assert_eq!(waiting(&w).len(), 1);
+    }
+
     #[tokio::test]
     async fn a_replayed_or_stale_input_is_refused() {
         let w = world();
@@ -2161,7 +2196,7 @@ pub(crate) mod tests {
         let sent = take_sent(&w.a, &w.b.key.public());
         assert!(
             sent.iter().any(|f| matches!(f, Wire::JoinState { view }
-            if !view.joined && view.why.as_deref() == Some("your watch-full grant ended"))),
+            if !view.joined && view.why.as_deref() == Some("your watch-full grant ended: it was taken back"))),
             "{sent:?}"
         );
         assert!(w.a.turn(&code, None).is_err());
