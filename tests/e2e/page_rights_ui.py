@@ -246,21 +246,21 @@ def part_checks():
                 and "git push" not in body and "huddle-approval-record" in body, (r, body[:200]))
         place(P, "carol", "computer")
         press(P, "carol", "The record of approvals")
+        # checked in place under the record, as ?p9=record-check
         press(P, "carol", "Check a copy someone sent you")
-        P.check("carol: the place to check a record", has(P, "carol", "Check a record someone sent you"), P.text("carol")[:500])
-        P.B("upload", "carol", text="choose it", path=copy)
-        P.check("carol checks it from the file: alice's record holds, one refusal in it",
-                has(P, "carol", "alice\u2019s record holds") and "1 refused" in P.text("carol"), P.text("carol")[:800])
-        P.check("and is told its commands were left out by alice", "commands were left out" in P.text("carol"), P.text("carol")[:900])
+        P.check("carol: the place to check a record", has(P, "carol", "Choose the file"), P.text("carol")[-700:])
+        P.B("upload", "carol", text="Choose the file", path=copy)
+        P.check("carol checks it from the file: alice's record checks out, its one request in it",
+                has(P, "carol", "It checks out.") and "1 request" in P.text("carol"), P.text("carol")[-900:])
+        P.check("and is told its commands were left out", "commands were left out" in P.text("carol"), P.text("carol")[-900:])
         words(P, "carol", "a record that holds")
         P.shot("carol", "record-holds")
         bad = os.path.join(P.D, "alice-record-changed.json")
         with open(bad, "w") as f:
             f.write(body.replace("not to main", "fine by me"))
-        press(P, "carol", "Check another file")
-        P.B("upload", "carol", text="choose it", path=bad)
-        P.check("a changed copy does not hold, and the page says which row", has(P, "carol", "does not hold")
-                and "Row " in P.text("carol"), P.text("carol")[:800])
+        P.B("upload", "carol", text="Choose another file", path=bad)
+        P.check("a changed copy does not check out, and the page says what", has(P, "carol", "It does not check out."),
+                P.text("carol")[-900:])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -276,7 +276,7 @@ def part_project():
         time.sleep(1)
         js(P, "alice", "HUD.core.openSide({p9:'api'})")
         P.check("alice: the project's panel, hers, with its people and its rules", has(P, "alice", "Yours.")
-                and "rules" in P.text("alice"), P.text("alice")[-900:])
+                and "Before an agent acts" in P.text("alice"), P.text("alice")[-900:])
         js(P, "alice", "document.querySelector('#side button[aria-label^=\\'bob,\\']').click()")
         time.sleep(.5)
         press(P, "alice", "Let them change the project")
@@ -287,9 +287,10 @@ def part_project():
                                                    if p["name"] == "api"]), 20), api(P, "bob", "projects"))
         P.check("the page says so", has(P, "alice", "bob may change api now"), P.text("alice")[-800:])
 
-        js(P, "alice", "document.querySelector('#side button[aria-label^=\"acme/api\"]').click()")
-        P.check("taking acme/api out: the page says first which rules go", has(P, "alice", "Take acme/api out?")
-                and "waited for bob" in P.text("alice"), P.text("alice")[-900:])
+        # Repositories: each with Take out (as design3 ?p9=proj-panel), which asks on the page first
+        js(P, "alice", "document.querySelector('#side button[aria-label^=\"Take acme/api out\"]').click()")
+        P.check("taking acme/api out: the page says first that its rules go, and that the window asks",
+                has(P, "alice", "Take acme/api out?") and "stop counting in it" in P.text("alice"), P.text("alice")[-900:])
         press(P, "alice", "Take it out")
         text = confirm(P, "alice")
         P.check("the window names the rules that go", "bob" in text and ("rule" in text or "wait" in text), text)
@@ -303,13 +304,13 @@ def part_project():
         time.sleep(1)
         js(P, "carol", "HUD.core.openSide({p9:'api'})")
         P.check("carol may not change api, and the panel says who may", has(P, "carol", "Only alice and bob may change it")
-                and "End api" not in P.text("carol"), P.text("carol")[-700:])
+                and "End this project" not in P.text("carol"), P.text("carol")[-700:])
         words(P, "carol", "a project she may not change")
 
-        press(P, "alice", "End api")
+        press(P, "alice", "End this project")
         P.check("ending api: the page says first what goes", has(P, "alice", "End api?"), P.text("alice")[-700:])
         P.shot("alice", "end-sure")
-        press(P, "alice", "End it")
+        press(P, "alice", "End api")
         confirm(P, "alice")
         P.check("alice's page: ended", has(P, "alice", "You ended it at"), P.text("alice")[-700:])
         P.check("bob's daemon: api has ended",

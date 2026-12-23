@@ -283,7 +283,13 @@ G.draw=(M,o)=>{
  /* where the sender's ink begins: their strand's first point and its round end (or the pin), a braid's first point */
  const inkFrom=id=>{const o2=ownerOf(id);if(!o2)return-1e9;if(o2.rope){const B=o2.rope.B;return Math.min(...Object.values(B.pts).filter(q=>q.length).map(q=>q[0].x))}
   const q=strand[o2.who]||[];return q.length?q[0].x+Math.max(q[0].w/2,MH.pin)+4:-1e9};/* (past the pin, so the thread's paper edge never bites it) */
- for(const l of M.msgs){const x1=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x1+12)),x0=Math.min(x,Math.max(x1,inkFrom(l.from))),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+ /* the foot stands where the sender's strand has its session weight: at a narrow width the hair after the pin and the
+    ramp up from it are thinner than the thread's own edge, so a foot there would sit on a hair. On a strand that swells
+    before the thread reaches the receiver, the foot moves on to where it has; one that stays a hair keeps it */
+ const past=(id,x0,x)=>{const o2=ownerOf(id);if(!o2||o2.rope)return x0;const q=strand[o2.who]||[];
+  const at=q.reduce((u,v)=>Math.abs(v.x-x0)<Math.abs(u.x-x0)?v:u,q[0]);if(!at||at.w>=SW-.01)return x0;
+  const f=q.find(v=>v.x>x0&&v.x<=x&&v.w>=SW-.01);return f?f.x+1.5:x0};
+ for(const l of M.msgs){const x1=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x1+12)),x0=past(l.from,Math.min(x,Math.max(x1,inkFrom(l.from))),x),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
   /* (a message sent in a session's first minute, where the strand begins at or after the moment the thread would
      leave it: the thread's foot is set on the strand's first ink, never in the air left of it, and never past the bar) */
   /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */

@@ -503,7 +503,7 @@ function sum(c, q) {
 }
 function agentsNow(c) {
   const since = now() - 14 * DAY;
-  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), spans: (a.spans || a.sessions.map(x => ({ start: x, last: x + 40 * MIN, ended: true, turns: [] }))).filter(x => x.last >= since), connected_at: a.connected_at || null, last_hook: a.last_hook || (a.sessions.length ? Math.max(...a.sessions) : null) })),
+  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), spans: (a.spans || a.sessions.map(x => ({ start: x, last: x + 40 * MIN, ended: true, turns: [] }))).filter(x => x.last >= since), connected_at: a.connected_at || null, last_hook: a.last_hook || (a.sessions.length ? Math.max(...a.sessions) : null) })),
     not_found: c.agents.missing, service: c.service, since };
 }
 function health(c, peer) {
@@ -595,7 +595,9 @@ function teamPost(c, what, b) {
     case 'peek': { const text = String(b.link || '').trim(), w = W.words[text];
       if (!w || W.offline) return refused("couldn't reach the machine that made the invite (is it online?)", 'unanswered');
       if (w.used) return refused('this invite was already used; ask for a new one', 'used');
-      return { team: w.team, person: w.kind === 'me' ? w.person : null }; }
+      // as Huddle: whose own computers they are for, and that person's place in the order people joined (their colour)
+      const ps = [...(W.teams[w.team]?.people || [])].sort((a, b) => (a.joined || 0) - (b.joined || 0) || (a.name < b.name ? -1 : 1)), rank = ps.findIndex(p => p.name === w.person);
+      return { team: w.team, person: w.kind === 'me' ? w.person : null, rank: w.kind === 'me' && rank >= 0 ? rank : null }; }
     case 'join': {
       const text = String(b.link || '').trim(), r = holds(text); if (r.error) return r;
       const w = r.kind === 'words' ? W.words[text] : null;
