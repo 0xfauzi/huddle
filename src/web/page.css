@@ -199,7 +199,7 @@ body.bare header{display:none}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 .wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
 /* "Hide the code. The window stays open." is one piece: it wraps whole to the next line, never leaving one word alone */
-.wc .wch{white-space:nowrap}
+.wc .wch{white-space:nowrap}.wc p{text-wrap:pretty}.wc p b{text-wrap:balance}
 .sure{margin-top:14px;padding-left:14px;border-left:5px solid var(--ink)}.sure p{margin:0 0 10px;font-size:15px;line-height:21px;max-width:66ch}
 .code9b{font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}.code9b.w{font-size:26px;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
 .link9{font:14px/21px Spline,monospace;word-break:break-all;margin:8px 0 12px;color:var(--ink);max-width:560px}
