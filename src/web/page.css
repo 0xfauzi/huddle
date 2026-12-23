@@ -591,7 +591,7 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 #side9 .rg-more .lnk{font-size:14px}
 /* compare words: three columns of words, each after its number (design3 .words) */
 #side9 .words9{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0;list-style:none;counter-reset:w9;font:500 19px/25px Spline,monospace}
-#team .tm-r .x:has(.mwd9){display:block;overflow:visible;-webkit-line-clamp:none}#team .tm-r .x .mwp9{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#team .tm-r .x .mwl9{display:flex;white-space:nowrap}#team .tm-r .x .mwd9{flex:none}#team .tm-r .x .mwt9{min-width:0;overflow:hidden;text-overflow:ellipsis}#team .x .mwd9{font-size:15px}#team .tm-list .x .mwd9{white-space:nowrap}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
+#team .tm-r .x:has(.mwd9){display:block;overflow:visible;-webkit-line-clamp:none}#team .tm-r .x .mwp9{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#team .tm-r .x .mwl9{display:flex;white-space:nowrap}#team .tm-r .x .mwd9{flex:none}#team .tm-r .x .mwt9{min-width:0;overflow:hidden;text-overflow:ellipsis}#team .x .mwd9{font-size:15px}#team .tm-r .x .mwd9{font-size:14px}#team .tm-list .x .mwd9{white-space:nowrap}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
 #side9 .keys9>div>span:first-child{color:var(--ink)}
 /* invite's drawings: who came in through this computer, the one the words are for, your other computers */
 .adm9{position:relative;margin:10px 0}.adm9 .tm-ink{position:absolute;left:0;top:0;overflow:visible}
@@ -698,7 +698,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
 @media(max-width:899px){.en9m{display:flex;flex-direction:column;align-items:flex-start}.en9m>.w9a{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}}
 /* a row's meta (where, whose, its messages, Write) is one line beside its strand */
-@media(min-width:900px){#cv .lb small.meta9{white-space:nowrap;max-width:none}#cv .lb.late{display:flex;flex-direction:column;align-items:flex-end}}
+@media(min-width:900px){#cv .lb small.meta9{white-space:nowrap;max-width:none}#cv .lb.late{display:flex;flex-direction:column;align-items:flex-end}#cv .lb.late>*{margin-left:0}/* (an auto margin would send a line longer than the box out to the right, over the strand) */}
 /* New session with a panel open: Start it, then its note on two lines, side by side */
 .ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.lab>.ns9.act.side{position:static;margin-top:18px;max-width:none}.ns9.act.side small{margin:0;flex:1}
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */

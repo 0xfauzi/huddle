@@ -51,8 +51,9 @@ function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RA
 function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz==='tiny',me=C.me(),col=D.col(me),K=HUD.clock,now=Date.now();
  const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:86):W*(mode==='none'?.6:.56))),/* narrow: the run after the bend is short, so that the S keeps room and is not steeper than a wide one's */knot=o.knot||nowX+(narrow?58:110);
  const c=K.make(labW,nowX,{now,hist:Math.round((nowX-labW)*.45),gap:tiny?10:26,t0:K.first(now,rows.flatMap(r=>r.today.map(t=>t[0])))});
- const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed ones bend ONE row down in a soft S and land on that row's line (DECISIONS 23, ?p9=new-session-folder),
-    also from the last row: under the lowest one pressed (the first row while none is) */land=mode==='project'?Math.max(0,...rows.map((r,i)=>r.on?i:0))+1:0,
+ const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed one bends ONE row down in a soft S and lands on that row's line (DECISIONS 23, ?p9=new-session-folder),
+    also from the last row (the first row while none is); several meet at the row in their middle (?p9=proj-new with two pressed) */
+    on=rows.flatMap((r,i)=>r.on?[i]:[]),land=mode!=='project'?0:on.length<2?(on[0]??0)+1:Math.ceil((on[0]+on.at(-1))/2),
     /* with no project the sentence and its button stand beside the middle row, as in ?p9=proj-none */yP=y0+(mode==='project'?land:Math.ceil((n-1)/2))*P+(narrow?18:0),
     Hh=Math.max(y0+Math.max(n-1,land)*P+(narrow?40:46),/* the name and its button stand under the strand (make a project, wide) */mode==='project'&&!o.slot&&!narrow?yP+96:0);
  const box=h('div',{cls:'rp9',css:`height:${Hh}px`}),svg=C.sv('svg',{width:W,height:Hh,'aria-hidden':'true',class:'tm-ink'}),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});
@@ -127,9 +128,9 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
  const cvb=box(cv);for(const[lab,x,a,b,h0,l0]of WL){const gaps=lbs.filter(r=>r.left-4<=cvb.left+x&&cvb.left+x<=r.right+4).map(r=>[r.top-cvb.top-4,r.bottom-cvb.top+4]).filter(([u,v])=>v>a&&u<b).sort((p,q)=>p[0]-q[0]);
   if(!gaps.length)continue;let y=a,d='';for(const[u,v]of gaps){if(u>y)d+=`M${x} ${y}V${u}`;y=Math.max(y,v)}if(y<b)d+=`M${x} ${y}V${b}`;h0.setAttribute('d',d||`M${x} ${a}`);l0.setAttribute('d',d||`M${x} ${a}`)}
  /* nor out of the day: where neither side is free along the thread, the knots and the thread say it alone */
- const cb=box(cv),free=l=>{const r=box(l),u={left:r.left-cb.left-3,right:r.right-cb.left+3,top:r.top-cb.top-3,bottom:r.bottom-cb.top+3};return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))&&!(u.left<nx&&nx<u.right)&&!TP.some(q=>q.some(p=>p.x>u.left&&p.x<u.right&&p.y>u.top&&p.y<u.bottom))};
+ const cb=box(cv),free=l=>{const r=box(l),u={left:r.left-cb.left-3,right:r.right-cb.left+3,top:r.top-cb.top-3,bottom:r.bottom-cb.top+3};/* (a gap's width from a session's words: touching, two lines read as one) */return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>q.left-12<r.right&&r.left<q.right+12&&q.top<r.bottom&&r.top<q.bottom)&&u.right<=nx/* (never past now, where the right column is) */&&!TP.some(q=>q.some(p=>p.x>u.left&&p.x<u.right&&p.y>u.top&&p.y<u.bottom))};
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
-  for(const y of[(a+b)/2,a+(b-a)/3,b-(b-a)/3]){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
+  for(const y of[.5,1/3,2/3,.25,.75,.2,.8].map(f=>a+(b-a)*f)){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
   if(!ok)lab.remove()}};
 
 /* ---------- the project panel ---------- */

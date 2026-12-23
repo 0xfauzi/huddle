@@ -490,7 +490,7 @@ function sum(c, q) {
       return { id: 'h' + i, person: h.person, machine: h.person + '-laptop', here: h.person === P, label: 'work-' + i, agent: 'claude-code', repo: pr.repos[0] || null,
         text: h.person === P ? 'Make the login keep its session across restarts.' : null, kept_here: h.person === P, first: a, last: b, started: h.start >= from, ended: h.end <= to,
         next: null, busy_ms: b - a, stretches: [[a, b]], prompts: 1 + i % 4, tools: 6 + i % 11, by_class: { edit: 3, read: 2, shell: 1 + i % 3 }, commands: { cargo: 1 + i % 3 },
-        edited: [[f, 3]], changes: [0, 1, 2].map(k => [a + (k + 1) * 10 * MIN, h.person, f]).filter(x => x[0] < b), beats, with: [] }; });
+        edited: [[f, 3 + i]], changes: [0, 1, 2].map(k => [a + (k + 1) * 10 * MIN, h.person, f]).filter(x => x[0] < b), beats, with: [] }; });
     const files = FILES.map((f, i) => { const ch = sessions.flatMap(s => s.changes).filter(x => x[2] === f), by = {};
       for (const [, w] of ch) by[w] = (by[w] || 0) + 1; return { file: f, repo: pr.repos[0] || '', by, total: ch.length, at: ch.map(([at, w]) => [at, w]).sort((x, y) => x[0] - y[0]) }; }).filter(f => f.total);
     return { repos: pr.repos, sessions, files, files_changed: files.length, overlaps: [], asked: [], messages: [] }; };

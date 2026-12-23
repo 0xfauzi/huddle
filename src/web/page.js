@@ -42,7 +42,7 @@ const base=p=>String(p).split('/').pop();
 const bases=fs=>{const u=[...new Set(fs.map(String))],sg=u.map(p=>p.split('/')),k=u.map(()=>1),nm=i=>sg[i].slice(-k[i]).join('/');for(let r=0;r<8;r++){const n=u.map((_,i)=>nm(i)),up=u.map((_,i)=>k[i]<sg[i].length&&n.some((x,j)=>j!==i&&x===n[i]));if(!up.some(Boolean))break;up.forEach((y,i)=>{if(y)k[i]++})}return u.map((_,i)=>nm(i))};
 const tookW=p=>`${p===ME?'You':p} took the wheel back`;
 /* a session's name: its label, or its agent and the end of its id when it has none */
-const lab=s=>s?.label||(s?.id?`${agentName(s.agent)} ${String(s.id).slice(-4).toLowerCase()}`:'');
+/* a session without a name of its own is its agent's (DECISIONS 37: no codes); what it changed, whose it is and when stand beside it */const lab=s=>s?.label||(s?.id?agentName(s.agent):'');
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const list=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]||'';
 const col=p=>`var(--p${COL[p]??0})`,tint=p=>`var(--p${COL[p]??0}-t)`,onc=p=>`var(--on-p${COL[p]??0})`;
