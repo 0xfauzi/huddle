@@ -143,7 +143,8 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
   if(cut){const xc=ex-34;B.push(D.fibre(`M${fx} ${y0}C${fx+60} ${y0} ${xc-70} ${yu} ${xc} ${yu}`,col,8),D.fibre(`M${xc+7} ${yu-11}V${yu+11}`,col,2.5));if(k==='fail')B.push(D.fibre(`M${xc+22} ${yu}H${ex+4}`,'var(--life)',1.5));else{/* it waits for the other end to come back: the ring breathes, as agreed, while the page looks */const r=D.ring(ex+2,yu,col,6);r.classList.add('st9wait');F.push(r)}}
   else B.push(D.fibre(up+`H${ex+4}`,col,8));
   B.push(D.fibre(dn,'var(--life)',1.5));
-  const fw=Math.min(520,W-ex-(narrow?8:40)),f=D.at(h('div',{cls:'step9'}),ex+28,yu-36,{w:fw});f.style.setProperty('--mine',col);
+  /* the field ends inside the page's margin, as the team's filled field on the relay step does */
+  const fw=Math.min(520,W-ex-40),f=D.at(h('div',{cls:'step9'}),ex+28,yu-36,{w:fw});f.style.setProperty('--mine',col);
   const tn=D.field('big','Team name',{placeholder:'Team name',value:ui.team,input:v=>{ui.team=v},enter:toRelay,max:32});if(k!=='name')tn.disabled=true;else tn.dataset.first=1;f.append(tn);
   if(k==='name'){f.append(ui.err?D.bad(ui.err.msg):null,D.row(D.btn(HUD.state?.relays?'Next':'Start the team',toRelay)));
    /* the other way stays where its branch ends */
@@ -254,7 +255,10 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
    too, in their own colour. */
 const files=a=>{const ls=(ui.files?.[a.id]||[]).map(l=>(String(l).match(/(~?\/[^\s;,]+|[A-Za-z]:\\[^\s;,]+)/)||[])[1]).filter(Boolean),out=[];
  for(const p of ls){const prev=out.length?ls[out.length-1]:null,d=q=>q.replace(/[\\/][^\\/]*$/,'');out.push(prev&&d(prev)===d(p)?p.slice(d(p).length+1):p)}return out.length?C.list(out):null};
-const shortL=(L,narrow)=>narrow&&L.length>26?L.slice(0,12)+'\u2026'+L.slice(-10):L;
+/* the link on one line at every width: whole when it fits the column, else cut in its middle, as hd1-25ED9d6L\u2026ch0938SL4Q.
+   Measured where it stands; the title and Copy the link keep it whole. */
+const fitLink=(el,L)=>{if(!el||!L||!el.isConnected)return;el.textContent=L;const w=el.clientWidth;if(!w||el.scrollWidth<=w)return;
+ const cw=el.scrollWidth/L.length,n=Math.max(16,Math.floor(w/cw)-1),a=Math.ceil((n-1)*.55);el.textContent=L.slice(0,a)+'\u2026'+L.slice(L.length-(n-1-a))};
 function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-done',cd=D.code('agents'),AG=ui.agents||[],st=HUD.state||{},lock=done||!!cd,tiny=D.width()<560;
  const noWin=st.window&&st.window.ok===false,pitch=narrow?78:70,xj=Math.round(narrow?W*.95:W*.44),xlW=Math.round(narrow?W*.7:420);
  if(!ui.agents)dw.append(D.at(D.say('Looking for agents on this computer\u2026','m'),0,0));
@@ -290,7 +294,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   dw.append(blk);return{blk,pc,name:p.name,onl}});
  const lk=D.at(h('div',{cls:'lk9'}),bx,0,{w:bw});dw.append(lk);lk.append(h('b',{cls:'nmn'},lead?'Someone else':'Someone new'));
  if(ui.words)lk.append(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`Give these to one person. They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(copyBtn(ui.words.words,'Copy the words','k o'),D.lnk('The link instead',()=>{ui.words=null;C.redraw()})));
- else lk.append(h('p',{cls:'link9 one mono',title:ui.link||null},ui.link?shortL(ui.link,tiny):'Getting the link\u2026'),D.row(ui.link?copyBtn(ui.link,'Copy the link',done&&!lead?'k':'k o'):null,D.lnk('Four words for one person instead',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}})),D.say(`Anyone with it can join ${ui.team}, so send it privately.`,'m'));
+ else lk.append(h('p',{cls:'link9 one mono',title:ui.link||null},ui.link||'Getting the link\u2026'),D.row(ui.link?copyBtn(ui.link,'Copy the link',done&&!lead?'k':'k o'):null,D.lnk('Four words for one person instead',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}})),D.say(`Anyone with it can join ${ui.team}, so send it privately.`,'m'));
  /* placed from the heights: estimated first, measured once they stand */
  const g=C.sv('g',{}),gf=C.sv('g',{});B.push(g);F.push(gf);
  const place=m=>{g.replaceChildren();gf.replaceChildren();let yy=18;const ys=[];
@@ -298,9 +302,18 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   if(mi){mi.style.top=yy-16+'px';yy+=(m?mi.offsetHeight:24)+22}
   const czH=m?cz.offsetHeight:cd?110:90;let yS;
   if(narrow){cz.style.top=yy+'px';yS=yy+czH+70}else{yS=Math.max(yy+(rows.length?72:40),czH+40+(cd?44:0));/* the code stands clear of the team's name, as agreed */cz.style.top=yS-26-czH-(cd?44:0)+'px'}
-  rows.forEach((r,i)=>{const a=r.a,y=ys[i];if(!a.on)return;const x0=(m?r.nb.querySelector('b').offsetWidth:a.name.length*12)+18,xl=narrow?Math.max(x0+20,W*.76):Math.max(x0+40,Math.min(xlW+20,xj-160));
-   const d=`M${x0} ${y}H${xl}`+D.curve(xl,y,xj,yS,.6).replace(/^M[^C]*/,'');
-   if(done&&a.state==='unfinished'){const xe=xj-60,ye=yS-30,p=`M${x0} ${y}H${xl}C${xl+(xe-xl)*.6} ${y} ${xe-50} ${ye} ${xe} ${ye}`;g.append(D.halo(p,7,20),D.fibre(p,col,3));gf.append(D.ring(xe+2,ye,col,{r:5}))}
+  /* the agents' fibres fall into the trunk nested, never crossing: a lower row turns and lands one step further left,
+     so each curve stays above and right of the ones under it (the same curve, shifted). One that has a step left ends
+     in an open ring on its own curve, short of the trunk. */
+  const fib=rows.map((r,i)=>({r,y:ys[i]})).filter(f=>f.r.a.on),gs=narrow?14:18;
+  fib.forEach(f=>{f.x0=(m?f.r.nb.querySelector('b').offsetWidth:f.r.a.name.length*12)+18});
+  let xb=narrow?W*.76:Math.min(xlW+20,xj-160);fib.forEach((f,j)=>{xb=Math.max(xb,f.x0+(narrow?20:40)+j*gs)});
+  fib.forEach((f,j)=>{const a=f.r.a,y=f.y,x0=f.x0,xl=xb-j*gs,xe=xj-j*gs,dx=(xe-xl)*.6,P=[[xl,y],[xl+dx,y],[xe-dx,yS],[xe,yS]];
+   const d=`M${x0} ${y}H${xl}C${P[1]} ${P[2]} ${P[3]}`.replace(/,/g,' ');
+   if(done&&a.state==='unfinished'){/* cut its own curve where it is 28 px above the trunk */
+    const at=t=>{const u=1-t;return[0,1].map(k=>u*u*u*P[0][k]+3*u*u*t*P[1][k]+3*u*t*t*P[2][k]+t*t*t*P[3][k])};let lo=0,hi=1;for(let n=0;n<30;n++){const mid=(lo+hi)/2;if(at(mid)[1]<yS-28)lo=mid;else hi=mid}
+    const t=lo,L=(p,q)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t],a1=L(P[0],P[1]),b1=L(P[1],P[2]),a2=L(a1,b1),b2=L(b1,L(P[2],P[3])),e=L(a2,b2);
+    const p=`M${x0} ${y}H${xl}C${a1[0]} ${a1[1]} ${a2[0]} ${a2[1]} ${e[0]} ${e[1]}`;g.append(D.halo(p,8,20),D.fibre(p,col,3));gf.append(D.ring(e[0],e[1],col,{r:5}))}
    else if(done||a.state==='connected'){g.append(D.halo(d,8,20),done&&m&&!ui.drewIn?D.drawIn(D.fibre(d,col,4)):D.fibre(d,col,4))}
    else g.append(D.halo(d,5,20),D.fibre(d,cd?col:'var(--bar)',cd?1.6:1.4))});
   g.append(D.fibre(`M6 ${yS}H${W-4}`,col,6));gf.append(D.pin(6,yS,null,{r:5,col}));pn.style.top=yS-22+'px';
@@ -309,7 +322,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   lk.style.top=yN-15+'px';branch(yN,'var(--dot)',1.5);gf.append(D.ring(xr,yN,'var(--dot)'));
   for(const[y,j]of ends.reverse()){branch(y,j.pc,2.4);gf.append(D.ring(xr,y,j.name,{r:5}))}
   const Hh=Math.max(yN-15+(m?lk.offsetHeight:150)+30,yS+60);svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px'};
- place(false);requestAnimationFrame(()=>{place(true);if(done)ui.drewIn=true})}
+ place(false);requestAnimationFrame(()=>{fitLink(lk.querySelector('.link9.one'),ui.link);place(true);if(done)ui.drewIn=true})}
 /* an agent connected with a step left: the step, as the checks say to do it */
 const stepLeft=a=>{const t=a.problems?.[0]?.todo;return t&&!/`/.test(t)?`One step left: ${t.replace(/\.$/,'')}.`:a.note||'One step left there.'};
 /* the people in the team besides you, in the order they joined */
