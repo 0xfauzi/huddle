@@ -88,6 +88,9 @@ enum Source {
     SelfStarted {
         by: Option<(String, u64)>,
     },
+    /// Mail for the session, written in as a turn of its own while the host drives and it is idle (`live_mail_turn`):
+    /// the host's turn, as a message posted to an ordinary session's inbox would start one.
+    Mail,
 }
 
 #[derive(Debug, Clone)]
@@ -738,6 +741,18 @@ impl Daemon {
         let base = crate::agent::default_name(crate::agent::CLAUDE_CODE, &folder, &git);
         // Its name in the team, which messages are sent to: one no other session here keeps, kept for this one below
         // so that its registration (Claude Code's MCP server) takes the same name the page shows.
+        // A teammate's session of that name, open or offline (theirs in the same repository, most often), makes it two
+        // of one name in the project: this one then has its host's name in it, `api-claude-felix`.
+        let theirs: HashSet<String> = self
+            .net()
+            .map(|n| {
+                n.remotes()
+                    .values()
+                    .flat_map(|r| r.presence.sessions.iter().map(|s| s.name.clone()).chain(r.presence.known.iter().cloned()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let base = if theirs.contains(&base) { util::joined(&base, &util::slug(&self.person)) } else { base };
         let label = {
             let g = self.inner.lock().unwrap();
             let mut n = base.clone();
@@ -1626,6 +1641,17 @@ impl Daemon {
         tokio::spawn(self.clone().live_pump(id.to_string()));
     }
 
+    /// `live_kick` for the live session whose activity key is `key`, if Huddle runs one (mail came for it).
+    pub(super) fn live_kick_key(self: &Arc<Self>, key: &str) {
+        let id = {
+            let Ok(l) = self.live.try_lock() else { return };
+            l.runs.iter().find(|(_, r)| r.key == key && !r.codex()).map(|(id, _)| id.clone())
+        };
+        if let Some(id) = id {
+            self.live_kick(&id);
+        }
+    }
+
     /// Writes the next turn into the session if it is idle: the host's queued prompt while the host drives, the
     /// driver's waiting prompt while a guest drives. The check that it may go in, its removal from its queue and the
     /// mark that a turn runs are one step under the joined-session lock and the run's, the locks `take` takes before it
@@ -1642,6 +1668,8 @@ impl Daemon {
                 let st = run.st.lock().unwrap();
                 (st.idle(), !st.queue.is_empty())
             };
+            // Mail waiting for it, while the host drives: it goes in as a turn of its own (`live_mail_turn`).
+            let queued = queued || (!run.codex() && self.live_driver(&id).is_none() && self.live_mail_waits(&run.key));
             // The run's lock is never taken while `joined` is held.
             let something = idle
                 && (queued
@@ -1671,6 +1699,7 @@ impl Daemon {
             };
             enum Next {
                 Host(Queued),
+                Mail(String, String, Vec<String>),
                 Guest(super::joined::Pending, u64),
                 Refused(super::joined::Pending, String, bool),
                 Nothing,
@@ -1679,14 +1708,20 @@ impl Daemon {
             let next = if !run.st.lock().unwrap().idle() {
                 Next::Nothing
             } else if self.live_driver(&id).is_none() {
-                match run.st.lock().unwrap().queue.pop_front() {
+                // (taken out first: the run's lock is not held below, where the queue is put back to or mail is read)
+                let popped = run.st.lock().unwrap().queue.pop_front();
+                match popped {
                     // A pass that came in between: the prompt waits for the host again.
                     Some(q) if self.live_driver(&id).is_some() => {
                         run.st.lock().unwrap().queue.push_front(q);
                         Next::Nothing
                     }
                     Some(q) => Next::Host(q),
-                    None => Next::Nothing,
+                    None if run.codex() => Next::Nothing,
+                    None => match self.live_mail_turn(&run.key) {
+                        Some((text, shown, ids)) => Next::Mail(text, shown, ids),
+                        None => Next::Nothing,
+                    },
                 }
             } else {
                 let mut js = self.joined.lock().unwrap();
@@ -1735,6 +1770,19 @@ impl Daemon {
                 Next::Host(q) => {
                     let mut st = run.st.lock().unwrap();
                     if !self.live_write(&run, &mut st, &q.text, Source::Host, q.shown.clone(), q.suggested_by.clone()) {
+                        return;
+                    }
+                }
+                Next::Mail(text, shown, ids) => {
+                    // The host's session takes it: the turn is the host's, its text says whose message it is (the
+                    // writer is not in the session, so is never drawn as one who sent it a turn).
+                    let written = {
+                        let mut st = run.st.lock().unwrap();
+                        self.live_write(&run, &mut st, &text, Source::Mail, shown, None)
+                    };
+                    // Given to the agent as a hook's would be; one not written waits for the next turn's hook.
+                    self.live_mail_given(&run.key, ids, written);
+                    if !written {
                         return;
                     }
                 }
@@ -1800,6 +1848,7 @@ impl Daemon {
             Source::Terminal => ("terminal", Some(self.person.clone())),
             Source::Guest { person, .. } => ("guest", Some(person.clone())),
             Source::SelfStarted { .. } => ("self", None),
+            Source::Mail => ("message", Some(self.person.clone())),
         };
         st.running = Some(Turn { turn, source, at: now(), stop: false, stop_sent: 0, inited: false });
         let at = now();
@@ -2328,10 +2377,11 @@ impl Daemon {
                     Source::Terminal => "terminal",
                     Source::Guest { .. } => "guest",
                     Source::SelfStarted { .. } => "self",
+                    Source::Mail => "message",
                 }
                 .into(),
                 by: match &t.source {
-                    Source::Host | Source::Terminal => Some(self.person.clone()),
+                    Source::Host | Source::Terminal | Source::Mail => Some(self.person.clone()),
                     Source::Guest { person, .. } => Some(person.clone()),
                     Source::SelfStarted { by } => by.as_ref().map(|b| b.0.clone()),
                 },

@@ -640,8 +640,8 @@ impl Daemon {
         let codex_turn = l.reg.agent == "codex"
             && has("codex")
             && l.transcript.as_deref().and_then(codex::turn_running) == Some(true);
-        // A live session Huddle runs: its process refuses posts to its inbox, and only its host's and driver's prompts
-        // start a turn, so its hooks show the message in its next turn.
+        // A live session Huddle runs: its process refuses posts to its inbox, so Huddle writes the mail in as a turn of
+        // its own once it is idle while its host drives (`live_mail_turn`); else its hooks show it in its next turn.
         let turns_only = l.reg.agent == agent::CLAUDE_CODE && self.live_run_key(key);
         let channel = match (l.reg.tier, l.conn, &l.reg.agent_session_id) {
             _ if turns_only => Channel::Hook,
@@ -674,7 +674,8 @@ impl Daemon {
         let text = render::for_agent(&msgs, Some(&l.reg.agent), cli);
         let claude_session = l.reg.agent_session_id.clone();
         let hook_note = if turns_only {
-            "queued: it is a live session, so it reads it in its next turn, which its host or driver starts"
+            "queued: it is a live session; it starts a turn of its own once the session is idle while its host drives, \
+             else it is read in the next turn"
         } else if matches!(l.reg.agent.as_str(), "opencode" | "pi") {
             "queued: delivered within seconds once the session is idle"
         } else if l.reg.agent == "cli" {
@@ -724,6 +725,9 @@ impl Daemon {
             Channel::Hook => {
                 if codex_turn {
                     self.watch_codex_turn(g, key);
+                }
+                if turns_only {
+                    self.live_kick_key(key);
                 }
                 ("queued".into(), hook_note.into())
             }

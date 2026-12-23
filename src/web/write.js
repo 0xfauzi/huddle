@@ -94,7 +94,7 @@ function before(s){const w=ui.check?.[s.session];
   case'now':return ui.fyi?{stop:'through',end:'ring',kind:'pause'}:{stop:'through',end:'dot',kind:'now'};
   case'pause':return{stop:'through',end:'ring',kind:'pause'};
   /* a live session that Huddle runs takes no message between turns: its next turn, which its host or driver starts, shows it */
-  case'turn':return{stop:'through',end:'ring',kind:'pause',say:`A live session: ${ag} reads it in its next turn, which ${s.person} or whoever drives starts.`};
+  case'turn':return{stop:'through',end:'ring',kind:'pause',say:`A live session: ${ag} takes it in a turn of its own as soon as it is free, or in the next turn while someone else drives.`};
   case'inbox':return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox. ${ag} reads it when it next checks.`,pl:`Each waits in its inbox until ${ag} next checks.`};
   case'held':return{stop:'held',kind:'held',holder:s.person,say:`Held until ${s.person} passes it on.`};
   case'waits':return{stop:'wait',kind:'waits',hair:1,say:s.mine?'Not running now. Huddle keeps it here for a day.':`Not running now. It waits on ${machineOf(s)} for the next run.`,pl:s.mine?'Not running now. Huddle keeps it here for a day.':`Not running now. Each waits on ${machineOf(s)} for its next run.`};
@@ -122,7 +122,7 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
    if(r.state==='held'||w==='held')return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${s.person} passed it on at ${t}.`,pl:`${s.person} passed them on at ${t}.`};
    if(w==='offline'&&moved)return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${machineOf(s)} was back at ${t}.`};
    if(w==='inbox')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`,pl:`Each is in its inbox since ${C.hm(r.at)}.`};
-   if(w==='turn')return{stop:'through',end:'ring',kind:'pause',say:`On ${whose(s.person)} computer since ${t}. ${AG(s.agent)} reads it in its next turn of the live session.`};
+   if(w==='turn')return{stop:'through',end:'ring',kind:'pause',say:`On ${whose(s.person)} computer since ${t}. ${AG(s.agent)} takes it as soon as it is free.`};
    return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null,pl:ui.fyi?'Each waits for its next pause.':null};
   default:
    if(w==='offline'&&s.agent==='person')return{stop:'away',kind:'offline',hair:1,say:`Waits on yours: ${whose(s.person)} computers are away${s.since?' since '+D.when(s.since):''}. It goes when one is back.`};
