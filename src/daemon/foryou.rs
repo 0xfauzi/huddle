@@ -298,18 +298,20 @@ impl Daemon {
                 "held" => held.entry(person_of(&w.from).to_string()).or_default().push(w),
                 "approval" => {
                     let who = person_of(&w.from).to_string();
-                    let (tool, _) = w.text.split_once(':').unwrap_or((&w.text, ""));
+                    let (tool, what) = w.text.split_once(':').unwrap_or((&w.text, ""));
+                    // the session by its name (its address names only the agent), and the command itself
+                    let name =
+                        label(&w.session).unwrap_or_else(|| w.from.split_once('/').map_or("", |x| x.1).to_string());
+                    let what = util::one_line(what.trim().trim_start_matches("$ "), 120);
+                    let does =
+                        if what.is_empty() { format!("wants to use {tool}") } else { format!("wants to run {what}") };
                     out.push(
                         Thing::new(
                             format!("approval:{}", w.id),
                             "approval",
                             &who,
                             format!("{who} asks you to approve"),
-                            format!(
-                                "{who}'s session {} wants to use {tool}. Answer by {}.",
-                                w.from.split_once('/').map_or("", |x| x.1),
-                                crate::render::hhmm(w.at)
-                            ),
+                            format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at)),
                             "team",
                         )
                         .waits(util::now_ms())
