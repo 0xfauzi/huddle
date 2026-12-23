@@ -165,9 +165,9 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:()=>{ui.picking=fold?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
-  h('small',{},codex?'Codex starts in its own terminal, not from the page: open one in the folder and run codex there. Its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
+  h('small',{},codex?'Codex starts on its own, not from the page: start it in this folder, and its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
-  !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
+  !codex&&!cd?h('small',{},'Codex starts on its own, not from the page: start it in the folder, and its session shows here.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
  if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
