@@ -278,9 +278,19 @@ const RULES: &[Rule] = &[
         to: "without it comparing words, giving rights and approvals",
     },
     Rule {
-        line: "then `huddle stop`",
+        line: "(and unset HUDDLE_NO_MDNS), then `huddle stop`",
         from: "remove `lan = false` from ~/.huddle/config.toml (and unset HUDDLE_NO_MDNS), then `huddle stop`",
         to: "turn on Local network under Sharing, on This computer",
+    },
+    // Huddle's window, where it cannot open (confirm.rs): what is wrong, said without the commands that put it right
+    // in a terminal (`huddle doctor` keeps them).
+    Rule {
+        line: "your desktop session and then `huddle stop`, so it starts again with them",
+        from: "the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs as a systemd user service, run \
+               `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY` from your desktop session and \
+               then `huddle stop`, so it starts again with them",
+        to: "Huddle was started without a link to your desktop, as a service that starts at login can be, so its \
+             window cannot appear on your screen",
     },
     // a copy of the approval record checked on the page (approval.rs)
     Rule {
@@ -339,6 +349,9 @@ const SHARED: &[(&str, &str)] = &[
     ("run `huddle page`): {}. Sending, allowing and going live there", "said to an agent by the MCP tool"),
     ("Your user then runs `huddle live SESSION` in a terminal", "said to an agent by the MCP tool"),
     ("Until the host runs `huddle resume` or passes the driver", "said to an agent by its hook"),
+    ("runs `huddle resume`) or passes the driver right again, each tool call ends", "said to an agent by its hook"),
+    // The command a window names when it was asked for in a terminal (drive.rs); asked on the page, it names the page.
+    ("format!(\"{CLI} pass {person}{}\", if direct", "the terminal's own window line"),
     // The health checks of a daemon that does not answer: the page is served by that daemon, so it is not open then.
     ("run `{CLI} stop`; the next command starts this version", "the command line's health check of an older daemon"),
     ("run `{CLI} who` to start it; if it does not start", "the command line's check when no daemon answers"),
@@ -362,7 +375,7 @@ const SHARED: &[(&str, &str)] = &[
 
 /// `text` in the page's words: each rule's sentence, wherever it is in `text`, said as the page says it.
 pub(super) fn page_words(text: &str) -> String {
-    if !text.contains("`huddle") && !text.contains("--force") {
+    if !text.contains("`huddle") && !text.contains("--force") && !text.contains("`systemctl") {
         return text.to_string();
     }
     let mut out = text.to_string();
@@ -401,15 +414,40 @@ pub(super) fn page_words_deep(mut v: Value) -> Value {
 /// The health checks (`GET /api/health`) in the page's words. The command line says `run huddle setup` both for an
 /// agent's entries and for the login service; on the page they are two things (Agents on this computer, Connect; and
 /// whether Huddle starts when you log in), so the login service's is said here by its check.
-pub(super) fn health_words(mut v: Value) -> Value {
+pub(super) fn health_words(v: Value) -> Value {
+    let mut v = page_words_deep(v);
     if let Some(sections) = v.get_mut("sections").and_then(Value::as_array_mut) {
         for c in sections.iter_mut().filter_map(|s| s.get_mut("checks")).filter_map(Value::as_array_mut).flatten() {
             if c["what"] == "login service" && c["todo"].is_string() {
                 c["todo"] = Value::String("choose on This computer that Huddle starts when you log in".into());
             }
+            // Fixes made by editing Huddle's settings file by hand: the page says what is wrong and what it can do.
+            let todo = c["todo"].as_str().unwrap_or_default().to_string();
+            let said = match c["what"].as_str().unwrap_or_default() {
+                "config.toml" => Some("whoever changed Huddle's settings file by hand can put it right"),
+                "folders" => Some("choose the folders to keep off the network on This computer instead"),
+                "UDP port" => Some("close the program that holds that port, and Huddle takes it again"),
+                _ if todo.contains("set HTTPS_PROXY") => Some(
+                    "check the internet connection and any firewall; where the internet is reached only through a \
+                     proxy, Huddle has to be started knowing it",
+                ),
+                _ => None,
+            };
+            if let Some(s) = said.filter(|_| !todo.is_empty()) {
+                c["todo"] = Value::String(s.into());
+            }
+            if c["what"] == "config.toml" {
+                c["what"] = Value::String("settings file".into());
+            }
+            for k in ["detail", "todo"] {
+                if let Some(t) = c[k].as_str() {
+                    let t = t.replace("the daemon", "Huddle").replace("The daemon", "Huddle");
+                    c[k] = Value::String(t);
+                }
+            }
         }
     }
-    page_words_deep(v)
+    v
 }
 
 /// `text` with the first place `r.from` matches said as `r.to`, or None when it does not match.
@@ -536,7 +574,11 @@ mod tests {
                 if t.starts_with("//") {
                     continue;
                 }
-                if !(line.contains("{CLI}") || line.contains("`huddle ") || line.contains("`huddle`")) {
+                if !(line.contains("{CLI}")
+                    || line.contains("`huddle ")
+                    || line.contains("`huddle`")
+                    || line.contains("`systemctl"))
+                {
                     continue;
                 }
                 if f.ends_with("words.rs") {

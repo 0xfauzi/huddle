@@ -150,11 +150,24 @@ impl Daemon {
         match self.key_check(to) {
             KeyCheck::Verified | KeyCheck::You => {}
             KeyCheck::Changed => {
+                // Name the computers that came after: the rule holds for all of them, and the person knows them.
+                let checks = self.key_checks(&team);
+                let new: Vec<String> = team
+                    .active()
+                    .filter(|m| m.person == to)
+                    .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current))
+                    .map(|m| m.machine.clone())
+                    .collect();
+                let (which, came) = match new.len() {
+                    0 => (format!("{to} has a computer that"), "came"),
+                    1 => (format!("{to}\u{2019}s computer {}", new[0]), "came"),
+                    _ => (format!("{to}\u{2019}s computers {}", super::actions::and_list(&new)), "came"),
+                };
                 return why(
                     "words",
                     format!(
-                        "{to} has a computer that came after you compared words. Compare words with {to} again \
-                         first."
+                        "{which} {came} after you compared words, and a right goes only to a teammate whose every \
+                         computer you compared. Compare words with {to} again first."
                     ),
                 );
             }
@@ -435,7 +448,11 @@ impl Daemon {
             "max_hours_cap": MAX_GRANT_HOURS,
             "live_given": live_given,
             "max_live": grant::MAX_LIVE_PER_GRANTOR,
-            "windows": { "ok": w.not_ready.is_none(), "why": w.not_ready, "open": open, "left": left, "free_at": free_at },
+            "windows": {
+                "ok": w.not_ready.is_none(),
+                "why": w.not_ready.as_deref().map(super::words::page_words),
+                "open": open, "left": left, "free_at": free_at,
+            },
             "inbound_default": cfg.inbound.default,
             "grants": grants,
             "people": people,

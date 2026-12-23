@@ -645,6 +645,86 @@ impl Daemon {
             Err(e) => log(&format!("activity log not pruned: {e:#}")),
         }
     }
+
+    /// What a teammate's machine `peer` says its sessions' activity goes by now (`SessionInfo::label`): its events
+    /// here go by it too, only that machine's own events of its own sessions. A name someone chose there reaches every
+    /// view here at once, before the session does anything more.
+    pub fn presence_labels(&self, peer: &EndpointId, p: &crate::net::Presence) {
+        let origin = peer.to_string();
+        let mut changed = false;
+        {
+            let g = self.inner.lock().unwrap();
+            for s in &p.sessions {
+                if let (Some(id), Some(label)) = (&s.activity, &s.label) {
+                    changed |= g.store.activity_relabel(&origin, id, &label_slug(label)).unwrap_or(false);
+                }
+            }
+        }
+        if changed {
+            self.activity_arrived.notify_waiters();
+        }
+    }
+
+    /// The sessions of this machine that run live and that teammates may join: hosted here (`joined`), whether live
+    /// sessions of the page or hosted with `huddle host`, by activity id.
+    pub(super) fn hosting_ids(&self) -> HashSet<String> {
+        self.joined.lock().unwrap().hosted.keys().cloned().collect()
+    }
+
+    /// The teammates' sessions that run live, hosted from their machines, as those machines' presence says: only
+    /// sessions this machine is told of and whose activity it holds, by activity id.
+    pub(super) fn remote_hosted_ids(&self) -> HashSet<String> {
+        let Some(net) = self.net() else { return HashSet::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashSet::new();
+        for (peer, r) in &remotes {
+            let origin = peer.to_string();
+            for s in r.presence.sessions.iter().filter(|s| s.hosted) {
+                if let Some(id) = &s.activity
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    out.insert(id.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// The activity id of the session `name` that `peer`'s presence tells of, where this machine holds its activity
+    /// (see `remote_activity_ids`).
+    pub(super) fn remote_activity_of(&self, peer: &EndpointId, name: &str) -> Option<String> {
+        let r = self.net()?.remotes().remove(peer)?;
+        let id = r.presence.sessions.iter().find(|s| s.name == name)?.activity.clone()?;
+        let known = self.inner.lock().unwrap().store.activity_known(&peer.to_string(), &id).unwrap_or(false);
+        known.then_some(id)
+    }
+
+    /// The activity ids of teammates' running sessions, by `person/name`, as their machines' presence says: only
+    /// sessions this machine is told of (the projects it shares decide) and whose activity it holds, from the machine
+    /// that runs them, so that a machine can name only its own sessions' ids, and nothing is known here that was not.
+    pub(super) fn remote_activity_ids(&self) -> HashMap<String, String> {
+        let Some(net) = self.net() else { return HashMap::new() };
+        let remotes = net.remotes();
+        let Some(team) = self.team_state() else { return HashMap::new() };
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (peer, r) in &remotes {
+            // The person is the roster's, never what the machine says.
+            let Some(person) = team.member(peer).filter(|_| team.is_active(peer)).map(|m| m.person.clone()) else {
+                continue;
+            };
+            let origin = peer.to_string();
+            for s in &r.presence.sessions {
+                if let Some(id) = &s.activity
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    out.insert(format!("{person}/{}", s.name), id.clone());
+                }
+            }
+        }
+        out
+    }
 }
 
 /// Which rows a filter lets through: those of one person, or of sessions one project covers.
