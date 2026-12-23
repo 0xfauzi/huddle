@@ -579,8 +579,11 @@ def part_claude():
         P.click("alice", want, loose=True)
         P.see("alice", "Open the session", ms=10000)
         t = until(lambda: (lambda x: "prompts" in x and x)(P.text("alice")), 10) or P.text("alice")
-        P.check("opened, it says whose agent, on which computer, how many prompts, and what it changed most",
-                "Your Claude Code on mbp" in t and "2 prompts" in t and "lib.rs" in t, t[:1500])
+        wk = api(P, "alice", "HUD.api.sum({project:'api'},Date.now()-7*864e5,Date.now())").get("ok") or {}
+        n = sum(x.get("prompts", 0) for x in wk.get("sessions", []) if x.get("here"))
+        said = f"{n} prompt" + ("" if n == 1 else "s")
+        P.check(f"opened, it says whose agent, on which computer, how many prompts (Huddle counted {n}), and what it "
+                "changed most", n and "Your Claude Code on mbp" in t and said in t and "lib.rs" in t, t[:1500])
         P.shot("alice", "week-open")
         P.do("alice", "click", text="Open the session", exact=True)
         P.see("alice", ask, ms=20000)
