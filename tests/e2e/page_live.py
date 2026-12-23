@@ -175,7 +175,7 @@ def part_live_session():
         P.click("alice", "End session")
         P.see("alice", "End the live session?")
         P.click("alice", "End it")
-        P.see("bob", "alice ended this session.", ms=30000)
+        P.see("bob", "alice ended it at ", ms=30000)
         P.check("ending asked on the page and bob's page says it ended", True)
         P.shot("bob", "ended")
         for w in ("alice", "bob"):
