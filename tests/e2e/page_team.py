@@ -533,6 +533,8 @@ def part_relay():
         P.see("alice", "Teammates reach it at")
         addr = P.do("alice", "eval", js="document.querySelector('[aria-label=\"The address teammates reach it at\"]').value")
         P.check("the address teammates reach it at is filled in from this computer's", bool(addr), addr)
+        # on a port of this run's own: Huddle's usual one (3340) can be held by another world on this machine
+        P.fill("alice", "The address teammates reach it at", f"{addr.rsplit(':', 1)[0]}:{free_port()}")
         bob_restarts = restarts(P, "bob")
         P.click("alice", "Use it")
         P.confirm("alice")
