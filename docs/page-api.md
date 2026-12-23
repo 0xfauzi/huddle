@@ -66,7 +66,7 @@ missed the line, or one left open across `huddle stop` and a later start, comes 
 |---|---|---|---|
 | `resume(bye)` | `POST /resume` | first `{id}` (no token), which answers `{answer}`: the page goes on only if it is the `answer` the restart gave; then `{code}` | `{token, answer, me, machine, back}` |
 | `alive()` | `GET /api/team` | | `true` if it answers, `'refused'` on 403, `false` with no answer, `'other'` when an answer is not Huddle's (another program took the port) |
-| `events()` | `GET /events` | | ndjson: `hello`, `live`, `gone`, `view`, `ping`, `restart` |
+| `events()` | `GET /events` | | ndjson: `hello`, `live`, `gone`, `view`, `ping`, `restart`, `confirm` (one of Huddle's windows was answered or closed: the page asks about its own at once) |
 
 After 60 s with no answer the page says Huddle did not come back and what is true about starting it again on this
 computer (from `os`, `service` and `app`, below).
@@ -349,8 +349,13 @@ has been open on this computer for half a minute (`ends.page_closed_ms`; seen en
 and when Huddle stops or starts again. Hosting held by a terminal's `huddle host` ends when that command ends, and the
 page can stop it too. When the host's computer sleeps, Huddle sleeps with it and hosting goes on at wake; guests' links
 to it break: for about half a minute a guest's `joined` still says `joined: true` and `host_online: true`, then
-`joined: false` with `why` "the link to alice's machine closed: join again", and an input sent meanwhile stays `sent`.
-Once the host's computer answers again (`host_online: true`), the guest joins again with `joinSession`.
+`joined: false` with `why` "the link to alice's machine closed: Huddle joins again by itself once it answers, if alice
+still hosts it". Once the host's computer answers again, the guest's Huddle asks once to join again; the host's
+machine decides as for any join, so a right taken back or a session no longer hosted ends it for good (`why` says
+which), and it is not asked again. Back in, it sends again, once, each input no receipt answered (one sent into the
+sleep): the host's machine knows an input by its id, so one it took before is not taken twice (it gives its receipt
+again). An input older than four minutes is not sent again: the guest's rows say it did not reach the host. Seen
+end to end in tests/e2e/page_back.py, part `asleep` (both computers' sleeps).
 
 **Passing.** Only a guest who has joined can be let drive, for a chosen time, through the window, in forward mode: each
 of their prompts waits in `waiting` (`role: "prompt"`) to be copied in or dropped. Taking back is at once; it drops
