@@ -560,7 +560,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 
 /* ---------- the project day: later additions ---------- */
 #cv .hr:first-of-type{transform:translateX(-50%)}
-.lb.gut{transform:translateY(-50%)}.lb.gut .nm9{font-size:19px;line-height:23px;overflow-wrap:anywhere}.en9m>.w9a>.two{display:flex;flex-wrap:wrap;gap:8px}
+.en9m>.w9a>.two{display:flex;flex-wrap:wrap;gap:8px}
 #stitch{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}#stitch path,#stitch circle{fill:none}#stitch .gap{stroke:var(--bg);stroke-width:6}#stitch path.st{stroke:var(--ink);stroke-width:1.6}#stitch circle.st{fill:var(--bg);stroke:var(--ink);stroke-width:2}
 .st9{position:absolute;transform:translateY(-50%);font-size:12px;line-height:16px;color:var(--ink);background:var(--bg);padding:1px 3px;z-index:1;white-space:nowrap}
 .en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
@@ -917,27 +917,13 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-keys .say{margin:0}.rg-keys .say .m{color:var(--mid)}
 .rg-keys code{display:block;font-size:13.5px;line-height:20px;margin:6px 0 4px;overflow-wrap:anywhere;word-break:break-all}
 .rg-keys+.say{margin-top:18px}
-/* the project panel */
-.rg-pd{position:relative;margin:14px 0 6px}
-.rg-pd>svg{position:absolute;left:0;top:0}
-.rg-pn{position:absolute;display:inline-flex;align-items:baseline;justify-content:flex-end;gap:6px;min-height:24px;text-align:right;font-size:16px;line-height:22px;font-weight:600;transform:translateY(-50%);white-space:nowrap}
-.rg-pn span{font-weight:400;color:var(--mid);font-size:14px}
-.rg-pn.out{color:var(--mid);font-weight:500}
-.rg-pn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
-.rg-pr{position:absolute;transform:translateY(-50%);font:14px/20px Spline,monospace;white-space:nowrap}
-.rg-pr.out{color:var(--mid)}
-.rg-gh{fill:none;stroke:var(--life);stroke-width:1.5}
-.rg-pdone{margin:18px 0 6px}
+/* the project panel (as design3's projPanel: .pd9, .pdn, .repo9 above) */
+#side .pd9~.row9+.say{margin-top:10px}#side .repo9>span{display:block}
+@media (max-width:520px){.pd9 .pdn{padding:11px 4px 11px 0;margin-top:-11px;box-sizing:content-box}}
 /* the heading takes the focus only to start the keyboard again from there: not a thing to press, so no ring */
 .rg-ph:focus{outline:none}
-#side .rg-as,#side9 .rg-as{font-size:15px;line-height:20px;color:var(--mid);margin:2px 0 6px}
 .rg-nw{white-space:nowrap}
-@media (max-width:520px){.rg-pd .rg-pn,.rg-pd .rg-pr{min-height:44px;min-width:44px;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;align-items:center}.rg-prow .lnk{display:inline-block;min-height:44px;line-height:44px}}
-.rg-pw{position:absolute;font-size:14px;line-height:20px;color:var(--mid);white-space:nowrap}
-.rg-gl{position:absolute;font-size:14px;line-height:18px;color:var(--ink);font-weight:600}
-.rg-pick{border-left:3px solid var(--bar);padding:2px 0 4px 14px;margin:12px 0 0}
-.rg-pick p{margin:0 0 8px;font-size:16px;line-height:22px}
-.rg-ended .rg-pn,.rg-ended .rg-pr{color:var(--mid)}
+
 .rg-ghost{opacity:0}
 @media (prefers-reduced-motion:no-preference){.rg-ghost{opacity:1}}
 @media(max-width:899px){

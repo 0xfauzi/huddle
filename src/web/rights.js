@@ -664,102 +664,92 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
  D.mount(sec)};
 
 /* ---------- the project panel (day.js asks for it) ----------
-   People are strands that bend from their names into the project's bundle; whoever may change it carries "changes it".
-   A computer waiting to be let in sits above the bundle, a grey hair to an open ring, so nothing crosses it.
-   Repositories come in from below through a black bar: the rules before an agent acts, which wait for you to keep.
-   Ending a project or taking a repository out drops rules; Huddle's window says which, and the page says it first. */
-const PU={pick:null,step:null,repo:null,lo:null,loErr:null,said:null,adding:false,addRepo:false,typed:'',ended:null};
+   As agreed (design3 ?p9=proj-panel): People are named strands that bend into the project's bundle; a computer not in yet
+   is a grey hair to an open ring under them, with its sentence and "Let ... in" at once. Teammates outside the project
+   stand as short stubs: pressing one asks Huddle's window to add them. Then Repositories (Take out, Add a repository),
+   Before an agent acts, End this project. Taking a repository out or ending the project drops rules: the page says
+   which before anything is pressed, in the daemon's words. */
+const PU={pick:null,step:null,repo:null,lo:null,loErr:null,said:null,addRepo:false,typed:'',ended:null,adding:null};
 let PUfor=null,PUside=null;
 R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; once that one has ended, the page shows another */
  const sp=C.side()?.p9;if(sp&&sp!==P.name)P={...P,name:sp};
  const p=o.proj(P.name)||(PU.ended&&PU.ended.name===P.name?PU.ended:null),out=[],me=C.me();
  /* read the project afresh each time its panel opens: a change made from another computer shows */
  if(PUside!==C.side()){PUside=C.side();queueMicrotask(()=>o.refresh())}
- if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,adding:false,addRepo:false,typed:''});PUfor=P.name}
+ if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,addRepo:false,typed:'',adding:null});PUfor=P.name}
  out.push(h('h2',{tabindex:-1,cls:'rg-ph'},P.name));
  /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
  if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}
- const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me));
- out.push(h('p',{cls:'as rg-as'},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
- out.push(projDraw(p,{can,ended,Wd:D.narrow()?Math.min(520,D.width()-32):352,refresh:o.refresh}));
- const pk=PU.pick,step=PU.step,reload=()=>{o.refresh();C.refetch(100)};
- /* a person or a computer picked on the drawing */
- if(pk&&!ended){const w=(p.waiting||[]).find(x=>x.machine===pk),adm=!w&&p.admins.includes(pk),cdA=D.code('rpadm:'+pk),cdL=D.code('rplet:'+pk);
-  const box=h('div',{cls:'rg-pick'});out.push(box);
-  if(w){box.append(h('p',{},`${pk} waits to be let in. It joined with the team link, so ${P.name} does not count it as ${w.person}\u2019s by itself.`));
-   if(can)box.append(cdL?D.wcode(cdL.code,`${pk} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rplet:'+pk)):D.row(D.win(D.btn(`Let ${pk} in`,()=>ask('rplet:'+pk,API.projectLet(P.name,pk),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),'k o'))))}
-  else{box.append(h('p',{},pk===p.owner&&pk!==me?`${pk} made ${P.name}, and may change it.`:adm?`${pk} may change ${P.name}: its people, repositories and rules.`:`${pk} sees the sessions of ${P.name} and works in them.`));
-   if(PU.said&&PU.said.who===pk)box.append(D.done(PU.said.t));
-   if(can&&pk!==me&&pk!==p.owner)box.append(cdA?D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)):
-    D.row(adm?D.lnk('Take that back',async()=>{const r=await D.ask('rpadm:'+pk,API.projectAdmin(P.name,pk,false));if(r.ok){PU.said={who:pk,t:`${pk} may no longer change ${P.name}.`};reload()}}):
-     D.win(D.btn(`Let ${pk} change it`,async()=>{const r=await ask('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()},'k o')),
-     D.lnk(`Take ${pk} out of ${P.name}`,async()=>{const r=await D.ask('rprm:'+pk,API.projectRemove(P.name,pk));if(r.ok){PU.pick=null;PU.said=null;reload()}})))}}
- /* adding someone, or a repository */
- if(can&&PU.adding){const team=(ui.T?.people||[]).filter(q=>!q.removed&&!q.me).map(q=>q.name),outside=team.filter(n=>!p.people.includes(n));
-  const box=h('div',{cls:'rg-pick'});out.push(box);
-  if(!ui.T&&!ui.loading)load();
-  if(!outside.length)box.append(h('p',{},`Everyone in ${ui.T?.name||'the team'} is in ${P.name}.`),D.row(D.lnk('Close',()=>{PU.adding=false;C.redraw()})));
-  else{const cd=outside.map(n=>[n,D.code('rpadd:'+n)]).find(x=>x[1]);
-   /* one person outside: named at once; more: chosen first. Either way the window opens only on "Add <name>" */
-   if(!cd&&(!PU.who||!outside.includes(PU.who)))PU.who=outside.length===1?outside[0]:null;const who=cd?cd[0]:PU.who;
-   box.append(h('p',{},'Add ',cd||outside.length===1?h('b',{},who):D.pick(who||'someone',outside.map(n=>[n,n]),v=>{PU.who=v;C.redraw()},'Who'),` to ${P.name}. They would see its sessions and could write to them.`));
-   if(cd)box.append(D.wcode(cd[1].code,`${cd[0]} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rpadd:'+cd[0])));
-   else if(who)box.append(D.row(D.btn(`Add ${who}`,()=>ask('rpadd:'+who,API.projectAdd(P.name,who),()=>reload()).then(r=>{if(r.ok&&!r.confirm){PU.adding=false;reload()}C.redraw()}),'k')));
-   box.append(D.row(D.lnk('Not now',()=>{PU.adding=false;C.redraw()})))}}
- if(can&&PU.addRepo){const seen=(o.seen()||[]).filter(r=>!p.repos.includes(r)),cd=D.code('rprepo'),box=h('div',{cls:'rg-pick'});out.push(box);
-  const add=r=>{PU.repoAdding=r;ask('rprepo',API.projectRepo(P.name,r,true),()=>{PU.addRepo=false;reload()}).then(x=>{if(x.ok&&!x.confirm){PU.addRepo=false;reload()}C.redraw()})};
-  if(cd)box.append(D.wcode(cd.code,`${PU.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('rprepo')));
-  else{box.append(h('p',{},seen.length?'Add a repository seen on this computer, or type one.':'Type the repository, as owner/name.'));if(seen.length)box.append(h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r))));
-   box.append(D.field('sm mono m9t','Repository, as owner/name',{placeholder:'owner/name',value:PU.typed,input:v=>{PU.typed=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(PU.typed.trim()))add(PU.typed.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Not now',()=>{PU.addRepo=false;C.redraw()})))}}
- if(can&&!step&&!PU.adding&&!PU.addRepo)out.push(h('div',{cls:'rg-prow'},D.row(D.lnk('Add someone',()=>{PU.adding=true;PU.pick=null;C.redraw()}),D.lnk('Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw()}))));
- /* taking a repository out: what loosens, in the daemon's words, before anything is pressed */
- if(step==='repo'){const r=PU.repo,cd=D.code('rpout');
+ const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
+ const fresh=own&&p.created_at&&Date.now()-p.created_at<10*60000&&!others.length;
+ out.push(h('p',{cls:'as'},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Yours. Made just now.':'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
+ if(can&&!ui.T&&!ui.loading)load();
+ const team=(ui.T?.people||[]).filter(q=>!q.removed&&!q.me).map(q=>q.name),outside=can?team.filter(n=>!p.people.includes(n)):[];
+ const adding=outside.find(n=>D.code('rpadd:'+n))||(PU.adding&&outside.includes(PU.adding)?PU.adding:null);
+ out.push(h('h3',{cls:'h9'},'People'),projDraw(p,{can,ended,outside,adding,Wd:D.narrow()?Math.min(420,D.width()-32):340,
+  pick:n=>{if(ended)return;if(outside.includes(n)){if(D.code('rpadd:'+n))return;PU.adding=n;PU.pick=null;C.redraw();ask('rpadd:'+n,API.projectAdd(P.name,n),()=>{PU.adding=null;o.refresh();C.refetch(100)}).then(r=>{if(r.ok&&!r.confirm){PU.adding=null;o.refresh();C.refetch(100)}else if(!r.ok)PU.adding=null;C.redraw()});return}
+   PU.pick=PU.pick===n?null:n;PU.step=null;PU.addRepo=false;C.redraw()}}));
+ const reload=()=>{o.refresh();C.refetch(100)};
+ /* a computer of a member that joined with the team link: said at once, let in with one press */
+ for(const w of ended?[]:p.waiting||[]){const cdL=D.code('rplet:'+w.machine);out.push(h('p',{cls:'say w9'},`${w.machine} is not in yet. It joined with the team link, so ${P.name} does not count it as ${w.person}\u2019s by itself.`));
+  if(can)out.push(cdL?D.wcode(cdL.code,`${w.machine} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('rplet:'+w.machine)):D.row(D.win(D.btn(`Let ${w.machine} in`,()=>ask('rplet:'+w.machine,API.projectLet(P.name,w.machine),()=>reload()).then(r=>{if(r.ok&&!r.confirm)reload()}),'k s'))))}
+ if(adding){const cd=D.code('rpadd:'+adding);out.push(h('p',{cls:'give'},'Add ',h('b',{},adding),` to ${P.name}.`),cd?D.wcode(cd.code,`${adding} would see the sessions of ${P.name} and could write to them.`,()=>{PU.adding=null;D.hide('rpadd:'+adding)}):D.say('Huddle opens its window\u2026','m'))}
+ /* a person picked on the drawing: what they may do here, and what you can change */
+ const pk=PU.pick;
+ if(pk&&!ended&&!adding&&p.people.includes(pk)){const adm=p.admins.includes(pk),cdA=D.code('rpadm:'+pk),info=h('div',{cls:'pinfo'});out.push(info);
+  info.append(h('p',{cls:'say'},pk===me?(own?`You own ${P.name}.`:adm?`You may change ${P.name}.`:`You see the sessions of ${P.name} and can write to them.`):pk===p.owner?`${pk} owns ${P.name}.`:adm?`${pk} may change the project.`:`${pk} sees the sessions of ${P.name} and can write to them.`,' ',
+   can&&pk!==me&&pk!==p.owner&&adm&&!cdA?D.lnk('Take that back',async()=>{const r=await D.ask('rpadm:'+pk,API.projectAdmin(P.name,pk,false));if(r.ok){PU.said={who:pk,t:`${pk} may no longer change ${P.name}.`};reload()}}):null,
+   can&&pk!==me&&pk!==p.owner&&!adm?D.lnk(`Take ${pk} out`,async()=>{const r=await D.ask('rprm:'+pk,API.projectRemove(P.name,pk));if(r.ok){PU.pick=null;PU.said={who:pk,t:`${pk} is out of ${P.name}.`};reload()}}):null));
+  if(PU.said&&PU.said.who===pk)info.append(D.done(PU.said.t));
+  if(can&&pk!==me&&pk!==p.owner&&!adm)info.append(cdA?D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)):D.row(D.lnk('Let them change the project',async()=>{const r=await ask('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()})))}
+ else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
+ if(!ended&&!adding)out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. Huddle asks in its window first.`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
+ /* repositories */
+ out.push(h('h3',{cls:'h9'},'Repositories'));
+ const repoOut=PU.said&&PU.said.repo;
+ out.push(h('p',{cls:'repo9'},p.repos.map(r=>h('span',{},h('code',{},r),can?[' ',D.lnk('Take out',()=>openLoosen({name:p.name},r,o),{'aria-label':`Take ${r} out of ${P.name}`})]:null))));
+ if(repoOut)out.push(D.done(PU.said.t));
+ if(step()==='repo'){const r=PU.repo,cd=D.code('rpout');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
-  else{const lines=PU.lo.lines||[],first=String(lines[0]||'').replace(/^Take [^.]+\.\s*/,'');
-   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',PU.lo.window?[first,' ',...lines.slice(1).map(l=>l+' ')]:`Its sessions stop showing in ${P.name}. Nothing waited for anyone in it, so no rules go.`),
-    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent===r)?.focus())},'k o'))))}}
- if(PU.said&&PU.said.repo)out.push(h('div',{cls:'rg-pdone'},D.done(PU.said.t)));
- out.push(h('h3',{},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can));
- if(step==='end'){const cd=D.code('rpend'),others=p.people.filter(x=>x!==me);
+  else{   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',`Its sessions stop being shared in ${P.name}.`,' ',PU.lo.window?'The rules before an agent acts stop counting in it, so Huddle asks in its window first.':'Nothing is deleted from anyone\u2019s computer.'),
+    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
+ if(can){const cd=D.code('rprepo');
+  if(cd)out.push(D.wcode(cd.code,`${PU.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('rprepo')));
+  else if(PU.addRepo){const seen=(o.seen()||[]).filter(r=>!p.repos.includes(r)),add=r=>{PU.repoAdding=r;ask('rprepo',API.projectRepo(P.name,r,true),()=>{PU.addRepo=false;reload()}).then(x=>{if(x.ok&&!x.confirm){PU.addRepo=false;reload()}C.redraw()})};
+   if(seen.length)out.push(D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r))));
+   out.push(D.field('sm mono m9t','Repository, as owner/name',{placeholder:seen.length?'or type owner/name':'owner/name',value:PU.typed,input:v=>{PU.typed=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(PU.typed.trim()))add(PU.typed.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Cancel',()=>{PU.addRepo=false;C.redraw()})))}
+  else if(step()!=='repo')out.push(D.row(D.lnk('Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())})))}
+ out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can));
+ if(step()==='end'){const cd=D.code('rpend');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
-  else{const lines=PU.lo.lines||[],first=String(lines[0]||'').replace(/^End project [^.]+\.\s*/,'');
-   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`${C.list(others)} ${others.length===1?'stops':'stop'} seeing its sessions, and you theirs.`:'No one else is in it.'} `,PU.lo.window?[first,' ',...lines.slice(1).map(l=>l+' ')]:'Nothing waited for anyone in it, so no rules go.'),
-    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn('End it',()=>endIt(P,o))):D.btn('End it',()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent===`End ${P.name}`)?.focus())},'k o'))))}}
+  else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?'Its rules before an agent acts go with it, so Huddle asks in its window first. ':'',`Nothing is deleted from anyone\u2019s computer.`),
+    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn(`End ${P.name}`,()=>endIt(P,o))):D.btn(`End ${P.name}`,()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent==='End this project')?.focus())},'k o'))))}}
  else if(ended)out.push(D.say('What happened in it stays in each person\u2019s history and record. To share again, make a new project.','m'));
- else if(can)out.push(h('div',{cls:'mt3 rg-prow'},D.lnk(`End ${P.name}`,()=>openLoosen(P,null,o))));
+ else if(can)out.push(h('div',{cls:'mt3'},D.lnk('End this project',()=>openLoosen(P,null,o))));
  return out};
-async function openLoosen(P,repo,o){PU.step=repo?'repo':'end';PU.repo=repo;PU.lo=null;PU.loErr=null;PU.pick=null;PU.adding=false;PU.addRepo=false;C.redraw();
+const step=()=>PU.step;
+async function openLoosen(P,repo,o){PU.step=repo?'repo':'end';PU.repo=repo;PU.lo=null;PU.loErr=null;PU.pick=null;PU.addRepo=false;PU.said=null;C.redraw();
  try{PU.lo=await API.loosens(P.name,repo,!repo)}catch(e){PU.loErr=e.message}C.redraw();requestAnimationFrame(()=>{const q=C.$('#side .sure,#side9 .sure');q?.scrollIntoView({block:'nearest'});q?.querySelector('button')?.focus({preventScroll:true})})}
 async function outRepo(P,r,o){const done=()=>{PU.step=null;PU.said={repo:r,t:`${r} is out of ${P.name}.${PU.lo&&PU.lo.window?' Its sessions run their tool calls without asking anyone.':''}`};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
  const x=await ask('rpout',API.projectRepo(P.name,r,false),async s=>{await o.refresh();const q=o.proj(P.name);if(q&&!q.repos.includes(r))done();else{PU.step=null;C.redraw()}});if(x.ok&&!x.confirm)done()}
 async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null;PU.ended={...snap,name:P.name,at:Date.now()};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
  const x=await ask('rpend',API.projectEnd(P.name),async s=>{await o.refresh();if(!o.proj(P.name)||s.state==='confirmed')done();else{PU.step=null;C.redraw()}});if(x.ok&&!x.confirm)done()}
-function projDraw(p,o){const{can,ended,Wd}=o,box=h('div',{cls:'rg-pd'+(ended?' rg-ended':'')}),me=C.me(),repoOut=PU.said&&PU.said.repo;
- const wait=(p.waiting||[]).map(w=>({n:w.machine,who:w.person,wait:true}));
- const ppl=[me,...p.people.filter(n=>n!==me)].filter(n=>p.people.includes(n)||n===me).map(n=>({n,adm:p.admins.includes(n)||n===p.owner}));
- const nameW=Math.min(150,Math.max(96,Wd*.33)),x0=nameW,xb=Wd-70,xe=Wd-4,pitch=D.narrow()&&D.width()<520?48:40,top=wait.length?wait.length*pitch+16:14;
- const by=top+(ppl.length-1)*pitch/2+6;
- const repos=p.repos.map((r,i)=>({r,y:top+ppl.length*pitch+30+i*40,out:false}));
- if(repoOut&&!p.repos.includes(repoOut))repos.push({r:repoOut,y:top+ppl.length*pitch+30+repos.length*40,out:true});
- const H=(repos.length?repos.at(-1).y:top+ppl.length*pitch)+44;box.style.height=H+'px';box.style.width=Wd+'px';
- const s=sv('svg',{width:Wd,height:H,'aria-hidden':'true',class:'s9'});box.append(s);
- const pickB=(label,key,y,cls,aria)=>{const b=h('button',{cls:'rg-pn'+(cls?' '+cls:''),'aria-pressed':String(PU.pick===key),'aria-label':aria,'data-k':'pn:'+key,on:()=>{PU.pick=PU.pick===key?null:key;PU.step=null;PU.adding=false;PU.addRepo=false;C.redraw()}},label);D.at(b,null,y);b.style.right=(Wd-x0+14)+'px';return b};
- wait.forEach((w,i)=>{const y=14+i*pitch;s.append(sv('path',{d:`M${x0} ${y}H${x0+90}`,class:'rg-gh'}),sv('circle',{cx:x0+95,cy:y,r:4.2,class:'tm-ring',style:`stroke:${D.col(w.who)}`}));
-  box.append(D.at(h('span',{cls:'rg-pw'},'waits to be let in'),x0+108,y-10),pickB(w.n,w.n,y,'out',`${w.n}, ${w.who}\u2019s computer, waits to be let in`))});
- ppl.forEach((q,i)=>{const y=top+i*pitch,col=D.col(q.n),k=i-(ppl.length-1)/2,ty=by+k*4.2;
-  s.append(sv('path',{d:`M${x0} ${y}C${x0+90} ${y} ${xb-80} ${ty} ${xb} ${ty}H${ended?xb+30:xe}`,style:`fill:none;stroke:${ended?'var(--dot)':col};stroke-width:${ended?1.6:3}`}));
-  const b=pickB(q.n===me?'You':q.n,q.n,y,null,`${q.n===me?'You':q.n}${q.adm&&!ended?(q.n===me?', change it':', changes it'):', in this project'}`);if(q.n===me)b.disabled=true;
-  /* the design said "You changes it"; the verb agrees with "You" here */
-  if(q.adm&&!ended)b.append(h('span',{},q.n===me?'change it':'changes it'));box.append(b)});
- const gx=xb-60;
- repos.forEach(({r,y,out},i)=>{const ty=by+((ppl.length-1)/2+1.2+i)*4.2;
-  if(out)s.append(sv('path',{d:`M${x0} ${y}H${gx-16}`,class:'tm-hair',style:'stroke:var(--dot);stroke-width:1.6'}),sv('line',{x1:gx-12,x2:gx-12,y1:y-7,y2:y+7,class:'tm-cut'}));
-  else s.append(sv('path',{d:`M${x0} ${y}H${gx}C${gx+34} ${y} ${xb-26} ${ty} ${xb} ${ty}H${ended?xb+30:xe}`,style:`fill:none;stroke:${ended?'var(--dot)':'var(--mid)'};stroke-width:1.6`}));
-  const lb=can&&!out?h('button',{cls:'rg-pr','aria-label':`${r}: take it out of ${p.name}`,'data-k':'pr:'+r,on:()=>openLoosen({name:p.name},r,null)},r):h('span',{cls:'rg-pr'+(out||ended?' out':'')},r);D.at(lb,null,y);lb.style.right=(Wd-x0+14)+'px';box.append(lb)});
- const live=repos.filter(q=>!q.out);
- if(!ended&&live.length&&p.gate&&p.gate.rules&&p.gate.rules.length){const y1=live[0].y-12,y2=live.at(-1).y+12;s.append(sv('rect',{x:gx-2,y:y1,width:4,height:y2-y1,rx:2,style:'fill:var(--ink)'}));box.append(D.at(h('span',{cls:'rg-gl'},'rules'),gx-8,y2+4))}
- if(ended)s.append(sv('line',{x1:xb+32,x2:xb+32,y1:by-24,y2:by+24,class:'tm-cut'}));
+/* the project's people as strands that bend into its bundle (design3 projDraw): names right-aligned at their strand,
+   a computer not in yet under them as a grey hair to a ring, teammates outside as short stubs, one being added as a grey
+   line towards the bundle with a ring at its start */
+function projDraw(p,o){const{can,ended,outside,adding,Wd,pick}=o,me=C.me(),rowH=30,nx=96,xb=Math.min(230,Wd-110);
+ const ins=[me,...p.people.filter(n=>n!==me)],wait=ended?[]:(p.waiting||[]),rows=[...ins.map(n=>[n,'in']),...outside.map(n=>[n,n===adding?'adding':'out'])];
+ const Hh=rows.length*rowH+wait.length*rowH+10,yb=ins.length*rowH/2+10,svg=sv('svg',{width:Wd,height:Hh,'aria-hidden':'true',class:'s9'});svg.style.overflow='visible';
+ const box=h('div',{cls:'pd9'},svg);box.style.height=Hh+'px';
+ rows.forEach(([n,state],i)=>{const y=12+i*rowH,dy=yb+(Math.min(i,ins.length)-(ins.length-1)/2)*6,d=`M${nx} ${y}C${xb-70} ${y} ${xb-60} ${dy} ${xb} ${dy}H${ended?xb+30:Wd}`,col=D.col(n);
+  if(state==='out')svg.append(D.fibre(`M${nx} ${y}H${nx+34}`,col,3,{op:.5}));
+  else if(state==='adding')svg.append(D.fibre(d,'var(--life)',1.5),D.ring(nx+6,y,col,{r:4.5}));
+  else svg.append(D.halo(d,7,30),D.fibre(d,ended?'var(--dot)':col,3.5,{who:n}));
+  const lab=n===me?'You':n,b=h('button',{cls:'pdn'+(state==='out'?' out':''),'aria-pressed':String(PU.pick===n),'aria-label':state==='in'?`${lab}, in ${p.name}`:`${lab}, not in ${p.name}. Add ${lab}`,'data-k':'pn:'+n,on:()=>pick(n)},lab);b.style.top=y-11+'px';box.append(b)});
+ wait.forEach((w,j)=>{const y=12+rows.length*rowH+j*rowH;svg.append(D.fibre(`M${nx} ${y}C${xb-90} ${y} ${xb-90} ${y} ${xb-40} ${y}`,'var(--life)',1.5),D.ring(xb-34,y,D.col(w.person),{r:4.5}));
+  const t=h('span',{cls:'pdn w'},w.machine);t.style.top=y-11+'px';box.append(t)});
+ if(ended)svg.append(sv('line',{x1:xb+32,x2:xb+32,y1:yb-24,y2:yb+24,class:'tm-cut'}));
  return box}
 
 /* each screen keeps the focus across its redraws */
