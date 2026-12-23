@@ -555,7 +555,7 @@ R.teamRights=(S9,w,o={})=>{
  S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(D.say(s.err||'Reading\u2026','m'));return}
  const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
  const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
- const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;C.say(said);await personLoad(w);o.changed?.()};
+ const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;/* a right taken back: the sentence that said it was given is not true any more */if(s.give?.said)s.give=null;C.say(said);await personLoad(w);o.changed?.()};
  const take=async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));await after(r,takeWords(g,r,me))};
  S9.push(gave.length?h('ul',{cls:'l9'},gave.map(g=>h('li',{},h('div',{},h('b',{},RWT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}${notYet(g)}`)),D.lnk('Take back',()=>take(g),{'aria-label':`Take back: ${RWT[g.right]||g.right}, ${place9(g)}`})))):D.say(giving?'Nothing yet.':'Nothing.','m'));
  const lateWords=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&ui.late[g.id]).map(g=>R.late(late(g))).filter(Boolean);

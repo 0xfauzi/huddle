@@ -712,13 +712,13 @@ const go=m=>{motion=m;C.redraw()};
 const keyOf=e=>!e||e===document.body||!e.closest?.('#p9')?null:e.dataset?.mk&&e.classList.contains('cv-hit')?`.cv-hit[data-mk="${e.dataset.mk}"]`:e.classList.contains('cv-pp')?`.cv-pp[data-who="${CSS.escape(e.dataset.who)}"]`:e.getAttribute('aria-label')?`[aria-label="${CSS.escape(e.getAttribute('aria-label'))}"]`:null;
 const allSessions=v=>v.projects?Object.values(v.projects).flatMap(p=>p.sessions||[]):v.sessions||[];
 
-S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(document.activeElement),Wd=D.width()-(D.narrow()?32:56),tiny=Wd<560;
+S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(document.activeElement),in9=root.contains(document.activeElement)&&document.activeElement!==root,Wd=D.width()-(D.narrow()?32:56),tiny=Wd<560;
  if(Wd<200)return;const m=motion;motion=null;
  const now=Date.now(),P0=W.period(ui.kind,ui.from,now),got=read(ui.scope,P0.from,P0.end);
  const v=got?.v,Md0={P:P0,now,lanes:[],scope:ui.scope};
  /* the bar offers the copy only where there is something drawn to copy */
  const sec=h('section',{id:'cover','aria-label':'What it came to'}),bar=drawn=>SC.bar({...Md0,now:v?v.now:now,lanes:drawn?[1]:[]},{...ui,loading:!got,older:got?.older,projects:PROJ||[],team:TEAMP||[]},pick);
- const done=nodes=>{sec.append(bar(false),...nodes);root.replaceChildren(sec);restore(was)};
+ const done=nodes=>{sec.append(bar(false),...nodes);root.replaceChildren(sec);restore(was,in9)};
  if(!got){done([h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede cv-wait9'},`Reading ${W.periodWords(P0,now).short.replace(/^on /,'')} from what this computer keeps.`)),ghost(Md0,Wd)]);return}
  if(got.older){done([h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede'},'This Huddle cannot sum up a week yet. ',h('span',{},'Huddle on this computer is older than this page. It updates by itself, and then this page shows what the week came to.'))),ghost(Md0,Wd)]);return}
  if(got.err){done([h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede'},got.err))]);return}
@@ -767,10 +767,10 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  {const kw=keyWords(Md);if(kw)nodes.push(h('p',{cls:'cv-key'},kw))}
  sec.append(bar(true),...nodes);root.replaceChildren(sec);
  if(!roomRunning){settle();if(det&&m?.room&&Wd<1100)det.box.scrollIntoView({block:'nearest'})}
- if(!afterDraw)restore(was);
+ if(!afterDraw)restore(was,in9);
  if(ui.pick){const b=[...root.querySelectorAll('.pick')].find(x=>x.getAttribute('aria-label')?.startsWith(ui.pick));b?.click();ui.pick=null}
  animate(m,st);last={Md,st}};
-function restore(was){if(!was)return;const root=C.$('#p9');if(root.contains(document.activeElement)&&document.activeElement!==document.body)return;const k=was.replace(/ Show everyone"\]$| Follow [^"]+"\]$/,'');let e=null;try{e=root.querySelector(was)}catch(x){}if(!e&&/cv-pp/.test(was)===false&&k!==was)e=[...root.querySelectorAll('.cv-pp')].find(x=>was.includes(`"${x.dataset.who}`)||was.includes(x.dataset.who+':'));e?.focus({preventScroll:true})}
+function restore(was,in9){const root=C.$('#p9');if(root.contains(document.activeElement)&&document.activeElement!==document.body)return;/* what had the keyboard is gone with the redraw: it goes to the headline, never to nothing */if(!was){if(in9){const t=root.querySelector('h1');if(t){t.tabIndex=-1;t.focus({preventScroll:true})}}return}const k=was.replace(/ Show everyone"\]$| Follow [^"]+"\]$/,'');let e=null;try{e=root.querySelector(was)}catch(x){}if(!e&&/cv-pp/.test(was)===false&&k!==was)e=[...root.querySelectorAll('.cv-pp')].find(x=>was.includes(`"${x.dataset.who}`)||was.includes(x.dataset.who+':'));if(!e&&in9){e=root.querySelector('h1');if(e)e.tabIndex=-1}e?.focus({preventScroll:true})}
 const laneBtn=key=>[...document.querySelectorAll('#p9 .cv-ln')].find(x=>x.dataset.key===key);
 const valid=(Md,o)=>o.kind==='lane'?Md.lanes.some(t=>t.key===o.key):o.kind==='stitch'?!!Md.stitches[o.i]:!!Md.asks[o.i];
 const involved=(Md,o)=>{if(o.kind==='lane')return Md.lanes.find(t=>t.key===o.key).people.map(p=>p.person);if(o.kind==='stitch'){const s=Md.stitches[o.i];return[s.a.person,s.b.person]}const a=Md.asks[o.i];return[a.from,a.to||a.by].filter(Boolean)};
