@@ -73,17 +73,29 @@ impl ClaudeSession {
 /// Whether Huddle is one of Claude Code's MCP servers here (`huddle setup` chose Claude Code). Read once: the
 /// daemon restarts after setup.
 pub fn wired() -> bool {
-    static WIRED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *WIRED.get_or_init(|| {
-        let file = match std::env::var_os("CLAUDE_CONFIG_DIR") {
-            Some(dir) => std::path::PathBuf::from(dir).join(".claude.json"),
-            None => paths::user_home().join(".claude.json"),
-        };
-        std::fs::read(file)
+    // Read again whenever the file changes: Claude Code is often connected (setup, or the page's Connect) while the
+    // daemon already runs, and its sessions must count as on Huddle from then on, not from the next restart.
+    type Seen = Option<(Option<std::time::SystemTime>, u64, bool)>;
+    static WIRED: std::sync::Mutex<Seen> = std::sync::Mutex::new(None);
+    let file = match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(dir) => std::path::PathBuf::from(dir).join(".claude.json"),
+        None => paths::user_home().join(".claude.json"),
+    };
+    let meta = std::fs::metadata(&file).ok();
+    let stamp = (meta.as_ref().and_then(|m| m.modified().ok()), meta.as_ref().map_or(0, |m| m.len()));
+    let mut seen = WIRED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, len, wired)) = *seen
+        && (at, len) == stamp
+    {
+        return wired;
+    }
+    let wired = meta.is_some()
+        && std::fs::read(&file)
             .ok()
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-            .is_some_and(|v| v["mcpServers"][crate::AGENT_NAME].is_object())
-    })
+            .is_some_and(|v| v["mcpServers"][crate::AGENT_NAME].is_object());
+    *seen = Some((stamp.0, stamp.1, wired));
+    wired
 }
 
 const HELD: &str = "held by Claude Code for its user's approval: the session skips permission prompts and has no \

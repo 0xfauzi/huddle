@@ -136,8 +136,21 @@ impl Daemon {
 
         // With Claude Code on Huddle, every open Claude session is on it: sessions started before Huddle was set
         // up have no Huddle tools, but take messages through their own socket and reply with the CLI.
+        // And a session Huddle itself runs live here is on it whatever the rest: its row carries the activity and
+        // `hosted` that teammates' pages offer Join by.
         if claude::wired() {
             self.claude_scanned(&claude, &gits, util::now_ms());
+        } else {
+            let ours: Vec<ClaudeSession> = claude
+                .iter()
+                .filter(|c| {
+                    c.session_id.as_ref().is_some_and(|id| self.live_run_key(&format!("{}:{id}", agent::CLAUDE_CODE)))
+                })
+                .cloned()
+                .collect();
+            if !ours.is_empty() {
+                self.claude_scanned(&ours, &gits, util::now_ms());
+            }
         }
         // A Claude Code session someone renamed goes by that name here too, and a title never renames it.
         let renames: Vec<(String, String)> = {
