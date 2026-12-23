@@ -52,10 +52,12 @@ const readline = require('readline');
           });
         }
         const page = await ctx.newPage();
-        const rec = { ctx, page, log: [], requests: [] };
+        const rec = { ctx, page, log: [], requests: [], responses: [] };
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.accept(); });
+        // A response is told when its head arrives: for the event stream, once it is open.
+        page.on('response', (r) => rec.responses.push(new URL(r.url()).pathname + ' ' + r.status()));
         page.on('request', (r) => rec.requests.push({ url: r.url(), method: r.method(), headers: r.headers() }));
         pages[m.page] = rec;
         await page.goto('file://' + m.file);
@@ -104,7 +106,7 @@ const readline = require('readline');
         await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
         return p.url();
       }
-      case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
+      case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests, responses: r.responses }; }
       case 'frames_start':
         // Records the gaps between animation frames until frames_stop: the longest, and how many frames ran.
         return await get(m.page).page.evaluate(() => {

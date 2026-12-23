@@ -9,7 +9,9 @@ Part: a HOME and a HUDDLE_HOME of their own per person, Chromium through page_st
   restart) and comes back on the daemon systemd starts again. She turns the service off from the page: Huddle runs
   on. Then a restart from the page again: the daemon that takes over must not be stopped by systemd with the old
   service (systemd empties a service's control group when its main process exits: the next daemon used to be in it,
-  and nothing ran afterwards). The page comes back, and `huddle stop` stops Huddle for good.
+  and nothing ran afterwards). The page comes back. She turns the service on again: systemd's daemon waits for the
+  running one (no restarts meanwhile) and takes over at the next restart. Off once more, `huddle stop` stops Huddle for
+  good.
 - asleep: bob's computer sleeps for minutes (HUDDLE_ASLEEP_SECS, 150: his daemon stopped with SIGSTOP, as a closed lid
   or a suspended workspace leaves it) and wakes. Within a minute alice's computer and her open team screen say he is
   away; what she writes to his session meanwhile is queued; his own open page says Huddle stopped answering. Once he
@@ -162,6 +164,24 @@ def part_service():
         P.shot("alice", "after-service-off")
         P.says_true("alice", "after the service went")
 
+        # ---- changed her mind: the service on again, while the scope's daemon runs ----
+        r = page_call(P, "alice", "connectAgents([],true)")
+        code = (r or {}).get("confirm", {}).get("code")
+        if not code:
+            raise Step(f"no window for keeping Huddle running, the second time: {r}")
+        P.answer_window("alice", code)
+        P.check("on again: systemd runs the service, which waits for the daemon that runs Huddle now",
+                until(lambda: re.search(rf"{re.escape(unit)}\s+loaded\s+active\s+running", sd.units()), 20)
+                and P.pid("alice") == nxt, (sd.units(), P.pid("alice"), nxt))
+        time.sleep(3)
+        restarts = sd.ctl("show", unit, "-p", "NRestarts", "--value").stdout.strip()
+        P.check("and it does not start over and over meanwhile", restarts in ("", "0"), restarts)
+        page_call(P, "alice", "setting('debug_log',true)")
+        again = until(lambda: P.pid("alice") not in (0, nxt) and unit in cgroup(P.pid("alice")) and P.pid("alice"), 30)
+        P.check("after a restart, the service's daemon runs Huddle again", again, (P.pid("alice"), cgroup(P.pid("alice"))))
+        came_back(P)
+        page_call(P, "alice", "serviceOff()")
+
         # ---- stopped for good ----
         P.cli("alice", "stop", timeout=60)
         time.sleep(5)
@@ -215,10 +235,12 @@ def part_asleep():
                 (t_off, online(P, "alice", "bob")))
         out = P.cli("alice", "send", "bob/t", "--from", "alice/t", "written while bob slept")
         print(f"      alice writes to bob's session: {out}", flush=True)
-        until(lambda: "bob" in P.text("alice") and not re.search(r"bob\s+here", P.text("alice")), 20)
+        # The team screen: "bob away since HH:MM" at his strand, and "2 people, 1 here" by the team's name.
+        away = lambda t: re.search(r"bob\s+away since \d\d:\d\d", t) and "1 here" in t
+        until(lambda: away(P.text("alice")), 20)
         P.shot("alice", "bob-asleep")
         ta = P.text("alice")
-        P.check("alice's page no longer says bob is here", not re.search(r"bob\s+here", ta), ta[:800])
+        P.check("alice's page says bob is away, and since when", away(ta), ta[:800])
         said = until(lambda: "stopped answering" in P.text("bob"), 20)
         P.check("bob's own page says Huddle does not answer", said, P.text("bob")[:600])
         P.shot("bob", "own-page-asleep")
@@ -240,8 +262,9 @@ def part_asleep():
         P.check("bob's page comes back by itself", until(lambda: page_call(P, "bob", "alive()") is True
                 and "stopped answering" not in P.text("bob") and "Huddle is back" not in P.text("bob"), 20),
                 P.text("bob")[:600])
-        until(lambda: re.search(r"bob\s+here", P.text("alice")), 30)
-        P.check("alice's page says bob is here again", re.search(r"bob\s+here", P.text("alice")), P.text("alice")[:800])
+        here = lambda t: "both here" in t and not re.search(r"bob\s+away", t)
+        until(lambda: here(P.text("alice")), 30)
+        P.check("alice's page says bob is here again", here(P.text("alice")), P.text("alice")[:800])
         P.shot("alice", "bob-awake")
         P.shot("bob", "own-page-awake")
         for w in ("alice", "bob"):

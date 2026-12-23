@@ -1053,12 +1053,13 @@ fn linux_window(
     if set("WAYLAND_DISPLAY").is_none() && set("DISPLAY").is_none() {
         return Err(NO_DISPLAY.into());
     }
-    PROGRAMS
-        .iter()
-        .map(std::path::PathBuf::from)
-        .find(|p| exists(p))
-        .ok_or_else(|| "no window program: install zenity".into())
+    PROGRAMS.iter().map(std::path::PathBuf::from).find(|p| exists(p)).ok_or_else(|| ZENITY.into())
 }
+
+/// Why no window opens where the desktop has no program for one: said to a person, on the page as in the terminal.
+#[cfg(all(unix, not(target_os = "macos")))]
+const ZENITY: &str = "Huddle's window needs the program zenity, which is not on this computer. Add zenity from your \
+                      system's software, and the window opens";
 
 /// Why a daemon started without the desktop's variables (a login service, say) shows no window, and what to do.
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -1388,10 +1389,7 @@ mod tests {
             assert_eq!(e, NO_DISPLAY);
         }
         assert!(NO_DISPLAY.contains("import-environment"));
-        assert_eq!(
-            run(&[("DISPLAY", ":0")], &["/usr/bin/notify-send"]).unwrap_err(),
-            "no window program: install zenity"
-        );
+        assert_eq!(run(&[("DISPLAY", ":0")], &["/usr/bin/notify-send"]).unwrap_err(), ZENITY);
     }
 
     #[test]

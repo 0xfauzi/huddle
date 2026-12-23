@@ -56,7 +56,7 @@ G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=n
    if([F[i-1],F[i-2]].some(q=>q&&q.names.some(n=>colOf(n)===cc)))continue;const ia=out.indexOf(b),ib=out.indexOf(c);out[ia]=c;out[ib]=b;break}}}
  /* what order cannot part gets the page's second cue: a fine broken line along the middle of the later strand */
  const F2=flat(),rowsF=F2.flatMap(g=>g.names);for(const n of rowsF)if(HUD.draw.LOOK[n])HUD.draw.LOOK[n].pat=0;
- rowsF.forEach((n,i)=>{const near=[rowsF[i-1],rowsF[i-2]].filter(x=>x&&colOf(x)===colOf(n));if(near.length&&HUD.draw.LOOK[n]){const taken=new Set(near.map(x=>HUD.draw.LOOK[x]?.pat||0));HUD.draw.LOOK[n].pat=[1,2,0].find(q=>!taken.has(q))}});
+ rowsF.forEach((n,i)=>{const near=[rowsF[i-1],rowsF[i-2]].filter(x=>x&&colOf(x)===colOf(n));if(near.length&&HUD.draw.LOOK[n]&&!HUD.draw.plain(n)){const taken=new Set(near.map(x=>HUD.draw.LOOK[x]?.pat||0));HUD.draw.LOOK[n].pat=[1,2,0].find(q=>!taken.has(q))}});
  return out};
 
 /* A young team's clock (its first three days): the team's own days, from its first moment to now, each day from 08:00
