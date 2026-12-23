@@ -384,10 +384,18 @@ def part_claude():
             [x for x in sessions_of(P, "bob") if x["person"] == "alice"]) == 1, sessions_of(P, "bob"))
         sid = (mine or [{}])[0].get("id") or (first or {}).get("id")
         P.do("alice", "eval", js="HUD.nav.session(%s)" % j(sid))
-        P.see("alice", "What was run", ms=20000)
-        P.see("alice", "Edited lib.rs", ms=30000)
+        # a session that is not live opens on what it is and who may follow it (follow.js); Turn opens the last turn,
+        # and the left arrow the one before it, the edit
+        until(lambda: "Only you see" in P.text("alice"), 20)
+        time.sleep(2)
+        P.click("alice", "Turn")
+        if not until(lambda: "Everything it did" in P.text("alice"), 20):
+            raise Step("Turn did not open the last turn: " + P.text("alice")[:1500])
+        P.do("alice", "press", key="ArrowLeft")
+        edit = lambda: re.search(r"\nEdit\nsrc/lib\.rs\nworked\n", P.text("alice"))
+        until(edit, 30)
         t = P.text("alice")
-        P.check("under What was run, the edit turn says what it edited", "Edited lib.rs" in t, t[-2000:])
+        P.check("under Everything it did, the edit turn says what it edited, by its path in the repository", edit(), t[-2000:])
         # what the daemon keeps of the edit, for "Everything it did": the file, not the tool's input as JSON
         det = (api(P, "alice", "view(%d,%s)" % (int(time.time() * 1000) - 86_400_000, j(sid))).get("view") or {}) \
             .get("detail") or {}
