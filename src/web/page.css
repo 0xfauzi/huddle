@@ -906,6 +906,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-stage.dim .rg-th:not(.give),.rg-stage.dim .rg-tag:not(.give),.rg-stage.dim .rg-aft:not(.give),.rg-stage.dim .tm-hair,.rg-stage.dim>svg>g>.tm-ring,.rg-stage.dim .tm-cut{opacity:.32}
 /* the right being given is the one thing in ink (another screen's .give sets a size and a margin: not here) */
 .rg-tag.give,.rg-end.give,.rg-aft.give{margin:0;font-size:14px;line-height:18px}
+/* only the rest of the drawing steps back, never the whole of it (.dim elsewhere does) */
+.rg-stage.dim{opacity:1}
 .rg-stage.dim .rg-r:not(.keep){opacity:.38}
 .rg-tag{position:absolute;transform:translateY(-50%);font-size:14px;line-height:18px;font-weight:600;white-space:nowrap;background:var(--bg);padding:3px 2px 3px 6px;color:var(--ink);z-index:2}
 .rg-tag i{font-style:normal;font-weight:400;color:var(--mid)}

@@ -162,16 +162,20 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
   if(off){gHair.append(sv('path',{d:`M${xl??0} ${yh}H${nameX-12}`,class:'tm-hair',style:`stroke:var(--life);stroke-width:${hair}`}));if(xl)gTop.append(sv('circle',{cx:xl,cy:yh,r:4.2,class:'tm-ring',style:`stroke:${col}`}))}
   for(const t of it){const g=t.g,live=g.state==='live',give=g.state==='give',w=W[g.right],tc=t.side==='they'?col:mine,ty=t.y,grey=!live&&!give;
    const gg=sv('g',{class:'rg-th'+(grey?' old':'')+(give?' give':''),'data-g':g.id});gMid.append(gg);
-   const tr=Math.max(ramp,Math.abs(ty-yh)*1.1),xs=t.x1,xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
+   /* rights that leave the strand together fan out as one: the same length of bend, so that none cuts across another */
+   const xs=t.x1,tr=Math.max(ramp,...it.filter(q=>q.side===t.side&&Math.abs(q.x1-xs)<ramp).map(q=>Math.abs(q.y-yh)*1.1)),xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
    /* to now: a ribbon that leaves the strand, and for one that ran out, bends back into it */
    if(!give){const pts=[],rp=t.pre?0:tr,back=g.state==='expired'?tr:0;
-    for(let x=xs;x<=xeR+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=rp?K.sst((x-xs-rp*.6)/(rp*.5)):1,vw=back?K.sst((xe-x-back*.6)/(back*.5)):1;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
-    if(pts.length>1){gg.append(sv('path',{d:K.ribbon(pts.map(q=>({...q,w:q.w+5})),{flatStart:t.pre}),class:'rg-halo'}),sv('path',{d:K.ribbon(pts,{flatStart:t.pre}),class:'rg-band',style:`fill:${grey?'var(--dot)':tc}`}))}}
+    for(let x=xs;x<=xeR+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=u,vw=v;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
+    /* a gap only where it passes over a nearer right that began before it, and never in its own strand */
+    const over=it.some(q=>q!==t&&q.side===t.side&&q.lane<t.lane&&q.x1<xs-ramp),hp=over?pts.filter(q=>Math.abs(q.y-yh)>q.w/2+5):[];
+    if(hp.length>1)gg.append(sv('path',{d:K.ribbon(hp.map(q=>({...q,w:q.w+5})),{flatStart:true}),class:'rg-halo'}));
+    if(pts.length>1){gg.append(sv('path',{d:K.ribbon(pts,{flatStart:t.pre}),class:'rg-band',style:`fill:${grey?'var(--dot)':tc}`}))}}
    else{/* not given yet: a grey thread from the strand at now */
-    const pts=[];for(let x=c.nowX;x<=c.nowX+tr;x+=1.25){const u=K.sst((x-c.nowX)/tr);pts.push({x,y:yh+(ty-yh)*u,w:1.4+(w-1.4)*K.sst((x-c.nowX-tr*.6)/(tr*.5))})}gg.append(sv('path',{d:K.ribbon(pts,{flatStart:false}),class:'rg-band',style:`fill:${tc}`}))}
+    const pts=[];for(let x=c.nowX;x<=c.nowX+tr;x+=1.25){const u=K.sst((x-c.nowX)/tr);pts.push({x,y:yh+(ty-yh)*u,w:1.4+(Math.min(w,4)-1.4)*u})}gg.append(sv('path',{d:K.ribbon(pts,{flatStart:false}),class:'rg-band',style:`fill:${tc}`}))}
    /* after now: a pale band to the ring where it runs out */
    if(live||give){const x0=give?c.nowX+tr:fresh?xeR:c.nowX,xr=t.x2;
-    if(xr-x0>6)gg.append(sv('path',{d:`M${x0} ${ty}H${xr-5}`,class:'rg-fut',style:give?`stroke:${tc};stroke-width:${w};stroke-dasharray:7 5`:`stroke:color-mix(in srgb,${tc} 30%,var(--bg));stroke-width:${w}`}));
+    if(xr-x0>6)gg.append(sv('path',{d:`M${x0} ${ty}H${xr-5}`,class:'rg-fut',style:give?`stroke:${tc};stroke-width:${Math.min(w,4)};stroke-linecap:round;stroke-dasharray:.1 8`:`stroke:color-mix(in srgb,${tc} 30%,var(--bg));stroke-width:${w}`}));
     gg.append(sv('circle',{cx:xr,cy:ty,r:narrow?3.8:4.6*Math.min(Z,1.15),class:'tm-ring rg-ring',style:`stroke:${tc}`}))}
    /* just taken back: what was left of it, drawn so it can run back into now */
    if(g.state==='revoked'&&o.cutNow&&(o.cutNow===g.id||o.cutNow==='*'&&g.ended_at>=now-1000)){const xr=c.XF(g.expires_at);gg.dataset.was=tc;
