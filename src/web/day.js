@@ -67,8 +67,8 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
    gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:run}).els);
    const days=new Map();for(const[a,b]of r.past){const k=new Date(a).toDateString(),d=days.get(k);days.set(k,d?[Math.min(d[0],a),Math.max(d[1],b)]:[a,b])}
    for(const[a,b]of days.values()){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
-   if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
-  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
+   if(mode==='project'&&r.on){const d=D.curve(c.nowX,y,knot,yP,.55);gM.append(D.halo(d,7),D.sweep(c.nowX-3,y,c.nowX,knot+1,yP,me,{w0:3,w1:o.slot?1.5:6,flat:'both'}))}});
+  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot+2} ${yP}H${W-4}`,col,6))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
  /* narrow: the words over a strand grow upwards from where one line of them ends, so a long name and its count never reach the strand;
     they end before the now line, the count going whole onto a line of its own, so that the bend after now runs through no words (DECISIONS 8) */

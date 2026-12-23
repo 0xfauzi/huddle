@@ -263,7 +263,7 @@ body.bare header{display:none}
 /* the hour lines and the now line run whole, from the axis to the fall, behind an agent's words: a paper edge as wide
    as the hairline's own gap follows each letter (and each underline), so the line passes behind the word as one line
    and never stops in pieces around a block of text */
-.agd :is(.agn,.agt,.agc,.agk),.agd :is(.agn,.agt,.agc,.agk) *{text-shadow:2px 0 var(--bg),-2px 0 var(--bg),0 2px var(--bg),0 -2px var(--bg),1.5px 1.5px var(--bg),-1.5px 1.5px var(--bg),1.5px -1.5px var(--bg),-1.5px -1.5px var(--bg)}
+.agd .agn>*,.agd .agt>span,.agd .agc>*,.agd .agk>*,.jn-t{background:var(--bg);box-decoration-break:clone;-webkit-box-decoration-break:clone;box-shadow:4px 0 var(--bg),-4px 0 var(--bg)}
 .chg{list-style:none;margin:10px 0 0;padding:0;font-size:15px;line-height:21px}.chg li{display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:16px;padding:3px 0}
 .chg code{font-size:14px;overflow-wrap:anywhere}.chg span{color:var(--mid)}
 .less9{margin-top:34px}.less9>p{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0}.less9 .lnk,.fl .lnk{font-size:16px}

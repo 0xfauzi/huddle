@@ -147,7 +147,7 @@ S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=innerW(narrow),st=HUD.state||{};
 function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','read','not-link','old','used','taken','other','offline','unanswered','name-bad'].includes(k),choose=k==='first',startPath=['name','working','restart','fail'].includes(k);
  const LF=!!(ui.left&&choose),sp=narrow&&startPath,ch=narrow&&choose,lp=LF?(ui.left.people||[]).slice(0,4):[],gapL=narrow?9:12,
   /* after leaving: the name and its caption first, at the left edge; the faded lines of the team under them; the fork's row under those */
-  meH=narrow?92:70,ybT=meH+16,ybB=ybT+Math.max(0,lp.length)*gapL,y0=LF?ybB+(narrow?38:26):narrow?(joinish?110:200):150,fx=sp?W*.3:ch?(LF?W*.46:W*.36):narrow?W*.08:W*.34,ex=sp?W*.42:ch?W*.5:narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
+  meH=narrow?92:70,ybT=meH+16,ybB=ybT+Math.max(0,lp.length)*gapL,y0=LF?ybB+(narrow?38:26):narrow?(joinish?110:200):150,fx=sp?W*.28:ch?W*.36:narrow?W*.08:W*.34,ex=sp?W*.46:ch?W*.5:narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
  /* After leaving (the prototype's left): the team you left stays behind, faded, a line for each of its people in their
     colours, and this computer's strand is one of them at the left edge, then sweeps down and out of them, with a paper
     gap where it passes over the lines under it, and runs level to the fork, as on the first screen. Your name and its
@@ -159,25 +159,25 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
  const own=joinish&&ui.read?.kind==='me';
  if(choose||startPath||joinish){const nm=D.field('mid','Your name',{value:own?ui.read.name:k==='taken'?ui.err.name:ui.name||HUD.state?.suggest||'',input:v=>{ui.name=v;ui.joinName=v},max:32});if(startPath&&k!=='name'||k==='taken'||own)nm.disabled=true;
   const cap=own?[h('span',{},`Your name in ${ui.read.team||'the team'}.`),' ',h('span',{},'This computer joins as you.')]:[h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.')];
-  const nw=narrow?(joinish?W*.62-20:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9'+(LF?' lf9':' on9')+(narrow&&!joinish&&!LF?' wr':'')},nm,h('span',{cls:'cap'},...cap)),xn,LF?0:y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
+  const nw=narrow?(joinish?W*.62-20:LF?W*.46:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9'+(LF?' lf9':' on9')+(narrow&&!joinish&&!LF?' wr':'')},nm,h('span',{cls:'cap'},...cap)),xn,LF?0:y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
  if(LF){const n=lp.length,gap=narrow?9:12;
   const s0=Math.floor(n/2),ys=ybT+s0*gapL,xs=narrow?14:40,xe=narrow?Math.min(xb-10,xs+120):xs+230,d=`M4 ${ys}H${xs}`+D.curve(xs,ys,xe,y0,.55).replace(/^M[^C]*/,'')+`H${fx}`;
   lp.forEach((p,i)=>B.push(D.fibre(`M0 ${ybT+(i<s0?i:i+1)*gapL}H${xb}`,D.col(p),narrow?2.4:3,{op:.3})));
   B.push(D.halo(d,narrow?10:14),D.fibre(d,col,narrow?6:8))}
- else B.push(D.fibre(`M2 ${y0}H${fx}`,col,8));
+ else if(!startPath)B.push(D.fibre(`M2 ${y0}H${fx}`,col,8));
  /* on a phone the way not taken bends down late, so it stays clear of the caption under your name */
- const up=`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yu} ${ex} ${yu}`,dn=`M${fx} ${y0}C${fx+60} ${y0} ${ex-(sp?30:70)} ${yd} ${ex} ${yd}`;
- if(choose){const pu=D.fibre(up,'var(--bar)',1.5),pd=D.fibre(dn,'var(--bar)',1.5);B.push(pu,pd);
+ const up=D.curve(fx-6,y0,ex,yu,.55),dn=D.curve(fx-6,y0,ex,yd,.55);/* both leave from under the strand's round end */
+ if(choose){const pu=D.fibre(up,'var(--bar)',1.5),pd=D.fibre(dn,'var(--bar)',1.5);B.unshift(pu,pd);
   const fu=D.at(h('button',{cls:'fork','data-first':1,on:()=>go('name',{err:null})},h('b',{},'Start a team'),h('span',{},'and send the link')),ex+22,yu),fd=D.at(h('button',{cls:'fork',on:()=>go('paste',{err:null})},h('b',{},'Join a team'),h('span',{},'with a link, or four words')),ex+22,yd);
   const hov=(b,p)=>{b.onmouseenter=()=>{p.style.stroke=col;p.style.strokeWidth=5};b.onfocus=()=>{if(b.matches(':focus-visible'))b.onmouseenter()};b.onmouseleave=b.onblur=()=>{p.style.stroke='var(--bar)';p.style.strokeWidth=1.5}};hov(fu,pu);hov(fd,pd);
   if(narrow){fu.style.left=fd.style.left=ex+14+'px';fu.style.width=fd.style.width=W-ex-14+'px'}
   dw.append(fu,fd);if(ui.err)dw.append(D.at(D.bad(ui.err.msg),0,narrow?y0+64:y0+46,{w:narrow?fx-16:Math.min(fx-30,400)}));dw.style.minHeight=yd+80+'px';svg.setAttribute('height',yd+80);return}
  if(startPath){const cut=k==='restart'||k==='fail';
-  if(cut){const xc=ex-34;B.push(D.fibre(`M${fx} ${y0}C${fx+60} ${y0} ${xc-70} ${yu} ${xc} ${yu}`,col,8),D.fibre(`M${xc+7} ${yu-11}V${yu+11}`,col,2.5));if(k==='fail')B.push(D.fibre(`M${xc+22} ${yu}H${ex+4}`,'var(--life)',1.5));else{/* it waits for the other end to come back: the ring breathes, as agreed, while the page looks */const r=D.ring(ex+2,yu,col,6);r.classList.add('st9wait');F.push(r)}}
-  else B.push(D.fibre(up+`H${ex+4}`,col,8));
-  B.push(D.fibre(dn,'var(--life)',1.5));
+  if(cut){const xc=ex-(narrow?14:34);B.push(D.sweep(-2,y0,fx,xc+4,yu,null,{col}),D.fibre(`M${xc+7} ${yu-11}V${yu+11}`,col,2.5));if(k==='fail')B.push(D.fibre(`M${xc+22} ${yu}H${ex+4}`,'var(--life)',1.5));else{/* it waits for the other end to come back: the ring breathes, as agreed, while the page looks */const r=D.ring(ex+2,yu,col,6);r.classList.add('st9wait');F.push(r)}}
+  else B.push(D.sweep(-2,y0,fx,ex+4,yu,null,{col,w1:2}),D.fibre(`M${ex+3} ${yu}H${ex+30}`,col,2));/* it runs into the line the team's name stands on */
+  /* the other way, while it can still be taken: its words stand where it ends */if(k==='name')B.unshift(D.fibre(dn,'var(--life)',1.5));
   /* the field ends inside the page's margin, as the team's filled field on the relay step does */
-  const fw=Math.min(520,W-ex-40),f=D.at(h('div',{cls:'step9'}),ex+28,yu-36,{w:fw});f.style.setProperty('--mine',col);
+  const fw=Math.min(520,W-ex-40),f=D.at(h('div',{cls:'step9'}),ex+28,yu-BIG(),{w:fw});f.style.setProperty('--mine',col);
   const tn=D.field('big','Team name',{placeholder:'Team name',value:ui.team,input:v=>{ui.team=v},enter:toRelay,max:32});if(k!=='name')tn.disabled=true;else tn.dataset.first=1;f.append(tn);
   if(k==='name'){f.append(ui.err?D.bad(ui.err.msg):null,D.row(D.btn(HUD.state?.relays?'Next':'Start the team',toRelay)));
    /* the other way stays where its branch ends */
@@ -205,15 +205,17 @@ HUD.vpnSays=(team,mark,look)=>{const A=(HUD.state?.relayAddresses||[]).filter(a=
    :h('span',{},h('b',{},'Huddle sees no VPN on this computer. '),'Turn it on, then look again. Some company VPNs look like any other network: if yours is on, go ahead.')),
   look:v?null:D.btn('Look again',look,'k o'),
   note:D.say('Tailscale\u2019s servers introduce your computers, and carry their traffic, encrypted, when two cannot connect directly. Headscale is a version you run yourself.','m')}};
+/* how far the line under the team's name is below the top of its field, whatever the size of the letters */
+const BIG=()=>{const p=D.at(h('div',{cls:'step9'}),0,0),q=h('div',{id:'start',css:'position:absolute;visibility:hidden;left:0;top:0'},p);p.append(D.field('big','',{value:'a'}));document.body.append(q);const r=p.firstChild.getBoundingClientRect().bottom-p.getBoundingClientRect().top-1;q.remove();return Math.round(r)};
 function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  /* as on the step before: your name on your strand, which rises into the team's name; the way not taken fades down */
- const y0=narrow?200:150,fx=narrow?W*.3:W*.34,ex=narrow?W*.42:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
+ const y0=narrow?200:150,fx=narrow?W*.28:W*.34,ex=narrow?W*.46:W*.47,yu=y0-(narrow?70:100);
  const nm=D.field('mid','Your name',{value:ui.name||HUD.state?.suggest||''});nm.disabled=true;
  const me=D.at(h('div',{cls:'me9 on9'+(narrow?' wr':'')},nm,h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),0,y0-42,{w:narrow?fx-10:Math.min(fx-30,320)});me.style.setProperty('--mine',col);dw.append(me);
- B.push(D.fibre(`M2 ${y0}H${fx}`,col,8),D.fibre(`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yu} ${ex} ${yu}H${ex+4}`,col,8),D.fibre(`M${fx} ${y0}C${fx+60} ${y0} ${ex-(narrow?30:70)} ${yd} ${ex} ${yd}`,'var(--life)',1.5));
- const tf=D.at(h('div',{cls:'step9'}),ex+28,yu-36,{w:Math.min(640,W-ex-40)});tf.style.setProperty('--mine',col);const tn=D.field('big','Team name',{value:team});tn.disabled=true;tf.append(tn);dw.append(tf);
+ B.push(D.sweep(-2,y0,fx,ex+4,yu,null,{col,w1:2}),D.fibre(`M${ex+3} ${yu}H${ex+30}`,col,2));
+ const tf=D.at(h('div',{cls:'step9'}),ex+28,yu-BIG(),{w:Math.min(640,W-ex-40)});tf.style.setProperty('--mine',col);const tn=D.field('big','Team name',{value:team});tn.disabled=true;tf.append(tn);dw.append(tf);
  /* the four ways under the team's name (narrow: under the drawing), the team's strand bending down into them */
- const xt=narrow?-28:ex,yl=narrow?yd+10:yu+14;
+ const xt=narrow?-28:ex,yl=narrow?y0+80:yu;
  const box=D.at(h('div',{cls:'ra9'}),xt+28,yl+30,{w:narrow?W:Math.min(640,W-ex-40)});dw.append(box);box.style.setProperty('--mine',col);
  const L=narrow?40:64;{const q=h('p',{cls:'ra9q'},`When two of ${team}\u2019s computers cannot reach each other directly:`);q.style.marginLeft=L+'px';box.append(q)}
  const opts=h('div',{cls:'ra9o'});opts.style.paddingLeft=L+'px';box.append(opts);
@@ -221,12 +223,12 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  RELAY_OPT.forEach(([key,t,x])=>{const on=ui.relay===key,p=D.fibre('M0 0',on?col:'var(--bar)',on?3:1.5);paths.push(p);s2.append(p);
   const b=h('button',{cls:'opt9'+(ui.relay&&!on?' off':''),'aria-pressed':String(on),'data-k':'relay:'+key,on:()=>{ui.relay=key;ui.relayTest=null;ui.relayMsg=null;ui.err=null;C.redraw()}},h('b',{},t),h('span',{},x(team)));btns.push(b);
   b.onmouseenter=b.onfocus=()=>{if(!on){p.style.stroke=col;p.style.strokeWidth=3}};b.onmouseleave=b.onblur=()=>{if(!on){p.style.stroke='var(--bar)';p.style.strokeWidth=1.5}};opts.append(b)});
- /* the four threads leave one point, in the middle of them, and reach each way's name */
- const lay=()=>{const ys=btns.map(b=>b.offsetTop+13),yc=Math.round((ys[1]+ys[2])/2),H=opts.offsetHeight;s2.setAttribute('height',H);paths.forEach((p,i)=>p.setAttribute('d',D.curve(4,yc,L-12,ys[i],.6)));
-  s2.querySelector('circle')?.remove();if(narrow)s2.append(C.sv('circle',{cx:4,cy:yc,r:4,style:`fill:${col}`}));const v=dw.querySelector('.ra9v'),ox=xt+28+4,oy=box.offsetTop+opts.offsetTop+yc;if(v&&!narrow)v.setAttribute('d',`M${ex+4} ${yu}Q${ox} ${yu} ${ox} ${yu+29}V${oy}`)};
+ /* one stem leaves the team's strand where it runs into the name's line, and each way hangs from it on a soft bend */
+ const lay=()=>{const ys=btns.map(b=>b.offsetTop+13),H=opts.offsetHeight,top=box.offsetTop+opts.offsetTop,y9=narrow?-14:yu-top;s2.setAttribute('height',H);s2.style.overflow='visible';
+  /* the chosen way lies over the stem the others share */
+  paths.forEach((p,i)=>{p.setAttribute('d',narrow?D.limb(4,y9,ys[i],L-12):D.drop(-26,y9,4,ys[i]-24)+D.limb(4,ys[i]-24,ys[i],L-12).replace(/^M[^V]*V[^C]*/,''));if(RELAY_OPT[i][0]===ui.relay)s2.append(p)});
+  s2.querySelector('circle')?.remove();if(narrow)s2.append(C.sv('circle',{cx:4,cy:y9,r:4,style:`fill:${col}`}))};
  requestAnimationFrame(lay);
- /* the thread from the team's strand down to the point the four leave from */
- {const v=D.fibre(`M0 0`,col,3);v.classList.add('ra9v');B.push(v)}
  const f=h('div',{cls:'ra9f'});f.style.marginLeft=L+'px';box.append(f);
  const st0=HUD.state||{},mark=(ok,half)=>{const m=D.svg(34,14);m.append(D.fibre('M2 7H'+(ok?26:20),ok?col:'var(--life)',ok?3:1.5,half?{dash:'1 6'}:{}));m.append(ok?half?D.ring(28,7,col,4):C.sv('circle',{cx:28,cy:7,r:4,style:`fill:${col}`}):C.sv('line',{x1:24,x2:24,y1:1,y2:13,class:'tm-cut'}));return m};
  if(ui.relay==='pc'){const mc=st0.machine||'this computer',A=st0.relayAddresses||[];if(ui.relayAddr==null)ui.relayAddr=A[0]?.address||st0.relayAddress||'';
@@ -262,7 +264,7 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  if(ui.relay==='none')f.append(D.say(`Computers that cannot reach each other directly do not connect, and the Team page says which. You can add a relay later, on This computer.`,'m'));
  const ready=ui.relay&&!(ui.relay==='own'&&ui.relayTest!=='ok'),begin=()=>{if(ui.relay==='pc'&&!(ui.relayAddr||'').trim()){ui.err={msg:'Type the address teammates reach this computer at first.'};C.redraw();return}create()};
  f.append(ui.err?D.bad(ui.err.msg):null,D.row(ready?D.btn(`Start ${team}`,begin):null,V?.look,D.lnk('Back',()=>go('name',{err:null}))),V?V.note:'');
- requestAnimationFrame(()=>{const t=Math.max(yl+30,tf.offsetTop+tf.offsetHeight+(narrow?0:18));if(!narrow&&t>yl+30){box.style.top=t+'px';lay()}const need=Math.max(box.offsetTop+box.offsetHeight+20,yd+40);dw.style.minHeight=need+'px';svg.setAttribute('height',need)})}
+ requestAnimationFrame(()=>{const t=Math.max(yl+30,tf.offsetTop+tf.offsetHeight+(narrow?0:18));if(!narrow&&t>yl+30){box.style.top=t+'px';lay()}const need=Math.max(box.offsetTop+box.offsetHeight+20,y0+(narrow?110:140));dw.style.minHeight=need+'px';svg.setAttribute('height',need)})}
 
 /* the field where the link is put, and what the link says before joining */
 function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.read,showTeam=r&&r.team&&r.kind==='link'&&['read','taken','offline'].includes(k),off=k==='offline';
@@ -389,7 +391,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   let yN=yS+(narrow?70:96);/* each branch leaves the trunk at a joint of its own, never on another: the one that goes deepest (Someone else)
      leaves first, each one above it a step further right, so the curves nest and never cross */
   const nB=joined.length+1,x1b=narrow&&nB>1?14:x1,stB=nB>1?Math.min(24,(xr-6-x1b)*.5/(nB-1)):0,jx=r=>x1b+(nB-1-r)*stB;
-  const branch=(y,c,w,r)=>{const xj=jx(r),p=D.curve(xj,yS,xr-6,y,.5);g.append(D.halo(p,w+4.5,14),D.fibre(p,c,w))};
+  const branch=(y,c,w,r)=>{/* from under the trunk, which stays whole */g.prepend(D.fibre(D.curve(jx(r),yS,xr-6,y,.5),c,w))};
   const ends=[];for(const j of joined){j.blk.style.top=yN-15+'px';ends.push([yN,j]);yN+=(m?j.blk.offsetHeight:150)+46}
   lk.style.top=yN-15+'px';branch(yN,'var(--dot)',1.5,nB-1);gf.append(D.ring(xr,yN,'var(--dot)'));
   ends.forEach(([y,j],r)=>{branch(y,j.pc,2.4,r);gf.append(D.ring(xr,y,j.name,{r:5}))})
@@ -466,12 +468,12 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  /* you, now: from above, touching the computer that let you in, then settling on your row */
  let ev=null;
  if(comes){const c=D.col(meP.name),ya=inv&&YY[here.by_machine]!=null?YY[here.by_machine]:null,km=lines(meP).length,sp=SP(km);
-  /* one more of your computers: its line dips just under your others (the prototype's 8 px, whatever the clock) and rises level into your name */const yr=second?Y[meP.name]+(km-1)/2*sp+(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=nowX-(narrow?20:34),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,yb=ya??yr;
-  /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble */const dq=(xt-xa)*.55,d=`M${xa} ${yt}C${xa+dq} ${yt} ${xt-dq} ${yb} ${xt} ${yb}C${xt+14} ${yb} ${xt+8} ${yr} ${nowX} ${yr}C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`;
+  /* one more of your computers: it comes in from above, so its line settles just above your others and runs with them into your name */const yr=second?Y[meP.name]-(km-1)/2*sp-(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=second||!inv?nowX-(narrow?14:24):Math.max(xa+(nowX-xa)*.5,nowX-(narrow?44:90)),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,ya9=second?null:ya,yb=ya9??yr;
+  /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble */const dq=(xt-xa)*.55,d=`M${xa} ${yt}C${xa+dq} ${yt} ${xt-dq} ${yb} ${xt} ${yb}${D.curve(xt,yb,nowX,yr,.55).replace(/^M[^C]*/,'')}C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`;
   /* the colour the joining screens gave this computer turns to yours once, strand, pin and touch together, as the
      strand comes in; a redraw meanwhile goes on from where the change is */
   const e=since(),c0=ui.joinCol&&ui.joinCol!==c&&!C.still.matches&&e<1100?ui.joinCol:null;
-  const yp=D.fibre(d,c0||c,3.4,{who:meP.name}),touch=ya!=null?C.sv('circle',{cx:xt,cy:ya,r:3.2,class:'jn-touch',style:`stroke:${c0||c}`}):null,pin=D.pin(xa,yt,meP.name,{r:3.2,col:c0||c});
+  const yp=D.fibre(d,c0||c,3.4,{who:meP.name}),touch=ya9!=null?C.sv('circle',{cx:xt,cy:ya9,r:3.2,class:'jn-touch',style:`stroke:${c0||c}`}):null,pin=D.pin(xa,yt,meP.name,{r:3.2,col:c0||c});
   if(c0)requestAnimationFrame(()=>requestAnimationFrame(()=>{const dl=`${Math.round(350-since())}ms`;for(const[el,pr]of[[yp,'stroke'],[touch,'stroke'],[pin,'fill']])if(el){el.style.transition=`${pr} .45s ease`;el.style.transitionDelay=dl;el.style[pr]=c}}));
   gM.append(D.halo(d,8,30),inOnce(yp));
   if(touch)gT.append(touch);gT.append(pin);

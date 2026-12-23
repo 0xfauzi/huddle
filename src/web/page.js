@@ -740,10 +740,15 @@ function heads(){if(PLACE){$('h1').hidden=true;$('#where').replaceChildren();$('
    newest turn); only a team with no session today has nothing to open */
 function zoomSid(){const ss=(VIEW?.sessions||[]).filter(s=>s.live||LIVE.get(s.id)&&!LIVE.get(s.id).ended).sort((a,b)=>b.start-a.start);return(ss.find(s=>s.mine||s.role||LIVE.has(s.id))||ss[0])?.id||null}
 function zoomTo(lv){document.body.classList.toggle('bare',!lv);document.querySelectorAll('[data-z]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.z===lv));b.setAttribute('aria-disabled',String(!['project','team'].includes(b.dataset.z)&&!U.sid&&!zoomSid()))});const z=lv&&$(`[data-z=${lv}]`);if(z)$('#zoom i').style.transform=`translateX(${z.offsetLeft}px) scaleX(${z.offsetWidth/100})`}
+/* handovers a few minutes apart: each keeps its place in the order and gets the room one crossing needs, so that quick
+   ones read as crossings and not as a knot. They move earlier by a few px at most; the session itself shows the exact times */
+function spread9(seg,last,k){const g=[];seg.forEach((q,i)=>{const nx=seg[i+1]?.[0]??1e9;if(i&&i<seg.length-1&&nx-q[0]<9*k)return;if(g.length&&g.at(-1)[1]===q[1])return;g.push([...q])});
+ const n=g.length-1;if(n<1)return g;const a=g[0][0]+14*k,gap=Math.min(26*k,Math.max(1,last-a)/Math.max(1,n));let r=Math.max(a,last);for(let i=n;i>0;i--){g[i][0]=Math.min(g[i][0],r);r=g[i][0]-gap}
+ let l=a;for(let i=1;i<=n;i++){g[i][0]=Math.max(g[i][0],l);l=g[i][0]+gap}return g}
 /* one session, small: who drove when */
-function small(x,W,X,k=1){const H=60*k,mid=30*k,off=18*k,s=sv('svg',{width:W,height:H,'aria-hidden':'true'}),who=[...new Set([x.host,...x.segs.map(g=>g[0]),...(x.watch||[])])];if(!x.segs.length)return s;
+function small(x,W,X,k=1){const H=60*k,mid=30*k,/* the lanes stand far enough apart for a handover to read as one strand crossing the other */off=26*k,s=sv('svg',{width:W,height:H,'aria-hidden':'true',style:'overflow:visible'}),who=[...new Set([x.host,...x.segs.map(g=>g[0]),...(x.watch||[])])];if(!x.segs.length)return s;
  const Dr=HUD.draw,M=Dr.M('wide'),xa=X(mins(x.segs[0][1])),xb=Math.max(xa+2,X(mins(x.to))),R=8.3*k,end=Math.max(xa+2,xb-(x.asks?0:R)),cut=x.asks?end-9:end;
- const wait=()=>{if(x.asks)s.append(Dr.wait(end-3*k,mid,{M,hw:26*k-M.waitOver,w:6*k}))};
+ const wait=()=>{if(x.asks)s.append(Dr.wait(end-3*k,mid,{M,hw:(who.length>1?off+7*k:26*k)-M.waitOver,w:6*k}))};
  /* someone else's session: their strand, a soft bell at each moment of work, as strong as the work */
  /* a session of yours alone begun a moment ago is the same mark as on a teammate's page: one whole bead on a short thread
     that ends on the now line, never a fat lozenge (a band of a minute is no band) */
@@ -756,8 +761,8 @@ function small(x,W,X,k=1){const H=60*k,mid=30*k,off=18*k,s=sv('svg',{width:W,hei
  /* yours, alone: the live band, its round caps centred on the start and the end */
  if(who.length===1){s._x1=x.asks?cut+8*k:end+R;s.append(Dr.band(xa-R,s._x1,mid,x.host,{M,w:16.6*k}));wait();return s}
  /* with others: the handover braid. Lanes as design10 for three; more people stand further out on both sides */
- const segs=x.segs.map(([d,a],i)=>[i?X(mins(a)):xa-R,d]),first=n=>segs.find(q=>q[1]===n)?.[0],/* one who drives soon after joining comes in on their own lane first and crosses into the wheel, as design10 draws it: never thick from their ring */fromOf=n=>{if(n===x.host)return xa-R;/* one who was in it from its start did not join later: as design10, their strand begins just before they first drive (no ring of joining) */const j=x.join?.[n]!=null&&x.join[n]>(x.s?.start??x.start)+60000?X(mins(x.join[n])):null,d=first(n);let f=j??(d!=null?d-34:xa);if(d!=null)f=Math.min(f,d-34);return Math.max(xa,f)},per=Math.ceil((who.length-1)/2),step=per>1?Math.min(4.5*k,11*k/(per-1)):0;
- const B=Dr.braid({start:xa-R,end:x.asks?cut+8*k:xb,members:who.map(n=>({name:n,stop:x.asks&&n===x.segs.at(-1)[0]?cut:null,from:fromOf(n)})),drive:segs},{M,lane:i=>i?mid+((i-1)%2?1:-1)*(off+Math.floor((i-1)/2)*step):mid,in:3.4*k,drive:16.6*k,cross:19,crowd:.4,minRun:9,upright:true,ahead:true,edges:'top'});
+ const segs=spread9(x.segs.map(([d,a],i)=>[i?X(mins(a)):xa-R,d]),(x.asks?cut:xb)-24*k,k),first=n=>segs.find(q=>q[1]===n)?.[0],/* one who drives soon after joining comes in on their own lane first and crosses into the wheel, as design10 draws it: never thick from their ring */fromOf=n=>{if(n===x.host)return xa-R;/* one who was in it from its start did not join later: as design10, their strand begins just before they first drive (no ring of joining) */const j=x.join?.[n]!=null&&x.join[n]>(x.s?.start??x.start)+60000?X(mins(x.join[n])):null,d=first(n);let f=j??(d!=null?d-34:xa);if(d!=null)f=Math.min(f,d-34);return Math.max(xa,f)},per=Math.ceil((who.length-1)/2),step=per>1?Math.min(4.5*k,11*k/(per-1)):0;
+ const B=Dr.braid({start:xa-R,end:x.asks?cut+8*k:xb,members:who.map(n=>({name:n,stop:x.asks&&n===x.segs.at(-1)[0]?cut:null,from:fromOf(n)})),drive:segs},{M,lane:i=>i?mid+((i-1)%2?1:-1)*(off+Math.floor((i-1)/2)*step):mid,in:3.4*k,drive:14*k,cross:24,crowd:.85,minRun:9});
  s._x1=x.asks?cut+8*k:xb;s.append(...B.els);wait();return s}
 /* a session as the project shows it. Only what Huddle may show: for a session this person is not in, its host, when it was active and what it changed */
 function row9(s,now){const L=LIVE.get(s.id),info=L?.info,inIt9=!!s.role||!!L,hostMe=s.person===ME,closed=hostMe&&!s.live&&s.agent==='claude-code'&&READY[s.id]?.state==='ready',end=L&&!L.ended?now:s.end||(closed&&s.last_at?Math.max(s.start,s.last_at):now);

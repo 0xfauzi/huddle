@@ -185,11 +185,13 @@ function agentsLay(box){box.replaceChildren();
   y=below+(narrow?34:30)+(state==='found'?0:6)}
  /* where the connected agents meet: this computer */
  const yB=Math.max(y-10,joins.length?joins[joins.length-1][0]+60:y);
- for(const[yy,on,lead]of joins){gM.append(D.join(c.nowX,yy,knot,yB,null,{w0:6,w1:6,col:'var(--bg)',flat:''}),D.join(c.nowX,yy,knot,yB,on?me:null,{w0:on?3:1.5,w1:on?3:1.5,flat:'',col:on?null:'var(--life)',lead}))}
+ /* each bends once and runs straight down to this computer; the ones in use lie over the others */
+ for(const[yy,on,lead]of[...joins].sort((p,q)=>(p[1]?1:0)-(q[1]?1:0))){const d=D.drop(c.nowX-1,yy,knot,yB),w=on?3:1.5,x=on?{}:{col:'var(--life)'};gM.append(D.halo(d,8,16),D.fibre(d,on?D.col(me):'var(--life)',w));
+  /* its strand of today comes down to the weight of the bend over its last px, so the two are one line */
+  if(lead?.length)gM.append(D.ribbon(lead.map(q=>({...q,w:w+(q.w-w)*D.sst((c.nowX-q.x)/14)})),on?me:null,{flat:'end',...x}))}
  gT.append(D.pin(knot,yB,me,{r:5}));
  /* now and the gap between the past days and today: each one line, from under the axis to the fall, at every width.
-    Words stand over them with a paper edge round each letter (page.css), so a line passes behind a word and is never
-    cut into pieces around it */
+    Words stand on paper of their own (page.css), so a line stops above a sentence and goes on below it */
  gB.append(D.now(c.nowX,22,yB+8));if(c.histW)gB.append(D.gap(c.gx,22,yB+8));
  const kl=D.at(h('div',{cls:'agk'},h('b',{},M.machine),h('span',{},'this computer')),null,yB+14,{right:Lw-knot-6});box.append(kl);
  const nf=D.at(h('p',{cls:'agt'},miss.length?`Not found here: ${miss.map(a=>a.name).join(', ')}.`:''),0,yB+60,{w:Math.min(Lw,640)});box.append(nf);
@@ -467,12 +469,12 @@ async function testNow(url){try{const x=await API.relayTest(String(url||'').trim
 /* the four ways, each a hair from one point; the chosen one inked, its one follow-up under them */
 function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address:HUD.state?.relayAddress||'',test:null}),narrow=D.width()<720,Lx=narrow?40:64,P=narrow?118:84,col=D.col(C.me());
  if(ui.relayFocus){ui.relayFocus=false;requestAnimationFrame(()=>C.$('#comp .cra9 .opt')?.focus())}
- const box=h('div',{cls:'ra9 cra9'});box.style.height=(4*P-14)+'px';const svg=D.svg(Lx,4*P);box.append(svg);
- const ys=[0,1,2,3].map(i=>i*P+14),yc=(ys[1]+ys[2])/2,noRelay=HUD.state?.relay?.kind==='none';
- RELAY_OPT(team).forEach(([key,t,x],i)=>{const on=r.kind===key,p=D.fibre(D.curve(5,yc,Lx-12,ys[i],.55),on?col:'var(--bar)',on?3:1.5);svg.append(p);
+ const box=h('div',{cls:'ra9 cra9'});box.style.height=(4*P-14)+'px';const svg=D.svg(Lx,4*P);svg.style.overflow='visible';box.style.marginTop='22px';box.append(svg);let over=null;/* the chosen way lies over the stem the others share */
+ const ys=[0,1,2,3].map(i=>i*P+14),y9=-10,noRelay=HUD.state?.relay?.kind==='none';
+ RELAY_OPT(team).forEach(([key,t,x],i)=>{const on=r.kind===key,p=D.fibre(D.limb(5,y9,ys[i],Lx-12),on?col:'var(--bar)',on?3:1.5);if(on)over=p;else svg.append(p);
   const bt=D.at(h('button',{cls:'opt'+(r.kind&&!on?' off':''),'aria-pressed':String(on),on:()=>{r.kind=key;r.test=null;C.redraw()}},h('b',{},t),h('span',{},x)),Lx,ys[i]-14);
   bt.onmouseenter=bt.onfocus=()=>{if(!on){p.style.stroke=col;p.style.strokeWidth=3}};bt.onmouseleave=bt.onblur=()=>{if(!on){p.style.stroke='var(--bar)';p.style.strokeWidth=1.5}};box.append(bt)});
- svg.append(D.pin(5,yc,C.me(),{r:4}));
+ if(over)svg.append(over);svg.append(D.pin(5,y9,C.me(),{r:4}));
  const f=h('div',{cls:'ra9f'});f.style.marginLeft=Lx+'px';const cd=D.code('relay');
  if(r.kind==='here')f.append(h('p',{cls:'sent2'},'Run it on ',h('b',{},`${M.machine}, this computer`),'. Teammates reach it at ',D.field('sm ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v}}),'.'),
   D.say(`Only ${team}\u2019s computers are let in. While it sleeps, computers that need it cannot connect.`,'m'));
