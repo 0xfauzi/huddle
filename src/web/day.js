@@ -7,7 +7,7 @@
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.day=S;
 let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
-const ui={ns:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
+const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b]=await Promise.all([API.projects(),API.state().catch(()=>null)]);PJ=a;if(b)HUD.state=b}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
 S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();C.refetch(100)};
@@ -20,10 +20,14 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  if(P.loose)return;
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
- const past=C.$('#past',V);const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);
- const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);past?V.insertBefore(wk,past):V.append(wk);
+ /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
+ const empty=!C.$('#cv',V),past=C.$('#past',V);if(empty&&!ui.nsOpen[P.name])return;if(empty)C.$('.none .row9',V)?.remove();
+ const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);fit(ns);
+ const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)past?V.insertBefore(wk,past):V.append(wk);
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
 
+/* the row's words stand where the drawing puts them (absolute): the block grows to hold them, so the hairline under it comes after its last word */
+function fit(sec){const t=sec.getBoundingClientRect().top,end=Math.max(0,...[...sec.children].map(e=>e.getBoundingClientRect().bottom-t)),hh=sec.getBoundingClientRect().height;if(end+22>hh)sec.style.paddingBottom=parseFloat(getComputedStyle(sec).paddingBottom)+end+22-hh+'px'}
 /* ---------- your repositories on this computer ---------- */
 /* Each repository your sessions ran in (or a folder outside one), as a thread of your own on the Team clock: a bead
    over the hours of each of the 13 days before today with sessions, and today's sessions as stretches of the strand.
@@ -137,12 +141,13 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  const pend=D.code('gate')&&ui.gatePend||null;if(pend)Object.assign(g,pend);
  const apw=apwOf(g.approvers),WT=[[30,'30 seconds'],[120,'2 minutes'],[300,'5 minutes'],[540,'9 minutes']];
  /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
- const send=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()})};
+ const send=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code and the sentence it changes stay in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
  const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
  const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]} wait for ${apw} to say yes, up to ${wt}.`);
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
- return[s,cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null,
-  h('p',{cls:'say m'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
+ const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
+ return[s,wc,
+  h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
 /* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside
@@ -165,13 +170,14 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:()=>{ui.picking=fold?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
-  h('small',{},codex?'Codex starts on its own, not from the page: start it in this folder, and its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
+  h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
-  !codex&&!cd?h('small',{},'Codex starts on its own, not from the page: start it in the folder, and its session shows here.'):null);
+  !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
  if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
- else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-190)}px;top:104px;width:${Math.min(330,w-nx+190)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-460)}px;top:96px;width:${Math.min(460,nx)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ /* with a panel open the day's right column is under it: Start it and its note stand side by side under the line, the note on two lines */if(side&&!sm)act.classList.add('side');
  if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab,act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm}));
@@ -231,7 +237,7 @@ S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.peopl
  const cmd=String(w0.text).replace(/^Bash: /,'').split('\n')[0];
  /* the one named first cannot answer: ask one who can, on their own Huddle page */
  const ask=first&&off.some(a=>a.name===first)&&on[0]&&HUD.screens.write?.toPerson?on[0].name:null,proj=(PJ?.projects||[]).find(p=>C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.name;
- return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`))):null]};
+ return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};
@@ -261,5 +267,5 @@ async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.t
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=()=>HUD.nav.place('newproj');
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
-S.startHere=P=>{ui.scrollNs=true;C.redraw()};
+S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;C.redraw()};
 }

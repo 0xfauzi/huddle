@@ -798,7 +798,7 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
  const lw=[D.lnk('Last week',()=>place({period:'lastweek'}))];
  if(wkM.unknown?.all)lw.push(' is older than what this computer keeps. ');
  else if(!wkM.lanes.length)lw.push(` nobody worked in ${name}. `);
- else{const top=wkM.lanes[0],share=top.ms/Math.max(1,wkM.total);lw.push(share>=.25?` went mostly into ${W.lname(top)}: ${W.span(top.ms)}, by ${C.list(top.people.map(p=>W.who(p.person)))}. `:`, ${W.count(wkM.people.length)} people worked ${W.span(wkM.total)}, the most in ${W.lname(top)}. `);
+ else{const top=wkM.lanes[0],share=top.ms/Math.max(1,wkM.total);/* its time as Earlier shows it: from each session's start to its end, not the minutes Huddle saw it busy */const opn=t=>{const iv=(t.sessions||[]).map(q=>[Math.max(q.first,wkP.from),Math.min(q.last,wkP.to)]).filter(([u,w])=>w>u).sort((u,w)=>u[0]-w[0]),mg=[];for(const q of iv){const l=mg.at(-1);if(l&&q[0]<=l[1])l[1]=Math.max(l[1],q[1]);else mg.push([...q])}return Math.max(t.ms,mg.reduce((n,[u,w])=>n+w-u,0))};lw.push(share>=.25?` went mostly into ${W.lname(top)}: ${W.span(opn(top))}, by ${C.list(top.people.map(p=>W.who(p.person)))}. `:`, ${W.count(wkM.people.length)} people worked ${W.span(wkM.total)}, the most in ${W.lname(top)}. `);
   const st=wkM.stitches[0];if(st){const pr=[st.a.person,st.b.person].sort((x,y)=>x===C.me()?-1:y===C.me()?1:0).map(W.who);lw.push(h('span',{},`${W.cap(pr[0])} and ${pr[1]} changed ${W.base(st.file)} ${C.plural(st.mins,'minute')} apart on ${W.dow(st.at)}. `))}}
  const yd=[D.lnk('Yesterday',()=>place({period:'yesterday'}))];
  if(!yM.lanes.length)yd.push(` nobody worked in ${name}.`);
@@ -807,10 +807,14 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
     (a lane each where two overlap, in their people's colours), what it came to, and Open the day. The sentences that
     sum up last week stay under it, as links to the week drawn as one. */
  const days=[];for(let b=1;b<=7;b++){const d0=t0-b*DAY,d1=d0+DAY,ss=allSessions(v).filter(x=>(x.beats||[]).some(([t])=>t>=d0&&t<d1)||(x.first<d1&&x.last>=d0));if(!ss.length)continue;
-  const ch=ss.flatMap(x=>(x.changes||[]).filter(([t])=>t>=d0&&t<d1).map(c=>c[2])),by=new Map();for(const f of ch)by.set(f,(by.get(f)||0)+1);
-  const top=[...by].sort((x,y)=>y[1]-x[1]),most=top.length>2&&top[0][1]>=3&&top[0][1]>top[1][1]?top[0][0]:null;
-  const st=ss.flatMap(x=>(x.stretches?.length?x.stretches:[[x.first,x.last]]).map(([a2,b2])=>({p:x.person,a:(Math.max(d0,a2)-d0)/3600000,b:(Math.min(d1,b2)-d0)/3600000}))).filter(q=>q.b>=q.a).sort((x,y)=>x.a-y.a);
+  /* the files and how often each changed: a session within the day by Huddle's count per file (edited), one that crosses midnight by its changes on this day */
+  const by=new Map(),add=(f,n)=>by.set(f,(by.get(f)||0)+n);for(const x of ss){if(x.first>=d0&&x.last<d1&&x.edited?.length)for(const[f,n]of x.edited)add(f,n);else for(const c of x.changes||[])if(c[0]>=d0&&c[0]<d1)add(c[2],1)}
+  const top=[...by].sort((x,y)=>y[1]-x[1]),most=top.length>1&&top[0][1]>=2&&top[0][1]>top[1][1]?top[0][0]:null;
+  /* each session one short line, from its start to its end (or its last event), as the prototype's week */
+  const st=ss.map(x=>({p:x.person,a:(Math.max(d0,x.first)-d0)/3600000,b:(Math.min(d1,x.last)-d0)/3600000})).filter(q=>q.b>=q.a).sort((x,y)=>x.a-y.a);
   days.push({d0,n:ss.length,files:by.size,most,st})}
+ /* seven empty days are not drawn at all: the empty day above already says nothing ran */
+ if(!days.length&&!wkM.lanes.length&&!yM.lanes.length)return null;
  sec.append(h('p',{cls:'say m'},'From what this computer keeps.'));
  if(!days.length)sec.append(h('p',{cls:'say m'},`Nothing ran in ${name} in the seven days before today.`));
  else{const all=days.flatMap(d=>d.st),h0=Math.min(8,Math.floor(Math.min(...all.map(q=>q.a)))),h1=Math.max(19,Math.ceil(Math.max(...all.map(q=>q.b)))),narrow=Wd<640,SW=narrow?Math.min(300,Wd):300,X=t=>(t-h0)/(h1-h0)*SW;

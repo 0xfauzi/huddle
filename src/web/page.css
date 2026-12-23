@@ -645,6 +645,16 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #stitch{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}#cv .stitch2{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:1}#cv .tm-fl{z-index:1}
 .en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
 @media(max-width:899px){.en9m{display:flex;flex-direction:column;align-items:flex-start}.en9m>.w9a{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}}
+/* a row's meta (where, whose, its messages, Write) is one line beside its strand */
+@media(min-width:900px){#cv .lb small.meta9{white-space:nowrap;max-width:none}#cv .lb.late{display:flex;flex-direction:column;align-items:flex-end}}
+/* New session with a panel open: Start it, then its note on two lines, side by side */
+.ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.act.side small{margin:0;flex:1}
+/* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
+:is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
+/* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
+.repo9 code{font-family:Spline,ui-monospace,monospace;line-height:21px}:is(#side,#side9) p.g9n{line-height:21px}.rf9r .f9,.rf9r .lnk{font-size:15px;line-height:20px}
+/* a field for a path or a repository: its hint is a sentence, in the page's face; only what is typed is mono */
+.f9.mono::placeholder{font-family:Host,sans-serif;letter-spacing:0}
 /* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
 .nw.sm{border-left:0}.nw.sm b{transform:translateX(-100%)}
 
