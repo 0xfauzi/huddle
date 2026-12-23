@@ -7,11 +7,18 @@ Then: bob's page is reloaded (he stays in), bob's Huddle stops (alice's page say
 again from the project, and alice ends the session on the page. Claude here is Huddle's stand-in (`RUN:` runs a
 command through the permission request, `SLEEP:` waits); the same steps were taken by hand with Claude Code.
 
-    python3 tests/e2e/page_live.py        (HUDDLE_STORY_SHOTS=folder keeps the screenshots)
+Part `last` (the last round's faults): a long folder typed for a new session; Join from over an open message panel;
+a command that waits for an approver whose wait runs out, then one the approver allows; a teammate's Huddle that goes
+away, then is taken out of the team; the next morning, yesterday's session opened from the day by host and guest.
+
+    python3 tests/e2e/page_live.py [session|last]   (both by default; HUDDLE_STORY_SHOTS=folder keeps the screenshots)
 """
 
+import json
 import os
+import pty
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -202,10 +209,233 @@ def part_live_session():
     return P
 
 
+# ---------------------------------------------------------------- the last round's faults, as two people meet them
+NS = "document.querySelector('#newsess')"
+# the New session row's folder: the sentence's folder and its stop on one line, the stop right after it
+STOP = ("(()=>{const s=%s?.querySelector('.fs9');if(!s)return 'none';const b=s.querySelector('.pick'),"
+        "t=[...s.childNodes].find(n=>n.nodeType===3&&n.textContent.trim()==='.');if(!b||!t)return 'parts';"
+        "const r=document.createRange();r.selectNodeContents(t);const a=r.getClientRects()[0],q=[...b.getClientRects()].pop();"
+        "return Math.abs(a.bottom-q.bottom)<6&&a.left>=q.right-2?'one':'apart '+JSON.stringify([a.bottom,q.bottom,a.left,q.right])})()" % NS)
+RAN = "[...document.querySelectorAll('.ran')].map(r=>r.innerText.replace(/\\n/g,' / ')).join(' | ')"
+
+
+def team3(P):
+    """acme: alice founded it; bob and carol joined by its link; alice compared words with each of them."""
+    link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--json"))["link"]
+    for w in ("bob", "carol"):
+        P.cli(w, "join", link, "--as", w, "--no-setup")
+    until(lambda: len(re.findall(r"direct \d|relay \d", P.cli("alice", "team"))) >= 2, 60)
+    for x, y in (("alice", "bob"), ("bob", "alice"), ("alice", "carol"), ("carol", "alice")):
+        P.in_terminal(x, "verify", y)
+
+
+def approve_window(P, who):
+    """`who` answers the oldest approval asked of them in Huddle's window, and allows it."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(ps.BIN, [ps.BIN, "approvals", "answer"], P.env(who))
+    out, done, end = b"", False, time.time() + 60
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.3)
+        if r:
+            try:
+                c = os.read(fd, 4096)
+            except OSError:
+                break
+            if not c:
+                break
+            out += c
+        m = re.search(rb"type this code into it[^:]*: (\w{4})", out)
+        if m and not done:
+            done = True
+            part = os.path.join(P.hh(who), "confirm-answer.part")
+            with open(part, "w") as f:
+                f.write("allow\n" + m.group(1).decode())
+            os.replace(part, os.path.join(P.hh(who), "confirm-answer"))
+    os.waitpid(pid, 0)
+    return out.decode(errors="replace")
+
+
+def part_live_last():
+    """alice types a long folder for a new session (the field shows all of it, the row says it from ~); bob asks to
+    join and joins from over his open message panel (the session opens); a command allowed while both pages read
+    the session again shows under What was run on both, and after bob's page is opened again; carol's Huddle goes
+    away and she is taken out (alice's day says so, not that her session ended); the next morning both open
+    yesterday's session from the day: whose computer it ran on, its turns, when it ended."""
+    import page_day as pd
+    P = pd.World("live-last", {"alice": "mbp", "bob": "xps", "carol": "nuc"})
+    try:
+        team3(P)
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice")
+        P.open_huddle("alice")
+        P.click("alice", "Make a project")
+        P.fill("alice", "Project name", "api")
+        P.fill("alice", "Repository, as owner/name", "acme/api")
+        P.click("alice", "Make api")
+        P.see("alice", "Yours.")
+        P.click("alice", "bob, not in api. Add bob")
+        P.confirm("alice")
+        P.in_terminal("alice", "project", "add", "api", "carol")
+        until(lambda: "api" in P.cli("bob", "project") and "api" in P.cli("carol", "project"), 30)
+        # api's rule: commands wait for carol
+        P.in_terminal("alice", "grant", "carol", "approve", "--project", "api", "--for", "1h")
+        P.in_terminal("alice", "gate", "set", "api", "class:shell", "--approver", "carol")
+        P.click("alice", "Close")
+
+        # the New session row, with a folder typed whole (a long temporary path)
+        P.click("alice", "Start a session")
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        f = js(P, "alice", "(()=>{const f=document.querySelector('[aria-label=\"Another folder, as its full path\"]')"
+               "||[...document.querySelectorAll('textarea,input')].find(x=>x.placeholder?.includes('~/'));if(!f)return 'none';"
+               "return f.tagName+' '+(f.scrollHeight<=f.clientHeight+2&&f.scrollWidth<=f.clientWidth+2?'whole':'cut')})()")
+        P.check("the folder field shows the whole long path typed, not its start", f == "TEXTAREA whole", f)
+        P.click("alice", "Check it")
+        P.see("alice", "~/code/api holds acme/api")
+        P.check("checked, the folder is said from ~ as Huddle says it", True)
+        P.shot("alice", "folder-checked")
+        P.click("alice", f"Start in {code}")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=60000)
+        time.sleep(1)
+        for wd in (1440, 720):
+            P.B("size", "alice", width=wd, height=900)
+            time.sleep(0.6)
+            t, st = P.text("alice"), js(P, "alice", STOP)
+            P.check(f"at {wd}: after the start the row says Start Claude Code in ~/code/api., its stop beside the "
+                    "folder", "Start Claude Code in ~/code/api." in t and code not in t and st == "one", f"{st} {t[:900]}")
+            P.shot("alice", f"started-{wd}")
+        P.B("size", "alice", width=1440, height=900)
+        P.click("alice", "Open")
+        send(P, "alice", "Read src/lib.rs")
+        P.see("alice", "fake reply to: Read src/lib.rs", ms=30000)
+
+        # bob asks to join from the page: his message panel stays open; let in, he joins from over it
+        P.open_huddle("bob")
+        P.click("bob", "Ask to join")
+        P.click("bob", "Send to alice")
+        P.see("bob", "Sent", ms=15000)
+        P.click("alice", "Project")
+        P.see("alice", "Let bob watch it", ms=30000)
+        P.click("alice", "api")
+        P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
+        P.click("alice", "Allow bob to watch your sessions in full for 1 hour")
+        P.confirm("alice")
+        time.sleep(2)
+        P.click("alice", "Close")
+        P.see("bob", "alice lets you watch", ms=30000)
+        P.click("bob", "Join", ms=30000)
+        P.see("bob", "You joined at", ms=30000)
+        P.see("bob", "Read src/lib.rs", ms=30000)
+        P.check("bob's Join, over his open message panel, opens the session he joined", True)
+        P.shot("bob", "joined-over-panel")
+
+        # a command carol never answers: the rule's wait runs out. The next one carol allows, then alice
+        P.click("alice", "Session", within="Zoom", withinRole="navigation")
+        send(P, "alice", "List the files\nRUN: ls -la src")
+        P.see("alice", "Waiting for carol", ms=30000)
+        until(lambda: "Waiting for carol" not in P.text("alice") or "It wants to run this" in P.text("alice"), 60, step=2)
+        if "It wants to run this" in P.text("alice"):
+            P.click("alice", "Do not allow")
+        until(lambda: "Waiting for carol" not in P.text("alice") and "Waiting for carol" not in P.text("bob"), 20)
+        P.check("a rule's wait that ran out is no longer said to wait, on either page",
+                "Waiting for carol" not in P.text("alice") + P.text("bob"), P.text("bob")[-700:])
+        send(P, "alice", "Show the head\nRUN: head -3 src/lib.rs")
+        P.see("alice", "Waiting for carol", ms=30000)
+        approve_window(P, "carol")
+        P.see("alice", "It wants to run this", ms=30000)
+        time.sleep(2)
+        # both pages read the session again while it waits for alice (as any change makes them do)
+        for w in ("alice", "bob"):
+            js(P, w, "HUD.core.refetch(0)")
+        time.sleep(3)
+        P.click("alice", "Allow once")
+        P.see("alice", "fake reply to: Show the head", ms=30000)
+        for w in ("alice", "bob"):
+            until(lambda: "head -3 src/lib.rs / Worked" in (js(P, w, RAN) or ""), 20)
+            P.check(f"{w}'s page, live: What was run has head -3 src/lib.rs, Worked",
+                    "head -3 src/lib.rs / Worked" in (js(P, w, RAN) or ""), js(P, w, RAN))
+        reopen(P, "bob")
+        until(lambda: "head -3 src/lib.rs / Worked" in (js(P, "bob", RAN) or ""), 20)
+        P.check("... and on bob's page opened again", "head -3 src/lib.rs / Worked" in (js(P, "bob", RAN) or ""),
+                js(P, "bob", RAN))
+        P.shot("bob", "ran-reopened")
+        P.click("alice", "End session")
+        P.click("alice", "End it")
+        P.see("bob", "alice ended it at ", ms=30000)
+        time.sleep(2)
+        for w in ("alice", "bob"):
+            P.shot(w, f"{w}-ended-today")
+
+        # carol works in api from her terminal; her Huddle goes away, then alice takes her out of the team
+        cc = P.checkout("carol", "api")
+        import page_rights
+        page_rights.session(P, "carol", "s-carol", cc, "Tidy the errors")
+        P.click("alice", "Project")
+        until(lambda: "s-carol" in P.text("alice") or "carol" in js(P, "alice", "JSON.stringify(HUD.core.view().sessions.map(s=>s.person))"), 30)
+        os.kill(P.pid("carol"), 9)
+        row = ("(()=>{const s=HUD.core.view().sessions.find(s=>s.person==='carol');if(!s)return 'none';"
+               "const e=document.querySelector(`section.sess[data-s=\"${CSS.escape(s.id)}\"]`);return e?e.innerText:'no row'})()")
+        until(lambda: "carol is away" in (js(P, "alice", row) or ""), 60, step=2)
+        r = js(P, "alice", row) or ""
+        P.check("carol's Huddle gone: alice's day says carol is away, not that her session ended",
+                "carol is away" in r and "Ended" not in r, r)
+        P.in_terminal("alice", "remove", "carol")
+        until(lambda: "no longer in the team" in (js(P, "alice", row) or ""), 30)
+        r = js(P, "alice", row) or ""
+        P.check("carol taken out: alice's day says so, and no end Huddle cannot know",
+                "carol is no longer in the team" in r and "Ended" not in r, r)
+        P.shot("alice", "carol-out")
+
+        # the next morning: the computers were off for the night; both open yesterday's session from the day
+        for w in ("alice", "bob"):
+            P.cli(w, "stop")
+        fd = os.open(P.clock, os.O_WRONLY)
+        os.pwrite(fd, pd.struct.pack("<q", pd.DAY), 0)
+        os.close(fd)
+        for w in ("alice", "bob"):
+            reopen(P, w, open_=False)
+            # the page's own clock, a day on as the computer's
+            js(P, w, "(()=>{const D=Date,S=%d;class F extends D{constructor(...a){if(!a.length)super(D.now()+S);"
+               "else super(...a)}static now(){return D.now()+S}};window.Date=F;HUD.back();return 1})()" % pd.DAY)
+        for w, whose in (("alice", "on your computer"), ("bob", "on alice\u2019s computer")):
+            # as the owner did: the project's Before today, Open the day, and on that day its lane
+            P.click(w, "Project", within="Zoom", withinRole="navigation")
+            lab = until(lambda: js(P, w, "[...document.querySelectorAll('button')].find(b=>b.textContent==='Open the day')"
+                                   "?.getAttribute('aria-label')||null"), 30)
+            P.click(w, lab or "Open the day", ms=30000)
+            # the day's lane of that Claude Code opens its one session
+            lane = until(lambda: js(P, w, "document.querySelector('#p9 .cv-ln')?.getAttribute('aria-label')||null"), 30)
+            P.click(w, lane, ms=30000)
+            until(lambda: "Ended yesterday at" in P.text(w), 30)
+            t = P.text(w)
+            P.check(f"{w} opens yesterday's session: {whose}, its turns, ended yesterday",
+                    whose in t and "No turns yet" not in t and "Show the head" in t and "Ended yesterday at" in t
+                    and (w == "alice" or "on your computer" not in t), t[:1500])
+            P.shot(w, f"{w}-yesterdays-session")
+    except Exception as e:
+        P.check("the last round's story ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"session": part_live_session, "last": part_live_last}
+
 if __name__ == "__main__":
-    P = part_live_session()
-    bad = [n for n, ok in P.results if not ok]
-    print(f"{len(P.results) - len(bad)}/{len(P.results)} checks passed")
+    import threading
+    done = []
+    ts = [threading.Thread(target=lambda n=n: done.append(PARTS[n]())) for n in (sys.argv[1:] or list(PARTS))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    res = [r for P in done for r in P.results]
+    bad = [f"{P.name}: {n}" for P in done for n, ok in P.results if not ok]
+    print(f"{len(res) - len(bad)}/{len(res)} checks passed")
     if bad:
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
