@@ -99,12 +99,18 @@ D.LOOK={};
    team (the signed member list, the same on every computer), each far from the two who joined before and from whoever
    let them in. Someone joining later never changes an earlier person's colour; someone taken out keeps theirs. */
 D.TEAM={};
-D.teamColours=people=>{const ps=[...people].sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));const by={};for(const p of ps)if(p.by)by[p.name]=p.by;
- const L=D.assign(ps.map(p=>p.name),by),out={};for(const[n,v]of Object.entries(L))out[n]=v.c;return out};
+/* The first eight to join take --p0 to --p7 as they stand (blue, orange, green, purple, pink, ...), so that a team looks
+   as agreed; from the ninth on, the distance rule above. D.RANK: name -> place in the order of joining. */
+D.RANK={};
+D.teamColours=people=>{const ps=[...people].sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));const by={},fixed={};for(const p of ps)if(p.by)by[p.name]=p.by;
+ ps.forEach((p,i)=>{D.RANK[p.name]=i;if(i<8)fixed[p.name]=i});
+ const L=D.assign(ps.map(p=>p.name),by,fixed),out={};for(const[n,v]of Object.entries(L))out[n]=v.c;return out};
+/* the first five never carry a pattern: where a later person shares a neighbour's colour, the later one does */
+D.plain=n=>(D.RANK[n]??99)<5;
 /* the team is read (start.js, team.js): every screen takes its colours from here */
-D.setTeam=people=>{D.TEAM=D.teamColours(people);for(const[n,c]of Object.entries(D.TEAM))if(!D.LOOK[n]||D.LOOK[n].c!==c)D.LOOK[n]={c,pat:D.LOOK[n]?.pat||0};HUD.nav?.colours({...D.TEAM})};
+D.setTeam=people=>{D.TEAM=D.teamColours(people);for(const[n,c]of Object.entries(D.TEAM))if(!D.LOOK[n]||D.LOOK[n].c!==c)D.LOOK[n]={c,pat:D.plain(n)?0:D.LOOK[n]?.pat||0};HUD.nav?.colours({...D.TEAM})};
 D.col=n=>D.LOOK[n]?`var(--p${D.LOOK[n].c})`:D.TEAM[n]!=null?`var(--p${D.TEAM[n]})`:C.col(n);
-D.dash=n=>D.PATTERNS[D.LOOK[n]?.pat||0];
+D.dash=n=>D.plain(n)?null:D.PATTERNS[D.LOOK[n]?.pat||0];
 /* a short sample of a person's strand, for lists: colour and pattern */
 D.swatch=(n,w=26)=>{const s=D.svg(w,10);s.append(D.fibre(`M3 5H${w-3}`,D.col(n),5,{dash:D.dash(n),who:n}));return s};
 
