@@ -3353,10 +3353,10 @@ fn codex_forward(label: &str, f: &live_codex::Fault) -> String {
 /// Why a session may not go live now, if it may not: another process has it open.
 fn open_refusal(config: &std::path::Path, claude_id: &str, except: Option<u32>) -> Option<String> {
     let h = crate::claude::open_holders(config, claude_id, except).into_iter().next()?;
+    // Said to a person (the page shows it as it is): where it is open, not a process number.
     Some(format!(
-        "Claude Code (pid {}{}) has this session open. Type /exit there, then go live again.",
-        h.pid,
-        h.cwd.map(|c| format!(", in {c}")).unwrap_or_default()
+        "Claude Code has this session open{}. Type /exit there, then go live.",
+        h.cwd.map(|c| format!(" in {}", crate::util::tilde(&c))).unwrap_or_default()
     ))
 }
 

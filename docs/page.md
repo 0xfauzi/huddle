@@ -147,9 +147,14 @@ your line runs from the left toward each session's strand and stops where the me
   session that would get it, grouped as in the project and "Outside" it, each with what would happen there; pressing a
   row takes it out or puts it back, and the day dims the strands left out. After, the same rows say what did happen,
   and change in place as the other computers tell. Where nobody of a person runs, "Write to dana instead" writes to
-  their Huddle page (choice `page`). "N messages from teammates are held for you" on Team opens Held for you: each
-  held message whole, "Pass on all N" (one window that lists them) and "Refuse all N" (asked once on the page, no
-  window). A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
+  their Huddle page (choice `page`). "N messages from bob are held for you" on Team (the senders named, up to three)
+  opens Held for you: each held message whole, "Pass on all N" (one window that lists them, in words: who wrote it, to
+  which of your sessions) and "Refuse all N" (asked once on the page, no window; the keyboard starts on Keep). One
+  message written to several of your sessions at once is one row there and one entry in the window, "to api-claude and
+  api-claude-2". When every row would say the same words, the sentence over them says them once; a screen reader still
+  hears each row's own words. Taken out of the project while writing, the panel says so and keeps only the sessions
+  still in reach. Ctrl Enter (Cmd Enter) sends from the text too; the choices in the sentence move with the arrow
+  keys. A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
   "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
   refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
   earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
