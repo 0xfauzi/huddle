@@ -278,11 +278,11 @@ D.waitWords=(text,button)=>h('div',{cls:'tm-wait'},h('p',{},text),button);
    leaves the edge of the strand and arrives at the edge of the other, edged with paper where it crosses others; where it
    was given, a dot of its colour; held for you, it stops short and the black bar of a wait stands across that strand.
    o.level: the project day's form (design10 weave()): it leaves level from a, runs into b level, and ends on o.end:
-   'held' (black), 'open' (not yet there: a ring) or 'given' (a short bar in the receiver's strand). Returns {line, end}. */
+   'held' (black; o.held a colour: a teammate holds it), 'open' (not yet there: a ring) or 'given' (a short bar in the receiver's strand). Returns {line, end}. */
 D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
  if(o.level){const dx=Math.max(34,Math.min(120,Math.abs(b.y-a.y)*.62)),d=`M${f1(o.free?a.x:a.x-10)} ${f1(a.y)}H${f1(a.x)}C${f1(a.x+dx*.56)} ${f1(a.y)} ${f1(b.x-dx*.56)} ${f1(b.y)} ${f1(b.x)} ${f1(b.y)}${o.end==='given'||o.tail?`H${f1(b.x+9)}`:''}`;
   const line=[sv('path',{d,class:'gap'}),tag(sv('path',{d,class:'f',style:`stroke:${c}`}),who)];if(o.free)line.push(D.pin(a.x,a.y,who,{r:4,col:o.col}));
-  const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk'})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:`stroke:${c};stroke-width:4`})]:[];
+  const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:`stroke:${c};stroke-width:4`})]:[];
   return{line,end,d}}
  const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),k=(ye-ys)*.5,d=`M${f1(a.x)} ${f1(ys)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
  const line=[sv('path',{d,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];

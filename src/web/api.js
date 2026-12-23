@@ -225,6 +225,7 @@ HUD.api={
  view:(since,session)=>get('/api/view',{since,session}),
  diff:(session,turn,path,whole)=>get('/api/diff',{session,turn,path,whole:whole?1:0}),
  confirm:ticket=>get('/api/confirm',{ticket}),
+ inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>post('/api/act',{session,action}),
  viewAct:action=>post('/api/view-act',{action}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),

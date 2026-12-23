@@ -2,7 +2,7 @@
 requests (`HUD.api.*` called in the open page, with its token), with a second person's daemon seeing the effect. Two
 people (alice on mbp, bob on xps), each with a HOME and HUDDLE_HOME of their own; agents' sessions are Huddle's MCP
 server beside a session id, as Claude Code runs it, except in part `claude`, where alice runs the real Claude Code.
-The screens are drawn by others; until then the parts call what the screens will call. Uses Part from page_story.py.
+Part `screens` and part `claude` press the screens themselves; the others call what the screens call. Uses Part from page_story.py.
 
     build && clean python3 tests/e2e/page_messages.py [part ...]
 
@@ -19,7 +19,10 @@ Parts (side by side):
 - rules: what is refused, and says why: a group with "show it on their screen", too many or too large files, a file
   name with a path, nothing written, nobody chosen, someone not in the team, a project one is not in, an older
   computer that takes no files.
-- claude: bob writes from his page to alice's real Claude Code session; it is given to it, it answers bob with
+- screens: the same as two people use the screens: bob's Write panel says who gets it and what happens, then what
+  did; alice passes both held on from the held panel through one window, refuses two at once without one; opened
+  again, her own refusal reads as another page's, and a program's (`huddle reject --all`) is told apart.
+- claude: bob writes from his page's Write panel to alice's real Claude Code session; it is given to it, it answers bob with
   Huddle's send_message, and bob's page has the answer.
 """
 import json, os, re, subprocess, sys, threading, time, urllib.request, uuid
@@ -524,6 +527,88 @@ class RealClaude:
                 pass
 
 
+def team_tab(P, who):
+    P.do(who, "eval", js="document.querySelector('[data-z=team]').click()")
+    time.sleep(1.5)
+
+
+def part_screens():
+    """The screens, used as two people use them: bob writes to everyone in the project from the Write panel; alice
+    passes on both held at once through Huddle's window, then refuses two at once without one; a program's refusal
+    leaves a trace on her page, told apart from another page's."""
+    P = Part("screens", {"alice": "mbp", "bob": "xps"})
+    agents = []
+    try:
+        agents = scene(P, hold=True)
+        a1, a2, b1 = agents
+        wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
+        P.do("bob", "eval", js="HUD.nav.project('api')")
+        P.click("bob", "Write to the sessions in api")
+        P.see("bob", "To everyone in api.")
+        P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
+        P.see("bob", "Held until alice passes it on.")
+        P.check("before: bob's Write panel says who gets it and what happens at each",
+                re.search(r"Three sessions of two people\.", P.text("bob")) is not None, P.text("bob")[:1500])
+        P.shot("bob", "write-ready")
+        P.click("bob", "Send to three sessions")
+        P.see("bob", "Sent at")
+        P.see("bob", "Held by alice since")
+        P.check("after: it says what did happen at each", "Held by alice since" in P.text("bob"), P.text("bob")[:1500])
+        P.says_true("bob", "Write, sent")
+        P.shot("bob", "write-sent")
+        team_tab(P, "alice")
+        P.see("alice", "Two messages from teammates are held for you")
+        P.click("alice", "Read them")
+        P.see("alice", "Two held for you")
+        P.shot("alice", "held-panel")
+        P.click("alice", "Pass on both")
+        code = P.code_shown("alice")
+        w = P.answer_window("alice", code)
+        P.check("one window lists both messages, whole", w.count("The login test is flaky on main") == 2, w)
+        P.see("alice", "Passed on two")
+        P.shot("alice", "held-passed")
+        P.check("her agents have it", a1.inbox_until("flaky on main") and a2.inbox_until("flaky on main"))
+        P.see("bob", "Held by alice", not_=True, ms=30000)
+        P.check("bob's panel follows: nothing is held any more, alice's two have it",
+                "Held by alice" not in P.text("bob") and "Two have it" in P.text("bob"), P.text("bob")[:1500])
+        P.click("alice", "Close")
+        tos = [s for s in to_of(P, "bob")["sessions"] if s["person"] == "alice"]
+        for s in tos:
+            b1.tool("send_message", to=f"alice/{s['name']}", message="Can I rebase your branch onto main today?")
+        P.see("alice", "Two messages from teammates\u2019 agents are held for you", ms=30000)
+        P.click("alice", "Read them")
+        P.click("alice", "Refuse both")
+        P.see("alice", "Refuse both? bob is told.")
+        P.click("alice", "Refuse both", exact=True)
+        P.see("alice", "Refused two")
+        P.check("refusing all is at once, with no window", not os.path.exists(os.path.join(P.hh("alice"), "confirm-text")))
+        P.shot("alice", "held-refused")
+        P.open_huddle("alice")
+        team_tab(P, "alice")
+        P.see("alice", "on another Huddle page of this computer")
+        P.check("opened again, her own refusal reads as another page's (the page keeps nothing in the browser)",
+                "If that was not you, an agent here may have done it." in P.text("alice"), P.text("alice")[:1500])
+        P.click("alice", "Seen")
+        P.see("alice", "on another Huddle page of this computer", not_=True)
+        b1.tool("send_message", to=f"alice/{tos[0]['name']}", message="One more: is the release on Friday?")
+        until(lambda: "release on Friday" in j(api(P, "alice", "heldList()")), 20)
+        P.cli("alice", "reject", "--all")
+        P.open_huddle("alice")
+        team_tab(P, "alice")
+        P.see("alice", "by a program on this computer, not on a Huddle page", ms=20000)
+        P.check("a program's refusal leaves a trace on her page",
+                "If that was not you, an agent here may have done it." in P.text("alice"), P.text("alice")[:1500])
+        P.says_true("alice", "held and refused")
+        P.shot("alice", "trace")
+    except Step as e:
+        P.check("the part goes on", False, e)
+    finally:
+        for a in agents:
+            a.close()
+        P.finish()
+    return P
+
+
 def part_claude():
     P = Part("claude", {"alice": "mbp", "bob": "xps"})
     cc = None
@@ -541,12 +626,18 @@ def part_claude():
         P.check("bob's Huddle lists alice's Claude Code session, running", s0 is not None, j(t)[:1200])
         if not s0:
             raise Step("no session of alice's to write to")
-        one = j([{"kind": "session", "session": s0["session"]}])
-        c = api(P, "bob", f"writeCheck({one})")
-        P.check("before: it goes to her Claude Code now", [x["will"] for x in c["recipients"]] == ["now"], j(c)[:800])
         ask = "Please answer me with Huddle's send_message: say only the word mango."
-        s = api(P, "bob", f"writeSend({one},{j(ask)})")
-        P.check("bob writes to it from his page", s["recipients"][0]["state"] in ("pushed", "queued"), j(s)[:800])
+        P.do("bob", "eval", js="HUD.nav.project('api')")
+        P.click("bob", "Write to the sessions in api")
+        P.fill("bob", "What you write", ask)
+        P.see("bob", "gets it now")
+        P.check("before: bob's Write panel says her Claude Code gets it now", "gets it now" in P.text("bob"),
+                P.text("bob")[:1200])
+        P.shot("bob", "claude-write")
+        P.do("bob", "eval", js="document.querySelector('.mw9a .k').click()")
+        P.see("bob", "Sent at")
+        s = {"ids": [m["id"] for m in api(P, "bob", "view(0)")["view"]["messages"] if m["body"] == ask]}
+        P.check("bob writes to it from his page", len(s["ids"]) == 1, j(s))
         # it reads it between turns, or wakes up when idle; nudge the terminal once if it has not woken in 40 s
         got = until(lambda: (lambda v: v if any("mango" in x["text"].lower() for x in v["view"].get("shown") or [])
                              else None)(api(P, "bob", "view(0)")), 60)
@@ -563,6 +654,13 @@ def part_claude():
                 j(sh) + cc.screen()[-1500:])
         print(f"answer on bob's page: {j(sh)}", flush=True)
         P.shot("bob", "claude-bob")
+        team_tab(P, "bob")
+        P.see("bob", "answered you", ms=20000)
+        P.check("bob's page shows her Claude Code's answer where things wait", "mango" in P.text("bob").lower(),
+                P.text("bob")[:1500])
+        P.shot("bob", "claude-answer")
+        P.click("bob", "Seen")
+        P.see("bob", "answered you", not_=True)
     except Step as e:
         P.check("the part goes on", False, e)
     finally:
@@ -572,7 +670,8 @@ def part_claude():
     return P
 
 
-PARTS = {"many": part_many, "refuse": part_refuse, "shown": part_shown, "rules": part_rules, "claude": part_claude}
+PARTS = {"many": part_many, "refuse": part_refuse, "shown": part_shown, "rules": part_rules, "screens": part_screens,
+         "claude": part_claude}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)
