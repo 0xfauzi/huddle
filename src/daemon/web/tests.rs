@@ -396,7 +396,11 @@ fn the_page_never_reads_text_as_html() {
             // `path` is only ever one of api.js's own routes: every call is get('/...') or post('/...').
             assert!(!js.contains("http://") && !js.contains("https://"), "api.js names an address");
         } else {
-            assert!(!js.contains("fetch("), "{name} makes a request itself");
+            // `refetch(` (the page's own reading again) is a name of its, not the browser's `fetch`.
+            let own = js
+                .match_indices("fetch(")
+                .all(|(i, _)| js[..i].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_'));
+            assert!(own, "{name} makes a request itself");
         }
     }
     assert!(!PAGE_HTML.contains("style=") && !PAGE_HTML.contains("<style") && !PAGE_HTML.contains(" on"));

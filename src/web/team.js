@@ -110,7 +110,7 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  if(young)for(const p of people)if(p.joined&&!p.removed){const f=people.filter(q=>q.joined).sort((a,b)=>a.joined-b.joined)[0];
   p.jl=p===f?`started ${T.name}, ${dayAt(p.joined)}`:`joined, ${dayAt(p.joined)}${p.by?`, let in by ${p.by===me?'you':p.by}`:''}`}
  return{now,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people:rows.map(n=>by[n]),groups,braid:B,msgs,files,hist:!!DAYS&&people.some(p=>p.joined&&p.joined<days[12].end),first:names.size===1,young,projs}}
-/* a computer on an older Huddle, which still goes through public servers (GET /api/people `older`): said in one sentence */
+/* a computer on an older Huddle, which still goes through public servers (people `older`): said in one sentence */
 const oldOn=(who,src)=>{const o=(src.machines||[]).filter(m=>m.older).map(m=>m.name);return o.length?` ${C.list(o)} ${o.length>1?'run':'runs'} an older Huddle, which still uses public servers.`:''};
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(p,B){const me=C.me(),src=p.src,live=p.solos.filter(s=>!s.ended);
