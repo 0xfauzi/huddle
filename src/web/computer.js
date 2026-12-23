@@ -64,7 +64,15 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  if(/^record/.test(ui.open||''))sec.append(record());
  if(ui.open==='health')sec.append(healthAll());
  D.mount(sec);if(ui.scrollTo){const t=C.$('#p9 [data-scroll]'),sc=C.$('#scroll');ui.scrollTo=false;/* as the prototype: the section's top 110 px under the window's top (40 when narrow) */
-  if(t&&sc)sc.scrollTo({top:t.getBoundingClientRect().top+sc.scrollTop-(D.narrow()?40:110),behavior:'auto'})}};
+  if(t&&sc)keepAt(t,sc)}};
+/* the opened section stays where it was put while what is above it is still being drawn or read (the agents' lines,
+   the health check), until the person scrolls or touches the page, or eight seconds pass */
+let held=null;
+function keepAt(t,sc){if(held)held.stop();const off=D.narrow()?40:110,IN=['wheel','touchstart','keydown','pointerdown'];let run=true;
+ /* found again each frame: a redraw replaces the section */
+ const put=()=>{if(!run)return;const x=C.$('#p9 [data-scroll]');if(x){const d=x.getBoundingClientRect().top-off;if(Math.abs(d)>1)sc.scrollTop+=d}requestAnimationFrame(put)};
+ const stop=()=>{run=false;clearTimeout(tm);for(const e of IN)sc.removeEventListener(e,stop);held=null};
+ for(const e of IN)sc.addEventListener(e,stop,{passive:true});const tm=setTimeout(stop,8000);held={stop};put()}
 const toggle=k=>{ui.open=ui.open===k?null:k;ui.scrollTo=!!ui.open;if(k==='record')Rec=null;if(k==='health'&&!Doc)checkAgain();C.redraw()};
 
 /* The agents on this computer, each a thread on the Team clock: its sessions here over the 13 days before today (a
@@ -320,36 +328,70 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
  else if(r.kind||cancel)f.append(D.row(ok?D.win(D.btn('Use it',async()=>{const rel=r.kind==='own'?{kind:'own',url:r.url.trim()}:r.kind==='here'?{kind:'here',address:r.address.trim()}:{kind:'none'};ui.relayFrom=(HUD.state?.relay?.kind||'unset')+' '+(HUD.state?.relay?.url||'');const x=await D.ask('relay',API.relay(rel));if(x.ok&&!x.confirm){ui.relayEdit=false;ui.rel=null;C.redraw()}},'k s')):null,cancel?D.lnk('Cancel',()=>{ui.relayEdit=false;ui.rel=null;C.redraw()}):null));
  return h('div',{},box,f)}
 
-/* the signed record of approvals on this computer: rows to read where Huddle gives them; a copy to save and check */
+/* the signed record of approvals on this computer: the whole record drawn as one thread that swells with each day's
+   requests, the days shown below inked; each request a line from the agent that asked, in its person's colour, to
+   how it ended; a copy to save and check */
 const RANGE={'today and yesterday':2,'this week':7,'everything':0};
-function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'));
+const midnightBack=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(n-1));return d.getTime()};
+function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request asked and answered on this computer, each signed.'));
  if(ui.open==='record-check')return check(sec);
- if(Rec===null){Rec=false;API.approvals(RANGE[ui.range]).then(r=>{Rec=r||{missing:true};C.redraw()},e=>{Rec={error:e.message};C.redraw()})}
+ if(Rec===null){Rec=false;const n=RANGE[ui.range];API.approvalsSince(n?midnightBack(n):0).then(r=>{Rec=r||{missing:true};C.redraw()},e=>{Rec={error:e.message};C.redraw()})}
  if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}
  if(Rec.error)sec.append(D.bad(Rec.error));
- else if(Rec.missing)sec.append(h('p',{cls:'lead9'},'Every request asked and answered on this computer, each signed. This Huddle does not show the rows on this page yet: save a copy to keep or send it.'));
- else{sec.append(h('p',{cls:'lead9'},`Every request asked and answered on this computer, each signed. ${C.plural(Rec.count,'request')} since ${D.day(Rec.since)}.`));
-  sec.append(sent('Showing ',D.pick(ui.range,Object.keys(RANGE),v=>{ui.range=v;Rec=null;C.redraw()},'Showing'),'.'));
-  if(!Rec.rows.length)sec.append(D.say('Nothing in this time.','m'));
+ else if(Rec.missing)sec.append(h('p',{cls:'sent2'},'This Huddle does not show the rows on this page yet: save a copy to keep or send it.'));
+ else if(!Rec.count)sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request an agent asks here, and each answer, is kept here from the first one on.'));
+ else{const strip=h('div',{cls:'rec-strip'});if(Rec.hours?.length){sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)})}
+  const all='everything since '+D.day(Rec.since),opts=Object.keys(RANGE).map(k=>k==='everything'?all:k);
+  sec.append(h('p',{cls:'sent2 rec9s'},`${C.plural(Rec.count,'request')} since ${D.day(Rec.since)}. Showing `,D.pick(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),Rec.hours?.length?', inked above.':'.'));
+  if(!Rec.rows.length)sec.append(D.say('Nothing asked in this time.','m'));
   const byDay=new Map();for(const e of[...Rec.rows].sort((a,b)=>b.at-a.at)){const k=D.today(e.at)?'Today':C.dayWord(e.at).replace(/^./,c=>c.toUpperCase());if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
-  const AN={allowed:'allowed',refused:'refused',timeout:'no answer in time','no-approver':'no one could answer',busy:'refused: too many waiting',withdrawn:'withdrawn'};
-  for(const[d,es]of byDay){sec.append(h('h3',{cls:'h9 m9t'},d));const ul=h('ul',{cls:'rec9'});sec.append(ul);
-   for(const e of es)ul.append(h('li',{},h('span',{cls:'t'},C.hm(e.at)),D.swatch(e.person,24),h('div',{},h('span',{},`${e.person}, ${e.where}`),e.summary!=null?h('code',{cls:'mono'},e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.'),e.note?h('span',{cls:'nt'},e.note):null),h('span',{cls:e.answer==='allowed'?'a':'a no'},e.answer==null?'waits':(AN[e.answer]||e.answer)+(e.by?` by ${e.by===C.me()?'you':e.by}`:''))))}}
- sec.append(ui.said.export?D.done(ui.said.export):null,D.row(D.btn('Save a copy',()=>exportRec(false),'k o s'),D.btn('Save a copy without commands and paths',()=>exportRec(true),'k o s'),D.lnk('Check a copy someone sent you',()=>{if(HUD.screens.recordcheck){HUD.nav.place('recordcheck');return}ui.open='record-check';ui.check=null;C.redraw()})));
+  for(const[d,es]of byDay){sec.append(h('h3',{cls:'h9 rec9d'},d));const ul=h('ul',{cls:'rec9'});sec.append(ul);for(const e of es)ul.append(recRow(e))}
+  if(Rec.cut)sec.append(D.say('Only the latest requests are shown here; a saved copy has all of them.','m'))}
+ sec.append(ui.said.export?D.done(ui.said.export):null,h('div',{cls:'row9 rec9b'},D.btn('Save a copy',()=>exportRec(false),'k o s'),D.btn('Save a copy without commands and paths',()=>exportRec(true),'k o s'),D.lnk('Check a copy someone sent you',()=>{ui.open='record-check';ui.check=null;ui.scrollTo=true;C.redraw()})));
  return sec}
+/* one request: when, the line from who asked to how it ended (a dot in the colour of who said yes, a bar where someone
+   refused, an open ring where no one answered), who asked and what, and the answer in words */
+function recRow(e){const me=C.me(),you=p=>p===me?'you':p,st=D.svg(60,22);st.style.position='static';
+ st.append(D.fibre('M3 11H40',D.col(e.person),2.4));
+ if(e.answer==='allowed')st.append(D.pin(47,11,e.by||e.person,{r:5}));else if(e.answer==="refused")st.append(D.cut(43,11,{half:8}));else st.append(D.ring(47,11,null,{r:4.5,col:'var(--mid)'}));
+ const ag=C.agentName(e.agent,1),who=e.person===me?`Your ${ag}`:`${e.person}\u2019s ${ag}`;
+ const q=s=>s?` \u201c${String(s).replace(/[.\s]*$/,'.')}\u201d`:'';
+ const ans=e.answer==null?'Waits for an answer':e.answer==='allowed'?`Yes, from ${you(e.by)}`:e.answer==='refused'?`Refused${e.by?' by '+you(e.by):''}${e.note?':'+q(e.note):''}`:
+  e.answer==='timeout'?'No answer in time: refused':e.answer==='no-approver'?'No one could answer: refused':e.answer==='busy'?'Refused: too many were waiting':e.answer==='withdrawn'?'Withdrawn':e.answer;
+ return h('li',{},h('span',{cls:'t'},C.hm(e.at)),st,h('div',{},h('span',{},who+(e.where?' in '+e.where:'')),e.summary!=null?h('code',{cls:'mono'},e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.')),h('span',{cls:/refused|Refused/.test(ans)?'a no':'a'},ans))}
+/* the whole record since its first request: a thread that swells with each day's requests; the days shown are inked */
+function recStrip(strip){strip.replaceChildren();const me=C.me(),DAY=864e5,t0=midnightBack(1),first=new Date(Rec.since);first.setHours(0,0,0,0);
+ const N=Math.max(1,Math.round((t0-first.getTime())/DAY)+1),B=Math.max(N-1,13),cnt=new Array(N).fill(0);
+ for(const[at,n]of Rec.hours){const d=new Date(at);d.setHours(0,0,0,0);const i=N-1-Math.round((t0-d.getTime())/DAY);if(i>=0&&i<N)cnt[i]+=n}
+ const W=Math.min(980,strip.getBoundingClientRect().width||900),X=d=>6+(d+B-(N-1))/B*(W-12),y=34,big=Math.max(...cnt),k=big>6?6/big:1;
+ const pts=[];for(let x=X(0);x<=W-6;x+=1.5){const d=(x-6)/(W-12)*B-(B-(N-1));let w=1.25;cnt.forEach((n,i)=>{if(n)w=Math.max(w,1.25+n*k*1.5*Math.exp(-(((d-i)*1.5)**2)))});pts.push({x,y,w})}
+ const n=RANGE[ui.range],cut=n?X(N-n-.5):-1,svg=D.svg(W,56);svg.style.position='relative';strip.append(svg);
+ const a=pts.filter(q=>q.x<cut),b=pts.filter(q=>q.x>=cut);if(a.length>1)svg.append(D.ribbon(a,null,{col:'var(--bar)'}));if(b.length>1)svg.append(D.ribbon(b,me));
+ const step=Math.max(1,Math.round(B/3.6)),L=[[X(0),D.day(first.getTime()),'st']];for(let d=step;d<N-1;d+=step)if(W-X(d)>110)L.push([X(d),D.day(first.getTime()+d*DAY),'']);L.push([X(N-1),'Today','en now']);
+ D.axis(strip,L,{y:0})}
 async function exportRec(redact){try{const b=await API.approvalsExport(redact);saveFile(`huddle-approvals-${M.machine}${redact?'-without-commands':''}.json`,JSON.stringify(b,null,1),'application/json');said('export','Saved to your downloads.')}catch(e){said('export',e.message)}}
-function check(sec){sec.append(h('h3',{cls:'h9 m9t'},'Check a copy someone sent you'));
+/* a copy someone sent, checked here: whether its chain is whole, every signature good, and it is of this team */
+function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sent you'));
  const f=h('input',{type:'file',accept:'.json,application/json',id:'rec9f','aria-label':'A record of approvals',cls:'file9'});
  f.onchange=()=>{const x=f.files[0];if(!x)return;if(x.size>8e6){ui.check={name:x.name,error:'That file is larger than any record Huddle writes.'};C.redraw();return}const r=new FileReader();r.onload=async()=>{let copy;try{copy=JSON.parse(String(r.result))}catch(e){ui.check={name:x.name,error:'That file is not a record of approvals: it is not JSON.'};C.redraw();return}
-  try{ui.check={name:x.name,...await API.approvalsCheck(copy)}}catch(e){ui.check={name:x.name,error:e.message}}C.redraw()};r.readAsText(x)};
- sec.append(h('p',{cls:'sent2'},h('label',{for:'rec9f',cls:'lnk'},ui.check?'Choose another file':'Choose the file'),f,ui.check?[' ',h('span',{cls:'mono'},ui.check.name)]:null));
- const R=ui.check?.report;
- if(ui.check?.error)sec.append(D.bad(ui.check.error));
- else if(R){sec.append(h('p',{cls:'sent2 did9'},R.ok?`It checks out: ${C.plural(R.rows||0,'row')}, each signed and in order${ui.check.person?`, from ${ui.check.person}`:''}.`:'It does not check out.'));
-  const fs=[...(R.failures||[]).map(x=>({...x,no:1})),...(R.warnings||[])];
-  if(fs.length)sec.append(h('ul',{cls:'hl9'},fs.map(c=>h('li',{cls:c.no?'no':'un'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},c.check),h('span',{},c.detail))))));
-  if(ui.check.held_to_this_team===false)sec.append(D.say('It is not a record of this team: its signatures were checked, not who signed them.','m'))}
- sec.append(D.say('The check runs on this computer. Nothing is sent.','m m9t'),D.row(D.lnk('Back to the record',()=>{ui.open='record';C.redraw()})));return sec}
+  if(!copy||copy.kind!=='huddle-approval-record'||!Array.isArray(copy.rows)){ui.check={name:x.name,error:'That file is not a record of approvals. Ask for the file their Huddle saved with \u201cSave a copy\u201d.'};C.redraw();return}
+  const at=copy.rows.map(r=>r&&r.at).filter(Boolean);ui.check={name:x.name,checking:true};C.redraw();
+  try{ui.check={name:x.name,lo:at.length?Math.min(...at):null,hi:at.length?Math.max(...at):null,...await API.approvalsCheck(copy)}}catch(e){ui.check={name:x.name,error:e.message}}C.redraw()};r.readAsText(x)};
+ sec.append(h('p',{cls:'sent2'},ui.check?[h('span',{cls:'mono'},ui.check.name),' ']:null,h('label',{for:'rec9f',cls:'lnk'},ui.check?'Choose another file':'Choose the file'),f));
+ const X=ui.check,R=X?.report,li=(b,t,no)=>h('li',{cls:no==null?'':no?'no':'un'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},b),h('span',{},t)));
+ if(X?.checking)sec.append(D.say('Checking\u2026','m'));
+ else if(X?.error)sec.append(D.bad(X.error));
+ else if(R){const n=R.counts?.requests??R.rows??0,span=X.lo==null?'':D.day(X.lo)===D.day(X.hi)?`, on ${D.day(X.lo)}`:`, ${D.day(X.lo)} to ${D.day(X.hi)}`;
+  const known=new Set([M.machine,...(M.net||[]).map(c=>c.machine)]),sg=X.signers||[],team=HUD.state?.team?.name||M.team;
+  const fails=R.failures||[],warns=R.warnings||[],teamBad=fails.some(c=>c.check==='team');
+  sec.append(h('p',{cls:'sent2 did9'},R.ok?'It checks out.':'It does not check out.'));
+  const ul=h('ul',{cls:'hl9'});sec.append(ul);
+  if(R.ok){ul.append(li('The chain is whole',`${C.plural(n,'request')}${span}. None is missing or changed.`),
+    li('Every signature is good',sg.length?`Answers are signed by ${C.list(sg)}${sg.every(x=>known.has(x))?', keys this computer knows':''}.`:'Every row is signed by the computer that wrote it.'));
+   if(X.held_to_this_team&&!teamBad)ul.append(li(`It is a record of ${team}`,'The team it names is the team this computer is in.'))}
+  for(const c of fails)ul.append(li(c.check,c.detail,1));for(const c of warns)ul.append(li(c.check,c.detail,0));
+  if(X.held_to_this_team===false)sec.append(D.say('This computer is in no team, so who signed was not held to one: its signatures were checked, not who signed them.','m'))}
+ sec.append(D.say('The check runs on this computer. Nothing is sent.','m rec9n'),h('div',{cls:'row9'},D.lnk('Back to the record',()=>{ui.open='record';ui.check=null;C.redraw()})));return sec}
 
 /* Leaving restarts Huddle. Huddle refuses when no teammate is online to hear it, or when the restart would end live
    sessions: the page says which, and leaving anyway is one more press. */

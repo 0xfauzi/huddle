@@ -799,8 +799,21 @@ impl Daemon {
         let left_out = !copy.rows.iter().any(|r| {
             serde_json::from_str::<Value>(&r.body).is_ok_and(|b| b.get("input").is_some_and(|i| !i.is_null()))
         });
+        // The computers whose keys signed its answers, by name where a team knows the key (else the short key).
+        let mut signers: Vec<String> = Vec::new();
+        for a in &report.allows {
+            let n = self
+                .team_state()
+                .and_then(|t| t.member(&a.machine).map(|m| m.machine.clone()))
+                .or_else(|| copy.team.as_ref().and_then(|t| t.member(&a.machine).map(|m| m.machine.clone())))
+                .unwrap_or_else(|| a.machine.fmt_short().to_string());
+            if !signers.contains(&n) {
+                signers.push(n);
+            }
+        }
         json!({
             "report": report,
+            "signers": signers,
             "held_to_this_team": pinned,
             "person": copy.person,
             "machine": copy.machine.fmt_short().to_string(),

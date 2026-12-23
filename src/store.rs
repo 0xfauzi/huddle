@@ -1597,6 +1597,15 @@ impl Store {
         )?)
     }
 
+    /// The requests of the whole record counted by the hour (`at` / one hour) they were asked in, oldest first.
+    pub fn record_request_hours(&self) -> Result<Vec<(i64, i64)>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT at / 3600000, COUNT(*) FROM approval_record WHERE kind IN ('request', 'received') GROUP BY 1 ORDER BY 1",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every row of `kind`, in order.
     // Part B's gate and part C's verify read the record through this.
     #[cfg_attr(not(test), allow(dead_code))]

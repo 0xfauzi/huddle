@@ -182,6 +182,7 @@ HUD.api={
  /* the record of approvals: rows to read are NEW (GET /api/record/rows); a copy is the bundle `huddle approvals
     export` writes, saved by the page as a file */
  approvals:days=>maybe(get('/api/record/rows',{days})),
+ approvalsSince:since=>maybe(get('/api/record/rows',{since})),
  approvalsExport:redact=>get('/api/record',redact?{redact:1}:null),
  approvalsCheck:copy=>post('/api/record/check',{copy,strict:false}),
  licence:()=>maybe(get('/api/licence')),

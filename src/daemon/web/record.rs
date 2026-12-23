@@ -10,12 +10,12 @@ const MAX_READ: u32 = 200_000;
 pub const MAX_ROWS: usize = 2_000;
 
 impl Daemon {
-    /// The requests from `since` on, newest last, at most `MAX_ROWS` (the newest, with `cut`); `count` and `since` of
-    /// the whole record.
+    /// The requests from `since` on, newest last, at most `MAX_ROWS` (the newest, with `cut`); `count`, `since` and
+    /// `hours` of the whole record.
     pub(super) fn page_record_rows(&self, since: i64) -> Result<Value> {
-        let (rows, (count, first)) = {
+        let (rows, (count, first), hours) = {
             let g = self.inner.lock().unwrap();
-            (g.store.record_since(since, MAX_READ)?, g.store.record_requests()?)
+            (g.store.record_since(since, MAX_READ)?, g.store.record_requests()?, g.store.record_request_hours()?)
         };
         let mut out: Vec<Value> = Vec::new();
         let mut at_of: HashMap<String, usize> = HashMap::new();
@@ -49,6 +49,7 @@ impl Daemon {
                     "where": r.label,
                     "repo": r.repo,
                     "tool": r.tool,
+                    "agent": r.agent,
                     "summary": summary,
                     "asked_here": here,
                     "answer": null,
@@ -68,6 +69,9 @@ impl Daemon {
         }
         let cut = out.len() > MAX_ROWS;
         let rows: Vec<Value> = out.split_off(out.len().saturating_sub(MAX_ROWS));
-        Ok(json!({ "count": count, "since": first, "from": since, "cut": cut, "rows": rows }))
+        // `hours`: every request of the whole record counted by the hour it was asked, [hour start, count], for the
+        // page's drawing of the record; the page sorts them into its own days.
+        let hours: Vec<Value> = hours.into_iter().map(|(h, n)| json!([h * 3_600_000, n])).collect();
+        Ok(json!({ "count": count, "since": first, "from": since, "cut": cut, "rows": rows, "hours": hours }))
     }
 }

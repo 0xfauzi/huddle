@@ -984,3 +984,13 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(max-width:719px){.cra9 .opt b{font-size:21px;line-height:25px}.cra9 .opt{max-width:calc(100% - 40px)}}
 .rl9b>.tm-wait{max-width:620px;margin:4px 0 8px}
 .rl9b>.ra9r{margin:-4px 0 14px}
+/* the record of approvals: the whole record as one thread, then each request a line to how it ended */
+.rec-strip{position:relative;height:58px;margin-top:22px;max-width:980px}
+.sent2.rec9s{margin-top:14px}.h9.rec9d{margin-top:26px}.row9.rec9b{margin-top:22px}
+.rec9 li{grid-template-columns:56px 60px minmax(0,1fr) minmax(0,300px)}.rec9 li svg{margin-top:0}
+@media(max-width:899px){.rec9 li{grid-template-columns:48px 56px minmax(0,1fr)}.rec9 li .a{grid-column:3}}
+.say.rec9n{margin-top:12px}
+/* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
+.c9r .hl9,.sec9 .hl9{max-width:900px}.c9r .hl9 li,.sec9 .hl9 li{grid-template-columns:22px minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--rule);font-size:15px;line-height:21px}
+.c9r .hl9 li i,.sec9 .hl9 li i{margin:6px 0 0 4px}.c9r .hl9 li.no i,.sec9 .hl9 li.no i{margin:8px 0 0 1px}
+.c9r .hl9 li span,.sec9 .hl9 li span{font-size:14px;line-height:19px}
