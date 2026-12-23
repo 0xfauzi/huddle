@@ -370,6 +370,8 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
    const ch=close&&!tu.length?lt.sessions.flatMap(s=>s.changes.filter(([at,p])=>p===who&&at>=x.from-90000&&at<=x.to+60000).map(([at])=>[c.X(at),.8])):[];
    const xs=tu.map(u=>[c.X(u.at),1]).concat(ch,close&&(tu.length||ch.length)?[]:close?[[(xa+xb)/2,.8]]:x.beats.map(([b,n])=>[c.X(Math.min(x.to,b+150000)),Math.sqrt(n/maxN)]));
    /* drawn close the bells are the Team's soft ones made larger, never points */const amp=close?9*dk:12*dk,sp=close?11*dk:7*dk;
+   /* moments closer than a bell's half width are one moment: one bell, not a plateau of two */
+   if(close){xs.sort((u,v)=>u[0]-v[0]);for(let i=xs.length-1;i>0;i--)if(xs[i][0]-xs[i-1][0]<sp/2){xs[i-1]=[(xs[i-1][0]+xs[i][0])/2,Math.max(xs[i-1][1],xs[i][1])];xs.splice(i,1)}}
    wmax=3.4*dk+amp;const ex=close?2*sp:0,ea=Math.max(Math.min(xa,DX0),xa-ex),eb=Math.min(Math.max(xb,DX1),xb+ex);els=D.strand(ea,eb,x.y,who,{M:Mh,hair:3.4*dk,sw:3.4*dk,amp,spread:sp,ramp:.01,work:[{a:ea,b:eb,xs}]}).els}
   const ex2=close&&!wk&&!x.guest?2*11*dk:0;occ.push([xa-ex2-2,x.y-wmax/2-2,xb+ex2+2,x.y+wmax/2+2]);return els};
  for(const pp of paths){const col=D.col(pp.person),who=pp.person;
@@ -442,7 +444,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
     ...g.lines.flatMap(a=>[a.lines.length?h('span',{cls:'cv-ta'},a.lines.join(' ')):null,a.said.length?h('span',{cls:'cv-tr'},a.said.join(' ')):null,a.changed?h('span',{cls:'cv-tc'},a.changed):null]));
    D.at(e,g.lx,ty,{w:g.w});box.append(e);occ.push([g.lx,ty,g.lx+g.w,ty+g.h]);
    /* at the narrowest the groups stand one under another across the width: their lines start under the last of them */
-   const xs=[...new Set(g.ts.map(u=>Math.round(c.X(u.at))))],by0=S.mode==='tiny'?top0+l.rowsH.reduce((n,x)=>n+x+14,0)-10:ty+g.h+4;
+   const xs=[...new Set(g.ts.map(u=>Math.round(c.X(u.at))))].sort((u,v)=>u-v).filter((x,i,A)=>!i||x-A[i-1]>=8),by0=S.mode==='tiny'?top0+l.rowsH.reduce((n,x)=>n+x+14,0)-10:ty+g.h+4;
    for(const x of xs){const bx=Math.max(g.lx+1,Math.min(x,g.lx+g.w-1)),d=Math.abs(bx-x)<1?`M${x} ${by0}V${sy}`:`M${bx} ${by0}C${bx} ${(by0+sy)/2} ${x} ${(by0+sy)/2} ${x} ${sy}`;gHair.append(D.hair(0,0,0,by,{d,M:Mh}))}}}
  /* the people: each strand ends in its person */
  for(const r of rows){const p=r.p,sole=Md.people.length===1;
