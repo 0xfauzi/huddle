@@ -340,13 +340,13 @@ async function story() {
   await audit(ana, 'ana-no-project');
   await press(ana, 'Make a project');
   await type(ana, 'Project name', 'web');
-  await press(ana, 'acme/web');
+  // "Make a project of acme/web" comes with acme/web chosen
+  await ana.locator('.rp9-r[aria-pressed=true]', { hasText: 'acme/web' }).first().waitFor({ timeout: 3000 });
   await audit(ana, 'project-make');
   await press(ana, 'Make web', { wait: 1500 });
   await expectText(ana, 'Before an agent acts', 'project-panel');
   await audit(ana, 'project-panel-new');
-  await press(ana, 'Add someone');
-  await press(ana, 'Add ben');
+  await press(ana, /^ben, not in /);
   await windowCode(ana);
   await ana.click('[data-z=team]'); await sleep(700);
   await ana.locator('#team .tm-r .nm', { hasText: 'ben' }).click(); await sleep(700);

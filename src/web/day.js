@@ -55,8 +55,8 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
    if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
   if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
- rows.forEach((r,i)=>{const y=y0+i*P,top=`left:0;top:${y-(narrow?22:23)}px`,lab=[h('b',{cls:'mono'},r.n),h('span',{},r.c)];
-  if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),on:()=>{o.pick?.(r)}},...lab));
+ rows.forEach((r,i)=>{const y=y0+i*P,top=`left:0;top:${y-(narrow?22:23)}px`,lab=[h('b',{cls:'mono',title:r.n.length>25?r.n:null},r.n.length>25?r.n.slice(0,24)+'\u2026':r.n),h('span',{},r.c)];
+  if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),'aria-label':r.n.length>25?`${r.n}${r.c?', '+r.c:''}`:null,on:()=>{o.pick?.(r)}},...lab));
   else{box.append(h('div',{cls:'rp9-r',css:top},...lab));
    /* today's sessions stay a press away: each stretch of the strand opens its session */
    for(const[a,b,s]of r.today){const xa=c.X(a),xb=b==null?c.nowX:c.X(b),w=Math.max(16,xb-xa);
