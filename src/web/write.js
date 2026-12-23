@@ -126,7 +126,9 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
  if(ans)return{stop:'through',end:'ans',kind:'given',say:`Answered at ${C.hm(ans.at)}:`,q:ans.body,read:ans};
  if(r.state==='refused')return{stop:'cut',kind:'refused',say:'Not sent: '+(r.note||'Huddle refused it.'),strong:1};
  const st=r.stage||r.state,moved=(r.stage_at||0)>(r.at||0)+1500;
- if(page){const x=pageStage(st,t,s.person,r.machine||String(r.to||'').split('@')[1]||s.machine);if(x)return x}
+ if(page){const x=pageStage(st,t,s.person,r.machine||String(r.to||'').split('@')[1]||s.machine);if(x)return x;
+  /* not yet on any computer of theirs: it waits on this one, said so, never "its inbox" */
+  if(st==='queued'||st==='offline'||w==='offline')return{stop:'away',kind:'offline',hair:1,say:`Waits on your computer since ${C.hm(r.at)}. It goes to ${s.person} when one of their computers is back.`,pl:`Each waits on your computer since ${C.hm(r.at)}.`}}
  switch(st){
   case'handed_to_agent':case'replied':return r.state==='held'||w==='held'?{stop:'through',end:'dot',kind:'given',say:`${s.person} passed it on at ${t}.`,pl:`${s.person} passed them on at ${t}.`}:{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
   case'held':return{stop:'held',kind:'held',holder:s.person,say:`Held by ${s.person} since ${t}.`};
