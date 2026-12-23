@@ -8,6 +8,9 @@ const HUD={screens:{}};
 {
 const el=document.getElementById('boot'),B=JSON.parse(el.textContent);el.remove();
 let TOKEN=B.token;
+/* the code this page comes back with when Huddle restarts or stops and starts again: given with the token, so a page
+   whose stream was not open at that moment (a busy computer) comes back all the same */
+let BACK=B.back||null;
 HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null});
 const HDR=()=>({'X-Huddle-Token':TOKEN});
 const opts=body=>({method:body?'POST':'GET',headers:body?{...HDR(),'Content-Type':'application/json'}:HDR(),body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
@@ -21,8 +24,9 @@ const one=s=>Array.isArray(s)?s.filter(Boolean).join(' '):s;
    else is the action's own answer: `{said}`, `{confirm:{code,ticket}}` (Huddle opened its window) or
    `{restart:{code,answer}}` (Huddle starts again; the code lets this page back in). A route that answers both
    (`said` for what happened at once, `error` for the part that needs the window and could not) is not a refusal. */
-async function call(path,body){let r;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this computer does not answer.')}
- if(r.status===403){lost(403);throw new Error('This page can no longer reach Huddle.')}
+async function call(path,body){let r;const sent=TOKEN;try{r=await fetch(path,opts(body))}catch(e){throw new Error('Huddle on this computer does not answer.')}
+ /* a request sent with the token from before a restart, answered after the page came back, says nothing of now */
+ if(r.status===403){if(sent===TOKEN)lost(403);throw new Error('This page can no longer reach Huddle.')}
  if(r.status===404){const e=new Error('This Huddle does not do that yet.');e.why='missing';throw e}
  if(!r.ok)throw new Error(`Huddle refused that (${r.status}).`);
  const j=await r.json();
@@ -43,7 +47,7 @@ const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()}
 const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
 /* GET /api/people: people and their computers, as the screens read them */
 function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
-  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,
    /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
@@ -89,12 +93,14 @@ HUD.api={
  /* After a restart: the code from `{restart:{code,id,answer}}` lets this page in again, with a new token. No token
     is sent: the old one died with the old Huddle. The code's id goes first, and the code only to a server that says
     the answer this page was given for it: a program that took the port in the gap never learns the code. */
- async resume(bye){const code=bye?.code;if(!code)return false;const want=bye.answer||ANSWERS.get(code)?.answer,id=bye.id||ANSWERS.get(code)?.id;if(!want||!id)return false;
+ async resume(bye){if(!bye?.code)bye=BACK;const code=bye?.code;if(!code)return false;const want=bye.answer||ANSWERS.get(code)?.answer,id=bye.id||ANSWERS.get(code)?.id;if(!want||!id)return false;
   const ask=async b=>{try{const r=await fetch('/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});return r.ok?await r.json().catch(()=>null):null}catch(e){return null}};
   const k=await ask({id});if(!k||k.answer!==want)return false;
-  const j=await ask({code});if(!j||!j.token||j.answer!==want)return false;ANSWERS.delete(code);TOKEN=j.token;if(j.me)HUD.resumedAs={me:j.me,machine:j.machine||null};return true},
+  const j=await ask({code});if(!j||!j.token||j.answer!==want)return false;ANSWERS.delete(code);TOKEN=j.token;BACK=j.back||null;if(j.me)HUD.resumedAs={me:j.me,machine:j.machine||null};return true},
  expectRestart:bye=>{if(bye?.code)expect(bye)},
- async alive(){try{const r=await fetch('/api/team',opts());return r.ok?true:r.status===403?'refused':false}catch(e){return false}},
+ /* true: Huddle answers this page; 'refused': Huddle answers, not to this page's token (it started again);
+    'other': another program answers at this page's address (it took the port while Huddle was stopped) */
+ async alive(){const sent=TOKEN;try{const r=await fetch('/api/team',opts());if(!/default-src 'none'.*frame-ancestors 'none'/.test(r.headers.get('content-security-policy')||''))return'other';return r.ok?true:r.status===403?(sent===TOKEN?'refused':true):false}catch(e){return false}},
 
  /* ---- this computer and the team ---- */
  /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.
@@ -133,9 +139,9 @@ HUD.api={
  /* ---- rights ---- */
  /* given and got, with what the giving sentence offers: the longest a grant may last, the projects shared, your
     sessions in them, and how this person's messages reach you */
- async rights(person){const[all,s,pr,v]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())})]);
+ async rights(person){const[all,s,pr,v,ac]=await Promise.all([get('/api/rights'),get('/api/settings'),get('/api/projects'),get('/api/view',{since:midnight(Date.now())}),get('/api/access',{person}).catch(()=>null)]);const who=ac?.people?.find(p=>p.person===person);
   const R=rightsOf(all,person),S=settings(s),mine=pr.me||HUD.state?.me||HUD.boot.me,shared=(pr.projects||[]).filter(p=>p.people&&p.people[person]&&p.people[mine]!==undefined).map(p=>p.name);
-  return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person]}},
+  return{...R,max_hours:S.grants_max_hours,projects:shared,sessions:(v.view?.sessions||[]).filter(x=>x.mine).map(x=>({id:x.id,label:x.label,project:x.projects?.[0]||null})),inbound:S.inbound_people[person]||S.inbound,inbound_default:S.inbound,inbound_own:!!S.inbound_people[person],why_not:who&&!who.can_give?who.why_not?.words||null:null}},
  grant:(to,right,project,minutes,session)=>pk({grant:session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}})||post('/api/rights/give',session?{to,right,session,project:project||undefined,minutes}:{to,right,project,minutes}),
  /* rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks"): everything given and got, live
     and ended, each teammate with whether a right can be given now and why not, their messages here, the windows left,
@@ -237,6 +243,7 @@ HUD.api={
  view:(since,session)=>get('/api/view',{since,session}),
  diff:(session,turn,path,whole)=>get('/api/diff',{session,turn,path,whole:whole?1:0}),
  confirm:ticket=>get('/api/confirm',{ticket}),
+ inboundRule:async()=>settings(await get('/api/settings')),
  act:(session,action)=>(action?.act==='pass'&&pk({pass:{person:action.person,session}}))||post('/api/act',{session,action}),
  viewAct:action=>(action?.act==='approval'&&pk({request:action.id}))||post('/api/view-act',{action}),
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),

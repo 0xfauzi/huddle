@@ -1409,6 +1409,19 @@ pub struct SessionInfo {
     pub tier: Tier,
     pub unread: u32,
     pub is_me: bool,
+    /// The session's activity id, where its activity log has one: teammates who are told of the session get its
+    /// activity too (the same projects decide both), so their pages can tie the two. Older engines leave it out, and
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+    /// The name its activity goes by now (its label): a name someone chose is the label from then on, a title never
+    /// is. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// It runs live, hosted from its person's Huddle (a live session of the page, or one hosted with `huddle host`):
+    /// teammates whom its person lets watch it in full can join it now. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hosted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

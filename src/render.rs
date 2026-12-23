@@ -1404,6 +1404,9 @@ mod tests {
             tier: Tier::Push,
             unread: 0,
             is_me: false,
+            activity: None,
+            label: None,
+            hosted: false,
         };
         Directory {
             scope: None,

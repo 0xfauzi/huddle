@@ -39,7 +39,7 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const seen=new Set,W=parseFloat(cv.style.width),
  if(n)cv.prepend(svg)};
 
 /* ---------- the project panel ---------- */
-S.panel=(P,sm)=>{const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
+S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
  if(!p){if(PJ&&!loadingP&&!PJ.error&&ui.reread!==P.name){ui.reread=P.name;loadP()}out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}
  const me=C.me(),can=p.mine||p.admins.includes(me);
  out.push(h('p',{cls:'as'},p.mine?(p.admins.length>1?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));

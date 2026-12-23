@@ -115,6 +115,25 @@ impl Daemon {
         let endpoints: Vec<EndpointId> = plan.to.iter().map(|p| p.endpoint).collect();
         let machines = team.as_ref().map(|t| shown(t, &endpoints)).unwrap_or_default();
         let (grantee, r) = (&plan.grantee, right.as_str());
+        let had = team.as_ref().and_then(|t| {
+            self.live_same(&grant::domain(t), grantee, right, &plan.project.id, plan.session.as_ref().map(|s| &s.0))
+        });
+        if let Some(had) = had {
+            let until = until.max(had.expires_at);
+            return ConfirmText {
+                action: format!("Let {grantee} keep {r} over {scope} for longer"),
+                command: format!("{CLI} grant {grantee} {r} ..."),
+                body: format!(
+                    "Someone at this computer asked to give {grantee} the right {r} over {scope} again. {grantee} has \
+                     it until {} already: it would last until {} instead, as one right.\n\n{}\n\n{grantee}'s \
+                     machines that get it: {}\n\nYou can take it back at any time with `{CLI} revoke`.",
+                    hhmm(had.expires_at),
+                    hhmm(until),
+                    explain(right, grantee),
+                    machines.join(", ")
+                ),
+            };
+        }
         ConfirmText {
             action: format!("Give {grantee} {r} over {scope}"),
             command: format!("{CLI} grant {grantee} {r} ..."),
@@ -140,7 +159,7 @@ impl Daemon {
     pub(super) fn validate_issue(
         &self,
         to: &str,
-        _right: Right,
+        right: Right,
         session: Option<&str>,
         project: Option<&str>,
         minutes: u64,
@@ -229,7 +248,9 @@ impl Daemon {
         if pins.len() > grant::MAX_TO {
             bail!("{to} has more than {} machines in project {}", grant::MAX_TO, project.name);
         }
-        if self.live_given(&team) >= grant::MAX_LIVE_PER_GRANTOR {
+        let again =
+            self.live_same(&grant::domain(&team), to, right, &project.id, session.as_ref().map(|s| &s.0)).is_some();
+        if !again && self.live_given(&team) >= grant::MAX_LIVE_PER_GRANTOR {
             bail!("you have {} live grants: revoke some first", grant::MAX_LIVE_PER_GRANTOR);
         }
         Ok(Plan { grantee: to.to_string(), to: pins, project, session, minutes })
@@ -272,17 +293,22 @@ impl Daemon {
         let team = self.team_state().ok_or_else(|| anyhow!("Nothing was given: not in a team"))?;
         let domain = grant::domain(&team);
         let now = util::now_ms();
+        let session = plan.session.as_ref().map(|s| s.0.clone());
+        let until = now.saturating_add(minutes_ms(plan.minutes));
+        // The same right given again: the one there is lasts until the later end, under its own id (so whoever uses
+        // it now goes on), and never two of it.
+        let had = self.live_same(&domain, &plan.grantee, right, &plan.project.id, session.as_ref());
         let body = Grant {
             v: 1,
-            id: ulid::Ulid::generate().to_string(),
+            id: had.as_ref().map_or_else(|| ulid::Ulid::generate().to_string(), |h| h.id.clone()),
             grantor: self.person.clone(),
             grantee: plan.grantee.clone(),
             to: plan.to.clone(),
             right,
             project: plan.project.id.clone(),
-            session: plan.session.as_ref().map(|s| s.0.clone()),
+            session,
             issued_at: now,
-            expires_at: now.saturating_add(minutes_ms(plan.minutes)),
+            expires_at: had.as_ref().map_or(until, |h| h.expires_at.max(until)),
         };
         Ok(Signed::new(body, &self.key, &domain, grant::KIND))
     }
@@ -296,14 +322,36 @@ impl Daemon {
         grant::accept(&team, &domain, signed, &me, &me, now).map_err(|e| anyhow!("Nothing was given: {e}"))?;
         {
             let g = self.inner.lock().unwrap();
-            g.store.put_grant(&domain, signed, now)?;
-            if let Some(p) = &proof {
+            // A proof goes with the signed grant it confirms: kept only when that grant is (given again for longer,
+            // the later one and its proof replace the earlier).
+            if g.store.put_grant(&domain, signed, now)?
+                && let Some(p) = &proof
+            {
                 g.store.put_grant_proof(&signed.body.id, p)?;
             }
         }
         let w = Wire::Grant { grant: Box::new(signed.clone()), proof: proof.map(Box::new) };
         self.send_grant(&team, &signed.body, &w, None);
         Ok(signed.body.clone())
+    }
+
+    /// The live grant this person gave `grantee` of `right` over exactly that project and session, if there is one,
+    /// with when it ends here.
+    pub(super) fn live_same(
+        &self,
+        domain: &str,
+        grantee: &str,
+        right: Right,
+        project: &str,
+        session: Option<&SessionScope>,
+    ) -> Option<Grant> {
+        let now = util::now_ms();
+        let rows = self.inner.lock().unwrap().store.grants(domain).unwrap_or_default();
+        rows.into_iter()
+            .filter(|(s, at, reason)| reason.is_none() && now < grant::effective_expiry(&s.body, *at))
+            .map(|(s, at, _)| Grant { expires_at: grant::effective_expiry(&s.body, at), ..s.body })
+            .filter(|g| g.grantor == self.person && g.grantee == grantee && g.right == right && g.project == project)
+            .find(|g| g.session.as_ref() == session)
     }
 
     /// Sends a grant frame to the machines `g` goes to, but this one and `except`. Returns those that got it now and
@@ -535,7 +583,7 @@ impl Daemon {
                 Ok(new) => new,
                 Err(e) => return log(&format!("grant not kept: {e:#}")),
             };
-            if let Some(p) = &proof {
+            if new && let Some(p) = &proof {
                 let _ = s.put_grant_proof(&g.body.id, p);
             }
             new

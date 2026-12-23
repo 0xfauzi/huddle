@@ -345,7 +345,7 @@ async function story() {
   await press(ana, 'Make web', { wait: 1500 });
   await expectText(ana, 'Before an agent acts', 'project-panel');
   await audit(ana, 'project-panel-new');
-  await press(ana, /^ben, not in this project/);
+  await press(ana, 'Add someone');
   await press(ana, 'Add ben');
   await windowCode(ana);
   await ana.click('[data-z=team]'); await sleep(700);
@@ -356,9 +356,9 @@ async function story() {
   await expectText(ana, 'Compared.', 'ana-compared');
   await audit(ana, 'team-compared');
   await ana.locator('#team .tm-r .nm', { hasText: 'ben' }).click(); await sleep(700);
-  await press(ana, 'Give ben more', { role: 'button' });
+  await press(ana, 'Give ben a right', { role: 'button' });
   await audit(ana, 'team-give');
-  await press(ana, 'Give', { exact: true });
+  await press(ana, 'Give it', { exact: true });
   await windowCode(ana);
   await expectText(ana, 'Given', 'team-given');
   await ana.click('[data-z=project]'); await sleep(900);
@@ -408,7 +408,7 @@ async function team() {
   await expectText(al, 'every tool call', 'gate-stricter');
   await press(al, 'Turn them off here');
   await audit(al, 'gate-off-code');
-  await press(al, 'End this project');
+  await press(al, 'End payments-api');
   await audit(al, 'project-end-sure');
   await al.reload(); await sleep(1000);
   await press(al, '~/code/payments', { role: 'button' });
@@ -557,8 +557,8 @@ async function computerScreens() {
   await audit(al, 'computer-record');
   await press(al, 'Check a copy someone sent you');
   const tmp = path.join(require('os').tmpdir(), 'huddle-record-check.json'); fs.writeFileSync(tmp, '{"a":1}');
-  await al.locator('#rec9f').setInputFiles(tmp); await sleep(700);
-  await expectText(al, 'It does not check out.', 'record-check');
+  await al.locator('#rgf').setInputFiles(tmp); await sleep(700);
+  await expectText(al, 'That is not an approval record.', 'record-check');
   await audit(al, 'computer-record-check');
   await go();
   await press(al, 'Leave acme');

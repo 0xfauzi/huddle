@@ -3156,8 +3156,20 @@ was refused (one run, Linux). Built:
   port go once it had the code, and use it at the next daemon before the page did.
 - page.js keeps the code in memory; when its stream ends it asks with the id every 500 ms for up to 60 s, and once
   the answer is right sends the code, then reads the view
-  again with the new token. A page whose stream was not open when the daemon exited has no code, and shows that Huddle
-  stopped, as before. Nothing else in page.js changed.
+  again with the new token.
+- Each page holds its code from the start (later change, found on a busy computer): the claim's boot data and each
+  `/resume` answer carry `back: {code, id, answer}`, the code it comes back with after the next restart or stop, and
+  the hand-over writes that one. A page whose stream was down at the moment of a restart (being opened again, or the
+  page still loading: under load the line was lost, and the page sat on 403s) finds Huddle answering, but not to its
+  token, and comes back with the code it holds. A code opens nothing until a hand-over file holds its hash, as before.
+  A request sent with the token from before, answered after the page came back, no longer counts as a loss.
+- `huddle stop` hands over too (`stopped: true` in the file). Its pages hear no `restart` line: they say Huddle
+  stopped, and look every 3 s. The next daemon, whenever it starts (`huddle page`, the service, any command) and up to
+  7 days later (a choice), serves the old port at once and takes their codes for 60 s from then.
+- The server takes the port it had last time (`live/port`) when that is free, so a page or a forwarded port finds the
+  same address across runs; `[web] port` still wins. If another program holds the port, the page left open tells
+  Huddle's answers from that program's (Huddle's Content-Security-Policy is on every answer, a 403 included) and says
+  that another program now uses its address, and keeps looking in case it lets go.
 - `huddle stop` stops and hands nothing over (people and tests use it to stop Huddle). `huddle folder` now asks for a
   restart (`Restart`, new on the socket; a daemon from before it is stopped instead), so a page open while a folder
   changes comes back.

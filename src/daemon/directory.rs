@@ -199,6 +199,7 @@ impl Daemon {
             .await?;
         self.name_after_titles(&titles);
 
+        let hosting = self.hosting_ids();
         let mut g = self.inner.lock().unwrap();
         self.prune(&mut g);
         for l in g.live.values_mut() {
@@ -225,6 +226,11 @@ impl Daemon {
             }
             row.doing = l.doing.clone().or_else(|| doings.get(&l.reg.key).cloned());
             row.tier = l.reg.tier;
+            if let Ok(Some((id, label))) = g.store.activity_ref(&l.reg.key) {
+                row.hosted = hosting.contains(&id);
+                row.activity = Some(id);
+                row.label = Some(label).filter(|l| !l.is_empty());
+            }
             row.unread = g.store.unread_count(&row.address)?;
             row.is_me = me == Some(l.reg.key.as_str());
             rows.push(row);
@@ -339,6 +345,9 @@ impl Daemon {
             tier: Tier::None,
             unread: 0,
             is_me: false,
+            activity: None,
+            label: None,
+            hosted: false,
         }
     }
 

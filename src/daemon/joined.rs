@@ -148,7 +148,18 @@ struct GuestSide {
     conn: u64,
     /// The inputs sent, with their role and what became of them.
     sent: HashMap<String, (Role, String)>,
+    /// Inputs sent that no receipt answered yet, by id: what is sent again, once, after the join is made again.
+    unanswered: HashMap<String, (Signed<GuestInput>, String)>,
+    /// The join ended because the link to the host's machine closed (its computer asleep, the network gone), not by
+    /// the host: it is asked again, once, when the link is back.
+    link_lost: bool,
+    /// Asked again after `link_lost`: the host's answer sends what was not answered.
+    rejoining: bool,
 }
+
+/// How old an input may be to be sent again after the join is made again: the host refuses one sent more than
+/// `grant::SKEW_MS` ago (a choice, a minute under it).
+const RESEND_MAX_MS: i64 = grant::SKEW_MS - 60_000;
 
 /// Joined-session state, in memory only. Never held while the daemon's `inner` is taken.
 #[derive(Default)]
@@ -652,16 +663,43 @@ impl Daemon {
             && let Some(v) = g.view.as_mut().filter(|v| v.joined)
         {
             v.joined = false;
-            v.why = Some(format!("the link to {}'s machine closed: join again", g.host));
+            v.why = Some(format!(
+                "the link to {}'s machine closed: Huddle joins again by itself once it answers, if {} still hosts it",
+                g.host, g.host
+            ));
+            g.link_lost = true;
+            g.rejoining = false;
             let session = g.session.clone();
             let note = format!(
-                "the link to {}'s machine closed: you left. Join again with `{} join-session`.",
-                g.host,
-                crate::CLI
+                "the link to {}'s machine closed. Huddle joins again by itself once that machine answers, if {} \
+                 still hosts the session.",
+                g.host, g.host
             );
             st.push(row("note", &session, note));
             drop(st);
             self.joined_changed.notify_waiters();
+        }
+    }
+
+    /// A link to `peer` that takes joined-session frames is up. When this machine's join of a session there ended
+    /// only because the link closed, it asks to join again, once: the host's machine says whether it still hosts it
+    /// and still lets this person in (a right taken back, or a session no longer hosted, ends it for good).
+    pub fn joined_link_up(&self, peer: &EndpointId) {
+        let ask = {
+            let mut st = self.joined.lock().unwrap();
+            match st.as_guest.as_mut() {
+                Some(g) if g.origin == *peer && g.link_lost && g.view.as_ref().is_some_and(|v| !v.joined) => {
+                    g.link_lost = false;
+                    g.rejoining = true;
+                    Some(g.session.clone())
+                }
+                _ => None,
+            }
+        };
+        if let Some(session) = ask {
+            log(&format!("the link to {} is back: joining its session again", peer.fmt_short()));
+            self.live_earlier_rejoin();
+            self.send_joined(peer, None, Wire::JoinAsk { session });
         }
     }
 
@@ -771,7 +809,22 @@ impl Daemon {
         {
             let mut st = self.joined.lock().unwrap();
             if used || st.seen.contains_key(&b.id) {
+                // Sent again by a guest that joined again after its link closed, its receipt lost with the link: where
+                // it stands, again, and nothing else.
+                let waits = st
+                    .hosted
+                    .get(&session)
+                    .is_some_and(|h| h.waiting.iter().any(|w| w.signed.body.id == b.id && w.signed.by == peer));
                 drop(st);
+                if waits {
+                    let w = Wire::GuestReceipt {
+                        id: b.id.clone(),
+                        state: "queued".into(),
+                        note: format!("waiting for {}", self.person),
+                    };
+                    self.send_joined(&peer, Some(link), w);
+                    return;
+                }
                 return refused("it was already received".into());
             }
             st.seen.insert(b.id.clone(), now);
@@ -1141,6 +1194,9 @@ impl Daemon {
                 view: None,
                 conn,
                 sent: HashMap::new(),
+                unanswered: HashMap::new(),
+                link_lost: false,
+                rejoining: false,
             });
             before
         };
@@ -1232,8 +1288,34 @@ impl Daemon {
             st = self.joined.lock().unwrap();
         }
         let Some(g) = st.as_guest.as_mut() else { return };
+        // Back in after the link closed: what no receipt answered is sent again, once (the host's machine knows each
+        // input by its id, so one it took before is not taken twice). One too old for the host to take is said lost.
+        let mut again = Vec::new();
+        let mut lost = Vec::new();
+        if std::mem::take(&mut g.rejoining) && view.joined {
+            let now = util::now_ms();
+            for (id, (signed, text)) in g.unanswered.drain() {
+                if now - signed.body.sent_at < RESEND_MAX_MS {
+                    again.push((signed, text));
+                } else {
+                    lost.push((id, signed.body.role));
+                }
+            }
+            again.sort_by_key(|(s, _)| s.body.sent_at);
+        }
+        let back = !again.is_empty() || !lost.is_empty() || (view.joined && g.view.as_ref().is_some_and(|v| !v.joined));
         let before = g.view.replace(view.clone());
         let note = match &before {
+            _ if view.joined && back => Some(format!(
+                "back in {}'s session {}{}",
+                view.host,
+                view.label,
+                if again.is_empty() {
+                    String::new()
+                } else {
+                    format!(": sent again what had not reached {} ({})", view.host, again.len())
+                }
+            )),
             _ if !view.joined => {
                 Some(format!("you are no longer in {}'s session: {}", view.host, view.why.clone().unwrap_or_default()))
             }
@@ -1255,7 +1337,27 @@ impl Daemon {
             let kind = if before.is_some() && view.joined && changed { "driver" } else { "note" };
             st.push(row(kind, &view.session, note));
         }
+        for (id, role) in &lost {
+            if let Some(g) = st.as_guest.as_mut() {
+                g.sent.insert(id.clone(), (*role, "lost".into()));
+            }
+            let mut r = row(
+                "receipt",
+                &view.session,
+                format!("your {} {} did not reach {}: send it again", role.noun(), short(id), view.host),
+            );
+            (r.code, r.state) = (Some(id.clone()), Some("lost".into()));
+            st.push(r);
+        }
+        if let Some(g) = st.as_guest.as_mut() {
+            for (signed, text) in &again {
+                g.unanswered.insert(signed.body.id.clone(), (signed.clone(), text.clone()));
+            }
+        }
         drop(st);
+        for (signed, text) in again {
+            self.send_joined(&peer, None, Wire::GuestSend { input: Box::new(signed), text });
+        }
         self.joined_changed.notify_waiters();
     }
 
@@ -1320,12 +1422,13 @@ impl Daemon {
         }
         // This machine's own word that it sent it: a witness for the host's record (`huddle approvals verify`).
         let refs = super::record::Refs { request: Some(&id), session: Some(&view.session), call: None };
-        let body = crate::approval::RecordBody::GuestSent { turn: signed, input: Some(text.to_string()) };
+        let body = crate::approval::RecordBody::GuestSent { turn: signed.clone(), input: Some(text.to_string()) };
         self.record_now(&body, refs, None);
         let r = {
             let mut st = self.joined.lock().unwrap();
             if let Some(g) = st.as_guest.as_mut() {
                 g.sent.insert(id.clone(), (role, "sent".into()));
+                g.unanswered.insert(id.clone(), (signed.clone(), text.to_string()));
             }
             let mut r = row(
                 role.noun(),
@@ -1351,6 +1454,7 @@ impl Daemon {
         };
         let state = util::one_line(&state, 16);
         *s = state.clone();
+        g.unanswered.remove(&id);
         let role = *role;
         let session = g.session.clone();
         let host = g.host.clone();
@@ -1912,10 +2016,22 @@ pub(crate) mod tests {
         take_sent(&w.a, &w.b.key.public());
         let s = input(&w, &w.b.key, "bob", &g, "hi");
         w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "hi".into());
+        // Sent again while it waits (a guest that joined again after its link closed, its receipt lost): its receipt
+        // again, and it waits once.
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "hi".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued", "queued"], "{r:?}");
+        assert_eq!(waiting(&w).len(), 1);
+        // Once it no longer waits, a replay is refused.
+        let code = waiting(&w)[0].code.clone();
+        w.a.ignore(&code).unwrap();
+        take_sent(&w.a, &w.b.key.public());
         w.a.take_guest_send(w.b.key.public(), A_LINK, s, "hi".into());
         let r = receipts(&take_sent(&w.a, &w.b.key.public()));
-        assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued", "refused"], "{r:?}");
-        assert!(r[1].2.contains("already received"), "{r:?}");
+        assert!(r.len() == 1 && r[0].1 == "refused" && r[0].2.contains("already received"), "{r:?}");
+        let s = input(&w, &w.b.key, "bob", &g, "hi");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "hi".into());
+        take_sent(&w.a, &w.b.key.public());
         let mut old = input(&w, &w.b.key, "bob", &g, "hi").body;
         old.sent_at -= grant::SKEW_MS + 1000;
         let old = joined::sign(old, &w.b.key, &grant::domain(&w.a.team_state().unwrap()));

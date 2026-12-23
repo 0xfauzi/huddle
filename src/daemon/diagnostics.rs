@@ -172,14 +172,17 @@ impl Daemon {
             Ok(b) if b.rows.is_empty() => out.push("Approval record: no rows".into()),
             Ok(b) => {
                 let fails = approval::chain_failures(&b);
-                let n = b.rows.len();
+                let n = match b.rows.len() {
+                    1 => "1 row".to_string(),
+                    n => format!("{n} rows"),
+                };
                 match fails.first() {
                     None => out.push(format!(
-                        "Approval record: {n} rows, chain intact through row {}",
+                        "Approval record: {n}, chain intact through row {}",
                         b.rows.last().map_or(0, |r| r.seq)
                     )),
                     Some(f) => out.push(format!(
-                        "Approval record: {n} rows, chain broken at row {}: {}",
+                        "Approval record: {n}, chain broken at row {}: {}",
                         f.seq.map_or_else(|| "head".to_string(), |s| s.to_string()),
                         f.detail
                     )),

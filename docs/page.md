@@ -81,8 +81,8 @@ their rules, starts a session, and looks after this computer.
   `page.html` with the nonce): `api.js` (every call to Huddle, one function per action, written down in
   `docs/page-api.md`; the token lives only here), `page.js` (the project day and sessions), `draw.js` (pieces the new
   screens share: sentences with changeable words, the window's code, strands, the colours of people), `start.js`,
-  `team.js`, `computer.js`, `day.js` (what the project day gains), `stopped.js` (Huddle stopped, or starting again)
-  and `passkey.js` (confirming with a passkey where there is no screen).
+  `team.js`, `computer.js`, `day.js` (what the project day gains), `rights.js` (rights and checks), `stopped.js`
+  (Huddle stopped, or starting again) and `passkey.js` (confirming with a passkey where there is no screen).
 - **Start.** A computer in no team: your strand comes in and forks into "Start a team" and "Join a team". Every step has
   a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
@@ -110,6 +110,16 @@ their rules, starts a session, and looks after this computer.
   but has sent nothing is dotted, with an open ring, and says the one step left); the settings people change, as
   sentences; health in one line unless something waits; and, behind "Less often", the rare settings, the record of
   approvals with a check of a copy someone sent, leaving the team, and taking Huddle off.
+- **Rights and checks** (`rights.js`). "Who may do what" on the team: today's clock, a strand per person, each right a
+  thread off it (above, what they may do in your sessions, in their colour; below, what you may do in theirs; fine for
+  watching, middle for approving, thick for driving), running past now to a ring where it ends; taken back is a cut,
+  ran out bends back. A right is given by a sentence (who, what, one open session or the whole project, for how long up
+  to `grants.max_hours`), confirmed in Huddle's window; one is taken back from the clock at once, or all to a person,
+  or all. The person panel holds their rights on a short clock, how their agents' messages are handled (stricter at
+  once, looser through the window) and reaching their computers now. This computer gains the report read before it is
+  saved (verbatim, with what was taken out), a check of a record from a file, and the keys for a relay server. The
+  project panel lets someone change it, takes a repository out or ends it through the window, saying first which rules
+  go. Checked by clicks on three daemons: `tests/e2e/page_rights_ui.py`.
 - **The project day** gains "New project", the project's repositories under its people with a panel (people as strands
   joining the project's bundle, computers not in yet, repositories, the rules before an agent acts as a sentence, ending
   the project), a "New session" row, "This week" above "Earlier", refusing a request with a note, and a request that
@@ -141,7 +151,26 @@ their rules, starts a session, and looks after this computer.
 ## Writing to many, and all held at once (phase 9)
 
 What only the terminal could do before, the page now asks Huddle for (routes in `docs/page-api.md`, "Writing and held
-messages"; `src/daemon/web/write.rs`). The screens are designed apart; this is what Huddle does under them.
+messages"; `src/daemon/web/write.rs`), and the screens show it (`src/web/write.js`, as designed in "How far it goes":
+your line runs from the left toward each session's strand and stops where the message will stop or stopped).
+
+- **Screens.** Write opens in the one right-hand panel from "Write to them" on a project, "Write to it" on a session's
+  page, "Write to everyone" on Team and "Write to bob" on a person, with that choice made. Before sending, one row per
+  session that would get it, grouped as in the project and "Outside" it, each with what would happen there; pressing a
+  row takes it out or puts it back, and the day dims the strands left out. After, the same rows say what did happen,
+  and change in place as the other computers tell. Where nobody of a person runs, "Write to dana instead" writes to
+  their Huddle page (choice `page`). "N messages from teammates are held for you" on Team opens Held for you: each
+  held message whole, "Pass on all N" (one window that lists them) and "Refuse all N" (asked once on the page, no
+  window). A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
+  "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
+  refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
+  earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
+- **Where the screens differ from the design pictures.** Real session names are longer than the samples
+  ("cache-warmup-claude"): the joint moves left, down to the designer's minimum, so a name stays on one line. Write
+  opened from Team has no project to group by, so it lists without "Outside". A file that is not text stays listed
+  with "Take off" under the error, as the design's words say ("Send waits until it is taken off"), where the picture
+  had left it out. The answered-you wait does not repeat what it answers (the answer panel shows it). A held bar of a
+  teammate's on the day is in that teammate's colour, black only for what waits for you.
 
 - **Whom.** One session, several, everything a person runs now, everyone in a project now, or everyone in the team now.
   The page names them as choices (a session, a person, a project, everyone), never as `person/*`, `repo:` or `*`; Huddle
