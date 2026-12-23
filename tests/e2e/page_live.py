@@ -280,7 +280,7 @@ def part_live_last():
         until(lambda: "api" in P.cli("bob", "project") and "api" in P.cli("carol", "project"), 30)
         # api's rule: commands wait for carol
         P.in_terminal("alice", "grant", "carol", "approve", "--project", "api", "--for", "1h")
-        P.in_terminal("alice", "gate", "set", "api", "class:shell", "--approver", "carol")
+        P.in_terminal("alice", "gate", "set", "api", "class:shell", "--approver", "carol", "--wait", "30s")
         P.click("alice", "Close")
 
         # the New session row, with a folder typed whole (a long temporary path)
@@ -408,11 +408,15 @@ def part_live_last():
             # the day's lane of that Claude Code opens its one session
             lane = until(lambda: js(P, w, "document.querySelector('#p9 .cv-ln')?.getAttribute('aria-label')||null"), 30)
             P.click(w, lane, ms=30000)
-            until(lambda: "Ended yesterday at" in P.text(w), 30)
+            # its end with its day: the guest's "Ended yesterday at", the host's (who can go live with it again)
+            # "Claude last worked in it yesterday at"
+            said = "Ended yesterday at" if w == "bob" else "yesterday at"
+            until(lambda: said in P.text(w) and "Show the head" in P.text(w), 30)
             t = P.text(w)
-            P.check(f"{w} opens yesterday's session: {whose}, its turns, ended yesterday",
-                    whose in t and "No turns yet" not in t and "Show the head" in t and "Ended yesterday at" in t
-                    and (w == "alice" or "on your computer" not in t), t[:1500])
+            P.check(f"{w} opens yesterday's session: {whose}, its turns, when it ended or last worked, yesterday",
+                    whose in t and "No turns yet" not in t and "Show the head" in t and said in t
+                    and "It runs in" not in t and (w == "alice" or "on your computer" not in t), t[:1500])
+            time.sleep(1.5)  # the columns' move from the day's to the session's (620 ms) is over
             P.shot(w, f"{w}-yesterdays-session")
     except Exception as e:
         P.check("the last round's story ran to its end", False, repr(e)[:600])
