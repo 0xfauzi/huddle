@@ -56,15 +56,87 @@ fn duration(minutes: u64) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
 
+/// The rights in plain words, as the page says them.
+fn right_words(right: Right) -> &'static str {
+    match right {
+        Right::WatchFull => "watch in full",
+        Right::Approve => "approve commands",
+        Right::Drive => "drive",
+    }
+}
+
+/// See `Daemon::session_words`.
+pub(super) fn page_name(
+    label: &str,
+    agent: &str,
+    repo: Option<&str>,
+    line: Option<&crate::history::Line>,
+    files: &[String],
+) -> String {
+    let short: String = match agent {
+        "claude-code" | "claude-desktop" => "claude".into(),
+        a => a.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect(),
+    };
+    let mut l = label.trim().to_string();
+    if !short.is_empty()
+        && let Some(i) = l.rfind(&format!("-{short}"))
+        && i > 0
+    {
+        let rest = &l[i + 1 + short.len()..];
+        if rest.is_empty() || (rest.starts_with('-') && rest.len() > 1 && rest[1..].chars().all(|c| c.is_ascii_digit()))
+        {
+            l.truncate(i);
+        }
+    }
+    if !l.is_empty() {
+        return l;
+    }
+    let asked = line
+        .filter(|x| x.kind == "prompt" || x.kind == "status")
+        .map(|x| x.text.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default();
+    if !asked.is_empty() {
+        let q = if asked.chars().count() > 40 {
+            format!("{}\u{2026}", asked.chars().take(38).collect::<String>().trim_end())
+        } else {
+            asked
+        };
+        return format!("\u{201c}{q}\u{201d}");
+    }
+    let repo = repo.and_then(|r| r.rsplit('/').next()).filter(|r| !r.is_empty());
+    let mut names: Vec<&str> = Vec::new();
+    for f in files {
+        let n = f.rsplit('/').next().unwrap_or(f);
+        if !names.contains(&n) {
+            names.push(n);
+        }
+    }
+    let on = match names.len() {
+        0 => String::new(),
+        1 => names[0].to_string(),
+        2 => format!("{} and {}", names[0], names[1]),
+        n => format!("{}, {} and {} more", names[0], names[1], n - 2),
+    };
+    let agent = crate::agent::display_name(agent);
+    match (on.is_empty(), repo) {
+        (false, Some(r)) => format!("the session on {on} in {r}"),
+        (false, None) => format!("the session on {on}"),
+        (true, Some(r)) if !agent.is_empty() => format!("{agent} in {r}"),
+        (true, Some(r)) => format!("the session in {r}"),
+        (true, None) if !agent.is_empty() => agent.to_string(),
+        (true, None) => "a session".to_string(),
+    }
+}
+
 fn explain(right: Right, grantee: &str) -> String {
     match right {
         Right::WatchFull => format!(
-            "watch-full: {grantee} sees the prompts, commands, file edits and tool output of those sessions as they \
-             happen, including any secrets in them. Huddle keeps none of it on disk. While you host a session with \
-             `huddle host`, guests also see Claude's replies in it."
+            "Watch in full: {grantee} sees the prompts, commands, file edits and tool output of those sessions as they \
+             happen, including any secrets in them. Huddle keeps none of it on disk. While you host a session, \
+             guests also see Claude's replies in it."
         ),
-        Right::Approve => format!("approve: {grantee} may answer approval requests from those sessions."),
-        Right::Drive => format!("drive: {grantee} may send prompts into those sessions."),
+        Right::Approve => format!("Approve commands: {grantee} may answer approval requests from those sessions."),
+        Right::Drive => format!("Drive: {grantee} may send prompts into those sessions."),
     }
 }
 
@@ -127,19 +199,20 @@ impl Daemon {
         let until = util::now_ms().saturating_add(minutes_ms(plan.minutes));
         let endpoints: Vec<EndpointId> = plan.to.iter().map(|p| p.endpoint).collect();
         let machines = team.as_ref().map(|t| shown(t, &endpoints)).unwrap_or_default();
-        let (grantee, r) = (&plan.grantee, right.as_str());
+        let (grantee, r, plain) = (&plan.grantee, right.as_str(), right_words(right));
         let had = team.as_ref().and_then(|t| {
             self.live_same(&grant::domain(t), grantee, right, &plan.project.id, plan.session.as_ref().map(|s| &s.0))
         });
         if let Some(had) = had {
             let until = until.max(had.expires_at);
             return ConfirmText {
-                action: format!("Let {grantee} keep {r} over {scope} for longer"),
+                action: format!("Let {grantee} {plain} in {scope} for longer"),
                 command: format!("{CLI} grant {grantee} {r} ..."),
                 body: format!(
-                    "Someone at this computer asked to give {grantee} the right {r} over {scope} again. {grantee} has \
-                     it until {} already: it would last until {} instead, as one right.\n\n{}\n\n{grantee}'s \
-                     machines that get it: {}\n\nYou can take it back at any time with `{CLI} revoke`.",
+                    "Someone at this computer asked to let {grantee} {plain} in {scope} again. {grantee} may \
+                     already, until {}: it would last until {} instead, as one right.\n\n{}\n\n{grantee}'s \
+                     machines that get it: {}\n\nYou can take it back at any time, on Huddle's page or \
+                     with `{CLI} revoke`.",
                     hhmm(had.expires_at),
                     hhmm(until),
                     explain(right, grantee),
@@ -148,11 +221,12 @@ impl Daemon {
             };
         }
         ConfirmText {
-            action: format!("Give {grantee} {r} over {scope}"),
+            action: format!("Let {grantee} {plain} in {scope}"),
             command: format!("{CLI} grant {grantee} {r} ..."),
             body: format!(
-                "Someone at this computer asked to give {grantee} the right {r} over {scope} for {}, until {}.\n\n{}\n\n\
-                 {grantee}'s machines that get it: {}\n\nYou can take it back at any time with `{CLI} revoke`.",
+                "Someone at this computer asked to let {grantee} {plain} in {scope} for {}, until {}.\n\n{}\n\n\
+                 {grantee}'s machines that get it: {}\n\nYou can take it back at any time, on Huddle's page or \
+                 with `{CLI} revoke`.",
                 duration(plan.minutes),
                 hhmm(until),
                 explain(right, grantee),
@@ -163,9 +237,29 @@ impl Daemon {
 
     fn scope_text(&self, plan: &Plan) -> String {
         match &plan.session {
-            Some((_, label, _)) => format!("your session {label} on {} (project {})", self.machine, plan.project.name),
+            Some((scope, label, _)) => format!(
+                "your session {} on {} (project {})",
+                self.session_words(&scope.session, label),
+                self.machine,
+                plan.project.name
+            ),
             None => format!("every session of yours in project {}", plan.project.name),
         }
+    }
+
+    /// A session of this computer's named as the page names it (rights.js `sname`): its label less its agent's suffix,
+    /// else what was asked in it, in quotes, else the files it changed, else its agent and repository. Never the end
+    /// of its id: a person reading the window knows the session by what the page showed them.
+    pub(super) fn session_words(&self, id: &str, label: &str) -> String {
+        self.page_session(id).unwrap_or_else(|| page_name(label, "", None, None, &[]))
+    }
+
+    /// `session_words` for a session of the last two weeks here, if the page could show it.
+    fn page_session(&self, id: &str) -> Option<String> {
+        let now = util::now_ms();
+        let v = self.view(Some(now - 14 * 86_400_000), None, None).ok()?;
+        let s = v.sessions.into_iter().find(|s| s.id == id)?;
+        Some(page_name(&s.label, &s.agent, s.repo.as_deref(), s.line.as_ref(), &s.files))
     }
 
     /// Works out the grant `huddle grant` asks for, or says why it can't be given.
@@ -371,14 +465,16 @@ impl Daemon {
         };
         let g = self.inner.lock().unwrap();
         if let Some((key, label)) = g.store.activity_session_key(s)? {
-            // A session with no name is called as the page calls it: its agent and the end of its id.
-            let unnamed = || {
+            // A session with no name is called as the page calls it (`page_name`): what was asked in it, the files it
+            // changed, or its agent and repository; its agent and the end of its id only if the page has never seen it.
+            let named = if label.is_empty() { name_of(&g, &key) } else { Some(label) };
+            let repo = self.repo_of_session(&g, &key, s);
+            drop(g);
+            let label = named.or_else(|| self.page_session(s)).unwrap_or_else(|| {
                 let agent = key.split_once(':').map_or("", |(a, _)| a);
                 let tail: String = s.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
                 format!("{} {}", crate::agent::display_name(agent), tail.to_lowercase())
-            };
-            let label = if label.is_empty() { name_of(&g, &key).unwrap_or_else(unnamed) } else { label };
-            let repo = self.repo_of_session(&g, &key, s);
+            });
             return Ok((key, s.to_string(), label, repo));
         }
         let name = match s.split_once('/') {
@@ -859,6 +955,27 @@ fn name_of(g: &Inner, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_is_named_as_the_page_names_it() {
+        use crate::history::Line;
+        let line = |kind: &str, text: &str| Line { kind: kind.into(), text: text.into() };
+        assert_eq!(page_name("retry-timeouts-claude", "claude-code", None, None, &[]), "retry-timeouts");
+        assert_eq!(page_name("retry-timeouts-codex-2", "codex", None, None, &[]), "retry-timeouts");
+        assert_eq!(page_name("api-claude-x", "claude-code", None, None, &[]), "api-claude-x");
+        let asked = line("prompt", "Make 409 final,   and add a test that fails without the change.");
+        assert_eq!(
+            page_name("", "claude-code", Some("acme/api"), Some(&asked), &[]),
+            "\u{201c}Make 409 final, and add a test that fa\u{2026}\u{201d}"
+        );
+        let files = ["src/a.rs".to_string(), "src/b.rs".into(), "lib/a.rs".into(), "c.rs".into()];
+        assert_eq!(
+            page_name("", "codex", Some("acme/api"), None, &files),
+            "the session on a.rs, b.rs and 1 more in api"
+        );
+        assert_eq!(page_name("", "claude-code", Some("acme/api"), None, &[]), "Claude Code in api");
+        assert_eq!(right_words(Right::WatchFull), "watch in full");
+    }
     use crate::{
         config::Config,
         git::GitInfo,
