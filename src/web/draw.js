@@ -38,7 +38,7 @@ D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),v
 D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);return i};
 /* the code for Huddle's window, shown where it was asked for */
 D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
-   the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',D.lnk('Hide the code',hide)]:null));
+   the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));
 /* are you sure: for what cannot be undone */
 D.sure=(q,more,yes,doIt,keep,onKeep)=>h('div',{cls:'sure',role:'group','aria-label':q},h('p',{},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},D.btn(yes,doIt),D.btn(keep,onKeep,'k o')));
 
@@ -190,8 +190,11 @@ D.ribbonPath=(pts,o={})=>{const fl0=o.flat||'';
  const f=p=>p[0].toFixed(1)+' '+p[1].toFixed(1),e=pts[pts.length-1],s=pts[0],fl=o.flat||'',r=q=>(q.w/2).toFixed(2);
  return'M'+L.map(f).join('L')+(/end|both/.test(fl)?'L':`A${r(e)} ${r(e)} 0 0 0 `)+f(R[R.length-1])+'L'+R.reverse().map(f).join('L')+(/start|both/.test(fl)?'L':`A${r(s)} ${r(s)} 0 0 0 `)+f(L[0])+'Z'};
 D.ribbon=(pts,who,o={})=>pts.length<2?null:tag(sv('path',{d:D.ribbonPath(pts,o),style:`fill:${ink(who,o)}`}),who,'tm-s'+(o.cls?' '+o.cls:''));
-/* bumps9: moments of work at xs (a position, or [position, weight 0 to 1]); where they crowd they merge into one swell instead of adding up */
-D.bumps=(x,xs,a,s)=>Math.min(a,xs.reduce((v,b)=>v+a*(b[1]??1)*Math.exp(-(((x-(b[0]??b))/s)**2)),0));
+/* bumps9: moments of work at xs (a position, or [position, weight 0 to 1]); where they crowd they merge into one swell instead of adding up.
+   The cap is soft (THEME 1): up to .6 of the swell a bell is as it is, above it the sum bends smoothly towards 1.15 of it, so
+   crowded bells round over into one swell and never stand as a flat plateau with shoulders (a stretched hexagon) */
+D.soft=(v,a)=>{const k=.6*a,c=.55*a;return v<=k?v:k+c*Math.tanh((v-k)/c)};
+D.bumps=(x,xs,a,s)=>D.soft(xs.reduce((v,b)=>v+a*(b[1]??1)*Math.exp(-(((x-(b[0]??b))/s)**2)),0),a);
 
 /* ---- a person ---- */
 /* STRAND WITH SWELLS (thread9, and a person's row in team()). A hair from x0 to x1 that rises to the session weight
