@@ -241,15 +241,17 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
  const typed=D.field('sm mono','Another folder, as its full path',{placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
- const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];
- const said=ck&&!ck.error?(ck.wait?`Checking ${ck.path}\u2026`:ck.repo?(repos.includes(ck.repo)?`${ck.path} holds ${ck.repo}, a repository of ${P.name}.`:`${ck.path} holds ${ck.repo}, which is not a repository of ${P.name}: its session would not show here.`):`${ck.path} is a folder here, with no repository Huddle knows by its remote: its session would belong to no project.`):'';
+ const said=ckSaid(P,ck);
  box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(D.btn(`Start in ${ck.path}`,()=>{pick({n:ck.path});/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
+/* what the check found, in a sentence */
+function ckSaid(P,ck){if(!ck||ck.error)return'';const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];
+ return ck.wait?`Checking ${ck.path}\u2026`:ck.repo?(repos.includes(ck.repo)?`${ck.path} holds ${ck.repo}, a repository of ${P.name}.`:`${ck.path} holds ${ck.repo}, which is not a repository of ${P.name}: its session would not show here.`):`${ck.path} is a folder here, with no repository Huddle knows by its remote: its session would belong to no project.`}
 /* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
 async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
  /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
- try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:r.path||p,repo:r.repo||null,ok:true,typed:true}}catch(e){ui.checked={error:e.message}}C.redraw();
- /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||C.$('#fold9 .ft9')?.nextElementSibling?.firstChild?.textContent||'')}
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,repo:r.repo||null,ok:true,typed:true}/* named as typed: the button says what the person wrote */}catch(e){ui.checked={error:e.message}}C.redraw();
+ /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||ckSaid(P,ui.checked))}
 
 /* ---------- this week ---------- */
 /* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */
