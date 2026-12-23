@@ -2101,6 +2101,7 @@ impl Daemon {
                             removed: f.removed,
                             shape: f.shape,
                             at: None,
+                            whole: f.whole,
                         })
                         .collect();
                     self.live_emit(run, &mut st, Event::Notice { kind: "files".into(), text, turn: Some(turn), files });
@@ -4099,8 +4100,15 @@ mod tests {
                     added: Some(i as i64),
                     removed: Some(1),
                     shape: None,
+                    whole: None,
                 },
-                crate::history::FileRow { path: "/etc/shadow".into(), added: Some(1), removed: Some(0), shape: None },
+                crate::history::FileRow {
+                    path: "/etc/shadow".into(),
+                    added: Some(1),
+                    removed: Some(0),
+                    shape: None,
+                    whole: None,
+                },
             ];
             db.snap_after(t, "tree", 1, &files, 1).unwrap();
             db.set_reply(t, &format!("reply {i}")).unwrap();
@@ -4165,7 +4173,8 @@ mod tests {
                     added: Some(7),
                     removed: Some(1),
                     shape: None,
-                    at: None
+                    at: None,
+                    whole: None
                 }]
             );
             assert_eq!(t.hidden_files, 2);
@@ -4508,6 +4517,7 @@ mod tests {
                     removed: None,
                     shape: None,
                     at: None,
+                    whole: None,
                 })
                 .collect(),
             ..Default::default()

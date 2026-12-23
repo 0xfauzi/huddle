@@ -318,7 +318,7 @@ function proto8(t, ports, o) {
     W.firstLines ||= {}; for (const k of ks) W.firstLines[`${sid}|${F[k]}`] ||= q.d[k].filter(l => l.t !== '-' && l.t !== '~').map(l => l.s);
     return { turn: { id: q.id, session: sid, source: q.via || q.by === 'alice' ? 'host' : 'guest', by: q.via || q.by === 'alice' ? null : q.by, suggested_by: q.via ? q.by : null, started_at: st, ended_at: last ? null : Math.min(HM(next.at) - 30000, st + 4 * MIN), how: last ? null : 'done',
       prompt: q.text, reply: q.long ? q.long.join('\n\n') : q.said, lines: 'counted', snap_ms: 40, hidden_files: 0, more_files: 0, more_tools: 0 },
-      tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length, shape: shapeOf(q.d[k]) })) };
+      tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length, shape: shapeOf(q.d[k]), whole: wholeOf(T, i, k, F[k]) })) };
   });
   W.detail = { [sid]: P => ({ session: sid, role: P === 'alice' ? 'host' : 'guest', turns: full, older_turns: 0 }) };
   const L = T.at(-1), lat = HM(L.at), people = ['alice', 'bob', 'carol'];
@@ -343,6 +343,19 @@ function proto8(t, ports, o) {
   if (o.st === 'held') { W.messages.push({ id: 'm8', dir: 'received', from: 'eli/faster-ci', to: 'alice/error-pages', body: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02'), stage: 'held', from_session: 'faster-ci', to_session: 'error-pages' }); W.waiting.alice.push({ kind: 'held', id: 'm8', session: 'error-pages', from: 'eli/faster-ci', text: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02') }); }
 }
 
+// the whole file after turn i as the host's Huddle sends it (live.rs whole_shape): the lines of the stub's whole file
+// (what /api/diff gives with whole), each said with the turn that wrote it, K turns back, or as from before
+const wholeOf = (T, i, k, path) => {
+  const d = T[i].d[k], kept = d.filter(l => l.t !== '-' && l.t !== '~'), first = kept[0]?.n || 1;
+  const head = path.endsWith('retry.rs') ? RETRY_HEAD : T.slice(0, i).flatMap(q => (q.d[k] || []).filter(l => l.t !== '-' && l.t !== '~').map(l => l.s)).filter((x, j, a) => a.indexOf(x) === j && !kept.some(l => l.s === x));
+  const pre = head.slice(-(first - 1)).map((s0, j, a) => ({ n: first - a.length + j, t: ' ', s: s0 })).filter(l => l.n > 0);
+  const every = [...pre, ...kept], hot = every.filter(l => l.t === '+').map(l => l.n);
+  const all = every.filter(l => hot.length ? hot.some(n => Math.abs(n - l.n) <= 6) : l.n <= 20).slice(0, 80); if (!all.length) return undefined;
+  const back = w => { for (let j = i - 1; j >= Math.max(0, i - 8); j--) if ((T[j].d[k] || []).some(l => l.t === '+' && l.s.trim() === w)) return i - j; return 0; };
+  const one = l => { const ind = Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length), len = Math.min(160, l.s.trim().length), b = l.t === '+' ? 0 : l.s.trim() ? back(l.s.trim()) : 0;
+    return l.t === '+' ? `+${ind}.${len}` : b ? `^${b}.${ind}.${len}` : `=${ind}.${len}`; };
+  return all.flatMap((l, j) => j === 0 || l.n !== all[j - 1].n + 1 ? [...(j ? ['~'] : []), `@${l.n}`, one(l)] : [one(l)]).join(' ');
+};
 // the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
 // as the guest's Huddle keeps it (live.rs shape_of_diff): each part starts with where it starts in the file (@OLD.NEW)
 const shapeOf = ls => ls.slice(0, 60).flatMap((l, i, a) => { const one = l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`; return (i === 0 || a[i - 1].t === '~') && l.t !== '~' && l.n ? [`@${l.n}.${l.n}`, one] : [one]; }).join(' ') || undefined;
