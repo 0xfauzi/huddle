@@ -433,7 +433,7 @@ S.feed=St=>{ME=C.me();const sid=St.sid,s=sessOf(sid),own=s?s.mine:!!leftOf(sid);
   end:p=>{const r=own?hostEnd(M,p):guestEnd(M,p);if(r&&innerWidth<560)r.phrase=short(r.phrase);return r},
   where:()=>null,
   /* a phone's width: the room the longest strand end needs on one line (its name, 6 px, its words, the dots before) */
-  endW:()=>{const R=RULER||(RULER=document.createElement('canvas').getContext('2d'));let m=0;for(const l of M.lanes){const r=St.x9.end(l.p);if(!r?.phrase||l.may&&!r)continue;R.font='600 17px Host';const a=R.measureText(l.p===me()?'You':l.p).width;R.font='400 15px Host';m=Math.max(m,a+6+R.measureText(r.phrase).width)}return m?m+56:0},
+  endW:()=>{const R=RULER||(RULER=document.createElement('canvas').getContext('2d'));let m=0;for(const l of M.lanes){const r=St.x9.end(l.p);if(!r||!r.phrase&&!r.act)continue;R.font='600 17px Host';const a=R.measureText(l.p===me()?'You':l.p).width;/* with a pill, a phone shows the name and the pill, not the words */if(r.act){R.font='600 15px Host';m=Math.max(m,a+10+R.measureText(r.act.textContent||'').width+36)}else{R.font='400 15px Host';m=Math.max(m,a+6+R.measureText(r.phrase).width)}}return m?m+56:0},
   leave:()=>M.j?.joined?['Leave',async()=>{try{const r=await A.guestLeave();UI.sent.set('leftAt:'+sid,Date.now());C.say(r.said||'You left.')}catch(e){C.say(e.message)}HKEY='';C.redraw()}]
    :own&&M.Hh?['Stop hosting',()=>ask(M.sid,A.hostEnd(M.sid),r=>{note(M.sid,'stopped');MEM.gone.set(M.sid,Date.now());C.say(r.said||'')})]:null,
   note:n=>own&&n.w?waitNote(M,n.w,W.indexOf(n.w)===0,W.length>1?`${W.indexOf(n.w)+1} of ${W.length}`:null):noteEl({by:n.by,at:n.at||Date.now(),text:n.text},[h('small',{},`Waiting for ${M.host||'the host'}`)]),

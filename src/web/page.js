@@ -226,7 +226,7 @@ const arrivedNow=()=>!me()&&S.live&&S.joined[ME]!=null&&U.level==='session'&&(['
 /* the earlier turns unfolded (prototype arrive-open): each as wide as a question of a dozen words, the drawing scrolls and the newest stand in view */
 const wideOpen=()=>U.unfold&&!TINY()&&arrivedNow()&&S.turns.length>1;
 const waitPast=()=>!me()&&S.live&&S.joined[ME]!=null&&['getting','from-now','off','none','old'].includes(S.eState)&&!TINY();
-function widths(){const W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,n=Math.max(1,S.turns.length),now=W<600?Math.max(140,Math.min(W*.7,S.x9?.endW?.()||0)):sm?Math.max(W<520?150:190,W*.3,Math.min(W*.5,S.x9?.endW?.()||0)):(!TINY()&&arrivedNow()?Math.min(372,W*.26):Math.min(340,W*.24));let g=sm?16:172,free=W-g-pad-now,strip=sm?Math.max(14,Math.min(30,W*.035)):46;
+function widths(){const W=$('#scroll').clientWidth,sm=W<900,pad=sm?16:28,n=Math.max(1,S.turns.length),now=W<600?Math.max(140,Math.min(W*.7,n>1?W-272:W,S.x9?.endW?.()||0)):sm?Math.max(W<520?150:190,W*.3,Math.min(W*.5,S.x9?.endW?.()||0)):(!TINY()&&arrivedNow()?Math.min(372,W*.26):Math.min(340,W*.24));let g=sm?16:172,free=W-g-pad-now,strip=sm?Math.max(14,Math.min(30,W*.035)):46;
  if(waitPast()){const pre=Math.max(0,free-n*Math.min(300,free*.36));g+=pre;free-=pre}
  /* whole columns fill the view once it is scrolled to the newest, so none is cut at its edge */if(wideOpen()){const cw=free/Math.max(1,Math.floor(free/236));if(cw*n>free+1)return[g,...S.turns.map(()=>cw),now]}
  const F=foldN();if(F){const fw=W<900?170:230,cur=Math.min(270,(free-fw)*.4),each=(free-fw-cur)/Math.max(1,n-F-1);return[g,...S.turns.map((t,i)=>i<F?fw/F:i===n-1?cur:each),now]}
