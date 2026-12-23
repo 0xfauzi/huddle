@@ -21,18 +21,20 @@ K.dayOf=(days,ms)=>{if(ms<days[0].at)return-1;for(let i=0;i<days.length;i++)if(m
    otherwise never before midnight. And the drawing is the page: today's first work (a session, a join, the team's
    start) stands near the left of today's part, never two hours of empty hair with every strand crowded at now. When
    it all began minutes ago (three sessions since 03:59, at 04:00) the part starts just before it, a clock of minutes. */
-K.lead=(e,now)=>{const MIN=60000,m=K.midnight(now),span=Math.max(10000,(now-e)*1.05),need=Math.min(e-Math.min(MIN/4,(now-e)*.04),now-span);
+K.lead=(e,now,floor=10000)=>{const MIN=60000,m=K.midnight(now),span=Math.max(floor,(now-e)*1.05),need=Math.min(e-Math.min(MIN/4,(now-e)*.04),now-span);
  const q=span<12*MIN?0:span<HOUR?5*MIN:span<3*HOUR?15*MIN:HOUR;return q?Math.floor((need-m)/q)*q+m:need};
-K.first=(now,starts=[])=>{const m=K.midnight(now),eve=m-6*HOUR;let t=m+8*HOUR,lo=m,e=null;
+/* o.floor: the shortest today's part may be (the Team's: twenty minutes, as ?p9=team-first, DECISIONS 19) */
+K.TODAY=20*60000;
+K.first=(now,starts=[],o={})=>{const m=K.midnight(now),eve=m-6*HOUR;let t=m+8*HOUR,lo=m,e=null;
  for(const s of starts)if(s>=eve&&s<now)e=e==null?s:Math.min(e,s);
  for(const s of starts)if(s>=eve&&s<t&&s<now){t=Math.floor((s-m)/HOUR)*HOUR+m;if(s<m)lo=Math.min(lo,t)}
  let t0=Math.max(lo,Math.min(t,Math.floor((now-2*HOUR-m)/HOUR)*HOUR+m));
- if(e!=null&&e>=t0&&(e-t0)>(now-t0)*.16)t0=Math.max(t0,K.lead(e,now));
+ if(e!=null&&e>=t0&&(e-t0)>(now-t0)*.16)t0=Math.max(t0,K.lead(e,now,o.floor));
  return t0};
 /* the steps of today's labels: whole hours (every 2 or 4 where they crowd), or, on a clock of minutes, the first of
    1, 2, 5, 10, 15 or 30 minutes that leaves room between them */
-K.step=(pxh,tiny)=>{const gap=tiny?64:112;if(pxh*.5<gap)return pxh<22?4*HOUR:pxh<(tiny?44:64)?2*HOUR:HOUR;
- for(const s of[1,2,5,10,15,30])if(pxh*s/60>=gap)return s*60000;return HOUR};
+K.step=(pxh,tiny,least=1)=>{const gap=tiny?64:112;if(pxh*.5<gap)return pxh<22?4*HOUR:pxh<(tiny?44:64)?2*HOUR:HOUR;
+ for(const s of[1,2,5,10,15,30].filter(s=>s>=least))if(pxh*s/60>=gap)return s*60000;return HOUR};
 /* The clock from x0 to x1 (x1 is now). o.hist: the width of the 13 days (0: none), o.gap: the gap after them,
    o.t0: the first moment of today's part, o.from: a team younger than 13 days shows only the days since it began,
    o.tiny: a phone's clock, whose past days are too narrow for hours (each bead a morning or an afternoon). */
@@ -57,11 +59,13 @@ K.axis=(box,c,o={})=>{const hm=HUD.core.hm,D=HUD.draw,L=[];
   /* each Monday, with room to the first day and to the gap (the prototype's axis) */
   c.days.forEach((d,i)=>{const x=c.cell[i][0];if(i&&new Date(d.at).getDay()===1&&x-c.x0>(o.tiny?40:56)&&x<c.x0+c.histW-(o.tiny?20:44))L.push([x,String(new Date(d.at).getDate()),'st'])})}
  else L.push([c.tx0,o.startText||'Today','st']);
- const wd=t=>t.length*(o.em||7.6)+2,pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=K.step(pxh,o.tiny);
+ /* o.today: a short today (under two hours, early in the day) is named where it begins, as ?p9=team-first (DECISIONS 19) */
+ if(c.histW&&o.today&&c.now-c.T0<2*HOUR)L.push([c.tx0,'Today','st']);
+ const wd=t=>t.length*(o.em||7.6)+2,pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=K.step(pxh,o.tiny,o.least);
  /* a clock that reaches back past midnight names the midnight by its date */
  const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/step)*step+m0;t<c.now;t+=step){const x=c.X(t);if(x-c.tx0<(c.histW?o.first??(o.tiny?14:-1):wd('Today')+20)||c.nowX-x<(o.tiny?34:52)||hm(t)===hm(c.now))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
  /* a clock of minutes has no hour inside it: its first moment is named where today's part begins */
- if(c.now-c.T0<HOUR&&c.histW&&step>=HOUR)L.push([c.tx0,hm(c.T0),'st']);
+ if(c.now-c.T0<HOUR&&c.histW&&step>=HOUR&&!o.today)L.push([c.tx0,hm(c.T0),'st']);
  /* placed by draw.js: labels that would touch are left out, the first day's and now's last of all */
  D.axis(box,L,{y:o.y??4,em:o.em})};
 /* the now line and the fine line between the days and today */

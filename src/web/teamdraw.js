@@ -100,20 +100,21 @@ G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=n
 
 /* A young team's clock (its first three days): the team's own days, from its first moment to now, each day from 08:00
    (the first from when the team began) to midnight, with a fine line in each night. Nothing is drawn where nothing was.
-   Today's part starts at the day's first work (the team's start, a join, a session) a little before it, so that a team
-   begun minutes ago has its few minutes across the page, a clock of minutes; and when there was work today, today
-   takes at least half the width, however long the days before it were. */
-G.young=(M,nowX,tiny)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),start=Math.min(...M.people.map(p=>p.joined)),segs=[];
+   Today's part starts at the day's first work (the team's start, a join, a session) a little before it, but never less
+   than twenty minutes before now (?p9=team-first's 14:00 to 14:20), so three minutes of work are short, not stretched
+   over the page; and today always keeps the prototype's share of the width, the days before it what the 13 days take
+   on an older team's clock (DECISIONS 19), however long or early they were. */
+G.young=(M,nowX,tiny,full)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),start=Math.min(...M.people.map(p=>p.joined)),segs=[];
  const evs=[...M.people.map(p=>p.joined),...M.people.flatMap(p=>p.solos.map(s=>s.start)),...M.ropes.map(r=>r.start)].filter(t=>t&&t>=Math.max(m0,start)&&t<now);
  /* (only you, and nothing done yet: the prototype's first minutes, a short strand on today's hour) */
  const some=M.people.length>1||M.people.some(p=>p.solos.length)||M.ropes.length;
  for(let d=K.midnight(start);d<=m0;d=K.midnight(d+30*HOUR)){const first=d===K.midnight(start),today=d===m0;
   /* the first day from the hour the team began (the prototype's: 14:00 for a team begun at 14:18) */
   let a=first?Math.floor(start/HOUR)*HOUR:d+8*HOUR;for(const p of M.people)for(const r of p.hist||[])for(const[f]of r||[])if(f>=d&&f<a&&f>=start)a=Math.floor(f/HOUR)*HOUR;
-  if(today&&evs.length&&some){const e=Math.min(...evs);if(e<a)a=Math.floor(e/HOUR)*HOUR;if(e-a>(now-a)*.16)a=Math.max(a,K.lead(e,now))}
-  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-(some?10000:20*60000)),b])}/* (never shorter than ten seconds; twenty minutes while nothing is done) */
+  if(today&&evs.length&&some){const e=Math.min(...evs);if(e<a)a=Math.floor(e/HOUR)*HOUR;if(e-a>(now-a)*.16)a=Math.max(a,K.lead(e,now,K.TODAY))}
+  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-(today?K.TODAY:10000)),b])}/* (today never shorter than twenty minutes, as ?p9=team-first: DECISIONS 19) */
  const GAP=tiny?16:26,room=nowX-GAP*(segs.length-1),tl=segs.length-1,Ht=segs[tl][1]-segs[tl][0],Hp=segs.slice(0,tl).reduce((v,[a,b])=>v+(b-a),0);
- const wT=tl&&evs.length?Math.max(room*Ht/(Ht+Hp),room*.5):room*Ht/(Ht+Hp),ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
+ const wT=tl?room-Math.min(full,room*.4):room,ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
  const gaps=xs.slice(1).map(v=>v-GAP/2),k=ks[tl];
  const X=ms=>{if(ms<=segs[0][0])return 0;for(let i=0;i<segs.length;i++){const[a,b]=segs[i];if(ms<=b)return ms>=a?xs[i]+(ms-a)*ks[i]:gaps[i-1];}return nowX};
  return{x0:0,x1:nowX,now,days:K.days(now),cell:[],histW:0,gapW:0,tx0:0,nowX,gx:null,T0:segs[0][0],X,XD:X,XA:X,segs,xs,gaps,k,ks,some}};
@@ -122,7 +123,7 @@ G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
  const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al+(/st/.test(cl)?ind:0),b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl},t),x,4))};
  const wd=t=>t.length*(/\d/.test(t)?7.6:8.6)+4;lab(c.nowX,hm(c.now),'now',wd('00:00'));
  c.segs.forEach(([a,b],i)=>{const d=K.midnight(a),n=Math.round((m0-d)/86400000),t=n===0?'Today':n===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long'});lab(c.xs[i],t,'st',wd(t))});
- c.segs.forEach(([a,b],i)=>{const pxh=c.ks[i]*3600000,st=pxh<(tiny?40:56)&&pxh*.5<(tiny?64:112)?2*3600000:c.some?K.step(pxh,tiny):3600000,o0=new Date(a).getTimezoneOffset()*60000;
+ c.segs.forEach(([a,b],i)=>{const pxh=c.ks[i]*3600000,st=pxh<(tiny?40:56)&&pxh*.5<(tiny?64:112)?2*3600000:c.some?K.step(pxh,tiny,15):3600000,o0=new Date(a).getTimezoneOffset()*60000;
   for(let t=Math.ceil((a-o0)/st)*st+o0;t<b;t+=st){const x=c.X(t);if(t-a<Math.min(3600000*.6,(b-a)*.12)||c.nowX-x<(tiny?34:52)||hm(t)===hm(c.now))continue;lab(x,hm(t),'',wd('00:00'))}})};
 G.shown=new Set();/* the newcomers whose thread has been drawn in */
 G.draw=(M,o)=>{
@@ -137,26 +138,26 @@ G.draw=(M,o)=>{
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
  const histW=!M.young&&nd&&M.people.some(p=>p.hist.some(Boolean))?Math.round(full*Math.min(1,Math.max(nd,2.5)/13)):0,gapW=histW?(tiny?10:narrow?16:30):0;
  const starts=[];for(const p of M.people)for(const s of p.solos)starts.push(s.start);for(const r of M.ropes)starts.push(r.start);
- const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts),from:M.from,tiny}),X=c.X,todayX0=c.tx0;
+ const c=M.young?G.young(M,nowX,tiny,full):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts,{floor:K.TODAY}),from:M.from,tiny}),X=c.X,todayX0=c.tx0;
 
  /* ---- rows: one even pitch; a word over a group that is set apart ---- */
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
  const Y={},heads=[];let y=axisH+(M.ropes.length||M.people.some(p=>p.solos.length)?(narrow?40:56):26);
  groups.forEach((g,gi)=>{
-  if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?33:40)])}
+  if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?30:40)])}
   else if(gi&&g.kind==='rope')y+=narrow?24:40;/* room for the session's name over it */
   for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gDrv=sv('g',{}),gTop=sv('g',{});svg.append(gBack,gHair,gMid,gDrv,gTop);
  const ax=h('div',{cls:'tm-axis'});stage.append(ax);
- if(c.segs)G.yaxis(ax,c,tiny);else K.axis(ax,c,{tiny});
+ if(c.segs)G.yaxis(ax,c,tiny);else K.axis(ax,c,{tiny,least:15,today:true});
  K.lines(gBack,c,axisH-6,Hgt-(two?14:6));
  if(c.segs)for(const g of c.gaps)gBack.append(D.gap(g,axisH-6,Hgt-(two?14:6)));
 
  /* ---- weights (draw.js D.HAND, from the prototype's team()); where rows are closer, the braid is thinner ---- */
  const MH=D.M(tiny?'tiny':narrow?'narrow':'wide'),kb=P<60&&!tiny?.8:1;
- const hair=MH.hair,SW=MH.sw,BG=MH.drive*kb,TH=MH.in,HW=MH.pill,ramp=MH.ramp,JW=MH.join;
+ const hair=MH.hair,SW=MH.sw,BG=MH.drive*kb,TH=MH.in,HW=MH.pill,ramp=MH.ramp,JW=MH.join,CUTG=3.5;/* a strand cut by a decision ends this far before the centre of its bar: a clean gap of paper, as the prototype */
 
  /* ---- each session with more than one person: a braid between its people's rows (draw.js D.braid) ---- */
  const R={},span={};/* span: name -> the stretches of their strand a braid draws */
@@ -172,7 +173,7 @@ G.draw=(M,o)=>{
   /* (taken out while in it: their strand ends there; a session that had ended before ends as for anyone) */
   const members=mem.map(m=>{const n=m.name,p=by[n],rem=keep.has(n)||p.removed&&!m.left&&(r.end==null||r.end>=p.removed-MIN);
    const away=!rem&&!m.left&&r.end==null&&!p.online&&p.last!=null?Math.max(todayX0,c.XA(p.last)):null;
-   let to=rem?null:m.left?X(m.left):r.end!=null?X(r.end):null,stop=rem&&p.removed?Math.min(nowX,c.XA(p.removed)):away;
+   let to=rem?null:m.left?X(m.left):r.end!=null?X(r.end):null,stop=rem&&p.removed?Math.min(nowX,c.XA(p.removed))-CUTG:away;
    /* left so near now that the curve back to their row would run on past now into the names (a computer stopped,
       so it left the session as it went away): the strand stops there instead, flat, and away is said with a ring */
    if(m.left&&!rem&&to!=null&&(to>endX-JW||G.wentAway(m,p))){stop=Math.min(to,nowX);to=null}
@@ -197,10 +198,13 @@ G.draw=(M,o)=>{
  for(const n of rows){const p=by[n],yh=Y[n],col=D.col(n),mine=n===me;
   const xj=p.joined>c.days[0].at?c.XA(p.joined):0,xs=Math.max(0,xj);
   const xl=p.online||p.removed?null:p.last!=null?(p.last<c.days[0].at?0:c.XA(p.last)):null;
-  const xr=p.removed?Math.min(nowX,c.XA(p.removed)):null,stop=xr??endX;
-  const fresh=groups.some(g=>g.head==='new'&&g.names.includes(n))||groups.some(g=>g.names.includes(n)&&g.tier==='new');
+  const xr=p.removed?Math.min(nowX,c.XA(p.removed)):null,stop=xr!=null?xr-CUTG:endX;
   /* the days before today: a hair from the day they came, a pill over the hours of each day with work */
-  if(xs<todayX0-ramp){const x1=Math.min(todayX0-ramp+.5,xl??1e9);gHair.append(D.hair(xs,x1,yh,n,{M:MH,w:hair}));if(D.LOOK[n]?.pat)brk(`M${xs.toFixed(1)} ${yh}H${x1.toFixed(1)}`,D.LOOK[n].pat,gHair)}
+  /* (a strand that runs on into today is one path from the day they came to now, so the hair has one weight and one
+     shade across the gap; one that stopped before today ends there) */
+  const fresh=groups.some(g=>g.head==='new'&&g.names.includes(n))||groups.some(g=>g.names.includes(n)&&g.tier==='new');
+  const onePath=!fresh&&xs<todayX0-ramp&&(xl==null||xl>=todayX0-ramp)&&(xr==null||xr>=todayX0);
+  if(xs<todayX0-ramp&&!onePath){const x1=Math.min(todayX0-ramp,xl??1e9);gHair.append(D.hair(xs,x1,yh,n,{M:MH,w:hair}));if(D.LOOK[n]?.pat)brk(`M${xs.toFixed(1)} ${yh}H${x1.toFixed(1)}`,D.LOOK[n].pat,gHair)}
   if(!histW&&M.young)p.hist.forEach(r=>{for(const[f,t]of r||[]){if(f<c.T0)continue;const a=X(f),b=Math.max(X(t),a+HW);gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+1])}});
   if(histW)p.hist.forEach((r,i)=>{if(!r)return;for(const[f,t]of r){if(xl!=null&&c.XD(f)>xl)continue;const a=Math.max(c.XD(f),xs),b=Math.max(c.XD(t),a+HW*.9);
     gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+4])}
@@ -212,11 +216,16 @@ G.draw=(M,o)=>{
   /* today: a hair that swells over each session's work; your own session is the full thick band */
   const pts=[],x0=Math.max(xs,todayX0-ramp);
   for(const s of p.solos)s.xs=s.xs||s.moments.map(X);
+  if(onePath)for(let x=xs;x<x0-.01;x+=1.5)pts.push({x,y:yh,w:hair});
   for(let x=x0;x<=stop+.01;x+=1.5){let w=hair;
-   for(const s of p.solos){const a=X(s.start),b=s.end!=null?X(s.end):1e9,open=s.end==null||b>=nowX-.5;
-    if(x>=a-ramp&&x<=b+ramp){const u=Math.min(s.start<c.T0?1:K.sst((x-a)/ramp+1),open?1:K.sst((b-x)/ramp+1));
+   for(const s of p.solos){const b=s.end!=null?X(s.end):1e9,open=s.end==null||b>=nowX-.5,hairIn=xs<todayX0-ramp;
+    /* (a session that begins where the strand begins, with no room for the hair and the swell up before it: it is at
+       its full weight from the strand's first point, so its round end is the band's own height, never a smaller knob
+       butted against it; where the hair of the days before runs into it, it swells up from that hair, never cut square) */
+    const a=hairIn?Math.max(X(s.start),x0+ramp):X(s.start),full=!hairIn&&(s.start<c.T0||a-x0<ramp);
+    if(x>=a-ramp&&x<=b+ramp){const u=Math.min(full?1:K.sst((x-a)/ramp+1),open?1:K.sst((b-x)/ramp+1));
      if(mine){w=Math.max(w,hair+(BG-hair)*u);continue}
-     const bump=x>=a&&x<=Math.min(b,nowX)?K.bumps(x,s.xs,narrow||big?3.5:5,narrow||big?4:5)*(s.start<c.T0?1:K.sst((x-a)/ramp))*(open?1:K.sst((b-x)/ramp)):0;
+     const bump=x>=a&&x<=Math.min(b,nowX)?K.bumps(x,s.xs,narrow||big?3.5:5,narrow||big?4:5)*(full?1:K.sst((x-a)/ramp))*(open?1:K.sst((b-x)/ramp)):0;
      w=Math.max(w,hair+(SW-hair)*u+bump)}}
    pts.push({x,y:yh,w})}
   if(pts.length&&pts[pts.length-1].x<stop)pts.push({x:stop,y:yh,w:pts[pts.length-1].w});
@@ -235,12 +244,15 @@ G.draw=(M,o)=>{
   const ringOnPin=xl!=null&&xj>0&&xl-xs<2*MH.ring+MH.ringW+3;
   /* (where a braid ends at last seen, the braid says away: one ring, one grey hair) */
   if(xl!=null&&!(span[n]||[]).some(([,b])=>b>=xl-6)){const aw=D.away(Math.max(xl,xs+(ringOnPin?0:4)),yh,n,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
-  if(xr!=null&&!(span[n]||[]).length)gTop.append(D.cut(xr,yh,{half:9}));
-  if(xj>0&&!ringOnPin)gTop.append(D.pin(xs,yh,n,{M:MH}));
+  if(xr!=null&&!(span[n]||[]).length)gTop.append(D.cut(xr-2,yh,{half:9}));
+  /* (your own band that begins at full weight where your strand begins: its round end is the start, no pin sticking
+     out of it as a smaller knob) */
+  const bandAt=mine&&xs>=todayX0-ramp&&p.solos.some(s=>X(s.start)-x0<ramp&&X(s.start)>=x0-1&&(s.end==null||X(s.end)-X(s.start)>BG));
+  if(xj>0&&!ringOnPin&&!bandAt)gTop.append(D.pin(xs,yh,n,{M:MH}));
   /* a computer let in since you compared words: a black bar on the day it came */
   for(const m of p.machines||[])if(m.compared===false&&p.machines.some(z=>z.compared)&&m.joined>c.days[0].at&&histW){const x=c.XA(m.joined);gTop.append(D.wait(x,yh,{M:MH,hw:11-MH.waitOver,w:5}));bars.push({x,y:yh,w:5})}}
  /* taken out while in a session: the braid's strand ends flat where they were taken out, with a bar */
- for(const id in R){const{B,members}=R[id];for(const m of members)if(m.stop!=null&&by[m.name].removed){const e=D.cut(m.stop,B.laneY(m.name,m.stop),{half:9});if(o.flash==='out')e.classList.add('tg-cutin');gTop.append(e)}
+ for(const id in R){const{B,members}=R[id];for(const m of members)if(m.stop!=null&&by[m.name].removed){const e=D.cut(m.stop+CUTG-2,B.laneY(m.name,m.stop),{half:9});if(o.flash==='out')e.classList.add('tg-cutin');gTop.append(e)}
   /* in a session and away: the ring where Huddle last saw them, a grey hair on to their name */
   for(const m of members)if(m.stop!=null&&!by[m.name].removed&&!by[m.name].online){const yy=B.laneY(m.name,m.stop),aw=D.away(m.stop,yy,m.name,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}}
 
@@ -268,7 +280,12 @@ G.draw=(M,o)=>{
     before it reaches the receiver, or the first level point after that */
  const level=(id,x)=>{let x0=Math.max(todayX0,x-12);const o2=ownerOf(id);if(!o2?.rope)return x0;const B=o2.rope.B;
   for(;x0<x;x0+=1){const d=B.driverAt(x0);if(!d||Math.abs(B.laneY(d,x0+1)-B.laneY(d,x0-1))<.15)break}return Math.min(x0,x)};
- for(const l of M.msgs){const x0=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x0+12)),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+ /* where the sender's ink begins: their strand's first point and its round end (or the pin), a braid's first point */
+ const inkFrom=id=>{const o2=ownerOf(id);if(!o2)return-1e9;if(o2.rope){const B=o2.rope.B;return Math.min(...Object.values(B.pts).filter(q=>q.length).map(q=>q[0].x))}
+  const q=strand[o2.who]||[];return q.length?q[0].x+Math.max(q[0].w/2,MH.pin)+4:-1e9};/* (past the pin, so the thread's paper edge never bites it) */
+ for(const l of M.msgs){const x1=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x1+12)),x0=Math.min(x,Math.max(x1,inkFrom(l.from))),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+  /* (a message sent in a session's first minute, where the strand begins at or after the moment the thread would
+     leave it: the thread's foot is set on the strand's first ink, never in the air left of it, and never past the bar) */
   /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */
   /* (the sender's height and width at the x where the thread leaves, so that it leaves the strand's edge on a crossing too) */
   const held=l.held&&!l.passed,Tm=D.thread({x:x0,y:a.y,hw:a.hw},{x,y:b.y,hw:b.hw},l.who,{M:MH,held});
@@ -307,17 +324,19 @@ G.draw=(M,o)=>{
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */
  const HEAD={here:'Here, nothing in your projects today',away:'Away',new:`New in ${M.name}`};
- for(const[t,yy]of heads)stage.append(D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy));/* (at the names' x, just above the first name it heads, at every width) */
+ for(const[t,yy]of heads){const e=D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy);stage.append(e);
+  /* (at the names' x, just above the first name it heads; where the name column is too narrow for it on one line, a
+     phone, at the drawing's left edge over the strands, as the prototype's at 400: see place) */}
  const names=[];
  rows.forEach(n=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
   const r=D.who(n,narrow?'':s.d||'',{off,x:two?s.x:null,xb:s.xb,xl:s.xl,act:!narrow&&s.act?s.act:null,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',R[ropeOfName(n)]?'rope':'',n===rows[rows.length-1]?'last':''].filter(Boolean).join(' ')});
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
-  {const mx=r.querySelector('.x .mwd9');if(mx)mx.parentNode.title=mx.parentNode.textContent}
+  {const mx=r.querySelector('.x .mwd9');if(mx)mx.closest('.x').title=mx.closest('.x').textContent}
   if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
  function ropeOfName(n){for(const id in R)if(R[id].members.some(m=>m.name===n))return id;return null}
 
  /* ---- every word keeps clear of the ink ---- */
- const place=()=>{const sb=stage.getBoundingClientRect();
+ const place=()=>{const gh=[...stage.querySelectorAll('.tm-gh')];if(gh.some(e=>e.offsetHeight>27))for(const e of gh)e.style.left='0px';const sb=stage.getBoundingClientRect();
   /* a name longer than its column is never cut: it takes a second line, broken after a hyphen, a size smaller */
   for(const r of names){const nm=r.querySelector('.nm');if(!nm)continue;const rg=document.createRange();rg.selectNodeContents(nm);if(rg.getBoundingClientRect().width>r.clientWidth+.5)r.classList.add('wrap')}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);
