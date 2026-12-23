@@ -423,7 +423,15 @@ impl Store {
     /// The database at `path`, and the folder `inbox` that messages' files are saved in.
     pub fn open(path: &Path, inbox: PathBuf) -> Result<Self> {
         let db = Connection::open(path)?;
+        // A store made just now is where Huddle on this computer began: nothing before then can be known here.
+        let fresh = !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'")?.exists([])?;
         db.execute_batch(SCHEMA)?;
+        if fresh {
+            db.execute(
+                "INSERT OR IGNORE INTO kv (key, value) VALUES ('began', ?1)",
+                [crate::util::now_ms().to_string()],
+            )?;
+        }
         // Added when a title could name a session: a session remembered from before may have had its name chosen, and
         // nothing says which, so a title names none of them. One transaction, so the table is never there without them.
         {
@@ -1127,6 +1135,15 @@ impl Store {
 
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// Since when this computer can know what agents did: when its store was made, or the first activity it holds if
+    /// that is older (a teammate's work, or one read from before). None for a store made before this was kept.
+    pub fn began(&self) -> Result<Option<i64>> {
+        let made: Option<i64> = self.get("began")?.and_then(|v| v.parse().ok());
+        let Some(made) = made else { return Ok(None) };
+        let first: Option<i64> = self.db.query_row("SELECT MIN(at) FROM activity", [], |r| r.get(0))?;
+        Ok(Some(first.map_or(made, |f| f.min(made))))
     }
 
     pub fn set(&self, key: &str, value: &str) -> Result<()> {

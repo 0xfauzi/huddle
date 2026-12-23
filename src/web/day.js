@@ -52,7 +52,8 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
  const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:86):W*(mode==='none'?.6:.56))),/* narrow: the run after the bend is short, so that the S keeps room and is not steeper than a wide one's */knot=o.knot||nowX+(narrow?58:110);
  const c=K.make(labW,nowX,{now,hist:Math.round((nowX-labW)*.45),gap:tiny?10:26,t0:K.first(now,rows.flatMap(r=>r.today.map(t=>t[0])))});
  const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed ones bend ONE row down in a soft S and land on that row's line (DECISIONS 23, ?p9=new-session-folder),
-    also from the last row: under the lowest one pressed (the first row while none is) */land=mode==='project'?Math.max(0,...rows.map((r,i)=>r.on?i:0))+1:0,yP=y0+land*P+(narrow?18:0),
+    also from the last row: under the lowest one pressed (the first row while none is) */land=mode==='project'?Math.max(0,...rows.map((r,i)=>r.on?i:0))+1:0,
+    /* with no project the sentence and its button stand beside the middle row, as in ?p9=proj-none */yP=y0+(mode==='project'?land:Math.ceil((n-1)/2))*P+(narrow?18:0),
     Hh=Math.max(y0+Math.max(n-1,land)*P+(narrow?40:46),/* the name and its button stand under the strand (make a project, wide) */mode==='project'&&!o.slot&&!narrow?yP+96:0);
  const box=h('div',{cls:'rp9',css:`height:${Hh}px`}),svg=C.sv('svg',{width:W,height:Hh,'aria-hidden':'true',class:'tm-ink'}),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});
  svg.append(gB,gM,gT);box.append(svg);K.axis(box,c,{tiny});K.lines(gB,c,24,Hh-10);
@@ -68,8 +69,9 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
    if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
   if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
- /* narrow: the words over a strand grow upwards from where one line of them ends, so a long name and its count never reach the strand */
- rows.forEach((r,i)=>{const y=y0+i*P,top=narrow?`left:0;bottom:${Hh-(y-3)}px`:`left:0;top:${y-23}px`,lab=[h('b',{cls:'mono',title:r.n.length>25?r.n:null},r.n.length>25?r.n.slice(0,24)+'\u2026':r.n),h('span',{},r.c)];
+ /* narrow: the words over a strand grow upwards from where one line of them ends, so a long name and its count never reach the strand;
+    they end before the now line, the count going whole onto a line of its own, so that the bend after now runs through no words (DECISIONS 8) */
+ rows.forEach((r,i)=>{const y=y0+i*P,top=narrow?`left:0;bottom:${Hh-(y-3)}px;max-width:${c.nowX-8}px`:`left:0;top:${y-23}px`,lab=[h('b',{cls:'mono',title:r.n.length>25?r.n:null},r.n.length>25?r.n.slice(0,24)+'\u2026':r.n),h('span',{},r.c)];
   if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),'aria-label':r.n.length>25?`${r.n}${r.c?', '+r.c:''}`:null,on:e=>{ui.kb=!e.detail;o.pick?.(r)}},...lab));
   else{box.append(h('div',{cls:'rp9-r',css:top},...lab));
    /* today's sessions stay a press away: each stretch of the strand opens its session */
@@ -77,7 +79,10 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
     box.append(h('button',{cls:'rp9-s',css:`left:${Math.min(xa,c.nowX-w)}px;top:${ty(i)-11}px;width:${w}px`,'aria-label':`Open ${s.name||s.label||C.agentName?.(s.agent)||'the session'}, from ${C.hm(a)}${b==null?'':' to '+C.hm(b)}`,title:`${s.name||s.label||''} ${C.hm(a)}${b==null?'':' to '+C.hm(b)}`.trim(),on:()=>HUD.nav.session(s.id)}))}}});
  draw();
  /* no line runs through words: once the words stand, the hour lines break where a row's words cross them (at 400 a count runs over the clock) */
- requestAnimationFrame(()=>{if(!box.isConnected)return;const b0=svg.getBoundingClientRect(),R=[...box.querySelectorAll('.rp9-r>*')].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left-b0.left-4,r.right-b0.left+4,r.top-b0.top-3,r.bottom-b0.top+3]);
+ requestAnimationFrame(()=>{if(!box.isConnected)return;
+  /* narrow: words that had to take two lines come down to 8 px over their strand, as the prototype's "1 session, 9 Dec" does, so they keep their room under the row above */
+  if(narrow)[...box.querySelectorAll('.rp9-r')].forEach((e,i)=>{if(e.offsetHeight>30)e.style.bottom=`${Hh-(ty(i)-8)}px`});
+  const b0=svg.getBoundingClientRect(),R=[...box.querySelectorAll('.rp9-r>*')].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left-b0.left-4,r.right-b0.left+4,r.top-b0.top-3,r.bottom-b0.top+3]);
   for(const l of[...gB.querySelectorAll('line')]){const x=+l.getAttribute('x1'),y1=+l.getAttribute('y1'),y2=+l.getAttribute('y2'),cut=R.filter(r=>r[0]<=x&&x<=r[1]&&r[3]>y1&&r[2]<y2).sort((p,q)=>p[2]-q[2]);if(!cut.length)continue;
    let y=y1;const out=[];for(const r of cut){if(r[2]>y+2)out.push([y,r[2]]);y=Math.max(y,r[3])}if(y<y2-2)out.push([y,y2]);
    for(const[a,b]of out){const k=l.cloneNode();k.setAttribute('y1',a);k.setAttribute('y2',b);l.before(k)}l.remove()}});
@@ -193,7 +198,8 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
   /* each session as long as it ran: its last event (`ends`, from the daemon), else the day's record; today, a session
      still on the page runs to its end, or to now while it runs */
   ss.forEach((t,i)=>{const z=f.ends?.[i]>t?f.ends[i]:null;if(t>=from&&t<m0){const e=E.find(x=>near(x.start,t));r.past.push([t,z??e?.end??t+40*60000])}else if(t>=m0){const x=T.find(q=>near(q.start,t));r.today.push([t,x?x.end??null:z??t+20*60000,x])}});
-  r.c=`${C.plural(ss.length,'session')}${last&&last<m0?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
+  /* as agreed (?p9=new-session-folder): the date only for a folder last used before this week ("1 session, 9 Dec"), so the count stays short */
+  r.c=`${C.plural(ss.length,'session')}${last&&last<K.midnight(now,6)?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
  return{rows}}
 function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
  const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
