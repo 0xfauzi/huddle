@@ -2792,7 +2792,8 @@ impl Daemon {
             None => "A command on this computer, or a Huddle page that may not act here,".to_string(),
         };
         let now = crate::util::now_ms();
-        let (at, until) = (crate::render::hhmm(now), crate::render::hhmm(now + super::confirm::CONFIRM_SECS as i64 * 1000));
+        let (at, until) =
+            (crate::render::hhmm(now), crate::render::hhmm(now + super::confirm::CONFIRM_SECS as i64 * 1000));
         let what = match &action {
             Action::Prompt { text, .. } => format!(
                 "{who} asked at {at} to put \u{201c}{}\u{201d} into this session as your prompt.",
