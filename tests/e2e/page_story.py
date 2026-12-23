@@ -584,7 +584,7 @@ def part_live():
         P.shot("alice", "asked")
         P.click("alice", "api")  # the session's project, from the session's title
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Allow for 1 hour", within="Watch your sessions in full")
+        P.click("alice", "Allow bob to watch your sessions in full for 1 hour")
         w = P.confirm("alice")
         P.check("letting bob watch goes through Huddle's window, which names him", "bob" in w, w)
         P.see("bob", "alice lets you watch", ms=30000)
@@ -613,7 +613,7 @@ def part_live():
         # ---- alice lets bob drive: first the right, then the wheel ----
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Allow for 1 hour", within="Drive when you let them")
+        P.click("alice", "Allow bob to drive when you let them for 1 hour")
         w = P.confirm("alice")
         P.check("the right to drive goes through Huddle's window", "bob" in w, w)
         P.click("alice", "Close")
@@ -648,8 +648,8 @@ def part_live():
         # ---- alice takes back bob's rights: his watching ends at once ----
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Take back", within="Drive when you let them")
-        P.click("alice", "Take back", within="Watch your sessions in full")
+        P.click("alice", "Take back: bob may drive when you let them")
+        P.click("alice", "Take back: bob may watch your sessions in full")
         P.see("bob", "alice took back your right to watch.", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
                 "connection" not in P.text("bob"), P.text("bob")[:2000])
