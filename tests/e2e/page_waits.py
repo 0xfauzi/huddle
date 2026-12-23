@@ -1,0 +1,222 @@
+"""What waits for a person, and the messages between people, on running Huddles as three people use their pages.
+alice (mbp) hosts a live session in project api (the stand-in Claude Code, `huddle fakeclaude`); bob (xps) and carol
+(air) are in it with her; carol approves alice's commands there, with five minutes to answer. Uses Part from
+page_story.py.
+
+    build && clean python3 tests/e2e/page_waits.py
+
+One part, in order (each step stands on the one before):
+- ask: bob's Ask to join opens the write panel with his ask in it and Send ready. Shown on alice's project day, his
+  receipt says so. On her session's page the header line names it and keeps to the header's row beside the tabs, with
+  Huddle's window code too. Letting him watch answers it: it waits no more on her page, and his receipt says she saw it.
+- held: what bob's and carol's agents write to alice's session is held for her; the words say whose agents, one each.
+- edge: alice answers bob from Team: the answer's drawing ends where the page's words do, not past the panel.
+- edit: a change of twenty lines to approve keeps Allow once and Do not allow in sight; Allow once waits until the
+  whole change was seen.
+- gate: a command carol must approve waits about five minutes, as the rule says, and the page says it waits for
+  carol. When the hook stops waiting, the wait is gone from alice's page and from carol's.
+"""
+import json, os, re, shutil, signal, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S
+from page_story import Step, team_cli, until, checkout
+from page_messages import Agent, api
+
+
+def js(P, who, code):
+    return P.do(who, "eval", js=code)
+
+
+def header_fits(P, who):
+    """The line of what waits keeps to the header's row: it overlaps neither the tabs nor the header's words."""
+    return js(P, who, "(()=>{const r=e=>e&&e.getBoundingClientRect(),w=document.getElementById('waits');if(!w||w.hidden)"
+                      "return 'no line';const a=r(w),z=r(document.getElementById('zoom'));const kids=[...w.children]"
+                      ".filter(c=>getComputedStyle(c).display!=='none'&&getComputedStyle(c).position!=='absolute')"
+                      ".map(r);const bad=kids.filter(k=>k.right>z.left+1||k.left<a.left-1);return bad.length?"
+                      "JSON.stringify({line:[a.left,a.right],tabs:z.left,kids:kids.map(k=>[k.left,k.right])}):'fits'})()")
+
+
+def gate_hooks(P, who):
+    """The gate hooks Claude Code runs for `who` now (their pids), found by their command and their Huddle's home."""
+    out = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            cmd = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+            env = open(f"/proc/{pid}/environ", "rb").read().split(b"\0")
+        except OSError:
+            continue
+        if b"gate-hook" in cmd and f"HUDDLE_HOME={P.hh(who)}".encode() in env:
+            out.append(int(pid))
+    return out
+
+
+def part_waits():
+    P = S.Part("waits", {"alice": "mbp", "bob": "xps", "carol": "air"})
+    agents = []
+    try:
+        team_cli(P)
+        link = re.search(r"hd1-\S+", P.cli("alice", "link")).group(0)
+        P.cli("carol", "join", link, "--as", "carol", "--no-setup")
+        until(lambda: re.search(r"direct \d|relay \d", P.cli("alice", "team").split("  carol ", 1)[-1][:200]), 30)
+        for x, y in (("alice", "carol"), ("carol", "alice"), ("bob", "carol"), ("carol", "bob")):
+            P.in_terminal(x, "verify", y)
+        for w in ("alice", "bob", "carol"):
+            P.cli(w, "setup", "--no-service")
+        code = checkout(P, "alice")
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        for w in ("bob", "carol"):
+            P.cli("alice", "project", "add", "api", w)
+        if not until(lambda: "api" in P.cli("carol", "project") and "api" in P.cli("bob", "project"), 30):
+            raise Step("bob and carol are not in project api")
+        P.in_terminal("alice", "grant", "--project", "api", "carol", "approve")
+        P.in_terminal("alice", "gate", "set", "api", "class:shell", "--approver", "carol", "--wait", "5m")
+
+        # alice's live session, started from her page
+        P.open_huddle("alice")
+        P.click("alice", "Project")
+        P.click("alice", "Start a session")
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        P.click("alice", "Check it")
+        P.click("alice", f"Start in {code}")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=30000)
+
+        # ---- ask: bob asks to join; letting him watch answers it ----
+        P.open_huddle("bob")
+        P.click("bob", "Project")
+        P.click("bob", "Ask to join", ms=30000)
+        time.sleep(1)
+        st = js(P, "bob", "[document.querySelector('#wmsg')?.value,[...document.querySelectorAll('button')]"
+                          ".find(b=>/^Send to/.test(b.textContent))?.className]")
+        P.check("Ask to join opens the write panel with the ask in it, and Send ready (not ghosted)",
+                st and st[0] == "Can I join api-claude?" and "idle" not in (st[1] or "idle"), st)
+        P.click("bob", "Send to alice")
+        P.click("alice", "Project")
+        P.see("alice", "Can I join api-claude?", ms=30000)
+        P.see("bob", "Shown on alice\u2019s Huddle page", ms=20000)
+        P.check("drawn on alice's project day, bob's receipt says it is shown there", True)
+        P.shot("bob", "ask-shown")
+        P.shot("alice", "ask-project")
+        P.click("alice", "Session")
+        P.see("alice", "You, next", ms=20000)
+        P.see("alice", "bob asks to join api-claude", ms=20000)
+        fit = header_fits(P, "alice")
+        P.check("on her session's page, the header's line of what waits keeps to its row, beside the tabs", fit == "fits",
+                fit)
+        js(P, "alice", "[...document.querySelectorAll('#waits button')].find(b=>b.textContent==='Let bob watch it')"
+                        ".click();1")
+        P.see("alice", "into the window", ms=20000)
+        fit = header_fits(P, "alice")
+        P.check("... with Huddle's window code in it too", fit == "fits", fit)
+        P.shot("alice", "ask-code")
+        P.confirm("alice")
+        P.click("alice", "Project")
+        P.see("alice", "Can I join api-claude?", ms=20000, not_=True)
+        P.check("letting bob watch answers his ask: it waits no more on alice's page", True)
+        P.see("bob", "alice saw it at", ms=20000)
+        P.check("... and bob's receipt says she saw it", True)
+
+        # ---- held: what the agents of bob and carol write is held, and the words say whose ----
+        for w in ("bob", "carol"):
+            r = api(P, "alice", f"inbound({json.dumps(w)},'hold')")
+            if r.get("error"):
+                raise Step(f"alice could not hold {w}'s messages: {r}")
+        agents = [Agent(P, w, checkout(P, w)) for w in ("bob", "carol")]
+        for a in agents:
+            a.prompt("Look at the api")
+        for a, text in zip(agents, ("The login test is flaky again.", "Is the parser change ready to merge?")):
+            until(lambda: "alice" in a.tool("list_team"), 20)
+            a.tool("send_message", to="alice/api-claude", message=text)
+        P.click("alice", "Team")
+        P.see("alice", "Two messages from", ms=30000)
+        t = P.text("alice")
+        P.check("one message from each one's agent: the words say so, one agent each",
+                re.search(r"Two messages from (bob|carol)\u2019s agent and (bob|carol)\u2019s agent are held", t)
+                and "agents and" not in t, t[:1500])
+        P.shot("alice", "held")
+
+        # ---- edge: alice answers bob from Team: the drawing ends where the page's words do ----
+        P.cli("bob", "send", "alice", "Can you review my branch?")
+        P.see("alice", "Can you review my branch?", ms=30000)
+        P.click("alice", "Answer")
+        P.fill("alice", "What you write", "Yes, after lunch.")
+        P.click("alice", "Send the answer")
+        P.see("alice", "Answered at", ms=20000)
+        time.sleep(1)
+        edge = js(P, "alice", "(()=>{const g=document.querySelector('#side9 svg.mw9g,#side svg.mw9g')"
+                              ".getBoundingClientRect(),t=[...document.querySelectorAll('#zoom button')].pop()"
+                              ".getBoundingClientRect();return [Math.round(g.right),Math.round(t.right)]})()")
+        P.check("the answer's drawing ends where the page's words do, not past the panel", edge[0] <= edge[1] + 1, edge)
+        P.shot("alice", "answered")
+        P.click("alice", "Close")
+
+        # ---- edit: a long change keeps its buttons in sight ----
+        P.click("alice", "Session")
+        P.fill("alice", "What should Claude do?", "EDIT: src/lib.rs 20")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "Scroll to the end to allow", ms=30000)
+        box = js(P, "alice", "(()=>{const b=[...document.querySelectorAll('#stop button')].filter(x=>/allow/i.test("
+                             "x.textContent)).map(x=>[x.textContent,x.disabled,Math.round(x.getBoundingClientRect()"
+                             ".bottom)]);return {b,h:innerHeight}})()")
+        P.check("a change of twenty lines keeps Allow once and Do not allow in sight, Allow once waiting for the end",
+                len(box["b"]) == 2 and all(y <= box["h"] for _, _, y in box["b"]) and box["b"][0][1] is True, box)
+        P.shot("alice", "edit")
+        js(P, "alice", "(()=>{const d=document.querySelector('.df.long');d.scrollTop=d.scrollHeight;return 1})()")
+        P.see("alice", "Allow once", ms=10000)
+        on = js(P, "alice", "[...document.querySelectorAll('#stop button')].find(b=>b.textContent==='Allow once')"
+                            "?.disabled===false")
+        P.check("... and once the whole change was seen, Allow once can be pressed", on is True, on)
+        time.sleep(1)  # (an answer counts once the request has been in sight a moment)
+        P.click("alice", "Do not allow")
+        P.see("alice", "It wants to change this file", ms=20000, not_=True)
+
+        # ---- gate: carol's five minutes, and a wait that ends when the hook stops ----
+        P.fill("alice", "What should Claude do?", "RUN: ls -la src")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "for carol to approve this", ms=30000)
+        left = until(lambda: re.search(r"\b(\d):\d\d left", P.text("alice")), 20)
+        P.check("a command carol must approve waits about five minutes, as the rule says",
+                left and int(left.group(1)) >= 4, P.text("alice")[:1500])
+        P.check("... and it says it waits for carol, not for alice's answer",
+                "waiting for your answer" not in P.text("alice"), P.text("alice")[:1500])
+        P.open_huddle("carol")
+        P.click("carol", "Project")
+        P.see("carol", "alice asks for your approval", ms=30000)
+        P.shot("alice", "gated")
+        hooks = until(lambda: gate_hooks(P, "alice"), 10) or []
+        P.check("the gate hook of alice's Claude Code waits", bool(hooks), hooks)
+        for pid in hooks:
+            os.kill(pid, signal.SIGKILL)
+        P.see("alice", "for carol to approve this", ms=30000, not_=True)
+        P.see("carol", "alice asks for your approval", ms=30000, not_=True)
+        P.check("when the hook stops waiting, the wait is gone from alice's page and from carol's", True)
+        # the stand-in then asks its host, as Claude Code does
+        P.click("alice", "Do not allow", ms=30000)
+        for who in ("alice", "bob", "carol"):
+            P.says_true(who, "the end")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+        for who in P.people:
+            try:
+                P.shot(who, f"where-it-stopped-{who}")
+            except Exception:
+                pass
+    finally:
+        for a in agents:
+            a.close()
+        P.finish()
+    return P
+
+
+if __name__ == "__main__":
+    P = part_waits()
+    bad = [n for n, ok in P.results if not ok]
+    print(f"{len(P.results) - len(bad)}/{len(P.results)} checks passed in {time.time() - S.T0:.0f} s")
+    if bad:
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

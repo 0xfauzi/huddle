@@ -144,6 +144,10 @@ G.draw=(M,o)=>{
  const starts=[];for(const p of M.people)for(const s of p.solos)starts.push(s.start);for(const r of M.ropes)starts.push(r.start);
  const c=M.young?G.young(M,nowX,tiny,full):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts,{floor:K.TODAY}),from:M.from,tiny}),X=c.X,todayX0=c.tx0;
 
+ /* the height a name with buttons under it takes (its line, the words under it, two lines at most, the buttons, a
+    little air), so the buttons never stand on the next name: from the name's line to the next row (css .tm-r) */
+ const actsH=s=>{const cx=G.cx3??=document.createElement('canvas').getContext('2d');cx.font='400 15px Host';const w=s.x?cx.measureText(s.x+(s.xl?' '+s.xl[0]:'')).width:0,n=w?Math.min(2,Math.ceil(w/Math.max(80,nameW-6))):0;cx.font='500 14px Host';const bw=(s.acts||[]).reduce((v,[t])=>v+cx.measureText(t).width+34,0)+10*Math.max(0,(s.acts||[]).length-1),b=bw>nameW?2:1;/* (a narrow column, a panel open: the buttons take two lines) */
+  return 28+(n?19+n*21:0)+12+34*b+8*(b-1)+24};
  /* ---- rows: one even pitch; a word over a group that is set apart ---- */
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
  const Y={},heads=[];let y=axisH+(M.ropes.length||M.people.some(p=>p.solos.length)?(narrow?40:56):26);
@@ -154,7 +158,7 @@ G.draw=(M,o)=>{
      it above the rows of this group: room for it, so the braid never reaches up into the axis */
   if(g.kind==='rope'){const r=g.rope,keep=new Set(r.members.filter(m=>m.left&&(by[m.name]?.removed&&m.left>=by[m.name].removed-MIN||G.wentAway(m,by[m.name]))).map(m=>m.name)),L=G.lanes(r,keep),sl=g.names.map(n=>L.at[n]).filter(v=>v!=null);
    if(sl.length){const lo=Math.min(...sl),top=Math.min(lo,...L.kf.flatMap(([,ln])=>Object.entries(ln).filter(([n])=>by[n]).map(([,v])=>v)));if(top<lo)y+=(lo-top)*P}}
-  for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
+  for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts)y+=Math.max(0,actsH(by[n].say)-P)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gDrv=sv('g',{}),gTop=sv('g',{});svg.append(gBack,gHair,gMid,gDrv,gTop);
@@ -169,7 +173,11 @@ G.draw=(M,o)=>{
 
  /* ---- each session with more than one person: a braid between its people's rows (draw.js D.braid) ---- */
  const R={},span={};/* span: name -> the stretches of their strand a braid draws */
- for(const r of M.ropes){const gr=groups.find(g=>g.kind==='rope'&&g.rope===r);
+ for(const r0 of M.ropes){const gr=groups.find(g=>g.kind==='rope'&&g.rope===r0);
+  /* someone in two sessions at once (alice hosts api-claude and watches dana's web-claude) has one row, in the braid of
+     the first: the other braid draws no lane of theirs, which would lie on someone else's row (their line says it) */
+  const twice=n=>gr&&!gr.names.includes(n)&&groups.some(g=>g!==gr&&g.kind==='rope'&&g.names.includes(n));
+  const r=r0.members.some(m=>!m.left&&twice(m.name))?{...r0,members:r0.members.filter(m=>m.left||!twice(m.name)),drive:r0.drive.map(([t,n])=>[t,twice(n)?r0.host:n])}:r0;
   const keep=new Set(r.members.filter(m=>m.left&&by[m.name]?.removed&&m.left>=by[m.name].removed-MIN).map(m=>m.name)),L=G.lanes(r,new Set([...keep,...r.members.filter(m=>G.wentAway(m,by[m.name])).map(m=>m.name)]));
   const mem=r.members.filter(m=>Y[m.name]!=null);if(!mem.length)continue;
   /* a slot that is a row at now lies on that row; one in between lies between them; one beyond, a row further */
@@ -193,7 +201,7 @@ G.draw=(M,o)=>{
   for(const e of B.els){const w=e.dataset?.who;if(o.flash==='join'&&o.who===w&&e.classList.contains('tm-s'))e.classList.add('tg-in');if(o.flash==='drive'&&o.who===w&&e.classList.contains('tm-over'))e.classList.add('tg-in')}
   gDrv.append(...B.els);
   for(const n in B.pts){const q=B.pts[n];if(q.length)(span[n]||(span[n]=[])).push([q[0].x,q[q.length-1].x])}
-  R[r.id]={r,B,members};
+  R[r.id]={r:r0,B,members};
   /* a session you are no longer in that waits for you to join again (told.js): a black bar across its host's lane, from when it waits again */
   {const t=HUD.told?.joinOf(r.id),q=t&&B.pts[r.host],was=r.members.find(m=>m.name===C.me())?.left||0;if(q?.length){const x=Math.min(Math.max(X(Math.max(t.at||0,was,r.start)),q[0].x+ramp),Math.min(nowX,q.at(-1).x)-3),z=q.reduce((u,v)=>Math.abs(v.x-x)<Math.abs(u.x-x)?v:u,q[0]);gTop.append(D.wait(x,z.y,{M:MH,hw:Math.max(z.w/2,SW/2)}))}}}
 
@@ -311,7 +319,7 @@ G.draw=(M,o)=>{
      leave it: the thread's foot is set on the strand's first ink, never in the air left of it, and never past the bar) */
   /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */
   /* (the sender's height and width at the x where the thread leaves, so that it leaves the strand's edge on a crossing too) */
-  const held=l.held&&!l.passed,Tm=D.thread({x:x0,y:a.y,hw:a.hw},{x,y:b.y,hw:b.hw},l.who,{M:MH,held});
+  const held=l.held&&!l.passed&&l.forMe!==false,Tm=D.thread({x:x0,y:a.y,hw:a.hw},{x,y:b.y,hw:b.hw},l.who,{M:MH,held});
   if(held)bars.push({x,y:b.y,w:MH.wait});Tm.line[1].dataset.msg=l.id||'';if(held?o.flash==='held':l.passed&&o.flash==='passed')Tm.end[0].classList.add('tg-pop');gTop.append(...Tm.line,...Tm.end)}
  const fileLabs=[];
  /* each file changed in two sessions or more is its own grey stitch, straight through the strands of every session that
@@ -367,7 +375,7 @@ G.draw=(M,o)=>{
   for(const r of names){r.classList.remove('l1w');const dd=r.querySelector('.d[data-short]');if(dd){dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
    /* and where even the short of it does not fit beside the name, it goes under the name, whole */const d1=r.querySelector('.d');if(d1&&d1.scrollWidth>d1.clientWidth+1)r.classList.add('l1w')}
   /* the line under a name says as much as the room to the next name holds (one line, or two where there is room), so a row never runs into the one under it */
-  {const rs=[...names].filter(r=>r.offsetParent).sort((a,b)=>a.offsetTop-b.offsetTop);rs.forEach((r,i)=>{const x=r.querySelector(':scope>.x'),l1=r.querySelector('.l1');if(!x||!l1)return;const room=(rs[i+1]?rs[i+1].offsetTop:r.offsetTop+200)-r.offsetTop-l1.offsetHeight-8,lh=parseFloat(getComputedStyle(x).lineHeight)||21;x.style.webkitLineClamp=String(Math.max(1,Math.min(r.classList.contains('last')?3:2,Math.floor(room/lh))))})}
+  {const rs=[...names].filter(r=>r.offsetParent).sort((a,b)=>a.offsetTop-b.offsetTop);rs.forEach((r,i)=>{const x=r.querySelector(':scope>.x'),l1=r.querySelector('.l1');if(!x||!l1)return;const bt=r.querySelector(':scope>.row9'),room=(rs[i+1]?rs[i+1].offsetTop:r.offsetTop+200)-r.offsetTop-l1.offsetHeight-8-(bt?bt.offsetHeight+12:0),lh=parseFloat(getComputedStyle(x).lineHeight)||21;x.style.webkitLineClamp=String(Math.max(1,Math.min(r.classList.contains('last')?3:2,Math.floor(room/lh))))})}
   /* where the one thing to do, shown on hover, would stand over the phrase, the phrase gives way to it whole */
   for(const r of names){const a=r.querySelector('.tm-do'),dd=r.querySelector('.d');if(a&&dd)r.classList.toggle('tight',dd.getBoundingClientRect().right>a.getBoundingClientRect().left-4)}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);

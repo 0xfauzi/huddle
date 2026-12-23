@@ -155,6 +155,22 @@ fn request_of(d: &Decided) -> Option<String> {
     }
 }
 
+/// A gate's wait as a live session's views show it: settled as withdrawn when the wait is dropped unanswered.
+struct ShownGate {
+    d: Arc<Daemon>,
+    session: String,
+    call: String,
+    on: bool,
+}
+
+impl Drop for ShownGate {
+    fn drop(&mut self) {
+        if self.on {
+            self.d.live_gate_settled(&self.session, &self.call, "withdrawn", None);
+        }
+    }
+}
+
 impl Daemon {
     /// Whether a tool call may run. Not gated (the gate is off, no policy, no rule matches): allowed at once, with no
     /// row. Gated: allowed only on a valid signed allow from a teammate who holds a live approve grant for the session.
@@ -272,7 +288,12 @@ impl Daemon {
             policy.approvers.clone()
         };
         self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &shown, &rule, now + wait_ms);
+        // The call that asked may stop waiting before anyone answers (the agent's hook gave up, the session went):
+        // then the wait is withdrawn, and its views say so, so that no page shows it waiting for ever.
+        let mut shown_wait =
+            ShownGate { d: self.clone(), session: session.clone(), call: c.tool_use_id.clone(), on: true };
         let decided = self.request_approval(ask).await;
+        shown_wait.on = false;
         let outcome = if matches!(decided, Decided::Allowed { .. }) { "approved" } else { "not approved" };
         // Who answered: the one who refused, or the one who said yes (the host's own prompt that may follow says so).
         let by = match &decided {

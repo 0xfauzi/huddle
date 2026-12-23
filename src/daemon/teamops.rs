@@ -216,7 +216,7 @@ impl Daemon {
     /// Takes in a teammate's copy of the team state, passing it on if it taught us something.
     pub fn merge_state(self: &Arc<Self>, other: &TeamState) {
         let me = self.key.public();
-        let (state, removed, gone, relay_changed, by, team_name) = {
+        let (state, removed, gone, relay_changed, by, when, team_name) = {
             let mut g = self.inner.lock().unwrap();
             let Some(team) = g.team.as_mut() else { return };
             let relay = team.meta.body.relay.clone();
@@ -235,13 +235,15 @@ impl Daemon {
                 .then(|| team.members.get(&me.to_string()).map(|m| m.by))
                 .flatten()
                 .and_then(|by| team.member(&by).map(|m| m.person.clone()));
+            // and when, as the one who did it signed it
+            let when = gone.then(|| team.members.get(&me.to_string()).map(|m| m.body.ts)).flatten();
             let team_name = team.shown_name();
             // Removed: what came with the news (a team link that replaced the one this machine knew, from a teammate
             // on an older build) is never written here, not even to the database's log.
             if !gone {
                 let _ = self.save_team(&g);
             }
-            (state, before.difference(&after).copied().collect::<Vec<_>>(), gone, relay_changed, by, team_name)
+            (state, before.difference(&after).copied().collect::<Vec<_>>(), gone, relay_changed, by, when, team_name)
         };
         if let Some(net) = self.net() {
             net.broadcast(&Wire::State { state: Box::new(state) });
@@ -266,6 +268,7 @@ impl Daemon {
                 "team": team_name,
                 "by": by,
                 "at": util::now_ms(),
+                "when": when,
                 "session": was_in.map(|(host, label)| serde_json::json!({ "host": host, "label": label })),
             });
             let _ = g.store.set(REMOVED_KEY, &said.to_string());
