@@ -417,7 +417,7 @@ function followedBy(s){const out=[];if(!s)return out;for(const g of gaveWatch(s)
 /* a session that is not live: one of this person's own here that Huddle hosts, could host, holds up (a halt) or left
    over; or a teammate's this person joined, follows, or may watch in full */
 S._dbg=()=>({F:[...FOL.values()].map(F=>({content:F.content.map(c=>({...c,output:String(c.output??"").slice(0,80),input:String(c.input??"").slice(0,80)})),evs:F.events,p:F.person,sid:F.sid,on:F.on,ended:F.ended,ev:F.events.length,lost:F.lostAt})),sid:UI.sid});
-S.joined=sid=>!!joinedOf(sid)?.joined;
+S.joined=sid=>!!joinedOf(sid)?.joined;S.knows=()=>!!H;
 S.takes=sid=>{if(!sid)return false;/* one's own live session that just ended here: the live page says how it ended, and offers to go live again */if(C.liveEnd?.(sid)?.role==='host')return false;if(said(sid)?.kind==='ended-left')return true;const s=sessOf(sid);if(!H&&s?.mine&&!s.live)hloop();/* asked before Huddle said what it hosts: ask now, not after the fonts */if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;

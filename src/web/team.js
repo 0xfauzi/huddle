@@ -83,9 +83,10 @@ function ropesOf(V,names,now,m0){const out=[];
   if(!mk.some(m=>m.kind==='joined'))continue;
   const mem=new Map([[s.person,{name:s.person,joined:s.start}]]);
   for(const m of mk){const e=mem.get(m.person);if(m.kind==='joined'){if(!e)mem.set(m.person,{name:m.person,joined:m.at});else if(e.left!=null){/* back after leaving: "since" is the latest join, the time away is kept */(e.away||(e.away=[])).push([e.left,m.at]);e.since=m.at;delete e.left}}else if(e)e.left=m.at}
-  /* in it, as far as this computer is concerned, only while its own Huddle says so (guest_in, as told.js has it): one
-     whose session waits for them to join again left it, whatever the host's marks say yet */
-  {const e=mem.get(C.me());if(e&&e.left==null&&s.person!==C.me()&&HUD.told?.joinOf(s.id)){if(!LEFT.has(s.id))LEFT.set(s.id,HUD.guestLeft?.(s.id)||now);e.left=Math.max(e.since||e.joined,LEFT.get(s.id))}}
+  /* in it, as far as this computer is concerned, only while its own Huddle says so (guest_in, as told.js has it, and
+     the joined link follow.js reads): one whose session waits for them to join again, or whose Huddle holds no link
+     to it, left it, whatever the host's marks say yet */
+  {const e=mem.get(C.me()),F=HUD.screens.sess;if(e&&e.left==null&&s.person!==C.me()&&(HUD.told?.joinOf(s.id)||F?.knows?.()&&!F.joined(s.id))){if(!LEFT.has(s.id))LEFT.set(s.id,HUD.guestLeft?.(s.id)||now);e.left=Math.max(e.since||e.joined,LEFT.get(s.id))}}
   const drive=[[s.start,s.person],...(st.drivers||[]).map(([at,g])=>[at,g&&mem.has(g)?g:s.person])].sort((a,b)=>a[0]-b[0]);
   for(const e of mem.values())if(e.name!==s.person)e.watch=!drive.some(d=>d[1]===e.name);
   const until={},grant={};for(const g of ACC?.grants||[])if(g.right==='drive'&&g.live&&(!g.session||g.session===s.id)){const who=g.given?g.grantee:g.got?C.me():null;if(who&&mem.has(who)){until[who]=g.expires_at;if(g.given)grant[who]=g.id}}
