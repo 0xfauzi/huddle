@@ -240,7 +240,8 @@ def part_host():
         r = api(P, "alice", f"hostPass({json.dumps(sid)},'bob',30)")
         w, s = windowed(P, "alice", r)
         P.check("letting bob drive goes through Huddle's window, which says his prompts wait on her page and for how long",
-                "bob" in w and "wait on your Huddle page" in w and "30 minutes" in w and "from the page" in w, w)
+                "bob" in w and "wait on your Huddle page" in w and "30 minutes" in w
+                and "Take it back at once on Huddle's page" in w and "Type the code Huddle's page shows" in w, w)
         words_ok(P, "the pass window", w)
         P.check("... and once confirmed, bob drives", s.get("state") == "confirmed", s)
         r = poll(P, "alice", "hosting(0,0)", lambda r: (hosted_of(r, sid) or {}).get("driver"))

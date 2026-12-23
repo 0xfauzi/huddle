@@ -259,6 +259,13 @@ def part_states():
         P.see("carol", "You are in acme.", ms=60000)
         P.check("... and with another, carol is in", True)
         link2 = json.loads(P.cli("alice", "link", "--new", "--json"))["link"]
+        # a name field the person emptied stays empty when the page draws again: what is typed next is not added
+        # to the computer's suggestion ("dandan")
+        P.open_huddle("dan")
+        P.fill("dan", "Your name", "")
+        v = P.do("dan", "eval", js="new Promise(r=>{HUD.core.redraw();requestAnimationFrame(()=>requestAnimationFrame("
+                 "()=>r(document.querySelector('[aria-label=\"Your name\"]').value)))})")
+        P.check("an emptied name field stays empty when the page draws again", v == "", repr(v))
         paste(P, "dan", link1)
         P.see("dan", "The link is for acme.")
         P.click("dan", "Join acme as dan")

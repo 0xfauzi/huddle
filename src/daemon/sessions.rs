@@ -64,7 +64,14 @@ impl Daemon {
         reg: SessionReg,
         git: GitInfo,
     ) -> Result<(Registered, (String, Vec<Message>))> {
-        self.register_among(conn, reg, git, self.my_names_elsewhere(util::now_ms()))
+        self.register_among(conn, reg, git, self.my_names_elsewhere(util::now_ms()), false)
+    }
+
+    /// `register_quiet` for a session a hook names: it counts as heard from now. Until the hook has done the rest,
+    /// `prune` (which every send runs) would otherwise drop it as a hook-only session no hook was heard from, and
+    /// mail sent to it meanwhile would take it to be offline.
+    fn register_hooked(&self, reg: SessionReg, git: GitInfo) -> Result<(Registered, (String, Vec<Message>))> {
+        self.register_among(None, reg, git, self.my_names_elsewhere(util::now_ms()), true)
     }
 
     /// `register_quiet`, with `others`, my session names on my other machines.
@@ -74,6 +81,7 @@ impl Daemon {
         mut reg: SessionReg,
         git: GitInfo,
         others: Elsewhere,
+        hooked: bool,
     ) -> Result<(Registered, (String, Vec<Message>))> {
         // Every session comes in here: one in a folder that is off never does.
         if self.cfg().off_in(&reg.cwd) {
@@ -183,7 +191,7 @@ impl Daemon {
                     doing: None,
                     since: now,
                     status: None,
-                    last_hook: None,
+                    last_hook: hooked.then_some(now),
                     push_failed: false,
                     transcript: None,
                     retry: None,
@@ -776,7 +784,7 @@ impl Daemon {
                 name,
                 claude_dir: None,
             };
-            self.register_quiet(None, reg, git)?;
+            self.register_hooked(reg, git)?;
         }
         // A name the person gave with `listen --as`: one of their own mailboxes from now on.
         if keep && agent == "cli" {
@@ -1253,6 +1261,21 @@ mod tests {
         d.register_quiet(None, claude("b"), GitInfo::default()).unwrap();
         let g = d.inner.lock().unwrap();
         assert_eq!(g.live["claude-code:b"].reg.claude_dir.as_deref(), Some("/home/u/.claude-b"));
+    }
+
+    /// A hook registers its session, lets go of the lock, and finishes with it after: a send in between prunes
+    /// hook-only sessions no hook was heard from, and must not take this one for one (mail to it would go as if it
+    /// were offline). One registered otherwise, with no connection and no hook, still goes at once.
+    #[test]
+    fn a_session_a_hook_is_registering_is_not_pruned_before_the_hook_is_done() {
+        let d = super::super::test_daemon(Default::default());
+        let codex = SessionReg { agent_session_id: Some("t".into()), ..named("codex:t", "codex", None) };
+        d.register_hooked(codex, GitInfo::default()).unwrap();
+        d.register_quiet(None, named("gemini:g", "gemini", None), GitInfo::default()).unwrap();
+        let mut g = d.inner.lock().unwrap();
+        d.prune(&mut g);
+        assert!(g.live.contains_key("codex:t"));
+        assert!(!g.live.contains_key("gemini:g"));
     }
 
     /// Registers a session through an MCP server of its own, as Claude Code runs one per session; a `cli` one as
@@ -2613,7 +2636,7 @@ mod tests {
         let others = Elsewhere { live: HashSet::from([TITLED.to_string()]), ..Default::default() };
         let reg = SessionReg { name: Some(TITLED.into()), ..claude("a") };
         let suffixed = format!("{TITLED}-2");
-        let name = d.register_among(Some(conn_of(&reg.key)), reg, GitInfo::default(), others).unwrap().0.name;
+        let name = d.register_among(Some(conn_of(&reg.key)), reg, GitInfo::default(), others, false).unwrap().0.name;
         assert_eq!(name, suffixed);
         // Its old name is still its own, live as remembered.
         assert_eq!(d.inner.lock().unwrap().live["claude-code:a"].former.as_deref(), Some("api-claude"));

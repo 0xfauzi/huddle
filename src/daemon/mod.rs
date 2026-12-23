@@ -772,16 +772,8 @@ impl Daemon {
                 if let Some(l) = g.live.get_mut(&key) {
                     l.retry = None;
                 }
-                // The person read what was written to them at their terminal (`huddle listen`): seen, as on their
-                // page, so it waits no more on their other computers either.
-                let mailbox = format!("{}/terminal", self.person);
-                let read = g.live.get(&key).is_some_and(|l| l.reg.agent == "cli" && self.addr(&l.name) == mailbox);
                 drop(g);
-                if read {
-                    for id in &changed {
-                        let _ = self.seen_mine(id, util::now_ms());
-                    }
-                }
+                self.read_by_person(&changed);
                 Value::Null
             }
             Request::PushFailed { key, ids } => {

@@ -70,9 +70,10 @@ def live_pair(P, drive=True, drive_for="1h", after_team=None, join=True, guests=
     P.click("alice", "a folder")
     P.fill("alice", "Another folder, as its full path", code)
     P.click("alice", "Check it")
-    P.click("alice", f"Start in {code}")
-    P.click("alice", "Start it")
-    P.confirm("alice")
+    P.click("alice", f"Start in {code}")  # it starts (Huddle's window first)
+    w = P.confirm("alice")
+    if "code/api" not in w:
+        raise Step("Huddle's window for the new session does not name its folder: " + w[:400])
     P.see("alice", "You drive", ms=60000)
     P.click("alice", "Open")
     send(P, "alice", "Say hello")
@@ -114,6 +115,14 @@ def observe(P, tag, who=("alice", "bob"), n=900):
         print(f"--- {P.name} {tag} {w} [{time.strftime('%H:%M:%S')}] liveEnd={le}:\n" + t[:n], flush=True)
 
 
+def not_ended_by_her(P, how):
+    """bob's page says the live session ended, and not that alice ended it: she did not."""
+    t = body(P, "bob")
+    P.check(f"bob reads that the live session ended, not that alice ended it ({how})",
+            "alice ended this session" not in t and "alice ended it" not in t and ("ended" in t or "stopped" in t),
+            t[:1200])
+
+
 def claude_pids(P, code):
     out = []
     for p in os.listdir("/proc"):
@@ -151,6 +160,7 @@ def part_hoststop():
         observe(P, "stopped4")
         time.sleep(25)
         observe(P, "stopped30")
+        not_ended_by_her(P, "her Huddle was stopped")
         P.cli("alice", "team")
         time.sleep(12)
         observe(P, "started")
@@ -169,6 +179,7 @@ def part_hostkill():
         observe(P, "killed4")
         time.sleep(25)
         observe(P, "killed30")
+        not_ended_by_her(P, "her Huddle was killed")
         print("claude left:", claude_pids(P, code), flush=True)
         P.cli("alice", "team")
         time.sleep(12)

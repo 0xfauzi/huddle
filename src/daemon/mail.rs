@@ -1312,6 +1312,23 @@ impl Daemon {
         }
     }
 
+    /// Messages just read in a session here (`huddle listen`, or its `Delivered`): those written to the person, read in
+    /// their terminal, they saw. Seen here, so on their other computers too (none hands it out again), and their
+    /// senders are told.
+    pub(super) fn read_by_person(&self, ids: &[String]) {
+        let mine = format!("{}/terminal", self.person);
+        let theirs: Vec<String> = {
+            let g = self.inner.lock().unwrap();
+            ids.iter()
+                .filter(|id| g.store.message(id).ok().flatten().is_some_and(|m| render::without_machine(&m.to) == mine))
+                .cloned()
+                .collect()
+        };
+        for id in &theirs {
+            let _ = self.seen_mine(id, util::now_ms());
+        }
+    }
+
     /// Tells this person's other computers that message `id`, written to them, was `seen` or `replied` here.
     pub(super) fn tell_mine(&self, id: &str, stage: &str) {
         let (Some(net), Some(team)) = (self.net(), self.team_state()) else { return };
@@ -1326,8 +1343,12 @@ impl Daemon {
         let (kept, sender) = {
             let g = self.inner.lock().unwrap();
             let kept = g.store.mail_seen(id, at)?;
-            // Not again at a terminal of theirs (`huddle listen`): what they saw on the page they have read.
-            g.store.mark_read(&[id.to_string()], at)?;
+            // Written to the person (not to an agent, shown on their screen too): seen is read, and `huddle listen`
+            // here does not hand it out again.
+            let mine = format!("{}/terminal", self.person);
+            if kept && g.store.message(id)?.is_some_and(|m| render::without_machine(&m.to) == mine) {
+                g.store.mark_read(&[id.to_string()], at)?;
+            }
             (kept, g.store.mail_kept_received(id)?.map(|(s, _)| s))
         };
         if kept {
@@ -1371,7 +1392,11 @@ impl Daemon {
         // Seen or answered by the person on another computer of theirs: so here too (`tell_mine`).
         if person == self.person && *peer != self.key.public() && matches!(stage, "seen" | "replied") {
             let _ = g.store.mail_mine_fate(id, stage, util::now_ms());
-            let _ = g.store.mark_read(&[id.to_string()], util::now_ms());
+            // ... and read, when written to the person: `huddle listen` here does not hand it out again.
+            let mine = format!("{}/terminal", self.person);
+            if g.store.message(id).ok().flatten().is_some_and(|m| render::without_machine(&m.to) == mine) {
+                let _ = g.store.mark_read(&[id.to_string()], util::now_ms());
+            }
         }
         let theirs = g
             .store
@@ -1498,7 +1523,7 @@ impl Daemon {
             let arrived = self.arrived.notified();
             tokio::pin!(arrived);
             arrived.as_mut().enable();
-            let messages = {
+            let (messages, read_mine) = {
                 let mut g = self.inner.lock().unwrap();
                 // The client gave up on this wait (or the session is gone): end it with nothing.
                 let Some(l) = g.live.get(&key).filter(|l| l.stop_gen == stop) else {
@@ -1507,6 +1532,7 @@ impl Daemon {
                 // By its current name: a rename while waiting frees the old one for another session.
                 let address = self.addr(&l.name);
                 let messages = g.pending(&address)?;
+                let mut read_mine = Vec::new();
                 if !messages.is_empty() && !peek {
                     let ids: Vec<String> = messages.iter().map(|m| m.id.clone()).collect();
                     let changed = g.store.mark_read(&ids, util::now_ms())?;
@@ -1516,9 +1542,11 @@ impl Daemon {
                             self.usage.stage(id, "delivered");
                         }
                     }
+                    read_mine = changed;
                 }
-                messages
+                (messages, read_mine)
             };
+            self.read_by_person(&read_mine);
             if !messages.is_empty() || tokio::time::Instant::now() >= deadline {
                 // A `huddle listen` session replies with the CLI.
                 let text = render::for_agent(&messages, agent.as_deref(), agent.as_deref() == Some("cli"));

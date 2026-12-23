@@ -15,7 +15,7 @@ Parts (side by side):
   back to that agent, which shares no project with her, and bob's exchange with alice holds both.
 - away: both of alice's computers are off: bob's page says it waits on his computer. The first of hers back gets it.
 """
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Step, team_cli, until
@@ -273,4 +273,8 @@ if __name__ == "__main__":
     bad = [(p.name, n) for p in out.values() for n, ok in p.results if not ok]
     total = sum(len(p.results) for p in out.values())
     print(f"{total - len(bad)}/{total} checks passed in {time.time() - S.T0:.0f} s")
-    sys.exit(1 if bad or len(out) < len(names) else 0)
+    if bad or len(out) < len(names):
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

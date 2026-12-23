@@ -324,7 +324,8 @@ try:
                                                         "e.startTime>performance.getEntriesByType('resource').find("
                                                         "x=>x.name.endsWith('/resume')).startTime)", 20)
           and not B.js("alice", "document.body.innerText.includes('has stopped')"),
-          B.js("alice", "document.body.innerText.slice(0,400)"))
+          [B.js("alice", "document.body.innerText.slice(0,3000)"),
+           B.js("alice", "performance.getEntriesByType('resource').map(e=>e.name.replace(/^.*?\\/\\/[^/]+/,'')+' '+e.responseStatus+' '+Math.round(e.startTime)).slice(-14)")])
     s, t = A.get("/api/team")
     check("after the restart the page reads acme, as alice", t.get("team", {}) and t["team"]["name"] == "acme"
           and t.get("me") == "alice", t)
@@ -361,7 +362,8 @@ try:
     s, rd = E.post("/api/team/read", {"link": "Join us! huddle join " + l2["link"]})
     check("reading a link says the team and how many computers it names, nothing secret",
           rd.get("kind") == "link" and rd.get("team") == "acme" and rd.get("computers") == 1
-          and rd.get("here") is None and set(rd) == {"kind", "team", "computers", "own_relay", "here"}, rd)
+          and rd.get("here") is None and rd.get("vpn") is False
+          and set(rd) == {"kind", "team", "computers", "own_relay", "vpn", "here"}, rd)
     s, rd = E.post("/api/team/read", {"link": "https://chat.example.invalid/m/123"})
     check("text that is no link is refused as such", rd.get("refusal") == {"kind": "bad"}, rd)
     s, rd = E.post("/api/team/read", {"link": w1["words"].replace("-", " ").upper()})

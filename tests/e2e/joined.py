@@ -580,7 +580,7 @@ try:
         r.get("state") == "queued" for r in receipts_for("h1-bob", MARK["D2"])), 20), str(rows("h1-bob", "row")[-5:]))
     out = cli("alice", "take")
     check("4. huddle take needs no window and drops the waiting prompt",
-          re.search(r"You drive .+? again: bob can no longer send prompts into it\. 1 waiting prompt\(s\) dropped\.", out)
+          re.search(r"You drive .+? again: bob can no longer send prompts into it\. One waiting prompt was dropped\.", out)
           is not None, out)
     check("and says the running turn ends after its next tool call", "ends after its next tool call" in out, out)
     check("the turn halts with Huddle's reason", until(lambda: any(

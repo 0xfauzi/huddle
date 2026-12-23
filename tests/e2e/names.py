@@ -336,8 +336,11 @@ try:
     out = cli("three", "join", words_for_me("one"), "--as", "lars", "--no-setup")
     check("a third computer joins while the older one is off", "Joined team names as lars on pad." in out, out)
     # Both of lars's others must have been heard from first: until then either name still looks free (and the terminal
-    # goes to the next one the next time it's used).
-    until(lambda: cli("three", "who"), lambda o: "terminal-2" in o and re.search(r"^  terminal ", o, re.M) is not None)
+    # goes to the next one the next time it's used). (`who` here lists this computer's own `terminal` too: what counts
+    # is the laptop's, under its own heading.)
+    out = until(lambda: cli("three", "who"), lambda o: "terminal-2" in o and re.search(
+        r"^● lars · laptop · (?!not seen)[^\n]*\n(  [^\n]*\n)*?  terminal ", o, re.M) is not None)
+    check("the third computer hears from both of lars's others", "terminal-2" in out and "lars · laptop · not seen" not in out, out)
     out = cli("three", "listen", "--as", "terminal", "--wait", "0")
     check("…and its terminal takes the next free name", "You are lars/terminal-3." in out, out)
 finally:
