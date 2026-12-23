@@ -153,7 +153,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   else if(p.name===r.host){d=p.me?`host ${r.label}`:`hosts ${r.label}`;dt=p.me?'host':'hosts'}
   else{d=`${m.watch?p.me?'watch':'watches':'in it'} since ${hm(m.joined)}`;dt=m.watch?'watches':'in it'}}
  /* a team's first days: when each came in, as long as no one shares a session yet */
- else if(M.young&&p.joined&&p.online&&!M.ropes.length&&!fresh){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';d=p.me?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`;dt='here'}
+ else if(M.young&&p.joined&&p.online&&!M.ropes.length&&!fresh){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';/* who started the team is the one nobody let in; everyone else joined, you too */d=!p.by?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`;dt='here'}
  else if(live.length){const L=live[live.length-1];d=`alone since ${hm(L.start)}`;dt='alone';
   /* as the person panel and the prototype have it: Ask to join, where the session is (its project day, the asking
      sentence ready); only a named session in a project you share */
@@ -401,10 +401,13 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    /* the window's reason, then what to do about it, ending in the step (design3 compare-nowin): They all match stays
       the filled main step, pressing it tries the window again */
    const why=nw?String(nw.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase()).replace(/\.?$/,'.'):'',fix=nw&&/\b(Add|Install)\b/.test(why);
-   if(ui.noWin)S9.push(h('p',{cls:'bad'},ui.noWin));
+   /* no screen at all (a workspace, a server): it will never open here, so the page says what can be done instead */
+   const none=nw&&/^(Huddle cannot open its window on this computer:\s*)?no screen/i.test(String(nw.why||''));
+   if(ui.noWin)S9.push(h('p',{cls:'bad'},String(ui.noWin).split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ')));
+   else if(none)S9.push(h('p',{cls:'bad'},'This computer has no screen, so words compared here cannot be recorded here yet.'),D.say(`Compare them with ${w} all the same, so ${w} can record yours on their computer. To record ${w}\u2019s, compare again from a computer of yours that has a screen and is in ${T.name}.`,'m'));
    else if(nw)S9.push(h('p',{cls:'bad'},fix?'Huddle could not open its window, so nothing was recorded.':'Huddle cannot open its window on this computer, so words compared here cannot be recorded.'),D.say(fix?`${why.replace(/,? and the window opens\.$/,'.')} Then press They all match again.`:`${why} ${/desktop session/i.test(why)?'Start one, then press They all match again.':'Once it can open here, press They all match again.'}`,'m'));
    const match=D.btn('They all match',async()=>{ui.noWin=null;const r=await D.ask('compare',API.compare(w,KY.digest));if(r.ok&&!r.confirm)S.confirmed('compare',{state:'confirmed'});else if(!r.ok){ui.noWin=r.error||null;C.redraw()}});
-   S9.push(D.row(match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
+   S9.push(D.row(none?D.win(match):match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
    if(ui.cmpBad)S9.push(h('div',{cls:'sure'},h('p',{},`Then someone may be in ${T.name} as ${w}, or as you. Give ${w} nothing until you know. If ${w} does not know one of these computers, take it out.`),D.row(...ms.map(m=>D.btn(`Take out ${m.name}`,()=>{ui.panel='person';ui.sureMachine=m.name;C.redraw()},'k o')))))}}
  else if((k==='person'||k==='give')&&p){personPanel(S9,M,w,p,k==='give',top,inSince)}
  const a=h('aside',{id:'side9','aria-label':'Details'},...S9);if(D.narrow())requestAnimationFrame(()=>a.scrollIntoView({block:'start',behavior:'auto'}));return a}
