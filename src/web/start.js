@@ -509,12 +509,13 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  else if(!narrow)dw.append(key);
  if(cdA)nz.append(D.wcode(cdA.code,connectsSaid(found),()=>D.hide('agents-join')));
  else if(cdC&&!ui.cmp)nz.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join')));
- else if(!cmpOpen){const agentsBtn=found.length&&!ui.joinedAgents,cmpBtn=who&&!second&&!ui.compared&&inv.keys!=='verified',fn=C.list(found.map(a=>a.name));
+ else if(!cmpOpen){const agentsBtn=found.length&&!ui.joinedAgents,cmpBtn=who&&!second&&!ui.compared&&inv.keys!=='verified',fn=C.list(found.map(a=>a.name)),
+   /* what is connected, said by name: after connecting, nothing is left found */on=(ui.agents||[]).filter(a=>a.state==='connected'||a.state==='found'),onS=on.length?`${C.list(on.map(a=>a.name))} ${on.length===1?'is':'are'} connected`:'';
   const conn=()=>D.win(D.btn(!second?'Connect your agents':found.length>2?`Connect all ${NUMW[found.length]||found.length}`:`Connect ${fn}`,async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm){ui.joinedAgents=true;C.redraw()}}));
   const team=D.lnk('Open the team',()=>HUD.nav.place('team'));
-  if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents?`${fn} ${found.length===1?'is':'are'} connected here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects let it in.'),D.row(agentsBtn?conn():null,team));
+  if(second)nz.append(h('p',{cls:'say'},ui.joinedAgents&&onS?`${onS} here.`:found.length?`${fn} ${found.length===1?'was':'were'} found here.`:'Your projects let it in.'),D.row(agentsBtn?conn():null,team));
   else{nz.append(agentsBtn||cmpBtn?h('div',{cls:'row9 jn-b'},agentsBtn?conn():null,cmpBtn?D.win(D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},agentsBtn?'k o':'k')):null):null,
-   h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},ui.joinedAgents?`${fn} ${found.length===1?'is':'are'} connected. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',
+   h('p',{cls:'say m'+(agentsBtn||cmpBtn?' m9t':'')},onS&&(ui.joinedAgents||!found.length)?`${onS}. `:found.length?`${fn} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',
     ...(inProj().length?[`${projSaid()} `,h('span',{cls:'nwr9'},D.lnk(`Open ${inProj()[0].name}`,()=>HUD.nav.project(inProj()[0].name)),'.'),' ',team]
      :[`Ask ${C.list(ps.filter(p=>!p.me).slice(0,3).map(p=>p.name)).replace(/ and ([^ ]+)$/,' or $1')||'someone in the team'} to add you to a project, or `,h('span',{cls:'nwr9'},D.lnk('make one',()=>HUD.screens.day.newProject()),'.'),' ',team])))}}
  requestAnimationFrame(()=>{const bot=Math.max(Hh,...[...dw.children].filter(c=>c!==svg&&!c.classList.contains('tm-axis')).map(c=>c.offsetTop+c.offsetHeight));svg.setAttribute('height',Hh+10);dw.style.minHeight=(bot+30)+'px'});
@@ -542,7 +543,7 @@ function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joi
  else if(cdC)nz.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-join')));
  else nz.append(D.row(found.length&&!ui.joinedAgents?D.btn('Connect your agents',async()=>{const r=await D.ask('agents-join',API.connectAgents(found.map(a=>a.id),null));if(r.ok&&!r.confirm){ui.joinedAgents=true;C.redraw()}}):null,
    who&&!second&&!ui.compared?D.btn(`Compare words with ${who}`,async()=>{try{ui.cmp=await API.keys(who);ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},found.length&&!ui.joinedAgents?'k o':'k'):null,D.lnk('Open the team',()=>HUD.nav.place('team'))),
-   h('p',{cls:'say m m9t'},ui.joinedAgents?`${C.list(found.map(a=>a.name))} ${found.length===1?'is':'are'} connected. `:found.length?`${C.list(found.map(a=>a.name))} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',second?'Your projects let it in.':`Ask ${C.list((t?.people||[]).filter(p=>!p.me).slice(0,3).map(p=>p.name))||'someone in the team'} to add you to a project.`));
+   h('p',{cls:'say m m9t'},ui.joinedAgents?(()=>{const on=(ui.agents||[]).filter(a=>a.state==='connected'||a.state==='found');return on.length?`${C.list(on.map(a=>a.name))} ${on.length===1?'is':'are'} connected. `:''})():found.length?`${C.list(found.map(a=>a.name))} ${found.length===1?'was':'were'} found on this computer. `:'',ui.compared?`Words compared with ${who}. `:'',second?'Your projects let it in.':`Ask ${C.list((t?.people||[]).filter(p=>!p.me).slice(0,3).map(p=>p.name))||'someone in the team'} to add you to a project.`));
  const Hh=by+team.length*row+(ui.cmp?380:150);svg.setAttribute('height',Hh);dw.style.minHeight=Hh+'px'}
 /* the twelve words, and both people's computers with their keys (in fours, as people read them out) */
 /* grouped as Team and This computer group it */const key4=k=>{const t=String(k||'').toUpperCase(),n=t.length,g=[4,5,3].find(q=>n%q===0)||4;return t.replace(new RegExp(`(.{${g}})(?=.)`,'g'),'$1 ')};
