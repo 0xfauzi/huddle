@@ -538,8 +538,8 @@ def words(P):
 
 def part_claude():
     """alice works with the real Claude Code in api; from her project day she opens what today came to, finds that
-    session as a piece of work named by what she first asked it, opens it, and goes on to the session itself. bob's
-    page draws the same session, named by the files it changed: what alice asked stays on her computer."""
+    session in the lane of her Claude Code, named so on every day, opens it, and goes on to the session itself. bob's
+    page draws the same session as alice's Claude Code, with the files it changed: what alice asked stays on her computer."""
     import page_sessions as PS
     P = Part("claude", {"alice": "mbp", "bob": "xps"})
     cc = None
@@ -563,14 +563,14 @@ def part_claude():
         P.see("alice", "This week", ms=30000)
         P.click("alice", "Last week", exact=True)
         until(lambda: "Reading " not in P.text("alice"), 40)
-        P.click("alice", "Which days:")
+        P.click("alice", "Which days:", loose=True)
         P.click("alice", "Today", exact=True)
         until(lambda: "worked in api today" in P.text("alice"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
         want = "Add a function named double"
         P.check("alice's evening in api is drawn close: what she asked her Claude Code stands over its moment, with "
-                "what it changed, in a piece of work named by its file", want in t and "Changed lib.rs" in t
-                and "Your Claude Code on mbp" in t, t[:1500])
+                "what it changed, in the lane of her Claude Code on mbp", want in t and "Changed lib.rs" in t
+                and "Your Claude Code" in t and "On mbp" in t, t[:1500])
         P.check("... busy for minutes, as Huddle logged it, not rounded up to the drawing's steps",
                 re.search(r"worked in api today: [1-5] minutes?[,.]", t), t[:400])
         d = api(P, "alice", "HUD.api.sum('api',HUD.time.midnight(Date.now()),Date.now()+60000)").get("ok") or {}
@@ -590,18 +590,18 @@ def part_claude():
         P.see("alice", ask, ms=20000)
         P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
                 P.text("alice")[:1200])
-        # bob's page draws alice's session too, named by what it changed: her prompts stay on her computer
+        # bob's page draws alice's session too, as her Claude Code with what it changed: her prompts stay on her computer
         P.open_huddle("bob")
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
         P.see("bob", "This week", ms=30000)
         P.click("bob", "Last week", exact=True)
         until(lambda: "Reading " not in P.text("bob"), 40)
-        P.click("bob", "Which days:")
+        P.click("bob", "Which days:", loose=True)
         P.click("bob", "Today", exact=True)
         until(lambda: "worked in api today" in P.text("bob"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and "lib.rs" in x and x)(P.text("bob")), 60) or P.text("bob")
-        P.check("bob's today in api draws alice's session, named by the file it changed, without her prompt",
-                "lib.rs" in t and "alice" in t and want not in t, t[:1500])
+        P.check("bob's today in api draws alice's session as her Claude Code, with the file it changed, without her prompt",
+                "lib.rs" in t and "alice\u2019s Claude Code" in t and want not in t, t[:1500])
         P.shot("bob", "today-bob")
         bad = [m.group(0) for x in (P.text("alice"), t) for m in COMMAND.finditer(x)]
         P.check("no command and no terminal on either page", not bad, bad)
