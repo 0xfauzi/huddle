@@ -163,6 +163,8 @@ HUD.api={
   const A=agents(a),S=settings(s),mine=p?people(p).people.find(x=>x.me)?.machines.find(m=>m.here):null;
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
    folders_seen:f.sessions_ran_in||[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+ /* the files connecting each agent found here would change, by a dry run: {id: [line]} */
+ agentFiles:async()=>(await get('/api/agents/files')).files||{},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),
  disconnectAgents:ids=>post('/api/agents',{disconnect:ids}),
  serviceOff:()=>post('/api/agents',{service:false}),

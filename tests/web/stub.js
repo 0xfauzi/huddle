@@ -473,6 +473,7 @@ function get(c, url, q) {
     case '/api/sum': return t ? sum(c, q) : no('This computer is in no team yet.');
     case '/api/rights': return W.grants.filter(g => (g.grantor === P || g.grantee === P) && !g.ended_at).map(g => ({ id: g.id, grantor: g.grantor, grantee: g.grantee, right: g.right, project: g.project, session: g.session, label: g.session, machine: null, to: [], issued_at: g.issued_at, expires_at: g.expires_at, state: g.expires_at > now() ? 'live' : 'expired', mine: g.grantor === P, watching: [] }));
     case '/api/settings': { const v = { ...c.settings }; for (const [n, x] of Object.entries(c.people_inbound)) v['inbound.people.' + n] = x; return { values: v, defaults: {}, restart: ['lan', 'port', 'debug_log', 'tray'], pending_restart: [], warning: null, menu_bar: false, file: '~/.config/huddle/config.toml' }; }
+    case '/api/agents/files': { const F = { claude: ['updated ~/.claude/settings.json', 'updated ~/.claude.json'], codex: ['updated ~/.codex/config.toml', 'updated ~/.codex/hooks.json'], gemini: ['updated ~/.gemini/settings.json'] }; return { files: Object.fromEntries(c.agents.list.filter(a => a.state === 'found').map(a => [a.id, F[a.id] || ['updated ~/.' + a.id + '/config']])) }; }
     case '/api/agents': return agentsNow(c);
     case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
     case '/api/history': return c.history;
