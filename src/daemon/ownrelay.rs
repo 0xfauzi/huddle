@@ -489,8 +489,24 @@ impl Daemon {
         ConfirmText { action: format!("Change the relay of {name}"), body: lines.join("\n\n"), command }
     }
 
-    /// The relay the team goes through, as the page shows it: on this computer, at an address, or none.
+    /// The relay the team goes through, as the page shows it: on this computer, at an address, or none; with a relay,
+    /// whether this computer is on it now (`reached`, and `why` not, as iroh last said), so that a page that reaches
+    /// no teammate can say why instead of calling them away.
     pub(super) fn relay_shown(&self, team: &TeamState) -> serde_json::Value {
+        let mut v = self.relay_shown_where(team);
+        if let (Some(u), Some(o)) = (&team.meta.body.relay, v.as_object_mut()) {
+            let st = self.net().and_then(|n| {
+                let all = n.relay_states();
+                let want = u.trim_end_matches('/');
+                all.iter().find(|s| s.url.trim_end_matches('/') == want).or(all.first()).cloned()
+            });
+            o.insert("reached".into(), serde_json::json!(st.as_ref().map(|s| s.connected)));
+            o.insert("why".into(), serde_json::json!(st.and_then(|s| s.error)));
+        }
+        v
+    }
+
+    fn relay_shown_where(&self, team: &TeamState) -> serde_json::Value {
         let Some(u) = &team.meta.body.relay else { return serde_json::json!({ "kind": "none" }) };
         match setting() {
             Some(s) if url(&s.address, s.port) == *u => {
