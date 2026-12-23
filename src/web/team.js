@@ -28,6 +28,10 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
  /* another computer of yours: the words stand under You while they wait (design3 invite-me-words), and the panel closes */
  if(where==='me-words'&&ok){ui.meWords=s.message||null;const mw=meWords(s.message);
   if(mw&&mw.kind==='words'){ui.meWait={...mw,until:Date.now()+mw.hours*HOUR,had:new Set((T?.people.find(p=>p.me)?.machines||[]).map(m=>m.name))};ui.panel=null}else ui.panel='invite'}
+ if(where.startsWith('out:')){const[w,m]=where.slice(4).split('/');
+  if(!ok)ui.outBad=[where,String(s.message||'').replace(/^Nothing was recorded: /,m?'It was not taken out: ':'Nobody was taken out: ')];
+  else{ui.outBad=null;if(m)ui.sureMachine=null;else{ui.tookOut[w]=Date.now();if(ui.who===w){ui.sureTeam=false;close()}}}
+  if(!ok&&ui.who===w){if(m)ui.sureMachine=m;else ui.sureTeam=true}}
  if(where==='give'&&ok)ui.given=true;
  if(where==='held'&&ok){ui.passed=s.message||'Passed on.';C.say('Passed on.');HUD.rights?.personStale?.(String(ui.held?.from||'').split('/')[0]);requestAnimationFrame(()=>requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus()))}
  if(where==='held9')HUD.screens.write?.heldConfirmed?.(s);
@@ -146,7 +150,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  const k=KEYS(p),ms=p.machines||[],on=ms.filter(m=>m.online),off=ms.filter(m=>!m.online),fresh=G.fresh(M,p);
  const others=M.projs.filter(q=>q.people?.some(x=>!x.me)),shared=p.me?null:M.projs.find(q=>q.people?.some(x=>x.name===p.name));
  let d,dt,x=null,xl=null,act=null,acts=null;
- if(p.removed)return{d:`taken out at ${since(p.removed)}`,dt:'taken out',x:`${p.name}\u2019s computers no longer reach yours.`,aria:`${p.name}, taken out at ${since(p.removed)}`};
+ if(p.removed){const w=p.src?.left?'left':'taken out';return{d:`${w} at ${since(p.removed)}`,dt:w,x:`${p.name}\u2019s computers no longer reach yours.`,aria:`${p.name}, ${w} at ${since(p.removed)}`}}
  /* the phrase beside the name: what they do now */
  if(r){let drv=r.host,at=r.start;for(const[t,n]of r.drive)if(t<=M.now&&n!==drv){drv=n;at=t}
   const m=r.members.find(q=>q.name===p.name);
@@ -200,7 +204,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  /* what has just happened comes first: someone was taken out, someone came in; but a session you share with someone
     is said before their coming in */
  const out=M.people.filter(p=>p.removed&&p.removed>=M.now-15*60000).sort((a,b)=>b.removed-a.removed)[0];
- if(out)return[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s strand ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:`${out.name} was taken out`}.`];
+ if(out)return out.src?.left?[`${out.name} left ${M.name}.`,` ${out.name}\u2019s strand ends where ${out.name} left.`]:[`${out.name} is out of ${M.name}.`,` ${out.name}\u2019s strand ends where ${ui.tookOut[out.name]?`you took ${out.name} out`:`${out.name} was taken out`}.`];
  if(!ps.length)return[`Only you are in ${M.name}.`,' Send the link to the people you work with. Their rows start here.'];
  const mine=M.ropes.find(r=>r.end==null&&r.members.some(m=>m.name===me&&!m.left));
  const neu=ps.filter(p=>G.fresh(M,p)&&!(mine&&mine.members.some(m=>m.name===p.name&&!m.left))).sort((a,b)=>b.joined-a.joined)[0];
@@ -244,6 +248,8 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
   if(w.kind==='held')out.push({t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   else if(w.kind==='approval')out.push({t:`${who} asks you to approve a command in ${where}.`,b:'Look at it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()});
   else out.push({t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:`Your agent in ${where} asks for permission.`,b:'Look at it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()})}
+ /* a teammate's session that runs now and that they let this person watch or drive: it waits for them to join (told.js) */
+ for(const t of HUD.told?.joins()||[])out.push({t:`${t.title}. It runs now and waits for you to join.`,b:'Join',go:()=>HUD.told.join(t)});
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
  out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',person:w=>openPanel('person',w)})||[]).map(el=>({el})));
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
@@ -256,7 +262,7 @@ function changes(M){const me=C.me(),snap={drv:{},in:{},out:new Set(M.people.filt
  const P=PREV;PREV=snap;if(!P)return;let f=null,who=null,said=null;
  for(const r of M.ropes){if(!P.in[r.id])continue;for(const n of snap.in[r.id])if(!P.in[r.id].has(n)){f='join';who=n;said=`${n===me?'You':n} joined ${r.label}.`}
   if(P.drv[r.id]&&P.drv[r.id]!==snap.drv[r.id]){f='drive';who=snap.drv[r.id];said=who===me?`You drive ${r.label} now.`:`${who} drives ${r.label} now.`}}
- for(const n of snap.out)if(!P.out.has(n)){f='out';who=n;said=`${n} is taken out.`}
+ for(const n of snap.out)if(!P.out.has(n)){f='out';who=n;said=M.people.find(p=>p.name===n)?.src?.left?`${n} left.`:`${n} is taken out.`}
  for(const id of P.held)if(!snap.held.has(id)&&M.msgs.some(m=>m.id===id)){f='passed';who=null}
  if(f){ui.flash=f;ui.flashWho=who;flashT=Date.now();if(said)C.say(said)}}
 
@@ -265,7 +271,7 @@ function changes(M){const me=C.me(),snap={drv:{},in:{},out:new Set(M.people.filt
    teammate goes from here within seconds, without a reload. Drawn again only when something changed. */
 setInterval(async()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState!=='visible'||!document.querySelector('#side9')||!ui.rights)return;
  const r=await API.rights(w).catch(()=>null);if(!r||ui.who!==w)return;if(JSON.stringify(r)!==JSON.stringify(ui.rights)){ui.rights=r;C.redraw()}},6000);
-function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wmsg':'#side9 h2')?.focus())}
+function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wmsg':'#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const[a,b]=await Promise.all([API.keys(w).catch(()=>null),API.rights(w).catch(()=>null)]);if(ui.who!==w)return;ui.keys=a;ui.rights=b}}catch(e){C.say(e.message)}C.redraw()}
 S.openWrite=()=>openPanel('w9');
 const close=()=>{const w=ui.who;if(ui.panel==='w9')HUD.screens.write?.close();else if(ui.panel==='h9')HUD.screens.write?.heldReset();ui.panel=null;ui.who=null;C.redraw();/* the keyboard goes back to what opened the panel, else to the person's name, else to the headline */const o=ui.opener;ui.opener=null;requestAnimationFrame(()=>(D.back(o)||w&&C.$(`#p9 [data-k="nm:${CSS.escape(w)}"]`)||C.$('#p9 .tm-lede'))?.focus())};
@@ -373,7 +379,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   const mp=T.people.find(q=>q.me),here=T.machine,first=q=>[...q.machines].sort((x,y)=>(x.joined||0)-(y.joined||0))[0];
   /* the people this computer let in: their first computer joined through it */
   const byHere=T.people.filter(q=>!q.me&&!q.removed&&first(q)?.by_machine===here).map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined}));
-  S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
+  S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':T.people.some(q=>!q.me&&q.removed&&q.by===me)?'Nobody in the team now came in through this computer. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
    ui.link?h('p',{cls:'link9 mono',title:ui.link},twoLines(ui.link)):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
   S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'),
@@ -426,7 +432,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    what is true of them now; their 13 days; their computers; what they may do in your sessions, with Take back each,
    and Give them more; what you may in theirs; how their agents' messages are handled here; taking them out. Giving
    and the question before taking them out keep to what they are about: the computers step aside meanwhile. */
-function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.find(q=>q.name===w),asking=ui.sureTeam;
+function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.find(q=>q.name===w),asking=ui.sureTeam||!!D.code('out:'+w);
  top(w,inSince);
  const wr=w!==me&&HUD.screens.write?D.lnk(`Write to ${w}`,()=>{HUD.screens.write.writeTo(w,{where:'team'});openPanel('w9')}):null;
  let now='',alone=null;
@@ -477,15 +483,22 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
    :pj&&sx.label?D.btn('Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>HUD.core.openSide({talk:alone.id,ask:1}))},'k o s'):null,go))};
  if(HUD.rights?.teamRights)HUD.rights.teamRights(S9,w,o);else{if(giving)giveBlock(S9,w);else rights(S9,w,o.write);o.after(S9)}
  if(giving)return;
- if(asking)S9.push(h('div',{cls:'mt2'},D.sure(`Take ${w} out of ${T.name}?`,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. To come back ${w} needs the team link, so make a new one if ${w} has it.`,`Take ${w} out`,async()=>{const r=await D.ask('remove',API.removeFromTeam(w,null));if(r.ok){ui.tookOut[w]=Date.now();ui.sureTeam=false;close();load()}},`Keep ${w}`,()=>{ui.sureTeam=false;C.redraw()})));
+ if(asking)S9.push(h('div',{cls:'mt2'},...takeOut(w,null,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. The team link changes too, so the one ${w} has stops working.`,`Keep ${w}`,()=>{ui.sureTeam=false})));
  else S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${T.name}`,()=>{ui.sureTeam=true;C.redraw();requestAnimationFrame(()=>C.$('#side9 .sure button')?.focus())})))}
+/* Taking a person (or one computer of theirs) out. Anyone in the team may; a yes goes on in Huddle's window, so that no
+   program does it by itself. The question, then the code, then the team as it is now, or why nobody was taken out. */
+function takeOut(w,m,more,keep,no){const k='out:'+w+(m?'/'+m:''),cd=D.code(k),x=m||w;
+ if(cd)return[D.wcode(cd.code,`Then ${x} is out of ${T.name}.`,()=>D.hide(k))];
+ const nw=HUD.state?.window?.ok===false;
+ return[D.sure(`Take ${x} out of ${T.name}?`,nw?'You confirm it in Huddle\u2019s window, which cannot open on this computer. Do it on a computer with a screen; anyone in the team can.':more,`Take ${x} out`,async()=>{ui.outBad=null;const r=await D.ask(k,API.removeFromTeam(w,m));if(!r.ok){ui.outBad=[k,r.error];C.redraw()}},keep,()=>{ui.outBad=null;no();C.redraw()},true),
+  ui.outBad?.[0]===k?D.bad(ui.outBad[1]):null].filter(Boolean)}
 function pcRow(p,m){const col=D.col(p.name),s=D.svg(30,12);s.append(D.fibre(m.online?'M2 6H28':'M2 6H18',col,5,{dash:D.dash(p.name)}));if(!m.online)s.append(D.ring(24,6,col,3.6));
  const anyC=p.machines.some(x=>x.compared),fresh=m.compared===false&&anyC;
  const t=[m.online?`Online${m.via?(m.via==='relay'?', through the relay':', directly'):''}.`:`Offline since ${since(m.seen)}.`,m.compared?' Words compared.':fresh?` Let in on ${D.day(m.joined)}${m.by_machine?', by ':''}`:' Words not compared.'];
  const tl=fresh?[t[1].replace(/^ /,''),m.by_machine?h('span',{cls:'tg-keep'},m.by_machine):null,'. Words not compared yet.']:t;
  /* a computer that came after the words were compared: compare again, in its row (design3 team-bob) */
  const li=h('li',{},s,h('div',{},h('b',{cls:'tg-keep'},m.name),h('span',{cls:fresh?'w':''},...tl),fresh?D.row(D.btn('Compare again',()=>openPanel('compare',p.name),'k s')):null));
- if(ui.sureMachine===m.name)return h('li',{cls:'sure9'},D.sure(`Take ${m.name} out of ${T.name}?`,`It stops reaching your computers and leaves every project. It can come back only with the link or four words.`,`Take ${m.name} out`,async()=>{const r=await D.ask('remove',API.removeFromTeam(p.name,m.name));if(r.ok){ui.sureMachine=null;load()}},'Keep it',()=>{ui.sureMachine=null;C.redraw()}));
+ if(ui.sureMachine===m.name||D.code(`out:${p.name}/${m.name}`))return h('li',{cls:'sure9'},...takeOut(p.name,m.name,'It stops reaching your computers and leaves every project. The team link changes too, so the one it has stops working.','Keep it',()=>{ui.sureMachine=null}));
  li.append(D.lnk('Take out',()=>{ui.sureMachine=m.name;C.redraw()},{'aria-label':`Take ${m.name} out`}));return li}
 const RW={'watch-full':'Watch your sessions in full','drive':'Drive your sessions when you let them','approve':'Approve commands'},RG={'watch-full':'Watch in full','drive':'Drive when they let you','approve':'Approve commands'};
 function rights(S9,w,wr){const R=ui.rights;S9.push(h('h3',{},`${w} may, in your sessions`));if(!R){S9.push(D.say('Reading\u2026','m'));return}

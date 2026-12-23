@@ -1,5 +1,6 @@
 //! Team membership and the network: create, join, invite, remove, leave; and what the network layer asks of us.
 
+use super::confirm::{ConfirmText, ON_THE_PAGE};
 use super::{Daemon, Inner, log};
 use crate::{
     CLI,
@@ -884,35 +885,45 @@ impl Daemon {
         })
     }
 
+    /// Asks the person at this computer, in Huddle's window, to take `who` out of the team: anyone in the team may, and
+    /// it is confirmed in person, so that no program (an agent with a shell) can take a teammate out by itself. `page`:
+    /// asked for on the page.
+    pub(super) fn remove_start(self: &Arc<Self>, who: &str, page: bool) -> Result<ConfirmStarted> {
+        let team = self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let hits = team_hits(&team, &self.key.public(), who)?;
+        let (action, body) = remove_words(&team, &hits);
+        let (from, command) = if page {
+            ("on your Huddle page", ON_THE_PAGE.to_string())
+        } else {
+            ("in a terminal here", format!("{CLI} remove {who}"))
+        };
+        let body = format!("{body}\n\nConfirm only if you just asked for this {from}.");
+        let text = ConfirmText { action, body, command };
+        let who = who.to_string();
+        self.begin_confirm(
+            text,
+            Box::new(move |d| {
+                // The window named who and which computers go: if that is no longer so, nobody goes.
+                let team = d.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+                if !team_hits(&team, &d.key.public(), &who).is_ok_and(|now| now == hits) {
+                    bail!("Nobody was taken out: the team changed while the window was open. Ask again.");
+                }
+                let said = d.remove(&who)?;
+                Ok(if page {
+                    "Done. The team link changed too: Invite someone shows the new one.".into()
+                } else {
+                    said
+                })
+            }),
+        )
+    }
+
+    /// Takes `who` out. Reached only from a window the person confirmed (`remove_start`).
     pub(super) fn remove(self: &Arc<Self>, who: &str) -> Result<String> {
-        let me = self.key.public();
         let (state, removed) = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;
-            // `person`, `person/machine`, a machine name, or the start of a machine's key.
-            let hits: Vec<(EndpointId, String, String)> = team
-                .active()
-                .filter(|m| match who.split_once('/') {
-                    Some((p, mach)) => m.person == p && m.machine == mach,
-                    None => {
-                        m.person == who
-                            || m.machine == who
-                            || (who.len() >= 6 && m.endpoint.to_string().starts_with(who))
-                    }
-                })
-                .map(|m| (m.endpoint, m.person.clone(), m.machine.clone()))
-                .collect();
-            if hits.is_empty() {
-                bail!("no person or machine called '{who}' in the team");
-            }
-            let people: HashSet<&String> = hits.iter().map(|h| &h.1).collect();
-            if people.len() > 1 && !team.people().iter().any(|p| p == who) {
-                let opts: Vec<String> = hits.iter().map(|h| format!("{}/{}", h.1, h.2)).collect();
-                bail!("'{who}' matches machines of several people; say which: {}", opts.join(", "));
-            }
-            if hits.iter().any(|h| h.0 == me) {
-                bail!("that includes this machine; use `{CLI} leave` instead");
-            }
+            let hits = team_hits(team, &self.key.public(), who)?;
             for (id, person, machine) in &hits {
                 team.put_member(&self.key, *id, person, machine, false);
             }
@@ -1097,6 +1108,59 @@ fn sign_in_needs_a_link(invite_text: &str, proof: Option<&str>) -> Result<()> {
         bail!("signing in joins a team with its link, not a four-word code: ask for the team link");
     }
     Ok(())
+}
+
+/// The computers `who` names, all of one person: `person`, `person/machine`, a machine name, or the start of a
+/// machine's key. A person's name means that person, also where someone else's computer has the same name.
+fn team_hits(team: &TeamState, me: &EndpointId, who: &str) -> Result<Vec<(EndpointId, String, String)>> {
+    let is_person = team.active().any(|m| m.person == who);
+    let hits: Vec<(EndpointId, String, String)> = team
+        .active()
+        .filter(|m| match who.split_once('/') {
+            _ if is_person => m.person == who,
+            Some((p, mach)) => m.person == p && m.machine == mach,
+            None => m.machine == who || (who.len() >= 6 && m.endpoint.to_string().starts_with(who)),
+        })
+        .map(|m| (m.endpoint, m.person.clone(), m.machine.clone()))
+        .collect();
+    if hits.is_empty() {
+        bail!("no person or machine called '{who}' in the team");
+    }
+    if hits.iter().any(|h| h.1 != hits[0].1) {
+        let opts: Vec<String> = hits.iter().map(|h| format!("{}/{}", h.1, h.2)).collect();
+        bail!("'{who}' matches machines of several people; say which: {}", opts.join(", "));
+    }
+    if hits.iter().any(|h| h.0 == *me) {
+        bail!("that includes this machine; use `{CLI} leave` instead");
+    }
+    Ok(hits)
+}
+
+/// The window that asks to take `hits` (computers of one person) out: its one line, and what it says.
+fn remove_words(team: &TeamState, hits: &[(EndpointId, String, String)]) -> (String, String) {
+    let who = &hits[0].1;
+    let computers = hits.iter().map(|h| h.2.as_str()).collect::<Vec<_>>().join(", ");
+    let one = hits.len() == 1;
+    let s = if one { "s" } else { "" };
+    if team.active().filter(|m| m.person == *who).count() == hits.len() {
+        (
+            format!("Take {who} out of {}", team.name()),
+            format!(
+                "{who} leaves the team and every project in it, for everyone. {who}'s computer{} stop{s} reaching the \
+                 team's at once: {computers}.\n\nThe team link changes too, so the one {who} has stops working.",
+                if one { "" } else { "s" }
+            ),
+        )
+    } else {
+        (
+            format!("Take {who}'s computer{} {computers} out of {}", if one { "" } else { "s" }, team.name()),
+            format!(
+                "{computers} leave{s} the team and every project in it, for everyone, and stop{s} reaching the team's \
+                 computers at once. {who} stays, with the others.\n\nThe team link changes too, so the one known \
+                 there stops working."
+            ),
+        )
+    }
 }
 
 #[cfg(test)]

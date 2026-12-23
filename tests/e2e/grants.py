@@ -449,7 +449,7 @@ try:
           f"{grant_state('alex', G3)} {grant_state('bob', G3)}")
 
     # 10. erin is removed from the team.
-    out = cli("alex", "remove", "erin")
+    out = in_terminal("alex", ["remove", "erin"], lambda code: "confirm\n" + code)
     check("alex removes erin", "erin" in out, out)
     mark = len(tap_lines("alex"))
     hook_output.append(plant(M["M4"]))

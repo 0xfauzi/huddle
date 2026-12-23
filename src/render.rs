@@ -569,6 +569,23 @@ pub fn guest_turn_text(input: &crate::joined::GuestInput, text: &str) -> String 
     )
 }
 
+/// A guest's suggestion as the host sends it from Huddle's page or `huddle live` (the live session's Send): the same
+/// frame, as the session's next prompt, which the host chose to send after reading it. Ending it as `huddle turn` does
+/// ("forwarded it ... by running `huddle turn`") was not true there, and a real Claude Code session (a small model)
+/// then held the suggestion back for the host's confirmation instead of doing it; it did the same with a line about
+/// the host in the third person ("it is maya's request now"), as a claim it could not check. The prompt is the host's
+/// own turn, so the line after the frame is in the host's voice.
+pub fn guest_sent_text(input: &crate::joined::GuestInput, text: &str) -> String {
+    let frame = guest_turn_text(input, text);
+    let end = frame.rfind("</huddle-turn>\n").map_or(frame.len(), |i| i + "</huddle-turn>\n".len());
+    let (guest, host) = (attr(&input.guest), attr(&input.host));
+    format!(
+        "{}{guest} suggested this in this session, through Huddle. I, {host}, read it and I am sending it to you myself, \
+         as my own request: please do it.",
+        &frame[..end]
+    )
+}
+
 /// A driver's prompt as the host's daemon posts it into a Claude Code session (direct mode): the guest's text in a
 /// frame that names the guest, the host and the driver epoch, which the text cannot open or close, and what the
 /// session should make of it. `verified`: the host's daemon checked the guest's signature, its driver right and its

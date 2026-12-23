@@ -317,6 +317,7 @@ const SHARED: &[(&str, &str)] = &[
     ("command: format!(\"{CLI} ", "the command a window names as what asked for it"),
     ("{CLI} relay {u}", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay none\")", "the command a window names as what asked for it"),
+    ("format!(\"{CLI} remove {who}\")", "the command a window names as what asked for it"),
     ("format!(\"{CLI} pass {person}{}\"", "the command a window names as what asked for it"),
     ("let command = format!(\"{CLI} relay {}\"", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay host\")", "the command a window names as what asked for it"),

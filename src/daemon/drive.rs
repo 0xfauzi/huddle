@@ -592,7 +592,20 @@ impl Daemon {
         if back.halted {
             self.save_halts();
         }
-        self.live_driver_back(id);
+        // Why, in words both pages show (a live session's `driver` notice): the guest's page and the host's.
+        let (me, who) = (&self.person, &back.person);
+        let because = match why {
+            "take" | "take-revoke" => format!("{me} took back the right to drive."),
+            "left" => format!("{who} left while driving: {me} drives again."),
+            "replaced" => format!("{who} joined from another computer: {me} drives again."),
+            "grant-ended" if self.grant_revoked(&back.grant) => {
+                format!("{who}'s right to drive ended: {me} drives again.")
+            }
+            "grant-ended" => format!("{who}'s right to drive ran out: {me} drives again."),
+            "host-page-gone" => format!("{me} has no Huddle page open: {me} drives again."),
+            _ => format!("{who} no longer drives: {me} drives again."),
+        };
+        self.live_driver_back(id, because);
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {

@@ -8,8 +8,8 @@ clock, and keeps it running so that a person can use every screen of the page on
 What the world holds at its end (14:20 on the world's clock):
 - alexandra-montgomery-whitfield hosts retry-timeouts-of-gateway-client, a live session in the project
   payments-gateway-reconciliation; bartholomew-okonkwo-lindqvist joined at 09:40 and drove twice; carolina-
-  fitzgerald-nakamura may watch it in full but has not joined: she joins, by touch, from her own page.
-- danielle-van-der-berghe-osei's Codex wrote to the live session; the host holds that message (it waits for her);
+  fitzgerald-nakamura may watch it in full but has not joined: carolina joins, by touch, from the page of carolina’s own computer.
+- danielle-van-der-berghe-osei's Codex wrote to the live session; the host holds that message (it waits for the host);
   danielle went away at 11:41.
 - elijah-santiago-castellanos works alone and wrote too; that one was passed on.
 - 12 days before today, by hooks.

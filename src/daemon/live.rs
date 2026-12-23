@@ -406,9 +406,16 @@ impl RunState {
         idle.and_then(|v| v.into_iter().max()).map(|t| now - t)
     }
 
-    /// The newest bound view: the one that acts.
+    /// The newest bound view that is still open: the one that acts. A page whose stream closed (closed, or gone to
+    /// sleep) acts again once it reads again; until then no closed page acts, and the page open now is not told that
+    /// another one does.
     fn acting(&self) -> Option<u64> {
-        self.views.iter().filter_map(|(c, v)| v.bound.map(|b| (b, *c))).max().map(|(_, c)| c)
+        self.views
+            .iter()
+            .filter(|(_, v)| v.idle.is_none())
+            .filter_map(|(c, v)| v.bound.map(|b| (b, *c)))
+            .max()
+            .map(|(_, c)| c)
     }
 }
 
@@ -682,14 +689,9 @@ impl Daemon {
     /// A new Claude Code session, live from its start, in `folder` on this computer (the page's "New session"):
     /// Claude Code started with a new session id, in its default permission mode and model, after the person confirms
     /// the window. Otherwise as going live with a session that ran (`live_start`).
-    pub(super) async fn live_start_new(
-        self: &Arc<Self>,
-        conn: Option<u64>,
-        folder: &str,
-        env: Vec<(String, String)>,
-        program: Option<String>,
-    ) -> Result<ConfirmStarted> {
-        self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+    /// A folder typed for a new session, as the session would start in it (`~` is this user's home, links
+    /// followed), or why no session can start there. The page's "Check it" asks the same (`web/folder.rs`).
+    pub(super) fn new_session_folder(&self, folder: &str) -> Result<String> {
         let home = crate::paths::user_home().display().to_string();
         let expanded = match folder.trim().strip_prefix('~') {
             Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => format!("{home}{rest}"),
@@ -703,6 +705,18 @@ impl Daemon {
         if self.cfg().off_in(&folder) {
             bail!("Sessions in {} stay off the network: put the folder back on first.", util::tilde(&folder));
         }
+        Ok(folder)
+    }
+
+    pub(super) async fn live_start_new(
+        self: &Arc<Self>,
+        conn: Option<u64>,
+        folder: &str,
+        env: Vec<(String, String)>,
+        program: Option<String>,
+    ) -> Result<ConfirmStarted> {
+        self.team_state().ok_or_else(|| anyhow!("not in a team"))?;
+        let folder = self.new_session_folder(folder)?;
         let var = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
         let config = var("CLAUDE_CONFIG_DIR")
             .map(PathBuf::from)
@@ -1805,7 +1819,7 @@ impl Daemon {
 
     /// The driver right left a guest of the session `id`: a turn of theirs (or one the agent started by itself while
     /// they drove) is stopped.
-    pub(super) fn live_driver_back(&self, id: &str) {
+    pub(super) fn live_driver_back(&self, id: &str, because: String) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
@@ -1821,6 +1835,7 @@ impl Daemon {
             self.live_background_note(&run, &mut st);
         }
         self.live_info(&run, &mut st);
+        self.live_notice(&run, &mut st, "driver", because);
     }
 
     /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and
@@ -2157,14 +2172,18 @@ impl Daemon {
         self.live_emit(&run, &mut st, ev);
     }
 
-    pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str) {
+    pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str, by: Option<&str>) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         if st.ended.is_none() {
             self.live_emit(
                 &run,
                 &mut st,
-                Event::GateSettled { request: call.to_string(), outcome: outcome.to_string() },
+                Event::GateSettled {
+                    request: call.to_string(),
+                    outcome: outcome.to_string(),
+                    by: by.map(str::to_string),
+                },
             );
         }
     }
@@ -2451,7 +2470,8 @@ impl Daemon {
                     st.gave_back = false;
                 }
                 let items = take(&st.items);
-                let acting = conn.is_some() && st.acting() == conn;
+                let acts = st.acting();
+                let acting = conn.is_some() && acts == conn;
                 let first = st.items.front().map_or(st.seq + 1, |i| i.seq);
                 // Over once its end is on the stream (it follows the process's exit) and this page holds it.
                 let ended = st.ended.is_some()
@@ -2472,6 +2492,7 @@ impl Daemon {
                     ended,
                     bound: conn.and_then(|c| st.views.get(&c)).is_some_and(|v| v.bound.is_some()),
                     acting,
+                    others_act: acts.is_some() && !acting,
                     lost: false,
                     earlier: 0,
                 })
@@ -2523,6 +2544,7 @@ impl Daemon {
                         ended,
                         bound: false,
                         acting: false,
+                        others_act: false,
                         earlier: g.earlier.version,
                     });
                 }
@@ -2759,7 +2781,7 @@ impl Daemon {
                 .waiting
                 .iter()
                 .find(|p| p.signed.body.role == Role::Suggest && super::confirm::code_matches(code, &p.code));
-            (h.driver.person().map(str::to_string), h.epoch, p.map(|p| (p.text.clone(), p.signed.body.guest.clone())))
+            (h.driver.person().map(str::to_string), h.epoch, p.map(|p| (p.text.clone(), p.signed.body.clone())))
         };
         if seen != 0 && seen != epoch {
             bail!("The driver changed: look again.");
@@ -2767,14 +2789,16 @@ impl Daemon {
         if let Some(d) = driver {
             bail!("{d} drives: take back first, then send it.");
         }
-        let Some((text, guest)) = found else { bail!("No waiting suggestion has code {code} here.") };
+        let Some((text, input)) = found else { bail!("No waiting suggestion has code {code} here.") };
         if let Some(why) = live::guest_text_fault(&text, &self.person) {
             bail!("Not sent: {why} Dismiss it, or ask for it again.");
         }
-        let t = self.turn(code, None)?;
+        // checks the guest's join and grant, takes it off the waiting list and tells the guest
+        self.turn(code, None)?;
+        let prompt = crate::render::guest_sent_text(&input, &text);
         {
             let mut st = run.st.lock().unwrap();
-            st.queue.push_back(Queued { text: t.text, shown: text, suggested_by: Some(guest) });
+            st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest) });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);

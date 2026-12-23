@@ -474,7 +474,7 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Remove a person (all their machines) or one machine from the team
+    /// Remove a person (all their machines) or one machine from the team, once you confirm it in Huddle's window
     Remove { who: String },
     /// Leave the team on this machine
     Leave {
@@ -1512,7 +1512,13 @@ async fn cli(cmd: Cmd) -> Result<()> {
             }
             gate_notes(true, &lines);
         }
-        Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
+        // Anyone in the team may; the window confirms it is a person who asks.
+        Cmd::Remove { who } => {
+            let started: ConfirmStarted = link.call(Request::Remove { who }).await?;
+            if confirm_flow(&link, started, false).await? != ConfirmState::Confirmed {
+                std::process::exit(1);
+            }
+        }
         Cmd::Leave { force } => {
             let left = link.call::<String>(Request::Leave { force }).await;
             // The daemon's words say "leave anyway", which the page offers as a button: here it is a flag.
