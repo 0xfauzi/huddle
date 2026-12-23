@@ -565,6 +565,11 @@ function teamPost(c, what, b) {
       return { team: b.name, person: p, machine: c.machine, restart: restart(c, () => { W.teams[b.name] = { name: b.name, since: now(), link: W.protoLink || 'hd1-' + hex() + hex(), relay: b.relay || { kind: 'unset' }, people: [{ name: p, joined: now(), by: null, machines: [{ ...mach(c.machine, now(), null), port: c.port }] }], projects: [], gate: [] }; c.team = b.name; c.person = p; W.compared[p] = new Set(); }) };
     }
     case 'read': { const r = holds(String(b.link || '').trim()); return r.error ? r : { ...r, here: here() }; }
+    // four words read at the computer that made them: nobody made them here (no answer), used, or which team and whose
+    case 'peek': { const text = String(b.link || '').trim(), w = W.words[text];
+      if (!w || W.offline) return refused("couldn't reach the machine that made the invite (is it online?)", 'unanswered');
+      if (w.used) return refused('this invite was already used; ask for a new one', 'used');
+      return { team: w.team, person: w.kind === 'me' ? w.person : null }; }
     case 'join': {
       const text = String(b.link || '').trim(), r = holds(text); if (r.error) return r;
       const w = r.kind === 'words' ? W.words[text] : null;
@@ -579,6 +584,7 @@ function teamPost(c, what, b) {
       const host = Object.values(W.comps).find(x => x.team === tm.name && x.port !== c.port);
       return { team: tm.name, person: p, machine: c.machine, left: null, restart: restart(c, () => {
         if (w) w.used = true;
+        if (b.machine && /[a-z0-9]/i.test(b.machine)) c.machine = String(b.machine).trim();
         const mm = { ...mach(c.machine, now(), host ? `${host.person}/${host.machine}` : null), port: c.port };
         if (w && w.kind === 'me') person(tm, p).machines.push(mm);
         else tm.people.push({ name: p, joined: now(), by: host ? host.person : tm.people[0].name, machines: [mm] });
