@@ -173,7 +173,7 @@ const RULES={all:['all'],changes:['writes'],commands:['class:shell'],push:['comm
 const ONE9={all:1,push:1};
 /* what the rules catch, in the page's words: 'writes' already holds every shell command, edit and tool call that is not a read */
 const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'all';if(rs.includes('writes')&&rs.every(r=>r==='writes'||/^(class:(edit|write|shell|mcp|other)|command:)/.test(r)))return'changes';const k=Object.entries(RULES).find(([,v])=>v.length===rs.length&&v.every(x=>rs.includes(x)));return k?k[0]:rs.join(', ')};
-function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
+function gate(p,can,A){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
  const people=[...new Set([...p.people,C.me()])].filter(n=>n!==C.me()),AP=[...people.map(n=>[[n],n]),...(people.length>1?[[people.slice(0,2),people.slice(0,2).join(' or ')]]:[]),[[],'anyone you let approve']];
  /* no approver named: anyone the session's owner let approve may say yes (approvals.rs: an empty list stops no one who holds approve) */const apwOf=a=>!a.length||a.includes('*')?'anyone you let approve':a.join(' or ');
  /* while Huddle's window asks about a looser rule, the sentence shows what was chosen, and the code says what it changes */
@@ -184,12 +184,19 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
  const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[/* one thing waits, several wait: "git push waits", "commands wait" */ONE9[g.tools]?' waits for ':' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'waits':'wait'} for ${apw} to say yes, up to ${wt}.`);
  /* anyone let approve, and nobody is: each call that waits is refused at once (approvals.rs: no approver) */
- const none=can&&ACC9&&g.tools!=='off'&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
- if(none)s.append(h('span',{cls:'warn'},` Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
+ const nobody=can&&ACC9&&g.tools!=='off'&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
  const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
  /* with no rule, only the sentence and its pick: the line about rules on this computer waits until a rule exists */
- return[s,wc,
+ /* who may say yes now: a call asks only those who hold approve over the project, given here (approvals.rs); a named
+    approver whose right ran out or was taken back is not asked, and the call is refused at once */
+ const me=C.me(),holds=n=>(A?.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&x.grantee===n&&(!x.project||x.project===p.name)),
+  named=g.approvers.filter(n=>n!=='*'),none=A&&g.tools!=='off'&&!pend&&(named.length?!named.some(holds):!(A.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&(!x.project||x.project===p.name)));
+ const lastA=none&&(A.grants||[]).filter(x=>x.right==='approve'&&x.grantor===me&&x.project===p.name&&(!named.length||named.includes(x.grantee))&&(x.state!=='live'||x.expires_at<=Date.now())).sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];
+ const noneS=none?h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me)}`:'')+`. Until you give ${named.length>1?'one of them':named[0]||'someone'} that right, these calls are refused at once.`):null;
+ /* said once: the sentence above when this page knows the rights given here, else the short warning */
+ if(nobody&&!noneS)s.append(h('span',{cls:'warn'},` Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
+ return[s,noneS,wc,
   g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */

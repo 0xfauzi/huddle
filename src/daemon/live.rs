@@ -2524,8 +2524,9 @@ impl Daemon {
             Err(e) => {
                 // A start that failed, or is still starting.
                 {
-                    let l = self.live.lock().unwrap();
+                    // Resolved before the lock: resolving a name can read the sessions' view, which takes it too.
                     let id = sel.and_then(|s| self.resolve_session(s).ok()).map(|r| r.1);
+                    let l = self.live.lock().unwrap();
                     if let Some(why) = id.as_ref().and_then(|i| l.failed.get(i)) {
                         let item = Item { seq: 1, at: now(), event: Event::Ended { why: why.clone(), reopen: None } };
                         return Ok(LivePage {
