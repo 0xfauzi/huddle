@@ -227,7 +227,7 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
    thread from one point under the team's strand; the chosen one is inked and its one follow-up opens under the four.
    The strand keeps one width from your name to the team's, so it bends without a kink; the team's name sits clear above
    it; the choice and Start stay in the first screen at 1440 by 900. */
-const RELAY_OPT=[['pc','One of our computers',t=>`Huddle on it carries traffic for ${t}\u2019s computers, and only theirs. It must stay on, where everyone can reach it.${HUD.state?.window?.ok===false?' This one has no screen: if it is a workspace that sleeps, pick a server instead.':''}`],
+const RELAY_OPT=[['pc','One of our computers',t=>`Huddle on it carries traffic for ${C.poss(t)} computers, and only theirs. It must stay on, where everyone can reach it.${HUD.state?.window?.ok===false?' This one has no screen: if it is a workspace that sleeps, pick a server instead.':''}`],
  ['own','Our own server',()=>'A relay set up once for everyone, in your cloud for example. You paste its address.'],
  ['vpn','We use a VPN, such as Tailscale',()=>'Computers on it reach each other directly. Every teammate has to be on it.'],
  ['none','None yet',()=>'Only computers on one network connect. A relay or a VPN can come later.']];
@@ -252,7 +252,7 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  /* the four ways under the team's name (narrow: under the drawing), the team's strand bending down into them */
  const xt=narrow?-28:ex,yl=narrow?y0+80:yu;
  const box=D.at(h('div',{cls:'ra9'}),xt+28,yl+30,{w:narrow?W:Math.min(640,W-ex-40)});dw.append(box);box.style.setProperty('--mine',col);
- const L=narrow?40:64;{const q=h('p',{cls:'ra9q'},`When two of ${team}\u2019s computers cannot reach each other directly:`);q.style.marginLeft=L+'px';box.append(q)}
+ const L=narrow?40:64;{const q=h('p',{cls:'ra9q'},`When two of ${C.poss(team)} computers cannot reach each other directly:`);q.style.marginLeft=L+'px';box.append(q)}
  const opts=h('div',{cls:'ra9o'});opts.style.paddingLeft=L+'px';box.append(opts);
  const s2=D.svg(L,10);opts.append(s2);const paths=[],btns=[];
  RELAY_OPT.forEach(([key,t,x])=>{const on=ui.relay===key,p=D.fibre('M0 0',on?col:'var(--bar)',on?3:1.5);paths.push(p);s2.append(p);
@@ -278,14 +278,14 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
    const typed=!A.some(x=>x.address===ui.relayAddr);
    A.slice(0,5).forEach(x=>{const on=ui.relayAddr===x.address;g.append(h('button',{cls:'ad9o',role:'radio','aria-checked':String(on),/* one stop for the group: the arrows move inside it */tabindex:on||typed&&x===A[0]?null:'-1','data-k':'addr:'+x.address,on:()=>{ui.relayAddr=x.address;ui.err=null;C.redraw()}},h('i',{'aria-hidden':'true'}),h('code',{cls:'mono'},x.address),h('span',{},`on ${KIND[x.kind]||x.kind}${x.interface?` (${x.interface})`:''}`)))});
    const other=h('div',{cls:'ad9o ad9t'+(typed?' on':'')},h('i',{'aria-hidden':'true'}),D.field('sm mono ra9in','The address teammates reach it at',{value:typed?ui.relayAddr:'',placeholder:'another address or name',input:v=>{const was=A.some(x=>x.address===ui.relayAddr);ui.relayAddr=v;if(was||!v)C.redraw()},enter:()=>begin()}));g.append(other);f.append(g)}
-  f.append(D.say(one?`Only ${team}\u2019s computers are let in. Whether teammates reach it shows when the first one joins; if they cannot, the Team page says who.`:`The right one is an address every teammate\u2019s computer reaches: on the same network, or over a VPN you all use. Only ${team}\u2019s computers are let in.`,'m'))}
+  f.append(D.say(one?`Only ${C.poss(team)} computers are let in. Whether teammates reach it shows when the first one joins; if they cannot, the Team page says who.`:`The right one is an address every teammate\u2019s computer reaches: on the same network, or over a VPN you all use. Only ${C.poss(team)} computers are let in.`,'m'))}
  if(ui.relay==='own'){const test=async()=>{const u=ui.relayUrl.trim();if(!u){ui.relayMsg='Type the relay\u2019s address first.';ui.relayTest='bad';C.redraw();return}ui.relayTest='testing';C.redraw();
    try{const r=await API.relayTest(u);ui.relayKey=r.key||null;ui.relayServes=r.serves===true;ui.relayMs=r.ms??null;ui.relayTest=r.ok?'ok':r.serves===false?'key':r.answered?'refused':'bad';ui.relayMsg=r.said||null;ui.relayWhy=r.why||null}catch(e){ui.relayTest='bad';ui.relayMsg=e.why==='missing'?'This Huddle cannot test a relay yet. It is tried when Huddle starts again.':e.message}C.redraw()};
   f.append(h('p',{cls:'sent2'},'Its address: ',D.field('sm mono ra9in','The relay\u2019s address',{value:ui.relayUrl,placeholder:'relay.example.org',input:v=>{ui.relayUrl=v;if(ui.relayTest){ui.relayTest=null;ui.relayMsg=null;C.redraw()}},enter:test}),' ',['ok','bad','refused'].includes(ui.relayTest)?null:D.btn(ui.relayTest==='testing'?'Testing\u2026':ui.relayTest&&ui.relayTest!=='testing'?'Test again':'Test it',test,'k o s')));
   const u=ui.relayUrl.trim();
   if(ui.relayTest==='ok')f.append(h('p',{cls:'ra9r',role:'status'},mark(true),h('span',{},h('b',{},`Reached ${u}${ui.relayMs!=null?` in ${ui.relayMs} ms`:''}. `),ui.relayServes?'It is a Huddle relay, and it lets in only computers of teams set to use it.':(ui.relayMsg||'').replace(/^It answered[,.] ?/,''))));
   /* a Huddle relay that answers, and lets in only the teams it was given: it needs this team's key */
-  if(ui.relayTest==='key'){const k=ui.relayKey||'',line=serveLine(k,u);f.append(h('p',{cls:'ra9r',role:'status'},mark(true,true),h('span',{},h('b',{},`It answered, and does not let ${team} in yet. `),`It is a Huddle relay, and lets in only the teams given to it, by key. Where it runs, add ${team}\u2019s key (this computer\u2019s, the same once ${team} starts), after a comma if it serves other teams:`)),
+  if(ui.relayTest==='key'){const k=ui.relayKey||'',line=serveLine(k,u);f.append(h('p',{cls:'ra9r',role:'status'},mark(true,true),h('span',{},h('b',{},`It answered, and does not let ${team} in yet. `),`It is a Huddle relay, and lets in only the teams given to it, by key. Where it runs, add ${C.poss(team)} key (this computer\u2019s, the same once ${team} starts), after a comma if it serves other teams:`)),
    h('pre',{cls:'cmd9 mono'},...cmdWords(line)),D.row(copyBtn(k,'Copy the key','k o s'),copyBtn(line,'Copy the line','k o s')),D.say('Then test again here.','m'))}
   /* each way a test fails, told apart by Huddle (relay_test_why in computer.rs), in the page's words */
   const thatAddr=t=>[u,host].filter(Boolean).reduce((x,a)=>x.split(' at '+a).join(' at that address'),t).replace(/that address:\d+/,'that address');
@@ -301,7 +301,7 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
   /* a relay that is not running yet is started with this team's key, which only this page can give before the team
      exists: said where the person finds out that nothing answers (docs/relay-server.md, step 1) */
   if(ui.relayTest==='bad'&&ui.relayKey&&['nothing','slow','name',undefined,null].includes(ui.relayWhy)){const k=ui.relayKey,line=serveLine(k,u);
-   f.append(h('p',{cls:'say m m9t'},`Not set up yet? A Huddle relay lets in only the teams whose key it is given. Start it on the server with ${team}\u2019s key (this computer\u2019s, the same once ${team} starts):`),h('pre',{cls:'cmd9 mono'},...cmdWords(line)),D.row(copyBtn(k,'Copy the key','k o s'),copyBtn(line,'Copy the line','k o s')))}}
+   f.append(h('p',{cls:'say m m9t'},`Not set up yet? A Huddle relay lets in only the teams whose key it is given. Start it on the server with ${C.poss(team)} key (this computer\u2019s, the same once ${team} starts):`),h('pre',{cls:'cmd9 mono'},...cmdWords(line)),D.row(copyBtn(k,'Copy the key','k o s'),copyBtn(line,'Copy the line','k o s')))}}
  const V=ui.relay==='vpn'?HUD.vpnSays(team,ok=>mark(ok),async()=>{try{HUD.state=await API.state()||HUD.state}catch(e){}C.redraw()}):null;if(V)f.append(V.found);
  if(ui.relay==='none')f.append(D.say(`Computers that cannot reach each other directly do not connect, and the Team page says which. You can add a relay later, on This computer.`,'m'));
  const ready=ui.relay&&!(ui.relay==='own'&&ui.relayTest!=='ok'),begin=()=>{if(ui.relay==='pc'&&!(ui.relayAddr||'').trim()){ui.err={msg:'Type the address teammates reach this computer at first.'};C.redraw();return}create()};

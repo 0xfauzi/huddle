@@ -324,7 +324,10 @@ on iroh's relay service (`iroh-relay`, feature `server`), runs in two places:
   address or port puts back the relay the team was using here. `huddle relay host --off` stops it, and refuses while
   the team still names it (unless `--anyway`). The setting is `own-relay.json` in the state folder; the relay starts
   with the daemon. `huddle relay` says which relay the team uses, whether this computer is on it, and, when it runs
-  here, how many computers are connected.
+  here, how many computers are connected. The computer that serves it says so in its presence (`Presence::relay_here`,
+  the address; older engines ignore it), and each teammate's computer keeps which one that is (`relay-on:<url>` in its
+  store), so that while it cannot reach the relay, its page can say the relay runs on that person's computer, also
+  after a restart and while that computer is off.
 - *alone on a server*: `huddle relay serve --team KEY [--team KEY2 ...] [--listen 0.0.0.0:3340] [--tls-cert PEM
   --tls-key PEM] [--quic-port 7842] [--max-clients 1000] [--rate BYTES_PER_S]`, or the same from `HUDDLE_RELAY_*`
   variables in a container. It reads and writes no file but the certificate (no state folder, no team files, no

@@ -47,6 +47,8 @@ const LOSTW='Huddle stopped before it was allowed';
 /* a session without a name of its own is its agent's (DECISIONS 37: no codes); what it changed, whose it is and when stand beside it */const lab=s=>s?.label||(s?.id?agentName(s.agent):'');
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const list=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]||'';
+/* a name's possessive: friends’ relay, acme’s relay, never friends’s */
+const poss=n=>/s$/i.test(String(n))?n+'\u2019':n+'\u2019s';
 const col=p=>`var(--p${COL[p]??0})`,tint=p=>`var(--p${COL[p]??0}-t)`,onc=p=>`var(--on-p${COL[p]??0})`;
 function colours(){const n=new Set([ME]);for(const p of VIEW?.projects||[])for(const q of p.people)n.add(q.name);for(const s of VIEW?.sessions||[])n.add(s.person);for(const L of LIVE.values())for(const q of L.info?.people||[])n.add(q.name);[...n].filter(Boolean).sort().forEach((x,i)=>COL[x]=i%8);
  /* with the team known, each person keeps the colour the Team drawing chose (draw.js: neighbours told apart) */
@@ -1083,7 +1085,7 @@ function again9(a){for(const[k,v]of a.drafts||[])if(typeof v==='string')DRAFT.se
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
 /* when this person left a session they are a guest of, as this page saw it (told.js, team.js) */HUD.guestLeft=sid=>{const L=LIVE.get(sid);return L?.role==='guest'&&L.left&&!L.ended?L.left:null};
-HUD.core={$,h,sv,say,cmd9,cmdAll,vis,vist,marked,md,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
+HUD.core={$,h,sv,say,cmd9,cmdAll,vis,vist,marked,md,hm,two,plural,list,poss,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
  me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},
  /* what this page's person wrote in a session's box and did not send: kept across the session's ends and joins */
  draft:id=>DRAFT.get(id)||'',drafts:()=>[...DRAFT].filter(([,t])=>t).map(([id,text])=>{const L=LIVE.get(id);return{id,text,label:L?.label||'',host:L?.info?.host||''}}),dropDraft:id=>DRAFT.delete(id),
