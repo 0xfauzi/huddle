@@ -649,7 +649,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #map.tiny .arr9{margin-left:0}
 #next .arr9.top9{margin:0 0 26px;max-width:none}
 #map .none9{padding-top:14px}#map .none9 .said{margin:0}
-#map.late9 #ends .end>*{visibility:hidden}
+#map.late9:not(.ta9) #ends .end>*{visibility:hidden}
 /* (p9-live, director's notes) the guest who has just come: "You joined at ..." on its own line, the rest grey at 15 px; who is in it right
    under the box, where the names at the strands' ends would stand, with a turn that works as one grey line over it */
 #next .arr9.top9 p{margin:0}#next .arr9.top9 .j9{color:var(--ink);font-weight:600}
@@ -1182,3 +1182,10 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* a note in a turn's file rows (Claude is still on it, no file changed): the page's grey line, not the size of what Claude said */
 #map .cell.open p.note9{font-size:15px;line-height:21px;color:var(--mid);margin:0;max-width:none}
 #braid .tm-hair{stroke-linecap:round}
+/* a phone, a guest who has just come (prototype arrive at 400): the rule opens the column 30 px under the tabs, the fold and the newest under it from the margin, clear of the now line */
+#map.ta9 .before9{top:30px;left:16px;width:calc(100% - 32px)}#map.ta9 #join9::after{display:none}#map.ta9 .c.tw9{padding:60px 16px 0}
+/* wider, the hairline where you joined is drawn once, over the strands too */#join9{z-index:3}
+.still9 button.ask:not(.open):hover b{text-decoration:none}
+/* the unfolded turns scroll under the names' column and the live column: the strands fade out over 24 px at both edges, never a square cut */
+#map.wide9 .cover9::before{content:"";position:absolute;top:0;bottom:0;left:-24px;width:24px;background:linear-gradient(to right,transparent,var(--bg))}
+#map.wide9 .cover9.l9::before{left:auto;right:-24px;background:linear-gradient(to left,transparent,var(--bg))}
