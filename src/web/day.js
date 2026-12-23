@@ -39,7 +39,7 @@ function fit(sec){const t=sec.getBoundingClientRect().top,end=Math.max(0,...[...
    From the folders Huddle saw sessions start in, with the ends the days before keep. In "make a project" the pressed
    ones bend into one strand, the project, whose name is typed where that strand runs; the others stay hairs. */
 let RAN=null;
-function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RAN;RAN={...(keep||{}),loading:true,at:Date.now()};API.folders().then(r=>{RAN={F:r,at:Date.now()};C.redraw()},e=>{RAN={error:e.message,at:Date.now()};C.redraw()})}
+function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RAN;RAN={...(keep||{}),loading:true,at:Date.now()};API.folders().then(r=>{RAN={F:r,at:Date.now()};C.redraw()},e=>{/* a failure is asked again within seconds (Huddle may be back), not kept for a minute */RAN={error:e.message,at:Date.now()-55000};C.redraw()})}
  if(!RAN.F)return RAN.error?{error:RAN.error,rows:[]}:null;
  const V=C.view()||{},now=Date.now(),K=HUD.clock,me=C.me(),from=K.midnight(now,13),m0=K.midnight(now),near=(a,b)=>Math.abs(a-b)<90000;
  const E=(V.earlier||[]).filter(e=>e.person===me),T=(V.sessions||[]).filter(s=>s.person===me&&s.mine&&s.repo&&(s.end==null||s.end>=m0));

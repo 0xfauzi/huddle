@@ -691,6 +691,8 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #map.tiny .tf9{align-self:auto;padding:0 0 22px;pointer-events:auto}#map.tiny .tf9 li{white-space:normal}#map.tiny .tf9:not(.open9) li{white-space:nowrap}
 .tf9 .tf9b{all:unset;cursor:pointer;display:block;overflow:hidden;text-overflow:ellipsis}.tf9 .tf9b:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.tf9.open9 li{margin-bottom:8px}.tf9.open9 .tf9b span{color:var(--ink)}
 #map.wide9 .cover9{position:sticky;right:0;background:var(--bg);z-index:3;pointer-events:none;margin-right:-28px}#map.wide9 .cover9.l9{right:auto;left:0;margin:0}#map.wide9 .c.gut{z-index:4}
+/* what Huddle's window answered, or why it could not open, where its code stood (back lane) */
+#no-win{margin:8px 0 0;font-size:14px;line-height:19px;color:var(--ink);font-weight:500}
 
 
 /* ---------- the project day: later additions ---------- */
