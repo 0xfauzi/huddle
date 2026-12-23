@@ -61,7 +61,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
 | `huddle who --json` | No screen: agents and scripts | - |
 | `huddle endpoint` | This computer: Key | `computer = Key ` |
-| `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out | `person = Take bob out of acme` |
+| `huddle remove` | Team: a teammate, Take bob out of acme; one computer: Take out; then Huddle's window | `person = Take bob out of acme` |
 | `huddle leave` | This computer: Less often, Leave acme | `computer = Leave acme` |
 | `huddle leave --force` | This computer: Leave acme, then leave anyway when no teammate is online | `computer = Leave acme` |
 | `huddle relay` | This computer: Network, the team's relay, Change (through Huddle's window) | `more = cannot reach each other directly` |
@@ -325,7 +325,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Invite: four words for a friend, with hours | Team: Invite someone, Make four words | `invite = Make four words` |
 | Invite: words for another computer of yours (window, then words, hours) | Team: Invite someone, Another computer of yours | `invite = Make the words` |
 | Team: people, machines, online, how reached, offline since, keys compared or not | Team; a teammate, Computers | `person = Online, directly. Words compared.` |
-| Team: remove a person or machine (are you sure); leave (are you sure); back to Start | Team: a teammate; This computer: Leave acme | `person = Take bob out of acme` |
+| Team: remove a person or machine (are you sure, then Huddle's window); leave (are you sure); back to Start | Team: a teammate; This computer: Leave acme | `person = Take bob out of acme` |
 | Keys: the 12 words, both people's machines, window code, compared, changed since, forget | Team: Compare words; a teammate | story:team |
 | Projects: list; empty | The day: one project at a time; New project | `day = New project` |
 | Projects: create, with repositories seen here, typed, or every session | New project | `newproj = Its repositories` |

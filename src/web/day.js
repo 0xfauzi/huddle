@@ -284,7 +284,7 @@ S.gateWait=w0=>{/* one asked while their computer was on may have gone since: th
 const NP={name:'',repos:new Set(),typed:'',err:null};
 /* the projects this page made, and when: the panel says "Made just now" while one is new (the daemon keeps no time of making) */
 const MADE=new Map();S.madeAt=n=>MADE.get(n)||null;
-HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
+HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.newproj.with||null;HUD.screens.newproj.with=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
  /* design3's "make a project": your repositories on the clock; the pressed ones bend into one strand, the project,
     and its name is typed where that strand runs */
  draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'}),R=ranRows(),narrow=D.size()!=='wide',me=C.me();
@@ -295,7 +295,7 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('
   const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
   const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});nm.dataset.first=1;
   const typed=D.field('sm mono','Repository, as owner/name',{placeholder:'Another repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
-  const after=[D.say('Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
+  const after=[D.say(NP.with?`Then ${NP.with} is added to it, through Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));
   if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. Sessions in its repositories belong to it.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
   box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
@@ -307,7 +307,9 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('
   D.mount(box)}};
 async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
  if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
- const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name})}
+ const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name});
+ /* made from someone's row (Make a project with them): adding them is asked at once, its code in the panel */
+ const w=NP.with;NP.with=null;if(w&&w!==C.me()){/* as pressing their name in the panel's People: its own add, its code there */const at=Date.now(),go=()=>{const b=C.$(`#side [data-k="pn:${CSS.escape(w)}"]`);if(b)b.click();else if(Date.now()-at<4000)setTimeout(go,100)};go()}}
 /* what one who may approve in a project approves: what its rules hold for a yes (the prototype's "dana approves pushes") */
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=()=>HUD.nav.place('newproj');
