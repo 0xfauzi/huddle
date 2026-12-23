@@ -322,6 +322,20 @@ D.cut=(x,y,o={})=>sv('line',{x1:f1(x+2),x2:f1(x+2),y1:f1(y-(o.half??8)),y2:f1(y+
 D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,hair=M.hair,ramp=o.rise??M.rise??M.ramp,JN=o.join??M.join,CR=o.cross??M.cross,CRW=o.crowd??1,end=B.end,NOW=B.now??end;
  const lane=i=>{const a=Math.floor(i),b=Math.ceil(i);return a===b?o.lane(a):o.lane(a)+(o.lane(b)-o.lane(a))*(i-a)};
  const mem=B.members.filter(m=>m.from<NOW),names=mem.map(m=>m.name),by=Object.fromEntries(mem.map(m=>[m.name,m]));
+ /* A SHORT TURN AT THE WHEEL: two crossings need room (each its width, and a level stretch between them). A run with less, between two others, is not crossed for: the band stays with the one who had
+    it and the short run lies on it as a piece of that person's colour with round ends, edged with paper; everyone
+    keeps their lane. The lanes until then are the ones that hold after it, so that nothing crosses for it later either.
+    o.brief: the least length that is crossed for; 0: every run is */
+ const need=o.brief??2*CR+BG*.5,brief=[];
+ if(need>0){const dr=[...B.drive].filter(d=>d[0]<NOW).sort((a,b)=>a[0]-b[0]).filter((d,i,A)=>!i||d[1]!==A[i-1][1]),out=[];let L=B.lanes?B.lanes.map(([t,l])=>[t,{...l}]):null;
+  dr.forEach((d,i)=>{const e=dr[i+1]?.[0],p=out[out.length-1];if(!p||e==null||e-Math.max(d[0],B.start??-1e9)>=need){if(!p||p[1]!==d[1])out.push(d);return}
+   if(p[1]!==d[1])brief.push([d[0],e,d[1]]);
+   if(L){const at=x=>{let v=null;for(const[t,l]of L)if(t<=x)v=l;return v},was=at(d[0]-.01),aft=at(e),same=dr[i+1][1]===p[1];
+    /* since when the lanes stood as they were before it: the last time anyone changed lanes */
+    let s=-1e9;if(same){let q=null;for(const[t,l]of L){if(t>=d[0])break;if(q&&Object.keys(l).some(n=>q[n]!=null&&q[n]!==l[n]))s=t;q=l}}
+    L=L.map(([t,l])=>{if(t>=e||t<(same?s:d[0]))return[t,l];const src=same?aft:was;if(!src)return[t,l];const o={},used=new Set();for(const n in l)if(src[n]!=null){o[n]=src[n];used.add(src[n])}
+     for(const n in l)if(o[n]==null){let v=l[n];if(used.has(v)){v=1;while(used.has(v))v++}o[n]=v;used.add(v)}return[t,o]})}});
+  B={...B,drive:out,...(L?{lanes:L}:{})}}
  {const dr=[...B.drive].sort((a,b)=>a[0]-b[0]),keep=[];dr.forEach((d,i)=>{const nx=i<dr.length-1?dr[i+1][0]:NOW;if(nx-d[0]>=(o.minRun??6)||!i||i===dr.length-1&&!o.ahead)keep.push(d)});
   /* a run too short to see is left to the one before it, as design10's small() does (there even the last one; on the
      team the last stays, since it is who drives now) */B={...B,drive:keep.filter((d,i)=>!i||d[1]!==keep[i-1][1])}}
@@ -344,10 +358,11 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
     The team's 1 lets close changes overlap into one soft wave, as in the prototype's team; design10's project day
     passes .4, so that each change reaches its lane before the next begins. The one passing over is redrawn no further
     than halfway to the next crossing, and its paper edge thins to nothing at both ends so that no corner shows. */
- const hand=[...cross].sort((a,b)=>a-b),tw=t=>{const j=hand.indexOf(t);if(j<0)return CR;const g=o.ahead?(j>0?t-hand[j-1]:t-(B.start??-1e9)):Math.min(j>0?t-hand[j-1]:1e9,j<hand.length-1?hand[j+1]-t:1e9,NOW-t+CR*.6);return Math.min(CR,Math.max(2,g*CRW))};
+ const hand=[...cross].sort((a,b)=>a-b),tw=t=>{const j=hand.indexOf(t);if(j<0)return CR;const g=o.ahead?(j>0?t-hand[j-1]:t-(B.start??-1e9)):Math.min(j>0?t-hand[j-1]:1e9,j<hand.length-1?hand[j+1]-t:1e9);return Math.min(CR,Math.max(2,g*CRW))};
 
  /* o.ahead (design10's project day): a change is done by the moment it happens, its crossing just before it */
- const mid=t=>o.ahead&&cross.has(t)?t-tw(t):t;
+ /* (one that happened just now is drawn done, right before now: never half a crossing cut off at the edge) */
+ const mid=t=>!cross.has(t)?t:o.ahead?t-tw(t):Math.min(t,Math.max(NOW-tw(t)-BG-4,(hand[hand.indexOf(t)-1]??-1e9)+tw(t)));
  const room=t=>{const j=hand.indexOf(t),m=mid(t);return Math.min(j>0?m-mid(hand[j-1]):1e9,j<hand.length-1?mid(hand[j+1])-m:1e9)/2};
  const ease=(k,x,fast)=>{let v=k[0][1];for(let i=1;i<k.length;i++){const t=k[i][0],w=fast&&!cross.has(t)?Math.min(ramp/2,tw(t)):tw(t);v+=(k[i][1]-k[i-1][1])*sst((x-mid(t))/(2*w)+.5)}return v};
  const laneY=(n,x)=>lane(ease(kf[n],Math.min(x,NOW))),width=(n,x)=>TH+(BG-TH)*ease(dk[n],Math.min(x,NOW),true);
@@ -379,8 +394,18 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
  /* where someone joined: their ring on their lane */
  for(const m of mem)if(m.from>(B.start??-1e9)+.5&&o.rings!==false)els.push(D.ring(m.from,laneY(m.name,m.from+1),m.name,{M,r:o.ring}));
  /* turns: a fine seam across the driving strand where a request went in, only where it lies level at full weight */
- let last=-1e9;for(const x of B.turns||[]){if(x>=NOW-2||x-last<3.5)continue;const d=driverAt(x);if(!d||Math.abs(ease(dk[d],x,true)-1)>.02)continue;const yy=laneY(d,x);if(Math.abs(yy-lane(Math.round(ease(kf[d],x))))>.5)continue;els.push(D.turn(x,yy,BG,{M}));last=x}
- return{els:els.filter(Boolean),laneY,width,driverAt,pts,cross:[...cross]}};
+ /* the short runs on the band, never thinner than half the band is thick, one after the other */
+ const bits=[];for(const[a,b,n]of brief){const g=M.edge,d=driverAt(a),w=Math.max(b-a,BG*.55),lo=Math.max((by[d]?.from??a)+BG*.5,bits.length?bits[bits.length-1].b+2*g+1:-1e9),hi=Math.min(NOW-BG*.5,...hand.filter(t=>t>a).slice(0,1).map(t=>mid(t)-tw(t)-g-1)),x0=Math.min(Math.max(a,lo,...hand.filter(t=>t<=a).slice(-1).map(t=>mid(t)+tw(t)+g+1)),hi-w);if(x0<lo-.5||hand.some(t=>Math.abs(mid(t)-x0-w/2)<w/2+tw(t)))continue;/* clear of the crossings beside it; a band too short to show it on goes without */
+  const q=bits[bits.length-1];if(q&&q.n===n&&a-q.b<2*g+3){q.b=Math.max(q.b,x0+w);continue}bits.push({a:x0,b:x0+w,n})}
+ for(const q of bits)els.push(...D.bit(q.a,q.b,laneY(driverAt(q.a),(q.a+q.b)/2),BG,q.n,{...o,M}));
+ const holds=x=>bits.find(q=>x>=q.a&&x<=q.b)?.n??driverAt(x);
+ let last=-1e9;for(const x of B.turns||[]){if(x>=NOW-2||x-last<3.5||bits.some(q=>x>q.a-5&&x<q.b+3))continue;const d=driverAt(x);if(!d||Math.abs(ease(dk[d],x,true)-1)>.02)continue;const yy=laneY(d,x);if(Math.abs(yy-lane(Math.round(ease(kf[d],x))))>.5)continue;els.push(D.turn(x,yy,BG,{M}));last=x}
+ return{els:els.filter(Boolean),laneY,width,driverAt,holds,bits,pts,cross:[...cross]}};
+/* a short turn at the wheel: a round-ended piece of that person's colour lying on the driver's band (h: its thickness),
+   edged with paper */
+D.bit=(a,b,y,h,who,o={})=>{const M=o.M||D.M(o.size),g=M.edge,r=(w,t)=>f1(Math.min(w,t)/2),W=b-a;return[
+ tag(sv('rect',{x:f1(a-g),y:f1(y-h/2-1),width:f1(W+2*g),height:f1(h+2),rx:r(W+2*g,h+2),style:'fill:var(--bg)'}),null,'tm-s tm-edge'),
+ tag(sv('rect',{x:f1(a),y:f1(y-h/2),width:f1(W),height:f1(h),rx:r(W,h),style:`fill:${ink(who,o)}`}),who,'tm-s tm-bit')]};
 /* a turn: a fine seam of paper across a driving strand */
 D.turn=(x,y,w,o={})=>{const M=o.M||D.M(o.size),r=Math.max(1.5,w/2-M.turn);return sv('line',{x1:f1(x),x2:f1(x),y1:f1(y-r),y2:f1(y+r),class:'tm-turn'})};
 

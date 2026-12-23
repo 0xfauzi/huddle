@@ -1291,3 +1291,5 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .f9.ro9{display:block;height:auto;white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:20px;padding-bottom:6px;text-overflow:clip}
 /* the empty day's line keeps the page's right margin at 400 (it ran to the screen's edge) */
 @media(max-width:560px){#proj>p.none{margin-right:16px}}
+/* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
+@media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9),.mw9key{display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}
