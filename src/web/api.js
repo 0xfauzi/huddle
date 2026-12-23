@@ -11,7 +11,7 @@ let TOKEN=B.token;
 /* the code this page comes back with when Huddle restarts or stops and starts again: given with the token, so a page
    whose stream was not open at that moment (a busy computer) comes back all the same */
 let BACK=B.back||null;
-HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null});
+HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null,go:typeof B.go==='string'?B.go:null});
 const HDR=()=>({'X-Huddle-Token':TOKEN});
 const opts=body=>({method:body?'POST':'GET',headers:body?{...HDR(),'Content-Type':'application/json'}:HDR(),body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
 const q=o=>Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
