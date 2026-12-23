@@ -194,14 +194,14 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  /* one who drives on a right you gave: take it back, at once */
  if(r?.grant?.[p.name])act=['Take back',async()=>{const q=await D.ask('revoke',API.revoke(r.grant[p.name]));if(q.ok){C.say(`${p.name} may no longer drive.`);await load();/* the button is gone: the focus stays on that person's row */requestAnimationFrame(()=>C.$(`button.nm[data-k="nm:${CSS.escape(p.name)}"]`)?.focus())}}];
  /* the first steps, as buttons under the name: alone, invite; someone new or with no project in common, a project */
- if(p.me&&T.people.length===1&&!any){acts=[['Invite someone',()=>openPanel('invite',null)],['Connect your agents',()=>HUD.nav.place('computer')]]}
+ if(p.me&&T.people.length===1&&!any){acts=[['Invite someone',()=>openPanel('invite',null)],/* offered only while no agent is connected here */HUD.state?.agentsOn?.length?null:['Connect your agents',()=>HUD.nav.place('computer')]].filter(Boolean)}
  else if(!p.me&&!shared&&(fresh||M.young)){/* adding someone is for who owns the project or may change it: anyone else
    asks the owner, in a message; while that is not known yet, nothing is offered for it */
   const may=q=>{const o=PJO?.get(q.name);return!!o&&(o.owner===me||(o.admins||[]).includes(me))},into=others.find(may)||null,ask=!into&&PJO?others.map(q=>PJO.get(q.name)).find(o=>o?.owner&&o.owner!==me&&o.owner!==p.name):null;
   acts=[into?[`Add ${p.name} to ${into.name}`,()=>{HUD.nav.project(into.name);C.openSide({p9:into.name})}]:[`Make a project with ${p.name}`,()=>{/* the project is made with them: the form names them, and adding them follows */HUD.screens.newproj.with=p.name;HUD.nav.place('newproj')}]];
   if(k.none)acts.push(['Compare words',()=>openPanel('compare',p.name),`Compare words with ${p.name}`]);
   /* words just compared stay said; the buttons say the rest */
-  x=said?`${where()} Words compared just now.`.trim():fresh?`${where()} ${p.name} is in no project yet.`.trim():`${p.by===me?`You let ${p.name} in, with the team link. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null;
+  x=said?`${where()} Words compared just now.`.trim():fresh?`${where()} ${p.name} is in no project yet.`.trim():`${p.by===me?`You let ${p.name} in, ${cameBy(p)}. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null;
   /* who may add them to a project of yours, when you may not: said, as a fact */
   if(ask&&!said)x+=` ${ask.owner} can add ${p.name} to ${ask.name}.`}
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
@@ -215,6 +215,8 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  if(act&&x&&/^May drive/.test(x)&&!xl){xl=act;act=null}
  return{d,dt,ds:/^away/.test(dt||'')?'away':dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
 
+/* the way someone came in, as their first computer did: the team link, or words made for them alone */
+const cameBy=p=>{const c=(p.src||p).came;return c==='words'?(HUD.state?.team?.relay?.kind==='own'?'with a one-time link':'with four words'):c==='own'?'as another computer of theirs':'with the team link'};
 /* ---------- the sentence at the top: who is with whom; black for what concerns you ---------- */
 function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.people.length>8;
  /* what has just happened comes first: someone was taken out, someone came in; but a session you share with someone
@@ -228,7 +230,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  const cutOff=ps.filter(cut);
  if(cutOff.length){const rl=HUD.state?.team?.relay||HUD.state?.relay,runs=rl.computer?(rl.computer.me?'this computer':`${rl.computer.person}’s ${rl.computer.machine}`):null,on=ps.filter(p=>p.online);
   return[`This computer cannot reach ${M.name}’s relay, so it does not reach ${C.list(cutOff.map(p=>p.name))}.`,` ${cutOff.length===1?cutOff[0].name+' came':'They came'} through it, and may still be at work.${on.length?` ${C.list(on.map(p=>p.name))} ${on.length===1?'is':'are'} reached directly.`:''} ${runs?`The relay runs on ${runs}.`:'Whoever runs the relay starts it again; This computer says more.'}`]}
- if(neu){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} ${Date.now()-neu.joined<120000?'just now':'at '+hm(neu.joined)}.`,who?` ${who} let ${neu.name} in, with the team link.`:'']}
+ if(neu){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} ${Date.now()-neu.joined<120000?'just now':'at '+hm(neu.joined)}.`,who?` ${who} let ${neu.name} in, ${cameBy(neu)}.`:'']}
  /* this computer is on no relay and reaches no one: those it shows as away may be at their computers, so the
     sentence says why first (the relay's own state, from the daemon) */
  const rl=HUD.state?.team?.relay||HUD.state?.relay;
@@ -399,16 +401,18 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
  if(k==='invite'){top('Invite someone','Whoever joins sees names and computers. Projects decide the rest.');
   const mp=T.people.find(q=>q.me),here=T.machine,first=q=>[...q.machines].sort((x,y)=>(x.joined||0)-(y.joined||0))[0];
   /* the people this computer let in: their first computer joined through it */
-  const byHere=T.people.filter(q=>!q.me&&!q.removed&&first(q)?.by_machine===here).map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined}));
+  const lets=T.people.filter(q=>!q.me&&!q.removed&&first(q)?.by_machine===here),byHere=lets.filter(q=>first(q).came!=='words').map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined})),byWords=lets.filter(q=>first(q).came==='words').map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined}));
+  /* words work once: those shown here are retired the moment someone comes in with them */const usedBy=ui.words?.id?T.people.find(q=>q.machines.some(m=>m.invite===ui.words.id)):null;if(usedBy){ui.wordsUsed={name:usedBy.name,at:(usedBy.machines.find(m=>m.invite===ui.words.id)||{}).joined||Date.now()};ui.words=null}
   S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':T.people.some(q=>!q.me&&q.removed&&q.by===me)?'Nobody in the team now came in through this computer. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
    ui.link?h('p',{cls:'link9 mono',title:ui.link},twoLines(ui.link)):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
   S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'),
    /* without a relay, whoever joins has to reach this computer itself */
    HUD.state?.relay?.kind==='none'?D.say(`${T.name} has no relay: whoever joins has to be on ${(HUD.state.relayAddresses||[]).some(a=>a.kind==='vpn')?'your VPN, or on this network':'the same network as this computer, or on one VPN with it'}.`,'m'):null);
-  S9.push(h('h3',{},'Four words for one person'),admit([],{label:ui.words?['one person, once',`within ${C.plural(ui.words.hours,'hour')}`]:'one person, once'}));
+  S9.push(h('h3',{},'Four words for one person'),admit(byWords,{label:ui.words?['one person, once',`within ${C.plural(ui.words.hours,'hour')}`]:'one person, once'}));
+  if(ui.wordsUsed&&!ui.words)S9.push(D.say(`${ui.wordsUsed.name} came in with the four words at ${hm(ui.wordsUsed.at)}. They worked once and no longer do.`,'m'));
   if(ui.words)S9.push(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(D.copyBtn(ui.words.words,'Copy the words','k')));
-  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}},'k o')));
+  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24,id:r.id||null};ui.wordsUsed=null;C.redraw()}},'k o')));
   /* your other computers, on the days they joined as you */
   const mine=(mp?.machines||[]).filter(m=>m.name!==here).map(m=>({name:m.name,who:mp.name,at:m.joined}));
   S9.push(h('h3',{},'Another computer of yours'),admit(mine,{label:'joins as you',mine:mp?.name}));const cd=D.code('me-words'),mw=ui.meWait&&!ui.meWait.joined?ui.meWait:null;

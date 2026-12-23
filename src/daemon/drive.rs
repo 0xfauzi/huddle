@@ -605,6 +605,12 @@ impl Daemon {
             // A link that closed is not someone leaving: their Huddle stopped, or the network between went.
             "lost" => format!("{who}'s computer stopped answering: {me} drives again."),
             "replaced" => format!("{who} joined from another computer: {me} drives again."),
+            // Given back by the guest (`Give back`, a drop of the grant), or taken back by this person.
+            "grant-ended"
+                if self.grant_revoked(&back.grant) && self.grant_ended_by(&back.grant).as_deref() == Some(who) =>
+            {
+                format!("{who} gave the right to drive back: {me} drives again.")
+            }
             "grant-ended" if self.grant_revoked(&back.grant) => {
                 format!("{who}'s right to drive ended: {me} drives again.")
             }

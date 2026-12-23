@@ -158,6 +158,25 @@ const RULES: &[Rule] = &[
         from: "{}: {} runs `huddle join-session {}` first.",
         to: "{1}: {2} joins it from their own page first.",
     },
+    // joining a teammate's live session (joined.rs: join_session)
+    Rule {
+        line: "for {label}: ask {host} to run `{} grant {} watch-full",
+        from: "You hold no live watch-full grant from {} for {}: ask {} to run `huddle grant {} watch-full --session \
+               {}`.",
+        to: "{1} has not let you watch {2} in full now, so you cannot join it. {1} can let you, on their Huddle page.",
+    },
+    Rule {
+        line: "must be running `{} host {label}`, and you need a",
+        from: "{} did not let you join {}: {} must be running `huddle host {}`, and you need a live watch-full grant \
+               for it and to be in its project.",
+        to: "{1} did not let you join {2}: it is not live on {3}'s computer now, or {3} has not let you watch it in \
+             full, or you are not in its project.",
+    },
+    Rule {
+        line: "That is your own session: run `{} host {session}` to host it.",
+        from: "That is your own session: run `huddle host {}` to host it.",
+        to: "That is your own session: it goes live from its place on the project's day.",
+    },
     Rule {
         line: "run `huddle setup` and trust the hook in Codex, then pass again",
         from: "run `huddle setup` and trust the hook in Codex, then pass again",
@@ -513,6 +532,18 @@ mod tests {
     #[test]
     fn sentences_the_page_gets_name_no_command() {
         let cases = [
+            (
+                "You hold no live watch-full grant from felix for ledger-claude: ask felix to run `huddle grant noor \
+                 watch-full --session ledger-claude`.",
+                "felix has not let you watch ledger-claude in full now, so you cannot join it. felix can let you, on \
+                 their Huddle page.",
+            ),
+            (
+                "felix-tp did not let you join ledger-claude: felix must be running `huddle host ledger-claude`, and \
+                 you need a live watch-full grant for it and to be in its project.",
+                "felix-tp did not let you join ledger-claude: it is not live on felix's computer now, or felix has \
+                 not let you watch it in full, or you are not in its project.",
+            ),
             (
                 "Huddle keeps none of it on disk. While you host a session with `huddle host`, guests also see it.",
                 "Huddle keeps none of it on disk. While you host a live session, guests also see it.",

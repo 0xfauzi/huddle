@@ -316,9 +316,13 @@ impl Daemon {
             s.first = s.first.min(e.at);
             s.last = s.last.max(e.at);
             *s.beats.entry(e.at - e.at.rem_euclid(STEP_MS)).or_default() += 1;
-            match s.stretches.last_mut() {
-                Some(st) if e.at - st[1] <= QUIET_MS => st[1] = st[1].max(e.at),
-                _ => s.stretches.push([e.at, e.at]),
+            // A session's end is not work: an open session left idle until Huddle or the agent stopped would
+            // otherwise count as busy from its last turn to its end.
+            if e.kind != "end" {
+                match s.stretches.last_mut() {
+                    Some(st) if e.at - st[1] <= QUIET_MS => st[1] = st[1].max(e.at),
+                    _ => s.stretches.push([e.at, e.at]),
+                }
             }
             match e.kind.as_str() {
                 "start" => s.started = true,
