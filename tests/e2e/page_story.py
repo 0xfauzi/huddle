@@ -604,7 +604,7 @@ def part_live():
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
-        P.click("alice", "Send to Claude", within="Also list the tests", ms=15000)
+        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
         # the stand-in echoes the turn as Claude got it: from bob, sent on by alice
         P.see("bob", 'fake reply to: <huddle-turn from="bob"', ms=30000)
         P.see("bob", "Waiting for alice", not_=True, ms=10000)
