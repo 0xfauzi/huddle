@@ -428,7 +428,7 @@ async function team() {
   await press(al, '~/code/payments', { role: 'button' });
   await al.getByLabel('Another folder, as its full path').fill('~/code/web');
   await press(al, 'Check it');
-  await expectText(al, 'when the session starts there', 'folder-typed');
+  await expectText(al, '~/code/web holds acme/web', 'folder-typed'); // what Check it found there (folder.rs)
   await audit(al, 'new-session-typed');
   await press(al, 'Start in ~/code/web');
   await expectText(al, 'in ~/code/web', 'folder-chosen');

@@ -47,7 +47,7 @@ const sentNW=p=>{if(NW.length){const v=NW.length>1||/^more /.test(NW[0])?'need':
 /* Where Huddle's window cannot open here, what would show teammates more cannot be chosen, and the sentence says so
    before anything is pressed: the choice that needs the window is left out, and a number cannot be raised. */
 const NOWIN=()=>HUD.state?.window?.ok===false;
-let NW=[],NWsaid=false;const needs=t=>{if(!NW.includes(t))NW.push(t);return null};
+let NW=[],NWsaid=false;/* the window is named in full once on the screen; after that, "needs the window too" */const nwSay=t=>{const w=NWsaid?`${t} needs the window too.`:`${t} needs Huddle\u2019s window, which cannot open on this computer.`;NWsaid=true;return w};const needs=t=>{if(!NW.includes(t))NW.push(t);return null};
 /* A choice in a sentence: the chosen words underlined. Pressed, the other choices stand on their own line under the
    sentence, as underlined words, so the sentence keeps its period beside the value. Open, it stays open when the screen
    is drawn again, until the person chooses or presses the words again (Escape closes it). */
@@ -188,7 +188,7 @@ function agentsLay(box){box.replaceChildren();
   if(state==='half'){const kn=a.connected_at&&a.connected_at>c.days[0].at,xf=kn?c.XA(a.connected_at):c.x0;gM.append(D.hair(xf,c.nowX-6,ty,me));if(kn)gT.append(D.pin(xf,ty,me,{r:3.2}));gT.append(D.ring(c.nowX,ty,me,{r:4.6}));
    txt=(a.connected_at?`Connected ${D.today(a.connected_at)?'at':'on'} ${D.when(a.connected_at)}. `:'')+unfinished(a)}
   if(state==='conn'){gM.append(D.hair(c.nowX-60,c.nowX-6,ty,null,{col:'var(--bar)'}));gT.append(D.ring(c.nowX,ty,me,{r:4.6}))}
-  const cnt=t=>NOWIN()?h('span',{cls:'nwn'},'Connecting needs Huddle\u2019s window, which cannot open on this computer.'):D.lnk(t,()=>{ui.connecting=a.id;connect(a)},{'aria-label':'Connect '+a.name});
+  const cnt=t=>NOWIN()?h('span',{cls:'nwn'},nwSay('Connecting')):D.lnk(t,()=>{ui.connecting=a.id;connect(a)},{'aria-label':'Connect '+a.name});
   if(state==='found'){nm.append(h('span',{cls:'agx'},'Found here. ',cnt('Connect')));below=y+44}
   if(txt){const tp=D.at(h('p',{cls:'agt'+(state==='half'?' w':'')},h('span',{},txt,broke&&a.state==='found'?[' Huddle\u2019s entries are gone from its settings. ',cnt('Connect it again')]:null)),c.x0,ty+12,{w:Math.min(560,xe-c.x0)});box.append(tp);below=ty+12+tp.offsetHeight}
   if(state==='conn'){const rows=willRows(a,ui.will[a.id]),cc=D.at(h('div',{cls:'agc'},rows.length?h('ul',{cls:'chg'},rows.map(([c,t])=>h('li',{},h('code',{cls:'mono'},c),h('span',{},t)))):null,
@@ -232,7 +232,7 @@ async function connect(a){ui.said['agent:'+a.id]=null;C.redraw();const r=await D
 /* folders kept off the network */
 function folders(){const s=M.settings,b=h('div',{cls:'fold9'});
  if(s.folders_off.length)b.append(h('p',{cls:'sent2'},'Sessions in these folders stay off the network:'));
- for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?h('span',{cls:'nwn'},'Putting it back needs Huddle\u2019s window, which cannot open on this computer.'):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load(false)},{'aria-label':`Put ${f} back on the network`})))}
+ for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?h('span',{cls:'nwn'},nwSay('Putting it back')):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load(false)},{'aria-label':`Put ${f} back on the network`})))}
  const seen=(M.folders_seen||[]).filter(f=>!s.folders_off.includes(f));
  b.append(h('p',{cls:'sent2'+(s.folders_off.length?' m9t':'')},s.folders_off.length?'Keep another folder off.'+(seen.length?' Folders your sessions ran in:':''):'Keep a folder off the network'+(seen.length?'. Folders your sessions ran in:':':')));
  if(seen.length)b.append(h('div',{cls:'opts9 big',role:'group','aria-label':'Folders your sessions ran in'},seen.map(f=>h('button',{cls:'mono','aria-pressed':String(ui.folderPick===f),on:()=>{ui.folderPick=f;ui.folderTyped='';C.redraw()}},f))));
@@ -469,7 +469,7 @@ function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HU
  if(R.kind==='unset'){const cut=(M.net||[]).filter(c=>c.online&&c.via==='relay').map(c=>c.machine);
   b.append(D.waitWords(cut.length?`${team} has no relay yet, so ${C.list(cut)}, which cannot reach this computer directly, ${cut.length===1?'does':'do'} not connect now.`:`${team} has no relay yet. Computers that cannot reach this one directly do not connect now.`),
    h('p',{cls:'sent2'},`Choose how ${team}\u2019s computers connect when they cannot reach each other directly. A relay sees which computers connect and when, never what they say. Huddle uses no public relay.`));
-  b.append(NOWIN()?h('p',{cls:'nwn'},'Choosing one needs Huddle\u2019s window, which cannot open on this computer.'):relayAsk(team,false));return b}
+  b.append(NOWIN()?h('p',{cls:'nwn'},nwSay('Choosing one')):relayAsk(team,false));return b}
  if(ui.relayEdit){b.append(h('p',{cls:'sent2'},'Use another way for the whole team:'),relayAsk(team,true));return b}
  /* the way now, underlined: pressing it opens the four ways, drawn as in the first minutes, under the sentence */
  const val=R.kind==='none'?'no relay':now;

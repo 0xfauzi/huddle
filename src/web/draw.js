@@ -33,8 +33,15 @@ D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.m
  if(pickOpen===key)queueMicrotask(()=>open(!document.activeElement||document.activeElement===document.body));
  return s};
 /* a number inside a sentence, saved when it changes */
-D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),value:String(val),inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
- i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')i.blur()};i.onchange=()=>{const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=String(val);C.say(`Between ${o.min} and ${o.max}.`);return}onSave(v)};return i};
+/* what is being typed in a number, kept across a redraw (one that lands while it is typed, after another number was
+   saved, would put the old number back and lose it); dropped once saved, or once the number it was typed over changed */
+D.numDraft={};
+D.num=(val,label,onSave,o={})=>{const was=String(val),d=D.numDraft[label];let done=false;
+ const i=h('input',{cls:'num9'+(o.wide?' w':''),value:d&&d.from===was?d.v:was,inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
+ const commit=()=>{if(done)return;delete D.numDraft[label];if(i.value===was)return;const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=was;C.say(`Between ${o.min} and ${o.max}.`);return}done=true;onSave(v)};
+ i.oninput=()=>{D.numDraft[label]={v:i.value,from:was}};
+ /* Enter saves: the text may have been put back by a redraw, which the browser does not count as a change */
+ i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){commit();i.blur()}};i.onchange=commit;return i};
 /* a field, typed where its words will live */
 const FULL=new Set();
 D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);

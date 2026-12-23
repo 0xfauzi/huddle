@@ -548,6 +548,8 @@ def part_claude():
             P.check(f"alice gives bob {right} over api", "grant" in out, out[-400:])
         P.open_huddle("alice")
         P.open_huddle("bob")
+        # nothing ran in api yet: the day offers Start a session, which opens the New session row
+        P.click("alice", "Start a session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
