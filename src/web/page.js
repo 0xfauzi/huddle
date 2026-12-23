@@ -665,6 +665,12 @@ function braid(time){if(U.level==='project'||!S)return;const B=$('#braid'),ends=
  S.turns.forEach((t,i)=>{const[a,b]=C[i];let d=t.drv,x=a;if(S.drives&&b-a>=100){const t0=t.ms,t1=S.turns[i+1]?.ms??Date.now();let lo=a+Math.max(40,(b-a)*.3);
   for(const[ms,p]of S.drives.filter(([ms])=>ms>t0+1000&&ms<t1)){if(p===d)continue;/* not live: one whose ring (where they joined) stands in this same column runs level from it before the strand bends into its first crossing (the drawing's minRun and more), so the crossing keeps to the column's later part */if(S.x9&&S.joined?.[p]!=null){const r=rx9(p);if(r.k===i)lo=Math.max(lo,Math.min(b-40,r.x+(B9.some(x=>x.p===p)?(TINY()?87:174):TINY()?60:84)))}/* late in the column, it still keeps room for its crossing and a run before the column ends */const xx=Math.min(b-40,Math.max(lo,a+(b-a)*Math.min(.85,(ms-t0)/Math.max(1,t1-t0))));if(xx<lo)break;seg1(d,x,xx,i);d=p;x=xx;lo=xx+60}}
   seg1(d,x,b,i)});
+ /* A SHORT TURN AT THE WHEEL (draw.js D.braid has the rule): a stretch too narrow for two crossings and a level run
+    between them is not crossed for. The band stays with whoever had it, the stretch lies on it as a round-ended piece of
+    the other's colour, and both keep their lanes. Not in the thin rope or a phone's fold, which say the past their own way */
+ const BITS=[];if(!ARR){const need=TINY()?39:58,past=g=>(many||FOLD)&&C[g.l][1]-C[g.l][0]<34;
+  for(let i=1;i<segs.length-1;){const g=segs[i];if(g.b-g.a>=need||past(g)||past(segs[i-1])){i++;continue}
+   BITS.push({d:g.d,a:g.a,b:g.b});const p=segs[i-1],q=segs[i+1];if(q.d===p.d){p.b=q.b;p.l=q.l;segs.splice(i,2)}else{p.b=g.b;p.l=g.l;segs.splice(i,1)}}}
  const seq=segs.map(x=>x.d),n=seq.length,lane=(d,p)=>mid+slot(d,p)*off,runs=[...C.map(([a,b])=>[a,b-a<34&&(many||FOLD)?(FOLD?0:.5):1]),[nx,1]].reduce((o,[a,k])=>{if(o.at(-1)?.[1]!==k){if(k===1&&o.length>1&&a-o.at(-1)[0]<90)o.pop();else o.push([a,k])}return o},[]);
  const ss=u=>u<=0?0:u>=1?1:u*u*u*(u*(6*u-15)+10);
  /* the thin rope opens to the names' pitch as in the prototype: its last crossing ends level, then the driver swells from the rope's
@@ -672,6 +678,8 @@ function braid(time){if(U.level==='project'||!S)return;const B=$('#braid'),ends=
  const sc=x=>{let v=runs[0][1];for(let i=1;i<runs.length;i++){const[a,k]=runs[i],p=runs[i-1][1],R=k>p?30:22,c=a===nx?a-R:k>p?a+R:a-R;if(x>c-R)v=p+(k-p)*ss((x-c+R)/2/R)}return v};
  const Y=(i,p)=>i<n?lane(seq[i],p):mid+val('y'+S.sid+p)*off,Wd=(i,p)=>ARR?4:i<n?(seq[i]===p?DW:IW):IW+(DW-IW)*Math.max(0,val('w'+S.sid+p));
  const dense=i=>segs[i].b-segs[i].a<70||px[segs[i].l+1]<34&&many,cw=i=>segs[i].b-segs[i].a,jw=[0,...seq.map((_,i)=>!dense(i)?ARR?Math.min(26,Math.max(10,cw(i)*.25)):Math.min(34,Math.max(29,cw(i)*.25)):many?Math.min(10,cw(i)*.44):!i&&TINY()?Math.min(cw(i)*.46,Math.max(6,(cw(i)-DW-8)/2)):cw(i)*.46)],edges=/* (a phone: the first strand runs level past its round start before its first crossing, never a ball at a crossing) */[...segs.map((c,i)=>i?c.a-jw[i]:c.a),nx-6-jw[n]],J=b=>Math.max(1,jw[b]);
+ /* the crossing after a short turn starts where that turn ends, narrower if it must, so the piece lies under its own number */
+ for(const g of BITS){const b=segs.findIndex(x=>g.a>=x.a&&g.a<x.b)+1;if(!b||(b<n?seq[b]:S.driver)===seq[b-1])continue;const e=b<n?segs[b].a:nx-6,k=Math.max(TINY()?11:20,(e-g.b-3)/2);if(k<jw[b]){jw[b]=k;edges[b]=e-k}}
  /* not live: a crossing into one who joined late starts at least three minRuns of level lane after their ring, narrower if it must (the ring stands where they joined) */
  if(S.x9){/* a phone: crossings as short as the drawing's tiny measure allows, so a drive between two of them still shows */if(TINY())for(let b=1;b<=n;b++)if(jw[b]>16){const e=b<n?segs[b].a:nx-6;jw[b]=16;edges[b]=e-16}
   const done=new Set;for(let b=1;b<=n;b++){const p=b<n?seq[b]:S.driver,at=S.joined?.[p];if(at==null||p===S.host||done.has(p)||seq[b-1]===p)continue;done.add(p);const rk=rx9(p);
@@ -701,6 +709,9 @@ function braid(time){if(U.level==='project'||!S)return;const B=$('#braid'),ends=
   if(isCut&&cut>.5&&lab>cutX+40)Q.append(sv('path',{d:`M${cutX+32} ${yy(p,lab)}H${lab}`,style:`stroke:${col(p)};fill:none;opacity:${Math.min(1,cut*2-1)}`,'stroke-width':3,'stroke-linecap':'round','stroke-dasharray':'.1 7'}));
   /* a request waits: the driver's strand runs into the black bar of the request and stops there */}
  for(let b=1;b<=n;b++){const was=seq[b-1],is=b<n?seq[b]:S.driver;if(was===is||!endOf[is]||!endOf[was])continue;const k=J(b),a=edges[b]-k*.72,z=Math.min(edges[b]+k*.72,endOf[is][1]);if(z<=a)continue;const g=sc(edges[b]);if(FOLD&&g<.98)continue;if(g>.98&&!ARR){const id='sh'+b,G=sv('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:edges[b]-k*.95,x2:edges[b]+k*.95,y1:0,y2:0});[[0,0],[.5,.42],[1,0]].forEach(([o,v])=>G.append(sv('stop',{offset:o,'stop-color':'#000','stop-opacity':v})));Q.append(G);ribbon(was,edges[b]-k*.95,Math.min(edges[b]+k*.95,endOf[was][1]),0,`url(#${id})`)}ribbon(is,a+1.5,z-1.5,1+g*1.8,'var(--bg)');ribbon(is,a-1.5,Math.min(z+1.5,endOf[is][1]),0,col(is))}
+ for(const g of BITS){const i=segs.findIndex(x=>g.a>=x.a&&g.a<x.b),h9=segs[i]?.d,e=endOf[h9];if(!e)continue;
+  /* clear of the crossings and the ends beside it */const lo=Math.max(e[0]+DW*.5,i?edges[i]+J(i)+3:-1e9),hi=Math.min(e[1]-DW*.3,edges[i+1]-((i+1<n?seq[i+1]:S.driver)!==h9?J(i+1)+3:0)),w=Math.min(Math.max(Math.min(g.b-g.a-4,hi-Math.max(g.a,lo)),DW*.55),hi-lo),x=Math.min(Math.max(g.a+2,lo),hi-w);if(w<DW*.5)continue;
+  g.y=yy(h9,x+w/2);Q.append(...HUD.draw.bit(x,x+w,g.y,DW,g.d))}
  if(ARR)segs.forEach((g,i)=>{const d=g.d,e=endOf[d];if(!e)return;const xa=i?Math.max(e[0],edges[i]+J(i)-8):e[0],xb=i<n-1?Math.min(e[1],edges[i+1]-J(i+1)+8):e[1]+ww(d,e[1])/2;
    /* (the last run covers the hair's own round end, so the band ends on one round cap, no nib past it) */
    if(xb-xa>8){const y=yy(d,(xa+xb)/2);Q.append(HUD.draw.band(xa,xb,y,d,{w:16}));/* where a guest's run hands back, its open ring (prototype arrive): paper on the band, the band's colour in it, and the hair leaves through it */if(i<n-1&&d!==S.host){const r=HUD.draw.ring(xb-8,y,d,{r:4.4,sw:2.2,col:'var(--bg)'});r.style.fill=col(d);Q.append(r);ribbon(d,xb-8,Math.min(e[1],edges[i+1]-J(i+1)*.75),0,col(d))}}});
