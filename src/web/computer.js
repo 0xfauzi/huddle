@@ -114,38 +114,37 @@ const toggle=k=>{ui.open=ui.open===k?null:k;ui.scrollTo=!!ui.open;if(k==='record
    connected agents fall into this computer's dot. A Codex that runs no hooks yet: a hair from the day it was
    connected to an open ring at now. Nothing reaching Huddle any more (its hooks went): a black bar where the last
    event came, grey after it, and its fall grey. Measured after layout, as the prototype is, so no line runs through
-   a sentence or a button at any width. */
-function agents(){const box=h('div',{cls:'agd'});requestAnimationFrame(()=>{if(!box.isConnected)return;agentsLay(box);
- /* the drawing is the page: where a few agents leave the column short beside the settings (one agent, a new computer),
-    the rows stand further apart and the fall into this computer is longer, so the left column ends where the right one
-    does and the page does not stop halfway */
- const G=box.closest('.cgrid'),R=!D.narrow()&&G?.querySelector('.c9r'),Lc=G?.querySelector('.c9l');if(!R||!Lc)return;
- const gap=()=>R.lastElementChild.getBoundingClientRect().bottom-Lc.lastElementChild.getBoundingClientRect().bottom,less=R.querySelector('.less9');
- /* the rare things about this computer (its network, its record, leaving, taking Huddle off) stand under its name and
-    its dot, when that evens the columns */
- if(less&&gap()>less.offsetHeight*1.2)Lc.append(less);
- const short=gap();if(short>24)agentsLay(box,short)});return box}
+   a sentence or a button at any width. The rows stand at the prototype's pitch and the fall keeps its height,
+   whatever opens in the right column beside them; a short left column stays short (DECISIONS 27). */
+function agents(){const box=h('div',{cls:'agd'});requestAnimationFrame(()=>{if(box.isConnected)agentsLay(box)});return box}
 const lostIds=()=>new Set((Doc?.repairs||[]).filter(r=>r.id==='agents').flatMap(r=>r.agents||[]));
-function agentsLay(box,more=0){box.replaceChildren();
+function agentsLay(box){box.replaceChildren();
  const K=HUD.clock,narrow=D.narrow(),tiny=D.size()==='tiny',me=C.me(),now=Date.now(),Lw=box.clientWidth,nameW=narrow?0:150,knot=narrow?Lw-14:Lw-26,xe=knot-(narrow?50:86);
  const A=M.agents.filter(a=>a.state!=='missing'),miss=M.agents.filter(a=>a.state==='missing'),lost=lostIds();
  const starts=A.flatMap(a=>(a.spans||[]).map(s=>s.start));
  /* today is a day, in whole hours: from 08:00, earlier for work that began earlier, and never less than the three hours
     before now, so a session of a minute does not zoom the clock to minutes */
- const HR=3600000,m0=K.midnight(now),t0=m0+Math.floor((Math.min(K.first(now,starts),now-3*HR)-m0)/HR)*HR;
- const W=xe-nameW,c=K.make(nameW,xe,{now,hist:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0});
+ const HR=3600000,m0=K.midnight(now),any=A.some(a=>(a.spans||[]).length);
+ /* agents that came today (a new computer): the clock starts when the first was connected, as ?p9=computer-first,
+    with no days and no hours from before any of them existed; its hours are named on the hour only */
+ const known=A.filter(a=>a.connected_at||(a.spans||[]).length),born=Math.min(...known.map(a=>a.connected_at||Infinity),...starts),
+  young=any&&known.every(a=>a.connected_at&&a.connected_at>=m0)&&born>=m0&&born<now;
+ /* never shorter than the Team's young clock (twenty minutes, DECISIONS 19): a session of seconds is not stretched over
+    the page; the time before the first agent came is blank, with no label in it */
+ const t0=young?Math.min(born,now-K.TODAY):m0+Math.floor((Math.min(K.first(now,starts),now-3*HR)-m0)/HR)*HR;
+ const W=xe-nameW,c=K.make(nameW,xe,{now,hist:young?0:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0});
  const svg=D.svg(Lw,10),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});svg.append(gB,gM,gT);box.append(svg);
- const any=A.some(a=>(a.spans||[]).length);
- if(any){K.axis(box,c,{y:0,tiny,last:false,first:-1,nowMid:true});
+ if(any){K.axis(box,c,{y:0,tiny,last:false,first:-1,nowMid:true,...young?{startText:C.hm(born),least:60}:{}});
   /* today is named on whole hours only (a wide clock would step in half hours); a day's label stands clear of the one
      before it, 24 px at least, so two dates never read as one ("10 Dec 14"); an hour just after the gap that would
      touch a day's label or now gives way */
   requestAnimationFrame(()=>{const L=[...box.querySelectorAll('.tm-t')],R=e=>e.getBoundingClientRect();
    for(const e of L)if(!e.matches('.st,.now')&&/^\d\d:\d\d$/.test(e.textContent)&&!/:00$/.test(e.textContent))e.hidden=true;
    let prev=null;for(const e of L.filter(e=>e.matches('.st')).sort((a,b)=>R(a).left-R(b).left)){if(prev&&R(e).left-R(prev).right<24){e.hidden=true;continue}prev=e}
+   if(young){const bx=box.getBoundingClientRect().left+c.X(born)-4;for(const e of L)if(!e.matches('.now')&&(R(e).left<bx||e.matches('.st')&&(t0<born||e.textContent===C.hm(now))))e.hidden=true}
    const keep=L.filter(e=>e.matches('.st,.now')&&!e.hidden).map(R);for(const e of L){if(e.matches('.st,.now')||e.hidden)continue;const q=R(e);if(keep.some(r=>q.left<r.right+8&&q.right>r.left-8))e.hidden=true}})}else box.append(D.at(h('span',{cls:'tm-t now'},C.hm(now)),c.nowX,0));
  const SW=5.5,HW=7.5,live=s=>!s.ended&&now-s.last<30*60000;
- const pad=Math.min(40,more/(A.length+1)),joins=[];let y=(narrow?62:58)+pad/2;
+ const joins=[];let y=narrow?62:58;
  for(const a of A){const ty=narrow?y+30:y,cd=D.code('agent:'+a.id),conn=a.state==='found'&&(ui.connecting===a.id||cd)&&ui.open!=='health'/* with Every check open, its row holds the code */,sp=a.spans||[];
   const broke=lost.has(a.id)||a.state==='found'&&sp.length>0,state=conn?'conn':broke?'on':a.state==='connected'?'on':a.state==='unfinished'?(sp.length?'on':'half'):'found';
   const nm=D.at(h('div',{cls:'agn'},h('b',{cls:state==='found'?'off':''},a.name)),0,y-13);box.append(nm);
@@ -160,16 +159,17 @@ function agentsLay(box,more=0){box.replaceChildren();
       began, as draw.js keeps a minute's: never a flat hair beside "Sessions on 1 of the last 14 days". Its bell stands
       clear of the strand's start and of now, so it is seen whole */
    const end=stop!=null?stop-3:c.nowX,BW=9;let x0=from;
-   const work=sp.filter(s=>s.last>=c.T0).map(s=>{let a=c.X(s.start),b=live(s)&&!broke?null:c.X(s.last);const xs=(s.turns||[]).filter(t=>t>=c.T0).map(c.X);
-    if(xs.length)return{a,b,xs};
-    /* shorter than its own swell, it keeps one whole: the session's weight over 2 x 9 px with soft shoulders, ending
-       before the fall and with a hair between it and the strand's pin */
+   const work=sp.filter(s=>s.last>=c.T0).map(s=>{let a=c.X(s.start),b=live(s)&&!broke?null:c.X(s.last);const xs=(s.turns||[]).filter(t=>t>=c.T0).map(c.X),thin=(b??end)-a<2*BW;
+    if(xs.length&&!thin)return{a,b,xs};
+    /* shorter than its own swell (with prompts or none), it keeps one whole: the session's weight over 2 x 9 px with
+       soft shoulders, ending before the fall and with a hair between it and the strand's pin */
     const m=Math.max(Math.min(Math.max(a,from+2.4*BW),end-2.4*BW),c.tx0+2.4*BW);x0=Math.min(x0,m-2.4*BW);
-    if(b!=null&&b-a<2*BW){a=m-BW;b=m+BW}return{a,b,xs:[m]}});
-   gM.append(...D.strand(x0,end,ty,me,{work,sw:SW,amp:3.5,spread:5}).els);
+    if(thin){a=m-BW;if(b!=null)b=m+BW}return{a,b,xs:[m]}});
+   /* a strand still reaching Huddle goes on into its fall as one path (drawn with the fall, below) */
+   const st=D.strand(x0,end,ty,me,{work,sw:SW,amp:3.5,spread:5});if(stop!=null)gM.append(...st.els);
    if(stop!=null){gM.append(D.hair(stop+3,c.nowX,ty,null,{life:true}));gT.append(D.wait(stop,ty,{hw:2}))}
    if(a.connected_at&&a.connected_at>c.days[0].at)gT.append(D.pin(x0,ty,me,{r:3.2}));
-   joins.push([ty,stop==null]);
+   joins.push([ty,stop==null,stop==null?st.pts:null]);
    const days=new Set(sp.map(s=>K.midnight(s.start))).size;
    txt=sp.length?`Sessions on ${days} of the last 14 days. `+(broke?`None reached Huddle since ${stopAt?D.when(stopAt):'then'}.`:'Teammates in your projects see them.')
     :`Connected${a.connected_at?(D.today(a.connected_at)?' at ':' on ')+D.when(a.connected_at):''}. No session yet.`}
@@ -182,10 +182,10 @@ function agentsLay(box,more=0){box.replaceChildren();
   if(state==='conn'){const rows=willRows(a,ui.will[a.id]),cc=D.at(h('div',{cls:'agc'},rows.length?h('ul',{cls:'chg'},rows.map(([c,t])=>h('li',{},h('code',{cls:'mono'},c),h('span',{},t)))):null,
     cd?D.wcode(cd.code,`Once connected, teammates in your projects see ${a.name}\u2019s sessions and can write to them.`,()=>{D.hide('agent:'+a.id);ui.connecting=null}):ui.said['agent:'+a.id]?h('p',{cls:'say m c9no',role:'status'},ui.said['agent:'+a.id],' ',D.lnk('Try again',()=>connect(a)),' ',D.lnk('Not now',()=>{ui.connecting=null;ui.said['agent:'+a.id]=null;C.redraw()})):D.say('Opening Huddle\u2019s window\u2026','m')),c.x0,ty+14,{w:Math.min(xe-c.x0,620)});
    box.append(cc);below=ty+14+cc.offsetHeight}
-  y=below+(narrow?34:30)+(state==='found'?0:6)+pad}
+  y=below+(narrow?34:30)+(state==='found'?0:6)}
  /* where the connected agents meet: this computer */
- const yB=Math.max(y-10,joins.length?joins[joins.length-1][0]+60:y)+Math.min(60,Math.max(0,more-pad*A.length));
- for(const[yy,on]of joins){gM.append(D.join(c.nowX,yy,knot,yB,null,{w0:6,w1:6,col:'var(--bg)',flat:''}),D.join(c.nowX,yy,knot,yB,on?me:null,{w0:on?3:1.5,w1:on?3:1.5,flat:'',col:on?null:'var(--life)'}))}
+ const yB=Math.max(y-10,joins.length?joins[joins.length-1][0]+60:y);
+ for(const[yy,on,lead]of joins){gM.append(D.join(c.nowX,yy,knot,yB,null,{w0:6,w1:6,col:'var(--bg)',flat:''}),D.join(c.nowX,yy,knot,yB,on?me:null,{w0:on?3:1.5,w1:on?3:1.5,flat:'',col:on?null:'var(--life)',lead}))}
  gT.append(D.pin(knot,yB,me,{r:5}));
  /* now and the gap between the past days and today: each one line, from under the axis to the fall, at every width.
     Words stand over them with a paper edge round each letter (page.css), so a line passes behind a word and is never
@@ -309,6 +309,7 @@ const cap=t=>String(t||'').replace(/^./,c=>c.toUpperCase());
 /* a check about a teammate's computer is named "person/computer": it is drawn in that person's colour, named by the computer */
 const whose=t=>{const m=/^([^/\s]+)\/(\S+)$/.exec(String(t||''));return m&&(HUD.state?.people||[]).includes(m[1])?m[1]:null};
 /* a check's name in plain words: what it is about, not how Huddle is built */
+const LAST={start:'Its last session began',prompt:'Its last prompt came',tool:'Its last tool call came',stop:'Its last turn ended',end:'Its last session ended'};
 const NAMES={'daemon':'Huddle running','daemon version':'version running','udp port':'port for direct links','mcp entry':'link to Huddle','helper':'window helper','last hook':'last event seen','hosted by':'started by'};
 const plainName=t=>String(t).replace(/(^|: )([^:]+)$/,(m,a,b)=>a+(NAMES[b.trim().toLowerCase()]||b));
 /* capitalised, unless it begins with a computer's or a person's name (dana-desktop, bob) */
@@ -326,6 +327,12 @@ function listed(all){const out=[],agents=new Map(),worst=(a,b)=>({problem:0,unkn
   if(c===svc){if(c.state!=='ok')out.push({c,state:c.state,title:'Huddle does not start when you log in',line:'Until it does, teammates reach this computer only while this page or a command has started Huddle.'});continue}
   if(lt==='daemon version'){if(c.state!=='ok')out.push({c,state:c.state,title:'Another version of Huddle is running',line:sentence(d)});continue}
   if(c.state==='info')continue;
+  /* the last event each agent sent, and where its session ran: one row, "Claude Code reaches Huddle", said as a person
+     would ("Its last session ended 3 minutes ago, in a terminal"); where it ran is said only when Huddle knows it */
+  if((m=/^(.+): last hook$/i.exec(t))){const e=/^(\w+) event (.+)$/.exec(plain(d)),w=e&&LAST[e[1].toLowerCase()];
+   out.push({c,state:c.state,reach:m[1],title:`${m[1]} reaches Huddle`,line:e?`${w||'It last reached Huddle'} ${e[2]}.`:sentence(d)});continue}
+  if((m=/^(.+): hosted by$/i.exec(t))){const r=out.find(x=>x.reach===m[1]),where=d.replace(/\s*\[[^\]]*\]$/,'').replace(/\s*\([^)]*\)$/,'').replace(/^headless or the SDK$/,'run headless').replace(/^an editor extension$/,'an editor');
+   if(r&&c.state==='ok'&&where)r.line=r.line.replace(/\.$/,/^run /.test(where)?'; it ran headless.':`, ${/SDK/.test(where)?'from '+where:'in '+where}.`);continue}
   if((m=/^(Claude Code|Codex|Gemini CLI|opencode|[A-Z][\w .-]+?): (.+)$/.exec(t))&&/agent/i.test(c.section||'')){const a=agents.get(m[1])||{c,state:'ok',bad:null};a.state=worst(c.state,a.state);if(c.state==='problem'&&!a.bad)a.bad=c;if(!agents.has(m[1])){agents.set(m[1],a);out.push(a);a.name=m[1]}continue}
   if(whose(t)||/^peer /i.test(t)){const mc=t.replace(/^peer /i,'').split('/')[1]||t,way=/relay/.test(d)?'Through the relay.':/direct/.test(d)?'Directly.':sentence(d);
    const had=out.find(r=>r.machine===mc);const r={c,state:c.state,machine:mc,title:c.state==='ok'?`This computer reaches ${mc}`:c.state==='unknown'?`${mc} did not answer`:`This computer did not reach ${mc}`,line:c.state==='ok'?way:sentence(c.state==='unknown'?d.replace(/^did not answer;\s*/,''):d)};
@@ -348,7 +355,7 @@ function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2'
     ring that could not be checked; the problems first */
  const ord={problem:0,unknown:1,ok:2,info:3},ul=h('ul',{cls:'hl9'});s.append(ul);
  /* in the prototype's order: Huddle itself, the agents, the other computers, the record, then the rest */
- const sec=r=>String(r.c?.section||''),rank=r=>/^Huddle /.test(r.title)?0:r.name||/^agents?$/i.test(sec(r))?1:r.machine||/network/i.test(sec(r))?2:/record of approvals/.test(r.title)?3:/^Windows|window/.test(r.title)?4:5;
+ const sec=r=>String(r.c?.section||''),rank=r=>/^Huddle /.test(r.title)?0:r.name||r.reach?1:r.machine?2:/record of approvals/.test(r.title)?3:/^Windows|window/.test(r.title)?4:/^agents?$/i.test(sec(r))?1:/network/i.test(sec(r))?2:5;
  for(const r of listed(all).sort((a,b)=>(ord[a.state]??2)-(ord[b.state]??2)||rank(a)-rank(b))){const c=r.c,ag=r.name&&r.state==='problem'&&!/trusted/.test(c.title)?agentOf(c):null;
   if(ag){const x=agentSaid(ag,all.filter(k=>k.state==='problem'&&agentOf(k)===ag&&!/hooks trusted/i.test(k.title)),true);ul.append(h('li',{cls:'no'},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},r.title),h('span',{},...x.say),x.btn)));continue}
   const sd=r.state==='problem'?problemSaid(c):null;
@@ -542,7 +549,7 @@ function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sen
   if(R.ok&&!n){sec.append(h('p',{cls:'sent2 did9'},'The copy holds no requests yet.'),h('p',{cls:'sent2 m'},'Nothing in it to sign or to check.',X.held_to_this_team&&!teamBad?` It names ${team}, the team this computer is in.`:''))}
   const ul=h('ul',{cls:'hl9'});
   if(n||!R.ok){sec.append(h('p',{cls:'sent2 did9'},R.ok?'It checks out.':'It does not check out.'),ul)}
-  if(R.ok&&n){ul.append(li('The chain is whole',`${C.plural(n,'request')}${span}. None is missing or changed.`),
+  if(R.ok&&n){ul.append(li('The chain is whole',`${C.plural(n,'request')}${span}. None is missing or changed.${X.commands_left_out?' Its commands were left out by whoever saved it; the rest is whole.':''}`),
     li('Every signature is good',sg.length?`Answers are signed by ${C.list(sg)}${sg.every(x=>known.has(x))?`, keys this computer knows${sg.every(x=>x===M.machine||(M.net||[]).find(c=>c.machine===x)?.compared===true)?' and compared':''}`:''}.`:'Every row is signed by the computer that wrote it.'));
    if(X.held_to_this_team&&!teamBad)ul.append(li(`It is a record of ${team}`,'The team it names is the team this computer is in.'))}
   for(const c of fails)ul.append(li(c.check,c.detail,1));for(const c of warns)ul.append(li(c.check,c.detail,0));

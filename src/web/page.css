@@ -285,7 +285,7 @@ body.bare header{display:none}
 .rp9-r.off b{color:var(--mid)}button.rp9-r{cursor:pointer}.rp9-r[aria-pressed]:hover b{text-decoration:underline;text-underline-offset:4px}
 .rp9-s{position:absolute;height:22px;padding:0;background:none;border:0;border-radius:11px;cursor:pointer}.rp9-s:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .rp9-side,.rp9-name,.rp9-after{position:absolute}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
-@media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-name,.rp9-after{position:static;margin-top:18px}}
+@media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
 .p9n{align-self:center;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
 .p9repo .lnk{font-size:15px}
 .pd9{position:relative;margin:8px 0 6px}.pdn{position:absolute;left:0;width:88px;text-align:right;font-size:16px;line-height:22px;font-weight:600;padding-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -295,7 +295,7 @@ body.bare header{display:none}
 .ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
 .ns9 p{margin:1px 0 0;font-size:16px;line-height:22px;overflow-wrap:anywhere}.ns9 small{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:6px}.ns9.act small{margin-top:10px}
 .ns9l{position:absolute;left:0;overflow:visible}.nsf9{position:relative}.nsf9 .rp9{margin-top:18px}
-.ft9{display:flex;gap:12px;align-items:flex-end;margin-top:14px;max-width:640px}.ft9 .f9{flex:0 1 420px;min-width:0}
+.ft9{display:flex;gap:12px;align-items:flex-end;margin-top:14px;max-width:640px}.ft9 .f9{flex:0 1 420px;min-width:0}.ft9>.k{flex:none}
 .wk9{margin:0 28px 6px;padding:14px 0 0;border-top:1px solid var(--rule)}.wk9 h2{margin:0 0 6px;font-size:15px;font-weight:600}.wk9 h2 .lnk{font-size:15px;color:var(--ink);font-weight:600}
 .wk9 ul{list-style:none;margin:10px 0 0;padding:0}.wk9 li{display:grid;grid-template-columns:120px 300px minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:8px 0;font-size:16px}.wk9 li span{color:var(--mid)}.wk9 li b{font-weight:600}.wk9 li .lnk{font-size:15px}.cv-before.wk9 .cv-older{margin-top:14px;font-size:16px;color:var(--mid)}
 .gw9h{color:var(--ink)}
@@ -625,19 +625,19 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .sg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .arr9{margin:0 0 0 22px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}.arr9 b{color:var(--ink);font-weight:600}
 /* a guest's lines: the shape of each where its text would stand (indent and length in the code's own columns), from the host's Huddle */
-.sh9 .ln .t{padding-left:0;text-indent:0}.sh9 .b9{display:inline-block;vertical-align:middle;margin-left:calc(var(--i)*1ch);width:calc(var(--l)*1ch);max-width:calc(100% - var(--i)*1ch);height:7px;border-radius:2px;background:var(--who)}
+.sh9 .ln .t{padding-left:0;text-indent:0}.sh9 .b9{display:inline-block;vertical-align:middle;margin-left:calc(var(--i)*1ch);width:calc(var(--l)*1ch);max-width:calc(100% - var(--i)*1ch);height:3.5px;border-radius:1px;background:var(--who)}
 .sh9 .ln.del .b9{height:2px;background:var(--mid)}.sh9 .ln.old .b9{opacity:.55}.sh9 .ln:hover{background:transparent}.sh9 .ln.add:hover{background:var(--tint)}
 .sh9 .sh9n{margin-top:8px;font-family:Host;font-size:13px;line-height:18px}
 /* a file's name over its lines, in the page's type (a later .mono must not take it), and Whole file at the right, underlined */
 .fname.mono{font-family:Host}.fname .whole9{margin-left:auto;margin-right:10px;text-decoration:underline;text-underline-offset:3px;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 /* a phone's width (page.js TINY): one column. The names at the strands' right, what waits and the box across the width under them */
 #map.tiny #todo{position:static;padding:14px 0 6px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
-#map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px}#map.tiny #next{padding:6px 0 18px 16px}
+#map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px;line-height:22px}#map.tiny #next{padding:6px 0 18px 16px}
 #map.tiny .end{gap:6px}#map.tiny .end .k{position:absolute;right:0;top:calc(50% + 12px)}#map.tiny .end.d b{font-size:17px;line-height:22px}
-/* a session that is not live keeps its strand end on one line: the pill in place of the word */#map.tiny.x9m .end:has(.k) span{display:none}#map.tiny.x9m .end .k{position:static;margin-left:0}
+/* a phone keeps every strand end on one line, live or not: the pill in place of the word ("bob [Take back]"; the band says who drives), so no button pushes the rows apart (DECISIONS 29) */#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{position:static;margin-left:auto}
 #map.tiny .ask.now b,#map.tiny .ask.open b{font-size:22px;line-height:26px}
 .sg.sgm{pointer-events:auto;text-align:left;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;color:var(--mid)}
-#map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:13px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
+#map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:14px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
 #map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}#map.tiny .sg.nof9{padding:12px 0 14px 16px;font-size:15px;line-height:21px}
 /* a guest who came late (prototype arrive): the folded turns, the rule over what came before, the join down the map */
 #map.arr .ask{padding-top:64px}#map.arr .ask.now{padding-right:52px}
@@ -673,8 +673,8 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #next .arr9.top9 p{margin:0}#next .arr9.top9 .j9{color:var(--ink);font-weight:600}
 #ends .inses{position:relative;margin-top:4px}#ends .wk9{position:relative;margin:4px 0 0 22px}#map.tiny .wk9{margin-left:0}
 #next .act .key.kw9{font-size:15px;line-height:21px;white-space:normal;min-width:0;text-wrap:pretty}#map:not(.tiny) #ends .inses,#map:not(.tiny) #ends .wk9{margin-left:0}
-/* the send pill reads ready when the box is empty: outlined in ink, never ghosted; a press then puts the keys in the box and says why */
-#next #send.idle{opacity:1;cursor:pointer;background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* the send pill with an empty box is ghosted as in the prototype (.k.idle, DECISIONS 28); a press then puts the keys in the box and says why */
+#next #send.idle{opacity:1;cursor:pointer}
 #next #no-send[role=status]{color:var(--mid);font-weight:400}
 /* while the earlier turns come: a place for each, its dot in the colour of who asked it, faint (prototype arrive-getting) */
 .room9 .ph9{padding-right:0}.room9 .ph9 i{width:8px;height:8px;background:var(--who,var(--rule));opacity:var(--o9,1)}.room9 .ph9[style*="--who"]{--o9:.36}
@@ -1198,7 +1198,9 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
 /* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */
-.tm-acts.big:not(.nar){flex-wrap:nowrap;justify-content:flex-start;gap:6px 18px}.tm-acts.big .tm-find{flex:0 1 128px;min-width:0}.tm-acts.big:not(.nar)>.lnk{flex:none}
+.tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:flex-end;gap:5px 18px}.tm-acts.big .tm-find{flex:1 1 88px;width:88px;min-width:0;max-width:128px}
+.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:18px;align-items:baseline;justify-content:flex-end}
+.tm-acts.big:not(.nar)>.tm-g:first-child{flex:1 0 auto}.tm-acts.big:not(.nar) .lnk{flex:none}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
 .tm-sn span{font-weight:400}
@@ -1215,8 +1217,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #halt.fade{opacity:0;transition:opacity .6s}@media(prefers-reduced-motion:reduce){#halt.fade{transition:none}}
 /* the whole file, as a link under the lines (the words, not the code font) */
 .cell .lnk.all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0 54px;color:var(--mid)}
-/* a phone: what can be done to a strand hangs under its name at the right edge, so the name keeps its word ("bob drives"); the strands' row grows for it */
-#map.tiny:has(#ends .end .k){grid-template-rows:auto 198px repeat(var(--n),auto) 1fr}#map.tiny.ta9:has(#ends .end .k){grid-template-rows:auto 198px repeat(var(--n),auto) auto auto 1fr}
+
 /* a note in a turn's file rows (Claude is still on it, no file changed): the page's grey line, not the size of what Claude said */
 #map .cell.open p.note9{font-size:15px;line-height:21px;color:var(--mid);margin:0;max-width:none}
 #braid .tm-hair{stroke-linecap:round}
@@ -1226,4 +1227,14 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .still9 button.ask:not(.open):hover b{text-decoration:none}
 /* the unfolded turns scroll under the names' column and the live column: the strands fade out over 24 px at both edges, never a square cut */
 #map.wide9 .cover9::before{content:"";position:absolute;top:0;bottom:0;left:-24px;width:24px;background:linear-gradient(to right,transparent,var(--bg))}
-#map.wide9 .cover9.l9::before{left:auto;right:-24px;background:linear-gradient(to left,transparent,var(--bg))}
+#map.wide9 .cover9.l9::before{left:auto;right:-24px;background:linear-gradient(to left,transparent,var(--bg) 70%)}
+/* (p9-live, closing list) a clamped headline keeps its descenders: the box reaches under the last baseline, the rows below do not move */
+#map .ask:not(.strip) b{padding-bottom:.2em;margin-bottom:-.2em}#map .ask.now:not(.strip) b{margin-bottom:calc(-.2em - 2px)}
+/* a phone: the strands and their names scroll with the page, as in the prototype, so nothing passes over a strand */
+#map.tiny #braid,#map.tiny #ends{position:relative;top:auto}
+/* a phone, File and Turn: who wrote each run stands on its own small line over the run's first line ("bob, turn 6", "before today"), and the
+   tint runs to the row's right edge */
+#map.tiny .cell.open>.whole{margin-right:-40px;width:auto}
+#map.tiny .whole .ln:has(>.w:not(:empty)){grid-template-rows:auto auto}#map.tiny .whole .ln:has(>.w:not(:empty))>*{grid-row:2}
+#map.tiny .whole .ln>.w:not(:empty){grid-row:1;grid-column:3;position:static;opacity:1;background:none;padding:6px 0 1px;line-height:18px}
+/* (a phone's code lines are Spline 14/21, their numbers too: one of the agreed sets) */#map.tiny .ln .n{font-size:14px}

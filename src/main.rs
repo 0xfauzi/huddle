@@ -816,7 +816,10 @@ async fn main() -> Result<()> {
             std::process::exit(workspace::up(workspace::Up { state, origin, port, name, machine }).await)
         }
         Some(Cmd::Hook { agent, event, session, state, doing }) => {
-            hook::run(&agent, &event, session, state, doing).await;
+            // Claude Code started by Huddle itself (`claude mcp get` for a check) is no session of anyone's.
+            if std::env::var_os(setup::QUIET_HOOKS).is_none() {
+                hook::run(&agent, &event, session, state, doing).await;
+            }
             // Don't wait on anything left behind (a stuck stdin read): the agent is waiting on us.
             std::process::exit(0)
         }
