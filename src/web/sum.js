@@ -692,7 +692,7 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  let Md=W.make(v,{...ui.scope,projects:v.projects||{}},P,{team});
  /* a week with work on one day only, and little of it: that day drawn close, under the week's words */
  if(P.kind==='week'&&Md.lanes.length){const ds=new Set(Md.lanes.flatMap(t=>t.people.flatMap(p=>p.sits.map(s=>M(s.from)))));
-  if(ds.size===1){const M1=W.make(v,{...ui.scope,projects:v.projects||{}},W.period('day',[...ds][0],v.now),{team});if(M1.close&&!M1.unknown){M1.week=P;Md=M1}}}
+  if(ds.size===1){const M1=W.make(v,{...ui.scope,projects:v.projects||{}},W.period('day',[...ds][0],v.now),{team});if(M1.close&&!(M1.unknown&&M1.unknown.all)){M1.week=P;Md=M1}}}
  if(Md.unknown?.all){done(notKept(Md,v,Wd,tiny));return}
  if(!Md.lanes.length){done(nobody(Md,v,Wd,tiny));return}
  const L=SC.lede(Md),waits=SC.waits(Md),nodes=[];

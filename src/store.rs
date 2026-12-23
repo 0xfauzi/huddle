@@ -427,7 +427,10 @@ impl Store {
         let fresh = !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'")?.exists([])?;
         db.execute_batch(SCHEMA)?;
         if fresh {
-            db.execute("INSERT OR IGNORE INTO kv (key, value) VALUES ('began', ?1)", [crate::util::now_ms().to_string()])?;
+            db.execute(
+                "INSERT OR IGNORE INTO kv (key, value) VALUES ('began', ?1)",
+                [crate::util::now_ms().to_string()],
+            )?;
         }
         // Added when a title could name a session: a session remembered from before may have had its name chosen, and
         // nothing says which, so a title names none of them. One transaction, so the table is never there without them.
