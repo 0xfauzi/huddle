@@ -178,7 +178,7 @@ body.bare header{display:none}
 .f9{display:block;width:100%;font:inherit;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--mine,var(--ink));padding:2px 0 8px;outline:none;caret-color:var(--mine,var(--ink))}
 .f9:focus{box-shadow:inset 0 -4px var(--mine,var(--ink))}.f9::placeholder{color:var(--off);opacity:1}.f9:disabled{color:var(--ink);opacity:1}
 .f9.big{font-size:clamp(30px,3.4vw,48px);line-height:1.1;letter-spacing:-.04em;font-weight:500}
-.f9.mid{font-size:22px;line-height:28px;letter-spacing:-.02em;font-weight:500}
+.f9.mid{font-size:22px;line-height:28px;letter-spacing:-.02em;font-weight:500}.me9 .f9.mid:not(:focus),.f9.big:disabled{text-overflow:ellipsis}
 .f9.code{font:500 19px/26px Spline,monospace;letter-spacing:0}
 .f9.sm{font-size:15px;padding-bottom:5px;box-shadow:inset 0 -1.5px var(--bar)}.f9.sm:focus{box-shadow:inset 0 -2px var(--ink)}
 .pick{display:inline;font:inherit;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--bar);text-underline-offset:5px;cursor:pointer}
@@ -217,7 +217,7 @@ body.bare header{display:none}
 .step9,.team9,.cz,.lk9{z-index:1}.team9>*{background:var(--bg);width:fit-content;padding-right:8px}
 .team9 .nmb{font-size:clamp(30px,3.4vw,48px);line-height:1.05;letter-spacing:-.04em;font-weight:500;overflow-wrap:anywhere}
 .team9 small{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:6px}
-.pn{position:absolute;font-size:16px;line-height:18px;font-weight:600;transform:translateY(-50%);white-space:nowrap}.pn span{font-weight:400;color:var(--mid)}
+.pn{position:absolute;font-size:16px;line-height:18px;font-weight:600;transform:translateY(-50%);white-space:nowrap}.pn span{font-weight:400;color:var(--mid)}.pn.two{transform:translateY(-100%)}.pn.two span{display:block}
 .agp{position:absolute;display:block;text-align:left;z-index:1}.agp b{display:block;font-size:22px;line-height:26px;letter-spacing:-.025em;font-weight:600}
 .agp span{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}.agp.out b{color:var(--mid);font-weight:500}.agp.w span{color:var(--ink);font-weight:600}
 .agp[aria-pressed]:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
