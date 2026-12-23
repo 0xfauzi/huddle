@@ -17,8 +17,26 @@ Parts (side by side):
 import json, os, re, subprocess, sys, threading, time, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
-from page_story import Part, Step, team_cli, checkout, until, text_of, BIN
+from page_story import Step, team_cli, checkout, until, text_of, BIN
 from page_messages import Agent, RealClaude, api, j, scene
+
+
+def Part(name, people):
+    """page_story's Part; with HUDDLE_TRUTH_SCALE=2 its pages open at twice the pixels, for pictures."""
+    P = S.Part(name, people)
+    scale = int(os.environ.get("HUDDLE_TRUTH_SCALE") or 1)
+    if scale > 1:
+        class Sharp:
+            def __init__(self, B):
+                self.B = B
+
+            def __call__(self, cmd, who, **kw):
+                return self.B(cmd, who, **(dict(kw, scale=scale) if cmd == "open" else kw))
+
+            def __getattr__(self, k):
+                return getattr(self.B, k)
+        P.B = Sharp(P.B)
+    return P
 
 
 def view(P, who):
