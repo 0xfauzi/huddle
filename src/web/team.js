@@ -165,7 +165,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   const sx=p.me?null:(C.view()?.sessions||[]).find(q=>q.id===L.id),pj=sx?.projects?.find(n=>M.projs.some(q=>q.name===n));
   if(pj&&sx.label)act=['Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>C.openSide({talk:L.id,ask:1}))}]}
  else if(!p.online){/* a big team sets them under the word Away: the line says since when */const under=big&&!p.solos.length&&!M.ropes.some(q=>q.members.some(m=>m.name===p.name));d=p.last?`${under?'':'away '}since ${since(p.last)}`:'away';dt=p.last?`away ${sinceDay(p.last)}`:'away'}
- else if(fresh){d='joined just now';dt='new'}
+ else if(fresh){/* new for a quarter of an hour; "just now" only for the first two minutes of it */d=Date.now()-p.joined<120000?'joined just now':`joined at ${hm(p.joined)}`;dt='new'}
   else if(p.solos.length){const s=p.solos[p.solos.length-1];d=big?`online${on.length===1?', on '+on[0].name:''}`:`here, ${s.label} ended ${hm(s.end)}`;dt='here'}
  else{d=big&&on.length===1?`on ${on[0].name}`:'here';dt='here'}
  /* the line under it: the one thing most worth knowing, as the prototype has it */
@@ -208,7 +208,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  if(!ps.length)return[`Only you are in ${M.name}.`,' Send the link to the people you work with. Their rows start here.'];
  const mine=M.ropes.find(r=>r.end==null&&r.members.some(m=>m.name===me&&!m.left));
  const neu=ps.filter(p=>G.fresh(M,p)&&!(mine&&mine.members.some(m=>m.name===p.name&&!m.left))).sort((a,b)=>b.joined-a.joined)[0];
- if(neu){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} just now.`,who?` ${who} let ${neu.name} in, with the team link.`:'']}
+ if(neu){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} ${Date.now()-neu.joined<120000?'just now':'at '+hm(neu.joined)}.`,who?` ${who} let ${neu.name} in, with the team link.`:'']}
  /* this computer is on no relay and reaches no one: those it shows as away may be at their computers, so the
     sentence says why first (the relay's own state, from the daemon) */
  const rl=HUD.state?.team?.relay||HUD.state?.relay;
@@ -251,7 +251,7 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
  /* a teammate's session that runs now and that they let this person watch or drive: it waits for them to join (told.js) */
  for(const t of HUD.told?.joins()||[])out.push({t:`${t.title}. It runs now and waits for you to join.`,b:'Join',go:()=>HUD.told.join(t)});
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
- out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9'})||[]).map(el=>({el})));
+ out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',person:w=>openPanel('person',w)})||[]).map(el=>({el})));
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
  return out}
 
@@ -296,7 +296,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  const big=M.people.length>8;
  /* what can be done from here: one line at the right of the clock, Invite someone and This computer, and one more word
     that opens the rest; a big team finds a person there too */
- const rest=[HUD.screens.write?D.lnk('Write to everyone',()=>{HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')}):null,HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('Last week',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{'aria-label':'What last week came to, in all projects'})].filter(Boolean);
+ const rest=[HUD.screens.write?D.lnk('Write to everyone',()=>{const ppl=M.people.filter(q=>q.name!==C.me()&&!q.removed).map(q=>q.name);if(ppl.length)HUD.screens.write.writeTo(ppl,{where:'team'});else HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')}):null,HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('Last week',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{'aria-label':'What last week came to, in all projects'})].filter(Boolean);
  const more=rest.length?D.lnk(ui.more?'Less':'More',()=>{ui.more=!ui.more;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-acts .tm-more')?.focus())},{'aria-expanded':String(ui.more),'aria-controls':'tm-rest','data-k':'tm-more'}):null;if(more)more.classList.add('tm-more');
  /* (a big team: the field and Invite someone, then This computer and More, two groups that keep one line while it holds
     and else stand as the prototype's at 1280, the second under the first at the right margin; .tm-g is no box of its own
@@ -434,7 +434,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    and the question before taking them out keep to what they are about: the computers step aside meanwhile. */
 function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.find(q=>q.name===w),asking=ui.sureTeam||!!D.code('out:'+w);
  top(w,inSince);
- const wr=w!==me&&HUD.screens.write?D.lnk(`Write to ${w}`,()=>{HUD.screens.write.open({where:'team',how:'person:'+w});openPanel('w9')}):null;
+ const wr=w!==me&&HUD.screens.write?D.lnk(`Write to ${w}`,()=>{HUD.screens.write.writeTo(w,{where:'team'});openPanel('w9')}):null;
  let now='',alone=null;
  if(mp){const r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===w&&!m.left)&&x.members.some(m=>m.name===me&&!m.left));
   if(r){const m=r.members.find(q=>q.name===w),dr=/^drives since /.test(mp.say.d||'')?mp.say.d.replace(/^drives/,'driving'):'';
@@ -461,7 +461,9 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  if(!giving&&!asking){S9.push(h('h3',{cls:'rg-h3'},'Computers',HUD.rights?.reachLink?.(w)),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')));
   else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))}
- const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load(),write:wrLate};
+ const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load(),write:wrLate,
+  /* what you and they wrote to each other: one exchange, on their place; an answer opens Write */
+  answer:w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null};
  /* someone at work alone: where, and the way there (the session's own page, where joining is); after what they may */
  o.after=S=>{if(giving||asking)return;
   /* a request of your agent that waits for them among others (design3 offline): what, who else may answer, until when */

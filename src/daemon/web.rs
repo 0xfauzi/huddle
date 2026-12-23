@@ -1456,7 +1456,7 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool, bool, u64)> = HashMap::new();
+        let mut said: HashMap<String, (bool, bool, bool, u64, u64, bool)> = HashMap::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
         let mut ping_at = tokio::time::Instant::now();
@@ -1502,7 +1502,8 @@ impl Daemon {
                 if page.role == "starting" {
                     continue;
                 }
-                let state = (page.acting, page.bound, page.lost, page.earlier);
+                let mine = page.mine.last().map_or(0, |r| r.id);
+                let state = (page.acting, page.bound, page.lost, page.earlier, mine, page.window.is_some());
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }

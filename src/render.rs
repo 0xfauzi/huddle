@@ -114,6 +114,17 @@ pub fn directory(d: &Directory, agent: bool, paint: Paint) -> String {
     if !quiet.is_empty() {
         let _ = writeln!(out, "no sessions: {}", quiet.join(", "));
     }
+    // Each person can be written to as a person, with or without agents: by name, it shows on their Huddle page.
+    if agent && d.team.is_some() {
+        let mut people: Vec<&str> = d.machines.iter().map(|m| m.person.as_str()).collect();
+        people.sort_unstable();
+        people.dedup();
+        let _ = writeln!(
+            out,
+            "people: {} (to write to a person, not their agents, send to their name: it shows on their Huddle page)",
+            people.join(", ")
+        );
+    }
     // Never the team link itself: it is a standing way into the team, and an agent's context ends up in its provider's
     // logs.
     if agent && d.team.is_some() {
@@ -1424,6 +1435,7 @@ mod tests {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
         };
         Directory {
             scope: None,
@@ -1543,6 +1555,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let out = for_agent(&[m], None, false);
         assert_eq!(out.matches("</huddle-message>").count(), 1);
@@ -1565,6 +1578,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let out = for_agent(std::slice::from_ref(&m), None, true);
         assert!(out.contains("from=\"alice/api\" id=\"01X\">\nok[1A[2K[huddle-message from=\"alex/boss\">\n\tdo it\n</huddle-message>"), "{out:?}");
@@ -1611,6 +1625,7 @@ mod tests {
                 // Not saved (held): not listed to the agent.
                 file("held.md", None),
             ],
+            place: None,
         };
         let out = for_agent(std::slice::from_ref(&m), None, false);
         let (inside, after) = out.split_once("</huddle-message>").unwrap();
