@@ -348,7 +348,19 @@ async fn up_inner(o: Up) -> Result<String> {
         },
     };
     crate::util::write_atomic(&home.join(RECORD), serde_json::to_vec_pretty(&record)?)?;
-    let settings = write_settings(&o, &offer, port)?;
+    let served = |w: &crate::config::WebConfig| (w.origin.clone(), w.port);
+    let was = served(&crate::config::Config::load().web);
+    let mut settings = write_settings(&o, &offer, port)?;
+    // A Huddle that runs already serves the page where it was told when it started: told another address or port,
+    // it starts again, so that what is said below is true now.
+    if served(&crate::config::Config::load().web) != was
+        && let Some(ends) = crate::restart_daemon().await
+    {
+        settings.push(format!(
+            "Huddle started again to serve its page there{}.",
+            if ends.is_empty() { String::new() } else { format!(", which ended {}", ends.join(", ")) }
+        ));
+    }
     let hooks = add_hooks().await;
     // Starting the daemon: any request does. `Team` also says whether this machine is in one.
     let link = crate::client::Link::new(None);

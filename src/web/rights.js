@@ -735,9 +735,9 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
  const team=Y.team||'the team';
  if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),D.lnk(KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine')))),D.row(back()));D.mount(sec);return}
  sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${team}\u2019s own is started with ${team}\u2019s key.`,h('span',{},` It then lets ${team}\u2019s computers through, and no one else\u2019s.`)));
- sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},Y.serve),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
+ sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},...String(Y.serve).split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w])),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
  /* who goes through a relay now: from this computer, straight to those reached directly, through the relay to the rest */
- const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):'offline']));
+ const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),rlNow=HUD.state?.team?.relay||HUD.state?.relay,down=!!rlNow&&rlNow.kind!=='none'&&rlNow.reached===false,net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):down&&m.lastVia==='relay'?'not reached: the relay is down':'offline']));
  /* HUD.state.relay is {kind:'own',url}|{kind:'here',address}|{kind:'none'|'unset'}: only a chosen one has a name to draw */
  const rs=HUD.state?.relay||{},relay=rs.kind==='own'&&rs.url||rs.kind==='here'&&(rs.address||Y.machine)||null,relayName=relay?String(relay).replace(/^\w+:\/\//,'').replace(/[:/].*$/,''):null;
  if(net.length){const Wd=Math.min(1100,D.width()-(narrow?32:56)),box=h('div',{cls:'rg-net'}),n=net.length,pitch=narrow?50:40,anyRelay=net.some(x=>x[2]==='through the relay'),top=narrow?28:0,H=top+n*pitch+(anyRelay?(narrow?64:54):14);box.style.height=H+'px';sec.append(box);
@@ -748,12 +748,14 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
   s.append(sv('circle',{cx:ax,cy:ay,r:4.2,style:`fill:${D.col(C.me())}`}));
   net.forEach(([m,p,how],i)=>{const y=top+14+i*pitch,col=D.col(p);
    if(how==='directly')s.append(sv('path',{d:D.curve(ax,ay,ex,y),style:`fill:none;stroke:${col};stroke-width:2`}));
-   else if(how==='offline')s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
+   else if(how==='offline'||/^not reached/.test(how))s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
    else s.append(sv('path',{d:`${D.curve(ax,ay,rx,ry,.55)}${D.curve(rx,ry,ex,y,.55).replace(/^M[^C]+/,'')}`,style:`fill:none;stroke:${col};stroke-width:2`}));
    box.append(D.at(h('span',{cls:'rg-nl'+(narrow?' two':'')},h('b',{},m),narrow?h('br'):' ',h('span',{},how)),ex+12,y-10))});
   if(anyRelay){s.append(sv('circle',{cx:rx,cy:ry,r:6,class:'tm-ring',style:'stroke:var(--ink)'}));box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},relayName||'the relay')),rx-50,ry+12))}
   box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},Y.machine||HUD.state?.machine||'this computer')),0,narrow?ay-36:ay-10));
-  sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
+  /* this computer cannot reach the relay now: who went through it is not reached through it today */
+  const cutOff=net.filter(x=>x[2]==='not reached: the relay is down').map(x=>x[0]);
+  if(cutOff.length)sec.append(h('p',{cls:'say m'},`${C.list(cutOff)} ${cutOff.length===1?'comes':'come'} through ${relayName||'the relay'}, which this computer cannot reach now. Started again with the line above, it lets ${cutOff.length===1?'it':'them'} through again.`));else sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
  sec.append(h('div',{cls:'rg-keys'},
   h('div',{},h('p',{cls:'say'},h('b',{},`${team}\u2019s key`)),h('code',{cls:'mono'},Y.team_key),D.lnk(KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'))),
   /* from real data, a team's key is the key of the computer that founded it, so on that computer the two are one */

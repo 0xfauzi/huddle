@@ -72,7 +72,8 @@ forward`, `coder port-forward`, DevPod): any local port works, and no setting is
 minutes. If a sign-in page comes first and the page then shows a box, paste the code into it.
 
 With the product's own address for the port (Coder's app, a codespace's port address), tell Huddle the address once:
-`huddle up --origin https://...`. `huddle page` then prints that link too. Huddle answers only to that one address and
+`huddle up --origin https://...`. A Huddle that runs already starts again to serve there (a page open at the old
+address then asks for a new code). `huddle page` then prints that link too. Huddle answers only to that one address and
 to `localhost`; any other address gets a page that names the address and this setting.
 
 How a request is checked: Host must be `127.0.0.1`, `localhost` or `[::1]` (any port), or exactly the configured
