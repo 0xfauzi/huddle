@@ -157,7 +157,10 @@ def part_live_session():
                 "Claude is working" not in P.text("bob"), P.text("bob")[-600:])
         P.shot("bob", "request")
         allow(P)
-        P.see("bob", "ls -la src worked", ms=30000)
+        # What was run: the command, and under it how it ended
+        until(lambda: re.search(r"ls\s-la\ssrc\s*\n\s*Worked", P.text("bob")), 30)
+        P.check("bob reads that ls -la src worked", re.search(r"ls\s-la\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+                P.text("bob")[-800:])
 
         # a long turn: alice takes the wheel back in the middle of it
         send(P, "bob", "Think for a while\nSLEEP: 8000\nRUN: echo late >> notes.txt")
