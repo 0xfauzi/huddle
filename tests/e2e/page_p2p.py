@@ -72,6 +72,8 @@ def part_person():
         team(P, "bob")
         P.click("bob", "alice")
         P.see("bob", "You and alice")
+        # The exchange is read once the panel opens ("Reading what you wrote to each other…" until then).
+        P.see("bob", "alice answered at")
         t = P.text("bob")
         P.check("bob's Team page keeps both sides as one exchange, with how far each went",
                 all(x in t for x in ("You and alice", "Are you free at eight?", "Yes, at eight.", "alice answered at")),

@@ -194,9 +194,12 @@ check("session-end removes the session", gem_name not in out, out)
 out = run("hook", "cursor", "post-tool-use", stdin="{}")
 check("a hook without a session id does nothing", out == "", out)
 
-# Messages go to agent sessions only; a plain terminal sends as <me>/terminal and reads replies with listen.
+# A bare name is the person (a teammate's own mailbox, never their agents); alex is the only person here, and writing
+# to oneself is refused and sends nothing. A plain terminal sends as <me>/terminal and reads replies with listen.
 out = run("send", "alex", "hello me")
-check("a person is not an address: the error lists their agent sessions", "messages go to agent sessions; alex's are:" in out, out)
+check("writing to oneself by name is refused, and nothing is sent",
+      out.startswith("Error:") and "'alex'" in out, out)
+check("... nothing waits in alex's own mailbox", "No messages." in run("listen", "--as", "terminal", "--wait", "0"))
 out = run("send", "nobody-here", "x")
 check("an unknown name is an error", "no session called 'nobody-here'" in out, out)
 bot = subprocess.Popen([BIN, "listen", "--as", "bot", "--wait", "20"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
