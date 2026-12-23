@@ -161,14 +161,14 @@ const sharedSay=outs=>outs.length>1&&outs[0].say&&!outs[0].q&&outs.every(x=>x.sa
 function summary(L,outs){const n=L.length,ppl=[...new Set(L.map(s=>s.person))],people=ppl.length;
  if(!n)return null;
  const sent=ui.phase==='sent',k=outs.filter(x=>sent?/^(given|inbox|pause)$/.test(x.kind):x.kind===(ui.fyi?'pause':'now')).length;/* sent: in its inbox counts as had */
- if(n===1&&ui.mode==='answer'){const s=L[0],x=outs[0];if(s.agent==='person')return x.say?null:`It shows on ${whose(s.person)} Huddle page ${sent?'since '+C.hm(ui.sentAt):'now'}.`;
+ if(n===1&&ui.mode==='answer'){const s=L[0],x=outs[0];if(s.agent==='person')return x.say?null:sent?`It shows on ${whose(s.person)} Huddle page since ${C.hm(ui.sentAt)}.`:`It will show on ${whose(s.person)} Huddle page${s.status==='offline'?' when they are back':' once sent'}.`;
   /* the row says what is not plain (not running, away, held): the sentence is said once, not twice */
   if(x.say||x.stop==='ask')return null;return`${Whose(s.person)} ${AG(s.agent)} ${sent?'has it since '+C.hm(ui.sentAt):'gets it at its next pause'}.`}
  if(outs.some(x=>x.stop==='ask'))return`${cap(words(n))} session${n>1?'s':''}. Asking each computer what would happen\u2026`;
  const pages=L.every(s=>s.agent==='person');
  const head=n===1?(pages?`${Whose(L[0].person)} Huddle page`:`${Whose(L[0].person)} ${L[0].name}`):pages?`${cap(C.list(ppl.map(whose)))} Huddle pages`:people===1?`${Whose(ppl[0])} ${words(n)} sessions`:`${cap(words(n))} sessions of ${words(people)} people`;
  if(n===1){const x=outs[0];if(x.say)return null;/* the words under the one row say it */
-  return pages?(sent?`It shows on ${n===1?head:C.list(ppl.map(whose))+' Huddle pages'} since ${C.hm(ui.sentAt)}.`:`It shows on ${head} ${L[0].status==='offline'?'when they are back':'now'}.`):x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
+  return pages?(sent?`It shows on ${n===1?head:C.list(ppl.map(whose))+' Huddle pages'} since ${C.hm(ui.sentAt)}.`:`It will show on ${head} ${L[0].status==='offline'?'when they are back':'once sent'}.`):x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
  const sh=sharedSay(outs);if(sh)return`${head}. ${sh}`;
  const verb=k===1?(sent?'has it':ui.fyi?'gets it at its next pause, without waking':'gets it now'):(sent?'have it':ui.fyi?'get it at their next pause, without waking':'get it now');
  const howAll=sent?'Each has it':ui.fyi?'Each gets it at its next pause, without waking':'Each gets it now';
@@ -497,6 +497,8 @@ function placeWords(pl){const s=sessOf(pl.session);if(!s)return'a session';const
    offers a way in that their rights do not give; otherwise the words say which it was */
 /* whether `who` may watch session s in full by its host's grant, as the project's people say it (the grant names the
    session, by name or id, or none: all of the host's sessions in the project) */
+/* in the session now: their last joined/left mark on its strand is a join */
+const inNow=(s,who)=>{let k=null;for(const m of s?.strand?.marks||[])if(m.person===who&&(m.kind==='joined'||m.kind==='left'))k=m;return k?.kind==='joined'?k:null};
 const mayWatch=(s,who,grantor)=>(C.view()?.projects||[]).some(P=>(s.projects||[]).includes(P.name)&&P.people.find(q=>who?q.name===who:q.me)?.may?.some(m=>m.grantor===grantor&&m.right==='watch-full'&&(!m.session||m.session===s.label||m.session===s.id)));
 /* in a live session now: this page streams it (the join view's own record may not be read yet) */
 const inLive=id=>C.live?.(id)||HUD.screens.sess?.joined?.(id);
@@ -506,7 +508,7 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
  /* about a live session the reader hosts, from someone who may not watch it yet: the one answer there is, letting them
     watch that session in full (Huddle's window), where the asking stands */
  if(p&&host===me()&&live&&p!==me()){const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p)),key='letin:'+p+':'+s.id,c=D.code(key);
-  if(mayWatch(s,p,me()))return h('small',{cls:'mx9p'},`About your ${s.label||'session'}. ${p} may watch it, so they can join it.`);
+  if(mayWatch(s,p,me())){const j=inNow(s,p);return h('small',{cls:'mx9p'},j?`About your ${s.label||'session'}. ${p} joined it at ${C.hm(j.at)}.`:`About your ${s.label||'session'}. ${p} may watch it, so they can join it.`)}
   if(P)return h('div',{cls:'mx9p'},h('small',{},`About your ${s.label||'session'}, live now. ${p} cannot join it until you let them watch it.`),c?D.wcode(c.code,`It names ${p} and ${s.label||'this session'}, for an hour.`,()=>D.hide(key)):D.row(D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s o',{'data-letin':1}))))}
  /* about a live session of theirs, written by you: whether you may join it now */
  if(from==='You'&&live&&host!==me()){if(!mayWatch(s,null,host))return h('small',{cls:'mx9p'},`About ${label}. ${host} has not let you watch it yet.`);
@@ -595,7 +597,8 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
   else if(m.seen_at||seenNow.has(m.id))li.append(h('span',{cls:'mx9w'},`Seen at ${C.hm(m.seen_at||Date.now())}. `,m===lastTheirs&&o.answer?h('button',{cls:'lnk',on:()=>o.answer(replyOf(m))},'Answer'):null));
   else if(m!==lastUnseen){li.append(h('span',{cls:'mx9w wf'},'Not seen yet.'));told([m.id])}
   /* the one that waits: Answer outlined (the page's one filled button is elsewhere), Seen a word */
-  else{const reply=replyOf(m);told([m.id]);wantLi=li;
+  /* (drawn here in full: by Huddle's key, so the header's line of what waits does not say it again) */
+  else{const reply=replyOf(m);told([m.id]);wantLi=li;li.dataset.fy='shown:'+m.id;
    li.append(h('div',{cls:'row9 r0'},D.btn('Answer',()=>o.answer?.(reply),'k s o'),h('button',{cls:'lnk mx9seen',on:async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}}},'Seen')))}
   ol.append(li)}
  out.push(ol,more());
@@ -627,7 +630,7 @@ W.askedWait=(m,proj)=>{const p=String(m.from).split('/')[0],s=sessOf(m.session),
  const reply={id:m.id,person:p,agent:null,session:'terminal',machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:false,wait:1};
  const answer=D.btn('Answer',()=>W.start({reply,where:'project',proj}),may||!P?'k s':'k s o');
  return[h('b',{},`${p} wrote to you, ${D.when(m.at)}`),h('q',{},C.marked(m.text)),
-  c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},`${p} may watch it, so they can join it.`):P?h('span',{},`${p} cannot join it until you let them watch it.`):null,
+  c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},(j=>j?`${p} joined it at ${C.hm(j.at)}.`:`${p} may watch it, so they can join it.`)(inNow(s,p))):P?h('span',{},`${p} cannot join it until you let them watch it.`):null,
   h('span',{cls:'two'},!c&&!may&&P?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,answer,
    D.btn('Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o'))]};
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen

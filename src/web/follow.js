@@ -391,8 +391,9 @@ function hostEnd(M,p){const Hh=M.Hh,d=Hh?.driver?.person,l=M.lanes.find(x=>x.p==
   return{phrase:Hh?(d?'host it':M.ht?'host it and drive again':'host it and drive'):M.agentEnd?'ended it':'drive',d:!d}}
  /* who may come in: whether they follow it now, in two or three words; until when is said in the column */
  if(l.follow)return{phrase:`follows, since ${hm(l.from)}`};
- /* a person: written to on their own Huddle page, with this session as the place (Join, where they may) */
- const wr=HUD.screens.write?.toPerson?D.lnk(`Write to ${p}`,()=>HUD.screens.write.toPerson(p,(M.s?.projects||[])[0]||null,'',{session:M.sid}),{cls:'lnk wr9'}):null;
+ /* a person is written to from the head's "Write to bob" (their own Huddle page, this session as the place): not again at the
+    strand's end, where it pushed the state ("can suggest") into dots and ran over it */
+ const wr=null;
  if(l.may)return{phrase:l.may==='host'?'may join, not in it now':'may follow, not watching now',off:1,act:wr};
  if(l.to)return{phrase:`was in it ${hm(l.from)} to ${hm(l.to)}`,off:1,act:wr};
  if(d===p)return{phrase:`drives until ${hm(Hh.driver.until)}`,d:1,act:btn('Take back',()=>take(M),'k o s')};
