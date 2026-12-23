@@ -217,7 +217,7 @@ impl Daemon {
             self.grants_forget_team(&g);
             let _ = g.store.scrub();
             drop(g);
-            self.restart_soon();
+            self.restart_soon_from_team();
         } else {
             // What this machine may see, and what teammates' machines may ask it for, may have changed.
             self.activity_rescope();
@@ -227,7 +227,7 @@ impl Daemon {
             }
             if relay_changed {
                 log("the team's relay changed; restarting to use it");
-                self.restart_soon();
+                self.restart_soon_from_team();
             }
         }
     }

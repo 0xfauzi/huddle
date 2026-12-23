@@ -304,7 +304,8 @@ try:
     check("a grant longer than grants.max_hours is refused before any window", "error" in r and "confirm" not in r, r)
     s, r = A.post("/api/rights/take", {"all": True})
     s, g = A.get("/api/rights")
-    check("taking back is at once", "Revoked" in str(r.get("said")) and not g, f"{r} {g}")
+    check("taking back is at once", ("Revoked" in str(r.get("said")) or "may no longer" in str(r.get("said"))) and not g,
+          f"{r} {g}")
     s, r = A.post("/api/people/forget", {"person": "bob"})
     s, v = A.get("/api/people")
     check("forgetting the compared words is at once", next(p for p in v["people"] if p["person"] == "bob").get("keys") == "unverified",
@@ -434,8 +435,9 @@ try:
     s, h = A.get("/api/health")
     ids = [x["id"] for x in h.get("repairs", [])]
     check("health: the doctor's sections, and the broken gate entry offered as a repair",
-          s == 200 and len(h.get("sections", [])) >= 4 and "huddle doctor" in h.get("report", "") and "gate" in ids,
-          json.dumps(h)[:1500])
+          s == 200 and len(h.get("sections", [])) >= 4 and "health checks, " in h.get("report", "") and "gate" in ids,
+          json.dumps({"status": s, "sections": len(h.get("sections", [])), "report": h.get("report", "")[:100],
+                      "repairs": ids}))
     s, r = A.post("/api/health/repair", {"repairs": ["gate"]})
     check("... repaired at once: the entry is back", gate_entry("alice"), r)
 

@@ -73,7 +73,7 @@ def part_live_session():
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Yours.")
-        P.click("alice", "bob, not in this project. Add")
+        P.click("alice", "Add someone")
         P.click("alice", "Add bob")
         P.confirm("alice")
         time.sleep(3)
