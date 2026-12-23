@@ -249,8 +249,8 @@ Huddle's window. The writer of a message that asked to be shown on the person's 
 until 15:20: it waits on their page" in what became of it; without it, "it waits on bob's page".
 
 **Limits, all kinds together.** At most one notification every 5 seconds, at most 4 naming the same teammate in a
-minute, and at most 8 in 10 minutes. What does not fit waits and goes with the next; what waited 10
-minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
+minute, and at most 20 in 10 minutes (an evening of two at work stays under it). What does not fit waits and goes
+with the next; what waited 10 minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
 taking back. On a computer with nothing to show notifications with, nothing fails: the page has all of it.
 
 ## Checks

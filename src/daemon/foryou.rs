@@ -29,7 +29,7 @@ const LIMIT_GAP: Duration = Duration::from_secs(5);
 const LIMIT_PERSON: Duration = Duration::from_secs(60);
 const LIMIT_PERSON_COUNT: usize = 4;
 /// At most this many notifications in `LIMIT_WINDOW`, all together. Past it, the page alone counts what comes.
-const LIMIT_COUNT: usize = 8;
+const LIMIT_COUNT: usize = 20;
 const LIMIT_WINDOW: Duration = Duration::from_secs(600);
 /// What waited this long for the limits is no longer news: the page has it, the screen does not.
 const STALE: Duration = Duration::from_secs(600);
