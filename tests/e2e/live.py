@@ -74,7 +74,7 @@ FAKE_LOG = os.path.join(D, "fake-claude.log")
 STREAM_LOG = os.path.join(D, "fake-stream.log")
 CLAUDE_ID = str(uuid.uuid4())
 MARK = {k: "hdlmark" + uuid.uuid4().hex[:12] for k in
-        ("H1", "S1", "P0", "A1", "A2", "A3", "D1", "D2", "D3", "K1", "L1", "E1", "G1", "O1", "X1", "Z1", "Q1", "Q2")}
+        ("H1", "S1", "P0", "SH", "SM", "A1", "A2", "A3", "D1", "D2", "D3", "K1", "L1", "E1", "G1", "O1", "X1", "Z1", "Q1", "Q2")}
 procs = {}
 results = []
 
@@ -796,6 +796,11 @@ try:
     os.makedirs(REPO)
     for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/web.git"]):
         subprocess.run(["git", "-C", REPO, *args], check=True, capture_output=True)
+    # A file whose text must never leave alice's machine: a line beside the one a turn changes holds a secret.
+    with open(os.path.join(REPO, "conf.txt"), "w") as f:
+        f.write(f"a = 1\n    secret = {MARK['SH']}\nb = 1\nc = 1\n")
+    for args in (["add", "conf.txt"], ["-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "c"]):
+        subprocess.run(["git", "-C", REPO, *args], check=True, capture_output=True)
     out = cli("alice", "project", "create", "web", cwd=REPO) + cli("alice", "project", "add", "web", "bob")
     check("alice creates project web and adds bob", "alice, bob" in out, out)
 
@@ -974,6 +979,40 @@ try:
         check("bob sees the answer and the output, not a button", until(lambda: answered("bob1", r2, "allowed", "live")
                                                                          and ev("bob1", "tool_done", "live",
                                                                                 output=has(MARK["A2"])), 10))
+
+        # The shape of a change: a turn of alice's changes the line under the secret. bob's machine gets, for each line
+        # around it, its indent, its length and whether it was added, removed or kept; never a byte of its text.
+        type_into("view1", f"RUN: sed -i 's/^b = 1$/b = 22/' conf.txt # {MARK['SM']}")
+        check("a turn that edits conf.txt asks to run its command", until(lambda: ask_id("view1", MARK["SM"]), 20))
+        r3 = ask_id("view1", MARK["SM"])
+        time.sleep(1)
+        type_into("view1", f":allow {r3}")
+        check("it runs, and the file changed", until(lambda: "b = 22" in open(os.path.join(REPO, "conf.txt")).read(), 15))
+
+        def bob_shape():
+            import sqlite3
+            for root, _, fs in os.walk(H["bob"]):
+                if "history.db" in fs:
+                    try:
+                        c = sqlite3.connect(f"file:{os.path.join(root, 'history.db')}?mode=ro", uri=True)
+                        r = c.execute("select shape from files where path = 'conf.txt' and shape is not null").fetchall()
+                        c.close()
+                        if r:
+                            return r[-1][0]
+                    except sqlite3.Error:
+                        pass
+            return None
+        check("bob's machine keeps the change's shape", until(lambda: bob_shape(), 30), str(bob_shape()))
+        sh = bob_shape() or ""
+        check("the shape is numbers only: the secret's line by its indent and length, the change as removed and added",
+              re.fullmatch(r"([-+=]\d{1,2}\.\d{1,3}|~)( ([-+=]\d{1,2}\.\d{1,3}|~))*", sh)
+              and f"=4.{len('secret = ' + MARK['SH'])}" in sh and "-0.5" in sh and "+0.6" in sh, sh)
+        leaked = [os.path.join(r, f) for r, _, fs in os.walk(H["bob"]) for f in fs
+                  if os.path.isfile(os.path.join(r, f)) and MARK["SH"].encode() in open(os.path.join(r, f), "rb").read()]
+        check("no text of the file is anywhere on bob's machine", not leaked, str(leaked))
+        check("nor in a frame alice's machine sent, nor in one bob's received",
+              not [x for x in tap_lines("alice") if x["dir"] == "out" and MARK["SH"].encode() in x["raw"]]
+              and not [x for x in tap_lines("bob") if MARK["SH"].encode() in x["raw"]])
 
         # Driving: bob, direct. Then a take-back during his turn.
         out = one_shot("alice", ["pass", "bob", "--direct", "--for", "30m"])
