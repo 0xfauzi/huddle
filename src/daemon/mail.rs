@@ -1317,6 +1317,8 @@ impl Daemon {
         let (kept, sender) = {
             let g = self.inner.lock().unwrap();
             let kept = g.store.mail_seen(id, at)?;
+            // Not again at a terminal of theirs (`huddle listen`): what they saw on the page they have read.
+            g.store.mark_read(&[id.to_string()], at)?;
             (kept, g.store.mail_kept_received(id)?.map(|(s, _)| s))
         };
         if kept {
@@ -1360,6 +1362,7 @@ impl Daemon {
         // Seen or answered by the person on another computer of theirs: so here too (`tell_mine`).
         if person == self.person && *peer != self.key.public() && matches!(stage, "seen" | "replied") {
             let _ = g.store.mail_mine_fate(id, stage, util::now_ms());
+            let _ = g.store.mark_read(&[id.to_string()], util::now_ms());
         }
         let theirs = g
             .store

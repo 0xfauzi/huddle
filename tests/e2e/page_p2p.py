@@ -126,6 +126,19 @@ def part_two():
         P.see("alice2", "on mbp", ms=30000)
         P.check("air's exchange with bob says the answer was written on mbp", "Answered from mbp." in P.text("alice2"),
                 P.text("alice2")[-800:])
+        # read at a terminal on air (`huddle listen`): seen, so it waits on mbp's page no more, and bob hears it
+        P.click("alice", "Team")
+        P.cli("bob", "send", "alice", "One to read at a terminal.")
+        P.see("alice", "read at a terminal")
+        out = P.cli("alice2", "listen", "--as", "terminal", "--wait", "5")
+        P.check("air's terminal reads it", "One to read at a terminal." in out, out)
+        gone = until(lambda: "read at a terminal" not in P.text("alice") or None, 30)
+        P.check("read at air's terminal, it no longer waits on mbp's page", bool(gone), P.text("alice")[:500])
+        out = P.cli("alice", "listen", "--as", "terminal", "--wait", "0")
+        P.check("…nor at mbp's terminal", "read at a terminal" not in out, out)
+        seen = until(lambda: [m for m in between(P, "bob", "alice") if m.get("text", "").startswith("One to read")
+                              and m.get("stage") == "seen"] or None, 20)
+        P.check("bob's Huddle hears she read it at a terminal", bool(seen), between(P, "bob", "alice")[-2:])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:

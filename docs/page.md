@@ -207,7 +207,8 @@ whether their page is open or not, and with their computer off (then it waits, a
 - **Two computers, one person.** What is written to alice goes to one of her computers (one that is online, else the
   one seen last; if all are away, the first one back takes it from the writer's computer), and that computer passes a
   copy to her others (`Wire::Msg` with `via = "mirror@<from>@<to>"`, between one person's own computers only). Seen or
-  answered on one, the others hear it (`Wire::Fate` `seen` or `replied`) and it stops waiting there; the writer's
+  answered on one (on the page, or read at a terminal with `huddle listen --as terminal`), it is read on that
+  computer's terminal too, and the others hear it (`Wire::Fate` `seen` or `replied`) and it stops waiting there; the writer's
   receipt moves to `seen` or `replied`. A computer that was away gets what it missed when it comes back. A page that
   shows what waits, or the exchange, draws itself again when what waits or the exchange changed, so a second
   computer's page goes stale for no more than a few seconds; Answer reads the exchange afresh first, and on a message

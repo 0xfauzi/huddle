@@ -655,7 +655,11 @@ impl Daemon {
             let sender = self.answer_to(id).map(|(s, _)| s).unwrap_or_default();
             self.tell_fate(self.team_state().as_ref(), &[(id.clone(), sender)], "replied");
             // Answered here, so seen here, and on the person's other computers it waits no more.
-            let _ = self.inner.lock().unwrap().store.mail_seen(id, util::now_ms());
+            {
+                let g = self.inner.lock().unwrap();
+                let _ = g.store.mail_seen(id, util::now_ms());
+                let _ = g.store.mark_read(std::slice::from_ref(id), util::now_ms());
+            }
             self.tell_mine(id, "replied");
         }
         // The stages the receipts hold now (a teammate's machine answers before this returns, where it is online).
