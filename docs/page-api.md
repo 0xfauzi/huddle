@@ -169,7 +169,8 @@ must tell refusals apart, `why` says which (`e.why` in `api.js`).
 send `project` too), `many`. The window then says what, to whom, over which session or project, for how long and
 until when; once confirmed the grant goes to the grantee's computers at once (their `access()` shows it as `got`).
 Giving a right the person has already, over the same sessions, makes no second one: the window says it would last until
-the later end instead, and the one there is goes on until then, on both sides, with its id.
+the later end instead, and the one there is goes on until then, on both sides, with its id. Asked for no later than
+the one there is, nothing would change: no window opens, and the answer is `{error}` saying until when it lasts already.
 A refusal from the window itself (one is open, three in 10 minutes, no screen here) comes as `{error}` with no `why`.
 
 `POST /api/rights/take` works at once and answers `said`, one sentence per person and direction ("bob may no longer
@@ -513,7 +514,8 @@ it.
   its Huddle told this one of it (a session in a project you share, as its presence gives it) and this computer holds
   its activity: else `null`. `writeTo()`'s sessions carry the same `session` id (`activity`, `label` on the wire). A
   message an agent read with `check_inbox` is `handed_to_agent` on the sender's page too, from whichever of the
-  sender's computers sent it.
+  sender's computers sent it; a computer that was offline then is told when it connects again (as is a held message
+  refused meanwhile, `rejected`), for a week.
 - **Names**: a session renamed with `huddle status --name` (by its person, or by its agent) goes by the new name in
   `view()`, `days()`, `writeTo()` and the messages, here and on teammates' pages, at once.
 - **`view()` adds** `view.shown: [{id, why, session, from, from_session, to, text, files, at, reply_to, answers}]`:

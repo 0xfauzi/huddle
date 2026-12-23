@@ -17,12 +17,17 @@ D.bad=t=>h('p',{cls:'bad',role:'alert'},t);
 /* a choice inside a sentence: the chosen words underlined; pressing them shows the others in place */
 /* A choice inside a sentence. Open, it stays open when the screen is drawn again (news from Huddle can come at any
    time), until the person chooses. */
-let pickOpen=null;
+let pickOpen=null,pickBack=null;
 /* a picker left open is not opened again on another screen or period */
 D.pickClose=()=>{pickOpen=null};
-D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null},val);
- const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),on:()=>{pickOpen=null;if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
+D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null,'data-k':'pick:'+key},val);
+ const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),'data-k':`pick:${key}:${t}`,on:()=>{pickOpen=null;pickBack={key,at:Date.now()};if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));
+  /* arrows move between the choices; Escape closes them and keeps what was chosen */
+  g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pickOpen=null;pickBack={key,at:Date.now()};s.replaceChildren(b);b.focus()}});
+  s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
  b.onclick=()=>open(true);s.append(b);
+ /* chosen, and drawn again: the keyboard goes back to the words that now say the choice */
+ if(pickBack?.key===key&&Date.now()-pickBack.at<2000){pickBack=null;requestAnimationFrame(()=>{if(b.isConnected)b.focus()})}
  /* drawn again while open: open again, and keep the focus in it if the old one had it */
  if(pickOpen===key)queueMicrotask(()=>open(!document.activeElement||document.activeElement===document.body));
  return s};
@@ -99,12 +104,18 @@ D.LOOK={};
    team (the signed member list, the same on every computer), each far from the two who joined before and from whoever
    let them in. Someone joining later never changes an earlier person's colour; someone taken out keeps theirs. */
 D.TEAM={};
-D.teamColours=people=>{const ps=[...people].sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));const by={};for(const p of ps)if(p.by)by[p.name]=p.by;
- const L=D.assign(ps.map(p=>p.name),by),out={};for(const[n,v]of Object.entries(L))out[n]=v.c;return out};
+/* The first eight to join take --p0 to --p7 as they stand (blue, orange, green, purple, pink, ...), so that a team looks
+   as agreed; from the ninth on, the distance rule above. D.RANK: name -> place in the order of joining. */
+D.RANK={};
+D.teamColours=people=>{const ps=[...people].sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));const by={},fixed={};for(const p of ps)if(p.by)by[p.name]=p.by;
+ ps.forEach((p,i)=>{D.RANK[p.name]=i;if(i<8)fixed[p.name]=i});
+ const L=D.assign(ps.map(p=>p.name),by,fixed),out={};for(const[n,v]of Object.entries(L))out[n]=v.c;return out};
+/* the first five never carry a pattern: where a later person shares a neighbour's colour, the later one does */
+D.plain=n=>(D.RANK[n]??99)<5;
 /* the team is read (start.js, team.js): every screen takes its colours from here */
-D.setTeam=people=>{D.TEAM=D.teamColours(people);for(const[n,c]of Object.entries(D.TEAM))if(!D.LOOK[n]||D.LOOK[n].c!==c)D.LOOK[n]={c,pat:D.LOOK[n]?.pat||0};HUD.nav?.colours({...D.TEAM})};
+D.setTeam=people=>{D.TEAM=D.teamColours(people);for(const[n,c]of Object.entries(D.TEAM))if(!D.LOOK[n]||D.LOOK[n].c!==c)D.LOOK[n]={c,pat:D.plain(n)?0:D.LOOK[n]?.pat||0};HUD.nav?.colours({...D.TEAM})};
 D.col=n=>D.LOOK[n]?`var(--p${D.LOOK[n].c})`:D.TEAM[n]!=null?`var(--p${D.TEAM[n]})`:C.col(n);
-D.dash=n=>D.PATTERNS[D.LOOK[n]?.pat||0];
+D.dash=n=>D.plain(n)?null:D.PATTERNS[D.LOOK[n]?.pat||0];
 /* a short sample of a person's strand, for lists: colour and pattern */
 D.swatch=(n,w=26)=>{const s=D.svg(w,10);s.append(D.fibre(`M3 5H${w-3}`,D.col(n),5,{dash:D.dash(n),who:n}));return s};
 

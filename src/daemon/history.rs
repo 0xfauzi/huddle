@@ -340,9 +340,9 @@ impl Daemon {
                 }
                 "tool" => {
                     if let Some(call) = &r.call {
-                        let shown = c.command.as_ref().or(c.input.as_ref());
+                        let shown = c.command.clone().or_else(|| c.input.as_deref().map(tool_words));
                         if let Some(s) = shown {
-                            h.tool_shown(r.turn, call, s)?;
+                            h.tool_shown(r.turn, call, &s)?;
                         }
                     }
                 }
@@ -1323,6 +1323,19 @@ fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> 
         out.push(h::Ask { at: t.started_at, by: d, text });
     }
     out
+}
+
+/// What a tool other than a command worked on, as a person reads it: the file, address, search or task its input
+/// names (an Edit's `file_path`, a Grep's `pattern`), else its input as it came (compact JSON).
+fn tool_words(input: &str) -> String {
+    let Ok(serde_json::Value::Object(o)) = serde_json::from_str::<serde_json::Value>(input) else {
+        return input.to_string();
+    };
+    let keys = ["file_path", "notebook_path", "absolute_path", "filePath", "target_file", "Path", "url", "query"];
+    keys.iter()
+        .chain(&["pattern", "path", "description"])
+        .find_map(|k| o.get(*k).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()))
+        .map_or_else(|| input.to_string(), str::to_string)
 }
 
 #[cfg(test)]
