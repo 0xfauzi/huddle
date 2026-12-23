@@ -698,6 +698,9 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* what went wrong just now, anywhere on the page (alert9): seen where the eye is, not a bare line at the page's foot */
 #oops{position:fixed;left:28px;bottom:24px;z-index:30;max-width:520px;margin:0;padding:12px 16px;background:var(--bg);color:var(--ink);font-size:14px;line-height:19px;font-weight:500;box-shadow:0 0 0 1px var(--ink)}
 
+/* What was run: the command in the commands' type, how it ended on its own line under it (live lane, last round) */
+.ran b.mono{font-size:13.5px;line-height:18px;font-weight:400}.ran .how9{display:block;margin-top:2px}.ran b.bad+.how9{color:var(--ink)}
+
 
 /* ---------- the project day: later additions ---------- */
 #cv .hr:first-of-type{transform:translateX(-50%)}

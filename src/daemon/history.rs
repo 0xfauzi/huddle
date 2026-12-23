@@ -64,6 +64,9 @@ pub(super) struct Keeper {
     live_seen: Arc<Mutex<HashMap<String, Seen>>>,
     /// A hosted live session's snapshot taken for the turn about to be written (`live_before`).
     live_before: Arc<Mutex<HashMap<String, Before>>>,
+    /// The hidden files each turn's snapshot before found (`Snap::dots`), until its snapshot after: kept here only, so
+    /// a turn begun before a restart says nothing of them.
+    dots_before: Arc<Mutex<HashMap<i64, crate::snapshot::Dots>>>,
     /// When this Huddle started: guests of a session live before it were gone by then.
     began: i64,
 }
@@ -73,7 +76,7 @@ type Seen = (Option<String>, BTreeSet<String>);
 
 #[derive(Debug, Clone)]
 enum Before {
-    Taken { store: String, tree: String, ms: i64 },
+    Taken { store: String, tree: String, ms: i64, dots: crate::snapshot::Dots },
     Lines(&'static str),
 }
 
@@ -85,6 +88,7 @@ impl Default for Keeper {
             live_turns: Default::default(),
             live_seen: Default::default(),
             live_before: Default::default(),
+            dots_before: Default::default(),
             began: util::now_ms(),
         }
     }
@@ -117,7 +121,9 @@ impl Keeper {
         let Some(snaps) = self.snaps() else { return Before::Lines(lines::FAILED) };
         let task = tokio::spawn(async move { snaps.take(&work, SNAP_LIMIT).await });
         match tokio::time::timeout(BEFORE_WAIT, task).await {
-            Ok(Ok(Ok(s))) => Before::Taken { store: s.store, tree: s.tree, ms: s.took.as_millis() as i64 },
+            Ok(Ok(Ok(s))) => {
+                Before::Taken { store: s.store, tree: s.tree, ms: s.took.as_millis() as i64, dots: s.dots }
+            }
             Ok(Ok(Err(e))) => {
                 log(&format!("history: snapshot failed: {e:#}"));
                 Before::Lines(lines::FAILED)
@@ -130,7 +136,10 @@ impl Keeper {
 
     fn set_before(&self, turn: i64, b: Before) {
         self.with(|h| match b {
-            Before::Taken { store, tree, ms } => h.snap_before(turn, &store, &tree, ms),
+            Before::Taken { store, tree, ms, dots } => {
+                self.dots_before.lock().unwrap().insert(turn, dots);
+                h.snap_before(turn, &store, &tree, ms)
+            }
             Before::Lines(l) => h.set_lines(turn, l),
         });
     }
@@ -149,6 +158,7 @@ impl Keeper {
             return;
         }
         let Some(snaps) = self.snaps() else { return };
+        let dots_before = self.dots_before.lock().unwrap().remove(&turn);
         let counted = async {
             let after = snaps.take(work, SNAP_LIMIT).await?;
             if after.store != store {
@@ -183,6 +193,14 @@ impl Keeper {
                             }
                         }
                         Err(e) => log(&format!("history: the shape of a change: {e:#}")),
+                    }
+                }
+                // A hidden file made, changed or deleted (`.gitignore`): a change too, with no lines counted.
+                if let Some(d) = &dots_before {
+                    for path in crate::snapshot::dots_changed(d, &after.dots) {
+                        if activity::valid_target("edit", &path) && !files.iter().any(|f| f.path == path) {
+                            files.push(FileRow { path, added: Some(0), removed: Some(0), shape: None, whole: None });
+                        }
                     }
                 }
                 self.with(|h| h.snap_after(turn, &after.tree, after.took.as_millis() as i64, &files, hidden.len()));
@@ -1641,6 +1659,7 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "one\nthree\nfour\n").unwrap();
         std::fs::write(repo.join("b.bin"), [0u8, 1, 2, 0, 3]).unwrap();
         std::fs::write(repo.join(".env"), "SECRET=hdl-not-kept\n").unwrap();
+        std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
         let t = d.hook(tool(&repo, "toolu_1", false)).await.unwrap().content.unwrap();
         d.hook_content(&t, content(None, Some("sed -i s/two/three/ a.txt"), None)).unwrap();
         let t = d.hook(tool(&repo, "toolu_2", true)).await.unwrap().content.unwrap();
@@ -1655,9 +1674,11 @@ mod tests {
         assert_eq!((turn.how.as_deref(), turn.by.as_deref()), (Some("done"), Some(d.person.as_str())));
         assert_eq!(turn.lines, lines::COUNTED, "{turn:?}");
         let files = d.hist.with(|h| h.files(turn.id)).unwrap();
-        let f: Vec<(&str, Option<i64>, Option<i64>)> =
+        let mut f: Vec<(&str, Option<i64>, Option<i64>)> =
             files.iter().map(|f| (f.path.as_str(), f.added, f.removed)).collect();
-        assert_eq!(f, [("a.txt", Some(2), Some(1)), ("b.bin", None, None)]);
+        f.sort();
+        // A hidden file the turn made is said, with no lines counted; one whose name holds secrets (.env) is not.
+        assert_eq!(f, [(".gitignore", Some(0), Some(0)), ("a.txt", Some(2), Some(1)), ("b.bin", None, None)]);
         let tools = d.hist.with(|h| h.tools(turn.id)).unwrap();
         let t: Vec<(&str, Option<&str>, Option<bool>)> =
             tools.iter().map(|t| (t.call.as_str(), t.shown.as_deref(), t.ok)).collect();
