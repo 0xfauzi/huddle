@@ -16,13 +16,65 @@ S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(h('button',{cls:'p9n',on:()=>HUD.nav.place('newproj')},'New project'));
  const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
- if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(h('div',{cls:'pbox'},h('h1',{cls:'lede'},'You are in no project yet.'),h('p',{cls:'lede2'},`A project shares the sessions of some repositories with some people. Make one, or ask someone in ${HUD.state.team.name} to add you to theirs.`),D.row(D.btn('Make a project',()=>HUD.nav.place('newproj')),D.lnk('Open the team',()=>HUD.nav.place('team')))));return}
+ if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length)cv.hidden=true;const wh=C.$('#who',V);if(wh)wh.hidden=true;return}
  if(P.loose)return;
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
  const past=C.$('#past',V);const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);
  const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);past?V.insertBefore(wk,past):V.append(wk);
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
+
+/* ---------- your repositories on this computer ---------- */
+/* Each repository your sessions ran in (or a folder outside one), as a thread of your own on the Team clock: a bead
+   over the hours of each of the 13 days before today with sessions, and today's sessions as stretches of the strand.
+   From the folders Huddle saw sessions start in, with the ends the days before keep. In "make a project" the pressed
+   ones bend into one strand, the project, whose name is typed where that strand runs; the others stay hairs. */
+let RAN=null;
+function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RAN;RAN={...(keep||{}),loading:true,at:Date.now()};API.folders().then(r=>{RAN={F:r,at:Date.now()};C.redraw()},e=>{RAN={error:e.message,at:Date.now()};C.redraw()})}
+ if(!RAN.F)return RAN.error?{error:RAN.error,rows:[]}:null;
+ const V=C.view()||{},now=Date.now(),K=HUD.clock,me=C.me(),from=K.midnight(now,13),m0=K.midnight(now),near=(a,b)=>Math.abs(a-b)<90000;
+ const E=(V.earlier||[]).filter(e=>e.person===me),T=(V.sessions||[]).filter(s=>s.person===me&&s.mine&&s.repo&&(s.end==null||s.end>=m0));
+ const mine=(V.projects||[]).filter(p=>p.people.some(q=>q.me)),by=new Map();
+ const row=k=>{if(!by.has(k))by.set(k,{n:k,past:[],today:[],starts:[],last:0});return by.get(k)};
+ for(const f of RAN.F.ran||[]){const r=row(f.repo||f.folder);if(!f.repo)r.folder=true;
+  for(const s of f.sessions||[]){r.starts.push(s);r.last=Math.max(r.last,s);if(s>=from&&s<m0){const e=E.find(x=>near(x.start,s));r.past.push([s,e?.end??s+40*60000])}}}
+ for(const s of T){const r=row(s.repo);r.today.push([s.start,s.end??null,s]);r.last=Math.max(r.last,s.end??now);if(!r.starts.some(x=>near(x,s.start)))r.starts.push(s.start)}
+ const rows=[...by.values()].filter(r=>r.starts.length).map(r=>{const pj=mine.filter(p=>(p.repos||[]).includes(r.n)).map(p=>p.name);return{...r,count:r.starts.length,c:`${C.plural(r.starts.length,'session')} here${pj.length?', in '+C.list(pj):''}`,pj}}).sort((a,b)=>b.last-a.last);
+ return{rows:rows.slice(0,8),more:Math.max(0,rows.length-8)}}
+function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz==='tiny',me=C.me(),col=D.col(me),K=HUD.clock,now=Date.now();
+ const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:70):W*(mode==='none'?.6:.56))),knot=o.knot||nowX+(narrow?40:110);
+ const c=K.make(labW,nowX,{now,hist:Math.round((nowX-labW)*.45),gap:tiny?10:26,t0:K.first(now,rows.flatMap(r=>r.today.map(t=>t[0])))});
+ const P=narrow?74:72,y0=narrow?86:62,n=rows.length,Hh=y0+(n-1)*P+(narrow?40:46),yP=y0+(n-1)*P/2;
+ const box=h('div',{cls:'rp9',css:`height:${Hh}px`}),svg=C.sv('svg',{width:W,height:Hh,'aria-hidden':'true',class:'tm-ink'}),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});
+ svg.append(gB,gM,gT);box.append(svg);K.axis(box,c,{tiny});K.lines(gB,c,24,Hh-10);
+ const ty=i=>y0+i*P+(narrow?18:0);
+ const draw=()=>{gM.replaceChildren();gT.replaceChildren();
+  rows.forEach((r,i)=>{const y=ty(i),on=mode!=='project'||r.on,op=on?{}:{col:'var(--bar)'},HW=on?7:4;
+   gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:r.today.map(([a,b])=>({a:c.X(a),b:b==null?null:c.X(b)}))}).els);
+   for(const[a,b]of r.past){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
+   if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
+  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
+ if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
+ rows.forEach((r,i)=>{const y=y0+i*P,top=`left:0;top:${y-(narrow?22:23)}px`,lab=[h('b',{cls:'mono'},r.n),h('span',{},r.c)];
+  if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),on:()=>{o.pick?.(r)}},...lab));
+  else{box.append(h('div',{cls:'rp9-r',css:top},...lab));
+   /* today's sessions stay a press away: each stretch of the strand opens its session */
+   for(const[a,b,s]of r.today){const xa=c.X(a),xb=b==null?c.nowX:c.X(b),w=Math.max(16,xb-xa);
+    box.append(h('button',{cls:'rp9-s',css:`left:${Math.min(xa,c.nowX-w)}px;top:${ty(i)-11}px;width:${w}px`,'aria-label':`Open ${s.name||s.label||C.agentName?.(s.agent)||'the session'}, from ${C.hm(a)}${b==null?'':' to '+C.hm(b)}`,title:`${s.name||s.label||''} ${C.hm(a)}${b==null?'':' to '+C.hm(b)}`.trim(),on:()=>HUD.nav.session(s.id)}))}}});
+ draw();return{box,knot,yP,nowX,Hh,c}}
+/* no project yet: your own sessions on this computer, by repository, and the one that ran last made a project */
+function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),narrow=D.size()!=='wide';
+ box.append(h('h1',{cls:'lede'},'You are in no project yet.'));
+ const team=HUD.state?.team?.name,open=D.lnk('Open the team',()=>HUD.nav.place('team'));
+ if(!R||!R.rows.length){box.append(h('p',{cls:'lede2'},`A project shares the sessions of some repositories with some people. Make one, or ask someone in ${team} to add you to theirs.`),R?.error?D.bad(R.error):null,D.row(D.btn('Make a project',()=>HUD.nav.place('newproj')),open));return box}
+ box.append(h('p',{cls:'lede2'},'These are your own sessions on this computer, by repository. Only you see them. A project shares the sessions of some repositories with some people.'));
+ const W=(sc?.clientWidth||innerWidth)-(narrow?32:56),G=repoDraw(W,'none',R.rows);G.box.style.marginTop='44px';box.append(G.box);
+ const top=R.rows.find(r=>!r.folder)||R.rows[0],today=top.today.length||top.last>=HUD.clock.midnight(Date.now());
+ const go=()=>{NP.pre=top.folder?null:top.n;HUD.nav.place('newproj')};
+ if(R.more)box.append(D.say(`And ${R.more===1?'1 more repository':R.more+' more repositories'} before these.`,'m'));
+ if(!narrow)G.box.append(h('div',{cls:'rp9-side',css:`left:${G.nowX+60}px;top:${G.yP-60}px;width:${W-G.nowX-60}px`},h('p',{cls:'say'},`${top.n} ran here ${today?'today':D.when(top.last)}. Make it a project, and the people you add see its sessions as you do theirs.`),D.row(D.btn(top.folder?'Make a project':`Make a project of ${top.n}`,go),open)));
+ else box.append(h('div',{cls:'row9 mt4'},D.btn('Make a project',go),open));
+ return box}
 
 /* ---------- what collides ---------- */
 /* Two sessions of different people that changed the same file (the activity log's overlaps, `also_changing`) are
@@ -165,18 +217,29 @@ S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.peopl
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};
-HUD.screens.newproj={open(){NP.name='';NP.repos=new Set();NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
- draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'});
-  const nm=D.field('big','Project name',{placeholder:'Name the project',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=v.trim()?`Make ${v.trim()}`:'Make it'},max:40});nm.style.setProperty('--mine',D.col(C.me()));
-  box.append(h('h1',{cls:'lede'},'Make a project.'),h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people.'),h('div',{cls:'mt4'},nm),
-   h('p',{cls:'say b mt4'},'Its repositories'),D.say(seen.length?'Sessions in these repositories belong to the project. These ran on this computer lately.':'Sessions in these repositories belong to the project.','m'),
-   seen.length?h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories'},seen.map(r=>h('button',{cls:'mono','aria-pressed':String(NP.repos.has(r)),on:()=>{NP.repos.has(r)?NP.repos.delete(r):NP.repos.add(r);C.redraw()}},r))):null,
-   h('div',{cls:'m9t mw'},D.field('sm mono','Repository, as owner/name',{placeholder:'or type owner/name',value:NP.typed,input:v=>{NP.typed=v}})),
-   D.say('Only you are in it until you add people.','m m9t'),NP.err?D.bad(NP.err):null,
-   D.row(D.btn(NP.name.trim()?`Make ${NP.name.trim()}`:'Make it',make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null))));
+HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
+ /* design3's "make a project": your repositories on the clock; the pressed ones bend into one strand, the project,
+    and its name is typed where that strand runs */
+ draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'}),R=ranRows(),narrow=D.size()!=='wide',me=C.me();
+  const rows=(R?.rows||[]).filter(r=>!r.folder);for(const r of seen)if(rows.length<8&&!rows.some(x=>x.n===r))rows.push({n:r,c:'Seen on this computer',past:[],today:[],starts:[]});
+  for(const r of rows)r.on=NP.repos.has(r.n);
+  const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
+  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});
+  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:'Another repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
+  const after=[D.say('Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
+  box.append(h('h1',{cls:'lede'},'Make a project.'));
+  if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. Sessions in its repositories belong to it.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
+  box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
+  const sc=C.$('#scroll'),W=(sc?.clientWidth||innerWidth)-(narrow?32:56);
+  const G=repoDraw(W,'project',rows,{pick:r=>{NP.repos.has(r.n)?NP.repos.delete(r.n):NP.repos.add(r.n);NP.err=null;C.redraw()}});G.box.style.marginTop='44px';box.append(G.box);
+  const nb=h('div',{cls:'rp9-name'},nm),ab=h('div',{cls:'rp9-after'},...after);nb.style.setProperty('--mine',D.col(me));
+  if(!narrow){nb.style.cssText+=`;left:${G.knot+26}px;top:${G.yP-62}px;width:${W-G.knot-30}px`;ab.style.cssText+=`;left:${G.knot+26}px;top:${G.yP+22}px;width:${W-G.knot-30}px`;G.box.append(nb,ab)}else box.append(nb,ab);
+  box.append(h('div',{cls:'np9t'},typed));
   D.mount(box)}};
 async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
  if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
  const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name})}
 S.newProject=()=>HUD.nav.place('newproj');
+/* the empty project day's "Start a session": to the new-session row, its folder list open */
+S.startHere=P=>{ui.scrollNs=true;C.redraw()};
 }

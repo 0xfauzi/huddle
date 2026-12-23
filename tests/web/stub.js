@@ -204,6 +204,8 @@ function protoWorld(name, ports, o) {
   if (o.v === 'noproj') { // alice in no project yet: her own sessions on this computer, by repository (design3's REPOS)
     t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.grants = [];
     W.sessions = PR.REPOS.flatMap((r, i) => r.today.map(([a, b], j) => ses(`r${i}${j}`, '', 'alice', 'alice-laptop', null, HM(a), b ? HM(b) : null, { live: !b, repo: r.n })));
+    // the folders her sessions started in: one per repository, each start of the days before and of today
+    A.ran = PR.REPOS.map(r => ({ folder: '~/code/' + r.n.split('/')[1], repo: r.n, sessions: [...Object.entries(r.hist).map(([d, [x]]) => DEC(x, +d)), ...r.today.map(([x]) => HM(x))] }));
     W.earlier = PR.REPOS.flatMap((r, i) => Object.entries(r.hist).map(([d, [a, b]]) => ({ id: `e${i}-${d}`, label: '', person: 'alice', agent: 'claude-code', role: 'own', repo: r.n, start: DEC(a, +d), end: b ? DEC(b, +d) : DEC(a, +d) + 40 * MIN, line: null, projects: [] })));
     return;
   }
