@@ -925,6 +925,10 @@ pub struct SessionView {
     pub last_at: i64,
     pub online: bool,
     pub live: bool,
+    /// It runs live, hosted from its person's Huddle (here or on a teammate's computer), whether or not this computer
+    /// is in it: whoever its person lets watch it in full can join it now. `live` says this computer is in it.
+    #[serde(default)]
+    pub hosted: bool,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
     /// in), or `files` (changed files).
     pub line: Option<Line>,

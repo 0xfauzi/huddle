@@ -49,7 +49,7 @@ const at=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/8640000
 const dayAt=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/86400000);return d<=0?hm(ms):d===1?`yesterday ${hm(ms)}`:D.day(ms)+' '+hm(ms)};
 /* each person's sessions over the 13 days, cut at local midnights into one [first, last] a day, and the together stretches */
 function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(null);if(!DAYS)return{hist,tog};
- const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);if(t>f)(arr[i]||(arr[i]=[])).push([f,t])}};
+ const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);/* a session of one moment counts too */if(t>=f)(arr[i]||(arr[i]=[])).push([f,t])}};
  for(const s of DAYS.sessions||[])if(s.person===name){put(hist,s.start,s.end??Date.now());for(const[a,b]of s.together||[])put(tog,a,b)}
  for(let i=0;i<13;i++)if(hist[i]){const r=hist[i];hist[i]=[[Math.min(...r.map(x=>x[0])),Math.max(...r.map(x=>x[1]))]]}
  return{hist,tog}}
@@ -110,11 +110,13 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  if(young)for(const p of people)if(p.joined&&!p.removed){const f=people.filter(q=>q.joined).sort((a,b)=>a.joined-b.joined)[0];
   p.jl=p===f?`started ${T.name}, ${dayAt(p.joined)}`:`joined, ${dayAt(p.joined)}${p.by?`, let in by ${p.by===me?'you':p.by}`:''}`}
  return{now,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people:rows.map(n=>by[n]),groups,braid:B,msgs,files,hist:!!DAYS&&people.some(p=>p.joined&&p.joined<days[12].end),first:names.size===1,young,projs}}
+/* a computer on an older Huddle, which still goes through public servers (GET /api/people `older`): said in one sentence */
+const oldOn=(who,src)=>{const o=(src.machines||[]).filter(m=>m.older).map(m=>m.name);return o.length?` ${C.list(o)} ${o.length>1?'run':'runs'} an older Huddle, which still uses public servers.`:''};
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(p,B){const me=C.me(),src=p.src,live=p.solos.filter(s=>!s.ended);
  if(p.name===me){const here=src.machines.find(m=>m.here)||src.machines[0],off=src.machines.filter(m=>!m.here&&!m.online);
   const d=B?(B.host===me?`host ${short(B.label)}`:`in ${short(B.label)}`):live.length?`in ${short(live[live.length-1].label)}`:T.people.length===1?`started ${T.name} ${D.today(src.joined)?'at '+hm(src.joined):'on '+D.day(src.joined)}`:'here';
-  const x=[here?`On ${here.name}.`:null,...off.map(m=>`${m.name} is offline since ${since(m.seen)}.`),!p.solos.length&&!p.hist.some(Boolean)?'No session has reached Huddle yet.':null].filter(Boolean).join(' ');
+  const x=[here?`On ${here.name}.`:null,oldOn(null,src).trim()||null,...off.map(m=>`${m.name} is offline since ${since(m.seen)}.`),!p.solos.length&&!p.hist.some(Boolean)?'No session has reached Huddle yet.':null].filter(Boolean).join(' ');
   return{d,x}}
  if(p.removed)return{d:`taken out ${since(p.removed)}`,x:`${p.name}\u2019s computers no longer reach yours.`};
  const k=KEYS(src),words=k.ch?`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new.`:k.all?'Words compared.':'Words not compared.';
@@ -123,9 +125,9 @@ function say(p,B){const me=C.me(),src=p.src,live=p.solos.filter(s=>!s.ended);
  if(B&&B.inNow.includes(p.name))d=B.driver===p.name?`drives since ${hm(B.droveSince)}`:p.name===B.host?`hosts ${short(B.label)}`:`watches since ${hm(B.joinedAt[p.name]||B.start)}`;
  else if(live.length)d=`in ${short(live[live.length-1].label)} since ${hm(live[live.length-1].start)}`;
  else if(!p.online)d=p.last?`away since ${since(p.last)}`:'away';
- else d=p.solos.length?`here, last in ${short(p.solos[p.solos.length-1].label)}`:'here';
+ else{const l=p.solos.length?short(p.solos[p.solos.length-1].label):'';d=l?`here, last in ${l}`:'here'}
  const pcs=src.machines.length>1?'':p.online?`On ${src.machines[0]?.name||'one computer'}. `:`${src.machines[0]?.name||'Their computer'} is offline. `;
- return{d,x:pcs+words,xl}}
+ return{d,x:pcs+words+oldOn(p.name,src),xl}}
 function waits(){const V=C.view()||{},out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?lab(s):'your session',who=String(w.from).split('/')[0];
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
@@ -279,6 +281,7 @@ function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026',
  S9.push(h('h3',{},`Give ${w} more`));const cd=D.code('give');
  if(cd)S9.push(h('p',{cls:'give'},'Let ',w,' ',h('b',{},RT[g.right]),' in ',h('b',{},g.project),', ',h('b',{},g.session||'every session'),', for ',h('b',{},C.plural(g.hours,'hour')),'.'),D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('give')));
  else if(ui.given)S9.push(D.done(`Given: ${w} may ${RT[g.right]} in ${g.project}, ${g.session?g.session+' only':'every session'}, for ${C.plural(g.hours,'hour')}. Take it back above, at any time.`),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
+ else if(R.why_not)S9.push(D.bad(R.why_not),/Compare words/.test(R.why_not)?D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')):null);
  else S9.push(h('p',{cls:'give'},'Let ',w,' ',D.pick(RT[g.right],Object.entries(RT),v=>{g.right=v;C.redraw()},'What'),' in ',D.pick(g.project,R.projects,v=>{g.project=v;g.session=null;C.redraw()},'Project'),', ',D.pick(g.session||'every session',[[null,'every session'],...sess.map(s=>[s.label,s.label+' only'])],v=>{g.session=v;C.redraw()},'Sessions'),', for ',D.pick(C.plural(g.hours,'hour'),lens,v=>{g.hours=v;C.redraw()},'How long'),'.'),
   ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=true;C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
 }

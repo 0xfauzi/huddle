@@ -109,7 +109,8 @@ struct Rec {
     since: Option<i64>,
     doing: Option<String>,
     mine: bool,
-    /// Its activity id, for this computer's sessions, where the activity log knows it.
+    /// Its activity id, where the activity log here knows it: this computer's sessions, and teammates' running ones
+    /// whose activity this computer holds (`remote_activity_ids`).
     session: Option<String>,
     /// The choices (by index) that reach it.
     via: Vec<usize>,
@@ -265,6 +266,7 @@ impl Daemon {
     async fn write_sessions(self: &Arc<Self>) -> Result<(Vec<Rec>, Vec<Value>)> {
         let d = self.who(None, None, true).await?;
         let ids = self.session_ids_by_address();
+        let theirs = self.remote_activity_ids();
         let recs = d
             .sessions
             .iter()
@@ -281,9 +283,11 @@ impl Daemon {
                 since: s.since,
                 doing: s.doing.clone(),
                 mine: s.person == self.person,
-                session: (s.machine == self.machine)
-                    .then(|| ids.get(&format!("{}/{}", s.person, s.name)).cloned())
-                    .flatten(),
+                session: if s.machine == self.machine && s.person == self.person {
+                    ids.get(&format!("{}/{}", s.person, s.name)).cloned()
+                } else {
+                    theirs.get(&format!("{}/{}", s.person, s.name)).cloned()
+                },
                 via: Vec::new(),
             })
             .collect();

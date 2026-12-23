@@ -1,0 +1,381 @@
+"""What Huddle tells the page is complete and true: against real daemons, through the page's own requests (`HUD.api.*`
+called in the open page, with its token) and what the page then shows. Two people (alice on mbp, bob on xps), each
+with a HOME and HUDDLE_HOME of their own; agents' sessions are Huddle's MCP server beside a session id, as Claude Code
+runs it (page_messages.Agent). Uses Part from page_story.py.
+
+    build && clean python3 tests/e2e/page_truth.py [part ...]
+
+Parts (side by side):
+- names: bob's session is named with `huddle status --name` after its first hook: his page, alice's page and the
+  messages it sends go by the new name, at once and in every view.
+- who: a message from bob's session to alice's carries which session wrote, on both pages; alice's page knows the
+  activity id of bob's running sessions; a session outside the projects they share stays unknown to alice, by name and
+  by id. bob's agent reads alice's message with check_inbox: alice's page says it was given to the agent.
+- rights: alice gives bob the same right twice: one right, which lasts until the later end. bob adds a computer
+  whose words alice has not compared: alice's page says before the click that no right can go to bob, and why.
+"""
+import json, os, re, subprocess, sys, threading, time, uuid
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S
+from page_story import Part, Step, team_cli, checkout, until, text_of, BIN
+from page_messages import Agent, RealClaude, api, j, scene
+
+
+def view(P, who):
+    return api(P, who, "view(%d)" % (int(time.time() * 1000) - 86_400_000)) or {}
+
+
+def sessions_of(P, who):
+    return (view(P, who).get("view") or {}).get("sessions") or []
+
+
+def as_agent(P, who, agent, *args):
+    """A command run in the agent's own shell (its session id in the environment, as Claude Code sets it)."""
+    env = dict(P.env(who), CLAUDECODE="1", CLAUDE_CODE_SESSION_ID=agent.sid)
+    r = subprocess.run([BIN, *args], env=env, capture_output=True, text=True, timeout=60, cwd=agent.cwd,
+                       stdin=subprocess.DEVNULL)
+    return (r.stdout + r.stderr).strip()
+
+
+def part_names():
+    P = Part("names", {"alice": "mbp", "bob": "xps"})
+    agents = []
+    try:
+        agents = scene(P, hold=False)
+        a1, a2, b1 = agents
+        b1.prompt("Fix the flaky login test")
+        bob_old = until(lambda: next((s["label"] for s in sessions_of(P, "alice") if s["person"] == "bob"), None), 30)
+        P.check("alice sees bob's session under its first name", bob_old, sessions_of(P, "alice"))
+        said = as_agent(P, "bob", b1, "status", "--name", "login-fix")
+        P.check("bob names his session login-fix", "login-fix" in said, said)
+        mine = until(lambda: [s for s in sessions_of(P, "bob") if s.get("mine") and s["label"] == "login-fix"], 15)
+        P.check("bob's own page calls it login-fix at once", mine, sessions_of(P, "bob"))
+        theirs = until(lambda: [s for s in sessions_of(P, "alice") if s["person"] == "bob" and s["label"] == "login-fix"], 30)
+        P.check("alice's page calls it login-fix, before it does anything more", theirs, sessions_of(P, "alice"))
+        b1.prompt("Now the logout test")
+        theirs = until(lambda: [s for s in sessions_of(P, "alice") if s["person"] == "bob"], 20)
+        P.check("still one session of bob's on alice's page, called login-fix",
+                len(theirs) == 1 and theirs[0]["label"] == "login-fix", theirs)
+        days = api(P, "alice", "days()") or {}
+        bobs = [x for x in days.get("sessions", []) if x.get("person") == "bob"]
+        P.check("alice's days call it login-fix", bobs and all(x["label"] == "login-fix" for x in bobs), bobs)
+        P.see("alice", "login-fix", ms=20000)
+        P.shot("alice", "team-after-rename")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        for a in agents:
+            a.close()
+        P.finish()
+    return P
+
+
+def msgs_of(P, who):
+    return (view(P, who).get("view") or {}).get("messages") or []
+
+
+def part_who():
+    P = Part("who", {"alice": "mbp", "bob": "xps"})
+    agents = []
+    try:
+        agents = scene(P, hold=False)
+        a1, a2, b1 = agents
+        # bob has a second session, in a repository outside every project he shares with alice
+        other = checkout(P, "bob", "secret")
+        b2 = Agent(P, "bob", other)
+        agents.append(b2)
+        b2.prompt("Rotate the keys")
+        ids = {s["label"]: s["id"] for s in sessions_of(P, "bob") if s.get("mine")}
+        bob_api = until(lambda: ids.get("api-claude") or {s["label"]: s["id"] for s in sessions_of(P, "bob")
+                                                          if s.get("mine")}.get("api-claude"), 20)
+        # (3) presence: alice's page knows the activity id of bob's running session in api, and nothing of the other
+        to = until(lambda: (lambda r: r if any(s["person"] == "bob" and s.get("activity") for s in r.get("sessions", []))
+                            else None)(api(P, "alice", "writeTo()")), 30) or api(P, "alice", "writeTo()")
+        bobs = [s for s in to.get("sessions", []) if s["person"] == "bob"]
+        P.check("alice's page has the activity id of bob's session in api", any(s.get("activity") == bob_api for s in bobs),
+                (bob_api, bobs))
+        P.check("alice's page has nothing of bob's session outside their projects",
+                not [s for s in bobs if s.get("repo") == "acme/secret" or s["name"].startswith("secret")]
+                and bob_api and all(s.get("activity") in (None, bob_api) for s in bobs), bobs)
+        # (2) a message from bob's session to alice's carries which session wrote
+        alice_api = next((s["id"] for s in sessions_of(P, "alice") if s.get("mine") and s["label"] == "api-claude"), None)
+        said = b1.tool("send_message", to="alice/api-claude", message="Is the parser change in?")
+        P.check("bob's agent writes to alice's session", "alice" in said, said)
+        got = a1.inbox_until("parser change")
+        P.check("alice's agent reads it with check_inbox", "parser change" in got, got)
+        m = until(lambda: next((m for m in msgs_of(P, "alice") if "parser change" in m.get("body", "")), None), 20)
+        P.check("alice's page: the message came from bob's session in api, to hers",
+                m and m.get("from_session") == bob_api and m.get("to_session") == alice_api, (m, bob_api, alice_api))
+        mb = until(lambda: next((m for m in msgs_of(P, "bob") if "parser change" in m.get("body", "")
+                                 and m.get("stage") == "handed_to_agent"), None), 20)
+        mb = mb or next((m for m in msgs_of(P, "bob") if "parser change" in m.get("body", "")), None)
+        P.check("bob's page: given to alice's agent, from his session to hers",
+                mb and mb.get("stage") == "handed_to_agent" and mb.get("from_session") == bob_api
+                and mb.get("to_session") == alice_api, (mb, bob_api, alice_api))
+        # bob's session outside their projects writes too: alice's page does not learn which session it was
+        said = b2.tool("send_message", to="alice/api-claude", message="Keys rotated")
+        a1.inbox_until("Keys rotated", 10)
+        m2 = until(lambda: next((m for m in msgs_of(P, "alice") if "Keys rotated" in m.get("body", "")), None), 10)
+        P.check("alice's page: a message from bob's session outside their projects names no session",
+                m2 is None or m2.get("from_session") is None, (m2, said))
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        for a in agents:
+            a.close()
+        P.finish()
+    return P
+
+
+def grants_of(P, who, grantee):
+    out = P.cli(who, "grants", "--json", "--all")
+    try:
+        return [g for g in json.loads(out) if g.get("grantee") == grantee and g.get("state") == "live"]
+    except ValueError:
+        return []
+
+
+def part_rights():
+    P = Part("rights", {"alice": "mbp", "bob": "xps", "bob2": "pi"})
+    try:
+        scene(P, hold=False, agents=False)
+        # (5) the same right twice: one right, which lasts until the later end
+        said = []
+        answer = P.answer_window
+        P.answer_window = lambda who, code=None, cancel=False: said.append(answer(who, code, cancel)) or said[-1]
+        out1 = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
+        first = until(lambda: grants_of(P, "alice", "bob"), 20) or []
+        out2 = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "2h")
+        w = said[-1] if len(said) == 2 else ""
+        P.check("Huddle's window for the same right again says it lasts longer", "instead, as one right" in w, (w, out2[-600:]))
+        time.sleep(2)
+        both = grants_of(P, "alice", "bob")
+        P.check("alice gives bob the same right twice: one right on her computer, ending later",
+                len(first) == 1 and len(both) == 1 and both[0]["id"] == first[0]["id"]
+                and both[0]["expires_at"] > first[0]["expires_at"] + 30 * 60_000, (first, both, out1[-300:]))
+        on_bob = until(lambda: (lambda g: g if g and g[0]["expires_at"] == both[0]["expires_at"] else None)(
+            grants_of(P, "bob", "bob")), 30) or grants_of(P, "bob", "bob")
+        P.check("... and one on bob's, with the later end", len(on_bob) == 1, (on_bob, P.cli("bob", "grants", "--all")))
+        r = api(P, "alice", "rights('bob')")
+        P.check("alice's page: one right to bob", len([g for g in r.get("gave", []) if g.get("right") == "watch-full"]) == 1, r)
+        # (6) bob adds a computer, pi, whose words alice has not compared
+        out = P.cli("bob", "invite", "--me")
+        ticket = re.search(r"(hd1-\S+)", out)
+        joined = P.cli("bob2", "join", ticket.group(1) if ticket else "?", "--as", "bob", "--no-setup")
+        seen = until(lambda: "pi" in P.cli("alice", "team"), 60)
+        P.check("bob's computer pi joins, and alice's computer sees it", seen, joined + P.cli("alice", "team"))
+        r = until(lambda: (lambda v: v if v.get("why_not") else None)(api(P, "alice", "rights('bob')")), 30) \
+            or api(P, "alice", "rights('bob')")
+        P.check("alice's page knows before any click that no right can go to bob, and names pi",
+                "pi" in (r.get("why_not") or "") and "Compare words with bob" in (r.get("why_not") or ""), r)
+        P.click("alice", "Project")
+        P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
+        P.see("alice", "came after you compared words", ms=20000)
+        t = P.text("alice")
+        P.check("where the right is chosen (bob in project api), the words say why, and no Allow button",
+                "pi came after you compared words" in t and "Allow for 1 hour" not in t, t[-1500:])
+        P.says_true("alice", "give-blocked")
+        P.shot("alice", "give-blocked")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_live():
+    """(8) A live session of alice's that bob may join: bob's page says it is live, and lets him join it."""
+    P = Part("live", {"alice": "mbp", "bob": "xps"})
+    try:
+        team_cli(P)
+        P.cli("alice", "setup", "--no-service")
+        code = checkout(P, "alice")
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        P.cli("alice", "project", "add", "api", "bob")
+        if not until(lambda: "api" in P.cli("bob", "project"), 30):
+            raise Step("bob is not in project api")
+        P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
+        P.open_huddle("alice")
+        P.click("alice", "a folder")
+        P.fill("alice", "Another folder, as its full path", code)
+        P.click("alice", "Check it")
+        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start it")
+        P.confirm("alice")
+        P.see("alice", "You drive", ms=60000)
+        P.open_huddle("bob")
+        hers = until(lambda: next((s for s in sessions_of(P, "bob") if s["person"] == "alice" and s.get("hosted")), None), 30)
+        P.check("bob's page is told alice's session runs live (hosted), though bob is not in it",
+                hers and not hers.get("live"), sessions_of(P, "bob"))
+        try:
+            P.see("bob", "Live on alice\u2019s computer", ms=20000)
+        except Step:
+            P.shot("bob", "project-not")
+            raise Step(P.text("bob") + json.dumps(hers))
+        P.check("bob's project says it is live now, with Join", "Join" in P.text("bob"), P.text("bob")[-1200:])
+        P.shot("bob", "project-live")
+        P.do("bob", "eval", js="HUD.nav.session(%s)" % j(hers["id"]))
+        P.see("bob", "alice runs it live now.", ms=20000)
+        t = P.text("bob")
+        P.check("bob's session page says it is live, not 'Not live'", "Not live" not in t, t[-1200:])
+        P.says_true("bob", "session-live")
+        P.shot("bob", "session-live")
+        P.click("bob", "Join", ms=20000)
+        P.see("bob", "alice runs it live now.", not_=True, ms=30000)
+        P.check("bob joins it from there", True)
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_alone():
+    """(10) alice is alone in her team: This computer offers to join another team, and says what leaving ends."""
+    P = Part("alone", {"alice": "mbp"})
+    try:
+        P.cli("alice", "init", "solo", "--as", "alice", "--no-setup")
+        P.open_huddle("alice")
+        P.do("alice", "eval", js="HUD.nav.place('computer')")
+        P.click("alice", "Leave solo")
+        P.see("alice", "Nobody else is in solo", ms=15000)
+        t = P.text("alice")
+        P.check("leaving a team one is alone in says that it ends it, before the click",
+                "Nobody else is in solo, so leaving ends it" in t and "Teammates stop seeing" not in t, t[-1500:])
+        P.says_true("alice", "leave-alone")
+        P.shot("alice", "leave-alone")
+        P.click("alice", "Stay")
+        P.click("alice", "Join another team")
+        P.see("alice", "Join a team.", ms=15000)
+        P.shot("alice", "join-another")
+        P.click("alice", "Back")
+        P.check("Back from joining leaves alice in solo", "solo" in P.cli("alice", "team"), P.cli("alice", "team"))
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_words():
+    """(7) Huddle started without a link to the desktop (no DISPLAY): the page says why its window cannot open, and
+    neither that nor the health checks send anyone to a terminal."""
+    P = Part("words", {"alice": "mbp"})
+    env = P.env
+    P.env = lambda who: {k: v for k, v in env(who).items()
+                         if k not in ("HUDDLE_CONFIRM_BIN", "DISPLAY", "WAYLAND_DISPLAY")}
+    try:
+        P.cli("alice", "init", "solo", "--as", "alice", "--no-setup")
+        P.open_huddle("alice")
+        team = api(P, "alice", "state()") or {}
+        why = (team.get("window") or {}).get("why") or ""
+        P.check("the page is told the window cannot open, in words without a command",
+                why and "desktop" in why and not re.search(r"`|systemctl|huddle stop|import-environment", why), team)
+        health = api(P, "alice", "doctor()") or {}
+        flat = json.dumps(health)
+        P.check("the health checks the page gets name no command, no settings path",
+                not re.search(r"`huddle|systemctl|huddle stop|~/\.huddle|config\.toml|HTTPS_PROXY", flat), flat[:3000])
+        P.do("alice", "eval", js="HUD.nav.place('computer')")
+        P.see("alice", "Health", ms=15000)
+        time.sleep(2)
+        P.says_true("alice", "computer-no-display")
+        t = P.text("alice")
+        P.check("This computer sends no one to a terminal", not re.search(r"`|systemctl|huddle stop", t), t[-2500:])
+        P.shot("alice", "computer-no-display")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_older():
+    """(9) bob's computer on an older Huddle: alice's Team page says so under bob, in one sentence. The page is told
+    `older` here by wrapping its own request (no older build is run): the daemon's side is `older_network`."""
+    P = Part("older", {"alice": "mbp", "bob": "xps"})
+    try:
+        team_cli(P)
+        P.open_huddle("alice")
+        P.do("alice", "eval", js="(()=>{const f=window.fetch;window.fetch=async(u,o)=>{const r=await f(u,o);"
+             "if(!String(u).startsWith('/api/people'))return r;const v=await r.json();"
+             "for(const p of v.people||[])if(p.person==='bob'||p.name==='bob')for(const c of p.computers||[])c.older=true;"
+             "return new Response(JSON.stringify(v),{status:r.status,headers:{'Content-Type':'application/json'}})};"
+             "HUD.nav.place('computer');setTimeout(()=>HUD.nav.place('team'),500);return 1})()")
+        try:
+            P.see("alice", "xps runs an older Huddle", ms=20000)
+        except Step:
+            P.shot("alice", "older-not")
+            raise Step(P.text("alice"))
+        P.says_true("alice", "older")
+        P.shot("alice", "older")
+        t = P.text("alice")
+        P.check("alice's Team page says under bob that xps runs an older Huddle, once",
+                t.count("runs an older Huddle") == 1, t[-1500:])
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_claude():
+    """With the real Claude Code, in alice's terminal: (1) the session names itself with `huddle status --name` after
+    its first turn, and both pages go by the new name; (13) a turn whose tool was an edit says what it edited under
+    "What was run"."""
+    P = Part("claude", {"alice": "mbp", "bob": "xps"})
+    cc = None
+    try:
+        scene(P, hold=False, agents=False)
+        code = os.path.join(P.home("alice"), "code", "api")
+        cc = RealClaude(P, "alice", code, allow=("Edit", "Write", "Read", "Bash(huddle status:*)", "Bash(huddle status --name parser-work)"))
+        cc.start()
+        out = cc.type("In src/lib.rs rename the function a to answer, with the Edit tool. Run no command.",
+                      wait="answer", secs=120)
+        first = until(lambda: next((x for x in sessions_of(P, "bob") if x["person"] == "alice"), None), 40)
+        P.check("bob's page has alice's Claude Code session, under its first name", first, (out[-800:], sessions_of(P, "bob")))
+        out = cc.type("Run exactly this shell command and nothing else: huddle status --name parser-work",
+                      wait="parser-work", secs=120)
+        mine = until(lambda: [x for x in sessions_of(P, "alice") if x.get("mine") and x["label"] == "parser-work"], 30)
+        if not mine:  # the terminal can drop what is typed while it redraws: type it once more
+            out = cc.type("Run exactly this shell command and nothing else: huddle status --name parser-work",
+                          wait="parser-work", secs=120)
+            mine = until(lambda: [x for x in sessions_of(P, "alice") if x.get("mine") and x["label"] == "parser-work"], 30)
+        P.check("alice's page calls her session parser-work once Claude Code named it", mine,
+                (cc.screen()[-1500:], sessions_of(P, "alice")))
+        theirs = until(lambda: [x for x in sessions_of(P, "bob") if x["person"] == "alice" and x["label"] == "parser-work"], 30)
+        P.check("bob's page calls it parser-work too, one session", theirs and len(
+            [x for x in sessions_of(P, "bob") if x["person"] == "alice"]) == 1, sessions_of(P, "bob"))
+        sid = (mine or [{}])[0].get("id") or (first or {}).get("id")
+        P.do("alice", "eval", js="HUD.nav.session(%s)" % j(sid))
+        P.see("alice", "What was run", ms=20000)
+        P.see("alice", "Edited lib.rs", ms=30000)
+        t = P.text("alice")
+        P.check("under What was run, the edit turn says what it edited", "Edited lib.rs" in t, t[-2000:])
+        P.says_true("alice", "what-was-run")
+        P.shot("alice", "what-was-run")
+        P.shot("bob", "renamed")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        if cc:
+            cc.close()
+        P.finish()
+    return P
+
+
+PARTS = {"names": part_names, "who": part_who, "rights": part_rights, "live": part_live, "alone": part_alone,
+         "words": part_words, "older": part_older, "claude": part_claude}
+
+if __name__ == "__main__":
+    names = sys.argv[1:] or list(PARTS)
+    out, threads = {}, []
+    for n in names:
+        t = threading.Thread(target=lambda n=n: out.__setitem__(n, PARTS[n]()))
+        t.start()
+        threads.append(t)
+    for t in threads:
+        t.join()
+    bad = [(p.name, n) for p in out.values() for n, ok in p.results if not ok]
+    total = sum(len(p.results) for p in out.values())
+    print(f"{total - len(bad)}/{total} checks passed in {time.time() - S.T0:.0f} s")
+    sys.exit(1 if bad or len(out) < len(names) else 0)
