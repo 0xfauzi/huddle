@@ -489,7 +489,8 @@ it.
 | `held(pass, ids)` | `POST /api/write/held` | `{pass, ids}` (none: all held now) | refuse: `{said, refused, ids}` at once; pass on: `{confirm, count}`, one window listing each |
 | `refused(since)` | `GET /api/write/refused?since=` | default: the last 7 days | `{rows: [{id, at, by, from, from_person, to, session, text}]}` |
 | `seen(id)` | `POST /api/write/seen` | `{id}` | `{seen, at}` |
-| `writeBetween(person)` | `GET /api/write/between?person=` | the last 30 days | `{person, me, messages: [{id, dir, at, text, reply_to, from, to, by_person, agent_session, from_session, place, files, stage, stage_at, sent_here, seen_at}]}`: what this person and `person` wrote to each other (to each other's Huddle page, or answering one), oldest first; `stage` of one sent: `queued`, `accepted`, `seen`, `replied`, `rejected`; `seen_at` of one received |
+| `writeShown(ids)` | `POST /api/write/shown` | `{ids}` (at most 100) | `{told}`: the page drew these messages written to this person; the first time for each, its writer's computer is told `shown` |
+| `writeBetween(person)` | `GET /api/write/between?person=` | the last 30 days | `{person, me, messages: [{id, dir, at, text, reply_to, from, to, by_person, agent_session, from_session, place, files, stage, stage_at, sent_here, seen_at}]}`: what this person and `person` wrote to each other (to each other's Huddle page, or answering one), oldest first; `stage` of one sent: `queued`, `accepted`, `shown`, `seen`, `replied`, `rejected`; `stage_at` when it got there; `by_my_agent` on what an agent of this person's wrote to `person`, and on `person`'s answers to it; `seen_at` of one received |
 
 - **`will`** (before): `now` (given to the agent now: it wakes, or reads it between tool calls), `pause` (with `fyi`:
   at its next pause, not woken), `inbox` (an agent that reads its inbox when it checks), `held` (that computer holds

@@ -201,29 +201,48 @@ whether their page is open or not, and with their computer off (then it waits, a
   tells nothing of what she works on. An agent's message there is refused where that teammate's agents are refused
   ("What bob's agents write to you is refused too"); what a person writes there is never held or refused by that rule:
   holding is about what reaches one's agents, and a message to the person already waits for them, on their page. The
-  person panel says this in one sentence under "Messages from bob's agents".
+  person panel says this in one sentence under "Messages from bob's agents", and This computer says it under the
+  setting for every teammate. An address with a computer (`alice/terminal@mbp`) still means alice: it goes to whichever
+  of her computers is there. The agent's reply hint names the person ("send_message to \"alice\""), never an address.
 - **Two computers, one person.** What is written to alice goes to one of her computers (one that is online, else the
   one seen last; if all are away, the first one back takes it from the writer's computer), and that computer passes a
   copy to her others (`Wire::Msg` with `via = "mirror@<from>@<to>"`, between one person's own computers only). Seen or
   answered on one, the others hear it (`Wire::Fate` `seen` or `replied`) and it stops waiting there; the writer's
-  receipt moves to `seen` or `replied`. A computer that was away gets what it missed when it comes back.
-- **What the writer sees.** The receipt's stage, drawn as Write draws it: a ring (on their Huddle page, not seen yet),
-  a dot (seen at), the answer's mark (answered at), short with their strand a hair (waits on your computer: their
-  computers are away).
+  receipt moves to `seen` or `replied`. A computer that was away gets what it missed when it comes back. A page that
+  shows what waits, or the exchange, draws itself again when what waits or the exchange changed, so a second
+  computer's page goes stale for no more than a few seconds; Answer reads the exchange afresh first, and on a message
+  already answered says "You answered on mbp at 15:21." with that answer and "Answer again".
+- **What the writer sees.** Four stages, in words and drawn as Write draws them: before sending, "It goes to alice's
+  computers, mbp and air, and shows when alice opens Huddle."; sent, "On alice's computer since 15:18 (mbp)."; shown,
+  "Shown on alice's Huddle page at 15:19. Not seen yet." (her page drew it: `POST /api/write/shown`, then `Wire::Fate`
+  `shown` to the writer); seen, "alice saw it at 15:20."; answered, "alice answered at 15:21" (or "alice answered 3 times,
+  the newest at 15:40"). With her computers away: "Waits on yours: alice's computers are away since 15:10. It goes when
+  one is back." What an agent of one's own wrote to her and she refused: "Refused by alice at 15:26: alice refuses
+  messages from your agents. You can still write to alice." Written on another computer of one's own: "Written on mbp:
+  how far it went shows there."
 - **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
   wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
-  with "N earlier"; under each of yours, how far it went; the newest of theirs with Answer and Seen; "Write to alice"
-  under it. It reads `GET /api/write/between`, kept 30 days (`mail_kept`).
-- **Where to write from.** Team: "Write to everyone" (their Huddle pages) and a person's "Write to alice". A teammate's
-  session: its head line says "Write to alice, or to their Claude Code": the person first, the agent second. A guest
-  in one's own live session: "Write to carol" when nothing else waits on them. Each opens Write already pointed at the
-  person's Huddle page ("To alice's Huddle page.").
+  with "N earlier"; under each of yours, how far it went; under each of theirs you answered, "You answered at 16:09 on
+  mbp."; the newest of theirs with Answer (outlined) and Seen (a word, for that message only); "Write to alice" under
+  it. What your agents wrote to alice is in it too ("Your Claude Code in api-claude"), with her answers to them ("alice
+  to your Claude Code in api-claude"), which went to that agent and are not yours to answer. It reads
+  `GET /api/write/between`, kept 30 days (`mail_kept`). "Read what you and alice wrote" opens the person panel with the
+  keyboard on "You and alice" and the waiting message in view; while it is open, her wait leaves the top of Team.
+- **Where to write from.** The person always first, the agent second and smaller. Team: "Write to everyone" (their
+  Huddle pages) and a person's "Write to alice". A project's people line: "alice Write to alice", then "Write to the
+  sessions". Write's To list: "alice's Huddle page" before any session. A teammate's session row and head: "Write to
+  alice, or to their Claude Code"; its messages panel writes to alice ("Write to alice", "Send to alice", with the
+  session as the place), "Or write to their Claude Code in api-claude" below. One's own session head: "Write to alice,
+  or to it" (up to three people of the project). One's own live session: each person who may join and is not in it,
+  "alice may join until 16:58 Write to alice", and a guest's "Write to carol" beside Let drive; both carry the session,
+  so the reader gets Join. Each opens Write already pointed at the person's Huddle page ("To alice's Huddle page.").
 - **Where it was written from.** Written from a session or a turn, the message carries that place (`place: {session,
-  turn}`), shown "It points to alice's api-claude. Leave it out" before sending. The reader gets "From your api-claude.
-  Open" (or Join, for a session its host hosts), only where they already see that session; otherwise "bob wrote it
-  from a session you cannot see". Open goes to that turn.
+  turn}`), shown "It points to alice's api-claude. Leave it out" before sending. The reader gets "It points to your
+  api-claude. Open" (or "It points to bob's api-claude-2. Join", for a session its host lets them join), only where
+  they already see that session; otherwise "It points to a session you cannot see". Open goes to that turn.
 - **An agent writes to a person.** send_message to a person's name. The page says whose agent wrote it and from which
-  session ("bob's Claude Code in api-claude-2 wrote to you"). The person's answer goes back to that agent on that
+  session ("bob's Claude Code in api-claude-2 wrote to you"); Answer is headed "Answer bob's Claude Code in
+  api-claude-2" and says "bob sees it on the session's page, not as a message to bob". The person's answer goes back to that agent on that
   computer, project or not: the agent chose to write to them (the computer it goes to takes it only as an answer to
   what that session wrote to that person).
 - **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while

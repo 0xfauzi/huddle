@@ -7,12 +7,12 @@ it (page_messages.Agent). Uses Part from page_story.py.
 
 Parts (side by side):
 - person: bob writes to alice by her name with no project and no agent of hers running: it shows on her Huddle page
-  (never refused, never held). She says she saw it: bob's page says so. She answers from her page: bob's page has her
+  (never refused, never held). Drawn on her page, bob's page says it is shown there; she says she saw it: bob's page says so. She answers from her page: bob's page has her
   answer, and "You and alice" on his Team page has both sides.
 - two: alice has two computers. What bob writes reaches both, once; Seen on one is gone on the other, and bob's page
-  says she saw it.
+  says she saw it. Answered on one, it is gone on the other, whose exchange says on which computer she answered.
 - agent: bob's agent writes to alice by name: her page says whose agent wrote it, from which session. Her answer goes
-  back to that agent, which shares no project with her.
+  back to that agent, which shares no project with her, and bob's exchange with alice holds both.
 - away: both of alice's computers are off: bob's page says it waits on his computer. The first of hers back gets it.
 """
 import json, os, re, subprocess, sys, threading, time
@@ -56,7 +56,15 @@ def part_person():
                 P.do("alice", "eval", js="document.querySelector('[data-z=team]')?.getAttribute('aria-current')||''") != ""
                 or "bob wrote to you" in P.text("alice"))
         P.check("alice's page shows what bob wrote, as from bob himself", "Are you free at eight?" in P.text("alice"))
+        shown = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "shown"] or None, 20)
+        P.check("bob's Huddle hears it is shown on alice's page, before she says she saw it", bool(shown),
+                between(P, "bob", "alice"))
         P.open_huddle("bob")
+        P.click("bob", "alice")
+        P.click("bob", "Write to alice")
+        P.see("bob", "shows when alice opens Huddle")
+        P.check("before bob writes, his page says it goes to alice's computer and shows when she opens Huddle", True)
+        P.click("bob", "Close")
         P.click("alice", "Seen")
         seen = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "seen"] or None, 20)
         P.check("bob's Huddle hears that alice saw it", bool(seen), between(P, "bob", "alice"))
@@ -64,7 +72,7 @@ def part_person():
         P.open_huddle("alice")
         P.see("alice", "the retry branch")
         P.click("alice", "Answer")
-        P.fill("alice", "Your answer to bob", "Yes, at eight.")
+        P.fill("alice", "What you write", "Yes, at eight.")
         P.do("alice", "press", key="Control+Enter")
         P.see("alice", "Answered at")
         P.open_huddle("bob")
@@ -102,6 +110,20 @@ def part_two():
         P.check("seen on air, it no longer waits on mbp", bool(gone), P.text("alice")[:500])
         seen = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "seen"] or None, 20)
         P.check("bob's Huddle hears she saw it", bool(seen))
+        # answered on mbp: gone on air, and air's exchange says when and on which computer
+        P.cli("bob", "send", "alice", "And one to answer.")
+        P.see("alice", "one to answer")
+        P.see("alice2", "one to answer")
+        P.click("alice", "Answer")
+        P.fill("alice", "What you write", "Answered from mbp.")
+        P.do("alice", "press", key="Control+Enter")
+        P.see("alice", "Answered at")
+        gone = until(lambda: "one to answer" not in P.text("alice2") or None, 30)
+        P.check("answered on mbp, it no longer waits on air", bool(gone), P.text("alice2")[:500])
+        P.click("alice2", "bob")
+        P.see("alice2", "on mbp", ms=30000)
+        P.check("air's exchange with bob says the answer was written on mbp", "Answered from mbp." in P.text("alice2"),
+                P.text("alice2")[-800:])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -125,11 +147,22 @@ def part_agent():
         t = P.text("alice")
         P.check("alice's page says whose agent wrote it", "bob\u2019s Claude Code" in t, t[:600])
         P.click("alice", "Answer")
-        P.fill("alice", "Your answer to bob", "Thanks, tell bob I will look.")
+        P.fill("alice", "What you write", "Thanks, tell bob I will look.")
         P.do("alice", "press", key="Control+Enter")
-        got = until(lambda: "I will look" in ag.tool("check_inbox") or None, 30)
+        got = until(lambda: (lambda x: x if "I will look" in x else None)(ag.tool("check_inbox")), 30)
         P.check("alice's answer goes back to that agent, with no project in common", bool(got))
+        P.check("the agent is told to reply to alice, not to an address of her computer",
+                bool(got) and 'to "alice"' in got and "terminal@" not in got.split("</huddle-message>")[-1], got)
         P.check("her page does not say it was refused", "refused" not in P.text("alice"), P.text("alice")[:600])
+        # bob's page keeps it with the rest of what he and alice wrote: his agent's message, and her answer to it
+        P.open_huddle("bob")
+        team(P, "bob")
+        P.click("bob", "alice")
+        P.see("bob", "Your Claude Code", ms=20000)
+        t = P.text("bob")
+        P.check("bob's exchange with alice holds his agent's message and her answer to it",
+                "Your Claude Code" in t and "Thanks, tell bob I will look." in t and "to your Claude Code" in t,
+                t[t.find("You and alice"):][:800])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
