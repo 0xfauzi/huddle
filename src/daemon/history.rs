@@ -1044,7 +1044,11 @@ impl Daemon {
                     .asked
                     .iter()
                     .map(|p| h::GateApprover { name: p.clone(), online: true, since: None })
-                    .chain(o.unreached.iter().map(|p| h::GateApprover { name: p.clone(), online: false, since: seen(p) }))
+                    .chain(o.unreached.iter().map(|p| h::GateApprover {
+                        name: p.clone(),
+                        online: false,
+                        since: seen(p),
+                    }))
                     .collect(),
             })
             .collect()
