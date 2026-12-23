@@ -1265,3 +1265,6 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* Team: a long name keeps its whole self and its state word ("in it", "here"): where both do not fit on one line, the
    word goes under the name instead of being cut with dots, and the line under it may take two lines */
 .tm-r.l1w .l1{flex-wrap:wrap;row-gap:0}.tm-r.l1w .d{flex:none;overflow:visible}
+/* at a phone's width every small word-target is a finger high: the tabs, Leave, Unfold them, What it printed, Back
+   and the other links in a row of buttons (the words stay their size; only the pressable height grows) */
+@media(max-width:560px){#zoom button,#leave,#unfold,.lnk.ea9,.lnk.run9,.row9>.lnk,.row9>a.lnk{min-height:44px;display:inline-flex;align-items:center}#zoom{align-items:center}}
