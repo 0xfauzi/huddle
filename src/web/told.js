@@ -5,7 +5,7 @@
    - says in the tab how many things wait: "(2) Huddle", and an icon of the person's strand with a black bar for each;
    - draws it at once where it belongs (the screens read Huddle again now, not at their next look);
    - has a screen reader say it once, in the words the computer's own notification uses, unless the screen in view
-     says it itself (the wheel, a guest who came in);
+     says it itself (the wheel, on the session's page);
    - tells Huddle where it is and whether it is in front, so that the computer's own notification does not repeat what
      this page shows (POST /api/front);
    - opened by a press on a notification, opens at the place it was about (boot.go). */
@@ -23,8 +23,8 @@ setInterval(front,1000);addEventListener('focus',front);addEventListener('blur',
 /* the tab: how many things wait, in its title and its icon */
 function tab(){const n=T.waits.length;document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3);for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);/* the one icon in use; the others are not loaded */if(l&&l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
 
-/* what the screen in view says itself: the wheel and a guest who came in, where they are drawn */
-const saysItself=t=>(t.kind==='wheel'||t.kind==='came')&&document.visibilityState==='visible'&&t.places.includes(place());
+/* what the screen in view says itself: the wheel, on the session's own page (page.js: "You drive now.") */
+const saysItself=t=>t.kind==='wheel'&&document.visibilityState==='visible'&&t.places.includes(place());
 
 /* what was said of things that wait: once none of them waits any more (answered, seen), the words leave the screen
    reader's line too, so that it never reads one as still waiting */

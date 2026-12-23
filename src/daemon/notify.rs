@@ -23,21 +23,29 @@ impl Daemon {
         }
         let cfg = self.cfg().notify.clone();
         self.foryou_poke();
-        if let Some(until) = cfg.quiet(util::now_ms()) {
+        if let Some(q) = self.quiet_note() {
+            return (false, q);
+        }
+        if cfg.quiet(util::now_ms()).is_some() {
             // Said only where the person wants it known (`notify.tell_quiet`); else the sender reads what is true of
             // every message to a person: it waits on their page.
-            if cfg.tell_quiet {
-                return (
-                    false,
-                    format!("{} is quiet until {}: it waits on their page", self.person, crate::render::hhmm(until)),
-                );
-            }
             return (true, format!("it waits on {}'s page", self.person));
         }
         if cfg.show == crate::config::Show::Off || !has_desktop() {
             return (true, format!("it waits on {}'s page", self.person));
         }
         (true, format!("shown to {} ({})", self.person, self.machine))
+    }
+}
+
+impl Daemon {
+    /// What a teammate who writes to the person reads while it is quiet here, where the person wants it known
+    /// (`notify.tell_quiet`, off unless they choose it in Huddle's window).
+    pub(super) fn quiet_note(&self) -> Option<String> {
+        let cfg = self.cfg().notify.clone();
+        let until = cfg.quiet(util::now_ms())?;
+        cfg.tell_quiet
+            .then(|| format!("{} is quiet until {}: it waits on their page", self.person, crate::render::hhmm(until)))
     }
 }
 
