@@ -233,6 +233,8 @@ def part_live():
             raise Step("bob is not in project api")
         P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
         P.open_huddle("alice")
+        # nothing ran in api yet: the day offers Start a session, which opens the New session row
+        P.click("alice", "Start a session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -252,13 +254,16 @@ def part_live():
         P.check("bob's project says it is live now, with Join", "Join" in P.text("bob"), P.text("bob")[-1200:])
         P.shot("bob", "project-live")
         P.do("bob", "eval", js="HUD.nav.session(%s)" % j(hers["id"]))
-        P.see("bob", "alice hosts api now.", ms=20000)
+        # the session's name is what Huddle calls it on both pages (its title), here the address it gave it
+        label = hers.get("label") or "api"
+        P.see("bob", f"alice hosts {label} now.", ms=20000)
         t = P.text("bob")
         P.check("bob's session page says it is live, not 'Not live'", "Not live" not in t, t[-1200:])
         P.says_true("bob", "session-live")
         P.shot("bob", "session-live")
-        P.click("bob", "Join api", ms=20000)
-        P.see("bob", "alice hosts api now.", not_=True, ms=30000)
+        P.click("bob", "Join it", ms=20000)
+        P.see("bob", f"alice hosts {label} now.", not_=True, ms=30000)
+        P.see("bob", f"You joined {label}.", ms=30000)
         P.check("bob joins it from there", True)
     except Step as e:
         P.check("the part ran to its end", False, e)
