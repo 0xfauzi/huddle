@@ -48,6 +48,8 @@ const MAY={'drive':g=>`drive ${where(g)}`,'watch-full':g=>`watch ${where(g)} in 
 const whose=(g,o)=>{if(!g.session)return`${o}\u2019s sessions in ${g.project}`;const w=where(g);return/^the session /.test(w)?`${o}\u2019s ${w.slice(4)}`:`${o}\u2019s session ${w}`};
 const MAYT={'drive':(g,o)=>`drive ${whose(g,o)}`,'watch-full':(g,o)=>`watch ${whose(g,o)} in full`,'approve':(g,o)=>`approve commands in ${whose(g,o)}`};
 R.may=(g,me)=>g.grantor===me?MAY[g.right](g):MAYT[g.right](g,g.grantor);
+/* why nothing was given, as the window's answer says it: a wrong code is not a closed window */
+R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&s.message&&!/Cancel was pressed/.test(s.message)?s.message.replace(/^Nothing was recorded/,'Nothing was given'):'Nothing was given: the window was closed before the code was typed.';
 /* a time in a sentence: 17:00 today, 01:59 tomorrow, else its day */
 const when=ms=>D.today(ms)?hm(ms):K.midnight(ms)-K.midnight(Date.now())===86400000||Math.round((K.midnight(ms)-K.midnight(Date.now()))/86400000)===1?`${hm(ms)} tomorrow`:`${D.day(ms)}, ${hm(ms)}`;
 R.when=when;
@@ -442,7 +444,7 @@ async function giveIt(){const g=ui.give,d=giveDraft();if(!d)return;g.err=null;g.
  const r=await ask('rgive',API.grant(g.to,g.right,pl.session?pl.project:pl.project,Math.round(g.hours*60),pl.session||null),async s=>{
   if(ui.give!==g)return;await load();const nw=ui.A.grants.find(x=>!before.has(x.id)&&x.grantee===g.to&&x.right===g.right&&x.state==='live');
   if(s.state==='confirmed'||nw){g.state='done';g.said=`Given. ${g.to} may ${R.may({...nw||{right:g.right,label:d.label,project:d.project},grantor:ui.A.me},ui.A.me)} until ${when(nw?nw.expires_at:Date.now()+g.hours*HOUR)}.`;ui.inkNow=nw?.id||null;C.say(g.said)}
-  else{g.state='pick';g.errWhy='closed';g.err=s.state==='unavailable'&&s.message?s.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+  else{g.state='pick';g.errWhy='closed';g.err=R.notGiven(s)}C.redraw()});
  if(r.ok&&r.confirm){g.state='code';C.redraw();return}
  if(!r.ok){g.err=r.error;g.errWhy=r.why||(/window/i.test(r.error||'')?'limit':null);await load();C.redraw()}}
 function giveBlock(M){const g=ui.give,A=ui.A,box=h('div',{cls:'tm-waits rg-give',role:'group','aria-label':'Give a right'}),me=M.me;
@@ -505,7 +507,7 @@ function personParts(w,o={}){
   if(cd)out.push(D.wcode(cd.code,`It says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
   else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
    const r=await ask('rpgive:'+w,API.grant(w,gv.right,cur.project,Math.round(gv.hours*60),cur.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
-    if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err='Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+    if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
    if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;C.redraw()})))}
  else if(a.can_give)out.push(D.row(D.lnk(`Give ${w} a right`,()=>{const pl=placesForA(A,w);s.give={right:'watch-full',hours:1,where:pl[0]?.key||null};s.said=null;C.redraw()})));
  else if(a.why_not)out.push(D.say(a.why_not.words,'m'),a.why_not.kind==='words'&&o.compare?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
@@ -591,7 +593,7 @@ R.teamRights=(S9,w,o={})=>{
     S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
      const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
       if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
-      else{gv.closed=true;gv.err=st2.state==='unavailable'&&st2.message?st2.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+      else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
      if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
      D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
  else S9.push(h('div',{cls:'row9 rg-more'},D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null,o.write||null),
