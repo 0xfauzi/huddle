@@ -856,13 +856,17 @@ impl Daemon {
                             failed,
                         });
                     }
-                    let drivers = marks
+                    let drivers: Vec<(i64, Option<String>)> = marks
                         .iter()
                         .filter(|m| m.kind == "driver")
                         .map(|m| (m.at, (!m.person.is_empty()).then(|| m.person.clone())))
                         .collect();
                     let latest = turns.iter().rev().find_map(|t| t.prompt.clone());
-                    Ok((h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64 }, latest))
+                    let asks = asks_of(&turns, &drivers);
+                    Ok((
+                        h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64, asks },
+                        latest,
+                    ))
                 });
                 if let Some((strand, latest)) = strand {
                     if sv.line.is_none()
@@ -1253,6 +1257,28 @@ fn sender_words(from: &str) -> String {
         "" | "terminal" => format!("{person}'s message"),
         name => format!("a message from {person}'s agent {name}"),
     }
+}
+
+/// The first prompt of the session and of each stretch one driver drove (`drivers`: when, and the guest who drove
+/// from then, None for the host), each on one line: what the Team drawing hangs over the stretches of a braid.
+fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> {
+    let mut ts: Vec<&h::Turn> =
+        turns.iter().filter(|t| t.prompt.as_deref().is_some_and(|p| !p.trim().is_empty())).collect();
+    ts.sort_by_key(|t| t.started_at);
+    let driver_at =
+        |at: i64| drivers.iter().filter(|(t, _)| *t <= at).max_by_key(|(t, _)| *t).and_then(|(_, p)| p.clone());
+    let mut out: Vec<h::Ask> = Vec::new();
+    let mut last: Option<Option<String>> = None;
+    for t in ts {
+        let d = driver_at(t.started_at);
+        if last.as_ref() == Some(&d) {
+            continue;
+        }
+        last = Some(d.clone());
+        let text = util::one_line(t.prompt.as_deref().unwrap_or_default(), 160);
+        out.push(h::Ask { at: t.started_at, by: d, text });
+    }
+    out
 }
 
 #[cfg(test)]
