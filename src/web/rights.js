@@ -466,7 +466,7 @@ function giveBlock(M){const g=ui.give,A=ui.A,box=h('div',{cls:'tm-waits rg-give'
  if(g.state==='code'&&cd){box.append(D.wcode(cd.code,`It says what ${g.to} may do, where, and until when.`,()=>{D.hide('rgive');g.state='pick';C.redraw()}));return box}
  if(!ok.ok){box.append(D.bad(ok.words));
   box.append(D.row(ok.why==='words'?D.btn(`Compare words with ${g.to}`,()=>HUD.nav.place('team',{who:g.to}),'k o'):ok.why==='project'&&A.people.length?D.lnk('Open the project',()=>HUD.nav.project()):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));return box}
- if(g.err)box.append(D.bad(g.err));
+ if(g.err)box.append(D.bad(g.err,g.errWhy==='closed'));
  const P2=ui.T.people.find(p=>p.name===g.to),limit=A.windows&&A.windows.ok===false&&A.windows.free_at,stuck=g.errWhy==='many';
  box.append(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k o idle',{disabled:true}):stuck?null:D.win(D.btn(g.errWhy==='closed'?'Try again':'Give it',()=>giveIt())),stuck?D.lnk('Take some back',()=>{ui.give=null;ui.focusTo='#rights .rg-tag';C.redraw()}):null,D.lnk('Not now',()=>{ui.give=null;ui.focusTo=GIVEB;C.redraw()})));
  if(!g.err&&cur){const off=P2&&!P2.online,last=P2?Math.max(0,...P2.machines.map(m=>m.seen||0)):0;
@@ -502,10 +502,10 @@ function personParts(w,o={}){
  /* giving, from here: the same sentence, short */
  if(gv){const pl=placesForA(A,w),lens=lengthsA(A),cur=pl.find(p=>p.key===gv.where),cd=D.code('rpgive:'+w),fixed=!!cd;
   const P=(v,opts,on,lab)=>fixed?h('b',{},v):D.pick(v,opts,on,lab),lenW=(lens.find(l=>l[0]===gv.hours)||[0,C.plural(gv.hours,'hour')])[1].replace(', the longest','');
-  out.push(h('p',{cls:'sent2 rg-sent s'},'Let ',w,' ',P(Object.fromEntries(VERBS)[gv.right],VERBS,v=>{gv.right=v;gv.err=null;C.redraw()},'May do what'),' ',P(cur?cur.label||'all of '+cur.project:'',pl.map(p=>[p.key,p.label||'all of '+p.project]),v=>{gv.where=v;gv.err=null;C.redraw()},'Where'),gv.right==='watch-full'?' in full':'',' for ',P(lenW,lens,v=>{gv.hours=v;gv.err=null;C.redraw()},'For how long'),`, until ${hm(Date.now()+gv.hours*HOUR)}.`));
-  if(gv.err)out.push(D.bad(gv.err));
+  out.push(h('p',{cls:'sent2 rg-sent s'},'Let ',w,' ',P(Object.fromEntries(VERBS)[gv.right],VERBS,v=>{gv.right=v;gv.err=null;gv.closed=false;C.redraw()},'May do what'),' ',P(cur?cur.label||'all of '+cur.project:'',pl.map(p=>[p.key,p.label||'all of '+p.project]),v=>{gv.where=v;gv.err=null;gv.closed=false;C.redraw()},'Where'),gv.right==='watch-full'?' in full':'',' for ',P(lenW,lens,v=>{gv.hours=v;gv.err=null;gv.closed=false;C.redraw()},'For how long'),`, until ${hm(Date.now()+gv.hours*HOUR)}.`));
+  if(gv.err)out.push(D.bad(gv.err,gv.closed));
   if(cd)out.push(D.wcode(cd.code,`It says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
-  else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
+  else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;gv.closed=false;
    const r=await ask('rpgive:'+w,API.grant(w,gv.right,cur.project,Math.round(gv.hours*60),cur.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
     if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
    if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;C.redraw()})))}
@@ -590,10 +590,10 @@ R.teamRights=(S9,w,o={})=>{
    /* a right they hold already: giving it again only makes it last longer, said so */
    const had=holds(gv.right,gv.project,gv.session);
    if(had){const to=Date.now()+gv.hours*HOUR;S9.push(D.say(to>had.expires_at?`${w} may already, until ${when(had.expires_at)}. This makes it longer: until ${when(to)}.`:`${w} may already, until ${when(had.expires_at)}, which is longer than this.`,'m'))}
-   if(gv.err)S9.push(D.bad(gv.err));
+   if(gv.err)S9.push(D.bad(gv.err,gv.closed));
    if(cd)S9.push(D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
    else{const limit=A.windows&&A.windows.ok===false&&A.windows.free_at;
-    S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
+    S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;gv.closed=false;
      const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
       if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
       else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});

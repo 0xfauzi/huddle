@@ -1271,6 +1271,16 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #map.tiny .whole .ln:has(>.w:not(:empty)){grid-template-rows:auto auto}#map.tiny .whole .ln:has(>.w:not(:empty))>*{grid-row:2}
 #map.tiny .whole .ln>.w:not(:empty){grid-row:1;grid-column:3;position:static;opacity:1;background:none;padding:6px 0 1px;line-height:18px}
 /* (a phone's code lines are Spline 14/21, their numbers too: one of the agreed sets) */#map.tiny .ln .n{font-size:14px}
+
+/* (p9-team, keyboard) a panel's Close keeps its whole focus ring: the panel scrolls, so its edge would cut the ring;
+   six px of room inside at the top and the right, the panel moved out by as much, so nothing else moves */
+@media(min-width:900px){#side:not(.in){top:70px;right:22px;width:366px;padding-top:6px;padding-right:6px}}
+@media(min-width:900px){#side9{top:70px;right:18px;width:374px;padding-top:6px;padding-right:10px}}
+/* below 900 the panel stands in the page, as tall as it is: nothing in it is cut, a focus ring included */
+@media(max-width:899px){#side9{overflow:visible}}
+/* (p9-team, keyboard) at 200% on a wide screen (720 wide) the session's line (its project, Write to it) wraps under the
+   name rather than going: it is the only way to them by keyboard */
+@media(min-width:561px) and (max-width:899px){header p#where{display:block;order:9;flex-basis:100%;margin:2px 0 0;font-size:13px;line-height:18px}header p#where:empty{display:none}header p#where button{font-size:inherit;line-height:inherit}}
 /* lane messages (round of use): a phone's turns too narrow for a finger are stepped through, not pressed */
 #next>.fail9{margin:0 0 14px}#map.tiny .ask.n44{pointer-events:none}#map.tiny .step9{display:flex;flex-wrap:wrap;gap:0 20px;pointer-events:auto}#map.tiny .step9 .lnk{min-height:44px;font-size:15px;white-space:nowrap}
 /* a phone: the head of a turn (who asked, when) wraps where its column ends, the time under the name, never cut at the window's edge */#map.tiny .ask small{white-space:normal}
@@ -1295,3 +1305,5 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .f9.ro9{display:block;height:auto;white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:20px;padding-bottom:6px;text-overflow:clip}
 /* the empty day's line keeps the page's right margin at 400 (it ran to the screen's edge) */
 @media(max-width:560px){#proj>p.none{margin-right:16px}}
+/* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
+@media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9),.mw9key{display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}

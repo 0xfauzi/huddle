@@ -74,10 +74,10 @@ def part_live_session():
         P.check("adding bob goes through Huddle's window, which names his computer", "xps" in w and "bob" in w, w)
         P.check("bob is in api", until(lambda: "api" in P.cli("bob", "project"), 20), P.cli("bob", "project"))
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Allow for 1 hour", within="Watch your sessions in full")
+        P.click("alice", "Allow bob to watch your sessions in full for 1 hour")
         P.confirm("alice")
         time.sleep(3)
-        P.click("alice", "Allow for 1 hour", within="Drive when you let them")
+        P.click("alice", "Allow bob to drive when you let them for 1 hour")
         P.confirm("alice")
         time.sleep(3)
         P.click("alice", "Close")
@@ -135,7 +135,7 @@ def part_live_session():
 
         # bob suggests; alice sends it; alice lets bob drive; bob asks for a command; alice allows it
         send(P, "bob", "Also add a test for hello", suggest=True)
-        P.click("alice", "Send to Claude", within="Also add a test", ms=20000)
+        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also add a test", ms=20000)
         P.see("bob", "fake reply to:", ms=30000)
         P.click("alice", "Let drive", ms=30000)
         w = P.confirm("alice")
