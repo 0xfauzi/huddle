@@ -17,7 +17,7 @@ Parts (each with its own people, run side by side):
 - project: alice lets bob change the project through the window; takes its repository out, the page and the window
   naming the rules that go; ends it through the window; bob's daemon sees each. carol may change nothing.
 """
-import json, os, subprocess, sys, threading, time
+import json, os, re, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S  # noqa: E402
@@ -100,10 +100,14 @@ def part_give():
         pick(P, "alice", "May do what", "approve commands in")
         where = pick(P, "alice", "Where", index=0)
         P.check("alice: the places offered start with her open sessions in api", where != "all of api", where)
+        # the window names a session by its agent and the end of its id; the page names it by its prompt, and says
+        # what the window calls it
+        called = re.search(r"where it is called (.+?)\.(?:\s|$)", P.text("alice"))
         press(P, "alice", "Give it")
         text = confirm(P, "alice")
         P.check("the window says who gets what, over which session, and until when",
-                "bob" in text and "approve" in text and where in text, text)
+                "bob" in text and "approve" in text and (where in text or bool(called and called.group(1) in text)),
+                (called and called.group(1), text))
         P.check("alice's page says it was given", has(P, "alice", "Given. bob may approve commands in " + where), P.text("alice")[:800])
         got = until(lambda: mine(access(P, "bob"), right="approve", grantor="alice", live=True), 30)
         P.check("bob's daemon: he may approve in that one session", got and got[0].get("session"), got)
