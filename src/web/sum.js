@@ -880,33 +880,22 @@ function ghost(Md,Wd){const S2=CV.size(Wd),x0=S2.LW+S2.LG,x1=Wd-S2.PW-S2.SW,c=CV
  return h('div',{cls:'cv-d'},box)}
 
 /* ---------- on the project day: before today ---------- */
-/* One sentence for last week and one for yesterday, each opening this screen, and the small loom of the last eight
-   days under them, each day a button; then the week before. day.js puts it between "New session" and "Earlier". */
+/* This week, as design3 has it: the days before today with work, each a line that opens it; then Last week and the week
+   before, each drawn as one on this screen. day.js puts it between "New session" and "Earlier". */
 /* the project day's Before today: S.before(name) or S.before({project, width}) */
 const thisWkStart=(t0,now)=>W.period('week',t0,now).from;
 S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&&x.width)||D.width()-(D.narrow()?32:56)-(!D.narrow()&&C.$('#proj #side:not(.in)')?432:0),now=Date.now(),t0=M(now),wkP=W.period('week',W.period('week',t0,now).from-DAY,now),yP=W.period('day',t0-DAY,now),a=Math.min(wkP.from,t0-8*DAY);
  const sec=h('section',{cls:'cv-before wk9','aria-label':'This week'},h('h2',{},'This week'));
  const place=o=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...o});
  const got=read({kind:'project',project:name},a,t0);
- if(!got){sec.append(h('p',{cls:'cv-bs cv-wait9'},'Reading the days before today from what this computer keeps.'));return sec}
- if(got.older||got.err){sec.append(h('p',{cls:'cv-bs'},D.lnk('Last week',()=>place({period:'lastweek'})),' and ',D.lnk('yesterday',()=>place({period:'yesterday'})),got.older?' can be summed up once Huddle on this computer has updated itself.':`: ${got.err}`));return sec}
- const v=got.v,team=(v.people||[]).map(p=>p.person),mk=P=>W.make(v,{kind:'project',project:name,projects:{}},P,{team}),wkM=mk(wkP),yM=mk(yP);
- const lw=[D.lnk('Last week',()=>place({period:'lastweek'}))];
- if(wkM.unknown?.all)lw.push(' is older than what this computer keeps. ');
- else if(!wkM.lanes.length)lw.push(` nobody worked in ${name}. `);
- else{/* the week's own words (SC.lede), so this line and the week it opens never say one week two ways: "mostly" only
-     for more than half of it, else who worked how long */const top=wkM.lanes[0],share=top.ms/Math.max(1,wkM.total),me0=[...wkM.people].sort((x,y)=>y.ms-x.ms);
-  lw.push(share>.5||wkM.lanes.length===1?` went ${wkM.lanes.length===1?'':'mostly '}into ${W.lname(top)}: ${W.span(top.ms)}, by ${C.list(top.people.map(p=>W.who(p.person)))}. `
-   :wkM.people.length===1?`, only ${W.who(me0[0].person)} worked, ${W.span(wkM.total)}. `:`, ${W.count(wkM.people.length)} people worked ${W.span(wkM.total)}: ${C.list(me0.map(p=>`${W.who(p.person)} ${W.span(p.ms)}`))}. `);
-  const st=wkM.stitches[0];if(st){const pr=[st.a.person,st.b.person].sort((x,y)=>x===C.me()?-1:y===C.me()?1:0).map(W.who);lw.push(h('span',{},`${W.cap(pr[0])} and ${pr[1]} changed ${W.base(st.file)} ${C.plural(st.mins,'minute')} apart on ${W.dow(st.at)}. `))}}
- const yd=[D.lnk('Yesterday',()=>place({period:'yesterday'}))];
- if(!yM.lanes.length)yd.push(` nobody worked in ${name}.`);
- else yd.push(` ${C.list(yM.people.map(p=>W.who(p.person)))} worked ${W.span(yM.total)}${yM.lanes.length>1?`, the most in ${W.lname(yM.lanes[0])}`:` in ${W.lname(yM.lanes[0])}`}.`);
- /* design3's week: one line a day that had work, newest first: the day, its sessions as short lines on one clock
-    (a lane each where two overlap, in their people's colours), what it came to, and Open the day. The sentences that
-    sum up last week stay under it, as links to the week drawn as one. */
- /* This week is the calendar week (its days before today): Last week, under it, is the week before, so no session is counted in both */
- const thisWk=W.period('week',t0,now).from,days=[];for(let b=1;b<=7;b++){const d0=M(t0-b*DAY+DAY/2),d1=M(d0+DAY*1.5);if(d0<thisWk)break;const ss=allSessions(v).filter(x=>(x.beats||[]).some(([t])=>t>=d0&&t<d1)||(x.first<d1&&x.last>=d0));if(!ss.length)continue;
+ if(!got){sec.append(h('p',{cls:'say m cv-wait9'},'Reading the days before today from what this computer keeps.'));return sec}
+ if(got.older||got.err){sec.append(h('p',{cls:'say m'},D.lnk('Last week',()=>place({period:'lastweek'})),' and ',D.lnk('yesterday',()=>place({period:'yesterday'})),got.older?' can be summed up once Huddle on this computer has updated itself.':`: ${got.err}`));return sec}
+ const v=got.v,team=(v.people||[]).map(p=>p.person);
+ /* design3's week (?p9=week): ONE block, This week. The last seven days before today that had work, newest first, five at
+    most: the day, its sessions as short lines on one clock (a lane each where two overlap, in their people's colours), what
+    it came to, and Open the day. Its lede says where the time went, counted from each session's span (its first to its last
+    event, as Earlier has it), never from the beats between them. Last week and the week before open the week drawn as one. */
+ const d7=t0-7*DAY,days=[];for(let b=1;b<=7&&days.length<5;b++){const d0=M(t0-b*DAY+DAY/2),d1=M(d0+DAY*1.5);const ss=allSessions(v).filter(x=>(x.beats||[]).some(([t])=>t>=d0&&t<d1)||(x.first<d1&&x.last>=d0));if(!ss.length)continue;
   /* the files and how often each changed: a session within the day by Huddle's count per file (edited), one that crosses midnight by its changes on this day */
   const by=new Map(),add=(f,n)=>by.set(f,(by.get(f)||0)+n);for(const x of ss){if(x.first>=d0&&x.last<d1&&x.edited?.length)for(const[f,n]of x.edited)add(f,n);else for(const c of x.changes||[])if(c[0]>=d0&&c[0]<d1)add(c[2],1)}
   const top=[...by].sort((x,y)=>y[1]-x[1]),most=top.length>1&&top[0][1]>=2&&top[0][1]>top[1][1]?top[0][0]:null;
@@ -914,23 +903,20 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
   const st=ss.map(x=>({p:x.person,a:(Math.max(d0,x.first)-d0)/3600000,b:(Math.min(d1,x.last)-d0)/3600000})).filter(q=>q.b>=q.a).sort((x,y)=>x.a-y.a);
   days.push({d0,n:ss.length,files:by.size,most,st})}
  /* seven empty days are not drawn at all: the empty day above already says nothing ran */
- if(!days.length&&!wkM.lanes.length&&!yM.lanes.length){sec.append(h('p',{cls:'say m'},`Before today, nothing ran in ${name} this week or last week. `,D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY}))));return sec}
- sec.append(h('p',{cls:'say m'},'From what this computer keeps.'));
- if(!days.length)sec.append(h('p',{cls:'say m'},M(t0)===thisWkStart(t0,now)?`This week begins today.`:`Nothing ran in ${name} this week before today.`));
- else{const all=days.flatMap(d=>d.st),h0=Math.min(8,Math.floor(Math.min(...all.map(q=>q.a)))),h1=Math.max(19,Math.ceil(Math.max(...all.map(q=>q.b)))),narrow=Wd<640,SW=narrow?Math.min(300,Wd):300,X=t=>(t-h0)/(h1-h0)*SW;
+ const older=h('p',{cls:'cv-older row9'},D.lnk('Last week',()=>place({period:'lastweek'})),D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY})));
+ if(!days.length){sec.append(h('p',{cls:'say m'},`Before today, nothing ran in ${name} in the last seven days.`),older);return sec}
+ /* where the seven days went: each session's span, by its name */
+ const spans=new Map();for(const x of allSessions(v)){const a2=Math.max(d7,x.first),b2=Math.min(t0,x.last);if(!(b2>a2))continue;/* a session with no name is named as Earlier names it, its agent and the end of its id: never all of them under the agent's name */const k=x.label||`${C.agentName(x.agent)} ${String(x.id||'').slice(-4).toLowerCase()}`.trim(),q=spans.get(k)||{ms:0,people:new Set};q.ms+=b2-a2;q.people.add(x.person);spans.set(k,q)}
+ const hm9=ms=>{const m=Math.max(1,Math.round(ms/60000)),hh=Math.floor(m/60),r=m%60;return hh?`${hh} h${r?` ${r} min`:''}`:`${m} min`};
+ const tops=[...spans].sort((x,y)=>y[1].ms-x[1].ms),t1=tops[0],whoL=q=>C.list([...q.people].sort((x,y)=>x===C.me()?-1:y===C.me()?1:0).map(W.who));
+ sec.append(h('p',{cls:'say m'},'From what this computer keeps.',t1?` ${tops.length===1?'All of it':'The most'} went into ${t1[0]}: ${hm9(t1[1].ms)}, by ${whoL(t1[1])}.`:''));
+ {const all=days.flatMap(d=>d.st),h0=Math.min(8,Math.floor(Math.min(...all.map(q=>q.a)))),h1=Math.max(19,Math.ceil(Math.max(...all.map(q=>q.b)))),narrow=Wd<640,SW=narrow?Math.min(300,Wd):300,X=t=>(t-h0)/(h1-h0)*SW;
   const ul=h('ul',{});sec.append(ul);
   for(const d of days){const lanes=[],ls=[];for(const q of d.st){const a2=q.a,b2=q.b;let l=0;while(lanes[l]!=null&&lanes[l]>a2)l++;lanes[l]=b2+.15;ls.push([X(a2),Math.max(X(a2)+3,X(b2)),l,q.p])}
    /* the lanes stand on the middle of the line, level with its words */const SH=Math.max(26,lanes.length*6+8);for(const q of ls)q[2]=SH/2-(lanes.length-1)*3+q[2]*6;
    const svg=D.svg(SW,SH);svg.style.overflow='visible';svg.setAttribute('aria-hidden','true');for(const[a2,b2,y,p0]of ls)svg.append(D.fibre(`M${a2} ${y}H${b2}`,D.col(p0),3.2,{dash:D.dash?.(p0)}));
    const nm=new Date(d.d0+DAY/2).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
    ul.append(h('li',{},h('b',{},nm),svg,h('span',{},`${C.plural(d.n,'session')}. ${d.files?`${C.plural(d.files,'file')} changed${d.most?`, most often ${W.base(d.most)}`:''}.`:'No file changed.'}`),D.lnk('Open the day',()=>place({kind:'day',from:d.d0}),{'aria-label':`Open ${W.dayFull(d.d0)}`})))}}
- /* Before today, as the cover's entry: one sentence with Last week and Yesterday as links (and the week's first shared
-    file in grey), the small loom of the last eight days with each day a button, then the week before on a line of its own */
- const bt=h('div',{cls:'cv-bt'},h('h2',{},'Before today'),h('p',{cls:'cv-bs'},lw,yd));sec.append(bt);
- const P8={kind:'week',from:t0-8*DAY,to:t0,end:t0,days:[...Array(8)].map((_,i)=>M(t0-(8-i)*DAY+DAY/2)),all:[],live:false},m8=mk(P8);
- if(m8.lanes.length){const hh=Math.min(64,8+m8.lanes.length*6),s8=CV.mini(m8,Wd,hh),bm=h('div',{cls:'cv-bm'});bm.style.height=(hh+30)+'px';
-  for(const cl of CV.clock(m8,0,Wd,{gap:6}).cells){const yest=cl.day===M(t0-DAY/2),b=h('button',{cls:'cv-bd'+(yest?' cur':''),'aria-label':`Open ${W.dayFull(cl.day)}`,on:()=>place({kind:'day',from:cl.day})},Wd<560?W.dw(cl.day).charAt(0):yest?'Yesterday':W.dayShort(cl.day));D.at(b,cl.a,0,{w:Math.max(24,cl.b-cl.a)});bm.append(b)}
-  s8.classList.add('cv-mini');s8.setAttribute('aria-hidden','true');bm.append(s8);bt.append(bm)}
- bt.append(h('p',{cls:'cv-older'},D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY}))));
+ sec.append(older);
  return sec};
 }

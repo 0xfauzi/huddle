@@ -767,13 +767,13 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
  if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
- const fresh=own&&p.created_at&&Date.now()-p.created_at<10*60000&&!others.length;
- out.push(h('p',{cls:'as'},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Yours. Made just now.':'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
+ const made=p.created_at||HUD.screens.day?.madeAt?.(P.name),fresh=own&&made&&Date.now()-made<10*60000;
+ out.push(h('p',{cls:'as'+(fresh&&!ended?' as9new':'')},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Yours. Made just now.':'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
  if(can&&!ui.T&&!ui.loading)load();
  const team=(ui.T?.people||[]).filter(q=>!q.removed&&!q.me).map(q=>q.name),outside=can?team.filter(n=>!p.people.includes(n)):[];
  const adding=outside.find(n=>D.code('rpadd:'+n))||(PU.adding&&outside.includes(PU.adding)?PU.adding:null);
  out.push(h('h3',{cls:'h9'},'People'),projDraw(p,{can,ended,outside,adding,Wd:D.narrow()?Math.min(420,D.width()-32):340,
-  pick:n=>{if(ended)return;if(outside.includes(n)){if(D.code('rpadd:'+n))return;PU.adding=n;PU.pick=null;C.redraw();ask('rpadd:'+n,API.projectAdd(P.name,n),()=>{PU.adding=null;o.refresh();C.refetch(100)}).then(r=>{if(r.ok&&!r.confirm){PU.adding=null;o.refresh();C.refetch(100)}else if(!r.ok)PU.adding=null;C.redraw()});return}
+  pick:n=>{if(ended)return;if(outside.includes(n)){if(D.code('rpadd:'+n))return;PU.adding=n;PU.pick=null;PU.still=true;C.redraw();ask('rpadd:'+n,API.projectAdd(P.name,n),()=>{PU.adding=null;o.refresh();C.refetch(100)}).then(r=>{if(r.ok&&!r.confirm){PU.adding=null;o.refresh();C.refetch(100)}else if(!r.ok)PU.adding=null;C.redraw()});return}
    PU.pick=PU.pick===n?null:n;PU.step=null;PU.addRepo=false;C.redraw()}}));
  const reload=()=>{o.refresh();C.refetch(100)};
  /* a computer of a member that joined with the team link: said at once, let in with one press */
@@ -826,7 +826,8 @@ async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null
 function projDraw(p,o){const{can,ended,outside,adding,Wd,pick}=o,me=C.me(),rowH=30,nx=96,xb=Math.min(230,Wd-110);
  const ins=[me,...p.people.filter(n=>n!==me)],wait=ended?[]:(p.waiting||[]),rows=[...ins.map(n=>[n,'in']),.../* the one being added moves up under the people in it, and joins from there */(adding?[[adding,'adding']]:[]),...outside.filter(n=>n!==adding).map(n=>[n,'out'])];
  const Hh=rows.length*rowH+wait.length*rowH+10,/* as design3 bundle(): the project's bundle runs at the middle of all the rows, so a new project's one strand sweeps down to it */yb=12+Math.floor((rows.length-1)/2)*rowH/* on a row's line, as design3's lands on bob's: the bundle never floats between rows */,svg=sv('svg',{width:Wd,height:Hh,'aria-hidden':'true',class:'s9'});svg.style.overflow='visible';
- const box=h('div',{cls:'pd9'},svg);box.style.height=Hh+'px';
+ /* the names move when one is pressed: the one now under a pointer that has not moved is not lit by it (only the pressed one is in ink) */
+ const box=h('div',{cls:'pd9'+(PU.still?' nh9':'')},svg);box.style.height=Hh+'px';box.onmousemove=()=>{if(PU.still){PU.still=false;box.classList.remove('nh9')}};
  rows.forEach(([n,state],i)=>{const y=12+i*rowH,dy=yb+(Math.min(i,ins.length)-(ins.length-1)/2)*6,d=`M${nx} ${y}C${xb-70} ${y} ${xb-60} ${dy} ${xb} ${dy}H${ended?xb+30:Wd}`,col=D.col(n);
   if(state==='out')svg.append(D.fibre(`M${nx} ${y}H${nx+34}`,col,3,{op:.5}));
   else if(state==='adding')svg.append(D.fibre(d,'var(--life)',1.5),D.ring(nx+6,y,col,{r:4.5}));

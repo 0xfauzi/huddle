@@ -110,11 +110,16 @@ D.dist=(i,j)=>DISTN[i][j];
    of D.NEXT (the prototype's order, each hue the farthest from those before it), never a copy of one. Once all are taken, the
    one used least, far from the two who joined just before and from whoever let them in. A neighbour
    still closer than NEAR gets a pattern the close neighbour does not have. */
-D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
+D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0),passed=new Set();
  order.forEach((n,i)=>{const nb=[order[i-1],order[i-2],parent[n]].filter(x=>x&&out[x]);
   let best=fixed[n]??null;
-  /* while a colour is left that nobody has: the next of D.NEXT nobody has, else the farthest from all those given */
-  if(best==null)best=D.NEXT.find(c=>!used[c])??null;
+  /* while a colour is left that nobody has: the next of D.NEXT nobody has, else the farthest from all those given.
+     A hue of D.NEXT closer than D.APART to one already given (the first eight are fixed, so --p15 meets gus's --p5) is
+     passed over for good, and this person takes the hue of the later ones nearest to it that stands clear of all. */
+  if(best==null){const given=used.map((u,c)=>u?c:-1).filter(c=>c>=0),clear=c=>given.every(g=>DE[c][g]>=D.APART);
+   for(const c of D.NEXT){if(used[c]||passed.has(c))continue;if(clear(c)){best=c;break}passed.add(c);
+    const more=D.NEXT.slice(D.PROTO).filter(m=>!used[m]&&!passed.has(m)&&m!==c&&clear(m)).sort((a,b)=>DE[a][c]-DE[b][c]);
+    if(more.length&&D.NEXT.indexOf(c)<D.PROTO){best=more[0];break}}}
   if(best==null&&used.some(u=>!u)){let far=-1;const given=used.map((u,c)=>u?c:-1).filter(c=>c>=0);for(let c=0;c<NC;c++){if(used[c])continue;const m=given.length?Math.min(...given.map(g=>DE[c][g])):99;if(m>far+1e-9){far=m;best=c}}}
   if(best==null){let score=-1e9;for(let c=0;c<NC;c++){const mn=nb.length?Math.min(...nb.map(x=>DISTN[c][out[x].c]+(x===order[i-1]?0:4))):99,mc=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c])):99;
     const s=-used[c]*100+Math.min(mn,18)-(mc<2?4:0);if(s>score){score=s;best=c}}}
@@ -125,6 +130,9 @@ D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
    kim orchid, lena light blue, then deep teal, magenta, slate violet, rust, dark green, rose, olive, indigo, uma plum;
    then the five found later. (A colour fixed to a person, the first eight, is never offered again.) */
 D.NEXT=[8,9,12,15,10,18,13,20,16,11,17,14,19,21,22,23];
+/* D.PROTO: how many of D.NEXT the prototype's twenty uses. D.APART: the closest two people of the prototype's twenty stand
+   (dana and tao, CIEDE2000 as D.de measures): no hue given from the ninth on comes closer than that to one given before. */
+D.PROTO=12;D.APART=3.7;
 D.LOOK={};
 /* Each person's one colour, the same on every screen and on every teammate's page: given in the order people joined the
    team (the signed member list, the same on every computer), each far from the two who joined before and from whoever
@@ -180,6 +188,9 @@ const tag=(e,who,cls)=>{if(cls)e.setAttribute('class',cls);if(who!=null)e.datase
    ends bit into the strand, where the theme asks for a round end). o.flat 'start', 'end' or 'both': flat there,
    only where it continues a piece drawn before or after it (a crossing laid over its own strand). */
 D.ribbonPath=(pts,o={})=>{const fl0=o.flat||'';
+ /* nothing to draw (a crossing with no room for its paper edge, a time that is not known) draws nothing, and never
+    takes the rest of the screen with it */
+ pts=pts.filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.w));if(!pts.length)return'';
  /* a round end ends where the strand ends: the points are drawn in by half the width, so the cap lands on the end
     (shorter than its own width, the strand becomes one round dot) */
  if(pts.length>1&&!/both/.test(fl0)){const s0=pts[0],e0=pts[pts.length-1],a=/start/.test(fl0)?s0.x:s0.x+s0.w/2,b=/end/.test(fl0)?e0.x:e0.x-e0.w/2;
@@ -192,7 +203,7 @@ D.ribbonPath=(pts,o={})=>{const fl0=o.flat||'';
     A strand runs left to right: where a tight turn would fold an edge back on itself (a crowded crossing), that edge
     keeps only the points that still go forward, so the band stays one clean shape */
  const fwd=S=>{const k=[S[0]];for(let i=1;i<S.length-1;i++)if(S[i][0]>=k[k.length-1][0])k.push(S[i]);if(S.length>1)k.push(S[S.length-1]);return k};
- if(pts.length>2){const l=fwd(L),q=fwd(R);L.length=0;L.push(...l);R.length=0;R.push(...q)}
+ if(pts.length>2){const l=fwd(L),q=fwd(R);L.length=0;for(const v of l)L.push(v);R.length=0;for(const v of q)R.push(v)}
  const f=p=>p[0].toFixed(1)+' '+p[1].toFixed(1),e=pts[pts.length-1],s=pts[0],fl=o.flat||'',r=q=>(q.w/2).toFixed(2);
  return'M'+L.map(f).join('L')+(/end|both/.test(fl)?'L':`A${r(e)} ${r(e)} 0 0 0 `)+f(R[R.length-1])+'L'+R.reverse().map(f).join('L')+(/start|both/.test(fl)?'L':`A${r(s)} ${r(s)} 0 0 0 `)+f(L[0])+'Z'};
 D.ribbon=(pts,who,o={})=>pts.length<2?null:tag(sv('path',{d:D.ribbonPath(pts,o),style:`fill:${ink(who,o)}`}),who,'tm-s'+(o.cls?' '+o.cls:''));
@@ -209,7 +220,10 @@ D.bumps=(x,xs,a,s)=>D.soft(xs.reduce((v,b)=>v+a*(b[1]??1)*Math.exp(-(((x-(b[0]??
    (the strand stops there, a grey hair runs on: draw D.away there); o.sw, o.hair: other weights. Round at both ends.
    Returns {els, pts}: pts lets threads and words find the strand. */
 D.strand=(x0,x1,y,who,o={})=>{const M=o.M||D.M(o.size),hair=o.hair??M.hair,SW=o.sw??M.sw,ramp=o.ramp??M.ramp,amp=o.amp??(o.crowd?Math.min(3.5,M.swell):M.swell),sp=o.spread??(o.crowd?Math.min(4,M.spread):M.spread),pts=[];
- for(let x=x0;;x=Math.min(x1,x+1.5)){let w=hair;
+ /* sampled only from where it can be seen: work that began long before the clock's start (one from the day before, at
+    00:10) would otherwise be a great many points far off to the left */
+ if(!Number.isFinite(x0)||!Number.isFinite(x1))return{els:[],pts};
+ for(let x=Math.min(x1,Math.max(x0,-64));;x=Math.min(x1,x+1.5)){let w=hair;
   for(const s of o.work||[]){const a=s.a,b=s.b??1e9;if(x<a-ramp||x>b+ramp)continue;const u=Math.min(sst((x-a)/ramp+1),s.b!=null?sst((b-x)/ramp+1):1);
    /* a run shorter than its two ramps (a session of a minute) keeps its whole swell, spread over the ramps */
    const env=s.b!=null&&b-a<2*ramp?u:(x>=a&&x<=b?sst((x-a)/ramp)*(s.b!=null?sst((b-x)/ramp):1):0);
@@ -308,7 +322,7 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
      under stays one piece. The piece laid again always reaches past its paper by a few px: no seam where they meet */
   for(const n of o.edges==='top'?[L0]:[...movers.filter(m=>m!==L0),L0]){const P=pts[n];if(!P)continue;
    const edge=P.filter(q=>q.x>=c-ew&&q.x<=c+ew).map(q=>({...q,w:q.w+2*M.edge*sst(Math.min(1,(ew-Math.abs(q.x-c))/4))})),reach=Math.min(rm,ew+Math.max(0,...edge.map(q=>q.w/2))+2),seg=P.filter(q=>q.x>=c-reach&&q.x<=c+reach);
-   if(seg.length<3)continue;(n===L0?tops:ue).push(tag(sv('path',{d:D.ribbonPath(edge,{flat:'both',upright:o.upright})}),null,'tm-s tm-edge'));(n===L0?overs:uo).push(D.ribbon(seg,n,{flat:'both',cls:'tm-over',upright:o.upright}))}}
+   if(seg.length<3)continue;if(edge.length>1)(n===L0?tops:ue).push(tag(sv('path',{d:D.ribbonPath(edge,{flat:'both',upright:o.upright})}),null,'tm-s tm-edge'));(n===L0?overs:uo).push(D.ribbon(seg,n,{flat:'both',cls:'tm-over',upright:o.upright}))}}
  /* the paper edges first, then the strands passing over: those moving under the others, then those moving into lane 0 */
  els.push(...ue,...uo,...tops,...overs);
  /* where someone joined: their ring on their lane */
@@ -336,7 +350,10 @@ D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
   const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:`stroke:${c};stroke-width:4`})]:[];
   return{line,end,d}}
  const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),k=(ye-ys)*.5,d=`M${f1(a.x)} ${f1(ys)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
- const line=[sv('path',{d,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
+ /* (the paper edge starts its own half width clear of the sender's strand, so its round end meets the strand's edge and
+    never cuts through a strand thinner than itself, a hair at 400; the thread itself stands on the strand) */
+ const hr=3*(down?1:-1),dh=`M${f1(a.x)} ${f1(ys+hr)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
+ const line=[sv('path',{d:dh,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
  const end=o.held?[D.wait(b.x,b.y,{hw:b.hw,M})]:[tag(sv('circle',{cx:f1(b.x),cy:f1(b.y),r:M.dot,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')];
  return{line,end,d}};
 /* SHARED-FILE THREAD: one file changed in two sessions. Grey and straight between the two strands at x, from the edge

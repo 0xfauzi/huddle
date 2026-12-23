@@ -295,7 +295,7 @@ body.bare header{display:none}
 .ns9{position:absolute;max-width:520px}.ns9.lab,.ns9.lab .nm9{text-align:right}.ns9 .nm9{display:block;margin:0;font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600}
 .ns9 p{margin:1px 0 0;font-size:16px;line-height:22px;overflow-wrap:anywhere}.ns9 small{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:6px}.ns9.act small{margin-top:10px}
 .ns9l{position:absolute;left:0;overflow:visible}.nsf9{position:relative}.nsf9 .rp9{margin-top:18px}
-.ft9{display:flex;gap:12px;align-items:flex-end;margin-top:14px;max-width:640px}.ft9 .f9{flex:1}
+.ft9{display:flex;gap:12px;align-items:flex-end;margin-top:14px;max-width:640px}.ft9 .f9{flex:0 1 420px;min-width:0}
 .wk9{margin:0 28px 6px;padding:14px 0 0;border-top:1px solid var(--rule)}.wk9 h2{margin:0 0 6px;font-size:15px;font-weight:600}.wk9 h2 .lnk{font-size:15px;color:var(--ink);font-weight:600}
 .wk9 ul{list-style:none;margin:10px 0 0;padding:0}.wk9 li{display:grid;grid-template-columns:120px 300px minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:8px 0;font-size:16px}.wk9 li span{color:var(--mid)}.wk9 li b{font-weight:600}.wk9 li .lnk{font-size:15px}.cv-before.wk9 .cv-older{margin-top:14px;font-size:16px;color:var(--mid)}
 .gw9h{color:var(--ink)}
@@ -468,8 +468,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 #start .lk9 .code9b.w{margin:8px 0 10px}#start .lk9 .code9b.w+.say{margin-top:0}
 /* None yet: its sentence stands as far under the options as the prototype's */
 #start .ra9f>.say:first-child{margin-top:4px}
-/* a field's line is the prototype's 2 px in the person's colour, focused or not: never a thick rule, never ink */
-#start .f9:focus{box-shadow:inset 0 -2px var(--mine,var(--ink))}
+/* a field's line is the prototype's 2 px in the person's colour, focused or not: never a thick rule, never ink; a name on its strand has the strand for its line, focused too */
+#start .f9:focus{box-shadow:inset 0 -2px var(--mine,var(--ink))}#start .me9.on9 .f9:focus{box-shadow:none}
 /* a refusal and the sentence under it wrap to one measure */
 #start .step9 .bad{max-width:56ch}
 /* on a phone a field keeps its 44 px target, grown upwards, so its words and its line stand where the prototype has them */
@@ -704,11 +704,17 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
 :is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
 /* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
-.pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}
+.pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}.pd9.nh9 .pdn.out:not(:disabled):hover{color:var(--mid)}
 /* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
 .repo9 code{font-family:Spline,ui-monospace,monospace;line-height:21px}:is(#side,#side9) p.g9n{line-height:21px}.rf9r .f9,.rf9r .lnk{font-size:15px;line-height:20px}
 /* a field for a path or a repository: its hint is a sentence, in the page's face; only what is typed is mono */
 .f9.mono::placeholder{font-family:Host,sans-serif;letter-spacing:0}
+/* a filled pill on the day and its panel stays ink under the pointer: black is what waits, never a grey (proj-end) */
+:is(#proj,#side) .k:not(.o):not(.idle):not([disabled]):hover{opacity:1}
+/* what follow.js says of a session (watch it until, only you see it in full) is a line of its own under what is true now */
+#cv .en>.dw9{flex-basis:100%}
+/* a project made just now says so in the panel's lede, at the prototype's 16/22 (?p9=proj-made) */
+#side .as.as9new{font-size:16px;line-height:22px;margin:0 0 4px}
 /* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
 .nw.sm{border-left:0}.nw.sm b{transform:translateX(-100%)}
 
@@ -733,6 +739,13 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .stop .k{white-space:nowrap}.end{gap:6px 10px}.end b{flex:none}#map.x9m .end span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* the black box's buttons stand clear of its last line, as in the prototype */
 .stop.x9b .btns{margin-top:20px}
+/* one left edge in the column: its label, headline, grey lines and each note's colour rule start at the column's x (p8) */
+#map.x9m #todo .q{margin-left:0}#map.x9m.tiny .extra{margin-left:0}
+/* What was run, the newest turn: the command and how it went as every turn's, then one underlined word; what it printed,
+   opened, is the only mono, under a hairline as the Turn page's output */
+.ran .lnk.run9{display:block;margin-top:2px;font-size:14px;line-height:19px;color:var(--mid)}
+@media(max-width:560px){.ran .lnk.run9{min-height:24px}}
+.ran pre.run9{margin:8px 0 0;padding:0 0 0 12px;border-left:1px solid var(--rule);font-size:13px;line-height:18px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}
 
 
 /* ---------- write.js: later additions ---------- */
@@ -1197,7 +1210,9 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
 /* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */
-.tm-acts.big:not(.nar){flex-wrap:nowrap;justify-content:flex-start;gap:6px 18px}.tm-acts.big .tm-find{flex:0 1 128px;min-width:0}.tm-acts.big:not(.nar)>.lnk{flex:none}
+.tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:flex-end;gap:5px 18px}.tm-acts.big .tm-find{flex:1 1 88px;width:88px;min-width:0;max-width:128px}
+.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:18px;align-items:baseline;justify-content:flex-end}
+.tm-acts.big:not(.nar)>.tm-g:first-child{flex:1 0 auto}.tm-acts.big:not(.nar) .lnk{flex:none}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
 .tm-sn span{font-weight:400}

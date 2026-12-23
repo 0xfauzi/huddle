@@ -180,7 +180,7 @@ impl Daemon {
             "peek" => {
                 let Some(b) = parse::<ReadBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
                 match self.peek_words(&b.link).await {
-                    Ok((team, person)) => reply_json(json!({ "team": team, "person": person })),
+                    Ok((team, person, rank)) => reply_json(json!({ "team": team, "person": person, "rank": rank })),
                     Err(e) => reply_json(json!({ "error": format!("{e:#}"), "refusal": invite::refusal(&e, true) })),
                 }
             }

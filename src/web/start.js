@@ -41,10 +41,13 @@ const home=()=>{if(HUD.state?.team){ui.read=null;ui.text='';ui.err=null;HUD.nav.
 const go=(step,o={})=>{Object.assign(ui,o);ui.step=step;C.redraw();requestAnimationFrame(()=>{const f=C.$('#p9 [data-first]');if(f)f.focus({preventScroll:true});else C.$('#p9 h1')?.focus({preventScroll:true})})};
 /* your colour. Nobody is drawn in ink: black is only for what waits for you. In a team: the team's. Before: the colour
    the first screen gave this computer (the first colour, which the first person in a team takes), kept while starting
-   or joining; for words of one's own other computer, that person's colour when this page knows it. Joining a team
+   or joining; for words of one's own other computer, that person's colour: the computer that made the words says
+   where they stand in the order people joined, and the first eight take the first eight colours (D.teamColours), so
+   it is known before the team answers; a later one's colour depends on the whole team and keeps the first colour until
+   it answers. Joining a team
    someone else started, the colour follows the order people joined, which the link does not carry: the strand keeps
    the first screen's colour until the team answers, then turns to its own once (joinedTime). */
-const mine=()=>{const me=HUD.state?.me,own=ui.read?.kind==='me'?ui.read.name:null;return me&&D.LOOK[me]?D.col(me):own&&D.LOOK[own]?D.col(own):'var(--p0)'};
+const mine=()=>{const me=HUD.state?.me,own=ui.read?.kind==='me'?ui.read.name:null,rank=ui.read?.kind==='me'?ui.read.rank:null;return me&&D.LOOK[me]?D.col(me):own&&D.LOOK[own]?D.col(own):rank!=null&&rank<8?`var(--p${rank})`:'var(--p0)'};
 /* motion comes once, on the first draw of a step: a redraw soon after (the team read again, a resize) goes on from where
    the motion is, never from its start, and later ones draw still */
 const anim={t:0},since=()=>performance.now()-anim.t;
@@ -104,7 +107,7 @@ async function read(){const t=ui.text.trim();if(!t)return;const n=++readN;const 
  /* four words: the computer that made them says, before joining, which team and whether they are for another computer
     of one person's (then this one joins as them, with no name to type); nothing is used by asking */
  if(r.kind==='words'&&API.peekWords){ui.read.asking=true;go('read');const p=await quiet(API.peekWords(t));if(n!==readN||ui.step!=='read')return;ui.read.asking=false;
-  if(p.ok){ui.read.team=p.team||null;if(p.person){ui.read.kind='me';ui.read.name=p.person}go('read')}
+  if(p.ok){ui.read.team=p.team||null;if(p.person){ui.read.kind='me';ui.read.name=p.person;ui.read.rank=Number.isInteger(p.rank)?p.rank:null}go('read')}
   else if(p.why==='used'||p.why==='old')go(p.why,{read:null,err:{msg:p.error}});else C.redraw();return}
  go('read')}
 /* a refusal here has its own step that says it in the page's words: Huddle's own sentence is not announced over it */

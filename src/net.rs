@@ -279,10 +279,13 @@ enum JoinReply {
     Err {
         error: String,
     },
-    /// The answer to a `peek`: the team, and the person the invite is for when it was made for their own computers.
+    /// The answer to a `peek`: the team, and the person the invite is for when it was made for their own computers,
+    /// with their place in the order people joined (0 for the first), which gives their colour on the page.
     Peek {
         team: String,
         person: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rank: Option<usize>,
     },
 }
 
@@ -1113,7 +1116,7 @@ pub async fn peek(
     peer: &EndpointAddr,
     req: &JoinRequest,
     wait: Duration,
-) -> Result<(String, Option<String>)> {
+) -> Result<(String, Option<String>, Option<usize>)> {
     let attempt = || async {
         let conn = endpoint.connect(peer.clone(), JOIN_ALPN).await?;
         let (mut send, mut recv) = conn.open_bi().await?;
@@ -1130,7 +1133,7 @@ pub async fn peek(
             Ok(Err(e)) if unpublished(&e) && tokio::time::Instant::now() + Duration::from_secs(2) < deadline => {
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
-            Ok(Ok(JoinReply::Peek { team, person })) => return Ok((team, person)),
+            Ok(Ok(JoinReply::Peek { team, person, rank })) => return Ok((team, person, rank)),
             Ok(Ok(JoinReply::Err { error })) => bail!(error.replace(char::is_control, " ")),
             Ok(Ok(JoinReply::Ok { .. })) => bail!("the computer that made the words answered a read as a join"),
             Ok(Err(e)) => return Err(e),
@@ -1227,7 +1230,7 @@ impl ProtocolHandler for JoinProto {
             let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
             let (reply, joined) = if req.peek {
                 match daemon.peek_invite(&req) {
-                    Ok((team, person)) => (JoinReply::Peek { team, person }, false),
+                    Ok((team, person, rank)) => (JoinReply::Peek { team, person, rank }, false),
                     Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
                 }
             } else {

@@ -595,7 +595,9 @@ function teamPost(c, what, b) {
     case 'peek': { const text = String(b.link || '').trim(), w = W.words[text];
       if (!w || W.offline) return refused("couldn't reach the machine that made the invite (is it online?)", 'unanswered');
       if (w.used) return refused('this invite was already used; ask for a new one', 'used');
-      return { team: w.team, person: w.kind === 'me' ? w.person : null }; }
+      // as Huddle: whose own computers they are for, and that person's place in the order people joined (their colour)
+      const ps = [...(W.teams[w.team]?.people || [])].sort((a, b) => (a.joined || 0) - (b.joined || 0) || (a.name < b.name ? -1 : 1)), rank = ps.findIndex(p => p.name === w.person);
+      return { team: w.team, person: w.kind === 'me' ? w.person : null, rank: w.kind === 'me' && rank >= 0 ? rank : null }; }
     case 'join': {
       const text = String(b.link || '').trim(), r = holds(text); if (r.error) return r;
       const w = r.kind === 'words' ? W.words[text] : null;

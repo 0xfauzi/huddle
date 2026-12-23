@@ -73,7 +73,9 @@ async function floop(F){while(F.on){let r=null;try{r=await A.follow(F.person,F.s
   for(const e of r.events||[])if(!F.events.some(x=>x.id===e.id))F.events.push(e);for(const c of r.content||[])if(!F.content.some(x=>x.id===c.id))F.content.push(c);
   F.cur=r.cursor||F.cur;F.until=r.until;F.host=r.host;F.from=F.from||r.from;
   if(F.events.length+F.content.length!==n0||was!==F.lostAt||!F.seen){F.seen=1;C.redraw()}}}
-function follow(person,sid){const k=person+'/'+sid;let F=FOL.get(k);if(F&&F.on)return F;F={person,sid,on:true,at:Date.now(),events:[],content:[],cur:null,ended:null};FOL.set(k,F);for(const[k2,G]of FOL)if(k2!==k&&G.on){G.on=false;G.ended={at:Date.now(),why:'other'}}floop(F);return F}
+/* following again (after a stop, or once hosting ended): what this page already saw in full stays seen, so those turns keep
+   their words and are not "before you followed" */
+function follow(person,sid){const k=person+'/'+sid;let F=FOL.get(k);if(F&&F.on)return F;const old=F;F={person,sid,on:true,at:Date.now(),events:old?old.events.slice():[],content:old?old.content.slice():[],cur:null,ended:null};FOL.set(k,F);for(const[k2,G]of FOL)if(k2!==k&&G.on){G.on=false;G.ended={at:Date.now(),why:'other'}}floop(F);return F}
 function unfollow(F){F.on=false;F.ended={at:Date.now(),why:'you'};A.followStop().then(r=>C.say(r.said||'You no longer follow it.')).catch(()=>{});C.redraw()}
 
 /* ================================================================ reading a session's turns */
@@ -137,7 +139,7 @@ function followTurns(F,St){const ev=F.events.filter(e=>e.kind!=='overlap').sort(
   if(T.grey){const n=st.length;T.text=F.auto?'Before you joined':'Before you followed';T.sub=n?`${NUM[n]||n} step${n===1?'':'s'}`:x.end?'It answered':null;T.said='';T.before=1}
   else if(!T.said&&x.end&&x.end<F.at)T.before=1;
   const bk=backFrom(F.sid),nx=out[i+1]?.seq??Infinity,lastAt=nx<Infinity?0:Math.max(x.at,...ev.filter(e=>e.seq>=x.seq).map(e=>e.at));
-  const freed=bk&&out.some(y=>y!==x&&y.at>bk.at&&y.end&&y.steps.length);
+  /* tools ran again (a later turn ended with its steps): the halt is over. A turn the halt ended, with turns after it, stays so; the newest turn is halted only while no turn has run its tools since */const later=out.some(y=>y.at>x.at),freed=bk&&out.some(y=>y!==x&&y.at>bk.at&&(!later||y.at<x.at)&&y.end&&y.steps.length);
   if(!x.end&&bk&&!freed&&ag==='Claude Code'&&x.steps.length&&x.steps.at(-1).w.out!=null&&x.at>=bk.at-60000){T.st='';T.how='halted';T.ran=[x.steps.at(-1).w.t,'Stopped',`Huddle ended this turn after its tool call: ${F.person} had taken the wheel back.`]}
   /* what it does now, only while its last step has not come back: once the run row says how it went, one state */
   if(T.st==='works'&&x.steps.length&&st.at(-1).w.out==null)T.doing=(st.at(-1).tool==='Bash'?'Running ':'')+String(st.at(-1).w.t||'').slice(0,60);
@@ -326,9 +328,9 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
   return{box:suggestBox(M),err:err?.text}}
  if(j&&j.joined===false&&!F?.on&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid)||inOut(sid)?.to)){const at=inOut(sid)?.to||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
   return box(`Since ${hm(at)}`,stop?`${host} stopped hosting ${label}.`:`You are not in ${label} now.`,[stop?`You are no longer in it, and nothing you write reaches ${ag}. What you saw stays on this page until you leave it.${may?' You may still follow it in full.':''}`:String(j.why||'').replace(/^./,c=>c.toUpperCase())+(/\.$/.test(j.why||'')?'':'.'),err?.text],
-   stop&&may?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()},'k o')]:[may?lnk('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
+   stop&&may?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{follow(host,sid);C.redraw()},'k o')]:[may?lnk('Follow it',()=>{follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
  if(F){
-  if(F.ended)return box(`Since ${hm(F.ended.at)}`,F.ended.why==='taken'?`${host} took back your right to watch in full.`:'You stopped following.',[F.ended.why==='taken'?`You no longer follow ${label}. What you saw stays on this page until you leave it.`:`${host} was told. What you saw stays on this page until you leave it; Huddle does not keep it.`],F.ended.why!=='taken'?btn('Follow it again',()=>{FOL.delete(F.person+'/'+sid);follow(host,sid);C.redraw()},'k o'):null);
+  if(F.ended)return box(`Since ${hm(F.ended.at)}`,F.ended.why==='taken'?`${host} took back your right to watch in full.`:'You stopped following.',[F.ended.why==='taken'?`You no longer follow ${label}. What you saw stays on this page until you leave it.`:`${host} was told. What you saw stays on this page until you leave it; Huddle does not keep it.`],F.ended.why!=='taken'?btn('Follow it again',()=>{follow(host,sid);C.redraw()},'k o'):null);
   if(F.lostAt)return box(`Since ${hm(F.lostAt)}`,`${host}\u2019s computer does not answer.`,[`It may be asleep. You still follow ${label}: what happens there shows here once it answers again.`],btn('Stop following',()=>unfollow(F),'k o'));
   const lt=St.turns.at(-1),before=St.turns.filter(t=>t.before).length;
   if(M.s?.hosted&&!j?.joined)return box(`You follow it since ${hm(F.at)}`,`${host} hosts ${label} now.`,[`Join it, and you read what ${ag} says too and may suggest; ${host} copies into ${ag} what ${host} wants.`,err?.text],lnk('Stop following',()=>unfollow(F)),btn('Join it',()=>joinIt(M),'k'));
@@ -430,6 +432,8 @@ S.feed=St=>{ME=C.me();const sid=St.sid,s=sessOf(sid),own=s?s.mine:!!leftOf(sid);
  const runs=p=>{const l=M.lanes.find(x=>x.p===p);if(!l||l.may||l.to||(l.follow&&F?.ended))return false;if(own)return p===me()?!M.agentEnd:l.follow?true:!!M.Hh;return p===M.host?!M.s?.end&&!M.lost:!!(M.j?.joined||F?.on)};
  St.x9={kind:M.kind,
   runs,skip:p=>!!M.lanes.find(x=>x.p===p)?.may,
+  /* ended by a decision (a process left over, ended from the page): the strand runs on to now like the others and stands cut there (D.cut) */
+  cut:p=>own&&p===me()&&said(sid)?.kind==='ended-left',
   end:p=>{const r=own?hostEnd(M,p):guestEnd(M,p);if(r&&innerWidth<560)r.phrase=short(r.phrase);return r},
   where:()=>null,
   /* a phone's width: the room the longest strand end needs on one line (its name, 6 px, its words, the dots before) */
@@ -458,6 +462,7 @@ function side(M,St,N,X){const own=M.kind==='host',b=own?hostSide(M):guestSide(M,
 /* on the braid: who may come in and is not here now stands as an open ring (expected) at the end of their lane, the
    ring of draw.js. A restart is said in the column and the black box, not drawn across the turns. */
 function marks(M,St,k){const{Q,lab,endOf,yy,ww}=k;
+ for(const l of M.lanes.filter(l=>St.x9.cut(l.p))){const e=endOf?.[l.p];if(!e||e[1]<=e[0])continue;const r=ww(l.p,e[1])/2;Q.append(D.cut(e[1]+r+2,yy(l.p,e[1]),{half:r+5}))}
  for(const l of M.lanes.filter(l=>l.may)){const e=C.$(`#ends [data-p="${CSS.escape(l.p)}"]`),y=e?parseFloat(e.style.top):NaN;if(isFinite(y))Q.append(D.ring(lab-4,y,l.p))}
  /* who left (or a host Huddle no longer reaches): a ring just past the round end of their strand */
  for(const l of M.lanes.filter((l,i)=>!l.may&&(i||M.lost)&&!St.x9.runs(l.p))){const e=endOf?.[l.p];if(!e||e[1]<=e[0])continue;const x=e[1]+ww(l.p,e[1])/2+6;Q.append(...D.away(x,yy(l.p,x),l.p,{}))}}

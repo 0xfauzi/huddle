@@ -264,20 +264,35 @@ impl Daemon {
     }
 
     /// What an invite is, asked by someone who holds it, without using it (`net::peek`): the team's name, and whose own
-    /// computers it is for.
-    pub fn peek_invite(&self, req: &JoinRequest) -> Result<(String, Option<String>)> {
+    /// computers it is for, with that person's place in the order people joined: the page draws the new computer in
+    /// their colour before it is in. The order is the page's (`/api/people`): first let in, then by name.
+    pub fn peek_invite(&self, req: &JoinRequest) -> Result<(String, Option<String>, Option<usize>)> {
         let team = self.team_state().ok_or_else(|| anyhow!("this machine is not in a team any more"))?;
         if !req.team.is_empty() && req.team != team.id {
             bail!("this invite is for a different team");
         }
         let person = team.peek(&req.secret)?;
-        Ok((team.shown_name(), person))
+        let rank = person.as_ref().and_then(|p| {
+            let mut first: HashMap<&str, i64> = HashMap::new();
+            for s in team.members.values() {
+                let f = first.entry(s.body.person.as_str()).or_insert(i64::MAX);
+                if let Some(a) = team.admissions.get(&s.body.endpoint.to_string()) {
+                    *f = (*f).min(a.body.ts);
+                }
+            }
+            // Never let in (an older record): first, as the page sorts a person with no time.
+            let mut order: Vec<(i64, &str)> =
+                first.into_iter().map(|(n, at)| (if at == i64::MAX { 0 } else { at }, n)).collect();
+            order.sort();
+            order.iter().position(|(_, n)| n == p)
+        });
+        Ok((team.shown_name(), person, rank))
     }
 
     /// Reads four words at the computer that made them, before joining: which team, and whether they were made for
     /// another computer of one person's (`huddle invite --me`), so the page asks for no name it would refuse. Nothing is
     /// used. From a key of its own, so it never stands in for this computer on the network.
-    pub(super) async fn peek_words(&self, text: &str) -> Result<(String, Option<String>)> {
+    pub(super) async fn peek_words(&self, text: &str) -> Result<(String, Option<String>, Option<usize>)> {
         let invite::Invitation::Words(code) = invite::read(text)? else { bail!("{}", invite::NOT_AN_INVITE) };
         let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
         let req = JoinRequest {
