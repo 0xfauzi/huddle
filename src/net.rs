@@ -1876,7 +1876,10 @@ impl Net {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
                     let has = rem.presence.has(crate::joined::FEATURE)
                         && !crate::paths::test_no_feature(crate::joined::FEATURE);
-                    note_feature(&mut self.joined_links.lock().unwrap(), peer, link, current, has);
+                    if note_feature(&mut self.joined_links.lock().unwrap(), peer, link, current, has) {
+                        // A join of this machine's that ended only because the link closed is made again.
+                        daemon.joined_link_up(&peer);
+                    }
                     let has =
                         rem.presence.has(crate::live::FEATURE) && !crate::paths::test_no_feature(crate::live::FEATURE);
                     note_feature(&mut self.live_links.lock().unwrap(), peer, link, current, has);
