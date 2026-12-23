@@ -61,7 +61,8 @@ const lab=s=>{if(NAMED[s?.id])return NAMED[s.id];let l=String(s?.label||'');cons
  if(l)return l;const repo=String(s?.repo||'').split('/').pop();return repo||C.agentName(a)||'a session'};
 /* What a session is about, in one sentence: what it says it is doing (`huddle status`), else, in a session you are in,
    what was first asked in it. A teammate's prompts are never shown. */
-function about(s){if(s.line?.kind==='status')return s.line.text;
+function about(s){/* (a run after the session went live again: only what is said of it now, or asked in it) */if(s.again)return(WT?.sessions||[]).find(x=>x.person===s.person&&x.activity===s.sid)?.doing||s.strand?.asks?.[0]?.text||null;
+ if(s.line?.kind==='status')return s.line.text;
  const w=(WT?.sessions||[]).find(x=>x.person===s.person&&(x.activity===s.id||x.name===s.label));if(w?.doing)return w.doing;
  const a=s.strand?.asks?.[0]?.text;if(a)return a;if(s.mine&&s.line?.kind==='prompt')return s.line.text;
  /* else what it changed, as the prototype says it ("Changed ci.yml and Cargo.toml.") */
@@ -69,7 +70,7 @@ function about(s){if(s.line?.kind==='status')return s.line.text;
 /* each person's sessions over the 13 days, cut at local midnights into one [first, last] a day, and the together stretches */
 function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(null);if(!DAYS)return{hist,tog};
  const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);/* a session of one moment counts too */if(t>=f)(arr[i]||(arr[i]=[])).push([f,t])}};
- for(const s of DAYS.sessions||[])if(s.person===name){put(hist,s.start,s.end??Date.now());for(const[a,b]of s.together||[])put(tog,a,b)}
+ for(const s of DAYS.sessions||[])if(s.person===name){/* (a session that went live again later: its runs, not the night between) */for(const[a,b]of RUNS.get(s.id)||[[s.start,s.end??Date.now()]])put(hist,a,b);for(const[a,b]of s.together||[])put(tog,a,b)}
  for(let i=0;i<13;i++)if(hist[i]){const r=hist[i];hist[i]=[[Math.min(...r.map(x=>x[0])),Math.max(...r.map(x=>x[1]))]]}
  return{hist,tog}}
 /* the days Huddle keeps (GET /api/team/days) and today: whether a person had a session that reached Huddle, this
@@ -100,7 +101,7 @@ function ropesOf(V,names,now,m0){const out=[];
   for(const e of mem.values())if(e.name!==s.person)e.watch=!drive.some(d=>d[1]===e.name);
   const until={},grant={};for(const g of ACC?.grants||[])if(g.right==='drive'&&g.live&&(!g.session||g.session===s.id)){const who=g.given?g.grantee:g.got?C.me():null;if(who&&mem.has(who)){until[who]=g.expires_at;if(g.given)grant[who]=g.id}}
   out.push({id:s.id,label:lab(s),text:about(s),host:s.person,agent:s.agent,start:s.start,end,over:over(s),members:[...mem.values()],drive,until,grant,
-   turns:(st.turns||[]).map(t=>t.at),moments:K.moments(s.start,s.bucket_ms||60000,s.activity),
+   turns:(st.turns||[]).map(t=>t.at),moments:K.moments(s.t0??s.start,s.bucket_ms||60000,s.activity),
    asks:(st.asks||[]).map(a=>[a.at,a.by&&mem.has(a.by)?a.by:s.person,a.text])})}
  return out}
 /* The name a session goes by where Huddle saw it said: what it is called among sessions now (its presence), or, for a
@@ -120,7 +121,30 @@ function sessionNames(V,now){const N={},ss=V.sessions||[];
    view, which stays live, wins wherever both hold a session or a message. */
 function withEve(V){if(!EVE)return V;const sid=new Set((V.sessions||[]).map(s=>s.id)),mid=new Set((V.messages||[]).map(m=>m.id));
  return{...V,sessions:[...(V.sessions||[]),...(EVE.sessions||[]).filter(s=>!sid.has(s.id))],messages:[...(V.messages||[]),...(EVE.messages||[]).filter(m=>!mid.has(m.id))]}}
-function model(){const me=C.me(),V=withEve(C.view()||{sessions:[],messages:[],waiting:[]}),now=Date.now(),days=K.days(now);
+/* A live session that stopped and went live again later (its host's laptop shut at 23:09, Go live the next morning) is
+   two runs, not one band through the night: each run from where its host came in to where they left (the host's own
+   join and leave marks), the next from where they came in again; where this computer has not heard that join yet,
+   from when the session was last heard of while it runs again. A run keeps the marks, drivers, turns and asks of its
+   own stretch. The run that goes on keeps the session's id; an earlier run is id~n, opened as the session itself. */
+const GAP=5*60000;let RUNS=new Map;
+function runsOf(s){const st=s.strand;if(!st)return[s];
+ const hm=(st.marks||[]).filter(m=>m.person===s.person&&(m.kind==='joined'||m.kind==='left')).sort((a,b)=>a.at-b.at);
+ if(!hm.some(m=>m.kind==='left'))return[s];
+ const rs=[];let a=s.start;
+ for(const m of hm){if(m.kind==='left'&&a!=null){rs.push([a,m.at]);a=null}else if(m.kind==='joined'&&a==null)a=m.at}
+ if(a==null&&(s.live||s.hosted)&&rs.length&&(s.last_at||0)>rs.at(-1)[1]+GAP)a=s.last_at;
+ if(a!=null)rs.push([a,null]);else if(rs.length)rs[rs.length-1][1]=s.end??rs.at(-1)[1];
+ /* (a stop of a few minutes, Huddle started again, is no break) */
+ const R=[];for(const r of rs){const q=R.at(-1);if(q&&q[1]!=null&&r[0]-q[1]<GAP)q[1]=r[1];else R.push([...r])}
+ if(R.length<2)return[s];
+ const inR=(t,[x,y])=>t>=x-1000&&(y==null||t<=y+1000);
+ return R.map((r,i)=>{const last=i===R.length-1,f=q=>(q||[]).filter(x=>inR(Array.isArray(x)?x[0]:x.at,r));
+  return{...s,id:last?s.id:s.id+'~'+i,sid:s.id,t0:s.start,start:r[0],end:last?s.end:r[1],last_at:last?s.last_at:r[1],live:last&&s.live,hosted:last&&s.hosted,again:i>0,
+   overlaps:(s.overlaps||[]).filter(o=>inR(o.at,r)),strand:{...st,marks:f(st.marks),drivers:f(st.drivers),turns:f(st.turns),asks:f(st.asks)}}})}
+/* the run of a session a message or a file belongs to, by its time */
+const runAt=(V,id,at)=>{if(!id)return id;const q=(V.sessions||[]).filter(s=>(s.sid||s.id)===id);if(q.length<2)return id;return(q.find(s=>at>=s.start-1000&&(s.end==null||at<=s.end+1000))||q.at(-1)).id};
+function model(){const me=C.me(),V0=withEve(C.view()||{sessions:[],messages:[],waiting:[]}),V={...V0,sessions:(V0.sessions||[]).flatMap(runsOf)},now=Date.now(),days=K.days(now);
+ RUNS=new Map;for(const x of V.sessions)if(x.sid)RUNS.set(x.sid,[...(RUNS.get(x.sid)||[]),[x.start,x.end??now]]);
  /* a day does not end at midnight: a session still on at midnight starts today's clock at its own hour (clock.js
     K.first), and whatever else happened from that hour on (a session that ended at 23:10, a message) is today's too */
  /* (today's first work: a session, or someone coming in today) */
@@ -130,13 +154,13 @@ function model(){const me=C.me(),V=withEve(C.view()||{sessions:[],messages:[],wa
  const names=new Set(shown.map(p=>p.name));
  const ropes=names.size>1?ropesOf(V,names,now,m0):[],rid=new Set(ropes.map(r=>r.id));
  const people=shown.map(p=>{const H=history(p.name,days),last=p.online?null:Math.max(0,...p.machines.map(m=>m.seen||0))||null;
-  const solos=(V.sessions||[]).filter(s=>s.person===p.name&&!rid.has(s.id)&&(ended(s,now)??now)>=m0).map(s=>({id:s.id,label:lab(s),text:about(s),start:s.start,end:ended(s,now),ended:ended(s,now)!=null,over:over(s),live:!!s.live,agent:s.agent,mmachine:s.machine,oments:K.moments(s.start,s.bucket_ms||60000,s.activity),turns:(s.strand?.turns||[]).map(t=>t.at)})).sort((a,b)=>a.start-b.start);
+  const solos=(V.sessions||[]).filter(s=>s.person===p.name&&!rid.has(s.id)&&(ended(s,now)??now)>=m0).map(s=>({id:s.id,label:lab(s),text:about(s),start:s.start,end:ended(s,now),ended:ended(s,now)!=null,over:over(s),live:!!s.live,agent:s.agent,machine:s.machine,moments:K.moments(s.t0??s.start,s.bucket_ms||60000,s.activity),turns:(s.strand?.turns||[]).map(t=>t.at)})).sort((a,b)=>a.start-b.start);
   return{name:p.name,me:p.name===me,online:p.online||p.name===me,last,joined:p.joined||0,removed:typeof p.removed==='number'?p.removed:p.removed?now:null,by:p.by,hist:H.hist,tog:H.tog,solos,machines:p.machines,src:p}});
  const sid=new Set((V.sessions||[]).map(s=>s.id));
- const msgs=(V.messages||[]).filter(m=>m._from&&m.to_session&&sid.has(m._from)&&sid.has(m.to_session)&&m.at>=m0).map(m=>({id:m.id,from:m._from,to:m.to_session,at:m.at,held:m.stage==='held',who:String(m.from).split('/')[0],
+ const msgs=(V.messages||[]).filter(m=>m._from&&m.to_session&&sid.has(m._from)&&sid.has(m.to_session)&&m.at>=m0).map(m=>({id:m.id,from:runAt(V,m._from,m.at),to:runAt(V,m.to_session,m.at),at:m.at,held:m.stage==='held',who:String(m.from).split('/')[0],
   /* held for whom: only a message held for this person waits for them (black); one they sent that is held at another's is not */
   forMe:(V.sessions||[]).find(s=>s.id===m.to_session)?.person===me}));
- const files=[];for(const s of V.sessions||[])for(const o of s.overlaps||[])if(sid.has(o.session)&&s.id<o.session&&o.at>=m0)files.push({a:s.id,b:o.session,at:o.at,file:o.file});
+ const files=[];for(const s of V.sessions||[])for(const o of s.overlaps||[]){const b=runAt(V,o.session,o.at);if(sid.has(o.session)&&(s.sid||s.id)<o.session&&o.at>=m0)files.push({a:s.id,b,at:o.at,file:o.file})}
  /* a young team: its first three days, drawn on its own clock */
  const start=Math.min(...shown.map(p=>p.joined||now));
  const young=now-start<3*DAY;
@@ -379,7 +403,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
  const groups=G.order(M,me);
- const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,onName:openName,onSession:id=>HUD.nav.session(id),flash:ui.flash});
+ const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,onName:openName,onSession:id=>HUD.nav.session(String(id).replace(/~\d+$/,'')),flash:ui.flash});
  if(!narrow&&!panel){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
   if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else if(narrow)sec.append(acts);/* (narrow, the line of links stays between the waits and the axis, a panel open or not) */
  sec.append(Gr.stage);
