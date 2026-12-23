@@ -82,6 +82,8 @@ function ropesOf(V,names,now,m0){const out=[];
 function sessionNames(V,now){const N={},ss=V.sessions||[];
  for(const w of WT?.sessions||[]){const s=w.activity?ss.find(x=>x.id===w.activity):null;if(s&&w.name)N[s.id]=w.name}
  const fromOf=m=>{if(m.from_session)return m.from_session;const[who,nm]=String(m.from||'').split('/');
+  /* what a person wrote themselves (terminal@computer: from the page or `send`) comes from no session of theirs */
+  if(/^terminal(@|$)/.test(nm||''))return null;
   const at=ss.filter(s=>s.person===who&&s.start<=m.at&&(s.end??s.last_at??now)>=m.at-60000);
   const by=at.find(s=>s.label===nm||lab(s)===nm);return(by||(at.length===1?at[0]:null))?.id||null};
  for(const m of V.messages||[]){const f=fromOf(m),nm=String(m.from||'').split('/')[1];m._from=f;if(f&&nm&&!N[f])N[f]=nm}
