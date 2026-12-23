@@ -1343,7 +1343,7 @@ impl Daemon {
                     "approve" => crate::grant::Right::Approve,
                     _ => return refuse(StatusCode::BAD_REQUEST),
                 };
-                confirm(self.grant_issue(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
+                confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             _ => match path.strip_prefix("/api/team/") {

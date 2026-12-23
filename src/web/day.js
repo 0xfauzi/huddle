@@ -16,7 +16,8 @@ S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const pl=C.$('#plist');if(pl&&HUD.state?.team&&!pl.querySelector('.p9n'))pl.append(h('button',{cls:'p9n',on:()=>HUD.nav.place('newproj')},'New project'));
  const mineAny=(C.view()?.projects||[]).some(p=>p.people.some(q=>q.me));
- if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length)cv.hidden=true;const wh=C.$('#who',V);if(wh)wh.hidden=true;return}
+ if(P.loose&&!mineAny&&HUD.state?.team){V.prepend(none());const cv=C.$('#cv',V),R=ranRows();if(cv&&R?.rows?.length){cv.hidden=true;/* the repository rows draw what Earlier would list: one drawing, no table under it */C.$('#past',V)?.remove()}const wh=C.$('#who',V);if(wh)wh.hidden=true;/* the headline is the title: no second title line above it (design3 ?p9=proj-none) */if(pl)pl.hidden=true;return}
+ if(pl)pl.hidden=false;
  if(P.loose)return;
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
@@ -49,7 +50,8 @@ function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RA
 function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz==='tiny',me=C.me(),col=D.col(me),K=HUD.clock,now=Date.now();
  const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:70):W*(mode==='none'?.6:.56))),knot=o.knot||nowX+(narrow?40:110);
  const c=K.make(labW,nowX,{now,hist:Math.round((nowX-labW)*.45),gap:tiny?10:26,t0:K.first(now,rows.flatMap(r=>r.today.map(t=>t[0])))});
- const P=narrow?74:72,y0=narrow?86:62,n=rows.length,Hh=y0+(n-1)*P+(narrow?40:46),yP=y0+(n-1)*P/2;
+ const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed ones bend onto a row's line (THEME 3): into the new session on a row of its own under the folders;
+    into a project on the middle row's line, or under the only one */below=mode==='project'&&(o.slot||n<2),yP=(below?y0+n*P:y0+Math.ceil((n-1)/2)*P)+(narrow?18:0),Hh=y0+(n-1+(below?1:0))*P+(narrow?40:46);
  const box=h('div',{cls:'rp9',css:`height:${Hh}px`}),svg=C.sv('svg',{width:W,height:Hh,'aria-hidden':'true',class:'tm-ink'}),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});
  svg.append(gB,gM,gT);box.append(svg);K.axis(box,c,{tiny});K.lines(gB,c,24,Hh-10);
  const ty=i=>y0+i*P+(narrow?18:0);
@@ -65,7 +67,7 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
   if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
  rows.forEach((r,i)=>{const y=y0+i*P,top=`left:0;top:${y-(narrow?22:23)}px`,lab=[h('b',{cls:'mono',title:r.n.length>25?r.n:null},r.n.length>25?r.n.slice(0,24)+'\u2026':r.n),h('span',{},r.c)];
-  if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),'aria-label':r.n.length>25?`${r.n}${r.c?', '+r.c:''}`:null,on:()=>{o.pick?.(r)}},...lab));
+  if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),'aria-label':r.n.length>25?`${r.n}${r.c?', '+r.c:''}`:null,on:e=>{ui.kb=!e.detail;o.pick?.(r)}},...lab));
   else{box.append(h('div',{cls:'rp9-r',css:top},...lab));
    /* today's sessions stay a press away: each stretch of the strand opens its session */
    for(const[a,b,s]of r.today){const xa=c.X(a),xb=b==null?c.nowX:c.X(b),w=Math.max(16,xb-xa);
@@ -158,8 +160,9 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]} wait for ${apw} to say yes, up to ${wt}.`);
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
  const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
+ /* with no rule, only the sentence and its pick: the line about rules on this computer waits until a rule exists */
  return[s,wc,
-  h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
+  g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
 /* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside
@@ -182,7 +185,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
  const sec=h('section',{cls:'nsec'+(fold?' fold':''),id:'newsess','aria-label':'New session'});
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
- const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:()=>{ui.picking=fold?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
+ const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail)requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
@@ -190,9 +193,10 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
  if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
- else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-460)}px;top:124px;width:${Math.min(460,nx)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
- /* with a panel open the day's right column is under it: Start it and its note stand side by side under the line, the note on two lines */if(side&&!sm)act.classList.add('side');
- if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab,act);if(!fold)sec.append(line)}
+ else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';if(!side)act.style.cssText=`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ /* with a panel open the day's right column is under it: Start it and its note stand under the sentence, on the left edge of
+    the heading and of "Live from the start" (one column edge), the note beside the button */if(side&&!sm){act.classList.add('side');lab.append(act)}
+ if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab);if(!side)sec.append(act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm}));
  return sec}
@@ -202,7 +206,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
 function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(!FR){box.append(D.say('Reading the folders\u2026','m'));return box}
  if(FR.error)box.append(D.bad(FR.error));
- const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
+ const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();if(ui.kb)requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
  const rows=FR.rows.slice(0,6).map(r=>({...r,on:r.n===st.folder}));
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
@@ -244,7 +248,7 @@ S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  return[h('b',{},`${who} asks for your approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()})))]};
 /* a call of yours that waits at the gate (the view's `gates`): for whom, and whether they can answer now. The one named
    first is the first of the project's approvers it waits for; one whose computers Huddle cannot reach is offline */
-S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
+S.gateWait=w0=>{/* one asked while their computer was on may have gone since: the team view says who is away now */const away=n=>(C.view()?.projects||[]).some(P=>P.people?.some(q=>q.name===n&&!q.me&&q.online===false)),ap=(w0.approvers||[]).map(a=>a.online&&away(a.name)?{...a,online:false}:a),pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
  const rank=a=>{const i=pol.indexOf(a.name);return i<0?99:i},L=[...ap].sort((a,b)=>rank(a)-rank(b)),first=L[0]?.name,off=L.filter(a=>!a.online),on=L.filter(a=>a.online&&a.name!==first);
  const since=a=>a.since?(D.today(a.since)?` since ${C.hm(a.since)}`:` since ${D.day(a.since)}`):'';
  const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?`If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].filter(Boolean).join(' ');

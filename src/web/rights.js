@@ -546,6 +546,8 @@ R.teamRights=(S9,w,o={})=>{
  const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}
  const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
  const A=s.A,giving=!!o.giving,notYet=g=>notYet9(g,o.machines);
+ /* a give left open, then the panel closed or turned to something else: gone, so the link alone shows again */
+ if(!giving&&s.give&&!D.code('rpgive:'+w))s.give=null;
  S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(D.say(s.err||'Reading\u2026','m'));return}
  const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
  const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
@@ -586,9 +588,10 @@ R.teamRights=(S9,w,o={})=>{
       else{gv.closed=true;gv.err=st2.state==='unavailable'&&st2.message?st2.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
      if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
      D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
- else S9.push(D.row(D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null),
+ else S9.push(h('div',{cls:'row9 rg-more'},D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null,o.write||null),
   /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
-  !a.can_give&&a.why_not&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
+  /* (no project in common: Give X more says so, with Not now; no stray sentence under the link) */
+  !a.can_give&&a.why_not&&a.why_not.kind!=='project'&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
  o.after?.(S9);
  if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
  msgs9(S9,w,s,A,a,me)};
@@ -723,17 +726,19 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
  const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):'offline']));
  /* HUD.state.relay is {kind:'own',url}|{kind:'here',address}|{kind:'none'|'unset'}: only a chosen one has a name to draw */
  const rs=HUD.state?.relay||{},relay=rs.kind==='own'&&rs.url||rs.kind==='here'&&(rs.address||Y.machine)||null,relayName=relay?String(relay).replace(/^\w+:\/\//,'').replace(/[:/].*$/,''):null;
- if(net.length){const Wd=Math.min(1100,D.width()-(narrow?32:56)),box=h('div',{cls:'rg-net'}),n=net.length,pitch=narrow?50:40,anyRelay=net.some(x=>x[2]==='through the relay'),H=n*pitch+(anyRelay?(narrow?64:54):14);box.style.height=H+'px';sec.append(box);
+ if(net.length){const Wd=Math.min(1100,D.width()-(narrow?32:56)),box=h('div',{cls:'rg-net'}),n=net.length,pitch=narrow?50:40,anyRelay=net.some(x=>x[2]==='through the relay'),top=narrow?28:0,H=top+n*pitch+(anyRelay?(narrow?64:54):14);box.style.height=H+'px';sec.append(box);
   const s=sv('svg',{width:Wd,height:H,'aria-hidden':'true',class:'s9'});box.append(s);
-  const ax=narrow?6:150,ay=Math.min(H/2,(n-1)*pitch/2+14),rx=narrow?Wd*.42:Wd*.36,ry=H-34,ex=narrow?Wd-150:Wd*.62;
+  /* narrow, this computer's name stands over its dot at the top, and the ways fan out below it: both ends of every
+     strand are named */
+  const ax=narrow?6:150,ay=narrow?top+14:Math.min(H/2,(n-1)*pitch/2+14),rx=narrow?Wd*.42:Wd*.36,ry=H-34,ex=narrow?Wd-150:Wd*.62;
   s.append(sv('circle',{cx:ax,cy:ay,r:4.2,style:`fill:${D.col(C.me())}`}));
-  net.forEach(([m,p,how],i)=>{const y=14+i*pitch,col=D.col(p);
+  net.forEach(([m,p,how],i)=>{const y=top+14+i*pitch,col=D.col(p);
    if(how==='directly')s.append(sv('path',{d:D.curve(ax,ay,ex,y),style:`fill:none;stroke:${col};stroke-width:2`}));
    else if(how==='offline')s.append(sv('path',{d:D.curve(ax,ay,ex-10,y),style:'fill:none;stroke:var(--life);stroke-width:1.5'}),sv('circle',{cx:ex,cy:y,r:4.2,class:'tm-ring',style:`stroke:${col}`}));
    else s.append(sv('path',{d:`${D.curve(ax,ay,rx,ry,.55)}${D.curve(rx,ry,ex,y,.55).replace(/^M[^C]+/,'')}`,style:`fill:none;stroke:${col};stroke-width:2`}));
    box.append(D.at(h('span',{cls:'rg-nl'+(narrow?' two':'')},h('b',{},m),narrow?h('br'):' ',h('span',{},how)),ex+12,y-10))});
   if(anyRelay){s.append(sv('circle',{cx:rx,cy:ry,r:6,class:'tm-ring',style:'stroke:var(--ink)'}));box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},relayName||'the relay')),rx-50,ry+12))}
-  if(!narrow)box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},Y.machine||HUD.state?.machine||'this computer')),0,ay-10));
+  box.append(D.at(h('span',{cls:'rg-nl'},h('b',{},Y.machine||HUD.state?.machine||'this computer')),0,narrow?ay-36:ay-10));
   sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
  sec.append(h('div',{cls:'rg-keys'},
   h('div',{},h('p',{cls:'say'},h('b',{},`${team}\u2019s key`)),h('code',{cls:'mono'},Y.team_key),D.lnk(KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'))),
@@ -820,7 +825,7 @@ async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null
    line towards the bundle with a ring at its start */
 function projDraw(p,o){const{can,ended,outside,adding,Wd,pick}=o,me=C.me(),rowH=30,nx=96,xb=Math.min(230,Wd-110);
  const ins=[me,...p.people.filter(n=>n!==me)],wait=ended?[]:(p.waiting||[]),rows=[...ins.map(n=>[n,'in']),.../* the one being added moves up under the people in it, and joins from there */(adding?[[adding,'adding']]:[]),...outside.filter(n=>n!==adding).map(n=>[n,'out'])];
- const Hh=rows.length*rowH+wait.length*rowH+10,/* as design3 bundle(): the project's bundle runs at the middle of all the rows, so a new project's one strand sweeps down to it */yb=rows.length*rowH/2+10,svg=sv('svg',{width:Wd,height:Hh,'aria-hidden':'true',class:'s9'});svg.style.overflow='visible';
+ const Hh=rows.length*rowH+wait.length*rowH+10,/* as design3 bundle(): the project's bundle runs at the middle of all the rows, so a new project's one strand sweeps down to it */yb=12+Math.floor((rows.length-1)/2)*rowH/* on a row's line, as design3's lands on bob's: the bundle never floats between rows */,svg=sv('svg',{width:Wd,height:Hh,'aria-hidden':'true',class:'s9'});svg.style.overflow='visible';
  const box=h('div',{cls:'pd9'},svg);box.style.height=Hh+'px';
  rows.forEach(([n,state],i)=>{const y=12+i*rowH,dy=yb+(Math.min(i,ins.length)-(ins.length-1)/2)*6,d=`M${nx} ${y}C${xb-70} ${y} ${xb-60} ${dy} ${xb} ${dy}H${ended?xb+30:Wd}`,col=D.col(n);
   if(state==='out')svg.append(D.fibre(`M${nx} ${y}H${nx+34}`,col,3,{op:.5}));

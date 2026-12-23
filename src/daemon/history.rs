@@ -1004,10 +1004,20 @@ impl Daemon {
             {
                 x.projects = t.projects().iter().filter(|p| p.repos.contains(repo)).map(|p| p.name.clone()).collect();
             }
+            // The files it changed, the first three, as today's sessions say them ("files": joined by ", ").
             if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                 && let Some(t) = &e.ev.target
             {
-                x.line = Some(h::Line { kind: "files".into(), text: t.clone() });
+                let mut fs: Vec<String> = x
+                    .line
+                    .as_ref()
+                    .filter(|l| l.kind == "files")
+                    .map(|l| l.text.split(", ").map(String::from).collect())
+                    .unwrap_or_default();
+                if fs.len() < 3 && !fs.contains(t) {
+                    fs.push(t.clone());
+                }
+                x.line = Some(h::Line { kind: "files".into(), text: fs.join(", ") });
             }
         }
         let mut earlier: Vec<h::Earlier> = earlier.into_values().collect();

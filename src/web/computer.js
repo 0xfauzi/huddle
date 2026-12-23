@@ -115,20 +115,37 @@ const toggle=k=>{ui.open=ui.open===k?null:k;ui.scrollTo=!!ui.open;if(k==='record
    connected to an open ring at now. Nothing reaching Huddle any more (its hooks went): a black bar where the last
    event came, grey after it, and its fall grey. Measured after layout, as the prototype is, so no line runs through
    a sentence or a button at any width. */
-function agents(){const box=h('div',{cls:'agd'});requestAnimationFrame(()=>{if(box.isConnected)agentsLay(box)});return box}
+function agents(){const box=h('div',{cls:'agd'});requestAnimationFrame(()=>{if(!box.isConnected)return;agentsLay(box);
+ /* the drawing is the page: where a few agents leave the column short beside the settings (one agent, a new computer),
+    the rows stand further apart and the fall into this computer is longer, so the left column ends where the right one
+    does and the page does not stop halfway */
+ const G=box.closest('.cgrid'),R=!D.narrow()&&G?.querySelector('.c9r'),Lc=G?.querySelector('.c9l');if(!R||!Lc)return;
+ const gap=()=>R.lastElementChild.getBoundingClientRect().bottom-Lc.lastElementChild.getBoundingClientRect().bottom,less=R.querySelector('.less9');
+ /* the rare things about this computer (its network, its record, leaving, taking Huddle off) stand under its name and
+    its dot, when that evens the columns */
+ if(less&&gap()>less.offsetHeight*1.2)Lc.append(less);
+ const short=gap();if(short>24)agentsLay(box,short)});return box}
 const lostIds=()=>new Set((Doc?.repairs||[]).filter(r=>r.id==='agents').flatMap(r=>r.agents||[]));
-function agentsLay(box){box.replaceChildren();
+function agentsLay(box,more=0){box.replaceChildren();
  const K=HUD.clock,narrow=D.narrow(),tiny=D.size()==='tiny',me=C.me(),now=Date.now(),Lw=box.clientWidth,nameW=narrow?0:150,knot=narrow?Lw-14:Lw-26,xe=knot-(narrow?50:86);
  const A=M.agents.filter(a=>a.state!=='missing'),miss=M.agents.filter(a=>a.state==='missing'),lost=lostIds();
  const starts=A.flatMap(a=>(a.spans||[]).map(s=>s.start));
- const W=xe-nameW,c=K.make(nameW,xe,{now,hist:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0:K.first(now,starts)});
+ /* today is a day, in whole hours: from 08:00, earlier for work that began earlier, and never less than the three hours
+    before now, so a session of a minute does not zoom the clock to minutes */
+ const HR=3600000,m0=K.midnight(now),t0=m0+Math.floor((Math.min(K.first(now,starts),now-3*HR)-m0)/HR)*HR;
+ const W=xe-nameW,c=K.make(nameW,xe,{now,hist:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0});
  const svg=D.svg(Lw,10),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});svg.append(gB,gM,gT);box.append(svg);
  const any=A.some(a=>(a.spans||[]).length);
  if(any){K.axis(box,c,{y:0,tiny,last:false,first:-1,nowMid:true});
-  /* a day's label stands where its day begins, a little in: an hour just after the gap that would touch it gives way */
-  requestAnimationFrame(()=>{const keep=[...box.querySelectorAll('.tm-t.st,.tm-t.now')].map(e=>e.getBoundingClientRect());for(const e of box.querySelectorAll('.tm-t:not(.st):not(.now)')){const q=e.getBoundingClientRect();if(keep.some(r=>q.left<r.right+8&&q.right>r.left-8))e.hidden=true}})}else box.append(D.at(h('span',{cls:'tm-t now'},C.hm(now)),c.nowX,0));
+  /* today is named on whole hours only (a wide clock would step in half hours); a day's label stands clear of the one
+     before it, 24 px at least, so two dates never read as one ("10 Dec 14"); an hour just after the gap that would
+     touch a day's label or now gives way */
+  requestAnimationFrame(()=>{const L=[...box.querySelectorAll('.tm-t')],R=e=>e.getBoundingClientRect();
+   for(const e of L)if(!e.matches('.st,.now')&&/^\d\d:\d\d$/.test(e.textContent)&&!/:00$/.test(e.textContent))e.hidden=true;
+   let prev=null;for(const e of L.filter(e=>e.matches('.st')).sort((a,b)=>R(a).left-R(b).left)){if(prev&&R(e).left-R(prev).right<24){e.hidden=true;continue}prev=e}
+   const keep=L.filter(e=>e.matches('.st,.now')&&!e.hidden).map(R);for(const e of L){if(e.matches('.st,.now')||e.hidden)continue;const q=R(e);if(keep.some(r=>q.left<r.right+8&&q.right>r.left-8))e.hidden=true}})}else box.append(D.at(h('span',{cls:'tm-t now'},C.hm(now)),c.nowX,0));
  const SW=5.5,HW=7.5,live=s=>!s.ended&&now-s.last<30*60000;
- let y=narrow?62:58;const joins=[];
+ const pad=Math.min(40,more/(A.length+1)),joins=[];let y=(narrow?62:58)+pad/2;
  for(const a of A){const ty=narrow?y+30:y,cd=D.code('agent:'+a.id),conn=a.state==='found'&&(ui.connecting===a.id||cd)&&ui.open!=='health'/* with Every check open, its row holds the code */,sp=a.spans||[];
   const broke=lost.has(a.id)||a.state==='found'&&sp.length>0,state=conn?'conn':broke?'on':a.state==='connected'?'on':a.state==='unfinished'?(sp.length?'on':'half'):'found';
   const nm=D.at(h('div',{cls:'agn'},h('b',{cls:state==='found'?'off':''},a.name)),0,y-13);box.append(nm);
@@ -139,10 +156,19 @@ function agentsLay(box){box.replaceChildren();
    const byDay=new Map();for(const s of sp){const i=K.dayOf(c.days,s.start);if(i<0||i>12)continue;const r=byDay.get(i)||[s.start,s.last];byDay.set(i,[Math.min(r[0],s.start),Math.max(r[1],Math.min(s.last,c.days[i].end-1))])}
    for(const[i,[s0,s1]]of byDay){const x0=Math.max(c.XD(s0),from),x1=Math.max(c.XD(s1),x0+HW*.9);if(stop!=null&&x0>stop)continue;gM.append(...D.pill(x0,x1,ty,me,{h:HW}))}
    /* today: a swell over each session, a bell at each prompt */
-   const work=sp.filter(s=>s.last>=c.T0).map(s=>({a:c.X(s.start),b:live(s)&&!broke?null:c.X(s.last),xs:(s.turns||[]).filter(t=>t>=c.T0).map(c.X)}));
-   const end=stop!=null?stop-3:c.nowX;gM.append(...D.strand(from,end,ty,me,{work,sw:SW,amp:3.5,spread:5}).els);
+   /* a session in which no prompt was seen (claude -p, one that ended at once) still keeps its whole bell where it
+      began, as draw.js keeps a minute's: never a flat hair beside "Sessions on 1 of the last 14 days". Its bell stands
+      clear of the strand's start and of now, so it is seen whole */
+   const end=stop!=null?stop-3:c.nowX,BW=9;let x0=from;
+   const work=sp.filter(s=>s.last>=c.T0).map(s=>{let a=c.X(s.start),b=live(s)&&!broke?null:c.X(s.last);const xs=(s.turns||[]).filter(t=>t>=c.T0).map(c.X);
+    if(xs.length)return{a,b,xs};
+    /* shorter than its own swell, it keeps one whole: the session's weight over 2 x 9 px with soft shoulders, ending
+       before the fall and with a hair between it and the strand's pin */
+    const m=Math.max(Math.min(Math.max(a,from+2.4*BW),end-2.4*BW),c.tx0+2.4*BW);x0=Math.min(x0,m-2.4*BW);
+    if(b!=null&&b-a<2*BW){a=m-BW;b=m+BW}return{a,b,xs:[m]}});
+   gM.append(...D.strand(x0,end,ty,me,{work,sw:SW,amp:3.5,spread:5}).els);
    if(stop!=null){gM.append(D.hair(stop+3,c.nowX,ty,null,{life:true}));gT.append(D.wait(stop,ty,{hw:2}))}
-   if(a.connected_at&&a.connected_at>c.days[0].at)gT.append(D.pin(from,ty,me,{r:3.2}));
+   if(a.connected_at&&a.connected_at>c.days[0].at)gT.append(D.pin(x0,ty,me,{r:3.2}));
    joins.push([ty,stop==null]);
    const days=new Set(sp.map(s=>K.midnight(s.start))).size;
    txt=sp.length?`Sessions on ${days} of the last 14 days. `+(broke?`None reached Huddle since ${stopAt?D.when(stopAt):'then'}.`:'Teammates in your projects see them.')
@@ -156,16 +182,15 @@ function agentsLay(box){box.replaceChildren();
   if(state==='conn'){const rows=willRows(a,ui.will[a.id]),cc=D.at(h('div',{cls:'agc'},rows.length?h('ul',{cls:'chg'},rows.map(([c,t])=>h('li',{},h('code',{cls:'mono'},c),h('span',{},t)))):null,
     cd?D.wcode(cd.code,`Once connected, teammates in your projects see ${a.name}\u2019s sessions and can write to them.`,()=>{D.hide('agent:'+a.id);ui.connecting=null}):ui.said['agent:'+a.id]?h('p',{cls:'say m c9no',role:'status'},ui.said['agent:'+a.id],' ',D.lnk('Try again',()=>connect(a)),' ',D.lnk('Not now',()=>{ui.connecting=null;ui.said['agent:'+a.id]=null;C.redraw()})):D.say('Opening Huddle\u2019s window\u2026','m')),c.x0,ty+14,{w:Math.min(xe-c.x0,620)});
    box.append(cc);below=ty+14+cc.offsetHeight}
-  y=below+(narrow?34:30)+(state==='found'?0:6)}
+  y=below+(narrow?34:30)+(state==='found'?0:6)+pad}
  /* where the connected agents meet: this computer */
- const yB=Math.max(y-10,joins.length?joins[joins.length-1][0]+60:y);
+ const yB=Math.max(y-10,joins.length?joins[joins.length-1][0]+60:y)+Math.min(60,Math.max(0,more-pad*A.length));
  for(const[yy,on]of joins){gM.append(D.join(c.nowX,yy,knot,yB,null,{w0:6,w1:6,col:'var(--bg)',flat:''}),D.join(c.nowX,yy,knot,yB,on?me:null,{w0:on?3:1.5,w1:on?3:1.5,flat:'',col:on?null:'var(--life)'}))}
  gT.append(D.pin(knot,yB,me,{r:5}));
- /* now and the gap between the past days and today run top to bottom; narrow, where names and sentences stand across
-    them, they break around each, so no line runs through a word or a button */
- const runs=x=>{if(!narrow)return[[22,yB+8]];const bl=[...box.querySelectorAll('.agn,.agt,.agc')].filter(e=>e.offsetLeft-6<x&&e.offsetLeft+e.offsetWidth+6>x).map(e=>[e.offsetTop-5,e.offsetTop+e.offsetHeight+5]).sort((a,b)=>a[0]-b[0]);
-  let y0=22;const out=[];for(const[t,b]of bl){if(t>y0+4)out.push([y0,t]);y0=Math.max(y0,b)}if(yB+8>y0+4)out.push([y0,yB+8]);return out};
- for(const[a,b]of runs(c.nowX))gB.append(D.now(c.nowX,a,b));if(c.histW)for(const[a,b]of runs(c.gx))gB.append(D.gap(c.gx,a,b));
+ /* now and the gap between the past days and today: each one line, from under the axis to the fall, at every width.
+    Words stand over them with a paper edge round each letter (page.css), so a line passes behind a word and is never
+    cut into pieces around it */
+ gB.append(D.now(c.nowX,22,yB+8));if(c.histW)gB.append(D.gap(c.gx,22,yB+8));
  const kl=D.at(h('div',{cls:'agk'},h('b',{},M.machine),h('span',{},'this computer')),null,yB+14,{right:Lw-knot-6});box.append(kl);
  const nf=D.at(h('p',{cls:'agt'},miss.length?`Not found here: ${miss.map(a=>a.name).join(', ')}.`:''),0,yB+60,{w:Math.min(Lw,640)});box.append(nf);
  svg.setAttribute('height',yB+20);box.style.height=(yB+60+nf.offsetHeight+20)+'px'}
@@ -465,7 +490,10 @@ function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls
  if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}
  if(Rec.error)sec.append(D.bad(Rec.error));
  else if(Rec.missing)sec.append(h('p',{cls:'sent2'},'This Huddle does not show the rows on this page yet: save a copy to keep or send it.'));
- else if(!Rec.count)sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request an agent asks here, and each answer, is kept here from the first one on.'));
+ /* nothing asked yet: the 50 days are drawn all the same, an even hair to today, so the record shows where its requests
+    will stand */
+ else if(!Rec.count){const strip=h('div',{cls:'rec-strip'});sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)});
+  sec.append(h('p',{cls:'sent2 rec9s'},'Nothing asked yet. Each request an agent asks here, and each answer, is kept here from the first one on.'))}
  else{const strip=h('div',{cls:'rec-strip'});if(Rec.hours?.length){sec.append(strip);requestAnimationFrame(()=>{if(strip.isConnected)recStrip(strip)})}
   const all='everything since '+D.day(Rec.since),opts=Object.keys(RANGE).map(k=>k==='everything'?all:k);
   sec.append(sentC('rec9s',`${C.plural(Rec.count,'request')} since ${D.day(Rec.since)}. Showing `,pick9(ui.range==='everything'?all:ui.range,opts,v=>{ui.range=v===all?'everything':v;Rec=null;C.redraw()},'Showing'),Rec.hours?.length?', inked above.':'.'));
@@ -486,9 +514,9 @@ function recRow(e){const me=C.me(),you=p=>p===me?'you':p,st=D.svg(60,22);st.styl
   e.answer==='timeout'?'No answer in time: refused':e.answer==='no-approver'?'No one could answer: refused':e.answer==='busy'?'Refused: too many were waiting':e.answer==='withdrawn'?'Withdrawn':e.answer;
  return h('li',{},h('span',{cls:'t'},C.hm(e.at)),st,h('div',{},h('span',{},who+(e.where?' in '+e.where:'')),e.summary!=null?h('code',{cls:'mono'},e.summary):h('span',{cls:'nt'},'Without the command: this copy left it out.')),h('span',{cls:/refused|Refused/.test(ans)?'a no':'a'},ans))}
 /* the whole record since its first request: a thread that swells with each day's requests; the days shown are inked */
-function recStrip(strip){strip.replaceChildren();const me=C.me(),DAY=864e5,t0=midnightBack(1),first=new Date(Rec.since);first.setHours(0,0,0,0);
+function recStrip(strip){strip.replaceChildren();const me=C.me(),DAY=864e5,t0=midnightBack(1),first=new Date(Rec.count?Rec.since:midnightBack(50));first.setHours(0,0,0,0);
  const N=Math.max(1,Math.round((t0-first.getTime())/DAY)+1),B=Math.max(N-1,13),cnt=new Array(N).fill(0);
- for(const[at,n]of Rec.hours){const d=new Date(at);d.setHours(0,0,0,0);const i=N-1-Math.round((t0-d.getTime())/DAY);if(i>=0&&i<N)cnt[i]+=n}
+ for(const[at,n]of Rec.hours||[]){const d=new Date(at);d.setHours(0,0,0,0);const i=N-1-Math.round((t0-d.getTime())/DAY);if(i>=0&&i<N)cnt[i]+=n}
  const W=Math.min(980,strip.getBoundingClientRect().width||900),X=d=>6+(d+B-(N-1))/B*(W-12),y=34,big=Math.max(...cnt),k=big>6?6/big:1;
  const pts=[];for(let x=X(0);x<=W-6;x+=1.5){const d=(x-6)/(W-12)*B-(B-(N-1));let w=1.25;cnt.forEach((n,i)=>{if(n)w=Math.max(w,1.25+n*k*1.5*Math.exp(-(((d-i)*1.5)**2)))});pts.push({x,y,w})}
  const n=RANGE[ui.range],cut=n?X(N-n-.5):-1,svg=D.svg(W,56);svg.style.position='relative';strip.append(svg);
