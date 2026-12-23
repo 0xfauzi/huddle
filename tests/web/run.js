@@ -424,7 +424,7 @@ async function team() {
   await audit(al, 'new-session-typed');
   await press(al, 'Start in ~/code/web');
   await expectText(al, 'in ~/code/web', 'folder-chosen');
-  await expectText(al, 'From what this computer keeps.', 'week');
+  await expectText(al, 'Before today', 'week');
   await audit(al, 'week');
   await sweep(al, 'day', async () => { await al.reload(); await sleep(1100); }, ['Close']);
   await al.context().close();
