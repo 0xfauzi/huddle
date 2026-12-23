@@ -149,7 +149,7 @@ impl Daemon {
         self.activity_rescope();
         self.grants_rescope();
         net.activity_resync();
-        // Invite codes made here that are still good: listen for them again.
+        // Invite codes made here whose time is not over: listen for them again (a used one answers that it was used).
         let codes: Vec<(String, i64)> = {
             let g = self.inner.lock().unwrap();
             g.store
@@ -159,7 +159,7 @@ impl Daemon {
                 .collect()
         };
         for (code, expires) in codes {
-            if team.invite_unused(&invite::secret(&code)) {
+            if team.invite_in_time(&invite::secret(&code)) {
                 net.listen_invite(invite::key(&code), expires, relay, self.cfg().lan()).await?;
             } else {
                 self.inner.lock().unwrap().store.delete_prefix(&format!("code:{code}"))?;

@@ -108,8 +108,8 @@ pub enum Refusal {
     Other,
     /// No machine the link names answered.
     Offline,
-    /// No computer answered four words: they were used, their time is over, or the computer that made them is offline
-    /// (the computer that made them stops answering once they are used, so these cannot be told apart from here).
+    /// No computer answered four words: a word is wrong (it names no computer), their time is over, or the computer
+    /// that made them is offline (these cannot be told apart from here; used words are answered, as `Used`).
     Unanswered,
     /// The name has no letters or digits.
     Name,
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(r("couldn't reach any machine on this link (are they online?)"), Refusal::Offline);
         assert_eq!(r("couldn't reach the machine that made the invite (is it online?)"), Refusal::Offline);
         let words = refusal(&anyhow!("couldn't reach the machine that made the invite (is it online?)"), true);
-        assert_eq!(words, Refusal::Unanswered, "four words nobody answers: used, too old, or offline");
+        assert_eq!(words, Refusal::Unanswered, "four words nobody answers: a word wrong, too old, or offline");
         assert_eq!(r("your name needs letters or digits"), Refusal::Name);
         assert_eq!(r("the team did not add this machine"), Refusal::Failed);
         let tagged = serde_json::to_value(Refusal::Theirs { person: "alice".into() }).unwrap();

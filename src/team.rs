@@ -338,6 +338,12 @@ impl TeamState {
         self.invites.insert(body.hash.clone(), Signed::new(body, key, &self.id, "invite"));
     }
 
+    /// Whether the invite for `secret` is known here and its time is not over, used or not.
+    pub fn invite_in_time(&self, secret: &str) -> bool {
+        self.invites.get(&hash(secret)).is_some_and(|i| i.body.expires > util::now_ms())
+    }
+
+    #[cfg(test)]
     pub fn invite_unused(&self, secret: &str) -> bool {
         self.invites.get(&hash(secret)).is_some_and(|i| i.body.used_by.is_none() && i.body.expires > util::now_ms())
     }

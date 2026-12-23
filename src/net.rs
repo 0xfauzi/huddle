@@ -1084,8 +1084,8 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
                     // Four words carry no relay (whatever the team has): nothing is known of one here, so none is named.
                     None if req.team.is_empty() => anyhow!(
                         "couldn't reach the machine that made the invite (is it online?). Four words are answered only \
-                         by the computer that made them, while it is online and on this network or VPN, and only until \
-                         they are used once"
+                         by the computer that made them, while it is online and on this network or VPN, and only within \
+                         their hours; a word misheard reaches no computer"
                     ),
                     None if relays.is_empty() && named > 1 => anyhow!(
                         "couldn't reach any machine on this link (are they online?). The team has no relay, so one of \
@@ -1144,6 +1144,8 @@ pub async fn peek(
             Ok(Ok(JoinReply::Peek { team, person, rank })) => return Ok((team, person, rank)),
             Ok(Ok(JoinReply::Err { error })) => bail!(error.replace(char::is_control, " ")),
             Ok(Ok(JoinReply::Ok { .. })) => bail!("the computer that made the words answered a read as a join"),
+            // No computer has published itself for these words (a word misheard, or theirs is offline): as unreached.
+            Ok(Err(e)) if unpublished(&e) => bail!("couldn't reach the machine that made the invite (is it online?)"),
             Ok(Err(e)) => return Err(e),
             Err(_) => bail!("couldn't reach the machine that made the invite (is it online?)"),
         }
@@ -1190,10 +1192,10 @@ fn unpublished(e: &anyhow::Error) -> bool {
 #[derive(Debug, Clone)]
 struct PeerProto(Weak<Net>);
 
-/// The join protocol, on the main endpoint (tickets) or on an invite code's own endpoint (`Some(its id)`, closed
-/// once the code is used).
+/// The join protocol, on the main endpoint (tickets) or on an invite code's own endpoint (closed once the code's time
+/// is over).
 #[derive(Debug, Clone)]
-struct JoinProto(Weak<Net>, Option<EndpointId>);
+struct JoinProto(Weak<Net>);
 
 impl std::fmt::Debug for Net {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1236,26 +1238,25 @@ impl ProtocolHandler for JoinProto {
             let (mut send, mut recv) = conn.accept_bi().await?;
             let req: JoinRequest = read_frame(&mut recv).await?;
             let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
-            let (reply, joined) = if req.peek {
+            let reply = if req.peek {
                 match daemon.peek_invite(&req) {
-                    Ok((team, person, rank)) => (JoinReply::Peek { team, person, rank }, false),
-                    Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
+                    Ok((team, person, rank)) => JoinReply::Peek { team, person, rank },
+                    Err(e) => JoinReply::Err { error: format!("{e:#}") },
                 }
             } else {
                 match daemon.redeem(joiner, &req) {
                     Ok(state) => {
                         log(&format!("{} joined as {} on {}", joiner.fmt_short(), req.person, req.machine));
-                        (JoinReply::Ok { state: Box::new(state) }, true)
+                        JoinReply::Ok { state: Box::new(state) }
                     }
-                    Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
+                    Err(e) => JoinReply::Err { error: format!("{e:#}") },
                 }
             };
             write_frame(&mut send, &reply).await?;
             send.finish()?;
             let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
-            if joined && let Some(code) = self.1 {
-                net.close_invite(&code);
-            }
+            // Used words stay answered until their time is over, with "already used": a second person who types them
+            // is told that, not that this computer is offline (`listen_invite` closes them when their time is over).
             Ok(())
         }
         .await;
@@ -1280,7 +1281,7 @@ impl Net {
             router: Mutex::new(Some(
                 Router::builder(endpoint.clone())
                     .accept(ALPN, PeerProto(weak.clone()))
-                    .accept(JOIN_ALPN, JoinProto(weak.clone(), None))
+                    .accept(JOIN_ALPN, JoinProto(weak.clone()))
                     .spawn(),
             )),
             invites: Default::default(),
@@ -1365,7 +1366,7 @@ impl Net {
         }
     }
 
-    /// Listens for a joiner on an invite code's own key until `expires` (ms) or until it is used.
+    /// Listens for a joiner on an invite code's own key until `expires` (ms); once used, it answers that it was.
     pub async fn listen_invite(
         self: &Arc<Self>,
         key: SecretKey,
@@ -1375,7 +1376,7 @@ impl Net {
     ) -> Result<()> {
         let endpoint = bind(key, relay, lan, None).await?.endpoint;
         let id = endpoint.id();
-        let router = Router::builder(endpoint).accept(JOIN_ALPN, JoinProto(Arc::downgrade(self), Some(id))).spawn();
+        let router = Router::builder(endpoint).accept(JOIN_ALPN, JoinProto(Arc::downgrade(self))).spawn();
         self.invites.lock().unwrap().insert(id, router);
         let (net, left) = (Arc::downgrade(self), (expires - util::now_ms()).max(0) as u64);
         tokio::spawn(async move {
