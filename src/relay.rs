@@ -107,8 +107,8 @@ pub fn team_key(t: &TeamState) -> String {
 pub fn serve_line(key: &str, relay: Option<&str>) -> String {
     let port = relay.and_then(|r| r.parse::<iroh::RelayUrl>().ok()).and_then(|u| u.port());
     match port {
-        Some(p) if p != DEFAULT_PORT => format!("huddle relay serve --team {key} --listen 0.0.0.0:{p}"),
-        _ => format!("huddle relay serve --team {key}"),
+        Some(p) if p != DEFAULT_PORT => format!("{} relay serve --team {key} --listen 0.0.0.0:{p}", crate::CLI),
+        _ => format!("{} relay serve --team {key}", crate::CLI),
     }
 }
 
@@ -672,10 +672,8 @@ pub async fn introduce(url: &str, team: &TeamState, key: &iroh::SecretKey) -> Re
 /// What a person is told of a relay that does not serve their team.
 pub fn not_served(url: &str, team: &TeamState) -> String {
     format!(
-        "relay {url} does not serve this team: whoever runs it adds the team with `{} relay serve --team {}` (or \
-         HUDDLE_RELAY_TEAMS)",
-        crate::CLI,
-        team_key(team)
+        "relay {url} does not serve this team: whoever runs it adds the team with `{}` (or HUDDLE_RELAY_TEAMS)",
+        serve_line(&team_key(team), Some(url))
     )
 }
 

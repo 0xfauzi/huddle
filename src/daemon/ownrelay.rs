@@ -656,6 +656,11 @@ impl Daemon {
             "\nThe team's key, for a relay server (`{CLI} relay serve --team KEY`): {}",
             relay::team_key(&team)
         );
+        // At a port of its own, the relay server listens there: the whole line, as on the page.
+        let line = relay::serve_line(&relay::team_key(&team), team.meta.body.relay.as_deref());
+        if line.contains("--listen") {
+            out += &format!("\nThe team's relay server is started with: {line}");
+        }
         out
     }
 
