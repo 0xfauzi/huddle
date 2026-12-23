@@ -55,7 +55,7 @@ function about(s){if(s.line?.kind==='status')return s.line.text;
  const a=s.strand?.asks?.[0]?.text;if(a)return a;if(s.mine&&s.line?.kind==='prompt')return s.line.text;return null}
 /* each person's sessions over the 13 days, cut at local midnights into one [first, last] a day, and the together stretches */
 function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(null);if(!DAYS)return{hist,tog};
- const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);if(t>f)(arr[i]||(arr[i]=[])).push([f,t])}};
+ const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);/* a session of one moment counts too */if(t>=f)(arr[i]||(arr[i]=[])).push([f,t])}};
  for(const s of DAYS.sessions||[])if(s.person===name){put(hist,s.start,s.end??Date.now());for(const[a,b]of s.together||[])put(tog,a,b)}
  for(let i=0;i<13;i++)if(hist[i]){const r=hist[i];hist[i]=[[Math.min(...r.map(x=>x[0])),Math.max(...r.map(x=>x[1]))]]}
  return{hist,tog}}
@@ -121,6 +121,8 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  else if(p.solos.length){const s=p.solos[p.solos.length-1];if(big)return{d:'',dt:'',x:null,aria:`${p.name}, here, ${s.label} ended ${hm(s.end)}`};d=`here, ${s.label} ended ${hm(s.end)}`;dt='here'}
  else{d=p.me?(M.people.length===1?`started ${M.name} at ${hm(p.joined)}`:'here'):'here';dt='here';
   if(M.young&&p.joined){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';d=p.me?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`}}
+ /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
+ if(!x){const o=p.machines.filter(m=>m.older).map(m=>m.name);if(o.length)x=`${C.list(o)} ${o.length>1?'run':'runs'} an older Huddle, on public servers.`}
  if(!x&&wordsLine){x=wordsLine[0];xl=wordsLine[1]}
  if(p.me&&!r&&!live.length&&!p.solos.length&&M.young)x=p.hist.some(Boolean)?'Nothing in a project with anyone yet.':'No session has reached Huddle yet.';
  return{d,dt,x,xl,aria:`${p.me?'You':p.name}, ${d}`}}
@@ -324,6 +326,7 @@ function giveBlock(S9,w){const R=ui.rights;if(!R){S9.push(D.say('Reading\u2026',
  S9.push(h('h3',{},`Give ${w} more`));const cd=D.code('give');
  if(cd)S9.push(h('p',{cls:'give'},'Let ',w,' ',h('b',{},RT[g.right]),' in ',h('b',{},g.project),', ',h('b',{},g.session||'every session'),', for ',h('b',{},C.plural(g.hours,'hour')),'.'),D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('give')));
  else if(ui.given)S9.push(D.done(`Given: ${w} may ${RT[g.right]} in ${g.project}, ${g.session?g.session+' only':'every session'}, for ${C.plural(g.hours,'hour')}. Take it back above, at any time.`),D.row(D.lnk('Back',()=>{ui.panel='person';ui.given=null;loadPanel()})));
+ else if(R.why_not)S9.push(D.bad(R.why_not),/Compare words/.test(R.why_not)?D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')):null);
  else S9.push(h('p',{cls:'give'},'Let ',w,' ',D.pick(RT[g.right],Object.entries(RT),v=>{g.right=v;C.redraw()},'What'),' in ',D.pick(g.project,R.projects,v=>{g.project=v;g.session=null;C.redraw()},'Project'),', ',D.pick(g.session||'every session',[[null,'every session'],...sess.map(s=>[s.label,s.label+' only'])],v=>{g.session=v;C.redraw()},'Sessions'),', for ',D.pick(C.plural(g.hours,'hour'),lens,v=>{g.hours=v;C.redraw()},'How long'),'.'),
   ui.noWin?D.bad(ui.noWin):null,D.row(D.win(D.btn('Give',async()=>{ui.noWin=null;const r=await D.ask('give',API.grant(w,g.right,g.project,g.hours*60,g.session));if(r.ok&&!r.confirm){ui.given=true;C.redraw()}}))),D.say('Huddle asks in its window first. Taking it back works at once.','m'))}
 }
