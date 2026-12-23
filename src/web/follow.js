@@ -501,6 +501,8 @@ function lab(draw,p,x,y,off){const e=h('span',{cls:'sx-ln'+(off?' off':'')},nm(p
 /* ================================================================ which sessions this screen draws */
 /* a session that is not live: one of this person's own here that Huddle hosts, could host, holds up (a halt) or left
    over; or a teammate's this person joined, follows, or may watch in full */
+/* the zoom row presses Session while this screen is shown */
+S.zoom=()=>'session';
 S.takes=sid=>{const s=sessOf(sid);if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;

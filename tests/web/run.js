@@ -120,7 +120,7 @@ async function colours(page, where) {
   const per = {};
   for (const theme of ['light', 'dark']) {
     await setTheme(page, theme);
-    const got = await page.evaluate(() => { const o = {}; for (const p of document.querySelectorAll('#team .tm-ink path[data-who]')) { const n = p.dataset.who; if (o[n]) continue; const s = getComputedStyle(p); o[n] = { c: s.fill, d: p.dataset.pat || '', dotted: s.strokeDasharray !== 'none' && s.strokeLinecap === 'round' && parseFloat(s.strokeDasharray) < 3 * parseFloat(s.strokeWidth) }; } const order = [...document.querySelectorAll('#team .tm-r')].map(l => ({ t: l.getBoundingClientRect().top, n: l.dataset.who })).sort((a, b) => a.t - b.t).map(x => x.n); return { o, order }; });
+    const got = await page.evaluate(() => { const o = {}; for (const p of document.querySelectorAll('#team .tm-ink path.tm-s[data-who]')) { const n = p.dataset.who; if (o[n]) continue; const s = getComputedStyle(p); o[n] = { c: s.fill, d: p.dataset.pat || '', dotted: s.strokeDasharray !== 'none' && s.strokeLinecap === 'round' && parseFloat(s.strokeDasharray) < 3 * parseFloat(s.strokeWidth) }; } const order = [...document.querySelectorAll('#team .tm-r')].map(l => ({ t: l.getBoundingClientRect().top, n: l.dataset.who })).sort((a, b) => a.t - b.t).map(x => x.n); return { o, order }; });
     per[theme] = got;
   }
   const order = per.light.order; let worst = 1e9, pairs = 0;
