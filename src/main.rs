@@ -3272,6 +3272,8 @@ mod tests {
                 tool: "Write".into(),
                 summary: "a.txt".into(),
                 asked: vec!["carol".into(), "dave".into()],
+                unreached: Vec::new(),
+                session: String::new(),
                 created_at: now - 61_000,
                 deadline: now + 239_000,
             }],

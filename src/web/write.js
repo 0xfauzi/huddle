@@ -263,6 +263,8 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  const motion=ui.motion;ui.motion=null;later(sec,{motion,sent});return sec};
 
 /* write to people's own Huddle pages instead (none of their agents runs) */
+/* from elsewhere on the page: a few words to one person's Huddle page (a wait at the gate: Ask bob) */
+W.toPerson=(p,proj,text)=>{W.start({where:'project',proj});if(text&&!ui.touched)ui.text=text;toPage([p])};
 function toPage(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle();C.redraw()}
 
 const later=(sec,o)=>{queueMicrotask(()=>{if(sec.isConnected)routes(sec,o)});
