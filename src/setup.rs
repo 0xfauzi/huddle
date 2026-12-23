@@ -382,20 +382,20 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         ));
     }
     let get = |name: &str| -> Result<(bool, bool)> {
-        let out = Command::new(&bin).args(["mcp", "get", name]).stdin(std::process::Stdio::null()).output()?;
+        let out = claude_cli(&bin).args(["mcp", "get", name]).stdin(std::process::Stdio::null()).output()?;
         let existing = out.status.success();
         Ok((existing, existing && contains(&String::from_utf8_lossy(&out.stdout), &exe.display().to_string())))
     };
     let drop = |name: &str| -> Result<()> {
         if !dry {
-            Command::new(&bin)
+            claude_cli(&bin)
                 .args(["mcp", "remove", name, "--scope", "user"])
                 .stdin(std::process::Stdio::null())
                 .output()?;
         }
         Ok(())
     };
-    let legacy = Command::new(&bin).args(["mcp", "get", LEGACY_NAME]).stdin(std::process::Stdio::null()).output()?;
+    let legacy = claude_cli(&bin).args(["mcp", "get", LEGACY_NAME]).stdin(std::process::Stdio::null()).output()?;
     if legacy.status.success() && ours(&String::from_utf8_lossy(&legacy.stdout), exe) {
         drop(LEGACY_NAME)?;
         r.did(format!("removed the {LEGACY_NAME} MCP server"));
@@ -418,7 +418,7 @@ fn claude(exe: &Path, remove: bool, dry: bool) -> Result<Option<Report>> {
         r.lines.push(format!("{AGENT_NAME} MCP server already set"));
     } else {
         if !dry {
-            let out = Command::new(&bin)
+            let out = claude_cli(&bin)
                 .args(["mcp", "add", "--scope", "user", AGENT_NAME, "--"])
                 .arg(exe)
                 .arg("mcp")
@@ -731,6 +731,18 @@ pub fn gate_seen_expecting(
             })
         }),
     }
+}
+
+/// Set on the `claude mcp ...` commands Huddle runs itself. Claude Code fires its session hooks for those too, and
+/// `huddle hook` does nothing where this is set, so a check of Claude Code (each time This computer is read) is never
+/// logged as a session of the person.
+pub const QUIET_HOOKS: &str = "HUDDLE_QUIET_HOOKS";
+
+/// `claude` run by Huddle itself: its hooks stay quiet (see [`QUIET_HOOKS`]).
+fn claude_cli(bin: &Path) -> Command {
+    let mut c = Command::new(bin);
+    c.env(QUIET_HOOKS, "1");
+    c
 }
 
 /// The version `claude --version` prints, if it answers within 5 seconds.
@@ -1751,7 +1763,7 @@ const AGENTS: [Agent; 14] = [
         // The MCP server, and the hooks that feed the activity log.
         wired: |_| {
             agent::find_bin("claude").is_some_and(|b| {
-                Command::new(b)
+                claude_cli(&b)
                     .args(["mcp", "get", AGENT_NAME])
                     .stdin(std::process::Stdio::null())
                     .output()
