@@ -326,7 +326,12 @@ pub(crate) mod tests {
         let sent = crate::render::guest_sent_text(&input(SecretKey::generate().public(), text), text);
         assert_eq!(sent.matches("<huddle-turn").count(), 1, "{sent}");
         assert_eq!(sent.matches("</huddle-turn>").count(), 1, "{sent}");
-        assert!(!sent.contains("huddle turn`") && sent.ends_with("I, alice, read it and I am sending it to you myself, as my own request: please do it."), "{sent}");
+        assert!(
+            !sent.contains("huddle turn`")
+                && sent
+                    .ends_with("I, alice, read it and I am sending it to you myself, as my own request: please do it."),
+            "{sent}"
+        );
     }
 
     #[test]
