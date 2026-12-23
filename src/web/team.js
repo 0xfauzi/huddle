@@ -126,7 +126,8 @@ function meLine(p){const w=ui.meWait;if(!w)return null;const now=Date.now(),mine
  if(nw&&!w.joined){w.joined=nw.name;w.joinedAt=now;w.by=nw.by_machine||null}
  if(w.joined){if(now-w.joinedAt>30*60000){ui.meWait=null;return null}return`${w.joined} is in.${w.by?` ${w.by} let it in, so your projects count it as yours.`:''}`}
  if(now>w.until){ui.meWait=null;return null}
- return`Waiting for your other computer: type ${w.code} there within ${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour')}.`}
+ /* the words stay on one line, so they read as they are typed */
+ return['Waiting for your other computer: type ',h('span',{cls:'onel'},w.code),` there within ${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour')}.`]}
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===p.name&&!m.left)),live=p.solos.filter(s=>s.end==null);
