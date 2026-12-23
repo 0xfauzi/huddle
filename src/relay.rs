@@ -292,7 +292,7 @@ impl Gate {
             let n = g.teams.get(&roster.id).map_or(0, |t| t.state.active().count());
             if changed {
                 g.allowed = g.teams.values().flat_map(|t| t.state.active().map(|m| m.endpoint)).collect();
-                log(&format!("team {} lets {n} computers in", short(&roster.id)));
+                log(&format!("team {} lets {n} computer{} in", short(&roster.id), if n == 1 { "" } else { "s" }));
             }
             n
         };

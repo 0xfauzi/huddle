@@ -178,7 +178,7 @@ body.bare header{display:none}
 .f9{display:block;width:100%;font:inherit;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--mine,var(--ink));padding:2px 0 8px;outline:none;caret-color:var(--mine,var(--ink))}
 .f9:focus{box-shadow:inset 0 -4px var(--mine,var(--ink))}.f9::placeholder{color:var(--off);opacity:1}.f9:disabled{color:var(--ink);opacity:1}
 .f9.big{font-size:clamp(30px,3.4vw,48px);line-height:1.1;letter-spacing:-.04em;font-weight:500}
-.f9.mid{font-size:22px;line-height:28px;letter-spacing:-.02em;font-weight:500}
+.f9.mid{font-size:22px;line-height:28px;letter-spacing:-.02em;font-weight:500}.me9 .f9.mid:not(:focus),.f9.big:disabled{text-overflow:ellipsis}
 .f9.code{font:500 19px/26px Spline,monospace;letter-spacing:0}
 .f9.sm{font-size:15px;padding-bottom:5px;box-shadow:inset 0 -1.5px var(--bar)}.f9.sm:focus{box-shadow:inset 0 -2px var(--ink)}
 .pick{display:inline;font:inherit;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--bar);text-underline-offset:5px;cursor:pointer}
@@ -217,7 +217,7 @@ body.bare header{display:none}
 .step9,.team9,.cz,.lk9{z-index:1}.team9>*{background:var(--bg);width:fit-content;padding-right:8px}
 .team9 .nmb{font-size:clamp(30px,3.4vw,48px);line-height:1.05;letter-spacing:-.04em;font-weight:500;overflow-wrap:anywhere}
 .team9 small{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:6px}
-.pn{position:absolute;font-size:16px;line-height:18px;font-weight:600;transform:translateY(-50%);white-space:nowrap}.pn span{font-weight:400;color:var(--mid)}
+.pn{position:absolute;font-size:16px;line-height:18px;font-weight:600;transform:translateY(-50%);white-space:nowrap}.pn span{font-weight:400;color:var(--mid)}.pn.two{transform:translateY(-100%)}.pn.two span{display:block}
 .agp{position:absolute;display:block;text-align:left;z-index:1}.agp b{display:block;font-size:22px;line-height:26px;letter-spacing:-.025em;font-weight:600}
 .agp span{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}.agp.out b{color:var(--mid);font-weight:500}.agp.w span{color:var(--ink);font-weight:600}
 .agp[aria-pressed]:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
@@ -846,6 +846,9 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mw9 .pick::after,.mw9 .lnk::after,.mh9 .lnk::after,.mt9 .lnk::after,.tm-wait .lnk::after,.mw9h #shut9::after,.mh9h #shut9::after{content:'';position:absolute;inset:-14px -6px}
 .mw9f .lnk{min-height:44px;display:inline-flex;align-items:center}
 :is(#side,#side9,#p9) .mw9to{line-height:44px;margin-top:24px}.mw9k{padding-top:6px}:is(#side,#side9,#p9) .mw9to .opts9 button{min-height:44px}
+/* a long name in the picker wraps inside the button: its lines stand close, and the full stop, which would fall alone on a line of its own, gives way */
+:is(#side,#side9,#p9) .mw9to{line-height:26px}:is(#side,#side9,#p9) .mw9to .pick{text-align:left}:is(#side,#side9,#p9) .mw9l1 .mw9dot{display:none}
+/* (the two lines stand apart so that each picker's 44 px stays its own; wrapped words, sent or not, stand close) */:is(#side,#side9,#p9) .mw9to .mw9l1,:is(#side,#side9,#p9) .mw9to .mw9l2{padding:11px 0}:is(#side,#side9,#p9) .mw9to .pick::after{inset:-11px -6px}
 .mw9f li{min-height:44px;align-items:center}
 .mr9b{min-height:44px}
 .mw9a .k,.mh9a .k,.mt9 .k{min-height:44px}
@@ -1131,7 +1134,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* ---------- one hand (draw.js): the marks are styled by the prototype's own tm- rules above; these few are its additions ---------- */
 .tm-edge{fill:var(--bg)}
 /* a name's one thing to do, at its row's right, shown when the row is pointed at or reached (the prototype's .tm-do) */
-.tm-do{margin-left:auto;font-size:15px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;opacity:0;transition:opacity .15s}.tm-r:hover .tm-do,.tm-r:focus-within .tm-do{opacity:1}.tm-pin{stroke:none}.tm-hair{fill:none}
+/* (out of the line's flow, over its right end on paper: it never cuts the phrase beside the name, and is 24 px high) */
+.tm-do{position:absolute;right:0;top:0;padding:2px 0 2px 14px;line-height:24px;background:var(--bg);font-size:15px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;opacity:0;transition:opacity .15s}.tm-r:hover .tm-do,.tm-r:focus-within .tm-do{opacity:1}.tm-r.tight:hover .d,.tm-r.tight:focus-within .d{opacity:0}.tm-pin{stroke:none}.tm-hair{fill:none}
 .hd-in{animation:hd-in .9s cubic-bezier(.3,.7,.2,1) backwards}@keyframes hd-in{from{clip-path:inset(-60px 100% -60px -60px)}to{clip-path:inset(-60px -60px -60px -60px)}}
 @media(prefers-reduced-motion:reduce){.hd-in{animation:none!important}}
 .gw9a{display:block;margin-top:10px}
@@ -1234,7 +1238,9 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #map .cell.open p.note9{font-size:15px;line-height:21px;color:var(--mid);margin:0;max-width:none}
 #braid .tm-hair{stroke-linecap:round}
 /* a phone, a guest who has just come (prototype arrive at 400): the rule opens the column 30 px under the tabs, the fold and the newest under it from the margin, clear of the now line */
-#map.ta9 .before9{top:30px;left:16px;width:calc(100% - 32px)}#map.ta9 #join9::after{display:none}#map.ta9 .c.tw9{padding:60px 16px 0}
+#map.ta9 .before9{top:30px;left:16px;width:calc(100% - 32px)}
+/* a phone: where the earlier turns came from stands in the fold's time line, which wraps; each turn's words have a line of their own under who asked, so a long name never hides them */
+#map.ta9 .fold9 small{white-space:normal}#map.ta9 .fold9 li span{display:block;padding-left:14px;overflow:hidden;text-overflow:ellipsis}#map.ta9 #join9::after{display:none}#map.ta9 .c.tw9{padding:60px 16px 0}
 /* wider, the hairline where you joined is drawn once, over the strands too */#join9{z-index:3}
 .still9 button.ask:not(.open):hover b{text-decoration:none}
 /* the unfolded turns scroll under the names' column and the live column: the strands fade out over 24 px at both edges, never a square cut */

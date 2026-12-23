@@ -132,7 +132,11 @@ G.draw=(M,o)=>{
  const two=!narrow&&!big;/* a second line under each name: wide, and a team of eight or fewer */
  const stage=h('div',{cls:'tm-stage tg'});stage.style.width=Wd+'px';
  /* the prototype's measures: the names' column, now, where the strands end */
- const nameW=tiny?Math.min(104,Wd*.25):narrow?Math.min(170,Wd*.26):o.panel?Math.max(230,Wd*.3):Math.max(300,Math.min(400,Wd*.28));
+ /* (narrow, a long name takes two lines broken after a hyphen, a size smaller: the column is as wide as the longest
+    name needs for that, never three lines, which would reach the next row) */
+ const two9=n=>{const cx=G.cx??=document.createElement('canvas').getContext('2d');cx.font='600 15px Host';const w=t=>cx.measureText(t).width,p=String(n).split(/(?<=-)/);let b=w(n);for(let i=1;i<p.length;i++)b=Math.min(b,Math.max(w(p.slice(0,i).join('')),w(p.slice(i).join(''))));return b+4};
+ const need=narrow?Math.max(0,...rows.filter(n=>n!==me).map(two9)):0;
+ const nameW=tiny?Math.max(Math.min(104,Wd*.25),Math.min(need,Wd*.45)):narrow?Math.max(Math.min(170,Wd*.26),Math.min(need,Wd*.34)):o.panel?Math.max(230,Wd*.3):Math.max(300,Math.min(400,Wd*.28));
  const nameX=Wd-nameW,nowX=nameX-(tiny?14:narrow?22:34),endX=nameX-(tiny?6:14);
  /* the 13 days, or the days since a team younger than that began, each as wide as one of the 13 would be */
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
@@ -336,6 +340,7 @@ G.draw=(M,o)=>{
  const names=[];
  rows.forEach(n=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
   const r=D.who(n,narrow?'':s.d||'',{off,x:two?s.x:null,xb:s.xb,xl:s.xl,act:!narrow&&s.act?s.act:null,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',R[ropeOfName(n)]?'rope':'',n===rows[rows.length-1]?'last':''].filter(Boolean).join(' ')});
+  {const dd=r.querySelector('.d');if(dd&&s.ds&&s.ds!==s.d){dd.dataset.short=s.ds;dd.dataset.whole=s.d;dd.title=s.d}}
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
   {const mx=r.querySelector('.x .mwd9');if(mx)mx.closest('.x').title=mx.closest('.x').textContent}
   if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
@@ -345,6 +350,10 @@ G.draw=(M,o)=>{
  const place=()=>{const gh=[...stage.querySelectorAll('.tm-gh')];if(gh.some(e=>e.offsetHeight>27))for(const e of gh)e.style.left='0px';const sb=stage.getBoundingClientRect();
   /* a name longer than its column is never cut: it takes a second line, broken after a hyphen, a size smaller */
   for(const r of names){const nm=r.querySelector('.nm');if(!nm)continue;const rg=document.createRange();rg.selectNodeContents(nm);if(rg.getBoundingClientRect().width>r.clientWidth+.5)r.classList.add('wrap')}
+  /* a phrase that would be cut beside a long name is said shorter, never cut (DECISIONS 14) */
+  for(const r of names){const dd=r.querySelector('.d[data-short]');if(!dd)continue;dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
+  /* where the one thing to do, shown on hover, would stand over the phrase, the phrase gives way to it whole */
+  for(const r of names){const a=r.querySelector('.tm-do'),dd=r.querySelector('.d');if(a&&dd)r.classList.toggle('tight',dd.getBoundingClientRect().right>a.getBoundingClientRect().left-4)}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);
   for(const id in R)for(const n in R[id].B.pts)for(const q of R[id].B.pts[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);
   for(const e of gTop.querySelectorAll('.tm-msg,.tm-file')){const L=e.getTotalLength();for(let t=0;t<=L;t+=3){const q=e.getPointAtLength(t);obs.push([q.x-2,q.y-2,q.x+2,q.y+2])}}

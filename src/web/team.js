@@ -33,7 +33,7 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
   else{ui.outBad=null;if(m)ui.sureMachine=null;else{ui.tookOut[w]=Date.now();if(ui.who===w){ui.sureTeam=false;close()}}}
   if(!ok&&ui.who===w){if(m)ui.sureMachine=m;else ui.sureTeam=true}}
  if(where==='give'&&ok)ui.given=true;
- if(where==='held'&&ok){ui.passed=s.message||'Passed on.';C.say('Passed on.')}
+ if(where==='held'&&ok){ui.passed=s.message||'Passed on.';C.say('Passed on.');HUD.rights?.personStale?.(String(ui.held?.from||'').split('/')[0]);requestAnimationFrame(()=>requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus()))}
  if(where==='held9')HUD.screens.write?.heldConfirmed?.(s);
  load();if(ui.who)loadPanel();C.redraw()};
 
@@ -43,7 +43,8 @@ const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.mi
 const sinceDay=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?'yesterday':d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'}):D.day(ms)};
 /* a session's or person's name never breaks at its hyphen */
 /* (a non-breaking hyphen: a span that may not break would also change where the headline balances its lines) */
-const nob=t=>String(t).replace(/(\S)-(?=\S)/g,'$1\u2011');
+// Hyphens of a name do not break it, unless the word is too long for a narrow line: then it breaks at a hyphen, never inside a word.
+const nob=t=>String(t).replace(/\S+/g,w=>w.length>16?w:w.replace(/(\S)-(?=\S)/g,'$1\u2011'));
 const capital=s=>s.replace(/^./,c=>c.toUpperCase());
 const NUM=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const num=n=>n<13?NUM[n]:String(n);
@@ -157,7 +158,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   else if(p.name===r.host){d=p.me?`host ${r.label}`:`hosts ${r.label}`;dt=p.me?'host':'hosts'}
   else{d=`${m.watch?p.me?'watch':'watches':'in it'} since ${hm(m.joined)}`;dt=m.watch?'watches':'in it'}}
  /* a team's first days: when each came in, as long as no one shares a session yet */
- else if(M.young&&p.joined&&p.online&&!M.ropes.length&&!fresh){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';d=p.me?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`;dt='here'}
+ else if(M.young&&p.joined&&p.online&&!M.ropes.length&&!fresh){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';/* who started the team is the one nobody let in; everyone else joined, you too */d=!p.by?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`;dt='here'}
  else if(live.length){const L=live[live.length-1];d=`alone since ${hm(L.start)}`;dt='alone';
   /* as the person panel and the prototype have it: Ask to join, where the session is (its project day, the asking
      sentence ready); only a named session in a project you share */
@@ -181,11 +182,11 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  const withOthers=M.ropes.some(q=>q.members.some(m=>m.name===p.name)),any=withOthers||p.solos.length||p.hist.some(Boolean)||(DAYS?.sessions||[]).some(q=>q.person===p.name)||(C.view()?.sessions||[]).some(q=>q.person===p.name);
  if(p.me&&!r&&!live.length&&!withOthers&&M.young)x=(x?x+' ':'')+(any?'Nothing in a project with anyone yet.':'No session has reached Huddle yet.');
  /* one who drives on a right you gave: take it back, at once */
- if(r?.grant?.[p.name])act=['Take back',async()=>{const q=await D.ask('revoke',API.revoke(r.grant[p.name]));if(q.ok){C.say(`${p.name} may no longer drive.`);load()}}];
+ if(r?.grant?.[p.name])act=['Take back',async()=>{const q=await D.ask('revoke',API.revoke(r.grant[p.name]));if(q.ok){C.say(`${p.name} may no longer drive.`);await load();/* the button is gone: the focus stays on that person's row */requestAnimationFrame(()=>C.$(`button.nm[data-k="nm:${CSS.escape(p.name)}"]`)?.focus())}}];
  /* the first steps, as buttons under the name: alone, invite; someone new or with no project in common, a project */
  if(p.me&&T.people.length===1&&!any){acts=[['Invite someone',()=>openPanel('invite',null)],['Connect your agents',()=>HUD.nav.place('computer')]]}
  else if(!p.me&&!shared&&(fresh||M.young)){const into=others[0]||null;
-  acts=[[into?`Add ${p.name} to ${into.name}`:`Make a project with ${p.name}`,()=>{if(into){HUD.nav.project(into.name);C.openSide({p9:into.name})}else HUD.nav.place('newproj')}]];
+  acts=[[into?`Add ${p.name} to ${into.name}`:`Make a project with ${p.name}`,()=>{if(into){HUD.nav.project(into.name);C.openSide({p9:into.name})}else{/* the project is made with them: the form names them, and adding them follows */HUD.screens.newproj.with=p.name;HUD.nav.place('newproj')}}]];
   if(k.none)acts.push(['Compare words',()=>openPanel('compare',p.name)]);
   /* words just compared stay said; the buttons say the rest */
   x=said?`${where()} Words compared just now.`.trim():fresh?`${where()} ${p.name} is in no project yet.`.trim():`${p.by===me?`You let ${p.name} in, with the team link. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null}
@@ -194,7 +195,9 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  /* (said last, so that no other line hides it, also for someone new) */
  const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
  else if(big&&!r&&!p.me)x=null;
- return{d,dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
+ /* (ds: the phrase said shorter, where a long name leaves no room for the whole one beside it; the whole stays in
+    its label and on hover) */
+ return{d,dt,ds:/^away/.test(dt||'')?'away':dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
 
 /* ---------- the sentence at the top: who is with whom; black for what concerns you ---------- */
 function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.people.length>8;
@@ -206,6 +209,10 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  const mine=M.ropes.find(r=>r.end==null&&r.members.some(m=>m.name===me&&!m.left));
  const neu=ps.filter(p=>G.fresh(M,p)&&!(mine&&mine.members.some(m=>m.name===p.name&&!m.left))).sort((a,b)=>b.joined-a.joined)[0];
  if(neu){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} just now.`,who?` ${who} let ${neu.name} in, with the team link.`:'']}
+ /* this computer is on no relay and reaches no one: those it shows as away may be at their computers, so the
+    sentence says why first (the relay's own state, from the daemon) */
+ const rl=HUD.state?.team?.relay||HUD.state?.relay;
+ if(rl&&rl.kind!=='none'&&rl.reached===false&&!ps.some(p=>p.online))return[`This computer cannot reach ${M.name}\u2019s relay.`,` So it reaches no one, and those shown as away may be at their computers. ${rl.kind==='here'?'It runs on '+(rl.computer?.me?'this computer':rl.computer?`${rl.computer.person}\u2019s ${rl.computer.machine}`:'a computer of the team')+'.':'Whoever runs the server starts it again; This computer says more.'}`];
  const black=[],grey=[];
  if(mine){const w=mine.members.filter(m=>m.name!==me&&!m.left).map(m=>m.name);if(w.length)black.push(`${C.list(w)} ${w.length===1?'is':'are'} in ${mine.label} with you.`)}
  for(const r of M.ropes)if(r!==mine&&r.end==null){const w=r.members.filter(m=>!m.left).map(m=>m.name);grey.push(`${C.list(w)} ${w.length===1?'is':'are'} in ${r.label}.`)}
@@ -338,6 +345,8 @@ function mark(tell){const q=ui.find.trim().toLowerCase();let n=0;for(const r of 
 /* Who came in, as a drawing (design3 admit9): your own hair from the day the team began to now; each one let in
    leaves it on the day they came and settles on a row of their own, newest on top so that no branch crosses another;
    an open ring at the end for the next. Six at most are drawn: the newest. */
+/* a long name beside a drawing of fixed width: its first part, as long as it names no one else in the list (the whole on hover); never cut in the middle */
+const short9=(n,all)=>{n=String(n||'');if(n.length<=16)return n;const p=n.split('-');for(let i=1;i<p.length;i++){const a=p.slice(0,i).join('-');if(a.length>=3&&!all.some(q=>q!==n&&(q===a||String(q).startsWith(a+'-'))))return a}return n};
 function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>x.at).sort((a,b)=>b.at-a.at),more=list.length>6?list.length-6:0,shown=list.slice(0,6);
  /* (the label at the ring may be two lines, each whole: never a word cut) */
  const ll=[].concat(o.label||''),H=22+(shown.length+(more?1:0))*P+(shown.length||more?0:18*(ll.length-1)),box=h('div',{cls:'adm9','aria-hidden':'true'});box.style.height=H+'px';
@@ -346,7 +355,7 @@ function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>
  svg.append(D.fibre(`M4 ${y0}H${xe-6}`,mc,o.mine?3:1.5));
  const lab=(y,kids)=>{const e=h('span',{cls:'kl'},...kids);e.style.left=(xe+10)+'px';e.style.top=(y-9)+'px';box.append(e)};
  shown.forEach((x,i)=>{const y=y0+(i+1)*P,xa=Math.max(4,Math.min(X(x.at),xe-50)),x2=Math.min(xa+44,xe-4),c=D.col(x.who);
-  svg.append(D.fibre(D.curve(xa,y0,x2,y,.55)+`H${xe}`,c,2.2),D.pin(xa,y0,x.who,{r:2.6}));lab(y,[h('b',{},x.name),' '+D.day(x.at)])});
+  svg.append(D.fibre(D.curve(xa,y0,x2,y,.55)+`H${xe}`,c,2.2),D.pin(xa,y0,x.who,{r:2.6}));lab(y,[h('b',{title:x.name},short9(x.name,shown.map(q=>q.name))),' '+D.day(x.at)])});
  if(more)lab(y0+(shown.length+1)*P,[`${more} more, the last on ${D.day(list[6].at)}`]);
  svg.append(D.ring(xe,y0,o.mine?mc:'var(--dot)',{r:4.2}));lab(y0,ll.flatMap((t,i)=>i?[h('br'),t]:[t]));
  return box}
@@ -362,7 +371,7 @@ const words9=(K,who)=>{const kl=(m,isNew)=>h('span',{cls:'kl'},m.machine+' ',h('
 /* ---------- the panel ---------- */
 function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S9=[],me=C.me();
  if(k==='w9'||k==='h9'){const WR=HUD.screens.write;return h('aside',{id:'side9','aria-label':k==='w9'?'Write':'Held for you'},k==='w9'?WR.panel({close}):WR.heldPanel({close,change:()=>HUD.nav.place('computer')}))}
- const top=(t,as)=>{S9.push(h('button',{cls:'shut',on:close},'Close'),h('h2',{tabindex:-1},t));if(as)S9.push(h('p',{cls:'as'},as))};
+ const top=(t,as)=>{S9.push(h('button',{cls:'shut',on:close},'Close'),h('h2',{tabindex:-1,'data-k':'side9-h'},t));if(as)S9.push(h('p',{cls:'as'},as))};
  const inSince=p?`In ${T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`:'';
  if(k==='invite'){top('Invite someone','Whoever joins sees names and computers. Projects decide the rest.');
   const mp=T.people.find(q=>q.me),here=T.machine,first=q=>[...q.machines].sort((x,y)=>(x.joined||0)-(y.joined||0))[0];
@@ -392,9 +401,9 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   top('A message held for you',m?`${typed?who:`${who}\u2019s ${ag}${fs?` in ${lab(fs)}`:''}`} wrote to your ${mine} in ${s?lab(s):'your session'} at ${hm(m.at)}.`:null);
   if(m)S9.push(h('div',{cls:'held9'},C.marked(m.text||'')));
   const cd=D.code('held');
-  if(ui.passed)S9.push(D.done(ui.passed),D.row(D.btn('Close',close,'k o s')));
+  if(ui.passed)S9.push(D.done(ui.passed),D.row(D.btn('Close',close,'k o s',{'data-k':'held-close'})));
   else if(cd)S9.push(D.wcode(cd.code,`The window shows the message again. Passed on, it reaches your ${mine} as it is.`,()=>D.hide('held')));
-  else if(m)S9.push(D.say(`Held until you pass it on. Your ${mine} has not seen it.`,'m'),D.row(D.btn('Pass it on',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:true}));if(r.ok&&!r.confirm){ui.passed=r.said||'Passed on.';C.say('Passed on.');C.refetch(0);C.redraw()}}),D.btn('Refuse',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:false}));if(r.ok){ui.passed=r.said||'Refused.';C.refetch(0);C.redraw()}},'k o')));
+  else if(m)S9.push(D.say(`Held until you pass it on. Your ${mine} has not seen it.`,'m'),D.row(D.btn('Pass it on',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:true}));if(r.ok&&!r.confirm){ui.passed=r.said||'Passed on.';C.say('Passed on.');HUD.rights?.personStale?.(who);C.refetch(0);C.redraw();requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus())}}),D.btn('Refuse',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:false}));if(r.ok){ui.passed=r.said||'Refused.';C.say(ui.passed);HUD.rights?.personStale?.(who);C.refetch(0);C.redraw();requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus())}},'k o')));
   /* and how that person's agents' messages are handled here, with the word to change it */
   if(who&&who!==me&&T.people.some(q=>q.name===who&&!q.removed))HUD.rights?.teamMsgs?.(S9,who,{open:m&&!ui.passed?1:0})}
  else if(k==='compare'||k==='compared'){top(`Compare words with ${w}`,'By voice or in person.');const KY=ui.keys,cd=D.code('compare');
@@ -407,10 +416,13 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    /* the window's reason, then what to do about it, ending in the step (design3 compare-nowin): They all match stays
       the filled main step, pressing it tries the window again */
    const why=nw?String(nw.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase()).replace(/\.?$/,'.'):'',fix=nw&&/\b(Add|Install)\b/.test(why);
-   if(ui.noWin)S9.push(h('p',{cls:'bad'},ui.noWin));
+   /* no screen at all (a workspace, a server): it will never open here, so the page says what can be done instead */
+   const none=nw&&/^(Huddle cannot open its window on this computer:\s*)?no screen/i.test(String(nw.why||''));
+   if(ui.noWin)S9.push(h('p',{cls:'bad'},String(ui.noWin).split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ')));
+   else if(none)S9.push(h('p',{cls:'bad'},'This computer has no screen, so words compared here cannot be recorded here yet.'),D.say(`Compare them with ${w} all the same, so ${w} can record yours on their computer. To record ${w}\u2019s, compare again from a computer of yours that has a screen and is in ${T.name}.`,'m'));
    else if(nw)S9.push(h('p',{cls:'bad'},fix?'Huddle could not open its window, so nothing was recorded.':'Huddle cannot open its window on this computer, so words compared here cannot be recorded.'),D.say(fix?`${why.replace(/,? and the window opens\.$/,'.')} Then press They all match again.`:`${why} ${/desktop session/i.test(why)?'Start one, then press They all match again.':'Once it can open here, press They all match again.'}`,'m'));
    const match=D.btn('They all match',async()=>{ui.noWin=null;const r=await D.ask('compare',API.compare(w,KY.digest));if(r.ok&&!r.confirm)S.confirmed('compare',{state:'confirmed'});else if(!r.ok){ui.noWin=r.error||null;C.redraw()}});
-   S9.push(D.row(match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
+   S9.push(D.row(none?D.win(match):match,D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o')));
    if(ui.cmpBad)S9.push(h('div',{cls:'sure'},h('p',{},`Then someone may be in ${T.name} as ${w}, or as you. Give ${w} nothing until you know. If ${w} does not know one of these computers, take it out.`),D.row(...ms.map(m=>D.btn(`Take out ${m.name}`,()=>{ui.panel='person';ui.sureMachine=m.name;C.redraw()},'k o')))))}}
  else if((k==='person'||k==='give')&&p){personPanel(S9,M,w,p,k==='give',top,inSince)}
  const a=h('aside',{id:'side9','aria-label':'Details'},...S9);if(D.narrow())requestAnimationFrame(()=>a.scrollIntoView({block:'start',behavior:'auto'}));return a}

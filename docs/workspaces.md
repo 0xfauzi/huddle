@@ -37,7 +37,8 @@ Every product does the same thing at each start: `huddle up`. It
 - starts Huddle in the background and prints one line;
 - always exits 0, so a problem in Huddle never stops your workspace from starting.
 
-It never starts or joins a team, and makes no identity. Join once, by hand, in the workspace's terminal:
+It never starts or joins a team, and makes no identity. Join once, by hand: on Huddle's page, opened as below (paste
+the team link, give your name), or in the workspace's terminal:
 
 ```
 huddle join <team link> --as <your name>
