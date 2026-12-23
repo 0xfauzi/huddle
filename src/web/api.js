@@ -260,6 +260,9 @@ HUD.api={
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
  front:(front,place,keys)=>post('/api/front',{front,place,keys}),
+ /* what was typed in a session's box and not sent, kept on this computer by Huddle (src/daemon/web/drafts.rs) */
+ drafts:()=>get('/api/drafts'),
+ keepDraft:(session,text)=>post('/api/drafts',{session,text}),
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
  /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */
