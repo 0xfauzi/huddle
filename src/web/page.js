@@ -601,7 +601,7 @@ addEventListener('beforeunload',e=>{if([...LIVE.values()].some(L=>!L.ended)||[..
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
 HUD.core={$,h,sv,say,vis,vist,marked,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
- me:()=>ME,view:()=>VIEW,openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
+ me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
 HUD.nav={
  /* a place of the new screens ('start', 'team', 'computer'), or null for the project day and the session */
  place(p,o){PLACE=p;if(p)HUD.screens[p].open?.(o||{});else U.level='project';$('#scroll').scrollTop=0;draw()},

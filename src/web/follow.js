@@ -501,7 +501,7 @@ function lab(draw,p,x,y,off){const e=h('span',{cls:'sx-ln'+(off?' off':'')},nm(p
 /* ================================================================ which sessions this screen draws */
 /* a session that is not live: one of this person's own here that Huddle hosts, could host, holds up (a halt) or left
    over; or a teammate's this person joined, follows, or may watch in full */
-S.takes=sid=>{const s=sessOf(sid);if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live)return false;
+S.takes=sid=>{const s=sessOf(sid);if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;
  return!!(joinedOf(sid)||[...FOL.values()].some(F=>F.sid===sid)||s&&gotWatch(s.person,s).length)};
@@ -531,7 +531,7 @@ function model(){const sid=UI.sid,s=sessOf(sid),now=Date.now();
  if(F&&!M.j?.joined&&M.turns.some(t=>t.grey))st.key=`Grey: the turns before you followed. Huddle had what ${M.ag} did in them, not what was said, and does not keep what you see now.`;
  return st}
 function animFor(sid){const a=UI.anim;if(!a||a.sid!==sid||Date.now()-a.at>1500||C.still.matches)return{};return{[a.kind==='copied'?'copy':a.kind==='dropped'?'drop':a.kind==='taken'?'back':a.kind==='stopped'?'stop':a.kind==='ended-left'?'end':a.kind]:1}}
-S._model=()=>model();S.draw=()=>{ME=C.me();if(!UI.sid){D.mount(h('p',{cls:'say m'},'No session chosen.'));return}const s=sessOf(UI.sid);if(s?.mine)detail(UI.sid);
+S._model=()=>model();S.draw=()=>{ME=C.me();if(!UI.sid){D.mount(h('p',{cls:'say m'},'No session chosen.'));return}const s=sessOf(UI.sid);/* it went live (a session often shows here a moment before Huddle knows it is live): the live view draws it */if(s?.live||C.live?.(UI.sid)){HUD.nav.session(UI.sid);return}if(s?.mine)detail(UI.sid);
  if(!H&&!s){D.mount(h('p',{cls:'say m'},'Reading what Huddle says\u2026'));return}
  const st=model();if(!st.turns.length){D.mount(h('p',{cls:'say m'},'Reading the session\u2026'));return}sessView(st)};
 /* a minute passes: the times on the page and the band past now are drawn again, once a minute, not while idle */
