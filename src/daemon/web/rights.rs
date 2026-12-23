@@ -356,6 +356,13 @@ impl Daemon {
         let now = util::now_ms();
         let me = self.person.clone();
         let all = self.grants_list(true)?;
+        let view = self.view(Some(now - SESSIONS_BACK_MS), None, None)?;
+        // Each session of this computer's as the page and the window name it (`grants::page_name`).
+        let called = |id: &str| {
+            view.sessions.iter().find(|s| s.id == id).map(|s| {
+                super::super::grants::page_name(&s.label, &s.agent, s.repo.as_deref(), s.line.as_ref(), &s.files)
+            })
+        };
         let live_given = all.iter().filter(|g| g.mine && g.state == GrantState::Live).count();
         let grants: Vec<Value> = all
             .into_iter()
@@ -372,7 +379,8 @@ impl Daemon {
                 if g.label.is_none()
                     && g.machine.as_deref() == Some(self.machine.as_str())
                     && let Some(id) = &g.session
-                    && let Ok((_, _, label, _)) = self.resolve_session(id)
+                    && let Some(label) =
+                        called(id).or_else(|| self.resolve_session(id).ok().map(|(_, _, l, _)| l))
                 {
                     v["label"] = json!(label);
                 }
@@ -420,14 +428,13 @@ impl Daemon {
                 })
             })
             .collect();
-        let view = self.view(Some(now - SESSIONS_BACK_MS), None, None)?;
         let mut sessions: Vec<Value> = view
             .sessions
             .iter()
             .filter(|s| s.mine && s.machine == self.machine)
             .map(|s| {
-                // The name the window gives it: its label, or its agent and the end of its id.
-                let name = self.resolve_session(&s.id).map(|r| r.2).unwrap_or_else(|_| s.label.clone());
+                // The name the window gives it: the page's own (`grants::page_name`).
+                let name = called(&s.id).unwrap_or_else(|| s.label.clone());
                 json!({
                     "id": s.id, "label": s.label, "name": name, "agent": s.agent, "repo": s.repo, "projects": s.projects,
                     "start": s.start, "end": s.end, "last_at": s.last_at, "live": s.live,
