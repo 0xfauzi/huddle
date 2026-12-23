@@ -180,6 +180,9 @@ const tag=(e,who,cls)=>{if(cls)e.setAttribute('class',cls);if(who!=null)e.datase
    ends bit into the strand, where the theme asks for a round end). o.flat 'start', 'end' or 'both': flat there,
    only where it continues a piece drawn before or after it (a crossing laid over its own strand). */
 D.ribbonPath=(pts,o={})=>{const fl0=o.flat||'';
+ /* nothing to draw (a crossing with no room for its paper edge, a time that is not known) draws nothing, and never
+    takes the rest of the screen with it */
+ pts=pts.filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.w));if(!pts.length)return'';
  /* a round end ends where the strand ends: the points are drawn in by half the width, so the cap lands on the end
     (shorter than its own width, the strand becomes one round dot) */
  if(pts.length>1&&!/both/.test(fl0)){const s0=pts[0],e0=pts[pts.length-1],a=/start/.test(fl0)?s0.x:s0.x+s0.w/2,b=/end/.test(fl0)?e0.x:e0.x-e0.w/2;
@@ -192,7 +195,7 @@ D.ribbonPath=(pts,o={})=>{const fl0=o.flat||'';
     A strand runs left to right: where a tight turn would fold an edge back on itself (a crowded crossing), that edge
     keeps only the points that still go forward, so the band stays one clean shape */
  const fwd=S=>{const k=[S[0]];for(let i=1;i<S.length-1;i++)if(S[i][0]>=k[k.length-1][0])k.push(S[i]);if(S.length>1)k.push(S[S.length-1]);return k};
- if(pts.length>2){const l=fwd(L),q=fwd(R);L.length=0;L.push(...l);R.length=0;R.push(...q)}
+ if(pts.length>2){const l=fwd(L),q=fwd(R);L.length=0;for(const v of l)L.push(v);R.length=0;for(const v of q)R.push(v)}
  const f=p=>p[0].toFixed(1)+' '+p[1].toFixed(1),e=pts[pts.length-1],s=pts[0],fl=o.flat||'',r=q=>(q.w/2).toFixed(2);
  return'M'+L.map(f).join('L')+(/end|both/.test(fl)?'L':`A${r(e)} ${r(e)} 0 0 0 `)+f(R[R.length-1])+'L'+R.reverse().map(f).join('L')+(/start|both/.test(fl)?'L':`A${r(s)} ${r(s)} 0 0 0 `)+f(L[0])+'Z'};
 D.ribbon=(pts,who,o={})=>pts.length<2?null:tag(sv('path',{d:D.ribbonPath(pts,o),style:`fill:${ink(who,o)}`}),who,'tm-s'+(o.cls?' '+o.cls:''));
@@ -209,7 +212,10 @@ D.bumps=(x,xs,a,s)=>D.soft(xs.reduce((v,b)=>v+a*(b[1]??1)*Math.exp(-(((x-(b[0]??
    (the strand stops there, a grey hair runs on: draw D.away there); o.sw, o.hair: other weights. Round at both ends.
    Returns {els, pts}: pts lets threads and words find the strand. */
 D.strand=(x0,x1,y,who,o={})=>{const M=o.M||D.M(o.size),hair=o.hair??M.hair,SW=o.sw??M.sw,ramp=o.ramp??M.ramp,amp=o.amp??(o.crowd?Math.min(3.5,M.swell):M.swell),sp=o.spread??(o.crowd?Math.min(4,M.spread):M.spread),pts=[];
- for(let x=x0;;x=Math.min(x1,x+1.5)){let w=hair;
+ /* sampled only from where it can be seen: work that began long before the clock's start (one from the day before, at
+    00:10) would otherwise be a great many points far off to the left */
+ if(!Number.isFinite(x0)||!Number.isFinite(x1))return{els:[],pts};
+ for(let x=Math.min(x1,Math.max(x0,-64));;x=Math.min(x1,x+1.5)){let w=hair;
   for(const s of o.work||[]){const a=s.a,b=s.b??1e9;if(x<a-ramp||x>b+ramp)continue;const u=Math.min(sst((x-a)/ramp+1),s.b!=null?sst((b-x)/ramp+1):1);
    /* a run shorter than its two ramps (a session of a minute) keeps its whole swell, spread over the ramps */
    const env=s.b!=null&&b-a<2*ramp?u:(x>=a&&x<=b?sst((x-a)/ramp)*(s.b!=null?sst((b-x)/ramp):1):0);
@@ -306,7 +312,7 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
      under stays one piece. The piece laid again always reaches past its paper by a few px: no seam where they meet */
   for(const n of o.edges==='top'?[L0]:[...movers.filter(m=>m!==L0),L0]){const P=pts[n];if(!P)continue;
    const edge=P.filter(q=>q.x>=c-ew&&q.x<=c+ew).map(q=>({...q,w:q.w+2*M.edge*sst(Math.min(1,(ew-Math.abs(q.x-c))/4))})),reach=Math.min(rm,ew+Math.max(0,...edge.map(q=>q.w/2))+2),seg=P.filter(q=>q.x>=c-reach&&q.x<=c+reach);
-   if(seg.length<3)continue;(n===L0?tops:ue).push(tag(sv('path',{d:D.ribbonPath(edge,{flat:'both',upright:o.upright})}),null,'tm-s tm-edge'));(n===L0?overs:uo).push(D.ribbon(seg,n,{flat:'both',cls:'tm-over',upright:o.upright}))}}
+   if(seg.length<3)continue;if(edge.length>1)(n===L0?tops:ue).push(tag(sv('path',{d:D.ribbonPath(edge,{flat:'both',upright:o.upright})}),null,'tm-s tm-edge'));(n===L0?overs:uo).push(D.ribbon(seg,n,{flat:'both',cls:'tm-over',upright:o.upright}))}}
  /* the paper edges first, then the strands passing over: those moving under the others, then those moving into lane 0 */
  els.push(...ue,...uo,...tops,...overs);
  /* where someone joined: their ring on their lane */
