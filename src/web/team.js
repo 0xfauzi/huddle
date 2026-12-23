@@ -9,10 +9,10 @@
 {
 const C=HUD.core,D=HUD.draw,K=HUD.clock,API=HUD.api,G=HUD.teamdraw,{h}=C,hm=C.hm;
 const S={};HUD.screens.team=S;
-let T=null,DAYS=null,ACC=null,WT=null,err=null,loading=null,PREV=null,flashT=0;
+let T=null,DAYS=null,ACC=null,WT=null,EVE=null,err=null,loading=null,PREV=null,flashT=0;
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,give:null,given:null,noWin:null,passed:null,find:'',flash:null,flashWho:null,allWaits:false,cmpDone:{},tookOut:{},more:false};
 const HOUR=3600000,DAY=86400000;
-async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d,a,w]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null)]);T=p;DAYS=d;ACC=a;WT=w;err=null;D.setTeam(T.people);
+async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d,a,w,e]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null),API.view(K.midnight(Date.now())-6*HOUR).catch(()=>null)]);T=p;DAYS=d;ACC=a;WT=w;EVE=e?.view||null;err=null;D.setTeam(T.people);
   if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
@@ -89,7 +89,15 @@ function sessionNames(V,now){const N={},ss=V.sessions||[];
   const by=at.find(s=>s.label===nm||lab(s)===nm);return(by||(at.length===1?at[0]:null))?.id||null};
  for(const m of V.messages||[]){const f=fromOf(m),nm=String(m.from||'').split('/')[1];m._from=f;if(f&&nm&&!N[f])N[f]=nm}
  return N}
-function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]},now=Date.now(),days=K.days(now),m0=K.midnight(now);
+/* The page's view holds today from midnight. The Team also reads the evening before (load): a session that ended at
+   23:10, or a message sent then, belongs on today's clock when a session went on over midnight (model). The page's
+   view, which stays live, wins wherever both hold a session or a message. */
+function withEve(V){if(!EVE)return V;const sid=new Set((V.sessions||[]).map(s=>s.id)),mid=new Set((V.messages||[]).map(m=>m.id));
+ return{...V,sessions:[...(V.sessions||[]),...(EVE.sessions||[]).filter(s=>!sid.has(s.id))],messages:[...(V.messages||[]),...(EVE.messages||[]).filter(m=>!mid.has(m.id))]}}
+function model(){const me=C.me(),V=withEve(C.view()||{sessions:[],messages:[],waiting:[]}),now=Date.now(),days=K.days(now);
+ /* a day does not end at midnight: a session still on at midnight starts today's clock at its own hour (clock.js
+    K.first), and whatever else happened from that hour on (a session that ended at 23:10, a message) is today's too */
+ const t0=K.first(now,(V.sessions||[]).filter(s=>(ended(s,now)??now)>=K.midnight(now)).map(s=>s.start)),m0=Math.min(K.midnight(now),t0);
  NAMED={};NAMED=sessionNames(V,now);
  const shown=T.people.filter(p=>!p.removed||(typeof p.removed==='number'&&p.removed>=days[0].at));
  const names=new Set(shown.map(p=>p.name));
@@ -104,7 +112,7 @@ function model(){const me=C.me(),V=C.view()||{sessions:[],messages:[],waiting:[]
  const start=Math.min(...shown.map(p=>p.joined||now));
  const young=now-start<3*DAY;
  const projs=(V.projects||[]).filter(p=>p.people?.some(q=>q.me)&&!p.archived);
- return{name:T.name,now,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people,ropes,msgs,files,young,projs}}
+ return{name:T.name,now,t0,from:(f=>isFinite(f)?f:null)(Math.min(...T.people.map(p=>p.joined||Infinity))),people,ropes,msgs,files,young,projs}}
 
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
@@ -127,7 +135,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   else if(p.solos.length){const s=p.solos[p.solos.length-1];d=big?`online${on.length===1?', on '+on[0].name:''}`:`here, ${s.label} ended ${hm(s.end)}`;dt='here'}
  else{d=big&&on.length===1?`on ${on[0].name}`:'here';dt='here'}
  /* the line under it: the one thing most worth knowing, as the prototype has it */
- const where=()=>{if(p.me){const here=ms.find(m=>m.here)||on[0],gone=off.filter(m=>m!==here);return[here?`On ${here.name}.`:'',...gone.map(m=>`${m.name} is offline${m.seen?' since '+since(m.seen):''}.`)].filter(Boolean).join(' ')}
+ const where=()=>{if(p.me){const here=ms.find(m=>m.here)||on[0],gone=off.filter(m=>m!==here);return[here?`On ${here.name}.`:'',...gone.map(m=>`${m.name} is offline${m.seen?' since '+sinceDay(m.seen):''}.`)].filter(Boolean).join(' ')}
   if(!on.length&&off.length)return`${C.list(off.map(m=>m.name))} ${off.length===1?'is':'are'} offline.`;return on.length?`On ${C.list(on.map(m=>m.name))}.`:''};
  const said=ui.cmpDone&&ui.cmpDone[p.name]&&Date.now()-ui.cmpDone[p.name]<10*60000;
  if(r?.until?.[p.name]&&!p.me)x=`May drive until ${hm(r.until[p.name])}.`;
@@ -179,7 +187,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
 /* the session a message came from, as far as this computer can tell */
 const sender=(V,w)=>{const m=(V.messages||[]).find(x=>x.id===w.id),id=m?._from||w.from_session,[who,nm]=String(w.from||'').split('/');
  return(V.sessions||[]).find(x=>x.id===id)||(V.sessions||[]).find(x=>x.person===who&&lab(x)===nm)||null};
-function waits(){const V=C.view()||{},out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
+function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?lab(s):'your session',who=String(w.from).split('/')[0];
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
   const fs=sender(V,w),ag=fs?C.agentName(fs.agent,1):'agent';

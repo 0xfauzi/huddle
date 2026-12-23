@@ -9,7 +9,7 @@
    only where something waits for you.
 
    draw(M, o) -> {stage, place, nowX, nameX, endX, Y, P, clock, strand, R, svg, gTop, gHair, todayX0, Hgt, axisH}.
-   M (team.js reads it from Huddle): {name, now, young, from, people [{name, me, online, last, joined, by, removed,
+   M (team.js reads it from Huddle): {name, now, t0 (today's first moment on the clock), young, from, people [{name, me, online, last, joined, by, removed,
    machines [{name, online, seen, compared, joined, by_machine}], hist[13], tog[13], solos [{id, label, text, start,
    end, live, agent, moments, turns}], say}], ropes [{id, label, text, host, agent, start, end, members [{name, joined,
    left, watch}], drive [[at, name]], until {name: at}, turns [at], moments}], msgs [{id, from, to, at, held, passed,
@@ -22,19 +22,23 @@ const MIN=60000,BIG=8;
 
 /* The rows of one session over the day (the prototype's lanes). Rows are slots: 0 is the driver's row, the others lie
    above (-1) and under it (1, 2, ...). The host starts on -1 when anyone else ever comes in, so that the first guest
-   comes in on 0, the row of the wheel. Whoever takes the wheel moves to 0 and the one on 0 moves to their row: one
-   crossing, two strands; everyone else keeps their row. keep: people who stay on their row after leaving (taken out:
+   comes in on 0, the row of the wheel. Whoever takes the wheel from a row next to it changes rows with the one on it:
+   one crossing, two strands, the braid. From further away (eight in one session, a driver three rows
+   down) nobody changes rows: the wheel goes over in the strands' weight, so that no crossing runs through the rows of
+   others and nobody ends far from where they came in; everyone else keeps their row. keep: people who stay on their row after leaving (taken out:
    their strand ends where they were). Returns {kf: [[at, {name: slot}]], at: {name: slot} at the end}. */
 G.lanes=(r,keep=new Set())=>{const evs=[],ever=new Set(r.members.map(m=>m.name)).size;
  for(const m of r.members){evs.push([m.name===r.host?Math.min(r.start,m.joined??r.start):m.joined,1,m.name]);if(m.left&&!keep.has(m.name))evs.push([m.left,0,m.name])}
  for(const[t,n]of r.drive)evs.push([t,2,n]);
  evs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
  const pos={},kf=[],last={};let first=true;
+ /* two rows are next to each other when no one in the session is on a row between them */
+ const next=(a,b)=>{const lo=Math.min(a,b),hi=Math.max(a,b);return!Object.values(pos).some(v=>v>lo&&v<hi)};
 
  evs.forEach(([t,k,n],i)=>{
   if(k===1&&pos[n]==null){const s=first&&ever>1?-1:(()=>{const used=new Set(Object.values(pos));for(const q of[0,1,2,3,4,5,6,7,8,9,10,11,12,-1,-2,-3])if(!used.has(q))return q;return 13})();pos[n]=s;first=false}
   else if(k===0&&pos[n]!=null){last[n]=pos[n];delete pos[n]}
-  else if(k===2&&pos[n]!=null&&pos[n]!==0){const o=Object.keys(pos).find(q=>pos[q]===0);if(o!=null){pos[o]=pos[n];pos[n]=0}}
+  else if(k===2&&pos[n]!=null&&pos[n]!==0&&next(pos[n],0)){const o=Object.keys(pos).find(q=>pos[q]===0);if(o!=null){pos[o]=pos[n];pos[n]=0}}
   if(i===evs.length-1||evs[i+1][0]!==t)kf.push([t,{...pos}])});
  return{kf,at:{...last,...pos}}};
 
@@ -114,7 +118,7 @@ G.draw=(M,o)=>{
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
  const histW=!M.young&&nd&&M.people.some(p=>p.hist.some(Boolean))?Math.round(full*Math.min(1,Math.max(nd,2.5)/13)):0,gapW=histW?(tiny?10:narrow?16:30):0;
  const starts=[];for(const p of M.people)for(const s of p.solos)starts.push(s.start);for(const r of M.ropes)starts.push(r.start);
- const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??K.first(M.now,starts),from:M.from}),X=c.X,todayX0=c.tx0;
+ const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts),from:M.from}),X=c.X,todayX0=c.tx0;
 
  /* ---- rows: one even pitch; a word over a group that is set apart ---- */
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
