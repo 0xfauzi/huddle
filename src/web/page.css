@@ -1351,3 +1351,8 @@ header:has(#waits:not([hidden])) h1{white-space:nowrap}
 /* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
 .all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}
 .did9 .all9{font-weight:400;color:var(--mid);margin-top:4px}
+
+/* back lane, last round: an Earlier row opens its session (its name an underlined word, in the row's own type); what came back into a box */
+.was b .was9{font:inherit;color:var(--ink);text-decoration-color:var(--bar)}
+.was b .was9:hover{text-decoration-color:var(--ink)}
+#next #back9{margin:10px 0 0;font-size:13px;line-height:18px;color:var(--mid)}

@@ -45,6 +45,20 @@ def shot(P, who, what):
     return os.path.join(SHOTS, f"{P.name}-{what}.png")
 
 
+def look(P, who, what):
+    """BACK_LOOK=1: the page as it is now at 1440 and at 720, light and dark, for the eye (then back to 1440 light)."""
+    if not os.environ.get("BACK_LOOK"):
+        return
+    for w, dark in ((1440, True), (720, False), (720, True)):
+        P.B("size", who, width=w, height=900)
+        P.B("dark", who, dark=dark)
+        time.sleep(0.8)
+        P.shot(who, f"{what}-{w}{'-dark' if dark else ''}")
+    P.B("size", who, width=1440, height=900)
+    P.B("dark", who, dark=False)
+    time.sleep(0.5)
+
+
 def body(P, who):
     return P.text(who)
 
@@ -135,8 +149,8 @@ def claude_pids(P, code):
     return out
 
 
-def run(name, people, body_):
-    P = S.Part(name, people)
+def run(name, people, body_, kind=None):
+    P = (kind or S.Part)(name, people)
     try:
         body_(P)
     except Exception as e:
@@ -696,7 +710,208 @@ def part_watchagain():
     return run("watchagain", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
+def crash_page(P, who):
+    """The computer of `who` goes off: its Huddle is killed, and its page with the browser."""
+    os.kill(P.pid(who), signal.SIGKILL)
+    P.B("close", who)
+    P.opened.pop(who, None)
+
+
+def part_guestcrash():
+    """bob drives; Claude Code asks alice to allow a call of bob's turn; bob had typed more; bob's computer goes off
+    (Huddle and browser). alice reads what became of the question, and her Session and Turn agree. bob's Huddle starts
+    again, he opens the page, joins again: what he had typed is in the box, and the page says so."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        send(P, "bob", "Write the test\nRUN: touch test_retry.py")
+        P.see("alice", "It wants to run this on your computer", ms=30000)
+        P.fill("bob", "What should Claude do?", "Then also check that base is used for the wait")
+        time.sleep(1.5)
+        observe(P, "asked", n=1500)
+        crash_page(P, "bob")
+        until(lambda: "stopped answering" in body(P, "alice"), 40)
+        time.sleep(3)
+        observe(P, "crashed", ("alice",), 2500)
+        look(P, "alice", "crashed")
+        a = body(P, "alice")
+        P.check("alice reads what became of the question bob's turn asked her",
+                "was waiting for you to allow touch test_retry.py in bob\u2019s turn" in a
+                and "nothing waits for an answer now" in a and "Allow once" not in a, a[:2000])
+        P.check("alice's Session says the command was not run, and why",
+                "Not run: bob\u2019s computer stopped answering" in a, a[:2000])
+        tab(P, "alice", "Turn")
+        observe(P, "crashed-turn", ("alice",), 2500)
+        look(P, "alice", "crashed-turn")
+        a = body(P, "alice")
+        P.check("alice's Turn says the same of the command, not that it failed",
+                "not run: bob\u2019s computer stopped answering" in a and "failed" not in a, a[:2000])
+        tab(P, "alice", "Session")
+        P.cli("bob", "team")
+        P.open_huddle("bob", scale=SCALE)
+        P.click("bob", "Join", ms=30000)
+        P.click("bob", "Open", ms=30000)
+        P.see("bob", "Suggest to alice", ms=30000)
+        time.sleep(2)
+        observe(P, "bob-back", ("alice", "bob"), 2500)
+        look(P, "bob", "bob-back")
+        b = body(P, "bob")
+        P.check("what bob had typed before his computer went off is in the box again, and his page says so",
+                "Then also check that base is used for the wait" in draft_of(P, "bob")
+                and "What you typed here before is back in the box" in b, (draft_of(P, "bob"), b[:1500]))
+        P.check("bob reads the question was his turn's, in his words", "in your turn" in b
+                and "Not run: your computer stopped answering" in b, b[:1500])
+        send(P, "bob", "Then also check that base is used for the wait", suggest=True)
+        P.see("alice", "Then also check that base is used for the wait", ms=30000)
+        P.see("bob", "What you typed here before is back", not_=True, ms=10000)
+        P.says_true("alice", "guestcrash")
+        P.says_true("bob", "guestcrash")
+    return run("guestcrash", {"alice": "mbp", "bob": "xps"}, go)
+
+
+class Yesterday(S.Part):
+    """A Part whose programs run a day behind (tests/e2e/day_clock.c preloaded) until `morning()`: then on the real
+    clock, so that what they did is yesterday's."""
+
+    def __init__(self, name, people):
+        super().__init__(name, people)
+        import struct
+        self.so = os.path.join(self.D, "day_clock.so")
+        subprocess.run(["gcc", "-shared", "-fPIC", "-O2", "-o", self.so,
+                        os.path.join(S.ROOT, "tests", "e2e", "day_clock.c"), "-ldl"], check=True)
+        self.clock = os.path.join(self.D, "clock")
+        with open(self.clock, "wb") as f:
+            f.write(struct.pack("<q", -24 * 3600 * 1000))
+
+    def env(self, who):
+        e = super().env(who)
+        e.update(LD_PRELOAD=self.so, HUDDLE_DAY_CLOCK=self.clock)
+        return e
+
+    def open_huddle(self, who, width=1440, height=900, scale=1):
+        """As Part's, with the page's clock where the computer's is."""
+        f = os.path.join(self.D, f"opened-{who}")
+        before = len(text_of(f).split())
+        subprocess.run([BIN, "page", "--app"], env=self.env(who), capture_output=True, text=True, timeout=120,
+                       stdin=subprocess.DEVNULL)
+        files = until(lambda: text_of(f).split()[before:] or None, 30) or []
+        if not files:
+            raise RuntimeError(f"no page was opened for {who}")
+        o = self.B("open", who, file=files[-1], width=width, height=height, scale=scale, shift=self.shift)
+        if not o.get("ok"):
+            raise RuntimeError(f"the page did not open for {who}: {o}")
+        self.opened[who] = True
+        return o
+
+    shift = -24 * 3600 * 1000
+
+    def morning(self):
+        self.shift = 0
+        import struct
+        fd = os.open(self.clock, os.O_WRONLY)
+        os.pwrite(fd, struct.pack("<q", 0), 0)
+        os.close(fd)
+
+
+def part_morning():
+    """Both computers go off with the session live (Huddle, Claude Code and the browsers); the next morning they start
+    Huddle again and open the page: from the page alone, alice goes on with the same session (its turns in sight, Go
+    live again with the Claude Code that knows them), and bob gets back in."""
+    def go(P):
+        code = live_pair(P)
+        let_drive(P)
+        send(P, "bob", "Add a line to README")
+        P.see("alice", "fake reply to: <huddle-drive from=\"bob\"", ms=30000)
+        P.click("alice", "Take back")
+        time.sleep(2)
+        for w in ("bob", "alice"):
+            crash_page(P, w)
+        for p in claude_pids(P, code):
+            os.kill(p, signal.SIGKILL)
+        time.sleep(2)
+        P.morning()
+        for w in ("alice", "bob"):
+            P.cli(w, "team")
+            P.open_huddle(w, scale=SCALE)
+        time.sleep(6)
+        observe(P, "morning", n=1500)
+        # alice: the Earlier row opens yesterday's session, with its turns and the way to go on with it
+        P.click("alice", "api-claude", ms=30000)
+        P.see("alice", "Say hello", ms=30000)
+        time.sleep(2)
+        observe(P, "yesterday-opened", ("alice",), 2500)
+        look(P, "alice", "yesterday-opened")
+        a = body(P, "alice")
+        P.check("alice's Earlier row opens yesterday's session, its turns and Go live in sight",
+                "api-claude" in a and "Say hello" in a and "Add a line to README" in a and "Go live" in a
+                and "No turns yet" not in a and "runs this session on your computer" not in a, a[:2000])
+        # bob: Session opens it too, though nothing is live today
+        tab(P, "bob", "Session")
+        P.see("bob", "Say hello", ms=30000)
+        observe(P, "bob-yesterday", ("bob",), 2500)
+        look(P, "bob", "bob-yesterday")
+        b = body(P, "bob")
+        P.check("bob's Session opens yesterday's session and says how he gets back in",
+                "api-claude" in b and "goes live with it again" in b, b[:2000])
+        P.click("alice", "Go live")
+        win = until(lambda: (re.search(r"Going live\n+([A-Z0-9]{4})\n", body(P, "alice")) or [None, None])[1], 20)
+        P.check("going live again shows the code of Huddle's window", bool(win), body(P, "alice")[:800])
+        P.answer_window("alice", win)
+        P.see("alice", "Send to Claude", ms=60000)
+        args = [text_of(f"/proc/{p}/cmdline").replace("\0", " ") for p in claude_pids(P, code)]
+        P.check("going live again resumes yesterday's Claude Code session, not a new one",
+                any("--resume" in x for x in args), args)
+        send(P, "alice", "Go on from yesterday")
+        P.see("alice", "fake reply to: Go on from yesterday", ms=30000)
+        # bob's right to watch was for an hour, yesterday: alice gives it again, and he joins from the page he has open
+        out = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
+        P.check("alice lets bob watch again", "Gave bob" in out, out[-300:])
+        P.click("bob", "Join", ms=40000)
+        P.see("bob", "Suggest to alice", ms=30000)
+        P.see("bob", "Go on from yesterday", ms=30000)
+        time.sleep(2)
+        observe(P, "back-in", n=2500)
+        b = body(P, "bob")
+        P.check("bob is in the session again and sees yesterday's turns with today's", "Say hello" in b
+                and "Go on from yesterday" in b, b[:2000])
+        P.says_true("alice", "morning")
+        P.says_true("bob", "morning")
+    return run("morning", {"alice": "mbp", "bob": "xps"}, go, Yesterday)
+
+
+def part_outstopped():
+    """alice takes bob out of acme while bob's Huddle is stopped; then it starts again. bob's page, the one left open
+    and a new one, says that alice took him out of acme, and when."""
+    def go(P):
+        team_cli(P)
+        P.open_huddle("bob", scale=SCALE)
+        time.sleep(3)
+        P.cli("bob", "stop")
+        time.sleep(3)
+        out = P.in_terminal("alice", "remove", "bob")
+        print("remove:", out[-300:], flush=True)
+        time.sleep(3)
+        P.cli("bob", "team")
+        time.sleep(10)
+        observe(P, "old-page", ("bob",), 1500)
+        b = body(P, "bob")
+        P.check("the page bob left open says that alice took his computer out of acme, and when",
+                "no longer in acme" in b and re.search(r"alice took it out at \d\d:\d\d", b) is not None
+                and "not for this page" not in b, b[:1200])
+        P.open_huddle("bob", scale=SCALE)
+        time.sleep(4)
+        observe(P, "new-page", ("bob",), 1500)
+        look(P, "bob", "new-page")
+        b = body(P, "bob")
+        P.check("a new page says it too, not only 'Nobody else is here yet'",
+                "no longer in acme" in b and re.search(r"alice took it out at \d\d:\d\d", b) is not None
+                and "Nobody else is here yet" not in b, b[:1200])
+        P.says_true("bob", "outstopped")
+    return run("outstopped", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+         "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
 
