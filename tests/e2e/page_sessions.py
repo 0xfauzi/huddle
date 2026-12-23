@@ -588,7 +588,11 @@ def part_leftover():
         P.check("ending something Huddle did not start is refused, with a reason", none.get("why") == "gone", none)
         go(P, "alice", lo.get("session"))
         P.see("alice", "still runs", ms=20000)
-        P.see("alice", str(pids[0]), ms=5000)
+        txt = P.B("eval", "alice", js="document.body.innerText").get("value") or ""
+        P.check("... the page names it by its session, folder and time, not by a process number, and says when Huddle "
+                "started again", str(pids[0]) not in txt and "started again at" in txt and "/tmp/" not in txt, txt[:600])
+        P.check("... Huddle says when it started again", isinstance(r.get("up_since"), int) and r["up_since"] > lo["started_at"],
+                r.get("up_since"))
         look(P, "alice", "leftover")
         P.click("alice", "End it")
         P.see("alice", "has ended", ms=20000)
@@ -643,8 +647,8 @@ def look(P, who, state, widths=(1440, 720, 400)):
     # the page's own words keep its rules; what people and agents wrote (prompts, replies, output) is theirs
     own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('.sx-q,.sx-said,.sx-steps,"
               "q,pre,code,.sx-w blockquote').forEach(e=>e.remove());return c.innerText})()").get("value") or ""
-    bad = [why for rx, why in ps.BANNED if rx.search(own)]
-    P.check(f"{who}: {state}: no emoji, em dash, gendered pronoun or terminal in the page's own words", not bad, bad)
+    words = [why for rx, why in ps.BANNED if rx.search(own)]
+    P.check(f"{who}: {state}: no emoji, em dash, gendered pronoun or terminal in the page's own words", not words, words)
     P.check(f"{who}: {state}: no sideways scroll, no text over text or strands, contrast and targets kept, at 1440, 720 "
             "and 400, light and dark", not bad, "\n".join(bad[:20]))
 
