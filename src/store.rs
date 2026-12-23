@@ -477,9 +477,15 @@ impl Store {
         // For the page's messages (phase 9): whether one asked to be shown on the person's screen, the names of its
         // files, and when the person said they saw it; and what refused held messages, kept apart from what history
         // keeps so that a refusal always leaves a trace (see `refusals`).
-        for (column, definition) in
-            [("notify", "INTEGER NOT NULL DEFAULT 0"), ("files", "TEXT NOT NULL DEFAULT ''"), ("seen_at", "INTEGER")]
-        {
+        for (column, definition) in [
+            ("notify", "INTEGER NOT NULL DEFAULT 0"),
+            ("files", "TEXT NOT NULL DEFAULT ''"),
+            ("seen_at", "INTEGER"),
+            // The activity ids of the sessions it went between, as known when it went (a teammate's: only where
+            // this machine was told of that session).
+            ("from_session", "TEXT"),
+            ("to_session", "TEXT"),
+        ] {
             if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
             }
@@ -537,7 +543,7 @@ impl Store {
     /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
         let mut st = self.db.prepare_cached(
-            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage FROM mail_kept
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session FROM mail_kept
              WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
         )?;
         let rows = st
@@ -551,11 +557,27 @@ impl Store {
                     reply_to: r.get(5)?,
                     at: r.get(6)?,
                     stage: r.get(7)?,
+                    from_session: r.get(8)?,
+                    to_session: r.get(9)?,
                     ..Default::default()
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+
+    /// The activity ids of the sessions message `id` (kept for the page) went between, where known; one known before
+    /// stays.
+    pub fn mail_kept_sessions(&self, id: &str, from: Option<&str>, to: Option<&str>) -> Result<()> {
+        if from.is_none() && to.is_none() {
+            return Ok(());
+        }
+        self.db.execute(
+            "UPDATE mail_kept SET from_session = COALESCE(from_session, ?2), to_session = COALESCE(to_session, ?3)
+             WHERE id = ?1",
+            params![id, from, to],
+        )?;
+        Ok(())
     }
 
     /// Messages kept for the page, received from `since` on, that asked to be shown on this person's screen or that
@@ -1322,7 +1344,8 @@ pub type GrantRow = (crate::team::Signed<crate::grant::Grant>, i64, Option<Strin
 /// a copy of the grant that comes again is not kept; a local void writes one too, so re-adding a person never revives
 /// a voided grant.
 impl Store {
-    /// Keeps a grant that arrived at `received_at`. False if it is here already, or was revoked or voided.
+    /// Keeps a grant that arrived at `received_at`, or the same grant with a later end. False if it is here already
+    /// as it is, or was revoked or voided.
     pub fn put_grant(
         &self,
         team: &str,
@@ -1335,9 +1358,17 @@ impl Store {
         if revoked {
             return Ok(false);
         }
+        // The same grant given again for longer (`give_grant` extends the one there is): the later end replaces the
+        // earlier, for exactly the same right, people, project and session. Anything else of that id stays as it was.
         let n = self.db.execute(
-            "INSERT OR IGNORE INTO grants (id, team, grantor, grantee, right, project, origin, session, signed,
-             received_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "INSERT INTO grants (id, team, grantor, grantee, right, project, origin, session, signed,
+             received_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET signed = excluded.signed, received_at = excluded.received_at,
+               expires_at = excluded.expires_at
+             WHERE excluded.expires_at > grants.expires_at AND grants.team = excluded.team
+               AND grants.grantor = excluded.grantor AND grants.grantee = excluded.grantee
+               AND grants.right = excluded.right AND grants.project = excluded.project
+               AND grants.origin IS excluded.origin AND grants.session IS excluded.session",
             params![
                 g.id,
                 team,
@@ -1980,6 +2011,58 @@ impl Store {
     }
 
     /// The activity id of the session `key`, if it has logged anything here.
+    /// The activity id of the session `key` and the label its events go by now (empty when none yet).
+    pub fn activity_ref(&self, key: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT session, COALESCE(label, '') FROM activity_sessions WHERE key = ?1", [key], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?)
+    }
+
+    /// The session `key` goes by `label` from now on, a name someone chose for it, in its events to come and in those
+    /// this machine logged of it (`origin`: this machine): every view calls it so. Nothing when it has no activity
+    /// yet. Whether any event changed.
+    pub fn activity_rename_own(&self, key: &str, origin: &str, label: &str) -> Result<bool> {
+        if label.is_empty() {
+            return Ok(false);
+        }
+        let transaction = self.db.unchecked_transaction()?;
+        let session: Option<String> = transaction
+            .query_row("SELECT session FROM activity_sessions WHERE key = ?1", [key], |r| r.get(0))
+            .optional()?;
+        let Some(session) = session else { return Ok(false) };
+        transaction.execute("UPDATE activity_sessions SET label = ?2 WHERE key = ?1", params![key, label])?;
+        let n = transaction.execute(
+            "UPDATE activity SET label = ?3 WHERE origin = ?1 AND session = ?2 AND label <> ?3",
+            params![origin, session, label],
+        )?;
+        transaction.commit()?;
+        Ok(n > 0)
+    }
+
+    /// The events of `origin`'s session `session` go by `label`, as that machine says its session is called now. Only
+    /// that machine's own events of it. Whether any changed.
+    pub fn activity_relabel(&self, origin: &str, session: &str, label: &str) -> Result<bool> {
+        if label.is_empty() {
+            return Ok(false);
+        }
+        Ok(self.db.execute(
+            "UPDATE activity SET label = ?3 WHERE origin = ?1 AND session = ?2 AND label <> ?3",
+            params![origin, session, label],
+        )? > 0)
+    }
+
+    /// Whether this machine holds an event of `origin`'s session `session`: what it was shown of that session's
+    /// activity, which the same projects decide as what it is told of the session itself.
+    pub fn activity_known(&self, origin: &str, session: &str) -> Result<bool> {
+        Ok(self
+            .db
+            .prepare_cached("SELECT 1 FROM activity WHERE origin = ?1 AND session = ?2 LIMIT 1")?
+            .exists(params![origin, session])?)
+    }
+
     pub fn activity_session_of(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT session FROM activity_sessions WHERE key = ?1", [key], |r| r.get(0)).optional()?)
     }

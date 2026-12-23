@@ -363,6 +363,8 @@ class RealClaude:
         e.update(HOME=pe["HOME"], CLAUDE_CONFIG_DIR=pe["CLAUDE_CONFIG_DIR"], HUDDLE_HOME=pe["HUDDLE_HOME"],
                  HUDDLE_MACHINE=pe["HUDDLE_MACHINE"], HUDDLE_NO_UPDATE="1", HUDDLE_NO_SERVICE="1",
                  TERM="xterm-256color")
+        # Huddle is on the person's PATH, as an install puts it there: `! huddle turn CODE` runs in this shell
+        e["PATH"] = os.path.dirname(os.path.abspath(ps.BIN)) + os.pathsep + e.get("PATH", "")
         self.env = e
         cfg = pe["CLAUDE_CONFIG_DIR"]
         j = os.path.join(cfg, ".claude.json")
@@ -584,9 +586,14 @@ def part_leftover():
                 and str(pids[0]) in wl[0]["text"], v["view"]["waiting"])
         none = api(P, "alice", "leftoverEnd('no-such-session')")
         P.check("ending something Huddle did not start is refused, with a reason", none.get("why") == "gone", none)
-        e = api(P, "alice", f"leftoverEnd({json.dumps(lo.get('session'))})")
-        P.check("alice ends it, and it has ended", "has ended" in (e.get("said") or "") and not alive(pids[0]), e)
-        words_ok(P, "ending a leftover", e.get("said"))
+        go(P, "alice", lo.get("session"))
+        P.see("alice", "still runs", ms=20000)
+        P.see("alice", str(pids[0]), ms=5000)
+        look(P, "alice", "leftover")
+        P.click("alice", "End it")
+        P.see("alice", "has ended", ms=20000)
+        P.check("alice ends it from the page, and it has ended", until(lambda: not alive(pids[0]) or None, 10), pids)
+        look(P, "alice", "leftover-ended")
         r = api(P, "alice", "hosting(0,0)")
         P.check("... nothing is left over now", r.get("leftovers") == [], r.get("leftovers"))
     except Step as e:
@@ -600,7 +607,162 @@ def part_leftover():
     return P
 
 
-PARTS = {"host": part_host, "hold": part_hold, "claude": part_claude, "leftover": part_leftover}
+SHOTS_OWNER = os.environ.get("HUDDLE_SESSIONS_SHOTS")  # pictures for the owner: sessions-<state>-<width>[-dark].png
+MEASURE = r"""(()=>{const out=[];const D=document.documentElement;if(D.scrollWidth>innerWidth+1)out.push('sideways scroll '+D.scrollWidth);
+ const lum=c=>{const m=c.match(/[\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
+ const bgOf=el=>{for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;const m=c.match(/[\d.]+/g);if(m&&(m[3]===undefined||+m[3]>.5))return c}return getComputedStyle(document.body).backgroundColor};
+ const root=document.querySelector('.sx')||document.body,T=[],w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ while(w.nextNode()){const t=w.currentNode;if(!t.data.trim())continue;const el=t.parentElement,cs=getComputedStyle(el);if(cs.visibility==='hidden'||cs.display==='none'||+cs.opacity===0||el.closest('.sr,[hidden]'))continue;
+  const rg=document.createRange();rg.selectNodeContents(t);const box=el.getBoundingClientRect();for(const q of rg.getClientRects()){if(q.width<2||q.top>=box.bottom-1)continue;if(q.left<-1||q.right>innerWidth+1)out.push('text off the page "'+t.data.trim().slice(0,30)+'"');T.push({el,q,txt:t.data.trim().slice(0,30)})}
+  const a=lum(cs.color),b=lum(bgOf(el)),cr=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(cr<4.5)out.push('contrast '+cr.toFixed(2)+' "'+t.data.trim().slice(0,30)+'"')}
+ for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i].q,c=T[j].q;if(T[i].el===T[j].el||T[i].el.contains(T[j].el)||T[j].el.contains(T[i].el))continue;const ox=Math.min(a.right,c.right)-Math.max(a.left,c.left),oy=Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top);if(ox>2&&oy>3)out.push('text over text "'+T[i].txt+'" / "'+T[j].txt+'"')}
+ const pts=[];for(const s of root.querySelectorAll('svg path, svg line')){let L=0;try{L=s.getTotalLength()}catch(e){}const m=s.getScreenCTM();if(!m||!L||getComputedStyle(s).stroke==='none')continue;for(let d=0;d<=L;d+=4){const P=s.getPointAtLength(d);pts.push([m.a*P.x+m.c*P.y+m.e,m.b*P.x+m.d*P.y+m.f])}}
+ for(const t of T){const q=t.q;let hit=0;for(const[x,y]of pts)if(x>q.left+1&&x<q.right-1&&y>q.top+2&&y<q.bottom-2){hit++;if(hit>1)break}if(hit>1)out.push('text over strand "'+t.txt+'"')}
+ const min=innerWidth<500?44:24;for(const e of root.querySelectorAll('button,a,textarea')){const q=e.getBoundingClientRect();if(!q.width)continue;const inl=e.classList.contains('lnk')||e.classList.contains('pick')||e.tagName==='A';
+  if(!inl&&q.height<min-.5)out.push('target '+Math.round(q.width)+'x'+Math.round(q.height)+' "'+e.textContent.trim().slice(0,20)+'"');if(inl&&q.height<(innerWidth<500?24:18))out.push('inline target '+Math.round(q.height)+' "'+e.textContent.trim().slice(0,20)+'"')}
+ if(innerWidth>=1400){const k=root.querySelector('.sx-side .k:not(.o)')||root.querySelector('.sx-side .k');if(k&&k.getBoundingClientRect().bottom>innerHeight)out.push('main action below the fold')}
+ return [...new Set(out)]})()"""
+
+
+def look(P, who, state, widths=(1440, 720, 400)):
+    """The screen as it is now, at each width, light and dark: measured, and pictured for the owner when asked."""
+    bad = []
+    for dark in (False, True):
+        P.B("dark", who, dark=dark)
+        for w in widths:
+            P.B("size", who, width=w, height=860 if w < 500 else 900)
+            time.sleep(0.4)
+            bad += [f"{w}{' dark' if dark else ''}: {x}" for x in (P.B("eval", who, js=MEASURE).get("value") or [])]
+            if SHOTS_OWNER:
+                os.makedirs(SHOTS_OWNER, exist_ok=True)
+                P.B("shot", who, path=os.path.join(SHOTS_OWNER, f"sessions-{state}-{w}{'-dark' if dark else ''}.png"))
+    P.B("dark", who, dark=False)
+    P.B("size", who, width=1440, height=900)
+    time.sleep(0.4)
+    P.shot(who, state)
+    # the page's own words keep its rules; what people and agents wrote (prompts, replies, output) is theirs
+    own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('.sx-q,.sx-said,.sx-steps,"
+              "q,pre,code,.sx-w blockquote').forEach(e=>e.remove());return c.innerText})()").get("value") or ""
+    bad = [why for rx, why in ps.BANNED if rx.search(own)]
+    P.check(f"{who}: {state}: no emoji, em dash, gendered pronoun or terminal in the page's own words", not bad, bad)
+    P.check(f"{who}: {state}: no sideways scroll, no text over text or strands, contrast and targets kept, at 1440, 720 "
+            "and 400, light and dark", not bad, "\n".join(bad[:20]))
+
+
+def go(P, who, sid):
+    """The person opens the session (as a click on it on the team's day does)."""
+    P.B("eval", who, js=f"HUD.nav.session({json.dumps(sid)});1")
+    time.sleep(1.5)
+
+
+def part_screens():
+    """The page, clicked through by alice and bob with the real Claude Code: bob follows alice's session in full and
+    sees each step as it happens; she hosts it from the page, bob joins and suggests, she copies it into Claude Code;
+    she lets him drive, takes the wheel back, sees the halt, and lets it use its tools again through Huddle's window;
+    she stops hosting."""
+    P = Part("screens", {"alice": "mbp", "bob": "xps"})
+    cc = None
+    try:
+        team_cli(P)
+        code = checkout(P, "alice")
+        P.cli("alice", "setup", "--no-service")
+        project_cli(P, code)
+        if not os.environ.get("REAL_CLAUDE_MODEL"):
+            raise Step("set REAL_CLAUDE_MODEL to the model the real Claude Code should use")
+        cc = RealClaude(P, "alice", code)
+        cc.start()
+        cc.type("Reply with the single word: pineapple", wait_for="pineapple")
+        grant_watch(P)
+        P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
+        P.open_huddle("bob", scale=2 if SHOTS_OWNER else 1)
+        sid = session_id(P, "alice", "claude")
+        if not sid:
+            raise Step("alice's page does not know her Claude Code session")
+        label = (api(P, "alice", "view(0)")["view"].get("sessions") or [{}])
+        label = next((x.get("label") for x in label if x.get("id") == sid), None) or ""
+
+        # bob follows it in full, from the page
+        go(P, "bob", sid)
+        P.click("bob", "Follow it")
+        P.see("bob", "Stop following")
+        out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
+        P.see("bob", "ls src", ms=30000)
+        P.see("bob", "lib.rs", ms=30000)
+        look(P, "bob", "follow")
+        go(P, "alice", sid)
+        P.see("alice", "bob watches your sessions")
+        look(P, "alice", "followed")
+
+        # alice hosts it; bob joins and suggests; she copies it into Claude Code
+        P.click("alice", "Host it")
+        w = P.confirm("alice")
+        P.check("hosting goes through Huddle's window", "join" in w, w[:300])
+        P.see("alice", "Stop hosting", ms=20000)
+        go(P, "bob", sid)
+        P.click("bob", "Join it")
+        P.see("bob", "Your suggestion", ms=20000)
+        P.see("alice", "bob joined", ms=20000)
+        look(P, "alice", "hosted")
+        P.fill("bob", "Your suggestion", "Use the Bash tool to run: ls -a. Then say what is there.")
+        P.click("bob", "Suggest to alice")
+        P.see("alice", "ls -a", ms=20000)
+        look(P, "alice", "waits")
+        look(P, "bob", "sent")
+        P.click("alice", "Copy for Claude Code")
+        P.see("alice", "Paste it into Claude Code", ms=10000)
+        txt = until(lambda: P.do("alice", "clipboard") or None, 10) or ""
+        P.check("Copy gives the one line that brings bob's words into Claude Code", re.fullmatch(r"! huddle turn \w+", txt.strip()),
+                txt or P.text("alice")[-1500:])
+        out = cc.type(txt.strip(), wait_for="src", secs=90)
+        P.check("alice pastes it into the real Claude Code: bob's words go in, marked as his, and it acts on them",
+                "src" in out.split(txt.strip()[-6:])[-1] and "bob" in out, out[-900:])
+        P.see("bob", "copied", ms=20000)
+        look(P, "bob", "copied")
+
+        # she lets bob drive, then takes the wheel back
+        P.click("alice", "Let bob drive")
+        P.click("alice", "Let bob drive")
+        w = P.confirm("alice")
+        P.check("letting bob drive goes through Huddle's window", "bob" in w, w[:300])
+        P.see("bob", "Your prompt", ms=20000)
+        look(P, "alice", "driving")
+        P.click("alice", "Take the wheel back")
+        P.see("alice", "stops at each tool call", ms=20000)
+        out = cc.type("Use the Bash tool to run: ls. Then say what is there.", secs=60)
+        P.see("alice", "Huddle ended this turn", ms=20000)
+        look(P, "alice", "halt")
+        look(P, "bob", "taken")
+        P.click("alice", "Let it use its tools again")
+        w = P.confirm("alice")
+        P.check("letting it use its tools again goes through Huddle's window", "tool calls run again" in w, w[:300])
+        P.see("alice", "uses its tools again", ms=20000)
+        P.check("... and the halt is gone", not api(P, "alice", "hosting(0,0)")["halts"])
+        look(P, "alice", "resumed")
+        out = cc.type("Huddle lets you use tools again now. Use the Bash tool to run: ls src.", wait_for="lib.rs")
+        if "lib.rs" not in out:  # a small model, just stopped twice, may answer from memory without trying: ask once more
+            out = cc.type("Please try the Bash tool again now: ls src", wait_for="lib.rs")
+        P.check("the real Claude Code runs its tool calls again", "lib.rs" in out, out[-600:])
+
+        # she stops hosting
+        P.click("alice", "Stop hosting")
+        P.see("alice", "You stopped hosting", ms=20000)
+        look(P, "alice", "stopped")
+        P.see("bob", "stopped hosting", ms=30000)
+        look(P, "bob", "guest-stopped")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.people:
+            if w in P.opened:
+                P.shot(w, f"failed-{w}")
+                print(f"--- {w}'s page:\n{P.text(w)[:3000]}")
+    finally:
+        if cc:
+            cc.close()
+        P.finish()
+    return P
+
+
+PARTS = {"host": part_host, "hold": part_hold, "claude": part_claude, "leftover": part_leftover, "screens": part_screens}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

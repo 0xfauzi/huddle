@@ -477,7 +477,11 @@ impl Daemon {
             "halts": self.halts_shown(&halts, &halt_at),
             "leftovers": self.leftovers(),
             "pages_open": pages_open,
-            "windows": { "ok": w.not_ready.is_none(), "why": w.not_ready, "open": open, "left": left, "free_at": free_at },
+            "windows": {
+                "ok": w.not_ready.is_none(),
+                "why": w.not_ready.as_deref().map(super::words::page_words),
+                "open": open, "left": left, "free_at": free_at,
+            },
         })
     }
 

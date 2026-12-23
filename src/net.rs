@@ -1829,6 +1829,7 @@ impl Net {
             Wire::Presence { presence } => {
                 let rem = Remote { presence: tidy_presence(presence), last_seen: util::now_ms(), online: true };
                 daemon.seen_note(&peer, rem.last_seen, false);
+                daemon.presence_labels(&peer, &rem.presence);
                 if let Some(team) = daemon.team_state() {
                     let members = team.active().map(|m| m.endpoint).collect();
                     self.book.learn_from(&self.me, &members, &rem.presence.addrs, util::now_ms());
@@ -2107,6 +2108,10 @@ fn tidy_presence(mut p: Presence) -> Presence {
         s.branch = s.branch.as_deref().map(|b| line(b, 100));
         // A machine on a build from before titles and tasks lost the team links in them.
         s.doing = s.doing.as_deref().map(|d| crate::team::without_tickets(&line(d, 200))).filter(|d| !d.is_empty());
+        // An activity id is a ULID; a label, a slug, as the activity log keeps them.
+        s.activity = s.activity.take().filter(|a| a.len() == 26 && a.bytes().all(|b| b.is_ascii_alphanumeric()));
+        s.label =
+            s.label.as_deref().map(|l| util::slug(l).chars().take(64).collect()).filter(|l: &String| !l.is_empty());
     }
     p.sessions.retain(|s| !s.name.is_empty());
     p.known = p
@@ -2269,6 +2274,9 @@ mod tests {
             tier: crate::proto::Tier::Push,
             unread: 0,
             is_me: false,
+            activity: None,
+            label: None,
+            hosted: false,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
@@ -2305,6 +2313,9 @@ mod tests {
             tier: crate::proto::Tier::Push,
             unread: 0,
             is_me: false,
+            activity: None,
+            label: None,
+            hosted: false,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         assert_eq!(p.sessions[0].doing.as_deref(), Some("Join the Huddle: (team link)"));
