@@ -1906,8 +1906,10 @@ impl Daemon {
         let (runs, guest) = {
             let l = self.live.lock().unwrap();
             let runs: Vec<(String, Arc<Run>)> = l.runs.iter().map(|(k, r)| (k.clone(), r.clone())).collect();
-            (runs, (!l.guest.session.is_empty() && !l.guest.over()).then(|| l.guest.session.clone()))
+            (runs, (!l.guest.session.is_empty() && !l.guest.over()).then(|| (l.guest.origin, l.guest.session.clone())))
         };
+        // One who left it, or whose page closed, is no longer in it: its view stays for that page, not as live.
+        let guest = guest.filter(|(o, s)| o.is_none_or(|o| self.joined_with(&o, s))).map(|(_, s)| s);
         let mut out: std::collections::BTreeSet<String> =
             runs.into_iter().filter(|(_, r)| r.st.lock().unwrap().ended.is_none()).map(|(k, _)| k).collect();
         out.extend(guest);
@@ -1916,10 +1918,14 @@ impl Daemon {
 
     /// The live sessions this machine is in, for the page: (session, `host` or `guest`).
     pub(super) fn live_roles(&self) -> Vec<(String, &'static str)> {
-        let l = self.live.lock().unwrap();
-        let mut v: Vec<(String, &'static str)> = l.runs.keys().map(|k| (k.clone(), "host")).collect();
-        if !l.guest.session.is_empty() {
-            v.push((l.guest.session.clone(), "guest"));
+        let (mut v, guest) = {
+            let l = self.live.lock().unwrap();
+            let v: Vec<(String, &'static str)> = l.runs.keys().map(|k| (k.clone(), "host")).collect();
+            (v, (!l.guest.session.is_empty()).then(|| (l.guest.origin, l.guest.session.clone())))
+        };
+        // Not one this machine left: a new page does not open it as one it is in.
+        if let Some((_, s)) = guest.filter(|(o, s)| o.is_none_or(|o| self.joined_with(&o, s))) {
+            v.push((s, "guest"));
         }
         v
     }
