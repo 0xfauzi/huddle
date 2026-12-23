@@ -203,7 +203,7 @@ R.hover=(stage,o={})=>{const on=id=>{stage.classList.toggle('hot',!!id);for(cons
 R.list=(M,o)=>{const me=M.me,ul=h('ul',{cls:'tm-list rg-list','aria-label':'Rights, person by person'});
  for(const r of M.rows){const parts=[];const on=t=>t.g.state==='live'?0:1,they=r.items.filter(t=>t.side==='they'&&t.g.state!=='give').sort((a,b)=>on(a)-on(b)),you=r.items.filter(t=>t.side==='you').sort((a,b)=>on(a)-on(b));
   const clause=t=>{const g=t.g,live=g.state==='live',sel=o.sel===g.id;const txt=t.side==='they'?(live?`may ${MAY[g.right](g)} until ${hm(g.expires_at)}`:`could ${MAY[g.right](g)}; ${R.endWords(g,me)}`):(live?`lets you ${MAY[g.right](g)} until ${hm(g.expires_at)}`:`let you ${MAY[g.right](g)}; ${R.endWords(g,me)}`);
-   const b=h('a',{href:'#',role:'button',cls:'rg-cl'+(live?'':' old'),'aria-pressed':String(sel),'data-k':'c:'+g.id,on:e=>{e.preventDefault();o.onSel?.(sel?null:g.id)}},txt);b.onkeydown=e=>{if(e.key===' '){e.preventDefault();b.click()}};
+   const b=h('span',{tabindex:'0',role:'button',cls:'rg-cl'+(live?'':' old'),'aria-pressed':String(sel),'data-k':'c:'+g.id,on:e=>{e.preventDefault();o.onSel?.(sel?null:g.id)}},txt);b.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();b.click()}};
    const out=[b];if(sel&&live)out.push(' ',D.lnk(t.side==='they'?'Take back':'Drop it',()=>o.onTake?.(g),{cls:'lnk rg-take on','aria-label':(t.side==='they'?'Take back: ':'Drop: ')+R.sentence(g,me),'data-k':'t:'+g.id}));
    if(sel&&g.late)out.push(h('span',{cls:'rg-lw'},' '+R.late(g)));return out};
   [...they,...you].forEach((t,i,a)=>{if(i)parts.push(i===a.length-1?', and ':', ');parts.push(...clause(t))});
