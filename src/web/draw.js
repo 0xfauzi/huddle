@@ -206,7 +206,8 @@ D.swatch=(n,w=26)=>{const s=D.svg(w,10);s.append(D.fibre(`M3 5H${w-3}`,D.col(n),
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 D.day=ms=>{const d=new Date(ms);return d.getDate()+' '+MON[d.getMonth()]};
 D.today=ms=>{const d=new Date(ms),t=new Date();return d.toDateString()===t.toDateString()};
-D.when=ms=>D.today(ms)?C.hm(ms):D.day(ms);
+/* a time as a person says it: today the clock; another day says the day too ("yesterday at 18:48") */
+D.when=ms=>D.today(ms)?C.hm(ms):ms<Date.now()&&C.dayWord?`${C.dayWord(ms)} at ${C.hm(ms)}`:D.day(ms);
 D.agentList=a=>C.list(a);
 }
 

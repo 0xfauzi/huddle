@@ -14,6 +14,9 @@ Parts (side by side):
 - agent: bob's agent writes to alice by name: her page says whose agent wrote it, from which session. Her answer goes
   back to that agent, which shares no project with her, and bob's exchange with alice holds both.
 - away: both of alice's computers are off: bob's page says it waits on his computer. The first of hers back gets it.
+- waits: what waits for alice is in sight wherever she is. On a session's page, a line in the header says bob wrote
+  to her, and a press on it goes where it is answered; bob's page says it is shown there. A message from before her
+  page's day still waits (chosen by not seen, never by its day).
 """
 import json, os, re, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -259,7 +262,49 @@ def part_real():
     return P
 
 
-PARTS = {"person": part_person, "two": part_two, "agent": part_agent, "away": part_away, "real": part_real}
+def part_waits():
+    P = S.Part("p2p-waits", {"alice": "mbp", "bob": "xps"})
+    try:
+        team_cli(P)
+        code = S.checkout(P, "alice")
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        P.cli("alice", "project", "add", "api", "bob")
+        ag = Agent(P, "alice", code)
+        P.open_huddle("bob")
+        P.open_huddle("alice")
+        sid = until(lambda: P.do("alice", "eval", js="(HUD.core.view()?.sessions||[]).find(s=>s.person==='alice')?.id||''")
+                    or None, 30)
+        P.do("alice", "eval", js=f"HUD.nav.session({json.dumps(sid)});1")
+        time.sleep(1.5)
+        P.check("alice's page shows no line of what waits while nothing does",
+                P.do("alice", "eval", js="document.getElementById('waits').hidden") is True)
+        P.cli("bob", "send", "alice", "Can we talk about the retry branch?")
+        line = until(lambda: (P.do("alice", "eval", js="const w=document.getElementById('waits');w.hidden?'':w.innerText")
+                              or None), 20)
+        P.check("on a session's page, the header says what waits: bob wrote to her", "bob wrote to you" in (line or ""),
+                line)
+        P.check("the header line is the only change: the session's own page is still in view",
+                P.do("alice", "eval", js="HUD.nav.shown()") == sid)
+        shown = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "shown"] or None, 20)
+        P.check("bob's Huddle hears it is shown on alice's open page", bool(shown), between(P, "bob", "alice"))
+        P.shot("alice", "waits-session")
+        P.do("alice", "eval", js="document.querySelector('#waits .k').click();1")
+        P.see("alice", "Can we talk about the retry branch?")
+        time.sleep(1.5)
+        P.check("a press on the line goes where it is answered, the keyboard on its first button",
+                P.do("alice", "focused") in ("Answer", "Seen"), P.do("alice", "focused"))
+        later = P.do("alice", "eval", js="HUD.api.view(Date.now()-1000).then(r=>JSON.stringify(((r.view||r).shown||[]).map(m=>m.text)))")
+        P.check("a view of a later day still has the message that was not seen", "retry branch" in (later or ""), later)
+        ag.p.kill()
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"person": part_person, "two": part_two, "agent": part_agent, "away": part_away, "waits": part_waits,
+         "real": part_real}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or [n for n in PARTS if n != "real"]
