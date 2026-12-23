@@ -453,6 +453,7 @@ impl Daemon {
                     Some(Target::Session { key: Some(k), .. }) => {
                         let tier = g.live.get(k).map(|l| l.reg.tier);
                         let will = match tier {
+                            _ if self.live_run_key(k) => "turn",
                             Some(Tier::Pull) => "inbox",
                             _ if b.fyi => "pause",
                             _ => "now",
@@ -474,6 +475,8 @@ impl Daemon {
                         let rem = remotes.get(machine);
                         let running = rec.agent == "person"
                             || rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
+                        let turns_only =
+                            rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name && s.turns_only));
                         let pull = rem.is_some_and(|r| {
                             r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
                         });
@@ -494,6 +497,7 @@ impl Daemon {
                             }
                             Some(Policy::Hold) => ("held", String::new(), None),
                             _ if !running => ("waits", String::new(), None),
+                            _ if turns_only => ("turn", String::new(), None),
                             _ if pull => ("inbox", String::new(), None),
                             _ if b.fyi => ("pause", String::new(), None),
                             _ => ("now", String::new(), None),

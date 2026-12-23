@@ -203,6 +203,7 @@ impl Daemon {
         self.name_after_titles(&titles);
 
         let hosting = self.hosting_ids();
+        let runs = self.live_run_ids();
         let mut g = self.inner.lock().unwrap();
         self.prune(&mut g);
         for l in g.live.values_mut() {
@@ -231,6 +232,7 @@ impl Daemon {
             row.tier = l.reg.tier;
             if let Ok(Some((id, label))) = g.store.activity_ref(&l.reg.key) {
                 row.hosted = hosting.contains(&id);
+                row.turns_only = runs.contains(&id);
                 row.activity = Some(id);
                 row.label = Some(label).filter(|l| !l.is_empty());
             }
@@ -351,6 +353,7 @@ impl Daemon {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
         }
     }
 

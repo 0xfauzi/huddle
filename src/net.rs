@@ -2342,6 +2342,7 @@ mod tests {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         let d = crate::proto::Directory {
@@ -2381,6 +2382,7 @@ mod tests {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
         };
         let p = tidy_presence(Presence { sessions: vec![s], ..Default::default() });
         assert_eq!(p.sessions[0].doing.as_deref(), Some("Join the Huddle: (team link)"));
