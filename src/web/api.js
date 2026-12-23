@@ -66,7 +66,7 @@ function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
    note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null}});
  for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
- return{agents:out,service:!!r.service,since,days_from:from}}
+ return{agents:out,service:!!r.service,byUp:!!r.workspace,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
 function settings(r){const v=r.values||{},ppl={};for(const[k,x]of Object.entries(v))if(k.startsWith('inbound.people.')&&x)ppl[k.slice(15)]=x;
  return{inbound:v['inbound.default']||'hold',inbound_people:ppl,share_paths:!!v.share_paths,share_unmanaged:!!v.share_unmanaged,activity_capture:v['activity.capture']!==false,lan:!!v.lan,
@@ -164,7 +164,7 @@ HUD.api={
  /* the agents, the settings, the folders and what is kept, read together */
  async computer(){const[a,s,f,hs,t,p,rc]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null),get('/api/record/rows',{days:1}).catch(()=>null)]);
   const A=agents(a),S=settings(s),P=p?people(p).people.filter(x=>!x.removed):null,mine=P?P.find(x=>x.me)?.machines.find(m=>m.here):null;
-  return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
+  return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,byUp:A.byUp,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
    folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
    /* how this computer reaches each other computer of the team now: directly, through the relay, or not (offline) */
    net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,rtt:m.rtt,since:m.since,compared:m.compared}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},

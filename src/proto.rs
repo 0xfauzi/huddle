@@ -392,7 +392,8 @@ pub enum Request {
         #[serde(default)]
         new: bool,
     },
-    /// Remove a person (all their machines) or one machine from the team.
+    /// Remove a person (all their machines) or one machine from the team, once the person at this computer confirms it
+    /// in Huddle's window. Replies `ConfirmStarted`.
     Remove {
         who: String,
     },

@@ -69,8 +69,8 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
    gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:run}).els);
    const days=new Map();for(const[a,b]of r.past){const k=new Date(a).toDateString(),d=days.get(k);days.set(k,d?[Math.min(d[0],a),Math.max(d[1],b)]:[a,b])}
    for(const[a,b]of days.values()){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
-   if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
-  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
+   if(mode==='project'&&r.on){const d=D.curve(c.nowX,y,knot,yP,.55);gM.append(D.halo(d,7),D.sweep(c.nowX-3,y,c.nowX,knot+1,yP,me,{w0:3,w1:o.slot?1.5:6,flat:'both'}))}});
+  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot+2} ${yP}H${W-4}`,col,6))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
  /* narrow: the words over a strand grow upwards from where one line of them ends, so a long name and its count never reach the strand;
     they end before the now line, the count going whole onto a line of its own, so that the bend after now runs through no words (DECISIONS 8) */
@@ -213,7 +213,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
  const sec=h('section',{cls:'nsec'+(fold?' fold':''),id:'newsess','aria-label':'New session'});
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
- const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail)requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
+ const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail&&!fold)requestAnimationFrame(()=>(C.$('#fold9 .rp9-r[aria-pressed=true]')||C.$('#fold9 .rp9-r,#fold9 input'))?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(!st.folder&&ui.picking===P.name&&ui.typed.trim())st.folder=ui.typed.trim();if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
@@ -234,7 +234,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
 function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(!FR){box.append(D.say('Reading the folders\u2026','m'));return box}
  if(FR.error)box.append(D.bad(FR.error));
- const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();if(ui.kb)requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
+ const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();/* the list folds away: the keyboard goes back to the folder it chose (after a mouse's press the browser shows no ring) */requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus({preventScroll:true}))};
  const rows=FR.rows.slice(0,6).map(r=>({...r,on:r.n===st.folder}));
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
@@ -246,9 +246,10 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(D.btn(`Start in ${ck.path}`,()=>{pick({n:ck.path});/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
 /* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
-async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
+async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
  /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
- try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:r.path||p,repo:r.repo||null,ok:true,typed:true}}catch(e){ui.checked={error:e.message}}C.redraw()}
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:r.path||p,repo:r.repo||null,ok:true,typed:true}}catch(e){ui.checked={error:e.message}}C.redraw();
+ /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||C.$('#fold9 .ft9')?.nextElementSibling?.firstChild?.textContent||'')}
 
 /* ---------- this week ---------- */
 /* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */
@@ -293,7 +294,7 @@ S.gateWait=w0=>{/* one asked while their computer was on may have gone since: th
 const NP={name:'',repos:new Set(),typed:'',err:null};
 /* the projects this page made, and when: the panel says "Made just now" while one is new (the daemon keeps no time of making) */
 const MADE=new Map();S.madeAt=n=>MADE.get(n)||null;
-HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;/* "Make a project with jun": jun is asked in with it, through the window */NP.with=NP.withPre||null;NP.withPre=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
+HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.newproj.with||null;HUD.screens.newproj.with=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
  /* design3's "make a project": your repositories on the clock; the pressed ones bend into one strand, the project,
     and its name is typed where that strand runs */
  draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'}),R=ranRows(),narrow=D.size()!=='wide',me=C.me();
@@ -302,9 +303,9 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;/* "Make a project with
   if(!NP.auto&&!NP.repos.size&&R?.rows){NP.auto=true;if(rows[0])NP.repos.add(rows[0].n)}
   for(const r of rows)r.on=NP.repos.has(r.n);
   const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
-  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});
+  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});nm.dataset.first=1;
   const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
-  const after=[D.say(NP.with?`${NP.with} is in it too once you confirm in Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
+  const after=[D.say(NP.with?`Then ${NP.with} is added to it, through Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));
   if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
   box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
@@ -316,12 +317,12 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;/* "Make a project with
   D.mount(box)}};
 async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
  if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
- const w=NP.with,r=await D.ask(w?'rpadd:'+w:'pmake',API.projectCreate(name,repos,w?[w]:[]));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();
- /* the panel (rights.js) shows the window's code under its People while the one being added waits for it */
- HUD.nav.project(name);C.openSide({p9:name})}
+ const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name});
+ /* made from someone's row (Make a project with them): adding them is asked at once, its code in the panel */
+ const w=NP.with;NP.with=null;if(w&&w!==C.me()){/* as pressing their name in the panel's People: its own add, its code there */const at=Date.now(),go=()=>{const b=C.$(`#side [data-k="pn:${CSS.escape(w)}"]`);if(b)b.click();else if(Date.now()-at<4000)setTimeout(go,100)};go()}}
 /* what one who may approve in a project approves: what its rules hold for a yes (the prototype's "dana approves pushes") */
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
-S.newProject=w=>{NP.withPre=typeof w==='string'?w:null;HUD.nav.place('newproj')};
+S.newProject=w=>{if(typeof w==='string')HUD.screens.newproj.with=w;HUD.nav.place('newproj')};
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
 S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;/* the row is folded while a panel is open: the panel gives way to it */C.side()?C.closeSide():C.redraw()};
 }

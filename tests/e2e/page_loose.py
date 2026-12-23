@@ -17,6 +17,18 @@ Part: a HOME and a HUDDLE_HOME of their own per person, Chromium through page_st
   away; what she writes to his session meanwhile is queued; his own open page says Huddle stopped answering. Once he
   wakes both computers connect again within seconds, the queued message reaches his session, both pages come back by
   themselves, and messages go both ways as before.
+- relay (root, Linux network namespaces): a team of three on its own relay server, from nothing. alice starts acme on
+  her page with Our own server: nothing answers yet, so the page gives the line that starts it with the team's key;
+  that line, run on the server (a namespace of its own), and Test again says it is a Huddle relay. bob joins on his
+  page. carol works in a remote workspace: a namespace whose only way out is TCP to the relay (UDP dropped, so no
+  direct connection), Huddle started by `huddle up --origin`, the page opened through a TLS proxy at the workspace
+  product's own address. Her start screen and Compare words say what needs a screen and what to do instead. She joins
+  on her page, and reaches alice and bob only through the relay: the relay's own byte counters move when alice adds
+  her to a project, and her firewall dropped UDP. The relay stops: her Team page says it cannot reach the relay, not
+  that the others are away; the same line starts it again and everyone is back on it. alice switches the team to her
+  own computer on her page (Huddle's window) and back to the server (Test it, Use it); carol follows both times.
+  Every daemon and the relay run under strace: nothing but the team's addresses, this machine's and the local
+  network's multicast is contacted, and no name is looked up.
 """
 import json, os, re, shutil, signal, subprocess, sys, time
 
@@ -621,7 +633,407 @@ def part_claude():
     return P
 
 
-PARTS = {"service": part_service, "asleep": part_asleep, "codex": part_codex, "claude": part_claude}
+
+def part_relay():
+    """A team on its own relay server, one of them in a remote workspace that reaches nothing but the relay."""
+    P = None
+    if os.geteuid() != 0 or not shutil.which("ip") or not shutil.which("iptables"):
+        P = Part("relay", {"alice": "mbp"})
+        print("      relay: needs root, ip and iptables (network namespaces): skipped", flush=True)
+        P.finish()
+        return P
+    import random, socket, ssl, threading
+    pid, n = os.getpid(), random.randint(30, 220)
+    NS, SRV = f"hrw{pid}", f"hrs{pid}"
+    VH, VW, VHS, VSH, VWS, VSW = (f"hr{x}{pid}" for x in ("h", "w", "a", "b", "c", "d"))
+    HOST, WS, HOST_S, SRVIP, SRV_W, WS_S = (f"10.{a}.{n}.{b}" for a, b in ((231, 1), (231, 2), (232, 1), (232, 2), (233, 1), (233, 2)))
+    RPORT = 3340
+    if subprocess.run(["ss", "-ltnH", "( sport = :3340 )"], capture_output=True, text=True).stdout.strip():
+        P = Part("relay", {"alice": "mbp"})
+        print("      relay: port 3340 is taken on this computer (One of our computers needs it): skipped", flush=True)
+        P.finish()
+        return P
+
+    def free_port():
+        k = socket.socket(); k.bind(("127.0.0.1", 0)); q = k.getsockname()[1]; k.close(); return q
+
+    FPORT, PPORT, WPORT = free_port(), free_port(), free_port()
+    APP = "devbox.workspaces.example.test"
+    ORIGIN = f"https://{APP}:{PPORT}"
+    # the browser (started with the Part) finds the workspace product's address here, and goes to it without a proxy
+    os.environ["HUDDLE_STORY_RESOLVE"] = f"MAP {APP} 127.0.0.1"
+    for k in [k for k in os.environ if "proxy" in k.lower()]:
+        os.environ.pop(k)
+    P = Part("relay", {"alice": "mbp", "bob": "xps", "carol": "devbox"})
+    procs, socks = {}, []
+    TR = os.path.join(P.D, "trace")
+    os.makedirs(TR)
+    traced = (lambda name: ["strace", "-f", "-qq", "-s", "300", "-o", os.path.join(TR, name), "-e",
+                            "trace=connect,sendto,sendmsg,sendmmsg,execve,clone,clone3,fork,vfork"]) if shutil.which("strace") else (lambda name: [])
+
+    def sh(*a, check=True):
+        r = subprocess.run(a, capture_output=True, text=True)
+        if check and r.returncode:
+            raise RuntimeError(f"{a}: {r.stderr}")
+        return r.stdout
+
+    ns = lambda *a, **kw: sh("ip", "netns", "exec", NS, *a, **kw)
+    srv = lambda *a, **kw: sh("ip", "netns", "exec", SRV, *a, **kw)
+
+    base_env = P.env
+
+    def env(who):
+        e = base_env(who)
+        if who == "carol":
+            # a workspace: no screen (a display that does not answer), state in ~/.huddle, $USER the same for all
+            for k in ("HUDDLE_HOME", "HUDDLE_CONFIRM_BIN", "HUDDLE_MACHINE"):
+                e.pop(k, None)
+            e.update(DISPLAY=":4093", USER="coder", HUDDLE_NO_MDNS="1", TMPDIR=os.path.join(P.D, "carol-tmp"))
+            os.makedirs(e["TMPDIR"], exist_ok=True)
+        return e
+
+    P.env = env
+
+    def cli(who, *a, timeout=180):
+        r = subprocess.run((["ip", "netns", "exec", NS] if who == "carol" else []) + [BIN, *a], env=P.env(who),
+                           capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return (r.stdout + r.stderr).strip()
+
+    P.cli = cli
+
+    def laptop(who):
+        """`huddle page --app`, its daemon under strace"""
+        f = os.path.join(P.D, f"opened-{who}")
+        before = len(text_of(f).split())
+        procs[who] = subprocess.Popen(traced(f"daemon-{who}") + [BIN, "page", "--app"], env=P.env(who),
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        files = until(lambda: text_of(f).split()[before:] or None, 60) or []
+        P.B("open", who, file=files[-1], width=1440, height=900)
+        P.opened[who] = True
+
+    def pipe(a, b):
+        try:
+            while d := a.recv(65536):
+                b.sendall(d)
+        except OSError:
+            pass
+        finally:
+            for k in (a, b):
+                try:
+                    k.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def forward(port, tls):
+        """the workspace product's address for the page: TLS ended here, then the forwarded port in the workspace"""
+        ls = socket.socket(); ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); ls.bind(("127.0.0.1", port)); ls.listen(64)
+        socks.append(ls)
+
+        def one(c):
+            try:
+                c = tls.wrap_socket(c, server_side=True)
+                u = socket.create_connection((WS, FPORT))
+            except (OSError, ssl.SSLError):
+                c.close(); return
+            threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+            pipe(u, c)
+
+        def serve():
+            while True:
+                try:
+                    c, _ = ls.accept()
+                except OSError:
+                    return
+                threading.Thread(target=one, args=(c,), daemon=True).start()
+        threading.Thread(target=serve, daemon=True).start()
+
+    RELAY_HOME = os.path.join(P.D, "relay-home")
+    os.makedirs(RELAY_HOME)
+    relay_logs = []
+
+    def relay_run(line):
+        """the line the page gave, run on the server as it says"""
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "HUDDLE"))}
+        e["HOME"] = RELAY_HOME
+        log = os.path.join(P.D, f"relay{len(relay_logs)}.log")
+        relay_logs.append(log)
+        procs["relay"] = subprocess.Popen(["ip", "netns", "exec", SRV] + traced(f"relay{len(relay_logs)}") + [BIN] + line.split()[1:],
+                                          env=e, stdin=subprocess.DEVNULL, stdout=open(log, "w"), stderr=subprocess.STDOUT)
+
+    def relay_stop():
+        for c in os.listdir("/proc"):
+            if c.isdigit() and text_of(f"/proc/{c}/cmdline").startswith(BIN) and RELAY_HOME in text_of(f"/proc/{c}/environ"):
+                os.kill(int(c), signal.SIGTERM)
+        if procs.get("relay"):
+            procs["relay"].wait(20)
+
+    def relay_bytes():
+        """bytes the relay sent to and got from each address, from its own sockets (ss)"""
+        out, cur, res = srv("ss", "-tinH", "state", "established", f"( sport = :{RPORT} )"), None, {}
+        for l in out.splitlines():
+            m = re.match(rf"\s*\d+\s+\d+\s+\S+:{RPORT}\s+(\S+):\d+", l)
+            if m:
+                cur = m.group(1); res.setdefault(cur, 0); continue
+            if cur:
+                res[cur] += sum(int(x) for x in re.findall(r"bytes_(?:acked|received):(\d+)", l))
+        return res
+
+    def ways(who):
+        """how `who` reaches each teammate, as `huddle team` says: {person: 'relay' | 'direct' | 'offline' ...}"""
+        return {m.group(1): m.group(2) for m in re.finditer(r"^\s+(\w+)\s+\S+\s+(relay|direct|offline)\b", cli(who, "team"), re.M)}
+
+    def nav(who, *names):
+        # from the screen that follows starting or joining a team, as a person goes on
+        t = P.text(who)
+        for on in ("Open the team", "Go on without them"):
+            if on in t:
+                P.click(who, on)
+                time.sleep(1)
+                break
+        else:
+            if names and names[0] not in t:
+                print(f"      {who}'s screen before {names[0]}:", t[:700].replace("\n", " | "), flush=True)
+        for x in names:
+            P.click(who, x)
+            time.sleep(1)
+
+    try:
+        # ---- the networks: the workspace reaches only the relay (TCP), the server only its relay port ----
+        sh("ip", "netns", "add", NS); sh("ip", "netns", "add", SRV)
+        sh("ip", "link", "add", VH, "type", "veth", "peer", "name", VW); sh("ip", "link", "set", VW, "netns", NS)
+        sh("ip", "addr", "add", f"{HOST}/24", "dev", VH); sh("ip", "link", "set", VH, "up")
+        ns("ip", "addr", "add", f"{WS}/24", "dev", VW); ns("ip", "link", "set", VW, "up"); ns("ip", "link", "set", "lo", "up")
+        sh("ip", "link", "add", VHS, "type", "veth", "peer", "name", VSH); sh("ip", "link", "set", VSH, "netns", SRV)
+        sh("ip", "addr", "add", f"{HOST_S}/24", "dev", VHS); sh("ip", "link", "set", VHS, "up")
+        srv("ip", "addr", "add", f"{SRVIP}/24", "dev", VSH); srv("ip", "link", "set", VSH, "up"); srv("ip", "link", "set", "lo", "up")
+        sh("ip", "link", "add", VWS, "netns", NS, "type", "veth", "peer", "name", VSW, "netns", SRV)
+        ns("ip", "addr", "add", f"{WS_S}/24", "dev", VWS); ns("ip", "link", "set", VWS, "up")
+        srv("ip", "addr", "add", f"{SRV_W}/24", "dev", VSW); srv("ip", "link", "set", VSW, "up")
+        ns("ip", "route", "add", f"{SRVIP}/32", "via", SRV_W)
+        for r in (["-P", "OUTPUT", "DROP"], ["-A", "OUTPUT", "-o", "lo", "-j", "ACCEPT"],
+                  ["-A", "OUTPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+                  ["-A", "OUTPUT", "-p", "tcp", "-d", SRVIP, "--dport", str(RPORT), "-j", "ACCEPT"],
+                  ["-A", "OUTPUT", "-p", "tcp", "-d", HOST, "--dport", str(RPORT), "-j", "ACCEPT"],
+                  ["-A", "OUTPUT", "-p", "udp", "-j", "DROP"], ["-A", "OUTPUT", "-j", "DROP"],
+                  ["-P", "INPUT", "DROP"], ["-A", "INPUT", "-i", "lo", "-j", "ACCEPT"],
+                  ["-A", "INPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+                  ["-A", "INPUT", "-p", "tcp", "-s", HOST, "--dport", str(FPORT), "-j", "ACCEPT"],
+                  ["-A", "INPUT", "-p", "udp", "-j", "DROP"], ["-A", "INPUT", "-j", "DROP"]):
+            ns("iptables", *r)
+        # the workspace's forwarded port: from its own address to Huddle on 127.0.0.1 there
+        fwd = os.path.join(P.D, "fwd.py")
+        open(fwd, "w").write(f"""import socket, threading
+def pipe(a, b):
+    try:
+        while d := a.recv(65536): b.sendall(d)
+    except OSError: pass
+    finally:
+        for k in (a, b):
+            try: k.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+ls = socket.socket(); ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); ls.bind(("{WS}", {FPORT})); ls.listen(64)
+while True:
+    c, _ = ls.accept()
+    try: u = socket.create_connection(("127.0.0.1", {WPORT}))
+    except OSError: c.close(); continue
+    threading.Thread(target=pipe, args=(c, u), daemon=True).start(); threading.Thread(target=pipe, args=(u, c), daemon=True).start()
+""")
+        procs["fwd"] = subprocess.Popen(["ip", "netns", "exec", NS, "python3", fwd], stdin=subprocess.DEVNULL,
+                                        stderr=open(os.path.join(P.D, "fwd.err"), "w"))
+        key, crt = os.path.join(P.D, "proxy.key"), os.path.join(P.D, "proxy.crt")
+        sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt, "-days", "2",
+           "-subj", "/CN=workspaces.example.test", "-addext", f"subjectAltName=DNS:{APP}")
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(crt, key)
+        forward(PPORT, tls)
+        ADDR = f"{SRVIP}:{RPORT}"
+
+        # ---- alice starts acme with its own server; nothing runs there yet ----
+        laptop("alice")
+        P.click("alice", "Start a team and send the link", loose=True)
+        P.fill("alice", "Team name", "acme")
+        P.click("alice", "Next")
+        P.click("alice", "Our own server", loose=True)
+        P.fill("alice", "The relay\u2019s address", ADDR)
+        P.click("alice", "Test it")
+        P.see("alice", f"Nothing answered at {ADDR}")
+        P.click("alice", "Copy the line")
+        line = P.B("clipboard", "alice").get("value") or ""
+        team_key = cli("alice", "relay", "key").strip()
+        P.check("nothing answers yet: the page gives the line that starts the relay with the team's key",
+                line == f"huddle relay serve --team {team_key}", (line, team_key))
+        P.says_true("alice", "own server, nothing answers")
+        P.shot("alice", "nothing-answers")
+        relay_run(line)
+        until(lambda: "Huddle relay on" in text_of(relay_logs[-1]), 20)
+        P.click("alice", "Test again")
+        P.see("alice", "It is a Huddle relay")
+        P.click("alice", "Start acme")
+        P.check("acme starts on its own server, and alice's computer is on it",
+                until(lambda: "This computer is on it now" in cli("alice", "relay"), 60), cli("alice", "relay"))
+        P.click("alice", "Copy the link")
+        link = P.B("clipboard", "alice").get("value") or ""
+        P.click("alice", "Connect Claude Code")
+        P.confirm("alice")
+        P.see("alice", "Open the team", ms=30000)
+
+        # ---- bob joins on his page ----
+        laptop("bob")
+        P.click("bob", "Join a team with a link, or four words", loose=True)
+        P.fill("bob", "Team link or four words", link)
+        P.click("bob", "Join acme as bob")
+        P.check("bob joins acme on his page", until(lambda: "alice" in ways("bob"), 60), cli("bob", "team"))
+
+        # ---- carol's workspace: `huddle up`, the page at the product's address ----
+        n0 = len(os.listdir(TR))
+        up = os.path.join(P.D, "up.log")
+        procs["carol"] = subprocess.Popen(["ip", "netns", "exec", NS] + traced("daemon-carol") + [
+            BIN, "up", "--port", str(WPORT), "--origin", ORIGIN, "--name", "carol", "--machine", "devbox"],
+            env=P.env("carol"), stdout=open(up, "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        until(lambda: text_of(up).endswith("\n") and "Huddle" in text_of(up), 60)
+        said = cli("carol", "page")  # each `huddle page` makes a new code: asked once
+        code = re.search(r"#c=(\w+)", said)
+        P.check("`huddle page` in the workspace gives a link at the product's address", code and ORIGIN in said, said)
+        o = P.B("open", "carol", url=f"{ORIGIN}/#c={code.group(1)}", origin=ORIGIN, width=1440, height=900)
+        P.check("carol's page opens at the workspace product's address", o.get("ok"), (o, text_of(os.path.join(P.D, "fwd.err"))))
+        P.opened["carol"] = True
+        P.click("carol", "Join a team with a link, or four words", loose=True)
+        P.see("carol", "Make them on a computer of yours that has a screen")
+        P.says_true("carol", "workspace start")
+        P.fill("carol", "Team link or four words", link)
+        P.click("carol", "Join acme as carol")
+        both = lambda: ways("carol").get("alice") == "relay" and ways("carol").get("bob") == "relay"
+        P.check("carol joins on her page and reaches alice and bob only through the relay", until(both, 90), cli("carol", "team"))
+        P.see("carol", "You are in acme.", ms=60000)  # the page is back from the restart that joining makes
+        P.shot("carol", "joined")
+
+        # ---- traffic to carol goes through the relay ----
+        b0 = relay_bytes()
+        cli("alice", "project", "create", "web", "--repo", "acme/web")
+        P.in_terminal("alice", "project", "add", "web", "carol")
+        P.check("carol is in web on her computer", until(lambda: "web" in cli("carol", "project"), 60), cli("carol", "project"))
+        b1 = relay_bytes()
+        moved = {k: b1.get(k, 0) - b0.get(k, 0) for k in b1}
+        drops = ns("iptables", "-L", "OUTPUT", "-v", "-n", "-x")
+        udp = sum(int(l.split()[0]) for l in drops.splitlines() if re.search(r"DROP\s+17\b", l))
+        P.check("the relay's own counters moved for both alice's computer and carol's, and carol's UDP was dropped",
+                moved.get(HOST_S, 0) > 2000 and moved.get(WS_S, 0) > 2000 and udp > 0, (moved, udp, drops))
+        print(f"      relay bytes for adding carol to web: {moved}; carol's dropped UDP packets: {udp}", flush=True)
+
+        # ---- bob makes a project with carol from her row: the form names her, and adding her follows ----
+        nav("bob", "Team")
+        P.click("bob", "Make a project with carol")
+        P.see("bob", "Then carol is added to it, through Huddle\u2019s window.")
+        P.fill("bob", "Project name", "docs")
+        P.fill("bob", "Repository, as owner/name", "acme/docs")
+        P.click("bob", "Make docs")
+        P.see("bob", "Add carol to docs.")
+        P.shot("bob", "make-with")
+        P.confirm("bob")
+        P.check("carol is in bob's docs on her computer, through the relay",
+                until(lambda: re.search(r"docs \(.*\n.*\n.*\n\s+carol: devbox", cli("carol", "project")), 60), cli("carol", "project"))
+
+        # ---- what needs a screen, in the workspace ----
+        nav("carol", "Team")
+        P.click("carol", "Compare words", loose=True)
+        P.see("carol", "This computer has no screen")
+        P.check("Compare words in the workspace: They all match is marked as needing Huddle's window",
+                "Needs Huddle\u2019s window" in P.text("carol"), P.text("carol")[-800:])
+        P.shot("carol", "compare-noscreen")
+        P.click("carol", "Close")
+
+        # ---- the relay stops, and comes back ----
+        relay_stop()
+        P.check("without the relay, carol's computer reaches no one",
+                until(lambda: "relay" not in ways("carol").values(), 120, 2), cli("carol", "team"))
+        said = until(lambda: "cannot reach acme\u2019s relay" in P.text("carol"), 90, 2)
+        P.shot("carol", "relay-down")
+        seen = P.B("eval", "carol", js="JSON.stringify({relay:HUD.state?.team?.relay||HUD.state?.relay,online:(HUD.state?.team?.people||[]).map(p=>[p.name,p.online])})").get("value")
+        P.check("carol's Team page says why, and does not call the others away",
+                said and "has been away" not in P.text("carol"), (seen, P.text("carol")[:600]))
+        nav("carol", "This computer")
+        P.check("carol's This computer says what to do about the team's own relay, once",
+                until(lambda: "Keys for a relay server" in P.text("carol"), 60)
+                and P.text("carol").count("Daemon\u2019s relay") + P.text("carol").count("Daemon's relay") <= 1, P.text("carol")[:1500])
+        P.shot("carol", "health-down")
+        nav("carol", "Team")
+        t0 = time.time()
+        relay_run(line)
+        P.check("the same line starts it again, and carol is back on it", until(both, 120, 2), cli("carol", "team"))
+        print(f"      carol back on the relay {time.time() - t0:.0f} s after it started again", flush=True)
+
+        # ---- alice moves the team to her own computer, and back ----
+        nav("alice", "Team", "This computer", "Network, storage")
+        P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/our own server/.test(b.textContent)).click()")
+        P.click("alice", "One of our computers", loose=True)
+        P.fill("alice", "The address teammates reach it at", HOST)
+        P.click("alice", "Use it")
+        P.confirm("alice")
+        here = f"http://{HOST}:{RPORT}"
+        P.check("the team moves to alice's computer, and carol follows",
+                until(lambda: here in cli("carol", "team") and both(), 120, 2), cli("carol", "team"))
+        P.see("alice", "this computer, mbp", ms=60000)
+        P.check("alice's choice closes once the change is made", "Use it" not in P.text("alice"), P.text("alice")[-900:])
+        P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/this computer, mbp/.test(b.textContent)).click()")
+        P.click("alice", "Our own server", loose=True)
+        P.fill("alice", "The relay\u2019s address", ADDR)
+        P.click("alice", "Test it")
+        P.see("alice", "serves your team")
+        P.click("alice", "Use it")
+        P.confirm("alice")
+        P.check("back on the server, and carol follows",
+                until(lambda: f"http://{ADDR}" in cli("carol", "team") and both(), 120, 2), cli("carol", "team"))
+        P.see("alice", f"our own server, {ADDR}", ms=60000)
+        until(lambda: "Huddle is back." not in P.text("alice"), 30)
+        time.sleep(1)
+        P.shot("alice", "network")
+
+        # ---- nothing else was contacted ----
+        mine = set(re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", sh("ip", "-o", "-4", "addr")))
+        ok_dst = lambda ip: ip in mine or ip.startswith(("10.231.", "10.232.", "10.233.", "127.")) or ip in ("224.0.0.251", "239.255.255.250") or ip == "10.254.254.254"
+        bad, names = [], []
+        if shutil.which("strace"):
+            for f in sorted(os.listdir(TR)):
+                out = subprocess.run(["python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "net_trace.py"),
+                                      os.path.join(TR, f)], capture_output=True, text=True).stdout
+                bad += [f"{f}: {m.group(0)}" for m in re.finditer(r"(?:send|connect)\s+([\d.]+):\d+", out) if not ok_dst(m.group(1))]
+                names += [f"{f}: {l.strip()}" for l in out.split("Name lookups", 1)[-1].splitlines()[1:] if l.strip() and l.strip() != "none"]
+            P.check("no daemon and not the relay contacted anything but the team, this computer and the local network; no name was looked up",
+                    not bad and not names, (bad, names))
+        else:
+            print("      strace is not installed: connections not recorded", flush=True)
+        log = "".join(text_of(f) for f in relay_logs)
+        P.check("the relay's log has only starts, team sizes, short ids; never the key", team_key not in log, log[-800:])
+    except Step as e:
+        P.check(f"the story went on ({e})", False, e)
+    finally:
+        for who in ("alice", "bob", "carol"):
+            try:
+                cli(who, "stop", timeout=40)
+            except Exception:
+                pass
+        try:
+            relay_stop()
+        except Exception:
+            pass
+        for k in socks:
+            k.close()
+        for q in procs.values():
+            if q.poll() is None:
+                q.terminate()
+        P.finish()
+        for q in procs.values():
+            try:
+                q.wait(10)
+            except subprocess.TimeoutExpired:
+                q.kill()
+        for x in (NS, SRV):
+            subprocess.run(["ip", "netns", "del", x], capture_output=True)
+        for x in (VH, VHS):
+            subprocess.run(["ip", "link", "del", x], capture_output=True)
+    return P
+
+
+PARTS = {"service": part_service, "asleep": part_asleep, "codex": part_codex, "claude": part_claude, "relay": part_relay}
 
 if __name__ == "__main__":
     S.PARTS.clear()

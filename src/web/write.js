@@ -220,7 +220,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  if(sent)sec.append(h('blockquote',{cls:'mw9q'},C.marked(ui.sent.text)));
  else{const ta=h('textarea',{id:'wmsg',rows:2,maxlength:20000,'data-k':'wmsg','aria-label':ui.mode==='answer'?`Your answer to ${ui.reply.person}`:'What you write','aria-describedby':'mw9who',placeholder:ui.mode==='answer'?`Your answer to ${ui.reply.person}`:'What should they know?'});if(Date.now()-(ui.wantFocus||0)<1500)requestAnimationFrame(()=>{if(ta.isConnected&&!C.$('#side9 :focus,#side :focus')?.matches('input,textarea,button[aria-pressed]'))ta.focus()});ta.value=ui.text;
   const fit=()=>{ta.style.height='0';ta.style.height=Math.max(56,ta.scrollHeight)+'px'};
-  ta.addEventListener('input',()=>{const h0=ta.offsetHeight;ui.text=ta.value;fit();if(ta.offsetHeight!==h0)routes(sec,{})});
+  ta.addEventListener('input',()=>{const h0=ta.offsetHeight;ui.text=ta.value;fit();/* Send is ghosted while there is nothing to send (DECISIONS 28) */C.$('#side9 [data-k="send"],#side [data-k="send"],#p9 [data-k="send"]')?.classList.toggle('idle',!ui.text.trim()||ui.fileErr||!chosenList().length);if(ta.offsetHeight!==h0)routes(sec,{})});
   ta.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();o.close?.()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}});
   sec.append(h('div',{cls:'write mw9w'},ta));queueMicrotask(fit)}
  sec.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}else if(e.key==='Escape'&&e.target.id!=='wmsg'){e.preventDefault();const g=e.target.closest('.opts9');if(g){(g.querySelector('[aria-pressed=true]')||g.firstChild)?.click();return}o.close?.()}});
@@ -256,7 +256,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
   if(cut.length&&ui.sent.files.length)act.append(D.btn(`Send it to ${C.list([...new Set(cut.map(s=>s.person))])} without the files`,()=>{const t=ui.sent.text,keep=new Set(cut.map(s=>s.session));again(false);ui.text=t;ui.how='choose';ui.touched=true;ui.chosen=keep;settle();C.redraw()},'k'));
   act.append(D.btn(ui.mode==='answer'?'Close':'Write another',ui.mode==='answer'?()=>o.close?.():()=>again(),'k o',{'data-k':'again'}))}
  else{const label=ui.phase==='sending'?(n===1?'Sending\u2026':`Sending to ${words(n)}\u2026`):!n?'Choose who gets it':allCut?'No one can get it':ui.mode==='answer'?'Send the answer':n===1?(chosen[0].person===me()?'Send to your session':`Send to ${chosen[0].person}`):`Send to ${words(n)} sessions`;
-  const b=D.btn(label,send,'k'+(!n||allCut||ui.fileErr?' idle':''),{'aria-describedby':'mw9who mw9sum','data-k':'send'});if(!n||allCut||ui.phase==='sending'||ui.fileErr)b.disabled=true;act.append(b);
+  const b=D.btn(label,send,'k'+(!n||allCut||ui.fileErr||!ui.text.trim()&&ui.phase==='draft'?' idle':''),{'aria-describedby':'mw9who mw9sum','data-k':'send'});if(!n||allCut||ui.phase==='sending'||ui.fileErr)b.disabled=true;act.append(b);
   act.append(h('span',{cls:'mw9key'},/Mac/.test(navigator.platform)?'Cmd Enter':'Ctrl Enter'))}
  if(ui.err)act.prepend(h('p',{cls:'bad',role:'alert'},ui.err));
  sec.append(h('p',{cls:'as mw9as'},ui.mode==='answer'?'It comes from you, and joins what it answers.':'It comes from you, not from one of your agents.'));

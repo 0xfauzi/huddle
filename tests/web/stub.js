@@ -636,8 +636,10 @@ function post(c, url, b) {
   switch (url) {
     case '/api/people/remove': {
       const [n, m] = String(b.who).split('/'), p = person(t, n); if (!p) return no('No one of that name.');
-      if (m) { const x = p.machines.find(y => y.name === m); if (x) { x.removed = now(); x.online = false; } change(); return said(`${m} is out of ${t.name}.`); }
-      p.machines.forEach(x => { x.removed = now(); x.online = false; }); t.projects.forEach(pr => { pr.people = pr.people.filter(y => y !== n); }); change(); return said(`${n} is out of ${t.name}.`);
+      return confirmFor(c, () => {
+        if (m) { const x = p.machines.find(y => y.name === m); if (x) { x.removed = now(); x.online = false; } }
+        else { p.machines.forEach(x => { x.removed = now(); x.online = false; }); t.projects.forEach(pr => { pr.people = pr.people.filter(y => y !== n); }); }
+        change(); }, 'Done. The team link changed too: Invite someone shows the new one.');
     }
     case '/api/people/compare': return confirmFor(c, () => { for (const m of active(person(t, b.person))) W.compared[P].add(m.name); change(); }, `Compared. ${b.person}\u2019s computers count as checked here.`);
     case '/api/people/forget': { for (const m of person(t, b.person).machines) W.compared[P].delete(m.name); change(); return said('Forgotten.'); }

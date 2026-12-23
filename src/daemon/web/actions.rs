@@ -257,7 +257,7 @@ impl Daemon {
             // ---- the team and its people ----
             "/api/people/remove" => {
                 let b = body!(WhoBody);
-                done(self.remove(&b.who))
+                confirm(self.remove_start(&b.who, true))
             }
             "/api/people/compare" => {
                 let b = body!(CompareBody);
