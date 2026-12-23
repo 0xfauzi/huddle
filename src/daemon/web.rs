@@ -1830,7 +1830,9 @@ impl Daemon {
 
     /// Leaving a join from the page that joined it.
     fn joined_conn_leave(&self, conn: u64) {
-        self.joined_conn_closed(conn);
+        if self.joined_conn_closed(conn) {
+            self.live_guest_left(false);
+        }
     }
 }
 

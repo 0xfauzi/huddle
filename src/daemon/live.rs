@@ -348,6 +348,9 @@ struct GuestLive {
     /// When the host's machine last sent a frame of it.
     heard: i64,
     earlier: EarlierHeld,
+    /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
+    /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
+    left: Option<(i64, bool)>,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -2605,6 +2608,8 @@ impl Daemon {
                     acting,
                     others_act: acts.is_some() && !acting,
                     lost: false,
+                    left_at: None,
+                    left_closed: false,
                     earlier: 0,
                     mine: Vec::new(),
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
@@ -2645,10 +2650,13 @@ impl Daemon {
                 {
                     let items = take(&g.items);
                     let ended = g.over();
-                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed).
-                    let lost = !ended && (g.lost(now()) || ended_there);
+                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed). A join
+                    // this machine ended itself is left, not lost.
+                    let lost = !ended && g.left.is_none() && (g.lost(now()) || ended_there);
                     return Ok(LivePage {
                         lost,
+                        left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
+                        left_closed: g.left.is_some_and(|(_, closed)| closed),
                         role: "guest".into(),
                         session: g.session.clone(),
                         label: g.info.as_ref().map(|i| i.label.clone()).unwrap_or_default(),
@@ -2679,6 +2687,17 @@ impl Daemon {
                 v.idle = Some(at);
             }
         }
+    }
+
+    /// This machine's join of the live session it is in ended from here: the last page holding it closed
+    /// (`page_closed`), or the person left. Said on the page as theirs, with when.
+    pub(super) fn live_guest_left(&self, page_closed: bool) {
+        let mut l = self.live.lock().unwrap();
+        if l.guest.origin.is_some() && !l.guest.over() {
+            l.guest.left = Some((now(), page_closed));
+        }
+        drop(l);
+        self.live_changed.notify_waiters();
     }
 
     /// The connection `conn` closed: it is no longer a view.
@@ -2777,7 +2796,7 @@ impl Daemon {
         }
         let acting = run.st.lock().unwrap().acting() == Some(conn);
         if action.raises() && !acting {
-            return self.live_act_window(&run, action);
+            return self.live_act_window(&run, action, conn);
         }
         match action {
             Action::Prompt { text, seen, take } => said(self.live_prompt(&run, text, seen, take)?),
@@ -2811,7 +2830,7 @@ impl Daemon {
 
     /// A raising action from a channel that does not act (a one-shot command, an MCP tool, a view that is not bound):
     /// only through a window the host confirms with the code the caller shows.
-    fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action) -> Result<LiveActed> {
+    fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action, conn: u64) -> Result<LiveActed> {
         let (head, body) = match &action {
             Action::Prompt { text, .. } => (
                 format!("Send a prompt as you into the live session of {}", run.label),
@@ -2857,11 +2876,33 @@ impl Daemon {
             }
             _ => unreachable!("only raising actions"),
         };
-        let waits_for = match &action {
-            Action::Prompt { text, .. } => Some(text.clone()),
-            _ => None,
+        // Who asked, as the host's page says it under the window that waits: an agent's own tool call (its connection
+        // owns a session here), or a command or page of this computer. The code went to whoever asked, never to the page.
+        let asker = {
+            let g = self.inner.lock().unwrap();
+            g.live.values().find(|l| l.conn == Some(conn)).map(|l| l.name.clone())
         };
-        let text = ConfirmText { action: head.clone(), body, command: format!("{CLI} live") };
+        let who = match &asker {
+            Some(n) if *n == run.label => format!("{}, in this session,", run.agent_name()),
+            Some(n) => format!("An agent in your session {n}"),
+            None => "A command on this computer, or a Huddle page that may not act here,".to_string(),
+        };
+        let now = crate::util::now_ms();
+        let (at, until) =
+            (crate::render::hhmm(now), crate::render::hhmm(now + super::confirm::CONFIRM_SECS as i64 * 1000));
+        let what = match &action {
+            Action::Prompt { text, .. } => format!(
+                "{who} asked at {at} to put \u{201c}{}\u{201d} into this session as your prompt.",
+                crate::util::one_line(text, 300)
+            ),
+            Action::Send { .. } => format!("{who} asked at {at} to send a waiting suggestion into this session."),
+            _ => format!("{who} asked at {at} to allow a request of {} in this session.", run.agent_name()),
+        };
+        let what = format!(
+            "{what} Huddle showed the window\u{2019}s code to whoever asked, not on this page. The window closes by \
+             itself at {until}."
+        );
+        let text = ConfirmText { action: head, body, command: format!("{CLI} live") };
         let id = run.session.clone();
         let c = self.begin_confirm(
             text,
@@ -2875,10 +2916,6 @@ impl Daemon {
                 }
             }),
         )?;
-        let what = match &waits_for {
-            Some(t) => format!("{head}: \u{201c}{}\u{201d}", crate::util::one_line(t, 300)),
-            None => format!("{head}."),
-        };
         run.st.lock().unwrap().window = Some((c.ticket.clone(), what));
         self.live_changed.notify_waiters();
         Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c) })
@@ -3117,6 +3154,7 @@ impl Daemon {
         }
         l.guest.info = info.map(|i| *i);
         l.guest.heard = now();
+        l.guest.left = None;
         drop(l);
         self.live_changed.notify_waiters();
         self.live_earlier_next();
