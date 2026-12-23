@@ -229,12 +229,12 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
  if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say m9t'},`You join as ${ui.joinName||ui.name||HUD.state?.suggest||'the name above'}, with this computer, ${HUD.state?.machine||'this computer'}. Joining shows you to everyone in ${r.team||'the team'} and them to you. Nothing else is shared until a project includes you.`,r.kind==='words'?' If your own other computer made the words, this computer joins as one more of yours instead.':'',r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(r.team?`Join ${r.team} as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`:`Join as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`,()=>join(false)),D.lnk('Not now',()=>home())));
  if(k==='read'&&r.kind==='me')f.append(h('p',{cls:'say m9t'},`${HUD.state?.machine||'This computer'} joins as one more of ${r.name}\u2019s computers.`),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(`Join as ${r.name}`,()=>join(false)),D.lnk('Not now',()=>home())));
  if(k==='unanswered')f.append(D.say('Ask for new words, made while that computer is online, or for the team link.','m'),D.row(D.btn('Try again',()=>join(false),'k o'),D.lnk('Back',()=>go('paste',{err:null}))),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
- if(k==='name-bad'){const nm=D.field('mid','Your name',{value:'',input:v=>{ui.joinName=v;ui.name=v},max:32,placeholder:'Another name'});nm.dataset.first=1;
+ if(k==='name-bad'){const nm=D.field('mid','Another name',{value:'',input:v=>{ui.joinName=v;ui.name=v},max:32,placeholder:'Another name'});nm.dataset.first=1;
   f.append(h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},'Teammates will see this name.')),D.row(D.btn('Join',()=>join(false))))}
  if(k==='not-link')f.append(D.bad(/^\s*https?:\/\//i.test(ui.text||'')?'This looks like a chat link.':'Huddle could not read a team link or four words in that.'),D.say('Open the message it came from and copy the hd1- link inside it.','m'));
  if(k==='old')f.append(D.bad('Ask the person who sent it for the new link, and paste it here.'),D.row(D.btn('Read it',read,'k o'),D.lnk('Back',()=>home())));
  if(k==='used')f.append(D.bad('These were used, or their hours are over.'),D.say('Ask the person who gave them to you for new ones.','m'),D.row(D.btn('Read it',read,'k o'),D.lnk('Back',()=>home())));
- if(k==='taken'){const nm=D.field('mid','Your name',{value:ui.joinName===ui.err.name?'':ui.joinName,input:v=>{ui.joinName=v},max:32,placeholder:'Another name'});
+ if(k==='taken'){const nm=D.field('mid',`Your name in ${r.team}`,{value:ui.joinName===ui.err.name?'':ui.joinName,input:v=>{ui.joinName=v},max:32,placeholder:'Another name'});
   nm.dataset.first=1;inp.removeAttribute('data-first');nm.oninput=()=>{ui.joinName=nm.value;const b=f.querySelector('[data-k=join-as]');if(b)b.textContent=nm.value.trim()&&nm.value.trim()!==ui.err.name?`Join ${r.team} as ${nm.value.trim()}`:`Join ${r.team}`};
   f.append(D.say(`If that ${ui.err.name} is you on another computer, use four words from that computer instead of the link.`,'m'),h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},`Your name in ${r.team}.`)),D.row(D.btn(ui.joinName&&ui.joinName!==ui.err.name?`Join ${r.team} as ${ui.joinName}`:`Join ${r.team}`,()=>{if(!ui.joinName?.trim()||ui.joinName.trim()===ui.err.name){nm.focus();return}join(false)},'k',{'data-k':'join-as'})))}
  if(k==='other')f.append(D.bad(`Leave ${ui.err.other} to join ${r.team}?`),D.say(`Joining ${r.team||'that team'} takes this computer out of ${ui.err.other}: ${(()=>{const o=(HUD.state?.people||[]).filter(n=>n!==HUD.state?.me);return o.length?C.list(o.length>3?[...o.slice(0,3),'the others']:o):`${ui.err.other}\u2019s people`})()} stop seeing it, and you leave its projects. Coming back takes a new link from ${ui.err.other}.`,'m'),D.row(D.btn(`Leave ${ui.err.other} and join ${r.team}`,()=>join(true)),D.btn(`Stay in ${ui.err.other}`,()=>home(),'k o')));
@@ -332,7 +332,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  if(!second&&meP&&inv&&inv!==meP){ps=ps.filter(p=>p!==meP);ps.splice(ps.indexOf(inv)+1,0,meP)}
  const lines=p=>p.machines.filter(m=>!(comes&&m.here)),seen=m=>m.online||m.here?null:(m.since||m.seen||null);
  const all=live.flatMap(p=>[p.joined,...p.machines.flatMap(m=>[m.joined,seen(m)])]).filter(Boolean);
- const t0=Math.min(now-60000,...all),DAY=864e5,long=now-t0>1.5*DAY;
+ const t0=Math.min(now-30000,...all),DAY=864e5,long=now-t0>1.5*DAY;
  const nameW=tiny?110:narrow?190:Math.min(420,Math.round(W*.3)),nameX=W-nameW,nowX=nameX-(narrow?26:44),meetX=nameX-(narrow?10:16),x0=8;
  const date=ms=>new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short'}),mid0=new Date(now).setHours(0,0,0,0);
  const when=ms=>ms>=mid0?C.hm(ms):date(ms),xa=nowX-(tiny?56:narrow?96:140);
@@ -347,10 +347,11 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
   L.push([XD(t0),date(t0),'st']);if(!tiny)L.push([tx0,'Today','st']);
   const days=(tA-t0)/DAY,step=[1,2,7,14,28,56,91,182,365,730].find(s=>(xd1-x0)*s/days>=(narrow?90:130))||730,d0=new Date(t0).setHours(0,0,0,0);
   for(let k=1;;k++){const ms=new Date(d0).setDate(new Date(d0).getDate()+k*step);if(ms>=tA)break;const x=XD(ms);if(x<Math.min(clear,tx0-(narrow?60:90)))L.push([x,date(ms)])}}
- else{const pad=Math.max(60000,(now-t0)*.04),tA=t0-pad;X=ms=>x0+(Math.max(tA,ms)-tA)/(now-tA)*(nowX-x0);
+ else{/* a young team: the clock runs from just before the first join to now, whatever that is */const pad=Math.max(5000,(now-t0)*.05),tA=t0-pad;X=ms=>x0+(Math.max(tA,ms)-tA)/(now-tA)*(nowX-x0);
   L.push([X(t0),C.hm(t0),'st']);const tz=new Date(t0).getTimezoneOffset()*60000,M=60000;
   const step=[1,2,5,10,15,20,30,60,120,180,240,360,720].find(s=>(nowX-x0)*s*M/(now-tA)>=(narrow?80:110))||720;
-  for(let ms=Math.ceil((t0-tz+1)/(step*M))*step*M+tz;ms<now;ms+=step*M){const l=new Date(ms),mn=!l.getHours()&&!l.getMinutes();L.push([X(ms),mn?date(ms):C.hm(ms)])}}
+  const room=narrow?52:72;for(let ms=Math.ceil((t0-tz+1)/(step*M))*step*M+tz;ms<now;ms+=step*M){const l=new Date(ms),mn=!l.getHours()&&!l.getMinutes(),x=X(ms),tx=mn?date(ms):C.hm(ms);
+   if(x-X(t0)>room&&nowX-x>room&&tx!==C.hm(now)&&tx!==C.hm(t0))L.push([x,tx])}}
  /* the rows */
  const n=ps.length,P0=narrow?58:66,P=n<=8?P0:Math.max(tiny?50:44,Math.round(P0*8/n)),y0=comes?(narrow?100:104):(narrow?50:54),Y={};
  ps.forEach((p,i)=>Y[p.name]=y0+i*P);const Hh=y0+(n-1)*P+(narrow?40:30);
