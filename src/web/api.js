@@ -113,7 +113,7 @@ HUD.api={
    relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
-  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name)}
+  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name);/* the agents found here at all: the page speaks of none that is not (Codex's own terminal) */st.agentsHere=(a.agents||[]).map(x=>x.id||x.name)}
   return st},
  people:async()=>people(await get('/api/people')),
  /* starting, joining and leaving restart Huddle: the answer carries {restart:{code,answer}} */

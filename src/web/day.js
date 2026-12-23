@@ -154,7 +154,7 @@ S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gat
  out.push(h('h3',{cls:'h9'},'Repositories'),h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{cls:'mono'},r),can?[' ',D.code('prepo-'+r)?null:D.lnk('Take out',()=>D.ask('prepo-'+r,API.projectRepo(P.name,r,false)).then(x=>{if(x.ok&&!x.confirm)loadP()}),{'aria-label':`Take ${r} out of ${P.name}`}),D.code('prepo-'+r)?D.wcode(D.code('prepo-'+r).code,`The window names the rules that stop counting in ${r}.`,()=>D.hide('prepo-'+r)):null]:null))));
  if(can){const cdR=D.code('prepo');if(cdR)out.push(D.wcode(cdR.code,`${ui.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('prepo')));
   else if(ui.addRepo){const seen=(PJ.repos_seen||[]).filter(r=>!p.repos.includes(r)),add=r=>{ui.repoAdding=r;D.ask('prepo',API.projectRepo(P.name,r,true)).then(x=>{if(x.ok&&!x.confirm){ui.addRepo=false;loadP()}})};
-   out.push(seen.length?[D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r)))]:null,D.field('sm mono m9t','Repository, as owner/name',{placeholder:'or type owner/name',value:ui.repoTyped,input:v=>{ui.repoTyped=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(ui.repoTyped.trim()))add(ui.repoTyped.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Cancel',()=>{ui.addRepo=false;C.redraw()})))}
+   out.push(seen.length?[D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r)))]:null,D.field('sm mono m9t','Repository, as owner/name',{placeholder:'or type owner/name',value:ui.repoTyped,input:v=>{ui.repoTyped=v},enter:()=>{const r=C.repoOf(ui.repoTyped);if(r)add(r);else C.say('A repository is written owner/name, or as its address.')}}),D.row(D.lnk('Cancel',()=>{ui.addRepo=false;C.redraw()})))}
   else out.push(D.row(D.lnk('Add a repository',()=>{ui.addRepo=true;C.redraw()})))}
  out.push(h('h3',{cls:'h9'},'Before an agent acts'),gate(p,can));
  if(can)out.push(ui.sureEnd?D.sure(`End ${P.name}?`,`Its sessions stop being shared with ${C.list(inIt.filter(x=>x!==me))||'anyone'}. Nothing is deleted from anyone\u2019s computer.`,`End ${P.name}`,async()=>{const r=await D.ask('pend',API.projectEnd(P.name));if(r.ok&&r.confirm){ui.sureEnd=false;C.redraw()}else if(r.ok){ui.sureEnd=false;C.closeSide();HUD.nav.project(null);loadP()}},'Keep it',()=>{ui.sureEnd=false;C.redraw()}):D.code('pend')?D.wcode(D.code('pend').code,`The window names the rules that go with ${P.name}.`,()=>D.hide('pend')):h('div',{cls:'mt3'},D.lnk('End this project',()=>{ui.sureEnd=true;C.redraw()})));
@@ -229,12 +229,13 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
  const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
  const sec=h('section',{cls:'nsec'+(fold?' fold':''),id:'newsess','aria-label':'New session'});
- const AG=[['claude-code','Claude Code'],['codex','Codex']];
+ /* Codex only where it was found (or is chosen already): a computer without it is not told how to start it */
+ const cxHere=!HUD.state?.agentsHere||HUD.state.agentsHere.includes('codex'),AG=[['claude-code','Claude Code'],...(cxHere||codex?[['codex','Codex']]:[])];
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail&&!fold)requestAnimationFrame(()=>(C.$('#fold9 .rp9-r[aria-pressed=true]')||C.$('#fold9 .rp9-r,#fold9 input'))?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':(ck=>ck?.path===st.folder&&!ck.error&&!ck.wait&&!inRepos(P,ck.repo))(ui.checked)?ckSaid(P,ui.checked):others.length?liveWords(P,me):'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(ui.picking===P.name&&ui.typed.trim()){/* checked first, as Check it would: a folder outside the project's repositories is said, and its own Start in starts it */const p=ui.typed.trim();if(ui.checked?.path!==p||ui.checked.wait){await check(P,st);if(ui.checked?.path!==p||ui.checked.error||!inRepos(P,ui.checked.repo))return}st.folder=p}if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
-  !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
+  !codex&&!cd&&cxHere?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
  if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
@@ -329,10 +330,11 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   /* as agreed (?p9=proj-new): the repository that ran last is pressed to start with, its strand already in your colour */
   if(!NP.auto&&!NP.repos.size&&R?.rows){NP.auto=true;if(rows[0])NP.repos.add(rows[0].n)}
   for(const r of rows)r.on=NP.repos.has(r.n);
-  const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
-  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});nm.dataset.first=1;
+  /* said as Huddle keeps it (util::slug): "Tienda Web" is made as tienda-web, and the button and a line say so before it is pressed */
+  const label=()=>{const n=NP.name.trim();return n?`Make ${C.slug(n)||n}`:'Make it'},asIs=()=>{const n=NP.name.trim(),sl=C.slug(n);return sl&&sl!==n?`Its name in Huddle: ${sl}.`:''};
+  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label();const a=C.$('#pas9');if(a)a.textContent=asIs()},enter:make,max:40});nm.dataset.first=1;
   const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
-  const after=[D.say(NP.with?`Then ${NP.with} is added to it, through Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
+  const after=[h('p',{cls:'say m',id:'pas9'},asIs()),D.say(NP.with?`Then ${NP.with} is added to it, through Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));
   if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
   box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
@@ -342,8 +344,10 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   if(!narrow){nb.style.cssText+=`;left:${G.knot+26}px;top:${G.yP-62}px;width:${W-G.knot-30}px`;ab.style.cssText+=`;left:${G.knot+26}px;top:${G.yP+22}px;width:${W-G.knot-30}px`;G.box.append(nb,ab)}else box.append(nb,ab);
   box.append(h('div',{cls:'np9t'},typed));
   D.mount(box)}};
-async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
- if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
+/* every fault at once, never one after the other: a name with accents or spaces is made as Huddle keeps it (said under the field), a repository's full address is read as owner/name */
+async function make(){const name=C.slug(NP.name.trim()),repos=[...NP.repos],t=NP.typed.trim(),bad=[];if(t){const r=C.repoOf(t);if(r){if(!repos.includes(r))repos.push(r)}else bad.push('A repository is written owner/name, or as its address.')}
+ if(!name)bad.push(NP.name.trim()?'A project name needs a letter or a number.':'Type a name for the project.');if(!repos.length&&!t)bad.push('Choose or type at least one repository.');
+ if(bad.length){NP.err=bad.join(' ');C.redraw();return}NP.err=null;
  const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name});
  /* made from someone's row (Make a project with them): adding them is asked at once, its code in the panel */
  const w=NP.with;NP.with=null;if(w&&w!==C.me()){/* as pressing their name in the panel's People: its own add, its code there */const at=Date.now(),go=()=>{const b=C.$(`#side [data-k="pn:${CSS.escape(w)}"]`);if(b)b.click();else if(Date.now()-at<4000)setTimeout(go,100)};go()}}
