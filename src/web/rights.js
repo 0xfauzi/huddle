@@ -31,7 +31,13 @@ const sname=s=>{if(!s)return null;let l=String(s.label||'');const a=s.agent||'',
  if(fs)return`the session on ${fs}`+(repo?` in ${repo}`:'');return repo?`${C.agentName(a)} in ${repo}`:C.agentName(a)||null};
 R.sname=sname;
 const sessName=id=>sname((ui.A?.sessions||[]).find(s=>s.id===id)||(C.view()?.sessions||[]).find(s=>s.id===id));
-const where=g=>g.session?sessName(g.session)||g.label||'one session':g.label||`all of ${g.project}`;
+/* two of someone's sessions can read alike from here (only their files are seen): then the name Huddle gives each is added */
+const twin=(id,n)=>(ui.A?.grants||[]).some(x=>x.session&&x.session!==id&&sessName(x.session)===n);
+const where=g=>{if(!g.session)return g.label||`all of ${g.project}`;const n=sessName(g.session);if(!n)return g.label||'one session';
+ if(!twin(g.session,n))return n;
+ /* as Huddle's window calls it: its agent and the end of its id */
+ const s=(ui.A?.sessions||[]).find(x=>x.id===g.session)||(C.view()?.sessions||[]).find(x=>x.id===g.session),b=g.label&&g.label!==n?g.label:`${C.agentName(s?.agent||'')||'session'} ${String(g.session).slice(-4).toLowerCase()}`;
+ return`${n} (${b})`};
 R.where=where;
 /* on the thread: short, the verb and the place */
 const TAG={'drive':g=>`drive ${where(g)}`,'watch-full':g=>`watch ${where(g)}`,'approve':g=>`approve in ${where(g)}`};
@@ -62,14 +68,15 @@ R.cap=cap;
    something happened would be a few pixels at now. So the part before now gets at least two fifths of the width, the
    part after it at least a quarter, each at its own even scale; the ticks say the times, the hairline at now is the joint. */
 const TICKS=[1,2,5,10,15,30,60,120,240].map(m=>m*MIN);
-const tick=pxPerMs=>TICKS.find(t=>t*pxPerMs>=74)||TICKS[TICKS.length-1];
+const tick=(pxPerMs,gap=74)=>TICKS.find(t=>t*pxPerMs>=gap)||TICKS[TICKS.length-1];
 R.clock=(x0,x1,now,T0,fut,share)=>{const past=now-T0,next=fut-now;let f=share??past/(past+next);f=Math.max(.25,Math.min(.75,f));
  const nowX=x0+(x1-x0)*f,c=K.make(x0,nowX,{now,t0:T0});c.fut=fut;c.futX=x1;c.pxP=(nowX-x0)/Math.max(MIN,past);c.pxF=(x1-nowX)/Math.max(MIN,next);
  c.pxh=Math.min(c.pxP,c.pxF)*HOUR;c.XF=ms=>ms<=now?c.X(Math.max(T0,ms)):Math.min(x1,nowX+(ms-now)*c.pxF);return c};
 /* the clock's words: where it starts, a tick at each even time that has room, now in ink, the times after now in grey */
 R.axis=(box,c)=>{const placed=[],lab=(x,t,cl)=>{const w=t.length*7.6+2,al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al,b=a+w;if(placed.some(([p,q])=>a<q+22&&b>p-22))return;placed.push([a,b]);box.append(D.at(h('span',{cls:'tm-t '+cl},t),x,0))};
  lab(c.nowX,hm(c.now),'now en');lab(c.x0,hm(c.T0),'st');
- const m0=K.midnight(c.now)-86400000,sp=tick(c.pxP),sf=tick(c.pxF);
+ /* narrow, a time is 37px wide: ticks may stand closer */
+ const gap=D.narrow()?62:74,m0=K.midnight(c.now)-86400000,sp=tick(c.pxP,gap),sf=tick(c.pxF,gap);
  for(let t=Math.ceil((c.T0-m0+1)/sp)*sp+m0;t<c.now;t+=sp)lab(c.X(t),hm(t),'');
  for(let t=Math.ceil((c.now-m0+1)/sf)*sf+m0;t<=c.fut;t+=sf){const x=c.XF(t);if(c.futX-x<20)continue;lab(x,hm(t),'rg-after')}
  requestAnimationFrame(()=>{const keep=[...box.querySelectorAll('.tm-t.st,.tm-t.now')].map(e=>e.getBoundingClientRect());for(const e of box.querySelectorAll('.tm-t:not(.st):not(.now)')){const q=e.getBoundingClientRect();if(keep.some(r=>q.left<r.right+22&&q.right>r.left-22))e.hidden=true}})};
