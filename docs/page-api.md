@@ -359,8 +359,11 @@ still hosts it". Once the host's computer answers again, the guest's Huddle asks
 machine decides as for any join, so a right taken back or a session no longer hosted ends it for good (`why` says
 which), and it is not asked again. Back in, it sends again, once, each input no receipt answered (one sent into the
 sleep): the host's machine knows an input by its id, so one it took before is not taken twice (it gives its receipt
-again). An input older than four minutes is not sent again: the guest's rows say it did not reach the host. Seen
-end to end in tests/e2e/page_back.py, part `asleep` (both computers' sleeps).
+again). One that already waited for the host (receipt `queued`) is sent again too: the host's machine drops what
+waits from a guest whose link closed, and forgets those ids, so it waits again, checked anew (a right taken back
+meanwhile refuses it). An input older than four minutes is not sent again: the guest's rows say it did not reach the
+host, or that the host's computer dropped it. Seen end to end in tests/e2e/page_back.py, parts `asleep` (both
+computers' sleeps) and `asleep2` (a suggestion that waited before the sleep; the session ended while the guest slept).
 
 **Passing.** Only a guest who has joined can be let drive, for a chosen time, through the window, in forward mode: each
 of their prompts waits in `waiting` (`role: "prompt"`) to be copied in or dropped. Taking back is at once; it drops

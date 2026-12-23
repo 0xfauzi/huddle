@@ -18,13 +18,16 @@ async function look(now){clearTimeout(timer);const a=await API.alive();
  /* the old Huddle still answers this page's token: a restart it said it does has not happened yet */
  if(a===true&&!planned){cameBack(null);return}
  if(a==='other')return taken();
+ /* the other program let the port go: Huddle is still stopped, and this page can come back */
+ if(a===false&&bar?.dataset.taken)show(`Huddle on this computer stopped at ${C.hm(said||Date.now())}.`,'Nothing reaches this page now. '+HUD.stoppedHow());
  /* Huddle answers, but not to this page's token: it started again, and the code this page holds brings it back */
  if(a==='refused'){if(await API.resume(planned)){const p=planned;planned=null;cameBack(p);return}if(!planned||Date.now()-since>45000)return dead()}
  if(planned&&Date.now()-since>60000){const p=planned;planned=null;if(HUD.nav.where()==='start'){HUD.screens.start.failed();return}show('Huddle did not come back.',HUD.stoppedHow(),{});timer=setTimeout(look,3000);return}
  timer=setTimeout(look,now?3000:planned?1000:3000)}
 function dead(){show('Huddle is back, but not for this page.','It started again without a way back for pages opened before. Open Huddle again to get a new page.',{dead:true})}
 /* another program took this page's address while Huddle was stopped: Huddle cannot come back here while it holds it */
-function taken(){const port=location.port;show('Another program now uses this page\u2019s address.',`Huddle cannot come back to this page at port ${port} while it does. Open Huddle again to get a new page. This page keeps looking, in case the other program lets the port go.`,{dead:true});timer=setTimeout(look,5000)}
+/* said once: a bar drawn anew every 5 s would move and take the focus each time */
+function taken(){if(bar?.dataset.taken){timer=setTimeout(look,5000);return}show('Another program now uses this page\u2019s address.','Huddle cannot come back to this page while it does. Open Huddle again to get a new page.',{dead:true});bar.dataset.taken=1;timer=setTimeout(look,5000)}
 function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.screens.start.resumed();return}
  if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:{team:was,others:[],out:true}})}}).catch(()=>{})}
  HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});setTimeout(hide,1600)}

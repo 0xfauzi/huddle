@@ -250,7 +250,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         return ok
 
     # ---- the page, as a person uses it ----
-    def open_huddle(self, who, width=1440, height=900):
+    def open_huddle(self, who, width=1440, height=900, scale=1):
         """What the app entry does: `huddle page --app` starts Huddle if it is not running and opens the page."""
         f = os.path.join(self.D, f"opened-{who}")
         before = len(text_of(f).split())
@@ -259,7 +259,7 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
         files = until(lambda: text_of(f).split()[before:] or None, 30) or []
         if not files:
             raise RuntimeError(f"no page was opened for {who}: {r.stdout} {r.stderr}")
-        o = self.B("open", who, file=files[-1], width=width, height=height)
+        o = self.B("open", who, file=files[-1], width=width, height=height, scale=scale)
         if not o.get("ok"):
             raise RuntimeError(f"the page did not open for {who}: {o}")
         self.opened[who] = True

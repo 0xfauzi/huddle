@@ -394,7 +394,7 @@ def part_week():
     try:
         world(P)
         P.open_huddle("alice")
-        P.see("alice", "This week", ms=30000)
+        P.see("alice", "Before today", ms=30000)
         check_week(P)
         # dave is in the team but not in api
         link = re.search(r"hd1-\S+", P.cli("alice", "link"))
@@ -425,10 +425,8 @@ def rows():
 def go(P, who, place):
     """`who`'s page at `place`, reached by clicking as a person does."""
     zoom = lambda name: P.click(who, name, within="Zoom", withinRole="navigation")
-    if place in ("day", "week", "newproj"):
+    if place in ("day", "newproj"):
         zoom("Project")
-        if place == "week" and "From what this computer keeps." not in P.text(who):
-            P.click(who, "This week")
         if place == "newproj":
             P.click(who, "New project")
     elif place in ("team", "invite", "person"):
@@ -536,7 +534,86 @@ def words(P):
         P.check(f"{what}: no command, no terminal in what the page is told", not bad, bad)
 
 
-PARTS = {"week": part_week, "tour": part_tour}
+# ---------------------------------------------------------------- the main path, with the real Claude Code
+
+def part_claude():
+    """alice works with the real Claude Code in api; from her project day she opens what today came to, finds that
+    session as a piece of work named by what she first asked it, opens it, and goes on to the session itself. bob's
+    page draws the same session, named by the files it changed: what alice asked stays on her computer."""
+    import page_sessions as PS
+    P = Part("claude", {"alice": "mbp", "bob": "xps"})
+    cc = None
+    try:
+        S.team_cli(P)
+        code = S.checkout(P, "alice")
+        P.cli("alice", "setup", "--no-service")
+        PS.project_cli(P, code)
+        if not os.environ.get("REAL_CLAUDE_MODEL"):
+            raise Step("set REAL_CLAUDE_MODEL to the model the real Claude Code should use")
+        cc = PS.RealClaude(P, "alice", code, allow=("Bash(ls:*)", "Edit", "Write"))
+        cc.start()
+        ask = "Add a function named double to src/lib.rs that returns twice its i32 argument"
+        out = cc.type(ask + ". Change nothing else, and run no command.", secs=150)
+        lib = text_of(os.path.join(code, "src", "lib.rs")) or ""
+        P.check("the real Claude Code changes lib.rs for alice", "double" in lib, out[-800:] + "\n" + lib)
+        out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
+        P.check("... and runs a command for her", "lib.rs" in out, out[-600:])
+        P.open_huddle("alice")
+        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.see("alice", "Before today", ms=30000)
+        P.click("alice", "Yesterday", exact=True)
+        until(lambda: "Reading " not in P.text("alice"), 40)
+        P.click("alice", "Which days: Yesterday. Change")
+        P.click("alice", "Today", exact=True)
+        until(lambda: "worked in api today" in P.text("alice"), 40)
+        t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
+        want = "Add a function named double"
+        P.check("alice's today in api has one piece of work, named by what she first asked her Claude Code",
+                want in t and "lib.rs" in t, t[:1500])
+        P.check("... busy for minutes, as Huddle logged it, not rounded up to the drawing's five-minute steps",
+                re.search(r"worked in api today: [1-5] minutes? in", t), t[:400])
+        P.shot("alice", "today")
+        # a week draws the same work; opened, it says whose, where, and leads to the session
+        P.click("alice", "All of this week", exact=True)
+        until(lambda: "worked in api this week" in P.text("alice"), 40)
+        P.click("alice", want, loose=True)
+        P.see("alice", "Open the session", ms=10000)
+        t = until(lambda: (lambda x: "prompts" in x and x)(P.text("alice")), 10) or P.text("alice")
+        wk = api(P, "alice", "HUD.api.sum({project:'api'},Date.now()-7*864e5,Date.now())").get("ok") or {}
+        n = sum(x.get("prompts", 0) for x in wk.get("sessions", []) if x.get("here"))
+        said = f"{n} prompt" + ("" if n == 1 else "s")
+        P.check(f"opened, it says whose agent, on which computer, how many prompts (Huddle counted {n}), and what it "
+                "changed most", n and "Your Claude Code on mbp" in t and said in t and "lib.rs" in t, t[:1500])
+        P.shot("alice", "week-open")
+        P.do("alice", "click", text="Open the session", exact=True)
+        P.see("alice", ask, ms=20000)
+        P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
+                P.text("alice")[:1200])
+        # bob's page draws alice's session too, named by what it changed: her prompts stay on her computer
+        P.open_huddle("bob")
+        P.click("bob", "Project", within="Zoom", withinRole="navigation")
+        P.see("bob", "Before today", ms=30000)
+        P.click("bob", "Yesterday", exact=True)
+        until(lambda: "Reading " not in P.text("bob"), 40)
+        P.click("bob", "Which days: Yesterday. Change")
+        P.click("bob", "Today", exact=True)
+        until(lambda: "worked in api today" in P.text("bob"), 40)
+        t = until(lambda: (lambda x: "Reading " not in x and "lib.rs" in x and x)(P.text("bob")), 60) or P.text("bob")
+        P.check("bob's today in api draws alice's session, named by the file it changed, without her prompt",
+                "lib.rs" in t and "alice" in t and want not in t, t[:1500])
+        P.shot("bob", "today-bob")
+        bad = [m.group(0) for x in (P.text("alice"), t) for m in COMMAND.finditer(x)]
+        P.check("no command and no terminal on either page", not bad, bad)
+    except Step as e:
+        P.check("the main path goes on in the page", False, e)
+    finally:
+        if cc:
+            cc.close()
+        P.finish()
+    return P
+
+
+PARTS = {"week": part_week, "tour": part_tour, "claude": part_claude}
 
 if __name__ == "__main__":
     if os.environ.get("HUDDLE_COVER_SERVE"):

@@ -654,7 +654,20 @@ impl Daemon {
                 .collect()
         };
         for s in sessions {
+            // What waited from it is dropped with it, and forgotten as seen: a guest that joins again sends what got no
+            // final answer once more (see `joined_link_up`), and it waits again, checked anew.
+            let ids: Vec<String> = {
+                let st = self.joined.lock().unwrap();
+                let h = st.hosted.get(&s);
+                h.map(|h| h.waiting.iter().filter(|w| w.signed.by == *peer).map(|w| w.signed.body.id.clone()).collect())
+                    .unwrap_or_default()
+            };
             if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "left") {
+                let mut st = self.joined.lock().unwrap();
+                for id in &ids {
+                    st.seen.remove(id);
+                }
+                drop(st);
                 self.broadcast_view(&s);
             }
         }
@@ -1310,7 +1323,8 @@ impl Daemon {
                 if now - signed.body.sent_at < RESEND_MAX_MS {
                     again.push((signed, text));
                 } else {
-                    lost.push((id, signed.body.role));
+                    let waited = g.sent.get(&id).is_some_and(|(_, s)| s == "queued");
+                    lost.push((id, signed.body.role, waited));
                 }
             }
             again.sort_by_key(|(s, _)| s.body.sent_at);
@@ -1325,7 +1339,7 @@ impl Daemon {
                 if again.is_empty() {
                     String::new()
                 } else {
-                    format!(": sent again what had not reached {} ({})", view.host, again.len())
+                    format!(": sent again what {} had not answered ({})", view.host, again.len())
                 }
             )),
             _ if !view.joined => {
@@ -1349,15 +1363,21 @@ impl Daemon {
             let kind = if before.is_some() && view.joined && changed { "driver" } else { "note" };
             st.push(row(kind, &view.session, note));
         }
-        for (id, role) in &lost {
+        for (id, role, waited) in &lost {
             if let Some(g) = st.as_guest.as_mut() {
                 g.sent.insert(id.clone(), (*role, "lost".into()));
             }
-            let mut r = row(
-                "receipt",
-                &view.session,
-                format!("your {} {} did not reach {}: send it again", role.noun(), short(id), view.host),
-            );
+            let said = if *waited {
+                format!(
+                    "{}'s computer dropped your {} {} when the link closed: send it again",
+                    view.host,
+                    role.noun(),
+                    short(id)
+                )
+            } else {
+                format!("your {} {} did not reach {}: send it again", role.noun(), short(id), view.host)
+            };
+            let mut r = row("receipt", &view.session, said);
             (r.code, r.state) = (Some(id.clone()), Some("lost".into()));
             st.push(r);
         }
@@ -1466,7 +1486,11 @@ impl Daemon {
         };
         let state = util::one_line(&state, 16);
         *s = state.clone();
-        g.unanswered.remove(&id);
+        // One that waits for the host stays until it is answered for good: the host's machine drops what waits from a
+        // guest whose link closed, and it is sent again once the join is made again.
+        if state != "queued" {
+            g.unanswered.remove(&id);
+        }
         let role = *role;
         let session = g.session.clone();
         let host = g.host.clone();
