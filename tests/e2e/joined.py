@@ -689,7 +689,7 @@ try:
     code2 = waiting_prompt(MARK["F2"]) or "?"
     out = cli("alice", "take", "--revoke")
     check("take --revoke drops it and revokes the drive grant",
-          "The prompt that waited was dropped" in out and "evoked" in out, out)
+          "One waiting prompt was dropped." in out and "evoked" in out, out)
     out = cli("alice", "turn", code2)
     check("its code no longer works", "No waiting suggestion or prompt has code" in out, out)
     grants_ = cli("alice", "grants", "--json")

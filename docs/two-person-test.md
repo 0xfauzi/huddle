@@ -308,7 +308,7 @@ codes; H does not send them. H types in terminal 2:
 take
 ```
 
-- H shows: `You drive <session> again: <guest> can no longer send prompts into it. The 2 prompts that waited were dropped.`, and
+- H shows: `You drive <session> again: <guest> can no longer send prompts into it. 2 waiting prompts were dropped.`, and
   that the running turn ends after its next tool call until H runs `huddle resume` (printed for every take in a Claude
   Code session, even when no turn runs).
 - G shows: for each prompt, `your prompt ... was dropped: <host> took back the driver right: it was not sent`, and

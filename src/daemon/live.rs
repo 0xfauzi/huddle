@@ -1048,7 +1048,7 @@ impl Daemon {
                 st.views.insert(conn, View { bound: Some(now()), idle: None });
                 st.no_view_since = None;
                 d.live_info(&run, &mut st);
-                Ok(format!("This terminal acts in the live session of {} now.", run.label))
+                Ok(format!("From here you can send and allow in the live session of {} now.", run.label))
             }),
         )
     }
@@ -2595,14 +2595,10 @@ impl Daemon {
                         {
                             bail!(why);
                         }
-                        self.guest_send(&text, role)?;
-                        // The page says it in words, without the record's code that the command line shows.
-                        let host = self.live.lock().unwrap().guest.info.as_ref().map(|i| i.host.clone());
-                        said(format!(
-                            "Your {} is on its way to {}.",
-                            role.noun(),
-                            host.as_deref().unwrap_or("the host")
-                        ))
+                        let r = self.guest_send(&text, role)?;
+                        // Said on a page: the row's note carries the input's short id, which no page shows.
+                        let host = r.note.rsplit(" is on its way to ").next().unwrap_or_default().to_string();
+                        said(format!("Your {} is on its way to {host}.", role.noun()))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
                     Action::GiveBack => said(self.live_guest_give_back()?),
@@ -2698,8 +2694,8 @@ impl Daemon {
                     b.push_str(&format!("\n\nThis holds {hidden} character(s) you cannot see, marked above."));
                 }
                 b.push_str(
-                    "\n\nThis was asked from a command, not from your live terminal: if you did not run it yourself, \
-                     press Cancel. The agent may have run it to allow its own request.",
+                    "\n\nThis was asked from a Huddle page or a command that cannot answer by itself: if you did not \
+                     ask for it yourself, press Cancel. The agent may have asked to allow its own request.",
                 );
                 (format!("Allow a permission request in the live session of {}", run.label), b)
             }
