@@ -96,10 +96,13 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
-  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b]);n++}
+  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
  if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
  /* its words never stand on a session's words: on the left of the thread where the right is taken */
  const box=e=>e.getBoundingClientRect(),hit=(u,v)=>u.left<v.right&&v.left<u.right&&u.top<v.bottom&&v.top<u.bottom,lbs=[...cv.querySelectorAll('.lb>*,.en')].map(box);
+ /* the grey thread never runs through a session's words: it breaks there, a little paper either side */
+ const cvb=box(cv);for(const[lab,x,a,b,h0,l0]of WL){const gaps=lbs.filter(r=>r.left-4<=cvb.left+x&&cvb.left+x<=r.right+4).map(r=>[r.top-cvb.top-4,r.bottom-cvb.top+4]).filter(([u,v])=>v>a&&u<b).sort((p,q)=>p[0]-q[0]);
+  if(!gaps.length)continue;let y=a,d='';for(const[u,v]of gaps){if(u>y)d+=`M${x} ${y}V${u}`;y=Math.max(y,v)}if(y<b)d+=`M${x} ${y}V${b}`;h0.setAttribute('d',d||`M${x} ${a}`);l0.setAttribute('d',d||`M${x} ${a}`)}
  /* nor out of the day: where neither side is free along the thread, the knots and the thread say it alone */
  const cb=box(cv),free=l=>{const r=box(l);return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))};
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
