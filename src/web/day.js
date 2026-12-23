@@ -21,9 +21,10 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
  /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
- const empty=!C.$('#cv',V),past=C.$('#past',V);if(empty&&!ui.nsOpen[P.name])return;if(empty)C.$('.none .row9',V)?.remove();
- const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);fit(ns);
- const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)past?V.insertBefore(wk,past):V.append(wk);
+ const empty=!C.$('#cv',V),past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
+ /* This week stays when the seven days had work (sum.js gives nothing when they had none) */const week9=()=>{const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)put(wk)};
+ if(empty&&!ui.nsOpen[P.name]){week9();return}if(empty)C.$('.none .row9',V)?.remove();
+ const ns=newSession(P,g);put(ns);fit(ns);week9();
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
 
 /* the row's words stand where the drawing puts them (absolute): the block grows to hold them, so the hairline under it comes after its last word */
@@ -170,7 +171,9 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
  const repos=P.repos||V.projects?.find(p=>p.name===P.name)?.repos||[],off=RAN.F.off||[];
  const E=(V.earlier||[]).filter(e=>e.person===me),T=(V.sessions||[]).filter(s=>s.person===me&&s.mine);
  const rows=(RAN.F.ran||[]).filter(f=>f.repo&&repos.includes(f.repo)&&!off.includes(f.folder)).map(f=>{const ss=f.sessions||[],last=Math.max(0,...ss),r={n:f.folder,repo:f.repo,past:[],today:[],starts:ss,last};
-  for(const t of ss){if(t>=from&&t<m0){const e=E.find(x=>near(x.start,t));r.past.push([t,e?.end??t+40*60000])}else if(t>=m0){const x=T.find(q=>near(q.start,t));r.today.push([t,x?.end??(x?null:t+20*60000),x])}}
+  /* each session as long as it ran: its last event (`ends`, from the daemon), else the day's record; today, a session
+     still on the page runs to its end, or to now while it runs */
+  ss.forEach((t,i)=>{const z=f.ends?.[i]>t?f.ends[i]:null;if(t>=from&&t<m0){const e=E.find(x=>near(x.start,t));r.past.push([t,z??e?.end??t+40*60000])}else if(t>=m0){const x=T.find(q=>near(q.start,t));r.today.push([t,x?x.end??null:z??t+20*60000,x])}});
   r.c=`${C.plural(ss.length,'session')}${last&&last<m0?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
  return{rows}}
 function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);

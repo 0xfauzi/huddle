@@ -178,9 +178,10 @@ function protoWorld(name, ports, o) {
   A.history = { keep_days: 30, sessions: 41, turns: 388, messages: 12, db_bytes: 212e6, snapshot_bytes: 0, oldest: nov(0) };
   A.agents = protoAgents(o.v === 'first', o.health === 'problems');
   // the folders sessions ran in: the prototype's folders (This computer) and those of payments-api (a new session)
-  const cc = []; for (const [d, [a]] of Object.entries(PR.CC_HIST)) cc.push(DEC(a, +d));
-  A.ran = [{ folder: '~/code/payments', repo: 'acme/payments', sessions: [...cc, HM('09:00'), HM('12:10')] }, { folder: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: [DEC('14:00', 10), DEC('09:30', 16), DEC('10:10', 16)] },
-    { folder: '~/work/payments-old', repo: 'acme/payments', sessions: [DEC('11:00', 9)] }, { folder: '~/code/storefront', repo: 'acme/web', sessions: [] }, { folder: '~/notes', repo: null, sessions: [] }];
+  const cc = [], ce = []; for (const [d, [a, b]] of Object.entries(PR.CC_HIST)) { cc.push(DEC(a, +d)); ce.push(DEC(b, +d)); }
+  // `ends` beside `sessions`, as the daemon sends them: each session's last event
+  A.ran = [{ folder: '~/code/payments', repo: 'acme/payments', sessions: [...cc, HM('09:04'), HM('12:20')], ends: [...ce, HM('14:19'), HM('14:02')] }, { folder: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: [DEC('14:00', 10), DEC('09:30', 16), DEC('10:10', 16)], ends: [DEC('15:10', 10), DEC('10:05', 16), DEC('11:40', 16)] },
+    { folder: '~/work/payments-old', repo: 'acme/payments', sessions: [DEC('11:00', 9)], ends: [DEC('12:30', 9)] }, { folder: '~/code/storefront', repo: 'acme/web', sessions: [] }, { folder: '~/notes', repo: null, sessions: [] }];
   protoChecks(o.health === 'problems');
   W.record = PR.E.flatMap(([day, rows]) => rows.map(([tm, who, by, where, cmd, ans]) => ({ at: HM(tm, day === 'Today' ? 0 : 1), person: who, where: where.split(' in ').pop(), tool: 'Bash', agent: /Codex/.test(where) ? 'codex' : 'claude-code', summary: cmd, answer: /^Yes/.test(ans) ? 'allowed' : by === null ? 'refused' : 'timeout', by: by || (/by you/.test(ans) ? 'alice' : null), note: (ans.match(/\u201c(.*)\u201d/) || [])[1] || null })));
   W.recN = [0,1,0,3,4,2,0,0,2,3,1,4,5,0,0,3,2,4,1,2,0,0,5,3,2,4,3,0,0,1,2,3,3,2,0,0,4,5,3,2,4,0,0,2,3,5,4,3,0,4,4];
