@@ -474,9 +474,40 @@ def quiet(W):
     return {}
 
 
+def evening(W):
+    """Two friends, ana and ben, one evening that passes midnight: ana's session began at 21:40 yesterday and runs on at
+    00:25, where the world's clock stays (the page is opened at that time); ben's ran 22:10 to 23:05, and one of a few
+    minutes at 23:50; ben's agent wrote to ana's session at 22:50."""
+    W.at(19, 0, day=-3)
+    team(W, ["ana", "ben"])
+    project(W, "ana", "splitbill", ["acme/splitbill"], ["ben"])
+    for who in W.people:
+        W.cli(who, "setup", "--no-service")
+    S = lambda *a, **k: Session(W, *a, **k)
+    W.at(21, 40, day=-1)
+    a = S("ana", "claude-code", "e-ana-1", "splitbill", "split-evenly").start().prompt("split the bill evenly, to the cent")
+    W.at(21, 52, day=-1); a.edit("src/split.rs")
+    W.at(22, 5, day=-1); a.run("cargo test")
+    W.at(22, 10, day=-1)
+    b = S("ben", "codex", "e-ben-1", "splitbill", "receipts").start().prompt("read the totals from a receipt")
+    W.at(22, 30, day=-1); a.edit("src/split.rs", "tests/split.rs")
+    W.at(22, 40, day=-1); b.edit("src/receipt.rs")
+    W.at(22, 50, day=-1); until(lambda: "Error" not in b.send("ana/split-evenly", "The receipt totals are in src/receipt.rs: split those."), 30, 1)
+    W.at(23, 5, day=-1); b.stop().end()
+    W.at(23, 20, day=-1); a.edit("src/split.rs")
+    W.at(23, 50, day=-1)
+    t = S("ben", "claude-code", "e-ben-2", "splitbill", "readme-typo").start().prompt("fix the typo in the readme")
+    W.at(23, 53, day=-1); t.edit("README.md"); t.stop().end()
+    W.at(23, 58, day=-1); a.edit("src/split.rs")
+    W.at(0, 12); a.edit("src/round.rs")
+    W.at(0, 20); a.prompt("round the last cent to whoever paid").edit("src/round.rs")
+    W.at(0, 25)
+    return {}
+
+
 def keep(W, wait=True):
     """Writes world.json (each person's environment), then waits until the file `stop` appears."""
-    info = {"dir": W.D, "people": {}}
+    info = {"dir": W.D, "people": {}, "shift": W.shift}
     for who in W.people:
         info["people"][who] = {"env": {k: v for k, v in W.env(who).items()
                                        if k.startswith(("HUDDLE", "HOME", "LD_", "PATH", "XDG", "CLAUDE", "CODEX", "USER"))}}
@@ -526,7 +557,7 @@ LOOK = """(()=>{const r=e=>e.getBoundingClientRect(),cv=document.querySelector('
 const boxes=[...cv.querySelectorAll('.lb,.en')].filter(e=>r(e).height>0).map(e=>({c:e.className,b:r(e)}));
 let hits=[];for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){const a=boxes[i].b,b=boxes[j].b;
 if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)hits.push(boxes[i].c+' / '+boxes[j].c)}
-return{hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.st9')].map(e=>e.textContent),
+return{hits,waits:[...cv.querySelectorAll('.en b')].map(b=>b.textContent),stitch:[...cv.querySelectorAll('.tm-fl .mono')].map(e=>e.textContent),
 ticks:[...cv.querySelectorAll('.hr')].map(e=>e.textContent),wide:document.documentElement.scrollWidth<=innerWidth}})()"""
 
 
@@ -587,10 +618,12 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--keep":
         name = args[1]
-        W = World(name, {"busy": BUSY}.get(name, {"alice": "mbp", "bob": "xps"}))
+        W = World(name, {"busy": BUSY, "evening": {"ana": "studio", "ben": "thinkpad"}}.get(name, {"alice": "mbp", "bob": "xps"}))
         try:
             if name == "busy":
                 busy_waits(W, busy(W))
+            elif name == "evening":
+                evening(W)
             else:
                 quiet(W)
             keep(W)

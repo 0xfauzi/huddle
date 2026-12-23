@@ -81,14 +81,18 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
    stitched together at the time it was found: a thin ink line from one strand to the other, a ring on each, and the
    file's name beside it. Once per pair and file, the first time. Wide screens only: on a narrow one the rows stand
    one under the other with their words between, and the row says "Also changing" in words. */
-S.stitch=(cv,L,X,Y,k,mins,nx)=>{const seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
+S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
  const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
  for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
   const x=Math.min(nx-6,X(mins(o.at))),a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
-  svg.append(C.sv('path',{d:`M${x} ${a+r}V${b-r}`,class:'gap'}),C.sv('path',{d:`M${x} ${a+r}V${b-r}`,class:'st'}),C.sv('circle',{cx:x,cy:a,r,class:'st'}),C.sv('circle',{cx:x,cy:b,r,class:'st'}));
+  /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
+  const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
-  const lab=h('span',{cls:'st9 mono',title:said},C.base(o.file));lab.style.left=x+9+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);n++}
- if(n)cv.prepend(svg)};
+  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x]);n++}
+ if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
+ /* its words never stand on a session's words: on the left of the thread where the right is taken */
+ const box=e=>e.getBoundingClientRect(),hit=(u,v)=>u.left<v.right&&v.left<u.right&&u.top<v.bottom&&v.top<u.bottom,lbs=[...cv.querySelectorAll('.lb>*,.en')].map(box);
+ for(const[lab,x]of WL)if(lbs.some(r=>hit(box(lab),r))){lab.classList.add('lft');lab.style.left='';lab.style.right=W-x+10+'px'}};
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
@@ -141,40 +145,51 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
   h('p',{cls:'say m'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
-function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),RP=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[],FK=P.name+'|'+RP.join(','),F=FOLD.get(FK),cd=D.code('new:'+P.name);
- if(F===undefined){FOLD.set(FK,null);API.folders().then(r=>{const from=HUD.time.midnight(Date.now())-13*HUD.time.DAY,repos=RP;
-  const folders=(r.ran||[]).filter(f=>!r.off.includes(f.folder)&&(!f.repo||repos.includes(f.repo))&&f.repo).map(f=>{const ss=(f.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((HUD.time.midnight(t)-from)/HUD.time.DAY);if(i>=0&&i<14)days[i]++}return{path:f.folder,repo:f.repo,sessions:(f.sessions||[]).length,last:Math.max(0,...(f.sessions||[])),days}}).sort((a,b)=>b.last-a.last);
-  FOLD.set(FK,{folders,ran:!!r.ran});if(!st.folder&&folders[0])st.folder=folders[0].path;C.redraw()},e=>{FOLD.set(FK,{error:e.message,folders:[]});C.redraw()})}
- const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex';
- const sec=h('section',{cls:'nsec',id:'newsess','aria-label':'New session'});
+/* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside
+   the start of its line (a thin line of your colour that runs to an open ring at now: it begins there when started);
+   "Start it" stands in the day's right column. The folder opens design3's ?p9=new-session-folder: each folder your
+   sessions of this project ran in, as your thread on the Team clock, the pressed one bending into "the new session". */
+function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F)return{error:R.error,rows:[]};
+ const V=C.view()||{},now=Date.now(),K=HUD.clock,from=K.midnight(now,13),m0=K.midnight(now),near=(a,b)=>Math.abs(a-b)<90000,me=C.me();
+ const repos=P.repos||V.projects?.find(p=>p.name===P.name)?.repos||[],off=RAN.F.off||[];
+ const E=(V.earlier||[]).filter(e=>e.person===me),T=(V.sessions||[]).filter(s=>s.person===me&&s.mine);
+ const rows=(RAN.F.ran||[]).filter(f=>f.repo&&repos.includes(f.repo)&&!off.includes(f.folder)).map(f=>{const ss=f.sessions||[],last=Math.max(0,...ss),r={n:f.folder,repo:f.repo,past:[],today:[],starts:ss,last};
+  for(const t of ss){if(t>=from&&t<m0){const e=E.find(x=>near(x.start,t));r.past.push([t,e?.end??t+40*60000])}else if(t>=m0){const x=T.find(q=>near(q.start,t));r.today.push([t,x?.end??(x?null:t+20*60000),x])}}
+  r.c=`${C.plural(ss.length,'session')}${last&&last<m0?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
+ return{rows}}
+function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
+ const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
+ const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
+ const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
+ const sec=h('section',{cls:'nsec'+(fold?' fold':''),id:'newsess','aria-label':'New session'});
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
- const folderBtn=h('button',{cls:'pick','aria-expanded':String(ui.picking===P.name),'aria-controls':'fold9',on:()=>{ui.picking=ui.picking===P.name?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 [aria-checked=true]')?.focus())}},st.folder||'a folder');
- const sw=D.svg(64,14);sw.append(D.fibre('M3 7H48',D.col(me),3,{dash:'1 7'}),D.ring(55,7,D.col(me),5));
- sec.append(h('div',{cls:'ns9'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.',sw),
-  h('small',{},codex?'Codex starts on its own, not from the page: start it in this folder, and its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
-  h('div',{cls:'ns9a'},cd?D.wcode(cd.code,`It shows the folder and who may join. Nothing has started yet.`,()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o'))));
- if(ui.picking===P.name)sec.append(folderList(P,st,F));
+ const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:()=>{ui.picking=fold?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
+ const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
+  h('small',{},codex?'Codex starts in its own terminal, not from the page: open one in the folder and run codex there. Its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
+ const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
+  !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
+ /* the line it would be: from beside its words to an open ring at now */
+ const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
+ if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
+ else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-190)}px;top:104px;width:${Math.min(330,w-nx+190)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab,act);if(!fold)sec.append(line)}
+ const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
+ if(fold)sec.append(folderList(P,st,FR,{w,nx,sm}));
  return sec}
-/* The folder list, under the sentence and aligned with the day's strands: each folder this person's sessions of this
-   project ran in, with its last 14 days as a short strand, the repository it is in, and when it was last used. A
-   browser cannot give the page a folder's full path, so any other folder is typed, and Huddle says what it is. */
-function folderList(P,st,F){const box=h('div',{cls:'fold9l',id:'fold9'});
- if(!F){box.append(D.say('Reading the folders\u2026','m'));return box}
- if(F.error)box.append(D.bad(F.error));
- const list=h('div',{role:'radiogroup','aria-label':'Folder for the new session',cls:'fl9'});
- const pick=f=>{st.folder=f;ui.picking=false;ui.checked=null;C.redraw();requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
- const items=(F.folders||[]);
- items.forEach((f,i)=>{const on=st.folder===f.path,s=D.svg(14*8+4,12);(f.days||[]).forEach((c,d)=>{if(c)s.append(D.fibre(`M${4+d*8} 6H${8+d*8}`,D.col(C.me()),5))});s.append(D.fibre('M2 6H'+(14*8+2),'var(--bar)',1,{op:.6}));
-  const cut=f.path.lastIndexOf('/')+1;
-  const b=h('button',{role:'radio','aria-checked':String(on),tabindex:on||(!items.some(x=>x.path===st.folder)&&i===0)?0:-1,cls:'fr9',on:()=>pick(f.path)},h('span',{cls:'fp mono'},f.path.slice(0,cut),h('b',{},f.path.slice(cut))),s,h('span',{cls:'fm'},`${f.repo}. ${C.plural(f.sessions,'session')}, last ${D.when(f.last)}`));
-  b.onkeydown=e=>{const bs=[...list.querySelectorAll('[role=radio]')],k=bs.indexOf(b);if(/^Arrow(Down|Right)$/.test(e.key)){e.preventDefault();bs[(k+1)%bs.length].focus()}else if(/^Arrow(Up|Left)$/.test(e.key)){e.preventDefault();bs[(k-1+bs.length)%bs.length].focus()}else if(e.key==='Escape'){ui.picking=false;C.redraw()}e.stopPropagation()};
-  list.append(b)});
- if(!items.length)box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
- box.append(list);
- const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'Another folder: type its full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
+/* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
+   new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Huddle says
+   what it is when the session starts there */
+function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
+ if(!FR){box.append(D.say('Reading the folders\u2026','m'));return box}
+ if(FR.error)box.append(D.bad(FR.error));
+ const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
+ const rows=FR.rows.slice(0,6).map(r=>({...r,on:r.n===st.folder}));
+ if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
+  const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
+ else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
+ const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'or type the full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):ck.typed?h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):ck.ok?h('div',{},D.say(ck.in_project?`${ck.path} is in ${ck.repo}, a repository of ${P.name}.`:`${ck.path} is ${ck.repo?'in '+ck.repo+', which is not':'not in'} a repository of ${P.name}: its session would not show in this project.`,ck.in_project?'':'w9'),D.row(D.btn(`Start in ${ck.path}`,()=>pick(ck.path),'k s'))):D.bad(ck.why||'Huddle cannot start a session there.')):null,
-  D.row(D.lnk('Close the list',()=>{ui.picking=false;C.redraw()})));
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick({n:ck.path}),'k s')))):null);
  return box}
 /* a typed folder: Huddle says what is wrong with it when the session starts there */
 async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw()}
@@ -239,6 +254,8 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('
 async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
  if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
  const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name})}
+/* what one who may approve in a project approves: what its rules hold for a yes (the prototype's "dana approves pushes") */
+S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=()=>HUD.nav.place('newproj');
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
 S.startHere=P=>{ui.scrollNs=true;C.redraw()};
