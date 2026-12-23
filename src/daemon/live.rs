@@ -1909,6 +1909,14 @@ impl Daemon {
         self.live_notice(&run, &mut st, "driver", because);
     }
 
+    /// A guest of the live session `id` is gone, and not by pressing Leave: why, on the host's page (`guest`).
+    pub(super) fn live_guest_gone(&self, id: &str, text: String) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        self.live_info(&run, &mut st);
+        self.live_notice(&run, &mut st, "guest", text);
+    }
+
     /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and
     /// may still run. Said, as Huddle cannot end them.
     fn live_background_note(&self, run: &Run, st: &mut RunState) {

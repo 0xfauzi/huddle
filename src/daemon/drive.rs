@@ -506,7 +506,17 @@ impl Daemon {
 
     /// A guest who drove the session `id` no longer may: the host drives again. `why` is the driver change's reason.
     pub(super) fn driver_lost(&self, id: &str, why: &str) {
-        self.back_to_host(id, why, false);
+        // A driver whose computer is no longer in the team did not leave the session, nor did a right merely end:
+        // they were taken out (or left the team), and both pages say that.
+        let machine = {
+            let st = self.joined.lock().unwrap();
+            st.hosted.get(id).and_then(|h| match &h.driver {
+                Driver::Guest { machine, .. } => Some(*machine),
+                Driver::Host => None,
+            })
+        };
+        let out = machine.and_then(|m| self.out_of_team(&m)).filter(|_| matches!(why, "grant-ended" | "lost" | "left"));
+        self.back_to_host(id, out.unwrap_or(why), false);
     }
 
     /// Returns the driver right of the session `id` to the host, if a guest holds it: a new epoch, every waiting prompt
@@ -555,6 +565,8 @@ impl Daemon {
                     "lost" => format!("the link to {person}'s computer closed while they drove"),
                     "replaced" => format!("{person} joined from another machine while driving"),
                     "grant-ended" => format!("{person}'s drive grant ended"),
+                    "removed" => format!("{person} was taken out of the team while they drove"),
+                    "left-team" => format!("{person} left the team while they drove"),
                     other => format!("{person} no longer drives ({other})"),
                 };
                 st.halts.insert(key.clone(), reason);
@@ -579,6 +591,8 @@ impl Daemon {
                 "lost" => format!("the link to {person}'s computer closed: you drive again"),
                 "replaced" => format!("{person} joined from another machine: you drive again"),
                 "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
+                "removed" => format!("{person} was taken out of the team: you drive again"),
+                "left-team" => format!("{person} left the team: you drive again"),
                 other => format!("{person} no longer drives ({other}): you drive again"),
             };
             let note = if halted && !matches!(why, "take" | "take-revoke") {
@@ -600,6 +614,9 @@ impl Daemon {
         // Why, in words both pages show (a live session's `driver` notice): the guest's page and the host's.
         let (me, who) = (&self.person, &back.person);
         let because = match why {
+            // Only the wheel came back, unless the right went with it (Take back of the right, or of the wheel when
+            // the grant was revoked too): the other rights of the person stand either way.
+            "take" if !self.grant_revoked(&back.grant) => format!("{me} took the wheel back."),
             "take" | "take-revoke" => format!("{me} took back the right to drive."),
             "left" => format!("{who} left while driving: {me} drives again."),
             // A link that closed is not someone leaving: their Huddle stopped, or the network between went.
@@ -616,6 +633,8 @@ impl Daemon {
             }
             "grant-ended" => format!("{who}'s right to drive ran out: {me} drives again."),
             "host-page-gone" => format!("{me} has no Huddle page open: {me} drives again."),
+            "removed" => format!("{who} was taken out of {}: {me} drives again.", self.team_shown()),
+            "left-team" => format!("{who} left {}: {me} drives again.", self.team_shown()),
             _ => format!("{who} no longer drives: {me} drives again."),
         };
         self.live_driver_back(id, because);
@@ -627,6 +646,8 @@ impl Daemon {
             "lost" => "dropped: the link between the two computers closed".into(),
             "replaced" => "dropped: you joined from another machine".into(),
             "grant-ended" => "dropped: your drive grant ended".into(),
+            "removed" => "dropped: your computer was taken out of the team".into(),
+            "left-team" => "dropped: you left the team".into(),
             other => format!("dropped: {other}"),
         };
         self.drop_prompts(&back.dropped, &said);
@@ -806,10 +827,44 @@ impl Daemon {
         };
         for (session, repo, person, machine, grant) in drivers {
             let sref = SessionRef { session: session.clone(), repo };
-            if !self.may_use_under(&person, &machine, Right::Drive, &sref, now, &grant) {
+            if !self.may_use_under(&person, &machine, Right::Drive, &sref, now, &grant)
+                && !self.drive_regrant(&session, &person, &machine, &sref, &grant, now)
+            {
                 self.driver_lost(&session, "grant-ended");
             }
         }
+    }
+
+    /// The drive grant `old` of the driver of `session` no longer gives it, but another live one does: the driver
+    /// keeps the wheel under that one (their page signs with it from the next view on), and nobody is told that a
+    /// right to drive ended while one still stands.
+    fn drive_regrant(
+        &self,
+        session: &str,
+        person: &str,
+        machine: &EndpointId,
+        sref: &SessionRef,
+        old: &str,
+        now: i64,
+    ) -> bool {
+        let Some(other) = self.may_use(person, machine, Right::Drive, sref, now).filter(|g| g != old) else {
+            return false;
+        };
+        {
+            let mut st = self.joined.lock().unwrap();
+            let Some(h) = st.hosted.get_mut(session) else { return false };
+            match &mut h.driver {
+                Driver::Guest { grant, machine: m, .. } if grant == old && m == machine => *grant = other.clone(),
+                _ => return false,
+            }
+            let mut r = row("driver", session, format!("{person} drives on under another drive grant ({other})"));
+            r.person = Some(person.to_string());
+            st.push(r);
+        }
+        self.broadcast_view(session);
+        self.joined_changed.notify_waiters();
+        log(&format!("{person} drives {session} on under drive grant {other}"));
+        true
     }
 
     /// A driver's prompt from the guest `peer` for the session `session` hosted here, after `take_guest_send`'s checks
@@ -870,7 +925,8 @@ impl Daemon {
                 self.refuse_input(&peer, link, session, guest, &s.body.id, &why);
                 self.record_refused(s, &why);
                 if lost {
-                    self.driver_lost(session, "grant-ended");
+                    // The grant it was signed under ended: the wheel goes back unless another grant still gives it.
+                    self.drive_check_grants(None, now);
                 }
             }
             Out::Queued(mode) => {
@@ -1238,7 +1294,7 @@ impl Daemon {
                 self.send_joined(&p.signed.by, None, w);
                 self.record_refused(&p.signed, &why);
                 if !grant_ok {
-                    self.driver_lost(&session, "grant-ended");
+                    self.drive_check_grants(None, util::now_ms());
                 }
                 self.joined_changed.notify_waiters();
                 continue;

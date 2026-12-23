@@ -32,7 +32,7 @@ function dead(){show('Huddle is back, but not for this page.','It started again 
 /* said once: a bar drawn anew every 5 s would move and take the focus each time */
 function taken(){if(bar?.dataset.taken){timer=setTimeout(look,5000);return}show('Another program now uses this page\u2019s address.','Huddle cannot come back to this page while it does. Open Huddle again to get a new page.',{dead:true});bar.dataset.taken=1;timer=setTimeout(look,5000)}
 function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.screens.start.resumed();return}
- if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:HUD.screens.start?.outLeft?.(was,st)||{team:was,others:[],out:true}})}}).catch(()=>{})}
+ /* taken out of the team while it was down (or just before it went: the page may have heard that already) */{const was=HUD.state?.team?.name;API.state().then(st=>{const team=was||st?.removed?.team;if(st&&!st.team&&team&&HUD.nav.where()!=='start'){HUD.state=st;hide();HUD.nav.place('start',{left:HUD.screens.start?.outLeft?.(team,st)||{team,others:[],out:true}})}}).catch(()=>{})}
  HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});
  /* Huddle came back as a newer build (an update while this page was open): this page is the old one, said until put away */
  const was=HUD.state?.version;API.state().then(st=>{if(!st||!was||!st.version||st.version===was)return;HUD.state={...HUD.state,version:st.version};

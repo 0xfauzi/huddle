@@ -219,6 +219,9 @@ def part_crash():
         observe(P, "crashed3", n=1500)
         time.sleep(15)
         observe(P, "crashed18", n=1500)
+        b, tells = body(P, "bob"), [ev(P, w, "document.getElementById('tell')?.textContent||''") for w in ("alice", "bob")]
+        P.check("bob is not offered to follow a session whose Claude Code stopped", "Follow it" not in b, b[:1500])
+        P.check("neither page says Claude finished a turn that was cut", not any("finished" in t for t in tells), tells)
     return run("crash", {"alice": "mbp", "bob": "xps"}, go)
 
 
@@ -305,6 +308,15 @@ def part_removed():
         time.sleep(15)
         observe(P, "removed20", n=2000)
         print("alice grants:", P.cli("alice", "grants"), flush=True)
+        a = body(P, "alice")
+        P.check("alice reads that bob was taken out of the team, not that he left or that a right ended",
+                "bob was taken out of acme" in a and "taken out" in a and "bob\nleft" not in a
+                and "right to drive ended" not in a, a[:2000])
+        b = body(P, "bob")
+        P.check("bob's page says his computer is out of acme and keeps what he wrote",
+                "no longer in acme" in b and "Unsent words of bob" in b, b[:1500])
+        P.says_true("alice", "removed")
+        P.says_true("bob", "removed")
     return run("removed", {"alice": "mbp", "bob": "xps"}, go)
 
 
@@ -496,7 +508,195 @@ def part_join2():
     return run("join2", {"alice": "mbp", "bob": "xps", "carol": "nuc"}, go)
 
 
-PARTS = {"update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
+def draft_of(P, who):
+    return ev(P, who, "[...document.querySelectorAll('textarea')].map(t=>t.value).join('|')") or ""
+
+
+def part_rejoin():
+    """bob's Huddle is killed while he drives: alice reads that his computer stopped answering (he did not leave);
+    his Huddle starts again, his page says his link was lost and keeps what he saw and typed, he joins again from the
+    page, alice lets him drive again, and his prompt runs."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        P.fill("bob", "What should Claude do?", "Unsent words of bob")
+        os.kill(P.pid("bob"), signal.SIGKILL)
+        until(lambda: "stopped answering" in body(P, "alice"), 40)
+        observe(P, "killed", n=1500)
+        a = body(P, "alice")
+        P.check("alice reads that bob's computer stopped answering, not that he left",
+                "stopped answering" in a and "bob left" not in a and "left while driving" not in a
+                and "not reached" in a, a[:1500])
+        P.cli("bob", "team")
+        P.see("bob", "Join again", ms=40000)
+        observe(P, "back", n=1500)
+        b = body(P, "bob")
+        P.check("bob reads that his link was lost, not that he left", "was lost" in b and "You left" not in b, b[:1500])
+        P.check("bob keeps what he saw and what he typed", "fake reply to: Say hello" in b and "Unsent words of bob" in b,
+                b[:1500])
+        P.click("bob", "Join again")
+        P.see("bob", "Suggest to alice", ms=30000)
+        observe(P, "rejoined", n=1500)
+        P.check("bob's page is live again with his draft in the box", "Unsent words of bob" in draft_of(P, "bob"),
+                body(P, "bob")[:1500])
+        let_drive(P)
+        send(P, "bob", "From bob after the restart")
+        # the stand-in answers the prompt as it reached it: in the drive frame bob's Huddle signed
+        for w in ("alice", "bob"):
+            P.see(w, 'fake reply to: <huddle-drive from="bob"', ms=30000)
+            P.check(f"{w} sees bob's prompt as bob's turn", "bob" in body(P, w) and "From bob after the restart" in body(P, w),
+                    body(P, w)[:1500])
+        observe(P, "drove-again", n=1500)
+        P.says_true("alice", "rejoin")
+        P.says_true("bob", "rejoin")
+    return run("rejoin", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_hostback():
+    """alice's Huddle is killed in the middle of a turn: once it is back and Claude Code has ended, her page offers to
+    go live again, with no terminal command; she does, bob joins again from his page, and drives."""
+    def go(P):
+        code = live_pair(P)
+        send(P, "alice", "Think\nSLEEP: 6000")
+        time.sleep(1.5)
+        os.kill(P.pid("alice"), signal.SIGKILL)
+        time.sleep(3)
+        observe(P, "killed", n=1500)
+        P.cli("alice", "team")
+        until(lambda: not claude_pids(P, code), 40)
+        P.see("alice", "Go live again", ms=40000)
+        observe(P, "ended", n=1800)
+        a, b = body(P, "alice"), body(P, "bob")
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a, a[:1500])
+        P.check("bob is not offered to follow a session that does not run", "Follow it" not in b, b[:1500])
+        P.click("alice", "Go live again")
+        code = until(lambda: (re.search(r"Going live again\n+([A-Z0-9]{4})\n", body(P, "alice")) or [None, None])[1], 20)
+        P.check("going live again shows the code of Huddle's window", bool(code), body(P, "alice")[:800])
+        P.answer_window("alice", code)
+        P.see("alice", "Send to Claude", ms=60000)
+        P.see("bob", "Join again", ms=40000)
+        observe(P, "live-again", n=1500)
+        P.click("bob", "Join again")
+        P.see("bob", "Suggest to alice", ms=30000)
+        let_drive(P)
+        send(P, "bob", "From bob in the session again")
+        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("bob", "From bob in the session again", ms=30000)
+        observe(P, "drove", n=1500)
+        P.says_true("alice", "hostback")
+        P.says_true("bob", "hostback")
+    return run("hostback", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def tab(P, who, name):
+    ev(P, who, "(()=>{const a=[...document.querySelectorAll('a,button')].find(x=>x.textContent.trim()===%s);a?.click();return !!a})()" % json.dumps(name))
+    time.sleep(2)
+
+
+def part_drivekill():
+    """bob drives a long turn when alice's Huddle is killed. It starts again; once Claude Code has ended, nothing on
+    either page says it runs, asks for permission, or stops at each tool call: Session, Project and Team."""
+    def go(P):
+        code = live_pair(P)
+        let_drive(P)
+        send(P, "bob", "Think long\nSLEEP: 6000")
+        time.sleep(1.5)
+        os.kill(P.pid("alice"), signal.SIGKILL)
+        time.sleep(3)
+        observe(P, "killed", n=1500)
+        P.cli("alice", "team")
+        until(lambda: not claude_pids(P, code), 40)
+        time.sleep(8)
+        observe(P, "ended", n=1800)
+        for w in ("alice", "bob"):
+            tab(P, w, "Project")
+            observe(P, "project", (w,), 1800)
+            t = body(P, w)
+            P.check(f"{w}'s project page does not offer to join a session whose Claude Code ended",
+                    "Running now" not in t and "Join" not in t.split("Earlier")[0], t[:1800])
+            tab(P, w, "Team")
+            observe(P, "team", (w,), 1800)
+            t = body(P, w)
+            P.check(f"{w}'s team page has no wait for a session that does not run",
+                    "asks for permission" not in t and "stops at each tool call" not in t, t[:1800])
+        P.says_true("alice", "drivekill")
+        P.says_true("bob", "drivekill")
+    return run("drivekill", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_twogrants():
+    """bob holds two rights to drive alice's session: the project's, and one for this session. He drives; alice takes
+    back the project's: he keeps the wheel under the other, nobody reads that his right ended, and his prompt runs.
+    Then she takes the wheel back on her page: both pages say she took the wheel, and bob may still drive later."""
+    def go(P):
+        live_pair(P)
+        let_drive(P)
+        # given once he drives under the project's: taking that one back leaves him the one he does not drive under yet
+        out = P.in_terminal("alice", "grant", "bob", "drive", "--session", "api-claude", "--project", "api", "--for", "30m")
+        P.check("alice gives bob a second right to drive, for this session", "Gave bob" in out, out[-400:])
+        gs = json.loads(P.cli("alice", "grants", "--json"))
+        proj = [g["id"] for g in gs if g["right"] == "drive" and not g.get("session") and g["grantee"] == "bob"]
+        print("revoking the project's drive grant:", proj, flush=True)
+        print(P.in_terminal("alice", "revoke", proj[0]), flush=True)
+        time.sleep(4)
+        observe(P, "one-revoked", n=1500)
+        a, b = body(P, "alice"), body(P, "bob")
+        P.check("bob still drives under his other right", "Send to Claude" in b and "drives" in a, b[:1500])
+        P.check("no page says bob's right to drive ended", "right to drive ended" not in a + b, (a + b)[:2500])
+        send(P, "bob", "Still driving")
+        P.see("alice", "Still driving", ms=30000)
+        P.see("bob", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        time.sleep(1)
+        P.click("alice", "Take back")
+        time.sleep(3)
+        observe(P, "taken", n=1500)
+        a, b = body(P, "alice"), body(P, "bob")
+        P.check("alice reads that she took the wheel back, not the right", "took the wheel back" in a
+                and "took back the right" not in a, a[:1500])
+        P.check("bob reads that alice took the wheel back, not his right", "took the wheel back" in b
+                and "took back the right" not in b, b[:1500])
+        left = [g for g in json.loads(P.cli("alice", "grants", "--json")) if g["right"] == "drive" and g["grantee"] == "bob"]
+        P.check("bob's right to drive this session stands after the wheel went back", bool(left), left)
+        P.says_true("alice", "twogrants")
+        P.says_true("bob", "twogrants")
+    return run("twogrants", {"alice": "mbp", "bob": "xps"}, go)
+
+
+
+def part_watchagain():
+    """alice takes back bob's right to watch, gives it again, bob joins again, and she takes it back again: bob's page
+    gives the time of the second taking back, not the first (his Huddle must not keep the first run's ending)."""
+    def end_at(P):
+        return ev(P, "bob", "(()=>{const s=HUD.nav.shown();const e=s&&HUD.core.liveEnd(s);return e?e.at:null})()")
+
+    def go(P):
+        live_pair(P, drive=False)
+        print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full"), flush=True)
+        P.see("bob", "took back your right to watch", ms=30000)
+        first = end_at(P)
+        observe(P, "taken1", n=900)
+        time.sleep(3)
+        out = P.in_terminal("alice", "grant", "bob", "watch-full", "--project", "api", "--for", "1h")
+        P.check("alice gives bob the right to watch again", "Gave bob" in out, out[-400:])
+        P.click("bob", "Join again", ms=40000)
+        P.see("bob", "Suggest to alice", ms=30000)
+        time.sleep(2)
+        print(P.in_terminal("alice", "revoke", "--to", "bob", "--right", "watch-full"), flush=True)
+        time.sleep(5)
+        second = end_at(P)
+        observe(P, "taken2", n=900)
+        print("ended at:", first, second, flush=True)
+        P.check("bob's page dates the second taking back by its own time", bool(first and second and second > first + 4000),
+                (first, second))
+        b = body(P, "bob")
+        P.check("bob reads again that alice took back his right to watch, and is offered nothing it no longer allows",
+                "took back your right to watch" in b and "live session ended" not in b and "Join again" not in b
+                and "You still follow it" not in b and "You\nfollow" not in b, b[:1500])
+        P.says_true("bob", "watchagain")
+    return run("watchagain", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
 

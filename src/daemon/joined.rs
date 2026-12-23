@@ -829,8 +829,39 @@ impl Daemon {
         if let Some(view) = view {
             self.send_joined(peer, Some(g.link), Wire::JoinState { view: Box::new(view) });
         }
+        // Why a guest who did not drive is gone, on the host's live page: a computer that stopped answering did not
+        // leave, and one taken out of the team did not either. (A driver's going is said by `driver_lost`.)
+        if !drove {
+            let who = &g.person;
+            let said = match (self.out_of_team(peer), lost) {
+                (Some("removed"), _) => Some(format!("{who} was taken out of {}.", self.team_shown())),
+                (Some(_), _) => Some(format!("{who} left {}.", self.team_shown())),
+                (None, "lost") => Some(format!("{who}'s computer stopped answering.")),
+                _ => None,
+            };
+            if let Some(text) = said {
+                self.live_guest_gone(id, text);
+            }
+        }
         self.joined_changed.notify_waiters();
         true
+    }
+
+    /// Why the teammate's machine `m` is no longer in the team, if it is not: `removed` (someone took it out) or
+    /// `left-team` (its person left).
+    pub(super) fn out_of_team(&self, m: &EndpointId) -> Option<&'static str> {
+        let g = self.inner.lock().unwrap();
+        let t = g.team.as_ref()?;
+        if t.is_active(m) {
+            return None;
+        }
+        let s = t.members.get(&m.to_string())?;
+        Some(if s.by == *m { "left-team" } else { "removed" })
+    }
+
+    /// The team's name as people read it.
+    pub(super) fn team_shown(&self) -> String {
+        self.team_state().map_or_else(|| "the team".into(), |t| t.shown_name())
     }
 
     /// A guest's signed suggestion (or prompt) for a session hosted here. Checked in order: it is a guest of that
@@ -1291,7 +1322,12 @@ impl Daemon {
         }
         let machine = team.member(&origin).map_or_else(|| origin.fmt_short().to_string(), |m| m.machine.clone());
         if self.joined_link_of(&origin).is_none() {
-            bail!("{host}'s machine {machine} is not connected, or its Huddle is older than joined sessions.");
+            // In the page's words: the link is what is missing now (a network cut, its Huddle stopped), and it can be
+            // asked again; an old Huddle there is the rare case, said last.
+            bail!(
+                "{host}'s computer ({machine}) cannot be reached now: join again once it answers. (If it can be \
+                 reached, its Huddle may be too old to share a live session.)"
+            );
         }
         let before = {
             let mut st = self.joined.lock().unwrap();
@@ -1324,7 +1360,12 @@ impl Daemon {
                 let st = self.joined.lock().unwrap();
                 match &st.as_guest {
                     Some(g) if g.conn == conn && g.session == id => g.view.clone(),
-                    _ => bail!("Another join from this machine took over."),
+                    // Another page or terminal of this computer joined meanwhile: one live session at a time.
+                    Some(g) => bail!(
+                        "This computer joined {} from another page meanwhile, and is in one live session at a time.",
+                        g.view.as_ref().map_or(g.session.as_str(), |v| v.label.as_str())
+                    ),
+                    None => bail!("This computer left {label} from another page meanwhile."),
                 }
             };
             match view {
