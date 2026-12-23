@@ -40,6 +40,8 @@ pub(super) const BEFORE_WAIT: Duration = Duration::from_secs(2);
 pub(super) const SNAP_LIMIT: Duration = Duration::from_secs(60);
 /// How often what is kept is pruned (a choice).
 pub(super) const PRUNE_EVERY: Duration = Duration::from_secs(3600);
+/// The most reading one file's change for its shape may take (a choice).
+const SHAPE_WAIT: Duration = Duration::from_secs(5);
 
 /// Where a hook's content goes in history: its session and turn, and the tool call it is for.
 #[derive(Debug, Clone, PartialEq)]
@@ -154,14 +156,24 @@ impl Keeper {
             Ok((after, changed)) => {
                 let (shown, hidden): (Vec<_>, Vec<_>) =
                     changed.into_iter().partition(|c| activity::valid_target("edit", &c.path));
-                let files: Vec<FileRow> = shown
+                let mut files: Vec<FileRow> = shown
                     .into_iter()
                     .map(|c| FileRow {
                         path: c.path,
                         added: c.added.map(|n| n as i64),
                         removed: c.removed.map(|n| n as i64),
+                        shape: None,
                     })
                     .collect();
+                // The shape of each change (`live::shape_of_diff`): what a guest's page draws in place of the lines,
+                // which stay here. The first files with lines, each read once, while the turn's files wait.
+                for f in files.iter_mut().filter(|f| f.added.is_some()).take(live::SHAPE_FILES) {
+                    match snaps.file_diff(&store, &before, &after.tree, &f.path, live::SHAPE_CONTEXT, SHAPE_WAIT).await
+                    {
+                        Ok(d) => f.shape = live::shape_of_diff(&d),
+                        Err(e) => log(&format!("history: the shape of a change: {e:#}")),
+                    }
+                }
                 self.with(|h| h.snap_after(turn, &after.tree, after.took.as_millis() as i64, &files, hidden.len()));
             }
             Err(e) => {
@@ -226,7 +238,11 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
             })
             .collect(),
         requests: Vec::new(),
-        files: t.files.iter().map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed }).collect(),
+        files: t
+            .files
+            .iter()
+            .map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed, shape: f.shape.clone() })
+            .collect(),
     }
 }
 
@@ -462,7 +478,12 @@ impl Daemon {
                 if let Some(id) = turn_of(*turn) {
                     let rows: Vec<FileRow> = files
                         .iter()
-                        .map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed })
+                        .map(|f| FileRow {
+                            path: f.path.clone(),
+                            added: f.added,
+                            removed: f.removed,
+                            shape: f.shape.clone(),
+                        })
                         .collect();
                     k.with(|h| h.guest_files(id, &rows));
                 }
@@ -542,7 +563,12 @@ impl Daemon {
                         lines: t.lines,
                         files: files
                             .into_iter()
-                            .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed })
+                            .map(|f| live::EarlierFile {
+                                path: f.path,
+                                added: f.added,
+                                removed: f.removed,
+                                shape: f.shape,
+                            })
                             .collect(),
                         hidden_files: t.hidden_files,
                         more_files: t.more_files,

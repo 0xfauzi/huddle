@@ -298,7 +298,7 @@ function proto8(t, ports, o) {
     for (const k of ks) W.diffs[`${sid}|${q.id}|${F[k]}`] = { lines: q.d[k].map(l => ({ n: l.n, t: l.t, s: l.s })), cut: false };
     return { turn: { id: q.id, session: sid, source: q.via || q.by === 'alice' ? 'host' : 'guest', by: q.via || q.by === 'alice' ? null : q.by, suggested_by: q.via ? q.by : null, started_at: st, ended_at: last ? null : Math.min(HM(next.at) - 30000, st + 4 * MIN), how: last ? null : 'done',
       prompt: q.text, reply: q.long ? q.long.join('\n\n') : q.said, lines: 'counted', snap_ms: 40, hidden_files: 0, more_files: 0, more_tools: 0 },
-      tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length })) };
+      tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length, shape: shapeOf(q.d[k]) })) };
   });
   W.detail = { [sid]: P => ({ session: sid, role: P === 'alice' ? 'host' : 'guest', turns: full, older_turns: 0 }) };
   const L = T.at(-1), lat = HM(L.at), people = ['alice', 'bob', 'carol'];
@@ -319,6 +319,8 @@ function proto8(t, ports, o) {
   if (o.st === 'held') { W.messages.push({ id: 'm8', dir: 'received', from: 'eli/faster-ci', to: 'alice/error-pages', body: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02'), stage: 'held', from_session: 'faster-ci', to_session: 'error-pages' }); W.waiting.alice.push({ kind: 'held', id: 'm8', session: 'error-pages', from: 'eli/faster-ci', text: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02') }); }
 }
 
+// the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
+const shapeOf = ls => ls.map(l => l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`).slice(0, 60).join(' ') || undefined;
 /* ---------------- helpers on the world ---------------- */
 const team = c => c.team && W.teams[c.team];
 const me = c => c.person;

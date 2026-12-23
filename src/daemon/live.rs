@@ -2078,7 +2078,7 @@ impl Daemon {
                     );
                     let files = files
                         .into_iter()
-                        .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed })
+                        .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed, shape: f.shape })
                         .collect();
                     self.live_emit(run, &mut st, Event::Notice { kind: "files".into(), text, turn: Some(turn), files });
                 }
@@ -4067,8 +4067,13 @@ mod tests {
             let t = db.turn_start(&w.id, "own", Some("alice"), None, at, Some(&prompt), "pending").unwrap();
             db.tool(t, "c1", "Bash", Some("cargo test"), Some(i % 2 == 0), at + 1).unwrap();
             let files = [
-                crate::history::FileRow { path: format!("src/f{i}.rs"), added: Some(i as i64), removed: Some(1) },
-                crate::history::FileRow { path: "/etc/shadow".into(), added: Some(1), removed: Some(0) },
+                crate::history::FileRow {
+                    path: format!("src/f{i}.rs"),
+                    added: Some(i as i64),
+                    removed: Some(1),
+                    shape: None,
+                },
+                crate::history::FileRow { path: "/etc/shadow".into(), added: Some(1), removed: Some(0), shape: None },
             ];
             db.snap_after(t, "tree", 1, &files, 1).unwrap();
             db.set_reply(t, &format!("reply {i}")).unwrap();
@@ -4126,7 +4131,10 @@ mod tests {
                 t.tools,
                 vec![live::EarlierTool { name: "Bash".into(), shown: "cargo test".into(), ok: Some(false) }]
             );
-            assert_eq!(t.files, vec![live::EarlierFile { path: "src/f7.rs".into(), added: Some(7), removed: Some(1) }]);
+            assert_eq!(
+                t.files,
+                vec![live::EarlierFile { path: "src/f7.rs".into(), added: Some(7), removed: Some(1), shape: None }]
+            );
             assert_eq!(t.hidden_files, 2);
             assert_eq!(t.by.as_deref(), Some("alice"));
             // bob's page reads them as the session's turns, the oldest first, with nothing to say about them.
@@ -4465,6 +4473,7 @@ mod tests {
                     path: format!("src/{i}{}", "\u{20AC}".repeat(900)),
                     added: None,
                     removed: None,
+                    shape: None,
                 })
                 .collect(),
             ..Default::default()
