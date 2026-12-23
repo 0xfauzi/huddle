@@ -444,6 +444,38 @@ fn cap(text: &str, max: usize) -> String {
     }
 }
 
+/// What a question asked to be allowed, said in a sentence ("Claude was waiting for you to allow {this}"): a command on
+/// one line, a file written or edited by its name in the session's folder (never its text), anything else by the tool
+/// and the start of what it asked. Cut at a word, with a mark, so that no word stops half way.
+fn asked_words(tool: &str, input: &Value, folder: &str, too_large: bool) -> String {
+    let short = |t: &str, max: usize| {
+        let t = util::one_line(t, usize::MAX);
+        if t.chars().count() <= max {
+            return t;
+        }
+        let head: String = t.chars().take(max).collect();
+        let head = head.rsplit_once(' ').map_or(head.as_str(), |(a, _)| a).trim_end().to_string();
+        format!("{head}\u{2026}")
+    };
+    let rel = |k: &str| {
+        let p = input.get(k).and_then(Value::as_str).unwrap_or_default();
+        let inside = p.strip_prefix(folder.trim_end_matches('/')).and_then(|r| r.strip_prefix('/'));
+        inside.filter(|r| !r.is_empty()).unwrap_or(p).to_string()
+    };
+    match tool {
+        _ if too_large => tool.to_string(),
+        "Bash" => short(input.get("command").and_then(Value::as_str).unwrap_or_default(), 100),
+        "Write" => format!("it to write {}", rel("file_path")),
+        "Edit" | "MultiEdit" => format!("it to edit {}", rel("file_path")),
+        "NotebookEdit" => format!("it to edit {}", rel("notebook_path")),
+        _ => {
+            let (shown, _) = live::shown(tool, input);
+            let s = short(&shown, 60);
+            if s.is_empty() { tool.to_string() } else { format!("{tool} {s}") }
+        }
+    }
+}
+
 /// A tool call's input as a view shows it in the transcript: a command as it is, anything else as compact JSON.
 fn tool_shown(name: &str, input: &Value) -> String {
     match (name, input.get("command").and_then(Value::as_str)) {
@@ -1916,13 +1948,7 @@ impl Daemon {
             _ => None,
         };
         if let (Some(whose), Some(a)) = (whose, st.pending.values().next()) {
-            let what = if a.too_large {
-                a.tool.clone()
-            } else {
-                let (shown, _) = live::shown(&a.tool, &a.input);
-                let line = crate::util::one_line(&shown, 120);
-                if a.tool == "Bash" { line } else { format!("{} {line}", a.tool) }
-            };
+            let what = asked_words(&a.tool, &a.input, &run.folder, a.too_large);
             because.push_str(&format!(
                 " {} was waiting for {} to allow {what} in {whose}\u{2019}s turn: that turn was stopped, so it was not \
                  done, and nothing waits for an answer now.",
@@ -1930,19 +1956,23 @@ impl Daemon {
                 self.person
             ));
         }
+        let mut stopped = None;
         if let Some(t) = st.running.as_mut()
             && matches!(t.source, Source::Guest { .. } | Source::SelfStarted { by: Some(_) })
             && !t.stop
         {
             t.stop = true;
             t.stop_sent = now();
+            stopped = Some(t.turn);
             let _ = run.engine.interrupt();
             let text = "The guest's running turn is being stopped.".to_string();
             self.live_notice(&run, &mut st, "stopped", text);
             self.live_background_note(&run, &mut st);
         }
         self.live_info(&run, &mut st);
-        self.live_notice(&run, &mut st, "driver", because);
+        // The turn it stopped, named: its row says why it stopped in these words, and both records keep them, so that
+        // a later change of hands, or a restart, never puts another reason on it.
+        self.live_emit(&run, &mut st, Event::Notice { kind: "driver".into(), text: because, turn: stopped, files: Vec::new() });
     }
 
     /// A guest of the live session `id` is gone, and not by pressing Leave: why, on the host's page (`guest`).
