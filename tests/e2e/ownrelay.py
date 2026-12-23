@@ -195,7 +195,7 @@ try:
     server = None
     lines = (log1 + log2).strip().splitlines()
     plain = re.compile(r"^\[\d+\] relay: (Huddle relay on .*|no address discovery .*|health check: .*|stopping|"
-                       r"team [0-9a-f]{10} lets \d+ computers in|let in [0-9a-f]{10}|"
+                       r"team [0-9a-f]{10} lets \d+ computers? in|let in [0-9a-f]{10}|"
                        r"refused [0-9a-f]{10}: .*|dropped [0-9a-f]{10}: .*)$")
     odd = [l for l in lines if not plain.match(l)]
     check("the server's log has only its start, team sizes and short ids", lines and not odd, odd or lines)

@@ -61,7 +61,9 @@ authority works on computers that have that authority installed (company laptops
 
 **Step 1. The team's key.** On a computer of the team (or the one that will start it): `huddle relay key`. It prints 64
 hexadecimal digits. It is public: it names the team's founding computer and lets nobody in by itself. For several
-teams, separate the keys with commas.
+teams, separate the keys with commas. Huddle's page shows the same key, with the whole `huddle relay serve` line to
+copy: on This computer, under Less often, Keys for a relay server; and while a team is being started there, when Own
+server is chosen and nothing answers at the address yet.
 
 **Step 2. The image.** No image is published; you build it and keep it in your own registry (ECR). Choose the
 architecture: `x86_64` (Fargate `X86_64`) or `aarch64` (Fargate `ARM64`).
@@ -141,8 +143,9 @@ aws cloudformation describe-stacks --stack-name huddle-relay --query "Stacks[0].
 `RelayAddress` is the address to paste. Without `HostedZoneId`, `DnsRecordToCreate` says which CNAME record to add in
 your DNS first. Check it: `curl https://relay.example.com/healthz` prints `ok`.
 
-**Step 6. In Huddle.** Paste the address where Start a team asks for the relay, or on a computer of the team:
-`huddle relay https://relay.example.com`. Huddle checks it first (it sends the team's member list, then connects), and
+**Step 6. In Huddle.** Paste the address where Start a team asks for the relay (Own server, then Test it), or, for a
+team that has started, on Huddle's page of a computer of the team: This computer, Less often, Network, storage; or
+there: `huddle relay https://relay.example.com`. Huddle checks it first (it sends the team's member list, then connects), and
 the whole team switches. `huddle doctor --relay https://relay.example.com` checks it from any computer. A team the relay
 does not serve is told so, with the key to add.
 
