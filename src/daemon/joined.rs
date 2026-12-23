@@ -1446,10 +1446,18 @@ impl Daemon {
         }
         self.joined_changed.notify_waiters();
         match wheel {
-            Some(true) => self.for_you_event(super::foryou::Thing::wheel((&view.host, &view.agent), &view.label, &view.session, true)),
-            Some(false) if !self.foryou_gave_back_lately() => {
-                self.for_you_event(super::foryou::Thing::wheel((&view.host, &view.agent), &view.label, &view.session, false))
-            }
+            Some(true) => self.for_you_event(super::foryou::Thing::wheel(
+                (&view.host, &view.agent),
+                &view.label,
+                &view.session,
+                true,
+            )),
+            Some(false) if !self.foryou_gave_back_lately() => self.for_you_event(super::foryou::Thing::wheel(
+                (&view.host, &view.agent),
+                &view.label,
+                &view.session,
+                false,
+            )),
             _ => {}
         }
     }

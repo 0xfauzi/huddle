@@ -2658,7 +2658,13 @@ impl Daemon {
                         }
                         let r = self.guest_send(&text, role)?;
                         // Said on a page: the row's note carries the input's short id, which no page shows.
-                        let host = r.note.rsplit(" is on its way to ").next().unwrap_or_default().trim_end_matches('.').to_string();
+                        let host = r
+                            .note
+                            .rsplit(" is on its way to ")
+                            .next()
+                            .unwrap_or_default()
+                            .trim_end_matches('.')
+                            .to_string();
                         said(format!("Your {} is on its way to {host}.", role.noun()))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
