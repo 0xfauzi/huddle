@@ -44,6 +44,9 @@ pub(super) const PRUNE_EVERY: Duration = Duration::from_secs(3600);
 const SHAPE_WAIT: Duration = Duration::from_secs(5);
 /// The most earlier turns read for who wrote a line of a whole shape (a choice: each is one diff of one file).
 const WHOLE_TURNS: usize = 8;
+/// Where nothing of the history is kept longer, the messages of this long ago that were never seen or answered still
+/// wait for the person (a choice: a fortnight away is the longest of usual absences).
+const WAITS_BACK_MS: i64 = 14 * 86_400_000;
 
 /// Where a hook's content goes in history: its session and turn, and the tool call it is for.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,6 +67,9 @@ pub(super) struct Keeper {
     live_seen: Arc<Mutex<HashMap<String, Seen>>>,
     /// A hosted live session's snapshot taken for the turn about to be written (`live_before`).
     live_before: Arc<Mutex<HashMap<String, Before>>>,
+    /// The hidden files each turn's snapshot before found (`Snap::dots`), until its snapshot after: kept here only, so
+    /// a turn begun before a restart says nothing of them.
+    dots_before: Arc<Mutex<HashMap<i64, crate::snapshot::Dots>>>,
     /// When this Huddle started: guests of a session live before it were gone by then.
     began: i64,
 }
@@ -73,7 +79,7 @@ type Seen = (Option<String>, BTreeSet<String>);
 
 #[derive(Debug, Clone)]
 enum Before {
-    Taken { store: String, tree: String, ms: i64 },
+    Taken { store: String, tree: String, ms: i64, dots: crate::snapshot::Dots },
     Lines(&'static str),
 }
 
@@ -85,6 +91,7 @@ impl Default for Keeper {
             live_turns: Default::default(),
             live_seen: Default::default(),
             live_before: Default::default(),
+            dots_before: Default::default(),
             began: util::now_ms(),
         }
     }
@@ -117,7 +124,9 @@ impl Keeper {
         let Some(snaps) = self.snaps() else { return Before::Lines(lines::FAILED) };
         let task = tokio::spawn(async move { snaps.take(&work, SNAP_LIMIT).await });
         match tokio::time::timeout(BEFORE_WAIT, task).await {
-            Ok(Ok(Ok(s))) => Before::Taken { store: s.store, tree: s.tree, ms: s.took.as_millis() as i64 },
+            Ok(Ok(Ok(s))) => {
+                Before::Taken { store: s.store, tree: s.tree, ms: s.took.as_millis() as i64, dots: s.dots }
+            }
             Ok(Ok(Err(e))) => {
                 log(&format!("history: snapshot failed: {e:#}"));
                 Before::Lines(lines::FAILED)
@@ -130,7 +139,10 @@ impl Keeper {
 
     fn set_before(&self, turn: i64, b: Before) {
         self.with(|h| match b {
-            Before::Taken { store, tree, ms } => h.snap_before(turn, &store, &tree, ms),
+            Before::Taken { store, tree, ms, dots } => {
+                self.dots_before.lock().unwrap().insert(turn, dots);
+                h.snap_before(turn, &store, &tree, ms)
+            }
             Before::Lines(l) => h.set_lines(turn, l),
         });
     }
@@ -149,6 +161,7 @@ impl Keeper {
             return;
         }
         let Some(snaps) = self.snaps() else { return };
+        let dots_before = self.dots_before.lock().unwrap().remove(&turn);
         let counted = async {
             let after = snaps.take(work, SNAP_LIMIT).await?;
             if after.store != store {
@@ -183,6 +196,14 @@ impl Keeper {
                             }
                         }
                         Err(e) => log(&format!("history: the shape of a change: {e:#}")),
+                    }
+                }
+                // A hidden file made, changed or deleted (`.gitignore`): a change too, with no lines counted.
+                if let Some(d) = &dots_before {
+                    for path in crate::snapshot::dots_changed(d, &after.dots) {
+                        if activity::valid_target("edit", &path) && !files.iter().any(|f| f.path == path) {
+                            files.push(FileRow { path, added: Some(0), removed: Some(0), shape: None, whole: None });
+                        }
                     }
                 }
                 self.with(|h| h.snap_after(turn, &after.tree, after.took.as_millis() as i64, &files, hidden.len()));
@@ -832,9 +853,14 @@ impl Daemon {
             let earlier = g.store.activity_range(earlier_from.min(since), Some(since))?;
             let overlaps = g.store.overlap_range(since, Some(until))?;
             let messages = g.store.mail_kept(since, until, 2000)?;
+            // What waits for the person is chosen by "not seen and not answered", never by the day it was written: what
+            // came before the period may still wait (a message of last night, read in the morning).
+            let wait_from = now - if keep_ms > 0 { keep_ms } else { WAITS_BACK_MS };
+            let older = if wait_from < since { g.store.mail_may_wait(wait_from, since, 200)? } else { Vec::new() };
             let held = g.store.held()?;
-            (events, earlier, overlaps, messages, held)
+            (events, earlier, overlaps, (messages, older), held)
         };
+        let (messages, older) = messages;
         let doing = self.local_doing();
         // By machine and session: an id is the origin's own, so another machine's events never join a session of
         // this person's that has the same id.
@@ -1084,14 +1110,20 @@ impl Daemon {
             let a = crate::render::without_machine(a);
             names.get(a).or_else(|| theirs.get(a)).cloned()
         };
-        let messages: Vec<h::MessageView> = messages
-            .into_iter()
-            .map(|mut m| {
-                m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
-                m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
-                m
-            })
-            .collect();
+        let named = |messages: Vec<h::MessageView>| -> Vec<h::MessageView> {
+            messages
+                .into_iter()
+                .map(|mut m| {
+                    m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
+                    m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
+                    m
+                })
+                .collect()
+        };
+        let messages = named(messages);
+        let mut older = older;
+        self.page_messages_more(&mut older);
+        let older = named(older);
         for s in &mut sessions {
             s.messages = messages
                 .iter()
@@ -1111,7 +1143,11 @@ impl Daemon {
                 at: m.sent_at,
             });
         }
-        let shown = self.shown_waiting(&messages, &names);
+        let shown = if older.is_empty() {
+            self.shown_waiting(&messages, &names)
+        } else {
+            self.shown_waiting(&[older, messages.clone()].concat(), &names)
+        };
         let mut questions: Vec<h::Waiting> = self
             .asks
             .lock()
@@ -1143,7 +1179,7 @@ impl Daemon {
                 // on another person's session.
                 session: sessions.iter().any(|s| s.id == a.session && s.person == a.owner).then_some(a.session),
                 from: format!("{}/{}", a.owner, a.label),
-                text: format!("{}: {}", a.tool, a.summary),
+                text: format!("{}: {}", a.tool, if a.whole.is_empty() { &a.summary } else { &a.whole }),
                 at: a.deadline,
             });
         }
@@ -1185,7 +1221,7 @@ impl Daemon {
             .map(|o| h::GateWait {
                 id: o.id,
                 session: o.session,
-                text: format!("{}: {}", o.tool, o.summary),
+                text: format!("{}: {}", o.tool, if o.whole.is_empty() { &o.summary } else { &o.whole }),
                 at: o.created_at,
                 deadline: o.deadline,
                 approvers: o
@@ -1378,9 +1414,17 @@ impl Daemon {
                     .get(&id)
                     .map(|a| format!("{} asks: {}", a.asker, a.question()))
                     .ok_or_else(|| anyhow!("no question is up for that session now"))?;
+                // The window shows what is confirmed: the question, the answer and the note that goes with it.
+                let yes_no = if approve { "yes" } else { "no" };
+                let note_words = util::one_line(note.trim(), 400);
+                let answer = if note_words.is_empty() {
+                    format!("Your answer: {yes_no}.")
+                } else {
+                    format!("Your answer: {yes_no}, with the note: {note_words}")
+                };
                 let text = super::confirm::ConfirmText {
-                    action: format!("Answer {} to an agent's question", if approve { "yes" } else { "no" }),
-                    body: util::one_line(&question, 600),
+                    action: format!("Answer {yes_no} to an agent's question"),
+                    body: format!("{}\n\n{answer}", util::one_line(&question, 600)),
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let started =
@@ -1641,6 +1685,7 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "one\nthree\nfour\n").unwrap();
         std::fs::write(repo.join("b.bin"), [0u8, 1, 2, 0, 3]).unwrap();
         std::fs::write(repo.join(".env"), "SECRET=hdl-not-kept\n").unwrap();
+        std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
         let t = d.hook(tool(&repo, "toolu_1", false)).await.unwrap().content.unwrap();
         d.hook_content(&t, content(None, Some("sed -i s/two/three/ a.txt"), None)).unwrap();
         let t = d.hook(tool(&repo, "toolu_2", true)).await.unwrap().content.unwrap();
@@ -1655,9 +1700,11 @@ mod tests {
         assert_eq!((turn.how.as_deref(), turn.by.as_deref()), (Some("done"), Some(d.person.as_str())));
         assert_eq!(turn.lines, lines::COUNTED, "{turn:?}");
         let files = d.hist.with(|h| h.files(turn.id)).unwrap();
-        let f: Vec<(&str, Option<i64>, Option<i64>)> =
+        let mut f: Vec<(&str, Option<i64>, Option<i64>)> =
             files.iter().map(|f| (f.path.as_str(), f.added, f.removed)).collect();
-        assert_eq!(f, [("a.txt", Some(2), Some(1)), ("b.bin", None, None)]);
+        f.sort();
+        // A hidden file the turn made is said, with no lines counted; one whose name holds secrets (.env) is not.
+        assert_eq!(f, [(".gitignore", Some(0), Some(0)), ("a.txt", Some(2), Some(1)), ("b.bin", None, None)]);
         let tools = d.hist.with(|h| h.tools(turn.id)).unwrap();
         let t: Vec<(&str, Option<&str>, Option<bool>)> =
             tools.iter().map(|t| (t.call.as_str(), t.shown.as_deref(), t.ok)).collect();

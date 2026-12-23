@@ -92,11 +92,14 @@ const machineOf=s=>s.machine||'that computer';
 const compsOf=p=>((ui.to?.people||[]).find(x=>x.person===p)?.computers||[]).map(c=>c.machine).filter(Boolean);
 /* what a message to a person's own page says before it goes: where it goes, and when it shows */
 const pageBefore=p=>{const c=compsOf(p);return`It goes to ${whose(p)} ${c.length>1?'computers':'computer'}${c.length?', '+C.list(c)+',':''} and shows when ${p} opens Huddle.`};
-/* the four stages of a message to a person: sent (on their computer), shown on their page, seen, answered */
+/* the stages of a message to a person, only what is known: on their computer, told on their screen, shown on their
+   open page, seen, answered */
 function pageStage(st,t,p,mach){switch(st){
   case'replied':return{stop:'through',end:'ans',kind:'given',say:`${p} answered at ${t}.`};
   case'seen':return{stop:'through',end:'dot',kind:'given',say:`${p} saw it at ${t}.`};
   case'shown':return{stop:'through',end:'ring',kind:'given',say:`Shown on ${whose(p)} Huddle page at ${t}. Not seen yet.`};
+  /* Huddle on their computer put it on their screen (a notification): told, not yet seen on a page */
+  case'told':return{stop:'through',end:'ring',kind:'given',say:`${p} was told on their screen at ${t}${mach?` (${mach})`:''}. Not seen yet.`};
   case'accepted':case'handed_to_agent':return{stop:'through',end:'ring',kind:'given',say:`On ${whose(p)} computer since ${t}${mach?` (${mach})`:''}. It shows when ${p} opens Huddle.`};
   default:return null}}
 function before(s){const w=ui.check?.[s.session];
@@ -202,7 +205,7 @@ W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);ui.lost=null
  settle();
  /* the place to write is where the keyboard goes, once the panel is drawn */
  ui.wantFocus=Date.now()};
-W.close=()=>{ui.open=null;ui.place=null;clearDim()};
+W.close=()=>{ui.open=null;ui.place=null;clearDim();/* what was said of the sending goes with the panel: it is not read again on the screen it closes to */const tl=C.$('#tell');if(tl&&/^Sent to /.test(tl.textContent))tl.textContent=''};
 W.isOpen=()=>!!ui.open;
 function again(draw=true){Object.assign(ui,{phase:'draft',text:'',files:[],result:{},fileErr:null,err:null,sent:null,check:null,checkKey:'',motion:'draw',notify:false,reply:ui.mode==='answer'?null:ui.reply});if(ui.mode==='answer'){ui.mode='write';ui.reply=null}if(draw){settle();C.redraw();requestAnimationFrame(()=>C.$('#wmsg')?.focus())}}
 
@@ -231,7 +234,7 @@ async function send(){if(ui.phase!=='draft')return;const L=chosenList(),text=ui.
   else for(const x of rs)ui.result[x.session]=x;
   const place9=ui.how==='pages'&&ui.place?.session?ui.place:null;ui.place=null;ui.sent={place:place9,ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify,quiet:[...new Set(rs.map(x=>x.quiet).filter(Boolean))]};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
   ui.phase='sent';ui.motion='send';const n=rs.length,held1=rs.filter(x=>x.state==='held').length,wait1=rs.filter(x=>x.state==='queued').length,ref=rs.filter(x=>x.state==='refused').length;
-  C.say(`Sent to ${words(n)}.`+(held1?` ${cap(words(held1))} held.`:'')+(wait1?` ${cap(words(wait1))} ${wait1===1?'is':'are'} still on the way.`:'')/* queued: not yet taken by that computer, which can be a moment ("One waits" read as if it were held) */+(ref?` ${cap(words(ref))} not sent.`:''));
+  C.say(`Sent to ${words(n)}.`+(held1?` ${cap(words(held1))} held.`:'')+(wait1?` ${cap(words(wait1))} ${wait1===1?'waits':'wait'} on this computer until theirs takes ${wait1===1?'it':'them'}.`:'')/* queued: not yet taken by that computer, which can be a moment ("One waits" read as if it were held) */+(ref?` ${cap(words(ref))} not sent.`:''));
   follow();C.refetch?.(300);C.redraw();requestAnimationFrame(()=>C.$('[data-k=again]')?.focus())}
  catch(e){ui.phase='draft';ui.err=e.message&&!/fetch|network|Failed|does not answer/i.test(e.message)?(/no longer reach/.test(e.message)?'Huddle on this computer started again, so this page cannot reach it. Nothing was sent; what you wrote is still here.':e.message):'Huddle on this computer did not answer. Nothing was sent; what you wrote is still here.';C.say(ui.err);C.redraw()}}
 /* what happened then: the stages a teammate's computer tells this one */
@@ -524,7 +527,7 @@ W.betweenAgain=p=>{if(BT[p])BT[p].at=0};
 /* drawn lately: read again while it shows, so that what the other computer of yours did (seen, answered) shows here */
 setInterval(()=>{if(document.visibilityState!=='visible')return;for(const[p,b]of Object.entries(BT))if(Date.now()-(b.drawn||0)<6000)loadBetween(p)},4000);
 /* a page of this person's drew these, which were written to them and not yet seen: their writer hears it once */
-const SHOWNTOLD=new Set();let shownT=0;
+const SHOWNTOLD=new Set();let shownT=0;W.toldShown=ids=>told(ids);
 function told(ids){if(document.visibilityState!=='visible')return;const n=ids.filter(i=>i&&!SHOWNTOLD.has(i));if(!n.length)return;n.forEach(i=>SHOWNTOLD.add(i));
  clearTimeout(shownT);shownT=setTimeout(()=>{const all=[...SHOWNTOLD].filter(i=>!SHOWNTOLD.sent?.has(i));SHOWNTOLD.sent=SHOWNTOLD.sent||new Set();all.forEach(i=>SHOWNTOLD.sent.add(i));if(all.length)API.writeShown(all.slice(0,100)).catch(()=>{all.forEach(i=>{SHOWNTOLD.delete(i);SHOWNTOLD.sent.delete(i)})})},600)}
 /* opened from a wait ("Read what you and alice wrote"): the panel goes to the exchange, the message that waits in view */
@@ -605,7 +608,7 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
 const seenNow=new Set(),WHOLE=new Set();
 function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/')[0],box=String(m.from).split('/')[1]?.split('@')[0]||'terminal',agent=box!=='terminal';
  const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);const ag=agent?C.agentName(s?.agent||'claude-code'):null;
- const ask=HUD.told?.waits.find(t=>t.kind==='asks'&&t.key==='shown:'+m.id);const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'wrote to'} you, ${D.when(m.at)}.`:m.answers?`${p} answered you, ${D.when(m.at)}.`:ask?`${p} asks to join ${ask.label||'your session'}, ${D.when(m.at)}.`/* as the notification says (foryou.rs) */:m.why==='screen'?`${p} wants you to see this, ${D.when(m.at)}.`:`${p} wrote to you, ${D.when(m.at)}.`;
+ const ask=HUD.told?.waits.find(t=>t.kind==='asks'&&t.key==='shown:'+m.id);const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'wrote to'} you, ${D.when(m.at)}.`:m.answers||m.reply_to?`${p} answered you, ${D.when(m.at)}.`:ask?`${p} asks to join ${ask.label||'your session'}, ${D.when(m.at)}.`/* as the notification says (foryou.rs) */:m.why==='screen'?`${p} wants you to see this, ${D.when(m.at)}.`:`${p} wrote to you, ${D.when(m.at)}.`;
  const reply={id:m.id,person:p,agent:agent?(s?.agent||'claude-code'):null,session:s?.label||box,machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:m.why==='screen',wait:1};
  /* a long one is cut at about four lines, so that the day stays on the first screen; the rest is a press away */
  const long=String(m.text||'').length>260||String(m.text||'').split('\n').length>4,whole=WHOLE.has(m.id);
@@ -627,6 +630,11 @@ W.askedWait=(m,proj)=>{const p=String(m.from).split('/')[0],s=sessOf(m.session),
   c?h('span',{cls:'cw9'},`Type ${c.code} into the window Huddle opened`):may?h('span',{},`${p} may watch it, so they can join it.`):P?h('span',{},`${p} cannot join it until you let them watch it.`):null,
   h('span',{cls:'two'},!c&&!may&&P?D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s')):null,answer,
    D.btn('Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o'))]};
+/* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
+   (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
+W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p));if(!P)return null;
+ const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window Huddle opened`);
+ return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
 /* held messages refused by a program on this computer, or by another page: a trace the person sees */
 async function loadRefused(){if(Date.now()-held.refusedAt<15000)return;held.refusedAt=Date.now();try{const r=await API.refused(Date.now()-7*86400000);const rows=(r.rows||[]).filter(x=>x.by==='program'||x.by==='page_unseen'||x.by==='other_page');
   const key=JSON.stringify(rows.map(x=>x.id));if(key!==JSON.stringify((held.refused||[]).map(x=>x.id))){held.refused=rows;C.redraw()}}catch(e){}}

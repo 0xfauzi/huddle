@@ -542,7 +542,7 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
    how it ended; a copy to save and check */
 const RANGE={'today and yesterday':2,'this week':7,'everything':0};
 const midnightBack=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(n-1));return d.getTime()};
-function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request a project\u2019s rule made wait for a teammate\u2019s answer, asked here or of you, each signed. An agent\u2019s question you answer yourself is not in it.'));
+function record(){const sec=h('section',{cls:'sec9','data-scroll':1},h('h2',{cls:'h9b'},'The record of approvals'),h('p',{cls:'lead9'},'Every request a project\u2019s rule made wait for an approver, asked or answered on this computer, each signed. What you allow on your own page is not in it.'));
  if(ui.open==='record-check')return check(sec);
  if(Rec===null){Rec=false;const n=RANGE[ui.range];API.approvalsSince(n?midnightBack(n):0).then(r=>{Rec=r||{missing:true};C.redraw()},e=>{Rec={error:e.message};C.redraw()})}
  if(!Rec){sec.append(D.say('Reading\u2026','m'));return sec}

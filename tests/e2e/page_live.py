@@ -95,7 +95,13 @@ def part_live_session():
         send(P, "alice", "Add a greeting\nRUN: printf 'pub fn hello() {}\\n' >> src/lib.rs")
         allow(P)
         P.see("alice", "fake reply to: Add a greeting", ms=30000)
-        send(P, "alice", "Write a README\nRUN: printf '# api\\n\\nA small library.\\n' > README.md")
+        # What was run: the command in the commands' type, how it ended on its own line under it
+        q = ("[...document.querySelectorAll('.ran')].map(r=>(r.querySelector('b.mono')?'mono ':'')+"
+             "(r.querySelector('.how9')?.textContent||'')).join('|')")
+        until(lambda: "Worked" in (js(P, "alice", q) or ""), 20)
+        ran = js(P, "alice", q)
+        P.check("the command run shows in the commands' type, with how it ended under it", "mono Worked" in (ran or ""), ran)
+        send(P, "alice", "Write a README\nRUN: printf '# api\\n\\nA small library.\\n' > README.md && printf 'target/\\n' > .gitignore")
         P.see("alice", "It wants to run this", ms=30000)
         stop = js(P, "alice", "(()=>{const b=document.getElementById('stopc'),h=document.querySelector('header');"
                   "if(!b)return 'none';const r=b.getBoundingClientRect(),q=h.getBoundingClientRect();"
@@ -117,6 +123,9 @@ def part_live_session():
         t = P.text("bob")
         P.check("bob, joining late, sees which files the turns before him changed",
                 "README.md" in t and "lib.rs" in t, t[:1500])
+        # a hidden file (a dot name) is never read for its text, but that a turn changed it is said
+        P.check("... the hidden .gitignore among them, changed but not counted",
+                until(lambda: ".gitignore" in P.text("bob"), 20) and ".gitignore" in P.text("bob"), t[:1500])
         P.shot("bob", "joined-late")
         # how much each changed: the Turn view counts the lines of the newest turn, and the one before it
         P.click("bob", "Turn", within="Zoom", withinRole="navigation")
@@ -148,7 +157,10 @@ def part_live_session():
                 "Claude is working" not in P.text("bob"), P.text("bob")[-600:])
         P.shot("bob", "request")
         allow(P)
-        P.see("bob", "ls -la src worked", ms=30000)
+        # What was run: the command, and under it how it ended
+        until(lambda: re.search(r"ls\s-la\ssrc\s*\n\s*Worked", P.text("bob")), 30)
+        P.check("bob reads that ls -la src worked", re.search(r"ls\s-la\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+                P.text("bob")[-800:])
 
         # a long turn: alice takes the wheel back in the middle of it
         send(P, "bob", "Think for a while\nSLEEP: 8000\nRUN: echo late >> notes.txt")

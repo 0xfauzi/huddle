@@ -826,7 +826,7 @@ def part_evening():
         t = W.text("alice")
         W.check("the record of approvals says what it holds",
                 "Every request asked and answered on this computer" not in t
-                and "An agent\u2019s question you answer yourself is not in it." in t, t[:900])
+                and "What you allow on your own page is not in it." in t, t[:900])
     except Exception as e:
         traceback.print_exc()
         W.check("the evening part ran to its end", False, e)

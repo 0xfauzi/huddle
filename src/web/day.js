@@ -293,14 +293,19 @@ function week(P){const w=WEEK.get(P.name),box=h('section',{cls:'wk9','aria-label
 let RF=null;
 S.refusing=id=>RF?.id===id;
 S.refuse=w0=>{RF={id:w0.id,note:'',said:null,focus:true};C.redraw()};
+/* a request refused here leaves one line where it stood, once it is gone from what waits: what was refused, when, and the
+   note that went with it (ten minutes, then it is in the record of approvals) */
+const REFUSED=new Map();
+S.refusedLine=sid=>{const now=Date.now();for(const[k,r]of REFUSED)if(now-r.at>600000)REFUSED.delete(k);const waits=new Set((C.view()?.waiting||[]).map(w=>w.id));const r=[...REFUSED.entries()].filter(([k,r])=>r.session===(sid||null)&&!waits.has(k)).map(x=>x[1]).at(-1);if(!r)return null;
+ return h('p',{cls:'did9 blk'},`You refused ${r.who}\u2019s request at ${C.hm(r.at)}`,r.note?`: ${r.note}`:'.',h('span',{cls:'mono all9'},r.cmd))};
 S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  if(RF.said)return[h('b',{},RF.said)];
  const nt=h('input',{cls:'f9 sm','aria-label':`Why, for ${who}\u2019s agent`,placeholder:'Why not, in a few words',maxlength:2000});nt.value=RF.note;
  nt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')go();if(e.key==='Escape'){RF=null;C.redraw()}};nt.oninput=()=>{RF.note=nt.value};nt.onfocus=()=>{RF.focus=true};nt.onblur=()=>{RF.focus=false};
  if(RF.focus)requestAnimationFrame(()=>{if(nt.isConnected&&document.activeElement!==nt){nt.focus();nt.setSelectionRange(nt.value.length,nt.value.length)}});
- const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){RF.said=r.said||`Refused. ${who}\u2019s agent got your note.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
+ const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){REFUSED.set(w0.id,{session:w0.session||null,at:Date.now(),who,note:RF.note.trim(),cmd:String(w0.text||'').trim().replace(/^[A-Z][\w.-]*:\s+/,'').replace(/^\$\s+/,'')});RF.said=r.said||`Refused. ${who}\u2019s agent got your note.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
  /* design3's refuse: the request as it stood, the note on one line with Refuse and Cancel beside it */
- return[h('b',{},`${who} asks for your approval`),h('span',{cls:'mono'},C.marked(C.cmd9(w0.text))),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()})))]};
+ return[h('b',{},`${who} asks for your approval`),C.cmdAll(w0.text),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()})))]};
 /* a call of yours that waits at the gate (the view's `gates`): for whom, and whether they can answer now. The one named
    first is the first of the project's approvers it waits for; one whose computers Huddle cannot reach is offline */
 S.gateWait=w0=>{/* one asked while their computer was on may have gone since: the team view says who is away now */const away=n=>(C.view()?.projects||[]).some(P=>P.people?.some(q=>q.name===n&&!q.me&&q.online===false)),ap=(w0.approvers||[]).map(a=>a.online&&away(a.name)?{...a,online:false}:a),pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
@@ -310,7 +315,7 @@ S.gateWait=w0=>{/* one asked while their computer was on may have gone since: th
  const cmd=C.cmd9(w0.text);
  /* the one named first cannot answer: ask one who can, on their own Huddle page */
  const ask=first&&off.some(a=>a.name===first)&&on[0]&&HUD.screens.write?.toPerson?on[0].name:null,proj=(PJ?.projects||[]).find(p=>C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.name;
- return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
+ return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),C.cmdAll(w0.text),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};
