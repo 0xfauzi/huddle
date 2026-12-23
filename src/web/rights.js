@@ -100,7 +100,7 @@ R.model=(A,team,o={})=>{R.names(team.map(p=>p.name));const me=A.me,now=A.now,m0=
 function sayRow(r,me,now){const x=[];const tl=r.they.filter(t=>t.g.state==='live');
  if(!r.p.online)x.push(`away since ${hm(r.p.last_seen||now)}`);
  const using=tl.find(t=>(t.g.watching||[]).length);if(using)x.push(using.g.session?`in ${where(using.g)} now`:'watching now');
- if(r.a.words==='changed')x.push('words to compare again');else if(r.a.words==='unverified')x.push('words not compared');
+ if(r.a.words==='changed')x.push('a new computer since you compared words');else if(r.a.words==='unverified')x.push('words not compared');
  const late=[...r.they,...r.you].find(t=>t.g.late&&t.g.late.length);if(late)x.push(`${late.g.late[0]} has not heard yet`);
  return{d:x[0]||'',x:x.slice(1).map(cap).join('. ')}}
 

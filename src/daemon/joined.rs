@@ -537,27 +537,6 @@ impl Daemon {
                 drop(st);
                 self.joined_changed.notify_waiters();
             }
-            // The asking machine is told it is not in, so a guest asking again after its link closed stops waiting:
-            // one reason for both cases, so a person without the right learns nothing of whether it is still hosted.
-            let view = JoinedView {
-                session: session.clone(),
-                label: String::new(),
-                repo: None,
-                agent: String::new(),
-                host: self.person.clone(),
-                origin: self.key.public(),
-                joined: false,
-                why: Some(format!("{} does not let you in now: the session ended, or your right to watch it did", self.person)),
-                you: "navigator".into(),
-                driver: None,
-                mode: Mode::Forward.as_str().into(),
-                epoch: 0,
-                guests: Vec::new(),
-                watch_grant: String::new(),
-                drive_grant: None,
-                replies: false,
-            };
-            self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
             return;
         };
         enum Answer {

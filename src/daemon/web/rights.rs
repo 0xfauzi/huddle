@@ -158,21 +158,6 @@ impl Daemon {
                     .filter(|m| !checks.get(&m.endpoint).is_some_and(|r| r.person == to && r.current))
                     .map(|m| m.machine.clone())
                     .collect();
-                // This computer left the team and came back after the words were compared: it is the one that came.
-                let mine = team.members.get(&self.key.public().to_string()).map(|m| m.body.ts);
-                let back = team
-                    .active()
-                    .filter(|m| m.person == to)
-                    .all(|m| checks.contains_key(&m.endpoint) && mine.is_some_and(|t| m.ts < t));
-                if back {
-                    return why(
-                        "words",
-                        format!(
-                            "This computer joined the team again after you compared words with {to}, and a right goes \
-                             only to a teammate whose words you compared since. Compare words with {to} again first."
-                        ),
-                    );
-                }
                 let (which, came) = match new.len() {
                     0 => (format!("{to} has a computer that"), "came"),
                     1 => (format!("{to}\u{2019}s computer {}", new[0]), "came"),
