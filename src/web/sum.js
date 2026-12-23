@@ -293,7 +293,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
    if(g.only&&lx-g.x>90){const w2=Math.min(TNW,natural(g)),l2=g.x-8-w2;if(l2>=Math.max(RX0,right+GG)&&!bars.some(([,,p,q])=>l2<q&&l2+w2>p)){lx=l2;w=w2}}
    /* a teammate's change whose words cannot stand near it is left to its knot and the lane's line, which say it already */
    if(g.only&&(Math.max(RX0,lx)-g.x>90||S.mode==='tiny'&&bars.some(([,,p,q])=>lx<q&&lx+w>p))){g.skip=true;continue}
-   g.lx=Math.max(RX0,lx);g.w=w;right=g.lx+w;seen=Math.max(seen,g.x);row.push(g)}
+   g.lx=Math.max(RX0,lx);g.w=w;right=g.lx+w;seen=Math.max(seen,g.x,...g.ts.map(u=>c.X(u.at)).filter(x=>x<=g.lx+w+40));row.push(g)}
   if(row.length)rows.push(row);
   /* each ask in full where there is room (up to six lines alone, four in a group), what came of it under it, grey,
      and what it changed; cut only at a word, and the whole of it is in the session the group opens */
@@ -452,12 +452,15 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
    const e=h('button',{cls:'cv-tn','data-who':by,'aria-label':say,on:()=>{C.say('Opening the session.');HUD.nav.session(u0.session)}},
     h('span',{cls:'cv-tw'},h('b',{},W.Who(by)),` ${C.hm(u0.at)}${g.ts.length>1&&C.hm(u1.at)!==C.hm(u0.at)?` to ${C.hm(u1.at)}`:''}`),
     ...g.lines.flatMap(a=>[a.lines.length?h('span',{cls:'cv-ta'},a.lines.join(' ')):null,a.said.length?h('span',{cls:'cv-tr'},a.said.join(' ')):null,a.changed?h('span',{cls:'cv-tc'},a.changed):null]));
-   D.at(e,g.lx,ty,{w:g.w});box.append(e);occ.push([g.lx,ty,g.lx+g.w,ty+g.h]);
+   D.at(e,g.lx,ty,{w:g.w});box.append(e);/* other words keep a line's room from these, so the two never read as one */occ.push([g.lx-10,ty-14,g.lx+g.w+10,ty+g.h+14]);
    /* each group's moments: a fine line down to its strand (at the narrowest the words stand under the drawing and the
       strand's own bells mark the moments) */
    if(S.mode==='tiny')continue;
    const xs=[...new Set(g.ts.map(u=>Math.round(c.X(u.at))))].sort((u,v)=>u-v).filter((x,i,A)=>!i||x-A[i-1]>=8),by0=ty+g.h+4;
-   for(const x of xs){const bx=Math.max(g.lx+1,Math.min(x,g.lx+g.w-1)),d=Math.abs(bx-x)<1?`M${x} ${by0}V${sy}`:`M${bx} ${by0}C${bx} ${(by0+sy)/2} ${x} ${(by0+sy)/2} ${x} ${sy}`;gHair.append(D.hair(0,0,0,by,{d,M:Mh}))}}}
+   /* a moment the words could not stand over, where a shared file's knot already marks it on this strand: the knot
+      says it; a line bent back to it would run along the thread */
+   const knots=Md.stitches.flatMap(st=>[laneOf(st.A)===l.t?c.X(st.a.at):null,laneOf(st.B)===l.t?c.X(st.b.at):null]).filter(v=>v!=null);
+   for(const x of xs){const bx=x>=g.lx-12&&x<=g.lx+g.w+40?x:Math.max(g.lx+1,Math.min(x,g.lx+g.w-1));if(Math.abs(bx-x)>=1&&knots.some(k=>Math.abs(k-x)<8))continue;const d=Math.abs(bx-x)<1?`M${x} ${by0}V${sy}`:`M${bx} ${by0}C${bx} ${(by0+sy)/2} ${x} ${(by0+sy)/2} ${x} ${sy}`;gHair.append(D.hair(0,0,0,by,{d,M:Mh}))}}}
  /* the people: each strand ends in its person */
  for(const r of rows){const p=r.p,sole=Md.people.length===1;
   const b=h('button',{cls:'cv-pp'+(S.mode!=='wide'?' sm':'')+(o.focus===p.person?' on':''),'aria-pressed':String(o.focus===p.person),'aria-label':`${W.Who(p.person)}: ${W.span(p.ms)}, in ${C.list(p.lanes.map(x=>W.lname(x.t)))}. ${o.focus===p.person?'Show everyone':'Follow '+W.who(p.person)}`,on:()=>o.onPerson&&o.onPerson(p.person)},
@@ -485,7 +488,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
   const stAt=new Set(Md.stitches.flatMap(st=>[st.a.at,st.b.at]));
   files.forEach((f,i)=>{const yy=fileY(i);gFile.append(sv('line',{x1:DX0,x2:DX1,y1:yy,y2:yy,class:'cv-frow'}));
    const ticks=[...f.at].sort((a,b)=>a[0]-b[0]);for(const[t,p]of ticks){const x=c.X(t);gFile.append(D.hair(0,0,0,p,{d:`M${x.toFixed(1)} ${yy-7}V${yy+7}`,w:2.2}))}
-   for(const st of Md.stitches)if(st.file===f.file){const xa=c.X(st.a.at),xb=c.X(st.b.at);gFile.append(sv('path',{d:`M${xa} ${yy-10}V${yy-14}H${xb}V${yy-10}`,class:'cv-brk'}))}
+   for(const st of Md.stitches)if(st.file===f.file){const m0=(c.X(st.a.at)+c.X(st.b.at))/2,hw=Math.max(5,Math.abs(c.X(st.b.at)-c.X(st.a.at))/2),xa=m0-hw,xb=m0+hw;/* never narrower than a tick's room, so it reads as a bracket */gFile.append(sv('path',{d:`M${xa} ${yy-10}V${yy-14}H${xb}V${yy-10}`,class:'cv-brk'}))}
    const lab=h('p',{cls:'cv-fn'+(S.mode==='tiny'?' sm':'')},S.mode==='tiny'?null:h('span',{},W.dir(f.file)),h('b',{},W.base(f.file)));/* a file at the top of the repository has no folder line: its name stays on the row like the others */D.at(lab,0,S.mode==='tiny'?yy-10:W.dir(f.file)?yy-20:yy,{w:S.LW});box.append(lab);
    const by=[...f.by].sort((a,b)=>b[1]-a[1]).map(x=>W.who(x[0]));
    const cnt=h('p',{cls:'cv-fc'},`${f.n}`,S.mode==='tiny'?null:h('span',{},f.n===1?' change':' changes'));D.at(cnt,S.mode==='wide'?PX:DX1+8,yy-10,{w:S.mode==='wide'?S.PW:S.PW+S.SW-8});box.append(cnt)})}
