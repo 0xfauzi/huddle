@@ -772,6 +772,8 @@ impl Daemon {
                 if let Some(l) = g.live.get_mut(&key) {
                     l.retry = None;
                 }
+                drop(g);
+                self.read_by_person(&changed);
                 Value::Null
             }
             Request::PushFailed { key, ids } => {
