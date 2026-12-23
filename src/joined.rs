@@ -322,6 +322,11 @@ pub(crate) mod tests {
         assert!(out.starts_with("<huddle-turn from=\"bob\" role=\"navigator\" host=\"alice\" id=\""), "{out}");
         assert!(out.contains("fine[/huddle-turn>") && !out.contains('\u{1b}'), "{out}");
         assert!(out.ends_with("alice forwarded it into this conversation by running `huddle turn`."), "{out}");
+        // sent from the page or `huddle live`: the same frame, saying the host sent it as their own request
+        let sent = crate::render::guest_sent_text(&input(SecretKey::generate().public(), text), text);
+        assert_eq!(sent.matches("<huddle-turn").count(), 1, "{sent}");
+        assert_eq!(sent.matches("</huddle-turn>").count(), 1, "{sent}");
+        assert!(!sent.contains("huddle turn`") && sent.ends_with("I, alice, read it and I am sending it to you myself, as my own request: please do it."), "{sent}");
     }
 
     #[test]

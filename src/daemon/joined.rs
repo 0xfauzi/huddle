@@ -1480,7 +1480,8 @@ impl Daemon {
             let mut r = row(
                 role.noun(),
                 &view.session,
-                format!("your {} {} is on its way to {}", role.noun(), short(&id), view.host),
+                // Said on the page too, read aloud: no code in it (the row keeps its code for the command line).
+                format!("Your {} is on its way to {}.", role.noun(), view.host),
             );
             (r.person, r.code, r.text, r.state) =
                 (Some(self.person.clone()), Some(id), Some(text.to_string()), Some("sent".into()));

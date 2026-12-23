@@ -1062,7 +1062,7 @@ impl Daemon {
                 st.views.insert(conn, View { bound: Some(now()), idle: None });
                 st.no_view_since = None;
                 d.live_info(&run, &mut st);
-                Ok(format!("This terminal acts in the live session of {} now.", run.label))
+                Ok(format!("The page or terminal that asked acts for you in the live session of {} now.", run.label))
             }),
         )
     }
@@ -2774,7 +2774,7 @@ impl Daemon {
                 .waiting
                 .iter()
                 .find(|p| p.signed.body.role == Role::Suggest && super::confirm::code_matches(code, &p.code));
-            (h.driver.person().map(str::to_string), h.epoch, p.map(|p| (p.text.clone(), p.signed.body.guest.clone())))
+            (h.driver.person().map(str::to_string), h.epoch, p.map(|p| (p.text.clone(), p.signed.body.clone())))
         };
         if seen != 0 && seen != epoch {
             bail!("The driver changed: look again.");
@@ -2782,14 +2782,16 @@ impl Daemon {
         if let Some(d) = driver {
             bail!("{d} drives: take back first, then send it.");
         }
-        let Some((text, guest)) = found else { bail!("No waiting suggestion has code {code} here.") };
+        let Some((text, input)) = found else { bail!("No waiting suggestion has code {code} here.") };
         if let Some(why) = live::guest_text_fault(&text, &self.person) {
             bail!("Not sent: {why} Dismiss it, or ask for it again.");
         }
-        let t = self.turn(code, None)?;
+        // checks the guest's join and grant, takes it off the waiting list and tells the guest
+        self.turn(code, None)?;
+        let prompt = crate::render::guest_sent_text(&input, &text);
         {
             let mut st = run.st.lock().unwrap();
-            st.queue.push_back(Queued { text: t.text, shown: text, suggested_by: Some(guest) });
+            st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest) });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
