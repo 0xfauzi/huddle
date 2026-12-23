@@ -1135,7 +1135,7 @@ impl Daemon {
             let state = w.launches.get(&code).map(|l| (l.claimed.clone(), now - l.at < LAUNCH_MS));
             match state {
                 _ if w.pages.len() >= MAX_PAGES => {
-                    Err("Too many Huddle pages are open on this computer. Close one, then run `huddle page` again.")
+                    Err("Too many Huddle pages are open on this computer. Close one, then open Huddle again.")
                 }
                 Some((None, true)) => {
                     let (token, key) = (random_hex(), random_hex());

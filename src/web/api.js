@@ -96,7 +96,7 @@ HUD.api={
  expectRestart:bye=>{if(bye?.code)expect(bye)},
  /* true: Huddle answers this page; 'refused': Huddle answers, not to this page's token (it started again);
     'other': another program answers at this page's address (it took the port while Huddle was stopped) */
- async alive(){const sent=TOKEN;try{const r=await fetch('/api/team',opts());if(!/default-src 'none'.*frame-ancestors 'none'/.test(r.headers.get('content-security-policy')||''))return'other';return r.ok?true:r.status===403?(sent===TOKEN?'refused':true):false}catch(e){return false}},
+ async alive(ms){const sent=TOKEN;try{const r=await fetch('/api/team',ms?{...opts(),signal:AbortSignal.timeout(ms)}:opts());if(!/default-src 'none'.*frame-ancestors 'none'/.test(r.headers.get('content-security-policy')||''))return'other';return r.ok?true:r.status===403?(sent===TOKEN?'refused':true):false}catch(e){return false}},
 
  /* ---- this computer and the team ---- */
  /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.

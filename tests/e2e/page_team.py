@@ -613,13 +613,18 @@ def part_nowindow():
         P.env = env
         P.open_huddle("alice")
         P.do("alice", "click", text="Team", exact=True)
-        P.see("alice", "Connect your agents")
+        P.see("alice", "Invite someone")
         t = P.text("alice")
-        P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t, t[:600])
+        P.check("Team: no notice up front", "Some changes are confirmed only in that window" not in t
+                and "cannot open its window" not in t, t[:600])
+        # words for another computer of alice's are confirmed in the window: the button says so on itself
+        P.do("alice", "click", text="Invite someone", exact=True)  # its "another computer of yours" needs the window
+        until(lambda: P.do("alice", "eval", js="document.querySelectorAll('.nw9b').length"), 10)
         n = P.do("alice", "eval", js="[...document.querySelectorAll('.nw9b')].map(e=>e.innerText.replace(/\\s+/g,' '))")
         P.check("Team: what needs the window says so on itself, and cannot be pressed",
                 any("Needs Huddle" in x for x in n), n)
         P.shot("alice", "team")
+        P.do("alice", "click", text="Close", exact=True)
         P.click("alice", "This computer")
         P.see("alice", "How Huddle behaves here")
         t = P.text("alice")

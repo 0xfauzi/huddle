@@ -79,7 +79,7 @@ mod tests {
         assert_eq!(way(Err(why.clone())), Way::None(why.clone()));
         assert!(no_screen(&why));
         assert!(no_screen("the daemon has neither WAYLAND_DISPLAY nor DISPLAY set. If it runs"));
-        assert!(!no_screen("no window program: install zenity"));
+        assert!(!no_screen("Huddle's window needs the program zenity, which is not on this computer"));
         let r = refusal("ws", &why, Raise::Confirm { command: "huddle verify bob" });
         assert!(r.starts_with("Nothing was recorded on ws: there is no screen here"), "{r}");
         assert!(r.contains("Today: run `huddle verify bob` on a computer of yours that has a screen"), "{r}");
