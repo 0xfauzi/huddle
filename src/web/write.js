@@ -141,7 +141,7 @@ function summary(L,outs){const n=L.length,ppl=[...new Set(L.map(s=>s.person))],p
  const pages=L.every(s=>s.agent==='person');
  const head=n===1?(pages?`${Whose(L[0].person)} Huddle page`:`${Whose(L[0].person)} ${L[0].name}`):pages?`${cap(C.list(ppl.map(whose)))} Huddle pages`:people===1?`${Whose(ppl[0])} ${words(n)} sessions`:`${cap(words(n))} sessions of ${words(people)} people`;
  if(n===1){const x=outs[0];if(x.say)return null;/* the words under the one row say it */
-  return pages?(sent?`${head} has it since ${C.hm(ui.sentAt)}.`:`It shows on ${head} ${L[0].status==='offline'?'when they are back':'now'}.`):x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
+  return pages?(sent?`It shows on ${n===1?head:C.list(ppl.map(whose))+' Huddle pages'} since ${C.hm(ui.sentAt)}.`:`It shows on ${head} ${L[0].status==='offline'?'when they are back':'now'}.`):x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
  const sh=sharedSay(outs);if(sh)return`${head}. ${sh}`;
  const verb=k===1?(sent?'has it':ui.fyi?'gets it at its next pause, without waking':'gets it now'):(sent?'have it':ui.fyi?'get it at their next pause, without waking':'get it now');
  const howAll=sent?'Each has it':ui.fyi?'Each gets it at its next pause, without waking':'Each gets it now';
@@ -440,7 +440,7 @@ function placeWords(pl){const s=sessOf(pl.session);if(!s)return'a session';const
 function placeOpen(pl,from){if(!pl?.session)return null;const s=sessOf(pl.session);
  if(!s)return h('small',{cls:'mx9p'},`${from} wrote it from a session you cannot see.`);
  const t=+pl.turn,label=`${whose(s.person)} ${s.label||'session'}${t>0?`, the turn at ${C.hm(t)}`:''}`,join=s.hosted&&s.person!==me();
- return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id)},join?'Join':'Open'))}
+ return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id,t>0?t:null)},join?'Join':'Open'))}
 
 /* ---------- what two people wrote to each other: one exchange, both sides, on the person's place ---------- */
 /* Each message hangs on its writer's colour (the left rule, as a message quoted in Answer). Under each of yours, how
