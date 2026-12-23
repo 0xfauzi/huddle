@@ -360,7 +360,7 @@ async function story() {
   await press(ana, 'Compare words');
   await press(ana, 'They all match');
   await windowCode(ana);
-  await expectText(ana, 'Compared.', 'ana-compared');
+  await expectText(ana, 'Words compared', 'ana-compared');
   await audit(ana, 'team-compared');
   await ana.locator('#team .tm-r .nm', { hasText: 'ben' }).click(); await sleep(700);
   await press(ana, 'Give ben more', { role: 'button' });
