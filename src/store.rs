@@ -1983,6 +1983,19 @@ impl Store {
         Ok(gone)
     }
 
+    /// Drops `origin`'s events in `repo` stamped at `from` or later (a machine taken out keeps its days before), and
+    /// overlaps with sessions left with none. Returns how many events went.
+    pub fn activity_delete_from(&self, origin: &str, repo: Option<&str>, from: i64) -> Result<usize> {
+        let transaction = self.db.unchecked_transaction()?;
+        let gone = transaction.execute(
+            "DELETE FROM activity WHERE origin = ?1 AND repo IS ?2 AND at >= ?3",
+            params![origin, repo, from],
+        )?;
+        orphaned_overlaps(&transaction)?;
+        transaction.commit()?;
+        Ok(gone)
+    }
+
     /// Drops every event of a machine other than `me`, and overlaps with sessions left with none. Returns how many
     /// events went.
     pub fn activity_delete_remote(&self, me: &str) -> Result<usize> {
