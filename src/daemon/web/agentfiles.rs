@@ -16,13 +16,23 @@ impl Daemon {
         let mut out = serde_json::Map::new();
         if !ids.is_empty() {
             let dry = crate::setup::apply_in(&exe, &ids, &[], None, true, super::super::running()).await;
+            // Huddle's own copy out of a passing folder, which the window lists too: under the first agent, once, as
+            // the file it makes ("would copy A to B, so ..." names B).
+            let mut program: Vec<String> = dry
+                .changes
+                .iter()
+                .filter(|(name, _)| *name == "Huddle")
+                .flat_map(|(_, l)| l.iter())
+                .filter_map(|l| l.strip_prefix("would copy ")?.split_once(" to ").map(|(_, b)| b.split(',').next().unwrap_or(b).to_string()))
+                .collect();
             for f in found.iter().filter(|f| !f.wired) {
-                let lines: Vec<String> = dry
+                let mut lines: Vec<String> = dry
                     .changes
                     .iter()
                     .filter(|(name, _)| *name == f.name)
                     .flat_map(|(_, l)| l.iter().map(|l| crate::util::one_line(l, 200)))
                     .collect();
+                lines.append(&mut program);
                 out.insert(f.id.to_string(), json!(lines));
             }
         }

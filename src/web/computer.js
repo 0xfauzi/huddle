@@ -25,7 +25,7 @@ S.open=o=>{ui.open=o.open||null;ui.sure=null;load()};
 S.refresh=()=>load();
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
 S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!P?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
-S.confirmed=(where,s)=>{if(where.startsWith('set:')&&s.state==='confirmed'){ui.saved=where.slice(4);ui.less=false}if(where.startsWith('set:')&&s.state!=='confirmed')ui.saved=null;if(where.startsWith('agent:'))ui.connecting=null;if(where==='fix')Doc=null;load(where==='fix'||where==='service'||where.startsWith('agent:'))};
+S.confirmed=(where,s)=>{if(where.startsWith('set:')&&s.state==='confirmed'){ui.saved=where.slice(4);ui.less=false}if(where.startsWith('set:')&&s.state!=='confirmed')ui.saved=null;/* not connected (a wrong code, Cancel, a closed window): said where the code stood, with Try again */if(where.startsWith('agent:')){if(s.state==='confirmed')ui.connecting=null;else ui.said[where]=String(s.message||'The window was closed.').replace(/^Nothing was recorded/,'Not connected')}if(where.startsWith('set:')&&s.state!=='confirmed'&&s.message)ui.said[where]=String(s.message).replace(/^Nothing was recorded/,'Not changed');if(where==='fix')Doc=null;load(where==='fix'||where==='service'||where.startsWith('agent:'))};
 const said=(k,t)=>{ui.said[k]=t;C.redraw()};
 /* a change starts: the last note goes, as it no longer says what is true. Saved at once, a setting that shares
    something shares less (more goes through Huddle's window), and says so; confirmed in the window, it says Saved. A
@@ -70,7 +70,7 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  if(!M){D.mount(h('section',{id:'comp'},h('p',{cls:'lead9'},err||'Reading this computer\u2026')));if(!err&&!loading)load();return}
  const s=M.settings,team=HUD.state?.team?.name||M.team,me=C.me(),os=HUD.state?.os;
  const sec=h('section',{id:'comp'});
- sec.append(h('h1',{cls:'lede c'},M.machine),NOWIN()?h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle cannot open its window on this computer:\s*/,''):'.')):null,h('p',{cls:'lead9'},`This computer${os==='mac'?', a Mac':os==='windows'?', a Windows computer':os==='linux'?', a Linux computer':''}, in ${team} as ${me}. Key `,h('span',{cls:'mono'},/^[0-9a-f]{8,}$/i.test(M.key||'')?M.key.toUpperCase().match(M.key.length%4&&!(M.key.length%5)?/.{1,5}/g:/.{1,4}/g).join(' '):M.key),'. ',M.service?'Huddle starts in the background when you log in.':M.byUp?'Huddle starts each time this workspace starts.':'Huddle does not start by itself when you log in.'));
+ sec.append(h('h1',{cls:'lede c'},M.machine),NOWIN()?h('p',{cls:'sr',id:'nw9'},'Huddle cannot open its window on this computer'+(HUD.state.window.why?': '+String(HUD.state.window.why).replace(/^Huddle cannot open its window on this computer:\s*/,''):'.')):null,h('p',{cls:'lead9'},`This computer${os==='mac'?', a Mac':os==='windows'?', a Windows computer':os==='linux'?', a Linux computer':''}, in ${team} as ${me}. Key `,h('span',{cls:'mono'},/^[0-9a-f]{8,}$/i.test(M.key||'')?M.key.toUpperCase().match(new RegExp(`.{1,${[4,5,3].find(q=>M.key.length%q===0)||4}}`,'g')).join(' '):M.key),'. ',M.service?'Huddle starts in the background when you log in.':M.byUp?'Huddle starts each time this workspace starts.':'Huddle does not start by itself when you log in.'));
  const grid=h('div',{cls:'cgrid'}),L=h('div',{cls:'c9l'}),R=h('div',{cls:'c9r'});grid.append(L,R);sec.append(grid);
  L.append(h('h2',{cls:'sr'},'Agents on this computer'),agents());
  /* the settings people change */
@@ -218,6 +218,7 @@ const unfinished=a=>{const p=(a.problems||[])[0];if(!p)return a.note||'Huddle\u2
    the window lists them. A settings file holds the hooks; where the agent's own command adds Huddle's server, the file
    gets the hooks and the agent runs Huddle in every folder. */
 function willRows(a,w){if(!w)return[];const lines=(w.changes||[]).flatMap(x=>x.files||[]),files=lines.filter(l=>/^[~/]/.test(l)),mcp=lines.some(l=>/MCP server \(user scope\)/i.test(l)),out=[];
+ /* Huddle's own copy out of a passing folder, as the window lists it */for(const l of lines){const m=/^would copy (\S+) to ([^,\s]+)/.exec(l);if(m)out.push([m[2],'a copy of Huddle, which agents start'])}
  files.forEach((f,i)=>out.push([f,mcp?'adds Huddle\u2019s hooks':i?'gets Huddle\u2019s entries':'adds Huddle\u2019s tools and hooks']));
  if(mcp)out.push([a.name,'runs Huddle in every folder']);
  /* a note of the agent's own (Gemini CLI runs Huddle only in folders it trusts): said after its name, lower case, in
