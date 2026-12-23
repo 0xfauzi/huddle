@@ -225,7 +225,9 @@ def part_host():
         r = poll(P, "alice", "hosting(0,0)", lambda r: (hosted_of(r, sid) or {}).get("waiting"))
         code2 = hosted_of(r, sid)["waiting"][0]["code"]
         d = api(P, "alice", f"hostDrop({json.dumps(code2)})")
-        P.check("alice drops a suggestion, at once", "Dropped" in (d.get("said") or ""), d)
+        P.check("alice drops a suggestion, at once: nothing of it went in, and bob is told",
+                "Set bob\u2019s suggestion aside" in (d.get("said") or "").replace("'", "\u2019")
+                and "Nothing of it went in" in (d.get("said") or ""), d)
         words_ok(P, "dropping", d.get("said"))
         r = poll(P, "bob", "hosting(0,0)", lambda r: any(x.get("state") == "ignored" for x in r["rows"]))
         P.check("bob's Huddle hears that alice dropped it", any(x.get("state") == "ignored" for x in r["rows"]), r["rows"])

@@ -389,7 +389,9 @@ def part_claude():
         until(lambda: "Only you see" in P.text("alice"), 20)
         time.sleep(2)
         P.click("alice", "Turn")
-        if not until(lambda: "printed: You are alice/parser-work." in P.text("alice"), 20):
+        # the last turn: what it ran, in its own row (Claude Code's own words about it vary from run to run)
+        if not until(lambda: "\nRun\nhuddle status --name parser-work\nworked\n" in P.text("alice")
+                     and "Run exactly this shell command and nothing else" in P.text("alice"), 20):
             raise Step("Turn did not open the last turn: " + P.text("alice")[:1500])
         P.shot("alice", "last-turn")
         P.do("alice", "press", key="ArrowLeft")
