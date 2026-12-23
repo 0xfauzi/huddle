@@ -288,8 +288,9 @@ impl Daemon {
 
     /// `GET /api/agents`: each agent found here, whether Huddle is connected to it and whether its setup is finished
     /// (no problem in the checks `huddle doctor` runs on its files), when its sessions here started in the last 14
-    /// days (from the activity log), and its last hook event; the agents not found; whether the login service is
-    /// installed.
+    /// days (from the activity log), each session's first and last event and its prompts (`spans`), when Huddle was
+    /// connected to it (where Huddle kept that), and its last hook event; the agents not found; whether the login
+    /// service is installed.
     async fn page_agents(self: &Arc<Self>) -> Result<Value> {
         let exe = crate::setup::exe()?;
         let (found, checks) =
@@ -303,6 +304,14 @@ impl Daemon {
             .store
             .activity_session_starts(&self.key.public().to_string(), since)
             .unwrap_or_default();
+        let spans = self
+            .inner
+            .lock()
+            .unwrap()
+            .store
+            .activity_session_spans(&self.key.public().to_string(), since)
+            .unwrap_or_default();
+        let connected = crate::setup::connected_times();
         let hooks = self.hooks_known();
         let agents: Vec<Value> = found
             .iter()
@@ -324,6 +333,10 @@ impl Daemon {
                     "finished": f.wired && problems.is_empty(),
                     "problems": problems,
                     "sessions": starts.iter().filter(|(a, _)| a == name).map(|(_, at)| at).collect::<Vec<_>>(),
+                    "spans": spans.iter().filter(|s| s.agent == name).map(|s| json!({
+                        "start": s.start, "last": s.last, "ended": s.ended, "turns": s.turns,
+                    })).collect::<Vec<_>>(),
+                    "connected_at": connected.get(f.id).filter(|_| f.wired),
                     "last_hook": hooks.iter().find(|h| h.agent == name).map(|h| h.at),
                 })
             })
@@ -386,7 +399,10 @@ impl Daemon {
         }
         if !connect.is_empty() || service == Some(true) {
             match self.connect_window(exe, connect, service == Some(true)).await {
-                Ok(c) => out["confirm"] = json!(c),
+                Ok((c, will)) => {
+                    out["confirm"] = json!(c);
+                    out["will"] = will;
+                }
                 Err(e) => out["error"] = json!(format!("{e:#}")),
             }
         }
@@ -397,13 +413,14 @@ impl Daemon {
     }
 
     /// The window for connecting agents and keeping Huddle running: what each does, and each file that changes, as a
-    /// dry run of the same code finds them.
+    /// dry run of the same code finds them. Also returned for the page, which lists them beside the window's code:
+    /// `{changes: [{agent, files}], notes}`.
     async fn connect_window(
         self: &Arc<Self>,
         exe: std::path::PathBuf,
         ids: Vec<&'static str>,
         service: bool,
-    ) -> Result<ConfirmStarted> {
+    ) -> Result<(ConfirmStarted, Value)> {
         let running = super::super::running();
         let on = service.then_some(true);
         let dry = crate::setup::apply_in(&exe, &ids, &[], on, true, running).await;
@@ -438,7 +455,14 @@ impl Daemon {
             lines.push(n.clone());
         }
         let text = page_text(title, &lines);
-        self.begin_confirm_async(
+        let will = json!({
+            "changes": dry.changes.iter().filter(|(_, c)| !c.is_empty()).map(|(agent, c)| json!({
+                "agent": agent,
+                "files": c.iter().map(|l| l.strip_prefix("updated ").unwrap_or(l)).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "notes": dry.notes,
+        });
+        let started = self.begin_confirm_async(
             text,
             Box::new(move |_d| {
                 Box::pin(async move {
@@ -459,7 +483,8 @@ impl Daemon {
                     Ok(said)
                 })
             }),
-        )
+        )?;
+        Ok((started, will))
     }
 
     /// What connecting agents does, for the window.
@@ -658,6 +683,7 @@ impl Daemon {
             crate::team::TeamState::found(name, "nobody", &self.machine, &self.key)
         });
         let key = crate::relay::team_key(&team);
+        let began = std::time::Instant::now();
         // `serves`: Huddle's own relay, and whether it lets this team in; null for another relay. A relay that answered
         // never reads as one that did not.
         let tested = async {
@@ -681,7 +707,9 @@ impl Daemon {
         };
         reply_json(match tested.await {
             Ok((ok, serves, said)) => {
-                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key })
+                // `ms`: how long the test took, asked and answered, as the page says it ("Reached it in 38 ms").
+                let ms = began.elapsed().as_millis() as u64;
+                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key, "ms": ms })
             }
             Err(e) => {
                 let said = format!("{e:#}");
@@ -862,7 +890,13 @@ impl Daemon {
             let (found, _) = crate::setup::agent_checks(&exe, false);
             found
                 .into_iter()
-                .filter(|a| a.checks.iter().any(|c| c.state == crate::doctor::State::Problem))
+                // writing the entries again puts right what writing put wrong; whether the agent trusts Huddle's hooks
+                // is the agent's own question, which connecting again does not answer
+                .filter(|a| {
+                    a.checks
+                        .iter()
+                        .any(|c| c.state == crate::doctor::State::Problem && !c.what.starts_with("hooks trusted"))
+                })
                 .map(|a| a.id)
                 .filter(|id| wired.contains(id))
                 .collect()
@@ -889,7 +923,7 @@ impl Daemon {
                         Err(e) => return said_no(e),
                     };
                     match self.connect_window(exe, ids, false).await {
-                        Ok(c) => out["confirm"] = json!(c),
+                        Ok((c, _)) => out["confirm"] = json!(c),
                         Err(e) => out["error"] = json!(format!("{e:#}")),
                     }
                 }

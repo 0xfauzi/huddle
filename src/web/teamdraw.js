@@ -56,7 +56,7 @@ G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=n
  const alone=rest.filter(p=>p.solos.some(s=>s.end==null)).sort((a,b)=>a.solos.find(s=>s.end==null).start-b.solos.find(s=>s.end==null).start);
  const today=rest.filter(p=>!alone.includes(p)&&p.solos.length);
  const here=rest.filter(p=>!alone.includes(p)&&!today.includes(p)&&p.online).sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));
- const away=rest.filter(p=>!alone.includes(p)&&!today.includes(p)&&!p.online).sort((a,b)=>(b.last||0)-(a.last||0));
+ const away=rest.filter(p=>!alone.includes(p)&&!today.includes(p)&&!p.online).sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));
  const gone=M.people.filter(p=>p.removed&&!used.has(p.name)),neu=M.people.filter(p=>fresh(p)&&!used.has(p.name));
  /* someone working on their own sits right under the session their work touches (a message, a file both change), so
     the line between them crosses as few others as possible; the more such lines, the closer; then the earlier one */
@@ -66,7 +66,9 @@ G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=n
   return{l:best,n,t}};
  const ones=[...alone,...today].map((p,i)=>({p,...link(p),i}));ones.sort((a,b)=>a.l-b.l||b.n-a.n||a.t-b.t||a.i-b.i);
  /* two people whose sessions share a file or a message lie next to each other */
- for(let i=0;i<ones.length;i++){const a=ones[i],ids=new Set(a.p.solos.map(s=>s.id));const j=ones.findIndex((o,k)=>k>i+1&&o.l===a.l&&o.p.solos.some(s=>links.some(l=>(l[0]===s.id&&ids.has(l[1]))||(l[1]===s.id&&ids.has(l[0])))));if(j>0){const[o]=ones.splice(j,1);ones.splice(i+1,0,o)}}
+ for(let i=0;i<ones.length;i++){const a=ones[i],ids=new Set(a.p.solos.map(s=>s.id));const j=ones.findIndex((o,k)=>k>i+1&&o.l===a.l&&o.p.solos.some(s=>links.some(l=>(l[0]===s.id&&ids.has(l[1]))||(l[1]===s.id&&ids.has(l[0])))));if(j>0){const[o]=ones.splice(j,1);ones.splice(i+1,0,o)}
+  /* a pair a stitch or a thread ties together stands in the order they joined the team (the prototype's gus over hana) */
+  const b=ones[i+1];if(b&&b.l===a.l&&b.p.solos.some(s=>links.some(l=>(l[0]===s.id&&ids.has(l[1]))||(l[1]===s.id&&ids.has(l[0]))))&&(D.RANK[b.p.name]??99)<(D.RANK[a.p.name]??99)){ones[i]=b;ones[i+1]=a;i++}}
  const out0=[];let ri=0;for(const g of groups){out0.push(g);if(g.kind==='rope'){for(const o of ones.filter(o=>o.l===ri))out0.push({kind:'one',names:[o.p.name],tier:'l'+ri});ri++}}
  for(const o of ones.filter(o=>o.l>=ropeIds.length))out0.push({kind:'one',names:[o.p.name],tier:alone.includes(o.p)?'alone':'today'});
  groups.length=0;groups.push(...out0);
@@ -166,14 +168,18 @@ G.draw=(M,o)=>{
  /* ---- each person's own strand, sampled from left to right, where no braid draws it ---- */
  const strand={},obs=[];
  const ribbon=(pts,col,g,flat,who,cls)=>{if(pts.length<2)return null;const e=sv('path',{d:D.ribbonPath(pts,{flat}),style:`fill:${col}`,class:'tm-s'+(cls?' '+cls:'')});e.dataset.who=who||'';g.append(e);
-  const pat=D.LOOK[who]?.pat||0;if(pat){const q=pts.filter(z=>z.w>=3.5);if(q.length>1)g.append(sv('path',{d:'M'+q.map(z=>`${z.x.toFixed(1)} ${z.y.toFixed(1)}`).join('L'),class:'tm-pat','stroke-dasharray':['','10 3','3 3'][pat]}))}return e};
+  /* a second cue where colour alone cannot part two rows: the hair is broken, a swell stays a whole bell */
+  const pat=D.LOOK[who]?.pat||0;if(pat){let run=[];const out=()=>{if(run.length>1)brk('M'+run.map(z=>`${z.x.toFixed(1)} ${z.y.toFixed(1)}`).join('L'),pat,g);run=[]};
+   for(const z of pts){if(z.w<=hair+.3)run.push(z);else out()}out()}return e};
+ /* the broken hair: short paper gaps across it, long dashes or short ones */
+ const brk=(d,pat,g)=>g.append(sv('path',{d,class:'tm-pat','stroke-dasharray':['','0 9 2.4 0','0 3.2 2.2 0'][pat]}));
  for(const n of rows){const p=by[n],yh=Y[n],col=D.col(n),mine=n===me;
   const xj=p.joined>c.days[0].at?c.XA(p.joined):0,xs=Math.max(0,xj);
   const xl=p.online||p.removed?null:p.last!=null?(p.last<c.days[0].at?0:c.XA(p.last)):null;
   const xr=p.removed?Math.min(nowX,c.XA(p.removed)):null,stop=xr??endX;
   const fresh=groups.some(g=>g.head==='new'&&g.names.includes(n))||groups.some(g=>g.names.includes(n)&&g.tier==='new');
   /* the days before today: a hair from the day they came, a pill over the hours of each day with work */
-  if(xs<todayX0-ramp)gHair.append(D.hair(xs,Math.min(todayX0-ramp+.5,xl??1e9),yh,n,{M:MH,w:hair}));
+  if(xs<todayX0-ramp){const x1=Math.min(todayX0-ramp+.5,xl??1e9);gHair.append(D.hair(xs,x1,yh,n,{M:MH,w:hair}));if(D.LOOK[n]?.pat)brk(`M${xs.toFixed(1)} ${yh}H${x1.toFixed(1)}`,D.LOOK[n].pat,gHair)}
   if(!histW&&M.young)p.hist.forEach(r=>{for(const[f,t]of r||[]){if(f<c.T0)continue;const a=X(f),b=Math.max(X(t),a+HW);gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+1])}});
   if(histW)p.hist.forEach((r,i)=>{if(!r)return;for(const[f,t]of r){if(xl!=null&&c.XD(f)>xl)continue;const a=Math.max(c.XD(f),xs),b=Math.max(c.XD(t),a+HW*.9);
     gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+4])}
@@ -238,9 +244,10 @@ G.draw=(M,o)=>{
  /* ---- names of sessions: a braid's above where it begins, large; a strand's just above where it begins ---- */
  const labs=[];
  const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
-  D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.end!=null?X(s.end)+40:nowX-6;if(big2)e.dataset.big='1';return e};
+  D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;if(big2)e.dataset.big='1';return e};
  if(!tiny)for(const id in R){const{r,B}=R[id],x=X(r.start),yy=B.laneY(r.host,x+1);const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)}
- if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
+ /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
+ if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
   if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5);continue}
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 
