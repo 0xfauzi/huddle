@@ -119,7 +119,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  else{d=p.me?(M.people.length===1?`started ${M.name} at ${hm(p.joined)}`:'here'):'here';dt='here';
   if(M.young&&p.joined){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';d=p.me?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`}}
  /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
- if(!x){const o=p.machines.filter(m=>m.older).map(m=>m.name);if(o.length)x=`${C.list(o)} ${o.length>1?'run':'runs'} an older Huddle, which still uses public servers.`}
+ if(!x){const o=p.machines.filter(m=>m.older).map(m=>m.name);if(o.length)x=`${C.list(o)} ${o.length>1?'run':'runs'} an older Huddle, on public servers.`}
  if(!x&&wordsLine){x=wordsLine[0];xl=wordsLine[1]}
  if(p.me&&!r&&!live.length&&!p.solos.length&&M.young)x=p.hist.some(Boolean)?'Nothing in a project with anyone yet.':'No session has reached Huddle yet.';
  return{d,dt,x,xl,aria:`${p.me?'You':p.name}, ${d}`}}
