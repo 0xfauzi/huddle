@@ -19,11 +19,19 @@ impl Daemon {
     /// a window count: older ones could have been written by any local process (DESIGN.md, "Confirming in person").
     pub(super) fn key_checks(&self, team: &TeamState) -> HashMap<EndpointId, verify::Record> {
         let key = verify::team_key(&team.id, &team.founder);
-        let rows = self.inner.lock().unwrap().store.key_checks(&key).unwrap_or_default();
+        let (rows, times) = {
+            let g = self.inner.lock().unwrap();
+            (g.store.key_checks(&key).unwrap_or_default(), g.store.key_check_times(&key).unwrap_or_default())
+        };
+        // Words compared before this machine left the team and came back are not current: the other side compared
+        // them with the entry this machine had then, and forgot them when it left.
+        let mine = team.members.get(&self.key.public().to_string()).map(|m| m.body.ts);
         rows.into_iter()
             .filter(|(_, (_, _, confirmed))| *confirmed)
             .map(|(e, (person, entry, _))| {
-                let current = team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
+                let since_mine = mine.is_none_or(|t| times.get(&e.to_string()).is_none_or(|at| *at >= t));
+                let current = since_mine
+                    && team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
                 (e, verify::Record { person, current })
             })
             .collect()
@@ -87,8 +95,8 @@ impl Daemon {
                  machines: {}\nYour machines: {}",
                 self.machine,
                 words.join("  "),
-                shown(&team, &theirs).join(", "),
-                shown(&team, &mine).join(", ")
+                grouped(&shown(&team, &theirs)),
+                grouped(&shown(&team, &mine))
             ),
         };
         let (person, digest) = (person.to_string(), digest.to_string());
@@ -166,6 +174,19 @@ pub(super) fn shown(team: &TeamState, endpoints: &[EndpointId]) -> Vec<String> {
         .iter()
         .map(|e| format!("{} ({})", team.member(e).map_or("?", |m| m.machine.as_str()), e.fmt_short()))
         .collect()
+}
+
+/// The machines as the page shows them beside the words, `xps (1A2B3 C4D5E)`, so the window and the page read alike.
+fn grouped(shown: &[String]) -> String {
+    let one = |s: &String| match s.rsplit_once(" (") {
+        Some((name, key)) => {
+            let key = key.trim_end_matches(')').to_uppercase();
+            let parts: Vec<String> = key.as_bytes().chunks(5).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+            format!("{name} ({})", parts.join(" "))
+        }
+        None => s.clone(),
+    };
+    shown.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 #[cfg(test)]

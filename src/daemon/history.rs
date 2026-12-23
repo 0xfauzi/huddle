@@ -1002,11 +1002,17 @@ impl Daemon {
                 });
                 // A guest keeps the turns of the time they were in it: when the host has given it a prompt since,
                 // the last one kept here is not what it does now, and the line falls back to what it changed.
-                let newer = evs.iter().rev().find(|e| e.ev.kind == "prompt").map(|e| e.ev.at);
+                // The host's prompt for that kept turn is the one nearest its start (two clocks, so within 30 s): one
+                // after it is newer. With none near, one more than 30 s later is.
+                let prompts: Vec<i64> = evs.iter().filter(|e| e.ev.kind == "prompt").map(|e| e.ev.at).collect();
+                let moved_on = |at: i64| match prompts.iter().copied().min_by_key(|p| (p - at).abs()) {
+                    Some(near) if (near - at).abs() <= 30_000 => prompts.iter().any(|p| *p > near),
+                    _ => prompts.iter().any(|p| *p > at + 30_000),
+                };
                 if let Some((strand, latest)) = strand {
                     if sv.line.is_none()
                         && let Some((at, p)) = latest
-                        && !(role.as_deref() == Some("guest") && newer.is_some_and(|n| n > at + 30_000))
+                        && !(role.as_deref() == Some("guest") && moved_on(at))
                     {
                         sv.line = Some(h::Line { kind: "prompt".into(), text: util::one_line(&p, 200) });
                     }

@@ -12,7 +12,7 @@ const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:
 let ACC9=null;
 async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
-S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();C.refetch(100)};
+S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();/* the panel's rights (who may approve now) are rights.js's: read again too */if(where==='gate-give')HUD.rights?.reload?.();C.refetch(100)};
 
 /* ---------- after the day is drawn ---------- */
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
@@ -193,7 +193,7 @@ function gate(p,can,A){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={..
  const me=C.me(),holds=n=>(A?.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&x.grantee===n&&(!x.project||x.project===p.name)),
   named=g.approvers.filter(n=>n!=='*'),none=A&&g.tools!=='off'&&!pend&&(named.length?!named.some(holds):!(A.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&(!x.project||x.project===p.name)));
  const lastA=none&&(A.grants||[]).filter(x=>x.right==='approve'&&x.grantor===me&&x.project===p.name&&(!named.length||named.includes(x.grantee))&&(x.state!=='live'||x.expires_at<=Date.now())).sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];
- const noneS=none?h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me)}`:'')+`. Until you give ${named.length>1?'one of them':named[0]||'someone'} that right, these calls are refused at once.`):null;
+ const noneS=none?h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${/* a whole clause: it was taken back, it ran out */HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me).replace(/^(taken|given) /,'was $1 ').replace(/^(\S+) (took|gave) it back/,(_,w,v)=>`was ${v==='took'?'taken':'given'} back${w===lastA.grantee?'':' by '+w}`)}`:'')+`. Until you give ${named.length>1?'one of them':named[0]||'someone'} that right, these calls are refused at once.`):null;
  /* said once: the sentence above when this page knows the rights given here, else the short warning */
  if(nobody&&!noneS)s.append(h('span',{cls:'warn'},` Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
  /* naming someone does not let them say yes: that is the right to approve commands, given apart (approvals.rs), so it

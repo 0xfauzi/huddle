@@ -54,7 +54,7 @@ R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&
 const when=ms=>D.today(ms)?hm(ms):K.midnight(ms)-K.midnight(Date.now())===86400000||Math.round((K.midnight(ms)-K.midnight(Date.now()))/86400000)===1?`${hm(ms)} tomorrow`:`${D.day(ms)}, ${hm(ms)}`;
 R.when=when;
 R.endWords=(g,me)=>g.state==='live'?`until ${when(g.expires_at)}`:g.state==='expired'?`ran out at ${when(g.expires_at)}`:
- g.ended_by===me?`${g.grantee===me?'given':'taken'} back at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} gave it back at ${when(g.ended_at)}`:`${g.ended_by===g.grantor?g.grantor:g.ended_by||'it was'} took it back at ${when(g.ended_at)}`;
+ g.ended_by===me?`${g.grantee===me?'given':'taken'} back at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} gave it back at ${when(g.ended_at)}`:g.ended_by?`${g.ended_by} took it back at ${when(g.ended_at)}`:`taken back at ${when(g.ended_at)}`;
 /* the whole sentence: for a screen reader, the panel, and narrow screens */
 R.sentence=(g,me)=>{const who=g.grantor===me?g.grantee:'You';const s=`${who} ${g.state==='live'?'may':'could'} ${R.may(g,me)}`;
  return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. It ran out at ${when(g.expires_at)}.`:`. ${g.ended_by===me?'You':g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} at ${when(g.ended_at)}.`)};

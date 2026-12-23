@@ -499,15 +499,15 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  /* you, now: from above, touching the computer that let you in, then settling on your row */
  let ev=null;
  if(comes){const c=D.col(meP.name),ya=inv&&YY[here.by_machine]!=null?YY[here.by_machine]:null,km=lines(meP).length,sp=SP(km);
-  /* one more of your computers: it comes in from above, so its line settles just above your others and runs with them into your name */const yr=second?Y[meP.name]-(km-1)/2*sp-(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=second||!inv?nowX-(narrow?14:24):Math.max(xa+(nowX-xa)*.5,nowX-(narrow?44:90)),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,ya9=second?null:ya,yb=ya9??yr;
-  /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble */const dq=(xt-xa)*.55,d=`M${xa} ${yt}C${xa+dq} ${yt} ${xt-dq} ${yb} ${xt} ${yb}${D.curve(xt,yb,nowX,yr,.55).replace(/^M[^C]*/,'')}C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`;
+  /* one more of your computers: it comes in from above, so its line settles just above your others and runs with them into your name */const yr=second?Y[meP.name]-(km-1)/2*sp-(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=second||!inv?nowX-(narrow?14:24):/* it touches the strand of who let it in at the time it was let in, as the axis reads */Math.min(nowX-(narrow?6:10),Math.max(xa+(narrow?24:40),X(here.joined||now))),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,ya9=second?null:ya,yb=ya9??yr;
+  /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble */const dq=(xt-xa)*.55,late=!second&&inv&&nowX-xt<30,d=`M${xa} ${yt}C${xa+dq} ${yt} ${xt-dq} ${yb} ${xt} ${yb}${late?D.curve(xt,yb,meetX,yE,.55).replace(/^M[^C]*/,''):D.curve(xt,yb,nowX,yr,.55).replace(/^M[^C]*/,'')+`C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`}`;
   /* the colour the joining screens gave this computer turns to yours once, strand, pin and touch together, as the
      strand comes in; a redraw meanwhile goes on from where the change is */
   const e=since(),c0=ui.joinCol&&ui.joinCol!==c&&!C.still.matches&&e<1100?ui.joinCol:null;
   const yp=D.fibre(d,c0||c,3.4,{who:meP.name}),touch=ya9!=null?C.sv('circle',{cx:xt,cy:ya9,r:3.2,class:'jn-touch',style:`stroke:${c0||c}`}):null,pin=D.pin(xa,yt,meP.name,{r:3.2,col:c0||c});
   if(c0)requestAnimationFrame(()=>requestAnimationFrame(()=>{const dl=`${Math.round(350-since())}ms`;for(const[el,pr]of[[yp,'stroke'],[touch,'stroke'],[pin,'fill']])if(el){el.style.transition=`${pr} .45s ease`;el.style.transitionDelay=dl;el.style[pr]=c}}));
   gM.append(D.halo(d,8,30),inOnce(yp));
-  if(touch)gT.append(touch);gT.append(pin);
+  /* (no dot where the strand comes in from above: that place is not a time; the touch is) */if(touch)gT.append(touch);else gT.append(pin);
   const by=here.by_machine;ev=h('span',{cls:'jn-t',title:by?`${here.name} let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`:null},here.name,narrow||!by?null:h('span',{},` let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`));
   dw.append(D.at(ev,null,yt-10,{right:W-xa+12}));ev.style.maxWidth=Math.max(60,xa-12)+'px'}
  B.push(gM,gT);
