@@ -73,6 +73,9 @@ pub(super) struct Thing {
     /// It waits for the person until it is answered (counted on the tab).
     pub waits: bool,
     pub at: i64,
+    /// By when it must be answered (a request to approve): the page says it wherever it says the request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
     pub seq: u64,
     /// It came while Huddle was off, and is told when it starts.
     #[serde(skip)]
@@ -93,6 +96,7 @@ impl Thing {
             go: go.to_string(),
             waits: false,
             at: util::now_ms(),
+            until: None,
             seq: 0,
             off: false,
         }
@@ -163,6 +167,11 @@ impl Thing {
     fn waits(mut self, at: i64) -> Thing {
         self.waits = true;
         self.at = at;
+        self
+    }
+
+    fn by(mut self, until: i64) -> Thing {
+        self.until = Some(until);
         self
     }
 
@@ -323,6 +332,13 @@ impl ForYou {
     }
 }
 
+/// When something written on an earlier day was written, as said after it (" yesterday at 18:48"); nothing for today:
+/// a message from another day says the day, in the notification and on the page.
+fn earlier(at: i64) -> String {
+    let w = crate::render::hhmm_past(at, util::now_ms());
+    if w.contains(' ') { format!(" {w}") } else { String::new() }
+}
+
 /// Where the keys told are kept (`ForYou::keep`).
 fn told_file() -> std::path::PathBuf {
     crate::paths::home().join("foryou-told")
@@ -415,6 +431,7 @@ impl Daemon {
                             "team",
                         )
                         .waits(util::now_ms())
+                        .by(w.at)
                         .also(&w.session.as_ref().map(|s| format!("session:{s}")).unwrap_or_default()),
                     );
                 }
@@ -502,7 +519,7 @@ impl Daemon {
                 // Let in: no longer asking. What they wrote waits as their message until it is seen (the same key: not
                 // told again).
                 if may {
-                    let title = format!("{by} wrote to you");
+                    let title = format!("{by} wrote to you{}", earlier(s.at));
                     out.push(
                         Thing::new(
                             format!("shown:{}", s.id),
@@ -523,7 +540,7 @@ impl Daemon {
                         format!("shown:{}", s.id),
                         "asks",
                         &who,
-                        format!("{who} asks to join {name}"),
+                        format!("{who} asks to join {name}{}", earlier(s.at)),
                         "Let them watch it from Huddle's page.".into(),
                         "team",
                     )
@@ -535,6 +552,7 @@ impl Daemon {
                 continue;
             }
             let title = if s.answers.is_some() { format!("{by} answered you") } else { format!("{by} wrote to you") };
+            let title = format!("{title}{}", earlier(s.at));
             out.push(
                 Thing::new(format!("shown:{}", s.id), "message", &who, title, util::one_line(&s.text, 200), "team")
                     .waits(s.at),
@@ -850,6 +868,12 @@ impl Daemon {
         // Where a press opens the page, and (after a space) what it is about first: the page puts the keyboard there.
         let go = if things.len() == 1 { things[0].go.clone() } else { "team".into() };
         let go = if things[0].waits { format!("{go} {}", things[0].key) } else { go };
+        // A message written to the person, told on their screen: its writer's page says so (and no more).
+        let told: Vec<String> =
+            things.iter().filter_map(|t| t.key.strip_prefix("shown:")).map(str::to_string).collect();
+        if !told.is_empty() && notify::has_desktop() {
+            self.write_told(&told);
+        }
         self.foryou_show(&title, &body, &go);
     }
 

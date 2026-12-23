@@ -935,6 +935,21 @@ impl Daemon {
         Ok(json!({ "told": told.len() }))
     }
 
+    /// Messages written to the person were told on their screen (the computer's own notification): each writer hears
+    /// it (`Wire::Fate` `told`), so that their page says so, and no more than that.
+    pub(in crate::daemon) fn write_told(&self, ids: &[String]) {
+        let mut told = Vec::new();
+        {
+            let g = self.inner.lock().unwrap();
+            for id in ids {
+                if let Ok(Some((from, _))) = g.store.mail_kept_received(id) {
+                    told.push((id.clone(), from));
+                }
+            }
+        }
+        self.tell_fate(self.team_state().as_ref(), &told, "told");
+    }
+
     /// The view's messages also say which asked to be shown on the person's screen, and the names of their files.
     pub(in crate::daemon) fn page_messages_more(&self, messages: &mut [h::MessageView]) {
         let Some(since) = messages.iter().map(|m| m.at).min() else { return };

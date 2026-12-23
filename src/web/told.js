@@ -14,16 +14,19 @@
    - opened by a press on a notification, opens at the place it was about (boot.go), with the keyboard on what waits. */
 'use strict';
 {
-const C=HUD.core,A=HUD.api;
+const C=HUD.core,A=HUD.api,h=(...a)=>C.h(...a);
 const T={waits:[],said:0,quiet:null,seen:false};HUD.told=T;
 
 /* where this page is, in Huddle's words: team, project, or session:<id> */
 function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess')return'session:'+(HUD.screens.sess?.shownId?.()||'');if(p)return p;const s=HUD.nav.shown();return s?'session:'+s:'project'}
 /* the keys of what waits that the screen draws in view now: what carries data-fy, shown, and within the window's height
-   (a line that folds some away, "2 more wait for you", carries theirs too: it says they are there) */
-function drawn(){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
+   (a line that folds some away, "2 more wait for you", carries theirs too: it says they are there). `own` leaves out
+   the header's line (pill), which stands for what the screen does not draw. */
+function drawn(own){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){if(own&&e.closest('#waits'))continue;const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
  /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
  const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
+ /* and, to one who may join it, its Join (the right column's first words) */
+ if(pl.startsWith('session:')&&document.querySelector('#next,#todo'))out.add('join:'+pl.slice(8));
  return[...out].sort()}
 let sent='',sentAt=0;
 function front(force){const f=document.visibilityState==='visible'&&document.hasFocus(),ks=f?drawn():[],k=f+' '+place()+' '+ks.join(' ');if(!force&&k===sent&&Date.now()-sentAt<30000)return;sent=k;sentAt=Date.now();A.front(f,place(),ks).catch(()=>{sent=''})}
@@ -58,7 +61,7 @@ function sr(q){srQ.push(...q);if(srT)return;const t0=Date.now();srLog=srLog.filt
  srT=setTimeout(()=>{srT=0;const now=srQ.filter(t=>!t.waits||T.waits.some(w=>w.key===t.key));srQ=[];if(!now.length)return;srAt=Date.now();srLog.push({at:srAt,titles:now.map(t=>t.title)});const said=line(now);C.say(said);saidOf=now.every(t=>t.waits)?{keys:now.map(t=>t.key),said}:null},Math.max(0,srAt+(again?AGAIN:GAP)-t0))}
 
 T.got=m=>{
- T.waits=m.waits||[];T.quiet=m.quiet_until||null;tab();
+ T.waits=m.waits||[];T.quiet=m.quiet_until||null;tab();/* the header's line first: Huddle then hears it is drawn */pill();
  if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.said.slice(0,40)))el.textContent='';saidOf=null}
  const fresh=(m.new||[]).filter(t=>t.seq>T.said);T.said=Math.max(T.said,m.seq||0);
  /* where the screen in view draws it, its words are there to read: the title is said, not the words again */
@@ -76,6 +79,38 @@ T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{con
 
 /* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about
    (else of the first thing that waits there), once the screen has drawn it */
-T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));
- let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>e.dataset.fy.split(' ').includes(key)),b=(at||n>=8)&&(at?.querySelector('button:not([disabled])')||document.querySelector('[data-fy] button:not([disabled])'));if(b){b.focus();return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)};
+T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
+function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key));if(at)at.scrollIntoView?.({block:'nearest'});const b=(at||n>=8)&&(at?.querySelector('button:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
+
+/* WHAT WAITS, ON EVERY SCREEN: Team, Project, Session, Turn, File, and with any panel open. Where the screen in view does
+   not draw a thing that waits in sight (a session's page, a panel over the day, a row scrolled away), one line in the
+   header says it, in the words of the computer's own notification, with the day where it came on another, and goes
+   where it is answered. Asked to approve with a deadline comes first and says until when; someone asking to join has
+   Let them watch it beside it. Never more than one line: the rest are counted. It takes no room of the page's own. */
+const RANK=['approval','permission','asks','join','suggestion','held','message'];
+const rank=t=>{const i=RANK.indexOf(t.kind);return i<0?9:i};
+const sidOf=t=>t.session||(t.places||[]).find(p=>p.startsWith('session:'))?.slice(8)||null;
+/* a time as a person says it: today the clock, else the day too ("yesterday at 18:48") */
+T.when=ms=>HUD.draw?.when?HUD.draw.when(ms):C.hm(ms);
+const dayOf=t=>/ (yesterday|on [A-Z0-9]\w*) /.test(t.title||'')?'':`, ${T.when(t.at)}`;
+function go(t){const sid=sidOf(t);
+ if(sid&&/^(approval|asks|join|held)$/.test(t.kind)&&HUD.nav.wait){HUD.nav.wait(sid);keyOn(t.key);return}
+ /* a request to approve is answered on the project day, where its window opens */
+ if(t.kind==='approval'){HUD.nav.project();keyOn(t.key);return}
+ T.boot(`${t.go||'team'} ${t.key}`)}
+let pillKey='';
+function pill(){const b=document.getElementById('waits');if(!b)return;
+ const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?T.waits.filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||a.at-c.at):[];
+ if(!out.length){if(!b.hidden){b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
+ const t=out[0],more=out.length-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${dl||dayOf(t)}`;
+ const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
+ if(k===pillKey&&!b.hidden)return;
+ /* the keyboard on a control of the line stays on it when the line is drawn again */
+ const a=document.activeElement,had=b.contains(a)?(a.dataset.k||a.textContent):null;pillKey=k;
+ /* a message says its first words too, as far as the line has room: then it is shown on this page, and its writer hears so */
+ const said=t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},t.title),h('span',{cls:'d9'},dl||dayOf(t)),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;if(said&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
+ if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}}
+T.pill=pill;setInterval(pill,1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
 }

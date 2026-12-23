@@ -166,6 +166,15 @@ pub(super) fn summary(tool: &str, input: &str) -> String {
     util::one_line(&approval::shown(shown.lines().next().unwrap_or_default(), 200).0, 80)
 }
 
+/// The whole call as a person sees it on the page before approving it: every line, at most 4000 characters, with a
+/// mark saying what was cut or tidied. The input's every field, exactly, is the window's to show, where Yes is.
+pub(super) fn whole(tool: &str, input: &str) -> String {
+    let v = serde_json::from_str(input).unwrap_or(serde_json::Value::Null);
+    let shown = approval::render_input(tool, &v);
+    let call = shown.split("\n\nEvery field of the input, exactly:").next().unwrap_or_default();
+    approval::shown_marked(call, 4000)
+}
+
 impl Daemon {
     /// Whether `peer` takes approval frames on its link now.
     pub(super) fn approval_link_of(&self, peer: &EndpointId) -> bool {
@@ -594,6 +603,7 @@ impl Daemon {
                     label: util::one_line(&r.label, 64),
                     tool: r.tool.clone(),
                     summary: summary(&r.tool, &i.input),
+                    whole: whole(&r.tool, &i.input),
                     deadline: r.deadline,
                     opens: opens(&r.id),
                     session: r.session.clone(),
@@ -611,6 +621,7 @@ impl Daemon {
                     label: util::one_line(&r.label, 64),
                     tool: r.tool.clone(),
                     summary: summary(&r.tool, &o.input),
+                    whole: whole(&r.tool, &o.input),
                     asked: names(&o.sent),
                     unreached: o.unsent.iter().filter(|p| !names(&o.sent).contains(p)).cloned().collect(),
                     session: r.session.clone(),
