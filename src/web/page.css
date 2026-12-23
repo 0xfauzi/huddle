@@ -624,7 +624,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #lens .lr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-size:14px;line-height:20px;margin-top:3px}
 /* a guest's arrival: when they joined and what of before is here */
 .stop .cw9b p{color:var(--invmid)}.stop .cw9b{margin:4px 0 0}
-.cw9b{margin:14px 0 0;display:flex;gap:14px;align-items:baseline}.cw9b strong{font-size:26px;letter-spacing:.12em;font-weight:600}.cw9b p{margin:0;font-size:14px;line-height:19px;color:var(--mid)}
+.cw9b{margin:14px 0 0;display:flex;gap:14px;align-items:baseline}.cw9b strong{font-size:26px;letter-spacing:.12em;font-weight:600;flex:none}.cw9b p{margin:0;font-size:14px;line-height:19px;color:var(--mid)}
 /* narrow: a file's label stays on its line, clear of the marks under it; the whole path is its title */
 .sg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .arr9{margin:0 0 0 22px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}.arr9 b{color:var(--ink);font-weight:600}

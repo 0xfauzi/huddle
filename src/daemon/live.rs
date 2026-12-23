@@ -2002,8 +2002,10 @@ impl Daemon {
                 });
             }
         }
+        // A session that is not live is the page's (`page_session_waits`, kind `hosted`): each input waits once.
+        let live = self.live_ids();
         let js = self.joined.lock().unwrap();
-        for (id, h) in &js.hosted {
+        for (id, h) in js.hosted.iter().filter(|(_, h)| h.live || live.contains(&h.session)) {
             for p in h.waiting.iter().filter(|p| p.signed.body.role == Role::Suggest) {
                 out.push(crate::history::Waiting {
                     kind: "suggestion".into(),
