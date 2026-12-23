@@ -307,7 +307,7 @@ function proto8(t, ports, o) {
     const info = { session: sid, label: sid, repo: 'acme/payments', agent: 'claude-code', host: 'alice', machine: 'alice-laptop', folder: '~/code/payments', mode: 'default', driver: 'bob', version: 1, people: people.map(p => ({ name: p, connected: true })), running: { turn: 'L' + L.id, at: lat }, pending: 1, state: 'waiting' };
     const items = [{ seq: 1, at: rt.start, event: { e: 'info', info } }, { seq: 2, at: lat, event: { e: 'turn_started', turn: 'L' + L.id, at: lat, by: L.by, source: 'guest', text: L.text } },
       { seq: 3, at: now() - 4000, event: { e: 'ask', request: 'q1', turn: 'L' + L.id, tool: 'Bash', shown: 'cargo test webhook::retry -- --nocapture', kind: 'tool', hash: 'h1' } }];
-    if (role === 'host') items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: 'n1', person: 'carol', text: '423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
+    if (role === 'host') items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: 'n1', person: 'carol', text: 'About line 43 of src/webhook/retry.rs: 423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
     return { k: 'live', s: sid, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: sid, info, items, earlier: 0 };
   };
   const st9 = { answered: ['replied', 'replied'], given: ['handed_to_agent', 'given'], away: ['queued', 'waiting'], held: ['held', 'held'] }, hostOf = id => W.sessions.find(s => s.id === id)?.person || 'alice';
@@ -322,7 +322,8 @@ function proto8(t, ports, o) {
 
 // the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
 const shapeOf = ls => ls.map(l => l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`).slice(0, 60).join(' ') || undefined;
-// design3's ?p9=arrive: bob joins retry-timeouts at 14:20 while alice drives; carol came at 10:12 and drove at 13:05.
+// design3's ?p9=arrive: bob joins retry-timeouts at 14:20 while alice drives; carol came at 10:12 (her question went in
+// as a suggestion alice sent) and drove at 13:05.
 // how: 'shared' (the six turns came from alice's computer), 'getting' (asked, none came yet), 'none' (alice shares only
 // from when it went live: only the running turn)
 function arrive8(how, rt, sid, people) {
@@ -330,7 +331,7 @@ function arrive8(how, rt, sid, people) {
   const FL = ['src/webhook/client.rs', 'src/config.rs', 'tests/webhook.rs', 'docs/webhooks.md', 'src/routes/charge.rs'];
   // a change of a few lines, its shape made from numbers only (indent, length), different for each turn and file
   const shp = (i, f) => Array.from({ length: 3 + (i + f) % 4 }, (_, j) => `${j === 1 && (i + f) % 3 === 0 ? '-' : '+'}${4 * ((i * 7 + j * 3 + f) % 3)}.${14 + (i * 11 + j * 7 + f * 5) % 40}`).join(' ');
-  const turns = TT.map(([by, at, q, said, fs], i) => ({ turn: { id: 100 + i, session: sid, source: by === 'alice' ? 'host' : 'guest', by: by === 'alice' ? null : by, suggested_by: null, started_at: HM(at), ended_at: i < 5 ? HM(TT[i + 1][1]) - 60000 : null, how: i < 5 ? 'done' : null, prompt: q, reply: said, lines: 'remote', snap_ms: null, hidden_files: 0, more_files: 0, more_tools: 0 },
+  const turns = TT.map(([by, at, q, said, fs], i) => ({ turn: { id: 100 + i, session: sid, source: by === 'alice' || i === 2 ? 'host' : 'guest', by: by === 'alice' || i === 2 ? null : by, suggested_by: i === 2 ? by : null, started_at: HM(at), ended_at: i < 5 ? HM(TT[i + 1][1]) - 60000 : null, how: i < 5 ? 'done' : null, prompt: q, reply: said, lines: 'remote', snap_ms: null, hidden_files: 0, more_files: 0, more_tools: 0 },
     tools: [], requests: [], files: fs.map(f => ({ path: FL[f], added: 2 + (i + f) % 4, removed: (i + f) % 3 === 0 ? 1 : 0, shape: shp(i, f) })) }));
   const L = turns.at(-1).turn, join = HM('14:20');
   rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
