@@ -314,7 +314,11 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
 
 /* write to people's own Huddle pages instead (none of their agents runs) */
 /* from elsewhere on the page: a few words to one person's Huddle page (a wait at the gate: Ask bob) */
-W.toPerson=(p,proj,text,place)=>{W.start({where:'project',proj});if(text&&!ui.touched)ui.text=text;ui.place=place||null;toPage([p])};
+/* (the words given, such as "Can I join api-claude?", go in unless the person has words of their own in the field: an
+   empty field, or the words an earlier press put there, take them) */
+W.toPerson=(p,proj,text,place)=>{W.start({where:'project',proj});const put=text&&(!ui.text.trim()||ui.text===ui.given);if(put){ui.text=text;ui.given=text}ui.err=null;ui.place=place||null;toPage([p]);
+ /* the field drawn by start() is kept through the redraw with what it held (draw.js graft): the words go in it too */
+ if(put){const ta=C.$('#wmsg');if(ta&&ta.value!==text){ta.value=text;ta.dispatchEvent(new Event('input'))}}};
 /* the person themselves, first: their own Huddle page, which no agent of theirs reads (on Team, a person, a session, a
    guest). `place`: where on this page it is written from (a session, a turn of it), so that they can open it there with
    the rights they already have. Their agents are the other choice in the sentence's pick. */
@@ -438,7 +442,7 @@ W.heldPanel=(o={})=>{const sec=h('section',{cls:'mh9','aria-label':'Messages hel
  if(held.done)L=held.done.list;else if(held.phase==='code'&&held.pendingList)L=held.pendingList;
  const G=groupsOf(L),done=held.phase==='passed'||held.phase==='refused',ids=done?new Set(held.done.ids):held.chosen,isOn=g=>g.ids.every(i=>ids.has(i)),on=G.filter(isOn),n=on.length,ppl=[...new Set(on.map(g=>g.m.from_person))],at=done?C.hm(held.done.at):'';
  const head=held.phase==='passed'?`Passed on ${words(n)}`:held.phase==='refused'?`Refused ${words(n)}`:G.length?`${cap(words(G.length))} held for you`:'Nothing is held for you';
- const h2=h('h2',{tabindex:-1,'data-k':'held:head'},head);sec.append(h('div',{cls:'mw9h'},h2,shut));
+ const h2=h('h2',{tabindex:-1,'data-k':'held:head'},head);sec.append(h('div',{cls:'mw9h'},h2,shut));/* what it shows waits no more out of sight: told.js's line leaves it out */sec.dataset.fy=[...new Set(L.map(m=>'held:'+String(m.from).split('/')[0]))].join(' ');
  sec.append(h('p',{cls:'mh9s'},held.phase==='passed'?`Your agents have ${n===1?'it':'them'} since ${at}.`:held.phase==='refused'?`${C.list(ppl)} ${ppl.length===1?'was':'were'} told at ${at}. A refused message cannot be passed on later.`:G.length?[`Your agents have not seen ${G.length===1?'it':'them'}. ${ruleWords()} `,o.change?h('button',{cls:'lnk',on:o.change},'Change'):null]:'Nothing waits for you to pass it on.'));
  const ul=h('ul',{cls:'mh9l'});sec.append(ul);
  for(const g of G){const m=g.m,p=m.from_person,in1=isOn(g),ag=agentOf(m),to=C.list(g.list.map(toName));
@@ -501,7 +505,7 @@ const mayWatch=(s,who,grantor)=>(C.view()?.projects||[]).some(P=>(s.projects||[]
 /* in a live session now: this page streams it (the join view's own record may not be read yet) */
 const inLive=id=>C.live?.(id)||HUD.screens.sess?.joined?.(id);
 function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.session);
- if(!s)return h('small',{cls:'mx9p'},`It points to a session you cannot see.`);
+ /* (one of another day, or one this person may not see: the page cannot tell which) */if(!s)return h('small',{cls:'mx9p'},`It points to a session this page does not show.`);
  const t=+pl.turn,label=`${whose(s.person)} ${s.label||'session'}${t>0?`, the turn at ${C.hm(t)}`:''}`,host=s.person,live=s.hosted&&!s.end;
  /* about a live session the reader hosts, from someone who may not watch it yet: the one answer there is, letting them
     watch that session in full (Huddle's window), where the asking stands */
@@ -606,6 +610,11 @@ W.between=(p,o={})=>{const b=loadBetween(p),M=b.data?.messages||[],out=[];b.draw
 /* ---------- what waits for this person: on Team, and above the day ---------- */
 /* a message on their screen, or written to their own page: the page's wait with the text quoted, Answer and Seen */
 const seenNow=new Set(),WHOLE=new Set();
+/* a wait that goes once answered or seen hands the keyboard on to the wait that takes its place, else the one above it,
+   never to whatever stands below the waits */
+function nextWait(b){const w=b?.closest?.('.tm-wait,.en,[data-fy]');const box=w?.parentElement;if(!box)return;const i=[...box.children].indexOf(w),sel=box.id?'#'+CSS.escape(box.id):box.className?'.'+[...box.classList].map(c=>CSS.escape(c)).join('.'):null;
+ let n=0;const put=()=>{const now=sel&&document.querySelector(sel)||box;if(!now.isConnected){if(++n<6)requestAnimationFrame(put);return}const ks=[...now.children].filter(e=>!seenNow.has(e.dataset?.shown));const t=ks[Math.min(i,ks.length-1)];const f=t&&[...t.querySelectorAll('button:not([disabled])')].find(x=>x.offsetParent);if(f)f.focus({preventScroll:true});else if(++n<6)requestAnimationFrame(put)};
+ requestAnimationFrame(put)}
 function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/')[0],box=String(m.from).split('/')[1]?.split('@')[0]||'terminal',agent=box!=='terminal';
  const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);const ag=agent?C.agentName(s?.agent||'claude-code'):null;
  const ask=HUD.told?.waits.find(t=>t.kind==='asks'&&t.key==='shown:'+m.id);const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'wrote to'} you, ${D.when(m.at)}.`:m.answers||m.reply_to?`${p} answered you, ${D.when(m.at)}.`:ask?`${p} asks to join ${ask.label||'your session'}, ${D.when(m.at)}.`/* as the notification says (foryou.rs) */:m.why==='screen'?`${p} wants you to see this, ${D.when(m.at)}.`:`${p} wrote to you, ${D.when(m.at)}.`;
@@ -615,7 +624,7 @@ function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/'
  const w=h('div',{cls:'tm-wait mt9','data-shown':m.id},h('p',{},lead),h('q',{cls:long&&!whole?'mt9c':null},C.marked(m.text)),
   long?h('p',{cls:'mt9m'},h('button',{cls:'lnk','aria-expanded':String(whole),on:()=>{whole?WHOLE.delete(m.id):WHOLE.add(m.id);C.redraw()}},whole?'Less':'Read all of it')):null,
   m.files?.length?h('small',{cls:'mt9f mono'},m.files.join(', ')):null,placeOpen(m.place,p,p),
-  h('div',{cls:'row9 r0'},D.btn('Answer',()=>o.answer(reply),'k s'),D.btn(earlier.length?'Seen, all of them':'Seen',async()=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}},'k s o')));
+  h('div',{cls:'row9 r0'},D.btn('Answer',()=>o.answer(reply),'k s'),D.btn(earlier.length?'Seen, all of them':'Seen',async e=>{const ids=[m.id,...earlier.map(x=>x.id)];ids.forEach(i=>seenNow.add(i));nextWait(e?.currentTarget);C.redraw();try{for(const i of ids)await API.seen(i);W.betweenAgain(p);C.refetch?.(100)}catch(e){ids.forEach(i=>seenNow.delete(i));C.say(e.message);C.redraw()}},'k s o')));
  /* letting them in is the answer the asking waits for: it leads the row, filled; Answer and Seen follow, outlined */
  const li=w.querySelector('[data-letin]');if(li){const row=w.querySelector(':scope>.row9'),hold=li.closest('.row9');row.querySelectorAll('button').forEach(b=>b.className='k s o');li.className='k s';row.prepend(li.closest('.nw9b')||li);hold.remove()}
  w.style.setProperty('--who',col(p));return w}
@@ -623,7 +632,7 @@ function shownWait(m,o,earlier=[]){told([m.id]);const p=String(m.from).split('/'
    row, as it waits on Team, in the day's own form (who, the words, what to do); seen or answered in either place, it is
    gone from both */
 W.asked=()=>{const V=C.view()||{};return(V.shown||[]).filter(m=>{const s=m.place?.session&&sessOf(m.place.session);return s&&s.person===me()&&s.hosted&&!s.end&&!seenNow.has(m.id)&&(String(m.from).split('/')[1]||'terminal').split('@')[0]==='terminal'}).map(m=>({...m,kind:'asked',session:m.place.session}))};
-W.askedWait=(m,proj)=>{const p=String(m.from).split('/')[0],s=sessOf(m.session),P=(C.view()?.projects||[]).find(P=>(s?.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p)),key='letin:'+p+':'+m.session,c=D.code(key),may=s&&mayWatch(s,p,me());
+W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer hears so */told([m.id]);const p=String(m.from).split('/')[0],s=sessOf(m.session),P=(C.view()?.projects||[]).find(P=>(s?.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p)),key='letin:'+p+':'+m.session,c=D.code(key),may=s&&mayWatch(s,p,me());
  const reply={id:m.id,person:p,agent:null,session:'terminal',machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:false,wait:1};
  const answer=D.btn('Answer',()=>W.start({reply,where:'project',proj}),may||!P?'k s':'k s o');
  return[h('b',{},`${p} wrote to you, ${D.when(m.at)}`),h('q',{},C.marked(m.text)),
@@ -633,7 +642,7 @@ W.askedWait=(m,proj)=>{const p=String(m.from).split('/')[0],s=sessOf(m.session),
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
    (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
 W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p));if(!P)return null;
- const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window Huddle opened`);
+ const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window`,h('span',{cls:'w9l'},' Huddle opened'));
  return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
 /* held messages refused by a program on this computer, or by another page: a trace the person sees */
 async function loadRefused(){if(Date.now()-held.refusedAt<15000)return;held.refusedAt=Date.now();try{const r=await API.refused(Date.now()-7*86400000);const rows=(r.rows||[]).filter(x=>x.by==='program'||x.by==='page_unseen'||x.by==='other_page');
@@ -669,7 +678,9 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
   /* one message written to several of your sessions at once is one message here, as in the held panel */
   const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&g.ws[0].text===w.text&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}
   const old=Math.min(...H.map(w=>w.at)),ppl=[...new Set(H.map(w=>String(w.from).split('/')[0]))],byAg=H.every(w=>!/\/terminal(@|$)/.test(String(w.from)));
-  const from=ppl.length<=3?(byAg?C.list(ppl.map(p=>p+'\u2019s agents')):C.list(ppl)):(byAg?'teammates\u2019 agents':'teammates');
+  /* each writer as they wrote: "bob's agent" for one message of one agent of theirs, "bob's agents" for more */
+  const agOf=p=>{const n=G.filter(g=>String(g.from).split('/')[0]===p).length;return p+(n===1?'\u2019s agent':'\u2019s agents')};
+  const from=ppl.length<=3?(byAg?C.list(ppl.map(agOf)):C.list(ppl)):(byAg?'teammates\u2019 agents':'teammates');
   const ss=new Map((V.sessions||[]).map(s=>[s.id,s.label||s.id]));
   const from1=byAg&&ppl.length===1?`${ppl[0]}\u2019s agent`:from;
   const t=G.length===1?`${from1} wrote to your ${C.list([...new Set(G[0].ws.map(w=>ss.get(w.session)||'session'))])} at ${D.when(G[0].at)}. It is held for you.`:`${cap(words(G.length))} messages from ${from} are held for you, the oldest since ${D.when(old)}.`;

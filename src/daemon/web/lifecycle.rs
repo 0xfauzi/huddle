@@ -320,25 +320,25 @@ impl Daemon {
     /// the page gets them only once the person confirms in Huddle's window. The window says all they do.
     fn words_for_me_window(self: &Arc<Self>, hours: u64) -> Result<ConfirmStarted> {
         let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team yet."))?;
-        let own_relay = team.meta.body.relay.is_some();
+        // four words only where the local network finds this computer (`invite`): elsewhere the long form
+        let own_relay = !self.cfg().lan();
         let what = if own_relay { "a one-time link" } else { "four words" };
         let them = if own_relay { "it" } else { "them" };
         let reach = if own_relay { String::new() } else { format!(", while {} is online", self.machine) };
         let text = super::super::confirm::ConfirmText {
             action: format!("Let another computer join {} as {}", team.shown_name(), self.person),
             body: format!(
-                "This makes {what} for another computer of yours. A computer where {them} {} used within {hours} \
-                 {}{reach} joins the team {} as {}, and counts as {}'s computer in each project {} is in. {} once. \
-                 Confirm only if you just asked for this on your Huddle page.",
-                if own_relay { "is" } else { "are" },
+                "This makes {what} for another computer of yours. A computer that uses {them} within {hours} {}{reach} \
+                 joins the team {} as {}, and counts as {}'s computer in each project {} is in. {} once.",
                 if hours == 1 { "hour" } else { "hours" },
                 team.shown_name(),
                 self.person,
                 self.person,
-                self.machine,
+                self.person,
                 if own_relay { "It works" } else { "They work" },
             ),
-            command: format!("{} page", crate::CLI),
+            // asked on the page: the code to type stands there, not in a terminal
+            command: super::super::confirm::ON_THE_PAGE.into(),
         };
         self.begin_confirm_async(
             text,

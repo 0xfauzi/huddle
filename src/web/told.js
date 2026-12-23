@@ -100,7 +100,7 @@ function go(t){const sid=sidOf(t);
  T.boot(`${t.go||'team'} ${t.key}`)}
 let pillKey='';
 function pill(){const b=document.getElementById('waits');if(!b)return;
- const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?T.waits.filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||a.at-c.at):[];
+ const on=HUD.boot?.me&&!(HUD.nav.where?.()==="start"),seen=new Set(on?drawn(true):[]),out=on?T.waits.filter(t=>!seen.has(t.key)).sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at)):[];
  if(!out.length){if(!b.hidden){b.hidden=true;b.replaceChildren();b.removeAttribute('data-fy');pillKey=''}return}
  const t=out[0],more=out.length-1,dl=t.until?`, answer by ${C.hm(t.until)}`:'',words=`${t.title}${dl||dayOf(t)}`;
  const let9=t.kind==='asks'&&t.session&&HUD.screens.write?.letIn?.(t.from,t.session),k=[words,more,let9?.dataset?.k||'',let9?.textContent||''].join('|');
@@ -110,7 +110,13 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
  /* a message says its first words too, as far as the line has room: then it is shown on this page, and its writer hears so */
  const said=t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';
  b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`},h('span',{cls:'t9'},t.title),h('span',{cls:'d9'},dl||dayOf(t)),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
- b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;if(said&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
- if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}}
+ b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
+ if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
+ fit(b)}
+/* the line stays on the header's one row, beside the tabs, whatever it holds: what it can do without goes first (how
+   many more, which its button says to a screen reader too), then the window's words get shorter; the code itself, and
+   the line's first words, stay */
+function fit(b){if(b.hidden)return;b.classList.remove('f1','f2');const t=b.querySelector(':scope>.k .t9'),over=()=>b.scrollWidth>b.clientWidth+1||!!t&&t.scrollWidth>t.clientWidth+1;if(!over())return;b.classList.add('f1');if(!over())return;b.classList.add('f2')}
+addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
 T.pill=pill;setInterval(pill,1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});
 }

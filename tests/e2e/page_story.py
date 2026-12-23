@@ -581,8 +581,8 @@ def part_live():
         P.check("letting bob watch goes through Huddle's window, which names him", "bob" in w, w)
         P.see("bob", "alice lets you watch", ms=30000)
         P.click("alice", "Close")
-        P.see("alice", "bob may watch it, so they can join it.", ms=15000)
-        P.click("alice", "Seen", within="Can I join api-claude?")  # answered by letting him watch
+        # letting him watch answers his ask: it waits no more (LEAD 7)
+        P.see("alice", "Can I join api-claude?", ms=15000, not_=True)
         P.click("bob", "Close")
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)

@@ -482,20 +482,25 @@ impl Daemon {
             } else {
                 format!("{} messages, the first to {to}.", ws.len())
             };
+            // From whom, as written: the teammate, or their agent (a session of theirs), never one for the other.
+            let agents = ws.iter().filter(|w| writer(&w.from) != who).count();
+            let by = match agents {
+                0 => who.clone(),
+                n if n == ws.len() && n == 1 => format!("{who}'s agent"),
+                n if n == ws.len() => format!("{who}'s agents"),
+                _ => format!("{who} and {who}'s agents"),
+            };
+            let title = if ws.len() == 1 {
+                format!("A message from {by} is held for you")
+            } else {
+                format!("{} messages from {by} are held for you", number(ws.len()))
+            };
             out.push(
-                Thing::new(
-                    format!("held:{who}"),
-                    "held",
-                    &who,
-                    format!("A message from {who} is held for you"),
-                    body,
-                    "team",
-                )
-                .waits(first.at)
-                .also("project"),
+                Thing::new(format!("held:{who}"), "held", &who, title, body, "team").waits(first.at).also("project"),
             );
         }
         let grants = self.grants_list(false).unwrap_or_default();
+        let mut let_in: Vec<String> = Vec::new();
         // A teammate wrote to the person themselves, or asked to be shown on their screen. Written from where a live
         // session of the person's runs, by a teammate who may not watch it yet, it asks to join it (the page's "Ask to
         // join"): it waits for the person to let them watch, and is answered once they may.
@@ -516,21 +521,10 @@ impl Daemon {
                         && g.session.as_ref().is_none_or(|id| id == &x.id || id == &x.label)
                         && (x.projects.is_empty() || x.projects.contains(&g.project))
                 });
-                // Let in: no longer asking. What they wrote waits as their message until it is seen (the same key: not
-                // told again).
+                // Let in: the ask is answered, from wherever they were let in. It waits no more, on any screen or any
+                // computer of the person's, the next morning included, and its writer hears it was seen.
                 if may {
-                    let title = format!("{by} wrote to you{}", earlier(s.at));
-                    out.push(
-                        Thing::new(
-                            format!("shown:{}", s.id),
-                            "message",
-                            &who,
-                            title,
-                            util::one_line(&s.text, 200),
-                            "team",
-                        )
-                        .waits(s.at),
-                    );
+                    let_in.push(s.id.clone());
                     continue;
                 }
                 let name =
@@ -603,6 +597,13 @@ impl Daemon {
                         .waits(first.issued_at.max(s.start))
                         .also("team"),
                 );
+            }
+        }
+        // (Marked once: seen, it is no longer in the view's `shown`.)
+        let at = util::now_ms();
+        for id in let_in {
+            if let Err(e) = self.seen_mine(&id, at) {
+                log(&format!("an ask to join that was let in could not be marked seen: {e:#}"));
             }
         }
         (out, joinable)

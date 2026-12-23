@@ -1908,6 +1908,28 @@ impl Daemon {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
+        let mut because = because;
+        // A question of the guest's turn that waited for the host goes with that turn: said where the wheel coming back
+        // is said, so that the host knows what became of it (it is cancelled, and what it asked to do is not done).
+        let whose = match st.running.as_ref().filter(|t| !t.stop).map(|t| &t.source) {
+            Some(Source::Guest { person, .. } | Source::SelfStarted { by: Some((person, _)) }) => Some(person.clone()),
+            _ => None,
+        };
+        if let (Some(whose), Some(a)) = (whose, st.pending.values().next()) {
+            let what = if a.too_large {
+                a.tool.clone()
+            } else {
+                let (shown, _) = live::shown(&a.tool, &a.input);
+                let line = crate::util::one_line(&shown, 120);
+                if a.tool == "Bash" { line } else { format!("{} {line}", a.tool) }
+            };
+            because.push_str(&format!(
+                " {} was waiting for {} to allow {what} in {whose}\u{2019}s turn: that turn was stopped, so it was not \
+                 done, and nothing waits for an answer now.",
+                if run.agent == crate::agent::CLAUDE_CODE { "Claude" } else { crate::agent::display_name(run.agent) },
+                self.person
+            ));
+        }
         if let Some(t) = st.running.as_mut()
             && matches!(t.source, Source::Guest { .. } | Source::SelfStarted { by: Some(_) })
             && !t.stop
