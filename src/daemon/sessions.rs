@@ -524,6 +524,11 @@ impl Daemon {
         if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg().off_in(d)) {
             return Ok(HookReply::default());
         }
+        // A live session Huddle runs takes no mail into its inbox: its turns' hooks hand it over.
+        let (text, ids) = self.live_run_mail(&key, &h.event)?;
+        if text.is_some() {
+            return Ok(HookReply { text, ids, ..Default::default() });
+        }
         if let Some(input) = h.activity {
             let known = {
                 let g = self.inner.lock().unwrap();
@@ -563,6 +568,30 @@ impl Daemon {
             return Ok(HookReply { content: self.content_ticket_for(e, hist), ..Default::default() });
         }
         Ok(HookReply::default())
+    }
+
+    /// The mail a live session that Huddle runs gets from its hook `event`: as a turn starts, everything waiting; mid
+    /// turn, what should interrupt. Its process refuses posts to its inbox (`live_claude`), so this is its only way.
+    fn live_run_mail(&self, key: &str, event: &str) -> Result<(Option<String>, Vec<String>)> {
+        if !matches!(event, "prompt" | "tool") || !self.live_run_key(key) {
+            return Ok((None, Vec::new()));
+        }
+        let mut g = self.inner.lock().unwrap();
+        let Some(l) = g.live.get(key) else { return Ok((None, Vec::new())) };
+        let (address, agent) = (self.addr(&l.name), l.reg.agent.clone());
+        let msgs: Vec<Message> = g
+            .pending(&address)?
+            .into_iter()
+            .filter(|m| (event != "tool" || m.wake) && !g.in_flight.contains_key(&m.id))
+            .collect();
+        if msgs.is_empty() {
+            return Ok((None, Vec::new()));
+        }
+        let ids: Vec<String> = msgs.iter().map(|m| m.id.clone()).collect();
+        for id in &ids {
+            g.in_flight.insert(id.clone(), Instant::now());
+        }
+        Ok((Some(render::for_agent(&msgs, Some(&agent), false)), ids))
     }
 
     /// A hook of an agent whose hooks keep its session alive and hand it mail; with a content ticket when a grantee

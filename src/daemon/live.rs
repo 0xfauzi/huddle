@@ -2727,6 +2727,10 @@ impl Daemon {
             }
             _ => unreachable!("only raising actions"),
         };
+        let waits_for = match &action {
+            Action::Prompt { text, .. } => Some(text.clone()),
+            _ => None,
+        };
         let text = ConfirmText { action: head.clone(), body, command: format!("{CLI} live") };
         let id = run.session.clone();
         let c = self.begin_confirm(
@@ -2741,7 +2745,11 @@ impl Daemon {
                 }
             }),
         )?;
-        run.st.lock().unwrap().window = Some((c.ticket.clone(), head));
+        let what = match &waits_for {
+            Some(t) => format!("{head}: \u{201c}{}\u{201d}", crate::util::one_line(t, 300)),
+            None => format!("{head}."),
+        };
+        run.st.lock().unwrap().window = Some((c.ticket.clone(), what));
         self.live_changed.notify_waiters();
         Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c) })
     }

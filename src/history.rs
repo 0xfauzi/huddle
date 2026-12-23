@@ -999,6 +999,10 @@ pub struct SessionView {
     /// is in it: whoever its person lets watch it in full can join it now. `live` says this computer is in it.
     #[serde(default)]
     pub hosted: bool,
+    /// Huddle runs it as a live session (here, or on a teammate's computer as its presence says): a message to it waits
+    /// for its next turn, which only its host or driver starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turns_only: bool,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
     /// in), or `files` (changed files).
     pub line: Option<Line>,
