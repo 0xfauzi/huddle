@@ -1484,6 +1484,10 @@ impl Daemon {
                         self.machines().into_iter().filter(|m| m.online).map(|m| m.endpoint).collect();
                     on.sort();
                     v["online"] = json!(on);
+                    // Rights given, taken back, dropped or run out: the rights screen draws them again.
+                    let rights: Vec<(String, crate::proto::GrantState)> =
+                        self.grants_list(true).unwrap_or_default().into_iter().map(|g| (g.id, g.state)).collect();
+                    v["rights"] = json!(rights);
                     let h = blake3::hash(&serde_json::to_vec(&v).unwrap_or_default());
                     if view_hash.is_some_and(|o| o != h) && tx.send(line(json!({ "k": "view" }))).await.is_err() {
                         return;
