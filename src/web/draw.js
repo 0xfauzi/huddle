@@ -41,7 +41,7 @@ D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,p
     (the field may be drawn again at each letter: which fields are full is kept by their label) */
  if(o.max){const said=()=>i.parentElement?.querySelector(`:scope>.max9[data-for="${CSS.escape(label)}"]`),show=on=>{let m=said();if(on&&!m&&i.parentElement){m=h('small',{cls:'max9','data-for':label,role:'status'},`${o.max} letters at most: what comes after is not kept.`);i.after(m)}else if(!on&&m)m.remove()},
    check=e=>{const full=i.value.length>=o.max||e?.type==='paste'&&(i.value.length+(e.clipboardData?.getData('text')||'').length-(i.selectionEnd-i.selectionStart))>o.max;if(full)FULL.add(label);else FULL.delete(label);show(full)};
-  i.addEventListener('input',check);i.addEventListener('paste',check);i.addEventListener('blur',()=>{FULL.delete(label);show(false)});requestAnimationFrame(()=>{if(FULL.has(label)&&i.value.length>=o.max)show(true)})}
+  i.addEventListener('input',check);i.addEventListener('paste',check);/* (it stays when the field is left: taking it away then would move what is under it as it is pressed) */requestAnimationFrame(()=>{if(FULL.has(label)&&i.value.length>=o.max)show(true)})}
  return i};
 /* the code for Huddle's window, shown where it was asked for */
 D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide

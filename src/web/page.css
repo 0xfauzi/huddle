@@ -1287,3 +1287,5 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .pn.two{white-space:normal;overflow-wrap:anywhere}
 /* a field at its last letter says so under it, while it is in use */
 .max9{display:block;margin:4px 0 0;font-size:14px;line-height:18px;color:var(--ink);font-weight:500}
+/* a name shown back in its field's place, too long for one line at 400: it wraps, on the field's line */
+.f9.ro9{display:block;height:auto;white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:20px;padding-bottom:6px;text-overflow:clip}
