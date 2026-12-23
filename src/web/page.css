@@ -734,7 +734,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .rg-cut{stroke:var(--mid)}
 /* narrow: a sentence for each person, every right in it a button */
 .rg-list p{font-size:16px;line-height:24px}
-.rg-cl{color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;padding:2px 0}
+.rg-cl{cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;padding:2px 0}
 .rg-cl.old{color:var(--mid)}
 .rg-cl[aria-pressed=true]{text-decoration-color:var(--ink);text-decoration-thickness:2px}
 .rg-list .rg-take{opacity:1;font-size:16px;text-decoration:underline;text-underline-offset:4px;padding:2px 0;margin:0}

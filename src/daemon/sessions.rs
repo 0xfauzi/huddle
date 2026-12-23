@@ -413,6 +413,14 @@ impl Daemon {
             if from_title {
                 let before = live.former.clone().unwrap_or_else(|| live.name.clone());
                 g.store.activity_pin_label(key, &super::activity::label_slug(&before), now)?;
+            } else if g.store.activity_rename_own(
+                key,
+                &self.key.public().to_string(),
+                &super::activity::label_slug(&n),
+            )? {
+                // A name someone chose: every view calls the session by it from now on, here and (by presence, which
+                // carries the label) on teammates' machines.
+                self.activity_arrived.notify_waiters();
             }
             g.store.rename(&self.person, &live.name, &n, reclaim.then_some(key))?;
             live.attached |= reclaim;
@@ -2725,6 +2733,9 @@ mod tests {
                     tier: Tier::Pull,
                     unread: 0,
                     is_me: false,
+                    activity: None,
+                    label: None,
+                    hosted: false,
                 }],
                 known: vec![kept.into()],
                 kept: vec![kept.into()],

@@ -150,6 +150,8 @@ must tell refusals apart, `why` says which (`e.why` in `api.js`).
     projects,                 // projects we are both in now
     can_give, why_not: {kind, words},    // whether a right can be given to them now, and why not:
                               // kind words (compare words first), project (no project together), many (too many on), ...
+                              // a computer that came after the words were compared is named: "bob's computer pi came
+                              // after you compared words, ..."; `rights(person)` gives these words as `why_not`, before any click
     inbound, inbound_own,     // how their agents' messages are handled here, and whether by a choice for them alone
     held, held_since          // how many of their messages wait here now, and since when
   }],
@@ -166,6 +168,8 @@ must tell refusals apart, `why` says which (`e.why` in `api.js`).
 (not one of mine here, or its repository is not in the project), `which` (the session is in several projects with them:
 send `project` too), `many`. The window then says what, to whom, over which session or project, for how long and
 until when; once confirmed the grant goes to the grantee's computers at once (their `access()` shows it as `got`).
+Giving a right the person has already, over the same sessions, makes no second one: the window says it would last until
+the later end instead, and the one there is goes on until then, on both sides, with its id.
 A refusal from the window itself (one is open, three in 10 minutes, no screen here) comes as `{error}` with no `why`.
 
 `POST /api/rights/take` works at once and answers `said`, one sentence per person and direction ("bob may no longer
@@ -245,7 +249,7 @@ the daemon's message.
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) |
+| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below) |
 | `diff`, `confirm`, `act`, `viewAct`, `goLive`, `bind`, `joinSession` | `GET /api/diff`, `GET /api/confirm`, `POST /api/act`, `POST /api/view-act`, `POST /api/start`, `POST /api/bind`, `POST /api/join` | | unchanged |
 | `projects()` | `GET /api/projects`, `GET /api/gate` | | `{projects: [{id, name, owner, mine, admins, people, machines, repos, keys, waiting, gate: {rules, approvers, wait_s}}], gate_here, repos_seen}` |
 | `projectCreate(name, repos, people)` | `POST /api/projects/create` | `{name, repos, people}` | `{said, project}` |
@@ -501,6 +505,14 @@ it.
   socket: `huddle reject`, an agent's shell). `text` is `null` once history no longer keeps it; the rest stays 30 days
   whatever history keeps. Refusing one held message from the session's box (`viewAct({act: 'held', pass: false})`) is at
   once too, and answers `{said}`.
+- **Which session wrote, which it went to**: each message in `view.messages` has `from_session` and `to_session`, the
+  activity ids of the sessions it went between, as `view.sessions` has them. A teammate's session is named only where
+  its Huddle told this one of it (a session in a project you share, as its presence gives it) and this computer holds
+  its activity: else `null`. `writeTo()`'s sessions carry the same `session` id (`activity`, `label` on the wire). A
+  message an agent read with `check_inbox` is `handed_to_agent` on the sender's page too, from whichever of the
+  sender's computers sent it.
+- **Names**: a session renamed with `huddle status --name` (by its person, or by its agent) goes by the new name in
+  `view()`, `days()`, `writeTo()` and the messages, here and on teammates' pages, at once.
 - **`view()` adds** `view.shown: [{id, why, session, from, from_session, to, text, files, at, reply_to, answers}]`:
   messages for the person themselves, until `seen(id)` or answered. `why`: `screen` (its sender asked for it to be
   shown on this person's screen; it went to `session`'s agent too) or `to_you` (written to this person's own mailbox,
