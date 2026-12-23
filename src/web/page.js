@@ -436,7 +436,8 @@ function share(sid,g){const r=READY[sid]||{},n=r.earlier||0;if(!r.history)return
  return h('div',{},h('div',{cls:'wopt share'},h('span',{},'People who join see it'),opt('start',`from its start (${plural(n,'earlier turn')})`),opt('now','from now')),g('From its start: each turn\u2019s prompt, the last reply, each tool\u2019s command or input (for a file written or edited, the text written, up to 4,000 characters) and the changed file names with line counts.'))}
 async function goLive(sid){try{const r=await API.goLive(sid,SHARE.get(sid)==='now');if(r.confirm)showCode(sid,r.confirm)}catch(e){alert9(e.message)}}
 async function bind(sid){try{const r=await API.bind(sid);if(r.confirm)showCode(sid,r.confirm)}catch(e){problem(e.message)}}
-async function joinSession(host,label){say(`Asking to join ${label}\u2026`);try{const r=await API.joinSession(host,label);if(r.joined&&!r.joined.joined)alert9(`Not joined: ${r.joined.why||'no reason given'}.`);else{say(`You joined ${label}.`);refetch(300)}}catch(e){alert9(e.message)}}
+/* why a join failed is said under the button that asked, as every failure is (failed) */
+async function joinSession(host,label){say(`Asking to join ${label}\u2026`);try{const r=await API.joinSession(host,label);if(r.joined&&!r.joined.joined)failed('join',`Not joined: ${r.joined.why||'no reason given'}.`);else{say(`You joined ${label}.`);refetch(300)}}catch(e){failed('join',e.message)}}
 function halt(){act({act:'stop'})}
 function take(){const p=S.driver;act({act:'take'},()=>{/* the button pressed goes away when the row is drawn again: the focus goes to what stands in its place, not to the page's top */let n=0;const f=()=>{const a=document.activeElement;if(a&&a!==document.body&&a.isConnected&&a.id!=='take')return;($(`#ends [data-p="${CSS.escape(p)}"] button`)||$('#ends button'))?.focus();if(++n<12)setTimeout(f,150)};setTimeout(f,150)})}
 function giveBack(){act({act:'give_back'})}

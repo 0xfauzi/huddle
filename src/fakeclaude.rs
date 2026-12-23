@@ -113,7 +113,7 @@ impl Fake {
                 return;
             }
         }
-        let reply = format!("fake reply to: {}", text.chars().take(60).collect::<String>());
+        let reply = format!("fake reply to: {}", replied_to(text));
         self.hook("stop", "Stop", json!({ "last_assistant_message": reply, "stop_hook_active": false }));
         self.log(json!({ "turn_end": true }));
     }
@@ -587,7 +587,7 @@ impl Stream {
                 break;
             }
         }
-        let reply = format!("fake reply to: {}", text.chars().take(60).collect::<String>());
+        let reply = format!("fake reply to: {}", replied_to(text));
         if ended == Ended::Done {
             self.assistant(json!([{ "type": "text", "text": reply }]));
             self.hook("stop", "Stop", json!({ "last_assistant_message": reply, "stop_hook_active": false }));
@@ -735,4 +735,14 @@ pub fn run_stream(args: &[String]) {
     s.hook("session-end", "SessionEnd", json!({ "reason": "other" }));
     s.note("ended", &json!(null));
     let _ = std::fs::remove_file(&entry);
+}
+
+/// What the fake answers about: the first 60 characters of the turn's text, or of a teammate's message in it (a
+/// `<huddle-message>` frame, whose sender's address is for the agent, not for the page that shows the answer).
+fn replied_to(text: &str) -> String {
+    let t = match text.strip_prefix("<huddle-message ").and_then(|r| r.split_once(">\n")) {
+        Some((_, body)) => body,
+        None => text,
+    };
+    t.chars().take(60).collect()
 }
