@@ -110,11 +110,16 @@ D.dist=(i,j)=>DISTN[i][j];
    of D.NEXT (the prototype's order, each hue the farthest from those before it), never a copy of one. Once all are taken, the
    one used least, far from the two who joined just before and from whoever let them in. A neighbour
    still closer than NEAR gets a pattern the close neighbour does not have. */
-D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
+D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0),passed=new Set();
  order.forEach((n,i)=>{const nb=[order[i-1],order[i-2],parent[n]].filter(x=>x&&out[x]);
   let best=fixed[n]??null;
-  /* while a colour is left that nobody has: the next of D.NEXT nobody has, else the farthest from all those given */
-  if(best==null)best=D.NEXT.find(c=>!used[c])??null;
+  /* while a colour is left that nobody has: the next of D.NEXT nobody has, else the farthest from all those given.
+     A hue of D.NEXT closer than D.APART to one already given (the first eight are fixed, so --p15 meets gus's --p5) is
+     passed over for good, and this person takes the hue of the later ones nearest to it that stands clear of all. */
+  if(best==null){const given=used.map((u,c)=>u?c:-1).filter(c=>c>=0),clear=c=>given.every(g=>DE[c][g]>=D.APART);
+   for(const c of D.NEXT){if(used[c]||passed.has(c))continue;if(clear(c)){best=c;break}passed.add(c);
+    const more=D.NEXT.slice(D.PROTO).filter(m=>!used[m]&&!passed.has(m)&&m!==c&&clear(m)).sort((a,b)=>DE[a][c]-DE[b][c]);
+    if(more.length&&D.NEXT.indexOf(c)<D.PROTO){best=more[0];break}}}
   if(best==null&&used.some(u=>!u)){let far=-1;const given=used.map((u,c)=>u?c:-1).filter(c=>c>=0);for(let c=0;c<NC;c++){if(used[c])continue;const m=given.length?Math.min(...given.map(g=>DE[c][g])):99;if(m>far+1e-9){far=m;best=c}}}
   if(best==null){let score=-1e9;for(let c=0;c<NC;c++){const mn=nb.length?Math.min(...nb.map(x=>DISTN[c][out[x].c]+(x===order[i-1]?0:4))):99,mc=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c])):99;
     const s=-used[c]*100+Math.min(mn,18)-(mc<2?4:0);if(s>score){score=s;best=c}}}
@@ -125,6 +130,9 @@ D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
    kim orchid, lena light blue, then deep teal, magenta, slate violet, rust, dark green, rose, olive, indigo, uma plum;
    then the five found later. (A colour fixed to a person, the first eight, is never offered again.) */
 D.NEXT=[8,9,12,15,10,18,13,20,16,11,17,14,19,21,22,23];
+/* D.PROTO: how many of D.NEXT the prototype's twenty uses. D.APART: the closest two people of the prototype's twenty stand
+   (dana and tao, CIEDE2000 as D.de measures): no hue given from the ninth on comes closer than that to one given before. */
+D.PROTO=12;D.APART=3.7;
 D.LOOK={};
 /* Each person's one colour, the same on every screen and on every teammate's page: given in the order people joined the
    team (the signed member list, the same on every computer), each far from the two who joined before and from whoever
@@ -340,7 +348,10 @@ D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
   const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:`stroke:${c};stroke-width:4`})]:[];
   return{line,end,d}}
  const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),k=(ye-ys)*.5,d=`M${f1(a.x)} ${f1(ys)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
- const line=[sv('path',{d,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
+ /* (the paper edge starts its own half width clear of the sender's strand, so its round end meets the strand's edge and
+    never cuts through a strand thinner than itself, a hair at 400; the thread itself stands on the strand) */
+ const hr=3*(down?1:-1),dh=`M${f1(a.x)} ${f1(ys+hr)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
+ const line=[sv('path',{d:dh,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
  const end=o.held?[D.wait(b.x,b.y,{hw:b.hw,M})]:[tag(sv('circle',{cx:f1(b.x),cy:f1(b.y),r:M.dot,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')];
  return{line,end,d}};
 /* SHARED-FILE THREAD: one file changed in two sessions. Grey and straight between the two strands at x, from the edge
