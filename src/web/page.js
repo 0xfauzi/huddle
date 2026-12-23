@@ -318,6 +318,8 @@ function draw(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$('
     person types, on a busy team or a busy computer, used to drop the rest of what they typed) */
  if(U.level==='project'||!U.sid){const a=document.activeElement,k=a?.dataset?.k,sel=k&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;project(resize);
   if(k&&!a.isConnected){const n=$('#proj').querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}return}
+ /* a session that is not live, with something of follow.js to do on it: drawn there */
+ if(U.level==='session'&&HUD.screens.sess?.takes?.(U.sid)){PLACE='sess';HUD.screens.sess.open({sid:U.sid});return draw(resize)}
  if($('#msg'))DRAFT.set(S?.sid,$('#msg').value);
  S=model(U.sid);if(!S.turns.some(t=>t.id===U.sel))U.sel=S.turns.at(-1)?.id||null;if(!U.sel&&U.level!=='session')U.level='session';
  if(S.st!=='view'||!CODES.has(S.sid)){}
@@ -542,6 +544,7 @@ function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9
  else if(w0.kind==='approval'&&HUD.screens.day.refusing(w0.id))e=HUD.screens.day.refuseBox(w0);
  else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:an&&!again?done9():[again?closed9():null,two9(b9(again?'Open the window again':'Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))]];
  else if(w0.kind==='gate')e=HUD.screens.day.gateWait(w0);
+ else if(/^(hosted|halt|leftover)$/.test(w0.kind))e=HUD.screens.sess?.dayWait(w0,s)||null;
  return e}
 function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';
  const ps=PROJ(),P=ps.find(p=>p.name===U.proj)||ps[0];U.proj=P.name;if(entering||V.dataset.p!==P.name)$('#scroll').scrollTop=0;heads();const wf=document.activeElement?.id==='wmsg'?$('#wmsg').selectionStart:-1;if($('#wmsg'))WR=$('#wmsg').value;
@@ -554,7 +557,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
   const sx=X(mins(x.start)),late=!sm&&!G&&sx>cw*.3,cnt=withS(s.id).length,op=()=>{if(in9){from=V.querySelector(`[data-s="${CSS.escape(s.id)}"] svg`)?.getBoundingClientRect()||null;openSession(s.id)}else{U.said1=U.said1===s.id?null:s.id;project()}},g=h('section',{cls:'sess'+(x.live?' live':''),'data-s':s.id,'aria-label':lab(s)});
   const st=small(x,sm?W-pad*2:cw,X,k);st.style.position='absolute';st.style.left='0';st.style.top=yc-30*k+'px';
   const where=`${agentName(s.agent)} on ${hostMe?'your':s.person+'\u2019s'} computer${s.branch?', on '+s.branch:''}`;
-  const meta=h('small',{},where,cnt||!hostMe?', ':'',cnt||!hostMe?h('button',{cls:'tk','aria-expanded':String(U.side?.talk===s.id),on:()=>U.side?.talk===s.id?(U.side=null,project()):open9({talk:s.id})},cnt?plural(cnt,'message'):'Write'):null);
+  const meta=h('small',{},where,HUD.screens.sess?.dayWords?.(s),cnt||!hostMe?', ':'',cnt||!hostMe?h('button',{cls:'tk','aria-expanded':String(U.side?.talk===s.id),on:()=>U.side?.talk===s.id?(U.side=null,project()):open9({talk:s.id})},cnt?plural(cnt,'message'):'Write'):null);
   const lb=h('div',{cls:'lb'+(late?' late':'')},h('button',{cls:'nm9',on:op},lab(s)),h('p',{},marked(x.line||'')),meta,U.said1===s.id?h('small',{cls:'not9'},'You are not in this session. Huddle shows only when it ran and what it changed.'):null);
   if(G){lb.classList.add('gut');lb.style.left='0';lb.style.top=yc+'px';lb.style.width=G-28+'px'}else if(late){lb.style.right=W-pad*2-sx+(x.marks?14:12+9*k)+'px';lb.style.top=yc+'px';lb.style.width=Math.min(330,sx-36)+'px'}else{lb.style.left='0';lb.style.top=yc-(sm?24:33*k)+'px';lb.style.width=(sm?W-pad*2:Math.min(560,cw*.6))+'px'}
   if(cnt){lb.onmouseenter=()=>cv.lit?.(withS(s.id).map(m=>String(m.id)));lb.onmouseleave=()=>cv.lit?.(U.side?.talk?withS(U.side.talk).map(m=>String(m.id)):null)}
@@ -597,17 +600,17 @@ async function viewAct(a,where){try{const r=await API.viewAct(a);if(r.confirm)sh
 /* the header's one black button: things that wait for this person and are out of sight */
 function waits(){const b=$('#waits');const all=[...document.querySelectorAll('#proj .en[data-w]')];const sc=$('#scroll').getBoundingClientRect();const off=all.filter(e=>{const r=e.getBoundingClientRect();return r.bottom<sc.top+40||r.top>sc.bottom-40}),nw=off.reduce((a,e)=>a+Math.max(1,e.querySelectorAll(':scope>.w9a').length),0);b.hidden=!off.length||U.level!=='project';if(off.length){b.textContent=nw===1?'One more thing waits for you':`${nw} more things wait for you`;b.onclick=()=>off[0].scrollIntoView({block:'center',behavior:still.matches?'auto':'smooth'})}}
 $('#scroll').addEventListener('scroll',()=>{if(U.level==='project')waits()},{passive:true});
-function openSession(id){if(U.sid!==id){U.sid=id;U.sel=null;U.pick=null;opened=false}U.level='session';draw();load()}
+function openSession(id){if(HUD.screens.sess?.takes?.(id)){U.sid=id;U.level='session';HUD.nav.place('sess',{sid:id});return}if(U.sid!==id){U.sid=id;U.sel=null;U.pick=null;opened=false}U.level='session';draw();load()}
 
 const tick1=()=>{if(U.level==='project'||!S)return;const wt=$('.wt'),t=last();if(wt&&t.since){const s=Math.max(0,Math.floor((Date.now()-t.since)/1000));wt.textContent=`${Math.floor(s/60)}:${two(s%60)}`}const gl=$('.gate .left');if(gl&&S.req?.deadline){const s=Math.max(0,Math.floor((S.req.deadline-Date.now())/1000)),tot=Math.max(1,(S.req.deadline-S.req.at)/1000);gl.textContent=`${Math.floor(s/60)}:${two(s%60)} left`;gl.nextSibling.style.setProperty('--left',Math.min(1,s/tot))}const w=$('.wait');if(w&&S.req){const s=Math.max(0,Math.floor((Date.now()-S.req.at)/1000));w.textContent=`${Math.floor(s/60)}:${two(s%60)}`;w.setAttribute('aria-label','Waiting '+w.textContent)}};setInterval(tick1,1000);
 $('#leave').onclick=()=>endIt();
-$('#zoom').onclick=e=>{const z=e.target.dataset.z;if(!z)return;if(z==='team'){HUD.nav.place('team');return}if(z==='project'){PLACE=null;go('project');return}PLACE=null;if(!U.sid)return;if(U.level==='project'){from=$(`#proj [data-s="${CSS.escape(U.sid)}"] svg`)?.getBoundingClientRect()||null}go(z,z==='turn'||z==='file'?U.sel||S?.turns.at(-1)?.id:null)};
+$('#zoom').onclick=e=>{const z=e.target.dataset.z;if(!z)return;if(z==='team'){HUD.nav.place('team');return}if(z==='project'){PLACE=null;go('project');return}if(PLACE==='sess'&&z==='session')return;PLACE=null;if(!U.sid)return;if(U.level==='project'){from=$(`#proj [data-s="${CSS.escape(U.sid)}"] svg`)?.getBoundingClientRect()||null}go(z,z==='turn'||z==='file'?U.sel||S?.turns.at(-1)?.id:null)};
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName))return;if(U.level==='session'&&S&&/^Arrow(Left|Right)$/.test(e.key)&&S.turns.length>14){setHot(Math.max(1,Math.min(S.turns.length,(hot||S.turns.length)+(e.key==='ArrowLeft'?-1:1))));e.preventDefault();return}if(U.level==='session'&&hot&&e.key==='Enter'&&document.activeElement===document.body){go('turn',hot);return}const o=['project','session','turn','file'],i=o.indexOf(U.level);if(e.key==='Escape'||e.key==='-')i&&go(o[i-1]);if((e.key==='+'||e.key==='=')&&U.sid)i<3&&go(o[i+1],U.sel||S?.turns.at(-1)?.id);if(i>1&&e.key==='ArrowLeft'&&U.sel>1)go(U.level,U.sel-1);if(i>1&&e.key==='ArrowRight'&&S&&U.sel<S.turns.length)go(U.level,U.sel+1)});
 addEventListener('beforeunload',e=>{if([...LIVE.values()].some(L=>!L.ended)||[...DRAFT.values()].some(Boolean)||WR){e.preventDefault()}});
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
 HUD.core={$,h,sv,say,vis,vist,marked,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
- me:()=>ME,view:()=>VIEW,openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
+ me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},openSide:o=>open9(o),side:()=>U.side,closeSide:()=>{U.side=null;project()},proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
 HUD.nav={
  /* a place of the new screens ('start', 'team', 'computer'), or null for the project day and the session */
  place(p,o){PLACE=p;if(p)HUD.screens[p].open?.(o||{});else U.level='project';$('#scroll').scrollTop=0;draw()},
