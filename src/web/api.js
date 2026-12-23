@@ -47,7 +47,7 @@ const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()}
 const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
 /* GET /api/people: people and their computers, as the screens read them */
 function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
-  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,lastVia:c.last_link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,
    /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
@@ -167,7 +167,7 @@ HUD.api={
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,byUp:A.byUp,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
    folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
    /* how this computer reaches each other computer of the team now: directly, through the relay, or not (offline) */
-   net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,rtt:m.rtt,since:m.since,compared:m.compared}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+   net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,lastVia:m.lastVia,rtt:m.rtt,since:m.since,compared:m.compared}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
  /* the files connecting each agent found here would change, by a dry run: {id: [line]} */
  agentFiles:async()=>(await get('/api/agents/files')).files||{},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),

@@ -32,10 +32,24 @@ D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.m
  if(pickOpen===key)queueMicrotask(()=>open(!document.activeElement||document.activeElement===document.body));
  return s};
 /* a number inside a sentence, saved when it changes */
-D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),value:String(val),inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
- i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')i.blur()};i.onchange=()=>{const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=String(val);C.say(`Between ${o.min} and ${o.max}.`);return}onSave(v)};return i};
+/* what is being typed in a number, kept across a redraw (one that lands while it is typed, after another number was
+   saved, would put the old number back and lose it); dropped once saved, or once the number it was typed over changed */
+D.numDraft={};
+D.num=(val,label,onSave,o={})=>{const was=String(val),d=D.numDraft[label];let done=false;
+ const i=h('input',{cls:'num9'+(o.wide?' w':''),value:d&&d.from===was?d.v:was,inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
+ const commit=()=>{if(done)return;delete D.numDraft[label];if(i.value===was)return;const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=was;C.say(`Between ${o.min} and ${o.max}.`);return}done=true;onSave(v)};
+ i.oninput=()=>{D.numDraft[label]={v:i.value,from:was}};
+ /* Enter saves: the text may have been put back by a redraw, which the browser does not count as a change */
+ i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){commit();i.blur()}};i.onchange=commit;return i};
 /* a field, typed where its words will live */
-D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);return i};
+const FULL=new Set();
+D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);
+ /* at its last letter the field says so, under it, instead of dropping what is typed or pasted after it without a word
+    (the field may be drawn again at each letter: which fields are full is kept by their label) */
+ if(o.max){const said=()=>i.parentElement?.querySelector(`:scope>.max9[data-for="${CSS.escape(label)}"]`),show=on=>{let m=said();if(on&&!m&&i.parentElement){m=h('small',{cls:'max9','data-for':label,role:'status'},`${o.max} letters at most: what comes after is not kept.`);i.after(m)}else if(!on&&m)m.remove()},
+   check=e=>{const full=i.value.length>=o.max||e?.type==='paste'&&(i.value.length+(e.clipboardData?.getData('text')||'').length-(i.selectionEnd-i.selectionStart))>o.max;if(full)FULL.add(label);else FULL.delete(label);show(full)};
+  i.addEventListener('input',check);i.addEventListener('paste',check);/* (it stays when the field is left: taking it away then would move what is under it as it is pressed) */requestAnimationFrame(()=>{if(FULL.has(label)&&i.value.length>=o.max)show(true)})}
+ return i};
 /* the code for Huddle's window, shown where it was asked for */
 D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
    the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));
@@ -52,7 +66,7 @@ D.sure=(q,more,yes,doIt,keep,onKeep,win)=>{const a=document.activeElement;if(!SU
    {ok, said, confirm, restart, error, why}. */
 D.ask=async(key,p)=>{try{const r=await p;if(r.confirm){C.showCode(key,r.confirm,r.said);return{ok:true,confirm:r.confirm,...r}}
  if(r.restart){HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}if(r.said)C.say(r.said);return{ok:true,...r}}
- catch(e){C.say(e.message);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
+ catch(e){C.say(e.message);C.failed?.(key,e.message);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
 /* Huddle's window: whatever gives rights or changes what reaches this computer is confirmed there, by the person at
    this computer. Where it cannot open (a server, a workspace with no screen), the screen says so once, before anything
    is started (winNote), and each action that needs it says so in the same words, and cannot be pressed (win). */

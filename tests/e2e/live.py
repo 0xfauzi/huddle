@@ -1004,9 +1004,12 @@ try:
             return None
         check("bob's machine keeps the change's shape", until(lambda: bob_shape(), 30), str(bob_shape()))
         sh = bob_shape() or ""
-        check("the shape is numbers only: the secret's line by its indent and length, the change as removed and added",
-              re.fullmatch(r"([-+=]\d{1,2}\.\d{1,3}|~)( ([-+=]\d{1,2}\.\d{1,3}|~))*", sh)
-              and f"=4.{len('secret = ' + MARK['SH'])}" in sh and "-0.5" in sh and "+0.6" in sh, sh)
+        # (a part of the change starts with its line before and after, `@1.1`, for the guest's line numbers)
+        check("the shape is numbers only: where each part starts, the secret's line by its indent and length, the change "
+              "as removed and added",
+              re.fullmatch(r"(@\d{1,7}\.\d{1,7}|[-+=]\d{1,2}\.\d{1,3}|~)( (@\d{1,7}\.\d{1,7}|[-+=]\d{1,2}\.\d{1,3}|~))*", sh)
+              and sh.startswith("@1.1 ") and f"=4.{len('secret = ' + MARK['SH'])}" in sh and "-0.5" in sh and "+0.6" in sh,
+              sh)
         leaked = [os.path.join(r, f) for r, _, fs in os.walk(H["bob"]) for f in fs
                   if os.path.isfile(os.path.join(r, f)) and MARK["SH"].encode() in open(os.path.join(r, f), "rb").read()]
         check("no text of the file is anywhere on bob's machine", not leaked, str(leaked))

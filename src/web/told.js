@@ -26,12 +26,17 @@ function tab(){const n=T.waits.length;document.title=n?`(${n}) Huddle`:'Huddle';
 /* what the screen in view says itself: the wheel, on the session's own page (page.js: "You drive now.") */
 const saysItself=t=>t.kind==='wheel'&&document.visibilityState==='visible'&&t.places.includes(place());
 
+/* what was said of things that wait: once none of them waits any more (answered, seen), the words leave the screen
+   reader's line too, so that it never reads one as still waiting */
+let saidOf=null;
 T.got=m=>{
  T.waits=m.waits||[];T.quiet=m.quiet_until||null;tab();
+ if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.title))el.textContent='';saidOf=null}
  const fresh=(m.new||[]).filter(t=>t.seq>T.said);T.said=Math.max(T.said,m.seq||0);
  /* where the screen in view draws it, its words are there to read: the title is said, not the words again */
  const here=t=>document.visibilityState==='visible'&&t.places.includes(place());
  const say=fresh.filter(t=>!saysItself(t)).map(t=>here(t)?{...t,body:t.kind==='join'?'It waits for you to join.':''}:t.kind==='join'?{...t,body:'It runs now and waits for you to join.'}:t);
+ if(say.length&&say.every(t=>t.waits))saidOf={keys:say.map(t=>t.key),title:say[0].title};else if(say.length)saidOf=null;
  if(say.length)C.say(say.length===1?`${say[0].title}.${say[0].body?' '+say[0].body:''}`:`${say.length} things for you. ${say.slice(0,3).map(t=>t.title).join('. ')}.${say.length>3?` And ${say.length-3} more.`:''}`);
  /* drawn at once: the screen in view reads Huddle again now */
  C.refetch(0);HUD.screens[HUD.nav.where()]?.refresh?.()

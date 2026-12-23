@@ -25,7 +25,10 @@ S.open=o=>{ui.open=o.open||null;ui.sure=null;load()};
 S.refresh=()=>load();
 /* the head as on the Team page: the team, how many are in it and how many are here; pressing it goes back to the Team */
 S.head=()=>{const t=HUD.state?.team,P=M?.people,n=P?.n,here=P?.here;C.$('#where').before(h('nav',{id:'plist','aria-label':'Team'},h('button',{cls:'c9h','aria-pressed':'false',on:()=>HUD.nav.place('team')},h('b',{},t?.name||'Team'),h('span',{cls:'sr'},', '),h('span',{},!P?'This computer':n===1?'1 person':`${n} people, ${here===n?(n===2?'both':'all')+' here':here+' here'}`))))};
-S.confirmed=(where,s)=>{if(where.startsWith('set:')&&s.state==='confirmed'){ui.saved=where.slice(4);ui.less=false}if(where.startsWith('set:')&&s.state!=='confirmed')ui.saved=null;if(where.startsWith('agent:'))ui.connecting=null;if(where==='fix')Doc=null;load(where==='fix'||where==='service'||where.startsWith('agent:'))};
+S.confirmed=(where,s)=>{/* the relay change refused after the window (a teammate could not reach it): said where it was asked, with who */if(where==='relay'){if(s.state==='confirmed'){ui.relayEdit=false;ui.rel=null;ui.relaySaid=null}
+  /* Huddle starts again by itself once the team's relay changed, and its window goes with it: whether the window was
+     answered first is read from the relay the team uses now (true: this screen says it itself) */
+  else if(s.state==='unavailable'&&ui.rel?.kind){relayAfter(ui.rel);return true}else ui.relaySaid=s.message||null}if(where.startsWith('set:')&&s.state==='confirmed'){ui.saved=where.slice(4);ui.less=false}if(where.startsWith('set:')&&s.state!=='confirmed')ui.saved=null;if(where.startsWith('agent:'))ui.connecting=null;if(where==='fix')Doc=null;load(where==='fix'||where==='service'||where.startsWith('agent:'))};
 const said=(k,t)=>{ui.said[k]=t;C.redraw()};
 /* a change starts: the last note goes, as it no longer says what is true. Saved at once, a setting that shares
    something shares less (more goes through Huddle's window), and says so; confirmed in the window, it says Saved. A
@@ -47,7 +50,7 @@ const sentNW=p=>{if(NW.length){const v=NW.length>1||/^more /.test(NW[0])?'need':
 /* Where Huddle's window cannot open here, what would show teammates more cannot be chosen, and the sentence says so
    before anything is pressed: the choice that needs the window is left out, and a number cannot be raised. */
 const NOWIN=()=>HUD.state?.window?.ok===false;
-let NW=[],NWsaid=false;const needs=t=>{if(!NW.includes(t))NW.push(t);return null};
+let NW=[],NWsaid=false;/* the window is named in full once on the screen; after that, "needs the window too" */const nwSay=t=>{const w=NWsaid?`${t} needs the window too.`:`${t} needs Huddle\u2019s window, which cannot open on this computer.`;NWsaid=true;return w};const needs=t=>{if(!NW.includes(t))NW.push(t);return null};
 /* A choice in a sentence: the chosen words underlined. Pressed, the other choices stand on their own line under the
    sentence, as underlined words, so the sentence keeps its period beside the value. Open, it stays open when the screen
    is drawn again, until the person chooses or presses the words again (Escape closes it). */
@@ -189,7 +192,7 @@ function agentsLay(box){box.replaceChildren();
   if(state==='half'){const kn=a.connected_at&&a.connected_at>c.days[0].at,xf=kn?c.XA(a.connected_at):c.x0;gM.append(D.hair(xf,c.nowX-6,ty,me));if(kn)gT.append(D.pin(xf,ty,me,{r:3.2}));gT.append(D.ring(c.nowX,ty,me,{r:4.6}));
    txt=(a.connected_at?`Connected ${D.today(a.connected_at)?'at':'on'} ${D.when(a.connected_at)}. `:'')+unfinished(a)}
   if(state==='conn'){gM.append(D.hair(c.nowX-60,c.nowX-6,ty,null,{col:'var(--bar)'}));gT.append(D.ring(c.nowX,ty,me,{r:4.6}))}
-  const cnt=t=>NOWIN()?h('span',{cls:'nwn'},'Connecting needs Huddle\u2019s window, which cannot open on this computer.'):D.lnk(t,()=>{ui.connecting=a.id;connect(a)},{'aria-label':'Connect '+a.name});
+  const cnt=t=>NOWIN()?h('span',{cls:'nwn'},nwSay('Connecting')):D.lnk(t,()=>{ui.connecting=a.id;connect(a)},{'aria-label':'Connect '+a.name});
   if(state==='found'){nm.append(h('span',{cls:'agx'},'Found here. ',cnt('Connect')));below=y+44}
   if(txt){const tp=D.at(h('p',{cls:'agt'+(state==='half'?' w':'')},h('span',{},txt,broke&&a.state==='found'?[' Huddle\u2019s entries are gone from its settings. ',cnt('Connect it again')]:null)),c.x0,ty+12,{w:Math.min(560,xe-c.x0)});box.append(tp);below=ty+12+tp.offsetHeight}
   if(state==='conn'){const rows=willRows(a,ui.will[a.id]),cc=D.at(h('div',{cls:'agc'},rows.length?h('ul',{cls:'chg'},rows.map(([c,t])=>h('li',{},h('code',{cls:'mono'},c),h('span',{},t)))):null,
@@ -233,7 +236,7 @@ async function connect(a){ui.said['agent:'+a.id]=null;C.redraw();const r=await D
 /* folders kept off the network */
 function folders(){const s=M.settings,b=h('div',{cls:'fold9'});
  if(s.folders_off.length)b.append(h('p',{cls:'sent2'},'Sessions in these folders stay off the network:'));
- for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?h('span',{cls:'nwn'},'Putting it back needs Huddle\u2019s window, which cannot open on this computer.'):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load(false)},{'aria-label':`Put ${f} back on the network`})))}
+ for(const f of s.folders_off){const k='folder:'+f,cd=D.code('set:'+k);b.append(h('p',{cls:'fl'},h('span',{cls:'mono'},f),' ',cd?D.wcode(cd.code,`Sessions in ${f} would show to teammates in your projects again.`,()=>D.hide('set:'+k)):NOWIN()?h('span',{cls:'nwn'},nwSay('Putting it back')):D.lnk('Put it back',async()=>{const r=await D.ask('set:'+k,API.folderOn(f));if(r.ok&&!r.confirm)load(false)},{'aria-label':`Put ${f} back on the network`})))}
  const seen=(M.folders_seen||[]).filter(f=>!s.folders_off.includes(f));
  b.append(h('p',{cls:'sent2'+(s.folders_off.length?' m9t':'')},s.folders_off.length?'Keep another folder off.'+(seen.length?' Folders your sessions ran in:':''):'Keep a folder off the network'+(seen.length?'. Folders your sessions ran in:':':')));
  if(seen.length)b.append(h('div',{cls:'opts9 big',role:'group','aria-label':'Folders your sessions ran in'},seen.map(f=>h('button',{cls:'mono','aria-pressed':String(ui.folderPick===f),on:()=>{ui.folderPick=f;ui.folderTyped='';C.redraw()}},f))));
@@ -253,7 +256,7 @@ function health(){const b=h('div',{});
  if(P.length){b.append(h('p',{cls:'sent2'},`Checked ${C.hm(Doc.at)}. ${waits(P.length)} for you.`));
   for(const x of P)b.append(h('div',{cls:'tm-wait hw9'},h('p',{},...x.say),x.btn))
   const low=t=>/^(It|Its|This|That|The|They)\b/.test(t)?t[0].toLowerCase()+t.slice(1):t;
-  const said=un.slice(0,3).map(c=>UNSAID[String(c.title).toLowerCase()]||(()=>{const dt=plain(c.detail);return(name(c.title)+(dt?(whose(c.title)?' ':'; ')+low(dt):'')).replace(/([^.])$/,'$1.')})()).join(' ')+(un.length>3?` ${C.plural(un.length-3,'other check')} could not be made either.`:'');
+  const said=un.slice(0,3).map(c=>UNSAID[String(c.title).toLowerCase()]||(()=>{const dt=plain(c.detail);/* the workspace's state folder: where it is, and what is not known of it */if(/^state$/i.test(c.title))return`Huddle keeps its state in ${dt.replace(/;\s*/,'. ').replace(/^(.)/,'$1')}`.replace(/\. ([a-z])/,(m,x)=>'. '+x.toUpperCase()).replace(/([^.])$/,'$1.');return(name(c.title)+(dt?(whose(c.title)?' ':'; ')+low(dt):'')).replace(/([^.])$/,'$1.')})()).join(' ')+(un.length>3?` ${C.plural(un.length-3,'other check')} could not be made either.`:'');
   b.append(h('p',{cls:'sent2 m'},said?said+' ':'',bad.length+un.length<Doc.checks.length?'Everything else works. ':'',all));return b}
  b.append(sent(`Checked ${C.hm(Doc.at)}. Everything works${un.length?`, but ${C.plural(un.length,'check')} could not be made`:''}. `,D.lnk('Check again',checkAgain)),h('p',{cls:'sent2 m6'},all));return b}
 /* The problems, each once, as the prototype says them: a sentence with its one button. An agent's checks (its hooks, its
@@ -292,7 +295,8 @@ function tidy(d){if(!d?.checks)return d;for(const c of d.checks){const t=String(
   /* no agent here is connected yet: that none has reached Huddle is no news, and the agents' rows say Connect */
   if(/^hook events$/i.test(t)&&c.state==='unknown'&&!(M?.agents||[]).some(a=>a.state==='connected'||a.state==='unfinished'||(a.spans||[]).length)){c.state='info';continue}
   if(c.state==='problem'&&whose(t)&&/^not connected/.test(String(c.detail||''))){const mc=t.split('/')[1],n=(M?.net||[]).find(x=>x.machine===mc);
-   c.state='unknown';c.todo=null;c.detail=`did not answer; it is offline${n?.since?` since ${C.hm(n.since)}`:''}, so that says nothing about the network`}
+   const rl=HUD.state?.team?.relay||HUD.state?.relay,cut=n?.lastVia==='relay'&&rl&&rl.kind!=='none'&&rl.reached===false;
+   c.state='unknown';c.todo=null;c.detail=cut?`not reached: it came through the relay, which this computer cannot reach now`:`did not answer; it is offline${n?.since?` since ${C.hm(n.since)}`:''}, so that says nothing about the network`}
   else if(c.state==='unknown'&&/: hosted by$/i.test(t))c.state='info';
   /* the daemon's relay is off because the relay's own line above is a problem: that line says it, once */
   else if(c.state==='problem'&&/^daemon.s relay$/i.test(t)&&d.checks.some(k=>k.state==='problem'&&/^relay /i.test(String(k.title||''))))c.state='info'}
@@ -352,12 +356,13 @@ function listed(all){const out=[],agents=new Map(),worst=(a,b)=>({problem:0,unkn
    if(r&&c.state==='ok'&&where)r.line=r.line.replace(/\.$/,/^run /.test(where)?'; it ran headless.':`, ${/SDK/.test(where)?'from '+where:'in '+where}.`);continue}
   if((m=/^(Claude Code|Codex|Gemini CLI|opencode|[A-Z][\w .-]+?): (.+)$/.exec(t))&&/agent/i.test(c.section||'')){const a=agents.get(m[1])||{c,state:'ok',bad:null};a.state=worst(c.state,a.state);if(c.state==='problem'&&!a.bad)a.bad=c;if(!agents.has(m[1])){agents.set(m[1],a);out.push(a);a.name=m[1]}continue}
   if(whose(t)||/^peer /i.test(t)){const mc=t.replace(/^peer /i,'').split('/')[1]||t,way=/relay/.test(d)?'Through the relay.':/direct/.test(d)?'Directly.':sentence(d);
-   const had=out.find(r=>r.machine===mc);const r={c,state:c.state,machine:mc,title:c.state==='ok'?`This computer reaches ${mc}`:c.state==='unknown'?`${mc} did not answer`:`This computer did not reach ${mc}`,line:c.state==='ok'?way:sentence(c.state==='unknown'?d.replace(/^did not answer;\s*/,''):d)};
+   const had=out.find(r=>r.machine===mc);const r={c,state:c.state,machine:mc,title:c.state==='ok'?`This computer reaches ${mc}`:c.state==='unknown'?(/^not reached/.test(d)?`${mc} is not reached`:`${mc} did not answer`):`This computer did not reach ${mc}`,line:c.state==='ok'?way:sentence(c.state==='unknown'?d.replace(/^did not answer;\s*/,''):d)};
    if(had){if(worst(c.state,had.state)===c.state)Object.assign(had,r)}else out.push(r);continue}
+  if(/^state$/i.test(t)&&/workspace/i.test(c.section||'')){const[at,...rest]=plain(d).split(/;\s*/);out.push({c,state:c.state,title:'Where Huddle keeps its state',line:`${at}.${rest.length?' '+rest.join('; ').replace(/^./,x=>x.toUpperCase()).replace(/([^.])$/,'$1.').replace(/is not known\.$/,'is not known here.'):''}`});continue}
   if(/^approval record$/i.test(t)){out.push({c,state:c.state,title:c.state==='ok'?'The record of approvals checks out':'The record of approvals does not check out',line:c.state==='ok'?'Every row is signed, and the chain is whole.':sentence(d)});continue}
   if(/^approval gate$/i.test(t)){out.push({c,state:c.state,title:'The rules for tool calls',line:/no policy/.test(d)?'None set on this computer.':sentence(d)});continue}
   if(/^hook events$/i.test(t)){out.push({c,state:c.state,title:c.state==='unknown'?'No agent has reached Huddle yet':'Agents reach Huddle',line:c.state==='unknown'?'One prompt in any of them shows that it works.':sentence(d)});continue}
-  if(/^helper$/i.test(t)&&/window/i.test(c.section||'')){out.push({c,state:c.state,title:c.state==='ok'?'Windows can open here':'Huddle\u2019s window cannot open here',line:c.state==='ok'?'For codes and approvals.':sentence(d)});continue}
+  if(/^helper$/i.test(t)&&/window/i.test(c.section||'')){out.push({c,state:c.state,title:c.state==='ok'?'Windows can open here':c.state==='info'?'No window opens here':'Huddle\u2019s window cannot open here',line:c.state==='ok'?'For codes and approvals.':c.state==='info'?'There is no screen here. Codes, approvals and grants are confirmed on a computer of yours that has one.':sentence(d)});continue}
   if(/^local-network discovery$/i.test(t)){out.push({c,state:c.state,title:'Teammates on this network find this computer',line:sentence(d)==='On.'?'Huddle looks for them here.':sentence(d)});continue}
   if(/^udp port$/i.test(t)){out.push({c,state:c.state,title:c.state==='ok'?'Teammates can reach this computer':'Teammates cannot reach this computer',line:sentence(d.replace(/\s*\(random\)/,', chosen when Huddle started').replace(/^UDP port/,'On port'))});continue}
   out.push({c,state:c.state,title:name(t),line:sentence(d)+(c.state==='unknown'&&!/could not (be )?check/i.test(d)?' Huddle could not check this.':'')})}
@@ -436,8 +441,9 @@ function keepDraw(keep){keep.replaceChildren();const s=M.settings,me=C.me(),DAY=
    up), or not: offline (a ring), or no relay to go through (a short bar). In each person's colour. */
 function netDraw(net){net.replaceChildren();const me=C.me(),R=HUD.state?.relay||{kind:'unset'},N=M.net||[];
  if(!N.length){net.style.height='0';return}
- const noRelay=R.kind==='unset'||R.kind==='none',W=Math.max(300,Math.min(620,net.getBoundingClientRect().width||420)),xn=W-210;
- const ORD={direct:0,relay:1,cut:2,off:3},L=N.map(c=>({...c,way:!c.online?'off':c.via==='relay'?(noRelay?'cut':R.kind==='here'?'direct':'relay'):'direct'})).sort((a,b)=>ORD[a.way]-ORD[b.way]);
+ const noRelay=R.kind==='unset'||R.kind==='none',W=Math.max(300,Math.min(620,net.getBoundingClientRect().width||420)),xn=W-(R.kind==='here'&&N.some(c=>c.online&&c.via==='relay')?250:210);
+ /* through the relay on this computer: it comes straight here, but not directly (its own network does not reach this one) */
+ const ORD={direct:0,here:1,relay:1,cut:2,off:3},L=N.map(c=>({...c,way:!c.online?'off':c.via==='relay'?(noRelay?'cut':R.kind==='here'?'here':'relay'):'direct'})).sort((a,b)=>ORD[a.way]-ORD[b.way]);
  const P=L.length>10?24:34,y0=20+(L.length-1)*P/2,yR=20+L.length*P,thru=L.some(c=>c.way==='relay'),Hn=20+L.length*P+(thru?46:0);
  net.style.height=(Hn+10)+'px';const svg=D.svg(W,Hn);svg.style.position='relative';net.append(svg);
  /* this computer's name stands under its dot and ends at it, so no way leaving the dot runs through it */
@@ -445,10 +451,10 @@ function netDraw(net){net.replaceChildren();const me=C.me(),R=HUD.state?.relay||
  const cv=(x1,y1,x2,y2)=>D.curve(x1,y1,x2,y2,.55);
  L.forEach((c,i)=>{const y=20+i*P;
   if(c.way==='off')svg.append(D.fibre(cv(ox,y0,xn-14,y),'var(--life)',1.25),D.ring(xn-8,y,c.person,{r:4}));
-  else if(c.way==='direct')svg.append(D.fibre(cv(ox,y0,xn,y),D.col(c.person),2.4));
+  else if(c.way==='direct'||c.way==='here')svg.append(D.fibre(cv(ox,y0,xn,y),D.col(c.person),2.4));
   else if(c.way==='cut')svg.append(D.fibre(cv(ox,y0,xn-18,y),'var(--life)',1.25),D.cut(xn-14,y,{half:8}));
   else svg.append(D.fibre(cv(ox,y0,xr,yR),D.col(c.person),2.4),D.fibre(cv(xr,yR,xn,y),D.col(c.person),2.4));
-  net.append(D.at(h('span',{cls:'kl'},h('b',{},c.machine),' ',c.way==='off'?'offline':c.way==='cut'?'cannot connect':c.way==='relay'?'through the relay':'directly'),xn+12,y-9))});
+  net.append(D.at(h('span',{cls:'kl'},h('b',{},c.machine),' ',c.way==='off'?'offline':c.way==='cut'?'cannot connect':c.way==='relay'?'through the relay':c.way==='here'?'through this computer\u2019s relay':'directly'),xn+12,y-9))});
  if(thru){svg.append(D.ring(xr,yR,null,{r:6,col:'var(--mid)'}));const host=R.kind==='own'?(R.computer?R.computer.machine:String(R.url||'').replace(/^https?:\/\//,'')):'';
   /* as wide as the address needs (a mono letter is about 9 px), centred under the relay's ring */
   const hw=Math.max(140,host.length*9+8);if(host)net.append(D.at(h('span',{cls:'kl c'},h('span',{cls:'mono'},host)),xr-hw/2,yR+10,{w:hw}))}
@@ -470,7 +476,7 @@ function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HU
  if(R.kind==='unset'){const cut=(M.net||[]).filter(c=>c.online&&c.via==='relay').map(c=>c.machine);
   b.append(D.waitWords(cut.length?`${team} has no relay yet, so ${C.list(cut)}, which cannot reach this computer directly, ${cut.length===1?'does':'do'} not connect now.`:`${team} has no relay yet. Computers that cannot reach this one directly do not connect now.`),
    h('p',{cls:'sent2'},`Choose how ${team}\u2019s computers connect when they cannot reach each other directly. A relay sees which computers connect and when, never what they say. Huddle uses no public relay.`));
-  b.append(NOWIN()?h('p',{cls:'nwn'},'Choosing one needs Huddle\u2019s window, which cannot open on this computer.'):relayAsk(team,false));return b}
+  b.append(NOWIN()?h('p',{cls:'nwn'},nwSay('Choosing one')):relayAsk(team,false));return b}
  if(ui.relayEdit){b.append(h('p',{cls:'sent2'},'Use another way for the whole team:'),relayAsk(team,true));return b}
  /* the way now, underlined: pressing it opens the four ways, drawn as in the first minutes, under the sentence */
  const val=R.kind==='none'?'no relay':now;
@@ -482,11 +488,27 @@ function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HU
 /* the result of a test, beside a short mark: inked to a dot where the relay answered, a grey stub with a bar where not */
 const okMark=ok=>{const s=D.svg(34,14);s.classList.add('ra9m');if(ok)s.append(D.fibre('M2 7H26',D.col(C.me()),3),D.pin(28,7,C.me(),{r:4}));else s.append(D.fibre('M2 7H20','var(--life)',1.5),D.cut(22,7,{half:6}));return s};
 function testLine(x,current){const host=String(x.url||'').replace(/^https?:\/\//,''),thru=(M.net||[]).filter(c=>c.online&&c.via==='relay').map(c=>c.machine);
- if(!x.ok)return h('p',{cls:'ra9r',role:'status'},okMark(false),h('span',{},h('b',{},`${host} did not answer.`),' ',x.said||''));
+ /* each way a test fails, told apart by Huddle (relay_test_why in computer.rs): what it means and what to do, never the raw error */
+ const SAID=!x.ok&&{cert:[`${host} answered, with a certificate this computer does not trust.`,'If it is your company\u2019s own certificate, install the company\u2019s certificate authority on this computer; otherwise give the relay a certificate from a public authority.'],
+  tls:[`${host} answered, but not over https.`,'If the relay runs without TLS, write http:// before its address. If it has TLS, check the port.'],
+  'not-relay':[`Something answered at ${host}, and it is not a Huddle relay.`,'Check the port, and that the relay runs there.'],
+  address:['That is not an address.','A relay\u2019s address looks like relay.example.org, or http://10.0.0.5:3340 on your own network.'],
+  name:[`No computer answers to the name ${host.replace(/[:/].*$/,'')}.`,'Check the spelling. On a VPN, this computer needs to be connected to it.'],
+  nothing:[`Nothing answered at ${host}.`,'Check that the server runs, the port, and that its firewall lets this computer in.'],
+  slow:[`${host} did not answer in time.`,'A firewall may drop what it does not let in. Check that it lets this computer in on that port.']}[x.why];
+ if(!x.ok&&x.serves===false)return h('p',{cls:'ra9r',role:'status'},okMark(false),h('span',{},h('b',{},`${host} answered, and does not serve ${HUD.state?.team?.name||M.team||'the team'} yet.`),' Whoever runs it adds the team\u2019s key; Keys for a relay server has the line.'));
+ if(!x.ok)return h('p',{cls:'ra9r',role:'status'},okMark(false),h('span',{},h('b',{},SAID?SAID[0]:`${host} did not answer.`),' ',SAID?SAID[1]:x.said||''));
  const rest=String(x.said||'').replace(/^Reached [^.]*\.\s*/,'');
  return h('p',{cls:'ra9r',role:'status'},okMark(true),h('span',{},h('b',{},`This computer reached ${host}${x.ms?` in ${x.ms} ms`:''}${current&&thru.length?',':'.'}`),current&&thru.length?` and ${C.list(thru)} through it.`:'',rest&&!(current&&thru.length)?' '+rest:''))}
 async function testNow(url){try{const x=await API.relayTest(String(url||'').trim());ui.relayTest={...x,url}}catch(e){ui.relayTest={ok:false,url,said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()}
 /* the four ways, each a hair from one point; the chosen one inked, its one follow-up under them */
+const bare=u=>String(u||'').trim().replace(/^[a-z]+:\/\//i,'').replace(/\/+$/,'').toLowerCase();
+async function relayAfter(want){ui.relaySaid=null;C.say('Huddle on this computer was started again, and its window closed with it.');
+ for(let i=0;i<10;i++){await new Promise(f=>setTimeout(f,1500));let st=null;try{st=await API.state()}catch(e){}if(!st)continue;HUD.state=st;const R=st.relay||{},team=st.team?.name||'The team';
+  const done=want.kind==='own'?R.kind==='own'&&bare(R.url)===bare(want.url):want.kind==='here'?R.kind==='here':R.kind==='none'||R.kind==='unset';
+  if(done){ui.relayEdit=false;ui.rel=null;C.say(`The window was answered before Huddle started again: ${team} uses ${want.kind==='own'?bare(want.url):want.kind==='here'?'this computer':'no relay'} now.`)}
+  else ui.relaySaid='Huddle on this computer was started again, and its window closed with it. Nothing was changed: use it again to open a new window.';
+  load(false);return}}
 function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address:HUD.state?.relayAddress||'',test:null}),narrow=D.width()<720,Lx=narrow?40:64,P=narrow?118:84,col=D.col(C.me());
  if(ui.relayFocus){ui.relayFocus=false;requestAnimationFrame(()=>C.$('#comp .cra9 .opt')?.focus())}
  const box=h('div',{cls:'ra9 cra9'});box.style.height=(4*P-14)+'px';const svg=D.svg(Lx,4*P);svg.style.overflow='visible';box.style.marginTop='22px';box.append(svg);let over=null;/* the chosen way lies over the stem the others share */
@@ -496,10 +518,10 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
   bt.onmouseenter=bt.onfocus=()=>{if(!on){p.style.stroke=col;p.style.strokeWidth=3}};bt.onmouseleave=bt.onblur=()=>{if(!on){p.style.stroke='var(--bar)';p.style.strokeWidth=1.5}};box.append(bt)});
  if(over)svg.append(over);svg.append(D.pin(5,y9,C.me(),{r:4}));
  const f=h('div',{cls:'ra9f'});f.style.marginLeft=Lx+'px';const cd=D.code('relay');
- if(r.kind==='here')f.append(h('p',{cls:'sent2'},'Run it on ',h('b',{},`${M.machine}, this computer`),'. Teammates reach it at ',D.field('sm ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v}}),'.'),
+ if(r.kind==='here')f.append(h('p',{cls:'sent2'},'Run it on ',h('b',{},`${M.machine}, this computer`),'. Teammates reach it at ',D.field('sm ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v;if(ui.relaySaid){ui.relaySaid=null;C.redraw()}}}),'.'),
   D.say(`Only ${team}\u2019s computers are let in. While it sleeps, computers that need it cannot connect.`,'m'));
  if(r.kind==='own'){const test=async()=>{try{const x=await API.relayTest(r.url.trim());r.test=x.ok?'ok':'bad';r.res={...x,url:r.url.trim()}}catch(e){r.test='bad';r.res={ok:false,url:r.url.trim(),said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()};
-  f.append(h('p',{cls:'sent2'},'Its address: ',D.field('sm ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;r.test=null},enter:test}),' ',r.test?null:D.btn('Test it',test,'k o s')));
+  f.append(h('p',{cls:'sent2'},'Its address: ',D.field('sm ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;/* a result, or a refusal, said of the address before goes with it */if(r.test||ui.relaySaid){r.test=null;r.res=null;ui.relaySaid=null;C.redraw()}},enter:test}),' ',r.test?null:D.btn('Test it',test,'k o s')));
   if(r.test)f.append(testLine(r.res,false));if(r.test==='bad')f.append(D.row(D.btn('Test again',test,'k o s')))}
  const V=r.kind==='vpn'?HUD.vpnSays(team,okMark,()=>load(false)):null;if(V)f.append(V.found);
  /* a team without a relay connects directly already: over a VPN, or on one network, there is nothing to change */
@@ -507,7 +529,7 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
  else if(r.kind==='none')f.append(D.say('Computers that cannot reach each other directly do not connect, and the Team page says which.','m'));
  const ok=r.kind&&!(r.kind==='own'&&r.test!=='ok')&&!(r.kind==='here'&&!r.address.trim())&&!(noRelay&&(r.kind==='vpn'||r.kind==='none'));
  const target=r.kind==='here'?M.machine:r.kind==='own'?String(r.url||'').trim().replace(/^https?:\/\//,''):null;
- if(cd)f.append(D.wcode(cd.code,target?`Every computer in ${team} will go through ${target} when it cannot reach another directly. Huddle starts again to use it.`:r.kind==='vpn'?`${team} will use no relay: its computers connect directly, over your VPN. Huddle starts again.`:`Computers of ${team} that cannot reach each other directly will not connect. Huddle starts again.`,()=>D.hide('relay')));
+ if(cd)f.append(D.wcode(cd.code,target?`Every computer in ${team} will go through ${target} when it cannot reach another directly.${r.kind==='here'||/^(https?:\/\/)?(10|127|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(target||'')?' First every teammate\u2019s computer that is online tries to reach it; if one cannot, nothing changes.':''} Huddle starts again to use it.`:r.kind==='vpn'?`${team} will use no relay: its computers connect directly, over your VPN. Huddle starts again.`:`Computers of ${team} that cannot reach each other directly will not connect. Huddle starts again.`,()=>D.hide('relay')));
  else if(r.kind||cancel)f.append(D.row(ok?D.win(D.btn('Use it',async()=>{const rel=r.kind==='own'?{kind:'own',url:r.url.trim()}:r.kind==='here'?{kind:'here',address:r.address.trim()}:{kind:'none'};ui.relayFrom=(HUD.state?.relay?.kind||'unset')+' '+(HUD.state?.relay?.url||'');ui.relaySaid=null;const x=await D.ask('relay',API.relay(rel));if(x.ok&&!x.confirm){ui.relayEdit=false;ui.rel=null}else if(!x.ok)ui.relaySaid=winSaid(x.error);C.redraw()},'k s')):null,V?.look,cancel?D.lnk('Cancel',()=>{ui.relayEdit=false;ui.rel=null;ui.relaySaid=null;C.redraw()}):null));
  if(V&&!cd)f.append(V.note);
  if(!cd&&ui.relaySaid)f.append(h('p',{cls:'say m c9no',role:'status'},ui.relaySaid));

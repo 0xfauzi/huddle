@@ -194,7 +194,9 @@ impl Daemon {
         }
         let mut text = self.issue_text(&plan, right);
         if page {
+            // Asked on the page: the window sends nobody to a terminal.
             text.command = super::confirm::ON_THE_PAGE.into();
+            text.body = text.body.replace(&format!(" or with `{CLI} revoke`"), "");
         }
         let to = to.to_string();
         // Checked again once the person answers: the team may have changed while the window was up.
