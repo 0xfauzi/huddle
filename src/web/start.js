@@ -86,7 +86,12 @@ const pkey=t=>JSON.stringify(t.people.map(p=>[p.name,p.removed,p.online,p.keys,p
 async function readPeople(){let t=null;try{t=await API.people()}catch(e){return}if(!t)return;D.setTeam(t.people);ui.teamData=t;
  const k=pkey(t);if(k!==peopleKey){peopleKey=k;C.redraw()}}
 function watchTeam(){clearTimeout(watchT);if(!['done','agents-done','joined'].includes(ui.step)||HUD.nav.where()!=='start')return;
- (document.hidden?Promise.resolve():readPeople()).then(()=>{watchT=setTimeout(watchTeam,4000)})}
+ (document.hidden?Promise.resolve():readPeople().then(readProjects)).then(()=>{watchT=setTimeout(watchTeam,4000)})}
+/* Someone adds this person to a project while the joined screen shows: its sentence ("Ask ... to add you") would no
+   longer be true, so the page goes to the project, as the host's page moves when a project changes. */
+async function readProjects(){if(ui.step!=='joined'||HUD.nav.where()!=='start')return;try{await C.load()}catch(e){return}
+ const ps=(C.view()?.projects||[]).map(p=>p.name);if(!ui.projAt){ui.projAt=ps;return}
+ const nw=ps.filter(n=>!ui.projAt.includes(n));ui.projAt=ps;if(nw.length&&HUD.nav.where()==='start'&&ui.step==='joined'){C.say(`You are in ${nw[0]} now.`);HUD.nav.project(nw[0])}}
 
 function toRelay(){const name=(ui.name||HUD.state?.suggest||'').trim(),team=ui.team.trim();if(!name){go('first',{err:{msg:'Type the name teammates will see.'}});return}
  if(!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(team)){ui.err={msg:'A team name is letters, numbers and dashes, up to 32.'};C.redraw();return}
@@ -365,7 +370,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   const blk=D.at(h('div',{cls:'lk9 jn9'},h('b',{},p.name),h('span',{},`joined at ${C.hm(p.joined)} on ${p.machines.map(x=>x.name).join(' and ')}. `,onl?(via?`Reached ${via}.`:'Here now.'):`Away since ${C.hm(m.since||m.seen||p.joined)}.`,p.keys==='verified'?' Words compared.':'')),bx,0,{w:bw});
   if(ui.cmpWho===p.name&&ui.cmp&&!cdC)blk.append(h('p',{cls:'say b m9t'},`Compare words with ${p.name}, by voice or in person.`),...wordsBlock(ui.cmp,p.name),D.row(D.btn('They all match',async()=>{await D.ask('compare-run',API.compare(p.name,ui.cmp.digest))}),D.btn('They do not',()=>{ui.cmpBad=true;C.redraw()},'k o'),D.lnk('Later',()=>{ui.cmp=null;C.redraw()})),ui.cmpBad?h('div',{cls:'sure'},h('p',{},`Then someone may be in ${ui.team} as ${p.name}. Tell ${p.name} another way, and give no one access until you know.`)):null);
   else if(cdC&&ui.cmpWho===p.name)blk.append(D.wcode(cdC.code,'The window shows the words and computers again.',()=>D.hide('compare-run')));
-  else blk.append(D.row(D.btn(`Make a project with ${p.name}`,()=>HUD.screens.day.newProject()),p.keys!=='verified'?D.win(D.btn(`Compare words with ${p.name}`,async()=>{try{ui.cmp=await API.keys(p.name);ui.cmpWho=p.name;ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},'k o')):null),
+  else blk.append(D.row(D.btn(`Make a project with ${p.name}`,()=>{/* the form names them, and adding them follows the making (day.js make) */HUD.screens.newproj.with=p.name;HUD.screens.day.newProject()}),p.keys!=='verified'?D.win(D.btn(`Compare words with ${p.name}`,async()=>{try{ui.cmp=await API.keys(p.name);ui.cmpWho=p.name;ui.cmpBad=false;C.redraw()}catch(e){C.alert9(e.message)}},'k o')):null),
    h('p',{cls:'say m m9t'},`A project decides who sees whose sessions: until one includes you both, ${p.name} sees only that you are in ${ui.team}.`));
   dw.append(blk);return{blk,pc,name:p.name,onl}});
  const lk=D.at(h('div',{cls:'lk9'}),bx,0,{w:bw});dw.append(lk);lk.append(h('b',{cls:'nmn'},lead?'Someone else':'Someone new'));
