@@ -125,14 +125,22 @@ S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=innerW(narrow),st=HUD.state||{};
  svg.append(...B,...F);D.mount(sec)};
 
 function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','read','not-link','old','used','taken','other','offline','unanswered','name-bad'].includes(k),choose=k==='first',startPath=['name','working','restart','fail'].includes(k);
- const sp=narrow&&startPath,ch=narrow&&choose,y0=narrow?(joinish?110:200):150,fx=sp?W*.33:ch?W*.36:narrow?W*.08:W*.34,ex=sp?W*.45:ch?W*.5:narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
+ const LF=!!(ui.left&&choose),sp=narrow&&startPath,ch=narrow&&choose,y0=narrow?(joinish?110:200):150,fx=sp?W*.33:ch?(LF?W*.45:W*.36):narrow?W*.08:W*.34,ex=sp?W*.45:ch?(LF?W*.56:W*.5):narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
+ /* After leaving: the team you left stays behind, faded, a line for each of its people in their colours, and this
+    computer's strand rises out of them and runs level at the name's row to the fork, as on the first screen; the name
+    and its caption stand on that level strand, right of the faded lines (wide), or over them (narrow, the lines lie
+    under the caption). Nothing crosses a word. */
+ const lp=LF?(ui.left.people||[]).slice(0,4):[],xb=LF?(narrow?Math.round(W*.3):150):0,xn=LF?(narrow?36:xb+120):0;
  /* who you are: typed where your name will stand, on your strand; what it is for under the strand, clear of its branches */
  if(choose||startPath||joinish&&ui.read?.kind!=='me'){const nm=D.field('mid','Your name',{value:k==='taken'?ui.err.name:ui.name||HUD.state?.suggest||'',input:v=>{ui.name=v;ui.joinName=v},max:32});if(startPath&&k!=='name'||k==='taken')nm.disabled=true;
-  const nw=narrow?(joinish?W*.62-20:fx-10):Math.min(fx-30,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,ui.left&&choose&&narrow?null:h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),0,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
- /* after leaving: this computer's strand comes up from where the team's were, below the name, never through it */
- /* the team you left stays behind, faded: a line for each of its people, in their colours */
- if(ui.left&&choose)(ui.left.people||[]).slice(0,4).forEach((p,i)=>B.push(D.fibre(`M0 ${y0+(narrow?40:50)+i*14}H${fx*.5}`,D.col(p),3,{op:.3})));
- B.push(D.fibre(ui.left&&choose?(narrow?D.curve(0,y0+54,fx*.55,y0):`M0 ${y0+64}H${fx*.5}`+D.curve(fx*.5,y0+64,fx*.85,y0).replace(/^M[^C]*/,''))+`H${fx}`:`M2 ${y0}H${fx}`,col,8));
+  const nw=narrow?(joinish?W*.62-20:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),xn,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
+ if(LF){const n=lp.length,gap=narrow?9:12;
+  if(narrow){/* under the caption: your strand on top, rising at the left edge into the name's row */const ys=y0+70;lp.forEach((p,i)=>B.push(D.fibre(`M0 ${ys+(i+1)*gap}H${xb}`,D.col(p),3,{op:.3})));
+   B.push(D.fibre(`M2 ${ys}`+D.curve(2,ys,xn-6,y0,.5).replace(/^M[^C]*/,'')+`H${fx}`,col,8))}
+  else{/* left of the name: your strand in the middle of theirs, leaving them level, then rising to the name's row */const s0=Math.floor(n/2),ys=y0+30+s0*gap;
+   lp.forEach((p,i)=>B.push(D.fibre(`M0 ${y0+30+(i<s0?i:i+1)*gap}H${xb}`,D.col(p),3,{op:.3})));
+   B.push(D.fibre(`M2 ${ys}H${xb}`+D.curve(xb,ys,xn-16,y0,.55).replace(/^M[^C]*/,'')+`H${fx}`,col,8))}}
+ else B.push(D.fibre(`M2 ${y0}H${fx}`,col,8));
  const up=`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yu} ${ex} ${yu}`,dn=`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yd} ${ex} ${yd}`;
  if(choose){const pu=D.fibre(up,'var(--bar)',1.5),pd=D.fibre(dn,'var(--bar)',1.5);B.push(pu,pd);
   const fu=D.at(h('button',{cls:'fork','data-first':1,on:()=>go('name',{err:null})},h('b',{},'Start a team'),h('span',{},'and send the link')),ex+22,yu),fd=D.at(h('button',{cls:'fork',on:()=>go('paste',{err:null})},h('b',{},'Join a team'),h('span',{},'with a link, or four words')),ex+22,yd);
