@@ -1221,6 +1221,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         d.inner.lock().unwrap().store.insert(&mut m, false).unwrap();
     }
@@ -2056,6 +2057,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         assert_eq!(d.receive(bob.public(), msg).unwrap().0, "held");
         let g = d.inner.lock().unwrap();
@@ -2106,6 +2108,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let (state, note) = d.receive(bob.public(), from_bob(&h1, "api-claude")).unwrap();
         assert_eq!(state, "held");
@@ -2158,6 +2161,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         }
     }
 

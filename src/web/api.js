@@ -217,7 +217,9 @@ HUD.api={
  writeCheck:(to,o={})=>post('/api/write/check',{to,notify:!!o.notify,fyi:!!o.fyi,files:o.files||[],reply_to:o.reply||null}),
  /* one message to each session the choices reach; with reply and no choices, an answer to whoever wrote that
     message. files: [{name, content}] read by the browser from files the person chose */
- writeSend:(to,body,o={})=>post('/api/write/send',{to,body,notify:!!o.notify,fyi:!!o.fyi,reply_to:o.reply||null,files:o.files||[]}),
+ writeSend:(to,body,o={})=>post('/api/write/send',{to,body,notify:!!o.notify,fyi:!!o.fyi,reply_to:o.reply||null,files:o.files||[],place:o.place||null}),
+ /* what this person and one teammate wrote to each other, both sides, with where each is */
+ writeBetween:person=>get('/api/write/between',{person}),
  /* what has happened since to messages this person sent */
  writeSent:ids=>get('/api/write/sent',{ids:ids.join(',')}),
  /* every held message, whole */

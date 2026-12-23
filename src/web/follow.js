@@ -383,7 +383,9 @@ function hostEnd(M,p){const Hh=M.Hh,d=Hh?.driver?.person,l=M.lanes.find(x=>x.p==
  const md=Hh?.may_drive?.find(x=>x.person===p),was=M.drive.filter(([,q])=>q===p),w1=was.at(-1),w2=w1&&(M.drive.find(([t,q])=>t>w1[0]&&q!==p)?.[0]||M.now);
  const act=!Hh||Hh.driver||UI.pick?.sid===M.sid&&UI.pick.p===p?null:md&&!md.why?btn(`Let ${p} drive`,()=>{UI.pick={sid:M.sid,p,min:60};UI.err=null;UI.msg.delete(M.sid);C.redraw()},'k o s'):null;
  /* with its pill the end keeps to two words, whole: since when stands in the column */
- return{phrase:was.length||act||M.now-l.from>=10*MIN?'can suggest':`since ${hm(l.from)}, can suggest`,act}}
+ /* a guest is a person: with nothing else to do here, writing to them, on their own Huddle page, from this session */
+ const wr=!act&&HUD.screens.write?.toPerson?btn(`Write to ${p}`,()=>HUD.screens.write.toPerson(p,null,'',{session:M.sid}),'k o s'):null;
+ return{phrase:was.length||act||M.now-l.from>=10*MIN?'can suggest':`since ${hm(l.from)}, can suggest`,act:act||wr}}
 function guestEnd(M,p){const{host,j,F}=M,dr=j?.driver,l=M.lanes.find(x=>x.p===p);if(!l)return null;const hosted=M.s?.hosted&&!(j&&j.joined===false&&/stopped hosting|hosting ended/.test(j.why||''));
  if(p===host)return{phrase:j?.joined?(dr&&dr!==host?'hosts it':'hosts it and drives'):M.lost?`not reached since ${hm(M.lost)}`:hosted?'hosts it':M.s?.end?`ended it at ${hm(M.s.end)}`:'drives',d:!dr||dr===host,off:!!M.lost};
  if(l.may)return{phrase:hosted?'may join':'may follow',off:1};

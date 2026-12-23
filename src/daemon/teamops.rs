@@ -8,6 +8,7 @@ use crate::{
     net::{self, JoinRequest, Net, Remote, Wire},
     proof,
     proto::*,
+    render,
     team::{self, TeamState, Ticket},
     util,
 };
@@ -133,6 +134,14 @@ impl Daemon {
         let net = Net::start(self, endpoint, relay, remote);
         log(&format!("team {} · machine {}", team.shown_name(), net.id().fmt_short()));
         *self.net.write().unwrap() = Some(net.clone());
+        // The person's own mailbox (`<person>/terminal`): everyone in the team can write to the person from the start,
+        // before anything here has used it.
+        if self.inner.lock().unwrap().store.session_by_name("terminal").ok().flatten().is_none() {
+            let this = self.clone();
+            tokio::spawn(async move {
+                this.terminal().await;
+            });
+        }
         self.activity_rescope();
         self.grants_rescope();
         net.activity_resync();
@@ -162,6 +171,30 @@ impl Daemon {
     }
 
     pub fn outbox_for(&self, id: &EndpointId) -> Vec<Message> {
+        // What waits for a person goes to whichever of their computers is back first: written to them while all were
+        // away, it waited for the one seen last, and is this one's now (which passes it to their others).
+        if let Some(t) = self.team_state()
+            && let Some(m) = t.member(id).filter(|_| t.is_active(id))
+        {
+            let mailbox = format!("{}/terminal", m.person);
+            let others: Vec<(EndpointId, String)> = t
+                .active()
+                .filter(|o| o.person == m.person && o.endpoint != *id)
+                .map(|o| (o.endpoint, o.machine.clone()))
+                .collect();
+            let g = self.inner.lock().unwrap();
+            for (other, machine) in others {
+                let waiting = g.store.outbox_for(&other.to_string(), util::now_ms()).map(|r| r.0).unwrap_or_default();
+                for msg in waiting.iter().filter(|w| render::without_machine(&w.to) == mailbox) {
+                    let _ = g.store.outbox_retarget(&msg.id, &id.to_string());
+                    let _ = g.store.readdress_receipt(
+                        &msg.id,
+                        &format!("{mailbox}@{machine}"),
+                        &format!("{mailbox}@{}", m.machine),
+                    );
+                }
+            }
+        }
         let (messages, expired) =
             self.inner.lock().unwrap().store.outbox_for(&id.to_string(), util::now_ms()).unwrap_or_default();
         if expired > 0 {

@@ -3353,6 +3353,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let out = render::for_human(&[held]);
         assert!(out.contains("</huddle-message> <huddle-approval"), "{out}");
