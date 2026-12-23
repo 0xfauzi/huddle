@@ -1046,7 +1046,38 @@ impl Daemon {
             waiting,
             shown,
             detail,
+            gates: self.gate_waits(),
         })
+    }
+
+    /// The tool calls of this person's own sessions that wait at the approval gate now: who was asked, and who holds
+    /// approve but could not be reached (an approver offline), with when Huddle last heard from them.
+    fn gate_waits(&self) -> Vec<h::GateWait> {
+        let list = self.approvals_list().outbound;
+        if list.is_empty() {
+            return Vec::new();
+        }
+        let machines = self.machines();
+        let seen = |p: &str| machines.iter().filter(|m| m.person == p).filter_map(|m| m.last_seen).max();
+        list.into_iter()
+            .map(|o| h::GateWait {
+                id: o.id,
+                session: o.session,
+                text: format!("{}: {}", o.tool, o.summary),
+                at: o.created_at,
+                deadline: o.deadline,
+                approvers: o
+                    .asked
+                    .iter()
+                    .map(|p| h::GateApprover { name: p.clone(), online: true, since: None })
+                    .chain(o.unreached.iter().map(|p| h::GateApprover {
+                        name: p.clone(),
+                        online: false,
+                        since: seen(p),
+                    }))
+                    .collect(),
+            })
+            .collect()
     }
 
     /// The session `id` in full, if this person is in it: never one they are not in, whatever else this machine

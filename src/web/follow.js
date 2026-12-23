@@ -203,7 +203,7 @@ function guestModel(sid,F){if(joinedOf(sid)?.you==='driver'&&!driveUntil(joinedO
   /* not followed: what the team's day has, the stretches it worked in, each with its count of steps (no words) */
   const bm=s.bucket_ms||0,act=(s.activity||[]).filter(x=>x[1]>0).sort((a,b)=>a[0]-b[0]),runs=[];for(const[i,n]of act){const r=runs.at(-1);if(r&&i-r.b<=1){r.b=i;r.n+=n}else runs.push({a:i,b:i,n})}
   if(bm&&runs.length>1)for(const r of runs.slice(-4)){const a=s.start+r.a*bm,b=Math.min(s.last_at||now,s.start+(r.b+1)*bm);turns.push({by:host,at:a,grey:true,did:`${NUM[r.n]||r.n} step${r.n===1?'':'s'}, ${hm(a)} to ${hm(b)}`,files:[]})}
-  else{const n=runs.reduce((a,x)=>a+x.n,0);turns.push({by:host,at:s.start,grey:true,did:n?`${NUM[n]||n} steps so far, the last at ${hm(s.last_at||s.start)}`:'Nothing yet',files:[]})}}
+  else{const n=runs.reduce((a,x)=>a+x.n,0);turns.push({by:host,at:s.start,grey:true,did:n?`${NUM[n]||n} ${n===1?'step':'steps'} so far, the last at ${hm(s.last_at||s.start)}`:'Nothing yet',files:[]})}}
  const lanes=[L(host,s?.start||turns[0]?.at||now)];
  if(j&&j.joined!==false){for(const g of j.guests||[])if(g!==host)lanes.push(L(g,joinedAt(sid)))}
  else if(j&&j.joined===false&&UI.sent.get('joinedAt:'+sid))lanes.push(L(me(),UI.sent.get('joinedAt:'+sid),{to:UI.sent.get('leftAt:'+sid)||now}));

@@ -165,6 +165,8 @@ HUD.api={
    folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
    /* how this computer reaches each other computer of the team now: directly, through the relay, or not (offline) */
    net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,rtt:m.rtt,since:m.since}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+ /* the files connecting each agent found here would change, by a dry run: {id: [line]} */
+ agentFiles:async()=>(await get('/api/agents/files')).files||{},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),
  disconnectAgents:ids=>post('/api/agents',{disconnect:ids}),
  serviceOff:()=>post('/api/agents',{service:false}),

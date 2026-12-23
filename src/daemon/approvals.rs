@@ -69,6 +69,8 @@ pub(super) struct Outbound {
     hash: String,
     sref: SessionRef,
     sent: Vec<Sent>,
+    /// The people who hold approve over the session but whose computers it could not reach, as asked.
+    unsent: Vec<String>,
     /// The machines that said their queue is full.
     busy: HashSet<EndpointId>,
     /// The machines that turned the request away.
@@ -281,6 +283,7 @@ impl Daemon {
         }
         let (sent, offline): (Vec<Sent>, Vec<Sent>) =
             holders.iter().cloned().partition(|s| self.approval_link_of(&s.endpoint));
+        let unreached: Vec<String> = offline.iter().map(|s| s.person.clone()).collect();
         let unsent: Vec<(String, String)> = offline
             .iter()
             .map(|s| {
@@ -344,6 +347,7 @@ impl Daemon {
                 hash,
                 sref: ask.sref.clone(),
                 sent: sent.clone(),
+                unsent: unreached,
                 busy: HashSet::new(),
                 refused: HashSet::new(),
                 tx,
@@ -609,6 +613,8 @@ impl Daemon {
                     tool: r.tool.clone(),
                     summary: summary(&r.tool, &o.input),
                     asked: names(&o.sent),
+                    unreached: o.unsent.iter().filter(|p| !names(&o.sent).contains(p)).cloned().collect(),
+                    session: r.session.clone(),
                     created_at: r.created_at,
                     deadline: r.deadline,
                 }

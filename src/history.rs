@@ -883,6 +883,35 @@ pub struct View {
     /// One session in full, when asked for one this person is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Detail>,
+    /// Tool calls of this person's own sessions that wait at the approval gate for a teammate's yes, with who may
+    /// answer and whether they can now (`Daemon::gate_waits`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gates: Vec<GateWait>,
+}
+
+/// A tool call of this person's own session waiting at the approval gate (`View::gates`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateWait {
+    /// The approval request's id.
+    pub id: String,
+    /// The session's activity id.
+    pub session: String,
+    /// The call, as the record says it: `Bash: git push origin main`.
+    pub text: String,
+    pub at: i64,
+    /// When it is refused if no one answers.
+    pub deadline: i64,
+    /// Who may answer: those it was sent to (`online`), then those who hold approve but whose computers it could not
+    /// reach (`online: false`, `since`: when Huddle last heard from one of their computers).
+    pub approvers: Vec<GateApprover>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateApprover {
+    pub name: String,
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

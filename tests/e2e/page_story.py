@@ -513,8 +513,8 @@ def part_live():
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Yours.")
-        P.click("alice", "Add someone")
-        P.click("alice", "Add bob")
+        # the panel's People: a teammate outside the project is a short line; pressing it adds them
+        P.click("alice", "bob, not in api. Add bob")
         w = P.confirm("alice")
         P.check("adding bob goes through Huddle's window, which names his computer", "xps" in w and "bob" in w, w)
         P.see("alice", "bob, in this project", ms=20000) if False else None
