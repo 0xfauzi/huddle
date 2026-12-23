@@ -46,6 +46,11 @@ const LOSTW='Huddle stopped before it was allowed';
 /* a session's name: its label, or its agent and the end of its id when it has none */
 /* a session without a name of its own is its agent's (DECISIONS 37: no codes); what it changed, whose it is and when stand beside it */const lab=s=>s?.label||(s?.id?agentName(s.agent):'');
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+/* the name Huddle keeps for what a person types (util::slug): letters without their accents, lower case, a dash for the rest, up to 40 */
+const SLUG1={'ß':'ss','æ':'ae','Æ':'ae','œ':'oe','Œ':'oe','ø':'o','Ø':'o','đ':'d','Đ':'d','ł':'l','Ł':'l','þ':'th','Þ':'th','ð':'d','Ð':'d','ı':'i'};
+/* a repository as owner/name, also from its full address (https://github.com/owner/name, git@github.com:owner/name.git); null when it is neither */
+const repoOf=t=>{t=String(t||'').trim();const m=/^(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?[\w.-]+(?::\d+)?\/|[\w.-]+@[\w.-]+:)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(t);return m&&!/^\.+$/.test(m[1])&&!/^\.+$/.test(m[2])?`${m[1]}/${m[2]}`:null};
+const slug=t=>String(t||'').replace(/[ßæÆœŒøØđĐłŁþÞðÐı]/g,c=>SLUG1[c]).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+/,'').slice(0,40).replace(/-+$/,'');
 const list=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]||'';
 const col=p=>`var(--p${COL[p]??0})`,tint=p=>`var(--p${COL[p]??0}-t)`,onc=p=>`var(--on-p${COL[p]??0})`;
 function colours(){const n=new Set([ME]);for(const p of VIEW?.projects||[])for(const q of p.people)n.add(q.name);for(const s of VIEW?.sessions||[])n.add(s.person);for(const L of LIVE.values())for(const q of L.info?.people||[])n.add(q.name);[...n].filter(Boolean).sort().forEach((x,i)=>COL[x]=i%8);
@@ -176,8 +181,9 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  if(['getting','from-now','off','none','old'].includes(det?.earlier_state)&&!isHost)for(const p of s?.files||[])fi(p);
  /* Codex: a command of a stopped turn still running, said until the next turn starts */
  const lastStart=L?[...L.items].reverse().find(i=>i.event.e==='turn_started')?.seq||0:0,lastEnd=L?[...L.items].reverse().find(i=>i.event.e==='turn_ended')?.seq||0:0,still=[...notices].reverse().find(n=>(n.kind==='still-running'||n.kind==='failed'||n.kind==='refused'||n.kind==='retrying'&&n.seq>lastEnd)&&n.seq>lastStart)?.text||null;
- /* why driving went back to the host (a `driver` notice), said on both pages until the next turn starts, ten minutes at most */
- const dn=[...notices].reverse().find(n=>n.kind==='driver'),drove=dn&&dn.seq>lastStart&&Date.now()-(dn.at||0)<10*60e3?meSaid(dn.text):null;
+ /* why driving went back to the host (a `driver` notice), said on both pages with its time, until the next turn starts,
+    five minutes at most: past that it is no longer news, and the strand keeps who drove when */
+ const dn=[...notices].reverse().find(n=>n.kind==='driver'),drove=dn&&dn.seq>lastStart&&Date.now()-(dn.at||0)<5*60e3?`At ${hm(dn.at)}, ${meSaid(dn.text).replace(/^(You|Your) /,w=>w.toLowerCase())}`:null;
  /* one turn at most works: the one the live session says runs, or, for a session not live here, its last one while
     it has no end */
  turns.sort((a,b)=>a.ms-b.ms).forEach((t,i)=>{t.id=i+1;t.st=L?(info?.running&&!L.ended&&t.lid===info.running.turn?'works':''):(!t.how&&!s?.end&&i===turns.length-1?'works':'');if(t.st==='works'&&L)t.since=info.running.at});
@@ -408,12 +414,14 @@ function problem(t){say(t);const n=$('#next');if(n){$('#no-send')?.remove();cons
 let TAP=null;const FAILS=new Map(),TAPS=new Map();
 const tapOf=b=>({t:b.textContent.trim(),l:b.getAttribute('aria-label')||''});
 document.addEventListener('click',e=>{const b=e.target.closest?.('button,a,[role=button]');if(!b)return;TAP=tapOf(b);if(FAILS.size){FAILS.clear();for(const x of document.querySelectorAll('.fail9'))x.remove()}},true);
-function failed(key,t){const d=TAPS.get(key)||TAP;TAPS.delete(key);if(!d||!t){alert9(t);return}FAILS.set(key,{t:vist(plainSaid(t)),d,at:Date.now()});requestAnimationFrame(placeFails);setTimeout(()=>{const f=FAILS.get(key);if(f&&!f.placed)alert9(f.t)},900)}
+/* a refusal that names its way out (compare words first) carries it as a button in the same line: never a dead end */
+const wayOut=(t,why)=>{const m=why==='words'&&/Compare (?:words|them) with ([^\s.,:]+)/.exec(t||'');return m?[`Compare words with ${m[1]}`,()=>HUD.nav.place('team',{who:m[1]})]:null};
+function failed(key,t,why){const d=TAPS.get(key)||TAP;TAPS.delete(key);if(!d||!t){alert9(t);return}FAILS.set(key,{t:vist(plainSaid(t)),d,at:Date.now(),act:wayOut(t,why)});requestAnimationFrame(placeFails);setTimeout(()=>{const f=FAILS.get(key);if(f&&!f.placed)alert9(f.t)},900)}
 /* a screen that says the failure in its own place already (a field's error line) is not told twice */
 const saidElsewhere=t=>{const p=t.slice(0,60);for(const e of document.querySelectorAll('#scroll *,#side *,#side9 *')){if(e.childElementCount||e.closest('#tell,.fail9'))continue;if(e.textContent.includes(p)&&e.offsetParent)return true}return false};
 function placeFails(){for(const[k,f]of FAILS){const own=[...document.querySelectorAll('.fail9')].filter(x=>x.dataset.k===k);if(saidElsewhere(f.t)){own.forEach(x=>x.remove());f.placed=true;continue}if(own.length)continue;
  const b=[...document.querySelectorAll('button,a,[role=button]')].find(x=>x.offsetParent&&!x.disabled&&(f.d.l?x.getAttribute('aria-label')===f.d.l:x.textContent.trim()===f.d.t));if(!b)continue;
- const line=h('p',{cls:'fail9','data-k':k},f.t),nx=b.closest('#ends')&&$('#next');/* a strand's name and its pill have no room under them: the line opens what can be done in the session */if(nx)nx.prepend(line);else(b.closest('.row9,.btns,.two,.nw9b,.rf9r')||b).after(line);f.placed=true}}
+ const line=h('p',{cls:'fail9','data-k':k},f.t,f.act?[' ',h('button',{cls:'k o s',on:f.act[1]},f.act[0])]:null),nx=b.closest('#ends')&&$('#next');/* a strand's name and its pill have no room under them: the line opens what can be done in the session */if(nx)nx.prepend(line);else(b.closest('.row9,.btns,.two,.nw9b,.rf9r')||b).after(line);f.placed=true}}
 new MutationObserver(()=>{if(FAILS.size)requestAnimationFrame(placeFails)}).observe(document.body,{childList:true,subtree:true});
 function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=vist(t);clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
 /* a window of Huddle's: the code the person types there is shown where they pressed */
@@ -726,6 +734,9 @@ function braid(time){if(U.level==='project'||!S)return;const B=$('#braid'),ends=
   const done=new Set;for(let b=1;b<=n;b++){const p=b<n?seq[b]:S.driver,at=S.joined?.[p];if(at==null||p===S.host||done.has(p)||seq[b-1]===p)continue;done.add(p);const rk=rx9(p);
    /* their ring, a level run of at least minRun, their bell when they sent words (at least its smallest), then the crossing, narrower if it must; never a ring or a bell inside a crossing */const r0=rk.x+6.5+(TINY()?12:16)+(B9.some(x=>x.p===p)?(TINY()?8+28:16+40):0),e=b<n?segs[b].a:nx-6,mn=TINY()?12:16;if(e-2*jw[b]<r0){jw[b]=Math.max(mn,(e-r0)/2);edges[b]=e-jw[b]}}
    /* one who is no longer in it hands back before their strand ends: the last crossing ends a level run before their end (a cut or a ring), never past it */const w=seq[n-1];if(n>0&&w!==S.driver&&!S.x9.runs(w)){const e=nx-38-IW/2-10,mn=TINY()?12:16,p0=n>1?edges[n-1]+J(n-1):-1e9;if(edges[n]+J(n)>e){jw[n]=Math.max(mn,Math.min(jw[n],(e-p0)/2));edges[n]=e-jw[n]}}}
+ /* a live session that ended: every strand stops short of the names (nx-38). The wheel taken back just before the end is a
+    whole crossing that ends a level run before the strands do, not one cut in half where they stop (a knot) */
+ else if(!S.live&&n>0&&seq[n-1]!==S.driver){const e=nx-38-DW/2-10,mn=TINY()?12:16,p0=n>1?edges[n-1]+J(n-1):-1e9;if(edges[n]+J(n)>e){jw[n]=Math.max(mn,Math.min(jw[n],(e-p0)/2));edges[n]=e-jw[n]}}
  const mix=(x,g)=>{let i=0;while(i<n&&x>=edges[i+1])i++;if(i>0&&x<edges[i]+J(i)){const k=J(i);return g(i-1)+(g(i)-g(i-1))*ss((x-edges[i]+k)/(2*k))}if(i<n&&x>edges[i+1]-J(i+1)){const k=J(i+1);return g(i)+(g(i+1)-g(i))*ss((x-edges[i+1]+k)/(2*k))}return g(i)};
  const joinedAt={},late={};for(const p of P){if(p===S.host){joinedAt[p]=0;continue}const at=S.joined[p];let k=at==null?S.turns.findIndex(t=>t.by===p||t.drv===p):S.turns.findIndex(t=>t.ms>=at);if(k<0){k=S.turns.length-1;/* joined after the last turn began: the strand starts at its end, not before what they did not see; during it, as far in as the join came *//* a session that is not live: its newest column runs to now, so who came after its turn began comes in where the time says */if(at!=null&&S.turns.at(-1).st!=='works'&&!S.x9)late[p]=1;else if(at!=null){const t=S.turns.at(-1),f=(at-t.ms)/Math.max(1,Date.now()-t.ms);if(f>.05)late[p]=Math.min(1,f)}}joinedAt[p]=Math.max(0,k)}
  const lab=nx+10,reach=val('in',1)*(lab+20);
@@ -828,7 +839,7 @@ function letWatch(q){const who=q.fromHost,sx=VIEW.sessions.find(x=>x.id===S.sid)
  const key='watch9:'+who+':'+sx.id+':'+q.id,c=CODES.get(key);
  /* once they may: said beside the message it was given from, nothing beside the others */
  const may=P.people.find(x=>x.name===who).may.some(g=>g.grantor===ME&&g.right==='watch-full'&&(!g.session||g.session===lab(sx)||g.session===sx.id));if(may)return ANSWERED.get(key)?.state==='confirmed'?h('small',{},`${who} may watch it.`):null;
- return c?h('small',{cls:'wait9'},`Type ${c.code} into the window Huddle opened.`):h('button',{cls:'lnk',on:async()=>{try{const x=await API.grant(who,'watch-full',P.name,60,sx.id);if(x.confirm)showCode(key,x.confirm);else refetch(100)}catch(e){alert9(e.message)}}},`Let ${who} watch it for an hour`)}
+ return c?h('small',{cls:'wait9'},`Type ${c.code} into the window Huddle opened.`):h('button',{cls:'lnk',on:async()=>{try{const x=await API.grant(who,'watch-full',P.name,60,sx.id);if(x.confirm)showCode(key,x.confirm);else refetch(100)}catch(e){failed(key,e.message,e.why)}}},`Let ${who} watch it for an hour`)}
 function msgs(){const byAddr=new Map;for(const s of VIEW.sessions){byAddr.set(`${s.person}/${s.id}`,s.id);if(s.label)byAddr.set(`${s.person}/${s.label}`,s.id)}
  const got=new Set((VIEW.messages||[]).filter(m=>m.dir==='received').map(m=>m.id));/* to one's own session: sent and received, one message */
  return(VIEW.messages||[]).filter(m=>!(m.dir==='sent'&&got.has(m.id))).map(m=>{const fs=m.from_session||byAddr.get(m.from)||null,ts=m.to_session||byAddr.get(m.to)||null;const stg=m.stage;const st=m.dir==='sent'?({queued:'going',/* that computer took it: it reached them, so it ends on their strand, as the receiver's page draws it */accepted:'took',shown:'took',seen:'seen',held:'held',handed_to_agent:'given',replied:'answered',rejected:'refused',expired:'expired'})[stg]||'going':({held:'held',waiting:'waiting',given:'given',replied:'answered',refused:'refused',dropped:'refused'})[stg]||'given';
@@ -1075,7 +1086,7 @@ addEventListener('beforeunload',e=>{if([...LIVE.values()].some(L=>!L.ended)||[..
 let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(k!==size1&&VIEW){size1=k;draw(true)}size1=k});
 /* what the new screens use of this file */
 /* when this person left a session they are a guest of, as this page saw it (told.js, team.js) */HUD.guestLeft=sid=>{const L=LIVE.get(sid);return L?.role==='guest'&&L.left&&!L.ended?L.left:null};
-HUD.core={$,h,sv,say,cmd9,cmdAll,vis,vist,marked,md,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
+HUD.core={$,h,sv,say,cmd9,cmdAll,vis,vist,marked,md,hm,two,plural,slug,repoOf,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
  me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},
  /* what this page's person wrote in a session's box and did not send: kept across the session's ends and joins */
  draft:id=>DRAFT.get(id)||'',drafts:()=>[...DRAFT].filter(([,t])=>t).map(([id,text])=>{const L=LIVE.get(id);return{id,text,label:L?.label||'',host:L?.info?.host||''}}),dropDraft:id=>DRAFT.delete(id),

@@ -1044,6 +1044,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(prefers-reduced-motion:reduce){.rg-band,.rg-th,.rg-take{transition:none}}
 
 
+/* a number refused (This computer's hours, days, events): said beside its field, in the sentence's own size */
+.numbad9{display:block;font-weight:600;color:var(--ink)}
 /* ---------- sum.js: later additions ---------- */
 .pth9 .lnk9{background:none;border:0;padding:0;margin:2px 0 0;font:inherit;font-size:13px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.pth9 .whole9{font-size:13px;line-height:18px;color:var(--invmid);overflow-wrap:anywhere;margin:4px 0 0}
 .end9{margin:0 0 18px;padding:14px 0 0;border-top:1.5px solid var(--ink)}.end9 p{margin:0 0 10px;font-size:15px;line-height:21px}.end9 .btns{display:flex;gap:8px}

@@ -35,11 +35,13 @@ D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.m
 /* a number inside a sentence, saved when it changes */
 /* what is being typed in a number, kept across a redraw (one that lands while it is typed, after another number was
    saved, would put the old number back and lose it); dropped once saved, or once the number it was typed over changed */
-D.numDraft={};
+D.numDraft={};D.numBad={};
 D.num=(val,label,onSave,o={})=>{const was=String(val),d=D.numDraft[label];let done=false;
  const i=h('input',{cls:'num9'+(o.wide?' w':''),value:d&&d.from===was?d.v:was,inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
- const commit=()=>{if(done)return;delete D.numDraft[label];if(i.value===was)return;const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=was;C.say(`Between ${o.min} and ${o.max}.`);return}done=true;onSave(v)};
- i.oninput=()=>{D.numDraft[label]={v:i.value,from:was}};
+ const commit=()=>{if(done)return;delete D.numDraft[label];if(i.value===was)return;const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){const t=`${i.value.trim()||'An empty field'} is not kept: from ${o.min} to ${o.max}${o.unit?' '+o.unit:''}.`;i.value=was;D.numBad[label]={t,at:Date.now()};bad();C.say(t);return}delete D.numBad[label];done=true;onSave(v)};
+ /* a value refused is said beside the field, in words, until the next one is typed (and a minute at most): never put back without a word */
+ const bad=()=>{const b=D.numBad[label],at=i.closest('p')||i.parentNode;at?.querySelector(`.numbad9[data-k="${CSS.escape(label)}"]`)?.remove();if(!at||!b||Date.now()-b.at>60000)return;/* on its own line under the sentence, which stays whole */at.append(h('span',{cls:'numbad9',role:'alert','data-k':label},b.t))};requestAnimationFrame(bad);
+ i.oninput=()=>{D.numDraft[label]={v:i.value,from:was};if(D.numBad[label]){delete D.numBad[label];bad()}};
  /* Enter saves: the text may have been put back by a redraw, which the browser does not count as a change */
  i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){commit();i.blur()}};i.onchange=commit;return i};
 /* a field, typed where its words will live */
@@ -67,7 +69,7 @@ D.sure=(q,more,yes,doIt,keep,onKeep,win)=>{const a=document.activeElement;if(!SU
    {ok, said, confirm, restart, error, why}. */
 D.ask=async(key,p)=>{try{const r=await p;if(r.confirm){C.showCode(key,r.confirm,r.said);return{ok:true,confirm:r.confirm,...r}}
  if(r.restart){HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}if(r.said)C.say(r.said);return{ok:true,...r}}
- catch(e){C.say(e.message);C.failed?.(key,e.message);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
+ catch(e){C.say(e.message);C.failed?.(key,e.message,e.why);return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
 /* Huddle's window: whatever gives rights or changes what reaches this computer is confirmed there, by the person at
    this computer. Where it cannot open (a server, a workspace with no screen), the screen says so once, before anything
    is started (winNote), and each action that needs it says so in the same words, and cannot be pressed (win). */
