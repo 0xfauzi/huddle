@@ -605,6 +605,39 @@ impl Daemon {
         Ok(("queued".into(), note))
     }
 
+    /// What a message sent now would do to a live session here, decided as `deliver` decides it, so that Write's
+    /// preview says what the result will say: "now" when it is handed to the agent (woken, or queued into its
+    /// next turn by its own tool), "pause" when it reads it at its next tool call or when its turn ends, "inbox"
+    /// when it only sees it when it checks.
+    pub(super) fn will_reach(&self, g: &Inner, key: &str) -> &'static str {
+        let Some(l) = g.live.get(key) else { return "inbox" };
+        if l.relayed() {
+            return "inbox";
+        }
+        if g.polling.get(key).is_some_and(|n| *n > 0) {
+            return "now";
+        }
+        let has = |bin: &str| !l.push_failed && self.agent_bin(bin).is_some();
+        let codex_turn = l.reg.agent == "codex"
+            && has("codex")
+            && l.transcript.as_deref().and_then(codex::turn_running) == Some(true);
+        match (l.reg.tier, l.conn, &l.reg.agent_session_id) {
+            (Tier::Push, Some(conn), _)
+                if l.mcp_push && matches!(l.reg.agent.as_str(), agent::CLAUDE_CODE | "hermes" | "antigravity") =>
+            {
+                if g.conns.contains_key(&conn) { "now" } else { "inbox" }
+            }
+            (Tier::Push, _, Some(_)) if codex_turn => "pause",
+            (Tier::Push, _, Some(_)) if l.reg.agent == "codex" && has("codex") => "now",
+            (Tier::Push, _, Some(_)) if l.reg.agent == "reason" && has("reason") => "now",
+            (Tier::Push, _, id) if l.reg.agent == agent::CLAUDE_CODE && !l.push_failed => {
+                if claude::socket_for(id.as_deref(), l.reg.pid).is_some() { "now" } else { "inbox" }
+            }
+            _ if l.last_hook.is_some() => "pause",
+            _ => "inbox",
+        }
+    }
+
     /// Hands messages to a session here by the fastest way it has. Returns the state and a note for the sender.
     pub(super) fn deliver(
         self: &Arc<Self>,

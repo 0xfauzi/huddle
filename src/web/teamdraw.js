@@ -351,7 +351,10 @@ G.draw=(M,o)=>{
   /* a name longer than its column is never cut: it takes a second line, broken after a hyphen, a size smaller */
   for(const r of names){const nm=r.querySelector('.nm');if(!nm)continue;const rg=document.createRange();rg.selectNodeContents(nm);if(rg.getBoundingClientRect().width>r.clientWidth+.5)r.classList.add('wrap')}
   /* a phrase that would be cut beside a long name is said shorter, never cut (DECISIONS 14) */
-  for(const r of names){const dd=r.querySelector('.d[data-short]');if(!dd)continue;dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
+  for(const r of names){r.classList.remove('l1w');const dd=r.querySelector('.d[data-short]');if(dd){dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
+   /* and where even the short of it does not fit beside the name, it goes under the name, whole */const d1=r.querySelector('.d');if(d1&&d1.scrollWidth>d1.clientWidth+1)r.classList.add('l1w')}
+  /* the line under a name says as much as the room to the next name holds (one line, or two where there is room), so a row never runs into the one under it */
+  {const rs=[...names].filter(r=>r.offsetParent).sort((a,b)=>a.offsetTop-b.offsetTop);rs.forEach((r,i)=>{const x=r.querySelector(':scope>.x'),l1=r.querySelector('.l1');if(!x||!l1)return;const room=(rs[i+1]?rs[i+1].offsetTop:r.offsetTop+200)-r.offsetTop-l1.offsetHeight-8,lh=parseFloat(getComputedStyle(x).lineHeight)||21;x.style.webkitLineClamp=String(Math.max(1,Math.min(r.classList.contains('last')?3:2,Math.floor(room/lh))))})}
   /* where the one thing to do, shown on hover, would stand over the phrase, the phrase gives way to it whole */
   for(const r of names){const a=r.querySelector('.tm-do'),dd=r.querySelector('.d');if(a&&dd)r.classList.toggle('tight',dd.getBoundingClientRect().right>a.getBoundingClientRect().left-4)}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);
