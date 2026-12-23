@@ -1043,6 +1043,10 @@ pub struct Detail {
     /// way, that the host shares only from when it went live, that none were kept, or why), if anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<String>,
+    /// The same as a word the page draws by: `getting` (asked, none come yet), `coming` (some came, more are on the
+    /// way), `from-now`, `off`, `none`, `old` (the host's Huddle sends none), `cut` (the oldest were not sent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

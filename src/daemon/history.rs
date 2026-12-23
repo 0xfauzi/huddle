@@ -1084,11 +1084,18 @@ impl Daemon {
                     });
                 }
                 let older_turns = total - out.len() as i64;
-                Ok(h::Detail { session: id.to_string(), role: role.clone(), turns: out, older_turns, earlier: None })
+                Ok(h::Detail {
+                    session: id.to_string(),
+                    role: role.clone(),
+                    turns: out,
+                    older_turns,
+                    ..Default::default()
+                })
             })
             .ok_or_else(|| anyhow!("history could not be read"))?;
-        if let Some((earlier, note)) = joined {
+        if let Some((earlier, note, state)) = joined {
             detail.earlier = note;
+            detail.earlier_state = state.map(str::to_string);
             let have: std::collections::HashSet<(i64, String)> =
                 detail.turns.iter().map(|t| (t.turn.started_at, t.turn.source.clone())).collect();
             for t in earlier.iter().filter(|t| !have.contains(&(t.at, t.source.clone()))) {

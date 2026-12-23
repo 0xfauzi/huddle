@@ -570,6 +570,31 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .sg.sgm{pointer-events:auto;text-align:left;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;color:var(--mid)}
 #map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:13px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
 #map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}
+/* a guest who came late (prototype arrive): the folded turns, the rule over what came before, the join down the map */
+#map.arr .ask{padding-top:64px}#map.arr .ask.now{padding-right:52px}
+.fold9{align-self:end;padding:64px 22px 10px 0;min-width:0}
+.fold9 small{display:block;font-size:13px;color:var(--mid);margin-bottom:5px;white-space:nowrap}
+.fold9 b{display:block;font-weight:500;font-size:17px;line-height:22px;letter-spacing:-.012em}
+.fold9 ul{list-style:none;margin:8px 0;padding:0;font-size:14px;line-height:20px;color:var(--mid)}
+.fold9 li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1px}
+.fold9 li em{font-style:normal;font-weight:600;color:var(--ink)}
+.fold9 li em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
+.fold9 .lnk{font-size:14px}
+#join9{position:relative;pointer-events:none;z-index:1}
+#join9::after{content:"";position:absolute;left:var(--jx,-9px);top:52px;bottom:0;border-left:1px solid var(--who)}
+#join9:not([style*="--jx"])::after{display:none}
+.before9{position:absolute;top:52px;left:var(--g);width:calc(var(--jx,100%) - var(--g) - 8px);height:0;border-top:1.5px solid var(--rule);text-align:center}
+.before9.rt{text-align:right}
+.before9>span{position:relative;top:-10px;background:var(--bg);padding:0 10px;font-size:13px;line-height:20px;color:var(--mid);white-space:nowrap}
+.room9{display:flex;gap:0;align-self:end;padding-bottom:10px;box-sizing:border-box;flex-wrap:wrap}
+.ph9{width:122px;padding-right:20px;box-sizing:border-box}
+.ph9 i{display:block;width:7px;height:7px;border-radius:50%;background:var(--rule);margin-bottom:12px}
+.ph9 span{display:block;height:9px;border-radius:3px;background:var(--soft);margin:0 0 6px}
+.ph9 span+span{width:75%}
+.room9 .big9{font-size:17px;line-height:23px;max-width:40ch;margin:0;color:var(--ink);text-wrap:pretty}
+.room9 .m9{font-size:14px;line-height:21px;max-width:56ch;margin:8px 0 0;color:var(--mid)}
+.inses{margin:22px 0 0 22px;font-size:15px;line-height:25px;color:var(--mid)}.inses p{margin:0}.inses b{color:var(--ink);font-weight:600}
+#map.tiny .inses{margin-left:0}
 #map.tiny .did-l li{grid-template-columns:48px minmax(0,1fr) auto}#map.tiny .did-l li>button{grid-column:2/-1;justify-self:start}#map.tiny .arr9{margin-left:0}
 
 

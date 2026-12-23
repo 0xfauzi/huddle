@@ -313,6 +313,7 @@ function proto8(t, ports, o) {
   const st9 = { answered: ['replied', 'replied'], given: ['handed_to_agent', 'given'], away: ['queued', 'waiting'], held: ['held', 'held'] }, hostOf = id => W.sessions.find(s => s.id === id)?.person || 'alice';
   for (const m of PR.MSG) { const mine = hostOf(m.from) === 'alice'; W.messages.push({ id: 'm' + m.id, dir: mine ? 'sent' : 'received', from: `${hostOf(m.from)}/${m.from}`, to: `${hostOf(m.to)}/${m.to}`, body: m.text, at: HM(m.at), stage: st9[m.st][mine ? 0 : 1], from_session: m.from, to_session: m.to }); }
   W.waiting.alice = [];
+  if (o.arrive) arrive8(o.arrive, rt, sid, people);
   if (o.v === 'noproj') t.projects = [];
   if (o.st === 'approve') W.waiting.alice.push({ kind: 'approval', id: 'w1', session: 'refund-emails', from: 'dana/refund-emails', text: 'git push origin refund-emails', at: now() - 2 * MIN });
   if (o.st === 'asks') W.waiting.alice.push({ kind: 'question', id: 'w2', session: 'rate-limits', from: 'alice/rate-limits', text: 'dana wants the limit at 20 calls for refunds. Shall I do that?', at: now() - 2 * MIN });
@@ -321,6 +322,30 @@ function proto8(t, ports, o) {
 
 // the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
 const shapeOf = ls => ls.map(l => l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`).slice(0, 60).join(' ') || undefined;
+// design3's ?p9=arrive: bob joins retry-timeouts at 14:20 while alice drives; carol came at 10:12 and drove at 13:05.
+// how: 'shared' (the six turns came from alice's computer), 'getting' (asked, none came yet), 'none' (alice shares only
+// from when it went live: only the running turn)
+function arrive8(how, rt, sid, people) {
+  const TT = [['alice', '09:04', 'Send an event to the customer\u2019s server when a charge succeeds.', 'Each successful charge now sends one event.', [0, 4]], ['alice', '09:40', 'Keep the address in the config, not in the code.', 'The address is read from the config file.', [1]], ['carol', '10:12', 'Why do we not retry a 404?', 'A 404 means the address does not exist. Trying again gives the same answer.', []], ['alice', '11:30', 'Try three times when a call times out.', 'It waits 2 seconds, then 4 seconds.', [0, 2]], ['carol', '13:05', 'Write these rules down in the docs.', 'The rules are in docs/webhooks.md.', [3]], ['alice', '14:02', 'Make 409 final, and add a test that fails without the change.', '', [0, 2]]];
+  const FL = ['src/webhook/client.rs', 'src/config.rs', 'tests/webhook.rs', 'docs/webhooks.md', 'src/routes/charge.rs'];
+  // a change of a few lines, its shape made from numbers only (indent, length), different for each turn and file
+  const shp = (i, f) => Array.from({ length: 3 + (i + f) % 4 }, (_, j) => `${j === 1 && (i + f) % 3 === 0 ? '-' : '+'}${4 * ((i * 7 + j * 3 + f) % 3)}.${14 + (i * 11 + j * 7 + f * 5) % 40}`).join(' ');
+  const turns = TT.map(([by, at, q, said, fs], i) => ({ turn: { id: 100 + i, session: sid, source: by === 'alice' ? 'host' : 'guest', by: by === 'alice' ? null : by, suggested_by: null, started_at: HM(at), ended_at: i < 5 ? HM(TT[i + 1][1]) - 60000 : null, how: i < 5 ? 'done' : null, prompt: q, reply: said, lines: 'remote', snap_ms: null, hidden_files: 0, more_files: 0, more_tools: 0 },
+    tools: [], requests: [], files: fs.map(f => ({ path: FL[f], added: 2 + (i + f) % 4, removed: (i + f) % 3 === 0 ? 1 : 0, shape: shp(i, f) })) }));
+  const L = turns.at(-1).turn, join = HM('14:20');
+  rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
+  rt.guests = [{ name: 'carol', at: HM('10:12') }, { name: 'bob', at: join }]; rt.drivers = [[HM('13:05'), 'carol'], [HM('14:02'), null]];
+  const state = { shared: null, getting: 'getting', none: 'from-now' }[how];
+  const notes = { getting: 'Getting the earlier turns from alice\u2019s computer.', 'from-now': 'alice shares this session only from when it went live: earlier turns are not sent.' };
+  W.detail[sid] = P => P === 'bob' ? { session: sid, role: 'guest', turns: how === 'shared' ? turns : [], older_turns: 0, ...(state ? { earlier_state: state, earlier: notes[state] } : {}) } : { session: sid, role: 'host', turns, older_turns: 0 };
+  rt.liveFor = c => {
+    const P = me(c), role = P === 'alice' ? 'host' : people.includes(P) ? 'guest' : null; if (!role) return null;
+    const info = { session: sid, label: sid, repo: 'acme/payments', agent: 'claude-code', host: 'alice', machine: 'alice-laptop', folder: '~/code/payments', mode: 'default', driver: 'alice', version: 1, people: people.map(p => ({ name: p, connected: true })), running: { turn: 'L6', at: L.started_at }, pending: 0, state: 'working' };
+    const items = [{ seq: 1, at: join, event: { e: 'info', info } }, { seq: 2, at: L.started_at, event: { e: 'turn_started', turn: 'L6', at: L.started_at, by: null, source: 'host', text: L.prompt } }];
+    return { k: 'live', s: sid, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: sid, info, items, earlier: 0 };
+  };
+}
+
 /* ---------------- helpers on the world ---------------- */
 const team = c => c.team && W.teams[c.team];
 const me = c => c.person;
