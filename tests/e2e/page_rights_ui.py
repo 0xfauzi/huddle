@@ -279,7 +279,7 @@ def part_project():
                 and "rules" in P.text("alice"), P.text("alice")[-900:])
         js(P, "alice", "document.querySelector('#side button[aria-label^=\\'bob,\\']').click()")
         time.sleep(.5)
-        press(P, "alice", "Let bob change it")
+        press(P, "alice", "Let them change the project")
         text = confirm(P, "alice")
         P.check("the window asks before bob may change api", "bob" in text, text)
         P.check("bob's daemon: bob may change api",

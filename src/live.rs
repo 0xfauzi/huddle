@@ -140,7 +140,7 @@ pub enum Event {
         turn: u64,
         how: String,
     },
-    /// The host's waiting suggestions (host views only).
+    /// The suggestions waiting for the host: with their codes on the host's views, without them on a guest's.
     Waiting {
         items: Vec<WaitingItem>,
     },
@@ -325,6 +325,8 @@ pub enum Action {
     Input { text: String },
     /// The guest leaves.
     Leave,
+    /// The guest who drives hands the wheel back to the host: their drive grant is taken back, as `:give-back` does.
+    GiveBack,
 }
 
 impl Action {
@@ -539,6 +541,9 @@ pub fn ask_hash(request: &str, tool: &str, input: &Value) -> String {
     h.finalize().to_hex().to_string()
 }
 
+/// The most waiting suggestions a guest is shown at once (a choice: the page shows the newest few).
+pub const MAX_WAITING_SHOWN: usize = 8;
+
 /// The marker a field cut for a guest ends with.
 pub const CUT_MARK: &str = " [shortened]";
 
@@ -558,12 +563,24 @@ fn for_guest_field(text: &str, max: usize, home: &str) -> (String, bool) {
 
 /// An event as it may go to a guest: each text field held to the watch-full caps (a prompt 4,000 characters, a command
 /// 2,000, a tool's input and output and each of the agent's messages 4,000), so a watch-full grant shows what it showed
-/// before. The host's waiting suggestions never go to a guest (None).
+/// before. The host's waiting suggestions go to a guest without their codes (a code is the host's handle to send one):
+/// who wrote each and what, as every guest in the session sees it once it is sent.
 pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
     use crate::grant::{MAX_COMMAND, MAX_INPUT, MAX_OUTPUT, MAX_PROMPT};
     let f = |t: &str, max: usize| for_guest_field(t, max, home).0;
     Some(match ev {
-        Event::Waiting { .. } => return None,
+        Event::Waiting { items } => Event::Waiting {
+            items: items
+                .iter()
+                .take(MAX_WAITING_SHOWN)
+                .map(|i| WaitingItem {
+                    code: String::new(),
+                    person: f(&i.person, 64),
+                    text: f(&i.text, MAX_PROMPT),
+                    at: i.at,
+                })
+                .collect(),
+        },
         Event::TurnStarted { turn, source, by, suggested_by, at, text } => Event::TurnStarted {
             turn: *turn,
             source: source.clone(),
@@ -620,11 +637,9 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 .iter()
                 .filter(|x| crate::activity::valid_target("edit", &x.path))
                 .take(EARLIER_FILES)
-                .map(|x| EarlierFile {
-                    path: f(&x.path, EARLIER_PATH),
-                    added: x.added,
-                    removed: x.removed,
-                    shape: x.shape.as_deref().and_then(shape_clean),
+                .map(|x| {
+                    let (shape, at) = shape_wire(shape_join(x.shape.as_deref(), x.at.as_deref()).as_deref());
+                    EarlierFile { path: f(&x.path, EARLIER_PATH), added: x.added, removed: x.removed, shape, at }
                 })
                 .collect(),
         },
@@ -751,6 +766,11 @@ pub struct EarlierFile {
     /// removed or kept; never its text. Older builds leave it out and read the file without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<String>,
+    /// Where each part of the shape starts in the file, before and after the change: `OLD.NEW` for each part, in the
+    /// order of the parts (`~` parts them in `shape`), so a guest's page numbers the lines as the host's does. Line
+    /// numbers only. Apart from `shape`, so an older build, which takes no other sign in a shape, still reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
 
 // The shape of a change (DESIGN.md, "The shape of a change for a guest"). A guest's page draws each changed line as a
@@ -791,11 +811,19 @@ pub fn shape_of_diff(diff: &str) -> Option<String> {
         if l.starts_with("Binary files ") {
             return None;
         }
-        if l.starts_with("@@ -") {
+        if let Some(h) = l.strip_prefix("@@ -") {
             if started && n < SHAPE_LINES {
                 out.push("~".to_string());
             }
             started = true;
+            // `@@ -41,4 +41,5 @@`: where the part starts before and after the change.
+            let start = |x: Option<&str>| x.and_then(|x| x.split(',').next()).and_then(|x| x.parse::<u32>().ok());
+            let mut w = h.split(' ');
+            if let (Some(a), Some(b)) = (start(w.next()), start(w.next().and_then(|x| x.strip_prefix('+'))))
+                && n < SHAPE_LINES
+            {
+                out.push(format!("@{a}.{b}"));
+            }
             continue;
         }
         if !started || n >= SHAPE_LINES {
@@ -811,10 +839,53 @@ pub fn shape_of_diff(diff: &str) -> Option<String> {
         out.push(format!("{k}{i}.{len}"));
         n += 1;
     }
-    while out.last().is_some_and(|t| t == "~") {
+    while out.last().is_some_and(|t| t == "~" || t.starts_with('@')) {
         out.pop();
     }
     (n > 0).then(|| out.join(" "))
+}
+
+/// A part's start in a shape (`@OLD.NEW`), its two numbers, or None when it is not one.
+fn shape_start(t: &str) -> Option<(u32, u32)> {
+    let (a, b) = t.strip_prefix('@')?.split_once('.')?;
+    let num = |x: &str| {
+        (!x.is_empty() && x.len() <= 7 && x.bytes().all(|b| b.is_ascii_digit())).then(|| x.parse().ok()).flatten()
+    };
+    Some((num(a)?, num(b)?))
+}
+
+/// A shape as it goes to another machine: the shape without the parts' starts (what every build reads), and the starts
+/// apart (`EarlierFile::at`), when each part has one.
+pub fn shape_wire(s: Option<&str>) -> (Option<String>, Option<String>) {
+    let Some(s) = s.and_then(shape_clean) else { return (None, None) };
+    let (starts, rest): (Vec<&str>, Vec<&str>) = s.split(' ').partition(|t| t.starts_with('@'));
+    let parts = rest.iter().filter(|t| **t == "~").count() + 1;
+    let at = (starts.len() == parts).then(|| starts.iter().map(|t| &t[1..]).collect::<Vec<_>>().join(" "));
+    (Some(rest.join(" ")), at)
+}
+
+/// A shape as received from another machine, with the parts' starts it sent apart put back in place (when they fit its
+/// parts; else the shape alone). A shape that has its starts already is taken as it is.
+pub fn shape_join(shape: Option<&str>, at: Option<&str>) -> Option<String> {
+    let s = shape_clean(shape?)?;
+    let Some(at) = at else { return Some(s) };
+    if s.contains('@') {
+        return Some(s);
+    }
+    let starts: Vec<&str> = at.split(' ').collect();
+    let parts = s.split(' ').filter(|t| *t == "~").count() + 1;
+    if starts.len() != parts || starts.iter().any(|t| shape_start(&format!("@{t}")).is_none()) {
+        return Some(s);
+    }
+    let mut k = starts.into_iter();
+    let mut out = vec![format!("@{}", k.next().unwrap_or_default())];
+    for t in s.split(' ') {
+        out.push(t.to_string());
+        if t == "~" {
+            out.push(format!("@{}", k.next().unwrap_or_default()));
+        }
+    }
+    shape_clean(&out.join(" "))
 }
 
 /// A shape as received from another machine, made again from its numbers, or None when any part of it is not a
@@ -823,8 +894,19 @@ pub fn shape_clean(s: &str) -> Option<String> {
     let (mut out, mut n) = (Vec::new(), 0usize);
     for t in s.split(' ') {
         if t == "~" {
+            // A part's start with no line after it starts nothing.
+            if out.last().is_some_and(|x: &String| x.starts_with('@')) {
+                out.pop();
+            }
             if !out.is_empty() && out.last().is_some_and(|x| x != "~") {
                 out.push(t.to_string());
+            }
+            continue;
+        }
+        if t.starts_with('@') {
+            let (a, b) = shape_start(t)?;
+            if n < SHAPE_LINES && !out.last().is_some_and(|x: &String| x.starts_with('@')) {
+                out.push(format!("@{a}.{b}"));
             }
             continue;
         }
@@ -846,7 +928,7 @@ pub fn shape_clean(s: &str) -> Option<String> {
         out.push(format!("{k}{i}.{len}"));
         n += 1;
     }
-    while out.last().is_some_and(|t| t == "~") {
+    while out.last().is_some_and(|t| t == "~" || t.starts_with('@')) {
         out.pop();
     }
     (n > 0).then(|| out.join(" "))
@@ -920,12 +1002,8 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
             hidden += 1;
         } else if files.len() < EARLIER_FILES {
             let (path, _) = for_guest_field(&f.path, EARLIER_PATH, home);
-            files.push(EarlierFile {
-                path,
-                added: f.added,
-                removed: f.removed,
-                shape: f.shape.as_deref().and_then(shape_clean),
-            });
+            let (shape, at) = shape_wire(shape_join(f.shape.as_deref(), f.at.as_deref()).as_deref());
+            files.push(EarlierFile { path, added: f.added, removed: f.removed, shape, at });
         } else {
             beyond += 1;
         }
@@ -981,7 +1059,7 @@ pub fn earlier_fit(mut t: EarlierTurn, max: usize) -> EarlierTurn {
             break;
         }
         if let Some(s) = f.shape.take() {
-            total = total.saturating_sub(s.len() + 12);
+            total = total.saturating_sub(s.len() + 12 + f.at.take().map_or(0, |a| a.len() + 7));
         }
     }
     while total > max && !t.files.is_empty() {
@@ -1201,7 +1279,13 @@ mod tests {
             reply: "Fixed.".into(),
             tools: vec![EarlierTool { name: "Bash".into(), shown: "cargo test".into(), ok: Some(false) }],
             lines: "counted".into(),
-            files: vec![EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None }],
+            files: vec![EarlierFile {
+                path: "src/a.rs".into(),
+                added: Some(3),
+                removed: Some(1),
+                shape: None,
+                at: None,
+            }],
             ..Default::default()
         }
     }
@@ -1217,9 +1301,9 @@ mod tests {
             EarlierTool { name: "Read".into(), shown: format!("{home}/x"), ok: None },
         ];
         t.files = vec![
-            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None },
-            EarlierFile { path: "/etc/passwd".into(), added: Some(1), removed: Some(0), shape: None },
-            EarlierFile { path: "../up.rs".into(), added: None, removed: None, shape: None },
+            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None, at: None },
+            EarlierFile { path: "/etc/passwd".into(), added: Some(1), removed: Some(0), shape: None, at: None },
+            EarlierFile { path: "../up.rs".into(), added: None, removed: None, shape: None, at: None },
         ];
         let g = earlier_for_guest(&t, home);
         // The same text the live stream's events would carry.
@@ -1243,7 +1327,10 @@ mod tests {
         assert_eq!((g.tools[0].ok, g.tools[1].ok), (Some(true), None));
         // Only names an edit's target may have: the rest are counted, never named.
         assert_eq!(g.files.len(), 1);
-        assert_eq!(g.files[0], EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None });
+        assert_eq!(
+            g.files[0],
+            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None, at: None }
+        );
         assert_eq!(g.hidden_files, 2);
         let json = serde_json::to_string(&g).unwrap();
         assert!(!json.contains("passwd") && !json.contains("up.rs") && !json.contains(home), "{json}");
@@ -1261,7 +1348,13 @@ mod tests {
             .map(|i| EarlierTool { name: "Bash".into(), shown: format!("{i} {}", "x".repeat(1900)), ok: None })
             .collect();
         t.files = (0..EARLIER_FILES + 7)
-            .map(|i| EarlierFile { path: format!("src/f{i}.rs"), added: Some(1), removed: Some(0), shape: None })
+            .map(|i| EarlierFile {
+                path: format!("src/f{i}.rs"),
+                added: Some(1),
+                removed: Some(0),
+                shape: None,
+                at: None,
+            })
             .collect();
         t.more_tools = 2;
         let g = earlier_for_guest(&t, "");
@@ -1440,7 +1533,12 @@ mod tests {
         };
         let Some(Event::Ask { cut, hash, .. }) = for_guest(&ask, "/home/alice") else { panic!() };
         assert!(cut && hash == "h");
-        assert!(for_guest(&Event::Waiting { items: vec![] }, "/h").is_none(), "suggestions are the host's");
+        let w = WaitingItem { code: "K7QX".into(), person: "carol".into(), text: "is 423 final too?".into(), at: 5 };
+        let Some(Event::Waiting { items }) = for_guest(&Event::Waiting { items: vec![w; 20] }, "/h") else {
+            panic!("a guest sees the suggestions that wait")
+        };
+        assert_eq!(items.len(), MAX_WAITING_SHOWN);
+        assert!(items.iter().all(|i| i.code.is_empty() && i.person == "carol"), "never the host's codes");
         let ended = Event::Ended { why: "x".into(), reopen: Some("cd /home/alice && claude --resume 1".into()) };
         assert_eq!(for_guest(&ended, "/home/alice"), Some(Event::Ended { why: "x".into(), reopen: None }));
     }
@@ -1471,22 +1569,42 @@ mod tests {
     fn a_shape_says_indent_length_and_kind_never_the_text() {
         let d = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n fn secret_name() {\n-    let pw = \"hunter2\";\n+\tlet pw = env();  \n }\n@@ -40 +40 @@\n-x\n+yy\n";
         let s = shape_of_diff(d).unwrap();
-        assert_eq!(s, "=0.18 -4.19 +4.15 =0.1 ~ -0.1 +0.2");
+        assert_eq!(s, "@1.1 =0.18 -4.19 +4.15 =0.1 ~ @40.40 -0.1 +0.2");
         assert!(!s.contains("secret") && !s.contains("hunter2"));
+        // On the wire the parts' starts go apart, so an older build (which takes no other sign) reads the shape.
+        let (wire, at) = shape_wire(Some(&s));
+        assert_eq!((wire.as_deref(), at.as_deref()), (Some("=0.18 -4.19 +4.15 =0.1 ~ -0.1 +0.2"), Some("1.1 40.40")));
+        assert_eq!(shape_join(wire.as_deref(), at.as_deref()).as_deref(), Some(&*s));
+        // From an older build: no starts, the shape alone; starts that do not fit its parts are left out.
+        assert_eq!(shape_join(wire.as_deref(), None), wire);
+        assert_eq!(shape_join(wire.as_deref(), Some("1.1")), wire);
+        assert_eq!(shape_join(wire.as_deref(), Some("1.1 x.2")), wire);
         assert_eq!(shape_of_diff("Binary files a/x and b/x differ\n"), None);
         assert_eq!(shape_of_diff("diff --git a/x b/x\n"), None);
         // A long change: cut at SHAPE_LINES lines; a line wider than the caps is said as the caps.
         let long = format!("@@ -1 +1,99 @@\n{}", format!("+{}{}\n", " ".repeat(90), "a".repeat(500)).repeat(99));
         let s = shape_of_diff(&long).unwrap();
-        assert_eq!(s.split(' ').count(), SHAPE_LINES);
-        assert!(s.starts_with(&format!("+{SHAPE_INDENT}.{SHAPE_LEN} ")));
+        assert_eq!(s.split(' ').count(), SHAPE_LINES + 1);
+        assert!(s.starts_with(&format!("@1.1 +{SHAPE_INDENT}.{SHAPE_LEN} ")));
     }
 
     #[test]
     fn a_shape_from_another_machine_is_made_again_from_its_numbers_or_dropped() {
         assert_eq!(shape_clean("=0.17 -4.19 +4.14 ~ +0.2").as_deref(), Some("=0.17 -4.19 +4.14 ~ +0.2"));
         // Text, markup, a sign it does not know, a number too long: the whole shape goes.
-        for bad in ["+4.10 hello", "+4.10 <b>", "*1.2", "+1.99999", "+1", "+a.b", "", "~"] {
+        for bad in [
+            "+4.10 hello",
+            "+4.10 <b>",
+            "*1.2",
+            "+1.99999",
+            "+1",
+            "+a.b",
+            "",
+            "~",
+            "@1 +1.1",
+            "@1.x +1.1",
+            "@12345678.1 +1.1",
+        ] {
             assert_eq!(shape_clean(bad), None, "{bad}");
         }
         // Caps hold whatever is sent, and gaps at the ends or twice in a row go.

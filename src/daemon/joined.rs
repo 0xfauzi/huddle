@@ -1289,6 +1289,21 @@ impl Daemon {
         }
     }
 
+    /// The guest who drives hands the wheel back: the drive grant the host's machine named in its join state is taken
+    /// back (signed, sent to the host's machine, which then drives again), as the join view's `:give-back` does.
+    pub(super) fn live_guest_give_back(&self) -> Result<String> {
+        let (grant, host) = {
+            let st = self.joined.lock().unwrap();
+            let g = st.as_guest.as_ref().ok_or_else(|| anyhow!("You have joined no live session."))?;
+            (g.view.as_ref().and_then(|v| v.drive_grant.clone()), g.host.clone())
+        };
+        let Some(grant) = grant else { bail!("You do not drive: there is nothing to give back.") };
+        if self.grant_take(Some(grant), None, None, false)?.is_empty() {
+            bail!("Your drive grant has ended already: {host} drives again.");
+        }
+        Ok(format!("You gave the wheel back. {host} drives again."))
+    }
+
     /// What the host's machine says of this machine's join: taken only from the machine joined, about the session
     /// joined, from the host it names.
     pub fn take_join_state(&self, peer: EndpointId, view: JoinedView) {

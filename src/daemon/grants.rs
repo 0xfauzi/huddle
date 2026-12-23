@@ -161,8 +161,8 @@ impl Daemon {
             && util::now_ms().saturating_add(minutes_ms(plan.minutes)) <= had.expires_at
         {
             bail!(
-                "{to} has {} over {} until {} already, longer than this would give. Nothing changed.",
-                right.as_str(),
+                "{to} may {} in {} until {} already, longer than this would give. Nothing changed.",
+                right_words(right),
                 self.scope_text(&plan),
                 hhmm(had.expires_at)
             );

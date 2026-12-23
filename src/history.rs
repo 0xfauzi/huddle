@@ -680,7 +680,7 @@ impl History {
                     cut(&f.path, MAX_SHOWN),
                     f.added,
                     f.removed,
-                    f.shape.as_deref().and_then(crate::live::shape_clean)
+                    crate::live::shape_join(f.shape.as_deref(), f.at.as_deref())
                 ],
             )?;
         }
@@ -1305,6 +1305,7 @@ mod tests {
                 added: Some(2),
                 removed: Some(1),
                 shape: None,
+                at: None,
             }],
             hidden_files: 1,
             more_files: 0,

@@ -446,10 +446,10 @@ def part_team():
         P.shot("alice", "words")
         P.click("alice", "They all match")
         P.confirm("alice")
-        P.see("alice", "Words compared", ms=20000)
+        # the page comes back to the team, and the line under bob says it (design3 compare-done)
+        P.see("alice", "Words compared just now", ms=20000)
         P.check("alice compares words with bob in the page", True)
         P.shot("alice", "compared")
-        P.click("alice", "Close")
 
         # ---- a setting that shows teammates less (at once), and one that shows more (through the window) ----
         P.click("alice", "This computer")

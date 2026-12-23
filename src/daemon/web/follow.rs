@@ -462,9 +462,9 @@ impl Daemon {
         let rows: Vec<&crate::proto::JoinRow> = page
             .rows
             .iter()
-            .filter(|r| {
-                hosted_ids.contains(&r.session) || joined.as_ref().is_some_and(|j| j["session"] == json!(r.session))
-            })
+            // Also after hosting ended: who wrote which turn, and what became of their words, stays readable on the
+            // page of the person who hosted it (a reload must not make a guest's turn the host's).
+            .filter(|r| !live.contains(&r.session))
             .collect();
         let (open, left, free_at) = self.window_room();
         let w = super::super::confirm::window_check();
@@ -897,8 +897,8 @@ impl Daemon {
             return Err(no(
                 "unchecked",
                 format!(
-                    "Huddle cannot check here that process {pid} is still the Claude Code it started for {label}, so \
-                     it does not end it. Type /exit in it, or end it as you end any program."
+                    "Huddle cannot check here that it is still the Claude Code it started for {label}, so it does not \
+                     end it. If it still runs, quit it as you quit any program on this computer, or leave it running."
                 ),
             ));
         }
@@ -911,13 +911,24 @@ impl Daemon {
                 if started_still(s).is_none() {
                     self.forget_started(session);
                     log(&format!("ended the Claude Code (pid {pid}) left from the live session {label}"));
-                    return Ok(format!("Claude Code (process {pid}), left from {label}, has ended."));
+                    return Ok(format!("Claude Code, left from {label}, has ended."));
                 }
             }
-            bail!("Claude Code (process {pid}) was asked to end and still runs. It may be finishing a step: try again.")
+            bail!(
+                "Claude Code, left from {label}, was asked to end and still runs. It may be finishing a step: try again."
+            )
         }
         #[cfg(not(unix))]
-        bail!("Huddle cannot end it here: type /exit in it.")
+        {
+            let _ = pid;
+            return Err(no(
+                "unchecked",
+                format!(
+                    "Huddle cannot end a program on this computer. If the Claude Code left from {label} still runs, \
+                     quit it as you quit any program, or leave it running."
+                ),
+            ));
+        }
     }
 
     fn forget_started(&self, session: &str) {

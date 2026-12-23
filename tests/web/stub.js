@@ -154,6 +154,8 @@ function scenario(name, ports, o = {}) {
 }
 
 /* ---------------- the agreed prototypes' world ---------------- */
+// retry.rs before line 41, as the prototype's File shows its lines 36 to 40 (the lines above them are the stub's own)
+const RETRY_HEAD = ['use std::time::Duration;', '', '/// How long to wait before the next try.', 'pub fn backoff(try_no: u32) -> Duration {', '    Duration::from_secs(2u64.pow(try_no))', '}', '', 'use crate::webhook::Answer;', '', '/// Whether an answer is worth another try.', '/// The caller counts the tries.', '#[must_use]'];
 // scenario('proto', ports, {v}) is the world of design3/full (every screen): v five (the default), first (only alice, her
 // first minutes), two (alice and bob, one morning), twenty, joined (fay just came in), start (port 0 in no team yet),
 // join (port 1, eli-laptop, joins alice's acme), second (port 1, alice-studio-2, joins as alice by four words), other
@@ -203,10 +205,12 @@ function protoWorld(name, ports, o) {
   W.messages.push({ id: 'm1', dir: 'received', from: 'dana/refund-emails', to: 'alice/retry-timeouts', body: 'The refund emails now read the retry limit from src/config.rs. Please keep the key name max_retries.', at: HM('10:05'), stage: 'held', from_session: 're', to_session: 'rt' },
     { id: 'm2', dir: 'sent', from: 'alice/retry-timeouts', to: 'eli/faster-ci', body: 'Can the build run the new retry test as well?', at: HM('13:36'), stage: 'handed_to_agent', from_session: 'rt', to_session: 'fc' });
   W.waiting.alice = [{ kind: 'held', id: 'm1', session: 'rt', from: 'dana/refund-emails', text: W.messages[0].body, at: HM('10:05') }];
+  // a call of retry-timeouts waits at the gate: bob was asked, dana holds approve but is offline (design3 offline)
+  W.gates = { alice: [{ id: 'q9', session: 'rt', text: 'Bash: git push origin retry-timeouts', at: HM('14:16'), deadline: HM('14:25'), approvers: [{ name: 'bob', online: true }, { name: 'dana', online: false, since: HM('11:40') }] }] };
   // the 13 days before today: each person's first and last activity in projects you share, and the stretch in one session with you
   const hist = ps => { for (const p of ps) for (const [d, [a, b]] of Object.entries(p.hist || {})) { const tg = p.tog?.[d]; W.hist.push({ person: p.n, start: DEC(a, +d), end: DEC(b, +d), project: 'payments-api', together: tg ? [[DEC(tg[0], +d), DEC(tg[1], +d)]] : [] }); } };
   if (o.v === 'noproj') { // alice in no project yet: her own sessions on this computer, by repository (design3's REPOS)
-    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.grants = [];
+    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.gates = {}; W.grants = [];
     W.sessions = PR.REPOS.flatMap((r, i) => r.today.map(([a, b], j) => ses(`r${i}${j}`, '', 'alice', 'alice-laptop', null, HM(a), b ? HM(b) : null, { live: !b, repo: r.n })));
     // the folders her sessions started in: one per repository, each start of the days before and of today
     A.ran = PR.REPOS.map(r => ({ folder: '~/code/' + r.n.split('/')[1], repo: r.n, sessions: [...Object.entries(r.hist).map(([d, [x]]) => DEC(x, +d)), ...r.today.map(([x]) => HM(x))] }));
@@ -215,13 +219,13 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'first' || o.v === 'start') {
     t.since = HM('14:18'); t.people = [{ ...people[0], joined: HM('14:18'), machines: [{ ...people[0].machines[0], joined: HM('14:18') }] }]; t.projects = []; t.gate = [];
-    W.sessions = []; W.messages = []; W.waiting = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
+    W.sessions = []; W.messages = []; W.waiting = {}; W.gates = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
     if (o.v === 'start') { A.team = null; A.person = null; delete W.teams.acme; W.protoLink = PR.LINK; A.agents = agentsFor('found'); }
     return;
   }
   if (o.v === 'two') {
     t.since = HM('09:12'); t.people = [{ name: 'alice', joined: HM('09:12'), by: null, machines: [{ ...mach('alice-laptop', HM('09:12'), null), port: ports[0] }] }, { name: 'bob', joined: HM('09:40'), by: 'alice', machines: [mach('bob-studio', HM('09:40'), 'alice/alice-laptop')] }];
-    t.projects = []; t.gate = []; W.grants = []; W.messages = []; W.waiting = {}; W.compared.alice = new Set();
+    t.projects = []; t.gate = []; W.grants = []; W.messages = []; W.waiting = {}; W.gates = {}; W.compared.alice = new Set();
     const tw = ['09:44', '09:58', '10:31', '11:20', '12:05', '13:12', '13:50'].map(x => HM(x));
     W.sessions = [ses('rp', 'readme-pass', 'alice', 'alice-laptop', null, HM('09:31'), null, { live: true, text: 'Say in the readme how to run the tests.', turns: tw, acts: tw })];
     return;
@@ -309,8 +313,9 @@ function proto8(t, ports, o) {
   const full = T.map((q, i) => {
     const st = HM(q.at), next = T[i + 1], last = !next, ks = Object.keys(q.d);
     const tools = q.did ? q.did.map((d, j) => ({ call: `c${q.id}.${j}`, name: NAME[d[0]], shown: d[1], ok: d[2] === 'failed' ? false : true, at: st + j * 5000 }))
-      : [...q.steps].map((c, j) => ({ call: `c${q.id}.${j}`, name: KIND[c], shown: c === 'o' ? q.ran?.[0] || '' : F[ks[Math.min(j, ks.length - 1)]] || '', ok: c === 'o' && /failed/.test(q.ran?.[1] || '') ? false : true, at: st + j * 5000 }));
+      : [...q.steps].map((c, j) => ({ call: `c${q.id}.${j}`, name: KIND[c], shown: c === 'o' ? q.ran?.[0] || (last ? 'cargo test webhook::retry -- --nocapture' : '') : F[ks[Math.min(j, ks.length - 1)]] || '', ok: c === 'o' && last && !q.ran ? null : c === 'o' && /failed/.test(q.ran?.[1] || '') ? false : true, at: st + j * 5000 }));
     for (const k of ks) W.diffs[`${sid}|${q.id}|${F[k]}`] = { lines: q.d[k].map(l => ({ n: l.n, t: l.t, s: l.s })), cut: false };
+    W.firstLines ||= {}; for (const k of ks) W.firstLines[`${sid}|${F[k]}`] ||= q.d[k].filter(l => l.t !== '-' && l.t !== '~').map(l => l.s);
     return { turn: { id: q.id, session: sid, source: q.via || q.by === 'alice' ? 'host' : 'guest', by: q.via || q.by === 'alice' ? null : q.by, suggested_by: q.via ? q.by : null, started_at: st, ended_at: last ? null : Math.min(HM(next.at) - 30000, st + 4 * MIN), how: last ? null : 'done',
       prompt: q.text, reply: q.long ? q.long.join('\n\n') : q.said, lines: 'counted', snap_ms: 40, hidden_files: 0, more_files: 0, more_tools: 0 },
       tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length, shape: shapeOf(q.d[k]) })) };
@@ -322,7 +327,8 @@ function proto8(t, ports, o) {
     const info = { session: sid, label: sid, repo: 'acme/payments', agent: 'claude-code', host: 'alice', machine: 'alice-laptop', folder: '~/code/payments', mode: 'default', driver: 'bob', version: 1, people: people.map(p => ({ name: p, connected: true })), running: { turn: 'L' + L.id, at: lat }, pending: 1, state: 'waiting' };
     const items = [{ seq: 1, at: rt.start, event: { e: 'info', info } }, { seq: 2, at: lat, event: { e: 'turn_started', turn: 'L' + L.id, at: lat, by: L.by, source: 'guest', text: L.text } },
       { seq: 3, at: now() - 4000, event: { e: 'ask', request: 'q1', turn: 'L' + L.id, tool: 'Bash', shown: 'cargo test webhook::retry -- --nocapture', kind: 'tool', hash: 'h1' } }];
-    if (role === 'host') items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: 'n1', person: 'carol', text: 'About line 43 of src/webhook/retry.rs: 423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
+    /* the suggestions that wait: the host's view with their codes, a guest's without (live.rs for_guest) */
+    items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: role === 'host' ? 'n1' : '', person: 'carol', text: 'About line 43 of src/webhook/retry.rs: 423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
     return { k: 'live', s: sid, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: sid, info, items, earlier: 0 };
   };
   const st9 = { answered: ['replied', 'replied'], given: ['handed_to_agent', 'given'], away: ['queued', 'waiting'], held: ['held', 'held'] }, hostOf = id => W.sessions.find(s => s.id === id)?.person || 'alice';
@@ -338,7 +344,8 @@ function proto8(t, ports, o) {
 }
 
 // the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
-const shapeOf = ls => ls.map(l => l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`).slice(0, 60).join(' ') || undefined;
+// as the guest's Huddle keeps it (live.rs shape_of_diff): each part starts with where it starts in the file (@OLD.NEW)
+const shapeOf = ls => ls.slice(0, 60).flatMap((l, i, a) => { const one = l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`; return (i === 0 || a[i - 1].t === '~') && l.t !== '~' && l.n ? [`@${l.n}.${l.n}`, one] : [one]; }).join(' ') || undefined;
 // design3's ?p9=arrive: bob joins retry-timeouts at 14:20 while alice drives; carol came at 10:12 (her question went in
 // as a suggestion alice sent) and drove at 13:05.
 // how: 'shared' (the six turns came from alice's computer), 'getting' (asked, none came yet), 'none' (alice shares only
@@ -351,7 +358,7 @@ function arrive8(how, rt, sid, people) {
   const turns = TT.map(([by, at, q, said, fs], i) => ({ turn: { id: 100 + i, session: sid, source: by === 'alice' || i === 2 ? 'host' : 'guest', by: by === 'alice' || i === 2 ? null : by, suggested_by: i === 2 ? by : null, started_at: HM(at), ended_at: i < 5 ? HM(TT[i + 1][1]) - 60000 : null, how: i < 5 ? 'done' : null, prompt: q, reply: said, lines: 'remote', snap_ms: null, hidden_files: 0, more_files: 0, more_tools: 0 },
     tools: [], requests: [], files: fs.map(f => ({ path: FL[f], added: 2 + (i + f) % 4, removed: (i + f) % 3 === 0 ? 1 : 0, shape: shp(i, f) })) }));
   const L = turns.at(-1).turn, join = HM('14:20');
-  rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
+  rt.turnBy = turns.map(t => ({ source: t.turn.source, by: t.turn.by, suggested_by: t.turn.suggested_by, files: t.files.length })); rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
   rt.guests = [{ name: 'carol', at: HM('10:12') }, { name: 'bob', at: join }]; rt.drivers = [[HM('13:05'), 'carol'], [HM('14:02'), null]];
   const state = { shared: null, getting: 'getting', none: 'from-now' }[how];
   const notes = { getting: 'Getting the earlier turns from alice\u2019s computer.', 'from-now': 'alice shares this session only from when it went live: earlier turns are not sent.' };
@@ -430,7 +437,7 @@ function view(c, q) {
     const act = {}; for (const a of s.acts) if (a <= now()) { const i = Math.floor((a - s.start) / bucket); act[i] = (act[i] || 0) + 1; }
     return { id: s.id, label: s.label, person: s.person, machine: s.machine, agent: s.agent, repo: s.repo, branch: 'main', projects: s.project ? [s.project] : [], role, mine: s.person === P, start: s.start, end: s.end, last_at: s.end || now(), online: s.online, live: s.live,
       line: s.text ? { kind: s.lineKind ? (inIt ? 'prompt' : s.lineKind) : 'status', text: s.text } : null, bucket_ms: bucket, activity: Object.entries(act).map(([i, n]) => [+i, n]), files: s.files, also_changing: s.also || s.overlaps.map(o => o.file), overlaps: s.overlaps, messages: W.messages.filter(m => m.from_session === s.id || m.to_session === s.id).length,
-      strand: inIt ? { drivers: s.drivers, marks: s.guests.flatMap(g => [{ at: g.at, kind: 'joined', person: g.name }, ...(g.left ? [{ at: g.left, kind: 'left', person: g.name }] : [])]), turns: s.turns.map((a, i) => ({ id: i + 1, source: 'host', by: null, suggested_by: null, at: a, end: a + 4 * MIN, how: 'done', lines: 'counted', files: 1, added: 3, removed: 1, tools: 4, failed: 0 })), older_turns: 0 } : undefined };
+      strand: inIt ? { drivers: s.drivers, marks: s.guests.flatMap(g => [{ at: g.at, kind: 'joined', person: g.name }, ...(g.left ? [{ at: g.left, kind: 'left', person: g.name }] : [])]), turns: s.turns.map((a, i) => ({ id: i + 1, source: 'host', by: null, suggested_by: null, at: a, end: a + 4 * MIN, how: 'done', lines: 'counted', files: 1, added: 3, removed: 1, tools: 4, failed: 0, ...(s.turnBy?.[i] || {}) })), older_turns: 0 } : undefined };
   };
   const v = { person: P, machine: c.machine, now: now(), since, until: now(), keep_days: 30,
     projects: projects.map(p => ({ id: p.name, name: p.name, repos: p.repos, mine: true, live_others: W.sessions.filter(s => s.project === p.name && s.live && s.person !== P).length,
@@ -540,7 +547,12 @@ function get(c, url, q) {
     case '/api/projects/loosens': { const g = (t?.gate || []).find(x => x.project === q.project); if (!g || (!q.repo && q.end !== '1')) return { window: false, lines: [] }; return { window: true, lines: [q.end === '1' ? `End project ${q.project}. Its rules before an agent acts go: in its repositories, ${g.rules.join(', ')} waited for someone to say yes. Your sessions there run their tool calls without asking anyone.` : `Take ${q.repo} out of project ${q.project}. The project\u2019s rules stop counting there: ${g.rules.join(', ')} waited for someone to say yes. Your sessions in it run their tool calls without asking anyone.`, 'Rules others in it set on their own computers stop counting there too.'] }; }
     case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
     case '/api/view': return view(c, q);
-    case '/api/diff': return W.diffs?.[`${q.session}|${q.turn}|${q.path}`] || no('That turn is not kept here.');
+    case '/api/diff': { const d = W.diffs?.[`${q.session}|${q.turn}|${q.path}`]; if (!d) return no('That turn is not kept here.'); if (!q.whole || q.whole === '0') return d;
+      // the whole file as the daemon gives it (history.rs turn_diff): every line after the turn, its added ones marked. The stub keeps no
+      // files: the lines before the change are the prototype's own (retry.rs, lines 36 to 40), or what an earlier turn showed of the file
+      const kept = d.lines.filter(l => l.t !== '-' && l.t !== '~'), first = kept[0]?.n || 1, head = q.path.endsWith('retry.rs') ? RETRY_HEAD : (W.firstLines?.[`${q.session}|${q.path}`] || []).filter(x => !kept.some(l => l.s === x));
+      const pre = head.slice(-(first - 1)).map((s0, i, a) => ({ n: first - a.length + i, t: ' ', s: s0 })).filter(l => l.n > 0);
+      return { lines: [...pre, ...kept.map(l => ({ n: l.n, t: l.t, s: l.s }))], cut: false }; }
     // sessions that are not live (docs/page-api.md): what a scenario put in W.hosting[person] and W.follow[person]
     case '/api/hosting': return { ...HOSTING0(), ...(W.hosting?.[P] || {}) };
     case '/api/follow': return W.follow?.[P]?.[q.session] || { error: `${q.person} has not let you watch this session in full, or no longer does.`, why: 'no-grant' };

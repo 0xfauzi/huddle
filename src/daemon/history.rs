@@ -241,7 +241,12 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
         files: t
             .files
             .iter()
-            .map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed, shape: f.shape.clone() })
+            .map(|f| FileRow {
+                path: f.path.clone(),
+                added: f.added,
+                removed: f.removed,
+                shape: live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+            })
             .collect(),
     }
 }
@@ -482,7 +487,7 @@ impl Daemon {
                             path: f.path.clone(),
                             added: f.added,
                             removed: f.removed,
-                            shape: f.shape.clone(),
+                            shape: live::shape_join(f.shape.as_deref(), f.at.as_deref()),
                         })
                         .collect();
                     k.with(|h| h.guest_files(id, &rows));
@@ -568,6 +573,7 @@ impl Daemon {
                                 added: f.added,
                                 removed: f.removed,
                                 shape: f.shape,
+                                at: None,
                             })
                             .collect(),
                         hidden_files: t.hidden_files,

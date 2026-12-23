@@ -556,7 +556,11 @@ R.teamRights=(S9,w,o={})=>{
  if(s.said)S9.push(D.done(s.said));
  if(lateWords.length)S9.push(D.say(lateWords.join(' '),'m'));
  /* giving: one sentence, each choice in it a pick (design3 give) */
- if(giving){const gv=s.give||(s.give={right:'watch-full',project:a.projects?.[0]||null,session:null,hours:1}),cd=D.code('rpgive:'+w),fixed=!!cd;
+ /* (what giving offers first: the first right they do not hold yet over every session of the project, watch in full,
+    then drive, then approve commands) */
+ const holds=(r,pj,ses)=>gave.find(g=>g.right===r&&g.project===pj&&(ses?g.session===ses||!g.session:!g.session));
+ if(giving&&!s.give){const pj=a.projects?.[0]||null;s.give={right:['watch-full','drive','approve'].find(r=>!holds(r,pj,null))||'watch-full',project:pj,session:null,hours:1}}
+ if(giving){const gv=s.give,cd=D.code('rpgive:'+w),fixed=!!cd;
   if(!a.projects?.includes(gv.project))gv.project=a.projects?.[0]||null;
   const ss=(A.sessions||[]).filter(x=>!x.end&&(x.projects||[]).includes(gv.project)).sort((x,y)=>(y.live-x.live)||(y.last_at-x.last_at));
   if(gv.session&&!ss.some(x=>x.id===gv.session))gv.session=null;
@@ -570,6 +574,9 @@ R.teamRights=(S9,w,o={})=>{
     P(gv.project,a.projects.map(p=>[p,p]),v=>{clear();gv.project=v;gv.session=null;C.redraw()},'Project'),', ',
     P(gv.session?`${sn(gv.session)} only`:'every session',[[null,'every session'],...ss.map(x=>[x.id,`${sname(x)||x.name} only`])],v=>{clear();gv.session=v;C.redraw()},'Sessions'),', for ',
     P(lenW,lens,v=>{clear();gv.hours=v;C.redraw()},'For how long'),'.'));
+   /* a right they hold already: giving it again only makes it last longer, said so */
+   const had=holds(gv.right,gv.project,gv.session);
+   if(had){const to=Date.now()+gv.hours*HOUR;S9.push(D.say(to>had.expires_at?`${w} may already, until ${when(had.expires_at)}. This makes it longer: until ${when(to)}.`:`${w} may already, until ${when(had.expires_at)}, which is longer than this.`,'m'))}
    if(gv.err)S9.push(D.bad(gv.err));
    if(cd)S9.push(D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
    else{const limit=A.windows&&A.windows.ok===false&&A.windows.free_at;
@@ -585,7 +592,7 @@ R.teamRights=(S9,w,o={})=>{
  o.after?.(S9);
  if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
  msgs9(S9,w,s,A,a,me)};
-function msgs9(S9,w,s,A,a,me){
+function msgs9(S9,w,s,A,a,me,open=0){
  /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
  const PW9={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
  const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
@@ -593,15 +600,16 @@ function msgs9(S9,w,s,A,a,me){
   const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?`From now on they are ${PW9[v]}.`:null;C.redraw()});
   if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`From now on they are ${PW9[v]}.`);await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
  ch?.querySelector('button')?.setAttribute('aria-label',`Messages from ${w}\u2019s agents: ${PW9[pol]}. Change`);
- const held=a.held||0;
+ const held=Math.max(0,(a.held||0)-open);
  /* "as for everyone but eli": who has a choice of their own that differs */
  const but=A.people.filter(p=>p.person!==w&&p.inbound_own&&p.inbound!==pol).map(p=>p.person);
  S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},R.cap(PW9[pol]),a.inbound_own?'. ':`, as for everyone${but.length?' but '+C.list(but):''}. `,ch),
-  held?D.say(held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
+  held?D.say(open?(held===1?'One more waits for you.':`${C.plural(held,'more message')} wait for you.`):held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
  if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}
 /* the held message's panel on Team: how that person's agents' messages are handled here */
-R.teamMsgs=(S9,w)=>{const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}if(!s.A)return;msgs9(S9,w,s,s.A,s.A.people.find(p=>p.person===w)||{},me)};
+/* (o.open: how many of the held ones the panel already shows; they are not counted again under it) */
+R.teamMsgs=(S9,w,o={})=>{const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}if(!s.A)return;msgs9(S9,w,s,s.A,s.A.people.find(p=>p.person===w)||{},me,o.open||0)};
 /* here, beside Who may do what: the person, as on Team */
 function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.me,S9=[];
  if(!p){ui.panel=null;return null}
