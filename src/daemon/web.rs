@@ -1366,6 +1366,12 @@ impl Daemon {
                     v["view"]["now"] = json!(0);
                     v["view"]["since"] = json!(0);
                     v["view"]["until"] = json!(0);
+                    // Who is online too: a teammate's computer that goes to sleep or wakes changes what the team
+                    // screen says, though no session changed.
+                    let mut on: Vec<String> =
+                        self.machines().into_iter().filter(|m| m.online).map(|m| m.endpoint).collect();
+                    on.sort();
+                    v["online"] = json!(on);
                     let h = blake3::hash(&serde_json::to_vec(&v).unwrap_or_default());
                     if view_hash.is_some_and(|o| o != h) && tx.send(line(json!({ "k": "view" }))).await.is_err() {
                         return;
