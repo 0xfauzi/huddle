@@ -1407,6 +1407,10 @@ pub struct SessionInfo {
     /// teammates whom its person lets watch it in full can join it now. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hosted: bool,
+    /// Its person's Huddle runs it (a live session started or opened on the page): only its host's and its driver's
+    /// prompts start its turns, so a message waits for its next turn and wakes nothing. Older engines leave it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turns_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1584,6 +1588,14 @@ pub struct LivePage {
     /// the page reads the session again (`View::detail`).
     #[serde(default)]
     pub earlier: u64,
+    /// A guest's page: what this person sent into the session and what the host's machine said became of each, as the
+    /// join's rows have them (an input's row, then its receipts), so the page says it where it was written.
+    #[serde(default)]
+    pub mine: Vec<JoinRow>,
+    /// A host's page: what a window of Huddle's that is up now asks about this session, when something other than
+    /// this page opened it (an agent's tool, a command), so the page says that it waits and for what.
+    #[serde(default)]
+    pub window: Option<String>,
 }
 
 /// What came of a live action: a line, and the window it put up, if it needs one.

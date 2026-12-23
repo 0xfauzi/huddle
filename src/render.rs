@@ -1407,6 +1407,7 @@ mod tests {
             activity: None,
             label: None,
             hosted: false,
+            turns_only: false,
         };
         Directory {
             scope: None,

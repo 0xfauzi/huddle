@@ -1023,8 +1023,13 @@ impl Daemon {
         }
         let b = &p.signed.body;
         let note = format!("{} dropped it", self.person);
-        self.send_joined(&p.signed.by, None, Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note });
-        Ok(format!("Dropped {}'s {} {}; {} is told.", b.guest, b.role.noun(), p.code, b.guest))
+        let told = self.send_joined(&p.signed.by, None, Wire::GuestReceipt { id: b.id.clone(), state: "ignored".into(), note });
+        // Said as it is: the guest's computer heard it now, or hears what became of it when its link is back.
+        Ok(if told {
+            format!("Set {}'s {} aside. Nothing of it went in; {} sees that under what they wrote.", b.guest, b.role.noun(), b.guest)
+        } else {
+            format!("Set {}'s {} aside. Nothing of it went in; {}'s computer is not connected now.", b.guest, b.role.noun(), b.guest)
+        })
     }
 
     /// Every `joined::TICK_SECS`: waiting inputs that waited too long are dropped, guests whose watch-full grant no
@@ -1488,7 +1493,19 @@ impl Daemon {
             st.rows.back().cloned().expect("just pushed")
         };
         self.joined_changed.notify_waiters();
+        self.live_changed.notify_waiters();
         Ok(r)
+    }
+
+    /// This person's inputs into the joined session `session` and the receipts for them, oldest first.
+    pub(super) fn guest_mine(&self, session: &str) -> Vec<JoinRow> {
+        let st = self.joined.lock().unwrap();
+        let ours = |r: &JoinRow| {
+            r.session == session
+                && r.code.is_some()
+                && (r.kind == "receipt" || (matches!(r.kind.as_str(), "suggestion" | "prompt") && r.text.is_some()))
+        };
+        st.rows.iter().filter(|r| ours(r)).cloned().collect()
     }
 
     /// What the host's machine says became of an input this machine sent.
@@ -1525,6 +1542,8 @@ impl Daemon {
         st.push(r);
         drop(st);
         self.joined_changed.notify_waiters();
+        // The live session's page says it under what was written.
+        self.live_changed.notify_waiters();
         if matches!(state.as_str(), "released" | "refused" | "dropped" | "ignored" | "failed") {
             let refs = super::record::Refs { request: Some(&id), session: Some(&session), call: None };
             self.record_now(&crate::approval::RecordBody::GuestOutcome { state, note }, refs, None);
@@ -2154,7 +2173,7 @@ pub(crate) mod tests {
     async fn ignore_drops_and_tells_the_guest() {
         let w = world();
         let code = suggested(&w, "hi").await;
-        assert_eq!(w.a.ignore(&code).unwrap(), format!("Dropped bob's suggestion {code}; bob is told."));
+        assert!(w.a.ignore(&code).unwrap().starts_with("Set bob's suggestion aside. Nothing of it went in;"));
         assert!(waiting(&w).is_empty());
         assert!(w.a.ignore(&code).is_err());
         pump(&w.a, &w.b);

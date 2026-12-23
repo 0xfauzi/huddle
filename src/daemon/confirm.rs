@@ -301,6 +301,11 @@ impl Daemon {
         Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None })
     }
 
+    /// The window `ticket` is still up, waiting for its person.
+    pub(super) fn confirm_pending(&self, ticket: &str) -> bool {
+        self.confirms.lock().unwrap().pending.get(ticket).is_some_and(|p| p.done.is_none())
+    }
+
     /// What came of the window `ticket`, waiting up to `wait_secs` for it. Waiting never confirms anything.
     pub(super) async fn confirm_wait(&self, ticket: &str, wait_secs: u64) -> Result<ConfirmStatus> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(wait_secs.min(CONFIRM_SECS + 30));

@@ -336,7 +336,9 @@ impl ReasonNetworkMcp {
                           Code or Codex sessions goes live for teammates; a window asks them first), join (a teammate's), \
                           events, send, pass, take, stop, allow, deny, end, status. Allow, a host's send, start and \
                           pass open a window on your user's screen with a code: tell them the code and that it is \
-                          their decision. Never answer a request of your own session.")]
+                          their decision. Never answer a request of your own session. Send puts text into a live session \
+                          as your user's own prompt to its agent: it is never a way to answer a person; to answer \
+                          someone who wrote to you, use send_message to their address.")]
     async fn live(&self, Parameters(a): Parameters<LiveArgs>) -> Result<CallToolResult, McpError> {
         let res = self.live_action(a).await.map(|t| render::defang(&t));
         Ok(match res {
