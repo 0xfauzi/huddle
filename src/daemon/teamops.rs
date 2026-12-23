@@ -31,6 +31,9 @@ const SEEN_EVERY_MS: i64 = 300_000;
 /// started reaches teammates on its network within seconds, slower on a busy computer).
 const LEAVE_WAIT: Duration = Duration::from_secs(10);
 
+/// Who took this machine out of its team, and the session it was in then (JSON), until it is in a team again.
+pub(super) const REMOVED_KEY: &str = "removed:last";
+
 /// The addresses of this machine a team link carries. With a relay, the private ones help (same LAN, no internet) and
 /// the public one is found through the relay. Without one, they are how a joiner finds the team at all: every one
 /// (a VPN's, a public one), private first.
@@ -213,7 +216,7 @@ impl Daemon {
     /// Takes in a teammate's copy of the team state, passing it on if it taught us something.
     pub fn merge_state(self: &Arc<Self>, other: &TeamState) {
         let me = self.key.public();
-        let (state, removed, gone, relay_changed) = {
+        let (state, removed, gone, relay_changed, by, team_name) = {
             let mut g = self.inner.lock().unwrap();
             let Some(team) = g.team.as_mut() else { return };
             let relay = team.meta.body.relay.clone();
@@ -227,12 +230,18 @@ impl Daemon {
             let state = team.clone();
             let relay_changed = state.meta.body.relay != relay;
             let gone = !after.contains(&me);
+            // Who took this machine out (the one who signed its entry), for the page to say.
+            let by = gone
+                .then(|| team.members.get(&me.to_string()).map(|m| m.by))
+                .flatten()
+                .and_then(|by| team.member(&by).map(|m| m.person.clone()));
+            let team_name = team.shown_name();
             // Removed: what came with the news (a team link that replaced the one this machine knew, from a teammate
             // on an older build) is never written here, not even to the database's log.
             if !gone {
                 let _ = self.save_team(&g);
             }
-            (state, before.difference(&after).copied().collect::<Vec<_>>(), gone, relay_changed)
+            (state, before.difference(&after).copied().collect::<Vec<_>>(), gone, relay_changed, by, team_name)
         };
         if let Some(net) = self.net() {
             net.broadcast(&Wire::State { state: Box::new(state) });
@@ -243,6 +252,7 @@ impl Daemon {
         }
         if gone {
             log("this machine was removed from the team");
+            let was_in = self.guest_in();
             let mut g = self.inner.lock().unwrap();
             g.team = None;
             let _ = self.save_team(&g);
@@ -250,6 +260,15 @@ impl Daemon {
             self.activity_forget_team(&g);
             self.grants_forget_team(&g);
             let _ = g.store.scrub();
+            // What the page says once Huddle is back without a team: who took this computer out, of which team, and
+            // the session it was in then (kept until it joins or starts a team).
+            let said = serde_json::json!({
+                "team": team_name,
+                "by": by,
+                "at": util::now_ms(),
+                "session": was_in.map(|(host, label)| serde_json::json!({ "host": host, "label": label })),
+            });
+            let _ = g.store.set(REMOVED_KEY, &said.to_string());
             drop(g);
             self.restart_soon_from_team();
         } else {

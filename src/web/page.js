@@ -956,7 +956,7 @@ let size1='';const ro=new ResizeObserver(()=>{const k=$('#scroll').clientWidth;i
 HUD.core={$,h,sv,say,cmd9,vis,vist,marked,md,hm,two,plural,list,base,agentName,col,tint,alert9,showCode,CODES,still,play,dayWord,
  me:()=>ME,view:()=>VIEW,live:id=>{const L=LIVE.get(id);return!!L&&!L.ended},
  /* what this page's person wrote in a session's box and did not send: kept across the session's ends and joins */
- draft:id=>DRAFT.get(id)||'',dropDraft:id=>DRAFT.delete(id),
+ draft:id=>DRAFT.get(id)||'',drafts:()=>[...DRAFT].filter(([,t])=>t).map(([id,text])=>{const L=LIVE.get(id);return{id,text,label:L?.label||'',host:L?.info?.host||''}}),dropDraft:id=>DRAFT.delete(id),
  /* how a live session this page held ended: its reason and time, as its host's Huddle (or this page, after a restart) said */
  liveEnd:id=>{const L=LIVE.get(id);if(!L||!L.ended)return null;const e=[...L.items].reverse().find(i=>i.event.e==='ended');return{role:L.role,why:e?.event.why||'',at:e?.at||null,restart:!!e?.event.restart}},openSide:o=>open9(o),side:()=>U.side,closeSide:()=>shut9(),proj:()=>VIEW?PROJ():[],projName:()=>U.proj,redraw,refetch,load};
 /* a new place: the keyboard is never left on nothing (it goes to the place's headline), and a screen reader hears where it
