@@ -562,3 +562,11 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 /* ---------- sum.js: later additions ---------- */
 .pth9 .lnk9{background:none;border:0;padding:0;margin:2px 0 0;font:inherit;font-size:13px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.pth9 .whole9{font-size:13px;line-height:18px;color:var(--invmid);overflow-wrap:anywhere;margin:4px 0 0}
 .end9{margin:0 0 18px;padding:14px 0 0;border-top:1.5px solid var(--ink)}.end9 p{margin:0 0 10px;font-size:15px;line-height:21px}.end9 .btns{display:flex;gap:8px}
+
+
+/* ---------- one hand (draw.js): the marks are styled by the prototype's own tm- rules above; these few are its additions ---------- */
+.tm-edge{fill:var(--bg)}
+/* a name's one thing to do, at its row's right, shown when the row is pointed at or reached (the prototype's .tm-do) */
+.tm-do{margin-left:auto;font-size:15px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;opacity:0;transition:opacity .15s}.tm-r:hover .tm-do,.tm-r:focus-within .tm-do{opacity:1}.tm-pin{stroke:none}.tm-hair{fill:none}
+.hd-in{animation:hd-in .9s cubic-bezier(.3,.7,.2,1) backwards}@keyframes hd-in{from{clip-path:inset(-60px 100% -60px -60px)}to{clip-path:inset(-60px -60px -60px -60px)}}
+@media(prefers-reduced-motion:reduce){.hd-in{animation:none!important}}
