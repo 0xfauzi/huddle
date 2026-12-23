@@ -262,10 +262,13 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
  const laneY=(n,x)=>lane(ease(kf[n],Math.min(x,NOW))),width=(n,x)=>TH+(BG-TH)*ease(dk[n],Math.min(x,NOW),true);
  const driverAt=x=>{const d=drv(x);return d&&by[d]&&by[d].from<=x?d:names.find(n=>by[n].from<=x)??names[0]};
  const els=[],pts={};
- for(const n of names){const m=by[n],row=m.row,stop=Math.min(m.stop??m.to??end,end),back=m.to!=null&&m.to<NOW&&row!=null,moves=row!=null&&Math.abs(row-laneY(n,m.from+1))>.5,xs=moves?m.from-JN:m.from-(row!=null?ramp:0),xe=back?stop+JN:stop,P=[];
+ for(const n of names){const m=by[n],row=m.row,stop=Math.min(m.stop??m.to??end,end),back=m.to!=null&&m.to<NOW&&row!=null,moves=row!=null&&Math.abs(row-laneY(n,m.from+1))>.5,xs=moves?m.from-JN:m.from-(row!=null?ramp:0),
+   /* going back to their row at the end mirrors coming in: a join curve when the lane is not their row, else the strand
+      eases down to its hair over a ramp, a soft shoulder as where it began, never a long point */
+   goes=back&&Math.abs(row-laneY(n,stop))>.5,xe=back?Math.min(end,stop+(goes?JN:ramp)):stop,P=[];
   for(let x=xs;;x=Math.min(xe,x+1.5)){const q=Math.min(Math.max(x,m.from),stop),ly=laneY(n,q),dw=width(n,q);let y=ly,w=dw;
    if(x<m.from&&row!=null){const u=sst((x-xs)/(m.from-xs));y=row+(ly-row)*u;w=moves?hair+(dw-hair)*sst((x-(m.from-5))/5):hair+(dw-hair)*u}
-   if(back&&x>stop){const u=sst((x-stop)/JN);y=ly+(row-ly)*u;w=dw+(hair-dw)*u}
+   if(back&&x>stop){const u=sst((x-stop)/Math.max(1,xe-stop));y=ly+(row-ly)*u;w=goes?dw+(hair-dw)*sst((x-stop)/5):dw+(hair-dw)*u}
    P.push({x,y,w});if(x>=xe)break}
   pts[n]=P;els.push(D.ribbon(P,n,{flat:row!=null?(back?'both':'start'):m.stop!=null?'end':'',cls:o.cls,upright:o.upright}))}
  /* whoever takes the wheel passes over, edged with paper where they cross */
