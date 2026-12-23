@@ -375,7 +375,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .nw9{border-left:3px solid var(--ink);padding:2px 0 2px 16px;margin:24px 0 0;max-width:70ch}.nw9 p{margin:0 0 6px;font-size:15px;line-height:21px}.nw9 p+p{color:var(--mid)}
 .nw9b{display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start}.nw9b small{font-size:13px;color:var(--mid)}
 button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
-@media(max-width:899px){.tm-top{flex-direction:column;gap:22px}.tm-waits{width:auto}.tm-r .nm{font-size:17px;line-height:22px}.tm-r{transform:translateY(-11px)}.tm-r .l1{min-height:22px;gap:6px}.tm-r .d{font-size:14px}.tm-stage{margin-top:26px}.fd9{grid-template-columns:1fr;gap:22px}}
+@media(max-width:899px){.tm-top{flex-direction:column;gap:22px}.tm-waits{width:auto}.tm-r .nm{font-size:17px;line-height:22px}.tm-r{transform:translateY(-11px)}.tm-r .l1{min-height:22px;gap:6px}.tm-r .d{font-size:14px}.tm-sn{font-size:14px}.tm-sn.b{font-size:16px}.tm-t{font-size:13px}.tm-stage{margin-top:26px}.fd9{grid-template-columns:1fr;gap:22px}}
 @media(prefers-reduced-motion:reduce){.tm-r,.tm-sn{transition:none}}
 /* the relay question (start.js) */
 .rl9n{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28%}

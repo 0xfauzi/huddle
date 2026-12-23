@@ -102,7 +102,7 @@ G.draw=(M,o)=>{
  let Hgt=lay(1),K1=1;if(o.room&&o.room>Hgt&&rows.length<=6){K1=Math.min(M.young?1.9:rows.length<=3?1.7:1.5,1+(o.room-Hgt)/Math.max(1,Hgt-top0));Hgt=lay(K1)}
  /* someone who left a rope (or was taken out) still lay in it while they were there */
  for(const r of M.ropes)for(const m of r.members)if(Y[m.name]!=null&&!ropeOf[m.name])ropeOf[m.name]=r;
- const LG=tiny?1.6:narrow?2:2.6;stage.style.height=Hgt+'px';
+ const LG=tiny?1.6:narrow?2:2.6,MH=D.M(tiny?'tiny':narrow?'narrow':'wide');stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gDrv=sv('g',{}),gTop=sv('g',{});svg.append(gBack,gHair,gMid,gDrv,gTop);
  const ax=h('div',{cls:'tm-axis'});stage.append(ax);
@@ -160,11 +160,11 @@ G.draw=(M,o)=>{
   if(pts.length&&pts[pts.length-1].x<stop)pts.push({x:stop,y:pts[pts.length-1].y,w:pts[pts.length-1].w});
   strand[n]=pts;
   /* the days before today: a hair from the day they came; a bead over the hours of each day with work */
-  if(xs<todayX0-ramp)gHair.append(sv('path',{d:`M${xs} ${yh}H${Math.min(todayX0-ramp+.5,xl??1e9)}`,class:'tm-hair',style:`stroke:${col};stroke-width:${hair}`}));
-  if(!histW&&M.young)p.hist.forEach(r=>{for(const[f,t]of r||[]){if(f<c.T0)continue;const a=X(f),b=Math.max(X(t),a+HW);gMid.append(sv('rect',{x:a,y:yh-HW/2,width:b-a,height:HW,rx:HW/2,style:`fill:${col}`,class:'tm-s'}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+1])}});
+  if(xs<todayX0-ramp)gHair.append(D.hair(xs,Math.min(todayX0-ramp+.5,xl??1e9),yh,n,{M:MH,w:hair}));
+  if(!histW&&M.young)p.hist.forEach(r=>{for(const[f,t]of r||[]){if(f<c.T0)continue;const a=X(f),b=Math.max(X(t),a+HW);gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+1])}});
   if(histW)p.hist.forEach((r,i)=>{if(!r)return;for(const[f,t]of r){if(xl!=null&&c.XD(f)>xl)continue;const a=Math.max(c.XD(f),xs),b=Math.max(c.XD(t),a+HW*.9);
-    gMid.append(sv('rect',{x:a,y:yh-HW/2,width:b-a,height:HW,rx:HW/2,style:`fill:${col}`,class:'tm-s'}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+4])}
-   for(const[f,t]of p.tog[i]||[]){const a=Math.max(c.XD(f),xs),b=Math.max(c.XD(t),a+3),th=tiny?1.6:2.2;gMid.append(sv('rect',{x:a,y:yh+HW/2+1.6,width:b-a,height:th,rx:th/2,style:`fill:${D.col(me)}`,class:'tm-s tm-tog'}))}});
+    gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+4])}
+   for(const[f,t]of p.tog[i]||[]){const a=Math.max(c.XD(f),xs);gMid.append(D.under(a,c.XD(t),yh,{M:MH,h:HW,me}))}});
   const live=xl==null?pts:pts.filter(q=>q.x<=xl-4.5);
   if(rr){/* one ribbon; where this person takes the wheel, they cross over whoever had it, edged with paper there only */
    /* someone who has just come in: the stretch from their row into the rope unrolls once, left to right */
@@ -180,44 +180,41 @@ G.draw=(M,o)=>{
   /* after now: the rope comes apart into the names; a strand alone runs straight to its name */
   if(!p.removed){const last=pts[pts.length-1]||{y:yh,w:hair},w0=xl==null?Math.max(2,Math.min(last.w,rr?last.w:2.4)):hair;
    if(xl==null&&Math.abs(last.y-yh)>.5){const f=[];for(let i=0;i<=24;i++){const u=i/24,x=nowX+(endX-nowX)*u,e=K.sst(u);f.push({x,y:last.y+(yh-last.y)*e,w:w0+(2.2-w0)*K.sst(u*1.2)})}run(f,col,last.w>TH+1?gDrv:gMid,{who:n,flatStart:true,round:true,cls:(o.flash==='join'&&o.who===n?' tg-in tg-late':'')})}
-   else gHair.append(sv('path',{d:`M${nowX} ${yh}H${endX}`,class:'tm-hair',style:`stroke:${xl==null?col:'var(--life)'};stroke-width:${xl==null?Math.min(2.2,w0):hair}`}))}
-  if(xl!=null){gHair.append(sv('path',{d:`M${Math.max(xl,xs)} ${yh}H${nowX}`,class:'tm-hair',style:`stroke:var(--life);stroke-width:${hair}`}));gTop.append(sv('circle',{cx:Math.max(xl,xs+4),cy:yh,r:tiny?3:4.2,class:'tm-ring',style:`stroke:${col}`}))}
-  if(xr!=null){const lp=pts[pts.length-1]||{y:yh};gTop.append(sv('line',{x1:xr+2,x2:xr+2,y1:lp.y-9,y2:lp.y+9,class:'tm-cut'+(o.flash==='out'?' tg-cutin':'')}))}
-  if((xj>0||M.young&&p.joined>=c.T0)&&!lead)gTop.append(sv('circle',{cx:Math.max(xs,3.2),cy:yh,r:tiny?2.4:3.2,style:`fill:${col}`}));
+   else gHair.append(D.hair(nowX,endX,yh,n,{M:MH,life:xl!=null,w:xl==null?Math.min(2.2,w0):hair}))}
+  if(xl!=null){const aw=D.away(Math.max(xl,xs+4),yh,n,{M:MH,to:nowX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
+  if(xr!=null){const lp=pts[pts.length-1]||{y:yh},e=D.cut(xr,lp.y,{half:9});if(o.flash==='out')e.classList.add('tg-cutin');gTop.append(e)}
+  if((xj>0||M.young&&p.joined>=c.T0)&&!lead)gTop.append(D.pin(Math.max(xs,3.2),yh,n,{M:MH}));
   /* a young team: each newcomer's strand leaves the strand of whoever let them in, at the moment they came, and the
      computer it came on is named where it starts */
   if(M.young&&p.joined>=c.T0){const bp=by[p.by],S=lead;
-   if(S){const yb=Y[p.by];gHair.append(sv('path',{d:`M${xj} ${yb}C${xj+S*.45} ${yb} ${xj+S*.55} ${yh} ${xj+S} ${yh}`,class:'tm-hair',style:`stroke:${col};stroke-width:${hair}`}));gTop.append(sv('circle',{cx:xj,cy:yb,r:tiny?2.4:3.2,style:`fill:${col}`}))}
+   if(S){const yb=Y[p.by];gHair.append(D.hair(0,0,0,n,{M:MH,w:hair,d:`M${xj} ${yb}C${xj+S*.45} ${yb} ${xj+S*.55} ${yh} ${xj+S} ${yh}`}));gTop.append(D.pin(xj,yb,n,{M:MH}))}
    if(!tiny){const m=(p.machines||[])[0],bm=S?(bp.machines||[])[0]:null;if(m){const e=h('span',{cls:'tm-jl tg-jl'},h('b',{},m.name),bm?`, let in by ${bm.name}`:'');D.at(e,xj+S+(S?6:0),yh-(narrow?24:28));stage.append(e);jls.push(e)}}}
   /* where someone came into the rope: an open ring of theirs on its lane */
-  if(rr&&n!==rr.r.host){const m=rr.r.members.find(q=>q.name===n),xjb=X(m.joined);if(xjb>todayX0)gTop.append(sv('circle',{cx:xjb,cy:laneY(rr,n,xjb+1),r:tiny?2.6:3.6,class:'tm-ring',style:`stroke:${col}`}))}
+  if(rr&&n!==rr.r.host){const m=rr.r.members.find(q=>q.name===n),xjb=X(m.joined);if(xjb>todayX0)gTop.append(D.ring(xjb,laneY(rr,n,xjb+1),n,{M:MH}))}
   /* a computer let in since you compared words: a black tick on the day it came */
-  for(const m of p.machines||[])if(m.compared===false&&p.machines.some(z=>z.compared)&&m.joined>c.days[0].at&&histW){const x=c.XA(m.joined);gTop.append(sv('rect',{x:x-2.5,y:yh-11,width:5,height:22,rx:2.5,class:'tm-blk'}))}
+  for(const m of p.machines||[])if(m.compared===false&&p.machines.some(z=>z.compared)&&m.joined>c.days[0].at&&histW){const x=c.XA(m.joined);gTop.append(D.wait(x,yh,{M:MH,hw:11-MH.waitOver,w:5}))}
  }
  /* turns: fine cuts across the driving strand, where a prompt went in */
  for(const id in R){const rr=R[id];for(const t of rr.r.turns||[]){const x=X(t);if(x<todayX0+2||x>nowX-3)continue;const d=driverAt(rr,x);if(Math.abs(driving(rr,d,x)-1)>.02||inside(rr,d,x)<.99)continue;const yy=laneY(rr,d,x);if(Math.abs(yy-rr.base)>.3)continue;
-  gTop.append(sv('line',{x1:x,x2:x,y1:yy-BG/2+2.4,y2:yy+BG/2-2.4,class:'tm-turn'}))}}
+  gTop.append(D.turn(x,yy,BG,{M:MH}))}}
 
  /* ---- marks between strands ---- */
  const ownerOf=id=>{if(R[id])return{rope:R[id]};for(const p of M.people)if(p.solos.some(s=>s.id===id))return{who:p.name};return null};
  const onStrand=(id,x)=>{const o2=ownerOf(id);if(!o2)return null;if(o2.rope){const rr=o2.rope,ys=rr.names.filter(n=>inside(rr,n,x)>.98).map(n=>laneY(rr,n,x));if(!ys.length)return null;const top=Math.min(...ys),bot=Math.max(...ys);return{y:(top+bot)/2,top:top-BG/2,bot:bot+TH/2+.5,hw:(bot-top)/2+BG/2}}
   const pts=strand[o2.who]||[];if(!pts.length)return null;let b=pts[0];for(const q of pts)if(Math.abs(q.x-x)<Math.abs(b.x-x))b=q;return{y:b.y,top:b.y-Math.max(b.w/2,SW/2),bot:b.y+Math.max(b.w/2,SW/2),hw:Math.max(b.w/2,SW/2)}};
  for(const l of M.msgs){const x=X(l.at),a=onStrand(l.from,x),b=onStrand(l.to,x);if(!a||!b||x<todayX0)continue;
-  const up=b.y<a.y,ys=up?a.top:a.bot,ye=up?(l.held?b.bot+7:b.bot):(l.held?b.top-7:b.top),xa=Math.max(todayX0,x-12),k=(ye-ys)*.5;
-  const d=`M${xa} ${ys}C${xa} ${ys+k} ${x} ${ye-k} ${x} ${ye}`;
-  const e=sv('path',{d,class:'tm-msg',style:`stroke:${D.col(l.who)}`});e.dataset.msg=l.id||'';
-  gTop.append(sv('path',{d,class:'tm-halo'}),e);
-  if(l.held&&!l.passed)gTop.append(Object.assign(sv('rect',{x:x-2.75,y:b.top-7,width:5.5,height:b.bot-b.top+14,rx:2.75,class:'tm-blk'+(o.flash==='held'?' tg-pop':'')}),{}));
-  else gTop.append(sv('circle',{cx:x,cy:up?b.bot-1:b.top+1,r:tiny?2.2:3,class:'tm-dot'+(l.passed&&o.flash==='passed'?' tg-pop':''),style:`fill:${D.col(l.who)}`}))}
+  /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */
+  const held=l.held&&!l.passed,T=D.thread({x:Math.max(todayX0,x-12),y:(a.top+a.bot)/2,hw:(a.bot-a.top)/2},{x,y:(b.top+b.bot)/2,hw:(b.bot-b.top)/2},l.who,{M:MH,held});
+  T.line[1].dataset.msg=l.id||'';if(held?o.flash==='held':l.passed&&o.flash==='passed')T.end[0].classList.add('tg-pop');gTop.append(...T.line,...T.end)}
  const fileLabs=[];
  for(const f of M.files){const x=X(f.at),a=onStrand(f.a,x),b=onStrand(f.b,x);if(!a||!b||x<todayX0)continue;const y1=Math.min(a.bot,b.bot)===a.bot&&a.y<b.y?a.bot:b.bot,top=a.y<b.y?a:b,bot=a.y<b.y?b:a;
-  const d=`M${x} ${top.bot}V${bot.top}`;gTop.append(sv('path',{d,class:'tm-halo2'}),sv('path',{d,class:'tm-file'}));
-  for(const yy of[top.bot,bot.top])gTop.append(sv('circle',{cx:x,cy:yy,r:tiny?2.4:3.2,class:'tm-knot'}));
+  gTop.append(...D.stitch(x,top.bot,bot.top,{M:MH}));
   if(!tiny)fileLabs.push({x,y1:top.bot,y2:bot.top,file:f.file,n:(f.who||[]).length})}
 
  /* ---- names of sessions: a rope's above it, large; a strand's above where it begins ---- */
  const labs=[];
- const sesLab=(s,x,yy,cls,big)=>{const e=h('button',{cls:'tm-sn'+(cls?' '+cls:''),'data-k':'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),'aria-label':`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`},h('b',{},s.label),s.text&&!tiny?h('span',{},s.text):null);D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);if(s.end!=null)e.dataset.ended='1';e.dataset.xe=s.end!=null?X(s.end)+40:nowX-6;if(big)e.dataset.big='1';return e};
+ /* the title with its line (draw.js) */
+ const sesLab=(s,x,yy,cls,big)=>{const e=D.title(s.label,s.text&&!tiny?s.text:null,{big:cls==='b',cls:cls&&cls!=='b'?cls:'',key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.end!=null?X(s.end)+40:nowX-6;if(big)e.dataset.big='1';return e};
  for(const id in R){const rr=R[id];const e=sesLab(rr.r,X(rr.r.start),rr.base-BG/2-(tiny?30:narrow?42:52),'b',true);e.dataset.bot=rr.base-BG/2-(tiny?11:14)}
  if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;sesLab({...s,who:n},X(s.start),Y[n]-(narrow?26:27))}}
 
@@ -236,11 +233,9 @@ G.draw=(M,o)=>{
  /* ---- the names, and what is true of each now ---- */
  const names=[];
  rows.forEach((n,i)=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
-  const r=h('div',{cls:'tm-r'+(off?' off':'')+(two?' two':'')+(isRope[n]?' rope':''),'data-who':n});D.at(r,nameX,yy,{w:nameW});r.style.setProperty('--who',D.col(n));
-  const nm=h('button',{cls:'nm','data-k':'nm:'+n,'aria-expanded':o.focus===n?'true':'false',on:()=>o.onName&&o.onName(n),'aria-label':s.aria||null},n===me?'You':n);
-  r.append(h('div',{cls:'l1'},nm,h('span',{cls:'d'},tiny?(s.dt||s.d||''):s.d||'')));
-  if(two&&s.x){const x=h('p',{cls:'x'+(s.xb?' b':'')},s.x);if(s.xl)x.append(' ',D.lnk(s.xl[0],s.xl[1]));r.append(x)}
-  stage.append(r);names.push(r)});
+  /* the name at its strand (draw.js) */
+  const r=D.who(n,(tiny?(s.dt||s.d):s.d)||'',{off,x:two?s.x:null,xb:s.xb,xl:s.xl,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',isRope[n]?'rope':''].filter(Boolean).join(' ')});
+  D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
 
  /* ---- every word keeps clear of the ink ---- */
  const place=()=>{const sb=stage.getBoundingClientRect();
@@ -276,7 +271,7 @@ G.draw=(M,o)=>{
      const x=scan(w,y0,y1,x0+6);if(x!=null){lb.style.left=x+'px';ok=true;break}}}
    if(!ok){lb.remove();continue}
    const q=lb.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
-  for(const f of fileLabs){const t=h('div',{cls:'tm-fl'},h('span',{cls:'mono'},f.file),h('span',{},'changed in both'));stage.append(t);
+  for(const f of fileLabs){const t=D.stitchWords(f.file,'changed in both');stage.append(t);
    const gaps=[];for(let g=f.y2-26;g>f.y1+10;g-=20)gaps.push(g);gaps.push((f.y1+f.y2)/2);let done=false;
    for(const one of[false,true]){t.classList.toggle('one',one);const w=t.offsetWidth,hh=t.offsetHeight;
     out:for(const g of gaps)for(const side of[1,-1]){const x0=side>0?f.x+10:f.x-10-w;if(x0<todayX0||x0+w>nowX-4||g-hh/2<axisH)continue;
@@ -311,11 +306,11 @@ T.strip=(p,W,now,o={})=>{const c=stripClock(W,now,o.from),labels=o.labels!==fals
  for(let i=1;i<c.cell.length;i++)s.append(sv('line',{x1:c.cell[i][0],x2:c.cell[i][0],y1:y-7,y2:y+7,class:'tm-dt'}));
  const j=p.joined||0,ji=c.days.findIndex(d=>j<d.end),x0=j>c.days[0].at&&ji>=0?c.XD(ji,j):0;
  const xr=p.removed?c.XD(c.days.findIndex(d=>p.removed<d.end),p.removed):W;
- if(x0)s.append(sv('circle',{cx:x0,cy:y,r:2.6,style:`fill:${col}`}));
- s.append(sv('path',{d:`M${x0} ${y}H${xr}`,style:`stroke:${col};stroke-width:1.25;fill:none`}));
- const bead=(i,f,t)=>{const a=Math.max(c.XD(i,f),x0),b=Math.max(c.XD(i,t),a+6);s.append(sv('rect',{x:a,y:y-4,width:b-a,height:8,rx:4,style:`fill:${col}`}))};
+ if(x0)s.append(D.pin(x0,y,p.name,{r:2.6}));
+ s.append(D.hair(x0,xr,y,p.name,{w:1.25}));
+ const bead=(i,f,t)=>{const a=Math.max(c.XD(i,f),x0);s.append(...D.pill(a,Math.max(c.XD(i,t),a+6),y,p.name,{h:8}))};
  p.hist.forEach((r,i)=>{for(const[f,t]of r||[])bead(i,f,t);
-  for(const[f,t]of p.tog[i]||[]){const a=c.XD(i,f),b=Math.max(c.XD(i,t),a+3);s.append(sv('rect',{x:a,y:y+6,width:b-a,height:2.2,rx:1.1,style:`fill:${D.col(me)}`}))}});
+  for(const[f,t]of p.tog[i]||[])s.append(D.under(c.XD(i,f),c.XD(i,t),y,{h:8,gap:2,me}))});
  /* today: the sessions of today, as beads over their hours; nothing drawn for being online */
  const ti=c.days.length-1;for(const x of p.solos||[])bead(ti,x.start,x.end??now);
  if(labels){const hd=T.daysHead(W,now,{from:o.from}),g=sv('g',{transform:`translate(0 ${y+12})`});g.append(...hd.childNodes);s.append(g)}

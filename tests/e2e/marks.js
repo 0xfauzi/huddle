@@ -107,8 +107,8 @@ function small(x,W,X,k=1){const H=60*k,mid=30*k,off=18*k,s=sv('svg',{width:W,hei
  /* design10 centres its round caps (r 8.3) on the start and on the end, so the band reaches half a width past each */
  if(who.length===1){s.append(D.band(xa-8.3*k,end+8.3*k,mid,x.host,{M,w:16.6*k}));wait();return s}
  /* with others: the handover braid */
- const segs=x.segs.map(([d,a])=>[X(mins9(a)),d]),first=n=>segs.find(q=>q[1]===n)?.[0];
- const B=D.braid({start:xa-8.3*k,end:cut,members:who.map(n=>({name:n,from:n===x.host?xa-8.3*k:x.join?.[n]?X(mins9(x.join[n])):Math.max(xa,(first(n)??xa)-34)})),drive:segs},{M,lane:i=>i===0?mid:i===1?mid-off:mid+off,in:3.4*k,drive:16.6*k,cross:19,crowd:.4,minRun:9,upright:true});
+ const segs=x.segs.map(([d,a],i)=>[i?X(mins9(a)):xa-8.3*k,d]),first=n=>segs.find(q=>q[1]===n)?.[0];
+ const B=D.braid({start:xa-8.3*k,end:x.asks?cut+8*k:xb,members:who.map(n=>({name:n,stop:x.asks&&n===x.segs.at(-1)[0]?cut:null,from:n===x.host?xa-8.3*k:x.join?.[n]?X(mins9(x.join[n])):Math.max(xa,(first(n)??xa)-34)})),drive:segs},{M,lane:i=>i===0?mid:i===1?mid-off:mid+off,in:3.4*k,drive:16.6*k,cross:19,crowd:.4,minRun:9,upright:true,ahead:true});
  s.append(...B.els);wait();return s}
 /* the project day's threads, from the ends the prototype's weave() computed */
 function threads(box,R){const back=sv('svg',{id:'threads',width:R.w,height:R.h,'aria-hidden':'true'}),front=sv('svg',{id:'knots',width:R.w,height:R.h,'aria-hidden':'true'});
