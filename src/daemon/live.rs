@@ -345,6 +345,9 @@ struct GuestLive {
     /// When the host's machine last sent a frame of it.
     heard: i64,
     earlier: EarlierHeld,
+    /// When this machine's join of it ended from here, and whether because the last page holding it closed (not a
+    /// press of Leave): the page then says that the person left, and when, never that a connection was lost.
+    left: Option<(i64, bool)>,
 }
 
 /// Live-session state, in memory but for `RUNNING_KEY`. Never held while `joined` or `inner` is taken.
@@ -2516,6 +2519,8 @@ impl Daemon {
                     acting,
                     others_act: acts.is_some() && !acting,
                     lost: false,
+                    left_at: None,
+                    left_closed: false,
                     earlier: 0,
                     mine: Vec::new(),
                     window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
@@ -2555,10 +2560,13 @@ impl Daemon {
                 {
                     let items = take(&g.items);
                     let ended = g.over();
-                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed).
-                    let lost = !ended && (g.lost(now()) || ended_there);
+                    // Gone: the host's machine went quiet, or the join ended from its side (the link closed). A join
+                    // this machine ended itself is left, not lost.
+                    let lost = !ended && g.left.is_none() && (g.lost(now()) || ended_there);
                     return Ok(LivePage {
                         lost,
+                        left_at: g.left.filter(|_| !ended).map(|(at, _)| at),
+                        left_closed: g.left.is_some_and(|(_, closed)| closed),
                         role: "guest".into(),
                         session: g.session.clone(),
                         label: g.info.as_ref().map(|i| i.label.clone()).unwrap_or_default(),
@@ -2589,6 +2597,17 @@ impl Daemon {
                 v.idle = Some(at);
             }
         }
+    }
+
+    /// This machine's join of the live session it is in ended from here: the last page holding it closed
+    /// (`page_closed`), or the person left. Said on the page as theirs, with when.
+    pub(super) fn live_guest_left(&self, page_closed: bool) {
+        let mut l = self.live.lock().unwrap();
+        if l.guest.origin.is_some() && !l.guest.over() {
+            l.guest.left = Some((now(), page_closed));
+        }
+        drop(l);
+        self.live_changed.notify_waiters();
     }
 
     /// The connection `conn` closed: it is no longer a view.
@@ -3011,6 +3030,7 @@ impl Daemon {
         }
         l.guest.info = info.map(|i| *i);
         l.guest.heard = now();
+        l.guest.left = None;
         drop(l);
         self.live_changed.notify_waiters();
         self.live_earlier_next();

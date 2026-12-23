@@ -1600,6 +1600,12 @@ pub struct LivePage {
     /// connection to it counts as gone and nothing is sent.
     #[serde(default)]
     pub lost: bool,
+    /// A guest's page: when this machine's join ended from here (the person left, or the last page holding it
+    /// closed, `left_closed`), so the page says they left and when, not that a connection was lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_closed: bool,
     /// A guest's page: changes whenever earlier turns came from the host's machine, or what it said of them did, so
     /// the page reads the session again (`View::detail`).
     #[serde(default)]

@@ -938,7 +938,9 @@ impl Daemon {
         // Its `huddle watch`, if it asked for content, ended.
         self.content_watch(conn, false);
         // So did hosting through it, and a join tied to it.
-        self.joined_conn_closed(conn);
+        if self.joined_conn_closed(conn) {
+            self.live_guest_left(true);
+        }
         // And a live session's view.
         self.live_conn_closed(conn);
         let now = util::now_ms();

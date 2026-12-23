@@ -206,7 +206,7 @@ async function send(){if(ui.phase!=='draft')return;const L=chosenList(),text=ui.
   ui.sentAt=Date.now();ui.result={};const rs=r.recipients||[];
   if(ui.mode==='answer'){if(rs[0])ui.result['reply:'+ui.reply.id]=rs[0];if(ui.reply.wait)C.refetch?.(100)}
   else for(const x of rs)ui.result[x.session]=x;
-  ui.place=null;ui.sent={ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
+  const place9=ui.how==='pages'&&ui.place?.session?ui.place:null;ui.place=null;ui.sent={place:place9,ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
   ui.phase='sent';ui.motion='send';const n=rs.length,held1=rs.filter(x=>x.state==='held').length,wait1=rs.filter(x=>x.state==='queued').length,ref=rs.filter(x=>x.state==='refused').length;
   C.say(`Sent to ${words(n)}.`+(held1?` ${cap(words(held1))} held.`:'')+(wait1?` ${cap(words(wait1))} ${wait1===1?'is':'are'} still on the way.`:'')/* queued: not yet taken by that computer, which can be a moment ("One waits" read as if it were held) */+(ref?` ${cap(words(ref))} not sent.`:''));
   follow();C.refetch?.(300);C.redraw();requestAnimationFrame(()=>C.$('[data-k=again]')?.focus())}
@@ -244,6 +244,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  const tl=toLine(chosen,L);if(tl)fk.append(tl);
  const outs=chosen.map(s=>sent?after(s):before(s)),sum=summary(chosen,outs);ui.shared=chosen.length>1?sharedSay(outs):null;
  if(sum&&!none&&!nobody)fk.append(h('p',{cls:'mw9sum',id:'mw9sum'},sum));
+ /* about a live session of theirs: whether they let you watch it yet, and Join once they do (the row's Join is under this panel) */if(sent&&ui.sent.place){const po=placeOpen(ui.sent.place,'You');if(po)fk.append(po)}
  if(!ui.to&&ui.mode==='write')fk.append(h('p',{cls:'mw9sum'},'Asking Huddle who can get it\u2026'));
  const listAll=!sent&&ui.mode==='write'&&(ui.how==='project'||ui.how==='choose'||ui.how==='all'||ui.how.startsWith('one:')),shown=s=>listAll||ui.chosen.has(s.session)||ui.mode==='answer'||sent;
  const inside=L.filter(s=>(s.inP||ui.mode==='answer'||!ui.proj)&&shown(s)),outside=ui.proj?L.filter(s=>!s.inP&&ui.mode!=='answer'&&shown(s)):[],rest=L.filter(s=>!shown(s));
@@ -456,9 +457,9 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
   if(P)return h('div',{cls:'mx9p'},h('small',{},`About your ${s.label||'session'}, live now. ${p} cannot join it until you let them watch it.`),c?D.wcode(c.code,`It names ${p} and ${s.label||'this session'}, for an hour.`,()=>D.hide(key)):D.row(D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s o',{'data-letin':1}))))}
  /* about a live session of theirs, written by you: whether you may join it now */
  if(from==='You'&&live&&host!==me()){if(!mayWatch(s,null,host))return h('small',{cls:'mx9p'},`About ${label}. ${host} has not let you watch it yet.`);
-  return h('small',{cls:'mx9p'},`About ${label}. ${host} lets you watch it now. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id)},'Join'))}
+  return h('small',{cls:'mx9p'},`About ${label}. ${host} lets you watch it now. `,h('button',{cls:'lnk',on:()=>HUD.nav.join(host,s.label||s.id)},'Join'))}
  const join=live&&host!==me()&&mayWatch(s,null,host);
- return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id)},join?'Join':'Open'))}
+ return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>join?HUD.nav.join(host,s.label||s.id):HUD.nav.session(s.id)},join?'Join':'Open'))}
 
 /* ---------- what two people wrote to each other: one exchange, both sides, on the person's place ---------- */
 /* Each message hangs on its writer's colour (the left rule, as a message quoted in Answer). Under each of yours, how
