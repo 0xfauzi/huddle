@@ -1280,3 +1280,6 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
    and the other links in a row of buttons (the words stay their size; only the pressable height grows) */
 @media(max-width:560px){#zoom button,#leave,#unfold,.lnk.ea9,.lnk.run9,.row9>.lnk,.row9>a.lnk{min-height:44px;display:inline-flex;align-items:center}#zoom{align-items:center}}
 #map .sg.nof9{white-space:normal;overflow:visible;text-overflow:clip;height:auto}#map .sg.nof9 .lnk{min-height:44px}
+/* This computer: the hair between the days before and today stops at an agent's words, which stand on the paper
+   (it ran through "Sessions on 9 of the last 14 days" at 400: the words were under the drawing) */
+.agd .agt,.agd .agn,.agd .agc,.agd .agk{z-index:1}
