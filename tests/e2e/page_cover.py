@@ -568,24 +568,25 @@ def part_claude():
         until(lambda: "worked in api today" in P.text("alice"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
         want = "Add a function named double"
-        P.check("alice's today in api has one piece of work, named by what she first asked her Claude Code",
-                want in t and "lib.rs" in t, t[:1500])
-        P.check("... busy for minutes, as Huddle logged it, not rounded up to the drawing's five-minute steps",
-                re.search(r"worked in api today: [1-5] minutes? in", t), t[:400])
+        P.check("alice's evening in api is drawn close: what she asked her Claude Code stands over its moment, with "
+                "what it changed, in a piece of work named by its file", want in t and "Changed lib.rs" in t
+                and "Your Claude Code on mbp" in t, t[:1500])
+        P.check("... busy for minutes, as Huddle logged it, not rounded up to the drawing's steps",
+                re.search(r"worked in api today: [1-5] minutes?[,.]", t), t[:400])
+        d = api(P, "alice", "HUD.api.sum('api',HUD.time.midnight(Date.now()),Date.now()+60000)").get("ok") or {}
+        tu = [u for s in d.get("sessions", []) if s.get("here") for u in (s.get("turns") or [])]
+        P.check("the route gives her kept session's turns: what was asked, what came of it, the files it changed",
+                any(want in (u.get("prompt") or "") and u.get("reply") and any("lib.rs" in f[0] for f in u.get("files", []))
+                    for u in tu), tu[:3])
         P.shot("alice", "today")
-        # a week draws the same work; opened, it says whose, where, and leads to the session
+        # a week whose work was all today draws today, and says so; an ask leads to its session
         P.click("alice", "All of this week", exact=True)
-        until(lambda: "worked in api this week" in P.text("alice"), 40)
-        P.click("alice", want, loose=True)
-        P.see("alice", "Open the session", ms=10000)
-        t = until(lambda: (lambda x: "prompts" in x and x)(P.text("alice")), 10) or P.text("alice")
-        wk = api(P, "alice", "HUD.api.sum({project:'api'},Date.now()-7*864e5,Date.now())").get("ok") or {}
-        n = sum(x.get("prompts", 0) for x in wk.get("sessions", []) if x.get("here"))
-        said = f"{n} prompt" + ("" if n == 1 else "s")
-        P.check(f"opened, it says whose agent, on which computer, how many prompts (Huddle counted {n}), and what it "
-                "changed most", n and "Your Claude Code on mbp" in t and said in t and "lib.rs" in t, t[:1500])
-        P.shot("alice", "week-open")
-        P.do("alice", "click", text="Open the session", exact=True)
+        until(lambda: "worked in api this week, all of it today" in P.text("alice"), 40)
+        t = P.text("alice")
+        P.check("the week, all of it today, is drawn as today: the same asks over their moments",
+                want in t and "Changed lib.rs" in t, t[:1500])
+        P.shot("alice", "week")
+        P.click("alice", "You asked Claude Code at")
         P.see("alice", ask, ms=20000)
         P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
                 P.text("alice")[:1200])
