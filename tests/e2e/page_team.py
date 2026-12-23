@@ -14,6 +14,7 @@ import json, os, random, re, shutil, sqlite3, subprocess, sys, threading, time, 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story
+import page_day  # noqa: E402
 from page_story import Part, Step, until, text_of, BIN
 os.rmdir(page_story.TOP)  # its own working folder, unused here
 
@@ -685,7 +686,67 @@ def part_nowindow():
     return P
 
 
-PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow}
+def part_evening():
+    """The morning after (evening.json 1, DECISIONS 10). bob joined acme yesterday at 18:00; at 18:40 he started a live
+    session from his page and alice joined it, until he ended it at 18:47. This morning both Team pages say when they
+    were in it together, and neither says that nobody had a session, of the two of them or of alice alone. The days
+    before today are what Huddle kept (GET /api/team/days), not the page's own memory."""
+    import page_r_team as RT
+
+    class Evening(RT.TeamWorld):
+        def __init__(self, people):
+            # in this story's own folder (TeamWorld's /tmp/rt-NAME is for worlds kept open to look at)
+            page_day.World.__init__(self, "evening", people)
+            self.pages, self.person = {}, {w: w for w in people}
+    W = Evening({"alice": "alice-laptop", "bob": "bob-xps"})
+    # the world's day is yesterday until the night passes (its views are read from that day's midnight)
+    W.today -= RT.DAY
+    try:
+        W.at(17, 30)
+        link = RT.init(W, "alice")
+        W.setup("alice")
+        W.at(18, 0)
+        RT.join(W, "bob", link)
+        W.setup("bob")
+        RT.verify(W, "alice", "bob")
+        RT.project(W, "bob", "api", "acme/api", ["alice"])
+        W.at(18, 40)
+        L = RT.Live(W, "bob", RT.checkout(W, "bob", "api"))
+        L.prompt("Find why the nightly import skips the last row.")
+        L.edit("src/lib.rs")
+        L.grant("alice", "watch-full", 120)
+        W.at(18, 41)
+        L.join("alice")
+        W.at(18, 47)
+        L.edit("src/config.rs")
+        L.act("bob", {"act": "end"})
+        W.check("bob's live session ended from his page",
+                until(lambda: not any(s.get("live") for s in W.page("bob").get(f"/api/view?since={W.today}")["view"]["sessions"]), 30))
+        # the night passes: the world's clock goes back to the true one, the browser's with it
+        W.real_time()
+        for who, other in (("alice", "bob"), ("bob", "alice")):
+            W.open_huddle(who)
+            W.do(who, "click", text="Team", exact=True)
+            W.see(who, other)
+            lede = until(lambda: (lambda t: t if "together" in t else None)(
+                W.do(who, "eval", js="document.querySelector('#team .tm-lede')?.innerText||''")or ""), 20) or \
+                W.do(who, "eval", js="document.querySelector('#team .tm-lede')?.innerText||''")
+            W.check(f"{who}'s headline says when the two were in the session together yesterday",
+                    re.search(r"You were in \S+ together yesterday, 18:4\d to 18:4\d\.", lede or ""), lede)
+            t = W.text(who)
+            W.check(f"{who}'s Team never says that nobody had a session",
+                    not re.search(r"has no session|have no session|No session has reached|No session with anyone",
+                                  t), t[:900])
+            W.shot(who, "morning-team")
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the evening part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening}
 
 
 if __name__ == "__main__":
