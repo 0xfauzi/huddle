@@ -597,10 +597,10 @@ def check_busy(W):
 
 def check_quiet(W):
     got = browser(W, "alice", [
-        {"name": "day-none-1440", "js": pick(0), "eval": "document.querySelector('#cv')?.innerText||document.body.innerText"},
+        {"name": "day-none-1440", "js": pick(0), "eval": "document.querySelector('#proj')?.innerText||document.body.innerText"},
         {"name": "day-one-1440", "js": pick(1), "eval": LOOK},
         {"name": "day-one-400", "w": 400, "h": 900, "js": pick(1), "eval": LOOK}])
-    if "Nothing ran in this project today" not in got["day-none-1440"]:
+    if not re.search(r"Nothing ran in \S+ today", got["day-none-1440"]):
         raise Step("the empty day: " + got["day-none-1440"][:300])
     for name in ("day-one-1440", "day-one-400"):
         g = got[name]
