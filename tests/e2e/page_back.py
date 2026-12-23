@@ -369,7 +369,136 @@ def part_typing():
     return P
 
 
-PARTS = {"typing": part_typing, "window": part_window, "asleep": part_asleep, "relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
+def part_asleep2():
+    """A suggestion that already waited for alice when her computer slept, and a session she ends while bob's sleeps."""
+    import page_sessions as PS
+    P = Part("asleep2", {"alice": "mbp", "bob": "xps"})
+    try:
+        cx, code, sid = PS.codex_setup(P)
+        PS.host_it(P, sid)
+        j = PS.api(P, "bob", f"joinSession('alice',{json.dumps(sid)})")
+        P.check("bob joins alice's session", (j.get("joined") or {}).get("joined"), j)
+        PS.api(P, "bob", "suggest('Before the sleep')")
+        def waiting():
+            h = PS.hosted_of(PS.api(P, "alice", "hosting(0,0)"), sid) or {}
+            return [x["text"] for x in h.get("waiting", [])]
+        P.check("bob's suggestion waits for alice", until(lambda: "Before the sleep" in waiting(), 20), waiting())
+        pid = P.pid("alice")
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            until(lambda: (PS.api(P, "bob", "hosting(0,0)").get("joined") or {}).get("joined") is False, 70, 2)
+            time.sleep(3)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        r = PS.poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined") is True, 60, 1)
+        P.check("alice wakes: bob is back in by himself", (r.get("joined") or {}).get("joined") is True, r.get("joined"))
+        until(lambda: "Before the sleep" in waiting(), 20)
+        time.sleep(4)
+        P.check("the suggestion that waited before the sleep still waits for alice, once",
+                waiting().count("Before the sleep") == 1, waiting())
+        rows = PS.api(P, "bob", "hosting(0,0)").get("rows") or []
+        print("bob's rows:", [(r.get("kind"), r.get("state"), r.get("note")) for r in rows][-8:], flush=True)
+        P.shot("bob", "asleep2-back")
+        # bob's computer sleeps; alice ends the session meanwhile
+        bpid = P.pid("bob")
+        os.kill(bpid, signal.SIGSTOP)
+        try:
+            until(lambda: "offline" in P.cli("alice", "team").split("  bob ", 1)[-1][:80], 70, 2)
+            e = PS.api(P, "alice", f"hostEnd({json.dumps(sid)})")
+            P.check("alice stops hosting while bob's computer sleeps", not (e or {}).get("error"), e)
+        finally:
+            os.kill(bpid, signal.SIGCONT)
+        r = PS.poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined") is False
+                    and "joins again" not in ((r.get("joined") or {}).get("why") or ""), 60, 1)
+        jb = r.get("joined") or {}
+        print("bob's join says:", jb.get("joined"), jb.get("why"), flush=True)
+        P.check("bob wakes: he is out, and his page says why", jb.get("joined") is False and jb.get("why"), jb)
+        time.sleep(15)
+        P.check("and stays out", (PS.api(P, "bob", "hosting(0,0)").get("joined") or {}).get("joined") is False)
+        P.shot("bob", "asleep2-out")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def open_more(P, who, name, width, dark=False, scale=2):
+    """Another page of `who`'s, in its own browser window: the app entry run again, opened at a size and scheme."""
+    f = os.path.join(P.D, f"opened-{who}")
+    before = len(text_of(f).split())
+    subprocess.run([BIN, "page", "--app"], env=P.env(who), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+    files = until(lambda: text_of(f).split()[before:] or None, 30) or []
+    o = P.B("open", name, file=files[-1], width=width, height=900 if width > 500 else 860, dark=dark, scale=scale)
+    if not o.get("ok"):
+        raise Step(f"no page for {name}: {o}")
+    P.opened[name] = True
+
+
+def shot(P, n, what):
+    os.makedirs(S.SHOTS, exist_ok=True)
+    P.B("shot", n, path=os.path.join(S.SHOTS, f"looks-{what}-{n}.png"))
+
+
+def part_looks():
+    """Four windows of alice's at 1440, 720 and 400, light and dark: each says Huddle stopped, each comes back; then the
+    port taken, said in each."""
+    P = Part("looks", {"alice": "mbp"})
+    other = None
+    W = {"w1440": (1440, False), "w720d": (720, True), "w400": (400, False), "w400d": (400, True)}
+    try:
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
+        for n, (w, d) in W.items():
+            open_more(P, "alice", n, w, d)
+            P.see(n, "acme", ms=30000)
+        port = port_of(P, "w1440")
+        P.check("every window has one address", all(port_of(P, n) == port for n in W))
+        P.cli("alice", "stop")
+        for n in W:
+            P.see(n, "Huddle on this computer stopped", ms=20000)
+            shot(P, n, "stopped")
+        P.check("the keyboard lands on Try now", all(ev(P, n, "document.activeElement?.textContent") == "Try now" for n in W),
+                [ev(P, n, "document.activeElement?.textContent") for n in W])
+        P.check("the bar fits each width (nothing wider than the window)",
+                all(ev(P, n, "document.getElementById('halt').scrollWidth<=innerWidth") for n in W))
+        time.sleep(5)
+        subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+        P.check("all four windows came back by themselves", all(back_on_its_own(P, n) for n in W))
+        for n in W:
+            shot(P, n, "back")
+        P.cli("alice", "stop")
+        for n in W:
+            P.see(n, "Huddle on this computer stopped", ms=20000)
+        def free():
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.3).close()
+                return False
+            except OSError:
+                return True
+        until(free, 10)
+        other = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+                                 cwd=P.D, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        until(lambda: not free(), 10)
+        for n in W:
+            P.see(n, "Another program now uses this page", ms=20000)
+            shot(P, n, "taken")
+        P.check("the taken bar fits each width", all(ev(P, n, "document.getElementById('halt').scrollWidth<=innerWidth") for n in W))
+        other.kill(); other.wait(); other = None
+        P.see("w720d", "Huddle on this computer stopped", ms=15000)
+        P.check("the other program let go: the page says Huddle is stopped again", True)
+        subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+        P.check("once the other program let go, the windows came back", all(back_on_its_own(P, n, 40) for n in W),
+                [P.text(n)[:200] for n in W])
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        if other:
+            other.kill()
+        P.finish()
+    return P
+
+
+PARTS = {"looks": part_looks, "asleep2": part_asleep2, "typing": part_typing, "window": part_window, "asleep": part_asleep, "relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)
