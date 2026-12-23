@@ -805,7 +805,7 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
    if(seen.length)out.push(D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r))));
    out.push(D.field('sm mono m9t','Repository, as owner/name',{placeholder:seen.length?'or type owner/name':'owner/name',value:PU.typed,input:v=>{PU.typed=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(PU.typed.trim()))add(PU.typed.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Cancel',()=>{PU.addRepo=false;C.redraw()})))}
   else if(step()!=='repo')out.push(D.row(D.lnk('Add a repository',()=>{PU.addRepo=true;PU.pick=null;C.redraw();requestAnimationFrame(()=>C.$('#side .opts9 button,#side input.f9')?.focus())})))}
- out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can));
+ out.push(h('h3',{cls:'h9'},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can,ui.A));
  if(step()==='end'){const cd=D.code('rpend');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
   else{   out.push(h('div',{cls:'sure mt3'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`Its sessions stop being shared with ${C.list(others)}.`:'No one else is in it.'} `,PU.lo.window?'Its rules before an agent acts go with it, so Huddle asks in its window first. ':'',`Nothing is deleted from anyone\u2019s computer.`),
