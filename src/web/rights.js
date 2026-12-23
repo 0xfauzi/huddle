@@ -602,6 +602,7 @@ R.teamRights=(S9,w,o={})=>{
   !a.can_give&&a.why_not&&a.why_not.kind!=='project'&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
  o.after?.(S9);
  if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
+ if(o.answer&&HUD.screens.write?.between)S9.push(...HUD.screens.write.between(w,{answer:o.answer}));
  msgs9(S9,w,s,A,a,me)};
 function msgs9(S9,w,s,A,a,me,open=0){
  /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
@@ -615,6 +616,8 @@ function msgs9(S9,w,s,A,a,me,open=0){
  /* "as for everyone but eli": who has a choice of their own that differs */
  const but=A.people.filter(p=>p.person!==w&&p.inbound_own&&p.inbound!==pol).map(p=>p.person);
  S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},R.cap(PW9[pol]),a.inbound_own?'. ':`, as for everyone${but.length?' but '+C.list(but):''}. `,ch),
+  /* a message to the person themselves is not their agents': it shows on their Huddle page whatever this says */
+  open?null:D.say(pol==='refuse'?`What ${w} writes to you still shows on your Huddle page. What ${w}\u2019s agents write to you is refused too.`:`What ${w}, or an agent of ${w}\u2019s, writes to you shows on your Huddle page and is never held: it waits for you there.`,'m'),
   held?D.say(open?(held===1?'One more waits for you.':`${C.plural(held,'more message')} wait for you.`):held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
  if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}

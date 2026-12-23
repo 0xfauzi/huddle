@@ -81,6 +81,8 @@ S.draw=()=>{NWsaid=false;if(ui.gone){D.mount(h('section',{id:'comp'},h('h1',{cls
  if(ui.folders)R.append(folders());
  else R.append(sentC('c9w',...(s.folders_off.length?['Sessions in ',...s.folders_off.flatMap((f,i)=>[i?', ':'',h('span',{cls:'mono'},f)]),' stay off the network. ']:['Every folder\u2019s sessions can reach the network. ']),D.lnk(s.folders_off.length?'Change':'Keep a folder off',()=>{ui.folders=true;C.redraw()})));
  R.append(sent('Access you give lasts at most ',numW(asked('grants.max_hours',s.grants_max_hours),'Longest access, in hours',v=>set('grants.max_hours',v),{min:1,max:24,more:'hours'}),' hours.',saved('grants.max_hours')),code('grants.max_hours','Longer access lets teammates act in your sessions for longer.'));
+ /* being told what is for you (told.js, docs/page.md "Being told") */
+ R.append(...told(s));
  R.append(h('h2',{cls:'h9 mt4'},'Health'),health());
  const less=h('div',{cls:'less9'},h('h2',{cls:'h9'},'Less often'),h('p',{},D.lnk('Network, storage'+(os==='mac'?' and the menu bar':''),()=>toggle('more'),{'aria-expanded':String(ui.open==='more')}),D.lnk('The record of approvals',()=>toggle('record'),{'aria-expanded':String(/^record/.test(ui.open||''))}),HUD.screens.relaykeys?D.lnk('Keys for a relay server',()=>HUD.nav.place('relaykeys')):null,D.lnk('Join another team',()=>HUD.nav.place('start',{join:true})),D.lnk(`Leave ${team}`,()=>{ui.sure='leave';ui.sureNew=true;C.redraw()}),D.lnk('Take Huddle off this computer',()=>{ui.sure='remove';ui.sureNew=true;C.redraw()})));
  R.append(less);
@@ -107,6 +109,16 @@ function keepAt(t,sc){if(held)held.stop();const hd=C.$('header')?.getBoundingCli
  const put=()=>{if(!run)return;const x=C.$('#p9 [data-scroll]');if(x){const d=x.getBoundingClientRect().top-off;if(Math.abs(d)>1)sc.scrollTop+=d}requestAnimationFrame(put)};
  const stop=()=>{run=false;clearTimeout(tm);for(const e of IN)sc.removeEventListener(e,stop);held=null};
  for(const e of IN)sc.addEventListener(e,stop,{passive:true});const tm=setTimeout(stop,8000);held={stop};put()}
+/* what shows on this computer's screen of what is for its person: with its words, without (a screen others see), or
+   nothing; quiet for an hour or until tomorrow; and whether teammates who write meanwhile are told so */
+const SHOW={words:'with who and what',plain:'without its words',off:'not at all'};
+function told(s){const q=asked('notify.quiet_until',s.quiet_until),quiet=q>Date.now(),v=asked('notify.show',s.notify_show);
+ const morning=()=>{const d=new Date();d.setDate(d.getDate()+1);d.setHours(8,0,0,0);return d.getTime()};
+ const out=[sent('What is for you shows on this computer’s screen ',pick9(SHOW[v]||SHOW.words,Object.entries(SHOW),k=>set('notify.show',k),'What shows on this screen'),'.',saved('notify.show'))];
+ if(v!=='off')out.push(sentC('c9w',...(quiet?[`Quiet until ${C.hm(q)}${new Date(q).getDate()!==new Date().getDate()?' tomorrow':''}. `,D.lnk('Show again now',()=>set('notify.quiet_until',0))]:['Quiet ',D.lnk('for an hour',()=>set('notify.quiet_until',Date.now()+3600000)),' or ',D.lnk('until tomorrow',()=>set('notify.quiet_until',morning())),'.']),saved('notify.quiet_until')));
+ const tq=asked('notify.tell_quiet',s.tell_quiet);
+ if(v!=='off')out.push(sent('Teammates who write to you while it is quiet ',pickW(tq?'are told until when':'are not told so',[[false,'are not told so'],[true,'are told until when']],k=>set('notify.tell_quiet',k),'Teammates who write while it is quiet',true),'.',saved('notify.tell_quiet')),code('notify.tell_quiet','Teammates learn when you are away from this screen.'));
+ return out.filter(Boolean)}
 const toggle=k=>{ui.open=ui.open===k?null:k;ui.scrollTo=!!ui.open;if(k==='record')Rec=null;if(k==='health'&&!Doc)checkAgain();C.redraw()};
 
 /* The agents on this computer, each a thread on the Team clock: its sessions here over the 13 days before today (a

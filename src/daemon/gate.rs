@@ -16,7 +16,7 @@ use super::{
 use crate::{
     approval::{self, MAX_CWD, MAX_INPUT_BYTES, MIN_WAIT_SECS, RECENT_CALLS, RecordBody},
     gate::{self, Policy},
-    grant::{self, SessionRef},
+    grant::{self, Right, SessionRef},
     proto::{GateCall, GateShown, GateVerdict, PolicyShown, SeenCall},
     util,
 };
@@ -255,11 +255,30 @@ impl Daemon {
             approvers: policy.approvers.clone(),
             wait_ms,
         };
-        // A live session's views show that the gate waits, and for whom (they have no buttons for it).
-        self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &policy.approvers, &rule, now + wait_ms);
+        // A live session's views show that the gate waits, and for whom (they have no buttons for it). A rule with no
+        // approvers named asks whoever holds a live approve grant over the session (`request_approval`): those, then,
+        // so that the page does not say "must approve" of no one.
+        let shown: Vec<String> = if policy.approvers.is_empty() {
+            let mut v: Vec<String> = team
+                .active()
+                .filter(|m| m.person != self.person && !self.drives(&ask.sref.session, &m.person))
+                .filter(|m| self.may_use(&m.person, &m.endpoint, Right::Approve, &ask.sref, now).is_some())
+                .map(|m| m.person.clone())
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        } else {
+            policy.approvers.clone()
+        };
+        self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &shown, &rule, now + wait_ms);
         let decided = self.request_approval(ask).await;
         let outcome = if matches!(decided, Decided::Allowed { .. }) { "approved" } else { "not approved" };
-        self.live_gate_settled(&session, &c.tool_use_id, outcome);
+        let by = match &decided {
+            Decided::Refused { approver, .. } => Some(approver.as_str()),
+            _ => None,
+        };
+        self.live_gate_settled(&session, &c.tool_use_id, outcome, by);
         let request = request_of(&decided);
         if let Some(r) = &request {
             let allowed = matches!(decided, Decided::Allowed { .. });
