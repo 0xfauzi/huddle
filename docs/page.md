@@ -231,8 +231,9 @@ are for you on Huddle's page", with no names.
   when it comes, not at its next look. A session that waits for the person to join stands in what waits at the top
   right of Team, "bob lets you watch api-claude. It runs now and waits for you to join." with Join, and as Join on the
   project's day.
-- *A screen reader* says it once, in the words above, through the page's one status line; the wheel and a guest who
-  came are left to the screen that draws them when it is in view, which says them itself. No sound.
+- *A screen reader* says it once, in the words above, through the page's one status line; where the screen in view
+  shows the thing, only its title (the words are there to read). The wheel is left to the session's own page when it
+  is in view, which says "You drive now." itself. No sound.
 
 **Choosing, on This computer.** "What is for you shows on this computer's screen with who and what / without its words
 / not at all." "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
@@ -247,7 +248,7 @@ Huddle's window. The writer of a message that asked to be shown on the person's 
 until 15:20: it waits on their page" in what became of it; without it, "it waits on bob's page".
 
 **Limits, all kinds together.** At most one notification every 5 seconds, at most one naming the same teammate (or the
-same session) a minute, and at most 8 in 10 minutes. What does not fit waits and goes with the next; what waited 10
+same session) every 30 seconds, and at most 8 in 10 minutes. What does not fit waits and goes with the next; what waited 10
 minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
 taking back. On a computer with nothing to show notifications with, nothing fails: the page has all of it.
 

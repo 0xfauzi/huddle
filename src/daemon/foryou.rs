@@ -25,7 +25,7 @@ const BUNCH: Duration = Duration::from_millis(1200);
 /// At most one notification on the screen in this time, of every kind and every teammate together (a choice).
 const LIMIT_GAP: Duration = Duration::from_secs(5);
 /// At most one notification naming the same teammate in this time; what they send meanwhile is told with the next.
-const LIMIT_PERSON: Duration = Duration::from_secs(60);
+const LIMIT_PERSON: Duration = Duration::from_secs(30);
 /// At most this many notifications in `LIMIT_WINDOW`, all together. Past it, the page alone counts what comes.
 const LIMIT_COUNT: usize = 8;
 const LIMIT_WINDOW: Duration = Duration::from_secs(600);
@@ -92,6 +92,8 @@ impl Thing {
             format!("{guest} watches it with you now."),
             &format!("session:{session}"),
         )
+        // Team draws them joining its braid, and says so.
+        .also("team")
     }
 
     /// The wheel of `host`'s session, given to the person (`to_you`) or gone from them.
@@ -387,34 +389,45 @@ impl Daemon {
                     "drive" => "drive",
                     _ => continue,
                 };
-                let runs = view.sessions.iter().find(|s| {
+                let runs = view.sessions.iter().filter(|s| {
                     s.person == g.grantor
                         && s.hosted
                         && s.online
                         && s.end.is_none()
-                        && g.session.as_ref().is_none_or(|id| id == &s.id)
+                        && g.session.as_ref().is_none_or(|id| id == &s.id || id == &s.label)
                         && (s.projects.is_empty() || s.projects.contains(&g.project))
                 });
-                let Some(s) = runs else { continue };
-                // Already in it: nothing waits.
-                if s.live || joined.contains(&s.id) {
-                    continue;
+                for s in runs {
+                    // Already in it: nothing waits.
+                    if s.live || joined.contains(&s.id) {
+                        continue;
+                    }
+                    let name = if s.label.is_empty() {
+                        crate::agent::display_name(&s.agent).to_string()
+                    } else {
+                        s.label.clone()
+                    };
+                    // One session, one thing: driving says more than watching.
+                    if let Some(i) = out.iter().position(|t| t.kind == "join" && t.session.as_deref() == Some(&s.id)) {
+                        if right == "watch" {
+                            continue;
+                        }
+                        out.remove(i);
+                    }
+                    out.push(
+                        Thing::new(
+                            format!("join:{}:{}", g.id, s.id),
+                            "join",
+                            &g.grantor,
+                            format!("{} lets you {right} {name}", g.grantor),
+                            format!("It runs now on {}'s computer. Join it from Huddle's page.", g.grantor),
+                            "project",
+                        )
+                        .about(&s.id, &name)
+                        .waits(g.issued_at)
+                        .also("team"),
+                    );
                 }
-                let name =
-                    if s.label.is_empty() { crate::agent::display_name(&s.agent).to_string() } else { s.label.clone() };
-                out.push(
-                    Thing::new(
-                        format!("join:{}:{}", g.id, s.id),
-                        "join",
-                        &g.grantor,
-                        format!("{} lets you {right} {name}", g.grantor),
-                        format!("It runs now on {}'s computer. Join it from Huddle's page.", g.grantor),
-                        "project",
-                    )
-                    .about(&s.id, &name)
-                    .waits(g.issued_at)
-                    .also("team"),
-                );
             }
         }
         out
