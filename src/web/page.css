@@ -962,3 +962,25 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .c9r .h9.mt4{margin-top:34px}
 .hw9{margin:6px 0 14px}.hw9 p{font-weight:500}
 .c9r .sent2.m{color:var(--mid);font-size:17px}.hw9 .row9{margin-top:0}
+/* Less often: each group of sentences beside the drawing of what it changes */
+.sec9.more9{max-width:none}
+.more9 .mrow{display:grid;grid-template-columns:minmax(0,700px) minmax(0,1fr);gap:0 72px;align-items:start}
+.more9 .mdraw{position:relative;padding:34px 0 6px}
+.more9 .h9.mg9{margin-top:30px}
+.keep9,.net9{position:relative}
+.keep9 .kl,.net9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
+.keep9 .kl b,.net9 .kl b{color:var(--ink);font-weight:600}.net9 .kl.c{text-align:center}
+.cra9{position:relative;margin-top:22px}
+.cra9>svg{position:absolute;left:0;top:0;overflow:visible}
+.cra9 .opt{position:absolute;text-align:left;display:block;max-width:min(470px,calc(100% - 64px))}
+.cra9 .opt b{display:block;font-size:24px;line-height:28px;font-weight:500;letter-spacing:-.02em}
+.cra9 .opt span{display:block;font-size:15px;line-height:21px;color:var(--mid);margin-top:2px;text-wrap:pretty}
+.cra9 .opt.off b{color:var(--mid)}
+.cra9 .opt:hover b,.cra9 .opt:focus-visible b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.cra9 .opt[aria-pressed=true] b{text-decoration:none}
+.cra9+.ra9f{margin-top:6px;padding-top:0}.cra9+.ra9f .sent2{margin-top:10px;font-size:19px;line-height:30px;margin-bottom:12px}
+.rl9b .ra9r{margin:14px 0 0;max-width:56ch}.ra9m{flex:none;margin-top:4px;position:static!important}
+@media(max-width:899px){.more9 .mrow{grid-template-columns:1fr;align-items:start}.more9 .mdraw{margin-top:14px}}
+@media(max-width:719px){.cra9 .opt b{font-size:21px;line-height:25px}.cra9 .opt{max-width:calc(100% - 40px)}}
+.rl9b>.tm-wait{max-width:620px;margin:4px 0 8px}
+.rl9b>.ra9r{margin:-4px 0 14px}

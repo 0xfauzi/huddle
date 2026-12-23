@@ -159,10 +159,10 @@ HUD.api={
 
  /* ---- this computer ---- */
  /* the agents, the settings, the folders and what is kept, read together */
- async computer(){const[a,s,f,hs,t,p]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null)]);
+ async computer(){const[a,s,f,hs,t,p,rc]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null),get('/api/record/rows',{days:1}).catch(()=>null)]);
   const A=agents(a),S=settings(s),P=p?people(p).people.filter(x=>!x.removed):null,mine=P?P.find(x=>x.me)?.machines.find(m=>m.here):null;
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
-   folders_seen:f.sessions_ran_in||[],people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
+   folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
    /* how this computer reaches each other computer of the team now: directly, through the relay, or not (offline) */
    net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,rtt:m.rtt,since:m.since}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),
