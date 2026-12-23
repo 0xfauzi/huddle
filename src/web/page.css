@@ -198,6 +198,8 @@ body.bare header{display:none}
 .wc{display:flex;align-items:center;gap:22px;padding:10px 0 6px;flex-wrap:wrap}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 .wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
+/* "Hide the code. The window stays open." is one piece: it wraps whole to the next line, never leaving one word alone */
+.wc .wch{white-space:nowrap}
 .sure{margin-top:14px;padding-left:14px;border-left:5px solid var(--ink)}.sure p{margin:0 0 10px;font-size:15px;line-height:21px;max-width:66ch}
 .code9b{font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}.code9b.w{font-size:26px;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
 .link9{font:14px/21px Spline,monospace;word-break:break-all;margin:8px 0 12px;color:var(--ink);max-width:560px}
@@ -255,11 +257,13 @@ body.bare header{display:none}
 .h9{font-size:16px;font-weight:600;margin:0 0 10px}.h9b{font-size:clamp(24px,2.2vw,30px);line-height:1.15;letter-spacing:-.03em;font-weight:500;margin:0}
 .sent2{font-size:19px;line-height:30px;letter-spacing:-.012em;margin:0 0 12px;text-wrap:pretty;overflow-wrap:anywhere}.sent2 .lnk{font-size:16px;margin-left:6px}.sent2 .lnk:first-child{margin-left:0}.sent2 .mono{font-size:17px}
 .agd{position:relative;margin-top:4px}.agn{position:absolute;z-index:1}
-.agn b{font-size:20px;line-height:26px;letter-spacing:-.02em;font-weight:600;background:var(--bg);padding-right:8px}.agn b.off{color:var(--mid);font-weight:500}
+.agn b{font-size:20px;line-height:26px;letter-spacing:-.02em;font-weight:600}.agn b.off{color:var(--mid);font-weight:500}
 .agt{position:absolute;margin:0;font-size:16px;line-height:22px;color:var(--mid);text-wrap:pretty}.agt.w{color:var(--ink);font-weight:600}
-.agc{position:absolute;z-index:1;background:var(--bg)}
-/* the hour lines pass behind an agent's words, never through them */
-.agt>span{background:var(--bg);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:2px 0}
+.agc{position:absolute;z-index:1}
+/* the hour lines and the now line run whole, from the axis to the fall, behind an agent's words: a paper edge as wide
+   as the hairline's own gap follows each letter (and each underline), so the line passes behind the word as one line
+   and never stops in pieces around a block of text */
+.agd :is(.agn,.agt,.agc,.agk),.agd :is(.agn,.agt,.agc,.agk) *{text-shadow:2px 0 var(--bg),-2px 0 var(--bg),0 2px var(--bg),0 -2px var(--bg),1.5px 1.5px var(--bg),-1.5px 1.5px var(--bg),1.5px -1.5px var(--bg),-1.5px -1.5px var(--bg)}
 .chg{list-style:none;margin:10px 0 0;padding:0;font-size:15px;line-height:21px}.chg li{display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:16px;padding:3px 0}
 .chg code{font-size:14px;overflow-wrap:anywhere}.chg span{color:var(--mid)}
 .less9{margin-top:34px}.less9>p{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0}.less9 .lnk,.fl .lnk{font-size:16px}
@@ -572,7 +576,7 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 #side9 .wc{display:block;padding:0}
 #side9 .wc strong{display:block;font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}
 #side9 .wc p{font-size:16px;line-height:23px;max-width:56ch}#side9 .wc p b{font-weight:600;display:block;margin-bottom:6px}
-#side9 .wc p .lnk{display:table;margin-top:14px}
+#side9 .wc p .wch{display:block;margin-top:14px}
 @media(max-width:559px){#side9 .wc strong{font-size:48px}}
 /* compare words: three columns of words, each after its number (design3 .words) */
 #side9 .words9{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0;list-style:none;counter-reset:w9;font:500 19px/25px Spline,monospace}
