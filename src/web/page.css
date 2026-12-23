@@ -616,7 +616,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* a phone's width (page.js TINY): one column. The names at the strands' right, what waits and the box across the width under them */
 #map.tiny #todo{position:static;padding:14px 0 6px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
 #map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px}#map.tiny #next{padding:6px 0 18px 16px}
-#map.tiny .end{gap:6px}#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{margin-left:0}#map.tiny .end.d b{font-size:17px}
+#map.tiny .end{gap:6px}#map.tiny .end .k{position:absolute;right:0;top:calc(50% + 12px)}#map.tiny .end.d b{font-size:17px}
 #map.tiny .ask.now b,#map.tiny .ask.open b{font-size:22px;line-height:26px}
 .sg.sgm{pointer-events:auto;text-align:left;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;color:var(--mid)}
 #map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:13px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
@@ -636,15 +636,15 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #join9:not([style*="--jx"])::after{display:none}
 .before9{position:absolute;top:52px;left:var(--g);width:calc(var(--jx,100%) - var(--g) - 8px);height:0;border-top:1.5px solid var(--rule);text-align:center}
 .before9.rt{text-align:right}
-.before9>span{position:relative;top:-10px;background:var(--bg);padding:0 10px;font-size:13px;line-height:20px;color:var(--mid);white-space:nowrap}
+.before9>span{position:relative;top:-10px;background:var(--bg);padding:0 10px;font-size:14px;line-height:19.6px;color:var(--mid);white-space:nowrap}
 .room9{display:flex;gap:0;align-self:start;padding-top:66px;box-sizing:border-box;flex-wrap:wrap}.room9:has(.big9){align-self:end;padding:0 0 10px}
 .ph9{width:122px;padding-right:20px;box-sizing:border-box}
 .ph9 i{display:block;width:7px;height:7px;border-radius:50%;background:var(--rule);margin-bottom:10px}
 .ph9 span{display:block;width:80%;height:10px;border-radius:3px;background:var(--rule);margin:6px 0}
 .ph9 span+span{width:60%}
-.room9 .big9{font-size:17px;line-height:23px;max-width:40ch;margin:0;color:var(--ink);text-wrap:pretty}
-.room9 .m9{font-size:14px;line-height:21px;max-width:56ch;margin:8px 0 0;color:var(--mid)}
-.inses{margin:22px 0 0 22px;font-size:15px;line-height:25px;color:var(--mid)}.inses p{margin:0}.inses b{color:var(--ink);font-weight:600}
+.room9 .big9{font-size:19px;line-height:26px;max-width:40ch;margin:0;color:var(--ink);text-wrap:pretty}
+.room9 .m9{font-size:16px;line-height:23px;max-width:56ch;margin:8px 0 0;color:var(--mid)}
+.inses{margin:22px 0 0 22px;font-size:16px;line-height:28px;color:var(--mid)}.inses p{margin:0}.inses b{color:var(--ink);font-weight:600}
 #map.tiny .inses{margin-left:0}
 #map.tiny .arr9{margin-left:0}
 #next .arr9.top9{margin:0 0 26px;max-width:none}
@@ -1177,3 +1177,8 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #halt.fade{opacity:0;transition:opacity .6s}@media(prefers-reduced-motion:reduce){#halt.fade{transition:none}}
 /* the whole file, as a link under the lines (the words, not the code font) */
 .cell .lnk.all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0 54px;color:var(--mid)}
+/* a phone: what can be done to a strand hangs under its name at the right edge, so the name keeps its word ("bob drives"); the strands' row grows for it */
+#map.tiny:has(#ends .end .k){grid-template-rows:auto 198px repeat(var(--n),auto) 1fr}#map.tiny.ta9:has(#ends .end .k){grid-template-rows:auto 198px repeat(var(--n),auto) auto auto 1fr}
+/* a note in a turn's file rows (Claude is still on it, no file changed): the page's grey line, not the size of what Claude said */
+#map .cell.open p.note9{font-size:15px;line-height:21px;color:var(--mid);margin:0;max-width:none}
+#braid .tm-hair{stroke-linecap:round}
