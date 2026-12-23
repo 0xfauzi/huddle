@@ -143,7 +143,7 @@ G.draw=(M,o)=>{
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
  const Y={},heads=[];let y=axisH+(M.ropes.length||M.people.some(p=>p.solos.length)?(narrow?40:56):26);
  groups.forEach((g,gi)=>{
-  if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?33:40)])}
+  if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?30:40)])}
   else if(gi&&g.kind==='rope')y+=narrow?24:40;/* room for the session's name over it */
   for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
@@ -213,10 +213,14 @@ G.draw=(M,o)=>{
   const pts=[],x0=Math.max(xs,todayX0-ramp);
   for(const s of p.solos)s.xs=s.xs||s.moments.map(X);
   for(let x=x0;x<=stop+.01;x+=1.5){let w=hair;
-   for(const s of p.solos){const a=X(s.start),b=s.end!=null?X(s.end):1e9,open=s.end==null||b>=nowX-.5;
-    if(x>=a-ramp&&x<=b+ramp){const u=Math.min(s.start<c.T0?1:K.sst((x-a)/ramp+1),open?1:K.sst((b-x)/ramp+1));
+   for(const s of p.solos){const b=s.end!=null?X(s.end):1e9,open=s.end==null||b>=nowX-.5,hairIn=xs<todayX0-ramp;
+    /* (a session that begins where the strand begins, with no room for the hair and the swell up before it: it is at
+       its full weight from the strand's first point, so its round end is the band's own height, never a smaller knob
+       butted against it; where the hair of the days before runs into it, it swells up from that hair, never cut square) */
+    const a=hairIn?Math.max(X(s.start),x0+ramp):X(s.start),full=!hairIn&&(s.start<c.T0||a-x0<ramp);
+    if(x>=a-ramp&&x<=b+ramp){const u=Math.min(full?1:K.sst((x-a)/ramp+1),open?1:K.sst((b-x)/ramp+1));
      if(mine){w=Math.max(w,hair+(BG-hair)*u);continue}
-     const bump=x>=a&&x<=Math.min(b,nowX)?K.bumps(x,s.xs,narrow||big?3.5:5,narrow||big?4:5)*(s.start<c.T0?1:K.sst((x-a)/ramp))*(open?1:K.sst((b-x)/ramp)):0;
+     const bump=x>=a&&x<=Math.min(b,nowX)?K.bumps(x,s.xs,narrow||big?3.5:5,narrow||big?4:5)*(full?1:K.sst((x-a)/ramp))*(open?1:K.sst((b-x)/ramp)):0;
      w=Math.max(w,hair+(SW-hair)*u+bump)}}
    pts.push({x,y:yh,w})}
   if(pts.length&&pts[pts.length-1].x<stop)pts.push({x:stop,y:yh,w:pts[pts.length-1].w});
@@ -236,7 +240,10 @@ G.draw=(M,o)=>{
   /* (where a braid ends at last seen, the braid says away: one ring, one grey hair) */
   if(xl!=null&&!(span[n]||[]).some(([,b])=>b>=xl-6)){const aw=D.away(Math.max(xl,xs+(ringOnPin?0:4)),yh,n,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
   if(xr!=null&&!(span[n]||[]).length)gTop.append(D.cut(xr,yh,{half:9}));
-  if(xj>0&&!ringOnPin)gTop.append(D.pin(xs,yh,n,{M:MH}));
+  /* (your own band that begins at full weight where your strand begins: its round end is the start, no pin sticking
+     out of it as a smaller knob) */
+  const bandAt=mine&&xs>=todayX0-ramp&&p.solos.some(s=>X(s.start)-x0<ramp&&X(s.start)>=x0-1&&(s.end==null||X(s.end)-X(s.start)>BG));
+  if(xj>0&&!ringOnPin&&!bandAt)gTop.append(D.pin(xs,yh,n,{M:MH}));
   /* a computer let in since you compared words: a black bar on the day it came */
   for(const m of p.machines||[])if(m.compared===false&&p.machines.some(z=>z.compared)&&m.joined>c.days[0].at&&histW){const x=c.XA(m.joined);gTop.append(D.wait(x,yh,{M:MH,hw:11-MH.waitOver,w:5}));bars.push({x,y:yh,w:5})}}
  /* taken out while in a session: the braid's strand ends flat where they were taken out, with a bar */
@@ -268,7 +275,12 @@ G.draw=(M,o)=>{
     before it reaches the receiver, or the first level point after that */
  const level=(id,x)=>{let x0=Math.max(todayX0,x-12);const o2=ownerOf(id);if(!o2?.rope)return x0;const B=o2.rope.B;
   for(;x0<x;x0+=1){const d=B.driverAt(x0);if(!d||Math.abs(B.laneY(d,x0+1)-B.laneY(d,x0-1))<.15)break}return Math.min(x0,x)};
- for(const l of M.msgs){const x0=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x0+12)),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+ /* where the sender's ink begins: their strand's first point and its round end (or the pin), a braid's first point */
+ const inkFrom=id=>{const o2=ownerOf(id);if(!o2)return-1e9;if(o2.rope){const B=o2.rope.B;return Math.min(...Object.values(B.pts).filter(q=>q.length).map(q=>q[0].x))}
+  const q=strand[o2.who]||[];return q.length?q[0].x+Math.max(q[0].w/2,MH.pin)+4:-1e9};/* (past the pin, so the thread's paper edge never bites it) */
+ for(const l of M.msgs){const x1=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x1+12)),x0=Math.min(x,Math.max(x1,inkFrom(l.from))),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+  /* (a message sent in a session's first minute, where the strand begins at or after the moment the thread would
+     leave it: the thread's foot is set on the strand's first ink, never in the air left of it, and never past the bar) */
   /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */
   /* (the sender's height and width at the x where the thread leaves, so that it leaves the strand's edge on a crossing too) */
   const held=l.held&&!l.passed,Tm=D.thread({x:x0,y:a.y,hw:a.hw},{x,y:b.y,hw:b.hw},l.who,{M:MH,held});
@@ -307,12 +319,12 @@ G.draw=(M,o)=>{
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */
  const HEAD={here:'Here, nothing in your projects today',away:'Away',new:`New in ${M.name}`};
- for(const[t,yy]of heads)stage.append(D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy));/* (at the names' x, just above the first name it heads, at every width) */
+ for(const[t,yy]of heads)stage.append(D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),narrow?0:nameX,yy));/* (wide: at the names' x, just above the first name it heads; narrow: one line at the drawing's left edge, over the group's strands, as the prototype's, never in the short name column) */
  const names=[];
  rows.forEach(n=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
   const r=D.who(n,narrow?'':s.d||'',{off,x:two?s.x:null,xb:s.xb,xl:s.xl,act:!narrow&&s.act?s.act:null,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',R[ropeOfName(n)]?'rope':'',n===rows[rows.length-1]?'last':''].filter(Boolean).join(' ')});
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
-  {const mx=r.querySelector('.x .mwd9');if(mx)mx.parentNode.title=mx.parentNode.textContent}
+  {const mx=r.querySelector('.x .mwd9');if(mx)mx.closest('.x').title=mx.closest('.x').textContent}
   if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
  function ropeOfName(n){for(const id in R)if(R[id].members.some(m=>m.name===n))return id;return null}
 

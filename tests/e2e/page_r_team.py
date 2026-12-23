@@ -415,6 +415,31 @@ def two_fresh(W):
     return {}
 
 
+def first_msg(W, early=2):
+    """alice started acme at 07:58 (first-msg0: at 08:00, the minute her session begins) and hosts retry-timeouts from 08:00, the first thing of the day, so its band begins
+    at the left edge of today; bob's Claude starts at 08:00 and writes to it at 08:01, in its first minute, and alice
+    holds it."""
+    W.at(7, 60 - early) if early else W.at(8, 0)
+    link = init(W, "alice")
+    W.setup("alice")
+    project(W, "alice", "api", "acme/api", [])
+    W.at(7, 60 - early // 2) if early else None
+    join(W, "bob", link)
+    W.setup("bob")
+    add(W, "alice", "api", "bob")
+    hold(W, "alice")
+    W.at(8, 0)
+    L = Live(W, "alice", checkout(W, "alice", "retry-timeouts"))
+    L.prompt("Make 409 final, and add a test that fails without the change.")
+    L.edit("src/retry.rs")
+    led = Solo(W, "bob", "claude-code", "t-bob-ledger", "ledger-export").start().prompt("export the ledger as CSV")
+    W.busy = [(L, "src/retry.rs"), (led, "src/ledger.rs")]
+    W.at(8, 1)
+    print(led.send("alice/" + L.label, "ledger-export reads the retry limit too: keep RETRY_LIMIT."), flush=True)
+    go(W, 8, 40)
+    return {}
+
+
 def two_deep(W):
     rnd = random.Random(2)
     W.at(9, 0, day=-12)
@@ -574,6 +599,8 @@ WORLDS = {
     "two-second": ({"alice": "alice-laptop", "bob": "bob-xps"}, lambda W: two_new(W, 2)),
     "two-deep": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_deep),
     "two-fresh": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_fresh),
+    "first-msg": ({"alice": "alice-laptop", "bob": "bob-xps"}, first_msg),
+    "first-msg0": ({"alice": "alice-laptop", "bob": "bob-xps"}, lambda W: first_msg(W, 0)),
     "alone": ({"alice": "alice-laptop"}, alone),
     "twenty": ({w: f"{w}-laptop" for w in TWENTY}, twenty),
     "away": ({"alice": "alice-laptop", "bob": "bob-mbp", "dana": "dana-desktop", "eli": "eli-laptop"}, away),

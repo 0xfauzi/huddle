@@ -134,9 +134,10 @@ function meLine(p){const w=ui.meWait;if(!w)return null;const now=Date.now(),mine
  if(nw&&!w.joined){w.joined=nw.name;w.joinedAt=now;w.by=nw.by_machine||null}
  if(w.joined){if(now-w.joinedAt>30*60000){ui.meWait=null;return null}return`${w.joined} is in.${w.by?` ${w.by} let it in, so your projects count it as yours.`:''}`}
  if(now>w.until){ui.meWait=null;return null}
- /* the prototype's one line under You, the words in mono inside it; cut with dots where the row is short (the whole
-    line is its title, and the words stay whole in the Invite panel): a line never pushes the rows apart */
- return['Waiting for your other computer: type ',h('span',{cls:'mwd9 mono'},w.code),` there within\u00a0${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour').replace(' ','\u00a0')}.`]}/* ("within 24 hours" never broken) */
+ /* the prototype's line under You, the words in mono inside it. Words someone has to type are never cut (DECISIONS 26):
+    in the drawing the sentence takes one line and the words start the second, whole, the rest after them cut with dots
+    if the column is short (two lines fit in the row's pitch); in the list at 400 it all simply runs on */
+ return[h('span',{cls:'mwp9'},'Waiting for your other computer: type '),h('span',{cls:'mwl9'},h('span',{cls:'mwd9 mono'},w.code),h('span',{cls:'mwt9'},`\u00a0there within\u00a0${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour').replace(' ','\u00a0')}.`))]}/* ("within 24 hours" never broken) */
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===p.name&&!m.left)),live=p.solos.filter(s=>s.end==null);
