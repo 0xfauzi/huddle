@@ -2576,6 +2576,18 @@ impl Daemon {
         sel: Option<String>,
         action: Action,
     ) -> Result<LiveActed> {
+        self.live_act_on(conn, sel, action, false).await
+    }
+
+    /// `live_act`, saying whether it came from Huddle's page (`page`): a window it opens then names the page, never a
+    /// command.
+    pub(super) async fn live_act_on(
+        self: &Arc<Self>,
+        conn: u64,
+        sel: Option<String>,
+        action: Action,
+        page: bool,
+    ) -> Result<LiveActed> {
         let said = |s: String| Ok(LiveActed { said: s, confirm: None });
         let host = self.live_host_run(sel.as_deref());
         let run = match host {
@@ -2631,7 +2643,7 @@ impl Daemon {
             Action::Stop => said(self.live_stop(&run, None)?),
             Action::Pass { person } => {
                 self.live_pass_refresh(&run.session).await;
-                let c = self.pass(&person, Some(&run.session), 60, true, None)?;
+                let c = self.pass(&person, Some(&run.session), 60, true, None, page)?;
                 Ok(LiveActed {
                     said: format!("Confirm in the window huddle opened. {person} cannot drive until you do."),
                     confirm: Some(c),

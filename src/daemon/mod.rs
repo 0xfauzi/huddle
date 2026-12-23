@@ -872,7 +872,7 @@ impl Daemon {
             Request::Ignore { code } => json!(self.ignore(&code)?),
             Request::Pass { person, session, minutes, direct } => {
                 let gate = self.pass_codex_gate(session.as_deref(), direct).await;
-                json!(self.pass(&person, session.as_deref(), minutes, direct, gate)?)
+                json!(self.pass(&person, session.as_deref(), minutes, direct, gate, false)?)
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),
