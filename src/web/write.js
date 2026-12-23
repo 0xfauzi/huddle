@@ -453,6 +453,8 @@ function placeWords(pl){const s=sessOf(pl.session);if(!s)return'a session';const
 /* whether `who` may watch session s in full by its host's grant, as the project's people say it (the grant names the
    session, by name or id, or none: all of the host's sessions in the project) */
 const mayWatch=(s,who,grantor)=>(C.view()?.projects||[]).some(P=>(s.projects||[]).includes(P.name)&&P.people.find(q=>who?q.name===who:q.me)?.may?.some(m=>m.grantor===grantor&&m.right==='watch-full'&&(!m.session||m.session===s.label||m.session===s.id)));
+/* in a live session now: this page streams it (the join view's own record may not be read yet) */
+const inLive=id=>C.live?.(id)||HUD.screens.sess?.joined?.(id);
 function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.session);
  if(!s)return h('small',{cls:'mx9p'},`${from} wrote it from a session you cannot see.`);
  const t=+pl.turn,label=`${whose(s.person)} ${s.label||'session'}${t>0?`, the turn at ${C.hm(t)}`:''}`,host=s.person,live=s.hosted&&!s.end;
@@ -463,9 +465,9 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
   if(P)return h('div',{cls:'mx9p'},h('small',{},`About your ${s.label||'session'}, live now. ${p} cannot join it until you let them watch it.`),c?D.wcode(c.code,`It names ${p} and ${s.label||'this session'}, for an hour.`,()=>D.hide(key)):D.row(D.win(D.btn(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),'k s o',{'data-letin':1}))))}
  /* about a live session of theirs, written by you: whether you may join it now */
  if(from==='You'&&live&&host!==me()){if(!mayWatch(s,null,host))return h('small',{cls:'mx9p'},`About ${label}. ${host} has not let you watch it yet.`);
-  if(HUD.screens.sess?.joined?.(s.id))return h('small',{cls:'mx9p'},`About ${label}. You are in it. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id)},'Open'));
+  if(inLive(s.id))return h('small',{cls:'mx9p'},`About ${label}. You are in it. `,h('button',{cls:'lnk',on:()=>HUD.nav.session(s.id)},'Open'));
   return h('small',{cls:'mx9p'},`About ${label}. ${host} lets you watch it now. `,h('button',{cls:'lnk',on:()=>HUD.nav.join(host,s.label||s.id)},'Join'))}
- const join=live&&host!==me()&&mayWatch(s,null,host)&&!HUD.screens.sess?.joined?.(s.id);
+ const join=live&&host!==me()&&mayWatch(s,null,host)&&!inLive(s.id);
  return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>join?HUD.nav.join(host,s.label||s.id):HUD.nav.session(s.id,t>0?t:null)},join?'Join':'Open'))}
 
 /* ---------- what two people wrote to each other: one exchange, both sides, on the person's place ---------- */
