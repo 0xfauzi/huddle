@@ -712,7 +712,7 @@ impl Daemon {
     /// A link to `peer` that takes joined-session frames is up. When this machine's join of a session there ended
     /// only because the link closed, it asks to join again, once: the host's machine says whether it still hosts it
     /// and still lets this person in (a right taken back, or a session no longer hosted, ends it for good).
-    pub fn joined_link_up(&self, peer: &EndpointId) {
+    pub fn joined_link_up(self: &Arc<Self>, peer: &EndpointId) {
         let ask = {
             let mut st = self.joined.lock().unwrap();
             match st.as_guest.as_mut() {
@@ -727,8 +727,37 @@ impl Daemon {
         if let Some(session) = ask {
             log(&format!("the link to {} is back: joining its session again", peer.fmt_short()));
             self.live_earlier_rejoin();
-            self.send_joined(peer, None, Wire::JoinAsk { session });
+            self.send_joined(peer, None, Wire::JoinAsk { session: session.clone() });
+            // The host's machine answers only a person it lets in: no answer in the time a join waits means the
+            // session ended there, or the right to watch it did (its host left the team and came back, say).
+            let (d, peer) = (self.clone(), *peer);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(joined::JOIN_WAIT_SECS)).await;
+                d.rejoin_unanswered(&peer, &session);
+            });
         }
+    }
+
+    /// A join asked again after the link closed got no answer: it ends, saying so.
+    fn rejoin_unanswered(&self, peer: &EndpointId, session: &str) {
+        let why = {
+            let mut st = self.joined.lock().unwrap();
+            let Some(g) = st.as_guest.as_mut().filter(|g| g.origin == *peer && g.session == session && g.rejoining)
+            else {
+                return;
+            };
+            g.rejoining = false;
+            let why = format!("{} did not let you back in: the session ended, or your right to watch it did", g.host);
+            if let Some(v) = g.view.as_mut() {
+                v.why = Some(why.clone());
+            }
+            let note = format!("you are no longer in {}'s session: {why}", g.host);
+            st.push(row("note", session, note));
+            why
+        };
+        log(&format!("the join asked again of {} got no answer: it ended", peer.fmt_short()));
+        self.live_guest_closed(peer, session, &why);
+        self.joined_changed.notify_waiters();
     }
 
     /// Takes the guest `peer` (joined on `link`, if given) out of the session `id`, its waiting inputs with it. With

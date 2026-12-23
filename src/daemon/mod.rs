@@ -839,7 +839,7 @@ impl Daemon {
             Request::ProjectCreate { name, repos } => json!(self.project_create(&name, &repos)?),
             Request::ProjectChange { project, change } => json!(self.project_change(&project, &change)?),
             Request::VerifyCode { person } => json!(self.verify_code(&person)?),
-            Request::VerifyStart { person, digest } => json!(self.verify_start(&person, &digest)?),
+            Request::VerifyStart { person, digest } => json!(self.verify_start(&person, &digest, false)?),
             Request::ConfirmWait { ticket, wait_secs } => json!(self.confirm_wait(&ticket, wait_secs).await?),
             // Any program running as this user can send a request: none of them records a match (see `confirm`).
             Request::VerifyConfirm { person, .. } => {

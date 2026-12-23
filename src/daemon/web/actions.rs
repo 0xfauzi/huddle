@@ -261,7 +261,7 @@ impl Daemon {
             }
             "/api/people/compare" => {
                 let b = body!(CompareBody);
-                confirm(self.verify_start(&b.person, &b.digest))
+                confirm(self.verify_start(&b.person, &b.digest, true))
             }
             "/api/people/forget" => {
                 let b = body!(PersonBody);
