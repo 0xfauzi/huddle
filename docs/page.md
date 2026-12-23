@@ -289,7 +289,19 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
   names with line counts, each tool's command or input as the live stream shows it, which for a file tool is the text
   it wrote; no snapshots, so no diff and no file level for them), then the live stream. The host
   chooses "from its start" or "from now" in the "Not live" box; the window says it again. When none were kept, or the
-  host shares from now, or the host's Huddle is older, the guest's page says so above the drawing.
+  host shares from now, or the host's Huddle is older, the guest's page says so where those turns would stand
+  (`earlier_state` in the view's session detail names the case in one word). As the phase 9 prototype draws it
+  ("arrive"): over the turns from before the join a rule says "Before you joined, from alice's computer", and the join
+  runs down the map as a line in the guest's colour; the earlier turns but the last few sit folded in one column with
+  "Unfold them"; while they are asked for, grey placeholders stand there; the right column says who is in the session
+  since when.
+- **The shape of a change, for a guest.** The text of a changed file stays on the host's computer. For each turn the
+  host's Huddle sends, with the turn's file names and counts, the shape of up to 12 files: for each changed line and up
+  to 3 lines around it (60 lines a file) its indent, its length and whether it was added, removed or kept (`+4.15`,
+  `-0.18`, `=0.1`, `~` for a gap), capped at 48 and 160. Only in the live session's stream and its earlier turns; a
+  guest's Huddle makes the shape again from its numbers, dropping it whole if anything in it is not one, before keeping
+  it; an older Huddle ignores the field. The guest's Turn and File views draw the lines as bars and say "The text stays
+  on alice's computer; Huddle sends the shape of each line."
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
 - **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this
