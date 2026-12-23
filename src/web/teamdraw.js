@@ -286,8 +286,8 @@ G.draw=(M,o)=>{
   if(o2.rope){/* a session of several: where its driver is at that moment; the edges as the band stands in this column
     (on a slope a band reaches further up and down than half its width) */const B=o2.rope.B,d=B.driverAt(x);if(!d||!B.pts[d])return null;
    const w=B.width(d,x)/2;let top=1e9,bot=-1e9;for(let u=-w;u<=w;u+=.5){const yy=B.laneY(d,x+u),r=Math.sqrt(Math.max(0,w*w-u*u))*B.width(d,x+u)/(2*w||1);top=Math.min(top,yy-r);bot=Math.max(bot,yy+r)}
-   return{y:(top+bot)/2,top,bot,hw:(bot-top)/2,d,B}}
-  const pts=strand[o2.who]||[];if(!pts.length)return null;let b=pts[0];for(const q of pts)if(Math.abs(q.x-x)<Math.abs(b.x-x))b=q;const hw=Math.max(b.w/2,SW/2);return{y:b.y,top:b.y-hw,bot:b.y+hw,hw}};
+   return{y:(top+bot)/2,top,bot,hw:(bot-top)/2,d,B,who:d}}
+  const pts=strand[o2.who]||[];if(!pts.length)return null;let b=pts[0];for(const q of pts)if(Math.abs(q.x-x)<Math.abs(b.x-x))b=q;const hw=Math.max(b.w/2,SW/2);return{y:b.y,top:b.y-hw,bot:b.y+hw,hw,who:o2.who}};
  /* a thread leaves its sender where the strand lies level (as the prototype's leaves where a crossing has ended): 12 px
     before it reaches the receiver, or the first level point after that */
  const level=(id,x)=>{let x0=Math.max(todayX0,x-12);const o2=ownerOf(id);if(!o2?.rope)return x0;const B=o2.rope.B;
@@ -329,7 +329,7 @@ G.draw=(M,o)=>{
   if(x==null)continue;sx.push(x);on.sort((a,b)=>a.y-b.y);const ys=[...new Set(on.map(p=>Math.round(p.y*10)/10))];if(ys.length<2)continue;
   for(let k=0;k+1<ys.length;k++)gTop.append(...D.stitch(x,ys[k],ys[k+1],{M:MH}));
   const top=on[0],bot=on[on.length-1];
-  if(!tiny)fileLabs.push({x,y1:top.bot,y2:bot.top,file:g.file,n:ys.length})}
+  if(!tiny)fileLabs.push({x,y1:top.bot,y2:bot.top,file:g.file,n:ys.length,who:[...new Set(on.map(p=>p.who).filter(Boolean))]})}
 
  /* ---- names of sessions: a braid's above where it begins, large; a strand's just above where it begins ---- */
  const labs=[];
@@ -406,7 +406,7 @@ G.draw=(M,o)=>{
    const q=lb.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
   /* the file two sessions change: its name beside the stitch, in the first free gap, right side first */
   const said=new Set();/* a file several stitches share is named once, beside the first that has room */
-  for(const f of fileLabs){if(said.has(f.file))continue;const t=D.stitchWords(f.file,f.n>2?`changed by all ${['','','two','three','four','five','six','seven','eight'][f.n]||f.n}`:'changed by both');stage.append(t);
+  for(const f of fileLabs){if(said.has(f.file))continue;/* who changed it, by name (keyboard.json 17: 'changed by both' said not who) */const ws=[...f.who.filter(w=>w!==me),...f.who.filter(w=>w===me).map(()=>'you')];const t=D.stitchWords(f.file,ws.length>1?`changed by ${C.list(ws)}`:f.n>2?`changed by all ${['','','two','three','four','five','six','seven','eight'][f.n]||f.n}`:'changed by both');stage.append(t);
    const gaps=[];for(let g=f.y2-P/2;g>f.y1;g-=P)gaps.push(g);gaps.push((f.y1+f.y2)/2,f.y2+P/2,f.y1-P/2);let done=false;
    /* two lines where a gap is tall enough; else one; else the file's name alone, as the prototype's src/cache.ts
       between rows 39 px apart; left out only where not even that fits */
