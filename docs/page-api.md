@@ -414,6 +414,7 @@ back, so a period that holds it can grow when asked again.
 {scope: {kind: "project"|"person"|"all", project, person},
  from, to, now, step (ms of a beat), quiet (ms between two stretches),
  kept_from,           // nothing before this is kept here (keep_days ago): a period before it is unknown, not empty
+ began,               // when Huddle on this computer began (its store was made), or null: nothing before it can be known here
  keep_days, overlap_minutes,
  cut: null,           // the period is read whole: nothing is left out at a number of events
  known: {max_events, capture_here, messages_kept, record_here},

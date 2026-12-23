@@ -423,7 +423,12 @@ impl Store {
     /// The database at `path`, and the folder `inbox` that messages' files are saved in.
     pub fn open(path: &Path, inbox: PathBuf) -> Result<Self> {
         let db = Connection::open(path)?;
+        // A store made just now is where Huddle on this computer began: nothing before then can be known here.
+        let fresh = !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'")?.exists([])?;
         db.execute_batch(SCHEMA)?;
+        if fresh {
+            db.execute("INSERT OR IGNORE INTO kv (key, value) VALUES ('began', ?1)", [crate::util::now_ms().to_string()])?;
+        }
         // Added when a title could name a session: a session remembered from before may have had its name chosen, and
         // nothing says which, so a title names none of them. One transaction, so the table is never there without them.
         {

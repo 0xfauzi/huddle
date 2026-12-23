@@ -1074,7 +1074,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-fh{position:absolute;margin:0;font-size:15px;line-height:20px;font-weight:600}
 .cv-fh span{font-weight:400;color:var(--mid)}
 .cv-fn{position:absolute;margin:0;font-size:14px;line-height:20px;color:var(--mid);overflow-wrap:anywhere}
-.cv-fn span{display:block}.cv-fn b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+.cv-fn span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cv-fn b{display:block;font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cv-fn.sm b{font-size:14px}
 .cv-fc{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--ink);font-variant-numeric:tabular-nums}.cv-fc span{color:var(--mid)}
 /* an opened lane or mark: room made under its lane */
@@ -1117,9 +1117,6 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 #cover{padding-bottom:24px}
 /* Before today under This week (the cover's entry): its own heading, the sentence, the eight days, the week before */
 .cv-before .cv-bt{margin-top:26px}.cv-before .cv-bt .cv-older{margin-top:10px}
-/* an opened stitch or ask: the words of the turns step back to grey (still readable), their ticks fade */
-.cv-tn.dim{opacity:1}.cv-tn.dim,.cv-tn.dim b,.cv-tn.dim span{color:var(--mid)}
-
 
 /* ---------- one hand (draw.js): the marks are styled by the prototype's own tm- rules above; these few are its additions ---------- */
 .tm-edge{fill:var(--bg)}
@@ -1192,18 +1189,9 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #comp .sec9[data-scroll]{min-height:calc(100vh - 110px)}
 /* the folders kept off: the session's arrive form also names a .fold9 (its folded turns); here it is a plain block */
 #comp .fold9{align-self:auto;padding:0;min-width:0}#comp .fold9 .fl .lnk{font-size:16px}#comp .fold9>.row9 .lnk{font-size:15px}
-/* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
-.cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1;background:var(--bg);box-shadow:0 0 0 4px var(--bg)}
-.cv-tn>span{display:block}
-.cv-tn.r{text-align:right}
-.cv-tw{font-size:14px;line-height:20px;color:var(--mid)}.cv-tw b{font-weight:600;color:var(--ink)}
-.cv-ta{font-size:17px;line-height:24px;margin-top:2px;text-wrap:pretty}
-.cv-tc{font-size:14px;line-height:20px;color:var(--mid);margin-bottom:4px}
-.cv-tn:hover .cv-ta{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:var(--bar)}
-.cv-tr{font-size:15px;line-height:21px;color:var(--mid);margin-top:3px;text-wrap:pretty}
-.cv-tn span{overflow-wrap:anywhere}
+/* sum.js: at the narrowest, what was asked stands under the lane's strand, two lines (DECISIONS 32) */
+.cv-uw{position:absolute;display:block;font-size:14px;line-height:20px;color:var(--mid);cursor:pointer;text-wrap:pretty;overflow-wrap:anywhere}
 #cover .tm-t.st{margin-left:0}
-@media(max-width:559px){.cv-ta{font-size:16px;line-height:22px}}
 /* ---------- team (p9-team): the links in one line, the rest under one word; steps under a name ---------- */
 .tm-acts:not(.nar){flex-wrap:nowrap;white-space:nowrap}
 .tm-acts .tm-rest{position:absolute;right:0;bottom:100%;margin-bottom:10px;display:flex;gap:6px 18px;white-space:nowrap}
