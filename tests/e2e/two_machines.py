@@ -8,6 +8,7 @@ test messages into that real session (they say "ignore this").
 """
 import base64, json, os, re, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import person as window_person
 from proofs import TRUST
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,6 +29,7 @@ FAKE_BIN = os.path.join(D, "bin")
 UNEXPECTED = os.path.join(D, "unexpected.log")
 results = []
 out_codes = ""
+WINDOW = window_person.window(D)  # the stand-in for Huddle's window: taking someone out is confirmed there
 
 
 def check(name, ok, detail=""):
@@ -38,7 +40,7 @@ def check(name, ok, detail=""):
 def env(who, strip_claude=True):
     e = dict(os.environ, HUDDLE_HOME=H[who], HUDDLE_MACHINE=MACHINE[who], HUDDLE_NO_MDNS="1", HUDDLE_NO_SERVICE="1", HUDDLE_CODEX_BIN=FAKE_CODEX)
     e.update({"HOME": os.path.join(D, "home"), "PATH": FAKE_BIN + os.pathsep + os.environ["PATH"], "HUDDLE_NO_UPDATE": "1",
-              "HUDDLE_NO_TRAY": "1", "HUDDLE_TRUST_KEYS": TRUST})
+              "HUDDLE_NO_TRAY": "1", "HUDDLE_TRUST_KEYS": TRUST, "HUDDLE_CONFIRM_BIN": WINDOW})
     e.update({"HUDDLE_OSASCRIPT_BIN": FAKE_NOTIFY, "HUDDLE_NOTIFY-SEND_BIN": FAKE_NOTIFY, "DBUS_SESSION_BUS_ADDRESS": "test",
               "NOTIFY_LOG": os.path.join(D, f"notify-{who}.log")})
     if strip_claude:
@@ -53,6 +55,10 @@ def env(who, strip_claude=True):
 def cli(who, *args):
     r = subprocess.run([BIN, *args], env=env(who), capture_output=True, text=True, timeout=90)
     return (r.stdout + r.stderr).strip()
+
+
+def take_out(who, whom):
+    return window_person.confirming([BIN, "remove", whom], env(who), 90)
 
 
 def run(e, *args, cwd=None):
@@ -342,7 +348,9 @@ for _ in range(30):
     if re.search(r"eve\s+tab\s+(direct|relay)", cli("alex", "team")):
         break
     time.sleep(1)
-out = cli("alex", "remove", "eve")
+out = window_person.confirming([BIN, "remove", "eve"], env("alex"), 90, answer=lambda code: "cancel")
+check("cancelled in Huddle's window, eve stays", "Cancel was pressed" in out and bool(re.search(r"eve\s+tab", cli("alex", "team"))), out)
+out = take_out("alex", "eve")
 check("remove eve while her machine is online", "Removed eve on tab" in out, out)
 for _ in range(30):
     if "not in a team" in run(eve, "team")[1]:
@@ -670,7 +678,7 @@ codex.close()
 
 # --- removal while away ---
 cli("alice", "stop")
-out = cli("alex", "remove", "alice")
+out = take_out("alex", "alice")
 check("remove alice (while her machine is off)", "Removed alice on desktop" in out, out)
 check("removing someone replaces the team link", "team link changed" in out, out)
 out = cli("alex", "link")

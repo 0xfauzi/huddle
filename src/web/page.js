@@ -921,7 +921,9 @@ HUD.nav={
  /* the session on the page now, at any of its levels */
  shown:()=>PLACE||U.level==='project'?null:U.sid};
 let size0='';
-document.fonts.ready.then(async()=>{let st=null;try{st=await API.state()}catch(e){}
+/* the screens' own files come after this one: nothing is drawn before all of them are in (on a busy computer the answer came first) */
+const allIn=new Promise(r=>document.readyState==='loading'?addEventListener('DOMContentLoaded',r,{once:true}):r());
+Promise.all([document.fonts.ready,allIn]).then(async()=>{let st=null;try{st=await API.state()}catch(e){}
  if(st){ME=st.me||ME;HUD.state=st}
  /* before a team too, the page hears Huddle: a restart another page or the command line asks for brings it back */
  if(st&&!st.team){PLACE='start';stream()}

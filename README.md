@@ -62,6 +62,9 @@ huddle join hd1-... --as bob
 Anyone with the link can join the team, so send it privately; `huddle link --new` replaces it. For another computer
 of your own, use `huddle invite --me`.
 
+Anyone in the team can take someone out, or one lost computer: on the Team page, or with
+`huddle remove bob` (`bob/studio` for one computer). You confirm it in Huddle's window, and the team link changes.
+
 **In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
 start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
 background; you join once by hand, open the page through a forwarded port, and confirm trust on a computer of yours
