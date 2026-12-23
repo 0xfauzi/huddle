@@ -8,13 +8,15 @@ stand-in versions, serves them from 127.0.0.1, and checks that install.sh:
 - says whether that folder is on PATH, and touches nothing outside it (the temporary HOME holds only that folder);
 - refuses an archive whose checksum does not match, and a .sha256 file that names another archive, installing nothing;
 - reads a .sha256 file with Windows line ends, and takes `--dir=~/bin` as the home folder's bin;
-- fails with a plain message for a version that does not exist;
+- for a version that does not exist (a 404), says there is no such release and gives the two lines that build from
+  source;
 - through a file:// URL too;
 - with a desktop (DISPLAY set), puts Huddle in the applications and opens the page (the program's own stand-in for the
-  browser: HUDDLE_NO_BROWSER), and says how to come back; with HUDDLE_NO_OPEN set, or no desktop, says what to type;
-- falls back to `gh release download` (a stand-in `gh` on PATH) when a plain download is refused, with the version
-  named or not, and checks that download the same way (and says so when it lacks the .sha256); with gh not signed in,
-  says what to do.
+  browser: HUDDLE_NO_BROWSER), and says how to come back; with HUDDLE_NO_OPEN set, or no desktop, says to run
+  `huddle page`;
+- from GitHub (stand-in curl and wget on PATH, so no network): with no release published, says so and gives the two
+  lines that build from source; when the download fails another way, says what it needs and gives them too; it never
+  speaks of a private repository.
 Runs install.sh with `sh` (dash where /bin/sh is dash) and with bash. macOS is not covered here.
 """
 import hashlib, http.server, os, platform, shutil, subprocess, sys, tarfile, tempfile, threading
@@ -109,7 +111,9 @@ try:
     code, out = run(home, "v9.9.7", HUDDLE_DOWNLOAD_URL=URL)
     check("a .sha256 file for another archive is refused", code != 0 and 'is for "huddle-other.tar.gz"' in out, out)
     code, out = run(home, "v1.0.0", HUDDLE_DOWNLOAD_URL=URL)
-    check("a version that does not exist fails plainly", code != 0 and "could not download" in out, out)
+    check("a version that does not exist: says there is no such release, and how to build from source",
+          code != 0 and "there is no release v1.0.0 of huddle" in out and "git clone https://github.com/0xfauzi/huddle"
+          in out and "cargo install --path . && huddle page" in out and "private" not in out, out)
     code, out = run(home, "not-a-version")
     check("a version that is not one is refused", code != 0 and "a version looks like v0.1.0" in out, out)
     check("none of them installed anything", files_under(home) == [], str(files_under(home)))
@@ -143,61 +147,35 @@ try:
     home = os.path.join(D, "home-no-open")
     os.makedirs(home)
     code, out = run(home, "v9.9.9", HUDDLE_DOWNLOAD_URL=URL, DISPLAY=":99", HUDDLE_NO_OPEN="1")
-    check("with HUDDLE_NO_OPEN: nothing opened, and it says what to type",
-          code == 0 and "Next:" in out and files_under(home) == [".local/bin/huddle"], out)
+    check("with HUDDLE_NO_OPEN: nothing opened, and it says to run huddle page",
+          code == 0 and "Next: `huddle page`" in out and "huddle init" not in out
+          and files_under(home) == [".local/bin/huddle"], out)
 
-    # A plain download refused: the GitHub CLI, signed in, downloads instead. Its stand-in copies from REL and logs.
+    # From GitHub, with no release published yet: stand-in curl and wget, so nothing reaches the network. This curl
+    # answers 404 to the status asked with -w and fails every download, as github.com does with no release.
     fake = os.path.join(D, "fakebin")
     os.makedirs(fake)
-    log = os.path.join(D, "gh.log")
-    with open(os.path.join(fake, "gh"), "w") as f:
-        f.write(f"""#!/bin/sh
-echo "$*" >> {log}
-[ "$1 $2" = "auth status" ] && exit 0
-shift 2
-tag=v9.9.9; dir=; pats=
-while [ $# -gt 0 ]; do case "$1" in --repo) shift 2;; --dir) dir=$2; shift 2;; --pattern) pats="$pats $2"; shift 2;;
-  *) tag=$1; shift;; esac; done
-# As the real one: a pattern that matches no file of the release is skipped, as long as one matches.
-got=0
-for p in $pats; do cp "{REL}/$tag/$p" "$dir/" 2>/dev/null && got=1; done
-[ $got = 1 ]
-""")
-    os.chmod(os.path.join(fake, "gh"), 0o755)
-    # curl and wget that always fail stand in for github.com refusing a private repository.
+    with open(os.path.join(fake, "curl"), "w") as f:
+        f.write('#!/bin/sh\ncase "$*" in *http_code*) printf 404; exit 0;; esac\nexit 22\n')
+    with open(os.path.join(fake, "wget"), "w") as f:
+        f.write("#!/bin/sh\nexit 8\n")
     for name in ("curl", "wget"):
-        with open(os.path.join(fake, name), "w") as f:
-            f.write("#!/bin/sh\nexit 22\n")
         os.chmod(os.path.join(fake, name), 0o755)
-    path = fake + os.pathsep + os.environ["PATH"]
-    home = os.path.join(D, "home-gh")
-    os.makedirs(home)
-    code, out = run(home, path=path)
-    check("refused plain download: gh downloads the latest release", code == 0 and "(with gh)" in out
-          and os.path.exists(os.path.join(home, ".local", "bin", "huddle")), out)
-    calls = open(log).read().splitlines()
-    check("gh was asked for this computer's archive and checksum from 0xfauzi/huddle, no version named",
-          f"release download --repo 0xfauzi/huddle --dir" in calls[-1]
-          and f"--pattern {ASSET} --pattern {ASSET}.sha256" in calls[-1], str(calls))
-    code, out = run(os.path.join(D, "home-gh2"), "v9.9.8", path=path)
-    check("a gh download is checked too: a wrong checksum is refused", code != 0
-          and "does not match its checksum" in out, out)
-    check("gh was asked for that version", "release download v9.9.8 --repo 0xfauzi/huddle" in open(log).read(),
-          open(log).read())
-    code, out = run(os.path.join(D, "home-gh3"), "v9.9.5", path=path)
-    check("a gh download without the .sha256 says so and installs nothing", code != 0
-          and "did not download both" in out and "nothing was installed" in out
-          and not os.path.exists(os.path.join(D, "home-gh3", ".local", "bin", "huddle")), out)
-    no_gh = os.path.join(D, "nogh")
-    os.makedirs(no_gh)
-    for name in ("curl", "wget"):
-        shutil.copy(os.path.join(fake, name), os.path.join(no_gh, name))
-    with open(os.path.join(no_gh, "gh"), "w") as f:
-        f.write("#!/bin/sh\nexit 1\n")
-    os.chmod(os.path.join(no_gh, "gh"), 0o755)
-    code, out = run(os.path.join(D, "home-none"), path=no_gh + os.pathsep + os.environ["PATH"])
-    check("with gh not signed in, says what to do", code != 0 and "gh auth login" in out
-          and "build from source" in out, out)
+    for shell in ("sh", "bash"):
+        code, out = run(os.path.join(D, f"home-none-{shell}"), shell=shell, path=fake + os.pathsep + os.environ["PATH"])
+        check(f"{shell}: no release yet: says so, and gives the two lines that build from source",
+              code != 0 and "no release of huddle is published yet" in out
+              and "git clone https://github.com/0xfauzi/huddle && cd huddle" in out
+              and "cargo install --path . && huddle page" in out and "private" not in out and "gh " not in out, out)
+    # The network refused: no status at all. Says what the download needs, and still how to build from source.
+    with open(os.path.join(fake, "curl"), "w") as f:
+        f.write("#!/bin/sh\nexit 7\n")
+    code, out = run(os.path.join(D, "home-cut"), "v9.9.9", path=fake + os.pathsep + os.environ["PATH"])
+    check("no network: says what it needs, and how to build from source", code != 0
+          and "a network that reaches github.com" in out and "cargo install --path ." in out and "private" not in out,
+          out)
+    check("none of those installed anything", not any(
+        os.path.exists(os.path.join(D, h, ".local", "bin", "huddle")) for h in ("home-none-sh", "home-none-bash", "home-cut")))
 finally:
     server.shutdown()
     shutil.rmtree(D, ignore_errors=True)
