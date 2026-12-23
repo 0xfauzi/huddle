@@ -191,7 +191,9 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  /* (said last, so that no other line hides it, also for someone new) */
  const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
  else if(big&&!r&&!p.me)x=null;
- return{d,dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
+ /* (ds: the phrase said shorter, where a long name leaves no room for the whole one beside it; the whole stays in
+    its label and on hover) */
+ return{d,dt,ds:/^away/.test(dt||'')?'away':dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
 
 /* ---------- the sentence at the top: who is with whom; black for what concerns you ---------- */
 function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.people.length>8;
