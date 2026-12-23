@@ -175,8 +175,11 @@ D.ribbonPath=(pts,o={})=>{const fl0=o.flat||'';
  const f=p=>p[0].toFixed(1)+' '+p[1].toFixed(1),e=pts[pts.length-1],s=pts[0],fl=o.flat||'',r=q=>(q.w/2).toFixed(2);
  return'M'+L.map(f).join('L')+(/end|both/.test(fl)?'L':`A${r(e)} ${r(e)} 0 0 0 `)+f(R[R.length-1])+'L'+R.reverse().map(f).join('L')+(/start|both/.test(fl)?'L':`A${r(s)} ${r(s)} 0 0 0 `)+f(L[0])+'Z'};
 D.ribbon=(pts,who,o={})=>pts.length<2?null:tag(sv('path',{d:D.ribbonPath(pts,o),style:`fill:${ink(who,o)}`}),who,'tm-s'+(o.cls?' '+o.cls:''));
-/* bumps9: moments of work at xs (a position, or [position, weight 0 to 1]); where they crowd they merge into one swell instead of adding up */
-D.bumps=(x,xs,a,s)=>Math.min(a,xs.reduce((v,b)=>v+a*(b[1]??1)*Math.exp(-(((x-(b[0]??b))/s)**2)),0));
+/* bumps9: moments of work at xs (a position, or [position, weight 0 to 1]); where they crowd they merge into one swell instead of adding up.
+   The cap is soft (THEME 1): up to .6 of the swell a bell is as it is, above it the sum bends smoothly towards 1.15 of it, so
+   crowded bells round over into one swell and never stand as a flat plateau with shoulders (a stretched hexagon) */
+D.soft=(v,a)=>{const k=.6*a,c=.55*a;return v<=k?v:k+c*Math.tanh((v-k)/c)};
+D.bumps=(x,xs,a,s)=>D.soft(xs.reduce((v,b)=>v+a*(b[1]??1)*Math.exp(-(((x-(b[0]??b))/s)**2)),0),a);
 
 /* ---- a person ---- */
 /* STRAND WITH SWELLS (thread9, and a person's row in team()). A hair from x0 to x1 that rises to the session weight
