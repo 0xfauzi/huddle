@@ -21,6 +21,11 @@
   address `huddle page` printed: the page says before anything that Huddle's window cannot open there; with no name
   typed it says where to type one and goes there; the agents `huddle up` connected are not asked for again, and the
   team starts. A reload through the forwarded port brings the same page back.
+- morning: a team named "friends" (a name that ends in s) starts on a relay on alice's computer, and bob joins. Every
+  sentence says "friends’", never "friends’s". alice asks for words for another computer of hers on the page:
+  the window says what they do in plain words and that the code stands on the page. Then alice's computer is off and
+  bob's computer starts again in the morning: bob's Team says this computer cannot reach friends’ relay and that it
+  runs on alice's mbp, which is off, in sentences that begin with a capital and nowhere else.
 - again: alice's live session with bob in it (page_back_live.py's). F5 on her page brings the same page back, on the
   same session, with her unsent words, and no browser question; she still acts in it. Her page's address in a second
   tab opens no page and says what to do; neither page loses anything.
@@ -565,7 +570,76 @@ def part_again():
     return P
 
 
-PARTS = {"again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin}
+def part_morning():
+    P = Part("morning", {"alice": "mbp", "bob": "xps"})
+    try:
+        begin(P, "alice", "friends")
+        P.click("alice", "One of our computers", loose=True)
+        P.see("alice", "Run it on")
+        port = 4400 + os.getpid() % 500
+        P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{port}")
+        time.sleep(1.0)
+        t = P.text("alice")
+        P.check("the team's name that ends in s takes a bare apostrophe: friends’ computers, never friends’s",
+                "friends’ computers" in t and "friends’s" not in t and "friends's" not in t, t[-900:])
+        P.shot("alice", "relay-friends")
+        P.click("alice", "Start friends")
+        P.see("alice", "friends has started.", ms=60000)
+        P.click("alice", "Copy the link")
+        link = P.do("alice", "clipboard")
+        paste(P, "bob", link)
+        P.see("bob", "The link is for friends.")
+        P.click("bob", "Join friends as bob")
+        P.see("bob", "You are in friends.", ms=60000)
+        P.see("alice", "Reached directly", ms=30000)
+        P.click("alice", "Connect Claude Code")
+        P.confirm("alice")
+        P.see("alice", "Claude Code is connected.", ms=30000)
+        # alice asks, on the page, for words for another computer of hers: the window is read whole
+        P.click("alice", "Open the team")
+        P.see("alice", "bob")
+        P.click("alice", "Invite someone", loose=True)
+        P.click("alice", "Make the words")
+        code = P.code_shown("alice")
+        w = P.answer_window("alice", code)
+        P.check("the window for words for another computer speaks plain English and sends nobody to a terminal",
+                re.search(r"A computer that uses (them|it) within 24 hours", w) and " are used" not in w and "terminal" not in w
+                and "the code Huddle's page shows" in w and "each project alice is in" in w, w)
+        P.see("alice", "for another computer of yours", ms=30000)
+        made = P.text("alice")
+        P.check("... and what it said it makes is what the page shows: four words, or a one-time link",
+                ("Four words for another computer" in made) == ("four words" in w), [w[:200], made[-400:]])
+        # the evening ends: alice's computer is off. In the morning bob's computer starts, and alice's is still off.
+        P.cli("alice", "stop", timeout=60)
+        P.cli("bob", "stop", timeout=60)
+        time.sleep(1)
+        P.open_huddle("bob")
+        P.click("bob", "Open the team")
+        P.see("bob", "cannot reach", ms=60000)
+        rl = P.do("bob", "eval", js="HUD.state?.team?.relay||HUD.state?.relay")
+        lede = P.do("bob", "eval", js="(document.querySelector('#scroll h1, h1')||{}).innerText||''")
+        t = P.text("bob")
+        P.check("bob's Team says it cannot reach friends’ relay, never friends’s",
+                "cannot reach friends’ relay" in t and "friends’s" not in t, [t[:900], rl])
+        P.check("... and says the relay runs on alice's mbp, which is off: Huddle knows where it is",
+                "runs on alice’s mbp" in t.replace("\n", " ") and "Whoever runs" not in t, [t[:900], rl])
+        P.check("... with no capital in the middle of a sentence", not re.search(r"[;,] [A-Z]", lede.replace("\n", " ")), lede)
+        P.shot("bob", "morning-relay-off")
+        P.do("bob", "size", width=720, height=900)
+        time.sleep(0.6)
+        P.shot("bob", "morning-relay-off-720")
+        P.do("bob", "size", width=1440, height=900)
+        P.says_true("bob", "the relay is off")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin, "morning": part_morning}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

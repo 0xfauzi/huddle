@@ -236,6 +236,10 @@ pub struct Presence {
     /// that their page can say before sending. Older engines leave it out, and ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbound: Option<crate::config::Policy>,
+    /// The team's relay, when this machine serves it (its address), so that a teammate that cannot reach it can say
+    /// where it runs, also while this machine is off. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_here: Option<String>,
 }
 
 /// Announced by an engine that uses no public relay or address lookup (DESIGN.md, "Relays"). A teammate's machine
@@ -1741,6 +1745,7 @@ impl Net {
     fn with_addrs(&self, daemon: &Daemon, mut p: Presence) -> Presence {
         let members = daemon.team_state().map(|t| t.active().map(|m| m.endpoint).collect()).unwrap_or_default();
         p.addrs = self.book.told(&self.me, &self.direct_addrs(), &members);
+        p.relay_here = daemon.relay_served_here();
         p
     }
 
@@ -1930,6 +1935,7 @@ impl Net {
                     let members = team.active().map(|m| m.endpoint).collect();
                     self.book.learn_from(&self.me, &members, &rem.presence.addrs, util::now_ms());
                 }
+                daemon.relay_host_note(&peer, rem.presence.relay_here.as_deref());
                 // Activity frames go on this link from now on, and the first time it says so, this machine asks for
                 // what it missed: it is new, back, or reconnected.
                 let first = {
