@@ -921,13 +921,13 @@ impl Daemon {
         #[cfg(not(unix))]
         {
             let _ = pid;
-            return Err(no(
+            Err(no(
                 "unchecked",
                 format!(
                     "Huddle cannot end a program on this computer. If the Claude Code left from {label} still runs, \
                      quit it as you quit any program, or leave it running."
                 ),
-            ));
+            ))
         }
     }
 

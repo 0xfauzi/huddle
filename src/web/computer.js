@@ -531,6 +531,47 @@ function recStrip(strip){strip.replaceChildren();const me=C.me(),DAY=864e5,t0=mi
  const step=Math.max(1,Math.round(B/3.6)),L=[[X(0),D.day(first.getTime()),'st']];for(let d=step;d<N-1;d+=step)if(W-X(d)>110)L.push([X(d),D.day(first.getTime()+d*DAY),'']);L.push([X(N-1),'Today','en now']);
  D.axis(strip,L,{y:0})}
 async function exportRec(redact){try{const b=await API.approvalsExport(redact);saveFile(`huddle-approvals-${M.machine}${redact?'-without-commands':''}.json`,JSON.stringify(b,null,1),'application/json');said('export','Saved to your downloads.')}catch(e){said('export',e.message)}}
+/* What the check of a copy found, in a person's words: each finding of the verifier (approval.rs, its check and detail)
+   as a title and a line, the same finding on many rows one row of the list. A finding not known here keeps its words,
+   made into a sentence. */
+const FIND={
+ bundle:()=>['Huddle cannot read it','It is not a record of approvals this Huddle reads.'],
+ seal:n=>[n>1?`${C.plural(n,'row')} are not sealed by the computer that wrote them`:'A row is not sealed by the computer that wrote it',n>1?'They were changed after they were written.':'It was changed after it was written.'],
+ chain:(n,d)=>{const k=+(/^(\d+) missing/.exec(d)||[])[1];return k>0?[k>1?`${C.plural(k,'row')} are missing`:'A row is missing',k>1?'The rows around them are there; they are not.':'The rows before and after it are there; it is not.']:['Rows are out of order','A row does not follow the one before it.']},
+ hash:n=>[n>1?`${C.plural(n,'row')} were changed`:'A row was changed',n>1?'They no longer match what was signed.':'It no longer matches what was signed.'],
+ body:()=>['A row is not as Huddle writes it','Something was put into the record by hand.'],
+ head:(n,d,bad)=>!bad?['Its end could not be checked','The computer that saved it was in no team then, so nothing signs where it ends.']:/cut or added/.test(d)?['Rows were cut from its end, or added',(m=>m?`It was saved ending at row ${m[1]}; it now ends at row ${m[2]}.`:'It does not end where it was saved.')(/names row (\d+), but the last row is (\d+)/.exec(d))]:['Its end is not signed','Rows could have been cut from its end.'],
+ clock:()=>['It says it was saved later than now','Its date is later than this computer\u2019s clock allows: one of the two clocks is wrong.'],
+ request:(n,d)=>[n>1?`${C.plural(n,'request')} do not check out`:'A request does not check out',/signature does not match/.test(d)?(n>1?'Their signatures do not match.':'Its signature does not match.'):/origin/.test(d)?(n>1?'They were not asked on the computer whose record this is.':'It was not asked on the computer whose record this is.'):/columns/.test(d)?(n>1?'The rows do not name the requests they hold.':'The row does not name the request it holds.'):sentence(d)],
+ policy:(n,d)=>/outside/.test(d)?['A rule was changed outside Huddle','A request was judged under rules that no earlier row holds.']:['A rule was changed','A row of the rules does not match the rules it names.'],
+ 'policy cleared':(n,d)=>['Rules were cleared for a while',(m=>m?`Nothing they cover waited for an answer, from row ${m[1]} to row ${m[2]}.`:'Nothing they cover waited for an answer meanwhile.')(/from row (\d+) to row (\d+)/.exec(d))],
+ received:n=>[n>1?`${C.plural(n,'answer')} do not check out`:'An answer does not check out',n>1?'They are not the answers that were sent.':'It is not the answer that was sent.'],
+ 'single use':(n,d)=>[/allowed answer/.test(d)?'A tool call was allowed twice':/guest turn/.test(d)?'A guest\u2019s prompt went in twice':/no earlier request/.test(d)?'An answer has no request before it':'A request has two answers',/no earlier request/.test(d)?'Its request is not in the record.':'Each may count only once.'],
+ binding:(n,d,bad)=>bad?[n>1?`${C.plural(n,'answer')} do not match their requests`:'An answer does not match its request',/request column/.test(d)?(n>1?'They name other requests than their rows.':'It names another request than its row.'):sentence(d)]:/^text/.test(d)?[n>1?`${C.plural(n,'guest prompt')} came without their words`:'A guest\u2019s prompt came without its words',n>1?'Their signatures were checked, not the words themselves.':'Its signature was checked, not the words themselves.']:[n>1?`${C.plural(n,'request')} came without their commands`:'A request came without its command',n>1?'Their signatures were checked, not the commands themselves.':'Its signature was checked, not the command itself.'],
+ 'approver signature':n=>[n>1?`${C.plural(n,'answer')} are not signed by their approver`:'An answer is not signed by its approver',n>1?'They are not signed by the computers the rows name.':'It is not signed by the computer the row names.'],
+ roster:(n,d)=>['Whoever answered is not shown to be in the team',/another team/.test(d)?'The proof in the row is of another team.':sentence(d)],
+ grant:(n,d)=>['Whoever answered had no right to',sentence(d)],
+ 'team pin':()=>['It is a record of another team','The team it names is not the team this computer is in.'],
+ 'approver pin':()=>['An answer is signed by a key not known for its approver','It is in their name; another computer signed it.'],
+ 'guest pin':()=>['A guest\u2019s prompt is signed by a key not known for them','It is in their name; another computer signed it.'],
+ 'guest signature':()=>['A guest\u2019s prompt is not signed by their computer','It is not signed by the computer the row names.'],
+ 'guest turn':(n,d)=>['A guest\u2019s prompt does not check out',/another host/.test(d)?'It was for another person or computer than this record\u2019s.':/columns/.test(d)?'The row does not name the prompt it holds.':/unknown way/.test(d)?'It went in by a way Huddle does not know.':sentence(d)],
+ driver:(n,d)=>['A guest\u2019s prompt went in while they were not driving',(m=>m?`The record does not show ${m[1]} driving then.`:sentence(d))(/^(.+?)'s prompt/.exec(d))],
+ 'ran changed':()=>['A command ran with other input than was allowed','What ran is not what was approved.'],
+ 'ran after deny':()=>['A command ran that was refused','It ran though the answer was no.'],
+ ungated:(n,d,bad)=>{const tool=(/^an? (\S+) call/.exec(d)||[])[1]||'tool';return bad?[n>1?`${C.plural(n,'call')} ran without asking`:'A call ran without asking',`${n>1?tool+' calls':'A '+tool+' call'} the rules hold ran with no request: ${/gate was off/.test(d)?'the rules were off.':/pre-tool hook/.test(d)?'the agent did not ask (a mode that skips asking, or Huddle taken out of it).':sentence(d.replace(/^.*?: /,'')).replace(/^./,c=>c.toLowerCase())}`]:['A call ran while its rule was cleared',`A ${tool} call ran that its rule held before.`]},
+ 'gate off':(n,d)=>['The rules were off for a while',(m=>m?(m[2]?`From row ${m[1]} to row ${m[2]}.`:`From row ${m[1]} to the end of the record.`):sentence(d))(/from row (\d+) to (?:row (\d+)|the end)/.exec(d))],
+ settings:(n,d)=>['An agent\u2019s settings let calls past the rules',(m=>m?`${m[1]}: ${/disableAllHooks/.test(m[2])?'its hooks were turned off.':/missing/.test(m[2])?'Huddle\u2019s entry was not there.':/does not block/.test(m[2])?'Huddle\u2019s entry did not hold calls when it failed.':/changed/.test(m[2])?'Huddle\u2019s entry was changed by hand.':sentence(m[2]).replace(/^./,c=>c.toLowerCase())}`:sentence(d))(/^([^:]+): (.*)$/.exec(d))],
+ heartbeat:(n,d)=>['Huddle was not running for a while, or rows were cut',(m=>m?`No row for ${C.plural(+m[1],'hour')}${/after this one/.test(d)?' before it was saved':''}, while rules were set.`:sentence(d))(/no row for (\d+) h/.exec(d))],
+ team:(n,d)=>['Rows of another team',(m=>m?`${C.plural(+m[1],'row')} are of another team, so who answered them could not be checked here.`:sentence(d))(/^(\d+) rows/.exec(d))],
+ identity:(n,d)=>['Who answered is known from the record alone',(m=>m?`Only the record\u2019s own proof says the computer that answered is ${m[1]}\u2019s.`:sentence(d))(/ is ([^:]+?)'s:/.exec(d))]};
+function found(list,bad){const ch=list.filter(c=>c.check==='chain');
+ /* a row taken out breaks the chain twice (its number, and the next row's link back): one row of the list, saying how many are gone */
+ if(ch.length)list=[{check:'chain',detail:`${ch.reduce((k,c)=>{const m=/row (\d+) follows row (\d+)/.exec(c.detail);return k+(m?Math.max(0,m[1]-m[2]-1):0)},0)} missing`},...list.filter(c=>c.check!=='chain')];
+ const rows=new Map(),said=(c,n)=>{const f=FIND[c.check];return f?f(n,String(c.detail||''),bad):[cap(c.check),sentence(c.detail)]};
+ for(const c of list){const k=c.check+'\u0000'+said(c,1)[0];(rows.get(k)||rows.set(k,[]).get(k)).push(c)}
+ return[...rows.values()].map(cs=>{const ls=[...new Set(cs.map(c=>said(c,cs.length)[1]))];
+  return[said(cs[0],cs.length)[0],ls.slice(0,2).join(' ')+(ls.length>2?` And ${ls.length-2} more like it.`:'')]})}
 /* a copy someone sent, checked here: whether its chain is whole, every signature good, and it is of this team */
 function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sent you'));
  const f=h('input',{type:'file',accept:'.json,application/json',id:'rec9f','aria-label':'A record of approvals',cls:'file9'});
@@ -544,7 +585,7 @@ function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sen
  else if(X?.error)sec.append(D.bad(X.error));
  else if(R){const n=R.counts?.requests??R.rows??0,span=X.lo==null?'':D.day(X.lo)===D.day(X.hi)?`, on ${D.day(X.lo)}`:`, ${D.day(X.lo)} to ${D.day(X.hi)}`;
   const known=new Set([M.machine,...(M.net||[]).map(c=>c.machine)]),sg=X.signers||[],team=HUD.state?.team?.name||M.team;
-  const fails=R.failures||[],warns=R.warnings||[],teamBad=fails.some(c=>c.check==='team');
+  const fails=R.failures||[],warns=R.warnings||[],teamBad=fails.some(c=>c.check==='team'||c.check==='team pin');
   /* a copy with no requests: nothing to check, and no date or signature to name */
   if(R.ok&&!n){sec.append(h('p',{cls:'sent2 did9'},'The copy holds no requests yet.'),h('p',{cls:'sent2 m'},'Nothing in it to sign or to check.',X.held_to_this_team&&!teamBad?` It names ${team}, the team this computer is in.`:''))}
   const ul=h('ul',{cls:'hl9'});
@@ -552,7 +593,11 @@ function check(sec){sec.append(h('h3',{cls:'h9 rec9d'},'Check a copy someone sen
   if(R.ok&&n){ul.append(li('The chain is whole',`${C.plural(n,'request')}${span}. None is missing or changed.${X.commands_left_out?' Its commands were left out by whoever saved it; the rest is whole.':''}`),
     li('Every signature is good',sg.length?`Answers are signed by ${C.list(sg)}${sg.every(x=>known.has(x))?`, keys this computer knows${sg.every(x=>x===M.machine||(M.net||[]).find(c=>c.machine===x)?.compared===true)?' and compared':''}`:''}.`:'Every row is signed by the computer that wrote it.'));
    if(X.held_to_this_team&&!teamBad)ul.append(li(`It is a record of ${team}`,'The team it names is the team this computer is in.'))}
-  for(const c of fails)ul.append(li(c.check,c.detail,1));for(const c of warns)ul.append(li(c.check,c.detail,0));
+  /* a copy saved without its commands: said once, by the chain row when it checks out, else by a row of its own; the
+     verifier's note on each such row is not said again */
+  const out=c=>X.commands_left_out&&c.check==='binding'&&/not in the bundle/.test(c.detail);
+  for(const[t,l]of found(fails,true))ul.append(li(t,l,1));for(const[t,l]of found(warns.filter(c=>!out(c)),false))ul.append(li(t,l,0));
+  if(!R.ok&&warns.some(out))ul.append(li('Its commands were left out','By whoever saved it. Each request was checked by its signature, not against its command.',0));
   if(X.held_to_this_team===false)sec.append(D.say('This computer is in no team, so who signed was not held to one: its signatures were checked, not who signed them.','m'))}
  sec.append(D.say('The check runs on this computer. Nothing is sent.','m rec9n'),h('div',{cls:'row9'},D.lnk('Back to the record',()=>{ui.open='record';ui.check=null;C.redraw()})));return sec}
 
