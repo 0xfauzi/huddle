@@ -556,33 +556,22 @@ def part_live():
         P.check("alice's first turn runs, and the page shows Claude's answer", True)
         P.shot("alice", "first-turn")
 
-        # ---- alice holds what teammates write to her agents; bob asks to join; alice passes it on ----
-        P.click("alice", "Team")
-        P.click("alice", "This computer")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        # ---- bob asks to join: a word from one person to another, on alice's Huddle page, never to her agent ----
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
-        P.click("bob", "Send")
+        P.click("bob", "Send to alice")
         P.see("bob", "Sent", ms=15000)
-        P.see("bob", "Please ask alice whether I can join this session.")
+        P.check("bob's ask goes to alice's Huddle page, not to her agent",
+                "To alice\u2019s Huddle page" in P.text("bob"), P.text("bob")[:1200])
         P.check("bob's page says the message is from him, not from a terminal",
                 "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
-        P.see("alice", "Please ask alice whether I can join this session.", ms=30000)
-        P.shot("alice", "held")
-        P.says_true("alice", "held")
-        P.check("alice's page says bob wrote it himself, not an agent of his",
-                "bob\u2019s agent wrote" not in P.text("alice"), P.text("alice")[:1500])
-        P.click("alice", "Pass it on")
-        w = P.confirm("alice")
-        P.check("passing a held message on goes through Huddle's window, which says whose it is and shows it",
-                "Pass on bob's message" in w and "Please ask alice" in w, w)
-        P.click("alice", "Open")
-        P.see("alice", "Please ask alice whether I can join this session.", ms=30000)
-        P.check("alice's session shows bob's question once she passed it on", True)
+        P.see("alice", "bob wrote to you", ms=30000)
+        P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him watch",
+                "Can I join" in P.text("alice") and "Let bob watch it" in P.text("alice"), P.text("alice")[:1500])
         P.shot("alice", "asked")
-        P.click("alice", "api")  # the session's project, from the session's title
+        P.says_true("alice", "asked")
+        P.click("alice", "api")  # the project's people, from the list of projects
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Allow for 1 hour", within="Watch your sessions in full")
         w = P.confirm("alice")
