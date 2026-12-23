@@ -411,7 +411,7 @@ impl Daemon {
     }
 
     /// What would happen at each session, sent now. `will`: `now` (given to the agent now: it is woken, or reads it
-    /// between tool calls), `pause` (given at its next pause: not woken), `inbox` (in its inbox, read when the agent
+    /// between tool calls), `pause` (given at its next pause: not woken, asked so or reached by hooks alone), `inbox` (in its inbox, read when the agent
     /// next checks), `held` (held on its computer until its person passes it on), `waits` (for a session that is
     /// not running: it gets it when it is back, `until` when it may be dropped), `offline` (its computer is away:
     /// sent when it is back, `until` this computer gives up), `refused` (with `why`).
@@ -437,11 +437,11 @@ impl Daemon {
                 Ok(targets) => match targets.first() {
                     None => ("refused", "Nobody matches it now.".to_string(), None),
                     Some(Target::Session { key: Some(k), .. }) => {
-                        let tier = g.live.get(k).map(|l| l.reg.tier);
-                        let will = match tier {
-                            Some(Tier::Pull) => "inbox",
-                            _ if b.fyi => "pause",
-                            _ => "now",
+                        // As the sending will do it (mail.rs, `deliver`): the preview never promises a wake the
+                        // result then takes back.
+                        let will = match self.will_reach(&g, k) {
+                            "now" if b.fyi => "pause",
+                            w => w,
                         };
                         (will, String::new(), None)
                     }
@@ -463,6 +463,11 @@ impl Daemon {
                         let pull = rem.is_some_and(|r| {
                             r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
                         });
+                        // Only a session its computer can wake gets it now (mail.rs, `deliver`): one reached by
+                        // hooks alone reads it at its next tool call or when its turn ends, as the result says then.
+                        let unwoken = rem.is_some_and(|r| {
+                            r.presence.sessions.iter().any(|s| s.name == rec.name && matches!(s.tier, Tier::Turn | Tier::None))
+                        });
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
                             _ if !online => ("offline", String::new(), Some(now + OUTBOX_MS)),
@@ -475,7 +480,7 @@ impl Daemon {
                             Some(Policy::Hold) => ("held", String::new(), None),
                             _ if !running => ("waits", String::new(), None),
                             _ if pull => ("inbox", String::new(), None),
-                            _ if b.fyi => ("pause", String::new(), None),
+                            _ if b.fyi || (unwoken && rec.agent != "person") => ("pause", String::new(), None),
                             _ => ("now", String::new(), None),
                         }
                     }
