@@ -439,7 +439,9 @@ Times are ms since the epoch. Every route keeps the checks every route has; a bo
 (the `session` key `writeTo()` gave a session; the page passes it back and never shows it), `{kind: "person",
 person}` (every agent session they run now), `{kind: "project", project}` (every agent session that works in one of
 its repositories now, of the people in it), `{kind: "everyone"}` (every agent session in the team now, this person's
-own too). At most 100 choices; they reach at most 200 sessions.
+own too), `{kind: "page", person}` (that person's own mailbox, which no agent reads: it shows on their Huddle page,
+and waits there while their computer is away; the screens offer it where no agent of theirs runs). At most 100
+choices; they reach at most 200 sessions.
 
 **A session**, as these routes give it (`S` below): `{session, person, name, machine, agent, repo, branch, status,
 since, doing, mine, activity, via}`. `status`: `busy`, `idle`, `live` (running, activity unknown) or `offline`; `since`:

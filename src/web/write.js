@@ -1,1 +1,444 @@
-/* Writing to several sessions or people at once, with a file, and all held messages at once. */
+'use strict';
+/* Writing to one session or many (with files, as an answer, shown on a screen), all held messages at once, and a
+   message that waits for this person. One drawing for all of it: HOW FAR IT GOES (the design: docs/page.md, "Writing
+   to many, and all held at once").
+
+   Each session that would get the message is a row. Its name sits above its own strand (their colour, at the right,
+   flat where it meets now). Your line (your colour) leaves your strand, which comes down from the line under what you
+   write, and runs toward theirs. How far it runs is the answer:
+     all the way, a dot on the joint ..... it gets it now
+     all the way, an open ring ........... it is there, read at the agent's next check or pause
+     to a bar in the holder's colour ...... its person holds it (black only when the holder is you)
+     to an open ring, their strand a hair . the session is not running; it waits there
+     not half way, an open ring ........... their computer is away: it waits on yours
+     cut at the start ..................... not sent, and why
+   Words appear only for what does not go now; what most rows share is said once, above them.
+   Held for you is the same row turned round: their line comes in from the left in their colour, stops at a black bar,
+   and your session's strand waits after it.
+
+   Everything comes from Huddle (src/daemon/web/write.rs): writeTo, writeCheck, writeSend, writeSent, heldList, held,
+   refused, seen. The page never shows or builds an address: it sends the choices and session keys Huddle gave. */
+{
+const C=HUD.core,D=HUD.draw,API=HUD.api,{h,sv}=C;
+const W={};HUD.screens.write=W;
+const WORDS=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty'];
+const words=n=>WORDS[n]||String(n),cap=t=>String(t).replace(/^./,c=>c.toUpperCase());
+const me=()=>C.me(),Who=p=>p===me()?'You':p,whose=p=>p===me()?'your':p+'\u2019s',Whose=p=>p===me()?'Your':whose(p);/* names keep their own case, as the design writes them */
+const col=p=>D.col(p);
+const AG=a=>a==='person'?'Huddle page':C.agentName(a);
+const kb=n=>n<1024?`${n} bytes`:`${Math.ceil(n/1024)} KB`;
+const MIN=60000;
+
+/* ---------- state: one draft, kept across redraws and closes ---------- */
+const ui={open:null,mode:'write',how:'project',proj:null,chosen:new Set(),touched:false,text:'',files:[],fileErr:null,fyi:false,notify:false,
+ phase:'draft',check:null,checkKey:'',checking:false,why:null,notifyOk:null,sentAt:0,sent:null,result:{},err:null,outside:false,reply:null,motion:null,showAll:false,
+ to:null,toAt:0,toLoading:null};
+const held={list:null,at:0,loading:null,chosen:null,phase:'held',done:null,doneAt:0,err:null,motion:null,refused:null,refusedAt:0,program:new Set()};
+
+/* ---------- what Huddle says ---------- */
+async function loadTo(force){if(ui.toLoading)return ui.toLoading;if(!force&&ui.to&&Date.now()-ui.toAt<8000)return ui.to;
+ ui.toLoading=(async()=>{try{ui.to=await API.writeTo();ui.toAt=Date.now();ui.err=ui.err&&/did not answer/.test(ui.err)?null:ui.err}catch(e){if(!ui.to)ui.err='Huddle on this computer did not answer. Nothing was sent; what you wrote is still here.'}ui.toLoading=null;settle();C.redraw()})();return ui.toLoading}
+const projOf=name=>(ui.to?.projects||[]).find(p=>p.project===name);
+const inProj=(s,name)=>{const p=projOf(name||ui.proj);return!!p&&!!s.repo&&p.repos.some(r=>r===s.repo||String(s.repo).endsWith('/'+String(r).split('/').pop())&&String(r).includes(String(s.repo)))};
+/* the sessions offered: running ones, and those that wait on a computer that is away (they get it when it is back) */
+const away=s=>{const c=(ui.to?.people||[]).flatMap(p=>p.computers||[]).find(m=>m.machine===s.machine&&m.person===s.person);return c?!c.online:false};
+const offerable=s=>s.status!=='offline'||away(s)||s.session===ui.one;
+function offered(){if(ui.mode==='answer')return[answerRec()];if(ui.how==='pages')return pageRecs();
+ const L=(ui.to?.sessions||[]).filter(offerable).map(s=>({...s,inP:ui.proj?inProj(s):true}));
+ /* in the project first, yours first, then each teammate's in the order of the people line */
+ const rank=s=>(s.inP?0:1000)+(s.person===me()?0:100);return L.sort((a,b)=>rank(a)-rank(b)||(a.person<b.person?-1:a.person>b.person?1:0)||(a.name<b.name?-1:1))}
+const pageRecs=()=>(ui.pages||[]).map(p=>{const comp=(ui.to?.people||[]).find(x=>x.person===p)?.computers||[],on=comp.find(c=>c.online),last=[...comp].sort((a,b)=>(b.last_seen||0)-(a.last_seen||0))[0];return{session:`${p}/terminal`,person:p,name:null,agent:'person',machine:(on||last)?.machine||'',inP:true,status:on?'live':'offline',since:on?null:last?.last_seen||null,page:1}});
+function answerRec(){const r=ui.reply;return{session:'reply:'+r.id,person:r.person,name:r.agent?r.session:null,agent:r.agent||'person',machine:r.machine,inP:true,status:'live'}}
+/* which sessions a choice picks */
+function pickFor(how){const L=offered();
+ if(how==='project')return L.filter(s=>s.inP);
+ if(how==='all')return L;
+ if(how.startsWith('person:')){const p=how.slice(7);return L.filter(s=>s.person===p&&s.status!=='offline')}
+ if(how.startsWith('one:'))return L.filter(s=>s.session===how.slice(4));
+ return L.filter(s=>ui.chosen.has(s.session))}
+function choose(how){ui.how=how;if(how!=='choose')ui.chosen=new Set(pickFor(how).map(s=>s.session));ui.touched=true;ui.check=null;ui.checkKey='';ui.motion='draw';settle()}
+function picks(){const ppl=[...new Set([me(),...(ui.to?.people||[]).filter(p=>!p.me).map(p=>p.person)])].filter(Boolean);
+ const projectPeople=ui.proj?projOf(ui.proj)?.people:null;const shown=projectPeople?ppl.filter(p=>p===me()||projectPeople.includes(p)):ppl;
+ return[...(ui.proj&&projOf(ui.proj)?[['project',`everyone in ${ui.proj}`]]:[]),...shown.map(p=>['person:'+p,p===me()?'everything you run':`everything ${p} runs`]),['all','every session you can reach'],['choose','sessions you choose']]}
+const howWords=()=>{const k=ui.how;if(k==='pages')return`${C.list(ui.pages)}\u2019s Huddle page${ui.pages.length>1?'s':''}`;if(k==='project')return`everyone in ${ui.proj}`;if(k==='all')return'every session you can reach';if(k.startsWith('person:'))return k.slice(7)===me()?'everything you run':`everything ${k.slice(7)} runs`;
+ const L=offered().filter(s=>ui.chosen.has(s.session));return L.length===1?`${whose(L[0].person)} ${L[0].name}`:'the sessions you chose'};
+
+/* ask Huddle what would happen at each, whenever who, how or the files change; never a reason to wait to send */
+let checkT=0;
+function settle(){if(!ui.open||ui.phase!=='draft'||!ui.to&&ui.mode!=='answer')return;const L=chosenList();
+ const files=ui.files.map(f=>({name:f.name,bytes:f.size}));
+ const key=JSON.stringify([ui.mode,L.map(s=>s.session),ui.fyi,ui.notify,files]);if(key===ui.checkKey)return;ui.checkKey=key;
+ clearTimeout(checkT);checkT=setTimeout(async()=>{if(key!==ui.checkKey)return;
+  const to=ui.mode==='answer'?[]:L.map(s=>s.page?{kind:'page',person:s.person}:{kind:'session',session:s.session});
+  const nobodyAsk=ui.mode!=='answer'&&!L.length&&ui.how.startsWith('person:')?[{kind:'person',person:ui.how.slice(7)}]:null;
+  if(!to.length&&!nobodyAsk&&ui.mode!=='answer'){ui.check={};ui.why=null;C.redraw();return}
+  try{const r=await API.writeCheck(nobodyAsk||to,{notify:ui.notify&&L.length===1,fyi:ui.fyi,files,reply:ui.mode==='answer'?ui.reply.id:null});if(key!==ui.checkKey)return;
+   const m={};for(const x of r.recipients||[])m[ui.mode==='answer'?'reply:'+ui.reply.id:x.session]=x;ui.check=m;ui.why=nobodyAsk?(r.choices||[]).map(c=>c.why).filter(Boolean).join(' '):null;
+   ui.notifyOk=r.notify?.ok??null;ui.fileErr=fileWords(r.files)||ui.fileErr;if(ui.mode==='answer'&&r.recipients?.[0])ui.replyRec=r.recipients[0]}
+  catch(e){if(key===ui.checkKey)ui.check={}}
+  C.redraw()},ui.check?140:0)}
+const chosenList=()=>ui.mode==='answer'?[answerRec()]:ui.how==='pages'?pageRecs():offered().filter(s=>ui.chosen.has(s.session));
+function fileWords(f){if(!f||f.ok)return null;const bad=(f.each||[]).find(x=>!x.ok);
+ if(bad)return/large|KB|at most/i.test(bad.why||'')?`${bad.name} is ${kb(bad.bytes)}; a file can be at most ${kb((ui.to?.limits?.file_bytes)||262144)}. Take it off, or send a part of it.`:bad.why;return f.why}
+
+/* ---------- what will happen at one session, and what did ---------- */
+const machineOf=s=>s.machine||'that computer';
+function before(s){const w=ui.check?.[s.session];
+ if(!w)return{stop:'ask'};
+ switch(w.will){
+  case'now':return ui.fyi?{stop:'through',end:'ring',kind:'pause'}:{stop:'through',end:'dot',kind:'now'};
+  case'pause':return{stop:'through',end:'ring',kind:'pause'};
+  case'inbox':return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox. ${AG(s.agent)} reads it when it next checks.`};
+  case'held':return{stop:'held',kind:'held',holder:s.person,say:`Held until ${s.person} passes it on.`};
+  case'waits':return{stop:'wait',kind:'waits',hair:1,say:s.mine?'Not running now. Huddle keeps it here for a day.':`Not running now. It waits on ${machineOf(s)} for the next run.`};
+  case'offline':return{stop:'away',kind:'offline',hair:1,say:s.since?`${machineOf(s)} is away since ${D.when(s.since)}. It goes when it is back.`:`${machineOf(s)} is away. It goes when it is back.`};
+  case'refused':return{stop:'cut',kind:'refused',say:'Not sent: '+(w.why||'Huddle refused it.'),strong:1};
+  default:return{stop:'through',end:'dot',kind:'now'}}}
+/* after: the state at once, then the stage Huddle hears (a teammate's computer tells it) */
+function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r.stage_at||r.at,t=C.hm(at),late=Math.floor(at/MIN)!==Math.floor(ui.sentAt/MIN),w=ui.check?.[s.session]?.will;
+ const ans=r.id?answerOf(r.id):null;
+ if(ans)return{stop:'through',end:'ans',kind:'given',say:`Answered at ${C.hm(ans.at)}:`,q:ans.body,read:ans};
+ switch(r.stage){
+  case'handed_to_agent':case'replied':return{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
+  case'held':return{stop:'held',kind:'held',holder:s.person,say:`Held by ${s.person} since ${t}.`};
+  case'rejected':return r.state==='refused'?{stop:'cut',kind:'refused',say:'Not sent: '+(r.note||'Huddle refused it.'),strong:1}:{stop:'cut',kind:'refused',say:`${s.person} refused it at ${t}.`,strong:1};
+  case'expired':return{stop:'cut',kind:'refused',say:'Not given: it waited a day.',strong:1};
+  default:
+   if(r.state==='refused')return{stop:'cut',kind:'refused',say:'Not sent: '+(r.note||'Huddle refused it.'),strong:1};
+   if(r.state==='pushed')return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:ui.fyi?'Waits for its next pause.':null};
+   if(r.state==='held')return{stop:'held',kind:'held',holder:s.person,say:`Held by ${s.person} since ${t}.`};
+   if(w==='offline')return{stop:'away',kind:'offline',hair:1,say:s.since?`Waits for ${machineOf(s)}, away since ${D.when(s.since)}.`:`Waits for ${machineOf(s)}, which is away.`};
+   if(w==='waits')return{stop:'wait',kind:'waits',hair:1,say:'Waits for its next run.'};
+   if(w==='inbox')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`};
+   if(r.stage==='accepted')return{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
+   return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null}}}
+/* an answer to what was sent: a message to this person that answers it */
+const answerOf=id=>(C.view()?.messages||[]).find(m=>m.dir==='received'&&m.reply_to===id)||(C.view()?.shown||[]).find(m=>m.reply_to===id&&m.text)&&(x=>({at:x.at,body:x.text,id:x.id}))((C.view()?.shown||[]).find(m=>m.reply_to===id))||null;
+
+/* the one sentence over the rows: how many, and what most of them share */
+function summary(L,outs){const n=L.length,people=new Set(L.map(s=>s.person)).size;
+ if(!n)return null;
+ const sent=ui.phase==='sent',k=outs.filter(x=>x.kind===(sent?'given':ui.fyi?'pause':'now')).length;
+ if(n===1&&ui.mode==='answer'){const s=L[0];return s.agent==='person'?`It shows on ${whose(s.person)} Huddle page ${sent?'since '+C.hm(ui.sentAt):'now'}.`:`${Whose(s.person)} ${AG(s.agent)} ${sent?'has it since '+C.hm(ui.sentAt):outs[0].kind==='now'?'gets it now':'gets it at its next pause'}.`}
+ if(outs.some(x=>x.stop==='ask'))return`${cap(words(n))} session${n>1?'s':''}. Asking each computer what would happen\u2026`;
+ const head=n===1?`${Whose(L[0].person)} ${L[0].name}`:`${cap(words(n))} sessions of ${words(people)} ${people===1?'person':'people'}`;
+ if(n===1){const x=outs[0];return x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
+ const how=sent?'have it':ui.fyi?'get it at their next pause, without waking':'get it now';
+ const howAll=sent?'Each has it':ui.fyi?'Each gets it at its next pause, without waking':'Each gets it now';
+ return k===n?`${head}. ${howAll}.`:k===0?`${head}. None ${sent?'has it yet':'gets it now'}.`:`${head}. ${cap(words(k))} ${how}.`}
+
+/* ---------- one row: a name over a strand, and a line that runs as far as it goes ---------- */
+function row(o){const li=h('li',{cls:'mr9','data-stop':o.stop||'off','data-end':o.end||'','data-who':o.who,'data-line':o.line||me(),'data-strand':o.strand||o.who,'data-holder':o.holder||'','data-hair':o.hair?'1':'','data-k':o.k||''});
+ li.style.setProperty('--who',col(o.who));if(o.faint)li.classList.add('off');
+ const label=h('span',{cls:'mr9n'},o.label),slot=h('span',{cls:'mr9s','aria-hidden':'true'}),said=o.say||o.q?h('span',{cls:'mr9w'+(o.strong?' mg':'')+(o.weak?' wf':'')},o.say||null,o.q?h('q',{},C.marked(o.q)):null,o.read?h('button',{cls:'lnk',on:e=>{e.stopPropagation();o.read()}},'Read it'):null):null;
+ const body=[o.pre||null,label,slot,said,o.more||null,o.after||null];
+ const el=o.press?h('button',{cls:'mr9b','aria-pressed':String(!o.faint),'aria-label':o.aria,'data-k':'row:'+o.k,on:e=>{FOCUS.k='row:'+o.k;FOCUS.at=Date.now();o.press(e)}},body):h('div',{cls:'mr9b','aria-label':o.aria,role:'group'},body);
+ /* the panel is drawn again after a press (and again when Huddle answers): the key stays on the row pressed */
+ if(o.press&&FOCUS.k==='row:'+o.k&&Date.now()-FOCUS.at<4000)requestAnimationFrame(()=>{const a=document.activeElement;if(el.isConnected&&(!a||a===document.body))el.focus()});
+ li.append(el);return li}
+const FOCUS={k:null,at:0};
+const lab=(p,rest)=>[h('b',{},Who(p)),rest?h('span',{},rest):null];
+
+/* ---------- writing ---------- */
+W.open=(o={})=>{const fresh=ui.phase==='sent';if(fresh)again(false);
+ ui.where=o.where||'project';ui.proj=o.proj!==undefined?o.proj:ui.proj;ui.mode=o.reply?'answer':'write';ui.reply=o.reply||null;ui.one=o.one||null;
+ if(o.reply){ui.text=ui.text&&ui.answering===o.reply.id?ui.text:'';ui.answering=o.reply.id;ui.fyi=false;ui.notify=false;ui.files=[];ui.check=null;ui.checkKey=''}
+ else if(o.how){ui.how=o.how;ui.touched=false}
+ else if(!ui.touched)ui.how=ui.proj&&(!ui.to||projOf(ui.proj))?'project':'all';
+ ui.open=ui.where;ui.motion='draw';ui.err=null;
+ loadTo().then(()=>{if(!ui.touched&&ui.mode==='write'){if(ui.how==='project'&&!projOf(ui.proj))ui.how='all';ui.chosen=new Set(pickFor(ui.how).map(s=>s.session))}settle()});
+ if(ui.to&&!ui.touched&&ui.mode==='write'){ui.chosen=new Set(pickFor(ui.how).map(s=>s.session))}
+ settle();
+ /* the place to write is where the keyboard goes, once the panel is drawn */
+ ui.wantFocus=Date.now()};
+W.close=()=>{ui.open=null;clearDim()};
+W.isOpen=()=>!!ui.open;
+function again(draw=true){Object.assign(ui,{phase:'draft',text:'',files:[],result:{},fileErr:null,err:null,sent:null,check:null,checkKey:'',motion:'draw',notify:false,reply:ui.mode==='answer'?null:ui.reply});if(ui.mode==='answer'){ui.mode='write';ui.reply=null}if(draw){settle();C.redraw();requestAnimationFrame(()=>C.$('#wmsg')?.focus())}}
+
+/* the files: chosen in the browser's own dialog, read here, sent as text; Huddle holds them to its limits */
+let fileInput=null;
+function addFiles(){if(!fileInput){fileInput=h('input',{type:'file',multiple:'multiple',cls:'sr','aria-label':'Files that go with it',tabindex:-1});document.body.append(fileInput);
+  fileInput.onchange=async()=>{const fs=[...fileInput.files];fileInput.value='';const lim=ui.to?.limits||{files:10,file_bytes:262144,total_bytes:524288};ui.fileErr=null;
+   for(const f of fs){if(ui.files.some(x=>x.name===f.name))continue;let content=null,bad=null;
+    if(f.size>lim.file_bytes)bad=`${f.name} is ${kb(f.size)}; a file can be at most ${kb(lim.file_bytes)}. Take it off, or send a part of it.`;
+    else{const buf=new Uint8Array(await f.arrayBuffer());if(buf.includes(0))bad=`${f.name} is not a text file. Only text goes with a message: code, notes, logs, settings.`;else{try{content=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){bad=`${f.name} is not a text file. Only text goes with a message: code, notes, logs, settings.`}}}
+    ui.files.push({name:f.name,size:f.size,content,bad})}
+   limits();ui.checkKey='';settle();C.redraw()}}
+ fileInput.click()}
+function limits(){const lim=ui.to?.limits||{files:10,file_bytes:262144,total_bytes:524288};const bad=ui.files.find(f=>f.bad);
+ ui.fileErr=bad?bad.bad:ui.files.length>lim.files?`At most ${words(lim.files)} files.`:ui.files.reduce((a,f)=>a+f.size,0)>lim.total_bytes?`These files come to ${kb(ui.files.reduce((a,f)=>a+f.size,0))}; all together can be at most ${kb(lim.total_bytes)}.`:null}
+const unfile=n=>{ui.files=ui.files.filter(f=>f.name!==n);limits();ui.checkKey='';settle();C.redraw();requestAnimationFrame(()=>C.$('.mw9fa .lnk')?.focus())};
+
+async function send(){if(ui.phase!=='draft')return;const L=chosenList(),text=ui.text.trim();
+ if(!text){C.$('#wmsg')?.focus();C.say('Write something first.');return}
+ if(!L.length||ui.fileErr)return;
+ ui.phase='sending';ui.err=null;C.redraw();
+ const files=ui.files.map(f=>({name:f.name,content:f.content}));
+ try{const r=ui.mode==='answer'?await API.writeSend([],text,{reply:ui.reply.id,fyi:ui.fyi}):await API.writeSend(L.map(s=>s.page?{kind:'page',person:s.person}:{kind:'session',session:s.session}),text,{notify:ui.notify&&L.length===1,fyi:ui.fyi,files});
+  ui.sentAt=Date.now();ui.result={};const rs=r.recipients||[];
+  if(ui.mode==='answer'){if(rs[0])ui.result['reply:'+ui.reply.id]=rs[0];if(ui.reply.wait)C.refetch?.(100)}
+  else for(const x of rs)ui.result[x.session]=x;
+  ui.sent={ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
+  ui.phase='sent';ui.motion='send';const n=rs.length,held1=rs.filter(x=>x.state==='held').length,wait1=rs.filter(x=>x.state==='queued').length,ref=rs.filter(x=>x.state==='refused').length;
+  C.say(`Sent to ${words(n)}.`+(held1?` ${cap(words(held1))} held.`:'')+(wait1?` ${cap(words(wait1))} ${wait1===1?'waits':'wait'}.`:'')+(ref?` ${cap(words(ref))} not sent.`:''));
+  follow();C.refetch?.(300);C.redraw();requestAnimationFrame(()=>C.$('[data-k=again]')?.focus())}
+ catch(e){ui.phase='draft';ui.err=e.message&&!/fetch|network|Failed/i.test(e.message)?e.message:'Huddle on this computer did not answer. Nothing was sent; what you wrote is still here.';C.say(ui.err);C.redraw()}}
+/* what happened then: the stages a teammate's computer tells this one */
+let followT=0;
+function follow(){clearTimeout(followT);if(ui.phase!=='sent'||!ui.sent?.ids?.length)return;const start=ui.sentAt;
+ followT=setTimeout(async()=>{if(ui.phase!=='sent'||ui.sentAt!==start)return;try{const r=await API.writeSent(ui.sent.ids);let ch=false;
+   for(const m of r.messages||[]){const k=Object.keys(ui.result).find(k=>ui.result[k].id===m.id);if(!k)continue;const x=ui.result[k];if(x.stage!==m.stage){x.stage=m.stage;x.stage_at=m.stage_at;x.changed=1;ch=true}}
+   if(ch){ui.motion='later';C.redraw()}}catch(e){}
+  if(Date.now()-start<30*MIN)follow()},Date.now()-start<MIN?1500:5000)}
+
+W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
+ const sec=h('section',{cls:'mw9','aria-label':ui.mode==='answer'?'Answer':'Write to sessions'});sec.style.setProperty('--mine',col(me()));
+ const L=ui.mode==='answer'?[answerRec()]:sent?(ui.sentList||[]):offered(),chosen=sent?L:L.filter(s=>ui.chosen.has(s.session)||ui.mode==='answer'),n=chosen.length;
+ const head=ui.mode==='answer'?(sent?`Answered at ${C.hm(ui.sentAt)}`:`Answer ${ui.reply.person}`):sent?`Sent at ${C.hm(ui.sentAt)}`:'Write';
+ sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},head),h('button',{id:'shut9',cls:'lnk',on:()=>o.close?.()},'Close')));
+ if(ui.mode==='answer')sec.append(quoteOf(ui.reply));
+ if(sent)sec.append(h('blockquote',{cls:'mw9q'},C.marked(ui.sent.text)));
+ else{const ta=h('textarea',{id:'wmsg',rows:2,maxlength:20000,'data-k':'wmsg','aria-label':ui.mode==='answer'?`Your answer to ${ui.reply.person}`:'What you write','aria-describedby':'mw9who',placeholder:ui.mode==='answer'?`Your answer to ${ui.reply.person}`:'What should they know?'});if(Date.now()-(ui.wantFocus||0)<1500)requestAnimationFrame(()=>{if(ta.isConnected&&!C.$('#side9 :focus,#side :focus')?.matches('input,textarea,button[aria-pressed]'))ta.focus()});ta.value=ui.text;
+  const fit=()=>{ta.style.height='0';ta.style.height=Math.max(56,ta.scrollHeight)+'px'};
+  ta.addEventListener('input',()=>{const h0=ta.offsetHeight;ui.text=ta.value;fit();if(ta.offsetHeight!==h0)routes(sec,{})});
+  ta.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();o.close?.()}});
+  sec.append(h('div',{cls:'write mw9w'},ta));queueMicrotask(fit)}
+ sec.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}else if(e.key==='Escape'&&e.target.id!=='wmsg'){e.preventDefault();const g=e.target.closest('.opts9');if(g){(g.querySelector('[aria-pressed=true]')||g.firstChild)?.click();return}o.close?.()}});
+ const fk=h('div',{cls:'mw9k'});sec.append(fk);
+ /* files ride on your strand */
+ const fl=sent?ui.sent.files:ui.files;
+ if(fl.length)fk.append(h('ul',{cls:'mw9f','aria-label':'Files that go with it'},fl.map(f=>h('li',{},h('span',{cls:'mono'},f.name),h('small',{},kb(f.size)),sent?null:h('button',{cls:'lnk','aria-label':`Take ${f.name} off`,on:()=>unfile(f.name)},'Take off')))));
+ if(!sent&&ui.fileErr)fk.append(h('p',{cls:'bad mw9fe',role:'alert'},ui.fileErr));
+ if(!sent&&ui.mode!=='answer')fk.append(h('p',{cls:'mw9fa'},h('button',{cls:'lnk',on:addFiles},fl.length?'Add a file':'Add files')));
+ const nobody=!sent&&ui.mode==='write'&&!n&&ui.how.startsWith('person:')&&ui.to?ui.how.slice(7):null;
+ const none=!sent&&ui.mode==='write'&&ui.to&&ui.how==='project'&&!L.some(s=>s.inP);
+ const tl=toLine(chosen,L);if(tl)fk.append(tl);
+ const outs=chosen.map(s=>sent?after(s):before(s)),sum=summary(chosen,outs);
+ if(sum&&!none&&!nobody)fk.append(h('p',{cls:'mw9sum',id:'mw9sum'},sum));
+ if(!ui.to&&ui.mode==='write')fk.append(h('p',{cls:'mw9sum'},'Asking Huddle who can get it\u2026'));
+ const listAll=!sent&&ui.mode==='write'&&(ui.how==='project'||ui.how==='choose'||ui.how==='all'||ui.how.startsWith('one:')),shown=s=>listAll||ui.chosen.has(s.session)||ui.mode==='answer'||sent;
+ const inside=L.filter(s=>(s.inP||ui.mode==='answer'||!ui.proj)&&shown(s)),outside=ui.proj?L.filter(s=>!s.inP&&ui.mode!=='answer'&&shown(s)):[],rest=L.filter(s=>!shown(s));
+ if(none){const ppl=(projOf(ui.proj)?.people||[]).filter(p=>p!==me());fk.append(h('p',{cls:'mw9none'},`No session has run in ${ui.proj} yet, so nothing here can take a message.`,ppl.length?[' ',h('button',{cls:'lnk',on:()=>toPage(ppl)},`Write to ${C.list(ppl)}`),' instead: it shows on their Huddle page.']:null))}
+ else if(nobody){const p=nobody,comp=(ui.to.people||[]).find(x=>x.person===p)?.computers||[],aw=comp.filter(c=>!c.online);
+  const why=(ui.why||(p===me()?'None of your agents runs with Huddle now.':`None of ${p}\u2019s agents runs with Huddle now.`)).replace(/\.$/,'')+(aw.length&&aw.length===comp.length?`: ${C.list(aw.map(c=>c.machine))} ${aw.length>1?'are':'is'} away${aw[0].last_seen?' since '+D.when(aw[0].last_seen):''}.`:'.');
+  fk.append(h('p',{cls:'mw9none'},why,p===me()?null:[' ',h('button',{cls:'lnk',on:()=>toPage([p])},`Write to ${p}`),` instead: it shows on ${p}\u2019s Huddle page${aw.length===comp.length&&comp.length?' when '+p+' is back':''}.`]))}
+ else if(ui.to||ui.mode==='answer'){fk.append(rows(inside,sent));
+  if(outside.length){const show=sent||!listAll||ui.outside||ui.how==='all'||outside.some(s=>ui.chosen.has(s.session));
+   if(show)fk.append(h('p',{cls:'mw9out'},`Outside ${ui.proj}`),rows(outside,sent));
+   else fk.append(h('p',{cls:'mw9out'},`${cap(words(outside.length))} more run${outside.length===1?'s':''} outside ${ui.proj}. `,h('button',{cls:'lnk','aria-expanded':'false',on:()=>{ui.outside=true;C.redraw()}},'Show them')))}
+  if(!listAll&&!sent&&rest.length&&ui.mode==='write')fk.append(h('p',{cls:'mw9out'},`${cap(words(rest.length))} more you can reach. `,h('button',{cls:'lnk',on:()=>{ui.how='choose';ui.touched=true;C.redraw()}},'Show them')));
+  if(!sent&&ui.mode==='write'&&listAll&&L.length>1)fk.append(h('p',{cls:'mw9hint'},'Press a session to take it out or put it back.'))}
+ /* one button that says what it does */
+ const act=h('div',{cls:'mw9a'});sec.append(act);
+ const allCut=n&&outs.every(x=>x.stop==='cut');
+ if(sent){const cut=chosen.filter((s,i)=>outs[i].stop==='cut'&&/files/.test(outs[i].say||''));
+  if(cut.length&&ui.sent.files.length)act.append(D.btn(`Send it to ${C.list([...new Set(cut.map(s=>s.person))])} without the files`,()=>{const t=ui.sent.text,keep=new Set(cut.map(s=>s.session));again(false);ui.text=t;ui.how='choose';ui.touched=true;ui.chosen=keep;settle();C.redraw()},'k'));
+  act.append(D.btn(ui.mode==='answer'?'Close':'Write another',ui.mode==='answer'?()=>o.close?.():()=>again(),'k o',{'data-k':'again'}))}
+ else{const label=ui.phase==='sending'?(n===1?'Sending\u2026':`Sending to ${words(n)}\u2026`):!n?'Choose who gets it':allCut?'No one can get it':ui.mode==='answer'?'Send the answer':n===1?(chosen[0].person===me()?'Send to your session':`Send to ${chosen[0].person}`):`Send to ${words(n)} sessions`;
+  const b=D.btn(label,send,'k'+(!n||allCut?' idle':''),{'aria-describedby':'mw9who mw9sum','data-k':'send'});if(!n||allCut||ui.phase==='sending'||ui.fileErr)b.disabled=true;act.append(b);
+  act.append(h('span',{cls:'mw9key'},/Mac/.test(navigator.platform)?'Cmd Enter':'Ctrl Enter'))}
+ if(ui.err)act.append(h('p',{cls:'bad',role:'alert'},ui.err));
+ sec.append(h('p',{cls:'as mw9as'},ui.mode==='answer'?'It comes from you, and joins what it answers.':'It comes from you, not from one of your agents.'));
+ const motion=ui.motion;ui.motion=null;later(sec,{motion,sent});return sec};
+
+/* write to people's own Huddle pages instead (none of their agents runs) */
+function toPage(ppl){ui.how='pages';ui.pages=ppl;ui.touched=true;ui.chosen=new Set(ppl.map(p=>p+'/terminal'));ui.check=null;ui.checkKey='';ui.motion='draw';settle();C.redraw()}
+
+const later=(sec,o)=>{queueMicrotask(()=>{if(sec.isConnected)routes(sec,o)});
+ if(window.ResizeObserver){let k0='';new ResizeObserver(e=>{const r=e[0].contentRect,k=Math.round(r.width)+'x'+Math.round(r.height);if(k0&&k!==k0)routes(sec,{});k0=k}).observe(sec)}};
+
+function toLine(chosen,L){const p=h('p',{cls:'mw9to',id:'mw9who'}),n=chosen.length;
+ if(ui.mode==='answer'){const r=ui.reply;if(!r.agent||ui.phase==='sent')return null;
+  p.append('It ',D.pick(ui.fyi?'waits for its next pause':'wakes the agent',['wakes the agent','waits for its next pause'],(v,t)=>{ui.fyi=/pause/.test(t);ui.checkKey='';settle();C.redraw()},'How the agent gets it'),'.');return p}
+ if(ui.phase==='sent'){const sc=Object.values(ui.result).map(x=>x.screen).filter(Boolean);p.append(`To ${ui.sent.how}.`);if(ui.fyi)p.append(' Not woken.');if(ui.sent.notify&&!sc.some(x=>x.shown===false))p.append(` Also on ${whose(chosen[0]?.person)} screen.`);return p}
+ const pk=picks();if(ui.how==='pages')pk.push(['pages',`${C.list(ui.pages)}\u2019s Huddle page${ui.pages.length>1?'s':''}`]);const cur=pk.find(x=>x[0]===ui.how)||['choose','sessions you choose'];
+ p.append(h('span',{cls:'mw9l1'},'To ',D.pick(cur[1],pk,v=>choose(v),'Who gets it'),h('span',{cls:'mw9dot'},'.')),' ');
+ if(n){const one=n===1,ok1=one&&ui.notifyOk!==false&&chosen[0].agent!=='person';
+  p.append(h('span',{cls:'mw9l2'},'It ',D.pick(ui.fyi?(one?'waits for its next pause':'waits for each one\u2019s next pause'):(one?'wakes the agent':'wakes each agent'),one?['wakes the agent','waits for its next pause']:['wakes each agent','waits for each one\u2019s next pause'],(v,t)=>{ui.fyi=/pause/.test(t);ui.checkKey='';settle();C.redraw()},'How agents get it'),
+   ok1?[' and ',D.pick(ui.notify?`also shows on ${whose(chosen[0].person)} screen`:`shows on no one\u2019s screen`,[`shows on no one\u2019s screen`,`also shows on ${whose(chosen[0].person)} screen`],(v,t)=>{ui.notify=/also/.test(t);ui.checkKey='';settle();C.redraw()},'Shown on a screen')]:null,'.'))}
+ return p}
+
+const quoteOf=r=>{const b=h('div',{cls:'mw9r'},h('small',{},h('b',{},r.agent?`${r.person}\u2019s ${AG(r.agent)}`:r.person),r.agent?` in ${r.session} asked you at ${C.hm(r.at)}`:` at ${C.hm(r.at)}${r.screen?', on your screen':''}`),h('p',{},C.marked(r.text)));b.style.setProperty('--who',col(r.person));return b};
+
+function rows(list,sent){const ul=h('ul',{cls:'mw9l'+(offered().length>8&&ui.mode==='write'?' dense':'')});
+ const items=list.map(s=>{const on=ui.chosen.has(s.session)||ui.mode==='answer'||sent,m=on?(sent?after(s):before(s)):{stop:'off'};return{s,on,m}});
+ /* the same words for rows one after another are said once, under the last of them */
+ items.forEach((it,i)=>{const nx=items[i+1];if(it.m.say&&nx&&nx.m.say===it.m.say&&!it.m.q)it.m={...it.m,say:null,shared:1}});
+ for(const{s,on,m}of items){const name=s.agent==='person'?'Huddle page':s.name;
+  const r=ui.result[s.session],sc=sent&&r?.screen;const more=sc&&sc.shown!=null?h('span',{cls:'mr9x'},sc.shown?`Shown on ${whose(s.person)} screen.`:`Not on ${whose(s.person)} screen: ${String(sc.why||'it could not be shown').replace(/\.$/,'')}.`):null;
+  const press=sent||ui.mode==='answer'?null:()=>{const was=ui.chosen.has(s.session);was?ui.chosen.delete(s.session):ui.chosen.add(s.session);ui.how='choose';ui.touched=true;ui.motion=was?'out:'+s.session:s.session;settle();C.redraw()};
+  ul.append(row({k:s.session,who:s.person,label:lab(s.person,name),stop:m.stop,end:m.end,holder:m.holder,hair:m.hair,faint:!on||m.stop==='cut',say:m.say,q:m.q,read:m.read?()=>readAnswer(m.read):null,strong:m.strong,more,
+   aria:`${Who(s.person)}, ${name}${s.agent!=='person'?', '+AG(s.agent):''}. ${on?(m.say||(m.stop==='ask'?'Asking Huddle.':m.kind==='pause'?'At its next pause.':'Gets it now.')):'Left out.'}`,press}))}
+ return ul}
+function readAnswer(m){const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);if(s)HUD.nav.session(s.id);else C.say(m.body)}
+
+/* ---------- the drawing ---------- */
+/* geometry, in px from the section's left edge: your strand at TX; their strands from S to the right edge */
+const TX=4;
+W.S=(Wd,dense)=>dense?Math.round(Math.max(120,Math.min(Wd-210,Wd*.36))):Math.round(Math.max(150,Math.min(Wd-170,Wd*.47)));
+function routes(sec,o){if(!sec.isConnected)return;sec.querySelector(':scope>svg.mw9g')?.remove();
+ const box0=sec.getBoundingClientRect(),dense=!!sec.querySelector('.dense'),S=fitS(sec,box0.width,dense),box=sec.getBoundingClientRect(),Wd=box.width,top=box.top,c=col(me()),sent=o.sent||ui.phase==='sent'||ui.phase==='sending',LW=sent?3:2;
+ const svg=sv('svg',{class:'mw9g','aria-hidden':'true',width:Wd,height:sec.offsetHeight}),back=sv('g',{}),front=sv('g',{});svg.append(back,front);
+ const under=sec.querySelector('.mw9w textarea,.mw9q');if(!under){sec.prepend(svg);return}
+ const y0=under.getBoundingClientRect().bottom-top-1;let yEnd=y0+14;
+ for(const li of sec.querySelectorAll('.mw9f li')){const r=li.getBoundingClientRect(),y=r.top-top+r.height/2;yEnd=Math.max(yEnd,y);back.append(D.fibre(`M${TX} ${y-8}C${TX} ${y-2} ${TX+3} ${y} ${TX+9} ${y}H${17}`,c,LW))}
+ let i=0;
+ for(const li of sec.querySelectorAll('.mr9')){const sl=li.querySelector('.mr9s').getBoundingClientRect(),y=sl.top-top+sl.height/2;
+  drawRow(back,front,li,{y,S,W:Wd,x0:TX,LW,from:'trunk',motion:o.motion,i:i++,mark:o.motion==='send'||o.motion==='draw'});
+  if(li.dataset.stop!=='off')yEnd=Math.max(yEnd,y-16)}
+ const nn=sec.querySelector('.mw9none');if(nn){const yn=nn.getBoundingClientRect().top-top+11;yEnd=yn-6;front.append(D.ring(TX+.5,yn,c,4.4))}
+ const trunk=D.fibre(`M${TX} ${y0}V${yEnd}`,c,LW,{cls:'mw9tr'});back.prepend(trunk);
+ if(o.motion==='draw')D.drawIn(trunk);
+ sec.prepend(svg)}
+
+/* Where the joints stand: the designer's measure, moved left (down to their minimum, 150; 120 when dense) when the
+   longest name over a strand would not fit on one line beside it. Real names are longer than the samples were. */
+function fitS(sec,Wd,dense){const S0=W.S(Wd,dense),min=dense?120:Math.min(150,S0);let need=0;
+ const m=fitS.c||(fitS.c=document.createElement('canvas').getContext('2d'));
+ for(const n of sec.querySelectorAll('.mw9l:not(.dense) .mr9n')){const b=n.querySelector('b'),sp=n.querySelector('span');const fs=getComputedStyle(n);
+  m.font=`600 ${fs.fontSize} Host`;let w=b?m.measureText(b.textContent).width+8:0;m.font=`400 ${fs.fontSize} Host`;w+=sp?m.measureText(sp.textContent).width:0;need=Math.max(need,w+2)}
+ const S=Math.round(Math.max(min,Math.min(S0,Wd-need)));sec.style.setProperty('--s',S+'px');return S}
+/* one row's line, mark and strand. from: 'trunk' (a branch off your strand at x0) or 'left' (held: from the edge) */
+function drawRow(back,front,li,g){const{y,S,W:Wd,x0,LW}=g,stop=li.dataset.stop,end=li.dataset.end,them=col(li.dataset.strand),line=col(li.dataset.line),faint=li.classList.contains('off');
+ const hair=li.dataset.hair==='1',E=li.closest('.dense')?S+30:Wd;
+ const st=hair?D.fibre(`M${S+8} ${y}H${E}`,them,1.6,{cls:'mr9st'}):sv('path',{d:HUD.clock.ribbon([{x:S,y,w:6},{x:E,y,w:6}]),class:'mr9st',style:`fill:${them}`});
+ if(faint)st.classList.add('faint');back.append(st);
+ if(hair)front.append(D.ring(S+4,y,them,3.6));
+ if(stop==='off'){
+  /* just taken out: the line it had draws back toward your strand, then is gone */
+  if(g.motion==='out:'+li.dataset.k&&!C.still.matches&&g.from==='trunk'){const b=D.fibre(`M${x0} ${y-18}C${x0} ${y-6} ${x0+4} ${y} ${x0+14} ${y}H${S}`,line,LW,{cls:'mr9ln'});back.append(b);
+   requestAnimationFrame(()=>{b.style.setProperty('--len',b.getTotalLength());b.classList.add('drawout')});b.addEventListener('animationend',()=>b.remove())}
+  return}
+ const span=S-x0,X={through:S,held:S-24,wait:S-8,away:x0+Math.max(46,span*.4),cut:g.from==='left'?S-46:x0+30,ask:S-8}[stop];
+ const d=g.from==='left'?`M${x0} ${y}H${X}`:`M${x0} ${y-18}C${x0} ${y-6} ${x0+4} ${y} ${x0+14} ${y}H${X}`;
+ const ln=D.fibre(d,stop==='ask'?'var(--bar)':line,stop==='ask'?1.6:LW,{cls:'mr9ln'});if(stop==='cut')ln.style.strokeLinecap='butt';
+ back.append(ln);
+ const moves=g.motion==='draw'||g.motion==='send'||g.motion===li.dataset.k||g.motion==='later'&&li.dataset.changed;
+ if(moves){ln.style.setProperty('--d',(g.motion==='later'?0:g.i*55)+'ms');ln.classList.add('stg');D.drawIn(ln)}
+ const mk=sv('g',{class:'mr9mk'});front.append(mk);
+ if(stop==='through'){if(end==='dot')mk.append(sv('circle',{cx:S,cy:y,r:4.6,style:`fill:${line};stroke:var(--bg);stroke-width:2.2`}));
+  else if(end==='ans'){mk.append(sv('circle',{cx:S,cy:y,r:8.2,style:`fill:var(--bg);stroke:${line};stroke-width:2.2`}));mk.append(sv('circle',{cx:S,cy:y,r:4.4,style:`fill:${them}`}))}
+  else if(end==='ring')mk.append(D.ring(S,y,line,4.8))}
+ else if(stop==='held'){const hc=li.dataset.holder===me()?'var(--ink)':col(li.dataset.holder);mk.append(sv('rect',{x:X-2,y:y-11,width:6,height:22,rx:3,class:'mr9bar',style:`fill:${hc}`}))}
+ else if(stop==='wait'||stop==='away')mk.append(D.ring(X+4.4,y,line,4.4));
+ else if(stop==='cut')mk.append(sv('path',{d:`M${X} ${y-8}V${y+8}`,style:'stroke:var(--ink);stroke-width:2.4'}));
+ if(g.mark||moves&&g.motion!=='draw'){mk.style.setProperty('--d',(g.motion==='later'?300:g.i*55+(stop==='through'?560:420))+'ms');mk.classList.add('pop')}}
+
+/* ---------- held for you, all at once ---------- */
+async function loadHeld(force){if(held.loading)return held.loading;if(!force&&held.list&&Date.now()-held.at<5000)return held.list;
+ held.loading=(async()=>{try{API.inboundRule().then(x=>{held.rule=x;C.redraw()}).catch(()=>{});const r=await API.heldList();held.list=r.held||[];held.at=Date.now();if(!held.chosen)held.chosen=new Set(held.list.map(m=>m.id));for(const m of held.list)if(!held.seen?.has(m.id)){held.seen=held.seen||new Set();held.seen.add(m.id);held.chosen.add(m.id)}}catch(e){held.err=e.message}held.loading=null;C.redraw()})();return held.loading}
+W.openHeld=()=>{held.phase='held';held.done=null;held.err=null;held.chosen=null;held.seen=null;held.motion=null;loadHeld(true)};
+const agentOf=m=>m.by_person?null:C.agentName(m.from_agent||'');
+const toName=m=>{const s=(C.view()?.sessions||[]).find(x=>x.id===m.session);return s?.label||String(m.to).split('@')[0].split('/')[1]||'your session'};
+function heldCode(){return D.code('held9')}
+/* the rule that held them, as the person set it: who is held, and who is let through */
+function ruleWords(){const r=held.rule;if(!r)return'You hold what teammates write to your agents.';const P=Object.entries(r.inbound_people||{}),pos=x=>`${x}\u2019s`;
+ if(r.inbound==='hold'){const ex=P.filter(([,v])=>v!=='hold').map(([p])=>pos(p));return`You hold what teammates write to your agents${ex.length?`, except ${C.list(ex)}`:''}.`}
+ const hp=P.filter(([,v])=>v==='hold').map(([p])=>p);return hp.length?`You hold what ${C.list(hp)} ${hp.length===1?'writes':'write'} to your agents.`:'You no longer hold what teammates write to your agents.'}
+W.heldPanel=(o={})=>{const sec=h('section',{cls:'mh9','aria-label':'Messages held for you'});sec.style.setProperty('--mine',col(me()));
+ let L=held.list;if(!L){sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},'Held for you'),h('button',{id:'shut9',cls:'lnk',on:()=>o.close?.()},'Close')),D.say('Reading what is held\u2026','m'));if(!held.loading)loadHeld(true);return sec}
+ if(held.done)L=held.done.list;else if(held.phase==='code'&&held.pendingList)L=held.pendingList;
+ const done=held.phase==='passed'||held.phase==='refused',ids=done?new Set(held.done.ids):held.chosen,on=L.filter(m=>ids.has(m.id)),n=on.length,ppl=[...new Set(on.map(m=>m.from_person))],at=done?C.hm(held.done.at):'';
+ const head=held.phase==='passed'?`Passed on ${words(n)}`:held.phase==='refused'?`Refused ${words(n)}`:L.length?`${cap(words(L.length))} held for you`:'Nothing is held for you';
+ sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},head),h('button',{id:'shut9',cls:'lnk',on:()=>o.close?.()},'Close')));
+ const rule=(HUD.state?.inbound_default||'hold');
+ sec.append(h('p',{cls:'mh9s'},held.phase==='passed'?`Your agents have them since ${at}.`:held.phase==='refused'?`${C.list(ppl)} ${ppl.length===1?'was':'were'} told at ${at}. A refused message cannot be passed on later.`:L.length?[`Your agents have not seen them. ${ruleWords()} `,o.change?h('button',{cls:'lnk',on:o.change},'Change'):null]:'Nothing waits for you to pass it on.'));
+ const ul=h('ul',{cls:'mh9l'});sec.append(ul);
+ for(const m of L){const p=m.from_person,in1=ids.has(m.id),ag=agentOf(m);
+  const label=[h('b',{},ag?`${p}\u2019s ${ag}`:p),h('span',{},` ${D.when(m.at)}, to `,h('span',{cls:'mto'},toName(m)))];
+  const stop=done&&in1?(held.phase==='passed'?'through':'cut'):'held';
+  const say=done&&!in1?'Still held.':!in1?'Left out of this. It stays held.':null;
+  ul.append(row({k:m.id,who:p,line:p,strand:me(),holder:me(),label,stop,end:stop==='through'?'dot':'',faint:!in1&&!done||stop==='cut',say,weak:1,
+   after:[h('q',{cls:'mh9q'},C.marked(m.text)),m.files?.length?h('small',{cls:'mh9f mono'},m.files.join(', ')):null],
+   aria:`${ag?p+'\u2019s '+ag:p} to your ${toName(m)} at ${C.hm(m.at)}: ${m.text}.${in1?'':' Left out.'}`,press:done||held.phase==='code'?null:()=>{in1?held.chosen.delete(m.id):held.chosen.add(m.id);C.redraw()}}))}
+ const act=h('div',{cls:'mw9a mh9a'});sec.append(act);const all=n===L.length;
+ if(!L.length&&!done)act.append(h('div',{cls:'row9 r0'},D.btn('Close',()=>o.close?.(),'k o')));
+ else if(held.phase==='held'||held.phase==='limit'){const them=all&&n===2?'both':all?`all ${words(n)}`:words(n),pass=D.btn(n===1?'Pass it on':`Pass on ${them}`,passOn,'k'),ref=D.btn(n===1?'Refuse it':`Refuse ${them}`,()=>{held.phase='sure';C.redraw();requestAnimationFrame(()=>C.$('.mh9a .sure .k')?.focus())},'k o',{'data-k':'refuse'});if(!n){pass.disabled=true;ref.disabled=true;pass.classList.add('idle')}
+  act.append(h('div',{cls:'row9 r0'},D.win(pass),ref));
+  if(held.err)act.append(D.bad(held.err));
+  act.append(h('p',{cls:'as'},all?(L.length>1?'Press one to leave it out.':''):`${cap(words(L.length-n))} left out ${L.length-n===1?'stays':'stay'} held.`))}
+ else if(held.phase==='code'){const cd=heldCode();act.append(cd?D.wcode(cd.code,`It lists the ${words(held.pending.length)} message${held.pending.length===1?'':'s'}. Only that window passes them on.`,()=>{D.hide('held9');held.phase='held';C.redraw()}):D.say('Asking Huddle\u2026','m'))}
+ else if(held.phase==='sure'){const who=C.list(ppl),them=n===1?'it':all&&n===2?'both':`${all?'all ':''}${words(n)}`;act.append(D.sure(`Refuse ${them}?`,`${who} ${ppl.length===1?'is':'are'} told. Nothing of ${n===1?'it reaches':'them reaches'} your agents, and a refused message cannot be passed on later.`,`Refuse ${them}`,refuseAll,n===1?'Keep it':'Keep them',()=>{held.phase='held';C.redraw();requestAnimationFrame(()=>C.$('[data-k=refuse]')?.focus())}))}
+ else act.append(h('div',{cls:'row9 r0'},D.btn('Close',()=>o.close?.(),'k o')));
+ const motion=held.motion;held.motion=null;
+ queueMicrotask(()=>heldDraw(sec,{phase:held.phase,motion}));
+ if(window.ResizeObserver){let k0='';new ResizeObserver(e=>{const r=e[0].contentRect,k=Math.round(r.width)+'x'+Math.round(r.height);if(k0&&k!==k0)heldDraw(sec,{phase:held.phase});k0=k}).observe(sec)}
+ return sec};
+async function passOn(){const ids=[...held.chosen],list=held.list.filter(m=>held.chosen.has(m.id));held.err=null;
+ try{const r=await API.held(true,ids.length===held.list.length?[]:ids);if(r.confirm){C.showCode('held9',r.confirm,r.said);held.phase='code';held.pending=ids;held.pendingList=held.list.slice();C.redraw()}
+  else{held.phase='passed';held.done={ids,at:Date.now(),list:held.list.slice()};held.motion=1;C.refetch?.(100);C.redraw()}}
+ catch(e){held.err=/three windows|windows in|at most/i.test(e.message)?e.message:e.message;held.phase='held';C.redraw()}}
+async function refuseAll(){const ids=[...held.chosen],list=held.list.slice();
+ try{const r=await API.held(false,ids.length===held.list.length?[]:ids);held.phase='refused';held.done={ids:r.ids||ids,at:Date.now(),list};mark('here',r.ids||ids);C.say(`Refused ${words(ids.length)}. Their senders were told.`);loadHeld(true);C.refetch?.(100);C.redraw();requestAnimationFrame(()=>C.$('#shut9')?.focus())}
+ catch(e){held.err=e.message;held.phase='held';C.redraw()}}
+W.heldReset=()=>{held.phase='held';held.done=null};
+/* Huddle's window answered (the page reads its state): passed on, or not, and the list read again */
+W.heldConfirmed=st=>{if(held.phase!=='code')return;
+ if(st.state==='confirmed'){held.phase='passed';held.done={ids:held.pending,at:Date.now(),list:held.pendingList};held.motion=1;C.say(`Passed on ${words(held.pending.length)}.`);queueMicrotask(()=>C.$('#shut9')?.focus())}
+ else{held.phase='held';held.err=st.state==='unavailable'?(st.message||'Huddle could not open its window, so nothing was done.'):'The window was closed. They stay held.'}
+ loadHeld(true);C.refetch?.(100);C.redraw()};
+
+/* Their lines come in from the left in their colours, each stops at a black bar (what waits for you), and your session's
+   strand waits after it. Passed on: the bars lift and each line runs on into your strand. Refused: each line is cut. */
+function heldDraw(sec,o){if(!sec.isConnected)return;sec.querySelector(':scope>svg.mw9g')?.remove();const box=sec.getBoundingClientRect(),Wd=box.width,S=W.S(Wd),top=box.top;
+ sec.style.setProperty('--s',S+'px');
+ const svg=sv('svg',{class:'mw9g','aria-hidden':'true',width:Wd,height:sec.offsetHeight}),back=sv('g',{}),front=sv('g',{});svg.append(back,front);
+ [...sec.querySelectorAll('.mr9')].forEach((li,i)=>{const sl=li.querySelector('.mr9s').getBoundingClientRect(),y=sl.top-top+sl.height/2;
+  drawRow(back,front,li,{y,S,W:Wd,x0:0,LW:3,from:'left',motion:o.phase==='passed'&&o.motion?'send':null,i,mark:o.phase==='passed'&&o.motion});
+  if(o.phase==='passed'&&o.motion&&li.dataset.stop==='through'&&!C.still.matches){const b=sv('rect',{x:S-26,y:y-11,width:6,height:22,rx:3,class:'mh9gone',style:'fill:var(--ink)'});b.style.setProperty('--d',(i*55)+'ms');front.append(b)}});
+ sec.prepend(svg)}
+
+/* ---------- what waits for this person: on Team, and above the day ---------- */
+/* a message on their screen, or written to their own page: the page's wait with the text quoted, Answer and Seen */
+const seenNow=new Set();
+function shownWait(m,o){const p=String(m.from).split('/')[0],box=String(m.from).split('/')[1]?.split('@')[0]||'terminal',agent=box!=='terminal';
+ const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);const ag=agent?C.agentName(s?.agent||'claude-code'):null;
+ const lead=agent?`${p}\u2019s ${ag} in ${s?.label||box} ${m.answers||m.reply_to?'answered':'asks'} you, ${D.when(m.at)}.`:m.answers?`${p} answered you, ${D.when(m.at)}.`:`${p} wants you to see this, ${D.when(m.at)}.`;
+ const reply={id:m.id,person:p,agent:agent?(s?.agent||'claude-code'):null,session:s?.label||box,machine:String(m.from).split('@')[1]||'',at:m.at,text:m.text,screen:m.why==='screen',wait:1};
+ const w=h('div',{cls:'tm-wait mt9','data-shown':m.id},h('p',{},lead),h('q',{},C.marked(m.text)),
+  m.files?.length?h('small',{cls:'mt9f mono'},m.files.join(', ')):null,
+  h('div',{cls:'row9 r0'},D.btn('Answer',()=>o.answer(reply),'k s'),D.btn('Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o')));
+ w.style.setProperty('--who',col(p));return w}
+/* held messages refused by a program on this computer, or by another page: a trace the person sees */
+async function loadRefused(){if(Date.now()-held.refusedAt<15000)return;held.refusedAt=Date.now();try{const r=await API.refused(Date.now()-7*86400000);const rows=(r.rows||[]).filter(x=>x.by==='program'||x.by==='page_unseen'||x.by==='other_page');
+  const key=JSON.stringify(rows.map(x=>x.id));if(key!==JSON.stringify((held.refused||[]).map(x=>x.id))){held.refused=rows;C.redraw()}}catch(e){}}
+/* What this page refused itself, and the traces the person said they saw: kept while the page is open, never in the
+   browser's storage (the page keeps nothing there). A trace that comes back after a reload says "another Huddle page"
+   truthfully: that page is gone, and only the person knows it was theirs. */
+const MEM={here:new Set(),seen:new Set()},stored=k=>MEM[k],dismissed=()=>MEM.seen;
+function mark(k,ids){for(const i of ids)MEM[k].add(i)}
+function refusedWaits(){const seen=dismissed(),here=stored('here'),rows=(held.refused||[]).filter(r=>!seen.has(r.id)&&!(r.by==='other_page'&&here.has(r.id)));if(!rows.length)return[];
+ const groups=new Map;for(const r of rows){const k=r.by+'|'+r.from_person+'|'+Math.floor(r.at/(10*MIN));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ return[...groups.values()].map(g=>{const r=g[0],n=g.length,where=r.by==='other_page'?'on another Huddle page of this computer':r.by==='page_unseen'?'by a program using a Huddle page that nobody opened':'by a program on this computer, not on a Huddle page',open=held.program.has(r.id);
+  const w=h('div',{cls:'tm-wait mt9'},h('p',{},`${n===1?'A held message':cap(words(n))+' held messages'} from ${r.from_person} ${n===1?'was':'were'} refused at ${C.hm(r.at)} ${where}.`),
+   h('p',{cls:'mt9m'},`If that was not you, an agent here may have done it. ${r.from_person} was told ${n===1?'it was':'they were'} refused. `,h('button',{cls:'lnk','aria-expanded':String(open),on:()=>{open?held.program.delete(r.id):held.program.add(r.id);C.redraw()}},open?'Hide them':'Read them')),
+   open?h('ul',{cls:'mt9l'},g.map(x=>h('li',{},h('small',{},`${x.from_person} to your ${(C.view()?.sessions||[]).find(s=>s.id===x.session)?.label||String(x.to).split('/')[1]?.split('@')[0]||'session'}, ${C.hm(x.at)}`),x.text?h('q',{},C.marked(x.text)):h('small',{},'Its words are no longer kept.')))):null,
+   h('div',{cls:'row9 r0'},D.btn('Seen',()=>{mark('seen',g.map(x=>x.id));C.redraw()},'k s o')));return w})}
+/* The waits the Team page shows from this lane: messages on this person's screen, all that is held, refusals by a
+   program. `o.answer(reply)` opens the answer; `o.held()` opens the held panel. */
+W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
+ for(const m of(V.shown||[]).filter(m=>!seenNow.has(m.id)))out.push(shownWait(m,o));
+ const H=(V.waiting||[]).filter(w=>w.kind==='held');
+ if(H.length>1&&!o.heldOpen){const old=Math.min(...H.map(w=>w.at));const byAg=H.every(w=>!/\/terminal(@|$)/.test(String(w.from)));out.push(h('div',{cls:'tm-wait'},h('p',{},`${cap(words(H.length))} messages from ${byAg?'teammates\u2019 agents':'teammates'} are held for you, the oldest since ${D.when(old)}.`),D.btn('Read them',o.held,'k s')))}
+ out.push(...refusedWaits());return out};
+W.heldCount=()=>(C.view()?.waiting||[]).filter(w=>w.kind==='held').length;
+
+/* ---------- on the project's day ---------- */
+/* While Write is open the day dims the strands of sessions that would not get it. After sending, the message arrives
+   the page's way: the day's own weave draws it (a thread from where it was written onto the end of each session that
+   has it, with what happened there), so nothing is drawn twice. */
+function clearDim(){document.querySelectorAll('#cv .sess.mw9dim').forEach(e=>e.classList.remove('mw9dim'));C.$('#mw9arr')?.remove()}
+const sessFor=s=>{const V=C.view()?.sessions||[];return s.session&&V.find(v=>v.id===s.activity)||V.find(v=>v.person===s.person&&(v.label===s.name||v.id===s.name))||null};
+W.after=(P,V,g)=>{const who=C.$('#who',V);
+ if(who&&!P.loose&&!who.querySelector('.mw9go')){const open=ui.open==='project'&&C.side()?.w9;who.append(h('li',{cls:'mw9go'},h('button',{cls:'lnk'+(open?' on':''),'aria-expanded':String(!!open),'aria-label':`Write to the sessions in ${P.name}`,on:()=>open?C.closeSide():W.start({where:'project',proj:P.name})},'Write to them')))}
+ if(!C.side()?.w9){if(ui.open==='project')ui.open=null;return}
+ const cv=C.$('#cv',V);if(!cv)return;const L=ui.phase==='sent'?(ui.sentList||[]):offered().filter(s=>ui.chosen.has(s.session)),ids=new Set(L.map(sessFor).filter(Boolean).map(v=>v.id));
+ for(const e of cv.querySelectorAll(':scope>section.sess'))e.classList.toggle('mw9dim',!ids.has(e.dataset.s));};
+
+
+/* From a session's page: Write on its project, with only that session chosen. */
+W.writeIt=async(id,proj,only)=>{await loadTo();const v=(C.view()?.sessions||[]).find(x=>x.id===id),s=(ui.to?.sessions||[]).find(x=>x.activity===id)||v&&(ui.to?.sessions||[]).find(x=>x.person===v.person&&x.name===v.label);if(!s){C.say('Huddle cannot reach that session now.');return false}ui.touched=false;const o={where:'project',proj:proj||ui.proj,how:'one:'+s.session,one:s.session};if(only)W.open(o);else W.start(o);return true};
+/* Open Write: where it opens (the project's panel, or Team's), with the choice made. */
+W.start=o=>{W.open(o);if(o.where==='team')HUD.screens.team?.openWrite?.();else C.openSide({w9:1})};
+setInterval(()=>{if(ui.open&&document.visibilityState==='visible'&&ui.phase==='draft'){loadTo(true).then(()=>{ui.checkKey='';settle()})}},10000);
+}
