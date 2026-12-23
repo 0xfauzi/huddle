@@ -578,7 +578,15 @@ impl Daemon {
                 let who = &first.grantor;
                 // Driving is given in the session itself, when the host hands the wheel over: the right lets them be
                 // handed it.
-                let (title, body) = if drive {
+                // One who was in it before (their computer stopped, or the link was lost, or they left): what waits is
+                // that they can go back in, said so, not news of a right.
+                let before = s.role.as_deref() == Some("guest");
+                let (title, body) = if before {
+                    (
+                        format!("You were in {name}"),
+                        format!("It still runs on {who}'s computer, and {who} still lets you in: join it again from Huddle's page."),
+                    )
+                } else if drive {
                     (
                         format!("{who} lets you join {name}"),
                         format!("It runs now on {who}'s computer. You drive when {who} hands it to you."),
