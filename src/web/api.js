@@ -52,7 +52,9 @@ function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
   const removedAt=p.removed?Math.max(0,...(p.computers||[]).map(c=>c.removed_at||0))||null:null;
-  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,removed:p.removed?(removedAt||true):null,online:!!p.online,keys:st,machines,gone}});
+  /* every computer of theirs left by itself: they left; else someone took them out */
+  const left=!!p.removed&&(p.computers||[]).length>0&&(p.computers||[]).every(c=>c.left);
+  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,removed:p.removed?(removedAt||true):null,left,online:!!p.online,keys:st,machines,gone}});
  return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps}}
 /* What `huddle doctor` says to do, as the page can do it: the setup it names is connecting again, here; any other
    command is left out, since the page never sends a person to a terminal. */
@@ -207,6 +209,8 @@ HUD.api={
  gateHere:on=>post(on?'/api/gate/on':'/api/gate/off',{}),
  folders:async()=>{const f=await get('/api/folders');return{off:f.off||[],seen:f.sessions_ran_in||[],ran:f.ran||null}},
  startNew:folder=>post('/api/sessions/new',{folder}),
+ /* "Check it": the folder as the session would start in it and its repository, or why it cannot (web/folder.rs) */
+ folderCheck:folder=>get('/api/folders/check',{folder}),
  refuse:(id,note)=>post('/api/approvals/refuse',{request:id,note:note||''}),
 
  /* ---- writing to many, and all held messages at once (src/daemon/web/write.rs; shapes in docs/page-api.md) ---- */

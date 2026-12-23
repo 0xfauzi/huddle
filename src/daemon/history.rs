@@ -64,6 +64,8 @@ pub(super) struct Keeper {
     live_seen: Arc<Mutex<HashMap<String, Seen>>>,
     /// A hosted live session's snapshot taken for the turn about to be written (`live_before`).
     live_before: Arc<Mutex<HashMap<String, Before>>>,
+    /// When this Huddle started: guests of a session live before it were gone by then.
+    began: i64,
 }
 
 /// A live session's driver and people, as last seen.
@@ -83,6 +85,7 @@ impl Default for Keeper {
             live_turns: Default::default(),
             live_seen: Default::default(),
             live_before: Default::default(),
+            began: util::now_ms(),
         }
     }
 }
@@ -466,8 +469,32 @@ impl Daemon {
                 };
                 k.with(|h| h.session(&row));
                 let people: BTreeSet<String> = info.people.iter().map(|p| p.name.clone()).collect();
+                // The first view of this session since Huddle started here: who the kept marks say is in it. A session
+                // that goes live again after a restart has lost the guests it had (their joins ended with the old
+                // Huddle), and they leave here, or the day would show them in it still.
+                let first = !k.live_seen.lock().unwrap().contains_key(session);
+                let kept = if !first {
+                    None
+                } else {
+                    k.with(|h| h.marks(session)).map(|ms| {
+                        let mut inn = BTreeSet::new();
+                        for m in ms {
+                            match m.kind.as_str() {
+                                "joined" => {
+                                    inn.insert(m.person);
+                                }
+                                "left" => {
+                                    inn.remove(&m.person);
+                                }
+                                _ => {}
+                            }
+                        }
+                        inn
+                    })
+                };
                 let mut seen = k.live_seen.lock().unwrap();
-                let (driver, before) = seen.entry(session.to_string()).or_insert_with(|| (None, BTreeSet::new()));
+                let (driver, before) =
+                    seen.entry(session.to_string()).or_insert_with(|| (None, kept.unwrap_or_default()));
                 let mut marks = Vec::new();
                 if *driver != info.driver {
                     marks.push(("driver", info.driver.clone().unwrap_or_default()));
@@ -481,7 +508,13 @@ impl Daemon {
                 }
                 *before = people;
                 drop(seen);
-                k.with(|h| marks.iter().try_for_each(|(kind, person)| h.mark(session, at, kind, person)));
+                // Those lost to a restart left when the Huddle before this one stopped, at the latest.
+                let left_at = if first { k.began.min(at) } else { at };
+                k.with(|h| {
+                    marks.iter().try_for_each(|(kind, person)| {
+                        h.mark(session, if *kind == "left" { left_at } else { at }, kind, person)
+                    })
+                });
             }
             live::Event::TurnStarted { turn, source, by, suggested_by, at, text } => {
                 let b = if host.is_some() {
@@ -1859,6 +1892,13 @@ mod tests {
         let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
         assert!(marks.iter().any(|m| m.kind == "driver" && m.person == "alice"), "{marks:?}");
         assert_eq!(d.hist.with(|h| h.role("LIVE1")).unwrap().unwrap(), ("guest".to_string(), "bob".to_string()));
+        // Huddle starts again and the session goes live again with only bob: alice, who was in it, leaves it here.
+        d.hist.live_seen.lock().unwrap().clear();
+        d.history_live("LIVE1", host, None, 20, &info(None, &["bob"]));
+        let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
+        let at20: Vec<(&str, &str)> =
+            marks.iter().filter(|m| m.at == 20).map(|m| (m.kind.as_str(), m.person.as_str())).collect();
+        assert_eq!(at20, [("left", "alice")], "{marks:?}");
     }
 }
 
