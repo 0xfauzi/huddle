@@ -54,10 +54,10 @@ R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&
 const when=ms=>D.today(ms)?hm(ms):K.midnight(ms)-K.midnight(Date.now())===86400000||Math.round((K.midnight(ms)-K.midnight(Date.now()))/86400000)===1?`${hm(ms)} tomorrow`:`${D.day(ms)}, ${hm(ms)}`;
 R.when=when;
 R.endWords=(g,me)=>g.state==='live'?`until ${when(g.expires_at)}`:g.state==='expired'?`ran out at ${when(g.expires_at)}`:
- g.ended_by===me?`${g.grantee===me?'given':'taken'} back at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} gave it back at ${when(g.ended_at)}`:g.ended_by?`${g.ended_by} took it back at ${when(g.ended_at)}`:`taken back at ${when(g.ended_at)}`;
+ g.ended_by===me?`${g.grantee===me?'given':'taken'} back at ${when(g.ended_at)}`:g.ended_by&&g.ended_by===g.grantee?`${g.grantee} gave it back at ${when(g.ended_at)}`:g.ended_by?`${g.ended_by} took it back at ${when(g.ended_at)}`:`${g.state==='void'?'ended':'taken back'} at ${when(g.ended_at)}`;
 /* the whole sentence: for a screen reader, the panel, and narrow screens */
 R.sentence=(g,me)=>{const who=g.grantor===me?g.grantee:'You';const s=`${who} ${g.state==='live'?'may':'could'} ${R.may(g,me)}`;
- return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. It ran out at ${when(g.expires_at)}.`:`. ${g.ended_by===me?'You':g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} at ${when(g.ended_at)}.`)};
+ return s+(g.state==='live'?`, until ${when(g.expires_at)}.`:g.state==='expired'?`. It ran out at ${when(g.expires_at)}.`:g.ended_by?`. ${g.ended_by===me?'You':g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} at ${when(g.ended_at)}.`:`. It ${g.state==='void'?'ended':'was taken back'} at ${when(g.ended_at)}.`)};
 R.late=g=>g.late&&g.late.length?`${C.list(g.late)} ${g.late.length>1?'have':'has'} not heard yet. It stops when it does, and at ${hm(g.expires_at)} at the latest.`:'';
 const left=ms=>{const m=Math.max(0,Math.round((ms-Date.now())/MIN));return m<60?C.plural(m,'minute'):m%60?`${Math.floor(m/60)} h ${m%60} min`:C.plural(m/60,'hour')};
 R.left=left;
@@ -120,7 +120,7 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
  for(const r of M.rows){r.items=[...r.they,...r.you].map(t=>({...t}));
   if(G&&G.to===r.name)r.items.push({g:{id:'~give',grantor:me,grantee:r.name,right:G.right,project:G.project,label:G.label,issued_at:now,expires_at:now+G.hours*HOUR,state:'give'},side:'they'});
   for(const t of r.items){const g=t.g;t.live=g.state==='live'||g.state==='give';t.tag=R.tag(g,me);t.lw=narrow?0:tw(t.tag,14,600)+8;
-   t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`ran out ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} ${hm(g.ended_at)}`:`${g.ended_by===me&&g.grantee===me?'given':'taken'} back ${hm(g.ended_at)}`;
+   t.end=g.state==='give'?`until ${hm(g.expires_at)}`:g.state==='live'?hm(g.expires_at):g.state==='expired'?`ran out ${hm(g.expires_at)}`:g.ended_by&&g.ended_by!==me?`${g.ended_by} ${g.ended_by===g.grantee?'gave it back':'took it back'} ${hm(g.ended_at)}`:!g.ended_by&&g.state==='void'?`ended ${hm(g.ended_at)}`:`${g.ended_by===me&&g.grantee===me?'given':'taken'} back ${hm(g.ended_at)}`;
    t.ew=narrow?0:tw(t.end,14)+(t.live&&g.state!=='give'?84:0)}}
  /* what the clock spans: from a little before the first right drawn to now, and on to a little after the last ring */
  const items=M.rows.flatMap(r=>r.items),firsts=items.map(t=>t.g.issued_at).filter(t=>t>=M.since);
@@ -317,7 +317,7 @@ const ui={A:null,T:null,err:null,loading:null,give:null,sel:null,said:null,sureA
 /* the people as the drawing reads them: who is here, since when away, their computers */
 const teamOf=T=>T.people.filter(p=>!p.removed).map(p=>({name:p.name,me:p.me,online:p.online,joined:p.joined,let_in_by:p.by,
  last_seen:p.online?null:Math.max(0,...p.machines.map(m=>m.seen||0))||null,computers:p.machines.map(m=>({name:m.name,online:m.online,compared:m.compared,via:m.via,last_seen:m.seen,here:m.here,joined:m.joined,by:m.by_machine}))}));
-async function load(){if(ui.loading)return ui.loading;ui.loading=(async()=>{try{const[a,t]=await Promise.all([API.access(),API.people()]);ui.A=a;ui.T=t;ui.Aat=Date.now();ui.err=null;D.setTeam(t.people)}catch(e){ui.err=e.message}finally{ui.loading=null}C.redraw()})();return ui.loading}
+async function load(){if(ui.loading)return ui.loading;ui.loading=(async()=>{try{const[a,t]=await Promise.all([API.access(),API.people()]);/* a right made void after its hour was over ran out: it says so */for(const g of a?.grants||[])if(g.state==='void'&&g.expires_at&&g.ended_at>=g.expires_at)g.state='expired';ui.A=a;ui.T=t;ui.Aat=Date.now();ui.err=null;D.setTeam(t.people)}catch(e){ui.err=e.message}finally{ui.loading=null}C.redraw()})();return ui.loading}
 R.reload=load;
 /* a code shown for Huddle's window, followed here: when it is settled (wherever the page is), then() with how */
 const settle=(key,then)=>{const c=C.CODES.get(key);if(!c)return;const t=c.ticket;const iv=setInterval(async()=>{if(C.CODES.get(key)?.ticket===t)return;clearInterval(iv);let s=null;try{s=await API.confirm(t)}catch(e){if(/^no confirmation/.test(e.message||''))s={state:'unavailable',message:'Huddle on this computer was started again, and its window closed with it. Nothing was given.'}}then(s||{})},600);setTimeout(()=>clearInterval(iv),600000)};
