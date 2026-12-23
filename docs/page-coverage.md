@@ -58,7 +58,7 @@ A row whose check fails in the tour fails the part.
 | `huddle link --json` | No screen: agents and scripts | - |
 | `huddle invite` | Team: Invite someone, Four words for one person | `invite = Four words for one person` |
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
-| `huddle invite --code` | Team: Invite someone, Make four words | `invite = Make four words` |
+| `huddle invite --code` | Team: Invite someone, Make four words; once used, who used them and when, and Four new words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
 | `huddle team` | Team: each person, their computers, how each is reached | `team = On xps.` |
 | `huddle team --json` | No screen: agents and scripts | - |
@@ -98,11 +98,11 @@ A row whose check fails in the tour fails the part.
 |---|---|---|
 | `huddle project` | The day: one project at a time, each named at the top; the project's people, repositories and rules beside it | `day = acme/api` |
 | `huddle project --json` | No screen: agents and scripts | - |
-| `huddle project create` | New project: its repositories, Make it | `newproj = Make it` |
-| `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name) | `newproj = Repository, as owner/name` |
+| `huddle project create` | New project: its name (with the name Huddle will use under it, Its name in Huddle), its repositories, Make it | `newproj = Make it` |
+| `huddle project create --repo` | New project: the repositories seen here, pressed, or another typed (Repository, as owner/name or its address) | `newproj = Repository, as owner/name` |
 | `huddle project add` | The project, its people: "bob, not in this project. Add" (through Huddle's window) | story:live |
 | `huddle project remove` | The project's panel (The project api: people, repositories, rules): press a person, Take bob out | `proj > bob, in api = Take bob out` |
-| `huddle project repo` | The project's panel: Add a repository | `proj > Add a repository = Repository, as owner/name` |
+| `huddle project repo` | The project's panel: Add a repository (as owner/name or its address) | `proj > Add a repository = Repository, as owner/name` |
 | `huddle project repo --remove` | The project's panel: Take out, beside each repository (the panel, then Huddle's window, name the rules that stop counting) | `proj = Take out` |
 | `huddle project admin` | The project's panel: press a person, Let them change the project (through Huddle's window) | `proj > bob, in api = Let them change the project` |
 | `huddle project admin --remove` | The project's panel: press someone who may change it, Take that back | `proj > carol, in api = Take that back` |
@@ -112,7 +112,7 @@ A row whose check fails in the tour fails the part.
 
 | Key | Where on the page, or why no screen | Checked |
 |---|---|---|
-| `huddle verify` | Team: Compare words (the twelve words, then Huddle's window) | `team = Compare words` |
+| `huddle verify` | Team: Compare words (the twelve words, then Huddle's window); then when they were compared | `team = Compare words` |
 | `huddle verify --forget` | Team: a teammate, Forget the compared words | `person = Forget the compared words` |
 | `huddle verify --json` | No screen: agents and scripts | - |
 | `huddle grant` | Team: a teammate, Give bob more (a sentence, then Huddle's window); or More, Who may do what, Give a right | `person = Give bob more` |
@@ -197,7 +197,7 @@ A row whose check fails in the tour fails the part.
 | `huddle digest --json` | No screen: agents and scripts | - |
 | `huddle host` | A session of yours that is not live: Host it (through Huddle's window) | e2e:page_sessions screens |
 | `huddle host --json` | No screen: agents and scripts | - |
-| `huddle join-session` | A teammate's live session: Join | story:live |
+| `huddle join-session` | A teammate's live session, or a session they host, that they let you watch in full: Join | story:live |
 | `huddle join-session --web` | A teammate's live session: Join (the page is the web join) | story:live |
 | `huddle join-session --json` | No screen: agents and scripts | - |
 | `huddle turn` | A session you host: a guest's suggestion, Copy for Claude Code (the line that brings it in) | e2e:page_sessions screens |
@@ -294,7 +294,7 @@ A row whose check fails in the tour fails the part.
 | `config: activity.keep_days` | Network, storage: What sessions did, days | `more = What sessions did:` |
 | `config: activity.max_events` | Network, storage: What sessions did, at most events | `more = events.` |
 | `config: activity.overlap_minutes` | Network, storage: Two sessions are changing the same file when they touch it within minutes | `more = Two sessions are changing the same file` |
-| `config: grants.max_hours` | This computer: Access you give lasts at most hours | `computer = Access you give lasts at most` |
+| `config: grants.max_hours` | This computer: Access you give lasts at most hours (from 1 to 24; another number is said not kept) | `computer = Access you give lasts at most` |
 | `config: history.keep_days` | Network, storage: The turns of sessions you were in, days | `more = The turns of sessions you were in:` |
 | `config: web.origin` | No screen: server (a workspace's address, set by `huddle up`) | - |
 | `config: web.port` | No screen: server (a workspace's forwarded port, set by `huddle up`) | - |
@@ -351,7 +351,7 @@ A row whose check fails in the tour fails the part.
 | Sessions: start a new Claude Code session in a folder | The day: New session, Start it | `day = Start it` |
 | Sessions: resume after a take-back | A session you host: Let it use its tools again | e2e:page_sessions screens |
 | Sessions: host a session that is not live; a waiting suggestion with Copy and Drop | A session of yours that is not live: Host it; a guest's suggestion: Copy for Claude Code, Drop | e2e:page_sessions screens |
-| Sessions: send to several, pop-up on the person's screen, don't wake it | Write to them, the sessions in a project: who gets it, whether it wakes each, also on a screen | e2e:page_messages screens |
+| Sessions: send to several, pop-up on the person's screen, don't wake it | Write to the sessions (the sessions in a project): who gets it, whether it wakes each, also on a screen | e2e:page_messages screens |
 | Sessions: processes a restart left | The day: a session a restart left that still runs, End it | e2e:page_sessions leftover |
 | Sessions: a day or week summary (digest) | What it came to: the loom of a day or a week, reached from the project day's Before today | `day > Last week = What changed most` |
 | Doctor: each check with ok, problem, unknown and what to do | This computer: Health, See every check | `health > See every check = Every check` |

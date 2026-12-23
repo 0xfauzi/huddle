@@ -470,6 +470,14 @@ def go(P, who, place):
         raise Step(f"no place called {place}")
 
 
+def week_of(P, who, other):
+    """Last week, as a person opens it from a teammate on Team (bob's last week); Of what then names the project."""
+    P.click(who, "Team", within="Zoom", withinRole="navigation")
+    P.click(who, other)
+    P.click(who, f"{other}\u2019s last week")
+    until(lambda: "Reading " not in P.text(who) and "last week" in P.text(who), 40)
+
+
 def press(P, who, name):
     """What a person presses by its words: a button, else a link, else the words themselves."""
     for kw in ({"role": "button", "name": name}, {"role": "link", "name": name}, {"text": name, "exact": True}):
@@ -647,11 +655,15 @@ def part_claude():
         t = P.text("alice")
         P.check("Before today says Huddle here began today, so it knows nothing of last week or yesterday",
                 "Huddle on this computer began on" in t and "so it knows nothing of last week or yesterday" in t, t[:1500])
-        P.click("alice", "last week", exact=True)
-        until(lambda: "Reading " not in P.text("alice"), 40)
-        P.check("... and last week says it cannot know, not that nobody worked",
+        # (a week this computer knows nothing of is plain words there: a link would open a page that says only that)
+        P.check("... and offers no link to a last week it knows nothing of",
+                not P.B("count", "alice", role="button", name="last week", exact=True).get("value"), t[:1500])
+        week_of(P, "alice", "bob")
+        P.check("... and last week, opened from Team, says it cannot know, not that nobody worked",
                 "does not know what last week came to" in P.text("alice") and "Nobody worked" not in P.text("alice"),
                 P.text("alice")[:800])
+        P.click("alice", "Of what:", loose=True)
+        P.click("alice", "api", exact=True)
         P.click("alice", "Which days:", loose=True)
         P.click("alice", "Today", exact=True)
         until(lambda: "worked in api today" in P.text("alice"), 40)
@@ -687,8 +699,9 @@ def part_claude():
         P.open_huddle("bob")
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
         P.see("bob", "Before today", ms=30000)
-        P.click("bob", "last week", exact=True)
-        until(lambda: "Reading " not in P.text("bob"), 40)
+        week_of(P, "bob", "alice")
+        P.click("bob", "Of what:", loose=True)
+        P.click("bob", "api", exact=True)
         P.click("bob", "Which days:", loose=True)
         P.click("bob", "Today", exact=True)
         until(lambda: "worked in api today" in P.text("bob"), 40)

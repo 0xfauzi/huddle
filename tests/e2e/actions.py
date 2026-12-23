@@ -319,7 +319,9 @@ try:
     text, out = window(A, r, answer="cancel")
     s, g = A.get("/api/gate")
     check("looser rules only through the window, which says what runs unasked; cancelled, nothing changes",
-          "Before:" in text and "class:shell" in text and out.get("state") == "refused"
+          # the window says the rules in the page's words (b7c35f5): what waits now, and what no longer waits
+          "changes to files of your sessions wait" in text and "Commands no longer wait: they run without asking anyone." in text
+          and out.get("state") == "refused"
           and g["policies"][0]["rules"] == ["class:shell"], f"{text}\n{out}\n{g}")
     s, r = A.post("/api/gate/off", {})
     text, out = window(A, r)

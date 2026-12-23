@@ -668,7 +668,7 @@ def part_nowindow():
                 and t.count("which cannot open on this computer") == 1,
                 [t[max(0, m.start() - 200):m.end()] for m in re.finditer("which cannot open on this computer", t)] or t[-1500:])
         number(P, "alice", "Days kept", 30)
-        P.see("alice", "Between 1 and 14.")
+        P.see("alice", "30 is not kept: from 1 to 14 days.")  # said under its sentence, in words
         P.check("a number that shows teammates more cannot go above what it is",
                 not re.search(r"\[activity\][^\[]*keep_days\s*=\s*30", conf(P, "alice")), conf(P, "alice"))
         number(P, "alice", "Days kept", 5)

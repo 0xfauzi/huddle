@@ -21,7 +21,8 @@ and in the browser, as host and as guest through one live session on the stand-i
   rule for a long command, take back, stop and end; bob's page sees each;
 - script and markup in a teammate's suggestion (then the command it becomes), a message, a prompt, the agent's reply
   and a command's output are shown as text, run nothing and make no element; so is a teammate's name holding markup,
-  which no daemon sends (names are slugs), so the browser rewrites the view's replies to put it there;
+  which no daemon sends (names are slugs), so the browser rewrites the view's, the team's and the people's replies to
+  put it there;
 - a guest's text starting with / or ! or holding @word is refused beside the box; text being written survives a redraw;
 - the page draws nothing while nothing happens; the busy day (twelve sessions, 41 messages) and the request are laid
   out without overlap at 1440, 1280, 1100, 720 and 400 wide, light and dark, as host and as guest; the longest frame of
@@ -721,7 +722,9 @@ try:
     B.ok("click", "alice", sel="#let")
     check("letting bob drive shows a code", B.wait("alice", "!!document.querySelector('.cw9')||document.querySelector('#tell').textContent.includes('Type')", 15),
           B.js("alice", "document.body.innerText.slice(0,900)"))
-    pc = B.js("alice", "(document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
+    # the code as the page shows it beside bob's name; the line for screen readers (#tell) may come a moment later
+    pc = B.js("alice", "((document.querySelector('.cw9')?.textContent||'').match(/^Type (\\w+) into/)||"
+                       "document.querySelector('#tell').textContent.match(/Type ((?:\\w ){3}\\w)/)||[])[1]")
     write_answer("alice", "confirm\n" + (pc or "").replace(" ", ""))
     check("bob drives", B.wait("bob", "document.querySelector('#send')?.textContent.startsWith('Send to')", 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -743,7 +746,7 @@ try:
     B.wait("alice", "!!document.querySelector('#endyes')", 10)
     B.ok("click", "alice", sel="#endyes")
     check("alice ends the session; both pages say so", B.wait("alice", has_text("Go on alone"), 30)
-          and B.wait("bob", has_text("alice ended this session"), 30),
+          and B.wait("bob", has_text("alice ended it at "), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     shot(B, "alice", "host-ended-1440")
     shot(B, "bob", "guest-ended-1440")
@@ -848,7 +851,8 @@ try:
     check("the turn and file levels draw, with no stray words", all(drawn), drawn)
 
     # A teammate's name holding markup. Huddle makes every name it is given a slug, so no daemon sends one; this page's
-    # browser rewrites the daemon's view replies to put markup in bob's name, to check how the page draws a name.
+    # browser rewrites the daemon's view, team and people replies to put markup in bob's name, to check how the page
+    # draws a name.
     fn, _, _ = launch("alice", "page", "--print")
     evil = f'bob<img src=x onerror="window.__pwned=3"><b id="{X}">b</b>'
     B.ok("open", "name", file=fn, width=1440, height=900, rewrite=[['"bob"', json.dumps(evil)]])

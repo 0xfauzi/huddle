@@ -564,7 +564,7 @@ async function computerScreens() {
   await expectText(al, 'Deleted what was kept.', 'history-cleared');
   await go();
   await press(al, 'The record of approvals');
-  await expectText(al, 'Every request asked', 'record');
+  await expectText(al, 'made wait for an approver', 'record');
   await audit(al, 'computer-record');
   await press(al, 'Check a copy someone sent you');
   const tmp = path.join(require('os').tmpdir(), 'huddle-record-check.json'); fs.writeFileSync(tmp, '{"a":1}');

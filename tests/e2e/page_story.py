@@ -289,12 +289,14 @@ os.execv("{BIN}", ["{BIN}", "fake-claude-stream", *a])
 
     def says_true(self, who, where):
         """The words on the page keep the page's rules."""
-        # the two sentences of the agreed prototypes (design10, design3 new-session) that name a terminal because that
-        # is the only true way: Codex cannot be started from the page, and a session opened outside Huddle goes live
-        # with /exit in the terminal it runs in (DECISIONS 10)
+        # the sentences that name a terminal because that is the only true way: the two of the agreed prototypes
+        # (design10, design3 new-session: Codex cannot be started from the page, and a session opened outside Huddle
+        # goes live with /exit in the terminal it runs in, DECISIONS 10), and the stopped bar's on a computer where
+        # nothing else starts Huddle (no service, no app: back lane, decision 6, 23151c3)
         t = self.text(who)
         for agreed in ("Codex starts in its own terminal: open one in the folder and run codex there.",
-                       "Open in a terminal. Type /exit there to go live."):
+                       "Open in a terminal. Type /exit there to go live.",
+                       "To start it again, type huddle in a terminal and press Enter: this page comes back with it."):
             t = t.replace(agreed, "")
         bad = [why + f' ("{m.group(0)}")' for rx, why in BANNED for m in [rx.search(t)] if m]
         self.check(f"{who}: {where}: no emoji, em dash, gendered pronoun or terminal", not bad, bad)

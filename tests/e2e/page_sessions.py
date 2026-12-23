@@ -459,13 +459,13 @@ def part_claude():
                 and f.get("until"), json.dumps(f)[:1200])
         cur = f.get("cursor")
         time.sleep(2)  # alice's computer hears that bob follows
-        got, stamps = [], {}
+        got, stamps, last = [], {}, [None]
         stop = threading.Event()
 
         def follow():
             c = cur
             while not stop.is_set():
-                r = api(P, "bob", f"follow('alice',{json.dumps(sid)},{json.dumps(c)},5)")
+                r = last[0] = api(P, "bob", f"follow('alice',{json.dumps(sid)},{json.dumps(c)},5)")
                 if r.get("cursor"):
                     c = r["cursor"]
                 for x in r.get("content") or []:
@@ -483,7 +483,7 @@ def part_claude():
         cmd = next((x for x in got if "ls src" in (x.get("command") or "")), None)
         prm = next((x for x in got if "Use the Bash tool" in (x.get("prompt") or "")), None)
         P.check("bob's Huddle has alice's prompt, the command and its output, in full", cmd and prm
-                and "lib.rs" in (cmd.get("output") or ""), json.dumps(got)[:1500])
+                and "lib.rs" in (cmd.get("output") or ""), json.dumps(got)[:1500] or json.dumps(last[0])[:1500])
         if cmd:
             lag = stamps.get(cmd["command"], 0) - t_sent
             print(f"the command reached bob {lag:.1f} s after alice sent the prompt (her turn took {t_done - t_sent:.1f} s)",
@@ -813,6 +813,12 @@ def part_screens():
         look(P, "bob", "joined")
         P.see("alice", "bob joined", ms=20000)
         look(P, "alice", "hosted")
+        # bob's line in the column says his state whole ("bob can suggest", then Let bob drive): Write to bob is in
+        # the session's head, once, and never pushed into his line
+        wr = P.do("alice", "eval", js="[...document.querySelectorAll('button,a')].filter(e=>e.offsetParent&&e.innerText.trim()"
+                                      "==='Write to bob').map(e=>!!e.closest('header,.sh9,h1,.s9h')||e.getBoundingClientRect().top<70)")
+        P.check("alice's column: bob's line is whole, and Write to bob is once, in the head",
+                wr == [True] and re.search(r"bob\s+can suggest\s+Let bob drive", P.text("alice")), (wr, P.text("alice")[:900]))
         P.fill("bob", "Your suggestion", "Use the Bash tool to run: ls -a. Then say what is there.")
         P.click("bob", "Suggest to alice")
         P.see("alice", "ls -a", ms=20000)

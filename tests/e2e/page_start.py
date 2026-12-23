@@ -137,8 +137,12 @@ def part_first():
         P.see("bob", "You are in acme.", ms=60000)
         time.sleep(1.6)
         came = P.do("bob", "eval", js=CAME)
-        P.check("once in, bob's strand, its pin and the touch are his colour together, never ink", bool(came) and came["strand"] == came["pin"] == came["mine"]
-                and came["mine"] != came["ink"] and came.get("touch") in (None, came["mine"]), came)
+        # where bob's strand touches alice's at the time he was let in, the touch is its one mark there; a strand that
+        # comes in from above (no touch) ends in its pin (da91e0b)
+        P.check("once in, bob's strand and its one mark (the touch, or else the pin) are his colour together, never ink",
+                bool(came) and came.get("strand") == came.get("mine") and came.get("mine") != came.get("ink")
+                and (came.get("touch") or came.get("pin")) == came.get("mine")
+                and (came.get("touch") is None) == ("pin" in came), came)
         P.do("bob", "eval", js="window.dispatchEvent(new Event('resize'))")
         P.do("bob", "size", width=1200, height=900)
         time.sleep(0.15)

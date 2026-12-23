@@ -727,8 +727,10 @@ try:
     check("alice passes back to bob", "bob drives" in out, out)
     check("bob drives again", until(lambda: view("h3-bob").get("you") == "driver", 20))
     cli("bob", "stop")
-    check("9. bob's daemon stopping while he drives returns the right: bob left", until(lambda: any(
-        r.get("kind") == "driver" and "bob left: you drive again" in (r.get("note") or "") for r in host_rows("h3")), 30),
+    # the link closing while a guest drives is said as lost, not as leaving (c7d71aa): alice cannot tell a stop from a cut
+    check("9. bob's daemon stopping while he drives returns the right: the link to bob's computer closed", until(lambda: any(
+        r.get("kind") == "driver" and "the link to bob's computer closed: you drive again" in (r.get("note") or "")
+        for r in host_rows("h3")), 30),
         str(host_rows("h3")[-5:]))
     for name in ("h3", "h3-bob", "h3-carol"):
         stop(name)
@@ -743,7 +745,7 @@ try:
     bodies = [json.loads(r["body"]) for r in bundle["rows"]]
     whys = [b.get("why") for b in bodies if b.get("kind") == "driver_change"]
     check("alice's record holds each driver change and why",
-          all(w in whys for w in ("pass", "take", "restart", "take-revoke", "grant-ended", "left")), str(whys))
+          all(w in whys for w in ("pass", "take", "restart", "take-revoke", "grant-ended", "lost")), str(whys))
     turns = [b for b in bodies if b.get("kind") == "guest_turn"]
     check("and the guest turns: bob's prompts sent in directly and forwarded, none of the dropped ones",
           any(b["release"] == "direct" and MARK["D1"] in (b.get("input") or "") for b in turns)

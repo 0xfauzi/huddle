@@ -343,6 +343,10 @@ def part_shown():
         key = next(s["session"] for s in api(P, "bob", "writeTo()")["sessions"]
                    if s["person"] == "alice" and s["name"] == "api-claude")
         one = j([{"kind": "session", "session": key}])
+        # alice works in another window: her page is open but not in front, so her screen is where it shows (a page in
+        # front that draws it is told it there instead, and the system's notification stays away: e485143)
+        P.do("alice", "eval", js="document.hasFocus=()=>false;dispatchEvent(new Event('blur'));true")
+        until(lambda: False, 1.5)
         c = api(P, "bob", f"writeCheck({one},{{notify:true}})")
         P.check("before: one session, in its inbox, and it can be shown on alice's screen",
                 c["notify"]["ok"] is True and [x["will"] for x in c["recipients"]] == ["inbox"], j(c)[:800])
@@ -351,6 +355,7 @@ def part_shown():
                 and s["recipients"][0]["screen"] == {"shown": True, "why": None}, j(s)[:800])
         shown = until(lambda: text_of(os.path.join(P.hh("alice"), "notified")), 20) or ""
         P.check("alice's computer shows it on her screen (the system's notification)", "pair at three" in shown, shown)
+        P.do("alice", "eval", js="delete document.hasFocus;dispatchEvent(new Event('focus'));true")
         v = until(lambda: (lambda v: v if v["view"].get("shown") else None)(api(P, "alice", "view(0)")), 20) \
             or api(P, "alice", "view(0)")
         sh = (v["view"].get("shown") or [{}])[0]
@@ -552,7 +557,7 @@ def part_screens():
         a1, a2, b1 = agents
         wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to them, the sessions in api")
+        P.click("bob", "Write to the sessions in api")
         P.see("bob", "To everyone in api.")
         P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
         P.see("bob", "Held until alice passes it on.")
@@ -674,7 +679,7 @@ def part_claude():
             raise Step("no session of alice's to write to")
         ask = "Please answer me with Huddle's send_message: say only the word mango."
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to them, the sessions in api")
+        P.click("bob", "Write to the sessions in api")
         P.fill("bob", "What you write", ask)
         P.see("bob", "gets it now")
         P.check("before: bob's Write panel says her Claude Code gets it now", "gets it now" in P.text("bob"),

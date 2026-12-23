@@ -41,10 +41,10 @@ const readline = require('readline');
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
           deviceScaleFactor: m.scale || 2, colorScheme: m.dark ? 'dark' : 'light',
           reducedMotion: m.still ? 'reduce' : 'no-preference' });
-        // `rewrite`: [[from, to], ...] applied to the text of every /api/view reply, to give the page data no daemon
-        // sends (a name holding markup).
+        // `rewrite`: [[from, to], ...] applied to the text of every /api/view, /api/team and /api/people reply, to give the page
+        // data no daemon sends (a name holding markup); all three, as the page shows a project's people only while the team has them.
         if (m.rewrite) {
-          await ctx.route(/\/api\/view/, async (route) => {
+          await ctx.route(/\/api\/(view|team|people)/, async (route) => {
             const r = await route.fetch();
             let t = await r.text();
             for (const [a, b] of m.rewrite) t = t.split(a).join(b);
