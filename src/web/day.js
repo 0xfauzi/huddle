@@ -21,7 +21,7 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
  const past=C.$('#past',V);const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);
- const wk=week(P);past?V.insertBefore(wk,past):V.append(wk);
+ const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);past?V.insertBefore(wk,past):V.append(wk);
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
 
 /* ---------- what collides ---------- */

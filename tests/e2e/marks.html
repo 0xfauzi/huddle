@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Huddle: the marks of one hand, in the prototype's drawings</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../../src/web/page.css">
+<style>
+/* the test page's own frame: the prototype's #p9 padding; every mark is styled by page.css only */
+html,body{height:auto;overflow:visible}body{display:block;margin:0;background:var(--bg);color:var(--ink)}
+#out{position:relative;padding:40px 28px 80px}@media(max-width:899px){#out{padding:22px 16px 64px}}
+.rows{position:relative;isolation:isolate}
+</style></head><body>
+<main id="out"></main>
+<script src="marks-core.js"></script>
+<script src="../../src/web/draw.js"></script>
+<script src="../../src/web/clock.js"></script>
+<script src="proto-team.js"></script>
+<script src="marks.js"></script>
+<script src="marks-more.js"></script>
+<script>
+/* ?view=team (the prototype's Team drawing) | rows (the project day's rows, from ?data= recorded by marks_beside.js) |
+   more (the states the prototypes never showed); ?theme=dark */
+{const D=HUD.draw,q=new URLSearchParams(location.search),view=q.get('view')||'team',out=document.getElementById('out');
+ document.documentElement.style.colorScheme=q.get('theme')==='dark'?'dark':'light';
+ const go=async()=>{
+  if(view==='team')MARKS.team(out,innerWidth-56);
+  if(view==='rows'){const R=await (await fetch(q.get('data'))).json();const box=document.createElement('div');box.className='rows';box.style.cssText=`width:${R.w}px;height:${R.h}px`;out.style.padding='0';out.append(box);
+   for(const r of R.rows){const X=m=>r.x0+m*r.kx,s=MARKS.small(r.x,r.W,X,r.k);s.style.cssText=`position:absolute;left:${r.left}px;top:${r.top}px`;box.append(s)}MARKS.threads(box,R);
+   /* the titles with their lines, the axis, and the words and buttons at the right, where the prototype had them */
+   for(const l of R.lbs||[]){const e=D.title(l.name,l.line,{day:true,late:l.late,meta:l.meta.map(m=>typeof m==='string'?m:D.lnk(m.tk,null,{cls:'tk'}))});e.style.cssText=`left:${l.box[0]}px;top:${l.box[1]}px;width:${l.box[2]}px;transform:none`;box.append(e)}
+   const ax=document.createElement('div');ax.className='tm-axis';box.append(ax);D.axis(ax,(R.ax||[]).map(a=>[a.box[0]+a.box[2]/2,a.text,a.now?'now':'']));
+   for(const e of R.ens||[]){const w=document.createElement('div');w.className='en';w.style.cssText=`left:${e.box[0]}px;top:${e.box[1]}px;width:${e.box[2]}px;transform:none`;
+    w.append(e.tag==='button'?D.btn(e.text,null,e.cls):Object.assign(document.createElement(e.tag),{className:e.cls,textContent:e.text}));box.append(w)}}
+  if(view==='more')MARKS.more(out,out.clientWidth-(innerWidth<900?32:56));
+  document.body.dataset.ready='1'};
+ document.fonts.ready.then(go)}
+</script>
+</body></html>
