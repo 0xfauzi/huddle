@@ -74,6 +74,24 @@ missed the line, or one left open across `huddle stop` and a later start, comes 
 After 60 s with no answer the page says Huddle did not come back and what is true about starting it again on this
 computer (from `os`, `service` and `app`, below).
 
+## Reload and a second tab
+
+A page is opened once, by a `POST /claim` with a one-use code (the launch file, or a workspace's launch page at `/`).
+Once it has its token the page turns its history entry into a plain `GET /claim` (`history.replaceState`), so that a
+reload asks the browser nothing. When the tab unloads, the page writes its `back.code` (the restart code, which lives
+only as long as the page's token: 30 s after its last stream closed) with where it was (place, project, session, the
+words not yet sent, the scroll) to the tab's `sessionStorage` (`huddle.again`).
+
+`GET /claim` with no query answers a small page with no token in it. Its script reads `huddle.again`: with a code under
+30 s old it takes the code out of the store and posts `again=CODE` to `/claim` (same origin, same CSP form rule). The
+server finds the page whose restart code that is, drops its token and gives a new one on the same connection, so the
+rights to act that page held (a live session it acts in) go on. The new page reads the rest of `huddle.again` and goes
+back to where it was. Without a record (a copied address in another tab, a bookmark, a page closed longer than 30 s,
+Huddle started again since) the same small page says in words that the address opens no page by itself, to go back to
+the tab where the page is open, or to open Huddle again from the applications or with `huddle page`. F5 and Ctrl+R skip
+the page's own "leave this page?" question; the browser's reload button still asks it while something is live or
+unsent, since the page cannot tell it from closing the tab.
+
 ## This computer and the team
 
 | Function | Route | Sends | Gets |

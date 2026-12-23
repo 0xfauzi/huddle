@@ -19,13 +19,10 @@ It does not connect to Reason Network builds.
 
 ## Get started
 
-**Install script** (macOS, Linux, Windows), once a release is published. It picks the archive for your computer,
-downloads it and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a
-folder of your own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on
-your PATH. On a computer with a desktop it then puts Huddle in your applications (`huddle setup --app`) and opens your
-Huddle page, where you start or join a team; later, open Huddle from your applications to come back to it. It needs
-no administrator rights. The repository is public, so a plain download works (if github.com refuses one,
-the script uses the GitHub CLI when you are signed in to it). Download the script, read it, then run it:
+**1. Install Huddle.** The install script (macOS, Linux, Windows) picks the archive for your computer, downloads it
+and its checksum from the GitHub release, checks the checksum before unpacking, and puts `huddle` in a folder of your
+own (`~/.local/bin`; on Windows `%LOCALAPPDATA%\Programs\huddle`). It says whether that folder is on your PATH, and
+needs no administrator rights. Download the script, read it, then run it:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/0xfauzi/huddle/main/install.sh
@@ -37,16 +34,37 @@ Invoke-WebRequest https://raw.githubusercontent.com/0xfauzi/huddle/main/install.
 powershell -ExecutionPolicy Bypass -File install.ps1            # or -Version v0.1.0
 ```
 
-No release has been published yet, and install.ps1 has not been run on Windows: until then, build from source.
-Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
-
-**From source** (Rust 1.85 or later):
+No release has been published yet, and install.ps1 has not been run on Windows. Until there is a release, the script
+says so and gives these two lines, which build Huddle from source (Rust 1.85 or later, from https://rustup.rs) and
+open its page:
 
 ```sh
-cargo install --path .       # puts `huddle` in ~/.cargo/bin
+git clone https://github.com/0xfauzi/huddle && cd huddle
+cargo install --path . && huddle page
 ```
 
-Start a team on your computer:
+Builds are not signed: docs/two-person-test.md, step 0, says what macOS and Windows may show the first time.
+
+**2. Open your Huddle page.** On a computer with a desktop the install script already put Huddle in your applications
+and opened the page; open Huddle from your applications to come back to it. Or, from a terminal:
+
+```sh
+huddle page
+```
+
+Everything else is on the page: start a team, or join one with the link or the four words a teammate sends you;
+connect the agents found on your computer; make a project and add people to it; invite someone. Nothing more needs a
+terminal.
+
+**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
+start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
+background; you open the page through a forwarded port, and confirm trust on a computer of yours with a screen.
+[docs/workspaces.md](docs/workspaces.md) has the steps for each product, the dev container feature
+(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
+
+### The same from a terminal
+
+Everything the page does, the `huddle` command does too. Start a team on your computer:
 
 ```sh
 huddle init acme --as alex   # creates the team, wires up the agents found here, installs the background service
@@ -64,12 +82,6 @@ of your own, use `huddle invite --me`.
 
 Anyone in the team can take someone out, or one lost computer: on the Team page, or with
 `huddle remove bob` (`bob/studio` for one computer). You confirm it in Huddle's window, and the team link changes.
-
-**In a remote developer workspace** (a dev container, GitHub Codespaces, Coder, a server over SSH), the workspace's
-start hook runs `huddle up`, which keeps Huddle's state where the workspace keeps files and starts it in the
-background; you join once by hand, open the page through a forwarded port, and confirm trust on a computer of yours
-with a screen. [docs/workspaces.md](docs/workspaces.md) has the steps for each product, the dev container feature
-(`deploy/devcontainer/huddle`) and the Coder module (`deploy/coder`).
 
 At this point Alex and Bob are in the same team and see nothing of each other. That is the default. Sharing starts
 with a project:

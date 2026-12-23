@@ -11,7 +11,13 @@ let TOKEN=B.token;
 /* the code this page comes back with when Huddle restarts or stops and starts again: given with the token, so a page
    whose stream was not open at that moment (a busy computer) comes back all the same */
 let BACK=B.back||null;
-HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null,go:typeof B.go==='string'?B.go:null});
+/* A reload (F5) brings this same page back (web.rs, again_page): as the page goes, it leaves that code, where it was and
+   what it had typed in this tab's own storage (pagehide, page.js), which no other tab shares; the next document of the
+   tab takes the code out at once and hands it to Huddle, and this page takes the rest out here. */
+let AGAIN=null;if(B.again){try{AGAIN=JSON.parse(sessionStorage.getItem('huddle.again')||'null')}catch(e){}}try{sessionStorage.removeItem('huddle.again')}catch(e){}
+/* The address stays /claim, as a plain one: a reload asks for it again, and the browser asks nothing about a form. */
+try{window.history.replaceState(null,'',location.pathname)}catch(e){}
+HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null,go:typeof B.go==='string'?B.go:null,again:AGAIN&&typeof AGAIN==='object'?AGAIN:null});
 const HDR=()=>({'X-Huddle-Token':TOKEN});
 const opts=body=>({method:body?'POST':'GET',headers:body?{...HDR(),'Content-Type':'application/json'}:HDR(),body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
 const q=o=>Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
@@ -88,6 +94,9 @@ function rightsOf(all,person){const live=(all||[]).filter(x=>x.state==='live');c
 
 HUD.api={
  onLost:f=>{lost=f},
+ /* as the page goes (a reload, or the tab closed): the code it comes back with, with `rec`, for the next document of
+    this tab only; Huddle takes it once, while it still knows this page */
+ keep(rec){if(!BACK?.code)return;try{sessionStorage.setItem('huddle.again',JSON.stringify({...rec,code:BACK.code,at:Date.now()}))}catch(e){}},
  events:()=>fetch('/events',{headers:HDR(),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'}),
  /* After a restart: the code from `{restart:{code,id,answer}}` lets this page in again, with a new token. No token
     is sent: the old one died with the old Huddle. The code's id goes first, and the code only to a server that says
@@ -110,12 +119,14 @@ HUD.api={
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,
    /* an address of this computer teammates may reach it at, to offer for a relay here */
-   relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null};
+   relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],relayPort:t.relay_port||null,window:t.window||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
-  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name)}
+  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name);/* and every agent found here, by id */st.agentsFound=(a.agents||[]).map(x=>x.id)}
   return st},
  people:async()=>people(await get('/api/people')),
+ /* the team as Huddle has it now (GET /api/team's team): its relay, and whether this computer reaches it, change while a page is open */
+ teamNow:async()=>(await get('/api/team')).team||null,
  /* starting, joining and leaving restart Huddle: the answer carries {restart:{code,answer}} */
  createTeam:(team,person,end_live,relay)=>post('/api/team/start',relay?{name:team,person,end_live:!!end_live,relay}:{name:team,person,end_live:!!end_live}),
  readLink:text=>post('/api/team/read',{link:text}),

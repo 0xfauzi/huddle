@@ -16,6 +16,8 @@
 //   {"id":10,"cmd":"log","page":"alice"}  (console errors, CSP reports, requests to other hosts, dialogs)
 //   {"id":11,"cmd":"upload","page":"alice","text":"Choose the file","path":"/tmp/x.json"}  (a file picked)
 //   {"id":12,"cmd":"download","page":"bob","role":"button","name":"Save it","path":"/tmp/y.txt"}
+//   {"id":13,"cmd":"reload","page":"alice"}                 (the browser's reload, as F5)
+//   {"id":14,"cmd":"tab","page":"alice","as":"alice2"}      (its address copied into a second tab of that browser)
 const { chromium } = require('playwright');
 const readline = require('readline');
 
@@ -133,7 +135,17 @@ const readline = require('readline');
         return m.path;
       }
       case 'log': { const r = get(m.page); return { log: r.log, requests: r.requests }; }
-      case 'close': { const r = pages[m.page]; if (r) { await r.ctx.close(); delete pages[m.page]; } return true; }
+      // the browser's own reload (F5), and the page's address copied into a second tab of the same browser (`as`)
+      case 'reload': { const p = get(m.page).page; await p.reload({ waitUntil: 'domcontentloaded', timeout: ms }); return p.url(); }
+      case 'tab': {
+        const r = get(m.page), page = await r.ctx.newPage(), rec = { ctx: r.ctx, page, log: [], requests: [], tab: true };
+        page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
+        page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
+        pages[m.as] = rec;
+        await page.goto(m.url || r.page.url(), { waitUntil: 'domcontentloaded' });
+        return page.url();
+      }
+      case 'close': { const r = pages[m.page]; if (r) { await (r.tab ? r.page.close() : r.ctx.close()); delete pages[m.page]; } return true; }
       default: throw new Error('unknown command ' + m.cmd);
     }
   }

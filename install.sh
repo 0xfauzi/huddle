@@ -8,8 +8,8 @@
 # It downloads the archive for this computer and its .sha256 file, checks the archive against it before unpacking,
 # and puts `huddle` in the folder. With a desktop (macOS, or DISPLAY or WAYLAND_DISPLAY set) it then puts Huddle in
 # your applications (`huddle setup --app`) and opens your Huddle page, where you start or join a team; HUDDLE_NO_OPEN=1
-# skips that. It changes nothing else: no sudo, no shell profile, no service. A plain download is tried first; while
-# the repository is private that is refused, and the GitHub CLI (`gh`, signed in) is used instead.
+# skips that. It changes nothing else: no sudo, no shell profile, no service. When there is no release to download, it
+# says so and gives the two lines that build Huddle from source instead.
 #
 # HUDDLE_DOWNLOAD_URL replaces https://github.com/0xfauzi/huddle/releases/download (a mirror, or a test): files are
 # then fetched from $HUDDLE_DOWNLOAD_URL/<version>/<file>, and a version must be named.
@@ -115,6 +115,17 @@ fetch() {
 	fi
 }
 
+# The HTTP status a URL answers with ("404": no such file), or nothing when it cannot be asked (no curl, no network).
+status() {
+	command -v curl >/dev/null 2>&1 || return 0
+	curl -sSL --proto "$proto" -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true
+}
+
+# What to do when there is nothing to download: build from source, in two lines.
+from_source="Build it from source instead (it needs Rust 1.85 or later, from https://rustup.rs):
+    git clone https://github.com/$REPO && cd huddle
+    cargo install --path . && huddle page"
+
 base="${HUDDLE_DOWNLOAD_URL:-}"
 # HTTPS only, unless the person named another place.
 proto='=https'
@@ -132,30 +143,22 @@ else
 fi
 
 say "Installing huddle ($version) for $target"
-if fetch "$url/$asset" "$asset" && fetch "$url/$asset.sha256" "$asset.sha256"; then
-	:
-elif [ -z "$base" ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-	rm -f "$tmp/$asset" "$tmp/$asset.sha256"
-	say "A plain download did not work (while the repository is private it is refused); using the GitHub CLI you are signed in to."
-	tag=""
-	[ "$version" = latest ] || tag="$version"
-	# shellcheck disable=SC2086 # $tag is empty for the latest release, or one word
-	gh release download $tag --repo "$REPO" --dir "$tmp" --pattern "$asset" --pattern "$asset.sha256" ||
-		fail "gh could not download $asset from $REPO ($version). Check that the release exists and that your GitHub account can see $REPO (gh release list --repo $REPO)."
-	[ -s "$tmp/$asset" ] && [ -s "$tmp/$asset.sha256" ] ||
-		fail "gh did not download both $asset and $asset.sha256 from $REPO ($version): nothing was installed"
-	how="with gh"
-else
-	if [ -n "$base" ]; then
-		fail "could not download $url/$asset (or its .sha256)"
+if ! { fetch "$url/$asset" "$asset" && fetch "$url/$asset.sha256" "$asset.sha256"; }; then
+	if [ "$(status "$url/$asset")" = 404 ]; then
+		if [ "$version" = latest ]; then
+			fail "no release of huddle is published yet, so there is nothing to download.
+  $from_source"
+		fi
+		fail "there is no release $version of huddle${base:+ at $base}, so there is nothing to download.
+  The releases there are: https://github.com/$REPO/releases
+  $from_source"
 	fi
+	[ -z "$base" ] || fail "could not download $url/$asset (or its .sha256)"
 	fail "could not download $asset ($version) from github.com/$REPO.
-  A plain download did not work: while the repository is private it is refused, and it also needs curl or wget
-  and a network that reaches github.com. Either:
-  - install the GitHub CLI (https://cli.github.com), run \`gh auth login\` with an account that can see $REPO, and run this again; or
-  - download $asset and $asset.sha256 from the release page in your browser, check the archive with
-    \`shasum -a 256 -c $asset.sha256\`, unpack it with \`tar -xzf $asset\`, and move \`huddle\` into a folder on your PATH; or
-  - build from source (README.md)."
+  This needs curl or wget, and a network that reaches github.com. You can also download $asset and
+  $asset.sha256 from https://github.com/$REPO/releases in your browser, check the archive with
+  \`shasum -a 256 -c $asset.sha256\`, unpack it with \`tar -xzf $asset\`, and move \`huddle\` into a folder on your PATH.
+  $from_source"
 fi
 
 # Check before unpacking: the .sha256 file names this archive and holds its hash.
@@ -210,5 +213,7 @@ if [ -n "$desktop" ] && "$dir/huddle" setup --app; then
 	say "Later, open Huddle from your applications to come back to your Huddle page."
 	"$dir/huddle" page || say "The page did not open: run \`$dir/huddle page\` to try again."
 else
-	say "Next: \`huddle init <team> --as <you>\` to start a team, or \`huddle join <link> --as <you>\` to join one."
+	say "Next: \`huddle page\` opens your Huddle page, where you start or join a team. Without a screen here (a server over"
+	say "SSH, a dev container), start Huddle with \`huddle up\` first:"
+	say "https://github.com/$REPO/blob/main/docs/workspaces.md says how to reach the page from your own browser."
 fi

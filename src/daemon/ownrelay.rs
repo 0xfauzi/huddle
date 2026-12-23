@@ -549,6 +549,11 @@ impl Daemon {
         }
     }
 
+    /// The TCP port teammates reach a relay on this computer at: the one it runs on, else the one it would take.
+    pub(super) fn relay_port(&self) -> u16 {
+        setting().map_or(relay::DEFAULT_PORT, |s| s.port)
+    }
+
     /// An address of this computer teammates may reach it at, to offer; none when it has none but its own.
     pub(super) fn relay_address(&self) -> Option<String> {
         setting()

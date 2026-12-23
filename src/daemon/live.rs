@@ -1064,14 +1064,28 @@ impl Daemon {
     /// Lets the terminal `conn` act in the live session `sel`, once the host confirms it in a window.
     pub(super) fn live_bind(self: &Arc<Self>, conn: u64, sel: Option<&str>) -> Result<ConfirmStarted> {
         let run = self.live_host_run(sel)?;
-        let text = ConfirmText {
-            action: format!("Let a page or terminal act for you in the live session of {}", run.label),
-            body: format!(
-                "Confirm only if the code below is the one your own Huddle page or `{CLI} live` terminal shows now. \
-                 It will then send prompts as you and allow Claude Code's permission requests in {}.",
-                run.label
-            ),
-            command: format!("{CLI} live {}", run.label),
+        // Asked for on a Huddle page, the window speaks of that page and the code it shows, not of a terminal.
+        let text = if self.web_has_page(conn) {
+            ConfirmText {
+                action: format!("Let this Huddle page act for you in the live session of {}", run.label),
+                body: format!(
+                    "Confirm only if the code below is the one your own Huddle page shows now, beside Let this page \
+                     act. That page will then send prompts as you and allow Claude Code's permission requests in {}. \
+                     Another page of yours that acted for you then only watches.",
+                    run.label
+                ),
+                command: super::confirm::ON_THE_PAGE.into(),
+            }
+        } else {
+            ConfirmText {
+                action: format!("Let a page or terminal act for you in the live session of {}", run.label),
+                body: format!(
+                    "Confirm only if the code below is the one your own Huddle page or `{CLI} live` terminal shows \
+                     now. It will then send prompts as you and allow Claude Code's permission requests in {}.",
+                    run.label
+                ),
+                command: format!("{CLI} live {}", run.label),
+            }
         };
         let id = run.session.clone();
         self.begin_confirm(
@@ -1907,6 +1921,14 @@ impl Daemon {
         }
         self.live_info(&run, &mut st);
         self.live_notice(&run, &mut st, "driver", because);
+    }
+
+    /// A guest of the live session `id` is gone, and not by pressing Leave: why, on the host's page (`guest`).
+    pub(super) fn live_guest_gone(&self, id: &str, text: String) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        self.live_info(&run, &mut st);
+        self.live_notice(&run, &mut st, "guest", text);
     }
 
     /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and

@@ -946,6 +946,11 @@ fn local(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
             );
         }
     }
+    utc(secs)
+}
+
+/// Seconds since the epoch as a UTC date and time.
+fn utc(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
     // Days since the epoch to a civil date (Howard Hinnant's algorithm).
     let (days, day) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let z = days + 719_468;
@@ -958,6 +963,12 @@ fn local(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     let y = yoe + era * 400 + i64::from(m <= 2);
     (y, m, d, (day / 3600) as u32, (day % 3600 / 60) as u32, (day % 60) as u32)
+}
+
+/// `ms` since the epoch as `YYYY-MM-DD HH:MM:SSZ`, in UTC: for a server's log, read by an operator anywhere.
+pub(crate) fn utc_stamp(ms: i64) -> String {
+    let (y, mo, d, h, m, s) = utc(ms.div_euclid(1000));
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}:{s:02}Z")
 }
 
 /// `ms` since the epoch as `HH:MM:SS`, local time where the system says what that is (UTC elsewhere).

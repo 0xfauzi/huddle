@@ -684,7 +684,13 @@ pub fn run_stream(args: &[String]) {
     });
     let mut s = Stream {
         exe: crate::util::current_exe().unwrap_or_else(|_| PathBuf::from("huddle")),
-        transcript: crate::claude::transcript_in(&config, &session_id),
+        // A new session writes its transcript where Claude Code does (projects/<folder, its signs as dashes>), so
+        // that Huddle can resume it, as it resumes a real one.
+        transcript: crate::claude::transcript_in(&config, &session_id).or_else(|| {
+            let dir = config.join("projects").join(cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-"));
+            let file = dir.join(format!("{session_id}.jsonl"));
+            (new && std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, "").is_ok()).then_some(file)
+        }),
         session_id,
         cwd,
         mode: arg("--permission-mode").unwrap_or_else(|| "default".into()),

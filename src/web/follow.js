@@ -26,7 +26,7 @@ const ago=ms=>{const m=Math.round(ms/MIN);return m<1?'less than a minute':m===1?
 const dur=m=>m===30?'half an hour':m===60?'an hour':m%60===0?`${NUM[m/60]?.toLowerCase()||m/60} hours`:`${m} minutes`;
 
 /* ================================================================ what Huddle says, kept here */
-let H=null,ROWS=[],HCUR=0,ACC=null,ACCAT=0,UP=null,polling=false,HKEY='';
+let H=null,ROWS=[],HCUR=0,ACC=null,ACCAT=0,ACCOK=0,UP=null,polling=false,HKEY='';
 const FOL=new Map();/* "person/sid" -> {person, sid, on, at, events, content, cur, until, host, ended, why, err, lostAt} */
 /* what this page remembers for the day: a process left running, the last hosting of a session (to draw its guests'
    strands cut where it ended), the driver's lease. It lives as long as the page: what a reload must keep is read again
@@ -55,7 +55,7 @@ const gaveWatch=s=>(ACC?.grants||[]).filter(g=>g.mine&&g.live&&g.right==='watch-
    then (they change through the window, rarely) */
 async function hloop(){if(polling)return;polling=true;let fails=0;
  for(;;){try{const want=!H?0:place()?4:12;/* the first answer at once: until it comes, the page cannot tell which screen a session belongs on */const r=await A.hosting(HCUR,want);fails=0;took(r)}catch(e){if(++fails>2&&H){H=null;changed()}await sleep(e.why==='missing'?60000:3000)}
-  if(Date.now()-ACCAT>(place()?8000:30000)){ACCAT=Date.now();A.access().then(a=>{const k=JSON.stringify(a.grants);if(k!==JSON.stringify(ACC?.grants)){ACC=a;changed()}else ACC=a}).catch(()=>{})}}}
+  if(Date.now()-ACCAT>(place()?8000:30000)){ACCAT=Date.now();const t0=ACCAT;A.access().then(a=>{ACCOK=t0;const k=JSON.stringify(a.grants);if(k!==JSON.stringify(ACC?.grants)){ACC=a;changed()}else ACC=a}).catch(()=>{})}}}
 /* Huddle here stopped and is back: whether the agent it started still runs is asked at once, not at the next long look */
 let HPEEK=0;const peekH=at=>{const n=Date.now();if(n-HPEEK<3000||n-(at||0)>120000)return;HPEEK=n;A.hosting(HCUR,0).then(took).catch(()=>{})};
 let LEFTK='';function took(r){/* a process left over came or went: whether the session can go live again is read again */{const k=(r.leftovers||[]).map(x=>x.session).join();if(k!==LEFTK){LEFTK=k;C.refetch?.(300)}}if(r.cursor<HCUR)ROWS=[];for(const x of r.rows||[])if(!ROWS.some(y=>y.id===x.id))ROWS.push(x);HCUR=Math.max(r.cursor||0,HCUR);if(r.up_since)UP=r.up_since;
@@ -330,11 +330,16 @@ function blackBox(M){const{sid,ag,label,lo,ht,now}=M,w=winNow(),err=UI.err?.sid=
 function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid===sid?UI.joinErr:null;
  /* a live session this page was in has just ended: why, in its own words, before anything else is offered */
  const le=liveEnd(M);if(le){const may=gotWatch(host,M.s)[0],at=le.at||now,why=le.why;
-  /* the right to watch was taken back or ran out: said as the live page said it, with no way back in that would be refused */
-  if(/grant ended/i.test(why))return box(`Since ${hm(at)}`,/taken back/.test(why)?`${host} took back your right to watch.`:/ran out/.test(why)?'Your right to watch ran out.':'Your right to watch ended.',[`You can read what you saw until you close this page. Nothing new comes to you, and nothing you write goes to ${ag}.`,err?.text]);
+  /* the right to watch was taken back or ran out: the session goes on without this person, so it did not end, and
+     nothing is offered that the right no longer allows (as the live page says it, page.js over 'out') */
+  const out=!le.restart&&/grant ended/i.test(why||'');
+  /* a right given again counts only as this page heard of it after the taking back: until then it asks at once */
+  const again=out&&may&&ACCOK>at+500;if(out&&!(ACCAT>at+500))ACCAT=0;
+  if(out)return box(`Since ${hm(at)}`,/taken back/.test(why)?`${host} took back your right to watch.`:/ran out/.test(why)?'Your right to watch ran out.':'Your right to watch ended.',
+   [`You can read what you saw until you close this page. Nothing new comes to you, and nothing you write goes to ${ag}.`,again&&M.s?.hosted?`${host} lets you watch it again: join it to go on.`:null,err?.text],again&&M.s?.hosted?btn('Join again',()=>joinIt(M),'k o'):null);
   const big=le.restart?`Huddle on this computer stopped at ${hm(at)}.`:/machine restarted|^Huddle on .* stopped/.test(why)?`Huddle on ${host}\u2019s computer stopped at ${hm(at)}.`:/ ended it$/.test(why)?`${host} ended it at ${hm(at)}.`:/^Claude Code exited|^Codex/.test(why)?`${ag} stopped on ${host}\u2019s computer.`:/stopped hosting|hosting ended/.test(why)?`${host} stopped hosting ${label}.`:'The live session ended.';
-  const sub=le.restart?`You left ${label} with it. What you saw stays on this page until you leave it.`:/machine restarted|^Huddle on .* stopped/.test(why)?`The live session ended with it. What you saw stays on this page until you leave it.`:/ ended it$/.test(why)?`What you saw stays on this computer for as long as your rule on This computer keeps the turns you were in.`:/^Claude Code exited|^Codex/.test(why)?`It stopped at ${hm(at)}, and the live session ended with it. What you saw stays on this page until you leave it.`:`The live session ended at ${hm(at)}. What you saw stays on this page until you leave it.`;
-  return box(`Since ${hm(at)}`,big,[sub,M.F?.on?`You still follow it: each step ${ag} takes shows here.`:null,M.s?.hosted?`${host} runs it live now: join it to go on.`:`When ${host} runs it live again, you can join it.`,err?.text],M.F?.on?lnk('Stop following',()=>unfollow(M.F)):may&&!M.s?.hosted?lnk('Follow it',()=>{follow(host,sid);C.redraw()}):null,M.s?.hosted?btn('Join again',()=>joinIt(M),'k o'):null)}
+  const sub=le.restart?`Your link to ${label} was lost with it, not what you saw: that stays on this page until you leave it.`:/machine restarted|^Huddle on .* stopped/.test(why)?`The live session ended with it. What you saw stays on this page until you leave it.`:/ ended it$/.test(why)?`What you saw stays on this computer for as long as your rule on This computer keeps the turns you were in.`:/^Claude Code exited|^Codex/.test(why)?`It stopped at ${hm(at)}, and the live session ended with it. What you saw stays on this page until you leave it.`:`The live session ended at ${hm(at)}. What you saw stays on this page until you leave it.`;
+  return box(`Since ${hm(at)}`,big,[sub,M.F?.on?`You still follow it: each step ${ag} takes shows here.`:null,M.s?.hosted?`${host} runs it live now: join it to go on.`:`When ${host} runs it live again, you can join it.`,err?.text],M.F?.on?lnk('Stop following',()=>unfollow(M.F)):may&&!M.s?.hosted&&!M.s?.end&&!/^Claude Code exited|^Codex/.test(why)/* nothing to follow once its agent stopped */?lnk('Follow it',()=>{follow(host,sid);C.redraw()}):null,M.s?.hosted?btn('Join again',()=>joinIt(M),'k o'):null)}
  if(j&&j.joined){
   /* the host left the team: the session ended with it, and there is nothing to join again */
   if((j.host_online===false||M.lost)&&HUD.state?.people?.length&&!HUD.state.people.includes(host))return box(hm(M.lost||now),`${host} left ${HUD.state?.team?.name||'the team'}, and ${label} ended with it.`,['What you saw stays on this page until you leave it.']);
@@ -405,7 +410,7 @@ function guestEnd(M,p){const{host,j,F}=M,dr=j?.driver,l=M.lanes.find(x=>x.p===p)
  const le=liveEnd(M);/* hosting again: that is what is true now */if(p===host&&le&&!M.s?.hosted)return{phrase:/ ended it$/.test(le.why)?`ended it at ${hm(le.at)}`:`hosted it until ${hm(le.at)}`,off:1};
  if(p===host)return{phrase:j?.joined?(dr&&dr!==host?'hosts it':'hosts it and drives'):M.lost?`not reached since ${hm(M.lost)}`:hosted?'hosts it':M.s?.end?(e0=>e0&&!/ ended it$/.test(e0.why)?`hosted it until ${hm(e0.at||M.s.end)}`:`ended it at ${hm(M.s.end)}`)(C.liveEnd?.(M.sid)):'drives',d:!dr||dr===host,off:!!M.lost};
  if(l.may)return{phrase:hosted?'may join':'may follow',off:1};
- if(p===me()){if(l.follow)return F?.ended?{phrase:`followed ${hm(F.at)} to ${hm(F.ended.at)}`,off:1}:{phrase:'follow'};
+ if(p===me()){/* the right to watch was taken back: nothing is followed any more, whatever the follow state says yet */if(le&&!le.restart&&/grant ended/i.test(le.why||'')&&!F?.ended)return{phrase:`watched until ${hm(le.at||M.now)}`,off:1};if(l.follow)return F?.ended?{phrase:`followed ${hm(F.at)} to ${hm(F.ended.at)}`,off:1}:{phrase:'follow'};
   if(l.to)return{phrase:`were in it ${hm(l.from)} to ${hm(l.to)}`,off:1};
   if(j?.you==='driver')return{phrase:driveUntil(j)?`drive until ${hm(driveUntil(j))}`:'drive now',d:1};
   const d0=M.drive.find(d=>d[1]===me()),d1=d0&&M.drive.find(d=>d[0]>d0[0]&&d[1]!==me());
@@ -525,7 +530,7 @@ S.dayWords=s=>{if(!H&&!ACC)return null;const sid=s.id,Hh=hostedOf(sid),Hs=hostab
  else if(s.mine&&Hs?.ok&&!s.live&&!s.end)out.push('. Only you see it in full. ',D.lnk('Host it',()=>HUD.nav.session(sid)));
  else if(s.mine&&!s.end/* what ended sends nothing more */){const fb=followedBy(s);if(fb.length)out.push(`. ${fb[0].p} follows it in full since ${hm(Math.max(fb[0].since,s.start||0))/* not before it began */}. `,D.lnk(`Take back ${fb[0].p}\u2019s right`,()=>A.revoke(fb[0].grant.id).then(r=>{C.say(r.said||'Taken back.');ACCAT=0}).catch(e=>C.say(e.message))))}
  else if(!s.live&&!s.end){const j=joinedOf(sid),g=gotWatch(s.person,s)[0];if(j?.joined)out.push('. You are in it. ',D.lnk('Open it',()=>HUD.nav.session(sid)));else if(g)out.push(`. You may watch it in full until ${hm(g.expires_at)}. `,D.lnk('Follow it',()=>{follow(s.person,sid);HUD.nav.session(sid)}))}
- if(haltOf(sid))out.push(' It stops at each tool call.');
+ if(haltOf(sid))out.push(out.length&&typeof out.at(-1)!=='string'/* after a link: its sentence ends first */?'. It stops at each tool call.':' It stops at each tool call.');
  return out.length?out:null};
 /* what waits for this person on the day, at the end of the strand, as the day draws the rest */
 S.dayWait=(w,s)=>{const sid=w.session,ag=C.agentName(s?.agent),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t),open=()=>HUD.nav.session(sid);
