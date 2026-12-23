@@ -19,6 +19,9 @@ session finds its way back by itself.
 - window: bob's messages to alice's agent are held for her. She passes one on, and closes Huddle's window without an
   answer: the page says so at once, with the buttons again. She passes it on again and answers: the page says what
   came of it at once, not at its next look.
+- typing: alice types a folder's full path for a new session while her page redraws often (as on a busy team, where
+  views change every few seconds; on a busy computer the typing itself is slow). What she typed is all there, and
+  "Start in <path>" names it whole (page_story's live part once read "Start in /tmp/h" under load).
 - missed: a page whose event stream is down at the moment Huddle restarts (a busy computer: the stream was being
   opened again, or the page was still loading) never hears the restart. It still comes back by itself, with the code
   it was given when it opened, instead of staying out with 403s.
@@ -336,7 +339,37 @@ def part_window():
     return P
 
 
-PARTS = {"window": part_window, "asleep": part_asleep, "relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
+def part_typing():
+    import page_sessions as PS
+    P = Part("typing", {"alice": "mbp", "bob": "xps"})
+    try:
+        S.team_cli(P)
+        code = S.checkout(P, "alice")
+        PS.project_cli(P, code)
+        P.open_huddle("alice")
+        P.see("alice", "New session", ms=30000)
+        P.click("alice", "a folder")
+        P.see("alice", "Check it", ms=20000)
+        # the page redraws every 40 ms while the field has the focus (a view that changes, many times over)
+        ev(P, "alice", "window.__r=setInterval(()=>{if((document.activeElement?.dataset?.k||'').startsWith('f:Another'))"
+                       "HUD.core.redraw()},40);true")
+        try:
+            P.fill("alice", "Another folder, as its full path", code)
+        finally:
+            ev(P, "alice", "clearInterval(window.__r);true")
+        got = ev(P, "alice", "document.querySelector('[data-k=\"f:Another folder, as its full path\"]')?.value")
+        P.check("all of what alice typed is in the field", got == code, f"{got!r} != {code!r}")
+        P.click("alice", "Check it")
+        P.see("alice", f"Start in {code}", ms=10000)
+        P.check("and the button names the whole path", True)
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"typing": part_typing, "window": part_window, "asleep": part_asleep, "relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)

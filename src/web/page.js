@@ -291,7 +291,10 @@ function morph(a,b){const M=$('#map');let n=0;for(const[k,p]of a){const q=b.get(
 /* ---------- one draw ---------- */
 let drawnKey='';
 function draw(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$('#p9').hidden=false;heads();HUD.screens[PLACE].draw(resize);return}$('#p9').hidden=true;if(!VIEW){$('#proj').hidden=false;$('#proj').replaceChildren(h('p',{cls:'none pad'},DOWN?'Huddle on this computer has stopped.':'Reading what Huddle keeps\u2026'));return}
- if(U.level==='project'||!U.sid)return project(resize);
+ /* the project view is drawn anew on each change: a field being typed in keeps the focus and the caret (a change while a
+    person types, on a busy team or a busy computer, used to drop the rest of what they typed) */
+ if(U.level==='project'||!U.sid){const a=document.activeElement,k=a?.dataset?.k,sel=k&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;project(resize);
+  if(k&&!a.isConnected){const n=$('#proj').querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}return}
  if($('#msg'))DRAFT.set(S?.sid,$('#msg').value);
  S=model(U.sid);if(!S.turns.some(t=>t.id===U.sel))U.sel=S.turns.at(-1)?.id||null;if(!U.sel&&U.level!=='session')U.level='session';
  if(S.st!=='view'||!CODES.has(S.sid)){}
