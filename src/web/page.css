@@ -121,7 +121,7 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 #next{display:flex;flex-direction:column;justify-content:flex-end;padding-top:22px;padding-bottom:8px}#next .key{font-size:13px;color:var(--mid)}
 #next textarea{width:100%;height:64px;min-height:64px;max-height:40vh;border:0;box-shadow:inset 0 -2px var(--mine);transition:box-shadow .18s;caret-color:var(--mine);background:none;resize:none;font-size:23px;line-height:26px;letter-spacing:-.025em;font-weight:500;padding:0 0 12px;border-radius:0;outline:none}#next textarea:focus{box-shadow:inset 0 -5px var(--mine)}
 #next textarea::placeholder{color:var(--mid);opacity:1}
-#next .act{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+#next .act{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}#next .act #send{flex:none}
 #next .act .key{white-space:nowrap}#next .act #stopc{margin-left:auto;margin-right:6px;white-space:nowrap;font-size:13px;color:var(--mid)}
 .k{min-height:40px;padding:8px 15px;background:var(--ink);color:var(--inv);font-weight:600;border-radius:20px;line-height:1.2;white-space:nowrap}
 .k.o{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
