@@ -1360,6 +1360,10 @@ header:has(#waits:not([hidden])) h1{white-space:nowrap}
 /* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
 .all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}
 .did9 .all9{font-weight:400;color:var(--mid);margin-top:4px}
+/* (live lane, last round) the New session row: the folder and the sentence's full stop stay on one line; a long path breaks
+   inside the folder's link, never before the stop. A typed folder is never cut: its field wraps and grows line by line. */
+.fs9{white-space:nowrap}.fs9 .pick{white-space:normal;max-width:calc(100% - .4em);text-align:inherit;overflow-wrap:anywhere}
+textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
 
 /* back lane, last round: an Earlier row opens its session (its name an underlined word, in the row's own type); what came back into a box */
 .was b .was9{font:inherit;color:var(--ink);text-decoration-color:var(--bar)}

@@ -46,7 +46,9 @@ D.num=(val,label,onSave,o={})=>{const was=String(val),d=D.numDraft[label];let do
  i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){commit();i.blur()}};i.onchange=commit;return i};
 /* a field, typed where its words will live */
 const FULL=new Set();
-D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);
+D.field=(cls,label,o={})=>{const i=h(o.wrap?'textarea':'input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label,rows:o.wrap?'1':null});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(o.enter||o.wrap)){e.preventDefault();o.enter?.()}};if(o.input)i.oninput=()=>o.input(i.value);
+ /* o.wrap: one line of text that is never cut (a long path): it wraps and the field grows with it; a line break pasted is a space */
+ if(o.wrap){const fit=()=>{if(/[\r\n]/.test(i.value)){const c=i.selectionStart;i.value=i.value.replace(/[\r\n]+/g,' ');i.selectionStart=i.selectionEnd=c;o.input?.(i.value)}i.style.height='auto';i.style.height=i.scrollHeight+'px'};i.addEventListener('input',fit);requestAnimationFrame(fit);new ResizeObserver(()=>{i.style.height='auto';i.style.height=i.scrollHeight+'px'}).observe(i)}
  /* at its last letter the field says so, under it, instead of dropping what is typed or pasted after it without a word
     (the field may be drawn again at each letter: which fields are full is kept by their label) */
  if(o.max){const said=()=>i.parentElement?.querySelector(`:scope>.max9[data-for="${CSS.escape(label)}"]`),show=on=>{let m=said();if(on&&!m&&i.parentElement){m=h('small',{cls:'max9','data-for':label,role:'status'},`${o.max} letters at most: what comes after is not kept.`);i.after(m)}else if(!on&&m)m.remove()},
