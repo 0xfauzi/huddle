@@ -89,7 +89,8 @@ fn a_launch_is_claimed_only_from_the_file() {
         Err(StatusCode::FORBIDDEN)
     );
     assert_eq!(ask(Method::POST, "/claim", &[HOST, ("origin", "null"), JSON]), Err(StatusCode::FORBIDDEN));
-    assert_eq!(ask(Method::GET, "/claim", &[HOST]), Err(StatusCode::METHOD_NOT_ALLOWED));
+    // A reload of the page, or its address in another tab: the again page, which holds no secret.
+    assert_eq!(ask(Method::GET, "/claim", &[HOST]), Ok(Route::Again));
     assert_eq!(ask(Method::POST, "/claim", &[("host", "localhost:41234"), form]), Err(StatusCode::FORBIDDEN));
 }
 
@@ -318,6 +319,20 @@ fn the_page_never_reads_text_as_html() {
     for (_, t) in files.iter_mut() {
         for shown in ["write http:// before its address", "reach it with http:// over", "or http://10.0.0.5:3340 on"] {
             *t = t.replace(shown, "(words)");
+        }
+    }
+    // One record in the tab's own store, and only in api.js: the code a page comes back with after a reload, valid
+    // for as long as the page's token (web.rs, again_page). Each use of it is named, so that any other stands out.
+    for (n, t) in files.iter_mut() {
+        if *n == "api.js" {
+            for kept in [
+                "sessionStorage.getItem('huddle.again')",
+                "sessionStorage.removeItem('huddle.again')",
+                "sessionStorage.setItem('huddle.again',",
+            ] {
+                assert!(t.contains(kept), "api.js no longer has {kept}: drop it from this test");
+                *t = t.replace(kept, "(the tab's record)");
+            }
         }
     }
     files.push(("page.html", PAGE_HTML.into()));
