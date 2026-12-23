@@ -246,21 +246,21 @@ def part_checks():
                 and "git push" not in body and "huddle-approval-record" in body, (r, body[:200]))
         place(P, "carol", "computer")
         press(P, "carol", "The record of approvals")
+        # checked in place under the record, as ?p9=record-check
         press(P, "carol", "Check a copy someone sent you")
-        P.check("carol: the place to check a record", has(P, "carol", "Check a record someone sent you"), P.text("carol")[:500])
-        P.B("upload", "carol", text="choose it", path=copy)
-        P.check("carol checks it from the file: alice's record holds, one refusal in it",
-                has(P, "carol", "alice\u2019s record holds") and "1 refused" in P.text("carol"), P.text("carol")[:800])
-        P.check("and is told its commands were left out by alice", "commands were left out" in P.text("carol"), P.text("carol")[:900])
+        P.check("carol: the place to check a record", has(P, "carol", "Choose the file"), P.text("carol")[-700:])
+        P.B("upload", "carol", text="Choose the file", path=copy)
+        P.check("carol checks it from the file: alice's record checks out, its one request in it",
+                has(P, "carol", "It checks out.") and "1 request" in P.text("carol"), P.text("carol")[-900:])
+        P.check("and is told its commands were left out", "commands were left out" in P.text("carol"), P.text("carol")[-900:])
         words(P, "carol", "a record that holds")
         P.shot("carol", "record-holds")
         bad = os.path.join(P.D, "alice-record-changed.json")
         with open(bad, "w") as f:
             f.write(body.replace("not to main", "fine by me"))
-        press(P, "carol", "Check another file")
-        P.B("upload", "carol", text="choose it", path=bad)
-        P.check("a changed copy does not hold, and the page says which row", has(P, "carol", "does not hold")
-                and "Row " in P.text("carol"), P.text("carol")[:800])
+        P.B("upload", "carol", text="Choose another file", path=bad)
+        P.check("a changed copy does not check out, and the page says what", has(P, "carol", "It does not check out."),
+                P.text("carol")[-900:])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
