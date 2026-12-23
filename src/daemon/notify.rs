@@ -5,10 +5,9 @@
 
 use super::{Daemon, log};
 use crate::{agent, proto::Message, util};
-use std::{
-    process::{Command, Stdio},
-    time::{Duration, Instant},
-};
+use std::process::{Command, Stdio};
+#[cfg(all(unix, not(target_os = "macos")))]
+use std::time::{Duration, Instant};
 
 /// Older than this (it waited in an outbox while this machine was off), it no longer pops up.
 const STALE_MS: i64 = 15 * 60 * 1000;
