@@ -551,7 +551,7 @@ function get(c, url, q) {
     case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
     case '/api/approvals': return { inbound: [], outbound: [] };
     case '/api/record': return { v: 1, kind: 'huddle-approval-record', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
-    case '/api/record/rows': return { count: W.recordCount || 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, hours: recHours(), rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
+    case '/api/record/rows': return { count: W.recordCount || 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, hours: recHours(), rows: W.record.map((r, i) => ({ agent: 'claude-code', id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
     // rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks")
     case '/api/access': return t ? access(c, q.person) : no('This computer is in no team yet.');
     case '/api/keys': return { machine: c.machine, machine_key: 'cd'.repeat(32), team: t?.name || null, team_key: t ? 'ef'.repeat(32) : null, serve: t ? 'huddle relay serve --team ' + 'ef'.repeat(32) : null };

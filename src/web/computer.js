@@ -160,7 +160,7 @@ function agentsLay(box){box.replaceChildren();
       clear of the strand's start and of now, so it is seen whole */
    const end=stop!=null?stop-3:c.nowX,BW=9;let x0=from;
    const work=sp.filter(s=>s.last>=c.T0).map(s=>{let a=c.X(s.start),b=live(s)&&!broke?null:c.X(s.last);const xs=(s.turns||[]).filter(t=>t>=c.T0).map(c.X),thin=(b??end)-a<2*BW;
-    if(xs.length&&!thin)return{a,b,xs};
+    if(xs.length&&!thin)return{a,b,xs:/* a prompt at the strand's very start keeps its whole bell, clear of the end (in the middle of a strand too short for that) */xs.map(x=>Math.max(x,from+Math.min(2.4*BW,(end-from)*.55)))};
     /* shorter than its own swell (with prompts or none), it keeps one whole: the session's weight over 2 x 9 px with
        soft shoulders, ending before the fall and with a hair between it and the strand's pin */
     const m=Math.max(Math.min(Math.max(a,from+2.4*BW),end-2.4*BW),c.tx0+2.4*BW);x0=Math.min(x0,m-2.4*BW);
@@ -343,7 +343,7 @@ function listed(all){const out=[],agents=new Map(),worst=(a,b)=>({problem:0,unkn
   if(/^helper$/i.test(t)&&/window/i.test(c.section||'')){out.push({c,state:c.state,title:c.state==='ok'?'Windows can open here':'Huddle\u2019s window cannot open here',line:c.state==='ok'?'For codes and approvals.':sentence(d)});continue}
   if(/^local-network discovery$/i.test(t)){out.push({c,state:c.state,title:'Teammates on this network find this computer',line:sentence(d)==='On.'?'Huddle looks for them here.':sentence(d)});continue}
   if(/^udp port$/i.test(t)){out.push({c,state:c.state,title:c.state==='ok'?'Teammates can reach this computer':'Teammates cannot reach this computer',line:sentence(d.replace(/\s*\(random\)/,', chosen when Huddle started').replace(/^UDP port/,'On port'))});continue}
-  out.push({c,state:c.state,title:name(t),line:sentence(d)+(c.state==='unknown'?' Huddle could not check this.':'')})}
+  out.push({c,state:c.state,title:name(t),line:sentence(d)+(c.state==='unknown'&&!/could not (be )?check/i.test(d)?' Huddle could not check this.':'')})}
  for(const a of out.filter(r=>r.name)){a.c=a.bad||a.c;a.title=a.state==='problem'?(/trusted/.test(a.c.title)?`${a.name} does not run Huddle\u2019s hooks yet`:`${a.name} lost part of Huddle`):a.state==='unknown'?`${a.name}: not all could be checked`:`${a.name} has Huddle`;a.line=a.state==='problem'?problemSaid(a.c)[0]:'Tools and hooks in place.'}
  return out}
 function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2',{cls:'h9b'},'Every check'));

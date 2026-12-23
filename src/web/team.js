@@ -215,7 +215,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  if(away&&!big)grey.push(`${away.name} has been away since ${hm(away.last)}.`);
  const long=ps.filter(p=>!p.online&&p.last&&p.last<K.midnight(M.now)-DAY).sort((a,b)=>a.last-b.last)[0];
  if(long&&!big){const d=Math.round((K.midnight(M.now)-K.midnight(long.last))/DAY);grey.push(d>=6&&d<=8?`${long.name} has been away for a week.`:`${long.name} has been away since ${sinceDay(long.last)}.`)}
- if(!black.length&&M.young&&ps.length===1&&!ps[0].solos.length){const b=ps[0],mj=M.people.find(p=>p.me)?.joined||0,first=b.joined<=mj,at=first?mj:b.joined,dw=sinceDay(at),when=dw===hm(at)?'':dw==='yesterday'?' yesterday':' on '+dw;
+ if(!black.length&&M.young&&ps.length===1&&!ps[0].solos.length){const b=ps[0],mj=M.people.find(p=>p.me)?.joined||0,first=b.by===me?false:M.people.find(p=>p.me)?.by===b.name||b.joined<mj,at=first?mj:b.joined,dw=sinceDay(at),when=dw===hm(at)?'':dw==='yesterday'?' yesterday':' on '+dw;
   const shared=M.projs.some(q=>q.people?.some(x=>x.name===b.name));
   /* seen by the one who came in: they joined the founder, not the other way round */
   /* what the two did since, as far as it is true: a session together today, one of yours, or none yet */

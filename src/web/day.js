@@ -312,5 +312,5 @@ async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.t
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=()=>HUD.nav.place('newproj');
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
-S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;C.redraw()};
+S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;/* the row is folded while a panel is open: the panel gives way to it */C.side()?C.closeSide():C.redraw()};
 }

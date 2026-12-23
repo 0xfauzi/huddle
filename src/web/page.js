@@ -824,7 +824,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
    tops=[...cv.querySelectorAll(':scope>section.sess>.lb>*')].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>r.top-c0),d=tops.length?ax+20-Math.min(...tops):0;
   if(d>0.5){for(const g of cv.querySelectorAll(':scope>section.sess'))for(const e of g.children)e.style.top=parseFloat(e.style.top)+d+'px';for(const id in Y)Y[id]+=d;for(const r of RW)r.y+=d;cv.style.height=parseFloat(cv.style.height)+d+'px'}}
  /* narrow: a row's words can be taller than the room guessed for them; each row then starts below the one before */
- if(n&&sm){let shift=0,end=12;const c0=cv.getBoundingClientRect().top,box=e=>{const r=e.getBoundingClientRect();return[r.top-c0,r.bottom-c0]};
+ if(n&&sm){let shift=0,end=12;const box=e=>{/* where the day stands now: the browser may scroll while its rows move */const c0=cv.getBoundingClientRect().top,r=e.getBoundingClientRect();return[r.top-c0,r.bottom-c0]};
   /* within a row, the words above and below keep 12 px or more from what is drawn (a wait bar, a ring on an outer lane), as the other rows do */
   for(const g of cv.querySelectorAll(':scope>section.sess')){const sv9=g.querySelector(':scope>svg'),lb=g.querySelector(':scope>.lb'),en=g.querySelector(':scope>.en');let bb=null;try{bb=sv9?.getBBox()}catch(e){}if(!bb||!bb.height)continue;const t9=parseFloat(sv9.style.top);
    if(lb)lb.style.top=Math.min(parseFloat(lb.style.top),t9+bb.y-12)+'px';if(en)en.style.top=Math.max(parseFloat(en.style.top),t9+bb.y+bb.height+12)+'px'}
