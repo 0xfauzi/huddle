@@ -236,7 +236,7 @@ body.bare header{display:none}
 .rt9 b{font-weight:600}.rt9 span{color:var(--mid)}
 .tl9{list-style:none;margin:26px 0 0;padding:0}.tl9 li{display:grid;grid-template-columns:34px 1fr;gap:4px 0;padding:10px 0;font-size:16px;line-height:22px}
 .tl9 li svg{margin-top:7px}.tl9 li>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.tl9 li b{font-weight:600}.tl9 li span{color:var(--mid)}
-#side9{position:fixed;right:28px;top:76px;bottom:24px;width:360px;overflow:auto;background:var(--bg);z-index:4;padding:0 4px 16px;scrollbar-width:thin}
+#side9{position:fixed;right:24px;top:76px;bottom:24px;width:368px;overflow:auto;background:var(--bg);z-index:4;padding:0 4px 16px;scrollbar-width:thin}
 #side9 h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 60px 6px 0;outline:none;overflow-wrap:anywhere}
 #side9 h3,#side h3.h9{font-size:16px;font-weight:600;margin:28px 0 6px}
 #side9 .shut{float:right;font-size:15px;color:var(--mid);text-decoration:underline;text-underline-offset:3px;line-height:25px}
@@ -512,7 +512,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tg .tm-r .nm{position:relative}
 .tg .tm-r .nm::after{content:"";position:absolute;left:50%;transform:translateX(-50%);width:max(calc(100% + 12px),30px);top:-3px;bottom:-3px}
 @media(max-width:559px){.tg .tm-r .nm::after{width:max(calc(100% + 16px),44px);top:-11px;bottom:-11px}
- #team .k,#side9 .k{min-height:44px}#side9 .shut{min-height:44px}
+ /* a pill keeps its 34 or 40 px; the place to press reaches 44 px around it, unseen */
+ #team .k,#side9 .k,#side9 .shut{position:relative}#team .k::after,#side9 .k::after,#side9 .shut::after{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}#side9 .k.s::after{top:-5px;bottom:-5px}#side9 .shut::after{top:-10px;bottom:-10px}
  .tg .tm-sn::after{top:-13px;bottom:-13px}
  .tm-acts .lnk,#side9 .lnk,.tg-next .lnk{display:inline-block;padding:11px 0;margin:-11px 0}}
 .tg-next.flow{position:static;margin:28px 0 0;max-width:560px}
@@ -530,6 +531,20 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tg-jl b{font-weight:600;color:var(--ink)}
 span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important;font:inherit!important;margin:0!important}
 
+/* Team's panel: the window's code as the prototype sets it (design3 code9): the code large, the line to type it bold
+   and the line of what it says under it, the word to hide it on its own row */
+#side9 .wc{display:block;padding:0}
+#side9 .wc strong{display:block;font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}
+#side9 .wc p{font-size:15px;line-height:21px;max-width:56ch}#side9 .wc p b{font-weight:600;margin-bottom:6px}
+#side9 .wc p .lnk{display:table;margin-top:14px}
+@media(max-width:559px){#side9 .wc strong{font-size:48px}}
+/* compare words: three columns of words, each after its number (design3 .words) */
+#side9 .words9{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0;list-style:none;font:500 19px/25px Spline,monospace}
+#side9 .words9 i{font-style:normal;color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
+#side9 .keys9>div>span:first-child{color:var(--ink)}
+/* invite's drawings: who came in through this computer, the one the words are for, your other computers */
+.adm9{position:relative;margin:10px 0}.adm9 .tm-ink{position:absolute;left:0;top:0;overflow:visible}
+.adm9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap;max-width:146px;overflow:hidden;text-overflow:ellipsis}.adm9 .kl b{color:var(--ink);font-weight:600}
 /* ---------- the session: later additions ---------- */
 /* what was run and failed or stopped: the same size and place as what worked (.bad is a refusal's sentence elsewhere) */
 .ran .bad,.did-l .bad{font-size:inherit;line-height:inherit;margin:0;max-width:none}
@@ -949,7 +964,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media (max-width:560px){
  #p9 .lnk,#p9 .rg-cl,#p9 .rg-pn,#p9 .pick,#p9 .nm{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}
  #p9 .nm,#p9 .rg-pn{min-width:44px}
- #p9 .k{min-height:44px}
+ /* a pill keeps its 34 or 40 px (THEME 5); the place to press grows to 44 px around it, unseen */
+ #p9 .row9>.k,#p9 .row9>.nw9b{position:relative}#p9 .row9>.k::after{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}
  #side9 .shut{padding:10px 0 10px 14px;margin:-10px 0}
  .rg-stage .nm{min-height:44px;display:inline-flex;align-items:center}
  .rg-lines{font-size:12px;line-height:18px}.rg-lines p{padding-left:0;text-indent:0}.rg-lines .st{width:auto;margin-right:1ch}.rg-lines .fx{padding-left:2ch}

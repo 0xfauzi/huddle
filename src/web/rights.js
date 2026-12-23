@@ -528,8 +528,79 @@ R.reach9=(w,machines)=>{const s=pst(w);if(!s.reach)return null;const out=[];
  else out.push(R.reach(machines.map(m=>({name:m.name})),s.reach.res,{width:PW(),who:w,me:C.me()}));
  out.push(s.reach.state==='trying'?D.say('Huddle dials each one from here and waits up to 10 seconds.','m'):s.reach.res?D.say(`Asked at ${hm(s.reach.res.at||Date.now())}.`,'m'):null);
  return out};
-/* in Team's panel: the rights, the giving sentence and the messages (team.js puts them first) */
+/* the rights today as bars, the giving sentence and the messages, as "Who may do what" shows a person */
 R.person=(S9,w,o={})=>{S9.push(...personParts(w,o))};
+/* ---------- Team's person panel, in the agreed order (design3 rightsBlock): what they may do in your sessions, each
+   with Take back; Give X more, which opens the sentence; what you may in theirs, each with Drop; how their agents'
+   messages are handled here. Read from GET /api/access, as the bars are: everything they can do, this does. ---------- */
+const RWT={'watch-full':'Watch your sessions in full','drive':'Drive your sessions when you let them','approve':'Approve commands'};
+const RGT={'watch-full':'Watch in full','drive':'Drive when they let you','approve':'Approve commands'};
+const VT9=[['watch-full','watch in full'],['approve','approve commands'],['drive','drive when you allow it']];
+const LEN9=A=>{const mx=A.max_hours||8;return[[.5,'30 minutes'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours']].filter(l=>l[0]<mx).concat([[mx,`${C.plural(mx,'hour')}, the longest you allow`]])};
+/* a right's place in the list: the project for every session in it, else the session by its name, in its project */
+const place9=g=>g.session?`${where(g)} in ${g.project}`:g.project;
+/* given while a computer of theirs was away: it learns it when it is back (design3 offline) */
+const notYet9=(g,ms)=>{const got=new Set((g.to||[]).map(x=>String(x).replace(/ \(.*\)$/,''))),off=(ms||[]).filter(m=>!m.online&&!got.has(m.name)).map(m=>m.name);
+ return off.length?`. Given ${hm(g.issued_at)}: ${C.list(off)} ${off.length>1?'learn':'learns'} it when ${off.length>1?'they are':'it is'} back.`:''};
+R.teamRights=(S9,w,o={})=>{
+ const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}
+ const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
+ const A=s.A,giving=!!o.giving,notYet=g=>notYet9(g,o.machines);
+ S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(D.say(s.err||'Reading\u2026','m'));return}
+ const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
+ const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
+ const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;C.say(said);await personLoad(w);o.changed?.()};
+ const take=async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));await after(r,takeWords(g,r,me))};
+ S9.push(gave.length?h('ul',{cls:'l9'},gave.map(g=>h('li',{},h('div',{},h('b',{},RWT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}${notYet(g)}`)),D.lnk('Take back',()=>take(g),{'aria-label':`Take back: ${RWT[g.right]||g.right}, ${place9(g)}`})))):D.say(giving?'Nothing yet.':'Nothing.','m'));
+ const lateWords=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&ui.late[g.id]).map(g=>R.late(late(g))).filter(Boolean);
+ if(s.said)S9.push(D.done(s.said));
+ if(lateWords.length)S9.push(D.say(lateWords.join(' '),'m'));
+ /* giving: one sentence, each choice in it a pick (design3 give) */
+ if(giving){const gv=s.give||(s.give={right:'watch-full',project:a.projects?.[0]||null,session:null,hours:1}),cd=D.code('rpgive:'+w),fixed=!!cd;
+  if(!a.projects?.includes(gv.project))gv.project=a.projects?.[0]||null;
+  const ss=(A.sessions||[]).filter(x=>!x.end&&(x.projects||[]).includes(gv.project)).sort((x,y)=>(y.live-x.live)||(y.last_at-x.last_at));
+  if(gv.session&&!ss.some(x=>x.id===gv.session))gv.session=null;
+  const sn=id=>sname(ss.find(x=>x.id===id))||'one session',lens=LEN9(A),lenW=(lens.find(l=>l[0]===gv.hours)||[0,C.plural(gv.hours,'hour')])[1];
+  const P=(v,opts,on,lab)=>fixed?h('b',{},v):D.pick(v,opts,on,lab),clear=()=>{gv.err=null};
+  S9.push(h('h3',{},`Give ${w} more`));
+  if(gv.said){S9.push(D.done(gv.said),D.row(D.lnk(`Give ${w} more`,()=>{s.give=null;C.redraw()}),D.lnk('Done',()=>{s.give=null;o.back?.()})));return}
+  if(!a.can_give&&a.why_not){S9.push(D.say(a.why_not.words,'m'),D.row(a.why_not.kind==='words'&&o.compare?D.btn(`Compare words with ${w}`,o.compare,'k o'):null,D.lnk('Not now',()=>{s.give=null;o.back?.()})))}
+  else if(!gv.project){S9.push(D.say(`You and ${w} are in no project together. A right is over sessions in a project you share.`,'m'),D.row(D.lnk('Not now',()=>{s.give=null;o.back?.()})))}
+  else{S9.push(h('p',{cls:'give'},'Let ',w,' ',P(Object.fromEntries(VT9)[gv.right],VT9,v=>{clear();gv.right=v;C.redraw()},'May do what'),' in ',
+    P(gv.project,a.projects.map(p=>[p,p]),v=>{clear();gv.project=v;gv.session=null;C.redraw()},'Project'),', ',
+    P(gv.session?`${sn(gv.session)} only`:'every session',[[null,'every session'],...ss.map(x=>[x.id,`${sname(x)||x.name} only`])],v=>{clear();gv.session=v;C.redraw()},'Sessions'),', for ',
+    P(lenW,lens,v=>{clear();gv.hours=v;C.redraw()},'For how long'),'.'));
+   if(gv.err)S9.push(D.bad(gv.err));
+   if(cd)S9.push(D.wcode(cd.code,`The window says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
+   else{const limit=A.windows&&A.windows.ok===false&&A.windows.free_at;
+    S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
+     const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
+      if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
+      else{gv.closed=true;gv.err=st2.state==='unavailable'&&st2.message?st2.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+     if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
+     D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
+ else S9.push(D.row(a.can_give||!a.why_not?D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}):null,gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null),
+  !a.can_give&&a.why_not&&!o.asking?D.say(a.why_not.words,'m'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
+ o.after?.(S9);
+ if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
+ msgs9(S9,w,s,A,a,me)};
+function msgs9(S9,w,s,A,a,me){
+ /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
+ const PW9={accept:'delivered to your agents',hold:'held for you',refuse:'refused'},pol=a.inbound||A.inbound_default||'hold',pcd=D.code('rpol:'+w);
+ const opts=[['accept','delivered'],['hold','held for you'],['refuse','refused']].filter(x=>!(HUD.state?.window?.ok===false&&x[0]==='accept'&&pol!=='accept'));
+ const ch=pcd?null:D.pick('Change',opts,async v=>{if(v===pol)return;s.polSaid=null;s.polAsk=v;
+  const r=await ask('rpol:'+w,API.inbound(w,v),async()=>{await personLoad(w);const now=s.A.people.find(p=>p.person===w);s.polSaid=now&&now.inbound===v?`From now on they are ${PW9[v]}.`:null;C.redraw()});
+  if(r.ok&&!r.confirm){s.polSaid=r.said||(v==='hold'?`From now on what ${w}\u2019s agents send waits for you.`:v==='refuse'?`From now on it is refused, and ${w}\u2019s agent is told.`:`From now on they are ${PW9[v]}.`);await personLoad(w)}else C.redraw()},`Messages from ${w}\u2019s agents`);
+ ch?.querySelector('button')?.setAttribute('aria-label',`Messages from ${w}\u2019s agents: ${PW9[pol]}. Change`);
+ const held=a.held||0;
+ /* "as for everyone but eli": who has a choice of their own that differs */
+ const but=A.people.filter(p=>p.person!==w&&p.inbound_own&&p.inbound!==pol).map(p=>p.person);
+ S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},R.cap(PW9[pol]),a.inbound_own?'. ':`, as for everyone${but.length?' but '+C.list(but):''}. `,ch),
+  held?D.say(held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
+ if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
+ else if(s.polSaid)S9.push(D.done(s.polSaid))}
+/* the held message's panel on Team: how that person's agents' messages are handled here */
+R.teamMsgs=(S9,w)=>{const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}if(!s.A)return;msgs9(S9,w,s,s.A,s.A.people.find(p=>p.person===w)||{},me)};
 /* here, beside Who may do what: the person, as on Team */
 function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.me,S9=[];
  if(!p){ui.panel=null;return null}
