@@ -166,7 +166,7 @@ G.draw=(M,o)=>{
   R[r.id]={r,B,members}}
 
  /* ---- each person's own strand, sampled from left to right, where no braid draws it ---- */
- const strand={},obs=[];
+ const strand={},obs=[],bars=[];/* bars: the black bars drawn, which nothing may cover */
  const ribbon=(pts,col,g,flat,who,cls)=>{if(pts.length<2)return null;const e=sv('path',{d:D.ribbonPath(pts,{flat}),style:`fill:${col}`,class:'tm-s'+(cls?' '+cls:'')});e.dataset.who=who||'';g.append(e);
   /* a second cue where colour alone cannot part two rows: the hair is broken, a swell stays a whole bell */
   const pat=D.LOOK[who]?.pat||0;if(pat){let run=[];const out=()=>{if(run.length>1)brk('M'+run.map(z=>`${z.x.toFixed(1)} ${z.y.toFixed(1)}`).join('L'),pat,g);run=[]};
@@ -183,7 +183,7 @@ G.draw=(M,o)=>{
   if(!histW&&M.young)p.hist.forEach(r=>{for(const[f,t]of r||[]){if(f<c.T0)continue;const a=X(f),b=Math.max(X(t),a+HW);gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+1])}});
   if(histW)p.hist.forEach((r,i)=>{if(!r)return;for(const[f,t]of r){if(xl!=null&&c.XD(f)>xl)continue;const a=Math.max(c.XD(f),xs),b=Math.max(c.XD(t),a+HW*.9);
     gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+4])}
-   for(const[f,t]of p.tog[i]||[]){const a=Math.max(c.XD(f),xs);gMid.append(D.under(a,c.XD(t),yh,{M:MH,h:HW,me}))}});
+   for(const[f,t]of p.tog[i]||[]){const a=Math.max(c.XD(f),xs),b=Math.min(c.XD(t),xl??1e9);if(b-a<2)continue;gMid.append(D.under(a,b,yh,{M:MH,h:HW,me}))}});
   if(fresh){strand[n]=[];continue}/* someone who has just joined: their thread comes from whoever let them in (below) */
   /* today: a hair that swells over each session's work; your own session is the full thick band */
   const pts=[],x0=Math.max(xs,todayX0-ramp);
@@ -207,11 +207,13 @@ G.draw=(M,o)=>{
   for(const[pc,f0,f1]of pieces){const flat=f0&&f1?'both':f0?'start':f1?'end':'';ribbon(pc,col,gMid,flat,n)}
   /* your own session: a fine seam across the band where a request went in */
   if(mine)for(const s of p.solos){const a=X(s.start)+ramp,b=Math.min(s.end!=null?X(s.end):nowX,nowX)-3;let last=-1e9;for(const t of s.turns||[]){const x=X(t);if(x<a||x>b||x-last<3.5||cut.some(([u,v])=>x>u&&x<v))continue;gTop.append(D.turn(x,yh,BG,{M:MH}));last=x}}
-  if(xl!=null){const aw=D.away(Math.max(xl,xs+4),yh,n,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
+  /* away where they began (joined and last seen the same day): the ring alone stands there, no pin fused into it */
+  const ringOnPin=xl!=null&&xj>0&&xl-xs<2*MH.ring+MH.ringW+3;
+  if(xl!=null){const aw=D.away(Math.max(xl,xs+(ringOnPin?0:4)),yh,n,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
   if(xr!=null&&!(span[n]||[]).length)gTop.append(D.cut(xr,yh,{half:9}));
-  if(xj>0)gTop.append(D.pin(xs,yh,n,{M:MH}));
+  if(xj>0&&!ringOnPin)gTop.append(D.pin(xs,yh,n,{M:MH}));
   /* a computer let in since you compared words: a black bar on the day it came */
-  for(const m of p.machines||[])if(m.compared===false&&p.machines.some(z=>z.compared)&&m.joined>c.days[0].at&&histW){const x=c.XA(m.joined);gTop.append(D.wait(x,yh,{M:MH,hw:11-MH.waitOver,w:5}))}}
+  for(const m of p.machines||[])if(m.compared===false&&p.machines.some(z=>z.compared)&&m.joined>c.days[0].at&&histW){const x=c.XA(m.joined);gTop.append(D.wait(x,yh,{M:MH,hw:11-MH.waitOver,w:5}));bars.push({x,y:yh,w:5})}}
  /* taken out while in a session: the braid's strand ends flat where they were taken out, with a bar */
  for(const id in R){const{B,members}=R[id];for(const m of members)if(m.stop!=null&&by[m.name].removed){const e=D.cut(m.stop,B.laneY(m.name,m.stop),{half:9});if(o.flash==='out')e.classList.add('tg-cutin');gTop.append(e)}
   /* in a session and away: the ring where Huddle last saw them, a grey hair on to their name */
@@ -223,23 +225,44 @@ G.draw=(M,o)=>{
   const sp=strand[src]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-nowX)<Math.abs(u.x-nowX)?v:u):{y:Y[src],w:hair};
   let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[src]?.length){sy=B.laneY(src,nowX);sw=B.width(src,nowX)}}
   const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=16,d=`M${nowX} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${nowX} ${yn} ${nowX+rr} ${yn}H${endX}`;
-  const halo=D.halo(d,6),th=sv('path',{d,class:'tm-hair tm-in',style:`fill:none;stroke-linecap:round;stroke:${D.col(n)};stroke-width:1.8`}),ring=D.ring(nowX,y0,n,{M:MH});gTop.append(halo,th,ring);
+  const halo=D.halo(d,6),th=sv('path',{d,class:'tm-hair tm-in',style:`fill:none;stroke-linecap:round;stroke:${D.col(n)};stroke-width:1.8`}),ring=D.ring(nowX,y0,n,{M:MH,r:tiny?3.6:4.6});gTop.append(halo,th,ring);
   /* drawn in once, the first time the page shows them (none when less motion is asked for) */
   if(!G.shown.has(n)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}G.shown.add(n);strand[n]=[{x:nowX+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
 
  /* ---- marks between strands ---- */
  const ownerOf=id=>{if(R[id])return{rope:R[id]};for(const p of M.people)if(p.solos.some(s=>s.id===id))return{who:p.name};return null};
  const onStrand=(id,x)=>{const o2=ownerOf(id);if(!o2)return null;
-  if(o2.rope){/* a session of several: where its driver is at that moment */const B=o2.rope.B,d=B.driverAt(x);if(!d||!B.pts[d])return null;const yy=B.laneY(d,x),hw=B.width(d,x)/2;return{y:yy,top:yy-hw,bot:yy+hw,hw}}
+  if(o2.rope){/* a session of several: where its driver is at that moment; the edges as the band stands in this column
+    (on a slope a band reaches further up and down than half its width) */const B=o2.rope.B,d=B.driverAt(x);if(!d||!B.pts[d])return null;
+   const w=B.width(d,x)/2;let top=1e9,bot=-1e9;for(let u=-w;u<=w;u+=.5){const yy=B.laneY(d,x+u),r=Math.sqrt(Math.max(0,w*w-u*u))*B.width(d,x+u)/(2*w||1);top=Math.min(top,yy-r);bot=Math.max(bot,yy+r)}
+   return{y:(top+bot)/2,top,bot,hw:(bot-top)/2,d,B}}
   const pts=strand[o2.who]||[];if(!pts.length)return null;let b=pts[0];for(const q of pts)if(Math.abs(q.x-x)<Math.abs(b.x-x))b=q;const hw=Math.max(b.w/2,SW/2);return{y:b.y,top:b.y-hw,bot:b.y+hw,hw}};
- for(const l of M.msgs){const x=X(l.at),a=onStrand(l.from,x),b=onStrand(l.to,x);if(!a||!b||x<todayX0)continue;
+ /* a thread leaves its sender where the strand lies level (as the prototype's leaves where a crossing has ended): 12 px
+    before it reaches the receiver, or the first level point after that */
+ const level=(id,x)=>{let x0=Math.max(todayX0,x-12);const o2=ownerOf(id);if(!o2?.rope)return x0;const B=o2.rope.B;
+  for(;x0<x;x0+=1){const d=B.driverAt(x0);if(!d||Math.abs(B.laneY(d,x0+1)-B.laneY(d,x0-1))<.15)break}return Math.min(x0,x)};
+ for(const l of M.msgs){const x0=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x0+12)),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
   /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */
-  const held=l.held&&!l.passed,Tm=D.thread({x:Math.max(todayX0,x-12),y:a.y,hw:a.hw},{x,y:b.y,hw:b.hw},l.who,{M:MH,held});
-  Tm.line[1].dataset.msg=l.id||'';if(held?o.flash==='held':l.passed&&o.flash==='passed')Tm.end[0].classList.add('tg-pop');gTop.append(...Tm.line,...Tm.end)}
+  /* (the sender's height and width at the x where the thread leaves, so that it leaves the strand's edge on a crossing too) */
+  const held=l.held&&!l.passed,Tm=D.thread({x:x0,y:a.y,hw:a.hw},{x,y:b.y,hw:b.hw},l.who,{M:MH,held});
+  if(held)bars.push({x,y:b.y,w:MH.wait});Tm.line[1].dataset.msg=l.id||'';if(held?o.flash==='held':l.passed&&o.flash==='passed')Tm.end[0].classList.add('tg-pop');gTop.append(...Tm.line,...Tm.end)}
  const fileLabs=[];
- for(const f of M.files){const x=X(f.at),a=onStrand(f.a,x),b=onStrand(f.b,x);if(!a||!b||x<todayX0)continue;const top=a.y<b.y?a:b,bot=a.y<b.y?b:a;
-  gTop.append(...D.stitch(x,top.y,bot.y,{M:MH}));
-  if(!tiny)fileLabs.push({x,y1:top.bot,y2:bot.top,file:f.file})}
+ /* each file changed in two sessions or more is its own grey stitch, straight through the strands of every session that
+    changed it, a knot on each (three sessions on src/lib.rs: one stitch, three knots, not three stitches). Stitches at
+    one moment step apart by a knot and a gap, and none stands over a black bar of a row it crosses (it steps aside,
+    nearest first) */
+ const sx=[],step=2*MH.knot+4,byFile=[];
+ for(const f of M.files){const x1=X(f.at);if(x1<todayX0)continue;const g=byFile.find(q=>q.file===f.file&&Math.abs(q.x1-x1)<3*step);
+  if(g){for(const id of[f.a,f.b])if(!g.ids.includes(id))g.ids.push(id)}else byFile.push({file:f.file,x1,ids:[f.a,f.b]})}
+ for(const g of byFile){let x=null,on=null;
+  for(let k=0;k<12&&x==null;k++){const t=g.x1+(k%2?-1:1)*Math.ceil(k/2)*step;if(t<todayX0||t>nowX-2)continue;
+   const ps=g.ids.map(id=>onStrand(id,t)).filter(Boolean);if(ps.length<2)continue;
+   const lo=Math.min(...ps.map(p=>p.y))-MH.knot-2,hi=Math.max(...ps.map(p=>p.y))+MH.knot+2;
+   if(sx.some(u=>Math.abs(u-t)<step-.5)||bars.some(w=>w.y>=lo&&w.y<=hi&&Math.abs(w.x-t)<MH.knot+w.w/2+3))continue;x=t;on=ps}
+  if(x==null)continue;sx.push(x);on.sort((a,b)=>a.y-b.y);const ys=[...new Set(on.map(p=>Math.round(p.y*10)/10))];if(ys.length<2)continue;
+  for(let k=0;k+1<ys.length;k++)gTop.append(...D.stitch(x,ys[k],ys[k+1],{M:MH}));
+  const top=on[0],bot=on[on.length-1];
+  if(!tiny)fileLabs.push({x,y1:top.bot,y2:bot.top,file:g.file,n:ys.length})}
 
  /* ---- names of sessions: a braid's above where it begins, large; a strand's just above where it begins ---- */
  const labs=[];
@@ -247,7 +270,8 @@ G.draw=(M,o)=>{
   D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;if(big2)e.dataset.big='1';return e};
  if(!tiny)for(const id in R){const{r,B}=R[id],x=X(r.start),yy=B.laneY(r.host,x+1);const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
- if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
+ /* (a session followed closely on the same strand by another of the same name is named once, by the later) */
+ if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(p.solos.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
   if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5);continue}
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 
@@ -263,6 +287,8 @@ G.draw=(M,o)=>{
 
  /* ---- every word keeps clear of the ink ---- */
  const place=()=>{const sb=stage.getBoundingClientRect();
+  /* a name longer than its column is never cut: it takes a second line, broken after a hyphen, a size smaller */
+  for(const r of names){const nm=r.querySelector('.nm');if(!nm)continue;const rg=document.createRange();rg.selectNodeContents(nm);if(rg.getBoundingClientRect().width>r.clientWidth+.5)r.classList.add('wrap')}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);
   for(const id in R)for(const n in R[id].B.pts)for(const q of R[id].B.pts[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);
   for(const e of gTop.querySelectorAll('.tm-msg,.tm-file')){const L=e.getTotalLength();for(let t=0;t<=L;t+=3){const q=e.getPointAtLength(t);obs.push([q.x-2,q.y-2,q.x+2,q.y+2])}}
@@ -289,7 +315,7 @@ G.draw=(M,o)=>{
    const q=lb.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
   /* the file two sessions change: its name beside the stitch, in the first free gap, right side first */
   const said=new Set();/* a file several stitches share is named once, beside the first that has room */
-  for(const f of fileLabs){if(said.has(f.file))continue;const t=D.stitchWords(f.file,'changed by both');stage.append(t);
+  for(const f of fileLabs){if(said.has(f.file))continue;const t=D.stitchWords(f.file,f.n>2?`changed by all ${['','','two','three','four','five','six','seven','eight'][f.n]||f.n}`:'changed by both');stage.append(t);
    const gaps=[];for(let g=f.y2-P/2;g>f.y1;g-=P)gaps.push(g);gaps.push((f.y1+f.y2)/2,f.y2+P/2,f.y1-P/2);let done=false;
    for(const one of[P<60,true]){t.classList.toggle('one',one);const w=t.offsetWidth,hh=t.offsetHeight;
     out:for(const g of gaps)for(const side of[1,-1]){const x0=side>0?f.x+10:f.x-10-w;if(x0<todayX0||x0+w>nowX-4||g-hh/2<axisH)continue;

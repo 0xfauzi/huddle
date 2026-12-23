@@ -41,21 +41,21 @@ const nob=t=>String(t).replace(/(\S)-(?=\S)/g,'$1\u2011');
 const capital=s=>s.replace(/^./,c=>c.toUpperCase());
 const NUM=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const num=n=>n<13?NUM[n]:String(n);
-/* A session's name: the one it was given (`huddle status --name`, or a live session's), its folder when it goes by the
-   name of its folder and agent, or the agent and the repository: never letters of its id. */
+/* A session's name, by one rule for every session: the one it was given (`huddle status --name`, or a live session's),
+   its folder when it goes by the name of its folder and agent, else its repository, else its agent: never letters of
+   its id, never what was asked (that is the line after the name, about()). */
 const SHORT={'claude-code':'claude','claude-desktop':'claude'};
 let NAMED={};
 const lab=s=>{if(NAMED[s?.id])return NAMED[s.id];let l=String(s?.label||'');const a=s?.agent||'',sh=SHORT[a]||a;
  if(l&&sh){const m=l.match(new RegExp('^(.+)-'+sh.replace(/[^a-z0-9]/g,'')+'(-\\d+)?$'));if(m)l=m[1]}
- if(l)return l;const repo=String(s?.repo||'').split('/').pop(),q=s?.line&&(s.line.kind==='prompt'||s.line.kind==='status')?String(s.line.text||'').trim().replace(/\s+/g,' '):'';
- if(q)return`\u201c${q.length>40?q.slice(0,38).trimEnd()+'\u2026':q}\u201d`;
- const f=[...new Set((s?.files||[]).map(x=>String(x).split('/').pop()))],fs=f.length>2?`${f[0]}, ${f[1]} and ${f.length-2} more`:C.list(f);
- if(fs)return repo?`${repo}, on ${fs}`:fs;return repo?`${C.agentName(a)} in ${repo}`:C.agentName(a)||'a session'};
+ if(l)return l;const repo=String(s?.repo||'').split('/').pop();return repo||C.agentName(a)||'a session'};
 /* What a session is about, in one sentence: what it says it is doing (`huddle status`), else, in a session you are in,
    what was first asked in it. A teammate's prompts are never shown. */
 function about(s){if(s.line?.kind==='status')return s.line.text;
  const w=(WT?.sessions||[]).find(x=>x.person===s.person&&(x.activity===s.id||x.name===s.label));if(w?.doing)return w.doing;
- const a=s.strand?.asks?.[0]?.text;if(a)return a;if(s.mine&&s.line?.kind==='prompt')return s.line.text;return null}
+ const a=s.strand?.asks?.[0]?.text;if(a)return a;if(s.mine&&s.line?.kind==='prompt')return s.line.text;
+ /* else what it changed, as the prototype says it ("Changed ci.yml and Cargo.toml.") */
+ const f=[...new Set((s.files||[]).map(x=>String(x).split('/').pop()))];return f.length?`Changed ${f.length>3?`${f[0]}, ${f[1]} and ${f.length-2} more files`:C.list(f)}.`:null}
 /* each person's sessions over the 13 days, cut at local midnights into one [first, last] a day, and the together stretches */
 function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(null);if(!DAYS)return{hist,tog};
  const put=(arr,a,b)=>{for(let i=0;i<13;i++){const d=days[i],f=Math.max(a,d.at),t=Math.min(b,d.end-1);/* a session of one moment counts too */if(t>=f)(arr[i]||(arr[i]=[])).push([f,t])}};

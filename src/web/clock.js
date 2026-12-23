@@ -18,10 +18,15 @@ K.dayOf=(days,ms)=>{if(ms<days[0].at)return-1;for(let i=0;i<days.length;i++)if(m
 /* the first hour today's part shows: 08:00, earlier if something today started earlier, and never less than two
    hours before now. A day does not end at midnight: a session that began the evening before (at 18:00 or later) and
    is still on the clock pulls the first hour back to its own, so that at 00:25 a session begun at 21:40 is seen whole;
-   otherwise never before midnight. */
-K.first=(now,starts=[])=>{const m=K.midnight(now),eve=m-6*HOUR;let t=m+8*HOUR,lo=m;
+   otherwise never before midnight. And today's first work stands at most two thirds across today's part: when it
+   all began minutes ago (04:00, three sessions since 03:59) the part starts just before it, a clock of minutes, rather
+   than two hours of empty hair with every name crowded at now. */
+K.first=(now,starts=[])=>{const m=K.midnight(now),eve=m-6*HOUR,MIN=60000;let t=m+8*HOUR,lo=m,e=null;
+ for(const s of starts)if(s>=eve&&s<now)e=e==null?s:Math.min(e,s);
  for(const s of starts)if(s>=eve&&s<t&&s<now){t=Math.floor((s-m)/HOUR)*HOUR+m;if(s<m)lo=Math.min(lo,t)}
- return Math.max(lo,Math.min(t,Math.floor((now-2*HOUR-m)/HOUR)*HOUR+m))};
+ let t0=Math.max(lo,Math.min(t,Math.floor((now-2*HOUR-m)/HOUR)*HOUR+m));
+ if(e!=null&&e>=t0){const need=Math.min(3*e-2*now,now-4*MIN);if(need>t0){const span=now-need,q=span<10*MIN?MIN:span<HOUR?5*MIN:span<3*HOUR?15*MIN:HOUR;t0=Math.max(t0,Math.floor((need-m)/q)*q+m)}}
+ return t0};
 /* The clock from x0 to x1 (x1 is now). o.hist: the width of the 13 days (0: none), o.gap: the gap after them,
    o.t0: the first moment of today's part, o.from: a team younger than 13 days shows only the days since it began. */
 K.make=(x0,x1,o={})=>{const now=o.now,all=K.days(now),kept=all.filter(d=>!o.from||d.end>o.from),days=kept.length?kept:all,histW=kept.length?o.hist||0:0,gapW=histW?(o.gap??26):0;
@@ -46,6 +51,8 @@ K.axis=(box,c,o={})=>{const hm=HUD.core.hm,D=HUD.draw,L=[];
  const wd=t=>t.length*(o.em||7.6)+2,pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=pxh<22?4:pxh<(o.tiny?44:64)?2:1;
  /* a clock that reaches back past midnight names the midnight by its date */
  const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?o.first??(o.tiny?14:-1):wd('Today')+20)||c.nowX-x<(o.tiny?34:52))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
+ /* a clock of minutes has no hour inside it: its first moment is named where today's part begins */
+ if(c.now-c.T0<HOUR&&c.histW)L.push([c.tx0,hm(c.T0),'st']);
  /* placed by draw.js: labels that would touch are left out, the first day's and now's last of all */
  D.axis(box,L,{y:o.y??4,em:o.em})};
 /* the now line and the fine line between the days and today */

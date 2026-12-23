@@ -442,7 +442,9 @@ function view(c, q) {
 // GET /api/team/days: NEW (docs/page-api.md)
 function days(c) {
   const t = team(c), P = me(c), from = midnight(now(), 13) - DAY;
-  const ok = h => h.person === P || shared(t, P, h.person).some(p => p.name === h.project);
+  // someone taken out keeps the days from before, held to this computer's own projects (src/daemon/web/days.rs)
+  const gone = n => { const q = person(t, n); return q && q.machines.length && q.machines.every(m => m.removed) ? Math.max(...q.machines.map(m => m.removed)) : null; };
+  const ok = h => h.person === P || shared(t, P, h.person).some(p => p.name === h.project) || (gone(h.person) != null && h.start < gone(h.person) && t.projects.some(p => p.name === h.project && p.people.includes(P)));
   return { now: now(), from: Math.max(from, t.since), keep_days: 14, cut: false, sessions: W.hist.filter(h => ok(h) && h.end >= from).map((h, i) => ({ id: 'h' + i, person: h.person, machine: h.person + '-laptop', agent: 'claude-code', label: 'work-' + i, start: h.start, end: h.end, last_at: h.end, project: h.project, together: h.person === P ? [] : h.together })) };
 }
 // GET /api/sum: what a day or a week of a project came to (src/daemon/web/sum.rs, docs/page-api.md), made from the

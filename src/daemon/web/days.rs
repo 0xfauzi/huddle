@@ -109,13 +109,25 @@ impl Daemon {
         let cut = spans.len() > MAX_SESSIONS;
         let mut seen = std::collections::HashSet::new();
         let mut out: Vec<(i64, Value)> = Vec::new();
+        let admitted = team.admitted();
         for s in spans.into_iter().take(MAX_SESSIONS) {
             let Ok(origin) = s.origin.parse::<iroh::EndpointId>() else { continue };
-            let Some(m) = team.member(&origin).filter(|_| team.is_active(&origin)) else { continue };
+            let Some(m) = team.member(&origin).filter(|m| admitted.contains(&origin) && (m.active || s.first < m.ts))
+            else {
+                continue;
+            };
+            // Someone taken out keeps the days from before (the Team draws their 13 days up to the cut). Their projects
+            // no longer list them, so their sessions are held to this machine's own projects, as the log was given then.
+            let gone = !m.active;
             let person = m.person.clone();
             let mine = person == self.person;
             let project = if mine {
                 first_name(scope.names(s.repo.as_deref()))
+            } else if gone {
+                match first_name(scope.names(s.repo.as_deref())) {
+                    Some(p) => Some(p),
+                    None => continue,
+                }
             } else {
                 // Held to the projects as they stand now, whatever the log was given then.
                 match first_name(scope.shared_names(s.repo.as_deref(), &origin)) {
@@ -123,7 +135,8 @@ impl Daemon {
                     None => continue,
                 }
             };
-            let running = !s.ended && online.get(&s.origin).copied().unwrap_or(false) && now - s.last < RUNNING_MS;
+            let running =
+                !gone && !s.ended && online.get(&s.origin).copied().unwrap_or(false) && now - s.last < RUNNING_MS;
             let mut item = json!({
                 "id": s.session,
                 "person": person,
@@ -131,7 +144,7 @@ impl Daemon {
                 "agent": s.agent,
                 "label": s.label,
                 "start": s.first,
-                "end": (!running).then_some(s.last),
+                "end": (!running).then_some(if gone { s.last.min(m.ts) } else { s.last }),
                 "last_at": s.last,
                 "project": project,
                 "together": [],
