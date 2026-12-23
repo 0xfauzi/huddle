@@ -330,6 +330,8 @@ pub struct Net {
     me: EndpointId,
     daemon: Weak<Daemon>,
     links: Mutex<HashMap<EndpointId, Link>>,
+    /// How each teammate's computer was last reached, as `link_info` last found it: through a relay (true) or directly.
+    last_way: Mutex<HashMap<EndpointId, bool>>,
     remote: Mutex<HashMap<EndpointId, Remote>>,
     acks: Mutex<HashMap<String, oneshot::Sender<(String, String)>>>,
     dialing: Mutex<HashSet<EndpointId>>,
@@ -1284,6 +1286,7 @@ impl Net {
             udp,
             daemon: Arc::downgrade(daemon),
             links: Default::default(),
+            last_way: Default::default(),
             // Saved by an older build, maybe, which tidied less.
             remote: Mutex::new(
                 remote.into_iter().map(|(id, r)| (id, Remote { presence: tidy_presence(r.presence), ..r })).collect(),
@@ -1462,7 +1465,13 @@ impl Net {
         let conn = self.links.lock().unwrap().get(peer)?.conn.clone();
         let paths = conn.paths();
         let p = paths.iter().find(|p| p.is_selected())?;
+        self.last_way.lock().unwrap().insert(*peer, p.is_relay());
         Some(LinkInfo { relay: p.is_relay(), rtt_ms: p.rtt().as_millis() as u64 })
+    }
+
+    /// Whether `peer` was last reached through a relay (`None`: not seen connected since this network started).
+    pub fn last_relay(&self, peer: &EndpointId) -> Option<bool> {
+        self.last_way.lock().unwrap().get(peer).copied()
     }
 
     /// Sends a message and waits briefly for the receiving machine's verdict. `None`: not connected or no

@@ -106,6 +106,14 @@ pub fn process(pid: u32) -> Option<(u32, String)> {
 /// accepts. A character it can't transliterate (unassigned, private use) is a separator, like punctuation and control
 /// characters, so only a name without a letter or digit in any script it knows comes out empty.
 pub fn slug(s: &str) -> String {
+    let mut out = slug_upto(s, 41);
+    // `out` is ASCII, so this cuts between characters; a dash left at the cut goes too.
+    out.truncate(40);
+    out.trim_end_matches('-').to_string()
+}
+
+/// The slug's characters, until there are more than `n - 1` of them (at most `n`), not cut yet.
+fn slug_upto(s: &str, n: usize) -> String {
     let mut out = String::new();
     // One character at a time, so a long name (teammates' names arrive up to megabytes long) costs no more than what is
     // kept: one character can become up to 41. (deunicode maps control characters to nothing, which would run the
@@ -113,7 +121,7 @@ pub fn slug(s: &str) -> String {
     for c in
         s.chars().flat_map(|c| if c.is_control() { " " } else { deunicode::deunicode_char(c).unwrap_or(" ") }.chars())
     {
-        if out.len() > 40 {
+        if out.len() >= n {
             break;
         }
         if c.is_ascii_alphanumeric() {
@@ -122,9 +130,21 @@ pub fn slug(s: &str) -> String {
             out.push('-');
         }
     }
-    // `out` is ASCII, so this cuts between characters; a dash left at the cut goes too.
-    out.truncate(40);
-    out.trim_end_matches('-').to_string()
+    out
+}
+
+/// A session's name as a slug: as `slug`, but a name longer than 40 characters is cut where a word ends
+/// ("translate-the-verification-emails-into" rather than "...-into-p"), so it never ends in a piece of a word. It is a
+/// slug of its own (slug gives it back unchanged), so a teammate who slugs it again sees the same name.
+pub fn name_slug(s: &str) -> String {
+    let long = slug_upto(s, 41);
+    if long.len() > 40 && long.as_bytes()[40] != b'-' {
+        let cut = &long[..40];
+        if let Some(i) = cut.rfind('-').filter(|i| *i >= 20) {
+            return cut[..i].to_string();
+        }
+    }
+    slug(s)
 }
 
 /// `<base>-<suffix>` as a slug of at most 40 characters: both are slugged and the base is cut to make room, so the name

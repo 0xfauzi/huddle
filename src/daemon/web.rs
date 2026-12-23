@@ -504,18 +504,39 @@ fn launch_response() -> Response {
 }
 
 /// What a browser that asked for `/` at an address this server does not answer to is told: the address it came in
-/// at, and the one setting that makes it one. Only for `GET /`, a person's navigation; every other refusal stays empty.
+/// at, and the one setting that makes it one, set apart to copy. Only for `GET /`, a person's navigation; every other
+/// refusal stays empty. In the type the launch page has (the page's own fonts are not served to an address refused).
 fn not_this_address(host: &str) -> Response {
-    notice(
-        StatusCode::FORBIDDEN,
-        &format!(
-            "Huddle does not answer to the address {host}. If this address is Huddle's alone (its own host name, \
-             such as a subdomain app of your workspace product), tell Huddle once, in a terminal where it runs: huddle \
-             up --origin https://{host} (http:// if your browser shows http). Never give it an address other pages \
-             share, such as your workspace product's own dashboard with Huddle under a path: every page there could \
-             then act as Huddle's. Through a forwarded port, open it at localhost instead."
-        ),
-    )
+    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let nonce = random_hex();
+    let line = esc(&format!("huddle up --origin https://{host}"));
+    let host = esc(host);
+    let body = format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:16px/1.5 \
+         system-ui,sans-serif;max-width:36em;margin:4em auto;padding:0 1em;color:#1d1d1b}}h1{{font-size:1.5em;\
+         font-weight:600}}pre{{font:14px/1.5 ui-monospace,monospace;background:#f2f1ec;padding:.7em 1em;\
+         border-radius:6px;white-space:pre-wrap;word-break:break-all;user-select:all}}button{{font:inherit}}\
+         .m{{color:#6b6b66}}@media (prefers-color-scheme:dark){{body{{background:#161615;color:#e8e6df}}\
+         pre{{background:#262624}}.m{{color:#a3a19a}}}}</style></head><body><main>\n<h1>Huddle does not answer to \
+         {host} yet.</h1>\n<p>If this address is Huddle&#8217;s alone (its own host name, such as an app \
+         subdomain of your workspace product), tell Huddle once, in a terminal where it runs:</p>\n\
+         <pre id=\"l\">{line}</pre>\n<p><button id=\"c\" type=\"button\">Copy the line</button></p>\n\
+         <p>If Huddle runs already, it starts again to answer there. Write http:// if your browser shows http. \
+         Then open this address again.</p>\n<p class=\"m\">Never give it an address other pages share, such as \
+         your workspace product&#8217;s own dashboard with Huddle under a path: every page there could then act \
+         as Huddle&#8217;s. Through a forwarded port, open it at localhost instead.</p></main>\n\
+         <script nonce=\"{nonce}\">document.getElementById('c').onclick=e=>{{const t=document.getElementById('l')\
+         .textContent;navigator.clipboard?.writeText(t).then(()=>{{e.target.textContent='Copied'}},()=>{{e.target\
+         .textContent='Select the line and copy it'}})}}</script>\n</body></html>\n"
+    );
+    let mut r = full(StatusCode::FORBIDDEN, "text/html; charset=utf-8", body);
+    let policy = format!(
+        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; form-action 'none'; base-uri \
+         'none'; frame-ancestors 'none'"
+    );
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    r
 }
 
 /// What the launch file holds: a form that posts its code to the server, sent at once by the file's own script.
@@ -1340,7 +1361,7 @@ impl Daemon {
                     self.joined_conn_leave(conn);
                     return reply_json(json!({ "said": "You left." }));
                 }
-                match self.live_act(conn, Some(b.session), b.action).await {
+                match self.live_act_on(conn, Some(b.session), b.action, true).await {
                     Ok(a) => reply_json(json!(a)),
                     Err(e) => said_no(e),
                 }

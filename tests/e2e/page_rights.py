@@ -464,6 +464,17 @@ def part_end():
             return [p["name"] for p in v.get("projects", [])]
         r = api(P, "alice", "gateSet", "api", ["class:shell"], [], None)
         P.check("alice's rules: commands wait", r["ok"], r)
+        # anyone she lets approve may say yes, and she let nobody: the project's panel says so, once
+        P.click("alice", "Project", within="Zoom", withinRole="navigation")
+        P.click("alice", "The project api: people, repositories, rules")
+        P.see("alice", "Before an agent acts", ms=20000)
+        nobody = lambda: P.text("alice").count("Nobody may approve")
+        until(lambda: nobody() > 0, 15)
+        t = P.text("alice")
+        P.check("alice's panel says once that nobody may approve, so these calls are refused at once",
+                nobody() == 1 and "Nobody may approve here now. Until you give someone that right, these calls are "
+                "refused at once." in t, t[t.find("Before an agent acts"):][:900])
+        P.shot("alice", "nobody-approves")
         l = api(P, "alice", "loosens", "api", None, True)
         P.check("what ending api would drop, asked before", l["ok"] and l["v"]["window"]
                 and "End project api" in l["v"]["lines"][0] and "commands waited for anyone you let approve" in l["v"]["lines"][0], l)

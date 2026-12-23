@@ -410,6 +410,12 @@ impl Daemon {
         self.end_hosting(id, &|_| why.to_string(), "live-ended");
     }
 
+    /// The session (activity id) this machine is in as a guest now, if any (not one left, lost or ended).
+    pub(super) fn guest_in(&self) -> Option<String> {
+        let st = self.joined.lock().unwrap();
+        st.as_guest.as_ref().and_then(|g| g.view.as_ref()).filter(|v| v.joined).map(|v| v.session.clone())
+    }
+
     /// Whether this machine's join is of the session `session` hosted on `peer`'s machine.
     pub(super) fn joined_with(&self, peer: &EndpointId, session: &str) -> bool {
         let st = self.joined.lock().unwrap();
@@ -1472,10 +1478,18 @@ impl Daemon {
         }
         self.joined_changed.notify_waiters();
         match wheel {
-            Some(true) => self.for_you_event(super::foryou::Thing::wheel(&view.host, &view.label, &view.session, true)),
-            Some(false) if !self.foryou_gave_back_lately() => {
-                self.for_you_event(super::foryou::Thing::wheel(&view.host, &view.label, &view.session, false))
-            }
+            Some(true) => self.for_you_event(super::foryou::Thing::wheel(
+                (&view.host, &view.agent),
+                &view.label,
+                &view.session,
+                true,
+            )),
+            Some(false) if !self.foryou_gave_back_lately() => self.for_you_event(super::foryou::Thing::wheel(
+                (&view.host, &view.agent),
+                &view.label,
+                &view.session,
+                false,
+            )),
             _ => {}
         }
     }
