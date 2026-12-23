@@ -507,6 +507,34 @@ impl Daemon {
         v
     }
 
+    /// The team's relay, when this computer serves it: told to teammates with this computer's presence.
+    pub(crate) fn relay_served_here(&self) -> Option<String> {
+        let u = self.team_state()?.meta.body.relay?;
+        setting().filter(|s| url(&s.address, s.port) == u).map(|_| u)
+    }
+
+    /// A teammate's computer said whether it serves the team's relay: kept, so that while this computer cannot reach
+    /// the relay it can still say where it runs, also after a restart and while that computer is off.
+    pub(crate) fn relay_host_note(&self, peer: &EndpointId, served: Option<&str>) {
+        let Some(u) = self.team_state().and_then(|t| t.meta.body.relay) else { return };
+        let key = format!("relay-on:{u}");
+        let g = self.inner.lock().unwrap();
+        let kept = g.store.get(&key).ok().flatten().unwrap_or_default();
+        let me = peer.to_string();
+        if served == Some(u.as_str()) && kept != me {
+            let _ = g.store.set(&key, &me);
+        } else if served != Some(u.as_str()) && kept == me {
+            // it no longer serves it: no longer said
+            let _ = g.store.set(&key, "");
+        }
+    }
+
+    /// The teammate's computer that last said it serves the relay at `u`.
+    fn relay_host_kept(&self, u: &str) -> Option<EndpointId> {
+        let g = self.inner.lock().unwrap();
+        g.store.get(&format!("relay-on:{u}")).ok().flatten().and_then(|v| v.parse().ok())
+    }
+
     fn relay_shown_where(&self, team: &TeamState) -> serde_json::Value {
         let Some(u) = &team.meta.body.relay else { return serde_json::json!({ "kind": "none" }) };
         match setting() {
@@ -538,6 +566,11 @@ impl Daemon {
                         many => many.iter().copied().find(|m| m.endpoint == team.meta.by),
                     }
                 });
+                // Else the computer that said it serves it, as this one kept it: true while that one is off too.
+                let on = on.or_else(|| {
+                    let id = self.relay_host_kept(u)?;
+                    team.member(&id).filter(|m| m.active && m.endpoint != me)
+                });
                 let chosen = team.member(&team.meta.by);
                 serde_json::json!({
                     "kind": "own",
@@ -547,6 +580,11 @@ impl Daemon {
                 })
             }
         }
+    }
+
+    /// The TCP port teammates reach a relay on this computer at: the one it runs on, else the one it would take.
+    pub(super) fn relay_port(&self) -> u16 {
+        setting().map_or(relay::DEFAULT_PORT, |s| s.port)
     }
 
     /// An address of this computer teammates may reach it at, to offer; none when it has none but its own.

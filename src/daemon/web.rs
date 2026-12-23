@@ -447,98 +447,174 @@ fn said_no(e: anyhow::Error) -> Response {
     reply_json(json!({ "error": format!("{e:#}") }))
 }
 
-/// How a person opens their page again, said where a launch cannot be claimed (a reload of the page among them).
+/// How a person opens their page again, said where a launch cannot be claimed.
 const AGAIN: &str = "Open Huddle again the way you opened it before, from your applications or with huddle page: \
                      each time gives a new page, and nothing you did is lost.";
 
-/// A small page of its own: a claim that cannot be served.
-fn notice(status: StatusCode, text: &str) -> Response {
-    // Set as the launch page is, in a few lines of its own style: the page's stylesheet needs a page's key.
-    let nonce = random_hex();
-    let body = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
-         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:18px/1.5 \
-         system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em;color:#111}}h1{{font-size:1em;\
-         margin:0 0 2em}}</style></head><body><h1>Huddle</h1><p>{}</p></body></html>",
-        text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+/// The look of Huddle's few pages of its own (the launch page, an address refused, a page that cannot open, a reload):
+/// the page's type, colours, underlined field and pill button, in a style block of their own, with the two fonts in
+/// it (the page's stylesheet and fonts need a page's key, and are not served to an address refused).
+static SMALL_STYLE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let b64 = |b: &[u8]| data_encoding::BASE64.encode(b);
+    format!(
+        "@font-face{{font-family:Host;src:url(data:font/woff2;base64,{}) format(\"woff2\");font-weight:300 800}}\
+         @font-face{{font-family:Spline;src:url(data:font/woff2;base64,{}) format(\"woff2\");font-weight:300 700}}\
+         :root{{color-scheme:light dark;--bg:light-dark(#fff,#101113);--ink:light-dark(#0c0c0e,#f4f3f0);\
+         --mid:light-dark(#62626a,#a3a3ab);--bar:light-dark(#c9c9c7,#4a4b51);--inv:light-dark(#fff,#101113)}}\
+         body{{margin:0;background:var(--bg);color:var(--ink);font:400 15px/21px Host,ui-sans-serif,system-ui,\
+         sans-serif;-webkit-font-smoothing:antialiased}}\
+         header{{font-weight:600;padding:56px 28px 0}}main{{padding:0 28px 56px;max-width:50em}}\
+         h1{{font-weight:500;font-size:clamp(28px,4.6vw,66.2px);line-height:1.03;letter-spacing:-.02em;\
+         margin:38px 0 22px;overflow-wrap:anywhere}}\
+         p{{font-size:19px;line-height:26px;color:var(--mid);max-width:32em;margin:0 0 12px}}\
+         p.m{{font-size:15px;line-height:21px;margin-top:28px}}code,pre,input{{font-family:Spline,ui-monospace,\
+         monospace}}code{{font-size:.9em;color:var(--ink)}}\
+         pre{{font-size:15px;line-height:21px;margin:22px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;\
+         user-select:all}}form{{margin:30px 0 0}}label{{display:block;color:var(--mid);margin-top:8px}}\
+         input{{font-size:17px;line-height:24px;width:min(30em,100%);box-sizing:border-box;border:0;\
+         border-bottom:1.5px solid var(--bar);border-radius:0;background:none;color:var(--ink);padding:4px 0;\
+         outline:0}}input:focus{{border-bottom-color:var(--ink)}}\
+         .row{{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:24px}}\
+         button{{font:600 15px/1.2 Host,ui-sans-serif,system-ui,sans-serif;min-height:40px;padding:8px 15px;\
+         border:0;border-radius:20px;background:var(--ink);color:var(--inv);cursor:pointer}}\
+         button:hover{{opacity:.84}}:focus-visible{{outline:2px solid var(--ink);outline-offset:3px}}\
+         [hidden]{{display:none}}",
+        b64(HOST_FONT),
+        b64(MONO_FONT)
+    )
+});
+
+/// Text for a small page, escaped.
+fn esc(t: &str) -> String {
+    t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// A small page's sentence, escaped, with the command it names set as a command.
+fn said(t: &str) -> String {
+    esc(t).replace("huddle page", "<code>huddle page</code>")
+}
+
+/// One of Huddle's small pages: its name at the top as on the page, a headline, then `body` (HTML), then `script`.
+fn small_page(nonce: &str, h1: &str, body: &str, script: &str) -> String {
+    let script =
+        if script.is_empty() { String::new() } else { format!("<script nonce=\"{nonce}\">{script}</script>\n") };
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">{}</style></head><body>\n\
+         <header>Huddle</header>\n<main>\n<h1>{h1}</h1>\n{body}</main>\n{script}</body></html>\n",
+        *SMALL_STYLE
+    )
+}
+
+/// A small page's response, with a policy that lets its own style and script run, and its form (if any) post here.
+fn small_response(status: StatusCode, nonce: &str, html: String, form: bool) -> Response {
+    let mut r = full(status, "text/html; charset=utf-8", html);
+    let policy = format!(
+        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; font-src data:; form-action {}; \
+         base-uri 'none'; frame-ancestors 'none'",
+        if form { "'self'" } else { "'none'" }
     );
-    let mut r = full(status, "text/html; charset=utf-8", body);
-    let policy = csp(None).replace("style-src 'self'", &format!("style-src 'nonce-{nonce}'"));
     r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    r
+}
+
+/// A claim that cannot be served: what happened, in a headline, and what to do.
+fn notice(status: StatusCode, h1: &str, text: &str) -> Response {
+    let nonce = random_hex();
+    let body = format!("<p>{}</p>\n", said(text));
+    small_response(status, &nonce, small_page(&nonce, &esc(h1), &body, ""), false)
+}
+
+/// What `GET /claim` answers: a reload of the page (whose address stays `/claim`), or that address typed or copied into
+/// another tab. As the page goes, it leaves the code it comes back with in its tab's own storage (`sessionStorage`,
+/// which another tab, even a copy of this one, does not share: see the page's `pagehide`); this page takes it out at
+/// once and posts it here, and the page comes back as it was, with what it may do. Without one, it says what to do.
+/// Nothing in it is a secret, so it is answered every way in.
+fn again_page(nonce: &str) -> String {
+    let grace = PAGE_GRACE_MS;
+    let body = format!(
+        "<div id=\"w\" hidden><p>A Huddle page opens once, from Huddle, so its address does not open another tab. \
+         Go back to the tab where your Huddle page is open.</p>\n<p>{}</p></div>\n<form method=\"post\" \
+         action=\"/claim\" id=\"f\" hidden><input type=\"hidden\" name=\"again\" id=\"c\"></form>\n",
+        said(AGAIN)
+    );
+    let script = format!(
+        "let r=null;try{{r=JSON.parse(sessionStorage.getItem('huddle.again')||'null')}}catch(e){{}}\
+         const c=r&&typeof r.code==='string'&&/^[0-9a-f]{{32}}$/.test(r.code)&&Date.now()-r.at<{grace}?r.code:null;\
+         if(r){{delete r.code;sessionStorage.setItem('huddle.again',JSON.stringify(r))}}\
+         if(c){{document.getElementById('c').value=c;document.getElementById('f').submit()}}\
+         else{{sessionStorage.removeItem('huddle.again');document.querySelector('h1').textContent='This address \
+         opens no page by itself.';document.getElementById('w').hidden=false}}"
+    );
+    small_page(nonce, "", &body, &script)
+}
+
+/// Its policy lets the browser send this origin with the post, as the launch page's does.
+fn again_response() -> Response {
+    let nonce = random_hex();
+    let mut r = small_response(StatusCode::OK, &nonce, again_page(&nonce), true);
+    r.headers_mut().insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     r
 }
 
 /// What `GET /` answers (a browser on another computer, through a forwarded port or a proxy): no secret. Its script
 /// takes the code from the address's fragment (`/#c=CODE`), clears it from the address, and posts it to `/claim` from
-/// this origin; without one, a box takes the code `huddle page` printed (a sign-in page in between can lose the
-/// fragment).
+/// this origin; without one, a box takes the code `huddle page` printed, or the whole address it printed (a sign-in
+/// page in between can lose the fragment).
 fn launch_page(nonce: &str) -> String {
     let minutes = LINK_MS / 60_000;
-    format!(
-        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
-         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:16px/1.5 \
-         system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em}}input{{font:inherit;width:22em}}\
-         code{{font-size:.95em}}</style></head><body><main>\n<h1>Huddle</h1>\n<form method=\"post\" \
-         action=\"/claim\" id=\"f\"><p id=\"say\">Paste the code <code>huddle page</code> printed.</p>\
-         <p><label for=\"c\">Code</label> <input id=\"c\" name=\"code\" autocomplete=\"off\" spellcheck=\"false\" \
-         maxlength=\"32\" required> <button>Open</button></p></form>\n<p>Run <code>huddle page</code> in a terminal \
-         where Huddle runs. It prints an address that opens your page, and its code. A code works once, for \
-         {minutes} minutes.</p></main>\n<script nonce=\"{nonce}\">const m=/^#c=([0-9a-f]{{32}})$/.exec(location.hash);\
-         if(location.hash)history.replaceState(null,'',location.pathname);if(m){{document.getElementById('say').\
-         textContent='Opening your Huddle page\\u2026';document.getElementById('c').value=m[1];\
-         document.getElementById('f').submit()}}</script>\n</body></html>\n"
-    )
+    let body = format!(
+        "<p id=\"say\">Paste the code <code>huddle page</code> printed, or the whole address.</p>\n\
+         <form method=\"post\" action=\"/claim\" id=\"f\"><label for=\"c\">Code or address</label>\
+         <input id=\"c\" name=\"code\" autocomplete=\"off\" spellcheck=\"false\" maxlength=\"600\" required>\
+         <div class=\"row\"><button>Open</button></div></form>\n<p class=\"m\">Run <code>huddle page</code> where \
+         Huddle runs. It prints an address that opens your page, and its code. A code works once, for {minutes} \
+         minutes.</p>\n"
+    );
+    // A pasted address is cut down to its code here, and in `web_claim`, so either way works.
+    let script = "const f=document.getElementById('f'),c=document.getElementById('c'),\
+         code=v=>(/(?:#c=|^)([0-9a-f]{32})\\b/i.exec(v.trim())||[])[1];\
+         const m=/^#c=([0-9a-f]{32})$/.exec(location.hash);\
+         if(location.hash)history.replaceState(null,'',location.pathname);\
+         f.onsubmit=()=>{const k=code(c.value);if(k)c.value=k.toLowerCase()};\
+         if(m){document.getElementById('say').textContent='Opening your Huddle page\\u2026';c.value=m[1];f.submit()}";
+    small_page(nonce, "Open your Huddle page.", &body, script)
 }
 
 /// The launch page's response: its own policy (its form posts here; its referrer policy lets the browser send this
 /// origin with the post, which `no-referrer` turns into `null`).
 fn launch_response() -> Response {
     let nonce = random_hex();
-    let mut r = full(StatusCode::OK, "text/html; charset=utf-8", launch_page(&nonce));
-    let h = r.headers_mut();
-    let policy = format!(
-        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; form-action 'self'; base-uri \
-         'none'; frame-ancestors 'none'"
-    );
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
+    let mut r = small_response(StatusCode::OK, &nonce, launch_page(&nonce), true);
+    r.headers_mut().insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     r
 }
 
 /// What a browser that asked for `/` at an address this server does not answer to is told: the address it came in
 /// at, and the one setting that makes it one, set apart to copy. Only for `GET /`, a person's navigation; every other
-/// refusal stays empty. In the type the launch page has (the page's own fonts are not served to an address refused).
+/// refusal stays empty.
 fn not_this_address(host: &str) -> Response {
-    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     let nonce = random_hex();
     let line = esc(&format!("huddle up --origin https://{host}"));
     let host = esc(host);
     let body = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
-         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:16px/1.5 \
-         system-ui,sans-serif;max-width:36em;margin:4em auto;padding:0 1em;color:#1d1d1b}}h1{{font-size:1.5em;\
-         font-weight:600}}pre{{font:14px/1.5 ui-monospace,monospace;background:#f2f1ec;padding:.7em 1em;\
-         border-radius:6px;white-space:pre-wrap;word-break:break-all;user-select:all}}button{{font:inherit}}\
-         .m{{color:#6b6b66}}@media (prefers-color-scheme:dark){{body{{background:#161615;color:#e8e6df}}\
-         pre{{background:#262624}}.m{{color:#a3a19a}}}}</style></head><body><main>\n<h1>Huddle does not answer to \
-         {host} yet.</h1>\n<p>If this address is Huddle&#8217;s alone (its own host name, such as an app \
-         subdomain of your workspace product), tell Huddle once, in a terminal where it runs:</p>\n\
-         <pre id=\"l\">{line}</pre>\n<p><button id=\"c\" type=\"button\">Copy the line</button></p>\n\
-         <p>If Huddle runs already, it starts again to answer there. Write http:// if your browser shows http. \
-         Then open this address again.</p>\n<p class=\"m\">Never give it an address other pages share, such as \
-         your workspace product&#8217;s own dashboard with Huddle under a path: every page there could then act \
-         as Huddle&#8217;s. Through a forwarded port, open it at localhost instead.</p></main>\n\
-         <script nonce=\"{nonce}\">document.getElementById('c').onclick=e=>{{const t=document.getElementById('l')\
-         .textContent;navigator.clipboard?.writeText(t).then(()=>{{e.target.textContent='Copied'}},()=>{{e.target\
-         .textContent='Select the line and copy it'}})}}</script>\n</body></html>\n"
+        "<p>If this address is Huddle&#8217;s alone (its own host name, such as an app subdomain of your workspace \
+         product), tell Huddle once, in a terminal where it runs:</p>\n<pre id=\"l\">{line}</pre>\n<div \
+         class=\"row\"><button id=\"c\" type=\"button\">Copy the line</button></div>\n<p class=\"m\">If Huddle runs \
+         already, it starts again to answer there. Write http:// if your browser shows http. Then open this address \
+         again.</p>\n<p class=\"m\">Never give it an address other pages share, such as your workspace product&#8217;s \
+         own dashboard with Huddle under a path: every page there could then act as Huddle&#8217;s. Through a \
+         forwarded port, open it at localhost instead.</p>\n"
     );
-    let mut r = full(StatusCode::FORBIDDEN, "text/html; charset=utf-8", body);
-    let policy = format!(
-        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; form-action 'none'; base-uri \
-         'none'; frame-ancestors 'none'"
-    );
-    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
-    r
+    let script = "document.getElementById('c').onclick=e=>{const t=document.getElementById('l').textContent;\
+         navigator.clipboard?.writeText(t).then(()=>{e.target.textContent='Copied'},()=>{e.target.textContent=\
+         'Select the line and copy it'})}";
+    small_response(
+        StatusCode::FORBIDDEN,
+        &nonce,
+        small_page(&nonce, &format!("Huddle does not answer to {host} yet."), &body, script),
+        false,
+    )
 }
 
 /// What the launch file holds: a form that posts its code to the server, sent at once by the file's own script.
@@ -611,6 +687,8 @@ pub fn page_bytes() -> usize {
 enum Route {
     /// `GET /`: the launch page.
     Launch,
+    /// `GET /claim`: the page reloaded, or its address in another tab (`again_page`).
+    Again,
     Claim,
     Resume,
     Asset {
@@ -675,6 +753,11 @@ fn route_in(
     // The launch page: nothing secret, for a navigation from anywhere (a sign-in page, a link).
     if path == "/" && method == Method::GET && uri.query().is_none() {
         return Ok(Route::Launch);
+    }
+    // The page's own address, reloaded or copied: nothing secret either, every way in (a reload from a forwarded port
+    // may not say same-origin).
+    if path == "/claim" && method == Method::GET && uri.query().is_none() {
+        return Ok(Route::Again);
     }
     // Every way but this computer's own address: only from the page itself, which the browser says.
     if way != Way::Own && one("sec-fetch-site")? != Some("same-origin") {
@@ -1118,25 +1201,16 @@ impl Daemon {
                 if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
                     return not_this_address(host);
                 }
-                // The page's own address typed again, or its tab copied: it opens nothing, and says so.
-                if parts.method == Method::GET && parts.uri.path() == "/claim" && s == StatusCode::METHOD_NOT_ALLOWED {
-                    return notice(
-                        s,
-                        &format!(
-                            "This address opens no page by itself: each Huddle page opens once, from Huddle, and is \
-                             not copied to another tab. Go back to the tab where your Huddle page is open. {AGAIN}"
-                        ),
-                    );
-                }
-                // A person's browser posting a launch (a reload of the page, too) is told how to open it again.
+                // A person's browser posting a launch is told how to open it again.
                 if parts.method == Method::POST && parts.uri.path() == "/claim" {
-                    return notice(s, &format!("This page cannot open. {AGAIN}"));
+                    return notice(s, "This page cannot open.", AGAIN);
                 }
                 return refuse(s);
             }
         };
         match r {
             Route::Launch => launch_response(),
+            Route::Again => again_response(),
             Route::Claim => {
                 let body = match read_body(body, MAX_CLAIM_BODY).await {
                     Ok(b) => b,
@@ -1184,44 +1258,86 @@ impl Daemon {
     /// `/claim`: a live, unused launch code gets the page and a new token. A code used before is refused, and the page
     /// it was claimed for is closed (its token no longer works, and what it joined or was let do ends): two programs
     /// claimed one launch, and one of them was not the person's browser.
+    ///
+    /// `again`: the page reloaded (`again_page`) shows the code it comes back with (`Page::bye`), which it held in
+    /// memory alone until it went. While Huddle still knows that page (`PAGE_GRACE_MS` after its stream closed), the
+    /// code gets the same page back under a new token and key: the same connection, so what it joined and was let do
+    /// stays, and the old token opens nothing from then on. A code is taken once; a later use finds no page.
     fn web_claim(self: &Arc<Self>, body: &[u8]) -> Response {
         let form = String::from_utf8_lossy(body);
-        let code = form
-            .split('&')
-            .filter_map(|kv| kv.split_once('='))
-            .find(|(k, _)| *k == "code")
-            .map(|(_, v)| percent_decode(v))
-            .filter(|c| is_hex128(c));
-        let Some(code) = code else { return notice(StatusCode::FORBIDDEN, &format!("This page cannot open. {AGAIN}")) };
+        let field = |name: &str| {
+            form.split('&')
+                .filter_map(|kv| kv.split_once('='))
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| percent_decode(v))
+        };
+        let again = field("again").filter(|c| is_hex128(c));
+        // A whole address pasted into the launch page's box (`https://.../#c=CODE`) gives its code.
+        let code = field("code").and_then(|v| {
+            let v = v.trim().to_ascii_lowercase();
+            let c = v.rsplit_once("#c=").map_or(v.as_str(), |(_, c)| c);
+            Some(c.get(..32).unwrap_or(c).to_string()).filter(|c| is_hex128(c))
+        });
+        if again.is_none() && code.is_none() {
+            return notice(
+                StatusCode::FORBIDDEN,
+                "This is not a code Huddle gave.",
+                &format!("A code is the 32 letters and digits after #c= in the address huddle page printed. {AGAIN}"),
+            );
+        }
         let now = now_ms();
         let conn = self.web_conn();
         let mut dropped = None;
         let claimed = {
             let mut w = self.web.lock().unwrap();
-            let state = w.launches.get(&code).map(|l| (l.claimed.clone(), now - l.at < LAUNCH_MS));
-            match state {
-                _ if w.pages.len() >= MAX_PAGES => {
-                    Err("Too many Huddle pages are open on this computer. Close one, then open Huddle again.")
+            if let Some(again) = &again {
+                let old = w.pages.iter().find(|(_, p)| &p.bye.0 == again).map(|(t, _)| t.clone());
+                match old.and_then(|t| w.pages.remove(&t)) {
+                    Some(was) => {
+                        let (token, key) = (random_hex(), random_hex());
+                        let page = Page::new(was.conn, key.clone(), now);
+                        let back = page.back();
+                        w.pages.insert(token.clone(), page);
+                        Ok((token, key, None, (None, None), back, true))
+                    }
+                    None => Err((
+                        "This page closed.",
+                        "It was closed too long ago to come back by itself (half a minute), or Huddle started again \
+                         since. AGAIN",
+                    )),
                 }
-                Some((None, true)) => {
-                    let (token, key) = (random_hex(), random_hex());
-                    let l = w.launches.get_mut(&code).expect("looked up above");
-                    l.claimed = Some(token.clone());
-                    let (file, join, go) = (l.file.clone(), l.join.clone(), l.go.clone());
-                    let page = Page::new(conn, key.clone(), now);
-                    let back = page.back();
-                    w.pages.insert(token.clone(), page);
-                    Ok((token, key, file, (join, go), back))
+            } else {
+                let code = code.clone().expect("one of the two, above");
+                let state = w.launches.get(&code).map(|l| (l.claimed.clone(), now - l.at < LAUNCH_MS));
+                match state {
+                    _ if w.pages.len() >= MAX_PAGES => Err((
+                        "Too many Huddle pages are open.",
+                        "Too many Huddle pages are open on this computer. Close one, then open Huddle again.",
+                    )),
+                    Some((None, true)) => {
+                        let (token, key) = (random_hex(), random_hex());
+                        let l = w.launches.get_mut(&code).expect("looked up above");
+                        l.claimed = Some(token.clone());
+                        let (file, join, go) = (l.file.clone(), l.join.clone(), l.go.clone());
+                        let page = Page::new(conn, key.clone(), now);
+                        let back = page.back();
+                        w.pages.insert(token.clone(), page);
+                        Ok((token, key, Some(file), (join, go), back, false))
+                    }
+                    Some((Some(t), _)) => {
+                        dropped = w.pages.remove(&t).map(|p| p.conn);
+                        Err((
+                            "This code was used once already.",
+                            "A Huddle page opens once from each code, and the page it opened was closed, in case it \
+                             was not yours. AGAIN",
+                        ))
+                    }
+                    Some((None, false)) => Err(("This code is too old.", "AGAIN")),
+                    None => Err((
+                        "This code opens no page now.",
+                        "It was used already, or it is from before Huddle last started. AGAIN",
+                    )),
                 }
-                Some((Some(t), _)) => {
-                    dropped = w.pages.remove(&t).map(|p| p.conn);
-                    Err("This page was opened once already: a Huddle page opens once, and a reload counts. AGAIN")
-                }
-                Some((None, false)) => Err("This link is too old. AGAIN"),
-                None => Err(
-                    "This link opens no page now: a Huddle page opens once, and a reload counts, as does a link from before \
-                     Huddle last started. AGAIN",
-                ),
             }
         };
         self.web_standing();
@@ -1229,8 +1345,14 @@ impl Daemon {
             self.drop_conn(c);
         }
         match claimed {
-            Ok((token, key, file, (join, go), back)) => {
-                let _ = std::fs::remove_file(file);
+            Ok((token, key, file, (join, go), back, again)) => {
+                // A page back from a reload keeps its own connection: the one made for this claim is not needed.
+                if again {
+                    self.inner.lock().unwrap().conns.remove(&conn);
+                }
+                if let Some(f) = file {
+                    let _ = std::fs::remove_file(f);
+                }
                 let nonce = random_hex();
                 let boot = json!({
                     "token": token,
@@ -1239,14 +1361,15 @@ impl Daemon {
                     "join": join.map(|(h, s)| json!({ "host": h, "session": s })),
                     "go": go,
                     "back": back,
+                    "again": again,
                 });
                 let mut r = full(StatusCode::OK, "text/html; charset=utf-8", page_html(&nonce, &key, &boot));
                 r = secure(r, Some(&nonce));
                 r
             }
-            Err(why) => {
+            Err((h1, why)) => {
                 self.inner.lock().unwrap().conns.remove(&conn);
-                notice(StatusCode::FORBIDDEN, &why.replace("AGAIN", AGAIN))
+                notice(StatusCode::FORBIDDEN, h1, &why.replace("AGAIN", AGAIN))
             }
         }
     }
@@ -1342,6 +1465,7 @@ impl Daemon {
             }
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
+            p if drafts::ours(p) => self.web_drafts_get(),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1417,6 +1541,7 @@ impl Daemon {
             }
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
+            p if drafts::ours(p) => self.web_drafts_post(body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1653,7 +1778,16 @@ impl Daemon {
         let (dir, over) = {
             let mut w = self.web.lock().unwrap();
             let Some(port) = w.server.as_ref().map(|s| s.port) else { return false };
-            if w.pages.is_empty() {
+            // A page the daemon before this one handed over, and which has not come back yet (this daemon restarts
+            // again at once, as when it learns at start that its computer was taken out of the team), is handed on.
+            let now = now_ms();
+            let waiting: Vec<HandedPage> = w
+                .resumes
+                .iter()
+                .filter(|(_, r)| r.claimed.is_none() && now - r.at < LAUNCH_MS)
+                .map(|(hash, r)| HandedPage { hash: hash.clone(), answer: r.answer.clone(), key: r.key.clone() })
+                .collect();
+            if w.pages.is_empty() && waiting.is_empty() {
                 return false;
             }
             // Each page keeps the code it was given with its token: a second restart asked for before this one is
@@ -1662,6 +1796,7 @@ impl Daemon {
                 .pages
                 .values()
                 .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                .chain(waiting)
                 .collect();
             w.leaving = Some(stopped && w.leaving != Some(false));
             let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
@@ -1815,6 +1950,11 @@ impl Daemon {
         )
     }
 
+    /// Whether the daemon's connection `conn` is a Huddle page's (else a terminal's).
+    pub(super) fn web_has_page(&self, conn: u64) -> bool {
+        self.web.lock().unwrap().pages.values().any(|p| p.conn == conn)
+    }
+
     /// The port the last server here had, if one did.
     fn web_last_port(&self) -> Option<u16> {
         let dir = self.web.lock().unwrap().dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
@@ -1840,6 +1980,7 @@ mod actions;
 mod agentfiles;
 mod computer;
 mod days;
+mod drafts;
 mod folder;
 mod follow;
 mod foryou;

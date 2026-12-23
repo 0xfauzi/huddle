@@ -14,6 +14,7 @@ import json, os, random, re, shutil, sqlite3, subprocess, sys, threading, time, 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story
+import page_day  # noqa: E402
 from page_story import Part, Step, until, text_of, BIN
 os.rmdir(page_story.TOP)  # its own working folder, unused here
 
@@ -685,7 +686,243 @@ def part_nowindow():
     return P
 
 
-PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow}
+def team_world(RT, name, people):
+    """A world of page_r_team.py in this story's own folder (TeamWorld's /tmp/rt-NAME is for worlds kept open to look
+    at)."""
+    class Own(RT.TeamWorld):
+        def __init__(self):
+            page_day.World.__init__(self, name, people)
+            self.pages, self.person = {}, {w: w.rstrip("2") for w in people}
+    return Own()
+
+
+# a control focused on Team, then the page drawn again four times: the keyboard stays on the same control, and for a
+# control of text alone the same element keeps it, so no focusin fires (a screen reader would read it again each time). Every visible control in the drawing and the list of
+# people is tried; [label, held, focusins] for each.
+FOCUS_JS = """(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const seen = new Set(), out = [];
+  const all = () => [...document.querySelectorAll('#p9 button, #p9 a[href], #p9 [tabindex="0"]')]
+    .filter(e => e.offsetParent && !e.closest('[aria-hidden="true"]') && e.tabIndex >= 0);
+  for (let i = 0; i < 24; i++) {
+    const e0 = all()[i]; if (!e0) break;
+    const key = (e0.getAttribute('aria-label') || e0.innerText || '').trim().replace(/\\s+/g, ' ');
+    if (!key || seen.has(key)) continue; seen.add(key);
+    e0.focus(); if (document.activeElement !== e0) continue;
+    let fi = 0; const on = () => fi++; document.addEventListener('focusin', on, true);
+    for (let i = 0; i < 4; i++) { HUD.core.redraw(); await sleep(250); }
+    document.removeEventListener('focusin', on, true);
+    const now = document.activeElement, nk = (now?.getAttribute('aria-label') || now?.innerText || '').trim().replace(/\\s+/g, ' ');
+    out.push([key.slice(0, 40), nk === key && !!now?.closest('#p9'), fi]);
+  }
+  document.activeElement?.blur?.();
+  return out;
+})()"""
+
+
+def part_five():
+    """alice's Team in the five world of page_r_team.py (bob drives her retry-timeouts-claude, carol watches, dana is
+    away, eli works in faster-ci): a redraw keeps the keyboard where it is (LEAD 9, keyboard.json 0); a file changed in
+    two sessions names who changed it, and the team's button says its name whole (keyboard.json 17); a right given while
+    a person's panel is open shows there within seconds, named as the window named the session (newcomers.json 6)."""
+    import page_r_team as RT
+    people, build = RT.WORLDS["five"]
+    W = team_world(RT, "five", people)
+    try:
+        info = build(W) or {}
+        W.open_huddle("alice")
+        W.click("alice", "Team", exact=True)
+        W.see("alice", "Invite someone")
+        held = W.do("alice", "eval", js=FOCUS_JS)
+        W.check("Team: each control keeps the keyboard while the page is drawn again",
+                held and len(held) >= 8 and all(ok for _, ok, _ in held) and sum(n == 0 for _, _, n in held) >= len(held) // 2,
+                held)
+        st = W.do("alice", "eval", js="[...document.querySelectorAll('#team .tm-fl')].map(e=>e.innerText.replace(/\\s+/g,' '))")
+        W.check("Team: a file changed in two sessions says who changed it",
+                st and any(re.search(r"changed by (you|\w+) and (you|\w+)", x) for x in st)
+                and not any("changed by both" in x for x in st), st)
+        W.check("Team: the team's button says its name whole",
+                W.B("count", "alice", role="button", name="acme, 5 people, 4 here", exact=True).get("value") == 1)
+        t = W.text("alice")
+        W.check("Team: eli's session that is only quiet is not said to have ended (LEAD 10)",
+                re.search(r"faster-ci quiet since \d\d:\d\d", t) and not re.search(r"faster-ci ended", t), t[:1500])
+        W.shot("alice", "team")
+        # carol's panel open; alice gives carol approve over the session from her page's route, as Give does
+        W.click("alice", "carol", exact=True)
+        W.see("alice", "carol may, in your sessions")
+        r = W.page("alice").post("/api/rights/give", {"to": "carol", "right": "approve", "project": "api",
+                                                      "minutes": 60, "session": info["live"]})
+        W.check("alice gave carol approve over retry-timeouts-claude",
+                (W.page("alice").window(r) or {}).get("state") == "confirmed", r)
+        rows = until(lambda: (lambda v: v if any("Approve commands" in x for x in v) else None)(
+            W.do("alice", "eval", js="[...document.querySelectorAll('#side9 li')].map(e=>e.innerText.replace(/\\s+/g,' '))") or []), 20)
+        W.check("the open panel shows the right within seconds, named as the window named the session",
+                rows and any("Approve commands retry-timeouts-claude in api" in x for x in rows), rows)
+        W.shot("alice", "carol-rights")
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the five part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+def part_evening():
+    """The morning after (evening.json 1, DECISIONS 10). bob joined acme yesterday at 18:00; at 18:40 he started a live
+    session from his page and alice joined it, until she left at 18:48 (he ended it at 18:49). This morning both Team pages say when they
+    were in it together, and neither says that nobody had a session, of the two of them or of alice alone. The days
+    before today are what Huddle kept (GET /api/team/days), not the page's own memory."""
+    import page_r_team as RT
+    W = team_world(RT, "evening", {"alice": "alice-laptop", "bob": "bob-xps"})
+    # the world's day is yesterday until the night passes (its views are read from that day's midnight)
+    W.today -= RT.DAY
+    try:
+        W.at(17, 30)
+        link = RT.init(W, "alice")
+        W.setup("alice")
+        W.at(18, 0)
+        RT.join(W, "bob", link)
+        W.setup("bob")
+        RT.verify(W, "alice", "bob")
+        RT.project(W, "bob", "api", "acme/api", ["alice"])
+        W.at(18, 40)
+        L = RT.Live(W, "bob", RT.checkout(W, "bob", "api"))
+        L.prompt("Find why the nightly import skips the last row.")
+        L.edit("src/lib.rs")
+        L.grant("alice", "watch-full", 120)
+        W.at(18, 41)
+        L.join("alice")
+        W.at(18, 47)
+        L.edit("src/config.rs")
+        # nothing more happens in it until alice leaves a minute later, and bob ends it after that: neither is an event
+        # of a turn, and alice's Huddle hears nothing after she left
+        W.at(18, 48)
+        r = L.act("alice", {"act": "leave"})
+        W.check("alice left bob's live session from her page", (r or {}).get("said") == "You left.", r)
+        time.sleep(3)  # (bob's Huddle hears it over the network: the world's clock does not jump past it)
+        W.at(18, 49)
+        L.act("bob", {"act": "end"})
+        W.check("bob's live session ended from his page",
+                until(lambda: not any(s.get("live") for s in W.page("bob").get(f"/api/view?since={W.today}")["view"]["sessions"]), 30))
+        # the night passes: the world's clock goes back to the true one, the browser's with it
+        W.real_time()
+        ledes = {}
+        for who, other in (("alice", "bob"), ("bob", "alice")):
+            W.open_huddle(who)
+            W.do(who, "click", text="Team", exact=True)
+            W.see(who, other)
+            lede = until(lambda: (lambda t: t if "together" in t else None)(
+                W.do(who, "eval", js="document.querySelector('#team .tm-lede')?.innerText||''")or ""), 20) or \
+                W.do(who, "eval", js="document.querySelector('#team .tm-lede')?.innerText||''")
+            W.check(f"{who}'s headline says when the two were in the session together yesterday",
+                    re.search(r"You were in \S+ together yesterday, 18:4\d to 18:4\d\.", lede or ""), lede)
+            ledes[who] = re.findall(r"\d\d:\d\d to \d\d:\d\d", lede or "")
+            t = W.text(who)
+            W.check(f"{who}'s Team never says that nobody had a session",
+                    not re.search(r"has no session|have no session|No session has reached|No session with anyone",
+                                  t), t[:900])
+            W.shot(who, "morning-team")
+        # the two screens say the same stretch: the guest's Huddle keeps the session to its end, as the host's does
+        W.check("both headlines say the same time together (until alice left)",
+                ledes.get("alice") and ledes.get("alice") == ledes.get("bob") and ledes["bob"][0].endswith("18:48"), ledes)
+        # a person's panel: a link beside a heading is not read as part of it (keyboard.json 15)
+        W.click("alice", "bob", exact=True)
+        W.see("alice", "Computers")
+        hs = W.do("alice", "eval", js="[...document.querySelectorAll('#side9 h3')].map(e=>[e.innerText,e.querySelectorAll('button,a').length])")
+        W.check("alice's panel for bob: no heading holds a button or a link",
+                hs and all(n == 0 for _, n in hs) and any(t == "Computers" for t, _ in hs), hs)
+        W.shot("alice", "morning-bob")
+        W.do("alice", "click", text="Close", exact=True)
+        # the record says what it holds: a request alice allows on her own is not in it (newcomers.json 8)
+        W.click("alice", "This computer")
+        W.click("alice", "The record of approvals")
+        W.see("alice", "rule made wait")
+        t = W.text("alice")
+        W.check("the record of approvals says what it holds",
+                "Every request asked and answered on this computer" not in t
+                and "What you allow on your own page is not in it." in t, t[:900])
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the evening part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+# rows of Team: [name, top, bottom of its buttons]; and the one filled button there is
+ROWS_JS = """(() => [...document.querySelectorAll('#team .tm-r')].map(r => {
+  const b = [...r.querySelectorAll('button.k')].map(e => e.getBoundingClientRect().bottom);
+  return [r.dataset.who, Math.round(r.getBoundingClientRect().top), Math.round(Math.max(r.getBoundingClientRect().top, ...b))];
+}))()"""
+FILLED_JS = """[...document.querySelectorAll('#p9 button.k:not(.o)')].filter(e => e.offsetParent).map(e => e.innerText.trim())"""
+LEDE_JS = """(() => { const e = document.querySelector('#team .tm-lede'); e.focus(); const c = getComputedStyle(e);
+  return [document.activeElement === e, c.outlineStyle, c.outlineWidth]; })()"""
+BLK_JS = """[document.querySelectorAll('#team [data-msg]').length, document.querySelectorAll('#team .tm-blk').length]"""
+AXIS_JS = """(() => { const r = document.querySelector('#proj').getBoundingClientRect();
+  return [...document.querySelectorAll('#proj *')].filter(e => !e.children.length && /^\\d\\d:\\d\\d$/.test(e.textContent.trim()) && e.offsetParent)
+    .map(e => [Math.round(e.getBoundingClientRect().left - r.left), e.textContent.trim()]).sort((a, b) => a[0] - b[0]).map(x => x[1]); })()"""
+
+
+def no_overlap(rows):
+    """Each row's buttons end above the next row's name."""
+    return rows and all(a[2] + 4 <= b[1] for a, b in zip(rows, rows[1:]))
+
+
+def part_evening5():
+    """The evening5 world of page_r_team.py: alice hosts api-claude and watches dana's web-claude; bob, on two
+    computers, watches api-claude and his Claude wrote to it (held for alice); eli was taken out of acme. Each Team
+    says only what is so (the Team lane's faults of the morning after): a guest is drawn in the session's braid, not
+    as away on a lane of their own; one who is in two sessions has one row; bob's own held message is no black bar
+    on his page (black waits for you); a newcomer's projects are named; one filled button; a person's buttons stay
+    above the next person's name, also with a panel open; the headline is not focused with a ring; Project's day
+    begins near the first session, not hours before."""
+    import page_r_team as RT
+    people, build = RT.WORLDS["evening5"]
+    W = team_world(RT, "evening5", people)
+    try:
+        build(W)
+        for who in ("alice", "bob", "dana"):
+            W.open_huddle(who)
+            W.click(who, "Team", exact=True)
+            W.see(who, "Invite someone")
+        t = W.text("alice")
+        W.check("alice's You row says both sessions she is in (one row, no lane of hers in web-claude)",
+                "host api-claude, watch web-claude" in t, t[:900])
+        t = W.text("bob")
+        W.check("bob watches api-claude: drawn in its braid (watch since), not away on a lane with no name",
+                re.search(r"You\s+watch since 18:46", t), t[:900])
+        blk = W.do("bob", "eval", js=BLK_JS)
+        W.check("bob's own held message is a thread with no black bar on his page", blk and blk[0] >= 1 and blk[1] == 0, blk)
+        blk = W.do("alice", "eval", js=BLK_JS)
+        W.check("on alice's page the same message waits for her: a black bar", blk and blk[0] >= 1 and blk[1] >= 1, blk)
+        t = W.text("dana")
+        W.check("dana's page: alice watches web-claude on her own row", re.search(r"alice\s+watches since 18:53", t), t[:900])
+        for who in ("alice", "bob", "dana"):
+            f = W.do(who, "eval", js=FILLED_JS)
+            W.check(f"{who}'s page has at most one filled button", f is not None and len(f) <= 1, f)
+            rows = W.do(who, "eval", js=ROWS_JS)
+            W.check(f"{who}'s Team: each person's buttons stay above the next person's name", no_overlap(rows), rows)
+            lede = W.do(who, "eval", js=LEDE_JS)
+            W.check(f"{who}'s headline takes the keyboard with no ring around it", lede and lede[1] == "none", lede)
+        W.click("dana", "Invite someone", exact=True)
+        W.see("dana", "The team link")
+        rows = W.do("dana", "eval", js=ROWS_JS)
+        W.check("dana's Team with the Invite panel open: buttons still above the next name", no_overlap(rows), rows)
+        W.shot("dana", "invite")
+        W.click("alice", "Project", exact=True)
+        ax = until(lambda: W.do("alice", "eval", js=AXIS_JS) or None, 10)
+        W.check("alice's Project day begins near the first session (18:39), not hours before",
+                ax and "18:30" <= ax[0] <= "18:45", ax)
+        W.shot("alice", "project")
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the evening5 part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
+PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5}
 
 
 if __name__ == "__main__":

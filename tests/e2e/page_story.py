@@ -435,6 +435,8 @@ def part_team():
         P.click("bob", "They all match")
         w = P.confirm("bob")
         P.check("bob's window shows the same twelve words", words_b and all(x in w for x in words_b), f"{words_b}\n{w}")
+        P.check("... speaks of the page that asked, not a terminal, and writes the machines' keys as the page does",
+                "the code Huddle's page shows" in w and "terminal" not in w and re.search(r"\([0-9A-Z]{5} [0-9A-Z]{5}\)", w), w)
         P.see("bob", "Words compared with alice.")
         cols = P.do("bob", "eval", js=strokes)
         P.check("... and still after comparing words", len(cols) >= 2,
@@ -581,8 +583,8 @@ def part_live():
         P.check("letting bob watch goes through Huddle's window, which names him", "bob" in w, w)
         P.see("bob", "alice lets you watch", ms=30000)
         P.click("alice", "Close")
-        P.see("alice", "bob may watch it, so they can join it.", ms=15000)
-        P.click("alice", "Seen", within="Can I join api-claude?")  # answered by letting him watch
+        # letting him watch answers his ask: it waits no more (LEAD 7)
+        P.see("alice", "Can I join api-claude?", ms=15000, not_=True)
         P.click("bob", "Close")
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)

@@ -1064,14 +1064,28 @@ impl Daemon {
     /// Lets the terminal `conn` act in the live session `sel`, once the host confirms it in a window.
     pub(super) fn live_bind(self: &Arc<Self>, conn: u64, sel: Option<&str>) -> Result<ConfirmStarted> {
         let run = self.live_host_run(sel)?;
-        let text = ConfirmText {
-            action: format!("Let a page or terminal act for you in the live session of {}", run.label),
-            body: format!(
-                "Confirm only if the code below is the one your own Huddle page or `{CLI} live` terminal shows now. \
-                 It will then send prompts as you and allow Claude Code's permission requests in {}.",
-                run.label
-            ),
-            command: format!("{CLI} live {}", run.label),
+        // Asked for on a Huddle page, the window speaks of that page and the code it shows, not of a terminal.
+        let text = if self.web_has_page(conn) {
+            ConfirmText {
+                action: format!("Let this Huddle page act for you in the live session of {}", run.label),
+                body: format!(
+                    "Confirm only if the code below is the one your own Huddle page shows now, beside Let this page \
+                     act. That page will then send prompts as you and allow Claude Code's permission requests in {}. \
+                     Another page of yours that acted for you then only watches.",
+                    run.label
+                ),
+                command: super::confirm::ON_THE_PAGE.into(),
+            }
+        } else {
+            ConfirmText {
+                action: format!("Let a page or terminal act for you in the live session of {}", run.label),
+                body: format!(
+                    "Confirm only if the code below is the one your own Huddle page or `{CLI} live` terminal shows \
+                     now. It will then send prompts as you and allow Claude Code's permission requests in {}.",
+                    run.label
+                ),
+                command: format!("{CLI} live {}", run.label),
+            }
         };
         let id = run.session.clone();
         self.begin_confirm(
@@ -1894,6 +1908,28 @@ impl Daemon {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
+        let mut because = because;
+        // A question of the guest's turn that waited for the host goes with that turn: said where the wheel coming back
+        // is said, so that the host knows what became of it (it is cancelled, and what it asked to do is not done).
+        let whose = match st.running.as_ref().filter(|t| !t.stop).map(|t| &t.source) {
+            Some(Source::Guest { person, .. } | Source::SelfStarted { by: Some((person, _)) }) => Some(person.clone()),
+            _ => None,
+        };
+        if let (Some(whose), Some(a)) = (whose, st.pending.values().next()) {
+            let what = if a.too_large {
+                a.tool.clone()
+            } else {
+                let (shown, _) = live::shown(&a.tool, &a.input);
+                let line = crate::util::one_line(&shown, 120);
+                if a.tool == "Bash" { line } else { format!("{} {line}", a.tool) }
+            };
+            because.push_str(&format!(
+                " {} was waiting for {} to allow {what} in {whose}\u{2019}s turn: that turn was stopped, so it was not \
+                 done, and nothing waits for an answer now.",
+                if run.agent == crate::agent::CLAUDE_CODE { "Claude" } else { crate::agent::display_name(run.agent) },
+                self.person
+            ));
+        }
         if let Some(t) = st.running.as_mut()
             && matches!(t.source, Source::Guest { .. } | Source::SelfStarted { by: Some(_) })
             && !t.stop
@@ -1907,6 +1943,14 @@ impl Daemon {
         }
         self.live_info(&run, &mut st);
         self.live_notice(&run, &mut st, "driver", because);
+    }
+
+    /// A guest of the live session `id` is gone, and not by pressing Leave: why, on the host's page (`guest`).
+    pub(super) fn live_guest_gone(&self, id: &str, text: String) {
+        let Some(run) = self.live_run(id) else { return };
+        let mut st = run.st.lock().unwrap();
+        self.live_info(&run, &mut st);
+        self.live_notice(&run, &mut st, "guest", text);
     }
 
     /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and
@@ -2695,10 +2739,23 @@ impl Daemon {
     /// (`page_closed`), or the person left. Said on the page as theirs, with when.
     pub(super) fn live_guest_left(&self, page_closed: bool) {
         let mut l = self.live.lock().unwrap();
-        if l.guest.origin.is_some() && !l.guest.over() {
-            l.guest.left = Some((now(), page_closed));
+        let mut gone = None;
+        if let Some(origin) = l.guest.origin
+            && !l.guest.over()
+        {
+            let at = now();
+            l.guest.left = Some((at, page_closed));
+            gone = Some((origin, l.guest.session.clone(), at));
         }
         drop(l);
+        // Kept: this person's time in it ends now, as the host's Huddle marks their leaving, not at the last thing
+        // they saw happen in it (a minute earlier, maybe: "together, 20:45 to 20:50" here and "to 20:51" there).
+        if let Some((origin, session, at)) = gone
+            && let Some(host) = self.team_state().and_then(|t| t.member(&origin).map(|m| m.person.clone()))
+        {
+            let left = Event::Ended { why: "left".into(), reopen: None };
+            self.history_live(&session, Some(&host), None, at, &left);
+        }
         self.live_changed.notify_waiters();
     }
 
@@ -3172,12 +3229,18 @@ impl Daemon {
         }
         let seq = g.items.back().map_or(1, |i| i.seq + 1);
         let it = Item { seq, at: now(), event: Event::Ended { why: why.to_string(), reopen: None } };
+        let at = it.at;
         g.bytes += live::item_bytes(&it);
         g.items.push_back(it);
         if let Some(i) = g.info.as_mut() {
             i.state = "ended".into();
         }
         drop(l);
+        // Kept: this person's time in it ends now, as the host's Huddle marks it.
+        if let Some(host) = self.team_state().and_then(|t| t.member(peer).map(|m| m.person.clone())) {
+            let ended = Event::Ended { why: why.to_string(), reopen: None };
+            self.history_live(session, Some(&host), None, at, &ended);
+        }
         self.live_changed.notify_waiters();
     }
 

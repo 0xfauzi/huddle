@@ -614,6 +614,34 @@ impl Daemon {
                     }
                 }
             }
+            // The end, as the host's Huddle says it, or for a guest its own leaving (or the host's machine saying it is
+            // no longer in it): whoever was still in it leaves then, as far as this record goes, and the kept session
+            // lasts to then. Both sides keep the same moment, so the host's Team and the guest's say the same
+            // "together, 20:45 to 20:51": the guest's record ended at the last event it saw, which can be a minute
+            // earlier.
+            // (Only a session seen here: what never showed is not made a row with no name.)
+            live::Event::Ended { .. } => {
+                let gone: Option<Vec<String>> = k
+                    .live_seen
+                    .lock()
+                    .unwrap()
+                    .get_mut(session)
+                    .map(|(_, before)| std::mem::take(before).into_iter().collect());
+                if let Some(gone) = gone {
+                    let row = SessionRow {
+                        session: session.to_string(),
+                        role: role.into(),
+                        host: host.unwrap_or(&self.person).to_string(),
+                        label: String::new(),
+                        agent: String::new(),
+                        repo: None,
+                        first_at: at,
+                        last_at: at,
+                    };
+                    k.with(|h| h.session(&row));
+                    k.with(|h| gone.iter().try_for_each(|p| h.mark(session, at, "left", p)));
+                }
+            }
             _ => {}
         }
     }
@@ -1959,6 +1987,18 @@ mod tests {
         let at20: Vec<(&str, &str)> =
             marks.iter().filter(|m| m.at == 20).map(|m| (m.kind.as_str(), m.person.as_str())).collect();
         assert_eq!(at20, [("left", "alice")], "{marks:?}");
+        // bob leaves it at 25 with nothing said in it since 20: kept to then, and he is out of it then, as the host's
+        // Huddle keeps it (not at 20, the last event seen here).
+        d.history_live("LIVE1", host, None, 25, &live::Event::Ended { why: "left".into(), reopen: None });
+        let marks = d.hist.with(|h| h.marks("LIVE1")).unwrap();
+        let at25: Vec<(&str, &str)> =
+            marks.iter().filter(|m| m.at == 25).map(|m| (m.kind.as_str(), m.person.as_str())).collect();
+        assert_eq!(at25, [("left", "bob")], "{marks:?}");
+        let row = d.hist.with(|h| h.sessions_between(0, 100)).unwrap();
+        assert_eq!(row.iter().find(|r| r.session == "LIVE1").map(|r| r.last_at), Some(25));
+        // A session never seen here ends: no row with no name is made for it.
+        d.history_live("NEVER", host, None, 26, &live::Event::Ended { why: "ended".into(), reopen: None });
+        assert!(d.hist.with(|h| h.role("NEVER")).unwrap().is_none());
     }
 }
 

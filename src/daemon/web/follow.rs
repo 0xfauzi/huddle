@@ -628,6 +628,11 @@ impl Daemon {
         {
             let g = self.inner.lock().unwrap();
             for (key, why) in &halts {
+                // A halt waits for its host only while its agent runs: once no process of it is left, nothing of the
+                // guest's goes on, and nothing waits (the session's page still says how it stands).
+                if !g.live.contains_key(key) {
+                    continue;
+                }
                 let Some(session) = g.store.activity_session_of(key).ok().flatten() else { continue };
                 out.push(h::Waiting {
                     kind: "halt".into(),

@@ -481,6 +481,9 @@ async function personLoad(w){const s=pst(w);if(s.loading)return;s.loading=true;t
 R.personLoad=personLoad;
 /* a held message of theirs passed on or refused: how many wait is read again before it is said */
 R.personStale=w=>{const s=pst(w);s.A=null;s.stale=true};
+/* while a person's panel is open, what was given or taken back elsewhere (the project page, a terminal, by them) shows
+   within seconds, every right in force on its own row */
+R.personRefresh=async w=>{const s=pst(w);if(s.loading||!s.A)return;const a=await API.access(w).catch(()=>null);if(a&&JSON.stringify(a)!==JSON.stringify(s.A)){s.A=a;C.redraw()}};
 /* their agents' messages to yours today, from what this page already reads (GET /api/view) */
 function msgsFrom(w){const V=C.view()||{},m0=K.midnight(Date.now()),me=C.me(),mine=new Set((V.sessions||[]).filter(s=>s.person===me).map(s=>s.id));
  return(V.messages||[]).filter(m=>String(m.from||'').split('/')[0]===w&&m.at>=m0&&(mine.has(m.to_session)||String(m.to||'').split('/')[0]===me)).map(m=>({at:m.at,stage:m.stage}))}
@@ -495,7 +498,7 @@ function personParts(w,o={}){
  const gv=s.give;
  if(gv){const pl=placesForA(A,w).find(p=>p.key===gv.where);if(pl)items.push({g:{id:'~give',grantor:me,grantee:w,right:gv.right,project:pl.project,label:pl.label,issued_at:Date.now(),expires_at:Date.now()+gv.hours*HOUR,state:'give'},side:'they'})}
  const live=items.filter(t=>t.side==='they'&&t.g.state==='live');
- out.push(h('h3',{cls:'rg-h3'},'Rights today',live.length>1&&!gv?D.lnk(`Take back all ${live.length}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);s.said=r.said;C.say(r.said);await personLoad(w);load()}}):null));
+ out.push(R.h3('Rights today',live.length>1&&!gv?D.lnk(`Take back all ${live.length}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);s.said=r.said;C.say(r.said);await personLoad(w);load()}}):null));
  const st=R.strip(items,{me,who:w,now:Date.now(),width:PW(),onTake:async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));if(r.ok){noteLate(r.taken);s.said=takeWords(g,r,me);C.say(s.said);await personLoad(w);load();requestAnimationFrame(()=>(C.$('.rg-strip .rg-stake')||C.$('.rg-h3 button'))?.focus())}}});
  out.push(st||D.say('None either way today.','m'));
  if(s.said)out.push((x=>{/* (named, so the keyboard stays on it when the panel is drawn again) */x.dataset.k='said9';return x})(D.done(s.said)));
@@ -529,6 +532,9 @@ const placesForA=(A,w)=>{const a=A.people.find(p=>p.person===w),shared=a?a.proje
  return[...ss.map(s=>({key:'s:'+s.id,label:sname(s)||s.name,session:s.id,project:(s.projects||[]).find(p=>shared.includes(p))})),...shared.map(p=>({key:'p:'+p,label:null,project:p}))]};
 const lengthsA=A=>{const mx=A.max_hours||8;return[[.5,'30 minutes'],[1,'an hour'],[2,'2 hours'],[4,'4 hours']].filter(l=>l[0]<mx).concat([[mx,`${C.plural(mx,'hour')}, the longest`]])};
 /* reaching their computers now (GET /api/reach): a link beside "Computers", and the drawing in place of the list */
+/* a heading with a link beside it: the link sits next to the heading, not inside it, so a screen reader's list of
+   headings reads 'Computers', not 'ComputersTry to reach them now' */
+R.h3=(t,link)=>link?h('div',{cls:'rg-h3'},h('h3',{},t),link):h('h3',{cls:'rg-h3'},t);
 R.reachLink=w=>{const s=pst(w);return s.reach&&s.reach.state==='trying'?null:D.lnk(s.reach?'Try again':'Try to reach them now',()=>reachNow(w))};
 async function reachNow(w){const s=pst(w);s.reach={state:'trying',res:null};C.redraw();try{const r=await API.reach(w);s.reach={state:'done',res:r}}catch(e){s.reach={state:'done',err:e.message}}C.redraw()}
 R.reach9=(w,machines)=>{const s=pst(w);if(!s.reach)return null;const out=[];
@@ -546,7 +552,8 @@ const RGT={'watch-full':'Watch in full','drive':'Drive when they let you','appro
 const VT9=[['watch-full','watch in full'],['approve','approve commands'],['drive','drive when you allow it']];
 const LEN9=A=>{const mx=A.max_hours||8;return[[.5,'30 minutes'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours']].filter(l=>l[0]<mx).concat([[mx,`${C.plural(mx,'hour')}, the longest you allow`]])};
 /* a right's place in the list: the project for every session in it, else the session by its name, in its project */
-const place9=g=>g.session?`${where(g)} in ${g.project}`:g.project;
+/* a right over one session names it as Huddle's window named it when it was given */
+const place9=g=>g.session?`${g.label||where(g)} in ${g.project}`:g.project;
 /* given while a computer of theirs was away: it learns it when it is back (design3 offline) */
 const notYet9=(g,ms)=>{const got=new Set((g.to||[]).map(x=>String(x).replace(/ \(.*\)$/,''))),off=(ms||[]).filter(m=>!m.online&&!got.has(m.name)).map(m=>m.name);
  return off.length?`. Given ${hm(g.issued_at)}: ${C.list(off)} ${off.length>1?'learn':'learns'} it when ${off.length>1?'they are':'it is'} back.`:''};
@@ -633,7 +640,7 @@ function personAside(M){const w=ui.panel,p=ui.T.people.find(q=>q.name===w),me=M.
  if(!p){ui.panel=null;return null}
  S9.push(h('button',{cls:'shut',on:closePerson},'Close'),h('h2',{tabindex:-1},w),h('p',{cls:'as'},`In ${ui.T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`));
  S9.push(...personParts(w,{compare:()=>HUD.nav.place('team',{who:w})}));
- S9.push(h('h3',{cls:'rg-h3'},'Computers',R.reachLink(w)));
+ S9.push(R.h3('Computers',R.reachLink(w)));
  const rr=R.reach9(w,p.machines);
  if(rr)S9.push(...rr);
  else S9.push(h('ul',{cls:'pc9'},p.machines.map(m=>{const sw=D.svg(30,12);sw.append(D.fibre(m.online?'M2 6H28':'M2 6H18',D.col(w),5,{dash:D.dash(w)}));if(!m.online)sw.append(D.ring(24,6,D.col(w),3.6));
@@ -735,7 +742,7 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
  if(!Y){sec.append(h('p',{cls:'lead9'},KY.err||'Reading the keys\u2026'),D.row(back()));D.mount(sec);return}
  const team=Y.team||'the team';
  if(!Y.team_key){sec.append(h('h1',{cls:'lede c rg-v'},'This computer is in no team yet.',h('span',{},' A relay server is started with a team\u2019s key, so there is none to give yet.'))),sec.append(h('div',{cls:'rg-keys'},h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key')),h('code',{cls:'mono'},Y.machine_key),D.lnk(KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine')))),D.row(back()));D.mount(sec);return}
- sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${team}\u2019s own is started with ${team}\u2019s key.`,h('span',{},` It then lets ${team}\u2019s computers through, and no one else\u2019s.`)));
+ sec.append(h('h1',{cls:'lede c rg-v'},`A relay server of ${C.poss(team)} own is started with ${C.poss(team)} key.`,h('span',{},` It then lets ${C.poss(team)} computers through, and no one else\u2019s.`)));
  sec.append(h('p',{cls:'say m m9t'},'On the server, with Huddle installed there, run:'),h('div',{cls:'copy rg-cmd'},h('code',{cls:'mono'},...String(Y.serve).split(' ').flatMap((w,i)=>[i?' ':'',/^-/.test(w)?h('span',{cls:'nwr9'},w):w])),D.btn(KY.copied==='serve'?'Copied':'Copy',()=>copy(Y.serve,'serve'),'k o s')));
  /* who goes through a relay now: from this computer, straight to those reached directly, through the relay to the rest */
  const ps=(ui.T?.people||[]).filter(p=>!p.me&&!p.removed),rlNow=HUD.state?.team?.relay||HUD.state?.relay,down=!!rlNow&&rlNow.kind!=='none'&&rlNow.reached===false,net=ps.flatMap(p=>p.machines.map(m=>[m.name,p.name,m.online?(m.via==='relay'?'through the relay':'directly'):down&&m.lastVia==='relay'?'not reached: the relay is down':'offline']));
@@ -758,7 +765,7 @@ SK.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),Y=KY.data,narrow=D.
   const cutOff=net.filter(x=>x[2]==='not reached: the relay is down').map(x=>x[0]);
   if(cutOff.length)sec.append(h('p',{cls:'say m'},`${C.list(cutOff)} ${cutOff.length===1?'comes':'come'} through ${relayName||'the relay'}, which this computer cannot reach now. Started again with the line above, it lets ${cutOff.length===1?'it':'them'} through again.`));else sec.append(h('p',{cls:'say m'},anyRelay?`Today ${C.list(net.filter(x=>x[2]==='through the relay').map(x=>x[0]))} ${net.filter(x=>x[2]==='through the relay').length===1?'is':'are'} reached through ${relayName||'a relay'}.`:relay?`Every computer of ${team} that is on is reached directly now; ${relayName} is there for when one is not.`:`${team} has no relay yet: every computer that is on is reached directly, on this network.`))}
  sec.append(h('div',{cls:'rg-keys'},
-  h('div',{},h('p',{cls:'say'},h('b',{},`${team}\u2019s key`)),h('code',{cls:'mono'},Y.team_key),D.lnk(KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'))),
+  h('div',{},h('p',{cls:'say'},h('b',{},`${C.poss(team)} key`)),h('code',{cls:'mono'},Y.team_key),D.lnk(KY.copied==='team'?'Copied':'Copy it',()=>copy(Y.team_key,'team'))),
   /* from real data, a team's key is the key of the computer that founded it, so on that computer the two are one */
   Y.machine_key===Y.team_key?h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},` is the same one: ${Y.machine||'this computer'} started ${team}, and a team\u2019s key is the key of the computer that started it. A relay asks for a computer\u2019s key when it lets one computer through by itself.`))):
   h('div',{},h('p',{cls:'say'},h('b',{},'This computer\u2019s key'),h('span',{cls:'m'},', which a relay asks for when it lets one computer through by itself.')),h('code',{cls:'mono'},Y.machine_key),D.lnk(KY.copied==='machine'?'Copied':'Copy it',()=>copy(Y.machine_key,'machine')))));

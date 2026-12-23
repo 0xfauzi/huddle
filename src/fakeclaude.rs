@@ -92,7 +92,7 @@ impl Fake {
             let pre = json!({ "session_id": self.session_id, "cwd": self.cwd, "permission_mode": "default",
                               "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": input,
                               "tool_use_id": call });
-            let (code, out) = self.run(&["gate-hook", "claude-code", "--budget", "30"], &pre);
+            let (code, out) = self.run(&["gate-hook", "claude-code", "--budget", &gate_budget()], &pre);
             let decision = serde_json::from_str::<Value>(&out)
                 .ok()
                 .and_then(|v| v["hookSpecificOutput"]["permissionDecision"].as_str().map(str::to_string));
@@ -444,7 +444,8 @@ impl Stream {
         let pre = json!({ "session_id": self.session_id, "cwd": self.cwd, "permission_mode": self.mode,
                           "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": input,
                           "tool_use_id": call });
-        let (_, out) = run_huddle(&self.exe, &self.session_id, &["gate-hook", "claude-code", "--budget", "30"], &pre);
+        let (_, out) =
+            run_huddle(&self.exe, &self.session_id, &["gate-hook", "claude-code", "--budget", &gate_budget()], &pre);
         let gate: Value = serde_json::from_str(&out).unwrap_or_default();
         if gate["hookSpecificOutput"]["permissionDecision"] == "deny" {
             let why = gate["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap_or("denied by a hook");
@@ -564,6 +565,16 @@ impl Stream {
                     json!({ "questions": [{ "question": question, "header": "Q", "options": options,
                                             "multiSelect": false }] }),
                 )
+            } else if let Some(e) = line.strip_prefix("EDIT: ") {
+                // `EDIT: src/lib.rs 20`: a change of that many new lines to that file, asked for as Claude Code asks
+                let (path, n) = e.trim().split_once(' ').unwrap_or((e.trim(), "3"));
+                let new: Vec<String> =
+                    (1..=n.trim().parse::<usize>().unwrap_or(3)).map(|i| format!("pub fn f{i}() {{}}")).collect();
+                let file = Path::new(&self.cwd).join(path).display().to_string();
+                self.call(
+                    "Edit",
+                    json!({ "file_path": file, "old_string": "pub fn a() {}", "new_string": new.join("\n") }),
+                )
             } else if let Some(p) = line.strip_prefix("PLAN: ") {
                 self.call("ExitPlanMode", json!({ "plan": p }))
             } else if let Some(m) = line.strip_prefix("MODE: ") {
@@ -618,6 +629,25 @@ impl Stream {
 }
 
 /// Runs `huddle <args>` with `payload` on stdin, as Claude Code runs a hook: its exit code and stdout.
+/// The gate hook's budget as Claude Code runs it: the one in the hook entry `huddle setup` wrote into its settings (the
+/// longest wait of the projects' rules and 20 s), else 30 s.
+fn gate_budget() -> String {
+    let path = crate::paths::claude_dir().join("settings.json");
+    let v: Value = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    v["hooks"]["PreToolUse"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|g| g["hooks"].as_array().into_iter().flatten())
+        .filter_map(|h| h["command"].as_str())
+        .filter(|c| c.contains("gate-hook claude-code"))
+        .find_map(|c| {
+            c.split("--budget").nth(1)?.split_whitespace().next()?.trim_matches(['"', '\'']).parse::<u64>().ok()
+        })
+        .unwrap_or(30)
+        .to_string()
+}
+
 fn run_huddle(exe: &Path, session_id: &str, args: &[&str], payload: &Value) -> (i32, String) {
     let child = Command::new(exe)
         .args(args)
@@ -684,7 +714,13 @@ pub fn run_stream(args: &[String]) {
     });
     let mut s = Stream {
         exe: crate::util::current_exe().unwrap_or_else(|_| PathBuf::from("huddle")),
-        transcript: crate::claude::transcript_in(&config, &session_id),
+        // A new session writes its transcript where Claude Code does (projects/<folder, its signs as dashes>), so
+        // that Huddle can resume it, as it resumes a real one.
+        transcript: crate::claude::transcript_in(&config, &session_id).or_else(|| {
+            let dir = config.join("projects").join(cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-"));
+            let file = dir.join(format!("{session_id}.jsonl"));
+            (new && std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, "").is_ok()).then_some(file)
+        }),
         session_id,
         cwd,
         mode: arg("--permission-mode").unwrap_or_else(|| "default".into()),

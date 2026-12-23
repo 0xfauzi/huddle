@@ -90,6 +90,7 @@ impl Shared {
             places,
             addrs: Default::default(),
             inbound,
+            relay_here: None,
         }
     }
 }
@@ -484,6 +485,7 @@ impl Daemon {
             places: Default::default(),
             addrs: Default::default(),
             inbound: None,
+            relay_here: None,
         }
     }
 
