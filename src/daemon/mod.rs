@@ -932,6 +932,16 @@ impl Daemon {
     /// with (see `web`), and when one is open and no service manager will start the next daemon by itself, this one
     /// sees to it (`next_after`).
     fn restart_soon(self: &Arc<Self>) {
+        self.restart_then(false)
+    }
+
+    /// `restart_soon` for a change that came from the team (a new relay, this computer taken out): no person here
+    /// asked for it, so no client starts the next daemon, and without a service this one does.
+    fn restart_soon_from_team(self: &Arc<Self>) {
+        self.restart_then(true)
+    }
+
+    fn restart_then(self: &Arc<Self>, from_team: bool) {
         let ends = self.restart_ends();
         if !ends.is_empty() {
             log(&format!("restarting, which ends: {}", ends.join(", ")));
@@ -945,7 +955,7 @@ impl Daemon {
             }
             this.shut_down().await;
             let as_service = AS_SERVICE.load(std::sync::atomic::Ordering::Relaxed);
-            match next_after(cfg!(windows), crate::setup::service_installed(), as_service, handed) {
+            match next_after(cfg!(windows), crate::setup::service_installed(), as_service, handed || from_team) {
                 Next::Itself => {}
                 Next::LogonEntry => {
                     let _ = crate::client::start_daemon(true);
@@ -973,8 +983,13 @@ impl Daemon {
     /// Exits shortly, as `huddle stop` asks: open pages see Huddle stop. Where the service is installed, the service
     /// manager (or on Windows, this daemon) starts the next one.
     fn stop_soon(self: &Arc<Self>) {
+        // Open pages are handed over all the same: whenever Huddle starts again, they come back on their port.
+        let handed = self.web_hand_over_stopping();
         let this = self.clone();
         tokio::spawn(async move {
+            if handed {
+                tokio::time::sleep(web::HAND_OVER_WAIT).await;
+            }
             this.shut_down().await;
             #[cfg(windows)]
             if crate::setup::service_installed() {
