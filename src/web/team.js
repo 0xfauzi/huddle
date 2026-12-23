@@ -278,7 +278,7 @@ function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>
  shown.forEach((x,i)=>{const y=y0+(i+1)*P,xa=Math.max(4,Math.min(X(x.at),xe-50)),x2=Math.min(xa+44,xe-4),c=D.col(x.who);
   svg.append(D.fibre(D.curve(xa,y0,x2,y,.55)+`H${xe}`,c,2.2),D.pin(xa,y0,x.who,{r:2.6}));lab(y,[h('b',{},x.name),' '+D.day(x.at)])});
  if(more)lab(y0+(shown.length+1)*P,[`${more} more, the last on ${D.day(list[6].at)}`]);
- svg.append(D.ring(xe,y0,o.mine?mc:'var(--mid)',{r:4.2}));lab(y0,[o.label||'']);
+ svg.append(D.ring(xe,y0,o.mine?mc:'var(--dot)',{r:4.2}));lab(y0,[o.label||'']);
  return box}
 /* the twelve words as the prototype sets them (design3 compare): three columns, each word after its number; each
    computer's key in fours, as it is read aloud */
@@ -296,7 +296,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   /* the people this computer let in: their first computer joined through it */
   const byHere=T.people.filter(q=>!q.me&&!q.removed&&first(q)?.by_machine===here).map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined}));
   S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
-   h('p',{cls:'link9 mono'},ui.link||'Getting the link\u2026'));
+   ui.link?h('p',{cls:'link9 mono',title:ui.link},innerWidth<560?ui.link.slice(0,12)+'\u2026'+ui.link.slice(-10):ui.link):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
   S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{const r=await D.ask('link',API.link(true));if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'));
   S9.push(h('h3',{},'Four words for one person'),admit([],{label:ui.words?`one person, once, within ${C.plural(ui.words.hours,'hour')}`:'one person, once'}));
@@ -362,10 +362,24 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))}
  const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load()};
  /* someone at work alone: where, and the way there (the session's own page, where joining is); after what they may */
- o.after=S=>{if(alone&&!giving&&!asking)S.push(h('h3',{},'Now'),D.say(`${w} works alone in ${alone.label}.`),D.row(D.btn(`Open ${alone.label}`,()=>HUD.nav.session(alone.id),'k o s')))};
+ o.after=S=>{if(giving||asking)return;
+  /* a request of your agent that waits for them among others (design3 offline): what, who else may answer, until when */
+  {const V=C.view()||{};for(const g of (V.waiting||[]).filter(x=>x.kind==='gate'&&(x.approvers||[]).some(a=>a.name===w)).slice(0,2)){
+   const sx=(V.sessions||[]).find(x=>x.id===g.session),pj=sx?.projects?.[0],oth=(g.approvers||[]).map(a=>a.name).filter(n=>n!==w&&n!==me);
+   S.push(h('h3',{},`Waiting for ${w}`),D.say(`A request of your ${sx?C.agentName(sx.agent,1):'agent'}${sx?` in ${lab(sx)}`:''}.${oth.length?` ${C.list(oth)} may answer it too.`:''}${g.deadline?` If no one does by ${hm(g.deadline)}, it is refused.`:''}`,'m'),
+    pj?D.row(D.btn(`See it in ${pj}`,()=>HUD.nav.project(pj),'k o')):null)}}
+  if(!alone)return;
+  /* as the prototype has it (person-gus): Ask to join. Joining is where the session is: the project day, with the asking
+     sentence ready to send to it; one whom they already let watch in full joins at once */
+  const V=C.view()||{},sx=(V.sessions||[]).find(x=>x.id===alone.id),pj=sx?.projects?.[0],
+   may=sx&&sx.online!==false&&(V.people||[]).find(q=>q.me)?.may?.some(m=>m.grantor===w&&m.right==='watch-full'&&(!m.session||m.session===alone.label||m.session===alone.id));
+  const go=D.lnk(`Open ${alone.label}`,()=>HUD.nav.session(alone.id));
+  S.push(h('h3',{},'Now'),D.say(`${w} works alone in ${alone.label}.`),D.row(
+   may?D.btn('Join',async()=>{try{const r=await API.joinSession(w,sx.label||sx.id);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}HUD.nav.session(alone.id)}catch(e){C.say(e.message)}},'k o s')
+   :pj&&sx.label?D.btn('Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>HUD.core.openSide({talk:alone.id,ask:1}))},'k o s'):null,go))};
  if(HUD.rights?.teamRights)HUD.rights.teamRights(S9,w,o);else{if(giving)giveBlock(S9,w);else rights(S9,w);o.after(S9)}
  if(giving)return;
- if(asking)S9.push(D.sure(`Take ${w} out of ${T.name}?`,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. To come back ${w} needs the team link, so make a new one if ${w} has it.`,`Take ${w} out`,async()=>{const r=await D.ask('remove',API.removeFromTeam(w,null));if(r.ok){ui.sureTeam=false;close();load()}},`Keep ${w}`,()=>{ui.sureTeam=false;C.redraw()}));
+ if(asking)S9.push(h('div',{cls:'mt2'},D.sure(`Take ${w} out of ${T.name}?`,`${w}\u2019s computers stop reaching yours and ${w} leaves every project. To come back ${w} needs the team link, so make a new one if ${w} has it.`,`Take ${w} out`,async()=>{const r=await D.ask('remove',API.removeFromTeam(w,null));if(r.ok){ui.sureTeam=false;close();load()}},`Keep ${w}`,()=>{ui.sureTeam=false;C.redraw()})));
  else S9.push(h('div',{cls:'mt3'},D.lnk(`Take ${w} out of ${T.name}`,()=>{ui.sureTeam=true;C.redraw();requestAnimationFrame(()=>C.$('#side9 .sure button')?.focus())})))}
 function pcRow(p,m){const col=D.col(p.name),s=D.svg(30,12);s.append(D.fibre(m.online?'M2 6H28':'M2 6H18',col,5,{dash:D.dash(p.name)}));if(!m.online)s.append(D.ring(24,6,col,3.6));
  const anyC=p.machines.some(x=>x.compared),fresh=m.compared===false&&anyC;

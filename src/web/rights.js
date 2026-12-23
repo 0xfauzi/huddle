@@ -579,8 +579,9 @@ R.teamRights=(S9,w,o={})=>{
       else{gv.closed=true;gv.err=st2.state==='unavailable'&&st2.message?st2.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
      if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
      D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
- else S9.push(D.row(a.can_give||!a.why_not?D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}):null,gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null),
-  !a.can_give&&a.why_not&&!o.asking?D.say(a.why_not.words,'m'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
+ else S9.push(D.row(D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null),
+  /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
+  !a.can_give&&a.why_not&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
  o.after?.(S9);
  if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
  msgs9(S9,w,s,A,a,me)};
