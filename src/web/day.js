@@ -227,6 +227,8 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab);if(!side)sec.append(act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm,go}));
+ /* Start it cannot be pressed where Huddle's window cannot open: why, once, under the row (the button points to it) */
+ if(!codex&&!cd){const n=D.winNote();if(n)sec.append(n)}
  return sec}
 /* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
    new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks
