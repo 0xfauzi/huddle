@@ -843,6 +843,7 @@ async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
     let v = w.a.page_people().unwrap();
     let carol = v["people"].as_array().unwrap().iter().find(|x| x["person"] == json!("carol")).unwrap().clone();
     assert_eq!(carol["removed"], json!(true), "{carol}");
+    assert_eq!(carol["computers"][0]["left"], json!(false), "taken out, not left: {carol}");
 }
 
 #[tokio::test]
