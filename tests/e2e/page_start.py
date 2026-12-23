@@ -15,9 +15,15 @@
   the team, which he changes, and Join as bob; the team then has that computer under bob. Bob is the second to join
   acme, so it is drawn in his orange from the moment the words are read, never in the first screen's blue (alice's
   would hide the difference). The name field on its strand has the strand for its line, focused or not.
-- twowin: two windows of the page on one computer; a team started in one is told as started in the other.
-- nowindow: a workspace (`huddle up`, no screen), opened from its launch page: the page says before anything that
-  Huddle's window cannot open there, the agents `huddle up` connected are not asked for again, and the team starts.
+- twowin: two windows of the page on one computer; a team started in one is told as started in the other. Where the
+  browser does not let the page copy the link, the link stands whole and selected, and the button says what to press.
+- nowindow: a workspace (`huddle up`, no screen, no name known), opened from its launch page by pasting the whole
+  address `huddle page` printed: the page says before anything that Huddle's window cannot open there; with no name
+  typed it says where to type one and goes there; the agents `huddle up` connected are not asked for again, and the
+  team starts. A reload through the forwarded port brings the same page back.
+- again: alice's live session with bob in it (page_back_live.py's). F5 on her page brings the same page back, on the
+  same session, with her unsent words, and no browser question; she still acts in it. Her page's address in a second
+  tab opens no page and says what to do; neither page loses anything.
 """
 import json, os, re, subprocess, sys, threading, time
 
@@ -100,7 +106,13 @@ def part_first():
         t = P.text("alice")
         P.check("... with one line on what makes an address right", ("same network, or over a VPN" if n > 1 else "Whether teammates reach it shows when the first one joins") in t, t[-600:])
         # a port of its own: other teams on this computer may use the default one
-        P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3900 + os.getpid() % 500}")
+        port = 3900 + os.getpid() % 500
+        P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{port}")
+        time.sleep(1.0)  # the chosen way's block comes into sight, gently
+        said = P.do("alice", "eval", js="document.querySelector('[data-k=relay-port]')?.textContent")
+        P.check("the sentence names the TCP port teammates reach it on, the one typed", said and f"TCP port {port}" in said, said)
+        box = P.do("alice", "eval", js="(()=>{const b=[...document.querySelectorAll('button')].find(b=>/^Start acme/.test(b.innerText));return b&&b.getBoundingClientRect().bottom})()")
+        P.check("choosing a way brings the button that starts the team into sight at 1440 by 900", box and box <= 900, box)
         P.shot("alice", "relay-here")
         P.click("alice", "Start acme")
         P.see("alice", "acme has started.", ms=60000)
@@ -137,7 +149,9 @@ def part_first():
         P.see("bob", "You are in acme.", ms=60000)
         time.sleep(1.6)
         came = P.do("bob", "eval", js=CAME)
-        P.check("once in, bob's strand, its pin and the touch are his colour together, never ink", bool(came) and came["strand"] == came["pin"] == came["mine"]
+        # where his strand touches whoever let him in there is the touch and no pin (that place is not a time)
+        P.check("once in, bob's strand, its pin or the touch are his colour together, never ink", bool(came) and came["strand"] == came["mine"]
+                and came.get("pin", came["mine"]) == came["mine"] and (came.get("pin") or came.get("touch"))
                 and came["mine"] != came["ink"] and came.get("touch") in (None, came["mine"]), came)
         P.do("bob", "eval", js="window.dispatchEvent(new Event('resize'))")
         P.do("bob", "size", width=1200, height=900)
@@ -396,22 +410,42 @@ def part_nowindow():
         env = P.env("wes")
         env.pop("HUDDLE_CONFIRM_BIN")
         env.pop("DISPLAY", None)
+        # a workspace that knows no name for the person: no USER, no --name
+        env.pop("USER", None)
+        env.pop("LOGNAME", None)
         port = 7400 + os.getpid() % 500
-        up = subprocess.run([S.BIN, "up", "--state", P.hh("wes"), "--port", str(port), "--name", "wes", "--machine",
+        up = subprocess.run([S.BIN, "up", "--state", P.hh("wes"), "--port", str(port), "--machine",
                              "ws-box"], env=env, capture_output=True, text=True, timeout=120)
         page = subprocess.run([S.BIN, "page"], env=env, capture_output=True, text=True, timeout=60).stdout
         url = re.search(r"(http://localhost:\d+/#c=\w+)", page)
         if not url:
             raise Step(f"huddle up gave no page: {up.stdout} {up.stderr} {page}")
-        o = P.B("open", "wes", url=url.group(1), width=1440, height=900)
+        # The forwarded port's address, typed by hand: the launch page asks for the code, and takes the whole address.
+        o = P.B("open", "wes", url=f"http://localhost:{port}/", origin=f"http://localhost:{port}", width=1440, height=900)
         if not o.get("ok"):
             raise Step(f"the launch page did not open: {o}")
         P.opened["wes"] = True
+        P.see("wes", "Open your Huddle page.")
+        P.fill("wes", "Code or address", url.group(1))
+        P.click("wes", "Open")
         P.see("wes", "Nobody else is here yet.")
         t = P.text("wes")
         P.check("no window here is said on the first screen, before anything starts",
                 "Huddle cannot open its window on this computer." in t, t[:900])
-        P.fill("wes", "Your name", "wes")
+        P.check("with no name known, the name field shows where to type it",
+                P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Type your name")
+        P.click("wes", "Start a team", loose=True)
+        P.see("wes", "Type the name teammates will see")
+        P.check("... and Start a team without one says so and goes there", P.do("wes", "focused") == "Your name", P.do("wes", "focused"))
+        P.do("wes", "reload")
+        P.see("wes", "Nobody else is here yet.")
+        log = P.B("log", "wes").get("value") or {}
+        P.check("a reload through the forwarded port brings the page back, with no browser question",
+                not any(str(l).startswith("dialog") for l in log.get("log", [])), log)
+        P.fill("wes", "Your name", "Wes Okafor")
+        P.do("wes", "press", key="Tab")
+        P.check("the name typed is the one teammates will see, as Huddle keeps it",
+                P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]').value") == "wes-okafor")
         P.click("wes", "Start a team", loose=True)
         P.fill("wes", "Team name", "cloud")
         P.click("wes", "Next")
@@ -447,6 +481,12 @@ def part_twowin():
         t = P.B("text", "alice2").get("value") or ""
         P.check("the other window says acme has started, not that someone let this computer in",
                 r.get("ok") and "let you in" not in t and "You are in" not in t, t[:600])
+        # A browser that does not let the page copy: the link stands whole, selected, and the button says what to press.
+        P.do("alice", "eval", js="(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('denied'));return 1})()")
+        P.click("alice", "Copy the link")
+        got = P.do("alice", "eval", js="(()=>{const e=document.querySelector('[data-link]');return [e.textContent===e.dataset.link,String(getSelection())===e.dataset.link,[...document.querySelectorAll('button')].some(b=>b.textContent==='Copy it with your keys')]})()")
+        P.check("copy refused: the whole link stands selected, and the button says to copy it with the keys", got == [True, True, True], got)
+        P.shot("alice", "copy-refused")
     except Step as e:
         P.check("the story goes on in the page", False, e)
     finally:
@@ -454,7 +494,78 @@ def part_twowin():
     return P
 
 
-PARTS = {"first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin}
+def part_again():
+    """Decision 5: F5 brings the same page back, and a copied address in a second tab says what to do."""
+    import page_back_live as BL
+    P = Part("again", {"alice": "mbp", "bob": "xps"})
+    try:
+        BL.live_pair(P)
+        shown = P.do("alice", "eval", js="HUD.nav.shown()")
+        P.fill("alice", "What should Claude do?", "half a thought")
+        P.do("alice", "press", key="F5")
+        P.do("alice", "reload")
+        P.see("alice", "fake reply to: Say hello", ms=30000)
+        BL.settle(P, "alice")
+        log = P.B("log", "alice").get("value") or {}
+        P.check("F5 on a live session's page: no browser question", not any(str(l).startswith("dialog") for l in log.get("log", [])), log)
+        P.check("... the same session is shown again", P.do("alice", "eval", js="HUD.nav.shown()") == shown, shown)
+        draft = P.do("alice", "eval", js="document.querySelector('[aria-label=\"What should Claude do?\"]')?.value")
+        P.check("... with the words not yet sent", draft == "half a thought", draft)
+        P.check("... and the code it came back with is gone from the tab's store",
+                P.do("alice", "eval", js="sessionStorage.getItem('huddle.again')") is None)
+        P.fill("alice", "What should Claude do?", "Again")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "fake reply to: Again", ms=30000)
+        P.see("bob", "fake reply to: Again", ms=30000)
+        P.check("alice still acts in her session after the reload, and bob sees it", True)
+        P.B("tab", "alice", **{"as": "alice2"})
+        t = P.B("text", "alice2").get("value") or ""
+        P.check("her page's address in a second tab opens no page, and says what to do",
+                "This address opens no page by itself." in t and "Go back to the tab where your Huddle page is open." in t
+                and "huddle page" in t, t[:600])
+        P.shot("alice2", "second-tab")
+        P.B("close", "alice2")
+        P.fill("alice", "What should Claude do?", "Once more")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "fake reply to: Once more", ms=30000)
+        P.check("... and the first tab goes on as before", True)
+        # A new page of hers (huddle page again) only watches until she lets it act: the window speaks of that page.
+        f = os.path.join(P.D, "opened-alice")
+        before = len(S.text_of(f).split())
+        subprocess.run([S.BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+        files = until(lambda: S.text_of(f).split()[before:] or None, 30)
+        P.B("open", "alice3", file=files[-1], width=1440, height=900)
+        P.click("alice3", "Open", ms=30000)
+        P.click("alice3", "Let this page act", ms=30000)
+        # the code stands big under "This page only watches", where Send was
+        code = until(lambda: P.do("alice3", "eval", js="[...document.querySelectorAll('p.big')].map(e=>e.textContent.trim()).find(t=>/^[A-Z0-9]{4,8}$/.test(t))||null"), 20)
+        w = P.answer_window("alice", code)
+        P.check("the window for Let this page act speaks of the page that asked, not of a terminal or a command",
+                "the one your own Huddle page shows now" in w and "the code Huddle's page shows" in w and "terminal" not in w
+                and "huddle live" not in w, w)
+        P.opened["alice3"] = True
+        P.fill("alice3", "What should Claude do?", "From the new page")
+        P.click("alice3", "Send to Claude")
+        P.see("alice3", "fake reply to: From the new page", ms=30000)
+        P.see("alice", "This page only watches", ms=30000)
+        P.check("... the new page acts once she confirmed, and the first one only watches", True)
+        # Codex is not on this computer: New session offers Claude Code alone, and sends nobody to a terminal.
+        P.click("alice3", "Project")
+        P.see("alice3", "New session", ms=30000)
+        t = P.do("alice3", "eval", js="document.querySelector('#newsess')?.innerText||''")
+        P.check("with no Codex here, New session neither offers it nor speaks of a terminal",
+                "New session" in t and "Start Claude Code in" in t.replace("\n", " ") and "Codex" not in t and "terminal" not in t, t[:1500])
+        P.shot("alice3", "new-session-no-codex")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"again": part_again, "first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)
