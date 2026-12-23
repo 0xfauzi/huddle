@@ -446,12 +446,21 @@ fn said_no(e: anyhow::Error) -> Response {
 
 /// A small page of its own: a claim that cannot be served.
 fn notice(status: StatusCode, text: &str) -> Response {
+    // Set as a page, as the launch page is: a person reads it in place of Huddle's page.
+    let nonce = random_hex();
     let body = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Huddle</title></head><body><p>{}</p>\
-         </body></html>",
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">:root{{color-scheme:light \
+         dark}}body{{font:17px/1.5 system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em}}h1{{font-size:\
+         22px;margin:0 0 .6em}}</style></head><body><main><h1>Huddle</h1><p>{}</p></main></body></html>",
         text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
     );
-    full(status, "text/html; charset=utf-8", body)
+    let mut r = full(status, "text/html; charset=utf-8", body);
+    let policy = format!(
+        "default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    );
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    r
 }
 
 /// What `GET /` answers (a browser on another computer, through a forwarded port or a proxy): no secret. Its script
@@ -1083,6 +1092,15 @@ impl Daemon {
                 if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
                     return not_this_address(host);
                 }
+                // The page's own address typed again, or its tab copied: it opens nothing, and says so.
+                if parts.method == Method::GET && parts.uri.path() == "/claim" && s == StatusCode::METHOD_NOT_ALLOWED {
+                    return notice(
+                        s,
+                        "This address opens no page by itself: each Huddle page opens once, from Huddle, and is \
+                         not copied to another tab. Go back to the tab where your Huddle page is open, or open \
+                         Huddle again to get a new page.",
+                    );
+                }
                 return refuse(s);
             }
         };
@@ -1171,7 +1189,9 @@ impl Daemon {
                     )
                 }
                 Some((None, false)) => Err("This link is too old. Open Huddle again to get a new page."),
-                None => Err("This link is not known here. Open Huddle again to get a new page."),
+                None => Err(
+                    "This link opens no page now: a Huddle page opens once, and a reload counts, as does a link from before Huddle last started. Open Huddle again to get a new page.",
+                ),
             }
         };
         self.web_standing();
