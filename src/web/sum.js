@@ -840,8 +840,9 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
  if(!days.length)sec.append(h('p',{cls:'say m'},M(t0)===thisWkStart(t0,now)?`This week begins today.`:`Nothing ran in ${name} this week before today.`));
  else{const all=days.flatMap(d=>d.st),h0=Math.min(8,Math.floor(Math.min(...all.map(q=>q.a)))),h1=Math.max(19,Math.ceil(Math.max(...all.map(q=>q.b)))),narrow=Wd<640,SW=narrow?Math.min(300,Wd):300,X=t=>(t-h0)/(h1-h0)*SW;
   const ul=h('ul',{});sec.append(ul);
-  for(const d of days){const lanes=[],ls=[];for(const q of d.st){const a2=q.a,b2=q.b;let l=0;while(lanes[l]!=null&&lanes[l]>a2)l++;lanes[l]=b2+.15;ls.push([X(a2),Math.max(X(a2)+3,X(b2)),4+l*6,q.p])}
-   const svg=D.svg(SW,Math.max(26,lanes.length*6+8));svg.style.overflow='visible';svg.setAttribute('aria-hidden','true');for(const[a2,b2,y,p0]of ls)svg.append(D.fibre(`M${a2} ${y}H${b2}`,D.col(p0),3.2,{dash:D.dash?.(p0)}));
+  for(const d of days){const lanes=[],ls=[];for(const q of d.st){const a2=q.a,b2=q.b;let l=0;while(lanes[l]!=null&&lanes[l]>a2)l++;lanes[l]=b2+.15;ls.push([X(a2),Math.max(X(a2)+3,X(b2)),l,q.p])}
+   /* the lanes stand on the middle of the line, level with its words */const SH=Math.max(26,lanes.length*6+8);for(const q of ls)q[2]=SH/2-(lanes.length-1)*3+q[2]*6;
+   const svg=D.svg(SW,SH);svg.style.overflow='visible';svg.setAttribute('aria-hidden','true');for(const[a2,b2,y,p0]of ls)svg.append(D.fibre(`M${a2} ${y}H${b2}`,D.col(p0),3.2,{dash:D.dash?.(p0)}));
    const nm=new Date(d.d0+DAY/2).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
    ul.append(h('li',{},h('b',{},nm),svg,h('span',{},`${C.plural(d.n,'session')}. ${d.files?`${C.plural(d.files,'file')} changed${d.most?`, most often ${W.base(d.most)}`:''}.`:'No file changed.'}`),D.lnk('Open the day',()=>place({kind:'day',from:d.d0}),{'aria-label':`Open ${W.dayFull(d.d0)}`})))}}
  sec.append(h('p',{cls:'cv-older'},lw,' ',D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY}))));
