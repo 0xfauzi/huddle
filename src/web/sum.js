@@ -258,7 +258,9 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
     in minutes, but keeps to a few labels, as many as a day of hours has */
  const minGap=S.mode==='tiny'?50:46,hstep=c.close?([1,2,5,10,15,20,30,60,120,180,240,360].find(k=>c.pxh*k/60>=Math.max(minGap,(DX1-DX0)/(S.mode==='tiny'?3.5:5.5)))||360)/60:([1,2,3,4,6].find(k=>c.pxh*k>=minGap)||6),STP=HOUR*hstep,ticks=[];
  if(!c.wk)for(let t=Md.P.from+Math.ceil((c.T0-Md.P.from)/STP-1e-9)*STP;t<=c.T1+1;t+=STP)ticks.push(t);
- const hourX=ticks.map(t=>c.X(t)).filter((x,i)=>x>DX0+2&&x<DX1-2&&!(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(ticks[i])===C.hm(Md.now))));
+ const hourX=ticks.map(t=>c.X(t)).filter((x,i)=>x>DX0+2&&x<DX1-2&&!(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(ticks[i])===C.hm(Md.now)))
+  /* never two lines side by side: where what is kept begins stands for the hour next to it */
+  &&!(keptX!=null&&Math.abs(x-keptX)<10));
  /* every line that runs down the whole drawing: nights or hours, now, kept from, cut */
  const downX=[...(c.wk?c.cells.slice(1).map(cl=>cl.a-c.gap/2):hourX),c.nowX,keptX,cutX].filter(x=>x!=null).sort((a,b)=>a-b);
  /* nothing drawn of the period stands before where what is kept begins: work there began with Huddle */
@@ -357,8 +359,11 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  const vl=(f,x,y0,y1)=>[f(x,y0,y1)];
  const gGrid=g('cv-grid'),gHair=g(),gStrand=g(),gMark=g(),gFile=g();
  /* the days: a fine line for each night, and the period's edges */
- if(c.wk)c.cells.slice(1).forEach(cl=>gGrid.append(D.gap(cl.a-c.gap/2,AX,H-6)));
- else for(const x of hourX)gGrid.append(...vl(D.gap,x,AX,H-6));
+ /* where a row under the axis says from when things are kept, the hours and nights all begin under that row: no line is
+    broken by its words, and none starts lower than the next */
+ const gTop=AX+(Md.unknown&&!Md.unknown.all?16:0);
+ if(c.wk)c.cells.slice(1).forEach(cl=>gGrid.append(D.gap(cl.a-c.gap/2,gTop,H-6)));
+ else for(const x of hourX)gGrid.append(...vl(D.gap,x,gTop,H-6));
  if(c.nowX!=null)gGrid.append(...vl(D.now,c.nowX,AX-4,H-6));
  if(keptX!=null)gGrid.append(sv('line',{x1:keptX,x2:keptX,y1:AX-4,y2:H-6,class:'cv-kept'}));
  if(cutX!=null)gGrid.append(sv('line',{x1:cutX,x2:cutX,y1:AX-4,y2:H-6,class:'cv-kept'}));
@@ -488,7 +493,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
   D.at(b,cl.a,0,{w:Math.max(24,wdth-4)});ax.append(b)});
  else{let pe=-1e9;for(const t of ticks){const x=c.X(t);if(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(t)===C.hm(Md.now)))continue;if(x<DX0-1)continue;const a0=x<DX0+20?x:x-21;if(a0<pe+10)continue;pe=a0+42;const e=h('span',{cls:'tm-t'+(x<DX0+20?' st':'')},C.hm(t));D.at(e,x,8);ax.append(e)}
   if(c.nowX!=null){const e=h('span',{cls:'tm-t now'},C.hm(Md.now));D.at(e,c.nowX,8);ax.append(e)}}
- const side=(x,txt,y=AX-2)=>{const w=tw(txt,14,500)+4,e=h('span',{cls:'cv-kl'},txt);D.at(e,x+8+w>PX-6?x-8-w:x+8,y);box.append(e)};
+ const side=(x,txt,y=AX-2)=>{const w=tw(txt,14,500)+4,e=h('span',{cls:'cv-kl'},txt);/* beside its line, on the side where neither the names nor the line of now stand */const over=c.nowX!=null&&c.nowX>x&&c.nowX<x+12+w;D.at(e,x+8+w>PX-6||(over&&x-8-w>=0)?x-8-w:x+8,y);box.append(e)};
  if(keptX!=null)side(keptX,S.mode==='tiny'?'Kept from here':`Kept from ${W.dw(Md.kept_from)} ${C.hm(Md.kept_from)}`,AX-5);
  if(cutX!=null)side(cutX,S.mode==='tiny'?`Not read after ${C.hm(Md.cut)}`.replace('Not read after','Cut at'):`Not read after ${C.hm(Md.cut)}`);
  /* the lanes' names: each opens what the lane holds */
@@ -511,7 +516,10 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  for(const m of marks.filter(m=>m.kind==='stitch')){const st=m.it,f=W.base(st.file);if(named.has(st.file)||S.mode==='tiny')continue;
   const w1=tw(f,13.5,400,'Spline')+2,w2=tw(W.apart(st.mins),14),wd=Math.max(w1,w2),hh=38;
   const dx=T/2+5,tries=[];for(let yy=m.y-hh/2;yy>m.y1-hh;yy-=6)tries.push([m.x+dx,yy],[m.x-dx-wd,yy]);for(let yy=m.y-hh/2;yy<m.y2;yy+=6)tries.push([m.x+dx,yy],[m.x-dx-wd,yy]);
-  const at=tries.find(([x,yy])=>free([x,yy,x+wd,yy+hh]));if(!at)continue;named.add(st.file);labs.push([at[0],at[1],at[0]+wd,at[1]+hh]);
+  /* beside every line that runs down the drawing where there is such a place; an hour or a night may pass behind the
+     words when there is none, now, kept from and cut never */
+  const clear=xs=>([x])=>!xs.some(q=>q!=null&&q>x-4&&q<x+wd+4),can=tries.filter(([x,yy])=>free([x,yy,x+wd,yy+hh])).filter(clear([c.nowX,keptX,cutX]));
+  const at=can.find(clear(downX))||can[0];if(!at)continue;named.add(st.file);labs.push([at[0],at[1],at[0]+wd,at[1]+hh]);
   const e=h('span',{cls:'cv-sn'+(at[0]<m.x?' l':''),'data-who':`${st.a.person} ${st.b.person}`,'data-mk':'stitch'+m.i},h('code',{cls:'mono'},f),h('span',{},W.apart(st.mins)));D.at(e,at[0],at[1],{w:wd+4});box.append(e)}
  /* every mark can be pressed: a target on its end */
  for(const m of marks){const it=m.it;let say;
@@ -878,18 +886,20 @@ S.beforeSay=(v,name,o={})=>{const now=v.now||Date.now(),t0=M(now),wkP=o.wkP||W.p
  const place=o.place||(q=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...q})),sc={kind:'project',project:name};
  const lw=t=>D.lnk(t,()=>place({period:'lastweek'})),yd=t=>D.lnk(t,()=>place({period:'yesterday'}));
  const began=v.began&&v.began>(v.kept_from||0)?v.began:null,since=began??v.kept_from??0,bw=began?`Huddle on this computer began ${W.beganOn(began)}`:`This computer keeps only what came after ${W.dayFull(since)} at ${C.hm(since)}`;
+ /* a week or a day known only in part: what is said of it is said, then from when this computer can know */
+ const knows=`Huddle here knows only from ${W.dayFull(since)} at ${C.hm(since)} on.`;
  const p=h('p',{cls:'cv-bs'});
  /* both before what this computer knows: one sentence for the two */
  if(yP.end<=since){p.append(`${bw}, so it knows nothing of `,lw('last week'),' or ',yd('yesterday'),'.');return p}
  const team=(v.people||[]).map(q=>q.person),wk=W.make(v,sc,wkP,{team}),y=W.make(v,sc,yP,{team}),who=m=>C.list([...m.people].sort((a,b)=>a.person===C.me()?-1:b.person===C.me()?1:b.ms-a.ms).map(q=>W.who(q.person)));
  if(wkP.end<=since)p.append(`${bw}, so it knows nothing of `,lw('last week'),'. ');
- else if(!wk.total)p.append(wk.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,lw('last week'),'. ');
- else{const t=wk.lanes[0];p.append(lw('Last week'),` went ${wk.lanes.length>1?'mostly ':''}into ${t.label}: ${W.span(t.ms)}, by ${C.list(t.people.map(q=>W.who(q.person)))}. `);
+ else if(!wk.total)p.append(`Nothing ran in ${name} `,lw('last week'),'. ',wk.unknown?`${knows} `:'');
+ else{const t=wk.lanes[0];p.append(lw('Last week'),` went ${wk.lanes.length>1?'mostly ':''}into ${W.lname(t)}: ${W.span(t.ms)}, by ${C.list(t.people.map(q=>W.who(q.person)))}. `);
   /* the week is known only from when Huddle began here (DECISIONS 36): said, so the sentence claims no more */
   if(wk.unknown)p.append(h('span',{},`${bw}. `));
   const st=wk.stitches[0];if(st)p.append(h('span',{},`${W.cap(W.who(st.b.person))} and ${W.who(st.a.person)} changed ${W.base(st.file)} ${W.span(Math.abs(st.b.at-st.a.at))} apart on ${W.dow(st.at)}. `))}
- if(!y.total)p.append(y.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,yd('yesterday'),'.');
- else p.append(yd('Yesterday'),` ${who(y)} worked ${W.span(y.total)}${y.lanes.length>1?`, the most in ${y.lanes[0].label}`:` in ${y.lanes[0].label}`}.`);
+ if(!y.total)p.append(`Nothing ran in ${name} `,yd('yesterday'),'.',y.unknown&&!wk.unknown?` ${knows}`:'');
+ else p.append(yd('Yesterday'),` ${who(y)} worked ${W.span(y.total)}${y.lanes.length>1?`, the most in ${W.lname(y.lanes[0])}`:` in ${W.lname(y.lanes[0])}`}.`);
  return p};
 S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&&x.width)||D.width()-(D.narrow()?32:56)-(!D.narrow()&&C.$('#proj #side:not(.in)')?432:0),now=Date.now(),t0=M(now),wkP=W.period('week',W.period('week',t0,now).from-DAY,now),yP=W.period('day',t0-DAY,now),a=Math.min(wkP.from,t0-8*DAY);
  const sec=h('section',{cls:'cv-before wk9','aria-label':'Before today'},h('h2',{},'Before today'));
