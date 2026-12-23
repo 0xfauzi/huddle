@@ -337,6 +337,8 @@ function mark(tell){const q=ui.find.trim().toLowerCase();let n=0;for(const r of 
 /* Who came in, as a drawing (design3 admit9): your own hair from the day the team began to now; each one let in
    leaves it on the day they came and settles on a row of their own, newest on top so that no branch crosses another;
    an open ring at the end for the next. Six at most are drawn: the newest. */
+/* a long name beside a drawing of fixed width: its first part, as long as it names no one else in the list (the whole on hover); never cut in the middle */
+const short9=(n,all)=>{n=String(n||'');if(n.length<=16)return n;const p=n.split('-');for(let i=1;i<p.length;i++){const a=p.slice(0,i).join('-');if(a.length>=3&&!all.some(q=>q!==n&&(q===a||String(q).startsWith(a+'-'))))return a}return n};
 function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>x.at).sort((a,b)=>b.at-a.at),more=list.length>6?list.length-6:0,shown=list.slice(0,6);
  /* (the label at the ring may be two lines, each whole: never a word cut) */
  const ll=[].concat(o.label||''),H=22+(shown.length+(more?1:0))*P+(shown.length||more?0:18*(ll.length-1)),box=h('div',{cls:'adm9','aria-hidden':'true'});box.style.height=H+'px';
@@ -345,7 +347,7 @@ function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>
  svg.append(D.fibre(`M4 ${y0}H${xe-6}`,mc,o.mine?3:1.5));
  const lab=(y,kids)=>{const e=h('span',{cls:'kl'},...kids);e.style.left=(xe+10)+'px';e.style.top=(y-9)+'px';box.append(e)};
  shown.forEach((x,i)=>{const y=y0+(i+1)*P,xa=Math.max(4,Math.min(X(x.at),xe-50)),x2=Math.min(xa+44,xe-4),c=D.col(x.who);
-  svg.append(D.fibre(D.curve(xa,y0,x2,y,.55)+`H${xe}`,c,2.2),D.pin(xa,y0,x.who,{r:2.6}));lab(y,[h('b',{},x.name),' '+D.day(x.at)])});
+  svg.append(D.fibre(D.curve(xa,y0,x2,y,.55)+`H${xe}`,c,2.2),D.pin(xa,y0,x.who,{r:2.6}));lab(y,[h('b',{title:x.name},short9(x.name,shown.map(q=>q.name))),' '+D.day(x.at)])});
  if(more)lab(y0+(shown.length+1)*P,[`${more} more, the last on ${D.day(list[6].at)}`]);
  svg.append(D.ring(xe,y0,o.mine?mc:'var(--dot)',{r:4.2}));lab(y0,ll.flatMap((t,i)=>i?[h('br'),t]:[t]));
  return box}

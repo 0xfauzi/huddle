@@ -844,6 +844,9 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mw9 .pick::after,.mw9 .lnk::after,.mh9 .lnk::after,.mt9 .lnk::after,.tm-wait .lnk::after,.mw9h #shut9::after,.mh9h #shut9::after{content:'';position:absolute;inset:-14px -6px}
 .mw9f .lnk{min-height:44px;display:inline-flex;align-items:center}
 :is(#side,#side9,#p9) .mw9to{line-height:44px;margin-top:24px}.mw9k{padding-top:6px}:is(#side,#side9,#p9) .mw9to .opts9 button{min-height:44px}
+/* a long name in the picker wraps inside the button: its lines stand close, and the full stop, which would fall alone on a line of its own, gives way */
+:is(#side,#side9,#p9) .mw9to{line-height:26px}:is(#side,#side9,#p9) .mw9to .pick{text-align:left}:is(#side,#side9,#p9) .mw9l1 .mw9dot{display:none}
+/* (the two lines stand apart so that each picker's 44 px stays its own; wrapped words, sent or not, stand close) */:is(#side,#side9,#p9) .mw9to .mw9l1,:is(#side,#side9,#p9) .mw9to .mw9l2{padding:11px 0}:is(#side,#side9,#p9) .mw9to .pick::after{inset:-11px -6px}
 .mw9f li{min-height:44px;align-items:center}
 .mr9b{min-height:44px}
 .mw9a .k,.mh9a .k,.mt9 .k{min-height:44px}
