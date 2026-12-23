@@ -288,6 +288,7 @@ body.bare header{display:none}
 .gw9{color:var(--ink)}
 /* Huddle stopped */
 .stopped9 #scroll,.stopped9 header{opacity:.22;pointer-events:none}
+#scroll,header{transition:opacity .6s}@media(prefers-reduced-motion:reduce){#scroll,header{transition:none}}
 #halt{position:fixed;left:0;right:0;top:0;z-index:20;background:var(--bg);padding:22px 28px 26px;box-shadow:0 1px 0 var(--rule)}
 #halt h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.035em;font-weight:500;margin:0 0 8px}
 body.side9on #tdraw .tax:not(.now){color:var(--off)}
@@ -1081,3 +1082,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .tg .tm-pop{animation:tmpop .9s ease-out 1.1s both}
 @keyframes tmpop{0%{stroke-width:2.2;r:0}40%{r:7}100%{r:4.2}}
 @media(prefers-reduced-motion:reduce){.tg .tm-draw,.tg .tm-pop{animation:none;stroke-dasharray:none;stroke-dashoffset:0}}
+.tm-wmore .lnk{font-size:16px;line-height:22px;font-weight:600;color:var(--ink)}
+/* the narrow list: a name keeps its own width (its 44 px target is drawn around it, moving nothing); steps sit close */
+@media(max-width:560px){#p9 #team .tm-list .nm{min-width:0;position:relative}#p9 #team .tm-list .nm::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:max(100%,44px);transform:translateX(-50%)}}
+.tm-list .row9{margin-top:8px}.tm-list li.tm-lc{border-top:1px solid var(--rule)}
+#halt.fade{opacity:0;transition:opacity .6s}@media(prefers-reduced-motion:reduce){#halt.fade{transition:none}}

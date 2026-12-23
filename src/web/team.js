@@ -10,7 +10,7 @@
 const C=HUD.core,D=HUD.draw,K=HUD.clock,API=HUD.api,G=HUD.teamdraw,{h}=C,hm=C.hm;
 const S={};HUD.screens.team=S;
 let T=null,DAYS=null,ACC=null,WT=null,err=null,loading=null,PREV=null,flashT=0;
-const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,give:null,given:null,noWin:null,passed:null,find:'',flash:null,flashWho:null,cmpDone:{},tookOut:{},more:false};
+const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,give:null,given:null,noWin:null,passed:null,find:'',flash:null,flashWho:null,allWaits:false,cmpDone:{},tookOut:{},more:false};
 const HOUR=3600000,DAY=86400000;
 async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d,a,w]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null)]);T=p;DAYS=d;ACC=a;WT=w;err=null;D.setTeam(T.people);
   if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}
@@ -223,14 +223,19 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  const sec=h('section',{id:'team',cls:'tg-team'+(ui.flash?' tg-'+ui.flash:'')}),L=lede(M),WT9=waits();
  const top=h('div',{cls:'tm-top'+(panel&&!narrow?' tm-col':'')});sec.append(top);
  top.append(h('h1',{cls:'tm-lede',tabindex:'-1'},nob(L[0]),h('span',{},nob(L[1]))));
- if(WT9.length)top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},WT9.map((w,i)=>w.el||h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,i?'k o s':'k s')))));
+ /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
+    one line that opens them; only the first has a filled button */
+ if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,'k s'));if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  if(more)els.push(h('div',{cls:'tm-wait tm-wmore'},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
+  top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els))}
  /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */
  const big=M.people.length>8;
  /* what can be done from here: one line at the right of the clock, Invite someone and This computer, and one more word
     that opens the rest; a big team finds a person there too */
  const rest=[HUD.screens.write?D.lnk('Write to everyone',()=>{HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')}):null,HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('Last week',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{'aria-label':'What last week came to, in all projects'})].filter(Boolean);
  const more=rest.length?D.lnk(ui.more?'Less':'More',()=>{ui.more=!ui.more;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-acts .tm-more')?.focus())},{'aria-expanded':String(ui.more),'aria-controls':'tm-rest','data-k':'tm-more'}):null;if(more)more.classList.add('tm-more');
- const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,D.lnk('Invite someone',()=>openPanel('invite',null)),D.lnk('This computer',()=>HUD.nav.place('computer')),more,
+ const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,D.lnk('Invite someone',()=>openPanel('invite',null)),tiny&&big?null:D.lnk('This computer',()=>HUD.nav.place('computer')),more,
   ui.more&&rest.length?h('div',{cls:'tm-rest',id:'tm-rest',role:'group','aria-label':'More'},...rest):null);
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
@@ -255,6 +260,8 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
    ul.append(h('li',{cls:off?'off':'','data-who':n},sw,h('div',{},h('p',{},h('button',{cls:'nm',on:()=>openName(n)},n===me?'You':n),' ',h('span',{cls:'d'},s.d||'')),
     s.x?h('p',{cls:'x'},s.x,s.xl?[' ',D.lnk(s.xl[0],s.xl[1])]:null):null,
     s.act?D.row(D.btn(s.act[0],s.act[1],'k o s')):null,s.acts?D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))):null)))}
+  /* on a phone, This computer also closes the list (a big team's line of links has no room for it) */
+  if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},D.lnk('This computer',()=>HUD.nav.place('computer')))));
   sec.append(ul)}
  Gr.place();mark();
  ui.flash=null;ui.flashWho=null};
