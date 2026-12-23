@@ -35,18 +35,19 @@ K.make=(x0,x1,o={})=>{const now=o.now,all=K.days(now),kept=all.filter(d=>!o.from
  /* any moment: in the days, in the gap (between the last day and today's first hour), or today */
  const XA=ms=>ms>=T0?X(ms):ms>=days[0].at&&histW?(ms>=days[days.length-1].end?x0+histW+gapW/2:XD(ms)):x0;
  return{x0,x1,now,days,cell,histW,gapW,tx0,nowX:x1,gx:x0+histW+gapW/2,T0,X,XD,XA}};
-/* The clock's words along y: the first day ("9 Dec"), each Monday and the last day before today (their dates), the
+/* The clock's words along y (o.last false: not the last day's date; o.first: how far after the gap the first hour may
+   stand, -1 for at the gap itself; o.nowMid: now centred on its line; both as This computer has them): the first day ("9 Dec"), each Monday and the last day before today (their dates), the
    hours of today, and now. Labels that would touch are left out, the first day's and now's last of all. */
 K.axis=(box,c,o={})=>{const hm=HUD.core.hm,D=HUD.draw,L=[];
- L.push([c.nowX,o.nowText||hm(c.now),'now en']);
+ L.push([c.nowX,o.nowText||hm(c.now),o.nowMid?'now':'now en']);
  if(c.histW){const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const first=c.days[0],f=new Date(first.at),ft=f.getDate()+' '+MON[f.getMonth()];L.push([c.cell[0][0],ft,'st']);
-  const Ld=c.days.length-1,last=c.days[Ld],lt=String(new Date(last.at).getDate());if(Ld)L.push([c.cell[Ld][1],lt,'en']);
+  const Ld=c.days.length-1,last=c.days[Ld],lt=String(new Date(last.at).getDate());if(Ld&&o.last!==false)L.push([c.cell[Ld][1],lt,'en']);
   c.days.forEach((d,i)=>{if(i&&i<Ld&&new Date(d.at).getDay()===1)L.push([c.cell[i][0],String(new Date(d.at).getDate()),'st'])})}
  else L.push([c.tx0,o.startText||'Today','st']);
  const wd=t=>t.length*(o.em||7.6)+2,pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=pxh<26?4:pxh<(o.tiny?44:60)?2:1;
  /* a clock that reaches back past midnight names the midnight by its date */
- const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?4:wd('Today')+20))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
+ const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?o.first??4:wd('Today')+20))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
  /* placed by draw.js: labels that would touch are left out, the first day's and now's last of all */
  D.axis(box,L,{y:o.y||0,em:o.em})};
 /* the now line and the fine line between the days and today */

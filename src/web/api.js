@@ -62,7 +62,7 @@ const LABEL={claude:'claude-code'};
 function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now())-13*DAY;
  const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
-   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,last_hook:a.last_hook||null}});
+   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null}});
  for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
  return{agents:out,service:!!r.service,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
@@ -160,9 +160,11 @@ HUD.api={
  /* ---- this computer ---- */
  /* the agents, the settings, the folders and what is kept, read together */
  async computer(){const[a,s,f,hs,t,p]=await Promise.all([get('/api/agents'),get('/api/settings'),get('/api/folders'),get('/api/history').catch(()=>null),get('/api/team'),get('/api/people').catch(()=>null)]);
-  const A=agents(a),S=settings(s),mine=p?people(p).people.find(x=>x.me)?.machines.find(m=>m.here):null;
+  const A=agents(a),S=settings(s),P=p?people(p).people.filter(x=>!x.removed):null,mine=P?P.find(x=>x.me)?.machines.find(m=>m.here):null;
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
-   folders_seen:f.sessions_ran_in||[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+   folders_seen:f.sessions_ran_in||[],people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
+   /* how this computer reaches each other computer of the team now: directly, through the relay, or not (offline) */
+   net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,rtt:m.rtt,since:m.since}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),
  disconnectAgents:ids=>post('/api/agents',{disconnect:ids}),
  serviceOff:()=>post('/api/agents',{service:false}),

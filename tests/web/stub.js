@@ -174,7 +174,7 @@ function protoWorld(name, ports, o) {
   person(t, 'alice').machines[0].port = ports[0];
   A.folders_off = ['~/personal']; A.people_inbound = { eli: 'accept' };
   A.history = { keep_days: 30, sessions: 41, turns: 388, messages: 12, db_bytes: 212e6, snapshot_bytes: 0, oldest: nov(0) };
-  A.agents = protoAgents(o.v === 'first');
+  A.agents = protoAgents(o.v === 'first', o.health === 'problems');
   // the folders sessions ran in: the prototype's folders (This computer) and those of payments-api (a new session)
   const cc = []; for (const [d, [a]] of Object.entries(PR.CC_HIST)) cc.push(DEC(a, +d));
   A.ran = [{ folder: '~/code/payments', repo: 'acme/payments', sessions: [...cc, HM('09:00'), HM('12:10')] }, { folder: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: [DEC('14:00', 10), DEC('09:30', 16), DEC('10:10', 16)] },
@@ -242,9 +242,13 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'second') { W.comps[ports[1]] = computer(ports[1], 'alice-studio-2', { suggest: 'alice' }); W.words['maple-river-cloud-seven'] = { kind: 'me', team: 'acme', person: 'alice' }; }
 }
-function protoAgents(first) {
+function protoAgents(first, lost) {
   const cc = { id: 'claude', name: 'Claude Code', state: 'connected', sessions: [], connected_at: first ? HM('14:20') : null };
-  if (!first) { for (const [d, [a, b]] of Object.entries(PR.CC_HIST)) cc.sessions.push(DEC(a, +d)); cc.sessions.push(HM('09:00'), HM('10:02'), HM('12:10')); }
+  if (!first) { // the prototype's Claude Code: a stretch on each past day with sessions, and today's three sessions
+    cc.spans = Object.entries(PR.CC_HIST).map(([d, [a, b]]) => ({ start: DEC(a, +d), last: DEC(b, +d), ended: true, turns: [] }));
+    cc.spans.push({ start: HM('09:00'), last: now(), ended: false, turns: PR.RT.turns.map(x => HM(x)) }, { start: HM('10:02'), last: HM('11:38'), ended: true, turns: [] }, { start: HM('12:10'), last: now(), ended: false, turns: [] });
+    if (lost) cc.spans = cc.spans.filter(x => x.start < HM('11:02')).map(x => x.last > HM('11:02') ? { ...x, last: HM('11:02'), turns: x.turns.filter(t => t <= HM('11:02')) } : x); // nothing reached Huddle after its hooks went
+    cc.sessions = cc.spans.map(x => x.start); cc.last_hook = lost ? HM('11:02') : now(); }
   return { list: [cc, { id: 'codex', name: 'Codex', state: 'unfinished', sessions: [], connected_at: DEC('15:10', 16) }, { id: 'gemini', name: 'Gemini CLI', state: 'found', sessions: [], connected_at: null }, { id: 'opencode', name: 'opencode', state: 'found', sessions: [], connected_at: null }],
     missing: ['Command Code', 'Grok CLI', 'Cursor', 'ZCode Desktop', 'Antigravity', 'Copilot CLI', 'pi', 'DeepSeek Harness', 'Reason', 'Hermes'] };
 }
@@ -436,7 +440,7 @@ function sum(c, q) {
 }
 function agentsNow(c) {
   const since = now() - 14 * DAY;
-  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), last_hook: a.sessions.length ? Math.max(...a.sessions) : null })),
+  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), spans: (a.spans || a.sessions.map(x => ({ start: x, last: x + 40 * MIN, ended: true, turns: [] }))).filter(x => x.last >= since), connected_at: a.connected_at || null, last_hook: a.last_hook || (a.sessions.length ? Math.max(...a.sessions) : null) })),
     not_found: c.agents.missing, service: c.service, since };
 }
 function health(c, peer) {
@@ -571,6 +575,9 @@ function post(c, url, b) {
     case '/api/agents': {
       const out = {};
       if (b.disconnect?.length || b.service === false) { for (const a of c.agents.list) if (b.disconnect?.includes(a.id)) a.state = 'found'; if (b.service === false) c.service = false; out.said = ['Done.']; }
+      // what the window lists, as the daemon's dry run gives it: the files each agent's connecting changes, and its notes
+      const FILES = { claude: ['~/.claude/settings.json', '~/.claude.json'], codex: ['~/.codex/config.toml'], gemini: ['~/.gemini/settings.json'], opencode: ['~/.config/opencode/opencode.json'] };
+      if (b.connect?.length) out.will = { changes: c.agents.list.filter(a => b.connect.includes(a.id)).map(a => ({ agent: a.name, files: FILES[a.id] || [] })), notes: b.connect.includes('gemini') ? ['Gemini CLI only runs Huddle in trusted folders (`/permissions trust`).'] : b.connect.includes('codex') ? ['Codex asks once to trust Huddle\'s hooks: choose "Trust all and continue".'] : [] };
       if (b.connect?.length || b.service === true) Object.assign(out, confirmFor(c, () => { for (const a of c.agents.list) if (b.connect.includes(a.id)) a.state = a.id === 'codex' ? 'unfinished' : 'connected'; if (b.service) c.service = true; }, 'Connected.'));
       return out;
     }
@@ -682,6 +689,8 @@ function serve(port) {
         }
         const r = req.method === 'POST' ? (u.pathname.startsWith('/api/team/') && u.pathname !== '/api/team/days' ? teamPost(c, u.pathname.slice(10), JSON.parse(body || '{}')) : post(c, u.pathname, JSON.parse(body || '{}'))) : get(c, u.pathname, q);
         if (r == null) { res.writeHead(404); return res.end(); }
+        // checking again takes a moment, as the daemon's checks do (it reaches teammates' computers): the page shows it checking
+        if (u.pathname === '/api/health' && (c.healthAsked = (c.healthAsked || 0) + 1) > 1) return setTimeout(() => json(r), 1500);
         return json(r);
       } catch (e) { console.error(e); res.writeHead(500); res.end(); }
     });

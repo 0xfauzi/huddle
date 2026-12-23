@@ -15,6 +15,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// One session of this computer's, as the activity log has it (see `activity_session_spans`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSpan {
+    pub agent: String,
+    pub start: i64,
+    pub last: i64,
+    pub ended: bool,
+    pub turns: Vec<i64>,
+}
+
 pub struct Store {
     db: Connection,
     inbox: PathBuf,
@@ -1839,6 +1849,30 @@ impl Store {
             "SELECT agent, MIN(at) FROM activity WHERE origin = ?1 AND at >= ?2 GROUP BY agent, session ORDER BY 2",
         )?;
         let rows = statement.query_map(rusqlite::params![origin, since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Each of `origin`'s sessions since `since`, per agent: its first and last event, whether it ended (an `end`
+    /// event), and when each of its prompts came (at most 60, the latest), for This computer's agent lines.
+    pub fn activity_session_spans(&self, origin: &str, since: i64) -> Result<Vec<SessionSpan>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT agent, MIN(at), MAX(at), MAX(kind = 'end'), GROUP_CONCAT(CASE WHEN kind = 'prompt' THEN at END) \
+             FROM activity WHERE origin = ?1 AND at >= ?2 GROUP BY agent, session ORDER BY 2",
+        )?;
+        let rows = statement.query_map(rusqlite::params![origin, since], |r| {
+            let prompts: Option<String> = r.get(4)?;
+            let mut turns: Vec<i64> =
+                prompts.unwrap_or_default().split(',').filter_map(|t| t.trim().parse().ok()).collect();
+            turns.sort_unstable();
+            let cut = turns.len().saturating_sub(60);
+            Ok(SessionSpan {
+                agent: r.get(0)?,
+                start: r.get(1)?,
+                last: r.get(2)?,
+                ended: r.get::<_, i64>(3)? != 0,
+                turns: turns.split_off(cut),
+            })
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
