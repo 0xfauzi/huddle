@@ -360,7 +360,11 @@ fn the_page_never_reads_text_as_html() {
             "import(",
             "Worker(",
             "window.open",
-            "location",
+            // reading where the page is (`location.port`) goes nowhere; going somewhere else does
+            "location=",
+            "location.href",
+            "location.assign",
+            "location.replace",
             "srcset",
             "poster",
             "formAction",
@@ -425,8 +429,16 @@ fn the_page_never_reads_text_as_html() {
     let api = PAGE_SCRIPTS.iter().find(|(n, _)| *n == "api.js").unwrap().1;
     assert!(api.contains("'X-Huddle-Token':TOKEN"));
     for (name, js) in PAGE_SCRIPTS.iter().filter(|(n, _)| *n != "api.js") {
+        // A comment may name the route a screen's data comes from (`GET /api/reach`); the code may not.
+        let mut code = String::new();
+        let mut rest: &str = js;
+        while let Some(i) = rest.find("/*") {
+            code.push_str(&rest[..i]);
+            rest = rest[i + 2..].split_once("*/").map_or("", |(_, after)| after);
+        }
+        code.push_str(rest);
         assert!(
-            !js.contains("X-Huddle-Token") && !js.contains("/api/") && !js.contains("/events"),
+            !code.contains("X-Huddle-Token") && !code.contains("/api/") && !code.contains("/events"),
             "{name} calls the daemon itself"
         );
     }
