@@ -10,11 +10,14 @@ Parts (side by side):
   messages it sends go by the new name, at once and in every view.
 - who: a message from bob's session to alice's carries which session wrote, on both pages; alice's page knows the
   activity id of bob's running sessions; a session outside the projects they share stays unknown to alice, by name and
-  by id. bob's agent reads alice's message with check_inbox: alice's page says it was given to the agent.
+  by id. bob's agent reads alice's message with check_inbox: alice's page says it was given to the agent; read while
+  bob's computer is off, bob's page says so once it is back.
 - rights: alice gives bob the same right twice: one right, which lasts until the later end. bob adds a computer
-  whose words alice has not compared: alice's page says before the click that no right can go to bob, and why.
+  whose words alice has not compared: alice's page says before the click that no right can go to bob, and why. The
+  same right for less time than is left opens no window.
+- live, alone, words, older, claude: see each part. days: bob's days counted as the Team strip draws them, today too.
 """
-import json, os, re, subprocess, sys, threading, time, uuid
+import json, os, random, re, subprocess, sys, threading, time, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Step, team_cli, checkout, until, text_of, BIN
@@ -136,6 +139,18 @@ def part_who():
         m2 = until(lambda: next((m for m in msgs_of(P, "alice") if "Keys rotated" in m.get("body", "")), None), 10)
         P.check("alice's page: a message from bob's session outside their projects names no session",
                 m2 is None or m2.get("from_session") is None, (m2, said))
+        # bob's computer is off when alice's agent reads his next message: told when it is back, not lost
+        said = b1.tool("send_message", to="alice/api-claude", message="Read this while I am away")
+        until(lambda: next((m for m in msgs_of(P, "bob") if "while I am away" in m.get("body", "")
+                            and m.get("stage") == "accepted"), None), 20)
+        P.cli("bob", "stop")
+        got = a1.inbox_until("while I am away", 20)
+        P.check("alice's agent reads it while bob's computer is off", "while I am away" in got, got)
+        P.open_huddle("bob")
+        mb = until(lambda: next((m for m in msgs_of(P, "bob") if "while I am away" in m.get("body", "")
+                                 and m.get("stage") == "handed_to_agent"), None), 40)
+        P.check("bob's page, once his computer is back: given to alice's agent",
+                mb, [(m.get("body"), m.get("stage")) for m in msgs_of(P, "bob")])
     except Step as e:
         P.check("the part ran to its end", False, e)
     finally:
@@ -174,6 +189,10 @@ def part_rights():
         on_bob = until(lambda: (lambda g: g if g and g[0]["expires_at"] == both[0]["expires_at"] else None)(
             grants_of(P, "bob", "bob")), 30) or grants_of(P, "bob", "bob")
         P.check("... and one on bob's, with the later end", len(on_bob) == 1, (on_bob, P.cli("bob", "grants", "--all")))
+        # the same right again for less time than is left: nothing would change, so no window opens
+        r3 = api(P, "alice", "grant('bob','watch-full','api',30)")
+        P.check("the same right for less time than is left: refused at once, saying until when, no window",
+                "already" in (r3.get("error") or "") and not r3.get("confirm") and len(said) == 2, r3)
         r = api(P, "alice", "rights('bob')")
         P.check("alice's page: one right to bob", len([g for g in r.get("gave", []) if g.get("right") == "watch-full"]) == 1, r)
         # (6) bob adds a computer, pi, whose words alice has not compared
@@ -369,6 +388,13 @@ def part_claude():
         P.see("alice", "Edited lib.rs", ms=30000)
         t = P.text("alice")
         P.check("under What was run, the edit turn says what it edited", "Edited lib.rs" in t, t[-2000:])
+        # what the daemon keeps of the edit, for "Everything it did": the file, not the tool's input as JSON
+        det = (api(P, "alice", "view(%d,%s)" % (int(time.time() * 1000) - 86_400_000, j(sid))).get("view") or {}) \
+            .get("detail") or {}
+        edits = [x.get("shown") or "" for tf in det.get("turns", []) for x in tf.get("tools", [])
+                 if x.get("name") in ("Edit", "MultiEdit", "Write")]
+        P.check("the daemon keeps an edit as the file it edited, not as JSON",
+                edits and all(e.endswith("lib.rs") and "{" not in e for e in edits), edits or det)
         # (no says_true here: the page rightly shows the command the agent ran, `huddle status --name parser-work`)
         P.shot("alice", "what-was-run")
         P.shot("bob", "renamed")
@@ -381,8 +407,52 @@ def part_claude():
     return P
 
 
+def part_days():
+    """(12) bob worked on three days of the 13 before today, and today: the Team page counts all four, as its strip
+    draws them (it once said "3 of the 13" and, for today alone, "Nothing of bob's"). The team began two weeks ago,
+    on clocks moved back (page_cover.Shifted), and bob's sessions are his hooks at those times."""
+    import page_cover as PC
+    P = PC.Shifted("days", {"alice": "mbp", "bob": "xps"})
+    try:
+        for w in P.people:
+            P.set_clock(w, PC.midnight(14) + 9 * 3600)
+        team_cli(P)
+        P.cli("alice", "project", "create", "api", "--repo", "acme/api")
+        P.in_terminal("alice", "project", "add", "api", "bob")
+        if not until(lambda: "api" in P.cli("bob", "project"), 30):
+            raise Step("bob is not in api")
+        P.set_clock("alice", 0)
+        cwd = PC.checkout(P, "bob", "api")
+        rng = random.Random(3)
+        for i, d in enumerate((6, 5, 1)):
+            PC.session(P, "bob", f"bob-{i}", cwd, PC.midnight(d) + 10 * 3600, 40, 1, PC.FILES[:2], rng)
+        PC.session(P, "bob", "bob-today", cwd, time.time() - 1200, 10, 1, PC.FILES[:2], rng, ended=False)
+        P.set_clock("bob", 0)
+        P.open_huddle("alice")
+        P.do("alice", "eval", js="HUD.nav.place('team')")
+        P.see("alice", "bob", ms=20000)
+        time.sleep(2)
+        P.do("alice", "eval", js="document.querySelector('button.nm[data-k=\"nm:bob\"]').click()")
+        want = "bob worked in your projects today and on 3 of the 13 days before"
+        try:
+            P.see("alice", want, ms=20000)
+            ok = True
+        except Step:
+            ok = False
+        t = P.text("alice")
+        P.check("alice's Team page counts bob's days as its strip draws them: today and 3 before", ok,
+                t[t.find("in your projects") - 300:][:600])
+        P.says_true("alice", "days")
+        P.shot("alice", "days")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
 PARTS = {"names": part_names, "who": part_who, "rights": part_rights, "live": part_live, "alone": part_alone,
-         "words": part_words, "older": part_older, "claude": part_claude}
+         "words": part_words, "older": part_older, "claude": part_claude, "days": part_days}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(PARTS)

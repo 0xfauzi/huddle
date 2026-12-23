@@ -1070,7 +1070,8 @@ try:
         out = cli("alice", "live", "status")
         check("the restarted daemon says the live session ended when Huddle stopped, and how to reopen it",
               ("ended when Huddle stopped" in out or "is gone" in out) and f"claude --resume {CLAUDE_ID}" in out, out)
-        check("bob is told to join again", until(lambda: "join again" in text_of(out_of("bob1")), 30),
+        # (Huddle joins again by itself once alice's machine answers, if she still hosts it.)
+        check("bob is told to join again", until(lambda: re.search(r"joins? again", text_of(out_of("bob1"))), 30),
               text_of(out_of("bob1"))[-600:])
         stop("bob1")
 

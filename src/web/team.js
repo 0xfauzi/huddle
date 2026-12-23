@@ -171,7 +171,7 @@ function waits(){const V=C.view()||{},out=[],ss=new Map((V.sessions||[]).map(s=>
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
   const fs=sender(V,w),ag=fs?C.agentName(fs.agent,1):'agent';
   if(w.kind==='held'&&HUD.screens.write?.heldCount()>1)continue;
-  if(w.kind==='held')out.push({t:`${who}\u2019s ${ag} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
+  if(w.kind==='held')out.push({t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   else if(w.kind==='approval')out.push({t:`${who} asks you to approve a command in ${where}.`,b:'Look at it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()});
   else out.push({t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:`Your agent in ${where} asks for permission.`,b:'Look at it',go:()=>w.session?HUD.nav.session(w.session):HUD.nav.project()})}
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
@@ -211,7 +211,7 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  const top=h('div',{cls:'tm-top'+(panel&&!narrow?' tm-col':'')});sec.append(top);
  top.append(h('h1',{cls:'tm-lede',tabindex:'-1'},nob(L[0]),h('span',{},nob(L[1]))));
  if(WT9.length)top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},WT9.map((w,i)=>w.el||h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,i?'k o s':'k s')))));
- const wn=D.winNote();if(wn)sec.append(wn);
+ /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */
  const big=M.people.length>8,alone=M.people.filter(p=>!p.removed).length===1;
  const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')},HUD.screens.write?D.lnk('Write to everyone',()=>{HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')}):null,big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,alone?null:D.lnk('Invite someone',()=>openPanel('invite',null)),D.lnk('Last week',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{'aria-label':'What last week came to, in all projects'}),HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('This computer',()=>HUD.nav.place('computer')));
  const side=panel?sidePanel(M):null;
@@ -353,9 +353,10 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   const box=h('div',{cls:'strip9'});S9.push(box);/* today's beads: their sessions alone and their time in sessions with others */
   const sp={...mp,solos:[...mp.solos,...M.ropes.flatMap(r=>r.members.filter(m=>m.name===w).map(m=>({start:Math.max(m.joined,r.start),end:m.left??r.end??null})))]};
   requestAnimationFrame(()=>box.append(G.strip(sp,Math.max(200,box.clientWidth||330),Date.now(),{from:M.from,named:true})));
-  const nd=mp.hist.filter(Boolean).length,nt=mp.tog.filter(Boolean).length;
-  S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd?`${w} worked in your projects on ${nd} of the 13 days${nt?`, and was in one session with you on ${nt}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects in these 13 days.`,'m'),
-   HUD.screens.sum?D.row(D.lnk(`${w}\u2019s last week`,()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'person',person:w}}))):null)}
+  /* the days the strip draws before today (fewer while the team is young), and today, which it draws too */
+  const n0=Date.now(),sd=K.days(n0).map((d,i)=>[d,i]).filter(([d])=>!M.from||d.end>M.from),n=sd.length,nd=sd.filter(([,i])=>mp.hist[i]).length,nt=mp.tog.filter(Boolean).length,td=(DAYS?.sessions||[]).some(x=>x.person===w&&(x.end??n0)>=K.midnight(n0));
+  S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd||td?`${w} worked in your projects ${td?nd?`today and on ${nd} of the ${n} days before`:'today':`on ${nd} of the ${n} days before today`}${nt?`, and was in one session with you on ${nt} of them. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects today${n?` or in the ${n} days before`:''}.`,'m'),
+   HUD.screens.sum?D.row(D.lnk(`${w===me?'Your':w+'\u2019s'} last week`,()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'person',person:w}}))):null)}
  if(!giving&&!asking){S9.push(h('h3',{cls:'rg-h3'},'Computers',HUD.rights?.reachLink?.(w)),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')));
   else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))}

@@ -1167,6 +1167,22 @@ impl Daemon {
         }
     }
 
+    /// What became of the messages `peer`'s person sent here in the last week (handed to an agent, refused while
+    /// held), told again as `peer` connects: word sent while it was offline is lost, and its page would say
+    /// "accepted" for ever. `fate` there takes only its own receipts, and only forward, so a repeat changes nothing.
+    pub fn fate_sync_for(&self, peer: &EndpointId) -> Vec<crate::net::Wire> {
+        let Some(m) = self.team_state().and_then(|t| t.member(peer).filter(|_| t.is_active(peer)).cloned()) else {
+            return Vec::new();
+        };
+        let since = util::now_ms() - 7 * 86_400_000;
+        let rows = self.inner.lock().unwrap().store.fates_from(&m.person, since, 500).unwrap_or_default();
+        rows.into_iter()
+            // A terminal's message names the computer it came from: only that one holds its receipt.
+            .filter(|(_, from, _)| from.rsplit_once('@').is_none_or(|(_, machine)| machine == m.machine))
+            .map(|(id, _, stage)| crate::net::Wire::Fate { id, stage: stage.to_string() })
+            .collect()
+    }
+
     /// Messages handed to their agent: the receipt here, and the machines they came from are told.
     pub(super) fn gave_agent(&self, g: &Inner, ids: &[String]) -> Result<()> {
         g.store.handoff(ids, util::now_ms())?;
@@ -2293,7 +2309,7 @@ mod tests {
         assert_eq!(got[0].from, "bob/terminal@xps");
         let text = render::for_agent(&got, Some("codex"), false);
         assert!(
-            text.contains("From bob, typed in a terminal.") && text.contains("send_message) to \"bob/terminal@xps\""),
+            text.contains("Written by bob, not by an agent.") && text.contains("send_message) to \"bob/terminal@xps\""),
             "{text}"
         );
         // Asked the other way: a message to `bob/terminal` names it in its receipt as Bob's answer will show here, so a
