@@ -138,7 +138,8 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   for(const f of tf.files){const i=fi(f.path);t.d[i]=unshape(f.shape);if(f.whole)(t.w??={})[i]=unwhole(f.whole);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}
   if(T.how==='interrupted'){const k=drvAt.find(([at,g])=>g===host&&at>=T.started_at&&at<=(T.ended_at||T.started_at)+3000);t.ran=[t.ran?.[0]||'','Stopped',k&&t.drv!==host?tookW(host):'']}turns.push(t)}
  /* the live stream: turns not kept (history off, or before the page loaded them), and what the running turn does now */
- const reqs=new Map(),gates=new Map(),tools=new Map();let waiting=[],ended=null,notices=[];
+ /* notRun: calls the approval gate let no one run, with who refused (their tool_done says only that they failed) */
+ const reqs=new Map(),gates=new Map(),tools=new Map(),notRun=new Map();let waiting=[],ended=null,notices=[];
  if(L){let cur=null,dnow=null;for(const it of L.items){const e=it.event;
   /* the wheel changed hands while a turn ran: the host took it back, and the turn was stopped for that */
   if(e.e==='info'){const d=e.info.driver||e.info.host||host;if(dnow&&d!==dnow&&cur&&cur.st==='works'&&cur.drv!==d)cur.taken=d;dnow=d}
@@ -146,10 +147,10 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   else if(e.e==='text'){const t=turns.find(t=>t.lid===e.turn);if(t&&t.live)t.said=t.said?t.said+'\n\n'+e.text:e.text;else if(t&&!t.said)t.said=e.text}
   else if(e.e==='tool'&&ASKS[e.name])tools.set(e.call,null);
   else if(e.e==='tool'){const t=turns.find(t=>t.lid===e.turn);tools.set(e.call,t);if(t&&t.live){const k=KIND[e.name]||'r';t.steps+=k;t.did.push([WORD[k]||e.name,e.input||e.name,'',null,e.call]);if(k==='o')t.ran=[e.input,'Ran','']}if(t)t.doing=(e.name==='Bash'?'Running ':KIND[e.name]==='e'?'Editing ':KIND[e.name]==='s'?'Searching ':'Reading ')+(e.name==='Bash'?String(e.input).split('\n')[0].slice(0,60):base(String(e.input).split('\n')[0]).slice(0,60))}
-  else if(e.e==='tool_done'){const t=tools.get(e.call);const r=t?.did.find(d=>d[4]===e.call);if(r){r[2]=e.error?'failed':'worked';r[3]=e.output||null}if(t?.ran&&r&&r[0]==='Run'&&t.live)t.ran=[r[1],e.error?'Failed':'Worked','']}
+  else if(e.e==='tool_done'){const t=tools.get(e.call);const r=t?.did.find(d=>d[4]===e.call);if(r){const by=notRun.get(e.call);r[2]=by!=null?(by?`not run: ${by} did not allow it`:'not run: nobody allowed it'):e.error?'failed':'worked';r[3]=e.output||null}if(t?.ran&&r&&r[0]==='Run'&&t.live)t.ran=notRun.has(e.call)?[r[1],'Not run',notRun.get(e.call)?`${notRun.get(e.call)} did not allow it`:'Nobody allowed it']:[r[1],e.error?'Failed':'Worked','']}
   else if(e.e==='ask')reqs.set(e.request,{...e,seq:it.seq,shownAt:it.at});
   else if(e.e==='answered'){const q=reqs.get(e.request);reqs.delete(e.request);if(q&&e.outcome==='denied'){const t=turns.find(t=>t.lid===q.turn);if(t&&q.tool==='Bash')t.ran=[q.shown,'Not run',`${e.by==='cancelled'?'Stopped':e.by+' did not allow it'}`]}}
-  else if(e.e==='gate')gates.set(e.request,{...e,shownAt:it.at});else if(e.e==='gate_settled')gates.delete(e.request);
+  else if(e.e==='gate')gates.set(e.request,{...e,shownAt:it.at});else if(e.e==='gate_settled'){gates.delete(e.request);if(e.outcome!=='approved')notRun.set(e.request,e.by||'')}
   else if(e.e==='turn_ended'){const t=turns.find(t=>t.lid===e.turn);if(t){t.st='';t.how=e.how;if(e.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',t.taken?tookW(t.taken):t.ran?.[1]==='Stopped'?t.ran[2]:''];t.doing=null}}
   else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice'&&e.kind==='files'){const t=turns.find(t=>t.lid===e.turn);if(t&&!Object.keys(t.n).length)for(const f of e.files||[]){const i=fi(f.path);t.d[i]=unshape(f.shape,f.at);if(f.whole)(t.w??={})[i]=unwhole(f.whole);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}}else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
  /* a guest whose earlier turns are on their way: the files the session changed, from what the team view says of it, wait in their rows (prototype arrive-getting) */

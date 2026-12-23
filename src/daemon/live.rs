@@ -2171,14 +2171,18 @@ impl Daemon {
         self.live_emit(&run, &mut st, ev);
     }
 
-    pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str) {
+    pub(super) fn live_gate_settled(&self, id: &str, call: &str, outcome: &str, by: Option<&str>) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         if st.ended.is_none() {
             self.live_emit(
                 &run,
                 &mut st,
-                Event::GateSettled { request: call.to_string(), outcome: outcome.to_string() },
+                Event::GateSettled {
+                    request: call.to_string(),
+                    outcome: outcome.to_string(),
+                    by: by.map(str::to_string),
+                },
             );
         }
     }

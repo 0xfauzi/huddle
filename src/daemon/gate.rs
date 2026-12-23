@@ -274,7 +274,11 @@ impl Daemon {
         self.live_gate(&session, &c.tool_use_id, &c.tool, &input, &shown, &rule, now + wait_ms);
         let decided = self.request_approval(ask).await;
         let outcome = if matches!(decided, Decided::Allowed { .. }) { "approved" } else { "not approved" };
-        self.live_gate_settled(&session, &c.tool_use_id, outcome);
+        let by = match &decided {
+            Decided::Refused { approver, .. } => Some(approver.as_str()),
+            _ => None,
+        };
+        self.live_gate_settled(&session, &c.tool_use_id, outcome, by);
         let request = request_of(&decided);
         if let Some(r) = &request {
             let allowed = matches!(decided, Decided::Allowed { .. });
