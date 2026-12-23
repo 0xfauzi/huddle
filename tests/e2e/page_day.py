@@ -607,11 +607,11 @@ def check_quiet(W):
         if g["hits"] or not g["wide"]:
             raise Step(f"{name}: {g}")
     ticks = got["day-one-1440"]["ticks"]
-    # six minutes of work: the axis spans minutes, not the whole day
+    # six minutes of work: the axis keeps the morning the agreed drawing gives a short day, never the whole day
     hours = {t.split(":")[0] for t in ticks}
-    if len(hours) > 2 or len(ticks) < 3:
+    if len(hours) > 5 or len(ticks) < 3:
         raise Step(f"the one-session day's axis: {ticks}")
-    print("quiet days: empty project says so; one short session fills the axis", ticks, flush=True)
+    print("quiet days: empty project says so; one short session on a morning's axis", ticks, flush=True)
 
 
 if __name__ == "__main__":
