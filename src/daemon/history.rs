@@ -993,16 +993,20 @@ impl Daemon {
                         .filter(|m| m.kind == "driver")
                         .map(|m| (m.at, (!m.person.is_empty()).then(|| m.person.clone())))
                         .collect();
-                    let latest = turns.iter().rev().find_map(|t| t.prompt.clone());
+                    let latest = turns.iter().rev().find_map(|t| t.prompt.clone().map(|p| (t.started_at, p)));
                     let asks = asks_of(&turns, &drivers);
                     Ok((
                         h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64, asks },
                         latest,
                     ))
                 });
+                // A guest keeps the turns of the time they were in it: when the host has given it a prompt since,
+                // the last one kept here is not what it does now, and the line falls back to what it changed.
+                let newer = evs.iter().rev().find(|e| e.ev.kind == "prompt").map(|e| e.ev.at);
                 if let Some((strand, latest)) = strand {
                     if sv.line.is_none()
-                        && let Some(p) = latest
+                        && let Some((at, p)) = latest
+                        && !(role.as_deref() == Some("guest") && newer.is_some_and(|n| n > at + 30_000))
                     {
                         sv.line = Some(h::Line { kind: "prompt".into(), text: util::one_line(&p, 200) });
                     }
