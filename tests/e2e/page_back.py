@@ -1,0 +1,388 @@
+"""Coming back, in the page against real daemons (page_story's Part: a HOME and a HUDDLE_HOME of their own per person,
+Chromium through page_story_browser.js): after a stop, a restart, a sleep or a busy moment, every open page and
+session finds its way back by itself.
+
+    build && clean python3 tests/e2e/page_back.py [part ...]
+
+- stop: alice's page is open; she stops Huddle by hand (`huddle stop`) and opens it again a while later (the app
+  entry's `huddle page --app`). The page she left open says Huddle stopped, and comes back by itself on the same port,
+  with what it showed; the new launch opens on that port too.
+- taken: the same, but while Huddle is stopped another program takes the page's port. Huddle starts on another port,
+  and the old page says that another program now uses its address, rather than looking for ever.
+- relay: alice moves the team to a relay of its own while bob's Huddle runs with no service and no page open (as on a
+  computer where Huddle was started by a command). bob's Huddle restarts for the new relay, and starts its next self:
+  it runs, and reaches alice through the relay, without bob doing anything.
+- asleep: alice hosts her Codex session from the page and bob joins it. Her computer sleeps for 45 s (her Huddle
+  stopped with SIGSTOP), long enough for the link to close; bob suggests 10 s into it. When she wakes, bob's Huddle
+  joins again by itself, and the suggestion reaches her exactly once. Then bob's computer sleeps, and alice takes his
+  right back meanwhile: when he wakes, his Huddle asks once, is refused, says why, and does not ask again.
+- window: bob's messages to alice's agent are held for her. She passes one on, and closes Huddle's window without an
+  answer: the page says so at once, with the buttons again. She passes it on again and answers: the page says what
+  came of it at once, not at its next look.
+- typing: alice types a folder's full path for a new session while her page redraws often (as on a busy team, where
+  views change every few seconds; on a busy computer the typing itself is slow). What she typed is all there, and
+  "Start in <path>" names it whole (page_story's live part once read "Start in /tmp/h" under load).
+- missed: a page whose event stream is down at the moment Huddle restarts (a busy computer: the stream was being
+  opened again, or the page was still loading) never hears the restart. It still comes back by itself, with the code
+  it was given when it opened, instead of staying out with 403s.
+"""
+import json, os, re, signal, socket, subprocess, sys, threading, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S
+from page_story import BIN, Step, until, text_of
+
+
+def Part(name, people):
+    P = S.Part(name, people)
+    if os.environ.get("HUDDLE_STORY_SCALE"):
+        import page_loose
+        P.B = page_loose._Scaled(P.B, float(os.environ["HUDDLE_STORY_SCALE"]))
+    return P
+
+
+def ev(P, who, js):
+    return P.B("eval", who, js=js).get("value")
+
+
+def api(P, who, js):
+    """Calls the page's own API (HUD.api), as its buttons do."""
+    return ev(P, who, f"(async()=>{{try{{return await HUD.api.{js}}}catch(e){{return {{error:String(e)}}}}}})()")
+
+
+def port_of(P, who):
+    return int(ev(P, who, "location.port") or 0)
+
+
+def back_on_its_own(P, who, limit=30):
+    """The open page reaches Huddle again and its bar is gone."""
+    return until(lambda: api(P, who, "alive()") is True and not ev(P, who, "!!document.getElementById('halt')"), limit)
+
+
+def requests_to(P, who, path):
+    return ev(P, who, f"performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname==='{path}')"
+                      ".map(e=>e.responseStatus)") or []
+
+
+def part_stop():
+    P = Part("stop", {"alice": "mbp"})
+    try:
+        P.open_huddle("alice")
+        P.see("alice", "Start a team")
+        port = port_of(P, "alice")
+        P.cli("alice", "stop")
+        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.shot("alice", "stopped")
+        P.says_true("alice", "Huddle stopped by hand")
+        time.sleep(8)
+        P.check("while Huddle is stopped, the page does not say it is back", api(P, "alice", "alive()") is False)
+        t0 = time.time()
+        opened = os.path.join(P.D, "opened-alice")
+        before = len(text_of(opened).split())
+        subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120,
+                       stdin=subprocess.DEVNULL)
+        ok = back_on_its_own(P, "alice")
+        P.check(f"opened again, the page left open came back by itself ({time.time() - t0:.1f} s)", ok,
+                P.text("alice")[:600])
+        P.check("on the same port", port_of(P, "alice") == port)
+        new = until(lambda: text_of(opened).split()[before:] or None, 20) or []
+        P.check("and the new launch opens on that port too", new and f"127.0.0.1:{port}/" in text_of(new[-1]),
+                new and text_of(new[-1])[:300])
+        P.shot("alice", "back")
+        P.see("alice", "Huddle is back", not_=True, ms=8000)
+        # a second stop and start, now with a team: the page comes back to the team
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
+        P.see("alice", "acme", ms=30000)
+        P.cli("alice", "stop")
+        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        P.cli("alice", "team")
+        P.check("started by any command, the page came back again", back_on_its_own(P, "alice"), P.text("alice")[:600])
+        P.see("alice", "acme")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_taken():
+    P = Part("taken", {"alice": "mbp"})
+    other = None
+    try:
+        P.open_huddle("alice")
+        P.see("alice", "Start a team")
+        port = port_of(P, "alice")
+        P.cli("alice", "stop")
+        P.see("alice", "Huddle on this computer stopped", ms=20000)
+        # another program takes the port while Huddle is stopped
+        def free():
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.3).close()
+                return False
+            except OSError:
+                return True
+        until(free, 10)
+        other = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+                                 cwd=P.D, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        until(lambda: not free(), 10)
+        subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120,
+                       stdin=subprocess.DEVNULL)
+        P.see("alice", "Another program now uses this page", ms=20000)
+        P.shot("alice", "taken")
+        P.says_true("alice", "the port taken")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        if other:
+            other.kill()
+        P.finish()
+    return P
+
+
+# The page's stream, cut and held from the page's side (as a busy computer holds it): reads of a stream fail once CUT
+# is set, and a new /events waits while HOLD is set, then fails as a cut connection does.
+HOLD_JS = """(()=>{if(window.__held)return true;window.__held=true;const F=window.fetch.bind(window);
+ window.fetch=(u,o)=>String(u)==='/events'&&window.HOLD?new Promise((_,rej)=>{(window.WAIT=window.WAIT||[]).push(()=>rej(new TypeError('Failed to fetch')))}):F(u,o);
+ const R=ReadableStreamDefaultReader.prototype.read;ReadableStreamDefaultReader.prototype.read=function(){return window.CUT?Promise.reject(new TypeError('network error')):R.call(this)};return true})()"""
+
+
+def part_missed():
+    P = Part("missed", {"alice": "mbp"})
+    try:
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup")
+        P.open_huddle("alice")
+        P.see("alice", "acme", ms=30000)
+        ev(P, "alice", HOLD_JS)
+        ev(P, "alice", "window.HOLD=true;window.CUT=true;true")
+        # the stream breaks at its next ping (every 10 s) and the page asks for a new one, which is held
+        P.check("the page's stream is down", until(lambda: ev(P, "alice", "(window.WAIT||[]).length>0"), 30))
+        ev(P, "alice", "window.CUT=false;true")
+        old = P.pid("alice")
+        code = os.path.join(P.D, "code")
+        os.makedirs(code, exist_ok=True)
+        out = P.cli("alice", "folder", code, "off")
+        P.check("Huddle restarted meanwhile", until(lambda: P.pid("alice") not in (0, old), 30), out)
+        time.sleep(1)
+        # the held request fails now, as a cut one does, and the page finds Huddle answering, but not to it
+        ev(P, "alice", "window.HOLD=false;(window.WAIT||[]).forEach(f=>f());true")
+        t0 = time.time()
+        ok = back_on_its_own(P, "alice")
+        P.check(f"the page came back by itself, though it never heard the restart ({time.time() - t0:.1f} s)", ok,
+                P.text("alice")[:600])
+        P.check("with the code it was given when it opened (/resume answered 200)",
+                200 in requests_to(P, "alice", "/resume"), requests_to(P, "alice", "/resume"))
+        P.see("alice", "acme")
+        P.shot("alice", "missed-back")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def alive_pid(pid):
+    return pid and os.path.exists(f"/proc/{pid}") and "huddle" in text_of(f"/proc/{pid}/cmdline") \
+        and " Z " not in text_of(f"/proc/{pid}/stat")
+
+
+def part_relay():
+    P = Part("relay", {"alice": "mbp", "bob": "xps"})
+    serve = None
+    try:
+        S.team_cli(P)
+        bob = P.pid("bob")
+        key = P.cli("alice", "relay", "key").split()[-1]
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        serve = subprocess.Popen([BIN, "relay", "serve", "--listen", f"127.0.0.1:{port}", "--team", key],
+                                 env=P.env("alice"), stdout=open(os.path.join(P.D, "serve.log"), "w"),
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        until(lambda: "listen" in text_of(os.path.join(P.D, "serve.log")).lower() or None, 10)
+        out = P.in_terminal("alice", "relay", f"http://127.0.0.1:{port}")
+        P.check("alice moved the team to its relay", "now uses its own relay" in out, out[-900:])
+        # bob does nothing: no command (one would start his Huddle), no page
+        moved = until(lambda: P.pid("bob") not in (0, bob) and alive_pid(P.pid("bob")), 60)
+        P.check("bob's Huddle restarted for the new relay", moved, text_of(os.path.join(P.hh("bob"), "daemon.log"))[-800:])
+        time.sleep(5)
+        P.check("and it still runs, with no service and no page to start it", alive_pid(P.pid("bob")),
+                text_of(os.path.join(P.hh("bob"), "daemon.log"))[-800:])
+        P.check("alice's computer and bob's are linked again", until(lambda: re.search(r"(direct|relay) \d", P.cli("alice", "team")
+                                                                            .split("  bob ", 1)[-1][:200]), 60),
+                P.cli("alice", "team"))
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+        if serve:
+            serve.kill()
+    return P
+
+
+def part_asleep():
+    import page_sessions as PS
+    P = Part("asleep", {"alice": "mbp", "bob": "xps"})
+    try:
+        cx, code, sid = PS.codex_setup(P)
+        PS.host_it(P, sid)
+        j = PS.api(P, "bob", f"joinSession('alice',{json.dumps(sid)})")
+        P.check("bob joins alice's session", (j.get("joined") or {}).get("joined"), j)
+        pid = P.pid("alice")
+        os.kill(pid, signal.SIGSTOP)
+        t, seen, sent = time.time(), [], None
+        try:
+            while time.time() - t < 45:
+                jb = PS.api(P, "bob", "hosting(0,0)").get("joined") or {}
+                now = (jb.get("joined"), jb.get("host_online"), jb.get("why"))
+                if not seen or seen[-1][1] != now:
+                    seen.append((round(time.time() - t), now))
+                if sent is None and time.time() - t > 10:
+                    sent = PS.api(P, "bob", "suggest('Are you there?')")
+                time.sleep(2)
+            P.shot("bob", "asleep-host")
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        print("bob's join while alice's computer slept (s, (joined, host_online, why)):", seen, flush=True)
+        P.check("the link closed while alice's computer slept (bob's join ended)", any(x[1][0] is False for x in seen), seen)
+        P.check("what bob's Huddle says meanwhile is plain and true",
+                any("joins again by itself" in (x[1][2] or "") for x in seen), seen)
+        t = time.time()
+        r = PS.poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined") is True, 60, 1)
+        P.check(f"alice wakes: bob is in her session again by himself ({time.time() - t:.0f} s)",
+                (r.get("joined") or {}).get("joined") is True, r.get("joined"))
+        def waiting():
+            h = PS.hosted_of(PS.api(P, "alice", "hosting(0,0)"), sid) or {}
+            return [x["text"] for x in h.get("waiting", [])]
+        until(lambda: "Are you there?" in waiting(), 20)
+        time.sleep(4)
+        P.check("the suggestion bob sent into the sleep reached alice, once", waiting().count("Are you there?") == 1,
+                waiting())
+        rows = PS.api(P, "bob", "hosting(0,0)").get("rows") or []
+        P.check("bob's page hears it waits for alice", any(r.get("state") == "queued" for r in rows),
+                [(r.get("kind"), r.get("state"), r.get("note")) for r in rows][-8:])
+        P.shot("bob", "asleep-back")
+        P.shot("alice", "asleep-back")
+        # bob's computer sleeps; alice takes his right back meanwhile
+        bpid = P.pid("bob")
+        os.kill(bpid, signal.SIGSTOP)
+        try:
+            # the link closes (as for alice's sleep) before alice acts
+            until(lambda: "offline" in P.cli("alice", "team").split("  bob ", 1)[-1][:80], 70, 2)
+            out = P.in_terminal("alice", "revoke", "--to", "bob")
+            P.check("alice took bob's rights back while his computer slept", "bob" in out, out)
+        finally:
+            os.kill(bpid, signal.SIGCONT)
+        t = time.time()
+        r = PS.poll(P, "bob", "hosting(0,0)", lambda r: (r.get("joined") or {}).get("joined") is False
+                    and "joins again" not in ((r.get("joined") or {}).get("why") or ""), 60, 1)
+        jb = r.get("joined") or {}
+        print(f"bob woke {time.time() - t:.0f} s ago; his join says:", jb.get("joined"), jb.get("why"), flush=True)
+        P.check("bob wakes: his Huddle says he is out, and why", jb.get("joined") is False and jb.get("why"), jb)
+        time.sleep(15)
+        asks = text_of(os.path.join(P.hh("alice"), "daemon.log")).count("asked to join a session: refused")
+        P.check("and it asked to join again once only", asks == 1, asks)
+        P.check("and stays out", (PS.api(P, "bob", "hosting(0,0)").get("joined") or {}).get("joined") is False)
+        P.shot("bob", "asleep-out")
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_window():
+    import page_sessions as PS
+    P = Part("window", {"alice": "mbp", "bob": "xps"})
+    try:
+        S.team_cli(P)
+        code = S.checkout(P, "alice")
+        PS.project_cli(P, code)
+        cx = PS.Codex(P, "alice", code)
+        cx.start()
+        cx.prompt("Add a test for a()")
+        P.open_huddle("alice")
+        P.click("alice", "Team")
+        P.click("alice", "This computer")
+        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
+        P.click("alice", "held for you")
+        P.click("alice", "Project")
+        for n, text in enumerate(("Can I join your session?", "Shall I take the tests?")):
+            out = P.cli("bob", "send", "alice/api-codex", text, "--from", "bob/terminal")
+            P.check(f"bob's message {n + 1} is held for alice", until(lambda: text in P.cli("alice", "held"), 20), out)
+        P.see("alice", "Can I join your session?", ms=30000)
+        # the first: the window is closed without an answer
+        P.click("alice", "Pass it on")
+        code_ = P.code_shown("alice")
+        P.answer_window("alice", cancel=True)
+        t = time.time()
+        P.see("alice", "The window closed without an answer.", ms=10000)
+        P.check(f"closed: the page says so at once ({time.time() - t:.1f} s), not the code",
+                time.time() - t < 3 and code_ not in P.text("alice"), P.text("alice")[:1500])
+        P.shot("alice", "window-closed")
+        P.says_true("alice", "the window closed")
+        # again, and answered
+        P.click("alice", "Pass it on")
+        P.confirm("alice")
+        t = time.time()
+        P.see("alice", "Type", not_=True, ms=10000)
+        took = time.time() - t
+        P.shot("alice", "window-answered")
+        txt = P.text("alice")
+        P.check(f"answered: the page says what came of it at once ({took:.1f} s)", took < 3
+                and "The window closed without an answer." not in txt, txt[:1500])
+        print(txt[:1500], flush=True)
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_typing():
+    import page_sessions as PS
+    P = Part("typing", {"alice": "mbp", "bob": "xps"})
+    try:
+        S.team_cli(P)
+        code = S.checkout(P, "alice")
+        PS.project_cli(P, code)
+        P.open_huddle("alice")
+        P.see("alice", "New session", ms=30000)
+        P.click("alice", "a folder")
+        P.see("alice", "Check it", ms=20000)
+        # the page redraws every 40 ms while the field has the focus (a view that changes, many times over)
+        ev(P, "alice", "window.__r=setInterval(()=>{if((document.activeElement?.dataset?.k||'').startsWith('f:Another'))"
+                       "HUD.core.redraw()},40);true")
+        try:
+            P.fill("alice", "Another folder, as its full path", code)
+        finally:
+            ev(P, "alice", "clearInterval(window.__r);true")
+        got = ev(P, "alice", "document.querySelector('[data-k=\"f:Another folder, as its full path\"]')?.value")
+        P.check("all of what alice typed is in the field", got == code, f"{got!r} != {code!r}")
+        P.click("alice", "Check it")
+        P.see("alice", f"Start in {code}", ms=10000)
+        P.check("and the button names the whole path", True)
+    except Step as e:
+        P.check("the part went through", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"typing": part_typing, "window": part_window, "asleep": part_asleep, "relay": part_relay, "stop": part_stop, "taken": part_taken, "missed": part_missed}
+
+if __name__ == "__main__":
+    names = sys.argv[1:] or list(PARTS)
+    out = {}
+    ts = [threading.Thread(target=lambda n=n: out.__setitem__(n, PARTS[n]())) for n in names]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    res = [r for P in out.values() if P for r in P.results]
+    bad = [n for n, ok in res if not ok]
+    print(f"\n{len(res) - len(bad)}/{len(res)} checks passed" + (f"; failed: {bad}" if bad else ""), flush=True)
+    if not bad:
+        import shutil
+        shutil.rmtree(S.TOP, ignore_errors=True)
+    sys.exit(1 if bad else 0)

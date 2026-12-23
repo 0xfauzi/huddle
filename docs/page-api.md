@@ -57,13 +57,16 @@ the page can be driven end to end without a daemon.
 
 Starting, joining or leaving a team, a new relay and a folder change restart Huddle. The reply carries
 `restart: {code, id, answer}`; other open pages get `{k: "restart", code, id, answer}` on their event stream. The page shows
-that Huddle is starting again, then asks `alive()` every second and sends the code once Huddle answers:
+that Huddle is starting again, then asks `alive()` every second and sends the code once Huddle answers. Each page holds
+that same code from the start (`back: {code, id, answer}` in the boot data and in each `/resume` answer), so a page that
+missed the line, or one left open across `huddle stop` and a later start, comes back with it when `alive()` says
+`'refused'`; the server keeps its port across runs when it is free:
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `resume(bye)` | `POST /resume` | first `{id}` (no token), which answers `{answer}`: the page goes on only if it is the `answer` the restart gave; then `{code}` | `{token, answer, me, machine}` |
-| `alive()` | `GET /api/team` | | `true` if it answers, `'refused'` on 403, `false` with no answer |
-| `events()` | `GET /events` | | ndjson: `hello`, `live`, `gone`, `view`, `ping`, `restart` |
+| `resume(bye)` | `POST /resume` | first `{id}` (no token), which answers `{answer}`: the page goes on only if it is the `answer` the restart gave; then `{code}` | `{token, answer, me, machine, back}` |
+| `alive()` | `GET /api/team` | | `true` if it answers, `'refused'` on 403, `false` with no answer, `'other'` when an answer is not Huddle's (another program took the port) |
+| `events()` | `GET /events` | | ndjson: `hello`, `live`, `gone`, `view`, `ping`, `restart`, `confirm` (one of Huddle's windows was answered or closed: the page asks about its own at once) |
 
 After 60 s with no answer the page says Huddle did not come back and what is true about starting it again on this
 computer (from `os`, `service` and `app`, below).
@@ -346,8 +349,13 @@ has been open on this computer for half a minute (`ends.page_closed_ms`; seen en
 and when Huddle stops or starts again. Hosting held by a terminal's `huddle host` ends when that command ends, and the
 page can stop it too. When the host's computer sleeps, Huddle sleeps with it and hosting goes on at wake; guests' links
 to it break: for about half a minute a guest's `joined` still says `joined: true` and `host_online: true`, then
-`joined: false` with `why` "the link to alice's machine closed: join again", and an input sent meanwhile stays `sent`.
-Once the host's computer answers again (`host_online: true`), the guest joins again with `joinSession`.
+`joined: false` with `why` "the link to alice's machine closed: Huddle joins again by itself once it answers, if alice
+still hosts it". Once the host's computer answers again, the guest's Huddle asks once to join again; the host's
+machine decides as for any join, so a right taken back or a session no longer hosted ends it for good (`why` says
+which), and it is not asked again. Back in, it sends again, once, each input no receipt answered (one sent into the
+sleep): the host's machine knows an input by its id, so one it took before is not taken twice (it gives its receipt
+again). An input older than four minutes is not sent again: the guest's rows say it did not reach the host. Seen
+end to end in tests/e2e/page_back.py, part `asleep` (both computers' sleeps).
 
 **Passing.** Only a guest who has joined can be let drive, for a chosen time, through the window, in forward mode: each
 of their prompts waits in `waiting` (`role: "prompt"`) to be copied in or dropped. Taking back is at once; it drops
@@ -439,7 +447,9 @@ Times are ms since the epoch. Every route keeps the checks every route has; a bo
 (the `session` key `writeTo()` gave a session; the page passes it back and never shows it), `{kind: "person",
 person}` (every agent session they run now), `{kind: "project", project}` (every agent session that works in one of
 its repositories now, of the people in it), `{kind: "everyone"}` (every agent session in the team now, this person's
-own too). At most 100 choices; they reach at most 200 sessions.
+own too), `{kind: "page", person}` (that person's own mailbox, which no agent reads: it shows on their Huddle page,
+and waits there while their computer is away; the screens offer it where no agent of theirs runs). At most 100
+choices; they reach at most 200 sessions.
 
 **A session**, as these routes give it (`S` below): `{session, person, name, machine, agent, repo, branch, status,
 since, doing, mine, activity, via}`. `status`: `busy`, `idle`, `live` (running, activity unknown) or `offline`; `since`:

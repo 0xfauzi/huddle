@@ -27,7 +27,7 @@ API.onLost(()=>gone());
 /* what Huddle said, kept here */
 let VIEW=null,READY={},LIVEROLE={},DETAIL=new Map(),DIFF=new Map(),COL={},SINCE=0;
 const LIVE=new Map();/* session -> {role,info,items,ended,acting,bound,last} */
-const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map();let WR='';
+const DRAFT=new Map(),MINE=new Map(),SEEN=new Map(),CODES=new Map(),ANSWERED=new Map();let WR='';
 let PLACE=null,TEAMORDER=null;
 const U={level:'project',proj:null,sid:null,sel:null,file:0,all:false,pick:null,whole:false,out:null,allTalk:false,side:null,said1:null,driverAt:0,lastDriver:{}};
 /* What Huddle said, for a person on this page: a sentence naming a command (in backticks) is for the command line,
@@ -63,13 +63,14 @@ async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let trie
   /* Huddle said it starts again: stopped.js brings the page back, so this is no stop */
   if(RESTARTING)break;
   /* the stream broke: ask once whether Huddle still answers, so the page says so at once when it does not */
-  if(!DOWN&&await API.alive()===false){gone();break}
+  /* (or answers, but no longer to this page: it started again while the stream was down) */
+  if(!DOWN&&await API.alive()!==true){gone();break}
   if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}if(my===GEN)streamOn=false}
 function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
 function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='view'){if(PLACE==='team')HUD.screens.team?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='confirm')return confirmNow();if(m.k==='view'){if(PLACE==='team')HUD.screens.team?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
@@ -230,7 +231,10 @@ function problem(t){say(t);const n=$('#next');if(n){$('#no-send')?.remove();cons
 function alert9(t){let a=$('#oops');if(!a){a=h('p',{id:'oops',role:'alert'});document.body.append(a)}a.textContent=vist(t);clearTimeout(a.t);a.t=setTimeout(()=>a.remove(),8000)}
 /* a window of Huddle's: the code the person types there is shown where they pressed */
 function showCode(where,c,said,more){CODES.set(where,{code:c.code,ticket:c.ticket,said,...more});say(`Type ${c.code.split('').join(' ')} into the window Huddle opened.`);redraw();watchCode(where,c.ticket)}
-async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>setTimeout(f,1500));try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
+/* Huddle says on the stream when one of its windows was answered or closed: each window this page waits on is asked
+   about at once, not at its next look */
+let confirmPoke=()=>{};const confirmNow=()=>{const f=confirmPoke;confirmPoke=()=>{};f()};
+async function watchCode(where,ticket){for(let i=0;i<200&&CODES.get(where)?.ticket===ticket;i++){await new Promise(f=>{const t=setTimeout(f,1500),was=confirmPoke;confirmPoke=()=>{clearTimeout(t);f();was()}});try{const s=await API.confirm(ticket);if(s.state&&s.state!=='pending'){CODES.delete(where);ANSWERED.set(where,{state:s.state,message:s.message||''});if(U.side?.code===where)U.side=null;HUD.screens[PLACE||'day']?.confirmed?.(where,s);say(s.message||(s.state==='confirmed'?'Confirmed.':'Not confirmed.'));refetch(100);redraw();return}}catch(e){}}}
 
 /* the place for the next turn says what is possible now */
 const copy=t=>h('div',{cls:'copy'},h('code',{cls:'mono'},t),h('button',{cls:'k o s',on:e=>{navigator.clipboard?.writeText(t).catch(()=>{});e.target.textContent='Copied'}},'Copy'));
@@ -287,7 +291,10 @@ function morph(a,b){const M=$('#map');let n=0;for(const[k,p]of a){const q=b.get(
 /* ---------- one draw ---------- */
 let drawnKey='';
 function draw(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$('#p9').hidden=false;heads();HUD.screens[PLACE].draw(resize);return}$('#p9').hidden=true;if(!VIEW){$('#proj').hidden=false;$('#proj').replaceChildren(h('p',{cls:'none pad'},DOWN?'Huddle on this computer has stopped.':'Reading what Huddle keeps\u2026'));return}
- if(U.level==='project'||!U.sid)return project(resize);
+ /* the project view is drawn anew on each change: a field being typed in keeps the focus and the caret (a change while a
+    person types, on a busy team or a busy computer, used to drop the rest of what they typed) */
+ if(U.level==='project'||!U.sid){const a=document.activeElement,k=a?.dataset?.k,sel=k&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;project(resize);
+  if(k&&!a.isConnected){const n=$('#proj').querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}return}
  if($('#msg'))DRAFT.set(S?.sid,$('#msg').value);
  S=model(U.sid);if(!S.turns.some(t=>t.id===U.sel))U.sel=S.turns.at(-1)?.id||null;if(!U.sel&&U.level!=='session')U.level='session';
  if(S.st!=='view'||!CODES.has(S.sid)){}
@@ -439,7 +446,7 @@ function weave(cv,X,Y,k,SX,now){const L=msgs().filter(m=>m.ts&&Y[m.ts]!=null&&(m
   /* narrow: rows stand one under the other with their words between, so a line between two rows would cross words;
      only its end is drawn, on the strand that got it, and "N messages" under the name opens them */
   if(free)G.append(sv('circle',{cx:a,cy:ya,r:4,style:`fill:${c}`}));if(!NARROW())back.append(G);
-  const K=sv('g',{'data-m':m.id});if(m.st==='held')K.append(sv('rect',{x:b,y:y2-11,width:5.5,height:22,rx:2.7,style:'fill:var(--ink)'}));else if(open)K.append(sv('circle',{cx:b+4,cy:y2,r:4.4,style:`fill:var(--bg);stroke:${c};stroke-width:2.2`}));
+  const K=sv('g',{'data-m':m.id});if(m.st==='held')K.append(sv('rect',{x:b,y:y2-11,width:5.5,height:22,rx:2.7,style:`fill:${m.dir==='sent'&&m.toHost!==ME?col(m.toHost):'var(--ink)'}`}));/* black only for what waits for you: a teammate holds it in their colour */else if(open)K.append(sv('circle',{cx:b+4,cy:y2,r:4.4,style:`fill:var(--bg);stroke:${c};stroke-width:2.2`}));
   else if(!SX[m.ts]?.marks)K.append(sv('path',{d:`M${b+3} ${yb}H${b+13}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${b+3} ${yb}H${b+13}`,style:`stroke:${c};stroke-width:4`}));front.append(K);
   const other=m.ts&&SX[m.ts]&&!(SX[m.ts].person===ME&&m.fs&&SX[m.fs])?m.ts:m.fs||m.ts;hit.onclick=()=>open9({talk:other,at:m.id});
   hit.onmouseenter=()=>{const pr=L.filter(q=>q===m||[q.fs,q.ts].sort().join()===[m.fs,m.ts].sort().join()&&Math.abs(q.at-m.at)<=240000).slice(0,3);lit(pr.map(q=>String(q.id)));$('#peek')?.remove();const right=b+370>now;const pk=h('div',{id:'peek','aria-hidden':'true'},pr.map(q=>{const dv=h('div',{},h('small',{},h('b',{},cap1(agentOfAddr(q.from))),`, ${hm(q.at)}`),h('p',{},marked(q.text)),h('small',{},stateOf(q)));dv.style.setProperty('--by',col(q.fromHost));return dv}));pk.style.top=Math.max(4,Math.min(H-120*pr.length,(ya+y2)/2-50*pr.length))+'px';if(right)pk.style.right=W-a+14+'px';else pk.style.left=b+22+'px';cv.append(pk)};hit.onmouseleave=()=>{$('#peek')?.remove();lit(U.side?.talk?withS(U.side.talk).map(q=>String(q.id)):null)};
@@ -464,7 +471,7 @@ function access(P,p){const pp=P.people.find(q=>q.name===p),mineMay=pp.may.filter
 function heads(){if(PLACE){$('h1').hidden=true;$('#where').replaceChildren();$('#plist')?.remove();$('#leave').hidden=true;$('#waits').hidden=true;HUD.screens[PLACE].head?.();zoomTo(PLACE==='start'?null:PLACE==='newproj'?'project':HUD.screens[PLACE].zoom?.()||'team');return}const pj=U.level==='project'||!U.sid,ps=VIEW?PROJ():[];const P=ps.find(p=>p.name===U.proj)||ps[0];
  const h1=$('h1');h1.textContent=vist(pj?'':lab(S?.s)||LIVE.get(U.sid)?.label||'');h1.hidden=pj;$('#plist')?.remove();
  if(pj&&P)$('#where').before(h('nav',{id:'plist','aria-label':'Projects'},ps.map(p=>h('button',{'aria-pressed':String(p===P),on:()=>{U.proj=p.name;U.said1=U.side=null;project()}},h('b',{},p.name),p!==P&&p.live_others?h('span',{},`${p.live_others} live`):null))));
- const w=$('#where');w.replaceChildren(...(pj||!S?[]:[P?h('button',{id:'up',on:()=>go('project')},P.name):null,`${P?', ':''}${agentName(S.agent)} on ${me()?'your':S.host+'\u2019s'} computer`,S.info?.mode&&me()?`, ${S.info.mode} mode${S.info.model?', '+S.info.model:''}`:'']));
+ const w=$('#where');w.replaceChildren(...(pj||!S?[]:[P?h('button',{id:'up',on:()=>go('project')},P.name):null,`${P?', ':''}${agentName(S.agent)} on ${me()?'your':S.host+'\u2019s'} computer`,S.info?.mode&&me()?`, ${S.info.mode} mode${S.info.model?', '+S.info.model:''}`:'',...(HUD.screens.write&&!S.end?[', ',h('button',{cls:'lnk',on:()=>{const id=U.sid,pn=P?.name;HUD.screens.write.writeIt(id,pn,true).then(ok=>{if(ok)U.side={w9:1};go('project')})}},'Write to it')]:[])]));
  const lv=$('#leave');lv.hidden=pj||!S||!S.live;lv.textContent=S&&me()?'End session':'Leave';
  zoomTo(pj?'project':U.level)}
 function zoomTo(lv){document.body.classList.toggle('bare',!lv);document.querySelectorAll('[data-z]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.z===lv));b.setAttribute('aria-disabled',String(!['project','team'].includes(b.dataset.z)&&!U.sid))});const z=lv&&$(`[data-z=${lv}]`);if(z)$('#zoom i').style.transform=`translateX(${z.offsetLeft}px) scaleX(${z.offsetWidth/100})`}
@@ -487,10 +494,15 @@ function row9(s,now){const L=LIVE.get(s.id),info=L?.info,inIt9=!!s.role||!!L,hos
  return{x,inIt:inIt9,hostMe}}
 /* a held message, an agent's question or a teammate's request for approval, with what this person can do about it */
 function waitFor(w0,s){let e=null;const two9=(a,b)=>h('span',{cls:'two'},a,b),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t);const cdS=CODES.get('held:'+w0?.id)||CODES.get('ask:'+w0?.id)||CODES.get('approval:'+w0?.id);
- if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]}
- else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):[nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
+ /* the window for it was answered (what came of it, until the request is gone) or closed without an answer (said,
+    and the buttons again) */
+ const an=cdS?null:ANSWERED.get({held:'held:',question:'ask:',approval:'approval:'}[w0?.kind]+w0?.id),again=an&&an.state!=='confirmed';
+ const done9=()=>h('span',{cls:'did9 blk',role:'status'},plainSaid(an.message)||'Answered in the window.');
+ const closed9=()=>h('span',{role:'status'},an.state==='unavailable'?plainSaid(an.message)||'Huddle could not open its window here.':'The window closed without an answer.');
+ if(w0.kind==='held'){const fp=w0.from.split('/')[0],box=(w0.from.split('/')[1]||'').split('@')[0];e=[h('b',{},!box||box==='terminal'?`${fp} wrote to your agent. You hold what teammates write to your agents.`:`${fp}\u2019s agent wrote. You hold what ${fp}\u2019s agents write.`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):an&&!again?done9():[again?closed9():null,two9(b9('Pass it on',()=>viewAct({act:'held',id:w0.id,pass:true},'held:'+w0.id)),b9('Refuse',()=>viewAct({act:'held',id:w0.id,pass:false},'held:'+w0.id),' o'))]]}
+ else if(w0.kind==='question'){const nt=h('input',{id:'anote','aria-label':`A note for ${agentName(s?.agent||'',1)}`,placeholder:'Add a note',maxlength:2000});nt.onkeydown=e=>e.stopPropagation();e=[h('b',{},`Your ${agentName(s?.agent||'',1)} asks you`),h('q',{},marked(w0.text)),cdS?h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`):an&&!again?done9():[again?closed9():null,nt,two9(b9('Approve',()=>viewAct({act:'answer',id:w0.id,approve:true,note:nt.value},'ask:'+w0.id)),b9('Deny',()=>viewAct({act:'answer',id:w0.id,approve:false,note:nt.value},'ask:'+w0.id),' o'))]]}
  else if(w0.kind==='approval'&&HUD.screens.day.refusing(w0.id))e=HUD.screens.day.refuseBox(w0);
- else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:two9(b9('Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))];
+ else if(w0.kind==='approval')e=[h('b',{},`${w0.from.split('/')[0]} asks for your approval`),h('span',{cls:'mono'},marked(String(w0.text).split('\n')[0])),cdS?[h('span',{cls:'cw9'},`Type ${cdS.code} into the window Huddle opened`),h('span',{},cdS.said||'')]:an&&!again?done9():[again?closed9():null,two9(b9(again?'Open the window again':'Open the window',()=>viewAct({act:'approval',id:w0.id},'approval:'+w0.id)),b9('Refuse',()=>HUD.screens.day.refuse(w0),' o'))]];
  else if(w0.kind==='gate')e=HUD.screens.day.gateWait(w0);
  return e}
 function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S?$('#braid')?.getBoundingClientRect():null,firstTime=!V.dataset.on,entering=V.hidden||firstTime;M.hidden=true;V.hidden=false;V.dataset.on=1;U.level='project';
@@ -520,14 +532,14 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  if(n)cv.style.height=yy+'px';
  if(n){const pxm=(X(t1)-X(t0))/Math.max(1,t1-t0),step=[1,2,5,10,15,30,60,120,180,240].find(m=>m*pxm>=(sm?60:84))||240;for(let q=Math.ceil(t0/step)*step;q<t1&&X(t1)-X(q)>46;q+=step)if(X(q)>=18&&X(t1)-X(q)>64){const s9=h('span',{cls:'hr'},two(Math.floor(q/60)%24)+':'+two(q%60));s9.style.left=X(q)+'px';cv.append(s9)}const nw=h('i',{cls:sm?'nw sm':'nw'},h('b',{},hm(now)));nw.style.left=X(t1)+'px';nw.style.top='0';cv.append(nw)}
  let sd=null;if(U.side){const sx=U.side.talk?VIEW.sessions.find(s=>s.id===U.side.talk):null,cd=U.side.code?CODES.get(U.side.code):null;
-  sd=h('aside',{id:'side',cls:sm?'in':''},h('button',{id:'shut','aria-label':'Close',on:()=>{U.side=null;project()}},'Close'),
-   sx?[h('h2',{},lab(sx)),talkBox(sx)]:U.side.p9?HUD.screens.day.panel(P,sm):U.side.who?[h('h2',{},U.side.who),h('p',{cls:'as'},mayWords(P,P.people.find(q=>q.name===U.side.who))||'Online'),access(P,U.side.who)]:[h('h2',{},sess(U.side.code)?.label||''),cd?[h('div',{cls:'code9 mono'},cd.code),h('p',{},h('b',{},'Type this code into the window Huddle opened.')),h('p',{cls:'as'},`Nothing has started yet. The window shows the folder, that ${agentName('claude-code',1)} asks before it changes anything, and who may join. Their turns use your plan.`)]:h('p',{},'The window is closed.')])}
+  sd=h('aside',{id:'side',cls:sm?'in':''},U.side.w9?null:h('button',{id:'shut','aria-label':'Close',on:()=>{U.side=null;project()}},'Close'),
+   U.side.w9?HUD.screens.write.panel({close:()=>{HUD.screens.write.close();U.side=null;project()}}):sx?[h('h2',{},lab(sx)),talkBox(sx)]:U.side.p9?HUD.screens.day.panel(P,sm):U.side.who?[h('h2',{},U.side.who),h('p',{cls:'as'},mayWords(P,P.people.find(q=>q.name===U.side.who))||'Online'),access(P,U.side.who)]:[h('h2',{},sess(U.side.code)?.label||''),cd?[h('div',{cls:'code9 mono'},cd.code),h('p',{},h('b',{},'Type this code into the window Huddle opened.')),h('p',{cls:'as'},`Nothing has started yet. The window shows the folder, that ${agentName('claude-code',1)} asks before it changes anything, and who may join. Their turns use your plan.`)]:h('p',{},'The window is closed.')])}
  const who=h('ul',{id:'who','aria-label':'People in this project'},P.people.filter(p=>!p.me).map(p=>{const li=h('li',{},h('button',{'data-w':p.name,'aria-expanded':String(U.side?.who===p.name),on:()=>U.side?.who===p.name?(U.side=null,project()):open9({who:p.name})},h('b',{},p.name),' ',mayWords(P,p)));li.style.setProperty('--who',col(p.name));return li}));who.style.padding=`0 ${pad}px`;
  const none=h('p',{cls:'none'},P.loose&&!VIEW.projects.length?'Nothing ran here today. Start Claude Code, Codex or another agent with Huddle set up, and its sessions show here.':'Nothing ran in this project today. Start an agent in one of its folders, and the session shows here.');none.style.marginLeft=pad+'px';
  const pastEl=past.length?h('section',{id:'past'},h('h2',{},'Earlier'),h('ul',{},past.map(x=>{const li=h('li',{cls:'was','data-s':x.id},h('b',{},lab(x)),h('span',{},marked(x.line?.text||'')),h('span',{},`${x.person===ME?'You':x.person}, ${dayWord(x.start)}, ${hm(x.start)} to ${hm(x.end)}`));li.style.setProperty('--who',col(x.person));return li}))):null;if(pastEl)pastEl.style.margin=`0 ${pad+(sm||!U.side?0:right)}px 0 ${pad}px`;
  const stray=wait.filter(w=>!w.session||!sess(w.session)).map(w=>[w,waitFor(w,null)]).filter(q=>q[1]);/* waits, but no strand here is its own */
  const strayEl=stray.length?h('section',{id:'stray','aria-label':'Waits for you'},stray.map(([w,e])=>h('div',{cls:'en','data-w':1},e.flat(3).filter(Boolean)))):null;if(strayEl)strayEl.style.margin=`0 ${pad}px 20px`;
- V.replaceChildren(...[who,strayEl,n?cv:none,sd,pastEl].filter(Boolean));
+ V.replaceChildren(...[who,strayEl,sm&&U.side?.w9?sd:null,n?cv:none,sm&&U.side?.w9?null:sd,pastEl].filter(Boolean))/* narrow: Write stands above the day it dims */;
  /* narrow: a row's words can be taller than the room guessed for them; each row then starts below the one before */
  if(n&&sm){let shift=0,end=12;const c0=cv.getBoundingClientRect().top,box=e=>{const r=e.getBoundingClientRect();return[r.top-c0,r.bottom-c0]};
   for(const g of cv.querySelectorAll(':scope>section.sess')){const kids=[...g.children];if(shift)for(const e of kids)e.style.top=parseFloat(e.style.top)+shift+'px';
@@ -541,7 +553,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  if(entering&&was&&U.sid){const e=V.querySelector(`[data-s="${CSS.escape(U.sid)}"] svg`),b=e?.getBoundingClientRect();if(b&&b.width)play(e,[{transformOrigin:'0 0',transform:`translate(${was.left-b.left}px,${was.top-b.top}px) scale(${was.width/b.width},${was.height/b.height})`},{transformOrigin:'0 0',transform:'none'}],{duration:640});V.querySelectorAll('#who,.hr,.nw,.lb,.en,#past,#threads,#knots').forEach(c=>play(c,[{opacity:0},{opacity:1}],{duration:380,delay:260}))}
  else if(firstTime||V.dataset.last!==P.name){cv.querySelectorAll('.sess').forEach((e,i)=>{play($('svg',e),[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 -2% 0 0)'}],{duration:1100,easing:'cubic-bezier(.45,0,.2,1)'});play($('.lb',e),[{opacity:0},{opacity:1}],{duration:400,delay:60*i});play($('.en',e),[{opacity:0},{opacity:1}],{duration:320,delay:900})});
   cv.querySelectorAll('#threads .f').forEach(p=>{const q=p.getTotalLength(),at=p.getBBox().x/cw;play(p,[{strokeDasharray:q,strokeDashoffset:q},{strokeDasharray:q,strokeDashoffset:0}],{duration:520,delay:300+at*900})});play($('#knots'),[{opacity:0},{opacity:1}],{duration:300,delay:1500})}
- V.dataset.last=P.name;opened=opened||true;shown='';HUD.screens.day?.after(P,V,{W,sm,pad,right,cw})}
+ V.dataset.last=P.name;opened=opened||true;shown='';HUD.screens.day?.after(P,V,{W,sm,pad,right,cw});HUD.screens.write?.after?.(P,V,{W,sm,pad,right,cw})}
 const dayWord=ms=>{const d=new Date(ms),t=new Date();t.setHours(0,0,0,0);const days=Math.round((t-new Date(d).setHours(0,0,0,0))/86400000);return days===1?'yesterday':days<7?d.toLocaleDateString('en-GB',{weekday:'long'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'long'})};
 async function viewAct(a,where){try{const r=await API.viewAct(a);if(r.confirm)showCode(where,r.confirm,r.said);else{say(r.said||'Done');refetch(100)}}catch(e){alert9(e.message)}}
 /* the header's one black button: things that wait for this person and are out of sight */

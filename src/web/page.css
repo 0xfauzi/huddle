@@ -554,9 +554,263 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 
 
 /* ---------- write.js: later additions ---------- */
+/* Writing. The line under what you write is your strand; it comes down the left edge (x 0 to 3) and everything it
+reaches sits 20 px in. Each session's name sits over its strand,which starts at --s (set by the drawing). */
+.mw9,.mh9{position:relative}
+.mw9>*,.mh9>*{position:relative}
+.mw9>svg.mw9g,.mh9>svg.mw9g{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}
+.mw9h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.mw9h h2,#side9 .mw9h h2,#side .mw9h h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 0 8px}
+.mw9h #shut9{float:none;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
+.mw9 .write{margin-top:2px}
+.mw9 .write textarea{padding:4px 0 10px;min-height:56px;font:500 19px/25px Host;letter-spacing:-.02em}
+:is(#side,#side9,#p9) .mw9q{margin:2px 0 0;padding:4px 0 10px;font:500 19px/25px Host;letter-spacing:-.02em;border-bottom:3px solid var(--mine);text-wrap:pretty;overflow-wrap:anywhere}
+.mw9k{padding-left:22px}
+/* files: each hangs on your strand by a short line */
+.mw9f{list-style:none;margin:10px 0 0;padding:0}
+.mw9f li{display:flex;align-items:baseline;gap:10px;min-height:28px;padding-top:3px}
+.mw9f .mono{font-size:14px;overflow-wrap:anywhere}.mw9f small{font-size:14px;color:var(--mid);white-space:nowrap}.mw9f .lnk{margin-left:auto;font-size:14px}
+:is(#side,#side9,#p9) .mw9fa{margin:8px 0 0}:is(#side,#side9,#p9) .mw9fa .lnk{font-size:15px}
+:is(#side,#side9,#p9) .mw9fe{font-size:15px;line-height:21px;margin:8px 0 0}
+/* to whom and how: one paragraph with the choices in it */
+:is(#side,#side9,#p9) .mw9to{margin:16px 0 2px;font-size:17px;line-height:26px;text-wrap:pretty}
+:is(#side,#side9,#p9) .mw9to b{font-weight:600}
+:is(#side,#side9,#p9) .mw9to .pick{font-weight:600}
+:is(#side,#side9,#p9) .mw9to .opts9{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 0 6px}
+:is(#side,#side9,#p9) .mw9sum{margin:0 0 4px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+:is(#side,#side9,#p9) .mw9out{margin:14px 0 2px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+:is(#side,#side9,#p9) .mw9none{margin:12px 0 0;font-size:16px;line-height:23px;text-wrap:pretty}
+
+/* a row: the name over their strand, a slot for the line, and words only when it does not go now */
+.mw9l,.mh9l{list-style:none;margin:0;padding:0}
+.mr9{position:relative}
+.mr9b{display:block;width:100%;text-align:left;padding:5px 0 5px;border-radius:3px}
+.mr9n{display:block;padding-left:calc(var(--s,170px) - 22px);font-size:16px;line-height:22px;overflow-wrap:anywhere}
+.mr9n b{font-weight:600;margin-right:8px}.mr9n span{color:var(--mid)}.mr9n .lo{margin-left:8px}
+.mr9s{display:block;height:18px}
+.mr9w{display:block;font-size:15px;line-height:21px;color:var(--ink);text-wrap:pretty;overflow-wrap:anywhere;margin-top:1px}
+.mr9w.mg{font-weight:600}.mr9w.wf{color:var(--mid)}
+.mr9w q{display:block;quotes:none;margin:2px 0 0;font-size:16px;line-height:22px}
+.mr9w q::before{content:"\201C"}.mr9w q::after{content:"\201D"}
+.mr9w .lnk{font-size:15px;margin-left:0}
+.mr9x{display:block;font-size:15px;line-height:21px;color:var(--ink);margin-top:1px}
+.mr9.off .mr9n b{color:var(--mid);font-weight:500}
+button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:var(--who)}
+.mr9st.faint,.mr9.off .mr9ln{opacity:.28}
+/* the button row stays in reach at the foot of a long list */
+.mw9a{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:10px;padding:10px 0 10px 22px;background:var(--bg)}
+.mw9a .bad{flex-basis:100%;margin:2px 0 0}
+.mw9a .k:disabled{cursor:default}
+.mw9key{font-size:14px;color:var(--mid)}
+:is(#side,#side9,#p9) .mw9as{margin:2px 0 0 22px!important;font-size:14px!important;line-height:19px!important}
+/* the message answered, above the answer */
+:is(#side,#side9,#p9) .mw9r{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:4px 0 16px}
+:is(#side,#side9,#p9) .mw9r small{display:block;font-size:14px;line-height:19px;color:var(--mid)}:is(#side,#side9,#p9) .mw9r small b{color:var(--ink);font-weight:600}
+:is(#side,#side9,#p9) .mw9r p{margin:4px 0 0!important;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+
+/* held for you: the same rows, turned round (their line from the left edge) */
+:is(#side,#side9,#p9) .mh9s{margin:0 0 10px;font-size:16px;line-height:23px;color:var(--mid);text-wrap:pretty}
+:is(#side,#side9,#p9) .mh9s .lnk{font-size:16px}
+.mh9 .mr9n{padding-left:0;font-size:15px;line-height:21px}.mh9 .mr9n b{margin-right:0}.mh9 .mr9n .mto{color:var(--ink);white-space:nowrap}
+.mh9q{display:block;quotes:none;margin:1px 0 0;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+.mh9 .mr9.off .mh9q{color:var(--mid)}
+.mh9 .mr9+.mr9{margin-top:6px}
+.mh9a{padding-left:0}.mh9a .as{flex-basis:100%;margin:0!important;font-size:14px!important}.mh9a .wc{padding-top:0}.mh9a .sure{margin-top:0}
+
+/* waits: a message on your screen, an answer, a refusal by a program */
+.mt9 q{display:block;quotes:none;margin:-4px 0 12px;font-size:17px;line-height:24px;font-weight:400;text-wrap:pretty;overflow-wrap:anywhere}
+.mt9 q::before{content:"\201C"}.mt9 q::after{content:"\201D"}
+:is(#side,#side9,#p9) .mt9m{font-weight:400!important;color:var(--mid)}:is(#side,#side9,#p9) .mt9m .lnk{font-size:16px}
+.mt9l{list-style:none;margin:0 0 4px;padding:0}.mt9l li{margin:0 0 10px}.mt9l small{display:block;font-size:14px;color:var(--mid)}.mt9l q{display:block;quotes:none;font-size:16px;line-height:22px}
+
+/* motion: once, when something happened; never while idle; none when less motion is asked */
+.mw9g .stg.drawin{animation-delay:var(--d);animation-fill-mode:both}
+.mr9mk.pop{animation:pop9 .36s var(--d) both cubic-bezier(.2,.8,.25,1.25);transform-box:fill-box;transform-origin:center}
+@keyframes pop9{from{opacity:0;transform:scale(.3)}}
+.mh9gone{animation:lift9 .42s var(--d) forwards cubic-bezier(.5,0,.75,0);transform-box:fill-box;transform-origin:50% 0}
+@keyframes lift9{to{opacity:0;transform:scaleY(0)}}
+.mr9w.arrive{animation:fadein .3s both;animation-delay:calc(var(--d) + .5s)}
+.drawout{stroke-dasharray:var(--len);animation:drawout .3s cubic-bezier(.5,0,.75,0) forwards}@keyframes drawout{to{stroke-dashoffset:var(--len)}}
+@media(prefers-reduced-motion:reduce){.mr9mk.pop,.mh9gone,.mr9w.arrive,.drawout{animation:none}.mh9gone{opacity:0}}
+
+/* targets: 24 px everywhere, 44 px on a phone, without moving a word: the hit area grows around the words */
+.mw9 .pick,.mw9 .lnk,.mh9 .lnk,.mt9 .lnk,.tm-wait .lnk{position:relative}
+.mw9 .pick::after,.mw9 .lnk::after,.mh9 .lnk::after,.mt9 .lnk::after,.tm-wait .lnk::after{content:'';position:absolute;inset:-3px -2px}
+:is(#side,#side9,#p9) .mw9to .opts9 button{min-height:30px}
+@media(max-width:500px){
+.mw9 .pick,.mw9 .lnk,.mh9 .lnk,.mt9 .lnk,.tm-wait .lnk,.mw9h #shut9,.mh9h #shut9{position:relative;z-index:2}
+.mw9 .pick::after,.mw9 .lnk::after,.mh9 .lnk::after,.mt9 .lnk::after,.tm-wait .lnk::after,.mw9h #shut9::after,.mh9h #shut9::after{content:'';position:absolute;inset:-14px -6px}
+.mw9f .lnk{min-height:44px;display:inline-flex;align-items:center}
+:is(#side,#side9,#p9) .mw9to{line-height:44px;margin-top:24px}.mw9k{padding-top:6px}:is(#side,#side9,#p9) .mw9to .opts9 button{min-height:44px}
+.mw9f li{min-height:44px;align-items:center}
+.mr9b{min-height:44px}
+.mw9a .k,.mh9a .k,.mt9 .k,.tm-wait .k,.tm-wait .k.s{min-height:44px}
+:is(#side,#side9,#p9) .mw9fa{margin-top:14px}}
+@media(max-width:899px){.mw9,.mh9{max-width:640px}}
+.mr9b:has(.mr9w,.mr9x){padding-bottom:12px}
+.mh9 .mr9b{padding-bottom:8px}
+
+.mw9l1,.mw9l2{display:block}
+:is(#side,#side9,#p9) .mw9to:has(.opts9) .mw9dot{display:none}
+:is(#side,#side9,#p9) .mw9hint{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
+.mw9l.dense .mr9b{padding:3px 0}.mw9l.dense .mr9b:has(.mr9w){padding-bottom:8px}
+.mw9l.dense .mr9n{padding-left:calc(var(--s) + 18px)}.mw9l.dense .mr9s{height:22px;margin-top:-22px}
+
+/* the page around it: the panel in the project's #side brings its own heading and Close */
+#side .mw9,#side .mh9,#side9 .mw9,#side9 .mh9{padding-top:6px}#side:has(>.mw9,>.mh9){bottom:0;padding-bottom:0}#side .mw9h h2,#side9 .mw9h h2{margin:0 0 8px}
+.mw9 .write textarea{border-bottom-width:3px}
+.mh9f{display:block;font-size:13px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}
+.mt9a{display:block;font-size:14px;line-height:19px;color:var(--mid);margin:-6px 0 8px}.mt9a q{display:inline;font-size:14px;margin:0;quotes:none}
+.mt9f{display:block;font-size:13px;color:var(--mid);margin:-8px 0 10px}
+/* "Write to them": the last item of the project's people line */
+#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
+/* while Write is open the day dims the sessions that would not get it; the arrival thread sits over the strands */
+#cv>section.sess.mw9dim>svg{opacity:.16}#cv>section.sess.mw9dim>.lb,#cv>section.sess.mw9dim>.en{opacity:.32}
+#cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
+#mw9arr{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:2}
+@media(prefers-reduced-motion:reduce){#cv>section.sess>svg,#cv>section.sess>.lb{transition:none}}
 
 
+/* narrow: the panel is in the flow, so the page scrolls it and the action row sticks to the window */
+@media (max-width:899px){#side:has(>.mw9,>.mh9){overflow:visible;max-height:none}}
+/* the waits stop short of the open panel, as in the design: text never runs under it */
+@media (min-width:900px){body.side9on .tm-waits{max-width:calc(100vw - 480px)}}
 /* ---------- rights.js: later additions ---------- */
+/* Who may do what: the top is Team's (tm-top, tm-lede, tm-waits); the drawing is Team's stage with threads */
+.rg-acts{gap:12px}
+.rg-acts .row9{margin-top:0}
+.rg-said{margin:0}
+.rg-give{width:440px;gap:14px}
+.rg-sent{margin:0}.rg-sent .pick{font-weight:600}
+.rg-sent.s{font-size:17px;line-height:28px}
+.rg-give .bad{margin:0}.rg-give .row9{margin-top:0}.rg-give .wc{padding-top:0}
+.rg-stage .tm-axis{height:34px}
+.rg-stage .tm-t.rg-after{color:var(--off)}
+.rg-band{stroke:none;transition:fill .3s}
+.rg-halo{fill:var(--bg)}
+.rg-fut{fill:none;stroke-linecap:butt}
+.rg-latehair{fill:none;stroke:var(--dot);stroke-width:1.5;stroke-dasharray:2 4;stroke-linecap:round}
+.rg-using{fill:var(--bg)}
+.rg-th{transition:opacity .16s}
+.rg-hits{pointer-events:none}
+.rg-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
+.rg-stage .tm-ink{overflow:visible}
+.rg-stage.hot .rg-th:not(.on),.rg-stage.hot .rg-tag:not(.on),.rg-stage.hot .rg-aft:not(.on){opacity:.3}
+.rg-stage.dim .rg-th:not(.give),.rg-stage.dim .rg-tag:not(.give),.rg-stage.dim .rg-aft:not(.give),.rg-stage.dim .tm-hair,.rg-stage.dim .tm-ring,.rg-stage.dim .tm-cut{opacity:.32}
+.rg-stage.dim .rg-r:not(.keep){opacity:.38}
+.rg-tag{position:absolute;transform:translateY(-50%);font-size:14px;line-height:18px;font-weight:600;white-space:nowrap;background:var(--bg);padding:3px 2px 3px 6px;color:var(--ink);z-index:2;border-radius:3px}
+.rg-tag i{font-style:normal;font-weight:400;color:var(--mid)}
+.rg-tag.old{color:var(--mid);font-weight:500}
+.rg-tag:hover,.rg-tag.on{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.rg-aft{position:absolute;transform:translateY(-50%);display:flex;gap:10px;align-items:baseline;white-space:nowrap;z-index:1}
+.rg-aft .rg-tag{position:static;transform:none;padding:3px 0}
+.rg-end{font-size:14px;line-height:18px;color:var(--mid);font-variant-numeric:tabular-nums;background:var(--bg);padding-right:2px}
+.rg-end.old{color:var(--off)}
+.rg-take{font-size:14px;line-height:18px;color:var(--ink);opacity:0;background:var(--bg);padding:3px 4px;margin:-3px -4px;transition:opacity .12s}
+.rg-aft.on .rg-take,.rg-take.on,.rg-take:focus-visible,.rg-take:hover{opacity:1}
+.rg-r .x{-webkit-line-clamp:2}
+.rg-r .l1{flex-wrap:wrap;white-space:normal;overflow:visible;row-gap:0}.rg-r .d{white-space:normal;overflow:visible}
+.rg-stage.nar .rg-r .nm{font-size:19px;line-height:24px}
+.rg-key{margin:14px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:76ch;text-wrap:pretty}
+.rg-cut{stroke:var(--mid)}
+/* narrow: a sentence for each person, every right in it a button */
+.rg-list p{font-size:16px;line-height:24px}
+.rg-cl{color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;padding:2px 0}
+.rg-cl.old{color:var(--mid)}
+.rg-cl[aria-pressed=true]{text-decoration-color:var(--ink);text-decoration-thickness:2px}
+.rg-list .rg-take{opacity:1;font-size:16px;text-decoration:underline;text-underline-offset:4px;padding:2px 0;margin:0}
+.rg-lw{color:var(--mid)}
+/* the person's panel */
+.rg-strip{position:relative;margin-top:8px}
+.rg-sax{position:relative;height:24px}
+.rg-si{display:flex;align-items:baseline;gap:14px;margin-top:10px}
+.rg-si>p{margin:0;font-size:15px;line-height:20px;flex:1;min-width:0;text-wrap:pretty}
+.rg-si .w{font-weight:600}.rg-si .e{color:var(--mid);font-variant-numeric:tabular-nums}
+.rg-si.old .w{color:var(--mid);font-weight:500}.rg-si.give .w,.rg-si.give .e{color:var(--mid)}
+.rg-srow{display:block;margin-top:2px}
+.rg-si .lnk{flex:none;font-size:15px;color:var(--ink)}
+#side9 .rg-h3{display:flex;align-items:baseline;gap:12px}
+#side9 .rg-h3 .lnk{margin-left:auto;font-size:15px;font-weight:400}
+.rg-msg{position:relative;margin:10px 0 4px}
+.rg-ml{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap}
+.rg-nextblk{fill:var(--dot)}
+.rg-pol{font-size:17px;line-height:28px;margin:6px 0 4px}
+.rg-reach{position:relative;margin:12px 0 4px}
+.rg-rtry,.rg-rno{fill:none;stroke:var(--dot);stroke-width:1.6}
+.rg-rok{fill:none;stroke-width:1.8}
+.rg-rm{position:absolute;display:flex;flex-direction:column;font-size:15px;line-height:20px}
+.rg-rm b{font-weight:600}.rg-rm span{color:var(--mid)}.rg-rm span.w{color:var(--ink)}
+/* This computer: verdicts lead */
+.rg-sec{margin-top:22px}
+.rg-v{max-width:30ch}.rg-v span{color:var(--mid)}
+.rg-rep{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0 64px;margin-top:34px;align-items:start}
+.rg-doc{position:relative;padding:4px 0 4px 26px;max-width:900px}
+.rg-doc .rg-gut{position:absolute;left:0;top:0}
+.rg-lines{font:13.5px/21px Spline,ui-monospace,monospace;font-variant-ligatures:none}
+.rg-lines p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:9ch;text-indent:-9ch}
+.rg-lines .st{display:inline-block;width:8ch;text-indent:0;color:var(--mid)}
+.rg-lines .problem,.rg-lines .problem .st{color:var(--ink);font-weight:600}
+.rg-lines .fx{color:var(--ink);padding-left:9ch;text-indent:0}
+.rg-lines .sc{font-family:Host,sans-serif;font-weight:600;font-size:15px;padding:0;text-indent:0;margin-top:6px}
+.rg-lines .tx{color:var(--mid);padding:0;text-indent:0}
+.rg-rside{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px}
+.rg-rside .sent2,.rg-rside .say,.rg-rside .row9{margin:0}
+.rg-rside .sent2 .m{color:var(--mid)}
+/* a record someone sent */
+.rg-drop{position:relative;margin-top:30px;max-width:1100px}
+.rg-drop .big{font-size:clamp(22px,2.2vw,30px);line-height:1.2;letter-spacing:-.025em;font-weight:500;margin:0 0 12px}
+.rg-drop .big label{cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--bar);text-underline-offset:6px}
+.rg-drop .big label:hover{text-decoration-color:var(--ink)}
+.rg-vt{position:relative;margin-top:26px;max-width:1100px}
+.rg-vt>svg{position:absolute;left:0;top:0}
+.rg-vl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rg-vl.en{transform:translateX(-100%)}
+.rg-vl.b{color:var(--ink);font-weight:600}
+.rg-facts{max-width:62ch;margin:18px 0 8px}
+/* a relay server of acme's own */
+.rg-cmd{max-width:900px}.rg-cmd code{font-size:14px;line-height:20px}
+.rg-net{position:relative;margin-top:34px;max-width:1100px}
+.rg-net>svg{position:absolute;left:0;top:0}
+.rg-nl{position:absolute;font-size:15px;line-height:19px;white-space:nowrap}.rg-nl b{font-weight:600}.rg-nl span{color:var(--mid)}
+.rg-nl.two{white-space:normal;line-height:18px;width:140px;display:block}.rg-nl.old,.rg-nl.old b{color:var(--mid)}
+.rg-keys{display:grid;grid-template-columns:1fr 1fr;gap:20px 48px;margin-top:30px;max-width:1100px}
+.rg-keys .say{margin:0}.rg-keys .say .m{color:var(--mid)}
+.rg-keys code{display:block;font-size:13.5px;line-height:20px;margin:6px 0 4px;overflow-wrap:anywhere;word-break:break-all}
+.rg-keys+.say{margin-top:18px}
+/* the project panel */
+.rg-pd{position:relative;margin:14px 0 6px}
+.rg-pd>svg{position:absolute;left:0;top:0}
+.rg-pn{position:absolute;display:inline-flex;align-items:baseline;justify-content:flex-end;gap:6px;min-height:24px;text-align:right;font-size:16px;line-height:22px;font-weight:600;transform:translateY(-50%);white-space:nowrap}
+.rg-pn span{font-weight:400;color:var(--mid);font-size:14px}
+.rg-pn.out{color:var(--mid);font-weight:500}
+.rg-pn[aria-pressed=true]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.rg-pr{position:absolute;transform:translateY(-50%);font:14px/20px Spline,monospace;white-space:nowrap}
+.rg-pr.out{color:var(--mid)}
+.rg-gh{fill:none;stroke:var(--life);stroke-width:1.5}
+.rg-nw{white-space:nowrap}
+@media (max-width:520px){.rg-pd .rg-pn,.rg-pd .rg-pr{min-height:44px;min-width:44px;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;align-items:center}.rg-prow .lnk{display:inline-block;min-height:44px;line-height:44px}}
+.rg-pw{position:absolute;font-size:14px;line-height:20px;color:var(--mid);white-space:nowrap}
+.rg-gl{position:absolute;font-size:14px;line-height:18px;color:var(--ink);font-weight:600}
+.rg-pick{border-left:3px solid var(--bar);padding:2px 0 4px 14px;margin:12px 0 0}
+.rg-pick p{margin:0 0 8px;font-size:16px;line-height:22px}
+.rg-ended .rg-pn,.rg-ended .rg-pr{color:var(--mid)}
+.rg-ghost{opacity:0}
+@media (prefers-reduced-motion:no-preference){.rg-ghost{opacity:1}}
+@media(max-width:899px){
+ .rg-give{width:auto}
+ .rg-rep,.rg-keys{grid-template-columns:1fr;gap:24px}
+ .rg-rside{position:static}
+ .rg-doc{padding-left:20px}.rg-lines{font-size:12.5px;line-height:19px}
+}
+@media (max-width:560px){
+ #p9 .lnk,#p9 .rg-cl,#p9 .rg-pn,#p9 .pick,#p9 .nm{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}
+ #p9 .nm,#p9 .rg-pn{min-width:44px}
+ #p9 .k{min-height:44px}
+ #side9 .shut{padding:10px 0 10px 14px;margin:-10px 0}
+ .rg-stage .nm{min-height:44px;display:inline-flex;align-items:center}
+ .rg-lines{font-size:12px;line-height:18px}.rg-lines p{padding-left:0;text-indent:0}.rg-lines .st{width:auto;margin-right:1ch}.rg-lines .fx{padding-left:2ch}
+}
+@media(prefers-reduced-motion:reduce){.rg-band,.rg-th,.rg-take{transition:none}}
 
 
 /* ---------- sum.js: later additions ---------- */
