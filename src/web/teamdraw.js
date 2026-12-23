@@ -150,6 +150,10 @@ G.draw=(M,o)=>{
  groups.forEach((g,gi)=>{
   if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?30:40)])}
   else if(gi&&g.kind==='rope')y+=narrow?24:40;/* room for the session's name over it */
+  /* someone of the session drawn on a row of their own elsewhere (they left the team, or came back) still had a lane in
+     it above the rows of this group: room for it, so the braid never reaches up into the axis */
+  if(g.kind==='rope'){const r=g.rope,keep=new Set(r.members.filter(m=>m.left&&(by[m.name]?.removed&&m.left>=by[m.name].removed-MIN||G.wentAway(m,by[m.name]))).map(m=>m.name)),L=G.lanes(r,keep),sl=g.names.map(n=>L.at[n]).filter(v=>v!=null);
+   if(sl.length){const lo=Math.min(...sl),top=Math.min(lo,...L.kf.flatMap(([,ln])=>Object.entries(ln).filter(([n])=>by[n]).map(([,v])=>v)));if(top<lo)y+=(lo-top)*P}}
   for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
