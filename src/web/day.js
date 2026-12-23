@@ -185,10 +185,10 @@ function gate(p,can,A){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={..
  /* with no rule, only the sentence and its pick: the line about rules on this computer waits until a rule exists */
  /* who may say yes now: a call asks only those who hold approve over the project, given here (approvals.rs); a named
     approver whose right ran out or was taken back is not asked, and the call is refused at once */
- const me=C.me(),holds=n=>(A?.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.grantor===me&&x.grantee===n&&x.project===p.name),
-  named=g.approvers.filter(n=>n!=='*'),none=A&&g.tools!=='off'&&!pend&&(named.length?!named.some(holds):!(A.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.grantor===me&&x.project===p.name));
- const lastA=none&&(A.grants||[]).filter(x=>x.right==='approve'&&x.grantor===me&&x.project===p.name&&(!named.length||named.includes(x.grantee))&&x.state!=='live').sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];
- const noneS=none?h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${HUD.rights.endWords(lastA,me)}`:'')+`. Until you give ${named.length>1?'one of them':named[0]||'someone'} that right, these calls are refused at once.`):null;
+ const me=C.me(),holds=n=>(A?.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&x.grantee===n&&x.project===p.name),
+  named=g.approvers.filter(n=>n!=='*'),none=A&&g.tools!=='off'&&!pend&&(named.length?!named.some(holds):!(A.grants||[]).some(x=>x.right==='approve'&&x.state==='live'&&x.expires_at>Date.now()&&x.grantor===me&&x.project===p.name));
+ const lastA=none&&(A.grants||[]).filter(x=>x.right==='approve'&&x.grantor===me&&x.project===p.name&&(!named.length||named.includes(x.grantee))&&(x.state!=='live'||x.expires_at<=Date.now())).sort((a,b)=>(b.ended_at||0)-(a.ended_at||0))[0];
+ const noneS=none?h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me)}`:'')+`. Until you give ${named.length>1?'one of them':named[0]||'someone'} that right, these calls are refused at once.`):null;
  return[s,noneS,wc,
   g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
