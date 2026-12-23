@@ -1369,6 +1369,11 @@ impl Daemon {
                 && let Some(net) = self.net()
             {
                 net.forget_hosted(&origin);
+            } else if (why.contains("is not hosting") || why.contains("computer stopped"))
+                && let Some(net) = self.net()
+            {
+                // Not hosted there now: no page offers to join it until its host says it hosts it again.
+                net.forget_hosted_session(&origin, &session, &view.label);
             }
             self.live_guest_closed(&origin, &session, &why);
             st = self.joined.lock().unwrap();

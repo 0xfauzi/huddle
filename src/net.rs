@@ -1438,6 +1438,17 @@ impl Net {
         }
     }
 
+    /// `peer` said it does not host the session `session` (`label`) now: not offered to join until it says so again.
+    pub fn forget_hosted_session(&self, peer: &EndpointId, session: &str, label: &str) {
+        if let Some(r) = self.remote.lock().unwrap().get_mut(peer) {
+            for s in &mut r.presence.sessions {
+                if s.name == session || s.label.as_deref() == Some(label) {
+                    s.hosted = false;
+                }
+            }
+        }
+    }
+
     pub fn remotes(&self) -> HashMap<EndpointId, Remote> {
         let online: HashSet<EndpointId> = self.links.lock().unwrap().keys().copied().collect();
         let mut r = self.remote.lock().unwrap().clone();
