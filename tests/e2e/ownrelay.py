@@ -194,7 +194,9 @@ try:
     log2, _ = server.communicate(timeout=20)
     server = None
     lines = (log1 + log2).strip().splitlines()
-    plain = re.compile(r"^\[\d+\] relay: (Huddle relay on .*|no address discovery .*|health check: .*|stopping|"
+    # each line is stamped with its UTC time (ee89af7)
+    plain = re.compile(r"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ\] relay: (Huddle relay on .*|no address discovery .*|"
+                       r"health check: .*|stopping|"
                        r"team [0-9a-f]{10} lets \d+ computers? in|let in [0-9a-f]{10}|"
                        r"refused [0-9a-f]{10}: .*|dropped [0-9a-f]{10}: .*)$")
     odd = [l for l in lines if not plain.match(l)]
