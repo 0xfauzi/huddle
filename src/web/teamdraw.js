@@ -109,7 +109,7 @@ G.draw=(M,o)=>{
  if(c.segs)G.yaxis(ax,c,tiny);else K.axis(ax,c,{tiny});
  K.lines(gBack,c,axisH-6,Hgt-(two?18:8));
  /* a young team: a line in each night between its days */
- if(c.segs)for(const g of c.gaps)gBack.append(sv('path',{d:`M${g} ${axisH-6}V${Hgt-(two?18:8)}`,class:'tm-gap'}));
+ if(c.segs)for(const g of c.gaps)gBack.append(D.gap(g,axisH-6,Hgt-(two?18:8)));
 
  /* ---- widths ---- */
  const sk=Math.min(1.3,Math.sqrt(K1)),hair=tiny?1:1.25,SW=(tiny?3:3.6)*sk,TH=(tiny?2.6:narrow?3.2:3.8)*sk,BG=(tiny?8:narrow?11:14)*sk,HW=tiny?4.6:narrow?6:8,ramp=tiny?6:9,TW=tiny?14:narrow?22:30,JW=tiny?22:narrow?30:42,LP=(tiny?12:narrow?14:18)*sk;

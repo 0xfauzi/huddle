@@ -118,7 +118,7 @@ D.agentList=a=>C.list(a);
    PORTED from the agreed prototypes, not designed again: design3/full/src/b-team.js (ribbon9, bumps9, the braid of
    team(), the marks between rows), f-ink.js (thread9, clock9, axis9, lines9) and p8/design10 (small(), weave(): the
    project day's sessions and threads). Each mark has one function here; a screen places marks and never draws its own.
-   Measures and when to use each: /tmp/.../hand/ONE-HAND.md, kept in docs/page.md ("One hand"). x and y are px in the
+   The measures are D.HAND below; what each mark means and when to use it is its comment. x and y are px in the
    drawing; `who` is a person's name (their colour, and data-who for hover); null draws in grey. */
 {
 const C=HUD.core,{h,sv}=C,D=HUD.draw;
