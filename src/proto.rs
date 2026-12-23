@@ -1575,6 +1575,10 @@ pub struct LivePage {
     /// This connection was bound in a window; it acts while it is the newest bound view.
     pub bound: bool,
     pub acting: bool,
+    /// Another view acts (a page of this person's that is open, or `huddle` outside the page): this one only watches
+    /// because of it. False when no view acts, such as after the page that acted was closed.
+    #[serde(default)]
+    pub others_act: bool,
     /// A guest's page: the host's machine has said nothing for `live::LOST_AFTER_MS` while the session was live, so the
     /// connection to it counts as gone and nothing is sent.
     #[serde(default)]

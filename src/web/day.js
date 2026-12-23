@@ -202,7 +202,7 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
   /* as agreed (?p9=new-session-folder): the date only for a folder last used before this week ("1 session, 9 Dec"), so the count stays short */
   r.c=`${C.plural(ss.length,'session')}${last&&last<K.midnight(now,6)?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
  return{rows}}
-function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
+function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
  const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
  const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
@@ -211,7 +211,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail)requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
- const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
+ const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(!st.folder&&ui.picking===P.name&&ui.typed.trim())st.folder=ui.typed.trim();if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
   !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
@@ -221,7 +221,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
     the heading and of "Live from the start" (one column edge), the note beside the button */if(side&&!sm){act.classList.add('side');lab.append(act)}
  if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab);if(!side)sec.append(act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
- if(fold)sec.append(folderList(P,st,FR,{w,nx,sm}));
+ if(fold)sec.append(folderList(P,st,FR,{w,nx,sm,go}));
  return sec}
 /* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
    new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Huddle says
@@ -236,10 +236,14 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
  const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'or type the full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick({n:ck.path}),'k s')))):null);
+ const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];
+ const said=ck&&!ck.error?(ck.wait?`Checking ${ck.path}\u2026`:ck.repo?(repos.includes(ck.repo)?`${ck.path} holds ${ck.repo}, a repository of ${P.name}.`:`${ck.path} holds ${ck.repo}, which is not a repository of ${P.name}: its session would not show here.`):`${ck.path} is a folder here, with no repository Huddle knows by its remote: its session would belong to no project.`):'';
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(D.btn(`Start in ${ck.path}`,()=>{pick({n:ck.path});/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
-/* a typed folder: Huddle says what is wrong with it when the session starts there */
-async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw()}
+/* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
+async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
+ /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:r.path||p,repo:r.repo||null,ok:true,typed:true}}catch(e){ui.checked={error:e.message}}C.redraw()}
 
 /* ---------- this week ---------- */
 /* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */

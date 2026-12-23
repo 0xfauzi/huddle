@@ -1260,6 +1260,16 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            // "Check it" beside a folder typed for a new session (`web/folder.rs`)
+            "/api/folders/check" => {
+                let Some(f) = q.get("folder").filter(|f| !f.is_empty() && f.len() <= 4096) else {
+                    return refuse(StatusCode::BAD_REQUEST);
+                };
+                match self.page_folder_check(f) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/team/days" => match self.page_team_days() {
                 Ok(v) => reply_json(v),
                 Err(e) => said_no(e),
@@ -1737,6 +1747,7 @@ mod actions;
 mod agentfiles;
 mod computer;
 mod days;
+mod folder;
 mod follow;
 mod lifecycle;
 mod record;

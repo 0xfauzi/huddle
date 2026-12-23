@@ -207,6 +207,8 @@ HUD.api={
  gateHere:on=>post(on?'/api/gate/on':'/api/gate/off',{}),
  folders:async()=>{const f=await get('/api/folders');return{off:f.off||[],seen:f.sessions_ran_in||[],ran:f.ran||null}},
  startNew:folder=>post('/api/sessions/new',{folder}),
+ /* "Check it": the folder as the session would start in it and its repository, or why it cannot (web/folder.rs) */
+ folderCheck:folder=>get('/api/folders/check',{folder}),
  refuse:(id,note)=>post('/api/approvals/refuse',{request:id,note:note||''}),
 
  /* ---- writing to many, and all held messages at once (src/daemon/web/write.rs; shapes in docs/page-api.md) ---- */
