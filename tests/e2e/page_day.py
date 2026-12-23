@@ -23,7 +23,7 @@ Worlds:
 - none: a project where nothing ran today (yesterday did).
 - one: a project with one session that started a few minutes ago.
 """
-import http.client, json, os, re, struct, subprocess, sys, threading, time
+import http.client, json, os, re, shutil, struct, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story  # noqa: E402
@@ -644,4 +644,13 @@ if __name__ == "__main__":
                 failed = True
             finally:
                 finish(W)
+        # the working folder goes once both days passed (its worlds hold copies of the program), unless asked to keep
+        # it; the pictures stay, wherever they are
+        if not failed and os.environ.get("HUDDLE_E2E_KEEP") != "1":
+            for e in os.listdir(page_story.TOP):
+                p = os.path.join(page_story.TOP, e)
+                if os.path.abspath(p) != os.path.abspath(SHOTS):
+                    shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
+            if not os.listdir(page_story.TOP):
+                os.rmdir(page_story.TOP)
         sys.exit(1 if failed else 0)
