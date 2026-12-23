@@ -696,7 +696,14 @@ def pause(P, state):
             break
         who, cmd = m.pop("who", "alice"), m.pop("c")
         try:
-            r = P.B(cmd, who, **m)
+            if cmd == "reopen":  # the page opened again, as the app entry does, on the screen it showed: it reads its files anew
+                at = P.B("eval", who, js="HUD.nav.shown?.()||null").get("value")
+                P.open_huddle(who, scale=2 if SHOTS_OWNER else 1)
+                time.sleep(2)
+                r = P.B("eval", who, js=f"(HUD.nav.session({json.dumps(at)}),1)") if at else {"ok": True}
+                time.sleep(2)
+            else:
+                r = P.B(cmd, who, **m)
         except Exception as e:  # the lab goes on; the error is the answer
             r = {"error": str(e)}
         n += 1
@@ -821,8 +828,8 @@ def part_screens():
         look(P, "bob", "copied")
 
         # she lets bob drive, then takes the wheel back
-        P.click("alice", "Let drive")
-        P.click("alice", "Let bob drive")
+        P.click("alice", "Let bob drive")  # the pill at bob's strand
+        P.click("alice", "Let bob drive")  # the one in the column, under how long
         w = P.confirm("alice")
         P.check("letting bob drive goes through Huddle's window", "bob" in w, w[:300])
         P.see("bob", "You drive until", ms=20000)
