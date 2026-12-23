@@ -17,7 +17,7 @@ const HEAD={
  done:()=>[`${ui.team} has started.`,'Connect your agents, then send the link to the people you work with.'],
  'agents-done':()=>[ui.connected?.length?(ui.connected.length===1?`${ui.connected[0]} is connected.`:`${cap1(['two','three','four','five','six','seven','eight','nine'][ui.connected.length-2]||String(ui.connected.length))} agents are connected.`):`${ui.team} has started.`,ui.unfinished?.length?`${C.list(ui.unfinished)} ${ui.unfinished.length===1?'needs':'need'} one more step there. Then send the link.`:'Send the link to the people you work with.'],
  paste:()=>['Join a team.','Paste the link someone sent you, or four words from a teammate or from your other computer.'],
- read:()=>ui.read.kind==='me'?[`Join as ${ui.read.name}.`,`These words were made on one of ${ui.read.name}\u2019s computers, for another of ${ui.read.name}\u2019s. This computer joins as ${ui.read.name}, not as a new person.`]:ui.read.kind==='words'?['Four words.','Joining asks the computer that made them. Who is in the team shows once you are in.']:[`The link is for ${ui.read.team}.`,`It names ${count(ui.read.computers,'computer')} in ${ui.read.team} to ask. Who is in ${ui.read.team} shows once you are in.`],
+ read:()=>ui.read.kind==='me'?[ui.read.team?`Add this computer to ${ui.read.team}.`:`Add this computer as ${ui.read.name}.`,'Type the four words your other computer showed. This computer joins as you, not as a new person.']:ui.read.kind==='words'?(ui.read.team?[`The words are for ${ui.read.team}.`,`Who is in ${ui.read.team} shows once you are in.`]:['Four words.','Joining asks the computer that made them. Who is in the team shows once you are in.']):[`The link is for ${ui.read.team}.`,`It names ${count(ui.read.computers,'computer')} in ${ui.read.team} to ask. Who is in ${ui.read.team} shows once you are in.`],
  joining:()=>[ui.read.team?`Joining ${ui.read.team}.`:'Joining.',ui.read.kind==='link'?`Asking the computers on the link to let ${HUD.state?.machine||'this computer'} in.`:`Asking the computer that made the words to let ${HUD.state?.machine||'this computer'} in.`],
  'not-link':()=>['That is not a team link.','A team link starts with hd1-. Four words look like plum-tiger-lake-orbit.'],
  old:()=>['That link was replaced.',`Someone in ${ui.read?.team||'the team'} made a newer link, or the computer that made this one left. It no longer lets anyone in.`],
@@ -91,12 +91,18 @@ async function read(){const t=ui.text.trim();if(!t)return;const n=++readN;const 
  if(!r.ok){const why=r.why==='bad'?'not-link':r.why;go(['old','used'].includes(why)?why:'not-link',{read:null,err:{msg:r.error}});return}
  ui.read={team:r.kind==='link'?r.team:null,computers:r.computers||0,kind:r.kind,name:null,here:r.here||null};
  /* a computer already in a team is asked first whether to leave it, before anything else */
- if(r.here?.name&&r.here.name!==ui.read.team){go('other',{err:{other:r.here.name}});return}ui.err=null;go('read')}
+ if(r.here?.name&&r.here.name!==ui.read.team){go('other',{err:{other:r.here.name}});return}ui.err=null;
+ /* four words: the computer that made them says, before joining, which team and whether they are for another computer
+    of one person's (then this one joins as them, with no name to type); nothing is used by asking */
+ if(r.kind==='words'&&API.peekWords){ui.read.asking=true;go('read');const p=await quiet(API.peekWords(t));if(n!==readN||ui.step!=='read')return;ui.read.asking=false;
+  if(p.ok){ui.read.team=p.team||null;if(p.person){ui.read.kind='me';ui.read.name=p.person}go('read')}
+  else if(p.why==='used'||p.why==='old')go(p.why,{read:null,err:{msg:p.error}});else C.redraw();return}
+ go('read')}
 /* a refusal here has its own step that says it in the page's words: Huddle's own sentence is not announced over it */
 const quiet=async p=>{try{const r=await p;if(r.restart)HUD.screens.stopped?.restart(r.restart);return{ok:true,...r}}catch(e){return{ok:false,error:e.message,why:e.why||null,answer:e.data||null}}};
 /* Each refusal is told apart by Huddle (src/invite.rs, Refusal), and each has its own step here. */
 async function join(leave){const name=(ui.read.kind==='me'?ui.read.name:ui.joinName||ui.name||HUD.state?.suggest||'').trim();if(!name){ui.err={msg:'Type the name teammates will see.'};C.redraw();return}
- ui.from='join';go('joining');const r=await quiet(API.joinTeam(ui.text.trim(),name,leave));
+ ui.from='join';go('joining');const r=await quiet(API.joinTeam(ui.text.trim(),name,leave,false,ui.read.kind==='me'?(ui.machine||'').trim()||null:null));
  if(r.ok){if(r.team)ui.read.team=r.team;if(!r.restart)S.resumed();return}
  const w=r.why;
  if(w==='taken')go('taken',{err:{name,msg:r.error}});
@@ -116,7 +122,7 @@ S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=innerW(narrow),st=HUD.state||{};
  if(S.shown!==k){const was=S.shown;S.shown=k;/* an answer to what was just pressed (a taken name, an old link) stays where it was pressed */if(was&&!['name-bad','taken','other','old','used','not-link','unanswered','offline'].includes(k))requestAnimationFrame(()=>{for(const e of[C.$('#scroll'),document.scrollingElement])if(e)e.scrollTop=0})}
  const tight=['done','agents-done','joined','joining'].includes(k)||(k==='restart'&&ui.from==='join'),sec=h('section',{id:'start',cls:tight?'tight':''});
  const L=(HEAD[k]||HEAD.first)();const head=ui.left&&k==='first'?HEAD.left():L;
- sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On ${k==='joined'&&mineToo()?'a new':'this'} computer, ${st.machine}`):null),h('h1',{cls:'lede',tabindex:-1},head[0]),h('p',{cls:'lede2'},head[1]),['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
+ sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On ${ui.read?.kind==='me'||k==='joined'&&mineToo()?'a new':'this'} computer, `,h('span',{cls:'nwr9'},st.machine)):null),h('h1',{cls:'lede',tabindex:-1},head[0]),h('p',{cls:'lede2'},head[1]),['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
  const dw=h('div',{id:'sdraw'});sec.append(dw);const svg=D.svg(W,440);dw.append(svg);const B=[],F=[];
  if(k==='done'||k==='agents-done')firstRun(dw,svg,B,F,W,narrow);
  else if(k==='joined'||k==='joining'||(k==='restart'&&ui.from==='join'))joinedDraw(dw,svg,B,F,W,narrow);
@@ -132,8 +138,11 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
     under the caption). Nothing crosses a word. */
  const lp=LF?(ui.left.people||[]).slice(0,4):[],xb=LF?(narrow?Math.round(W*.3):150):0,xn=LF?(narrow?36:xb+120):0;
  /* who you are: typed where your name will stand, on your strand; what it is for under the strand, clear of its branches */
- if(choose||startPath||joinish&&ui.read?.kind!=='me'){const nm=D.field('mid','Your name',{value:k==='taken'?ui.err.name:ui.name||HUD.state?.suggest||'',input:v=>{ui.name=v;ui.joinName=v},max:32});if(startPath&&k!=='name'||k==='taken')nm.disabled=true;
-  const nw=narrow?(joinish?W*.62-20:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),xn,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
+ /* words for another computer of one person's: the name is theirs and stands fixed */
+ const own=joinish&&ui.read?.kind==='me';
+ if(choose||startPath||joinish){const nm=D.field('mid','Your name',{value:own?ui.read.name:k==='taken'?ui.err.name:ui.name||HUD.state?.suggest||'',input:v=>{ui.name=v;ui.joinName=v},max:32});if(startPath&&k!=='name'||k==='taken'||own)nm.disabled=true;
+  const cap=own?[h('span',{},`Your name in ${ui.read.team||'the team'}.`),' ',h('span',{},'This computer joins as you.')]:[h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.')];
+  const nw=narrow?(joinish?W*.62-20:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,h('span',{cls:'cap'},...cap)),xn,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
  if(LF){const n=lp.length,gap=narrow?9:12;
   if(narrow){/* under the caption: your strand on top, rising at the left edge into the name's row */const ys=y0+70;lp.forEach((p,i)=>B.push(D.fibre(`M0 ${ys+(i+1)*gap}H${xb}`,D.col(p),3,{op:.3})));
    B.push(D.fibre(`M2 ${ys}`+D.curve(2,ys,xn-6,y0,.5).replace(/^M[^C]*/,'')+`H${fx}`,col,8))}
@@ -228,7 +237,7 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  requestAnimationFrame(()=>{const t=Math.max(yl+30,tf.offsetTop+tf.offsetHeight+(narrow?0:18));if(!narrow&&t>yl+30){box.style.top=t+'px';lay()}const need=Math.max(box.offsetTop+box.offsetHeight+20,yd+40);dw.style.minHeight=need+'px';svg.setAttribute('height',need)})}
 
 /* the field where the link is put, and what the link says before joining */
-function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.read,showTeam=r&&r.team&&['read','taken','offline'].includes(k),off=k==='offline';
+function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.read,showTeam=r&&r.team&&r.kind==='link'&&['read','taken','offline'].includes(k),off=k==='offline';
  const fieldTop=narrow?y0+44:yd+24,bx=narrow?56:W*.56,by=narrow?fieldTop+(k==='read'?430:300):y0-40;
  if(narrow){B.push(D.fibre(`M2 ${y0}H${W*.62}`,col,8));F.push(D.ring(W*.62+8,y0,col,5.5))}else{B.push(D.fibre(`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yd} ${ex} ${yd}H${bx-70}`,col,8));F.push(D.ring(bx-62,yd,col,5.5))}
  const mv=[];/* narrow: the team stands under the form, moved down when the form runs long */
@@ -239,8 +248,11 @@ function joinField(dw,B,F,o){const{W,y0,fx,ex,yd,col,narrow}=o,k=ui.step,r=ui.re
  const f=D.at(h('div',{cls:'step9'}),0,fieldTop,{w:Math.min(630,narrow?W:bx-40)});f.style.setProperty('--mine',col);dw.append(f);
  const inp=D.field('code','Team link or four words',{placeholder:'hd1-\u2026 or four words',value:ui.text,max:2000,input:v=>{ui.text=v;clearTimeout(readT);if(v.trim().length>12)readT=setTimeout(read,350)},enter:read});inp.dataset.first=1;f.append(inp);
  if(k==='paste')f.append(D.row(D.btn('Read it',read,'k o'),D.lnk('Back',home)));
- if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say st9m'},`You join as ${ui.joinName||ui.name||HUD.state?.suggest||'the name above'}, with this computer, ${HUD.state?.machine||'this computer'}. Joining shows you to everyone in ${r.team||'the team'} and them to you. Nothing else is shared until a project includes you.`,r.kind==='words'?' If your own other computer made the words, this computer joins as one more of yours instead.':'',r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(r.team?`Join ${r.team} as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`:`Join as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`,()=>join(false)),D.lnk('Not now',()=>home())));
- if(k==='read'&&r.kind==='me')f.append(h('p',{cls:'say st9m'},`${HUD.state?.machine||'This computer'} joins as one more of ${r.name}\u2019s computers.`),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(`Join as ${r.name}`,()=>join(false)),D.lnk('Not now',()=>home())));
+ if(k==='read'&&r.kind!=='me')f.append(h('p',{cls:'say st9m'},`You join as ${ui.joinName||ui.name||HUD.state?.suggest||'the name above'}, with this computer, `,h('span',{cls:'nwr9'},HUD.state?.machine||'this computer'),`. Joining shows you to everyone in ${r.team||'the team'} and them to you. Nothing else is shared until a project includes you.`,r.here&&!r.here.others?` This computer leaves ${r.here.name}, where it is alone.`:''),r.asking?h('p',{cls:'cap m9t'},'Asking the computer that made them which team they are for.'):null,ui.err?D.bad(ui.err.msg):null,D.row(D.btn(r.team?`Join ${r.team} as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`:`Join as ${ui.joinName||ui.name||HUD.state?.suggest||'you'}`,()=>join(false)),D.lnk('Not now',()=>home())));
+ /* as one more of a person's computers: the one sentence, and this computer's name in the team, which may be changed */
+ if(k==='read'&&r.kind==='me'){if(ui.machine==null||ui.machineFor!==ui.text){ui.machine=HUD.state?.machine||'';ui.machineFor=ui.text}
+  const mn=D.field('mid','This computer\u2019s name',{value:ui.machine,input:v=>{ui.machine=v},enter:()=>join(false),max:32});
+  f.append(h('p',{cls:'say st9m'},`They let this computer into ${r.team||'the team'} as ${r.name}, as one more of your computers.`),h('div',{cls:'mt2 mc9'},mn,h('span',{cls:'cap'},`This computer\u2019s name in ${r.team||'the team'}.`)),ui.err?D.bad(ui.err.msg):null,D.row(D.btn(`Join as ${r.name}`,()=>join(false)),D.lnk('Not now',()=>home())))}
  if(k==='unanswered')f.append(D.bad('Huddle cannot tell whether they were used, too old, or their computer is offline.'),D.say('Ask for new words, made while that computer is online, or for the team link.','m'),D.row(D.btn('Try again',()=>join(false),'k o'),D.lnk('Back',()=>go('paste',{err:null}))),h('p',{cls:'cap m9t'},`Tried at ${C.hm(ui.tried)}.`));
  if(k==='name-bad'){const nm=D.field('mid','Another name',{value:'',input:v=>{ui.joinName=v;ui.name=v},max:32,placeholder:'Another name'});nm.dataset.first=1;
   f.append(h('div',{cls:'mt2'},nm,h('span',{cls:'cap m9t'},'Teammates will see this name.')),D.row(D.btn('Join',()=>join(false))))}

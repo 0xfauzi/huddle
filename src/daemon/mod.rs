@@ -782,7 +782,7 @@ impl Daemon {
                 let relays = teamops::asked_relay(relay, relays, teamops::CHOOSE_RELAY)?;
                 json!(self.create_team(&name, &person, relays, proof).await?)
             }
-            Request::Join { ticket, person, proof } => json!(self.join_team(&ticket, &person, proof).await?),
+            Request::Join { ticket, person, proof } => json!(self.join_team(&ticket, &person, None, proof).await?),
             Request::Proof { jws } => json!(self.attach_proof(&jws)?),
             Request::Invite { me, hours } => json!(self.invite(me, hours).await?),
             Request::Team => json!(self.team_info()?),
