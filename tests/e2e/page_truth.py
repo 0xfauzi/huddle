@@ -245,20 +245,20 @@ def part_live():
         P.check("bob's page is told alice's session runs live (hosted), though bob is not in it",
                 hers and not hers.get("live"), sessions_of(P, "bob"))
         try:
-            P.see("bob", "Live on alice\u2019s computer", ms=20000)
+            P.see("bob", "alice hosts it", ms=20000)
         except Step:
             P.shot("bob", "project-not")
             raise Step(P.text("bob") + json.dumps(hers))
         P.check("bob's project says it is live now, with Join", "Join" in P.text("bob"), P.text("bob")[-1200:])
         P.shot("bob", "project-live")
         P.do("bob", "eval", js="HUD.nav.session(%s)" % j(hers["id"]))
-        P.see("bob", "alice runs it live now.", ms=20000)
+        P.see("bob", "alice hosts api now.", ms=20000)
         t = P.text("bob")
         P.check("bob's session page says it is live, not 'Not live'", "Not live" not in t, t[-1200:])
         P.says_true("bob", "session-live")
         P.shot("bob", "session-live")
-        P.click("bob", "Join", ms=20000)
-        P.see("bob", "alice runs it live now.", not_=True, ms=30000)
+        P.click("bob", "Join api", ms=20000)
+        P.see("bob", "alice hosts api now.", not_=True, ms=30000)
         P.check("bob joins it from there", True)
     except Step as e:
         P.check("the part ran to its end", False, e)

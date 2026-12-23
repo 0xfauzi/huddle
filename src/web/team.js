@@ -143,7 +143,6 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name)];
  else{x=where();if(!p.me&&k.all)x=(x?x+' ':'')+'Words compared.'}
  /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
- const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
  if(p.me&&!r&&!live.length&&!p.solos.length&&M.young)x=(x?x+' ':'')+(p.hist.some(Boolean)?'Nothing in a project with anyone yet.':'No session has reached Huddle yet.');
  /* one who drives on a right you gave: take it back, at once */
  if(r?.grant?.[p.name])act=['Take back',async()=>{const q=await D.ask('revoke',API.revoke(r.grant[p.name]));if(q.ok){C.say(`${p.name} may no longer drive.`);load()}}];
@@ -153,7 +152,9 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   acts=[[into?`Add ${p.name} to ${into.name}`:`Make a project with ${p.name}`,()=>{if(into){HUD.nav.project(into.name);C.openSide({p9:into.name})}else HUD.nav.place('newproj')}]];
   if(k.none)acts.push(['Compare words',()=>openPanel('compare',p.name)]);
   x=fresh?`${where()} ${p.name} is in no project yet.`.trim():`${p.by===me?`You let ${p.name} in, with the team link. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null}
- if(big&&!r&&!p.me)x=null;
+ /* (said last, so that no other line hides it, also for someone new) */
+ const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
+ else if(big&&!r&&!p.me)x=null;
  return{d,dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
 
 /* ---------- the sentence at the top: who is with whom; black for what concerns you ---------- */
