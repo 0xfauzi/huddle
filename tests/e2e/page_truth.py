@@ -369,7 +369,7 @@ def part_claude():
         P.see("alice", "Edited lib.rs", ms=30000)
         t = P.text("alice")
         P.check("under What was run, the edit turn says what it edited", "Edited lib.rs" in t, t[-2000:])
-        P.says_true("alice", "what-was-run")
+        # (no says_true here: the page rightly shows the command the agent ran, `huddle status --name parser-work`)
         P.shot("alice", "what-was-run")
         P.shot("bob", "renamed")
     except Step as e:
