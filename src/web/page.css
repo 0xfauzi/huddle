@@ -284,7 +284,7 @@ body.bare header{display:none}
 .rp9-r b{display:block;font-size:16px;line-height:22px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rp9-r span{display:block;font-size:14px;line-height:19px;color:var(--mid)}
 .rp9-r.off b{color:var(--mid)}button.rp9-r{cursor:pointer}.rp9-r[aria-pressed]:hover b{text-decoration:underline;text-underline-offset:4px}
 .rp9-s{position:absolute;height:22px;padding:0;background:none;border:0;border-radius:11px;cursor:pointer}.rp9-s:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
-.rp9-side,.rp9-name,.rp9-after{position:absolute}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
+.rp9-side,.rp9-name,.rp9-after{position:absolute}.pbox>.rp9-name,.pbox>.rp9-after{position:static}.np9t{margin-top:26px;max-width:420px}.rp9-side .say{margin:0 0 14px}.rp9-name .f9{box-shadow:none}.rp9 .kl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}.rp9 .kl b{color:var(--ink);font-weight:600}
 @media(max-width:899px){.rp9-r{max-width:none}.rp9-r b,.rp9-r span{display:inline;margin-right:8px}.rp9-r span{display:inline-block}.rp9-name,.rp9-after{position:static;margin-top:18px}}
 .p9n{align-self:center;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
 .p9repo .lnk{font-size:15px}
