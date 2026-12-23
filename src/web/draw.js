@@ -17,10 +17,15 @@ D.bad=t=>h('p',{cls:'bad',role:'alert'},t);
 /* a choice inside a sentence: the chosen words underlined; pressing them shows the others in place */
 /* A choice inside a sentence. Open, it stays open when the screen is drawn again (news from Huddle can come at any
    time), until the person chooses. */
-let pickOpen=null;
-D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null},val);
- const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),on:()=>{pickOpen=null;if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
+let pickOpen=null,pickBack=null;
+D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null,'data-k':'pick:'+key},val);
+ const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),'data-k':`pick:${key}:${t}`,on:()=>{pickOpen=null;pickBack={key,at:Date.now()};if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));
+  /* arrows move between the choices; Escape closes them and keeps what was chosen */
+  g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pickOpen=null;pickBack={key,at:Date.now()};s.replaceChildren(b);b.focus()}});
+  s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
  b.onclick=()=>open(true);s.append(b);
+ /* chosen, and drawn again: the keyboard goes back to the words that now say the choice */
+ if(pickBack?.key===key&&Date.now()-pickBack.at<2000){pickBack=null;requestAnimationFrame(()=>{if(b.isConnected)b.focus()})}
  /* drawn again while open: open again, and keep the focus in it if the old one had it */
  if(pickOpen===key)queueMicrotask(()=>open(!document.activeElement||document.activeElement===document.body));
  return s};

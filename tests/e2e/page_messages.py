@@ -213,9 +213,9 @@ def part_many():
         P.check("passing them all on asks for Huddle's window, once", (r.get("confirm") or {}).get("code")
                 and r.get("count") == 2, j(r))
         w = P.answer_window("alice", r["confirm"]["code"])
-        P.check("the one window lists each message, where it goes and its file",
-                w.count("Please look at the parser before Friday") == 2 and "api-claude-2" in w and "notes.md" in w
-                and "these 2 messages" in w, w)
+        P.check("the one window lists the message once, in words, with both sessions it goes to and its file",
+                w.count("Please look at the parser before Friday") == 1 and "bob, to your api-claude and api-claude-2"
+                in w and "notes.md" in w and "the 2 agents" in w and "terminal@" not in w, w)
         g1, g2 = a1.inbox_until("before Friday"), a2.inbox_until("before Friday")
         P.check("both of alice's agents get it once passed on, with its file", "notes.md" in g1 and "notes.md" in g2,
                 g1 + g2)
@@ -543,7 +543,7 @@ def part_screens():
         a1, a2, b1 = agents
         wait_to(P, "bob", lambda r: sum(s["person"] == "alice" and s["status"] != "offline" for s in r["sessions"]) >= 2)
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to the sessions in api")
+        P.click("bob", "Write to them, the sessions in api")
         P.see("bob", "To everyone in api.")
         P.fill("bob", "What you write", "The login test is flaky on main. Please do not merge into main until I write again.")
         P.see("bob", "Held until alice passes it on.")
@@ -564,7 +564,8 @@ def part_screens():
         P.click("alice", "Pass on both")
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
-        P.check("one window lists both messages, whole", w.count("The login test is flaky on main") == 2, w)
+        P.check("one window lists it once, whole, to both of her sessions",
+                w.count("The login test is flaky on main") == 1 and "api-claude and api-claude-2" in w, w)
         P.see("alice", "Passed on two")
         P.shot("alice", "held-passed")
         P.check("her agents have it", a1.inbox_until("flaky on main") and a2.inbox_until("flaky on main"))
@@ -628,7 +629,7 @@ def part_claude():
             raise Step("no session of alice's to write to")
         ask = "Please answer me with Huddle's send_message: say only the word mango."
         P.do("bob", "eval", js="HUD.nav.project('api')")
-        P.click("bob", "Write to the sessions in api")
+        P.click("bob", "Write to them, the sessions in api")
         P.fill("bob", "What you write", ask)
         P.see("bob", "gets it now")
         P.check("before: bob's Write panel says her Claude Code gets it now", "gets it now" in P.text("bob"),

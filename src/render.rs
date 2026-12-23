@@ -515,7 +515,7 @@ pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
     // Every message comes from an agent session (`person/session`).
     let person = last.from.split_once('/').map_or(last.from.as_str(), |(p, _)| p);
     let who = if from_terminal(&last.from) {
-        format!("From {person}, typed in a terminal.")
+        format!("Written by {person}, not by an agent.")
     } else {
         format!("From {person}'s agent.")
     };
