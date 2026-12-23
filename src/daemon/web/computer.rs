@@ -890,7 +890,9 @@ impl Daemon {
                 // writing the entries again puts right what writing put wrong; whether the agent trusts Huddle's hooks
                 // is the agent's own question, which connecting again does not answer
                 .filter(|a| {
-                    a.checks.iter().any(|c| c.state == crate::doctor::State::Problem && !c.what.starts_with("hooks trusted"))
+                    a.checks
+                        .iter()
+                        .any(|c| c.state == crate::doctor::State::Problem && !c.what.starts_with("hooks trusted"))
                 })
                 .map(|a| a.id)
                 .filter(|id| wired.contains(id))

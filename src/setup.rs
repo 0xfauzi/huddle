@@ -1999,10 +1999,8 @@ fn note_connected(id: &str, on: bool) {
     } else {
         times.remove(id).is_some()
     };
-    if changed {
-        if let Ok(b) = serde_json::to_vec(&times) {
-            let _ = std::fs::write(crate::paths::home().join("agents-connected.json"), b);
-        }
+    if changed && let Ok(b) = serde_json::to_vec(&times) {
+        let _ = std::fs::write(crate::paths::home().join("agents-connected.json"), b);
     }
 }
 
