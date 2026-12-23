@@ -83,7 +83,7 @@ pub const NOT_SENT_BY_A_MEMBER: &str = "this member list was not sent by a compu
 pub const NOT_A_MEMBER: &str = "not a computer of a team this relay serves";
 
 fn log(msg: &str) {
-    eprintln!("[{}] relay: {msg}", crate::util::now_ms());
+    eprintln!("[{}] relay: {msg}", crate::render::utc_stamp(crate::util::now_ms()));
 }
 
 /// What a relay needs of a team's state: its founder, its signed entries and who is in it. Invites, the team link's
