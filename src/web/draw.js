@@ -58,13 +58,13 @@ D.hide=key=>{C.CODES.delete(key);C.redraw()};
 
 /* draw a screen into #p9, keeping focus and what was typed on the control that had it */
 /* a control without a key of its own is found again by what it is and says (the n-th of its kind) */
-const SIG=e=>e.tagName+'|'+(e.getAttribute('aria-label')||e.textContent).trim().replace(/\s+/g,' ').slice(0,120),FOC=':is(button,input,textarea,select,a[href],[tabindex]):not([aria-hidden=true] *,[aria-hidden=true])',TAB=':is(button,input,textarea,select,a[href],[tabindex]):not([tabindex="-1"],[aria-hidden=true] *,[aria-hidden=true])';
+const SIG=e=>e.tagName+'|'+(e.getAttribute('aria-label')||e.textContent).trim().replace(/\s+/g,' ').slice(0,120),FOC=':is(button,input,textarea,select,[tabindex]):not([aria-hidden=true] *,[aria-hidden=true])',TAB=':is(button,input,textarea,select,[tabindex]):not([tabindex="-1"],[aria-hidden=true] *,[aria-hidden=true])';
 /* where focus was, to come back to after a panel closes, even when the screen was drawn again in between */
-D.spot=(e,root=C.$('#p9'))=>{if(!e||!root||!root.contains(e)||e===root)return null;const g=SIG(e),A=[...root.querySelectorAll(FOC)];return{k:e.dataset?.k||null,sig:g,nth:A.filter(x=>SIG(x)===g).indexOf(e),idx:[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(e),sel:'selectionStart' in e?[e.selectionStart,e.selectionEnd]:null}};
+D.spot=(e,root=C.$('#p9'))=>{if(!e||!root||!root.contains(e)||e===root)return null;const g=SIG(e),A=[...root.querySelectorAll(FOC)];return{k:e.dataset?.k||null,sig:g,nth:A.filter(x=>SIG(x)===g).indexOf(e),idx:[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(e),code:!!e.closest('.code,.wc'),sel:'selectionStart' in e?[e.selectionStart,e.selectionEnd]:null}};
 D.back=(m,root=C.$('#p9'))=>{if(!m||!root)return null;const L=[...root.querySelectorAll(FOC)].filter(x=>x.offsetParent&&!x.disabled&&SIG(x)===m.sig),A=[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled);
- /* the same control; else the one that says the same; else the one in its place (its words changed: Copy became Copied) */return(m.k&&root.querySelector(`[data-k="${CSS.escape(m.k)}"]`))||L[Math.min(Math.max(0,m.nth),L.length-1)]||code(root)||(m.idx>=0?A[Math.min(m.idx,A.length-1)]:null)||null};
+ /* the same control; else the one that says the same; else the one in its place (its words changed: Copy became Copied) */return(m.k&&root.querySelector(`[data-k="${CSS.escape(m.k)}"]`))||L[Math.min(Math.max(0,m.nth),L.length-1)]||code(root)||/* the code answered: the box to write in, where there is one */(m.code?root.querySelector('#msg,#wmsg'):null)||(m.idx>=0?A[Math.min(m.idx,A.length-1)]:null)||null};
 /* a code to type into Huddle's window that took the place of the button that asked for it */
-const code=root=>{const c=[...root.querySelectorAll('.wc .lnk,.cw9')].find(x=>x.offsetParent);if(c&&!c.matches(FOC))c.tabIndex=-1;return c||null};
+const code=root=>{const c=[...root.querySelectorAll('.wc .lnk,.cw9,.code>.big')].find(x=>x.offsetParent);if(c&&!c.matches(FOC))c.tabIndex=-1;return c||null};
 /* draw again without losing the keyboard: what had focus in root has it again after */
 D.keep=(root,draw)=>{const m=D.spot(document.activeElement,root);draw();D.again(m,root)};
 D.again=(m,root)=>{if(!m||root.contains(document.activeElement)&&document.activeElement!==root)return;const n=D.back(m,root);if(n){n.focus({preventScroll:true});if(m.sel&&n.setSelectionRange)try{n.setSelectionRange(...m.sel)}catch(e){}}};
