@@ -254,6 +254,8 @@ body.bare header{display:none}
 .agn b{font-size:20px;line-height:26px;letter-spacing:-.02em;font-weight:600;background:var(--bg);padding-right:8px}.agn b.off{color:var(--mid);font-weight:500}
 .agt{position:absolute;margin:0;font-size:16px;line-height:22px;color:var(--mid);text-wrap:pretty}.agt.w{color:var(--ink);font-weight:600}
 .agc{position:absolute;z-index:1;background:var(--bg)}
+/* the hour lines pass behind an agent's words, never through them */
+.agt>span{background:var(--bg);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:2px 0}
 .chg{list-style:none;margin:10px 0 0;padding:0;font-size:15px;line-height:21px}.chg li{display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:16px;padding:3px 0}
 .chg code{font-size:14px;overflow-wrap:anywhere}.chg span{color:var(--mid)}
 .less9{margin-top:34px}.less9>p{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0}.less9 .lnk,.fl .lnk{font-size:16px}
