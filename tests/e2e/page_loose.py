@@ -18,15 +18,18 @@ Part: a HOME and a HUDDLE_HOME of their own per person, Chromium through page_st
   wakes both computers connect again within seconds, the queued message reaches his session, both pages come back by
   themselves, and messages go both ways as before.
 - relay (root, Linux network namespaces): a team of three on its own relay server, from nothing. alice starts acme on
-  her page with Our own server: nothing answers yet, so the page gives the line that starts it with the team's key;
+  her page with Our own server: nothing answers yet, so the page gives the line that starts it with the team's key
+  (and --listen, the server's relay port being 8080);
   that line, run on the server (a namespace of its own), and Test again says it is a Huddle relay. bob joins on his
   page. carol works in a remote workspace: a namespace whose only way out is TCP to the relay (UDP dropped, so no
   direct connection), Huddle started by `huddle up --origin`, the page opened through a TLS proxy at the workspace
   product's own address. Her start screen and Compare words say what needs a screen and what to do instead. She joins
   on her page, and reaches alice and bob only through the relay: the relay's own byte counters move when alice adds
   her to a project, and her firewall dropped UDP. The relay stops: her Team page says it cannot reach the relay, not
-  that the others are away; the same line starts it again and everyone is back on it. alice switches the team to her
-  own computer on her page (Huddle's window) and back to the server (Test it, Use it); carol follows both times.
+  that the others are away, and alice's says carol is not reached because of the relay; the same line starts it again
+  and everyone is back on it. alice switches the team to her own computer on her page (Huddle's window): carol cannot
+  reach it, so the move is refused and says so; once she can, the team moves, and back to the server (Test it, Use
+  it); carol follows both times.
   Every daemon and the relay run under strace: nothing but the team's addresses, this machine's and the local
   network's multicast is contacted, and no name is looked up.
 """
@@ -648,7 +651,8 @@ def part_relay():
     NS, SRV = f"hrw{pid}", f"hrs{pid}"
     VH, VW, VHS, VSH, VWS, VSW = (f"hr{x}{pid}" for x in ("h", "w", "a", "b", "c", "d"))
     HOST, WS, HOST_S, SRVIP, SRV_W, WS_S = (f"10.{a}.{n}.{b}" for a, b in ((231, 1), (231, 2), (232, 1), (232, 2), (233, 1), (233, 2)))
-    RPORT = 3340
+    RPORT = 3340  # One of our computers: alice's, at the relay's own port
+    SPORT = 8080  # the server's relay, at a port of its own: the line says --listen
     if subprocess.run(["ss", "-ltnH", "( sport = :3340 )"], capture_output=True, text=True).stdout.strip():
         P = Part("relay", {"alice": "mbp"})
         print("      relay: port 3340 is taken on this computer (One of our computers needs it): skipped", flush=True)
@@ -770,9 +774,9 @@ def part_relay():
 
     def relay_bytes():
         """bytes the relay sent to and got from each address, from its own sockets (ss)"""
-        out, cur, res = srv("ss", "-tinH", "state", "established", f"( sport = :{RPORT} )"), None, {}
+        out, cur, res = srv("ss", "-tinH", "state", "established", f"( sport = :{SPORT} )"), None, {}
         for l in out.splitlines():
-            m = re.match(rf"\s*\d+\s+\d+\s+\S+:{RPORT}\s+(\S+):\d+", l)
+            m = re.match(rf"\s*\d+\s+\d+\s+\S+:{SPORT}\s+(\S+):\d+", l)
             if m:
                 cur = m.group(1); res.setdefault(cur, 0); continue
             if cur:
@@ -813,8 +817,7 @@ def part_relay():
         ns("ip", "route", "add", f"{SRVIP}/32", "via", SRV_W)
         for r in (["-P", "OUTPUT", "DROP"], ["-A", "OUTPUT", "-o", "lo", "-j", "ACCEPT"],
                   ["-A", "OUTPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
-                  ["-A", "OUTPUT", "-p", "tcp", "-d", SRVIP, "--dport", str(RPORT), "-j", "ACCEPT"],
-                  ["-A", "OUTPUT", "-p", "tcp", "-d", HOST, "--dport", str(RPORT), "-j", "ACCEPT"],
+                  ["-A", "OUTPUT", "-p", "tcp", "-d", SRVIP, "--dport", str(SPORT), "-j", "ACCEPT"],
                   ["-A", "OUTPUT", "-p", "udp", "-j", "DROP"], ["-A", "OUTPUT", "-j", "DROP"],
                   ["-P", "INPUT", "DROP"], ["-A", "INPUT", "-i", "lo", "-j", "ACCEPT"],
                   ["-A", "INPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
@@ -846,7 +849,7 @@ while True:
            "-subj", "/CN=workspaces.example.test", "-addext", f"subjectAltName=DNS:{APP}")
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(crt, key)
         forward(PPORT, tls)
-        ADDR = f"{SRVIP}:{RPORT}"
+        ADDR = f"{SRVIP}:{SPORT}"
 
         # ---- alice starts acme with its own server; nothing runs there yet ----
         laptop("alice")
@@ -860,8 +863,8 @@ while True:
         P.click("alice", "Copy the line")
         line = P.B("clipboard", "alice").get("value") or ""
         team_key = cli("alice", "relay", "key").strip()
-        P.check("nothing answers yet: the page gives the line that starts the relay with the team's key",
-                line == f"huddle relay serve --team {team_key}", (line, team_key))
+        P.check("nothing answers yet: the page gives the line that starts the relay with the team's key, at its port",
+                line == f"huddle relay serve --team {team_key} --listen 0.0.0.0:{SPORT}", (line, team_key))
         P.says_true("alice", "own server, nothing answers")
         P.shot("alice", "nothing-answers")
         relay_run(line)
@@ -956,6 +959,10 @@ while True:
                 until(lambda: "Keys for a relay server" in P.text("carol"), 60)
                 and P.text("carol").count("Daemon\u2019s relay") + P.text("carol").count("Daemon's relay") <= 1, P.text("carol")[:1500])
         P.shot("carol", "health-down")
+        nav("alice", "Team")
+        P.check("alice's Team page says carol is not reached because of the relay, not that she is away",
+                until(lambda: "not reached: the relay is down" in P.text("alice"), 90, 2), P.text("alice")[:900])
+        P.shot("alice", "relay-down")
         nav("carol", "Team")
         t0 = time.time()
         relay_run(line)
@@ -969,10 +976,19 @@ while True:
         P.fill("alice", "The address teammates reach it at", HOST)
         P.click("alice", "Use it")
         P.confirm("alice")
+        P.see("alice", f"carol\u2019s devbox could not reach this computer at http://{HOST}:{RPORT}", ms=90000)
+        P.check("carol cannot reach alice's computer: the move is refused, and acme stays on its server",
+                f"http://{ADDR}" in cli("carol", "team") and f"http://{ADDR}" in cli("alice", "relay"), cli("alice", "relay"))
+        P.says_true("alice", "move refused, a teammate cannot reach it")
+        P.shot("alice", "move-refused")
+        ns("iptables", "-I", "OUTPUT", "4", "-p", "tcp", "-d", HOST, "--dport", str(RPORT), "-j", "ACCEPT")
+        P.click("alice", "Use it")
+        P.confirm("alice")
         here = f"http://{HOST}:{RPORT}"
         P.check("the team moves to alice's computer, and carol follows",
                 until(lambda: here in cli("carol", "team") and both(), 120, 2), cli("carol", "team"))
         P.see("alice", "this computer, mbp", ms=60000)
+        P.see("alice", "devbox through this computer\u2019s relay", ms=30000)
         P.check("alice's choice closes once the change is made", "Use it" not in P.text("alice"), P.text("alice")[-900:])
         P.B("eval", "alice", js="[...document.querySelectorAll('button')].find(b=>/this computer, mbp/.test(b.textContent)).click()")
         P.click("alice", "Our own server", loose=True)
