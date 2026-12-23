@@ -416,7 +416,7 @@ function more(){const s=M.settings,os=HUD.state?.os,sec=h('section',{cls:'sec9 m
   ui.sure==='history'?D.sure('Delete the turns of every session you were in, from this computer?','Copies on teammates\u2019 computers stay.','Delete them',async()=>{const r=await D.ask('history',API.historyClear());ui.sure=null;if(r.ok){said('history',r.said||'Deleted. Nothing is kept now.');load(false)}},'Keep them',()=>{ui.sure=null;C.redraw()}):null],keep);
  const net=h('div',{cls:'net9'});requestAnimationFrame(()=>{if(net.isConnected)netDraw(net)});
  row([g('Network'),HUD.state?.relays?relayBlock():null,
-  sent('Teammates reach this computer on ',s.port?['port ',D.num(s.port,'Port',v=>set('port',v),{min:1024,max:65535,wide:1})]:pick9('any free port',['any free port','port 41641'],v=>{if(v!=='any free port')set('port',41641)},'Port'),'. ',s.port?D.lnk('Use any free port',()=>set('port',null)):null,saved('port'),/* the relay this computer runs is reached on a port of its own, which a firewall must let in */HUD.state?.relay?.kind==='here'?` As ${HUD.state.team?.name||'the team'}’s relay, it is reached at ${HUD.state.relay.address}, TCP port ${HUD.state.relay.port}.`:null,' A debug log is ',pick9(s.debug_log?'written':'not written',[[false,'not written'],[true,'written']],v=>set('debug_log',v),'Debug log'),'.',saved('debug_log'))],net);
+  sent('Teammates reach this computer on ',s.port?['port ',D.num(s.port,'Port',v=>set('port',v),{min:1024,max:65535,wide:1})]:pick9('any free port',['any free port','port 41641'],v=>{if(v!=='any free port')set('port',41641)},'Port'),'. ',s.port?D.lnk('Use any free port',()=>set('port',null)):null,saved('port'),/* the relay this computer runs is reached on a port of its own, which a firewall must let in */HUD.state?.relay?.kind==='here'?` As ${C.poss(HUD.state.team?.name||'the team')} relay, it is reached at ${HUD.state.relay.address}, TCP port ${HUD.state.relay.port}.`:null,' A debug log is ',pick9(s.debug_log?'written':'not written',[[false,'not written'],[true,'written']],v=>set('debug_log',v),'Debug log'),'.',saved('debug_log'))],net);
  if(os==='mac'&&s.tray!=null)row([g('This Mac'),sent('Huddle shows in the menu bar: ',pick9(s.tray?'yes':'no',[[true,'yes'],[false,'no']],v=>set('tray',v),'Menu bar'),'.',saved('tray'))]);
  sec.append(h('p',{cls:'about9'},`Huddle${M.version?' '+M.version:''}. Type: Host Grotesk and Spline Sans Mono, SIL Open Font License 1.1. `,ui.licence?null:D.lnk('Read the licence',async()=>{try{const l=await API.licence();ui.licence=l?.text||'This Huddle does not include the licence text. It is the SIL Open Font License, version 1.1.';C.redraw()}catch(e){C.say(e.message)}})));
  if(ui.licence)sec.append(h('pre',{cls:'lic9 mono',tabindex:0,'aria-label':'The fonts\u2019 licence'},ui.licence));
@@ -465,7 +465,7 @@ function netDraw(net){net.replaceChildren();const me=C.me(),R=HUD.state?.relay||
 /* The relay the team goes through, for the whole team: one of the team's computers, its own server, or none yet. Said
    in one sentence with the choice underlined; choosing another way opens the four ways, drawn as in the first
    minutes. Whose computer carries it is said when Huddle knows it; never "a server" when it may be someone's computer. */
-const RELAY_OPT=t=>[['here','One of our computers',`Huddle on it carries traffic for ${t}\u2019s computers, and only theirs. It must stay on, where everyone can reach it.`],
+const RELAY_OPT=t=>[['here','One of our computers',`Huddle on it carries traffic for ${C.poss(t)} computers, and only theirs. It must stay on, where everyone can reach it.`],
  ['own','Our own server','A relay set up once for everyone, in your cloud for example. You paste its address.'],
  ['vpn','We use a VPN, such as Tailscale','Computers on it reach each other directly. Every teammate has to be on it.'],
  ['none','None yet','Only computers on one network connect. A relay or a VPN can come later.']];
@@ -477,7 +477,7 @@ function relayBlock(){const me=C.me(),R=HUD.state?.relay||{kind:'unset'},team=HU
  const open=k=>{ui.relayEdit=true;ui.rel={kind:k,url:k==='own'&&R.kind==='own'?R.url||'':'',address:R.address||HUD.state?.relayAddress||'',test:null};C.redraw()};
  if(R.kind==='unset'){const cut=(M.net||[]).filter(c=>c.online&&c.via==='relay').map(c=>c.machine);
   b.append(D.waitWords(cut.length?`${team} has no relay yet, so ${C.list(cut)}, which cannot reach this computer directly, ${cut.length===1?'does':'do'} not connect now.`:`${team} has no relay yet. Computers that cannot reach this one directly do not connect now.`),
-   h('p',{cls:'sent2'},`Choose how ${team}\u2019s computers connect when they cannot reach each other directly. A relay sees which computers connect and when, never what they say. Huddle uses no public relay.`));
+   h('p',{cls:'sent2'},`Choose how ${C.poss(team)} computers connect when they cannot reach each other directly. A relay sees which computers connect and when, never what they say. Huddle uses no public relay.`));
   b.append(NOWIN()?h('p',{cls:'nwn'},nwSay('Choosing one')):relayAsk(team,false));return b}
  if(ui.relayEdit){b.append(h('p',{cls:'sent2'},'Use another way for the whole team:'),relayAsk(team,true));return b}
  /* the way now, underlined: pressing it opens the four ways, drawn as in the first minutes, under the sentence */
@@ -521,7 +521,7 @@ function relayAsk(team,cancel){const r=ui.rel||(ui.rel={kind:null,url:'',address
  if(over)svg.append(over);svg.append(D.pin(5,y9,C.me(),{r:4}));
  const f=h('div',{cls:'ra9f'});f.style.marginLeft=Lx+'px';const cd=D.code('relay');
  if(r.kind==='here')f.append(h('p',{cls:'sent2'},'Run it on ',h('b',{},`${M.machine}, this computer`),'. Teammates reach it at ',D.field('sm ra9in','The address teammates reach it at',{value:r.address,input:v=>{r.address=v;if(ui.relaySaid){ui.relaySaid=null;C.redraw()}}}),`, TCP port ${HUD.state?.relay?.kind==='here'&&HUD.state.relay.port||HUD.state?.relayPort||3340}.`),
-  D.say(`Only ${team}\u2019s computers are let in. While it sleeps, computers that need it cannot connect.`,'m'));
+  D.say(`Only ${C.poss(team)} computers are let in. While it sleeps, computers that need it cannot connect.`,'m'));
  if(r.kind==='own'){const test=async()=>{try{const x=await API.relayTest(r.url.trim());r.test=x.ok?'ok':'bad';r.res={...x,url:r.url.trim()}}catch(e){r.test='bad';r.res={ok:false,url:r.url.trim(),said:e.why==='missing'?'This Huddle cannot test a relay yet.':e.message}}C.redraw()};
   f.append(h('p',{cls:'sent2'},'Its address: ',D.field('sm ra9in','The relay\u2019s address',{value:r.url,placeholder:'relay.example.org',input:v=>{r.url=v;/* a result, or a refusal, said of the address before goes with it */if(r.test||ui.relaySaid){r.test=null;r.res=null;ui.relaySaid=null;C.redraw()}},enter:test}),' ',r.test?null:D.btn('Test it',test,'k o s')));
   if(r.test)f.append(testLine(r.res,false));if(r.test==='bad')f.append(D.row(D.btn('Test again',test,'k o s')))}

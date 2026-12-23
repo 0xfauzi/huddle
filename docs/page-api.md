@@ -74,6 +74,14 @@ missed the line, or one left open across `huddle stop` and a later start, comes 
 After 60 s with no answer the page says Huddle did not come back and what is true about starting it again on this
 computer (from `os`, `service` and `app`, below).
 
+What a person typed in a session's box, and did not send, is kept on their own computer, so a crash or a closed page
+does not lose it. The page puts it back in the box when the person comes back to the session, and says so under it:
+
+| Function | Route | Sends | Gets |
+|---|---|---|---|
+| `drafts()` | `GET /api/drafts` | | `{drafts: [{session, text, at}]}` (at most 40, kept 7 days, `drafts.json`, readable by this user only) |
+| `keepDraft(session, text)` | `POST /api/drafts` | `{session, text}`; an empty `text` forgets it (the page sends that once the words are sent) | `{}` |
+
 ## Reload and a second tab
 
 A page is opened once, by a `POST /claim` with a one-use code (the launch file, or a workspace's launch page at `/`).

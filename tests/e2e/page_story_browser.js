@@ -67,6 +67,8 @@ const readline = require('readline');
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
           deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
           ignoreHTTPSErrors: !!m.origin });
+        // `shift`: the page's clock runs this many ms from the real one (a world on another day: page_back_live.py)
+        if (m.shift) await ctx.clock.install({ time: Date.now() + m.shift });
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });

@@ -1465,6 +1465,7 @@ impl Daemon {
             }
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
             p if foryou::ours(p) => self.web_foryou_get(q),
+            p if drafts::ours(p) => self.web_drafts_get(),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1540,6 +1541,7 @@ impl Daemon {
             }
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
             p if foryou::ours(p) => self.web_foryou_post(token, p, body),
+            p if drafts::ours(p) => self.web_drafts_post(body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1776,7 +1778,16 @@ impl Daemon {
         let (dir, over) = {
             let mut w = self.web.lock().unwrap();
             let Some(port) = w.server.as_ref().map(|s| s.port) else { return false };
-            if w.pages.is_empty() {
+            // A page the daemon before this one handed over, and which has not come back yet (this daemon restarts
+            // again at once, as when it learns at start that its computer was taken out of the team), is handed on.
+            let now = now_ms();
+            let waiting: Vec<HandedPage> = w
+                .resumes
+                .iter()
+                .filter(|(_, r)| r.claimed.is_none() && now - r.at < LAUNCH_MS)
+                .map(|(hash, r)| HandedPage { hash: hash.clone(), answer: r.answer.clone(), key: r.key.clone() })
+                .collect();
+            if w.pages.is_empty() && waiting.is_empty() {
                 return false;
             }
             // Each page keeps the code it was given with its token: a second restart asked for before this one is
@@ -1785,6 +1796,7 @@ impl Daemon {
                 .pages
                 .values()
                 .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                .chain(waiting)
                 .collect();
             w.leaving = Some(stopped && w.leaving != Some(false));
             let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
@@ -1968,6 +1980,7 @@ mod actions;
 mod agentfiles;
 mod computer;
 mod days;
+mod drafts;
 mod folder;
 mod follow;
 mod foryou;
