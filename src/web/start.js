@@ -439,8 +439,11 @@ function joinedDraw(dw,svg,B,F,W,narrow){const k=ui.step,again=k==='restart',joi
  const others=joining?[null,null,null].slice(0,Math.max(1,Math.min(3,ui.read?.computers||1))):(t?.people||[]).filter(p=>!p.me||second).map(p=>p.name);
  const team=joining?[others[0],'_',...others.slice(1)]:[inv?.name||others[0],'_',...others.filter(n=>n!==(inv?.name||others[0]))];
  team.forEach((p,i)=>{const y=by+i*row;if(p==='_')return;B.push(D.fibre(`M${bx} ${y}H${W-4}`,p?D.col(p):'var(--bar)',p?4:3,{dash:p?D.dash(p):null,who:p||undefined}));if(p)dw.append(D.at(h('div',{cls:'pn'},p),null,y,{right:W-bx+12}))});
- if(joining)dw.append(D.at(h('div',{cls:'pn'},(ui.read?.team||'')+' ',h('span',{},ui.read?.kind==='link'?C.plural(ui.read.computers,'computer')+' on the link':'the computer that made the words')),bx,by-34));
- const y0=by-64,ye=by+row,sx=narrow?W*.12:W*.3,d=`M2 ${y0}H${sx}C${sx+(xm-sx)*.6} ${y0} ${xm-50} ${by} ${xm} ${by+3}C${xm+30} ${by+5} ${xm+30} ${ye} ${xm+70} ${ye}H${W-4}`;
+/* your strand: level, then one smooth S that crosses the team's first line with a paper gap and arrives level on its
+    own row; the team's label stands clear above where the strand passes, never under it */
+ const y0=by-64,ye=by+row,sx=bx-(narrow?90:180),xe=bx+(narrow?100:200),dx=(xe-sx)*.55,yAt=x=>{let lo=0,hi=1;for(let n=0;n<28;n++){const m=(lo+hi)/2,u=1-m;if(u*u*u*sx+3*u*u*m*(sx+dx)+3*u*m*m*(xe-dx)+m*m*m*xe<x)lo=m;else hi=m}const u=1-lo;return u*u*u*y0+3*u*u*lo*y0+3*u*lo*lo*ye+lo*lo*lo*ye};
+ const d=`M2 ${y0}H${sx}C${sx+dx} ${y0} ${xe-dx} ${ye} ${xe} ${ye}H${W-4}`;
+ if(joining)dw.append(D.at(h('div',{cls:'pn'},(ui.read?.team||'')+' ',h('span',{},ui.read?.kind==='link'?C.plural(ui.read.computers,'computer')+' on the link':'the computer that made the words')),bx,Math.min(by-34,yAt(bx)-21)));
  B.push(D.halo(d,10,60),joining&&!again?D.drawIn(D.fibre(d,col,5)):D.fibre(d,col,5));
  dw.append(D.at(h('div',{cls:'pn'},second?(HUD.state?.machine||'this computer'):(C.me()||ui.joinName||'you')+' ',second?null:h('span',{},'you')),null,ye,{right:W-bx+12}));
  if(joining){/* after a join Huddle starts again: the same drawing, and what the page does meanwhile */if(again)dw.append(D.at(h('p',{cls:'cap'},'Huddle is starting again in the team. Looking for it every second.'),bx,by+team.length*row+24,{w:narrow?W-bx:Math.min(520,W-bx)}));
