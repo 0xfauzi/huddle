@@ -423,7 +423,7 @@ function followedBy(s){const out=[];if(!s)return out;for(const g of gaveWatch(s)
 /* a session that is not live: one of this person's own here that Huddle hosts, could host, holds up (a halt) or left
    over; or a teammate's this person joined, follows, or may watch in full */
 S._dbg=()=>({F:[...FOL.values()].map(F=>({content:F.content.map(c=>({...c,output:String(c.output??"").slice(0,80),input:String(c.input??"").slice(0,80)})),evs:F.events,p:F.person,sid:F.sid,on:F.on,ended:F.ended,ev:F.events.length,lost:F.lostAt})),sid:UI.sid});
-S.joined=sid=>!!joinedOf(sid)?.joined;
+S.joined=sid=>!!joinedOf(sid)?.joined;S.knows=()=>!!H;
 /* who may join a session of this person's that Huddle runs live, and is not in it (the live page lists them, each with Write) */
 S.mayJoin=sid=>(hostedOf(sid)?.may_join||hostableOf(sid)?.may_join||[]).map(m=>({person:m.person,until:m.until}));
  S.takes=sid=>{if(!sid)return false;/* live here (again): the live page has it, whatever was said of it before */if(C.live?.(sid))return false;/* one's own live session that just ended here: the live page says how it ended, and offers to go live again */if(C.liveEnd?.(sid)?.role==='host'){if(!H)hloop();else if(C.liveEnd(sid).restart&&!leftOf(sid))peekH(C.liveEnd(sid).at);if(!leftOf(sid))return false}/* (unless the agent it ran still runs, on its own: what to do with it comes first) */if(said(sid)?.kind==='ended-left')return true;const s=sessOf(sid);if(!H&&s?.mine&&!s.live)hloop();/* asked before Huddle said what it hosts: ask now, not after the fonts */if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;

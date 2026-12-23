@@ -418,6 +418,14 @@ impl Daemon {
         st.as_guest.as_ref().and_then(|g| g.view.as_ref()).filter(|v| v.joined).map(|v| v.session.clone())
     }
 
+    /// Whether this machine's person drives `session` now, as its guest (false: in it, someone else drives; None: not
+    /// in it).
+    pub(super) fn guest_drives(&self, session: &str) -> Option<bool> {
+        let st = self.joined.lock().unwrap();
+        let v = st.as_guest.as_ref().and_then(|g| g.view.as_ref()).filter(|v| v.joined && v.session == session)?;
+        Some(v.driver.as_deref() == Some(self.person.as_str()))
+    }
+
     /// Whether this machine's join is of the session `session` hosted on `peer`'s machine.
     pub(super) fn joined_with(&self, peer: &EndpointId, session: &str) -> bool {
         let st = self.joined.lock().unwrap();

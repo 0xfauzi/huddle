@@ -193,7 +193,9 @@ G.draw=(M,o)=>{
   for(const e of B.els){const w=e.dataset?.who;if(o.flash==='join'&&o.who===w&&e.classList.contains('tm-s'))e.classList.add('tg-in');if(o.flash==='drive'&&o.who===w&&e.classList.contains('tm-over'))e.classList.add('tg-in')}
   gDrv.append(...B.els);
   for(const n in B.pts){const q=B.pts[n];if(q.length)(span[n]||(span[n]=[])).push([q[0].x,q[q.length-1].x])}
-  R[r.id]={r,B,members}}
+  R[r.id]={r,B,members};
+  /* a session you are no longer in that waits for you to join again (told.js): a black bar across its host's lane, from when it waits again */
+  {const t=HUD.told?.joinOf(r.id),q=t&&B.pts[r.host],was=r.members.find(m=>m.name===C.me())?.left||0;if(q?.length){const x=Math.min(Math.max(X(Math.max(t.at||0,was,r.start)),q[0].x+ramp),Math.min(nowX,q.at(-1).x)-3),z=q.reduce((u,v)=>Math.abs(v.x-x)<Math.abs(u.x-x)?v:u,q[0]);gTop.append(D.wait(x,z.y,{M:MH,hw:Math.max(z.w/2,SW/2)}))}}}
 
  /* ---- each person's own strand, sampled from left to right, where no braid draws it ---- */
  const strand={},obs=[],bars=[];/* bars: the black bars drawn, which nothing may cover */
@@ -248,6 +250,8 @@ G.draw=(M,o)=>{
   for(const[pc,f0,f1]of pieces){const flat=f0&&f1?'both':f0?'start':f1?'end':'';ribbon(pc,col,gMid,flat,n)}
   /* your own session: a fine seam across the band where a request went in */
   if(mine)for(const s of p.solos){const a=X(s.start)+ramp,b=Math.min(s.end!=null?X(s.end):nowX,nowX)-3;let last=-1e9;for(const t of s.turns||[]){const x=X(t);if(x<a||x>b||x-last<3.5||cut.some(([u,v])=>x>u&&x<v))continue;gTop.append(D.turn(x,yh,BG,{M:MH}));last=x}}
+  /* a session of theirs that waits for you to join (told.js): a black bar across their strand where it began to wait */
+  if(!mine)for(const t of HUD.told?.joins()||[]){const s=t.from===n&&p.solos.find(q=>q.id===t.session&&q.end==null);if(!s)continue;const x=Math.min(Math.max(X(Math.max(t.at||0,s.start)),X(s.start)+ramp),nowX-3);if(!cut.some(([u,v])=>x>u&&x<v))gTop.append(D.wait(x,yh,{M:MH,hw:SW/2}))}
   /* away where they began (joined and last seen the same day): the ring alone stands there, no pin fused into it */
   const ringOnPin=xl!=null&&xj>0&&xl-xs<2*MH.ring+MH.ringW+3;
   /* (where a braid ends at last seen, the braid says away: one ring, one grey hair) */

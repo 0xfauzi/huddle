@@ -1326,3 +1326,10 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
 /* a phone or a tablet has no Ctrl Enter: the keys are named only where there may be some */
 @media (max-width:599px),(hover:none) and (pointer:coarse){#next .act .key:not(.kw9),.mw9key{display:none}#next .act>.k:only-child,#next .act .key:not(.kw9)+.k{margin-left:auto}}
+/* (being told) a heading the page moves the keyboard to, without it: no ring of the browser's own (a press on a
+   notification opens the page on the button of what waits, which has the page's own ring) */
+[tabindex="-1"]:focus:not(:focus-visible){outline:none}
+/* a writer reads the person's quiet, where that person lets it be known, under Sent at */
+:is(#side,#side9,#p9) .mw9qt{margin:-2px 0 12px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+/* a panel over the day's right column: the session that waits for you to join, at its top */
+#side .fy9{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid var(--bar)}#side .fy9 p{margin:0 0 6px}

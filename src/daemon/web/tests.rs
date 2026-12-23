@@ -431,9 +431,12 @@ fn the_page_never_reads_text_as_html() {
     // The one anchor allowed: a file the page saves (a report, a copy of the record) is handed to the browser as a
     // download of a blob made here, and the anchor is gone at once. It never points anywhere else.
     const SAVE: &str = "const u=URL.createObjectURL(new Blob([text],{type}));const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();";
+    // The one href set: the tab's icon, one of the daemon's own icon files (icon-N or icon-N-rrggbb.svg, see
+    // web/foryou.rs), its name changed in place.
+    const ICON: &str = "const was=l.getAttribute('href'),u=was.replace(/icon-\\d(-[0-9a-f]{6})?\\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);";
     for (name, js) in PAGE_SCRIPTS {
         // Links are never made: no anchor element, no href.
-        let js = js.replace(SAVE, "");
+        let js = js.replace(SAVE, "").replace(ICON, "");
         assert!(!js.contains("h('a'") && !js.contains("href"), "{name} makes a link");
         // The token goes in a header and nowhere else: not in an address, not in storage.
         assert!(!js.contains("token="), "{name} puts the token in an address");
