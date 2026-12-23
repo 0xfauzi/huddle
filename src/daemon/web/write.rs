@@ -466,7 +466,10 @@ impl Daemon {
                         // Only a session its computer can wake gets it now (mail.rs, `deliver`): one reached by
                         // hooks alone reads it at its next tool call or when its turn ends, as the result says then.
                         let unwoken = rem.is_some_and(|r| {
-                            r.presence.sessions.iter().any(|s| s.name == rec.name && matches!(s.tier, Tier::Turn | Tier::None))
+                            r.presence
+                                .sessions
+                                .iter()
+                                .any(|s| s.name == rec.name && matches!(s.tier, Tier::Turn | Tier::None))
                         });
                         let takes_files = rem.is_some_and(|r| r.presence.has(crate::files::FEATURE));
                         match rem.and_then(|r| r.presence.inbound) {
