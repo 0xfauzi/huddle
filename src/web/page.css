@@ -385,7 +385,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .opt9{position:absolute;right:0;display:flex;flex-direction:column;gap:2px;text-align:left}
 .opt9 b{font-size:21px;line-height:26px;font-weight:600;letter-spacing:-.02em}.opt9 span{font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
 .opt9.off b{color:var(--mid);font-weight:500}.opt9[aria-pressed=true] b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
-.ra9f{padding-top:4px}.ra9f .sent2{font-size:16px;line-height:30px;margin:0 0 6px}.ra9in{width:16em;max-width:100%}
+.ra9f{padding-top:4px}.ra9f .sent2{margin:10px 0 12px}.ra9f .sent2 b{font-weight:600}#start .ra9f .f9.ra9in{font-family:inherit;font-size:17px}#start .ra9f{padding-top:0}.ra9in{width:16em;max-width:100%}
 .ra9r{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:21px;margin:8px 0}.ra9r svg{flex:none;margin-top:4px}
 /* every check, drawn (computer.js) */
 .hc9{position:relative;margin-top:22px;max-width:1100px}.hc9>svg{position:absolute;left:0;top:0;overflow:visible}
@@ -427,7 +427,9 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .pn.wr{transform:none;white-space:normal;overflow-wrap:anywhere;line-height:22px}
 /* targets: 24 px or more everywhere on the first screens, 44 on a phone */
 #start .row9>.lnk{min-height:24px;padding-block:2px}#start .pick,#start .ag9miss .lnk{position:relative}#start .pick::after,#start .ag9miss .lnk::after{content:'';position:absolute;inset:-12px -14px}
-@media(max-width:480px){#start .k,#start .opt9,#start .ad9o,#start .row9>.lnk,#start .f9{min-height:44px}#start .row9>.lnk{min-width:44px}#start .row9>.lnk{display:inline-flex;align-items:center;justify-content:center}}
+@media(max-width:560px){#start .opt9,#start .ad9o,#start .f9{min-height:44px}#start .k,#start .row9>.lnk{position:relative}#start .k::after{content:'';position:absolute;inset:-3px -2px}#start .row9>.lnk::after{content:'';position:absolute;inset:-10px -8px}
+ /* the phone's 44 px targets of the page (#p9 .k, #p9 .lnk) come from these overlays here: the pills keep the agreed 40 px, and a link on its own line keeps its room */
+ #p9 #start .k{min-height:40px}#p9 #start .row9>.lnk{padding-block:2px;margin-block:0}}
 .jn9{z-index:1}.jn9 b{display:block;font-size:24px;line-height:28px;letter-spacing:-.03em;font-weight:600}.jn9 span{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:4px;max-width:60ch}
 
 /* in the team: a line per computer (the prototype's jn- rules) */
@@ -436,8 +438,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .jn-r b{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:23px;line-height:28px;letter-spacing:-.03em;font-weight:600}
 .jn-r span{min-width:0;font-size:16px;color:var(--mid);overflow:hidden;text-overflow:ellipsis}.jn-r.off b{color:var(--mid);font-weight:500}
 .words.n9{list-style:none;padding-left:0;column-gap:22px}.words.n9 i{font-style:normal;color:var(--mid);font-size:14px;margin-right:6px;font-variant-numeric:tabular-nums}
-#start .agp b{width:fit-content}#start .ra9o .opt9{margin-bottom:18px}#start .opt9 b{font-size:24px;line-height:28px;font-weight:500}#start .opt9[aria-pressed=true] b{text-decoration:none}#start .opt9:hover b,#start .opt9:focus-visible b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}#start .opt9.off span{opacity:.75}@media(max-width:719px){#start .opt9 b{font-size:21px;line-height:25px}}#start .step9 .f9.code{font-size:15px;line-height:24px}
-.me9.on9 .f9{box-shadow:none;padding-bottom:4px}.me9.on9 .f9:disabled{color:var(--ink);opacity:1}.me9.on9 .cap{position:absolute;top:58px;white-space:nowrap}.me9.on9.wr .cap{white-space:normal;width:100%}.me9.on9.wr .cap>span{display:block;white-space:nowrap}#start .k.idle:disabled{color:var(--ink);opacity:1}
+#start .agp b{width:fit-content}#start .ra9q{margin-bottom:22px}#start .ra9o .opt9{margin-bottom:12px;min-height:72px;max-width:470px}#start .ra9o .opt9:last-of-type{margin-bottom:0}@media(max-width:719px){#start .ra9q{margin-bottom:24px}#start .ra9o .opt9{margin-bottom:22px;min-height:96px;max-width:none}#start .ra9o .opt9:last-of-type{margin-bottom:0}}#start .opt9 b{font-size:24px;line-height:28px;font-weight:500}#start .opt9[aria-pressed=true] b{text-decoration:none}#start .opt9:hover b,#start .opt9:focus-visible b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}#start .opt9.off span{opacity:.75}#start .opt9[aria-pressed=true]:hover b{text-decoration:none}@media(max-width:719px){#start .opt9 b{font-size:21px;line-height:25px}}#start .step9 .f9.code{font-size:15px;line-height:24px}
+.me9.on9 .f9{box-shadow:none;padding-bottom:4px}.me9.on9 .f9:disabled{color:var(--ink);opacity:1}.me9.on9 .cap{position:absolute;top:58px;white-space:nowrap}.me9.on9.wr .cap{white-space:normal;width:100%}.me9.on9.wr .cap>span{display:block;white-space:nowrap}#start .k.idle:disabled{color:var(--mid);opacity:1}@keyframes st9wait{50%{opacity:.25}}#start .st9wait{animation:st9wait 1.6s ease-in-out infinite}@media(prefers-reduced-motion:reduce){#start .st9wait{animation:none}}#start .st9look{margin-top:14px}#start .say.st9m{margin-top:18px}#start .wc{row-gap:22px}#start .wc p b{font-size:15px}@media(max-width:899px){#start .wc{gap:8px 16px}}
 .jn-key,.jn-cmp{position:absolute;margin:0}.row9.jn-b{margin-top:0}.jn-cmp{z-index:1}.jn-touch{fill:var(--bg);stroke-width:2}
 @media(max-width:899px){.jn-r b{font-size:19px}.jn-r span{font-size:14px}.jn-r{gap:6px;transform:translateY(-13px)}}
 @media(max-width:559px){.jn-r{flex-direction:column;gap:0;transform:translateY(-12px)}.jn-r span{font-size:13px;line-height:16px;white-space:normal}}

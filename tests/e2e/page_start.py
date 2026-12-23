@@ -73,12 +73,14 @@ def part_first():
         with_agents(P, "codex")
         begin(P, "alice", "acme")
         P.click("alice", "One of our computers", loose=True)
-        P.see("alice", "carries the traffic. Teammates reach it at:")
+        P.see("alice", "Run it on")
+        n = P.do("alice", "eval", js="HUD.state.relayAddresses.length")
         offered = P.do("alice", "eval", js="[...document.querySelectorAll('[role=radio]')].map(e=>e.innerText)")
-        P.check("with one of our computers, this computer's own addresses are offered before a team",
-                offered and P.do("alice", "eval", js="HUD.state.relayAddresses.length") >= 1, offered)
+        shown = P.do("alice", "eval", js="document.querySelector('[aria-label=\"The address teammates reach it at\"]')?.value")
+        P.check("with one of our computers, this computer's own address is offered before a team: one in the sentence, several to choose from",
+                n >= 1 and (len(offered) >= 2 if n > 1 else shown == P.do("alice", "eval", js="HUD.state.relayAddresses[0].address")), [n, offered, shown])
         t = P.text("alice")
-        P.check("... with one line on what makes an address right", "same network, or over a VPN" in t, t[-600:])
+        P.check("... with one line on what makes an address right", ("same network, or over a VPN" if n > 1 else "Whether teammates reach it shows when the first one joins") in t, t[-600:])
         # a port of its own: other teams on this computer may use the default one
         P.fill("alice", "The address teammates reach it at", f"127.0.0.1:{3900 + os.getpid() % 500}")
         P.shot("alice", "relay-here")
