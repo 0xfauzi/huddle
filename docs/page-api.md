@@ -483,12 +483,13 @@ it.
 |---|---|---|---|
 | `writeTo()` | `GET /api/write/to` | | `{me, machine, sessions: [S], people: [{person, me, sessions, running, computers: [{person, machine, me, online, last_seen}]}], projects: [{project, repos, people, running}], limits: {files, file_bytes, total_bytes, text_bytes, sessions}}` |
 | `writeCheck(to, {notify, fyi, files, reply})` | `POST /api/write/check` | `{to: [choice], notify, fyi, files: [{name, bytes}], reply_to}` | `{choices: [{choice, sessions, why}], recipients: [S + {will, why, until}], counts: {will: n}, cut, notify: {ok, why}, files: {ok, why, total_bytes, each: [{name, bytes, ok, why}]}, fyi}` |
-| `writeSend(to, body, {notify, fyi, files, reply})` | `POST /api/write/send` | `{to: [choice], body, notify, fyi, reply_to, files: [{name, content}]}` | `{ids, choices, recipients: [S + {at, id, state, note, screen, stage, stage_at}], files: [{name, bytes}]}` |
+| `writeSend(to, body, {notify, fyi, files, reply, place})` | `POST /api/write/send` | `{to: [choice], body, notify, fyi, reply_to, files: [{name, content}], place: {session, turn} or null}` | `{ids, choices, recipients: [S + {at, id, state, note, screen, stage, stage_at}], files: [{name, bytes}]}` |
 | `writeSent(ids)` | `GET /api/write/sent?ids=a,b` | at most 100 | `{messages: [{id, to, stage, at, stage_at}]}` |
 | `heldList()` | `GET /api/write/held` | | `{held: [{id, at, from, from_person, from_agent, by_person, to, session, text, files, notify, wakes, reply_to, via, until}]}` |
 | `held(pass, ids)` | `POST /api/write/held` | `{pass, ids}` (none: all held now) | refuse: `{said, refused, ids}` at once; pass on: `{confirm, count}`, one window listing each |
 | `refused(since)` | `GET /api/write/refused?since=` | default: the last 7 days | `{rows: [{id, at, by, from, from_person, to, session, text}]}` |
 | `seen(id)` | `POST /api/write/seen` | `{id}` | `{seen, at}` |
+| `writeBetween(person)` | `GET /api/write/between?person=` | the last 30 days | `{person, me, messages: [{id, dir, at, text, reply_to, from, to, by_person, agent_session, from_session, place, files, stage, stage_at, sent_here, seen_at}]}`: what this person and `person` wrote to each other (to each other's Huddle page, or answering one), oldest first; `stage` of one sent: `queued`, `accepted`, `seen`, `replied`, `rejected`; `seen_at` of one received |
 
 - **`will`** (before): `now` (given to the agent now: it wakes, or reads it between tool calls), `pause` (with `fyi`:
   at its next pause, not woken), `inbox` (an agent that reads its inbox when it checks), `held` (that computer holds

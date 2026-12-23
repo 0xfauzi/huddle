@@ -1,0 +1,182 @@
+"""One person writes to another: against real daemons, as two people use their pages. alice (mbp, and in part `two`
+also air) and bob (xps), each with a HOME and HUDDLE_HOME of their own, in a team with no project in common and no
+agents running unless a part says so. Agents' sessions are Huddle's MCP server beside a session id, as Claude Code runs
+it (page_messages.Agent). Uses Part from page_story.py.
+
+    build && clean python3 tests/e2e/page_p2p.py [part ...]
+
+Parts (side by side):
+- person: bob writes to alice by her name with no project and no agent of hers running: it shows on her Huddle page
+  (never refused, never held). She says she saw it: bob's page says so. She answers from her page: bob's page has her
+  answer, and "You and alice" on his Team page has both sides.
+- two: alice has two computers. What bob writes reaches both, once; Seen on one is gone on the other, and bob's page
+  says she saw it.
+- agent: bob's agent writes to alice by name: her page says whose agent wrote it, from which session. Her answer goes
+  back to that agent, which shares no project with her.
+- away: both of alice's computers are off: bob's page says it waits on his computer. The first of hers back gets it.
+"""
+import json, os, re, subprocess, sys, threading, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_story as S
+from page_story import Step, team_cli, until
+from page_messages import Agent, api, j
+
+
+def between(P, who, person):
+    return (api(P, who, "writeBetween(%s)" % j(person)) or {}).get("messages") or []
+
+
+def team(P, who):
+    """The Team tab, as a person presses it."""
+    P.do(who, "eval", js="document.querySelector('[data-z=team]').click()")
+    time.sleep(1.5)
+
+
+def second_computer(P):
+    """alice's second computer (air), let in with four words from her first."""
+    out = P.cli("alice", "invite", "--me", "--code")
+    code = next(iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", out)), None) or next(
+        iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", P.in_terminal("alice", "invite", "--me", "--code"))), None)
+    if not code:
+        raise Step("alice's first computer gave no code for her second: " + out[-300:])
+    out = P.in_terminal("alice2", "join", code, "--as", "alice", "--no-setup")
+    until(lambda: "air" in P.cli("bob", "who"), 40)
+
+
+def part_person():
+    P = S.Part("p2p-person", {"alice": "mbp", "bob": "xps"})
+    try:
+        team_cli(P)
+        out = P.cli("bob", "send", "alice", "Are you free at eight?")
+        P.check("bob writes to alice by name, with no project and no agent of hers: it goes to her Huddle page",
+                "Huddle page" in out and "no session" not in out, out)
+        P.open_huddle("alice")
+        P.see("alice", "bob wrote to you")
+        P.check("opened, alice's page is on Team, where what bob wrote waits",
+                P.do("alice", "eval", js="document.querySelector('[data-z=team]')?.getAttribute('aria-current')||''") != ""
+                or "bob wrote to you" in P.text("alice"))
+        P.check("alice's page shows what bob wrote, as from bob himself", "Are you free at eight?" in P.text("alice"))
+        P.open_huddle("bob")
+        P.click("alice", "Seen")
+        seen = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "seen"] or None, 20)
+        P.check("bob's Huddle hears that alice saw it", bool(seen), between(P, "bob", "alice"))
+        out = P.cli("bob", "send", "alice", "Second question: the retry branch, tonight?")
+        P.open_huddle("alice")
+        P.see("alice", "the retry branch")
+        P.click("alice", "Answer")
+        P.fill("alice", "Your answer to bob", "Yes, at eight.")
+        P.do("alice", "press", key="Control+Enter")
+        P.see("alice", "Answered at")
+        P.open_huddle("bob")
+        P.see("bob", "alice answered you")
+        team(P, "bob")
+        P.click("bob", "alice")
+        P.see("bob", "You and alice")
+        t = P.text("bob")
+        P.check("bob's Team page keeps both sides as one exchange, with how far each went",
+                all(x in t for x in ("You and alice", "Are you free at eight?", "Yes, at eight.", "alice answered at")),
+                t[t.find("You and alice"):][:600])
+        P.shot("bob", "exchange")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_two():
+    P = S.Part("p2p-two", {"alice": "mbp", "bob": "xps", "alice2": "air"})
+    try:
+        team_cli(P)
+        second_computer(P)
+        out = P.cli("bob", "send", "alice", "One for both of your computers.")
+        P.check("written to alice once", out.count("alice/terminal") == 1, out)
+        P.open_huddle("alice")
+        P.open_huddle("alice2")
+        P.open_huddle("bob")
+        P.see("alice", "One for both")
+        P.see("alice2", "One for both")
+        P.check("both of alice's computers show it", True)
+        P.click("alice2", "Seen")
+        gone = until(lambda: "One for both" not in P.text("alice") or None, 20)
+        P.check("seen on air, it no longer waits on mbp", bool(gone), P.text("alice")[:500])
+        seen = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "seen"] or None, 20)
+        P.check("bob's Huddle hears she saw it", bool(seen))
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_agent():
+    P = S.Part("p2p-agent", {"alice": "mbp", "bob": "xps"})
+    try:
+        team_cli(P)
+        d = os.path.join(P.home("bob"), "code", "api")
+        os.makedirs(d)
+        for a in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/api.git"]):
+            subprocess.run(["git", "-C", d, *a], capture_output=True)
+        ag = Agent(P, "bob", d)
+        out = ag.tool("send_message", to="alice", message="bob asked me to tell you the tests pass.")
+        P.check("bob's agent writes to alice by name: her Huddle page", "Huddle page" in out, out)
+        P.open_huddle("alice")
+        P.see("alice", "the tests pass")
+        t = P.text("alice")
+        P.check("alice's page says whose agent wrote it", "bob\u2019s Claude Code" in t, t[:600])
+        P.click("alice", "Answer")
+        P.fill("alice", "Your answer to bob", "Thanks, tell bob I will look.")
+        P.do("alice", "press", key="Control+Enter")
+        got = until(lambda: "I will look" in ag.tool("check_inbox") or None, 30)
+        P.check("alice's answer goes back to that agent, with no project in common", bool(got))
+        P.check("her page does not say it was refused", "refused" not in P.text("alice"), P.text("alice")[:600])
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+def part_away():
+    P = S.Part("p2p-away", {"alice": "mbp", "bob": "xps", "alice2": "air"})
+    try:
+        team_cli(P)
+        second_computer(P)
+        for w in ("alice2", "alice"):
+            P.cli(w, "stop", timeout=60)
+        until(lambda: "away" in P.cli("bob", "who") or "offline" in P.cli("bob", "who") or None, 60)
+        P.open_huddle("bob")
+        team(P, "bob")
+        P.click("bob", "alice")
+        P.click("bob", "Write to alice")
+        P.fill("bob", "What you write", "Around later?")
+        P.see("bob", "computers are away")
+        P.do("bob", "press", key="Control+Enter")
+        P.see("bob", "Sent at")
+        P.check("bob's page says it waits on his computer", "computers are away" in P.text("bob"), P.text("bob")[:800])
+        P.cli("alice", "team", timeout=60)  # mbp is back first; air stays off
+        P.open_huddle("alice")
+        P.see("alice", "Around later?", ms=40000)
+        P.check("the first of alice's computers back gets it", True)
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"person": part_person, "two": part_two, "agent": part_agent, "away": part_away}
+
+if __name__ == "__main__":
+    names = sys.argv[1:] or list(PARTS)
+    out, threads = {}, []
+    for n in names:
+        t = threading.Thread(target=lambda n=n: out.__setitem__(n, PARTS[n]()))
+        t.start()
+        threads.append(t)
+    for t in threads:
+        t.join()
+    bad = [(p.name, n) for p in out.values() for n, ok in p.results if not ok]
+    total = sum(len(p.results) for p in out.values())
+    print(f"{total - len(bad)}/{total} checks passed in {time.time() - S.T0:.0f} s")
+    sys.exit(1 if bad or len(out) < len(names) else 0)

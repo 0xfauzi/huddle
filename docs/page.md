@@ -190,6 +190,45 @@ your line runs from the left toward each session's strand and stops where the me
   mailbox (an answer to what they wrote on the page), waits on the page (`view.shown`) until they say they saw it or
   answer it, and shows on the computer's screen as the system's notification where there is one.
 
+## One person writes to another (phase 9)
+
+Two people in a team write to each other as people, not to each other's agents, whether or not anything of theirs runs,
+whether their page is open or not, and with their computer off (then it waits, and the writer sees that).
+
+- **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
+  it starts). A bare name (`huddle send alice`, send_message to "alice", Write to alice) is that mailbox, never an agent
+  of alice's. Every active member of the team may write there, project or not: it shows on alice's Huddle page and
+  tells nothing of what she works on. An agent's message there is refused where that teammate's agents are refused
+  ("What bob's agents write to you is refused too"); what a person writes there is never held or refused by that rule:
+  holding is about what reaches one's agents, and a message to the person already waits for them, on their page. The
+  person panel says this in one sentence under "Messages from bob's agents".
+- **Two computers, one person.** What is written to alice goes to one of her computers (one that is online, else the
+  one seen last; if all are away, the first one back takes it from the writer's computer), and that computer passes a
+  copy to her others (`Wire::Msg` with `via = "mirror@<from>@<to>"`, between one person's own computers only). Seen or
+  answered on one, the others hear it (`Wire::Fate` `seen` or `replied`) and it stops waiting there; the writer's
+  receipt moves to `seen` or `replied`. A computer that was away gets what it missed when it comes back.
+- **What the writer sees.** The receipt's stage, drawn as Write draws it: a ring (on their Huddle page, not seen yet),
+  a dot (seen at), the answer's mark (answered at), short with their strand a hair (waits on your computer: their
+  computers are away).
+- **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
+  wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
+  with "N earlier"; under each of yours, how far it went; the newest of theirs with Answer and Seen; "Write to alice"
+  under it. It reads `GET /api/write/between`, kept 30 days (`mail_kept`).
+- **Where to write from.** Team: "Write to everyone" (their Huddle pages) and a person's "Write to alice". A teammate's
+  session: its head line says "Write to alice, or to their Claude Code": the person first, the agent second. A guest
+  in one's own live session: "Write to carol" when nothing else waits on them. Each opens Write already pointed at the
+  person's Huddle page ("To alice's Huddle page.").
+- **Where it was written from.** Written from a session or a turn, the message carries that place (`place: {session,
+  turn}`), shown "It points to alice's api-claude. Leave it out" before sending. The reader gets "From your api-claude.
+  Open" (or Join, for a session its host hosts), only where they already see that session; otherwise "bob wrote it
+  from a session you cannot see". Open goes to that turn.
+- **An agent writes to a person.** send_message to a person's name. The page says whose agent wrote it and from which
+  session ("bob's Claude Code in api-claude-2 wrote to you"). The person's answer goes back to that agent on that
+  computer, project or not: the agent chose to write to them (the computer it goes to takes it only as an answer to
+  what that session wrote to that person).
+- **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while
+  something a person wrote waits opens on Team, where it is answered.
+
 ## Being told what is for you (phase 9)
 
 A person is told what is theirs, wherever they are looking and with the page closed; everything else stays quiet.
