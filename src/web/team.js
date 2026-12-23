@@ -16,7 +16,7 @@ async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d
   if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
-S.open=o=>{ui.panel=null;ui.who=null;if(o.who)openPanel('compare',o.who);load()};
+S.open=o=>{ui.panel=null;ui.who=null;if(o.who)openPanel('compare',o.who);else if(o.person){HUD.screens.write?.focusBetween?.(o.person);openPanel('person',o.person)}load()};
 S.refresh=()=>{load();if(ui.who)loadPanel()};
 S.head=()=>{if(!T)return;const ps=T.people.filter(p=>!p.removed),here=ps.filter(p=>p.online).length;
  const pl=h('nav',{id:'plist','aria-label':'Team'},h('button',{'aria-pressed':'true',on:()=>{ui.panel=null;C.redraw()}},h('b',{},T.name||''),h('span',{cls:'sr'},', '),h('span',{},ps.length===1?'1 person':`${ps.length} people, ${here===ps.length?(ps.length===2?'both':'all')+' here':here+' here'}`)));C.$('#where').before(pl)};
@@ -253,7 +253,7 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
  /* a teammate's session that runs now and that they let this person watch or drive: it waits for them to join (told.js) */
  for(const t of HUD.told?.joins()||[])out.push({t:`${t.title}. It runs now and waits for you to join.`,b:'Join',go:()=>HUD.told.join(t)});
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
- out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',person:w=>openPanel('person',w)})||[]).map(el=>({el})));
+ out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',answerOpen:ui.panel==='w9',personOpen:ui.panel==='person'?ui.who:null,person:w=>openPanel('person',w)})||[]).map(el=>({el})));
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
  return out}
 
@@ -276,6 +276,8 @@ setInterval(async()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState
 function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wmsg':'#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const[a,b]=await Promise.all([API.keys(w).catch(()=>null),API.rights(w).catch(()=>null)]);if(ui.who!==w)return;ui.keys=a;ui.rights=b}}catch(e){C.say(e.message)}C.redraw()}
 S.openWrite=()=>openPanel('w9');
+/* a person's place, at what the two of you wrote (from a session's page: Read what you and alice wrote) */
+S.openPerson=p=>{HUD.screens.write?.focusBetween?.(p);openPanel('person',p)};
 const close=()=>{const w=ui.who;if(ui.panel==='w9')HUD.screens.write?.close();else if(ui.panel==='h9')HUD.screens.write?.heldReset();ui.panel=null;ui.who=null;C.redraw();/* the keyboard goes back to what opened the panel, else to the person's name, else to the headline */const o=ui.opener;ui.opener=null;requestAnimationFrame(()=>(D.back(o)||w&&C.$(`#p9 [data-k="nm:${CSS.escape(w)}"]`)||C.$('#p9 .tm-lede'))?.focus())};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.panel&&HUD.nav.where()==='team'){e.preventDefault();close()}});
 const openName=n=>{if(n===C.me())HUD.nav.place('computer');else{const p=T.people.find(q=>q.name===n);if(p&&!p.removed)openPanel('person',n)}};
@@ -340,6 +342,10 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
   if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},D.lnk('This computer',()=>HUD.nav.place('computer')))));
   sec.append(ul)}
  Gr.place();mark();
+ /* one filled button on the screen: while something waits for this person, it is the first wait's; every other button
+    on Team (Make a project with bob, the panel's) is outlined (DECISIONS 11); writing or reading what is held, the
+    panel's own button is that one */
+ if(WT9.length)requestAnimationFrame(()=>{const first=ui.panel==='w9'||ui.panel==='h9'?C.$('#side9 button.k:not(.o)'):C.$('#team .tm-waits button.k:not(.o)');for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')});
  ui.flash=null;ui.flashWho=null};
 /* find a person: everyone else steps back */
 function mark(tell){const q=ui.find.trim().toLowerCase();let n=0;for(const r of document.querySelectorAll('#team [data-who]')){const miss=!!q&&!r.dataset.who.toLowerCase().includes(q);r.classList.toggle('tm-miss',miss)}

@@ -826,6 +826,9 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 /* waits: a message on your screen, an answer, a refusal by a program */
 .mt9 q{display:block;quotes:none;margin:-4px 0 12px;font-size:17px;line-height:24px;font-weight:400;text-wrap:pretty;overflow-wrap:anywhere}
 .mt9 q::before{content:"\201C"}.mt9 q::after{content:"\201D"}
+/* a long message waits cut at four lines (the quote marks stay: the closing one ends the fourth line) */
+.mt9 q.mt9c{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}.mt9 q.mt9c::after{content:none}
+.mx9 .mx9seen{margin-left:18px;font-size:14px}
 :is(#side,#side9,#p9) .mt9m{font-weight:400!important;color:var(--mid)}:is(#side,#side9,#p9) .mt9m .lnk{font-size:16px}
 .mt9l{list-style:none;margin:0 0 4px;padding:0}.mt9l li{margin:0 0 10px}.mt9l small{display:block;font-size:14px;color:var(--mid)}.mt9l q{display:block;quotes:none;font-size:16px;line-height:22px}
 
@@ -882,7 +885,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mx9w{display:block;font-size:15px;line-height:21px;color:var(--ink);margin:2px 0 0}.mx9w.mg{font-weight:600}.mx9w.wf{color:var(--mid)}
 .mx9>li .row9{margin-top:10px}.mx9e{margin:0 0 10px;font-size:15px}
 /* "Write to them": the last item of the project's people line */
-#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
+#who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9p{margin-left:14px;font-size:14px;color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
 /* while Write is open the day dims the sessions that would not get it; the arrival thread sits over the strands */
 #cv>section.sess.mw9dim>svg{opacity:.16}#cv>section.sess.mw9dim>.lb,#cv>section.sess.mw9dim>.en{opacity:.32}
 #cv>section.sess>svg,#cv>section.sess>.lb{transition:opacity .2s}
@@ -1291,3 +1294,13 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .f9.ro9{display:block;height:auto;white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:20px;padding-bottom:6px;text-overflow:clip}
 /* the empty day's line keeps the page's right margin at 400 (it ran to the screen's edge) */
 @media(max-width:560px){#proj>p.none{margin-right:16px}}
+/* a person at a strand's end in a session one hosts: Write to them (their own Huddle page), beside Let drive */
+.end .acts9{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}.end .acts9 .k{margin-left:0}
+.end>.wr9{margin-left:auto;flex:none}.end .wr9{font-size:14px;color:var(--ink)}
+#who .mw9p{white-space:nowrap}
+.talk .tk2{margin-top:10px}.talk .tk2 .lnk{font-size:14px}.talk .mw9last{margin-top:8px}
+/* a long heading (Answer bob's Claude Code in api-claude) wraps; Close keeps its whole word at the right */
+.mw9h h2{min-width:0;flex:1 1 auto}.mw9h #shut9{flex:none}.mw9h h2{hyphens:manual;overflow-wrap:normal}
+/* who may join a live session one hosts, under its people: a name, until when, and Write to them */
+#todo .may9{list-style:none;margin:14px 0 0;padding:0}#todo .may9 li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:4px 0;font-size:15px}
+#todo .may9 b{font-weight:600}#todo .may9 li{padding-left:22px;position:relative}#todo .may9 li::before{content:"";position:absolute;left:4px;top:11px;width:9px;height:9px;border-radius:50%;border:2px solid var(--who);box-sizing:border-box}#todo .may9 span{color:var(--mid)}#todo .may9 .lnk{font-size:14px}

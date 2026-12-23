@@ -384,15 +384,16 @@ function hostEnd(M,p){const Hh=M.Hh,d=Hh?.driver?.person,l=M.lanes.find(x=>x.p==
   return{phrase:Hh?(d?'host it':M.ht?'host it and drive again':'host it and drive'):M.agentEnd?'ended it':'drive',d:!d}}
  /* who may come in: whether they follow it now, in two or three words; until when is said in the column */
  if(l.follow)return{phrase:`follows, since ${hm(l.from)}`};
- if(l.may)return{phrase:l.may==='host'?'may join, not in it now':'may follow, not watching now',off:1};
- if(l.to)return{phrase:`was in it ${hm(l.from)} to ${hm(l.to)}`,off:1};
+ /* a person: written to on their own Huddle page, with this session as the place (Join, where they may) */
+ const wr=HUD.screens.write?.toPerson?D.lnk(`Write to ${p}`,()=>HUD.screens.write.toPerson(p,(M.s?.projects||[])[0]||null,'',{session:M.sid}),{cls:'lnk wr9'}):null;
+ if(l.may)return{phrase:l.may==='host'?'may join, not in it now':'may follow, not watching now',off:1,act:wr};
+ if(l.to)return{phrase:`was in it ${hm(l.from)} to ${hm(l.to)}`,off:1,act:wr};
  if(d===p)return{phrase:`drives until ${hm(Hh.driver.until)}`,d:1,act:btn('Take back',()=>take(M),'k o s')};
  const md=Hh?.may_drive?.find(x=>x.person===p),was=M.drive.filter(([,q])=>q===p),w1=was.at(-1),w2=w1&&(M.drive.find(([t,q])=>t>w1[0]&&q!==p)?.[0]||M.now);
  const act=!Hh||Hh.driver||UI.pick?.sid===M.sid&&UI.pick.p===p?null:md&&!md.why?btn(`Let ${p} drive`,()=>{UI.pick={sid:M.sid,p,min:60};UI.err=null;UI.msg.delete(M.sid);C.redraw()},'k o s'):null;
  /* with its pill the end keeps to two words, whole: since when stands in the column */
- /* a guest is a person: with nothing else to do here, writing to them, on their own Huddle page, from this session */
- const wr=!act&&HUD.screens.write?.toPerson?btn(`Write to ${p}`,()=>HUD.screens.write.toPerson(p,null,'',{session:M.sid}),'k o s'):null;
- return{phrase:was.length||act||M.now-l.from>=10*MIN?'can suggest':`since ${hm(l.from)}, can suggest`,act:act||wr}}
+ /* a guest is a person: writing to them, on their own Huddle page, from this session, beside Let drive (not instead) */
+ return{phrase:was.length||act||M.now-l.from>=10*MIN?'can suggest':`since ${hm(l.from)}, can suggest`,act:act&&wr?h('div',{cls:'acts9'},wr,act):act||wr}}
 function guestEnd(M,p){const{host,j,F}=M,dr=j?.driver,l=M.lanes.find(x=>x.p===p);if(!l)return null;const hosted=M.s?.hosted&&!(j&&j.joined===false&&/stopped hosting|hosting ended/.test(j.why||''));
  const le=liveEnd(M);if(p===host&&le)return{phrase:/ ended it$/.test(le.why)?`ended it at ${hm(le.at)}`:`hosted it until ${hm(le.at)}`,off:1};
  if(p===host)return{phrase:j?.joined?(dr&&dr!==host?'hosts it':'hosts it and drives'):M.lost?`not reached since ${hm(M.lost)}`:hosted?'hosts it':M.s?.end?`ended it at ${hm(M.s.end)}`:'drives',d:!dr||dr===host,off:!!M.lost};
@@ -418,6 +419,8 @@ function followedBy(s){const out=[];if(!s)return out;for(const g of gaveWatch(s)
    over; or a teammate's this person joined, follows, or may watch in full */
 S._dbg=()=>({F:[...FOL.values()].map(F=>({content:F.content.map(c=>({...c,output:String(c.output??"").slice(0,80),input:String(c.input??"").slice(0,80)})),evs:F.events,p:F.person,sid:F.sid,on:F.on,ended:F.ended,ev:F.events.length,lost:F.lostAt})),sid:UI.sid});
 S.joined=sid=>!!joinedOf(sid)?.joined;
+/* who may join a session of this person's that Huddle runs live, and is not in it (the live page lists them, each with Write) */
+S.mayJoin=sid=>(hostedOf(sid)?.may_join||hostableOf(sid)?.may_join||[]).map(m=>({person:m.person,until:m.until}));
 S.takes=sid=>{if(!sid)return false;/* one's own live session that just ended here: the live page says how it ended, and offers to go live again */if(C.liveEnd?.(sid)?.role==='host')return false;if(said(sid)?.kind==='ended-left')return true;const s=sessOf(sid);if(!H&&s?.mine&&!s.live)hloop();/* asked before Huddle said what it hosts: ask now, not after the fonts */if(!s&&!leftOf(sid)&&!joinedOf(sid))return false;if(s?.live||C.live?.(sid))return false;
  if(s&&s.mine)return!!(hostedOf(sid)||hostableOf(sid)||haltOf(sid)||leftOf(sid)||MEM.last.has(sid));
  if(leftOf(sid)||haltOf(sid))return true;

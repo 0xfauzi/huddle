@@ -234,6 +234,8 @@ HUD.api={
  refused:since=>get('/api/write/refused',since?{since}:{}),
  /* the person saw a message that asked to be shown on their screen, or was written to them */
  seen:id=>post('/api/write/seen',{id}),
+ /* a page of the person's drew these messages written to them: their writers hear it once */
+ writeShown:ids=>post('/api/write/shown',{ids}),
 
  /* ---- routes the session drawing uses (src/daemon/web.rs), unchanged ---- */
  view:(since,session)=>get('/api/view',{since,session}),
