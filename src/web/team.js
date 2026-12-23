@@ -273,9 +273,12 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  for(const r of M.ropes)if(r!==mine&&r.end==null){const w=r.members.filter(m=>!m.left).map(m=>m.name);grey.push(`${C.list(w)} ${w.length===1?'is':'are'} in ${r.label}.`)}
  const inRope=p=>M.ropes.some(r=>r.end==null&&r.members.some(m=>m.name===p.name&&!m.left));
  const alone=ps.filter(p=>p.solos.some(s=>s.end==null)&&!inRope(p)),busy=ps.filter(p=>p.solos.length&&!inRope(p));
- if(alone.length===1)grey.push(`${alone[0].name} works in ${alone[0].solos.find(s=>s.end==null).label}.`);
- else if(alone.length===2){const[a,b]=alone.map(p=>p.solos.find(s=>s.end==null).label);
-  grey.push(a===b?`${alone[0].name} and ${alone[1].name} work in ${a}.`:`${alone[0].name} works in ${a}, ${alone[1].name} in ${b}.`)}
+ /* the sessions someone works in now, by name: two of one name are said as two */
+ const inW=p=>{const L=p.solos.filter(s=>s.end==null).map(s=>s.label),u=[...new Set(L)];return u.length===1&&L.length>1?`two sessions called ${u[0]}`:C.list(u)};
+ if(alone.length===1)grey.push(`${alone[0].name} works in ${inW(alone[0])}.`);
+ else if(alone.length===2){const[a,b]=alone.map(inW);
+  /* two people's sessions of one name are two sessions, never one they share (they would be in one braid) */
+  grey.push(a===b&&alone.every(p=>p.solos.filter(s=>s.end==null).length===1)?`${alone[0].name} and ${alone[1].name} each work in their own ${a}.`:`${alone[0].name} works in ${a}, ${alone[1].name} in ${b}.`)}
  else if(alone.length>2)grey.push(`${capital(num(busy.length))} more ${busy.length===1?'person works':'people work'} in your projects today.`);
  const away=ps.filter(p=>!p.online&&p.last&&p.last>=K.midnight(M.now)).sort((a,b)=>b.last-a.last)[0];
  if(away&&!big)grey.push(`${away.name} has been away since ${hm(away.last)}.`);
