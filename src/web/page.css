@@ -537,6 +537,25 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 .cnt9{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:4px}.cnt9 small{font-size:13px;color:var(--mid);white-space:nowrap}
 /* a question of the agent's, as someone who cannot answer it sees it: the choices, plainly */
 ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9 li{font-size:15px;line-height:20px;padding-left:14px;border-left:2px solid var(--invmid);color:var(--inv)}
+/* what an agent wrote: code in its own type, lists as lists, a fenced block as a block (md() in page.js) */
+.ic{font-family:Spline,ui-monospace,monospace;font-size:.88em;font-variant-ligatures:none;letter-spacing:0}
+.said ul.md,.said ol.md{margin:0 0 12px;padding-left:20px}.said li{margin:0 0 4px}.open .said.full li{font-size:16px;line-height:24px}
+.said pre.cb{font-size:13px;line-height:18px;margin:0 0 12px;padding:6px 0 6px 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:break-word}
+.plan.md9{margin:6px 0 18px;padding-left:0;font-size:15px;line-height:21px;max-height:34vh;overflow:auto}.plan.md9 p{margin:0 0 8px}
+.plan.md9 ol,.plan.md9 ul{margin:0 0 10px;padding-left:20px}.plan.md9 li{margin:0 0 4px}
+.plan.md9 pre.cb{font-size:13px;line-height:18px;margin:0 0 10px;padding:4px 0 4px 12px;border-left:2px solid var(--invmid);white-space:pre-wrap;overflow-wrap:break-word}
+/* long words break where they read (a <wbr> after / and between the words of a name), not inside a word */
+.ask b,.said,.said p,.ran b,.stop .cmd span,.stop h3{overflow-wrap:break-word}
+.ran b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* the folded turns, said above their columns, clear of the turn numbers */
+#lens{padding-bottom:34px;padding-right:18px;padding-top:14px}#lens>div.sum{width:min(340px,100%)}
+#lens .lr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-size:14px;line-height:20px;margin-top:3px}
+/* a guest's arrival: when they joined and what of before is here */
+.stop .cw9b p{color:var(--invmid)}.stop .cw9b{margin:4px 0 0}
+.cw9b{margin:14px 0 0;display:flex;gap:14px;align-items:baseline}.cw9b strong{font-size:26px;letter-spacing:.12em;font-weight:600}.cw9b p{margin:0;font-size:14px;line-height:19px;color:var(--mid)}
+/* narrow: a file's label stays on its line, clear of the marks under it; the whole path is its title */
+.sg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arr9{margin:0 0 0 22px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}.arr9 b{color:var(--ink);font-weight:600}
 
 
 /* ---------- the project day: later additions ---------- */
