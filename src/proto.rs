@@ -872,6 +872,18 @@ pub struct Message {
     /// a message for a machine whose presence says it takes files.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<Attachment>,
+    /// Where a person wrote it from on their page (a session, a turn of it), so that the one it goes to can open it with
+    /// the rights they already have. An engine from before it drops this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<MsgPlace>,
+}
+
+/// The place a message was written from: a session's activity id, and one of its turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MsgPlace {
+    pub session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
 }
 
 /// A small text file carried in a message.

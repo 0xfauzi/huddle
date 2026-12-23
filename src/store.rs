@@ -25,6 +25,9 @@ pub struct SessionSpan {
     pub turns: Vec<i64>,
 }
 
+/// A message of the person's own exchange: the message, its direction, when the person saw it, and its stage.
+pub type MineRow = (Message, String, Option<i64>, String);
+
 pub struct Store {
     db: Connection,
     inbox: PathBuf,
@@ -528,6 +531,8 @@ impl Store {
             // this machine was told of that session).
             ("from_session", "TEXT"),
             ("to_session", "TEXT"),
+            // Where a person wrote it from (`MsgPlace`, as JSON).
+            ("place", "TEXT"),
         ] {
             if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
@@ -562,7 +567,7 @@ impl Store {
         }
         self.db.execute(
             "INSERT OR IGNORE INTO mail_kept (id, dir, sender, recipient, body, reply_to, sent_at, stage, updated_at,
-             notify, files) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?9, ?10)",
+             notify, files, place) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7, ?9, ?10, ?11)",
             params![
                 m.id,
                 dir,
@@ -573,7 +578,8 @@ impl Store {
                 m.sent_at,
                 stage,
                 m.notify,
-                m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join("\n")
+                m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join("\n"),
+                m.place.as_ref().map(|p| serde_json::to_string(p).expect("a place serializes"))
             ],
         )?;
         // An answer from here: the message it answers was replied to.
@@ -591,8 +597,8 @@ impl Store {
     /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
         let mut st = self.db.prepare_cached(
-            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session FROM mail_kept
-             WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place
+             FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
         )?;
         let rows = st
             .query_map(params![since, until, limit as i64], |r| {
@@ -607,10 +613,83 @@ impl Store {
                     stage: r.get(7)?,
                     from_session: r.get(8)?,
                     to_session: r.get(9)?,
+                    place: r.get::<_, Option<String>>(10)?.and_then(|p| serde_json::from_str(&p).ok()),
                     ..Default::default()
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// One of this person's own computers says message `id`, written to the person, was seen or answered there: it is
+    /// here too, so it waits on neither.
+    pub fn mail_mine_fate(&self, id: &str, stage: &str, at: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+            params![id, at],
+        )?;
+        if stage == "replied" {
+            self.db.execute(
+                "UPDATE mail_kept SET stage = 'replied', updated_at = ?2 WHERE dir = 'received' AND id = ?1",
+                params![id, at],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// What this person wrote to someone from another computer of theirs, kept here too so that the exchange is whole
+    /// on each of their computers. Whether it is new here.
+    pub fn keep_mirror_sent(&self, m: &Message) -> Result<bool> {
+        let before = self.db.query_row("SELECT 1 FROM mail_kept WHERE id = ?1 AND dir = 'sent'", [&m.id], |_| Ok(()));
+        if before.optional()?.is_some() {
+            return Ok(false);
+        }
+        self.keep_copy(m, "sent", &m.to, "accepted")?;
+        Ok(true)
+    }
+
+    /// What was written to the person (`mine`, their mailbox `person/terminal`) and what they wrote to someone's
+    /// mailbox or in answer, from `since` on: for their other computers (`Daemon::fate_sync_for`). Each message, its
+    /// direction, when it was seen here, and its stage here.
+    pub fn mail_mine(&self, mine: &str, since: i64) -> Result<Vec<MineRow>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, seen_at, notify, place FROM mail_kept
+             WHERE sent_at >= ?2 AND (
+               (dir = 'received' AND (recipient = ?1 OR recipient LIKE ?1 || '@%'))
+               OR (dir = 'sent' AND (sender = ?1 OR sender LIKE ?1 || '@%')
+                   AND (recipient LIKE '%/terminal' OR recipient LIKE '%/terminal@%' OR reply_to IS NOT NULL)))
+             ORDER BY sent_at LIMIT 500",
+        )?;
+        let rows = st
+            .query_map(params![mine, since], |r| {
+                let m = Message {
+                    id: r.get(0)?,
+                    from: r.get(2)?,
+                    from_agent: None,
+                    from_repo: None,
+                    to: r.get(3)?,
+                    via: None,
+                    reply_to: r.get(5)?,
+                    body: r.get(4)?,
+                    wake: false,
+                    notify: r.get(9)?,
+                    sent_at: r.get(6)?,
+                    approval: None,
+                    files: Vec::new(),
+                    place: r.get::<_, Option<String>>(10)?.and_then(|p| serde_json::from_str(&p).ok()),
+                };
+                Ok((m, r.get(1)?, r.get(8)?, r.get(7)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// When the person saw each message written to them that they have seen, by id, from `since` on.
+    pub fn mail_seen_at(&self, since: i64) -> Result<HashMap<String, i64>> {
+        let mut st = self.db.prepare_cached(
+            "SELECT id, seen_at FROM mail_kept WHERE dir = 'received' AND seen_at IS NOT NULL AND sent_at >= ?1",
+        )?;
+        let rows = st.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
 
@@ -830,6 +909,16 @@ impl Store {
     }
 
     /// Who message `id` was sent to, as its receipt says.
+    /// Who sent `id` from here and to whom (both as stored), when it was sent from here.
+    pub fn receipt_ends(&self, id: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .db
+            .query_row("SELECT sender, recipient FROM sent_receipts WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?)
+    }
+
     pub fn receipt_recipient(&self, id: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT recipient FROM sent_receipts WHERE id = ?1", [id], |r| r.get(0)).optional()?)
     }
@@ -839,8 +928,10 @@ impl Store {
     pub fn receipt_fate(&self, id: &str, stage: &str) -> Result<()> {
         let keep: &[&str] = match stage {
             "replied" => &["replied"],
-            "handed_to_agent" => &["handed_to_agent", "replied"],
-            _ => &["handed_to_agent", "replied", "rejected"],
+            // Seen by the person it was written to (their own mailbox): only an answer comes after.
+            "seen" => &["seen", "replied"],
+            "handed_to_agent" => &["handed_to_agent", "replied", "seen"],
+            _ => &["handed_to_agent", "replied", "rejected", "seen"],
         };
         let keep = keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
         self.db.execute(
@@ -1003,6 +1094,12 @@ impl Store {
             "INSERT OR REPLACE INTO outbox (id, target, msg, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![m.id, target, serde_json::to_string(m)?, m.sent_at],
         )?;
+        Ok(())
+    }
+
+    /// An undelivered message goes to another machine instead (another computer of the same person).
+    pub fn outbox_retarget(&self, id: &str, target: &str) -> Result<()> {
+        self.db.execute("UPDATE outbox SET target = ?2 WHERE id = ?1", params![id, target])?;
         Ok(())
     }
 
@@ -2383,6 +2480,7 @@ fn message(r: &Row) -> rusqlite::Result<Message> {
         sent_at: r.get(9)?,
         approval: r.get::<_, Option<String>>(10)?.and_then(|a| serde_json::from_str(&a).ok()),
         files: Vec::new(),
+        place: None,
     })
 }
 
@@ -2793,6 +2891,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         store.insert(&mut to("1", "gone"), false).unwrap();
         store.insert(&mut to("2", "recent"), false).unwrap();
@@ -2868,6 +2967,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         }
     }
 
@@ -3389,6 +3489,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: vec![file("notes.md", "# notes\n"), file("run.log", "ok\n")],
+            place: None,
         }
     }
 

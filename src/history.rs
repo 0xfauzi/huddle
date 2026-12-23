@@ -1148,6 +1148,12 @@ pub struct MessageView {
     /// It asked to be shown on the person's screen (`--notify`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notify: bool,
+    /// Where a person wrote it from on their page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::proto::MsgPlace>,
+    /// Written to this person (their own mailbox): when they saw it, on any of their computers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1182,6 +1188,9 @@ pub struct Shown {
     pub reply_to: Option<String>,
     /// The message of this person's it answers, where the view has it.
     pub answers: Option<Answered>,
+    /// Where its writer wrote it from on their page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::proto::MsgPlace>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

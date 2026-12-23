@@ -872,6 +872,15 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .mh9f{display:block;font-size:13px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}
 .mt9a{display:block;font-size:14px;line-height:19px;color:var(--mid);margin:-6px 0 8px}.mt9a q{display:inline;font-size:14px;margin:0;quotes:none}
 .mt9f{display:block;font-size:13px;color:var(--mid);margin:-8px 0 10px}
+/* what two people wrote to each other, on the person's place: each message on its writer's rule (as a message quoted in
+   Answer), and under each of yours your line to their Huddle page, as far as it went */
+.mx9{list-style:none;margin:0 0 8px;padding:0}.mx9>li{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:0 0 18px}
+.mx9>li>small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.mx9>li>small b{color:var(--ink);font-weight:600}
+.mx9>li>p{margin:4px 0 0;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+.mx9>li>small.mono{font-size:13px;margin-top:4px}.mx9p{margin-top:6px}.mx9p .lnk{font-size:14px}
+.mx9r{position:relative;height:22px;margin:6px 0 0}.mx9g{position:absolute;left:-19px;top:0;overflow:visible}
+.mx9w{display:block;font-size:15px;line-height:21px;color:var(--ink);margin:2px 0 0}.mx9w.mg{font-weight:600}.mx9w.wf{color:var(--mid)}
+.mx9>li .row9{margin-top:10px}.mx9e{margin:0 0 10px;font-size:15px}
 /* "Write to them": the last item of the project's people line */
 #who .mw9go .lnk{font-size:15px;color:var(--ink);text-decoration-color:var(--ink)}#who .mw9go .lnk.on{text-decoration-thickness:2px}
 /* while Write is open the day dims the sessions that would not get it; the arrival thread sits over the strands */

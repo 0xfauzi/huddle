@@ -60,8 +60,9 @@ pub struct SendArgs {
     /// Reuse this key when retrying the same message after a lost response. A new key sends a new message.
     #[serde(default)]
     pub idempotency_key: Option<String>,
-    /// "person/session@machine" from list_team; a reply goes to the message's from (with notify, `to` may be your
-    /// user's name).
+    /// "person/session@machine" from list_team for an agent session; a person's name (your own user's or a
+    /// teammate's) for the person themselves: it shows on their Huddle page, never to their agents, and says which
+    /// agent of whose wrote it. A reply goes to the message's from.
     pub to: String,
     /// The message, with the point in the first line.
     pub message: String,
@@ -238,7 +239,8 @@ impl ReasonNetworkMcp {
         Ok(self.finish(&key, res, true).await)
     }
 
-    #[tool(description = "Send a message to one teammate's agent session, optionally with small text files.")]
+    #[tool(description = "Send a message to one teammate's agent session, or to a person (by their name: it shows \
+                          on their Huddle page), optionally with small text files.")]
     async fn send_message(
         &self,
         Parameters(a): Parameters<SendArgs>,

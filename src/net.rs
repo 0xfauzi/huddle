@@ -3072,6 +3072,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         assert_eq!(tag(&Wire::Msg { msg }), "msg");
         let g = crate::grant::Grant {
