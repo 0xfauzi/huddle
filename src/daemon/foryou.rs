@@ -295,9 +295,11 @@ impl Daemon {
                     let who = person_of(&w.from).to_string();
                     let (tool, what) = w.text.split_once(':').unwrap_or((&w.text, ""));
                     // the session by its name (its address names only the agent), and the command itself
-                    let name = label(&w.session).unwrap_or_else(|| w.from.split_once('/').map_or("", |x| x.1).to_string());
+                    let name =
+                        label(&w.session).unwrap_or_else(|| w.from.split_once('/').map_or("", |x| x.1).to_string());
                     let what = util::one_line(what.trim().trim_start_matches("$ "), 120);
-                    let does = if what.is_empty() { format!("wants to use {tool}") } else { format!("wants to run {what}") };
+                    let does =
+                        if what.is_empty() { format!("wants to use {tool}") } else { format!("wants to run {what}") };
                     out.push(
                         Thing::new(
                             format!("approval:{}", w.id),
