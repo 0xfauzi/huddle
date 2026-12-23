@@ -224,8 +224,8 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm,go}));
  return sec}
 /* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
-   new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Huddle says
-   what it is when the session starts there */
+   new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks
+   Huddle what it holds */
 function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(!FR){box.append(D.say('Reading the folders\u2026','m'));return box}
  if(FR.error)box.append(D.bad(FR.error));
@@ -234,7 +234,7 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
- const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'or type the full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
+ const typed=D.field('sm mono','Another folder, as its full path',{placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
  const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];
  const said=ck&&!ck.error?(ck.wait?`Checking ${ck.path}\u2026`:ck.repo?(repos.includes(ck.repo)?`${ck.path} holds ${ck.repo}, a repository of ${P.name}.`:`${ck.path} holds ${ck.repo}, which is not a repository of ${P.name}: its session would not show here.`):`${ck.path} is a folder here, with no repository Huddle knows by its remote: its session would belong to no project.`):'';
