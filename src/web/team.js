@@ -81,7 +81,7 @@ function ropesOf(V,names,now,m0){const out=[];
   const mk=(st.marks||[]).filter(m=>(m.kind==='joined'||m.kind==='left')&&names.has(m.person)&&m.person!==s.person).sort((a,b)=>a.at-b.at);
   if(!mk.some(m=>m.kind==='joined'))continue;
   const mem=new Map([[s.person,{name:s.person,joined:s.start}]]);
-  for(const m of mk){const e=mem.get(m.person);if(m.kind==='joined'){if(!e)mem.set(m.person,{name:m.person,joined:m.at});else delete e.left}else if(e)e.left=m.at}
+  for(const m of mk){const e=mem.get(m.person);if(m.kind==='joined'){if(!e)mem.set(m.person,{name:m.person,joined:m.at});else if(e.left!=null){/* back after leaving: "since" is the latest join, the time away is kept */(e.away||(e.away=[])).push([e.left,m.at]);e.since=m.at;delete e.left}}else if(e)e.left=m.at}
   const drive=[[s.start,s.person],...(st.drivers||[]).map(([at,g])=>[at,g&&mem.has(g)?g:s.person])].sort((a,b)=>a[0]-b[0]);
   for(const e of mem.values())if(e.name!==s.person)e.watch=!drive.some(d=>d[1]===e.name);
   const until={},grant={};for(const g of ACC?.grants||[])if(g.right==='drive'&&g.live&&(!g.session||g.session===s.id)){const who=g.given?g.grantee:g.got?C.me():null;if(who&&mem.has(who)){until[who]=g.expires_at;if(g.given)grant[who]=g.id}}
@@ -163,7 +163,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   const m=r.members.find(q=>q.name===p.name);
   if(drv===p.name&&p.name!==r.host){d=`${p.me?'drive':'drives'} since ${hm(at)}`;dt='drives'}
   else if(p.name===r.host){d=p.me?`host ${r.label}`:`hosts ${r.label}`;dt=p.me?'host':'hosts'}
-  else{d=`${m.watch?p.me?'watch':'watches':'in it'} since ${hm(m.joined)}`;dt=m.watch?'watches':'in it'}}
+  else{d=`${m.watch?p.me?'watch':'watches':'in it'} since ${hm(m.since||m.joined)}`;dt=m.watch?'watches':'in it'}}
  /* a team's first days: when each came in, as long as no one shares a session yet */
  else if(M.young&&p.joined&&p.online&&!M.ropes.length&&!fresh){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';/* who started the team is the one nobody let in; everyone else joined, you too */d=!p.by?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`;dt='here'}
  else if(live.length){const L=live[live.length-1];/* "in" the session this page sees, never "alone": others may be in it whom this computer is not shown */d=`in ${L.label||'a session'} since ${hm(L.start)}`;dt='in a session';

@@ -370,8 +370,8 @@ impl Daemon {
         }
     }
 
-    /// The connection `conn` closed: hosting through it ends, and a join tied to it leaves.
-    pub(super) fn joined_conn_closed(&self, conn: u64) {
+    /// The connection `conn` closed: hosting through it ends, and a join tied to it leaves (true when one did).
+    pub(super) fn joined_conn_closed(&self, conn: u64) -> bool {
         let ended: Vec<String> = {
             let st = self.joined.lock().unwrap();
             st.hosted.values().filter(|h| h.conn == conn).map(|h| h.session.clone()).collect()
@@ -387,10 +387,12 @@ impl Daemon {
                 _ => None,
             }
         };
+        let was = left.is_some();
         if let Some(g) = left {
             self.send_joined(&g.origin, None, Wire::JoinLeave { session: g.session.clone() });
             self.joined_changed.notify_waiters();
         }
+        was
     }
 
     /// The session `key` ended here: so does hosting it.

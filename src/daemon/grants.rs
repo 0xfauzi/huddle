@@ -128,15 +128,19 @@ pub(super) fn page_name(
     }
 }
 
-fn explain(right: Right, grantee: &str) -> String {
+fn explain(right: Right, grantee: &str, one: bool) -> String {
+    // one session, or every session of the project: the words say which
+    let those = if one { "that session" } else { "those sessions" };
     match right {
         Right::WatchFull => format!(
-            "Watch in full: {grantee} sees the prompts, commands, file edits and tool output of those sessions as they \
-             happen, including any secrets in them. Huddle keeps none of it on disk. While you host a session, \
-             guests also see Claude's replies in it."
+            "Watch in full: {grantee} sees the prompts, commands, file edits and tool output of {those} as they \
+             happen, including any secrets in them. While you host {}, {grantee} can join it and also sees \
+             the agent's replies in it; {grantee}'s Huddle keeps what they saw there for as long as their computer keeps \
+             the turns of sessions they were in (30 days unless they changed it).",
+            if one { "it" } else { "one of them" }
         ),
-        Right::Approve => format!("Approve commands: {grantee} may answer approval requests from those sessions."),
-        Right::Drive => format!("Drive: {grantee} may send prompts into those sessions."),
+        Right::Approve => format!("Approve commands: {grantee} may answer approval requests from {those}."),
+        Right::Drive => format!("Drive: {grantee} may send prompts into {those}."),
     }
 }
 
@@ -245,7 +249,7 @@ impl Daemon {
                      with `{CLI} revoke`.",
                     hhmm(had.expires_at),
                     hhmm(until),
-                    explain(right, grantee),
+                    explain(right, grantee, plan.session.is_some()),
                     machines.join(", ")
                 ),
             };
@@ -259,7 +263,7 @@ impl Daemon {
                  with `{CLI} revoke`.",
                 duration(plan.minutes),
                 hhmm(until),
-                explain(right, grantee),
+                explain(right, grantee, plan.session.is_some()),
                 machines.join(", ")
             ),
         }
@@ -289,6 +293,11 @@ impl Daemon {
         let now = util::now_ms();
         let v = self.view(Some(now - 14 * 86_400_000), None, None).ok()?;
         let s = v.sessions.into_iter().find(|s| s.id == id)?;
+        // A labelled session is named in full, as the project day, the session and the header name it: "api" for
+        // both api-claude and api-claude-2 would leave the person to guess which one the window is about.
+        if !s.label.trim().is_empty() {
+            return Some(s.label.trim().to_string());
+        }
         Some(page_name(&s.label, &s.agent, s.repo.as_deref(), s.line.as_ref(), &s.files))
     }
 
