@@ -258,7 +258,7 @@ impl Daemon {
         if let Some(w) = self.give_why_not(to, session.as_deref(), project.as_deref(), minutes) {
             return reply_json(json!({ "error": w.words, "why": w.kind }));
         }
-        match self.grant_issue(to, right, session, project, minutes) {
+        match self.grant_issue_from_page(to, right, session, project, minutes) {
             Ok(c) => reply_json(json!({ "confirm": c })),
             Err(e) => said_no(e),
         }
