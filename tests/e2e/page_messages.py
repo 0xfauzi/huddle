@@ -25,7 +25,7 @@ Parts (side by side):
 - claude: bob writes from his page's Write panel to alice's real Claude Code session; it is given to it, it answers bob with
   Huddle's send_message, and bob's page has the answer.
 """
-import json, os, re, subprocess, sys, threading, time, urllib.request, uuid
+import json, os, re, shutil, subprocess, sys, threading, time, urllib.request, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Part, Step, team_cli, checkout, until, text_of, BIN
@@ -724,3 +724,6 @@ if __name__ == "__main__":
     if bad or len(done) < len(want):
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

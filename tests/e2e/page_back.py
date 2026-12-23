@@ -512,8 +512,10 @@ if __name__ == "__main__":
         t.join()
     res = [r for P in out.values() if P for r in P.results]
     bad = [n for n, ok in res if not ok]
-    print(f"\n{len(res) - len(bad)}/{len(res)} checks passed" + (f"; failed: {bad}" if bad else ""), flush=True)
-    if not bad:
+    stopped = [n for n in names if not out.get(n)]  # an unknown part, or one that stopped with an error before its checks
+    print(f"\n{len(res) - len(bad)}/{len(res)} checks passed" + (f"; failed: {bad}" if bad else "")
+          + (f"; did not run: {stopped}" if stopped else ""), flush=True)
+    if not bad and not stopped:
         import shutil
         shutil.rmtree(S.TOP, ignore_errors=True)
-    sys.exit(1 if bad else 0)
+    sys.exit(1 if bad or stopped else 0)

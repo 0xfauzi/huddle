@@ -902,3 +902,6 @@ if __name__ == "__main__":
     if bad or len(done) < len(want):
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(ps.TOP, ignore_errors=True)

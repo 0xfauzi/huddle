@@ -17,7 +17,7 @@ Parts (side by side):
   same right for less time than is left opens no window.
 - live, alone, words, older, claude: see each part. days: bob's days counted as the Team strip draws them, today too.
 """
-import json, os, random, re, subprocess, sys, threading, time, uuid
+import json, os, random, re, shutil, subprocess, sys, threading, time, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Step, team_cli, checkout, until, text_of, BIN
@@ -479,4 +479,8 @@ if __name__ == "__main__":
     bad = [(p.name, n) for p in out.values() for n, ok in p.results if not ok]
     total = sum(len(p.results) for p in out.values())
     print(f"{total - len(bad)}/{total} checks passed in {time.time() - S.T0:.0f} s")
-    sys.exit(1 if bad or len(out) < len(names) else 0)
+    if bad or len(out) < len(names):
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

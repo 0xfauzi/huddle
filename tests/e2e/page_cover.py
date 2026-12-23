@@ -25,7 +25,7 @@ gate: he allows, refuses with a note, and lets one time out. Nothing is written 
 `HUDDLE_COVER_SERVE=1 python3 tests/e2e/page_cover.py` builds the week and leaves the daemons running, printing
 how to run each person's commands, until the file it names is deleted (for looking at the page by hand).
 """
-import datetime, functools, json, os, pty, random, re, select, subprocess, sys, threading, time
+import datetime, functools, json, os, pty, random, re, select, shutil, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S  # noqa: E402
@@ -721,4 +721,8 @@ if __name__ == "__main__":
         t.join()
     bad = [n for P in done for n, ok in P.results if not ok]
     print(f"{sum(len(P.results) for P in done) - len(bad)} passed, {len(bad)} failed", flush=True)
-    sys.exit(1 if bad else 0)
+    if bad or len(done) < len(want):  # a part that stopped with an error has no results: it failed too
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)
