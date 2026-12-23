@@ -394,7 +394,7 @@ def part_week():
     try:
         world(P)
         P.open_huddle("alice")
-        P.see("alice", "This week", ms=30000)
+        P.see("alice", "Before today", ms=30000)
         check_week(P)
         # dave is in the team but not in api
         link = re.search(r"hd1-\S+", P.cli("alice", "link"))
@@ -560,17 +560,23 @@ def part_claude():
         P.check("... and runs a command for her", "lib.rs" in out, out[-600:])
         P.open_huddle("alice")
         P.click("alice", "Project", within="Zoom", withinRole="navigation")
-        P.see("alice", "This week", ms=30000)
-        P.click("alice", "Last week", exact=True)
+        P.see("alice", "Before today", ms=30000)
+        # Huddle on alice's computer began today: Before today says so, its links still open those days
+        t = P.text("alice")
+        P.check("Before today says Huddle here began today, so it knows nothing of last week or yesterday",
+                "Huddle on this computer began on" in t and "so it knows nothing of last week or yesterday" in t, t[:1500])
+        P.click("alice", "last week", exact=True)
         until(lambda: "Reading " not in P.text("alice"), 40)
+        P.check("... and last week says it cannot know, not that nobody worked",
+                "does not know what last week came to" in P.text("alice") and "Nobody worked" not in P.text("alice"),
+                P.text("alice")[:800])
         P.click("alice", "Which days:", loose=True)
         P.click("alice", "Today", exact=True)
         until(lambda: "worked in api today" in P.text("alice"), 40)
         t = until(lambda: (lambda x: "Reading " not in x and x)(P.text("alice")), 40) or P.text("alice")
         want = "Add a function named double"
-        P.check("alice's evening in api is drawn close: what she asked her Claude Code stands over its moment, with "
-                "what it changed, in the lane of her Claude Code on mbp", want in t and "Changed lib.rs" in t
-                and "Your Claude Code" in t and "On mbp" in t, t[:1500])
+        P.check("alice's evening in api: what she asked her Claude Code stands under the lane's name (DECISIONS 32), "
+                "with the file it changed", want in t and "lib.rs" in t and "Your Claude Code" in t, t[:1500])
         P.check("... busy for minutes, as Huddle logged it, not rounded up to the drawing's steps",
                 re.search(r"worked in api today: [1-5] minutes?[,.]", t), t[:400])
         d = api(P, "alice", "HUD.api.sum('api',HUD.time.midnight(Date.now()),Date.now()+60000)").get("ok") or {}
@@ -583,18 +589,20 @@ def part_claude():
         P.click("alice", "All of this week", exact=True)
         until(lambda: "worked in api this week, all of it today" in P.text("alice"), 40)
         t = P.text("alice")
-        P.check("the week, all of it today, is drawn as today: the same asks over their moments",
-                want in t and "Changed lib.rs" in t, t[:1500])
+        P.check("the week, all of it today, is drawn as today: the same words under the lane's name",
+                want in t and "lib.rs" in t, t[:1500])
         P.shot("alice", "week")
-        P.click("alice", "You asked Claude Code at", loose=True)
+        # all of it one press away: the lane, then its session
+        P.click("alice", "Your Claude Code, " + want, loose=True)
+        P.click("alice", "Open the session", exact=True)
         P.see("alice", ask, ms=20000)
         P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
                 P.text("alice")[:1200])
         # bob's page draws alice's session too, as her Claude Code with what it changed: her prompts stay on her computer
         P.open_huddle("bob")
         P.click("bob", "Project", within="Zoom", withinRole="navigation")
-        P.see("bob", "This week", ms=30000)
-        P.click("bob", "Last week", exact=True)
+        P.see("bob", "Before today", ms=30000)
+        P.click("bob", "last week", exact=True)
         until(lambda: "Reading " not in P.text("bob"), 40)
         P.click("bob", "Which days:", loose=True)
         P.click("bob", "Today", exact=True)
