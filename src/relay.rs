@@ -102,6 +102,16 @@ pub fn team_key(t: &TeamState) -> String {
     t.founder.to_string()
 }
 
+/// The line that starts a relay server for the team with key `key`, where the team looks for it: at `relay`'s port
+/// when its address names one other than the relay's default (a relay behind a load balancer listens on the default).
+pub fn serve_line(key: &str, relay: Option<&str>) -> String {
+    let port = relay.and_then(|r| r.parse::<iroh::RelayUrl>().ok()).and_then(|u| u.port());
+    match port {
+        Some(p) if p != DEFAULT_PORT => format!("huddle relay serve --team {key} --listen 0.0.0.0:{p}"),
+        _ => format!("huddle relay serve --team {key}"),
+    }
+}
+
 /// Why a member list was not taken.
 #[derive(Debug, PartialEq)]
 pub enum Refused {
@@ -292,7 +302,12 @@ impl Gate {
             let n = g.teams.get(&roster.id).map_or(0, |t| t.state.active().count());
             if changed {
                 g.allowed = g.teams.values().flat_map(|t| t.state.active().map(|m| m.endpoint)).collect();
-                log(&format!("team {} lets {n} computer{} in", short(&roster.id), if n == 1 { "" } else { "s" }));
+                // Named by its key, as `--team` gave it (the founder's computer), not by its id, which no one typed.
+                log(&format!(
+                    "team {} lets {n} computer{} in",
+                    roster.founder.fmt_short(),
+                    if n == 1 { "" } else { "s" }
+                ));
             }
             n
         };
@@ -378,8 +393,24 @@ impl AccessControl for Gate {
         let id = r.endpoint_id();
         let mut g = self.0.lock().unwrap();
         if !g.lets_in(&id, crate::util::now_ms()) {
+            // Just after the relay started, no team has sent its member list yet: said so, not as a stranger.
+            let waiting: Vec<String> = g
+                .founders
+                .iter()
+                .filter(|f| !g.teams.values().any(|t| t.state.founder == **f))
+                .map(|f| f.fmt_short().to_string())
+                .collect();
             drop(g);
-            log(&format!("refused {}: {NOT_A_MEMBER}", id.fmt_short()));
+            let why = if waiting.is_empty() {
+                NOT_A_MEMBER.to_string()
+            } else {
+                format!(
+                    "not let in yet, waiting for the member list of team {} (a computer of the team sends it when it \
+                     finds the relay again)",
+                    waiting.join(", ")
+                )
+            };
+            log(&format!("refused {}: {why}", id.fmt_short()));
             return Access::Deny { reason: Some(NOT_A_MEMBER.into()) };
         }
         if g.connected.len() >= g.max_clients {
@@ -396,10 +427,6 @@ impl AccessControl for Gate {
     fn on_disconnect(&self, _id: EndpointId, connection: ConnectionId) {
         self.0.lock().unwrap().connected.remove(&connection);
     }
-}
-
-fn short(s: &str) -> &str {
-    &s[..s.len().min(10)]
 }
 
 /// How a relay is served.
@@ -706,6 +733,12 @@ pub fn trust() -> iroh_relay::tls::CaTlsConfig {
 /// computer outside the team is refused there), asked directly.
 pub async fn is_huddle(url: &str) -> bool {
     matches!(request(url, Method::GET, "/", Vec::new(), None).await, Ok((StatusCode::OK, b)) if b.starts_with(b"Huddle relay"))
+}
+
+/// Whether the relay at `url` answered with a certificate this computer does not trust (it answered: not "nothing
+/// there").
+pub async fn untrusted_certificate(url: &str) -> bool {
+    matches!(request(url, Method::GET, "/", Vec::new(), None).await, Err(e) if format!("{e:#}").contains("certificate"))
 }
 
 /// A request to the relay at `url`, directly: its status and (the start of) its body.
