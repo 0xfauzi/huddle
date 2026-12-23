@@ -563,6 +563,10 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 .rg-said{margin:0}
 .rg-give{width:440px;gap:14px}
 .rg-sent{margin:0}.rg-sent .pick{font-weight:600}
+/* targets: a short pick ("bob") and a link are pressed over a larger box than their words */
+.rg-sent .pick{position:relative}.rg-sent .pick::after{content:'';position:absolute;left:-6px;top:-4px;bottom:-4px;right:-6px;min-width:44px}
+.rg-give .lnk,.rg-acts .lnk,.rg-strip .lnk,.rg-h3 .lnk{padding-block:3px}
+@media (max-width:560px){.rg-sent .pick::after{top:-12px;bottom:-12px}}
 .rg-sent.s{font-size:17px;line-height:28px}
 .rg-give .bad{margin:0}.rg-give .row9{margin-top:0}.rg-give .wc{padding-top:0}
 .rg-stage .tm-axis{height:34px}
@@ -642,7 +646,7 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 .rg-rside .sent2 .m{color:var(--mid)}
 /* a record someone sent */
 .rg-drop{position:relative;margin-top:30px;max-width:1100px}
-.rg-drop .big{font-size:clamp(22px,2.2vw,30px);line-height:1.2;letter-spacing:-.025em;font-weight:500;margin:0 0 12px}
+.rg-drop .big{font-size:clamp(22px,2.2vw,30px);line-height:1.18;letter-spacing:-.025em;font-weight:500;margin:0 0 12px}
 .rg-drop .big label{cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--bar);text-underline-offset:6px}
 .rg-drop .big label:hover{text-decoration-color:var(--ink)}
 .rg-vt{position:relative;margin-top:26px;max-width:1100px}
@@ -671,6 +675,10 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 .rg-pr{position:absolute;transform:translateY(-50%);font:14px/20px Spline,monospace;white-space:nowrap}
 .rg-pr.out{color:var(--mid)}
 .rg-gh{fill:none;stroke:var(--life);stroke-width:1.5}
+.rg-pdone{margin:18px 0 6px}
+/* the heading takes the focus only to start the keyboard again from there: not a thing to press, so no ring */
+.rg-ph:focus{outline:none}
+#side .rg-as,#side9 .rg-as{font-size:15px;line-height:20px;color:var(--mid);margin:2px 0 6px}
 .rg-nw{white-space:nowrap}
 @media (max-width:520px){.rg-pd .rg-pn,.rg-pd .rg-pr{min-height:44px;min-width:44px;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;align-items:center}.rg-prow .lnk{display:inline-block;min-height:44px;line-height:44px}}
 .rg-pw{position:absolute;font-size:14px;line-height:20px;color:var(--mid);white-space:nowrap}

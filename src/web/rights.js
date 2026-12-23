@@ -122,10 +122,11 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
     the width), and only then does the clock start earlier */
  let T0=Math.max(M.since,first-pad),share=null;
  const need=T=>{let n=0;for(const t of items){const iss=t.g.issued_at;if(iss<M.since||t.g.state==='give'||narrow)continue;n=Math.max(n,(t.lw+18)*(now-T)/Math.max(1,iss-T)/futX)}return n};
- for(let k=0;k<6;k++){const n=need(T0),base=(now-T0)/(fut-T0);share=Math.max(.45,base,n);if(share<=.75)break;share=.75;T0=Math.max(M.since,T0-(now-T0)*.5)}
+ /* the past goes further back only when words need the room; a long past and a short future is a squeezed past, not an earlier start */
+ for(let k=0;k<6;k++){const n=need(T0),base=(now-T0)/(fut-T0);share=Math.min(.75,Math.max(.45,base,n));if(n<=.75)break;T0=Math.max(M.since,T0-(now-T0)*.5)}
  /* the clock starts at an even time */
  {const st=tick(Math.min(.75,share)*futX/Math.max(MIN,now-T0)),m=K.midnight(now)-86400000;T0=Math.max(M.since,Math.floor((T0-m)/st)*st+m)}
- const c=R.clock(0,futX,now,T0,fut,Math.min(.75,need(T0)>.75?.75:Math.max(.45,(now-T0)/(fut-T0),need(T0))));
+ const c=R.clock(0,futX,now,T0,fut,share);
  const svg=sv('svg',{width:Wd,height:10,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gTop=sv('g',{}),gHit=sv('g',{class:'rg-hits'});svg.append(gBack,gHair,gMid,gTop,gHit);
  const ax=h('div',{cls:'tm-axis'});stage.append(ax);R.axis(ax,c);
@@ -557,7 +558,7 @@ SR.draw=()=>{const sec=h('section',{id:'comp',cls:'rg-sec'}),RPd=RP.data,narrow=
   for(const[p,st]of marks){const r=p.getBoundingClientRect(),lh=parseFloat(getComputedStyle(p).lineHeight)||21,y=r.top-b.top+lh/2;
    if(st==='ok')svg.append(sv('circle',{cx:6,cy:y,r:3.2,style:`fill:${D.col(C.me())}`}));else if(st==='PROBLEM')svg.append(sv('rect',{x:3.5,y:y-9,width:5,height:18,rx:2.5,class:'tm-blk'}));else if(st==='unknown')svg.append(sv('circle',{cx:6,cy:y,r:3.8,class:'tm-ring',style:'stroke:var(--mid)'}));else svg.append(sv('circle',{cx:6,cy:y,r:1.8,style:'fill:var(--dot)'}))}});
  const side=h('div',{cls:'rg-rside'});grid.append(side);
- side.append(h('p',{cls:'sent2'},probs||unk?`${probs?C.plural(probs,'problem'):'No problem'}${unk?` and ${unk} that could not be checked`:''}. `:'Every check passed. ',h('span',{cls:'m'},probs&&unk?'The black marks are the problems; the ring, what could not be checked.':probs?`The black mark${probs>1?'s are the problems':' is the problem'}; the dots passed.`:unk?'The ring is what could not be checked.':'Each dot is a check that passed.')));
+ side.append(h('p',{cls:'sent2'},probs||unk?`${probs?C.plural(probs,'problem'):'No problem'}${unk?` and ${unk} that could not be checked`:''}. `:'Every check passed. ',h('span',{cls:'m'},probs&&unk?'The bars are the problems; the ring, what could not be checked.':probs?`The bar${probs>1?'s are the problems':' is the problem'}; the dots passed.`:unk?'The ring is what could not be checked.':'Each dot is a check that passed.')));
  side.append(h('p',{cls:'say m'},rm.length?`Taken out before you see it: ${C.list(rm.map(r=>`${what(r)} (${r.count===1?'once':r.count===2?'twice':r.count+' times'})`))}.${rm.some(r=>r.what==='home folder')?' Your home folder is written as ~.':''}`:'Nothing was taken out: no home folder, account name or email address was in it.'));
  if(RP.saved)side.append(D.done(`Saved as ${RPd.file} in your downloads.`),D.row(back()));
  else side.append(D.row(D.btn('Save the report',()=>{saveFile(RPd.file,RPd.text,'text/plain');RP.saved=Date.now();C.say(`Saved as ${RPd.file}.`);C.redraw()},'k o'),back()));
@@ -666,10 +667,12 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* read the project afresh each time its panel opens: a change made from another computer shows */
  if(PUside!==C.side()){PUside=C.side();queueMicrotask(()=>o.refresh())}
  if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,adding:false,addRepo:false,typed:''});PUfor=P.name}
- out.push(h('h2',{tabindex:-1},P.name));
+ out.push(h('h2',{tabindex:-1,cls:'rg-ph'},P.name));
+ /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
+ if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
  if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me));
- out.push(h('p',{cls:'as'},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
+ out.push(h('p',{cls:'as rg-as'},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
  out.push(projDraw(p,{can,ended,Wd:D.narrow()?Math.min(520,D.width()-32):352,refresh:o.refresh}));
  const pk=PU.pick,step=PU.step,reload=()=>{o.refresh();C.refetch(100)};
  /* a person or a computer picked on the drawing */
@@ -705,23 +708,23 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  if(step==='repo'){const r=PU.repo,cd=D.code('rpout');
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
   else{const lines=PU.lo.lines||[],first=String(lines[0]||'').replace(/^Take [^.]+\.\s*/,'');
-   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',PU.lo.window?[first,' ',...lines.slice(1).map(l=>l+' ')]:`Its sessions stop showing in ${P.name}. No rules before an agent acts stop counting on this computer.`),
-    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
- if(PU.said&&PU.said.repo)out.push(D.done(PU.said.t));
+   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`Take ${r} out?`),' ',PU.lo.window?[first,' ',...lines.slice(1).map(l=>l+' ')]:`Its sessions stop showing in ${P.name}. Nothing waited for anyone in it, so no rules go.`),
+    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpout')):D.row(PU.lo.window?D.win(D.btn('Take it out',()=>outRepo(P,r,o))):D.btn('Take it out',()=>outRepo(P,r,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent===r)?.focus())},'k o'))))}}
+ if(PU.said&&PU.said.repo)out.push(h('div',{cls:'rg-pdone'},D.done(PU.said.t)));
  out.push(h('h3',{},'Before an agent acts'),ended?D.say('Nothing waits any more: changes and commands run without asking anyone.','m'):o.gate(p,can));
  if(step==='end'){const cd=D.code('rpend'),others=p.people.filter(x=>x!==me);
   if(!PU.lo)out.push(D.say(PU.loErr||'Huddle reads what would stop counting\u2026','m'));
   else{const lines=PU.lo.lines||[],first=String(lines[0]||'').replace(/^End project [^.]+\.\s*/,'');
-   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`${C.list(others)} stop seeing its sessions, and you theirs.`:'No one else is in it.'} `,PU.lo.window?[first,' ',...lines.slice(1).map(l=>l+' ')]:'Nothing waited for anyone in it, so no rules go.'),
-    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn('End it',()=>endIt(P,o))):D.btn('End it',()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw()},'k o'))))}}
+   out.push(h('div',{cls:'sure'},h('p',{},h('b',{},`End ${P.name}?`),` ${others.length?`${C.list(others)} ${others.length===1?'stops':'stop'} seeing its sessions, and you theirs.`:'No one else is in it.'} `,PU.lo.window?[first,' ',...lines.slice(1).map(l=>l+' ')]:'Nothing waited for anyone in it, so no rules go.'),
+    cd?D.wcode(cd.code,'The window names the rules that go.',()=>D.hide('rpend')):D.row(PU.lo.window?D.win(D.btn('End it',()=>endIt(P,o))):D.btn('End it',()=>endIt(P,o)),D.btn('Keep it',()=>{PU.step=null;C.redraw();requestAnimationFrame(()=>[...document.querySelectorAll('#side button,#side9 button')].find(b=>b.textContent===`End ${P.name}`)?.focus())},'k o'))))}}
  else if(ended)out.push(D.say('What happened in it stays in each person\u2019s history and record. To share again, make a new project.','m'));
  else if(can)out.push(h('div',{cls:'mt3 rg-prow'},D.lnk(`End ${P.name}`,()=>openLoosen(P,null,o))));
  return out};
 async function openLoosen(P,repo,o){PU.step=repo?'repo':'end';PU.repo=repo;PU.lo=null;PU.loErr=null;PU.pick=null;PU.adding=false;PU.addRepo=false;C.redraw();
- try{PU.lo=await API.loosens(P.name,repo,!repo)}catch(e){PU.loErr=e.message}C.redraw();requestAnimationFrame(()=>C.$('#side .sure,#side9 .sure')?.scrollIntoView({block:'nearest'}))}
-async function outRepo(P,r,o){const done=()=>{PU.step=null;PU.said={repo:r,t:`${r} is out of ${P.name}.${PU.lo&&PU.lo.window?' Its sessions run their tool calls without asking anyone.':''}`};o.refresh();C.refetch(100);C.redraw()};
+ try{PU.lo=await API.loosens(P.name,repo,!repo)}catch(e){PU.loErr=e.message}C.redraw();requestAnimationFrame(()=>{const q=C.$('#side .sure,#side9 .sure');q?.scrollIntoView({block:'nearest'});q?.querySelector('button')?.focus({preventScroll:true})})}
+async function outRepo(P,r,o){const done=()=>{PU.step=null;PU.said={repo:r,t:`${r} is out of ${P.name}.${PU.lo&&PU.lo.window?' Its sessions run their tool calls without asking anyone.':''}`};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
  const x=await ask('rpout',API.projectRepo(P.name,r,false),async s=>{await o.refresh();const q=o.proj(P.name);if(q&&!q.repos.includes(r))done();else{PU.step=null;C.redraw()}});if(x.ok&&!x.confirm)done()}
-async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null;PU.ended={...snap,name:P.name,at:Date.now()};o.refresh();C.refetch(100);C.redraw()};
+async function endIt(P,o){const snap=o.proj(P.name);const done=()=>{PU.step=null;PU.ended={...snap,name:P.name,at:Date.now()};PU.headNext=Date.now();o.refresh();C.refetch(100);C.redraw()};
  const x=await ask('rpend',API.projectEnd(P.name),async s=>{await o.refresh();if(!o.proj(P.name)||s.state==='confirmed')done();else{PU.step=null;C.redraw()}});if(x.ok&&!x.confirm)done()}
 function projDraw(p,o){const{can,ended,Wd}=o,box=h('div',{cls:'rg-pd'+(ended?' rg-ended':'')}),me=C.me(),repoOut=PU.said&&PU.said.repo;
  const wait=(p.waiting||[]).map(w=>({n:w.machine,who:w.person,wait:true}));
