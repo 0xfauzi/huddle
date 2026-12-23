@@ -106,19 +106,25 @@ D.NEAR=10;/* closer than this (as most people see), two strands side by side nee
 D.PATTERNS=[null,{on:6,off:.8},{on:2.2,off:.8}];/* solid, long dashes, short dashes (in strand widths) */
 D.dist=(i,j)=>DISTN[i][j];
 /* order: names in the order they joined; parent: name -> who let them in. Returns name -> {c, pat}.
-   Each person takes a colour nobody has yet while one is left (so a team of twenty-five has twenty-five hues): the one
-   farthest (CIEDE2000, light and dark) from every colour already given, never a copy of one. Once all are taken, the
+   Each person takes a colour nobody has yet while one is left (so a team of twenty-five has twenty-five hues): the next
+   of D.NEXT (the prototype's order, each hue the farthest from those before it), never a copy of one. Once all are taken, the
    one used least, far from the two who joined just before and from whoever let them in. A neighbour
    still closer than NEAR gets a pattern the close neighbour does not have. */
 D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
  order.forEach((n,i)=>{const nb=[order[i-1],order[i-2],parent[n]].filter(x=>x&&out[x]);
   let best=fixed[n]??null;
-  /* while a colour is left that nobody has: the farthest from all those given (ties: the first in the palette) */
+  /* while a colour is left that nobody has: the next of D.NEXT nobody has, else the farthest from all those given */
+  if(best==null)best=D.NEXT.find(c=>!used[c])??null;
   if(best==null&&used.some(u=>!u)){let far=-1;const given=used.map((u,c)=>u?c:-1).filter(c=>c>=0);for(let c=0;c<NC;c++){if(used[c])continue;const m=given.length?Math.min(...given.map(g=>DE[c][g])):99;if(m>far+1e-9){far=m;best=c}}}
   if(best==null){let score=-1e9;for(let c=0;c<NC;c++){const mn=nb.length?Math.min(...nb.map(x=>DISTN[c][out[x].c]+(x===order[i-1]?0:4))):99,mc=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c])):99;
     const s=-used[c]*100+Math.min(mn,18)-(mc<2?4:0);if(s>score){score=s;best=c}}}
   used[best]++;let pat=0;const close=[order[i-1],parent[n]].filter(x=>x&&out[x]&&DISTN[best][out[x].c]<D.NEAR);if(close.length){const taken=new Set(close.map(x=>out[x].pat));pat=[1,2,0].find(p=>!taken.has(p))}
   out[n]={c:best,pat}});return out};
+/* The ninth person on takes the next hue nobody has, in the order the prototype's own distance rule gave them
+   (design3 tools/pal2.py: each the farthest from all before it), so that a team of twenty looks as agreed: hana red,
+   kim orchid, lena light blue, then deep teal, magenta, slate violet, rust, dark green, rose, olive, indigo, uma plum;
+   then the five found later. (A colour fixed to a person, the first eight, is never offered again.) */
+D.NEXT=[8,9,12,15,10,18,13,20,16,11,17,14,19,21,22,23];
 D.LOOK={};
 /* Each person's one colour, the same on every screen and on every teammate's page: given in the order people joined the
    team (the signed member list, the same on every computer), each far from the two who joined before and from whoever
@@ -284,7 +290,9 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
    /* going back to their row at the end mirrors coming in: a join curve when the lane is not their row, else the strand
       eases down to its hair over a ramp, a soft shoulder as where it began, never a long point */
    goes=back&&Math.abs(row-laneY(n,stop))>.5,xe=back?Math.min(end,stop+(goes?JN:ramp)):stop,P=[];
-  for(let x=xs;;x=Math.min(xe,x+1.5)){const q=Math.min(Math.max(x,m.from),stop),ly=laneY(n,q),dw=width(n,q);let y=ly,w=dw;
+  /* (sampled only where it can be seen: a session that began long before the clock's start, a clock set at 00:02 for
+     one begun the day before, would otherwise be millions of points far off to the left) */
+  for(let x=Math.min(xe,Math.max(xs,-64));;x=Math.min(xe,x+1.5)){const q=Math.min(Math.max(x,m.from),stop),ly=laneY(n,q),dw=width(n,q);let y=ly,w=dw;
    if(x<m.from&&row!=null){const u=sst((x-xs)/(m.from-xs));y=row+(ly-row)*u;w=moves?hair+(dw-hair)*sst((x-(m.from-5))/5):hair+(dw-hair)*u}
    if(back&&x>stop){const u=sst((x-stop)/Math.max(1,xe-stop));y=ly+(row-ly)*u;w=goes?dw+(hair-dw)*sst((x-stop)/5):dw+(hair-dw)*u}
    P.push({x,y,w});if(x>=xe)break}
