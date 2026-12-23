@@ -597,7 +597,10 @@ def part_claude():
         P.click("alice", "Allow once")
         P.check("alice allows it: the command ran in her checkout",
                 until(lambda: os.path.exists(os.path.join(code, "made-by-bob.txt")), 90), os.listdir(code))
-        P.see("bob", "worked", ms=60000)
+        # What was run: the command, and under it how it ended (the run cell as it is now)
+        P.check("bob reads that his command ran and worked",
+                until(lambda: re.search(r"touch made-by-bob\.txt\s*\n\s*Worked", P.text("bob")), 60) is not None,
+                P.text("bob")[-800:])
         P.shot("bob", "drove")
         P.says_true("bob", "drove-real")
         P.click("alice", "Take back", ms=60000)
