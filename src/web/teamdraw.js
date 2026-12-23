@@ -349,7 +349,12 @@ G.draw=(M,o)=>{
  if(!tiny)for(const id in R){const{r,B,members}=R[id],x=X(r.start),on=members.filter(m=>m.from<nowX),hn=on.some(m=>m.name===r.host)?r.host:on[0]?.name;if(hn==null)continue;const yy=B.laneY(hn,x+1);/* (the host may have no row here: taken out, or not shown; a clock set back may put the session after now) */const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)-lineGap(r)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
  /* (a session followed closely on the same strand by another of the same name is named once, by the later) */
- if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(p.solos.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
+ /* (sessions of one person that run at the same time lie on one strand: one name for them, which says both and where
+    each runs, never two names run together as if one) */
+ const atOnce=L=>{const out=[];for(const s of L){const q=out.at(-1);if(q&&s.start<(q.end??M.now)){q.all.push(s);q.end=q.end==null||s.end==null?null:Math.max(q.end,s.end)}else out.push({...s,all:[s]})}
+  return out.map(g=>{if(g.all.length<2)return g.all[0];const ls=[...new Set(g.all.map(x=>x.label))],ms=[...new Set(g.all.map(x=>x.machine).filter(Boolean))],last=g.all.reduce((a,b)=>b.start>a.start?b:a);
+   return{...g,id:last.id,label:ls.length>1?C.list(ls):`two ${ls[0]} sessions`,text:ms.length>1?`On ${C.list(ms)}.`:ms.length?`Both on ${ms[0]}.`:null}})};
+ if(!tiny)for(const n of rows){const p=by[n],sl=atOnce(p.solos);for(const s of sl){if(sl.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...sl.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&sl.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
   if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5)-lineGap(s);continue}
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 

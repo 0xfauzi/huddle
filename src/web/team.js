@@ -130,7 +130,7 @@ function model(){const me=C.me(),V=withEve(C.view()||{sessions:[],messages:[],wa
  const names=new Set(shown.map(p=>p.name));
  const ropes=names.size>1?ropesOf(V,names,now,m0):[],rid=new Set(ropes.map(r=>r.id));
  const people=shown.map(p=>{const H=history(p.name,days),last=p.online?null:Math.max(0,...p.machines.map(m=>m.seen||0))||null;
-  const solos=(V.sessions||[]).filter(s=>s.person===p.name&&!rid.has(s.id)&&(ended(s,now)??now)>=m0).map(s=>({id:s.id,label:lab(s),text:about(s),start:s.start,end:ended(s,now),ended:ended(s,now)!=null,over:over(s),live:!!s.live,agent:s.agent,moments:K.moments(s.start,s.bucket_ms||60000,s.activity),turns:(s.strand?.turns||[]).map(t=>t.at)})).sort((a,b)=>a.start-b.start);
+  const solos=(V.sessions||[]).filter(s=>s.person===p.name&&!rid.has(s.id)&&(ended(s,now)??now)>=m0).map(s=>({id:s.id,label:lab(s),text:about(s),start:s.start,end:ended(s,now),ended:ended(s,now)!=null,over:over(s),live:!!s.live,agent:s.agent,mmachine:s.machine,oments:K.moments(s.start,s.bucket_ms||60000,s.activity),turns:(s.strand?.turns||[]).map(t=>t.at)})).sort((a,b)=>a.start-b.start);
   return{name:p.name,me:p.name===me,online:p.online||p.name===me,last,joined:p.joined||0,removed:typeof p.removed==='number'?p.removed:p.removed?now:null,by:p.by,hist:H.hist,tog:H.tog,solos,machines:p.machines,src:p}});
  const sid=new Set((V.sessions||[]).map(s=>s.id));
  const msgs=(V.messages||[]).filter(m=>m._from&&m.to_session&&sid.has(m._from)&&sid.has(m.to_session)&&m.at>=m0).map(m=>({id:m.id,from:m._from,to:m.to_session,at:m.at,held:m.stage==='held',who:String(m.from).split('/')[0],
