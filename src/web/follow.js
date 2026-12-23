@@ -139,7 +139,7 @@ function followTurns(F,St){const ev=F.events.filter(e=>e.kind!=='overlap').sort(
   if(T.grey){const n=st.length;T.text=F.auto?'Before you joined':'Before you followed';T.sub=n?`${NUM[n]||n} step${n===1?'':'s'}`:x.end?'It answered':null;T.said='';T.before=1}
   else if(!T.said&&x.end&&x.end<F.at)T.before=1;
   const bk=backFrom(F.sid),nx=out[i+1]?.seq??Infinity,lastAt=nx<Infinity?0:Math.max(x.at,...ev.filter(e=>e.seq>=x.seq).map(e=>e.at));
-  const freed=bk&&out.some(y=>y!==x&&y.at>bk.at&&y.end&&y.steps.length);
+  /* tools ran again (a later turn ended with its steps): the halt is over. A turn the halt ended, with turns after it, stays so; the newest turn is halted only while no turn has run its tools since */const later=out.some(y=>y.at>x.at),freed=bk&&out.some(y=>y!==x&&y.at>bk.at&&(!later||y.at<x.at)&&y.end&&y.steps.length);
   if(!x.end&&bk&&!freed&&ag==='Claude Code'&&x.steps.length&&x.steps.at(-1).w.out!=null&&x.at>=bk.at-60000){T.st='';T.how='halted';T.ran=[x.steps.at(-1).w.t,'Stopped',`Huddle ended this turn after its tool call: ${F.person} had taken the wheel back.`]}
   /* what it does now, only while its last step has not come back: once the run row says how it went, one state */
   if(T.st==='works'&&x.steps.length&&st.at(-1).w.out==null)T.doing=(st.at(-1).tool==='Bash'?'Running ':'')+String(st.at(-1).w.t||'').slice(0,60);
