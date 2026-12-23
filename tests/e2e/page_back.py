@@ -347,7 +347,9 @@ def part_typing():
         code = S.checkout(P, "alice")
         PS.project_cli(P, code)
         P.open_huddle("alice")
-        P.see("alice", "New session", ms=30000)
+        # nothing ran in api yet: the day offers Start a session, which opens the New session row
+        P.click("alice", "Start a session", ms=30000)
+        P.see("alice", "New session", ms=10000)
         P.click("alice", "a folder")
         P.see("alice", "Check it", ms=20000)
         # the page redraws every 40 ms while the field has the focus (a view that changes, many times over)

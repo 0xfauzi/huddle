@@ -52,11 +52,6 @@ def allow(P):
     P.click("alice", "Allow once")
 
 
-def code_of(P, w):
-    m = until(lambda: re.findall(r"Type ([A-Z0-9]{4}) into the window", P.text(w)) or None, 20)
-    return m[-1] if m else None
-
-
 def js(P, w, code):
     return P.do(w, "eval", js=code)
 
@@ -73,11 +68,11 @@ def part_live_session():
         P.fill("alice", "Repository, as owner/name", "acme/api")
         P.click("alice", "Make api")
         P.see("alice", "Yours.")
-        P.click("alice", "Add someone")
-        P.click("alice", "Add bob")
-        P.confirm("alice")
-        time.sleep(3)
-        until(lambda: "api" in P.cli("bob", "project"), 20)
+        # the panel's People: a teammate outside the project is a short line; pressing it adds them
+        P.click("alice", "bob, not in api. Add bob")
+        w = P.confirm("alice")
+        P.check("adding bob goes through Huddle's window, which names his computer", "xps" in w and "bob" in w, w)
+        P.check("bob is in api", until(lambda: "api" in P.cli("bob", "project"), 20), P.cli("bob", "project"))
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
         P.click("alice", "Allow for 1 hour", within="Watch your sessions in full")
         P.confirm("alice")
@@ -86,6 +81,7 @@ def part_live_session():
         P.confirm("alice")
         time.sleep(3)
         P.click("alice", "Close")
+        P.click("alice", "Start a session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
@@ -118,11 +114,19 @@ def part_live_session():
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Write a README", ms=30000)
-        until(lambda: "added" in P.text("bob"), 30)
+        until(lambda: "README.md" in P.text("bob") and "lib.rs" in P.text("bob"), 30)
         t = P.text("bob")
         P.check("bob, joining late, sees which files the turns before him changed",
-                "README.md" in t and "lib.rs" in t and "added" in t, t[:1500])
+                "README.md" in t and "lib.rs" in t, t[:1500])
         P.shot("bob", "joined-late")
+        # how much each changed: the Turn view counts the lines of the newest turn, and the one before it
+        P.click("bob", "Turn", within="Zoom", withinRole="navigation")
+        until(lambda: "added" in P.text("bob"), 30)
+        t = P.text("bob")
+        P.check("... and in the Turn view how many lines each turn added to them",
+                re.search(r"README\.md\s*\n?\s*3 added", t) is not None, t[:1500])
+        P.shot("bob", "joined-late-turn")
+        P.click("bob", "Session", within="Zoom", withinRole="navigation")
 
         # a reload of bob's page does not take him out
         reopen(P, "bob")
@@ -135,11 +139,12 @@ def part_live_session():
         P.click("alice", "Send to Claude", within="Also add a test", ms=20000)
         P.see("bob", "fake reply to:", ms=30000)
         P.click("alice", "Let drive", ms=30000)
-        P.answer_window("alice", code_of(P, "alice"))
+        w = P.confirm("alice")
+        P.check("letting bob drive goes through Huddle's window, which names him", "bob" in w, w)
         P.see("bob", "Send to Claude", ms=30000)
         time.sleep(1)
         send(P, "bob", "List the files\nRUN: ls -la src")
-        P.see("bob", "Waits for alice\u2019s answer", ms=30000)
+        P.see("bob", "Only alice can answer", ms=30000)
         P.check("while a request waits, bob's page says for whom, not that Claude works",
                 "Claude is working" not in P.text("bob"), P.text("bob")[-600:])
         P.shot("bob", "request")
