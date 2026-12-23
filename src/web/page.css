@@ -658,143 +658,32 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #stitch{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}#cv .stitch2{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:1}#cv .tm-fl{z-index:1}
 .en9m{display:flex;flex-direction:column;gap:16px}.en9m>.w9a{display:block}.en9m>.w9a>span:not(.two){display:block;overflow-wrap:anywhere}
 @media(max-width:899px){.en9m{display:flex;flex-direction:column;align-items:flex-start}.en9m>.w9a{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}}
+/* a row's meta (where, whose, its messages, Write) is one line beside its strand */
+@media(min-width:900px){#cv .lb small.meta9{white-space:nowrap;max-width:none}#cv .lb.late{display:flex;flex-direction:column;align-items:flex-end}}
+/* New session with a panel open: Start it, then its note on two lines, side by side */
+.ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.act.side small{margin:0;flex:1}
+/* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
+:is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
+/* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */
+.pdn.out:not(:disabled):hover{text-decoration:none;color:var(--ink)}
+/* type from the agreed sets: repository names in Spline, the rules' note at 15/21, refusing's note and Cancel at 15/20 */
+.repo9 code{font-family:Spline,ui-monospace,monospace;line-height:21px}:is(#side,#side9) p.g9n{line-height:21px}.rf9r .f9,.rf9r .lnk{font-size:15px;line-height:20px}
+/* a field for a path or a repository: its hint is a sentence, in the page's face; only what is typed is mono */
+.f9.mono::placeholder{font-family:Host,sans-serif;letter-spacing:0}
 /* narrow: the hours stand over the rows, but the "now" line would cross the words stacked under each strand */
 .nw.sm{border-left:0}.nw.sm b{transform:translateX(-100%)}
 
 
 /* ---------- follow.js: later additions ---------- */
-.sx{display:grid;grid-template-columns:minmax(0,1fr) var(--rw,340px);column-gap:44px;margin-top:34px;align-items:start}
-.sx.one{grid-template-columns:minmax(0,1fr);margin-top:22px}
-.sx-draw{position:relative}
-.sx-ink{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.sx-ink path,.sx-ink line{fill:none}
-.sx-hair{fill:none;stroke-width:1.5;stroke-linecap:round}
-.sx-life{stroke:var(--life)}
-.sx-band{fill:var(--bg);stroke-width:1.6}
-.sx-file{stroke-width:2.6;stroke-linecap:butt}
-.sx-rst{stroke:var(--bar);stroke-width:1}
-.sx-blk{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;fill:none}
-.sx-gone{stroke:var(--dot);stroke-width:1.6;fill:none}
-/* the turns: one column each, bottom-aligned over the braid, as on the guest's arrival */
-.sx-col{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;padding-right:22px}
-.sx-col small{display:block;font-size:14px;line-height:18px;color:var(--mid);font-variant-numeric:tabular-nums;white-space:nowrap}
-.sx-col small b{color:var(--ink);font-weight:600}
-.sx-col small b::before,.sx-r b::before,.sx-w small b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:7px;vertical-align:1px}
-.sx-col .sx-q{margin:6px 0 0;font-size:18px;line-height:23px;font-weight:500;letter-spacing:-.015em;text-wrap:pretty;overflow-wrap:anywhere}
-.sx-col.cur .sx-q{font-size:clamp(25px,2.2vw,31px);line-height:1.08;letter-spacing:-.032em;text-wrap:balance}
-.sx-col .s{margin:9px 0 0;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty;overflow-wrap:anywhere}
-.sx-col .s .mono{font-size:13.5px}
-.sx-col .s.ink{color:var(--ink)}
-.sx-col.grey small b{color:var(--mid);font-weight:500}
-.sx-col.grey small b::before{background:var(--dot)}
-.sx-col.grey .sx-q{font-size:16px;line-height:22px;color:var(--mid);font-weight:400;letter-spacing:0}
-.sx-col.fold .sx-q{font-size:18px;line-height:23px}
-.sx-col.fold ul{list-style:none;margin:8px 0 0;padding:0;font-size:15px;line-height:21px;color:var(--mid)}
-.sx-col.fold li{display:flex;gap:6px;white-space:nowrap}.sx-col.fold li b{color:var(--ink);font-weight:600}.sx-col.fold li b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px;vertical-align:1px}
-.sx-col.fold .lnk{margin-top:8px;align-self:flex-start;font-size:15px}
-.sx-col.fresh{animation:sxrise .5s cubic-bezier(.2,.8,.2,1) backwards}
-@keyframes sxrise{from{opacity:0;transform:translateY(12px)}}
-/* steps of the turn followed in full */
-.sx-steps{list-style:none;margin:12px 0 0;padding:0;font-size:15px;line-height:21px}
-.sx-steps li{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:8px;padding:3px 0}
-.sx-steps li>i{font-style:normal;color:var(--mid);font-size:14px;font-variant-numeric:tabular-nums}
-.sx-steps li>span{overflow-wrap:anywhere}.sx-steps li>span b{font-weight:600;margin-right:6px}.sx-steps .mono{font-size:13.5px}
-.sx-steps pre{grid-column:2;margin:5px 0 3px;padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.sx-steps .more{grid-column:2;font-size:14px;color:var(--mid)}
-.sx-steps li.now>span{font-weight:600}
-/* the rule over the turns that came before you followed or joined */
-.sx-before{position:absolute;display:flex;align-items:center;gap:12px;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap}
-.sx-before::before,.sx-before::after{content:"";flex:1;height:1px;background:var(--bar)}
-/* names at the start of their lane, files at the start of their row */
-.sx-ln{position:absolute;transform:translateY(-50%);font-size:16px;line-height:20px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;text-align:right}
-.sx-ln.off{color:var(--mid);font-weight:500}
-.sx-fl{position:absolute;transform:translateY(-50%);font-size:15px;line-height:19px;color:var(--mid);overflow-wrap:anywhere}
-.sx-fl b{display:block;color:var(--ink);font-weight:600;font-size:16px}
-.sx-fl.one b{display:inline}
-.sx-tl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums;transform:translate(-100%,-100%)}
-.sx-tl b{color:var(--ink);font-weight:600}
-.sx-tl.st{transform:translate(0,-100%)}.sx-tl.c{transform:translate(-50%,-100%)}
-/* the right column: what is true now, what waits for you, then who is in it, level with their lanes */
-.sx-side{position:relative;min-height:100%}
-.sx-st{margin:0;font-size:18px;line-height:25px;color:var(--mid);text-wrap:pretty;max-width:40ch}
-.sx-st b{display:block;color:var(--ink);font-weight:600}
-.sx-st+.sx-st{margin-top:12px}
-.sx-acts{margin-top:18px;display:flex;flex-direction:column;gap:20px}
-.sx-w{border-left:3px solid var(--ink);padding:1px 0 2px 16px}
-.sx-w small{display:block;font-size:14px;line-height:18px;color:var(--mid);font-variant-numeric:tabular-nums}
-.sx-w small b{color:var(--ink);font-weight:600}
-.sx-w q{display:block;quotes:none;margin:6px 0 0;font-size:19px;line-height:25px;font-weight:500;letter-spacing:-.015em;text-wrap:pretty;overflow-wrap:anywhere}
-.sx-w p{margin:6px 0 0;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty;overflow-wrap:anywhere}
-.sx-w p.m,.sx-w .m{font-weight:400;color:var(--mid);font-size:15px;line-height:21px}
-.sx-w .row9{margin-top:12px}
-.sx-w.calm{border-left-color:var(--bar)}
-.sx-w.calm p{font-weight:500}
-.sx-w.more{border-left-color:var(--bar)}
-.sx-w.more q{font-size:16px;line-height:22px;font-weight:400}
-.sx-w .wc{padding-top:6px}
-.sx-sent2{margin:10px 0 0;font-size:16px;line-height:26px;text-wrap:pretty}
-.sx-who{list-style:none;margin:0;padding:0}
-.sx-r{position:absolute;left:0;right:0;transform:translateY(-50%);font-size:16px;line-height:21px;color:var(--mid);text-wrap:pretty}
-.sx-r b{color:var(--ink);font-weight:600;font-size:17px}
-.sx-r b.gone{color:var(--mid);font-weight:500}.sx-r b.gone::before{background:var(--dot)}
-.sx-r b.off{color:var(--mid);font-weight:500}.sx-r b.off::before{background:var(--bg);box-shadow:inset 0 0 0 2px var(--who)}
-.sx-r .lnk{font-size:16px}
-.sx-who.flow .sx-r{position:static;transform:none;padding:5px 0}
-.sx-who.list{margin-top:28px}
-.sx-who.list .sx-r{position:static;transform:none;padding:9px 0;border-top:1px solid var(--rule)}
-.sx-key{margin:18px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:62ch;text-wrap:pretty}
-.sx-box{margin-top:14px}.sx-box label{display:block;font-size:14px;color:var(--mid);margin-bottom:4px}
-.sx-box textarea{display:block;width:100%;height:58px;resize:none;border:0;border-radius:0;background:none;box-shadow:inset 0 -2px var(--mine,var(--ink));font:500 23px/26px Host,sans-serif;letter-spacing:-.025em;color:var(--ink);padding:0 0 10px;outline:none;caret-color:var(--mine,var(--ink))}
-.sx-box textarea::placeholder{color:var(--mid);opacity:1}
-.sx-box textarea:focus{box-shadow:inset 0 -4px var(--mine,var(--ink))}
-.sx-box .row9{justify-content:space-between}
-.sx-box .row9 span{font-size:15px;line-height:21px;color:var(--mid);flex:1;min-width:12ch}
-/* the project day: a session's end and its label */
-.sx-day{position:relative;margin-top:26px}
-.sx-dl{position:absolute;transform:translateY(-100%);max-width:var(--lw,520px)}
-.sx-dl.r{text-align:right}
-.sx-dl b{display:block;font-size:21px;line-height:25px;font-weight:600;letter-spacing:-.025em}
-.sx-dl p{margin:2px 0 0;font-size:15px;line-height:20px;text-wrap:pretty}
-.sx-dl small{display:block;font-size:14px;line-height:19px;color:var(--mid);margin-top:2px}
-.sx-dl small .lnk{font-size:14px}
-.sx-dl.r p,.sx-dl.r small{margin-left:auto}
-.sx-ppl{display:flex;flex-wrap:wrap;gap:4px 24px;margin:14px 0 0;font-size:15px;line-height:22px;color:var(--mid);list-style:none;padding:0}
-.sx-ppl b{color:var(--ink);font-weight:600}.sx-ppl b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}
-.sx-dw{position:absolute;width:var(--ww,340px)}
-/* motion: once, from where it was to where it is; never while idle, never with reduced motion */
-.sx-in{animation:sxin .45s .1s cubic-bezier(.2,.8,.2,1) backwards}@keyframes sxin{from{opacity:0}}
-.sx-out{animation:sxout .5s cubic-bezier(.4,0,.2,1) forwards}@keyframes sxout{to{opacity:0}}
-.sx-pop{transform-box:fill-box;transform-origin:center;animation:sxpop .45s .15s cubic-bezier(.2,.9,.3,1.3) backwards}@keyframes sxpop{from{transform:scale(0)}}
-.sx-grow{transform-box:fill-box;transform-origin:left center;animation:sxgrow .7s cubic-bezier(.2,.8,.2,1) backwards}@keyframes sxgrow{from{transform:scaleX(0)}}
-.sx-shrink{transform-box:fill-box;transform-origin:left center;animation:sxshrink .6s cubic-bezier(.4,0,.2,1) forwards}@keyframes sxshrink{to{transform:scaleX(0);opacity:.4}}
-@media(prefers-reduced-motion:reduce){.sx-in,.sx-pop,.sx-grow,.sx-col.fresh{animation:none}.sx-out,.sx-shrink{animation:none;opacity:0}}
-@media(max-width:899px){.sx{margin-top:22px}.sx-st{font-size:17px;line-height:24px}.sx-col.cur .sx-q{font-size:24px}}
-/* at 400 every button is 44px high and every link in a sentence 24px, as the bar asks */
-@media(max-width:599px){.sx .k,.sx-acts .k,.sx-box .k{min-height:44px}.sx .lnk,.sx-acts .lnk,.sx-dl .lnk,.sx-key .lnk,.sx-sent2 .lnk{display:inline-block;padding:3px 0;line-height:18px}}
-.sx-next{border-left:0;padding-left:0}
-.sx.one>.sx-draw{margin-top:30px}
-.sx-col.fold .m{margin:4px 0 0;font-size:14px;color:var(--mid)}
-.sx-steps li.more{display:block;color:var(--mid);font-size:14px}
-.sx-w .m{margin:8px 0 0}.sx-w .bad{margin-top:10px}
+/* A session that is not live is drawn by the live session's own drawing (page.js); these are the few things it adds. */
+/* notes under the box keep their distance, as the live session's suggestions do */
+.extra>.q+.q{margin-top:20px}
+/* a link that stands alone under the column's words keeps a finger's height at a phone's width */
+@media(max-width:560px){#next.msgs button.lnk{min-height:24px}}
+/* a button that cannot do anything yet: not pressable, and seen to be so */
 .k.idle,.k[disabled]{opacity:.45;cursor:not-allowed}
-/* a long question reads at the size of words, not of a headline; the answer as the agent wrote it */
-.sx-col.cur .sx-q.long{font-size:21px;line-height:27px;letter-spacing:-.02em;text-wrap:pretty}
-.sx-reply{color:var(--mid)}.sx-reply>*{margin:0}.sx-reply>*+*{margin-top:8px}
-.sx-reply ul,.sx-reply ol{padding-left:20px}.sx-reply li+li{margin-top:2px}
-.sx-reply code.ic{font:13.5px/19px Spline,ui-monospace,monospace;color:var(--ink)}
-.sx-reply strong{color:var(--ink);font-weight:600}
-.sx-reply pre{padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.sx-rule{height:1px;background:var(--rule)}
-.sx-rl{font-size:15px;line-height:21px;color:var(--mid);text-wrap:balance}
-/* the row's name sits on the baseline of the row's first line */
-.sx-rl{padding-top:1px}.sx-rl.few{padding-top:3px}
-.sx-cell{font-size:16px;line-height:23px;color:var(--mid);overflow-wrap:anywhere;text-wrap:pretty}.sx-cell .sx-reply.ink{color:var(--ink)}.sx-cell .m{margin:0;font-size:15px;line-height:21px}
-.sx-cell .sx-reply code.ic{font:14px/21px Spline,ui-monospace,monospace}
-.sx-cell>p{margin:0}.sx-cell .ink{color:var(--ink)}
-/* few turns: what was said reads at the size of words one reads, not of a note */
-.sx-cell.few{font-size:19px;line-height:26px}.sx-cell.few .sx-reply code.ic{font:15px/22px Spline,ui-monospace,monospace}.sx-cell.few .sx-ran li{font-size:17px;line-height:24px}.sx-cell.few .sx-ran .mono{font:15px/22px Spline,ui-monospace,monospace}
-.sx-ran pre{margin:6px 0 2px;padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}.sx-ran .m{display:block;font-size:14px;line-height:19px}
-.sx-ran{list-style:none;margin:0;padding:0}.sx-ran li{font-size:15px;line-height:21px;color:var(--mid)}.sx-ran li+li{margin-top:4px}.sx-ran b{color:var(--ink);font-weight:600}.sx-ran .mono{font:14px/21px Spline,ui-monospace,monospace;color:var(--ink)}
+/* a turn whose words this page does not have (a teammate's, before it was followed): what was done, in grey */
+.ask.was9 b{color:var(--mid)}
 
 
 /* ---------- write.js: later additions ---------- */
@@ -1216,6 +1105,22 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* a folder's path is typed in mono; what to type is said in words */
 .fold9 input.f9{font:15px/21px Host,system-ui,sans-serif;margin-top:10px;max-width:420px}
 .fold9 .sent2.m9t{margin-top:14px}
+/* the head on This computer: the team in ink and its count grey, as on every screen */
+#plist button.c9h b{color:var(--ink)}#plist button.c9h span{color:var(--mid)}
+/* a choice opened in a sentence: the others on their own line under it, underlined; the sentence keeps its period */
+.sent2.c9ol{margin:-6px 0 14px}.sent2.c9ol .opts9{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0}
+.sent2.c9ol .opts9 button{font-size:17px;line-height:28px;text-underline-offset:5px}
+/* what Huddle's window could not do now, in one grey line */
+.say.c9no{margin:6px 0 12px;max-width:620px}.tm-wait .say.c9no{color:var(--invmid)}
+.sent2.c9w{text-wrap:wrap}
+/* a path inside a check's grey line stays in the sentence */
+.hl9 li span span.mono{display:inline;font-size:14.5px}
+/* a question under Less often comes into view with its buttons, clear of the window's edge */
+#comp .less9 .sure{scroll-margin-bottom:28px}
+/* an opened section can stand at the top of the screen, however short */
+#comp .sec9[data-scroll]{min-height:calc(100vh - 110px)}
+/* the folders kept off: the session's arrive form also names a .fold9 (its folded turns); here it is a plain block */
+#comp .fold9{align-self:auto;padding:0;min-width:0}#comp .fold9 .fl .lnk{font-size:16px}#comp .fold9>.row9 .lnk{font-size:15px}
 /* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
 .cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1;background:var(--bg);box-shadow:0 0 0 4px var(--bg)}
 .cv-tn>span{display:block}

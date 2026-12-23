@@ -163,17 +163,59 @@ async fn checks(opts: &Options) -> Vec<Section> {
 /// The checks, given what the daemon said. `huddle doctor` asks the daemon first; the daemon, for its page, answers
 /// itself (see `Daemon::health` in the daemon).
 pub async fn sections(daemon: Daemon, opts: &Options) -> Vec<Section> {
+    sections_told(daemon, opts, &|_| {}).await
+}
+
+/// What the checks are at, as they run: `Some(question)` when one starts ("can this computer reach bob-mbp?"), `None`
+/// when one is done. The daemon's page shows it while it waits ("Checking, 6 of 12. Now: ...").
+pub type Tell<'a> = &'a (dyn Fn(Option<String>) + Sync);
+
+/// How many steps `sections_told` counts as done for these answers: Huddle itself, each relay, each other computer of
+/// the team, each agent found here, then the sessions, the window and Huddle's folder.
+pub fn steps(daemon: &Daemon, opts: &Options) -> usize {
+    let info = match daemon {
+        Daemon::Answered(i) => Some(i.as_ref()),
+        _ => None,
+    };
+    let machines = info.filter(|i| i.team.is_some()).map_or(0, |i| i.machines.iter().filter(|m| !m.is_me).count());
+    1 + relays_to_check(info, opts).len() + machines + setup::agents_present().len() + 3
+}
+
+/// `sections`, saying each step as it starts and ends.
+pub async fn sections_told(daemon: Daemon, opts: &Options, tell: Tell<'_>) -> Vec<Section> {
     let info = match &daemon {
         Daemon::Answered(i) => Some(i.as_ref()),
         _ => None,
     };
+    tell(Some("is Huddle running here?".into()));
     let mut out = vec![huddle_section(&daemon)];
-    out.push(network_section(info, opts).await);
-    out.push(agents_section(info).await);
+    tell(None);
+    out.push(network_section(info, opts, tell).await);
+    out.push(agents_section(info, tell).await);
+    tell(Some("have the agents reached Huddle?".into()));
     out.push(sessions_section(info));
+    tell(None);
+    tell(Some("can Huddle\u{2019}s window open here?".into()));
     out.push(window_section(info));
+    tell(None);
+    tell(Some("is Huddle\u{2019}s folder in order?".into()));
     out.push(crate::workspace::doctor_section());
+    tell(None);
     out
+}
+
+/// The relays to check: those the running network uses, else none known; and those asked for besides.
+fn relays_to_check(info: Option<&DoctorInfo>, opts: &Options) -> Vec<String> {
+    let mut relays: Vec<String> = match info {
+        Some(i) if i.network_up => i.relays.iter().map(|r| r.url.clone()).collect(),
+        _ => Vec::new(),
+    };
+    for r in &opts.relays {
+        if !relays.contains(r) {
+            relays.push(r.clone());
+        }
+    }
+    relays
 }
 
 fn huddle_section(daemon: &Daemon) -> Section {
@@ -307,14 +349,11 @@ fn unreached_todo(host: &str, ways: &Ways) -> String {
     }
 }
 
-async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
+async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'_>) -> Section {
     let mut c = Vec::new();
     let in_team = info.is_some_and(|i| i.team.is_some());
-    // The relays to check: those the running network uses, else those this machine would use.
-    let mut relays: Vec<String> = match info {
-        Some(i) if i.network_up => i.relays.iter().map(|r| r.url.clone()).collect(),
-        _ => Vec::new(),
-    };
+    // The relays to check: those the running network uses, and those asked for besides.
+    let relays = relays_to_check(info, opts);
     if info.is_none() {
         c.push(Check::unknown(
             "relays in use",
@@ -322,15 +361,13 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
             &format!("start the daemon (`{CLI} who`) and run `{CLI} doctor` again"),
         ));
     }
-    for r in &opts.relays {
-        if !relays.contains(r) {
-            relays.push(r.clone());
-        }
-    }
     // Side by side: each has its own time limits.
     let checks: Vec<_> = relays.iter().map(|url| tokio::spawn(relay_check(url.clone()))).collect();
     for (url, check) in relays.iter().zip(checks) {
+        let host = url.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
+        tell(Some(format!("can this computer reach {host}?")));
         c.push(check.await.unwrap_or_else(|e| Check::unknown(&format!("relay {url}"), &e.to_string(), "run it again")));
+        tell(None);
     }
     if let Some(i) = info.filter(|i| i.network_up && !i.relays.is_empty()) {
         let on: Vec<&RelayState> = i.relays.iter().filter(|r| r.connected).collect();
@@ -413,6 +450,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
             ));
             let now = util::now_ms();
             for m in others {
+                tell(Some(format!("can this computer reach {}?", m.machine)));
                 let who = format!("{}/{}", m.person, m.machine);
                 c.push(if m.online {
                     let rtt = m.rtt_ms.map(|r| format!(", {r} ms")).unwrap_or_default();
@@ -436,6 +474,7 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options) -> Section {
                         "update Huddle on that computer",
                     ));
                 }
+                tell(None);
             }
         }
         Some(_) => c.push(Check::info("team", &format!("not in a team yet (`{CLI} init` or `{CLI} join`)"))),
@@ -521,15 +560,32 @@ fn short_id(endpoint: &str) -> String {
     endpoint.chars().take(10).collect()
 }
 
-async fn agents_section(info: Option<&DoctorInfo>) -> Section {
+async fn agents_section(info: Option<&DoctorInfo>, tell: Tell<'_>) -> Section {
     let mut c = Vec::new();
     let Ok(exe) = setup::exe() else {
         c.push(Check::unknown("agents", "this program's own path is not known", "run huddle by its full path"));
         return Section { title: "Agents".into(), checks: c };
     };
-    // Each agent's `--version` runs and waits: off the async threads (the daemon answers its page with this too).
-    let (found, missing) =
-        tokio::task::spawn_blocking(move || setup::agent_checks(&exe, true)).await.unwrap_or_default();
+    // Each agent's `--version` runs and waits: off the async threads (the daemon answers its page with this too). Each
+    // agent's name comes back as its checks start, so the page can say which one it is on.
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<&'static str>();
+    let job = tokio::task::spawn_blocking(move || {
+        setup::agent_checks_told(&exe, true, &|n| {
+            let _ = tx.send(n);
+        })
+    });
+    let mut on = false;
+    while let Some(n) = rx.recv().await {
+        if on {
+            tell(None);
+        }
+        on = true;
+        tell(Some(format!("does {n} have Huddle?")));
+    }
+    if on {
+        tell(None);
+    }
+    let (found, missing) = job.await.unwrap_or_default();
     if found.is_empty() {
         c.push(Check::problem(
             "agents",

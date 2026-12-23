@@ -37,7 +37,7 @@ D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),v
 /* a field, typed where its words will live */
 D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);return i};
 /* the code for Huddle's window, shown where it was asked for */
-D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,' ',hide?D.lnk('Hide the code',hide):null));
+D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,' ',/* the page cannot close Huddle's window (no route cancels it), so it says so: hiding the code leaves the window open */hide?[D.lnk('Hide the code',hide),'. The window stays open.']:null));
 /* are you sure: for what cannot be undone */
 D.sure=(q,more,yes,doIt,keep,onKeep)=>h('div',{cls:'sure',role:'group','aria-label':q},h('p',{},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},D.btn(yes,doIt),D.btn(keep,onKeep,'k o')));
 
