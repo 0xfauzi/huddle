@@ -968,6 +968,19 @@ pub(crate) fn hhmm(ms: i64) -> String {
     format!("{h:02}:{m:02}")
 }
 
+/// A time to come as a person says it, seen from `now`: `15:20` today, `08:00 tomorrow`, else `08:00 on 2026-12-26`.
+pub(crate) fn hhmm_ahead(ms: i64, now: i64) -> String {
+    let ((y, mo, d, ..), today) = (local(ms), local(now));
+    let tomorrow = local(now + 86_400_000);
+    if (y, mo, d) == (today.0, today.1, today.2) {
+        hhmm(ms)
+    } else if (y, mo, d) == (tomorrow.0, tomorrow.1, tomorrow.2) {
+        format!("{} tomorrow", hhmm(ms))
+    } else {
+        format!("{} on {y:04}-{mo:02}-{d:02}", hhmm(ms))
+    }
+}
+
 /// `ms` since the epoch as local `YYYY-MM-DD HH:MM`.
 pub(crate) fn day_hhmm(ms: i64) -> String {
     let (y, mo, d, h, m, _) = local(ms);

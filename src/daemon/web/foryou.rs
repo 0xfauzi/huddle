@@ -3,11 +3,14 @@
 
 use super::*;
 
-/// `POST /api/front`: this page is (or is no longer) in front, at a place (`team`, `project`, `session:<id>`).
+/// `POST /api/front`: this page is (or is no longer) in front, at a place (`team`, `project`, `session:<id>`), and
+/// the keys of what waits that it draws in view there (`foryou::Thing::key`).
 #[derive(Deserialize)]
 struct FrontBody {
     front: bool,
     place: String,
+    #[serde(default)]
+    keys: Option<Vec<String>>,
 }
 
 /// The paths these routes answer.
@@ -24,10 +27,13 @@ impl Daemon {
     pub(super) fn web_foryou_post(&self, token: &str, path: &str, body: &[u8]) -> Response {
         match path {
             "/api/front" => {
-                let Some(b) = serde_json::from_slice::<FrontBody>(body).ok().filter(|b| b.place.len() <= 240) else {
+                let Some(b) = serde_json::from_slice::<FrontBody>(body).ok().filter(|b| {
+                    b.place.len() <= 240
+                        && b.keys.as_ref().is_none_or(|k| k.len() <= 400 && k.iter().all(|k| k.len() <= 240))
+                }) else {
                     return refuse(StatusCode::BAD_REQUEST);
                 };
-                self.foryou_front(token, b.front, &b.place);
+                self.foryou_front(token, b.front, &b.place, b.keys);
                 reply_json(json!({}))
             }
             _ => refuse(StatusCode::NOT_FOUND),
@@ -62,15 +68,23 @@ impl Daemon {
     }
 }
 
-/// The tab's icon: the person's strand, soft and grey, with a black bar across it for each thing that waits for them
-/// (one to three; three for more). The count itself is in the tab's title. Light and dark tabs each get their ink.
+/// The tab's icon: the person's strand, soft and round-ended in their colour (`icon-1-3b6cf5.svg`: the page knows it;
+/// grey without one), with one black bar across it while anything waits for them (`icon-1`; `icon-0`: nothing). How
+/// many is in the tab's title. The bar is light on a dark tab.
 pub(super) fn icon(name: &str) -> Option<(&'static str, Bytes)> {
-    let n: usize = name.strip_prefix("icon-")?.strip_suffix(".svg")?.parse().ok().filter(|n| *n <= 3)?;
-    let bars: String = (0..n)
-        .map(|i| format!(r#"<line class="w" x1="{x}" y1="6" x2="{x}" y2="26" stroke-width="4.5"/>"#, x = 24 - i * 8))
-        .collect();
+    let rest = name.strip_prefix("icon-")?.strip_suffix(".svg")?;
+    let (n, colour) = rest.split_once('-').map_or((rest, None), |(n, c)| (n, Some(c)));
+    let waits = n.parse::<usize>().ok().filter(|n| *n <= 3)? > 0;
+    let colour = match colour {
+        None => "#9a9690".to_string(),
+        Some(c) if c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit()) => format!("#{c}"),
+        Some(_) => return None,
+    };
+    // A strand with one soft swell of work, as the page draws a person (draw.js), and the bar where it waits.
+    let strand = r#"<path class="s" d="M5 16.4C9 16.4 10.5 16.4 12.5 15.5S15 12.6 16.5 12.6 18.5 14.6 20.5 15.5 23 16.4 27 16.4" stroke-width="4.2"/>"#;
+    let bar = if waits { r#"<line class="w" x1="22" y1="5.5" x2="22" y2="26.5" stroke-width="5"/>"# } else { "" };
     let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>.s{{stroke:#9a9690}}.w{{stroke:#111}}@media (prefers-color-scheme:dark){{.s{{stroke:#8d8a85}}.w{{stroke:#f4f2ee}}}}</style><g fill="none" stroke-linecap="round"><line class="s" x1="4" y1="16" x2="28" y2="16" stroke-width="5"/>{bars}</g></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>.s{{stroke:{colour}}}.w{{stroke:#111}}@media (prefers-color-scheme:dark){{.w{{stroke:#f4f2ee}}}}</style><g fill="none" stroke-linecap="round" stroke-linejoin="round">{strand}{bar}</g></svg>"#
     );
     Some(("image/svg+xml", Bytes::from(svg)))
 }

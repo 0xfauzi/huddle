@@ -24,10 +24,13 @@ use std::{
 const BUNCH: Duration = Duration::from_millis(1200);
 /// At most one notification on the screen in this time, of every kind and every teammate together (a choice).
 const LIMIT_GAP: Duration = Duration::from_secs(5);
-/// At most `LIMIT_PERSON_COUNT` notifications naming the same teammate in this time (a choice: a few quick ones, as an
-/// evening brings, go at once; past it, what they send waits and is told with the next).
+/// A teammate named in `LIMIT_PERSON_COUNT` notifications within this time is busy (a choice: two quick ones, as an
+/// evening brings, go at once) ...
 const LIMIT_PERSON: Duration = Duration::from_secs(60);
-const LIMIT_PERSON_COUNT: usize = 4;
+const LIMIT_PERSON_COUNT: usize = 2;
+/// ... and what more comes from them is gathered into one notification at most this often ("bob wrote to you, 14
+/// times"), however much they send.
+const BUSY_GAP: Duration = Duration::from_secs(180);
 /// At most this many notifications in `LIMIT_WINDOW`, all together. Past it, the page alone counts what comes.
 const LIMIT_COUNT: usize = 20;
 const LIMIT_WINDOW: Duration = Duration::from_secs(600);
@@ -35,6 +38,13 @@ const LIMIT_WINDOW: Duration = Duration::from_secs(600);
 const STALE: Duration = Duration::from_secs(600);
 /// A page says it is in front again at least this often (`POST /api/front`); older, it counts as not in front.
 const FRONT_FOR: Duration = Duration::from_secs(70);
+/// A page in front that has not yet said what it draws since something came is waited for this long: it says so as
+/// soon as it has drawn it (a choice, well over the page's own redraw).
+const FRONT_GRACE: Duration = Duration::from_secs(3);
+/// What the wheel last did waits this long before it is told: given and taken back within it is no news.
+const WHEEL_HOLD: Duration = Duration::from_secs(3);
+/// What waited while Huddle was off (or before it first looked) and is younger than this is still news when it starts.
+const OFF_NEWS_MS: i64 = 15 * 60 * 1000;
 /// The things told to pages that are kept for a page that comes back (a choice).
 const SAID_KEPT: usize = 50;
 /// Keys already told, kept so that none is told twice (a choice, far more than an evening brings).
@@ -64,6 +74,9 @@ pub(super) struct Thing {
     pub waits: bool,
     pub at: i64,
     pub seq: u64,
+    /// It came while Huddle was off, and is told when it starts.
+    #[serde(skip)]
+    pub off: bool,
 }
 
 impl Thing {
@@ -81,6 +94,7 @@ impl Thing {
             waits: false,
             at: util::now_ms(),
             seq: 0,
+            off: false,
         }
     }
 
@@ -136,6 +150,11 @@ impl Thing {
         Thing::new(format!("fate:{id}"), "fate", host, title, body, &format!("session:{session}"))
     }
 
+    /// For the wheel: given to the person (true) or gone from them (false).
+    fn given(&self) -> Option<bool> {
+        (self.kind == "wheel").then(|| self.key.ends_with(":true"))
+    }
+
     fn about(mut self, session: &str, label: &str) -> Thing {
         (self.session, self.label) = (Some(session.to_string()), Some(label.to_string()));
         self
@@ -155,18 +174,22 @@ impl Thing {
     }
 }
 
-/// A page's word on where it is: in front (seen and focused) or not, and at which place.
+/// A page's word on where it is: in front (seen and focused) or not, at which place, and which of what waits it draws
+/// in view there now (`keys`; a page that does not say draws what its place stands for).
 #[derive(Debug, Clone)]
 struct Front {
     front: bool,
     place: String,
+    keys: Option<HashSet<String>>,
     at: Instant,
 }
 
 #[derive(Default)]
 pub(super) struct ForYou {
-    /// Something was looked at already: at start, what waits is known and not news.
+    /// Something was looked at already, and when (ms): what is told is kept on disk (`told_file`), so at start only
+    /// what was never told is news, and only while it is young (`OFF_NEWS_MS`).
     started: bool,
+    began: i64,
     /// What waits now, by key.
     open: BTreeMap<String, Thing>,
     told: HashSet<String>,
@@ -176,6 +199,8 @@ pub(super) struct ForYou {
     /// Notifications shown, all, and per teammate.
     popped: VecDeque<Instant>,
     by: HashMap<String, VecDeque<Instant>>,
+    /// What the person was last told of each session's wheel: that they drive (true) or no longer do.
+    wheel_said: HashMap<String, bool>,
     seq: u64,
     /// The things told to pages, newest last.
     said: VecDeque<Thing>,
@@ -190,6 +215,7 @@ pub(super) struct ForYou {
 }
 
 impl ForYou {
+    /// Whether `key` was told before; it is told from now on, here and on disk.
     fn told(&mut self, key: &str) -> bool {
         if self.told.contains(key) {
             return true;
@@ -201,7 +227,52 @@ impl ForYou {
                 self.told.remove(&k);
             }
         }
+        self.keep(&format!("{key}\n"));
         false
+    }
+
+    /// `key` is no longer told: when it comes again, it is news again.
+    fn untold(&mut self, key: &str) {
+        if self.told.remove(key) {
+            self.told_order.retain(|k| k != key);
+            self.keep(&format!("-{key}\n"));
+        }
+    }
+
+    /// The keys told, as lines in Huddle's home (`-key`: no longer told), so that a restart tells nothing twice and
+    /// what came meanwhile is told once. Written again whole when it grows long.
+    fn keep(&self, line: &str) {
+        use std::io::Write;
+        let path = told_file();
+        let long = std::fs::metadata(&path).is_ok_and(|m| m.len() > 512 * 1024);
+        if long {
+            let all: String = self.told_order.iter().map(|k| format!("{k}\n")).collect();
+            let _ = util::write_atomic(&path, all.as_bytes());
+        } else if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
+
+    /// What earlier runs told.
+    fn load(&mut self) {
+        for line in std::fs::read_to_string(told_file()).unwrap_or_default().lines() {
+            match line.strip_prefix('-') {
+                Some(k) => {
+                    self.told.remove(k);
+                }
+                None if !line.is_empty() && self.told.insert(line.to_string()) => {
+                    self.told_order.push_back(line.to_string())
+                }
+                None => {}
+            }
+        }
+        let told = &self.told;
+        self.told_order.retain(|k| told.contains(k));
+        while self.told_order.len() > TOLD_KEPT {
+            if let Some(k) = self.told_order.pop_front() {
+                self.told.remove(&k);
+            }
+        }
     }
 
     fn say(&mut self, mut t: Thing) -> Thing {
@@ -214,11 +285,27 @@ impl ForYou {
         t
     }
 
-    /// A page that streams now (`open`) is in front at one of the places `t` is drawn.
+    /// A page that streams now (`open`) is in front and draws `t` in view: what waits, by its key where the page says
+    /// what it draws; what happened once, by its place.
     fn in_front(&self, t: &Thing, open: &HashSet<String>) -> bool {
         self.fronts.iter().any(|(token, f)| {
-            open.contains(token) && f.front && f.at.elapsed() < FRONT_FOR && t.places.contains(&f.place)
+            open.contains(token)
+                && f.front
+                && f.at.elapsed() < FRONT_FOR
+                && match &f.keys {
+                    Some(keys) if t.waits => keys.contains(&t.key),
+                    _ => t.places.contains(&f.place),
+                }
         })
+    }
+
+    /// A page in front that may draw `t` has not said so since `t` came (`since`): it is waited for, a moment.
+    fn front_owes(&self, t: &Thing, since: Instant, open: &HashSet<String>) -> bool {
+        t.waits
+            && since.elapsed() < FRONT_GRACE
+            && self.fronts.iter().any(|(token, f)| {
+                open.contains(token) && f.front && f.keys.is_some() && f.at < since && f.at.elapsed() < FRONT_FOR
+            })
     }
 
     /// What the pages read: what waits now (the tab's count) and what was told after `after`.
@@ -227,6 +314,11 @@ impl ForYou {
         let new: Vec<&Thing> = self.said.iter().filter(|t| t.seq > after).collect();
         serde_json::json!({ "seq": self.seq, "waits": waits, "new": new })
     }
+}
+
+/// Where the keys told are kept (`ForYou::keep`).
+fn told_file() -> std::path::PathBuf {
+    crate::paths::home().join("foryou-told")
 }
 
 /// The person a sender address names (`bob/terminal@xps`, `bob/api-claude`).
@@ -277,9 +369,10 @@ impl Daemon {
         self.foryou_poke.notify_one();
     }
 
-    /// What waits for the person now, each a thing with its words.
-    fn foryou_waits(&self) -> Vec<Thing> {
-        let Ok(view) = self.view(None, None, None) else { return Vec::new() };
+    /// What waits for the person now, each a thing with its words; and the sessions they may join now, in them or not.
+    fn foryou_waits(&self) -> (Vec<Thing>, HashSet<String>) {
+        let mut joinable = HashSet::new();
+        let Ok(view) = self.view(None, None, None) else { return (Vec::new(), joinable) };
         let label = |id: &Option<String>| {
             id.as_ref().and_then(|id| view.sessions.iter().find(|s| &s.id == id)).map(|s| {
                 if s.label.is_empty() { crate::agent::display_name(&s.agent).to_string() } else { s.label.clone() }
@@ -332,7 +425,8 @@ impl Daemon {
                             &format!("session:{sid}"),
                         )
                         .waits(w.at)
-                        .also("project"),
+                        .also("project")
+                        .also("team"),
                     );
                 }
                 "suggestion" | "hosted" => {
@@ -349,7 +443,8 @@ impl Daemon {
                             &format!("session:{sid}"),
                         )
                         .waits(w.at)
-                        .also("project"),
+                        .also("project")
+                        .also("team"),
                     );
                 }
                 _ => {}
@@ -372,87 +467,157 @@ impl Daemon {
                     body,
                     "team",
                 )
-                .waits(first.at),
+                .waits(first.at)
+                .also("project"),
             );
         }
-        // A teammate wrote to the person themselves, or asked to be shown on their screen.
+        let grants = self.grants_list(false).unwrap_or_default();
+        // A teammate wrote to the person themselves, or asked to be shown on their screen. Written from where a live
+        // session of the person's runs, by a teammate who may not watch it yet, it asks to join it (the page's "Ask to
+        // join"): it waits for the person to let them watch, and is answered once they may.
         for s in &view.shown {
             let who = person_of(&s.from).to_string();
             let by = writer(&s.from);
+            let live = s.place.as_ref().and_then(|p| {
+                view.sessions
+                    .iter()
+                    .find(|x| x.id == p.session && x.person == self.person && x.hosted && x.online && x.end.is_none())
+            });
+            let asks = live.filter(|_| by == who);
+            if let Some(x) = asks {
+                let may = grants.iter().any(|g| {
+                    g.mine
+                        && g.grantee == who
+                        && (g.right == "watch-full" || g.right == "drive")
+                        && g.session.as_ref().is_none_or(|id| id == &x.id || id == &x.label)
+                        && (x.projects.is_empty() || x.projects.contains(&g.project))
+                });
+                // Let in: no longer asking. What they wrote waits as their message until it is seen (the same key: not
+                // told again).
+                if may {
+                    let title = format!("{by} wrote to you");
+                    out.push(
+                        Thing::new(
+                            format!("shown:{}", s.id),
+                            "message",
+                            &who,
+                            title,
+                            util::one_line(&s.text, 200),
+                            "team",
+                        )
+                        .waits(s.at),
+                    );
+                    continue;
+                }
+                let name =
+                    if x.label.is_empty() { crate::agent::display_name(&x.agent).to_string() } else { x.label.clone() };
+                out.push(
+                    Thing::new(
+                        format!("shown:{}", s.id),
+                        "asks",
+                        &who,
+                        format!("{who} asks to join {name}"),
+                        "Let them watch it from Huddle's page.".into(),
+                        "team",
+                    )
+                    .about(&x.id, &name)
+                    .waits(s.at)
+                    .also("project")
+                    .also(&format!("session:{}", x.id)),
+                );
+                continue;
+            }
             let title = if s.answers.is_some() { format!("{by} answered you") } else { format!("{by} wrote to you") };
             out.push(
                 Thing::new(format!("shown:{}", s.id), "message", &who, title, util::one_line(&s.text, 200), "team")
                     .waits(s.at),
             );
         }
-        // A teammate lets them watch or drive: a session of theirs that runs now waits for them to join.
-        if let Ok(grants) = self.grants_list(false) {
+        // A teammate lets them watch it in full (which is what lets one join), and maybe drive: a session of theirs
+        // that runs now waits for them to join. A right to drive alone lets no one in.
+        {
             // In it now, as its guest (a guest link that ended, was left or was lost is not in it: the page offers to
             // join again).
             let joined: HashSet<String> = self.guest_in().into_iter().collect();
-            for g in grants.iter().filter(|g| !g.mine && g.grantee == self.person) {
-                let right = match g.right.as_str() {
-                    "watch-full" => "watch",
-                    "drive" => "drive",
-                    _ => continue,
-                };
-                let runs = view.sessions.iter().filter(|s| {
-                    s.person == g.grantor
-                        && s.hosted
-                        && s.online
-                        && s.end.is_none()
-                        && g.session.as_ref().is_none_or(|id| id == &s.id || id == &s.label)
-                        && (s.projects.is_empty() || s.projects.contains(&g.project))
-                });
-                for s in runs {
-                    // Already in it: nothing waits.
-                    if joined.contains(&s.id) {
-                        continue;
-                    }
-                    let name = if s.label.is_empty() {
-                        crate::agent::display_name(&s.agent).to_string()
-                    } else {
-                        s.label.clone()
-                    };
-                    // One session, one thing: driving says more than watching.
-                    if let Some(i) = out.iter().position(|t| t.kind == "join" && t.session.as_deref() == Some(&s.id)) {
-                        if right == "watch" {
-                            continue;
-                        }
-                        out.remove(i);
-                    }
-                    out.push(
-                        Thing::new(
-                            format!("join:{}:{}", g.id, s.id),
-                            "join",
-                            &g.grantor,
-                            format!("{} lets you {right} {name}", g.grantor),
-                            format!("It runs now on {}'s computer. Join it from Huddle's page.", g.grantor),
-                            "project",
-                        )
-                        .about(&s.id, &name)
-                        .waits(g.issued_at)
-                        .also("team"),
-                    );
+            let mine: Vec<_> = grants.iter().filter(|g| !g.mine && g.grantee == self.person).collect();
+            let covers = |g: &crate::proto::GrantInfo, s: &crate::history::SessionView| {
+                s.person == g.grantor
+                    && g.session.as_ref().is_none_or(|id| id == &s.id || id == &s.label)
+                    && (s.projects.is_empty() || s.projects.contains(&g.project))
+            };
+            for s in view.sessions.iter().filter(|s| s.hosted && s.online && s.end.is_none()) {
+                let watch: Vec<_> = mine.iter().filter(|g| g.right == "watch-full" && covers(g, s)).collect();
+                let Some(first) = watch.iter().min_by_key(|g| g.issued_at) else { continue };
+                let drive = mine.iter().any(|g| g.right == "drive" && covers(g, s));
+                joinable.insert(s.id.clone());
+                // Already in it: nothing waits.
+                if joined.contains(&s.id) {
+                    continue;
                 }
+                let name =
+                    if s.label.is_empty() { crate::agent::display_name(&s.agent).to_string() } else { s.label.clone() };
+                let who = &first.grantor;
+                // Driving is given in the session itself, when the host hands the wheel over: the right lets them be
+                // handed it.
+                let (title, body) = if drive {
+                    (
+                        format!("{who} lets you join {name}"),
+                        format!("It runs now on {who}'s computer. You drive when {who} hands it to you."),
+                    )
+                } else {
+                    (
+                        format!("{who} lets you watch {name}"),
+                        format!("It runs now on {who}'s computer. Join it from Huddle's page."),
+                    )
+                };
+                // One session, one thing, whatever rights come for it: a second right is no news. It waits since the
+                // first right let them in while it ran.
+                out.push(
+                    Thing::new(format!("join:{}", s.id), "join", who, title, body, "project")
+                        .about(&s.id, &name)
+                        .waits(first.issued_at.max(s.start))
+                        .also("team"),
+                );
             }
         }
-        out
+        (out, joinable)
     }
 
-    /// Looks at what waits now: what is new is told.
+    /// Looks at what waits now: what is new is told. At start, what earlier runs told is known (kept on disk); what
+    /// was never told and is young came while Huddle was off, and is told as such, together.
     fn foryou_look(&self) {
-        let now_waits = self.foryou_waits();
+        let (now_waits, joinable) = self.foryou_waits();
+        let in_it = self.guest_in();
         let mut st = self.foryou.lock().unwrap();
         let first = !st.started;
-        st.started = true;
+        if first {
+            st.started = true;
+            st.began = util::now_ms();
+            st.load();
+        }
+        // A session they may join that they are in, or were in and left or lost themselves: not news to them (the page
+        // offers to join again). One no right covers any more is forgotten: a new right for it later is news.
+        if let Some(sid) = in_it.filter(|sid| joinable.contains(sid)) {
+            st.told(&format!("join:{sid}"));
+        }
+        let gone: Vec<String> = st
+            .told
+            .iter()
+            .filter(|k| k.strip_prefix("join:").is_some_and(|sid| !joinable.contains(sid)))
+            .cloned()
+            .collect();
+        for k in gone {
+            st.untold(&k);
+        }
         let mut changed = false;
         let mut open = BTreeMap::new();
         for t in now_waits {
             let fresh = !st.open.contains_key(&t.key);
-            let t = if fresh && !st.told(&t.key) && !first {
+            let news = fresh && !st.told(&t.key) && (!first || t.at >= st.began - OFF_NEWS_MS);
+            let t = if news {
                 changed = true;
-                let t = st.say(t);
+                let mut t = st.say(t);
+                t.off = first && t.at < st.began;
                 st.queue.push((t.clone(), Instant::now()));
                 t
             } else {
@@ -495,11 +660,16 @@ impl Daemon {
         self.foryou.lock().unwrap().gave_back.is_some_and(|t| t.elapsed() < Duration::from_secs(30))
     }
 
-    /// A page says where it is and whether it is in front.
-    pub(super) fn foryou_front(&self, token: &str, front: bool, place: &str) {
+    /// A page says where it is, whether it is in front, and (`keys`) which of what waits it draws in view there.
+    pub(super) fn foryou_front(&self, token: &str, front: bool, place: &str, keys: Option<Vec<String>>) {
         let mut st = self.foryou.lock().unwrap();
         st.fronts.retain(|_, f| f.at.elapsed() < FRONT_FOR);
-        st.fronts.insert(token.to_string(), Front { front, place: util::one_line(place, 120), at: Instant::now() });
+        let keys = keys.map(|k| k.into_iter().collect());
+        st.fronts
+            .insert(token.to_string(), Front { front, place: util::one_line(place, 120), keys, at: Instant::now() });
+        drop(st);
+        // What waited for this page's word goes on now.
+        self.foryou_poke();
     }
 
     pub(super) fn foryou_seq(&self) -> u64 {
@@ -526,7 +696,7 @@ impl Daemon {
             let came = std::mem::take(&mut st.came_quiet);
             let still: Vec<Thing> = came.iter().filter_map(|k| st.open.get(k).cloned()).collect();
             if !still.is_empty() && cfg.show != Show::Off {
-                let (title, body) = words(&still, cfg.show, true);
+                let (title, body) = words(&still, cfg.show, Some("While it was quiet"));
                 st.popped.push_back(Instant::now());
                 st.shown += 1;
                 drop(st);
@@ -541,14 +711,74 @@ impl Daemon {
         if first.elapsed() < BUNCH {
             return;
         }
-        // Answered meanwhile, or shown by a page in front: not for the screen.
+        // A page in front that may draw one of them has not said yet whether it does: a moment more.
+        if st.queue.iter().any(|(t, at)| st.front_owes(t, *at, &streaming)) {
+            return;
+        }
+        // Answered meanwhile, or shown by a page in front: not for the screen (the wheel said by the page is said).
         let open: HashSet<String> = st.open.keys().cloned().collect();
         let queue = std::mem::take(&mut st.queue);
-        let mut keep: Vec<(Thing, Instant)> = queue
-            .into_iter()
-            .filter(|(t, at)| (!t.waits || open.contains(&t.key)) && at.elapsed() < STALE)
-            .filter(|(t, _)| !st.in_front(t, &streaming))
+        let mut keep: Vec<(Thing, Instant)> = Vec::new();
+        for (t, at) in queue {
+            if (t.waits && !open.contains(&t.key)) || at.elapsed() >= STALE {
+                continue;
+            }
+            if st.in_front(&t, &streaming) {
+                if let (Some(given), Some(sid)) = (t.given(), &t.session) {
+                    st.wheel_said.insert(sid.clone(), given);
+                }
+                continue;
+            }
+            keep.push((t, at));
+        }
+        // The wheel waits a moment more: given and taken back within it, it is no news. A session any word of whose
+        // wheel is that young keeps all of them back together.
+        let young: HashSet<String> = keep
+            .iter()
+            .filter(|(t, at)| t.given().is_some() && at.elapsed() < WHEEL_HOLD)
+            .filter_map(|(t, _)| t.session.clone())
             .collect();
+        let (back, mut keep): (Vec<_>, Vec<_>) = keep
+            .into_iter()
+            .partition(|(t, _)| t.given().is_some() && t.session.as_ref().is_some_and(|s| young.contains(s)));
+        st.queue.extend(back);
+        // Then: given and taken back is no news; nor given to one who no longer drives; nor taken from one who was never
+        // told they drove. Of a wheel that changed hands more than once, only the last word.
+        let wheel: HashMap<String, (bool, bool)> = keep
+            .iter()
+            .filter_map(|(t, _)| Some((t.session.clone()?, t.given()?)))
+            .fold(HashMap::new(), |mut m, (sid, given)| {
+                m.entry(sid).and_modify(|e: &mut (bool, bool)| e.1 = given).or_insert((given, given));
+                m
+            });
+        drop(st);
+        let drives: HashMap<String, Option<bool>> =
+            wheel.keys().map(|sid| (sid.clone(), self.guest_drives(sid))).collect();
+        let mut st = self.foryou.lock().unwrap();
+        let mut last_word: HashMap<String, bool> = HashMap::new();
+        for (sid, (first, last)) in &wheel {
+            let said = st.wheel_said.get(sid).copied();
+            let tell = if *last {
+                // given: news only while they drive
+                drives.get(sid).copied().flatten() == Some(true) && (first == last || said != Some(true))
+            } else {
+                // taken: news only to one told they drove (or not known to have been told otherwise)
+                said != Some(false) && (first == last || said == Some(true))
+            };
+            if tell {
+                last_word.insert(sid.clone(), *last);
+            } else {
+                // Nothing to say: what they know is what is true now.
+                st.wheel_said.insert(sid.clone(), drives.get(sid).copied().flatten() == Some(true));
+            }
+        }
+        let mut seen_wheel = HashSet::new();
+        for i in (0..keep.len()).rev() {
+            let (Some(given), Some(sid)) = (keep[i].0.given(), keep[i].0.session.clone()) else { continue };
+            if last_word.get(&sid) != Some(&given) || !seen_wheel.insert(sid) {
+                keep.remove(i);
+            }
+        }
         if quiet || cfg.show == Show::Off {
             if quiet {
                 st.quiet = true;
@@ -560,23 +790,38 @@ impl Daemon {
             st.popped.pop_front();
         }
         st.by.retain(|_, l| {
-            l.retain(|t| t.elapsed() < LIMIT_PERSON);
+            l.retain(|t| t.elapsed() < BUSY_GAP + LIMIT_PERSON);
             !l.is_empty()
         });
         let too_soon = st.popped.back().is_some_and(|t| t.elapsed() < LIMIT_GAP);
         let full = st.popped.len() >= LIMIT_COUNT;
         if too_soon || full {
-            st.queue = keep;
+            st.queue.extend(keep);
             return;
         }
-        // A teammate named often of late waits for the next; the rest go now, together.
-        let (go, wait): (Vec<_>, Vec<_>) =
-            keep.drain(..).partition(|(t, _)| st.by.get(&t.from).map_or(0, VecDeque::len) < LIMIT_PERSON_COUNT);
-        st.queue = wait;
+        // A teammate whose last two notifications came within a minute is busy: what more they write is gathered, and
+        // told once `BUSY_GAP` after the last. The rest go now, together.
+        let busy = |l: Option<&VecDeque<Instant>>| {
+            l.is_some_and(|l| {
+                let n = l.len();
+                n >= LIMIT_PERSON_COUNT
+                    && l[n - 1].duration_since(l[n - LIMIT_PERSON_COUNT]) < LIMIT_PERSON
+                    && l[n - 1].elapsed() < BUSY_GAP
+            })
+        };
+        // (What is asked of the person, or lets them in, is not held for that: a session to join, someone asking in, a
+        // request to answer, the wheel. A flood is of words: messages, suggestions, comings and goings.)
+        let urgent = |t: &Thing| matches!(t.kind, "join" | "asks" | "approval" | "permission" | "wheel");
+        let (go, wait): (Vec<_>, Vec<_>) = keep.drain(..).partition(|(t, _)| urgent(t) || !busy(st.by.get(&t.from)));
+        st.queue.extend(wait);
         if go.is_empty() {
             return;
         }
-        let things: Vec<Thing> = go.into_iter().map(|(t, _)| t).collect();
+        let mut things: Vec<Thing> = go.into_iter().map(|(t, _)| t).collect();
+        // What a person waits on comes first: a session to join, one asking in, then what is asked of them.
+        let rank =
+            |t: &Thing| ["join", "asks", "approval", "permission", "suggestion"].iter().position(|k| *k == t.kind);
+        things.sort_by_key(|t| rank(t).unwrap_or(9));
         st.popped.push_back(Instant::now());
         let mut named: Vec<&String> = things.iter().map(|t| &t.from).collect();
         named.sort();
@@ -584,10 +829,18 @@ impl Daemon {
         for from in named {
             st.by.entry(from.clone()).or_default().push_back(Instant::now());
         }
+        for t in &things {
+            if let (Some(given), Some(sid)) = (t.given(), &t.session) {
+                st.wheel_said.insert(sid.clone(), given);
+            }
+        }
         st.shown += 1;
         drop(st);
-        let (title, body) = words(&things, cfg.show, false);
+        let off = things.iter().all(|t| t.off);
+        let (title, body) = words(&things, cfg.show, off.then_some("While Huddle was off"));
+        // Where a press opens the page, and (after a space) what it is about first: the page puts the keyboard there.
         let go = if things.len() == 1 { things[0].go.clone() } else { "team".into() };
+        let go = if things[0].waits { format!("{go} {}", things[0].key) } else { go };
         self.foryou_show(&title, &body, &go);
     }
 
@@ -627,8 +880,9 @@ impl Daemon {
     }
 }
 
-/// One notification for `things`: with their words, or (`Show::Plain`) only how many, for a screen others see.
-fn words(things: &[Thing], show: Show, after_quiet: bool) -> (String, String) {
+/// One notification for `things`: with their words, or (`Show::Plain`) only how many, for a screen others see. `head`
+/// says when they came, where that is not now ("While it was quiet", "While Huddle was off").
+fn words(things: &[Thing], show: Show, head: Option<&str>) -> (String, String) {
     let n = things.len();
     let count = |n: usize| match n {
         1 => "Something is".to_string(),
@@ -636,23 +890,26 @@ fn words(things: &[Thing], show: Show, after_quiet: bool) -> (String, String) {
     };
     if show == Show::Plain {
         let title = "Huddle".to_string();
-        let body = if after_quiet {
-            format!("While it was quiet: {} for you on Huddle's page.", count(n).to_lowercase())
-        } else {
-            format!("{} for you on Huddle's page.", count(n))
+        let body = match head {
+            Some(h) => format!("{h}: {} for you on Huddle's page.", count(n).to_lowercase()),
+            None => format!("{} for you on Huddle's page.", count(n)),
         };
         return (title, body);
     }
-    if n == 1 && !after_quiet {
-        return (things[0].title.clone(), things[0].body.clone());
+    if n == 1 {
+        return match head {
+            Some(h) if things[0].body.is_empty() => (h.to_string(), format!("{}.", things[0].title)),
+            Some(h) => (h.to_string(), format!("{}: {}", things[0].title, things[0].body)),
+            None => (things[0].title.clone(), things[0].body.clone()),
+        };
     }
     // All of one kind from one teammate (a run of messages): that, how many, and the last one's words.
-    if !after_quiet && things.iter().all(|t| t.title == things[0].title) {
+    if head.is_none() && things.iter().all(|t| t.title == things[0].title) {
         let last = &things[n - 1].body;
         let body = if last.is_empty() { "On Huddle's page.".to_string() } else { format!("The last: {last}") };
         return (format!("{}, {} times", things[0].title, number(n).to_lowercase()), body);
     }
-    let title = if after_quiet { "While it was quiet".to_string() } else { format!("{} things for you", number(n)) };
+    let title = head.map_or_else(|| format!("{} things for you", number(n)), str::to_string);
     // The same words from the same teammate are said once, with how many times (a flood reads as one line).
     let mut groups: Vec<(&str, usize)> = Vec::new();
     for t in things {
@@ -699,16 +956,18 @@ mod tests {
     #[test]
     fn a_bunch_is_one_notification_and_plain_says_no_names() {
         let t = vec![thing("a", "bob"), thing("b", "carol"), thing("c", "bob"), thing("d", "dana")];
-        let (title, body) = words(&t, Show::Words, false);
+        let (title, body) = words(&t, Show::Words, None);
         assert_eq!(title, "Four things for you");
         assert_eq!(body, "bob wrote to you, two times. carol wrote to you. dana wrote to you.");
-        let (title, body) = words(&t, Show::Plain, false);
+        let (title, body) = words(&t, Show::Plain, None);
         assert_eq!(title, "Huddle");
         assert_eq!(body, "Four things are for you on Huddle's page.");
-        let (title, body) = words(&[thing("a", "bob"), thing("b", "bob")], Show::Words, false);
+        let (title, body) = words(&[thing("a", "bob"), thing("b", "bob")], Show::Words, None);
         assert_eq!((title.as_str(), body.as_str()), ("bob wrote to you, two times", "The last: hello"));
         assert!(!body.contains("bob"));
-        let (_, body) = words(&t[..1], Show::Plain, true);
+        let (_, body) = words(&t[..1], Show::Plain, Some("While it was quiet"));
         assert_eq!(body, "While it was quiet: something is for you on Huddle's page.");
+        let (title, body) = words(&t[..1], Show::Words, Some("While Huddle was off"));
+        assert_eq!((title.as_str(), body.as_str()), ("While Huddle was off", "bob wrote to you: hello"));
     }
 }

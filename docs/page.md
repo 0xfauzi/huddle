@@ -241,10 +241,12 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | What | Title | Text |
 | --- | --- | --- |
 | Someone wrote to them (their own mailbox, or "show it on their screen") | bob wrote to you; bob's api-claude wrote to you; bob answered you | the message, one line |
-| A session they may watch or drive runs, and waits for them to join | bob lets you watch api-claude (drive) | It runs now on bob's computer. Join it from Huddle's page. |
+| A session they may watch in full runs, and waits for them to join | bob lets you watch api-claude | It runs now on bob's computer. Join it from Huddle's page. |
+| The same, and they may drive it too | bob lets you join api-claude | It runs now on bob's computer. You drive when bob hands it to you. |
+| Someone asks to join their live session (writes to them about it, and may not watch it yet) | alice asks to join api-claude | Let them watch it from Huddle's page. |
 | They are asked to approve | bob asks you to approve | bob's session api-claude wants to run git push. Answer by 14:05. |
 | Their own agent asks for permission in a live session | api-claude asks you | Claude Code wants to use Bash in api-claude. Only you can answer. |
-| The wheel was given to them | bob lets you drive api-claude | You drive now: what you write goes to Claude Code (the session's agent, by name). |
+| The wheel was given to them, and they still have it | bob lets you drive api-claude | You drive now: what you write goes to Claude Code (the session's agent, by name). |
 | The wheel was taken back (not when they gave it back) | You no longer drive api-claude | bob drives it again. What you write is a suggestion. |
 | A guest came into their live session | alice came into api-claude | alice watches it with you now. |
 | A guest suggests something there and waits | alice suggests something in api-claude | the suggestion, one line |
@@ -252,45 +254,75 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | A message is held for them, the first time from someone | A message from bob is held for you | To api-claude: the message (or: 3 messages, the first to api-claude) |
 
 An agent's message is never said to be the person's: it is "bob's api-claude wrote to you". A question an agent asks
-in a live session has its own window, so it is not told again. Many at once are one notification: "Three things for
-you", with the first three titles; the same title said once with how many ("bob wrote to you, nine times"); a run of one kind from one teammate
-is "bob wrote to you, four times" with the last one's words. Without its words (below): "Something is for you on Huddle's page" or "Three things
-are for you on Huddle's page", with no names.
+in a live session has its own window, so it is not told again. Many at once are one notification: the same title said
+once with how many ("bob wrote to you, four times", then "The last: " and its words), else the titles, each with how
+many, up to three ("Three things for you", "bob wrote to you, 2 times. alice came into api-claude. And 1 more on
+Huddle's page."). Without its words (below): "Something is for you on Huddle's page" or "Three things are for you on
+Huddle's page", with no names.
+
+A session to join is one thing, whatever rights let the person in, and one key (`join:<session>`): a second right is
+no news, and the same session is never told again as new. Only a right to watch in full lets one in; a right to drive
+alone does not, so it alone is not told (it changes the words once the person may watch). When the person is in it,
+or was and left or lost it themselves, nothing waits on the screen: the page offers to join again and that is all.
+
+Asking to join: when someone writes to a person about their live session (from the session's own page, "Ask to
+join") and may not watch it yet, it is told as "alice asks to join api-claude", on Team, on the project's day and on
+the session's page, with Let them watch. Once they may watch, it is the message it always was ("alice wrote to you"),
+which waits until it is seen.
+
+The wheel: given and taken back within a few seconds is not told at all (it waits 3 seconds to see whether it stays);
+a "given" whose session the person no longer drives when it would be shown is dropped; of several turns of the wheel
+only the last is told, and only if it changes what was last told.
+
+While Huddle was off: what each computer told is kept on disk (`foryou-told` in Huddle's folder), so a restart does not
+tell it again. At start, what waits that was never told and came in the last 15 minutes is told as one notification,
+"While Huddle was off" ("bob wrote to you: Are you there?"). Older is on the page only.
 
 **Where.**
 - *The computer's own notification*, from Huddle, so it works with the page closed: notify-send on Linux, osascript on
-  macOS, a toast from PowerShell on Windows, with no sound of Huddle's own. Not while a Huddle page is in front at the
-  place that shows that very thing (the page says each second where it is and whether it is in front, `POST /api/front`).
+  macOS, a toast from PowerShell on Windows, with no sound of Huddle's own. Not while a Huddle page is in front and
+  draws that very thing: the page says each second where it is, whether it is in front and which waiting things it
+  draws in view (`POST /api/front`, `keys`); a page that just got something new has 3 seconds to say it drew it. What
+  shows on Team (a suggestion, a request, a held message) counts as drawn there too.
   Never twice for one thing; what comes within about a second is one notification; what was answered meanwhile is
-  not shown. *A press on it:* on Linux, where the desktop's notification server takes actions, it opens Huddle's page
-  at the place it was about (a new page; a browser does not let Huddle bring an open tab forward). On macOS the
-  notification is the system's, from Script Editor's name, and a press opens nothing of Huddle's; on Windows the toast
-  is PowerShell's and a press opens nothing. Neither was run on a real Mac or Windows computer.
-- *The page*: the tab's title says how many things wait, "(2) Huddle", and its icon is a short grey strand with a
-  black bar for each (up to three). What came is drawn at once where it belongs: the screen in view reads Huddle again
-  when it comes, not at its next look. A session that waits for the person to join stands in what waits at the top
-  right of Team, "bob lets you watch api-claude. It runs now and waits for you to join." with Join, and as Join on the
-  project's day.
+  not shown; a notification goes away by itself after 10 minutes. *A press on it:* on Linux, where the desktop's
+  notification server takes actions, it opens Huddle's page at the place it was about (a new page; a browser does not
+  let Huddle bring an open tab forward), with the keyboard on the button of what it was about. Huddle waits for that
+  press with one `notify-send --wait` at a time: a new notification replaces the one before (`--replace-id`) and ends
+  its waiting; the waiting ends with Huddle too. On macOS the notification is the system's, from Script Editor's
+  name, and a press opens nothing of Huddle's; on Windows the toast is PowerShell's and a press opens nothing. Neither
+  was run on a real Mac or Windows computer.
+- *The page*: the tab's title says how many things wait, "(2) Huddle". Its icon is the person's own strand in their
+  colour, and one black bar across it while anything waits (the count is in the title, not in bars). What came is
+  drawn at once where it belongs: the screen in view reads Huddle again when it comes, not at its next look. A session
+  that waits for the person to join stands first in what waits at the top right of Team, "bob lets you watch
+  api-claude. It runs now and waits for you to join." with Join; the teammate's row says Join; on the day its strand
+  carries a black wait bar from the moment it began to wait. On the project's day the session's band carries the wait
+  bar and a filled Join; an open panel shows it at its top. Messages from one person are one wait, the newest with
+  "N earlier wait too" and "Seen, all of them", so a busy teammate cannot push a session to join out of sight.
 - *A screen reader* says it once, in the words above, through the page's one status line; where the screen in view
-  shows the thing, only its title (the words are there to read). The wheel is left to the session's own page when it
-  is in view, which says "You drive now." itself. No sound.
+  shows the thing, only its title (the words are there to read). At most one line in 5 seconds, what comes meanwhile
+  gathered into it ("bob wrote to you, three times."); the same words twice in a minute wait a minute. The wheel is
+  left to the session's own page when it is in view, which says "You drive now." itself. No sound.
 
 **Choosing, on This computer.** "What is for you shows on this computer's screen with who and what / without its words
 / not at all." "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
-quiet ends, what came meanwhile and still waits is told once, together. The tab's count is there whatever is chosen.
-`[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
+quiet ends, what came meanwhile and still waits is told once, together ("While it was quiet"). The tab's count is
+there whatever is chosen. `[notify] show`, `quiet_until`, `tell_quiet` in config.toml.
 
 **Writing to someone who is quiet.** By default the writer is not told that the person is quiet: the writer reads what
 is true of any message to a person, that it waits on their page. Being quiet says where a person is (away, busy, asleep),
 and a friend who writes in the evening should not learn that from Huddle unless the person wants them to. "Teammates
 who write to you while it is quiet are told until when" turns it on; as it shows teammates more, it is confirmed in
-Huddle's window. The writer of a message that asked to be shown on the person's screen then reads "bob is quiet
-until 15:20: it waits on their page" in what became of it; without it, "it waits on bob's page".
+Huddle's window. The writer then reads, under "Sent at" in the page's write panel and in the terminal's line, "alice
+is quiet until 08:00 tomorrow: it waits on their page."
 
-**Limits, all kinds together.** At most one notification every 5 seconds, at most 4 naming the same teammate in a
-minute, and at most 20 in 10 minutes (an evening of two at work stays under it). What does not fit waits and goes
-with the next; what waited 10 minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
-taking back. On a computer with nothing to show notifications with, nothing fails: the page has all of it.
+**Limits, all kinds together.** At most one notification every 5 seconds and at most 20 in 10 minutes (an evening of
+two at work stays under it). A teammate whose last two notifications came within a minute is busy: what more they
+write is gathered into one notification 3 minutes after the last ("bob wrote to you, 38 times"). What lets the person
+in or asks them something (a session to join, asking to join, a request to approve, the wheel) is never held for
+that. What waited 10 minutes is no longer shown on the screen (the page has it). On a computer with nothing to show
+notifications with, nothing fails: the page has all of it.
 
 ## Checks
 `tests/web/run.js` drives the page by real clicks against a stub daemon (`tests/web/stub.js`): a new person starts

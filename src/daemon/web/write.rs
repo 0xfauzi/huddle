@@ -637,6 +637,8 @@ impl Daemon {
                     } else {
                         json!({ "shown": Value::Null, "why": Value::Null })
                     };
+                    // Quiet on their computer, where they let writers know (This computer): said under "Sent at".
+                    v["quiet"] = json!(note.split("; ").find(|p| p.contains(" is quiet until ")));
                     v["note"] = json!(note);
                 }
                 Err(e) => {

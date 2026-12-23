@@ -209,7 +209,7 @@ async function send(){if(ui.phase!=='draft')return;const L=chosenList(),text=ui.
   ui.sentAt=Date.now();ui.result={};const rs=r.recipients||[];
   if(ui.mode==='answer'){if(rs[0])ui.result['reply:'+ui.reply.id]=rs[0];if(ui.reply.wait)C.refetch?.(100)}
   else for(const x of rs)ui.result[x.session]=x;
-  const place9=ui.how==='pages'&&ui.place?.session?ui.place:null;ui.place=null;ui.sent={place:place9,ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
+  const place9=ui.how==='pages'&&ui.place?.session?ui.place:null;ui.place=null;ui.sent={place:place9,ids:r.ids||[],text,how:howWords(),files:ui.files.map(f=>({name:f.name,size:f.size})),notify:ui.notify,quiet:[...new Set(rs.map(x=>x.quiet).filter(Boolean))]};ui.chosen=new Set(L.map(s=>s.session));ui.sentList=L;
   ui.phase='sent';ui.motion='send';const n=rs.length,held1=rs.filter(x=>x.state==='held').length,wait1=rs.filter(x=>x.state==='queued').length,ref=rs.filter(x=>x.state==='refused').length;
   C.say(`Sent to ${words(n)}.`+(held1?` ${cap(words(held1))} held.`:'')+(wait1?` ${cap(words(wait1))} ${wait1===1?'is':'are'} still on the way.`:'')/* queued: not yet taken by that computer, which can be a moment ("One waits" read as if it were held) */+(ref?` ${cap(words(ref))} not sent.`:''));
   follow();C.refetch?.(300);C.redraw();requestAnimationFrame(()=>C.$('[data-k=again]')?.focus())}
@@ -227,6 +227,8 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  const L=ui.mode==='answer'?[answerRec()]:sent?(ui.sentList||[]):offered(),chosen=sent?L:L.filter(s=>ui.chosen.has(s.session)||ui.mode==='answer'),n=chosen.length;
  const head=ui.mode==='answer'?(sent?`Answered at ${C.hm(ui.sentAt)}`:`Answer ${ui.reply.person}`):sent?`Sent at ${C.hm(ui.sentAt)}`:'Write';
  sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},head),h('button',{id:'shut9',cls:'lnk',on:()=>o.close?.()},'Close')));
+ /* quiet on their computer, where they let writers know (This computer): it waits on their page, not on their screen */
+ if(sent)for(const q of ui.sent.quiet||[])sec.append(h('p',{cls:'mw9qt'},q+'.'));
  if(ui.mode==='answer')sec.append(quoteOf(ui.reply));
  if(sent)sec.append(h('blockquote',{cls:'mw9q'},C.marked(ui.sent.text)));
  else{const ta=h('textarea',{id:'wmsg',rows:2,maxlength:20000,'data-k':'wmsg','aria-label':ui.mode==='answer'?`Your answer to ${ui.reply.person}`:'What you write','aria-describedby':'mw9who',placeholder:ui.mode==='answer'?`Your answer to ${ui.reply.person}`:'What should they know?'});if(Date.now()-(ui.wantFocus||0)<1500)requestAnimationFrame(()=>{if(ta.isConnected&&!C.$('#side9 :focus,#side :focus')?.matches('input,textarea,button[aria-pressed]'))ta.focus()});ta.value=ui.text;
@@ -578,8 +580,9 @@ function refusedWaits(){const seen=dismissed(),here=stored('here'),rows=(held.re
 W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
  /* what one writer wrote to you that you have not seen is one wait: the newest, with how many more wait under it, which
     open where you and they wrote to each other (on Team, their place) */
- const G=new Map;for(const m of(V.shown||[]).filter(m=>!seenNow.has(m.id))){const k=m.why==='screen'?m.id:String(m.from).split('@')[0];if(!G.has(k))G.set(k,[]);G.get(k).push(m)}
+ const G=new Map;for(const m of(V.shown||[]).filter(m=>!seenNow.has(m.id))){const k=String(m.from).split('@')[0];if(!G.has(k))G.set(k,[]);G.get(k).push(m)}
  for(const g of G.values()){g.sort((a,b)=>a.at-b.at);const m=g.at(-1),w=shownWait(m,o,g.slice(0,-1));
+  w.dataset.fy=g.map(x=>'shown:'+x.id).join(' ');
   const n=g.length-1,p=String(m.from).split('/')[0];if(n&&o.person)w.querySelector('.row9').before(h('p',{cls:'mt9m'},`${cap(words(n))} earlier ${n===1?'waits':'wait'} too. `,h('button',{cls:'lnk',on:()=>o.person(p)},`Read what you and ${p} wrote`)));
   out.push(w)}
  const H=(V.waiting||[]).filter(w=>w.kind==='held');
@@ -591,7 +594,7 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
   const ss=new Map((V.sessions||[]).map(s=>[s.id,s.label||s.id]));
   const from1=byAg&&ppl.length===1?`${ppl[0]}\u2019s agent`:from;
   const t=G.length===1?`${from1} wrote to your ${C.list([...new Set(G[0].ws.map(w=>ss.get(w.session)||'session'))])} at ${D.when(G[0].at)}. It is held for you.`:`${cap(words(G.length))} messages from ${from} are held for you, the oldest since ${D.when(old)}.`;
-  out.push(h('div',{cls:'tm-wait'},h('p',{},t),D.btn(G.length===1?'Read it':'Read them',o.held,'k s')))}
+  out.push(h('div',{cls:'tm-wait','data-fy':ppl.map(p=>'held:'+p).join(' ')},h('p',{},t),D.btn(G.length===1?'Read it':'Read them',o.held,'k s')))}
  /* a message that waits in a session of yours for your agent to read it (it reads it at its next pause): said here
     too, so a message to your agent is known on Team as well as on the day; one line for all of them */
  {const mine=new Map((V.sessions||[]).filter(x=>x.person===C.me()&&(x.live||x.end==null)).map(x=>[x.id,x]));

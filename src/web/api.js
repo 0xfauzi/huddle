@@ -246,7 +246,7 @@ HUD.api={
  goLive:(session,from_now)=>post('/api/start',{session,from_now}),
  bind:session=>post('/api/bind',{session}),
  joinSession:(host,session)=>post('/api/join',{host,session}),
- front:(front,place)=>post('/api/front',{front,place}),
+ front:(front,place,keys)=>post('/api/front',{front,place,keys}),
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
  /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */

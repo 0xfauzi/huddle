@@ -76,12 +76,16 @@ function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(n
 const ended=(s,now)=>s.live?null:s.end!=null?s.end:(s.online===false||now-(s.last_at||s.start)>HOUR?(s.last_at||s.start):null);
 /* The sessions of today with more than one person in them: a braid each. Who was in it when, from its join and leave
    marks; who drove when, from its drivers; what each driver asked, from its turns. Only a session you are in has them. */
+const LEFT=new Map;
 function ropesOf(V,names,now,m0){const out=[];
  for(const s of V.sessions||[]){const st=s.strand;if(!st||!names.has(s.person))continue;const end=ended(s,now);if(end!=null&&end<m0)continue;
   const mk=(st.marks||[]).filter(m=>(m.kind==='joined'||m.kind==='left')&&names.has(m.person)&&m.person!==s.person).sort((a,b)=>a.at-b.at);
   if(!mk.some(m=>m.kind==='joined'))continue;
   const mem=new Map([[s.person,{name:s.person,joined:s.start}]]);
   for(const m of mk){const e=mem.get(m.person);if(m.kind==='joined'){if(!e)mem.set(m.person,{name:m.person,joined:m.at});else if(e.left!=null){/* back after leaving: "since" is the latest join, the time away is kept */(e.away||(e.away=[])).push([e.left,m.at]);e.since=m.at;delete e.left}}else if(e)e.left=m.at}
+  /* in it, as far as this computer is concerned, only while its own Huddle says so (guest_in, as told.js has it): one
+     whose session waits for them to join again left it, whatever the host's marks say yet */
+  {const e=mem.get(C.me());if(e&&e.left==null&&s.person!==C.me()&&HUD.told?.joinOf(s.id)){if(!LEFT.has(s.id))LEFT.set(s.id,HUD.guestLeft?.(s.id)||now);e.left=Math.max(e.since||e.joined,LEFT.get(s.id))}}
   const drive=[[s.start,s.person],...(st.drivers||[]).map(([at,g])=>[at,g&&mem.has(g)?g:s.person])].sort((a,b)=>a[0]-b[0]);
   for(const e of mem.values())if(e.name!==s.person)e.watch=!drive.some(d=>d[1]===e.name);
   const until={},grant={};for(const g of ACC?.grants||[])if(g.right==='drive'&&g.live&&(!g.session||g.session===s.id)){const who=g.given?g.grantee:g.got?C.me():null;if(who&&mem.has(who)){until[who]=g.expires_at;if(g.given)grant[who]=g.id}}
@@ -191,6 +195,8 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  /* (a session of yours with others today, or any of yours in the days Huddle keeps, has reached Huddle) */
  const withOthers=M.ropes.some(q=>q.members.some(m=>m.name===p.name)),any=withOthers||p.solos.length||p.hist.some(Boolean)||(DAYS?.sessions||[]).some(q=>q.person===p.name)||(C.view()?.sessions||[]).some(q=>q.person===p.name);
  if(p.me&&!r&&!live.length&&!withOthers&&M.young)x=(x?x+' ':'')+(any?'No session with anyone yet.':'No session has reached Huddle yet.');
+ /* a session of theirs that waits for you to join (told.js): Join, as the wait above says, never Ask to join */
+ {const jt=p.me?null:(HUD.told?.joins()||[]).find(t=>t.from===p.name);if(jt)act=['Join',()=>HUD.told.join(jt),`Join ${p.name}’s session ${jt.label||''}`]}
  /* one who drives on a right you gave: take it back, at once */
  if(r?.grant?.[p.name])act=['Take back',async()=>{const q=await D.ask('revoke',API.revoke(r.grant[p.name]));if(q.ok){C.say(`${p.name} may no longer drive.`);await load();/* the button is gone: the focus stays on that person's row */requestAnimationFrame(()=>C.$(`button.nm[data-k="nm:${CSS.escape(p.name)}"]`)?.focus())}}];
  /* the first steps, as buttons under the name: alone, invite; someone new or with no project in common, a project */
@@ -267,14 +273,16 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
   const fs=sender(V,w),ag=fs?C.agentName(fs.agent,1):'agent';
   if(w.kind==='held'&&HUD.screens.write?.heldCount()>1)continue;
-  if(w.kind==='held')out.push({t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
+  const k=w.kind==='held'?'held:'+who:`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`;
+  if(w.kind==='held')out.push({k,t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   /* an approval and an agent's question are answered on the project day, at the session's row: Look at it goes there, to its first button */
-  else if(w.kind==='approval')out.push({t:`${who} asks you to approve a command in ${where}.`,b:'Look at it',a:`Look at ${who}\u2019s approval request`,go:()=>w.session?HUD.nav.wait(w.session):HUD.nav.project()});
-  else out.push({t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:`Your agent in ${where} asks for permission.`,b:'Look at it',a:w.kind==='question'?`Look at your agent\u2019s question in ${where}`:w.kind==='suggestion'?`Look at ${who}\u2019s suggestion`:`Look at your agent\u2019s request in ${where}`,go:()=>!w.session?HUD.nav.project():w.kind==='suggestion'?HUD.nav.session(w.session):HUD.nav.wait(w.session)})}
+  else if(w.kind==='approval')out.push({k,t:`${who} asks you to approve a command in ${where}.`,b:'Look at it',a:`Look at ${who}\u2019s approval request`,go:()=>w.session?HUD.nav.wait(w.session):HUD.nav.project()});
+  else out.push({k,t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:`Your agent in ${where} asks for permission.`,b:'Look at it',a:w.kind==='question'?`Look at your agent\u2019s question in ${where}`:w.kind==='suggestion'?`Look at ${who}\u2019s suggestion`:`Look at your agent\u2019s request in ${where}`,go:()=>!w.session?HUD.nav.project():w.kind==='suggestion'?HUD.nav.session(w.session):HUD.nav.wait(w.session)})}
  /* a teammate's session that runs now and that they let this person watch or drive: it waits for them to join (told.js) */
- for(const t of HUD.told?.joins()||[])out.push({t:`${t.title}. It runs now and waits for you to join.`,b:'Join',go:()=>HUD.told.join(t)});
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
- out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',person:w=>openPanel('person',w)})||[]).map(el=>({el})));
+ out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',person:w=>openPanel('person',w)})||[]).map(el=>({el,k:el.dataset.fy||''})));
+ /* ... and, before all of it, a session that runs now and waits for them to join: it is gone if they wait (told.js) */
+ out.unshift(...(HUD.told?.joins()||[]).map(t=>({k:t.key,t:`${t.title}. It runs now and waits for you to join.`,b:'Join',go:()=>HUD.told.join(t)})));
  for(const p of T.people){if(p.removed||p.me)continue;const k=KEYS(p);if(k.ch)out.push({t:`${C.list(k.ch.map(m=>m.name))} ${k.ch.length===1?'is':'are'} new since you compared words with ${p.name}.`,b:'Compare again',go:()=>openPanel('compare',p.name)})}
  return out}
 
@@ -312,8 +320,8 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
  /* what waits for you stands beside the headline, so the drawing stays on the first screen: two in full, the rest in
     one line that opens them; only the first has a filled button */
  if(WT9.length){const shown=ui.allWaits||WT9.length<=2?WT9:WT9.slice(0,2),more=WT9.length-shown.length;
-  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait'},h('p',{},w.t),D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}));if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
-  if(more)els.push(h('div',{cls:'tm-wait tm-wmore'},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
+  const els=shown.map((w,i)=>{const e=w.el||h('div',{cls:'tm-wait','data-fy':w.k||null},h('p',{},w.t),D.btn(w.b,w.go,'k s',w.a?{'aria-label':w.a}:{}));if(i)for(const b of e.querySelectorAll('button.k:not(.o)'))b.classList.add('o');return e});
+  if(more)els.push(h('div',{cls:'tm-wait tm-wmore','data-fy':WT9.slice(shown.length).map(w=>w.k).filter(Boolean).join(' ')||null},D.lnk(`${capital(num(more))} more ${more===1?'waits':'wait'} for you`,()=>{ui.allWaits=true;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-waits .tm-wait:nth-child(3) button')?.focus())})));
   top.append(h('div',{cls:'tm-waits',role:'region','aria-label':'Waits for you'},els))}
  /* No window on this computer: nothing up front; what needs it says so on itself (D.win), This computer says why */
  const big=M.people.length>8;
@@ -503,8 +511,9 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   const V=C.view()||{},sx=(V.sessions||[]).find(x=>x.id===alone.id),pj=sx?.projects?.[0],
    may=sx&&sx.online!==false&&(V.people||[]).find(q=>q.me)?.may?.some(m=>m.grantor===w&&m.right==='watch-full'&&(!m.session||m.session===alone.label||m.session===alone.id));
   const go=D.lnk(`Open ${alone.label}`,()=>HUD.nav.session(alone.id));
+  const jt=HUD.told?.joinOf(alone.id);
   S.push(h('h3',{},'Now'),D.say(`${w} works in ${alone.label}.`),D.row(
-   may?D.btn('Join',async()=>{try{const r=await API.joinSession(w,sx.label||sx.id);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}HUD.nav.session(alone.id)}catch(e){C.say(e.message)}},'k o s')
+   jt?D.btn('Join',()=>HUD.told.join(jt),'k o s'):may?D.btn('Join',async()=>{try{const r=await API.joinSession(w,sx.label||sx.id);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}HUD.nav.session(alone.id)}catch(e){C.say(e.message)}},'k o s')
    :pj&&sx.label?D.btn('Ask to join',()=>{HUD.nav.project(pj);requestAnimationFrame(()=>HUD.core.openSide({talk:alone.id,ask:1}))},'k o s'):null,go))};
  if(HUD.rights?.teamRights)HUD.rights.teamRights(S9,w,o);else{if(giving)giveBlock(S9,w);else rights(S9,w,o.write);o.after(S9)}
  if(giving)return;

@@ -1,14 +1,17 @@
 /* Being told what is for you (docs/page.md, "Being told"). Huddle on this computer keeps what waits for its person
-   (someone wrote to them, a session they may join runs, they are asked to approve, a guest suggests something) and
-   what happened that is theirs (the wheel given or taken back, a guest who came in, what became of a suggestion). This
-   page hears it on its stream ({k:'foryou'}) and:
-   - says in the tab how many things wait: "(2) Huddle", and an icon of the person's strand with a black bar for each;
+   (someone wrote to them, a session they may join runs, they are asked to approve, a guest suggests something or asks
+   to join) and what happened that is theirs (the wheel given or taken back, a guest who came in, what became of a
+   suggestion). This page hears it on its stream ({k:'foryou'}) and:
+   - says in the tab how many things wait: "(2) Huddle", and an icon of the person's strand in their colour with one
+     black bar while anything waits;
    - draws it at once where it belongs (the screens read Huddle again now, not at their next look);
-   - has a screen reader say it once, in the words the computer's own notification uses, unless the screen in view
-     says it itself (the wheel, on the session's page);
-   - tells Huddle where it is and whether it is in front, so that the computer's own notification does not repeat what
-     this page shows (POST /api/front);
-   - opened by a press on a notification, opens at the place it was about (boot.go). */
+   - has a screen reader say it once, in the words the computer's own notification uses, gathered (at most one line in
+     five seconds: "bob wrote to you, three times"), unless the screen in view says it itself (the wheel, on the
+     session's page);
+   - tells Huddle where it is, whether it is in front, and which of what waits it draws in view now (each such thing
+     carries its keys in data-fy), so that the computer's own notification does not repeat what this page shows
+     (POST /api/front);
+   - opened by a press on a notification, opens at the place it was about (boot.go), with the keyboard on what waits. */
 'use strict';
 {
 const C=HUD.core,A=HUD.api;
@@ -16,36 +19,63 @@ const T={waits:[],said:0,quiet:null,seen:false};HUD.told=T;
 
 /* where this page is, in Huddle's words: team, project, or session:<id> */
 function place(){const p=HUD.nav.where();if(p==='team')return'team';if(p==='sess')return'session:'+(HUD.screens.sess?.shownId?.()||'');if(p)return p;const s=HUD.nav.shown();return s?'session:'+s:'project'}
+/* the keys of what waits that the screen draws in view now: what carries data-fy, shown, and within the window's height
+   (a line that folds some away, "2 more wait for you", carries theirs too: it says they are there) */
+function drawn(){const out=new Set,H=innerHeight;for(const e of document.querySelectorAll('[data-fy]')){const r=e.getBoundingClientRect();if(!r.width&&!r.height||r.bottom<=0||r.top>=H)continue;for(const k of e.dataset.fy.split(' '))if(k)out.add(k)}
+ /* a session's own page draws what its agent asks of its host and what guests suggest there (follow.js) */
+ const pl=place();if(pl.startsWith('session:'))for(const w of C.view()?.waiting||[])if(w.session===pl.slice(8)&&/^(permission|suggestion|hosted)$/.test(w.kind))out.add(`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`);
+ return[...out].sort()}
 let sent='',sentAt=0;
-function front(){const f=document.visibilityState==='visible'&&document.hasFocus(),k=f+' '+place();if(k===sent&&Date.now()-sentAt<30000)return;sent=k;sentAt=Date.now();A.front(f,place()).catch(()=>{sent=''})}
-setInterval(front,1000);addEventListener('focus',front);addEventListener('blur',front);document.addEventListener('visibilitychange',front);addEventListener('pagehide',()=>{try{A.front(false,place())}catch(e){}});
+function front(force){const f=document.visibilityState==='visible'&&document.hasFocus(),ks=f?drawn():[],k=f+' '+place()+' '+ks.join(' ');if(!force&&k===sent&&Date.now()-sentAt<30000)return;sent=k;sentAt=Date.now();A.front(f,place(),ks).catch(()=>{sent=''})}
+setInterval(front,1000);addEventListener('focus',()=>front());addEventListener('blur',()=>front());addEventListener('scroll',()=>setTimeout(front,150),{passive:true});document.addEventListener('visibilitychange',()=>front());addEventListener('pagehide',()=>{try{A.front(false,place(),[])}catch(e){}});
 
-/* the tab: how many things wait, in its title and its icon */
-function tab(){const n=T.waits.length;document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3);for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);/* the one icon in use; the others are not loaded */if(l&&l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
+/* the tab: how many things wait, in its title; in its icon, the person's strand in their colour, and one bar while
+   anything waits (web/foryou.rs, icon) */
+let inkOf='',ink='';
+function myInk(){const me=HUD.boot?.me,c=me?C.col(me):'',dark=matchMedia('(prefers-color-scheme: dark)').matches,k=c+dark;if(k===inkOf)return ink;inkOf=k;const e=document.createElement('i');e.style.color=c;document.body.append(e);const m=getComputedStyle(e).color.match(/[\d.]+/g);e.remove();ink=me&&m?m.slice(0,3).map(x=>Math.round(+x).toString(16).padStart(2,'0')).join(''):'';return ink}
+function tab(){const n=T.waits.length;document.title=n?`(${n}) Huddle`:'Huddle';const k=Math.min(n,3),c=myInk();for(let i=0;i<4;i++){const l=document.getElementById('ic'+i);if(!l)continue;const was=l.getAttribute('href'),u=was.replace(/icon-\d(-[0-9a-f]{6})?\.svg$/,`icon-${i}${c?'-'+c:''}.svg`);if(u!==was)l.setAttribute('href',u);/* the one icon in use; the others are not loaded */if(l.getAttribute('rel')!==(i===k?'icon':'x-off'))l.setAttribute('rel',i===k?'icon':'x-off')}}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',tab);
 
-/* what the screen in view says itself: the wheel, on the session's own page (page.js: "You drive now.") */
+/* what the screen in view says itself: the wheel, on the session's own page (follow.js) */
 const saysItself=t=>t.kind==='wheel'&&document.visibilityState==='visible'&&t.places.includes(place());
 
+/* numbers in words, as the computer's own notification says them */
+const NW=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+const nw=n=>NW[n]??String(n),Nw=n=>{const w=nw(n);return w[0].toUpperCase()+w.slice(1)};
+/* one line for what came: the same words from the same teammate once, with how many times */
+function line(q){const g=[];for(const t of q){const x=g.find(x=>x.title===t.title);if(x){x.n++;x.last=t}else g.push({title:t.title,n:1,last:t})}
+ if(g.length===1)return g[0].n===1?`${g[0].title}.${g[0].last.body?' '+g[0].last.body:''}`:`${g[0].title}, ${nw(g[0].n)} times.`;
+ const rest=g.slice(3).reduce((s,x)=>s+x.n,0);return`${Nw(q.length)} things for you. ${g.slice(0,3).map(x=>x.n>1?`${x.title}, ${nw(x.n)} times`:x.title).join('. ')}.${rest?` And ${nw(rest)} more.`:''}`}
 /* what was said of things that wait: once none of them waits any more (answered, seen), the words leave the screen
    reader's line too, so that it never reads one as still waiting */
 let saidOf=null;
+/* at most one line in five seconds: what comes meanwhile is gathered into the next, and what was answered meanwhile
+   is not said. The same words said twice in the last minute (one teammate writing again and again) wait a minute
+   after the last line, as the computer's own notification gathers them (foryou.rs, BUSY_GAP) */
+const GAP=5000,AGAIN=60000;let srAt=-AGAIN,srQ=[],srT=0,srLog=[];
+function sr(q){srQ.push(...q);if(srT)return;const t0=Date.now();srLog=srLog.filter(x=>t0-x.at<AGAIN);
+ const again=srQ.every(t=>srLog.filter(x=>x.titles.includes(t.title)).length>=2);
+ srT=setTimeout(()=>{srT=0;const now=srQ.filter(t=>!t.waits||T.waits.some(w=>w.key===t.key));srQ=[];if(!now.length)return;srAt=Date.now();srLog.push({at:srAt,titles:now.map(t=>t.title)});const said=line(now);C.say(said);saidOf=now.every(t=>t.waits)?{keys:now.map(t=>t.key),said}:null},Math.max(0,srAt+(again?AGAIN:GAP)-t0))}
+
 T.got=m=>{
  T.waits=m.waits||[];T.quiet=m.quiet_until||null;tab();
- if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.title))el.textContent='';saidOf=null}
+ if(saidOf&&!T.waits.some(w=>saidOf.keys.includes(w.key))){const el=document.getElementById('tell');if(el&&el.textContent.includes(saidOf.said.slice(0,40)))el.textContent='';saidOf=null}
  const fresh=(m.new||[]).filter(t=>t.seq>T.said);T.said=Math.max(T.said,m.seq||0);
  /* where the screen in view draws it, its words are there to read: the title is said, not the words again */
  const here=t=>document.visibilityState==='visible'&&t.places.includes(place());
  const say=fresh.filter(t=>!saysItself(t)).map(t=>here(t)?{...t,body:t.kind==='join'?'It waits for you to join.':''}:t.kind==='join'?{...t,body:'It runs now and waits for you to join.'}:t);
- if(say.length&&say.every(t=>t.waits))saidOf={keys:say.map(t=>t.key),title:say[0].title};else if(say.length)saidOf=null;
- if(say.length)C.say(say.length===1?`${say[0].title}.${say[0].body?' '+say[0].body:''}`:`${say.length} things for you. ${say.slice(0,3).map(t=>t.title).join('. ')}.${say.length>3?` And ${say.length-3} more.`:''}`);
- /* drawn at once: the screen in view reads Huddle again now */
- C.refetch(0);HUD.screens[HUD.nav.where()]?.refresh?.()
+ if(say.length)sr(say);
+ /* drawn at once: the screen in view reads Huddle again now; then Huddle hears what it draws */
+ C.refetch(0);HUD.screens[HUD.nav.where()]?.refresh?.();for(const ms of[300,800,1100])setTimeout(()=>front(true),ms)
 };
 
-/* what waits for this person to join, for the screens that list what waits (team.js) */
+/* what waits for this person to join, for the screens that list what waits (team.js, page.js) */
 T.joins=()=>T.waits.filter(t=>t.kind==='join');
+T.joinOf=sid=>T.waits.find(t=>t.kind==='join'&&t.session===sid);
 T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{const r=await A.joinSession(t.from,t.label||t.session);if(r.joined&&!r.joined.joined){C.say(`Not joined: ${r.joined.why||'no reason given'}.`);return}C.say(`You joined ${t.label||'the session'}.`);HUD.nav.session(t.session)}catch(e){C.say(e.message)}};
 
-/* opened by a press on a notification: at the place it was about */
-T.boot=go=>{if(!go)return;if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8))};
+/* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about
+   (else of the first thing that waits there), once the screen has drawn it */
+T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));
+ let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>e.dataset.fy.split(' ').includes(key)),b=(at||n>=8)&&(at?.querySelector('button:not([disabled])')||document.querySelector('[data-fy] button:not([disabled])'));if(b){b.focus();return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)};
 }

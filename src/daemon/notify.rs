@@ -44,8 +44,13 @@ impl Daemon {
     pub(super) fn quiet_note(&self) -> Option<String> {
         let cfg = self.cfg().notify.clone();
         let until = cfg.quiet(util::now_ms())?;
-        cfg.tell_quiet
-            .then(|| format!("{} is quiet until {}: it waits on their page", self.person, crate::render::hhmm(until)))
+        cfg.tell_quiet.then(|| {
+            format!(
+                "{} is quiet until {}: it waits on their page",
+                self.person,
+                crate::render::hhmm_ahead(until, util::now_ms())
+            )
+        })
     }
 }
 
@@ -53,6 +58,18 @@ impl Daemon {
 fn has_desktop() -> bool {
     !cfg!(test) && command("", "").is_some()
 }
+
+/// How long a notification stays (where the desktop honours it): what waited this long is no longer news, and the
+/// page has it (`foryou::STALE`).
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+const EXPIRE_MS: u64 = 10 * 60 * 1000;
+
+/// Huddle's one notification that listens for a press (Linux): the notify-send that waits for it, and how many were
+/// shown, so that one taken over by a newer one ends quietly. At most one waits at a time: a new notification takes
+/// the place of the one before on the screen (`--replace-id`), and the older notify-send is stopped. It is stopped
+/// with Huddle, too (`PR_SET_PDEATHSIG`), so none outlives a restart.
+#[cfg(all(unix, not(target_os = "macos")))]
+static WAITER: std::sync::Mutex<(u64, u32)> = std::sync::Mutex::new((0, 0));
 
 /// Shows a notification for the person, and does not wait for it. `pressed` runs when they press it, where the system
 /// says so (a Linux desktop whose notification server takes actions); on macOS and Windows a press is the system's
@@ -67,22 +84,10 @@ pub(super) fn show(title: &str, body: &str, pressed: Option<Box<dyn FnOnce() + S
         if let Some(pressed) = pressed {
             // notify-send 0.7.9 and later: an action, and waiting to hear which was pressed. Older ones refuse the
             // options, and the plain notification below shows instead.
-            if let Some(mut cmd) = notify_send() {
-                cmd.args(["--app-name=Huddle".into(), "--action=default=Open Huddle".to_string(), "--wait".into()]);
-                cmd.args(["--".into(), markup(&title), markup(&body)]);
-                match cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).output() {
-                    Ok(o) if o.status.success() => {
-                        if String::from_utf8_lossy(&o.stdout).trim() == "default" {
-                            pressed();
-                        }
-                        return;
-                    }
-                    Ok(o) => log(&format!(
-                        "notification with an action failed: {}",
-                        String::from_utf8_lossy(&o.stderr).trim()
-                    )),
-                    Err(e) => log(&format!("notification with an action failed: {e}")),
-                }
+            match show_waiting(&title, &body) {
+                Waited::Pressed => return pressed(),
+                Waited::Done => return,
+                Waited::Failed(why) => log(&format!("notification with an action failed: {why}")),
             }
         }
         #[cfg(not(all(unix, not(target_os = "macos"))))]
@@ -109,8 +114,99 @@ fn command(title: &str, body: &str) -> Option<Command> {
 fn command(title: &str, body: &str) -> Option<Command> {
     let mut cmd = notify_send()?;
     // `--` keeps a body starting with `-` from being taken for an option.
-    cmd.args(["--app-name=Huddle".into(), "--".into(), markup(title), markup(body)]);
+    cmd.args([
+        "--app-name=Huddle".into(),
+        format!("--expire-time={EXPIRE_MS}"),
+        "--".into(),
+        markup(title),
+        markup(body),
+    ]);
     Some(cmd)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+enum Waited {
+    Pressed,
+    /// Closed, expired, or taken over by a newer one.
+    Done,
+    Failed(String),
+}
+
+/// The notification that listens for a press: shown in the place of Huddle's notification before it (its id is kept
+/// in Huddle's home, so this holds across a restart too), and waited on until it is pressed, closed or taken over.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn show_waiting(title: &str, body: &str) -> Waited {
+    use std::io::{BufRead, Read};
+    let Some(mut cmd) = notify_send() else { return Waited::Failed("no notify-send".into()) };
+    let id_file = crate::paths::home().join("notify-id");
+    let before = std::fs::read_to_string(&id_file).ok().and_then(|s| s.trim().parse::<u32>().ok());
+    cmd.args(["--app-name=Huddle", "--action=default=Open Huddle", "--wait", "--print-id"]);
+    cmd.arg(format!("--expire-time={EXPIRE_MS}"));
+    if let Some(id) = before {
+        cmd.arg(format!("--replace-id={id}"));
+    }
+    cmd.args(["--".into(), markup(title), markup(body)]);
+    #[cfg(target_os = "linux")]
+    // SAFETY: only prctl, which is async-signal-safe, runs between fork and exec.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut cmd, || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    // The one before stops waiting: a press on the screen now belongs to this one.
+    let turn = {
+        let mut w = WAITER.lock().unwrap();
+        if w.1 > 0 {
+            // SAFETY: a plain signal to a process this daemon started.
+            unsafe { libc::kill(w.1 as i32, libc::SIGTERM) };
+        }
+        w.0 += 1;
+        w.1 = 0;
+        w.0
+    };
+    let mut child = match cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
+        Ok(c) => c,
+        Err(e) => return Waited::Failed(e.to_string()),
+    };
+    {
+        let mut w = WAITER.lock().unwrap();
+        if w.0 == turn {
+            w.1 = child.id();
+        } else {
+            let _ = child.kill();
+        }
+    }
+    let mut out = std::io::BufReader::new(child.stdout.take().expect("piped"));
+    let mut id = String::new();
+    let _ = out.read_line(&mut id);
+    if let Ok(n) = id.trim().parse::<u32>() {
+        let _ = std::fs::write(&id_file, n.to_string());
+    }
+    let mut rest = String::new();
+    let _ = out.read_to_string(&mut rest);
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
+    }
+    let status = child.wait();
+    let mine = {
+        let mut w = WAITER.lock().unwrap();
+        let mine = w.0 == turn;
+        if mine {
+            w.1 = 0;
+        }
+        mine
+    };
+    match status {
+        _ if !mine => Waited::Done,
+        Ok(s) if s.success() && rest.lines().any(|l| l.trim() == "default") => Waited::Pressed,
+        Ok(s) if s.success() => Waited::Done,
+        // Shown, then ended by a signal (the desktop's session closing): nothing to show again.
+        Ok(_) if !id.trim().is_empty() => Waited::Done,
+        Ok(_) => Waited::Failed(err.trim().to_string()),
+        Err(e) => Waited::Failed(e.to_string()),
+    }
 }
 
 /// A daemon started outside the desktop session may lack the session bus's address; without a bus, no desktop.
