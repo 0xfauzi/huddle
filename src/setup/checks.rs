@@ -48,6 +48,20 @@ pub struct AgentChecks {
 /// Every agent found here, with its checks; and the names of those not found. `versions` runs each program's
 /// `--version` (with a throwaway home: see `version_of`).
 pub fn agent_checks(exe: &Path, versions: bool) -> (Vec<AgentChecks>, Vec<&'static str>) {
+    agent_checks_told(exe, versions, &|_| {})
+}
+
+/// The names of the agents found on this computer, in the order `agent_checks` checks them.
+pub fn agents_present() -> Vec<&'static str> {
+    AGENTS.iter().filter(|a| present(a)).map(|a| a.name).collect()
+}
+
+/// `agent_checks`, saying the name of each agent found here before its checks run (for the page's "Now: ...").
+pub fn agent_checks_told(
+    exe: &Path,
+    versions: bool,
+    tell: &dyn Fn(&'static str),
+) -> (Vec<AgentChecks>, Vec<&'static str>) {
     let mut found = Vec::new();
     let mut missing = Vec::new();
     for a in &AGENTS {
@@ -55,6 +69,7 @@ pub fn agent_checks(exe: &Path, versions: bool) -> (Vec<AgentChecks>, Vec<&'stat
             missing.push(a.name);
             continue;
         }
+        tell(a.name);
         let mut checks = Vec::new();
         let program = programs(a.id).iter().find_map(|b| agent::find_bin(b));
         checks.push(match (&program, versions) {

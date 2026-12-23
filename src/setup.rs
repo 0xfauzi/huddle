@@ -21,7 +21,7 @@ mod gemini;
 mod hermes;
 mod zcode;
 
-pub use checks::agent_checks;
+pub use checks::{agent_checks, agent_checks_told, agents_present};
 
 /// The service's name. A non-default `HUDDLE_HOME` gets its own, so a second instance (or a test) can never
 /// replace the real one.

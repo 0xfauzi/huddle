@@ -234,7 +234,7 @@ def part_states():
         P.fill("dan", "Team link or four words", words)
         # the field reads what is pasted in it, without a press; the computer that made the words names the team
         P.see("dan", "The words are for acme.", ms=30000)
-        P.click("dan", "Join as dan")
+        P.click("dan", "Join acme as dan")
         P.see("dan", "You are in acme.", ms=60000)
         P.check("an old link says so, and four words from alice let dan in", True)
         P.shot("dan", "words-in")

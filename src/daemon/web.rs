@@ -35,6 +35,9 @@
 //!   Each page is given its code with its token (`back` in the boot data and in each `/resume` answer), so a page whose
 //!   stream was down at that moment comes back too. `huddle stop` hands over the same way, for up to
 //!   `STOPPED_KEEP_MS`, and the server takes the port it had last time when that is free (`PORT_FILE`).
+//!   A daemon that ends without a stop (killed, crashed) hands nothing over, so the same file stands written whenever
+//!   the open pages change (`STANDING_FILE`): the next daemon takes those pages back from it as after a stop, and
+//!   serves their port at start, without waiting for `huddle page`.
 
 use super::Daemon;
 use crate::proto::{ConfirmStarted, PageOpened};
@@ -103,6 +106,11 @@ const VIEW_CHECK_SECS: u64 = 5;
 pub(super) const HAND_OVER_WAIT: Duration = Duration::from_millis(400);
 /// The hand-over file, in the launch files' folder.
 const HAND_OVER_FILE: &str = "hand-over.json";
+/// The standing hand-over, in the same folder: each open page's code hash, answer and key, written whenever the pages
+/// change. A daemon that ended without a stop (killed, crashed, its computer shut down) leaves no hand-over file; the
+/// next one takes the pages back from this one instead, as after `huddle stop`. It holds no more than the hand-over
+/// file would, and a code still opens nothing until a daemon has read it at start.
+const STANDING_FILE: &str = "pages.json";
 /// How long the next daemon tries for the port a page knows, while the one before lets go of it (a choice).
 const PORT_TRIES: u32 = 40;
 /// The port the last server had, in the launch files' folder: the next one takes it again when it is free, so a page
@@ -1034,6 +1042,9 @@ impl Daemon {
             for f in files {
                 let _ = std::fs::remove_file(f);
             }
+            if !conns.is_empty() {
+                self.web_standing();
+            }
             for c in conns {
                 if let Some(h) = heir {
                     self.joined_move_conn(c, h);
@@ -1155,6 +1166,7 @@ impl Daemon {
                 None => Err("This link is not known here. Run `huddle page` to open a new one."),
             }
         };
+        self.web_standing();
         if let Some(c) = dropped {
             self.drop_conn(c);
         }
@@ -1570,6 +1582,40 @@ impl Daemon {
         true
     }
 
+    /// Writes the standing hand-over (see `STANDING_FILE`) for the pages open now, or removes it when none is.
+    fn web_standing(&self) {
+        let (dir, over) = {
+            let w = self.web.lock().unwrap();
+            let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
+            let over = w.server.as_ref().filter(|_| !w.pages.is_empty()).map(|s| HandOver {
+                port: s.port,
+                at: now_ms(),
+                stopped: true,
+                pages: w
+                    .pages
+                    .values()
+                    .map(|p| HandedPage { hash: code_id(&p.bye.0), answer: p.bye.1.clone(), key: p.key.clone() })
+                    .collect(),
+            });
+            (dir, over)
+        };
+        let file = dir.join(STANDING_FILE);
+        let Some(over) = over else {
+            let _ = std::fs::remove_file(&file);
+            return;
+        };
+        let written = (|| -> Result<()> {
+            std::fs::create_dir_all(&dir)?;
+            #[cfg(unix)]
+            crate::util::chmod(&dir, 0o700)?;
+            crate::util::write_private(&file, &serde_json::to_vec(&over)?)?;
+            Ok(())
+        })();
+        if let Err(e) = written {
+            super::log(&format!("open pages not written down: {e:#}"));
+        }
+    }
+
     /// The code and answer the page with `token` was given for this restart, if any.
     fn web_bye(&self, token: &str) -> Option<Value> {
         let w = self.web.lock().unwrap();
@@ -1580,9 +1626,12 @@ impl Daemon {
     /// read or not; an old one, or a port this daemon cannot have, brings no page back.
     pub(super) async fn web_take_over(self: &Arc<Self>) {
         let Some(dir) = self.web.lock().unwrap().dir.clone() else { return };
-        let file = dir.join(HAND_OVER_FILE);
-        let Ok(bytes) = std::fs::read(&file) else { return };
+        // A daemon that handed over leaves the hand-over file; one that ended without a stop, only the standing one.
+        let (file, standing) = (dir.join(HAND_OVER_FILE), dir.join(STANDING_FILE));
+        let bytes = std::fs::read(&file).or_else(|_| std::fs::read(&standing));
         let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_file(&standing);
+        let Ok(bytes) = bytes else { return };
         let Ok(over) = serde_json::from_slice::<HandOver>(&bytes) else {
             return super::log("hand-over file unreadable: no page comes back");
         };
@@ -1659,6 +1708,7 @@ impl Daemon {
         let page = Page::new(conn, key, now);
         let back = page.back();
         self.web.lock().unwrap().pages.insert(token.clone(), page);
+        self.web_standing();
         reply_json(
             json!({ "token": token, "answer": answer, "me": self.person, "machine": self.machine, "back": back }),
         )
