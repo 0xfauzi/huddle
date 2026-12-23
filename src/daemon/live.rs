@@ -1805,7 +1805,7 @@ impl Daemon {
 
     /// The driver right left a guest of the session `id`: a turn of theirs (or one the agent started by itself while
     /// they drove) is stopped.
-    pub(super) fn live_driver_back(&self, id: &str) {
+    pub(super) fn live_driver_back(&self, id: &str, because: String) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
@@ -1821,6 +1821,7 @@ impl Daemon {
             self.live_background_note(&run, &mut st);
         }
         self.live_info(&run, &mut st);
+        self.live_notice(&run, &mut st, "driver", because);
     }
 
     /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and

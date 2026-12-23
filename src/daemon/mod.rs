@@ -814,7 +814,7 @@ impl Daemon {
                 json!(g.live.get(&key).filter(|l| l.last_hook.is_some()).map(|_| key))
             }
             Request::Link { new } => json!(self.link(new).await?),
-            Request::Remove { who } => json!(self.remove(&who)?),
+            Request::Remove { who } => json!(self.remove_start(&who, false)?),
             Request::Leave { force } => json!(self.leave(force).await?),
             Request::SetRelay { url, relays } => {
                 let relays = teamops::asked_relay(url, relays, crate::render::NO_PUBLIC_RELAY)?;

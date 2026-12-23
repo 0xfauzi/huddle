@@ -456,7 +456,9 @@ Measured (2026-12-22, one Linux computer, 4 cores; the clients in the load test 
 - *meta*: team name and optional relay. The name is kept whole, but shown (and carried in links) cut to 60
   characters.
 
-Any member may invite and remove. No machine can admit itself; it can sign its own departure. Invites die with
+Any member may invite and remove. Huddle asks for a removal in its window first
+("Confirming in person"), so a program that only runs commands cannot take a teammate out; teammates check only that a
+member signed it, so a changed copy of Huddle on a member's computer still could. No machine can admit itself; it can sign its own departure. Invites die with
 the machine that made them and are single use. Entries stamped more than a day ahead are refused. A removed
 machine can no longer connect, but it is not made cryptographically powerless: this is for friends.
 
@@ -3214,7 +3216,8 @@ Team and people:
   computer of theirs came after the comparison, `unverified`); and each of their computers, with who let it in, when,
   online, the link and its round trip. No date for a comparison: the record of it keeps none.
 - `GET /api/people/words?person=`: the 12 words. `POST /api/people/compare {person, digest}`: through the window, as
-  `huddle verify`. `POST /api/people/forget {person}` and `POST /api/people/remove {who}`: at once.
+  `huddle verify`. `POST /api/people/forget {person}`: at once. `POST /api/people/remove {who}`: through
+  the window, which names who and which computers go; if those changed while it was open, nobody goes.
 
 Projects:
 
