@@ -416,7 +416,8 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  const date=ms=>new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short'}),mid0=new Date(now).setHours(0,0,0,0);
  const when=ms=>ms>=mid0?C.hm(ms):date(ms),xa=nowX-(tiny?56:narrow?96:140);
  /* the words over where your strand starts: no date of the clock under them */
- const evW=comes?(narrow||!here.by_machine?here.name.length*8:(here.name.length+here.by_machine.length+18)*6.4):0,clear=comes?xa-12-evW-30:1e9;
+ /* one more of your own computers starts just above your own row, wherever that is, and crosses nobody's */
+ const own=second&&comes?ps.indexOf(meP):0,evW=comes&&!(own>0)?(narrow||!here.by_machine?here.name.length*8:(here.name.length+here.by_machine.length+18)*6.4):0,clear=comes&&!(own>0)?xa-12-evW-30:1e9;
  /* the clock */
  let X,gapX=null;const L=[[nowX,C.hm(now),'now']];
  if(long){const TW=tiny?60:narrow?100:150,tx0=nowX-TW,todayEv=all.filter(ms=>ms>=mid0);
@@ -435,7 +436,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
    if(x-X(t0)>room&&nowX-x>room&&tx!==C.hm(now)&&tx!==C.hm(t0))L.push([x,tx])}}
  /* the rows */
  /* few people get the room of the prototype's five: rows further apart (at most twice), so two people fill the screen as five do */
- const n=ps.length,few=n<=2,P0=narrow?58:66,P=n<5?Math.min(2*P0,Math.round(P0*4/Math.max(1,n-1))):n<=8?P0:Math.max(tiny?50:44,Math.round(P0*8/n)),ex0=few?(narrow?30:56):0,y0=(comes?(narrow?100:104):(narrow?50:54))+ex0,Y={};
+ const n=ps.length,few=n<=2,P0=narrow?58:66,P=n<5?Math.min(2*P0,Math.round(P0*4/Math.max(1,n-1))):n<=8?P0:Math.max(tiny?50:44,Math.round(P0*8/n)),ex0=few?(narrow?30:56):0,y0=(comes&&!(own>0)?(narrow?100:104):(narrow?50:54))+ex0,Y={};
  /* a person's computers fan out further when there are few people, so their lines read as lines, not as one */
  const SP=(k)=>few?Math.min(narrow?16:28,56/Math.max(1,k-1)):Math.min(narrow?5:6,k>1?24/(k-1):6),lastK=ps.length?lines(ps[ps.length-1]).length:1;
  ps.forEach((p,i)=>Y[p.name]=y0+i*P);const Hh=y0+(n-1)*P+(lastK-1)/2*SP(lastK)+(second?SP(lastK)+6:0)+(narrow?40:30);
@@ -453,7 +454,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  /* you, now: from above, touching the computer that let you in, then settling on your row */
  let ev=null;
  if(comes){const c=D.col(meP.name),ya=inv&&YY[here.by_machine]!=null?YY[here.by_machine]:null,km=lines(meP).length,sp=SP(km);
-  /* one more of your computers: its line dips just under your others (the prototype's 8 px, whatever the clock) and rises level into your name */const yr=second?Y[meP.name]+(km-1)/2*sp+(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=nowX-(narrow?20:34),yt=y0-50-ex0,mx=nowX+(meetX-nowX)*.5,yb=ya??yr;
+  /* one more of your computers: its line dips just under your others (the prototype's 8 px, whatever the clock) and rises level into your name */const yr=second?Y[meP.name]+(km-1)/2*sp+(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=nowX-(narrow?20:34),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,yb=ya??yr;
   /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble */const dq=(xt-xa)*.55,d=`M${xa} ${yt}C${xa+dq} ${yt} ${xt-dq} ${yb} ${xt} ${yb}C${xt+14} ${yb} ${xt+8} ${yr} ${nowX} ${yr}C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`;
   /* the colour the joining screens gave this computer turns to yours once, strand, pin and touch together, as the
      strand comes in; a redraw meanwhile goes on from where the change is */

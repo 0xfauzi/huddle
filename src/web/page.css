@@ -1195,6 +1195,8 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* ---------- team (p9-team): the links in one line, the rest under one word; steps under a name ---------- */
 .tm-acts:not(.nar){flex-wrap:nowrap;white-space:nowrap}
 .tm-acts .tm-rest{position:absolute;right:0;bottom:100%;margin-bottom:10px;display:flex;gap:6px 18px;white-space:nowrap}
+/* (a big team's links take two lines below 1420: the rest opens under the second, beside the word that opened it) */
+@media(max-width:1419px){.tm-acts.big:not(.nar) .tm-rest{bottom:auto;top:100%;margin:5px 0 0}}
 .tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
 /* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */

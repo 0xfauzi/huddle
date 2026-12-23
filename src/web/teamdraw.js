@@ -320,7 +320,7 @@ G.draw=(M,o)=>{
     a strand's keeps its line where the gap allows (person-gus: "flaky-tests  Changed ci.yml and retry_test.go.") */
  const lineGap=s=>o.panel&&s.text&&!narrow?21:0;
  const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow&&!(o.panel&&big2)?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
-  D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;if(big2)e.dataset.big='1';return e};
+  D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;/* the last place its words may begin: inside its own session, so late in the day no name stands over another one */e.dataset.x1=s.end!=null?Math.max(todayX0,x,X(s.end)):nowX;if(big2)e.dataset.big='1';return e};
  if(!tiny)for(const id in R){const{r,B,members}=R[id],x=X(r.start),on=members.filter(m=>m.from<nowX),hn=on.some(m=>m.name===r.host)?r.host:on[0]?.name;if(hn==null)continue;const yy=B.laneY(hn,x+1);/* (the host may have no row here: taken out, or not shown; a clock set back may put the session after now) */const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)-lineGap(r)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
  /* (a session followed closely on the same strand by another of the same name is named once, by the later) */
@@ -354,7 +354,7 @@ G.draw=(M,o)=>{
   /* a label stays over its own strand: where the strand begins, else just left of it, else in the first clear stretch
      along the strand; a braid's name may take two lines to find a clear stretch; else it is left out */
   for(const lb of labs){const r=lb.getBoundingClientRect(),x0=r.left-sb.left,b=lb.querySelector('b'),sp=lb.querySelector('span'),xe=Math.min(nowX-6,+lb.dataset.xe||nowX-6);let ok=false;
-   const scan=(w,y0,y1,from)=>{for(let x=from;x+w<=xe;x+=6)if(free(x-3,y0,x+w+3,y1))return x;return null};
+   const scan=(w,y0,y1,from)=>{for(let x=from;x+w<=xe&&x<=+lb.dataset.x1;x+=6)if(free(x-3,y0,x+w+3,y1))return x;return null};
    /* a braid's ask under its name only where it stands on one line: where the drawing is narrower than the ask (a
       panel open), the name stands alone, as in the prototype, and the ask shows on hover or focus */
    if(lb.dataset.big&&sp){lb.style.maxWidth=Math.max(120,nowX-x0-8)+'px';const lh=parseFloat(getComputedStyle(sp).lineHeight);if(sp.offsetHeight>lh*1.5){lb.classList.add('lone');lb.dataset.bot=+lb.dataset.bot-lh}}/* (alone, the name keeps its height over the strand: the line's room stays air) */
