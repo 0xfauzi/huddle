@@ -13,7 +13,7 @@ The other agent is Codex's stand-in: its hooks, called as Codex calls them (`hud
 the project's repository. Part `claude` uses the real Claude Code, in a pseudo-terminal, on the model named in
 REAL_CLAUDE_MODEL (a small one keeps it quick).
 """
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, shutil, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as ps
@@ -544,35 +544,71 @@ def part_claude():
     return P
 
 
+def real_claude_for_huddle(P, who, cwd, allow):
+    """The real Claude Code in the place of the stand-in, for the Claude Code Huddle starts itself: a `claude` first on
+    the person's PATH that runs the real one with the network of this environment (only its proxy, certificates and
+    sign-in, kept in the part's folder, which goes when the part ends) and the small model given from outside."""
+    if not os.environ.get("REAL_CLAUDE_MODEL"):
+        raise Step("set REAL_CLAUDE_MODEL to the model the real Claude Code should use")
+    RealClaude(P, who, cwd, allow=allow)  # its folder trusted and the commands allowed, as for one typed into
+    keep = re.compile(r"^(HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|ANTHROPIC_.*|"
+                      r"CLAUDE_SESSION_INGRESS_TOKEN_FILE|CLAUDE_CODE_PROXY_RESOLVES_HOSTS|CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST|"
+                      r"CLAUDE_CODE_REMOTE|CLAUDE_CODE_USE_CCR_V2|CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE|CCR_.*)$")
+    envf = os.path.join(P.D, "claude-net.json")
+    fd = os.open(envf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({k: v for k, v in os.environ.items() if keep.match(k)}, f)
+    real = shutil.which("claude", path=os.environ.get("PATH", "")) or "claude"
+    w = os.path.join(P.fake, "claude")
+    with open(w, "w") as f:
+        f.write(f"""#!/usr/bin/env python3
+import json, os, sys
+e = dict(os.environ); e.update({{k: v for k, v in json.load(open({envf!r})).items() if k not in e}})
+e.setdefault("DISABLE_AUTOUPDATER", "1")
+a = sys.argv[1:]
+if a[:1] == ["-p"] and "--model" not in a:
+    a = a + ["--model", {os.environ["REAL_CLAUDE_MODEL"]!r}]
+os.execve({real!r}, [{real!r}] + a, e)
+""")
+    os.chmod(w, 0o755)
+
+
 def part_leftover():
-    """alice's live session is in the middle of a long step when Huddle stops; once Huddle is back, her Huddle says the
-    Claude Code it started still runs, which process, since when and that it checked it is its own; she ends it."""
+    """alice's live session, the real Claude Code that Huddle started, is in the middle of a long step when Huddle
+    stops; once Huddle is back, her Huddle says the Claude Code it started still runs, which process, since when and
+    that it checked it is its own; she ends it from the page."""
     P = Part("leftover", {"alice": "mbp", "bob": "xps"})
     try:
         team_cli(P)
         P.cli("alice", "setup", "--no-service")
         code = checkout(P, "alice")
         project_cli(P, code)
-        P.open_huddle("alice")
+        real_claude_for_huddle(P, "alice", code, allow=("Bash(sleep:*)",))
+        P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
+        # the project's day, as redesigned: its New session row, opened from "Start a session" when nothing ran today
+        P.see("alice", "Start a session", ms=30000)
+        P.click("alice", "Start a session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
         P.click("alice", f"Start in {code}")
         P.click("alice", "Start it")
         P.confirm("alice")
-        P.see("alice", "You drive", ms=30000)
+        P.see("alice", "You drive", ms=60000)
         P.click("alice", "Open")
-        P.fill("alice", "What should Claude do?", "SLEEP: 120000")
+        P.fill("alice", "What should Claude do?", "Use the Bash tool to run: sleep 150. Then say done.")
         P.click("alice", "Send to Claude")
-        P.see("alice", "Stop Claude", ms=20000)
+        P.see("alice", "Stop Claude", ms=30000)
         reg = os.path.join(P.home("alice"), ".claude", "sessions")
-        pids = until(lambda: [int(f[:-5]) for f in os.listdir(reg) if f.endswith(".json")] if os.path.isdir(reg) else None, 10)
-        P.check("Claude Code (the stand-in) runs the long step", pids, os.listdir(reg) if os.path.isdir(reg) else reg)
+        pids = until(lambda: [int(f[:-5]) for f in os.listdir(reg) if f.endswith(".json")] if os.path.isdir(reg) else None, 30)
+        P.check("the real Claude Code that Huddle started runs the long step", pids, os.listdir(reg) if os.path.isdir(reg) else reg)
+        # the sleep has started when its command shows on the page
+        P.see("alice", "sleep 150", ms=60000)
         P.cli("alice", "stop", timeout=60)
         alive = lambda pid: os.path.exists(f"/proc/{pid}") and "zombie" not in text_of(f"/proc/{pid}/status").lower()
         P.check("after Huddle stopped, the Claude Code it started still runs", pids and alive(pids[0]), pids)
         P.cli("alice", "team")
-        P.open_huddle("alice")
+        P.open_huddle("alice", scale=2 if SHOTS_OWNER else 1)
         r = poll(P, "alice", "hosting(0,0)", lambda r: r.get("leftovers"), 30)
         lo = (r.get("leftovers") or [{}])[0]
         started = os.stat(f"/proc/{pids[0]}").st_mtime * 1000 if pids else 0

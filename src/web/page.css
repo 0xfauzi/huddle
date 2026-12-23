@@ -626,7 +626,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #map.tiny .ask.now b,#map.tiny .ask.open b{font-size:22px;line-height:26px}
 .sg.sgm{pointer-events:auto;text-align:left;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;color:var(--mid)}
 #map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:13px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
-#map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}#map.tiny .sg.nof9{padding:12px 0 14px;font-size:15px;line-height:21px}
+#map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}#map.tiny .sg.nof9{padding:12px 0 14px 16px;font-size:15px;line-height:21px}
 /* a guest who came late (prototype arrive): the folded turns, the rule over what came before, the join down the map */
 #map.arr .ask{padding-top:64px}#map.arr .ask.now{padding-right:52px}
 .fold9{align-self:end;padding:64px 22px 10px 0;min-width:0}
@@ -716,9 +716,9 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* the column's longer words, under the names, where the live session's notes stand */
 .extra>.x9s{margin:0 0 10px;font-size:15px;line-height:21px;color:var(--mid);max-width:46ch;text-wrap:pretty}
 /* a phone: the earlier turns named in one grey line over the newest, which opens them */
-.lnk.ea9{display:block;margin:0 0 12px;font-size:15px;line-height:21px;color:var(--mid);min-height:24px}
+.lnk.ea9{display:block;white-space:nowrap;width:max-content;margin:0 0 12px;font-size:15px;line-height:21px;color:var(--mid);min-height:24px}
 /* a pill holds its words on one line; a strand's name and its phrase keep their gap */
-.stop .k{white-space:nowrap}.end{gap:6px 10px}.end span{min-width:0}
+.stop .k{white-space:nowrap}.end{gap:6px 10px}.end b{flex:none}#map.x9m .end span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* the black box's buttons stand clear of its last line, as in the prototype */
 .stop.x9b .btns{margin-top:20px}
 

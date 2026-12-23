@@ -307,7 +307,8 @@ function blackBox(M){const{sid,ag,label,lo,ht,now}=M,w=winNow(),err=UI.err?.sid=
  if(lo&&!MEM.left.has(sid)){
   if(lo.checked===false||err?.why==='unchecked')return sec(h('p',{},`Since Huddle started again${UP?' at '+hm(UP):''}, ${ag} may still run ${label} on its own.`),h('h3',{},'Huddle cannot tell here whether that program is still the one it started, so it does not end it.'),h('p',{},`If it still runs, quit ${ag} as you quit any program on this computer, then say so here.`),h('div',{cls:'btns'},btn('I have ended it',()=>{UI.endTry=sid;endLeft(sid)},'k'),btn('Leave it running',()=>{MEM.left.set(sid,Date.now());note(sid,'left')},'k o')),
    err&&(err.why!=='unchecked'||UI.endTry===sid)?h('p',{cls:'warn',role:'alert'},err.why==='unchecked'?`${ag} still runs: Huddle still sees that program.`:err.text):null);
-  return sec(h('p',{},`Since Huddle started again${UP?' at '+hm(UP):''}:`),h('h3',{},`${ag} still runs ${label}, on its own.`),h('p',{},'Huddle checked it is the one it started. Nobody sees what it does or answers what it asks. Ending it stops what it is doing now; what it changed stays.'),
+  /* the head above already says when Huddle started again: the box says what runs, and since when */
+  return sec(h('p',{},lo.started_at?`Huddle started it at ${hm(lo.started_at)}, before the restart.`:'Huddle started it, before the restart.'),h('h3',{},`${ag} still runs ${label}, on its own.`),h('p',{},'Huddle checked it is the one it started. Nobody sees what it does or answers what it asks. Ending it stops what it is doing now; what it changed stays.'),
    h('div',{cls:'btns'},btn('End it',()=>endLeft(sid),'k'),btn('Leave it running',()=>{MEM.left.set(sid,Date.now());note(sid,'left');C.say(`${ag} runs on, on its own.`)},'k o')),
    err?h('p',{cls:'warn',role:'alert'},err.why==='gone'?'Huddle did not end it: that process had already stopped. Nothing is left running.':err.why==='unchecked'?'Huddle cannot check here that it is still the one it started, so it did not end it. Quit it as you quit any program, then press Leave it running.':err.text):null)}
  if(ht){const c=code(sid);return sec(h('p',{},ht.at?`Since ${hm(ht.at)}${M.dWho?', when you took the wheel back from '+M.dWho:', when you took the wheel back'}:`:'Since before Huddle started again:'),h('h3',{},`${ag} stops at each tool call.`),
@@ -388,6 +389,7 @@ function guestEnd(M,p){const{host,j,F}=M,dr=j?.driver,l=M.lanes.find(x=>x.p===p)
   return{phrase:`since ${hm(l.from)}, can suggest`}}
  return{phrase:dr===p?'drives':'in it, can suggest',d:dr===p}}
 
+let RULER=null;
 /* a phone's width: the strand's end has room for two or three words */
 const SHORT=[[/^(drives?) until/,'$1'],[/^(follows?), since/,'$1'],[/^may follow/,'may follow'],[/^may join/,'may join'],[/^(was|were) in it/,'$1 in it'],[/can suggest$/,'can suggest'],
  [/^host it and drive/,'host it'],[/^hosts it and drives/,'hosts it'],[/^started it live/,'started it, before the restart'],[/^not reached/,'not reached'],[/^ended it/,'ended it'],[/^followed /,'followed']];
@@ -430,6 +432,8 @@ S.feed=St=>{ME=C.me();const sid=St.sid,s=sessOf(sid),own=s?s.mine:!!leftOf(sid);
   runs,skip:p=>!!M.lanes.find(x=>x.p===p)?.may,
   end:p=>{const r=own?hostEnd(M,p):guestEnd(M,p);if(r&&innerWidth<560)r.phrase=short(r.phrase);return r},
   where:()=>null,
+  /* a phone's width: the room the longest strand end needs on one line (its name, 6 px, its words, the dots before) */
+  endW:()=>{const R=RULER||(RULER=document.createElement('canvas').getContext('2d'));let m=0;for(const l of M.lanes){const r=St.x9.end(l.p);if(!r?.phrase||l.may&&!r)continue;R.font='600 17px Host';const a=R.measureText(l.p===me()?'You':l.p).width;R.font='400 15px Host';m=Math.max(m,a+6+R.measureText(r.phrase).width)}return m?m+56:0},
   leave:()=>M.j?.joined?['Leave',async()=>{try{const r=await A.guestLeave();UI.sent.set('leftAt:'+sid,Date.now());C.say(r.said||'You left.')}catch(e){C.say(e.message)}HKEY='';C.redraw()}]
    :own&&M.Hh?['Stop hosting',()=>ask(M.sid,A.hostEnd(M.sid),r=>{note(M.sid,'stopped');MEM.gone.set(M.sid,Date.now());C.say(r.said||'')})]:null,
   note:n=>own&&n.w?waitNote(M,n.w,W.indexOf(n.w)===0,W.length>1?`${W.indexOf(n.w)+1} of ${W.length}`:null):noteEl({by:n.by,at:n.at||Date.now(),text:n.text},[h('small',{},`Waiting for ${M.host||'the host'}`)]),
