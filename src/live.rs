@@ -819,10 +819,10 @@ pub fn shape_of_diff(diff: &str) -> Option<String> {
             // `@@ -41,4 +41,5 @@`: where the part starts before and after the change.
             let start = |x: Option<&str>| x.and_then(|x| x.split(',').next()).and_then(|x| x.parse::<u32>().ok());
             let mut w = h.split(' ');
-            if let (Some(a), Some(b)) = (start(w.next()), start(w.next().and_then(|x| x.strip_prefix('+')))) {
-                if n < SHAPE_LINES {
-                    out.push(format!("@{a}.{b}"));
-                }
+            if let (Some(a), Some(b)) = (start(w.next()), start(w.next().and_then(|x| x.strip_prefix('+'))))
+                && n < SHAPE_LINES
+            {
+                out.push(format!("@{a}.{b}"));
             }
             continue;
         }
