@@ -36,6 +36,10 @@ def send(P, who, text, suggest=False):
     P.click(who, "Suggest to alice" if suggest else "Send to Claude")
 
 
+# BACK_SCALE=2: pages drawn at twice the pixels, for the owner's pictures.
+SCALE = int(os.environ.get("BACK_SCALE", "1"))
+
+
 def shot(P, who, what):
     P.shot(who, what)
     return os.path.join(SHOTS, f"{P.name}-{what}.png")
@@ -45,7 +49,7 @@ def body(P, who):
     return P.text(who)
 
 
-def live_pair(P, drive=True, drive_for="1h", after_team=None):
+def live_pair(P, drive=True, drive_for="1h", after_team=None, join=True, guests=("bob",)):
     """alice's live session with bob in it, both pages open on it. Returns the checkout."""
     team_cli(P)
     if after_team:
@@ -53,14 +57,15 @@ def live_pair(P, drive=True, drive_for="1h", after_team=None):
     P.cli("alice", "setup", "--no-service")
     code = checkout(P, "alice")
     P.cli("alice", "project", "create", "api", "--repo", "acme/api")
-    P.cli("alice", "project", "add", "api", "bob")
-    if not until(lambda: "api" in P.cli("bob", "project"), 30):
-        raise Step("bob is not in api: " + P.cli("bob", "project"))
-    for right in ("watch-full",) + (("drive",) if drive else ()):
-        out = P.in_terminal("alice", "grant", "bob", right, "--project", "api", "--for", drive_for if right == "drive" else "1h")
-        if "Gave bob" not in out:
-            raise Step(f"alice could not give bob {right}: " + out[-400:])
-    P.open_huddle("alice")
+    for g in guests:
+        P.cli("alice", "project", "add", "api", g)
+        if not until(lambda: "api" in P.cli(g, "project"), 30):
+            raise Step(f"{g} is not in api: " + P.cli(g, "project"))
+        for right in ("watch-full",) + (("drive",) if drive else ()):
+            out = P.in_terminal("alice", "grant", g, right, "--project", "api", "--for", drive_for if right == "drive" else "1h")
+            if f"Gave {g}" not in out:
+                raise Step(f"alice could not give {g} {right}: " + out[-400:])
+    P.open_huddle("alice", scale=SCALE)
     P.click("alice", "Start a session", ms=30000)
     P.click("alice", "a folder")
     P.fill("alice", "Another folder, as its full path", code)
@@ -72,7 +77,10 @@ def live_pair(P, drive=True, drive_for="1h", after_team=None):
     P.click("alice", "Open")
     send(P, "alice", "Say hello")
     P.see("alice", "fake reply to: Say hello", ms=30000)
-    P.open_huddle("bob")
+    if not join:
+        settle(P, "alice")
+        return code
+    P.open_huddle("bob", scale=SCALE)
     P.click("bob", "Join", ms=30000)
     P.click("bob", "Open", ms=30000)
     P.see("bob", "fake reply to: Say hello", ms=30000)
@@ -225,15 +233,17 @@ def part_nowin():
                 e["DISPLAY"] = ":77"
             return e
         P.env = env
-        P.open_huddle("alice")
+        P.open_huddle("alice", scale=SCALE)
         P.click("alice", "Start a session", ms=30000)
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
         P.click("alice", f"Start in {code}")
-        P.click("alice", "Start it")
-        time.sleep(3)
+        time.sleep(2)
         observe(P, "start", ("alice",), 2500)
+        P.check("Start it cannot be pressed, and the page says why once",
+                ev(P, "alice", "document.querySelector('#nw9')?.innerText||''").startswith("Huddle cannot open its window"),
+                body(P, "alice")[:1500])
         P.says_true("alice", "no window")
     return run("nowin", {"alice": "mbp", "bob": "xps"}, go)
 
@@ -322,7 +332,7 @@ def part_twice():
         before = len(text_of(f).split())
         subprocess.run([BIN, "page", "--app"], env=P.env("alice"), capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
         files = until(lambda: text_of(f).split()[before:] or None, 30) or []
-        P.B("open", "alice2", file=files[-1], width=1440, height=900)
+        P.B("open", "alice2", file=files[-1], width=1440, height=900, scale=SCALE)
         P.opened["alice2"] = True
         P.people = dict(P.people)
         P.click("alice2", "Open", ms=30000)
@@ -332,10 +342,25 @@ def part_twice():
         send(P, "alice", "From the first page")
         time.sleep(3)
         observe(P, "first-sends", ("alice", "alice2", "bob"), 1500)
-        print("alice's address:", ev(P, "alice", "location.href"), flush=True)
-        ev(P, "alice", "setTimeout(()=>location.reload(),50);true")
-        time.sleep(6)
-        observe(P, "reloaded", ("alice", "alice2"), 1500)
+        # A reload posts the page's launch form again: the same code. The helper browser says no to the page's
+        # question before leaving, so the reload is made the way the browser makes it: the launch file kept and
+        # opened again in a tab of its own (alice3), after the first opening (alice2b).
+        out = subprocess.run([BIN, "page", "--print"], env=P.env("alice"), capture_output=True, text=True, timeout=60,
+                             stdin=subprocess.DEVNULL).stdout
+        launch = next((w for w in out.split() if w.endswith(".html") and os.path.exists(w)), None)
+        print("launch file:", launch, flush=True)
+        if launch:
+            keep = os.path.join(P.D, "kept-launch.html")
+            with open(launch) as a, open(keep, "w") as b:
+                b.write(a.read())
+            P.B("open", "alice2b", file=launch, width=1440, height=900, scale=SCALE)
+            P.opened["alice2b"] = True
+            time.sleep(4)
+            observe(P, "reload-first", ("alice2b",), 1500)
+            P.B("open", "alice3", file=keep, width=1440, height=900, scale=SCALE)
+            P.opened["alice3"] = True
+            time.sleep(4)
+            observe(P, "reloaded", ("alice", "alice2b", "alice3"), 1500)
     return run("twice", {"alice": "mbp", "bob": "xps"}, go)
 
 
@@ -414,7 +439,53 @@ def part_relay():
     return run("relay", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
+def part_update():
+    """A page left open while Huddle is updated: the page's build is made older, then Huddle starts again."""
+    def go(P):
+        live_pair(P)
+        ev(P, "alice", "HUD.state.version='0.0.1';true")
+        P.cli("alice", "stop")
+        time.sleep(4)
+        P.cli("alice", "team")
+        time.sleep(10)
+        observe(P, "updated", ("alice",), 1500)
+        P.check("the page says Huddle was updated", "Huddle was updated while this page was open" in body(P, "alice"),
+                body(P, "alice")[:800])
+        P.click("alice", "Go on with this page")
+        time.sleep(1)
+        observe(P, "went-on", ("alice", "bob"), 1500)
+    return run("update", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_join2():
+    """bob and carol press Join at the same moment; then alice lets bob drive while carol presses Leave."""
+    def carol(P):
+        link = json.loads(P.cli("alice", "link", "--json"))["link"]
+        P.cli("carol", "join", link, "--as", "carol", "--no-setup")
+        until(lambda: "carol" in P.cli("alice", "team"), 30)
+        for x, y in (("alice", "carol"), ("carol", "alice")):
+            P.in_terminal(x, "verify", y)
+    def go(P):
+        live_pair(P, after_team=carol, join=False, guests=("bob", "carol"))
+        for g in ("bob", "carol"):
+            P.open_huddle(g, scale=SCALE)
+            P.see(g, "Join", ms=30000)
+        at_once(P, [("bob", click_js("Join")), ("carol", click_js("Join"))])
+        time.sleep(4)
+        observe(P, "joined-at-once", ("alice", "bob", "carol"), 1500)
+        for g in ("bob", "carol"):
+            try:
+                P.click(g, "Open", ms=15000)
+            except Exception:
+                pass
+        time.sleep(3)
+        observe(P, "opened", ("alice", "bob", "carol"), 1500)
+        P.check("alice sees both in the session",
+                all(f"{g}\n" in body(P, "alice") for g in ("bob", "carol")), body(P, "alice")[:800])
+    return run("join2", {"alice": "mbp", "bob": "xps", "carol": "nuc"}, go)
+
+
+PARTS = {"update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
 

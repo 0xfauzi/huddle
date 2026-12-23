@@ -794,6 +794,14 @@ impl Daemon {
         self.may_use_in(person, machine, right, session, now, Some(grant)).is_some()
     }
 
+    /// Whether the grant `id` held here was revoked (given back or taken back), not only ended by its time.
+    pub(super) fn grant_revoked(&self, id: &str) -> bool {
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return false };
+        let domain = grant::domain(team);
+        g.store.grants(&domain).is_ok_and(|v| v.iter().any(|(s, _, r)| s.body.id == id && r.is_some()))
+    }
+
     fn may_use_in(
         &self,
         person: &str,

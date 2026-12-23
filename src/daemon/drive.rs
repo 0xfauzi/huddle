@@ -475,12 +475,12 @@ impl Daemon {
         let Some(b) = self.back_to_host(&id, if revoke { "take-revoke" } else { "take" }, true) else {
             return Ok(format!("You drive {label} already: nobody else may send prompts into it."));
         };
-        let mut out = format!(
-            "You drive {} again: {} can no longer send prompts into it. {} waiting prompt(s) dropped.",
-            b.label,
-            b.person,
-            b.dropped.len()
-        );
+        let mut out = format!("You drive {} again: {} can no longer send prompts into it.", b.label, b.person);
+        match b.dropped.len() {
+            0 => {}
+            1 => out.push_str(" The prompt that waited was dropped."),
+            n => out.push_str(&format!(" The {n} prompts that waited were dropped.")),
+        }
         if revoke {
             let said = self.grant_revoke(Some(b.grant.clone()), None, None, false)?;
             out.push('\n');
@@ -592,7 +592,20 @@ impl Daemon {
         if back.halted {
             self.save_halts();
         }
-        self.live_driver_back(id);
+        // Why, in words both pages show (a live session's `driver` notice): the guest's page and the host's.
+        let (me, who) = (&self.person, &back.person);
+        let because = match why {
+            "take" | "take-revoke" => format!("{me} took back the right to drive."),
+            "left" => format!("{who} left while driving: {me} drives again."),
+            "replaced" => format!("{who} joined from another computer: {me} drives again."),
+            "grant-ended" if self.grant_revoked(&back.grant) => {
+                format!("{who}'s right to drive ended: {me} drives again.")
+            }
+            "grant-ended" => format!("{who}'s right to drive ran out: {me} drives again."),
+            "host-page-gone" => format!("{me} has no Huddle page open: {me} drives again."),
+            _ => format!("{who} no longer drives: {me} drives again."),
+        };
+        self.live_driver_back(id, because);
         self.joined_changed.notify_waiters();
         self.drive_idle.notify_waiters();
         let said = match why {
@@ -1829,7 +1842,7 @@ mod tests {
         let out = w.a.take(None, false).unwrap();
         assert!(
             out.starts_with(
-                "You drive web-1 again: bob can no longer send prompts into it. 2 waiting prompt(s) dropped."
+                "You drive web-1 again: bob can no longer send prompts into it. The 2 prompts that waited were dropped."
             ),
             "{out}"
         );
@@ -1871,7 +1884,7 @@ mod tests {
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         let g = drive_grant(&w);
         let out = w.a.take(None, true).unwrap();
-        assert!(out.contains("0 waiting prompt(s) dropped"), "{out}");
+        assert!(out.starts_with("You drive web-1 again: bob can no longer send prompts into it.\n"), "{out}");
         let team = w.a.team_state().unwrap();
         let grants = w.a.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap();
         for (s, _, reason) in &grants {

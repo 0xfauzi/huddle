@@ -1805,7 +1805,7 @@ impl Daemon {
 
     /// The driver right left a guest of the session `id`: a turn of theirs (or one the agent started by itself while
     /// they drove) is stopped.
-    pub(super) fn live_driver_back(&self, id: &str) {
+    pub(super) fn live_driver_back(&self, id: &str, because: String) {
         let Some(run) = self.live_run(id) else { return };
         let mut st = run.st.lock().unwrap();
         st.guest_drove = true;
@@ -1821,6 +1821,7 @@ impl Daemon {
             self.live_background_note(&run, &mut st);
         }
         self.live_info(&run, &mut st);
+        self.live_notice(&run, &mut st, "driver", because);
     }
 
     /// After a stop or a take-back: the commands allowed to run in the background are not stopped with the turn, and
@@ -2594,8 +2595,14 @@ impl Daemon {
                         {
                             bail!(why);
                         }
-                        let r = self.guest_send(&text, role)?;
-                        said(r.note)
+                        self.guest_send(&text, role)?;
+                        // The page says it in words, without the record's code that the command line shows.
+                        let host = self.live.lock().unwrap().guest.info.as_ref().map(|i| i.host.clone());
+                        said(format!(
+                            "Your {} is on its way to {}.",
+                            role.noun(),
+                            host.as_deref().unwrap_or("the host")
+                        ))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
                     Action::GiveBack => said(self.live_guest_give_back()?),

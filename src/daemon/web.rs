@@ -1162,10 +1162,14 @@ impl Daemon {
                 }
                 Some((Some(t), _)) => {
                     dropped = w.pages.remove(&t).map(|p| p.conn);
-                    Err("This page was opened once already. Run `huddle page` again to open a new one.")
+                    Err("This page was opened once already, and a page opens only once. Open Huddle again from your \
+                         computer's apps, or run `huddle page`.")
                 }
-                Some((None, false)) => Err("This link is too old. Run `huddle page` again to open a new one."),
-                None => Err("This link is not known here. Run `huddle page` to open a new one."),
+                Some((None, false)) => Err("This link is too old: it opens only within a minute. Open Huddle again \
+                                            from your computer's apps, or run `huddle page`."),
+                None => Err(
+                    "This link is not known here. Open Huddle again from your computer's apps, or run `huddle page`.",
+                ),
             }
         };
         self.web_standing();
