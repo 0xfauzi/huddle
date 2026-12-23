@@ -56,11 +56,12 @@ let NW=[],NWsaid=false;/* the window is named in full once on the screen; after 
    is drawn again, until the person chooses or presses the words again (Escape closes it). */
 let LINE=null;
 const pick9=(val,opts,onPick,label)=>{const key=label,on=ui.pk===key,O=opts.map(o=>Array.isArray(o)?o:[o,o]);
- const b=h('button',{cls:'pick','aria-expanded':String(on),'aria-label':`${label}: ${val}. Change`,'data-k':'pick:'+key,on:()=>{ui.pk=on?null:key;ui.pkFocus=on?'b':'o';C.redraw()}},val);
- if(ui.pkFocus==='b'&&!on){ui.pkFocus=null;requestAnimationFrame(()=>{const x=C.$(`#comp [data-k="pick:${CSS.escape(key)}"]`);x?.focus()})}
+ const b=h('button',{cls:'pick','aria-expanded':String(on),'aria-label':`${label}: ${val}. Change`,'data-k':'pick:'+key,on:()=>{ui.pk=on?null:key;ui.pkFocus=on?'b'+key:'o';C.redraw()}},val);
+ /* focus goes back to the words of the choice that closed, not the first one drawn */
+ if(ui.pkFocus==='b'+key&&!on){ui.pkFocus=null;requestAnimationFrame(()=>{const x=C.$(`#comp [data-k="pick:${CSS.escape(key)}"]`);x?.focus()})}
  if(!on)return b;
- const g=h('span',{cls:'opts9 c9o',role:'group','aria-label':label},O.map(([v,t])=>h('button',{'aria-pressed':String(v===val||t===val),'data-k':`pick:${key}:${t}`,on:()=>{ui.pk=null;ui.pkFocus='b';if(v===val||t===val)C.redraw();else onPick(v,t)}},t)));
- g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();L[(i+(/Right|Down/.test(e.key)?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ui.pk=null;ui.pkFocus='b';C.redraw()}});
+ const g=h('span',{cls:'opts9 c9o',role:'group','aria-label':label},O.map(([v,t])=>h('button',{'aria-pressed':String(v===val||t===val),'data-k':`pick:${key}:${t}`,on:()=>{ui.pk=null;ui.pkFocus='b'+key;if(v===val||t===val)C.redraw();else onPick(v,t)}},t)));
+ g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();L[(i+(/Right|Down/.test(e.key)?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ui.pk=null;ui.pkFocus='b'+key;C.redraw()}});
  LINE=h('p',{cls:'sent2 c9ol'},g);
  if(ui.pkFocus==='o'){ui.pkFocus=null;requestAnimationFrame(()=>{(g.querySelector('[aria-pressed=true]')||g.firstChild)?.focus()})}
  return b};
@@ -230,7 +231,7 @@ function willRows(a,w){if(!w)return[];const lines=(w.changes||[]).flatMap(x=>x.f
  return out}
 /* Connect: Huddle's window opens at once with what connecting writes, and its code shows here beside the files */
 async function connect(a){ui.said['agent:'+a.id]=null;C.redraw();const r=await D.ask('agent:'+a.id,API.connectAgents([a.id],null));
- if(r.ok&&r.will)ui.will[a.id]=r.will;if(!r.ok){ui.said['agent:'+a.id]=winSaid(r.error)}else if(!r.confirm){ui.connecting=null;load()}C.redraw()}
+ if(r.ok&&r.will)ui.will[a.id]=r.will;if(!r.ok){ui.said['agent:'+a.id]=winSaid(r.error);/* the keyboard stays where the press was: at what can be done now */requestAnimationFrame(()=>{const t=[...document.querySelectorAll('#p9 .lnk')].find(b=>b.textContent==='Try again'&&b.offsetParent);if(t&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName))t.focus({preventScroll:true})})}else if(!r.confirm){ui.connecting=null;load()}C.redraw()}
 
 /* folders kept off the network */
 function folders(){const s=M.settings,b=h('div',{cls:'fold9'});

@@ -1216,7 +1216,12 @@ impl Daemon {
             } else {
                 (state, note)
             };
-            if msg.notify { (state, format!("{note}; {}", self.notify(&msg).1)) } else { (state, note) }
+            // Written to the person themselves while it is quiet here: the writer reads so, where the person chose it.
+            match self.quiet_note() {
+                _ if msg.notify => (state, format!("{note}; {}", self.notify(&msg).1)),
+                Some(q) if to_person && state != "refused" => (state, format!("{note}; {q}")),
+                _ => (state, note),
+            }
         };
         if to_person {
             self.mirror_mine(&msg);

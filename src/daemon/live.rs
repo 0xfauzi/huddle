@@ -2658,7 +2658,13 @@ impl Daemon {
                         }
                         let r = self.guest_send(&text, role)?;
                         // Said on a page: the row's note carries the input's short id, which no page shows.
-                        let host = r.note.rsplit(" is on its way to ").next().unwrap_or_default().to_string();
+                        let host = r
+                            .note
+                            .rsplit(" is on its way to ")
+                            .next()
+                            .unwrap_or_default()
+                            .trim_end_matches('.')
+                            .to_string();
                         said(format!("Your {} is on its way to {host}.", role.noun()))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
@@ -2808,17 +2814,23 @@ impl Daemon {
             }
             self.take(Some(&run.session), false)?;
         }
+        // Said as it is: in at once when the agent is idle and nothing waits before it, else after what runs.
+        let at_once;
         {
             let mut st = run.st.lock().unwrap();
             if st.queue.len() >= live::MAX_HOST_QUEUE {
                 bail!("{} of your prompts are waiting already.", live::MAX_HOST_QUEUE);
             }
+            at_once = st.idle() && st.queue.is_empty();
             st.queue.push_back(Queued { text: text.clone(), shown: text, suggested_by: None });
             st.guest_drove = false;
             st.self_stopped = false;
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
+        if at_once {
+            return Ok(format!("Sent to {}.", run.agent_name()));
+        }
         Ok(format!("Queued: it goes in when {} is idle.", run.agent_name()))
     }
 
@@ -2846,13 +2858,19 @@ impl Daemon {
         // checks the guest's join and grant, takes it off the waiting list and tells the guest
         self.turn(code, None)?;
         let prompt = crate::render::guest_sent_text(&input, &text);
+        let guest = input.guest.clone();
+        let at_once;
         {
             let mut st = run.st.lock().unwrap();
+            at_once = st.idle() && st.queue.is_empty();
             st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest) });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
-        Ok(format!("Sent: it goes in when {} is idle.", run.agent_name()))
+        if at_once {
+            return Ok(format!("{guest}\u{2019}s suggestion is sent to {}.", run.agent_name()));
+        }
+        Ok(format!("Sent: {guest}\u{2019}s suggestion goes in when {} is idle.", run.agent_name()))
     }
 
     /// The host's answer to a permission request: only while it waits, for the hash shown, at least
