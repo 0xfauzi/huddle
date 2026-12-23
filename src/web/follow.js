@@ -157,7 +157,7 @@ function hostModel(sid,St){
   /* a turn Huddle ended at its first tool call while the wheel was taken back has no end of its own: say so */
   if((lo||said(sid)?.kind==='ended-left')&&t.st==='works'){t.st='';t.doing=null;t.ran=[t.ran?.[0]||'','Not seen',`Huddle has not seen what it did since it started again${UP?' at '+hm(UP):''}.`]}
   const nxt=St.turns.find(x=>x.ms>t.ms)?.ms??Infinity,hr=rows.find(r=>r.kind==='halt'&&/ended/.test(r.note||'')&&r.at>=t.ms&&r.at<nxt);
-  if(t.did.length&&(hr||t.st==='works'&&hw)){const k=t.did.at(-1);t.st='';t.how='halted';t.ran=[k[1],'Stopped',`Huddle ended this turn after its tool call: you had taken the wheel back.`]}}
+  if(t.did.length&&(hr||t.st==='works'&&hw&&!hw.until&&t.ms<hw.at+30*MIN)){const k=t.did.at(-1);t.st='';t.how='halted';t.ran=[k[1],'Stopped',`Huddle ended this turn after its tool call: you had taken the wheel back.`]}}
  /* let go on: said for ten minutes, also after a reload */
  {const rs=[...rows].reverse().find(r=>r.kind==='halt'&&/resumed/.test(r.note||''));if(rs&&!(UI.msg.get(sid)?.at>=rs.at)&&now-rs.at<10*MIN)UI.msg.set(sid,{kind:'resumed',at:rs.at})}
  /* when hosting ended, and why: the last "hosting ended" row after it began, or the page saw it go */

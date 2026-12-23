@@ -914,7 +914,9 @@ impl Daemon {
                     return Ok(format!("Claude Code, left from {label}, has ended."));
                 }
             }
-            bail!("Claude Code, left from {label}, was asked to end and still runs. It may be finishing a step: try again.")
+            bail!(
+                "Claude Code, left from {label}, was asked to end and still runs. It may be finishing a step: try again."
+            )
         }
         #[cfg(not(unix))]
         {
