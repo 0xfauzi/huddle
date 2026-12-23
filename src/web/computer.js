@@ -149,7 +149,8 @@ function agentsLay(box){box.replaceChildren();
  /* never shorter than the Team's young clock (twenty minutes, DECISIONS 19): a session of seconds is not stretched over
     the page; the time before the first agent came is blank, with no label in it */
  const t0=young?Math.min(born,now-K.TODAY):m0+Math.floor((Math.min(K.first(now,starts),now-3*HR)-m0)/HR)*HR;
- const W=xe-nameW,c=K.make(nameW,xe,{now,hist:young?0:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0});
+ /* (no session yet anywhere: no clock is named, so no line parts days that are not drawn; it would stand alone through the words) */
+ const W=xe-nameW,c=K.make(nameW,xe,{now,hist:young||!any?0:Math.round(W*(narrow?.3:.4)),gap:tiny?10:26,t0});
  const svg=D.svg(Lw,10),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});svg.append(gB,gM,gT);box.append(svg);
  if(any){K.axis(box,c,{y:0,tiny,last:false,first:-1,nowMid:true,...young?{startText:C.hm(born),least:60}:{}});
   /* today is named on whole hours only (a wide clock would step in half hours); a day's label stands clear of the one
