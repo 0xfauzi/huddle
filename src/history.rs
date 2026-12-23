@@ -1138,6 +1138,9 @@ pub struct MessageView {
     /// `replied`, `rejected`, `expired`. Received: `held`, `waiting`, `given` (to the agent), `replied`, `refused`,
     /// `dropped`. Never "read": Huddle cannot know that.
     pub stage: String,
+    /// When it came to its stage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_at: Option<i64>,
     pub reply_to: Option<String>,
     /// The activity ids of the two sessions, where known.
     pub from_session: Option<String>,

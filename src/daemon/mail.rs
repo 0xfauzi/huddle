@@ -544,7 +544,12 @@ impl Daemon {
                 if state != "refused"
                     && (msg.to == mine || from_addr == mine && (to_a_person || msg.reply_to.is_some()))
                 {
-                    mirrors.push(msg.clone());
+                    // What they wrote names the computer they wrote it on ("You answered on mbp").
+                    let mut copy = msg.clone();
+                    if from_addr == mine && !copy.from.contains('@') {
+                        copy.from = format!("{}@{}", copy.from, self.machine);
+                    }
+                    mirrors.push(copy);
                 }
                 res.recipients.push(Recipient { address: shown, state, note });
                 let _ = g.store.send_outcome(&msg.id, &res.recipients.last().expect("just added").state);
@@ -598,9 +603,19 @@ impl Daemon {
         jobs: &mut Vec<RemoteJob>,
         at: usize,
     ) -> Result<(String, String)> {
-        let Target::Remote { machine, machine_name, online, .. } = t else { unreachable!("only remote targets") };
+        let Target::Remote { machine, machine_name, online, address } = t else { unreachable!("only remote targets") };
         g.store.outbox_add(&machine.to_string(), msg)?;
-        let note = format!("queued: not connected to {machine_name} right now; it goes out as soon as it is");
+        // A person is reached on whichever of their computers is back first (`pick`): none is connected now.
+        let note = match address.split_once('/') {
+            Some((person, "terminal")) => format!(
+                "queued on {}: none of {person}'s computers is connected right now; it goes to the first one back",
+                self.machine
+            ),
+            _ => format!(
+                "queued on {}: not connected to {machine_name} right now; it goes out as soon as it is",
+                self.machine
+            ),
+        };
         jobs.push((at, machine, machine_name, online, msg.clone()));
         Ok(("queued".into(), note))
     }
@@ -1069,7 +1084,14 @@ impl Daemon {
         // for the person anyway, on their page.
         let to_person = render::without_machine(&msg.to) == format!("{}/terminal", self.person);
         if policy == Policy::Refuse && !(to_person && render::from_terminal(&msg.from)) {
-            return Ok(("refused".into(), format!("{} doesn't accept messages from {sender}", self.person)));
+            // Said as it is: what is refused, and that the person can still be written to.
+            let me = &self.person;
+            let note = if render::from_terminal(&msg.from) {
+                format!("{me} refuses what {sender} writes to {me}'s agents; {sender} can still write to {me}")
+            } else {
+                format!("{me} refuses messages from {sender}'s agents; {sender} can still write to {me}")
+            };
+            return Ok(("refused".into(), note));
         }
         if !self.allow(&peer) {
             return Ok((
@@ -1330,7 +1352,7 @@ impl Daemon {
     /// `peer` says what became of message `id` it took from here (`Wire::Fate`): only for a message this machine
     /// sent to a session of that machine's person, and only forward (never back from given or answered).
     pub fn fate(&self, peer: &EndpointId, id: &str, stage: &str) {
-        if !matches!(stage, "handed_to_agent" | "held" | "accepted" | "rejected" | "replied" | "seen") {
+        if !matches!(stage, "handed_to_agent" | "held" | "accepted" | "rejected" | "replied" | "seen" | "shown") {
             return;
         }
         let Some(person) = self.team_state().and_then(|t| t.member(peer).map(|m| m.person.clone())) else { return };
@@ -2549,7 +2571,7 @@ mod tests {
         assert_eq!(got[0].from, "bob/terminal@xps");
         let text = render::for_agent(&got, Some("codex"), false);
         assert!(
-            text.contains("Written by bob, not by an agent.") && text.contains("send_message) to \"bob/terminal@xps\""),
+            text.contains("Written by bob, not by an agent.") && text.contains("send_message) to \"bob\""),
             "{text}"
         );
         // Asked the other way: a message to `bob/terminal` names it in its receipt as Bob's answer will show here, so a

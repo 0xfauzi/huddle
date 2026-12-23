@@ -525,6 +525,8 @@ pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
     let Some(last) = msgs.last() else { return out };
     // Every message comes from an agent session (`person/session`).
     let person = last.from.split_once('/').map_or(last.from.as_str(), |(p, _)| p);
+    // A person is answered by their name: it reaches whichever of their computers they are at, never one of them only.
+    let to = if from_terminal(&last.from) { person } else { last.from.as_str() };
     let who = if from_terminal(&last.from) {
         format!("Written by {person}, not by an agent.")
     } else {
@@ -532,10 +534,10 @@ pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
     };
     // No Huddle tools (Reason's agent; a Claude session from before Huddle), but commands run on this computer.
     let reply = if cli || agent == Some("reason") {
-        format!("Reply if useful: {ENGINE} send {} --from {} \"<reply>\"", last.from, last.to)
+        format!("Reply if useful: {ENGINE} send {to} --from {} \"<reply>\"", last.to)
     } else if agent == Some("hermes") {
         // Hermes's plugin names its tools for the toolset.
-        format!("Reply if useful with huddle_send_message to \"{}\".", last.from)
+        format!("Reply if useful with huddle_send_message to \"{to}\".")
     } else {
         // By its MCP server too: an agent can have a `send_message` of its own (Codex's `collaboration.send_message`).
         let tool = match agent {
@@ -546,7 +548,7 @@ pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
             }
             _ => format!("the {AGENT_NAME} send_message tool"),
         };
-        format!("Reply if useful with {tool} to \"{}\".", last.from)
+        format!("Reply if useful with {tool} to \"{to}\".")
     };
     let _ = write!(out, "{who} {reply}");
     out
