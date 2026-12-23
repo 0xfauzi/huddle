@@ -1223,6 +1223,11 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            // The files connecting each agent found here would change (`web/agentfiles.rs`), for the first screens.
+            "/api/agents/files" => match self.page_agent_files().await {
+                Ok(v) => reply_json(v),
+                Err(e) => said_no(e),
+            },
             // What a day or a week of a project came to (`web/sum.rs`): `from` and `to` are the page's own days, in ms.
             "/api/sum" => {
                 let name = |k: &str| q.get(k).filter(|p| !p.is_empty() && p.len() <= 100).cloned();
@@ -1679,6 +1684,7 @@ impl Daemon {
 }
 
 mod actions;
+mod agentfiles;
 mod computer;
 mod days;
 mod follow;

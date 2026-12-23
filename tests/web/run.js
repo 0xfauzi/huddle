@@ -340,13 +340,13 @@ async function story() {
   await audit(ana, 'ana-no-project');
   await press(ana, 'Make a project');
   await type(ana, 'Project name', 'web');
-  await press(ana, 'acme/web');
+  // "Make a project of acme/web" comes with acme/web chosen
+  await ana.locator('.rp9-r[aria-pressed=true]', { hasText: 'acme/web' }).first().waitFor({ timeout: 3000 });
   await audit(ana, 'project-make');
   await press(ana, 'Make web', { wait: 1500 });
   await expectText(ana, 'Before an agent acts', 'project-panel');
   await audit(ana, 'project-panel-new');
-  await press(ana, 'Add someone');
-  await press(ana, 'Add ben');
+  await press(ana, /^ben, not in /);
   await windowCode(ana);
   await ana.click('[data-z=team]'); await sleep(700);
   await ana.locator('#team .tm-r .nm', { hasText: 'ben' }).click(); await sleep(700);
@@ -401,18 +401,19 @@ async function team() {
   await sweep(al, 'project-panel', async () => { await al.reload(); await sleep(1000); await press(al, /The project payments-api/, { wait: 700 }); }, ['Close']);
   await al.reload(); await sleep(1000);
   await press(al, /The project payments-api/, { wait: 700 });
-  await press(al, /^carol, in this project/);
+  await press(al, /^carol, in /);
   await audit(al, 'project-person');
-  await press(al, 'changes and commands');
+  await press(al, /^What waits: changes and commands/);
   await press(al, 'every tool call');
   await expectText(al, 'every tool call', 'gate-stricter');
   await press(al, 'Turn them off here');
   await audit(al, 'gate-off-code');
-  await press(al, 'End payments-api');
+  await press(al, 'End this project', { exact: true });
+  await expectText(al, 'Nothing is deleted from anyone', 'project-end-sure');
   await audit(al, 'project-end-sure');
   await al.reload(); await sleep(1000);
   await press(al, '~/code/payments', { role: 'button' });
-  await expectText(al, 'sessions, last', 'folders');
+  await expectText(al, 'Folders your sessions ran in', 'folders');
   await audit(al, 'new-session-folders');
   await sweep(al, 'new-session-folders', async () => { await al.reload(); await sleep(1000); await press(al, '~/code/payments', { wait: 600 }); });
   await al.reload(); await sleep(1000);
@@ -423,7 +424,6 @@ async function team() {
   await audit(al, 'new-session-typed');
   await press(al, 'Start in ~/code/web');
   await expectText(al, 'in ~/code/web', 'folder-chosen');
-  await press(al, 'This week', { exact: true });
   await expectText(al, 'From what this computer keeps.', 'week');
   await audit(al, 'week');
   await sweep(al, 'day', async () => { await al.reload(); await sleep(1100); }, ['Close']);

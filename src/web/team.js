@@ -126,7 +126,8 @@ function meLine(p){const w=ui.meWait;if(!w)return null;const now=Date.now(),mine
  if(nw&&!w.joined){w.joined=nw.name;w.joinedAt=now;w.by=nw.by_machine||null}
  if(w.joined){if(now-w.joinedAt>30*60000){ui.meWait=null;return null}return`${w.joined} is in.${w.by?` ${w.by} let it in, so your projects count it as yours.`:''}`}
  if(now>w.until){ui.meWait=null;return null}
- return`Waiting for your other computer: type ${w.code} there within ${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour')}.`}
+ /* the words stay on one line, so they read as they are typed */
+ return['Waiting for your other computer: type ',h('span',{cls:'onel'},w.code),` there within ${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour')}.`]}
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===p.name&&!m.left)),live=p.solos.filter(s=>s.end==null);
@@ -156,7 +157,6 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name)];
  else{x=where();if(!p.me&&k.all)x=(x?x+' ':'')+'Words compared.'}
  /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
- const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
  if(p.me&&!r&&!live.length&&!p.solos.length&&M.young)x=(x?x+' ':'')+(p.hist.some(Boolean)?'Nothing in a project with anyone yet.':'No session has reached Huddle yet.');
  /* one who drives on a right you gave: take it back, at once */
  if(r?.grant?.[p.name])act=['Take back',async()=>{const q=await D.ask('revoke',API.revoke(r.grant[p.name]));if(q.ok){C.say(`${p.name} may no longer drive.`);load()}}];
@@ -166,9 +166,11 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
   acts=[[into?`Add ${p.name} to ${into.name}`:`Make a project with ${p.name}`,()=>{if(into){HUD.nav.project(into.name);C.openSide({p9:into.name})}else HUD.nav.place('newproj')}]];
   if(k.none)acts.push(['Compare words',()=>openPanel('compare',p.name)]);
   x=fresh?`${where()} ${p.name} is in no project yet.`.trim():`${p.by===me?`You let ${p.name} in, with the team link. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null}
- if(big&&!r&&!p.me)x=null;
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
  if(p.me){const ml=meLine(T.people.find(q=>q.me)||{});if(ml){x=ml;xl=null}}
+ /* (said last, so that no other line hides it, also for someone new) */
+ const old=ms.filter(m=>m.older).map(m=>m.name);if(old.length)x=`${C.list(old)} ${old.length>1?'run':'runs'} an older Huddle, on public servers.`,xl=null;
+ else if(big&&!r&&!p.me)x=null;
  return{d,dt,x,xl,act,acts,aria:`${p.me?'You':p.name}, ${d}`}}
 
 /* ---------- the sentence at the top: who is with whom; black for what concerns you ---------- */
@@ -308,6 +310,8 @@ function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>
  if(more)lab(y0+(shown.length+1)*P,[`${more} more, the last on ${D.day(list[6].at)}`]);
  svg.append(D.ring(xe,y0,o.mine?mc:'var(--dot)',{r:4.2}));lab(y0,[o.label||'']);
  return box}
+/* a refusal from the daemon (too many windows, this computer offline) is said in the panel, where the step was */
+const said=r=>{const e=r.error||null;if(!e)return false;ui.noWin=e;C.redraw();return true};
 /* the twelve words as the prototype sets them (design3 compare): three columns, each word after its number; each
    computer's key in fours, as it is read aloud */
 const key4=k=>String(k||'').toUpperCase().replace(/(.{4})(?=.)/g,'$1 ');
@@ -326,17 +330,17 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
    ui.link?h('p',{cls:'link9 mono',title:ui.link},innerWidth<560?ui.link.slice(0,12)+'\u2026'+ui.link.slice(-10):ui.link):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
-  S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{const r=await D.ask('link',API.link(true));if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'));
+  S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'));
   S9.push(h('h3',{},'Four words for one person'),admit([],{label:ui.words?`one person, once, within ${C.plural(ui.words.hours,'hour')}`:'one person, once'}));
   if(ui.words)S9.push(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(D.copyBtn(ui.words.words,'Copy the words','k')));
-  else S9.push(D.row(D.btn('Make four words',async()=>{const r=await D.ask('words',API.invite(false,24));if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}},'k o')));
+  else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}},'k o')));
   /* your other computers, on the days they joined as you */
   const mine=(mp?.machines||[]).filter(m=>m.name!==here).map(m=>({name:m.name,who:mp.name,at:m.joined}));
   S9.push(h('h3',{},'Another computer of yours'),admit(mine,{label:'joins as you',mine:mp?.name}));const cd=D.code('me-words'),mw=ui.meWait&&!ui.meWait.joined?ui.meWait:null;
   if(cd)S9.push(D.wcode(cd.code,'These words let a computer in as you, so Huddle asks first. Nothing is made yet.',()=>D.hide('me-words')));
   else if(mw)S9.push(h('p',{cls:'code9b w mono'},mw.code),D.say(`Type them on your other computer within ${C.plural(Math.max(1,Math.ceil((mw.until-Date.now())/HOUR)),'hour')}, while this computer is online.`,'m'),D.row(D.copyBtn(mw.code,'Copy the words','k')));
   else if(ui.meWords&&!ui.meWait)S9.push(D.done(ui.meWords));
-  else S9.push(D.row(D.win(D.btn('Make the words',async()=>{const r=await D.ask('me-words',API.invite(true,24));if(r.ok&&r.said&&!r.confirm){ui.meWords=r.said;C.redraw()}},'k o'))));
+  else S9.push(D.row(D.win(D.btn('Make the words',async()=>{ui.noWin=null;const r=await D.ask('me-words',API.invite(true,24));if(said(r))return;if(r.ok&&r.said&&!r.confirm){ui.meWords=r.said;C.redraw()}},'k o'))));
   if(ui.noWin)S9.push(D.bad(ui.noWin))}
  else if(k==='held'){const m=ui.held,V=C.view()||{},s=(V.sessions||[]).find(x=>x.id===m?.session),who=String(m?.from||'').split('/')[0];
   const fs=m?sender(V,m):null,ag=fs?C.agentName(fs.agent,1):'agent',mine=s?C.agentName(s.agent,1):'agent';

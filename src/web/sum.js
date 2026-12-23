@@ -789,7 +789,7 @@ function ghost(Md,Wd){const S2=CV.size(Wd),x0=S2.LW+S2.LG,x1=Wd-S2.PW-S2.SW,c=CV
    days under them, each day a button; then the week before. day.js puts it between "New session" and "Earlier". */
 /* the project day's Before today: S.before(name) or S.before({project, width}) */
 S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&&x.width)||D.width()-(D.narrow()?32:56)-(!D.narrow()&&C.$('#proj #side:not(.in)')?432:0),now=Date.now(),t0=M(now),wkP=W.period('week',t0-7*DAY,now),yP=W.period('day',t0-DAY,now),a=Math.min(wkP.from,t0-8*DAY);
- const sec=h('section',{cls:'cv-before','aria-label':'Before today'},h('h2',{},'Before today'));
+ const sec=h('section',{cls:'cv-before wk9','aria-label':'This week'},h('h2',{},'This week'));
  const place=o=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...o});
  const got=read({kind:'project',project:name},a,t0);
  if(!got){sec.append(h('p',{cls:'cv-bs cv-wait9'},'Reading the days before today from what this computer keeps.'));return sec}
@@ -803,14 +803,22 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
  const yd=[D.lnk('Yesterday',()=>place({period:'yesterday'}))];
  if(!yM.lanes.length)yd.push(` nobody worked in ${name}.`);
  else yd.push(` ${C.list(yM.people.map(p=>W.who(p.person)))} worked ${W.span(yM.total)}${yM.lanes.length>1?`, the most in ${W.lname(yM.lanes[0])}`:` in ${W.lname(yM.lanes[0])}`}.`);
- sec.append(h('p',{cls:'cv-bs'},lw,yd));
- /* the last eight days as one small loom */
- const P8={kind:'week',from:t0-8*DAY,to:t0,end:t0,days:[...Array(8)].map((_,i)=>M(t0-(8-i)*DAY+DAY/2)),all:[],live:false};
- const m8=mk(P8);
- const hh=Math.max(14,Math.min(64,8+m8.lanes.length*6)),s=CV.mini(m8,Wd,hh),bm=h('div',{cls:'cv-bm'});bm.style.height=(hh+30)+'px';
- const c=CV.clock(m8,0,Wd,{gap:6}),kept=v.kept_from||0;
- for(const cl of c.cells){const nk=cl.day+DAY<=kept,b=h('button',{cls:'cv-bd'+(cl.day===t0-DAY?' cur':''),'aria-label':nk?`${W.dayFull(cl.day)}: not kept on this computer`:`Open ${W.dayFull(cl.day)}`,disabled:nk?'':null,on:nk?null:()=>place({kind:'day',from:cl.day})},Wd<560?W.dw(cl.day).charAt(0):cl.day===t0-DAY?'Yesterday':W.dayShort(cl.day));D.at(b,cl.a,0,{w:Math.max(24,cl.b-cl.a)});bm.append(b)}
- s.classList.add('cv-mini');bm.append(s);sec.append(bm);
- sec.append(h('p',{cls:'cv-older'},D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY}))));
+ /* design3's week: one line a day that had work, newest first: the day, its sessions as short lines on one clock
+    (a lane each where two overlap, in their people's colours), what it came to, and Open the day. The sentences that
+    sum up last week stay under it, as links to the week drawn as one. */
+ const days=[];for(let b=1;b<=7;b++){const d0=t0-b*DAY,d1=d0+DAY,ss=allSessions(v).filter(x=>(x.beats||[]).some(([t])=>t>=d0&&t<d1)||(x.first<d1&&x.last>=d0));if(!ss.length)continue;
+  const ch=ss.flatMap(x=>(x.changes||[]).filter(([t])=>t>=d0&&t<d1).map(c=>c[2])),by=new Map();for(const f of ch)by.set(f,(by.get(f)||0)+1);
+  const top=[...by].sort((x,y)=>y[1]-x[1]),most=top.length>2&&top[0][1]>=3&&top[0][1]>top[1][1]?top[0][0]:null;
+  const st=ss.flatMap(x=>(x.stretches?.length?x.stretches:[[x.first,x.last]]).map(([a2,b2])=>({p:x.person,a:(Math.max(d0,a2)-d0)/3600000,b:(Math.min(d1,b2)-d0)/3600000}))).filter(q=>q.b>=q.a).sort((x,y)=>x.a-y.a);
+  days.push({d0,n:ss.length,files:by.size,most,st})}
+ sec.append(h('p',{cls:'say m'},'From what this computer keeps.'));
+ if(!days.length)sec.append(h('p',{cls:'say m'},`Nothing ran in ${name} in the seven days before today.`));
+ else{const all=days.flatMap(d=>d.st),h0=Math.min(8,Math.floor(Math.min(...all.map(q=>q.a)))),h1=Math.max(19,Math.ceil(Math.max(...all.map(q=>q.b)))),narrow=Wd<640,SW=narrow?Math.min(300,Wd):300,X=t=>(t-h0)/(h1-h0)*SW;
+  const ul=h('ul',{});sec.append(ul);
+  for(const d of days){const lanes=[],ls=[];for(const q of d.st){const a2=q.a,b2=q.b;let l=0;while(lanes[l]!=null&&lanes[l]>a2)l++;lanes[l]=b2+.15;ls.push([X(a2),Math.max(X(a2)+3,X(b2)),4+l*6,q.p])}
+   const svg=D.svg(SW,Math.max(26,lanes.length*6+8));svg.style.overflow='visible';svg.setAttribute('aria-hidden','true');for(const[a2,b2,y,p0]of ls)svg.append(D.fibre(`M${a2} ${y}H${b2}`,D.col(p0),3.2,{dash:D.dash?.(p0)}));
+   const nm=new Date(d.d0+DAY/2).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+   ul.append(h('li',{},h('b',{},nm),svg,h('span',{},`${C.plural(d.n,'session')}. ${d.files?`${C.plural(d.files,'file')} changed${d.most?`, most often ${W.base(d.most)}`:''}.`:'No file changed.'}`),D.lnk('Open the day',()=>place({kind:'day',from:d.d0}),{'aria-label':`Open ${W.dayFull(d.d0)}`})))}}
+ sec.append(h('p',{cls:'cv-older'},lw,' ',D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY}))));
  return sec};
 }

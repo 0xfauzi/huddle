@@ -335,7 +335,9 @@ try:
     until(lambda: cli("one", "team"), lambda o: not re.search(r"olga\s+oldbox\s+(direct|relay)", o))
     out = cli("three", "join", words_for_me("one"), "--as", "lars", "--no-setup")
     check("a third computer joins while the older one is off", "Joined team names as lars on pad." in out, out)
-    until(lambda: cli("three", "who"), lambda o: "terminal-2" in o)
+    # Both of lars's others must have been heard from first: until then either name still looks free (and the terminal
+    # goes to the next one the next time it's used).
+    until(lambda: cli("three", "who"), lambda o: "terminal-2" in o and re.search(r"^  terminal ", o, re.M) is not None)
     out = cli("three", "listen", "--as", "terminal", "--wait", "0")
     check("…and its terminal takes the next free name", "You are lars/terminal-3." in out, out)
 finally:
