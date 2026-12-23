@@ -133,7 +133,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   for(const x of tf.tools){if(ASKS[x.name])continue;const k=KIND[x.name]||'r';t.steps+=k;t.did.push([WORD[k]||x.name,x.shown||x.name,x.ok===false?'failed':x.ok?'worked':'',null,x.call]);if(k==='o')t.ran=[x.shown||'',x.ok===false?'Failed':x.ok?'Worked':'Ran','']}
   /* What was run holds commands only: a turn that ran none leaves its cell empty (prototype) */
   for(const r of tf.requests)if(r.outcome==='denied'&&t.ran&&t.ran[1]!=='Did'&&r.tool==='Bash')t.ran=[r.shown||t.ran[0],'Not run',`${r.by||host} did not allow it`];
-  for(const f of tf.files){const i=fi(f.path);t.d[i]=unshape(f.shape);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}
+  for(const f of tf.files){const i=fi(f.path);t.d[i]=unshape(f.shape);if(f.whole)(t.w??={})[i]=unwhole(f.whole);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}
   if(T.how==='interrupted'){const k=drvAt.find(([at,g])=>g===host&&at>=T.started_at&&at<=(T.ended_at||T.started_at)+3000);t.ran=[t.ran?.[0]||'','Stopped',k&&t.drv!==host?tookW(host):'']}turns.push(t)}
  /* the live stream: turns not kept (history off, or before the page loaded them), and what the running turn does now */
  const reqs=new Map(),gates=new Map(),tools=new Map();let waiting=[],ended=null,notices=[];
@@ -149,7 +149,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
   else if(e.e==='answered'){const q=reqs.get(e.request);reqs.delete(e.request);if(q&&e.outcome==='denied'){const t=turns.find(t=>t.lid===q.turn);if(t&&q.tool==='Bash')t.ran=[q.shown,'Not run',`${e.by==='cancelled'?'Stopped':e.by+' did not allow it'}`]}}
   else if(e.e==='gate')gates.set(e.request,{...e,shownAt:it.at});else if(e.e==='gate_settled')gates.delete(e.request);
   else if(e.e==='turn_ended'){const t=turns.find(t=>t.lid===e.turn);if(t){t.st='';t.how=e.how;if(e.how==='interrupted')t.ran=[t.ran?.[0]||'','Stopped',t.taken?tookW(t.taken):t.ran?.[1]==='Stopped'?t.ran[2]:''];t.doing=null}}
-  else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice'&&e.kind==='files'){const t=turns.find(t=>t.lid===e.turn);if(t&&!Object.keys(t.n).length)for(const f of e.files||[]){const i=fi(f.path);t.d[i]=unshape(f.shape,f.at);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}}else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
+  else if(e.e==='waiting')waiting=e.items;else if(e.e==='ended')ended=e;else if(e.e==='notice'&&e.kind==='files'){const t=turns.find(t=>t.lid===e.turn);if(t&&!Object.keys(t.n).length)for(const f of e.files||[]){const i=fi(f.path);t.d[i]=unshape(f.shape,f.at);if(f.whole)(t.w??={})[i]=unwhole(f.whole);t.n[i]={a:f.added??0,r:f.removed??0,bin:f.added==null}}}else if(e.e==='notice')notices.push({...e,seq:it.seq})}}
  /* a guest whose earlier turns are on their way: the files the session changed, from what the team view says of it, wait in their rows (prototype arrive-getting) */
  if(det?.earlier_state==='getting'&&!isHost)for(const p of s?.files||[])fi(p);
  /* Codex: a command of a stopped turn still running, said until the next turn starts */
@@ -257,6 +257,19 @@ function needLines(){if(!S||!S.isHost)return;const t=S.turns.find(t=>t.id===U.se
 function fetchLines(t,f,whole){const k=dkey(t,f,whole);if(DIFF.has(k))return;DIFF.set(k,{wait:1});API.diff(S.sid,t.hid,S.files[f],whole).then(r=>{DIFF.set(k,r);redraw()}).catch(e=>{DIFF.set(k,{error:e.message});redraw()})}
 function linesOf(t,f,whole){const r=DIFF.get(dkey(t,f,whole));if(!r||r.wait)return null;return r}
 /* a guest's lines: the shape of each, where its text would stand, as the host's Huddle sends it; the text stays there */
+/* the whole file after a turn, as the host's Huddle sends it (live.rs whole_shape): each line around the change with its
+ indent, its length and the turn that wrote it, never its text. File draws it as the host's own File does: the bars where the
+ text would stand, and at the right who wrote each run of lines */
+function unwhole(s){if(!s)return null;const o=[];let ln=null,n=0;for(const x of String(s).split(' ')){if(x==='~'){o.push({t:'~',n,s:''});ln=null;continue}
+ let m=x.match(/^@(\d{1,7})$/);if(m){ln=+m[1];continue}m=x.match(/^(?:([+=])|\^(\d{1,2})\.)(\d{1,4})\.(\d{1,4})$/);if(!m)return null;
+ o.push({t:m[1]==='+'?'+':' ',k:m[2]?+m[2]:0,n:++n,ln:ln!=null?ln++:null,s:' '.repeat(Math.min(48,+m[3]))+'\u00b7'.repeat(Math.min(160,+m[4]))})}return o.length?o:null}
+function wholeRows(t,f){const l=t.w[f],at=S.turns.indexOf(t),before=blameOf(t,f,{s:''}),
+ tag=x=>{if(x.t==='+')return`${t.by}, turn ${t.id}`;if(!x.k)return before;const e=S.turns[at-x.k];return e?`${e.by}, turn ${e.id}`:'earlier in this session'};
+ return h('div',{cls:'mono sh9 whole','aria-label':`The shape of ${S.files[f]} after turn ${t.id}: the lines around the change and who wrote each. The text stays on ${S.host}\u2019s computer.`},
+ l.map((x,i)=>{if(x.t==='~')return h('div',{cls:'ln gap','aria-hidden':'true'},h('span',{cls:'n'},'\u22ee'),h('span'),h('span'));
+  const ind=x.s.match(/^\s*/)[0].length,len=x.s.length-ind,add=x.t==='+',w=tag(x),same=i&&l[i-1].t!=='~'&&tag(l[i-1])===w,
+  b=h('div',{cls:`ln ${add?'add':'old'}`,'aria-hidden':'true'},h('span',{cls:'n'},x.ln!=null?String(x.ln):''),h('span'),h('span',{cls:'t'},len?h('i',{cls:'b9'}):null),h('span',{cls:'w'},same?'':[h('i'),w]));
+  b.style.setProperty('--i',ind);b.style.setProperty('--l',Math.max(1,len));b.style.setProperty('--tint',tint(t.by));b.style.setProperty('--who',add?col(t.by):'var(--bar)');return b}))}
 function shapeRows(t,f){const l=t.d[f];if(!l||!l.length)return h('p',{cls:'said'},t.n[f]?.bin?'A binary file: no lines to show.':`The lines are on ${S.host}\u2019s computer.`);
  return h('div',{cls:'mono sh9','aria-label':`The shape of the change: ${t.n[f]?.a||0} lines added, ${t.n[f]?.r||0} removed. The text stays on ${S.host}\u2019s computer.`},l.map(x=>{if(x.t==='~')return h('div',{cls:'ln gap','aria-hidden':'true'},h('span',{cls:'n'},'\u22ee'),h('span'),h('span'));const ind=x.s.match(/^\s*/)[0].length,len=x.s.length-ind,add=x.t==='+',b=h('div',{cls:`ln ${add?'add':x.t==='-'?'del':'old'}`,'aria-hidden':'true'},h('span',{cls:'n'},x.ln!=null?String(x.ln):''),h('span',{},x.t.trim()),h('span',{cls:'t'},len?h('i',{cls:'b9'}):null));
   b.style.setProperty('--i',ind);b.style.setProperty('--l',Math.max(1,len));b.style.setProperty('--tint',tint(t.by));b.style.setProperty('--who',add?col(t.by):'var(--bar)');return b}),t.n[f]&&t.n[f].a+t.n[f].r>l.filter(x=>x.t!=='~'&&x.t!==' ').length?h('p',{cls:'said'},'Longer than shown here.'):null,capOnce!==(capOnce=t.id)&&h('p',{cls:'said sh9n'},`The text stays on ${S.host}\u2019s computer; Huddle sends the shape of each line.`))}
@@ -269,7 +282,7 @@ function blameOf(t,f,x){const v=x.s.trim();if(v)for(let k=S.turns.indexOf(t)-1;k
  const day=new Date().toDateString(),p=S.files[f],first=S.turns[0];return first&&new Date(first.ms).toDateString()===day&&!(VIEW?.sessions||[]).some(o=>o.id!==S.sid&&(o.files||[]).includes(p)&&new Date(o.last_at||o.start||0).toDateString()===day)?'before today':'before this session'}
 /* the whole file, as File shows it: the lines the turn wrote with six of their neighbours on each side, the rest folded */
 function around(l,all){if(all||l.length<=14)return l;const hot=l.map((x,i)=>x.t==='+'?i:-1).filter(i=>i>=0),keep=new Set;(hot.length?hot:[0]).forEach(i=>{for(let j=Math.max(0,i-6);j<=Math.min(l.length-1,i+(hot.length?6:19));j++)keep.add(j)});const o=[];let gap=false;l.forEach((x,i)=>{if(keep.has(i)){if(gap&&o.length)o.push({t:'~',n:0,s:''});gap=false;o.push(x)}else gap=true});if(gap)o.push({t:'~',n:0,s:''});return o}
-function lines(t,f,whole){const r=linesOf(t,f,whole);if(!S.isHost)return shapeRows(t,f);if(noLines(t))return h('p',{cls:'said'},noLines(t));
+function lines(t,f,whole){const r=linesOf(t,f,whole);if(!S.isHost)return whole&&t.w?.[f]?wholeRows(t,f):shapeRows(t,f);if(noLines(t))return h('p',{cls:'said'},noLines(t));
  if(!r)return h('p',{cls:'said'},'Reading the lines\u2026');if(r.error)return h('p',{cls:'said'},r.error);if(r.binary)return h('p',{cls:'said'},'A binary file: no lines to show.');if(r.gone)return h('p',{cls:'said'},'This turn removed the file.');
  /* the whole file is the file as it stands after the turn, with who wrote each line (prototype File); what was removed is in Turn */
  const lw=whole?r.lines.filter(x=>x.t!=='-'):r.lines,l=whole?around(lw,U.allLines===t.id+':'+f):lw,diff=new Map,tag=x=>x.t==='-'?'removed':x.t==='+'?`${t.by}, turn ${t.id}`:whole?blameOf(t,f,x):'before';if(!whole)l.forEach((x,i)=>{const y=l[i+1];if(x.t==='-'&&y?.t==='+'){const c=changed(x.s.trim(),y.s.trim());if(c){diff.set(x,c[0]);diff.set(y,c[1])}}});

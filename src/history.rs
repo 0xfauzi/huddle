@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS files (
     added INTEGER,
     removed INTEGER,
     shape TEXT,
+    whole TEXT,
     PRIMARY KEY (turn, path)
 );
 CREATE TABLE IF NOT EXISTS marks (
@@ -214,6 +215,10 @@ pub struct FileRow {
     /// its snapshots, on a guest's as the host sent it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<String>,
+    /// The shape of the whole file after the turn (`crate::live::whole_shape`), what a guest's File draws: the lines
+    /// around the change and the turn that wrote each, never their text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -301,6 +306,14 @@ impl History {
             })? > 0;
         if !has_shape {
             db.execute_batch("ALTER TABLE files ADD COLUMN shape TEXT;")?;
+        }
+        // And before whole shapes were.
+        let has_whole: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('files') WHERE name = 'whole'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_whole {
+            db.execute_batch("ALTER TABLE files ADD COLUMN whole TEXT;")?;
         }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
@@ -469,8 +482,8 @@ impl History {
         tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
         for f in files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![turn, f.path, f.added, f.removed, f.shape],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape, whole) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![turn, f.path, f.added, f.removed, f.shape, f.whole],
             )?;
         }
         tx.commit()?;
@@ -488,8 +501,8 @@ impl History {
         tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
         for f in files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![turn, f.path, f.added, f.removed, f.shape],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape, whole) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![turn, f.path, f.added, f.removed, f.shape, f.whole],
             )?;
         }
         tx.commit()?;
@@ -674,13 +687,14 @@ impl History {
         )?;
         for f in t.files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape) VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape, whole) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     id,
                     cut(&f.path, MAX_SHOWN),
                     f.added,
                     f.removed,
-                    crate::live::shape_join(f.shape.as_deref(), f.at.as_deref())
+                    crate::live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+                    f.whole.as_deref().and_then(crate::live::whole_clean)
                 ],
             )?;
         }
@@ -732,12 +746,18 @@ impl History {
     }
 
     pub fn files(&self, turn: i64) -> Result<Vec<FileRow>> {
-        let mut st = self
-            .db
-            .prepare_cached("SELECT path, added, removed, shape FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000")?;
+        let mut st = self.db.prepare_cached(
+            "SELECT path, added, removed, shape, whole FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000",
+        )?;
         let rows = st
             .query_map([turn], |r| {
-                Ok(FileRow { path: r.get(0)?, added: r.get(1)?, removed: r.get(2)?, shape: r.get(3)? })
+                Ok(FileRow {
+                    path: r.get(0)?,
+                    added: r.get(1)?,
+                    removed: r.get(2)?,
+                    shape: r.get(3)?,
+                    whole: r.get(4)?,
+                })
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
@@ -1235,7 +1255,7 @@ mod tests {
             t,
             &"2".repeat(40),
             7,
-            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None }],
+            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None, whole: None }],
             2,
         )
         .unwrap();
@@ -1306,6 +1326,7 @@ mod tests {
                 removed: Some(1),
                 shape: None,
                 at: None,
+                whole: None,
             }],
             hidden_files: 1,
             more_files: 0,
@@ -1324,7 +1345,7 @@ mod tests {
         assert_eq!(g.tools(k.id).unwrap()[0].ok, Some(true));
         assert_eq!(
             g.files(k.id).unwrap(),
-            vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1), shape: None }]
+            vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1), shape: None, whole: None }]
         );
     }
 

@@ -42,6 +42,8 @@ pub(super) const SNAP_LIMIT: Duration = Duration::from_secs(60);
 pub(super) const PRUNE_EVERY: Duration = Duration::from_secs(3600);
 /// The most reading one file's change for its shape may take (a choice).
 const SHAPE_WAIT: Duration = Duration::from_secs(5);
+/// The most earlier turns read for who wrote a line of a whole shape (a choice: each is one diff of one file).
+const WHOLE_TURNS: usize = 8;
 
 /// Where a hook's content goes in history: its session and turn, and the tool call it is for.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,6 +165,7 @@ impl Keeper {
                         added: c.added.map(|n| n as i64),
                         removed: c.removed.map(|n| n as i64),
                         shape: None,
+                        whole: None,
                     })
                     .collect();
                 // The shape of each change (`live::shape_of_diff`): what a guest's page draws in place of the lines,
@@ -170,7 +173,12 @@ impl Keeper {
                 for f in files.iter_mut().filter(|f| f.added.is_some()).take(live::SHAPE_FILES) {
                     match snaps.file_diff(&store, &before, &after.tree, &f.path, live::SHAPE_CONTEXT, SHAPE_WAIT).await
                     {
-                        Ok(d) => f.shape = live::shape_of_diff(&d),
+                        Ok(d) => {
+                            f.shape = live::shape_of_diff(&d);
+                            if f.shape.is_some() {
+                                f.whole = self.whole_of(turn, &snaps, &store, &after.tree, &f.path, &d).await;
+                            }
+                        }
                         Err(e) => log(&format!("history: the shape of a change: {e:#}")),
                     }
                 }
@@ -181,6 +189,55 @@ impl Keeper {
                 self.with(|h| h.set_lines(turn, lines::FAILED));
             }
         }
+    }
+
+    /// The whole shape of a file after `turn` (`live::whole_shape`): what a guest's File draws. Each line kept around
+    /// the change is said as written by this turn, by one of the session's turns before it (the newest of the last
+    /// `WHOLE_TURNS` that changed the file and wrote a line of the same words, as the host's own File tells), or as
+    /// there before. Read here, from the snapshots; only signs and numbers leave.
+    async fn whole_of(
+        &self,
+        turn: i64,
+        snaps: &Snaps,
+        store: &str,
+        tree: &str,
+        path: &str,
+        diff: &str,
+    ) -> Option<String> {
+        let bytes = snaps.show(store, tree, path, SHAPE_WAIT).await.ok().flatten()?;
+        if bytes.contains(&0) {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let added = live::added_of(diff);
+        // The session's turns before this one that changed the file, newest first, with how far back each is.
+        let session = self.with(|h| h.snap_trees(turn)).flatten()?.session;
+        let all = self.with(|h| h.turns(&session, 500)).unwrap_or_default();
+        let at = all.iter().position(|t| t.id == turn)?;
+        let mut by: HashMap<String, usize> = HashMap::new();
+        let mut read = 0;
+        for (k, e) in all[..at].iter().rev().enumerate() {
+            if read == WHOLE_TURNS {
+                break;
+            }
+            if !self.with(|h| h.files(e.id)).unwrap_or_default().iter().any(|x| x.path == path) {
+                continue;
+            }
+            read += 1;
+            let Some(t) = self.with(|h| h.snap_trees(e.id)).flatten() else { continue };
+            let (Some(st), Some(b), Some(a)) = (t.store, t.before, t.after) else { continue };
+            if st != store {
+                continue;
+            }
+            let Ok(d) = snaps.file_diff(&st, &b, &a, path, 0, SHAPE_WAIT).await else { continue };
+            for l in d.lines().filter(|l| l.starts_with('+') && !l.starts_with("+++")) {
+                let w = l[1..].trim();
+                if !w.is_empty() {
+                    by.entry(w.to_string()).or_insert(k + 1);
+                }
+            }
+        }
+        live::whole_shape(&text, &added, &|w| by.get(w).copied())
     }
 
     /// Lets go of what is older than `keep_ms` (everything for 0), and of snapshots no kept turn names.
@@ -246,6 +303,7 @@ fn held_turn(session: &str, t: &live::EarlierTurn) -> h::TurnFull {
                 added: f.added,
                 removed: f.removed,
                 shape: live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+                whole: f.whole.as_deref().and_then(live::whole_clean),
             })
             .collect(),
     }
@@ -488,6 +546,7 @@ impl Daemon {
                             added: f.added,
                             removed: f.removed,
                             shape: live::shape_join(f.shape.as_deref(), f.at.as_deref()),
+                            whole: f.whole.as_deref().and_then(live::whole_clean),
                         })
                         .collect();
                     k.with(|h| h.guest_files(id, &rows));
@@ -574,6 +633,7 @@ impl Daemon {
                                 removed: f.removed,
                                 shape: f.shape,
                                 at: None,
+                                whole: f.whole,
                             })
                             .collect(),
                         hidden_files: t.hidden_files,
