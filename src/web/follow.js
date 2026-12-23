@@ -523,7 +523,7 @@ S.dayWords=s=>{if(!H&&!ACC)return null;const sid=s.id,Hh=hostedOf(sid),Hs=hostab
 /* what waits for this person on the day, at the end of the strand, as the day draws the rest */
 S.dayWait=(w,s)=>{const sid=w.session,ag=C.agentName(s?.agent),b9=(t,on,o)=>h('button',{cls:'k s'+(o||''),on},t),open=()=>HUD.nav.session(sid);
  if(w.kind==='hosted'){const Hh=hostedOf(sid),x=Hh?.waiting?.find(z=>z.code===w.id);const M={sid,ag,s,Hh};return[h('b',{},`${w.from} ${x?.role==='prompt'?'drives, and wrote':'suggests'}`),h('q',{},op9(w.text)),h('span',{cls:'two'},b9(`Copy for ${ag}`,()=>x?copyIt(M,x).then(()=>HUD.nav.session(sid)):open()),b9('Drop',()=>x?dropIt(M,x):open(),' o')),x?h('span',{},`It drops by itself at ${hm(x.expires_at)}.`):null]}
- if(w.kind==='halt')return[h('b',{},`${ag} stops at each tool call`),h('span',{},'You took the wheel back.'),b9('Let it use its tools again',open)];
+ if(w.kind==='halt'){const why=haltOf(sid)?.why||'';/* why it stops, in the words of what happened: not everyone took the wheel back */return[h('b',{},`${ag} stops at each tool call`),h('span',{},!why||/ took back the driver right$/.test(why)?'You took the wheel back.':(t=>t[0].toUpperCase()+t.slice(1)+'.')(why.split(me()+'\u2019s ').join('your ').split(me()+"'s ").join('your '))),b9('Let it use its tools again',open)]}
  if(w.kind==='leftover')return[h('b',{},`${ag} still runs ${s?.label||''}, on its own`),h('span',{},'since Huddle started again.'),h('span',{cls:'two'},b9('End it',()=>endLeft(sid).then(()=>C.refetch(200))),b9('Open it',open,' o'))];
  return null};
 

@@ -167,6 +167,7 @@ function model(sid){const s=sess(sid)||null,L=LIVE.get(sid)||null,info=L?.info||
  /* a question that waited when the live session ended here (Huddle stopped, and this page saw no answer) was never answered: what it asked to run did not run */
  if(L?.ended&&reqs.size){for(const q of reqs.values()){const t=turns.find(t=>t.lid===q.turn);if(t){t.lostAsk=t.lostNow=q.shown||q.tool;if(q.tool==='Bash')t.ran=[q.shown,'Not run',LOSTW]}}reqs.clear()}
  /* the wheel went back to the host while a turn ran: the row says why, as the words beside it do (a right ran out, a link closed); "took the wheel back" only when someone did */
+ /* the agent exited mid-turn: its last turn stopped with it, and says so */{const lt=turns.at(-1);if(ended&&lt?.ran?.[1]==='Stopped'&&!lt.ran[2]&&/^(Claude Code|Codex) exited/.test(ended.why||''))lt.ran[2]=ended.why.replace(/ \(.*$/,'')}
  for(const t of turns)if(t.ran?.[1]==='Stopped'&&/took the wheel back$/.test(t.ran[2]||'')){const nx=Math.min(...turns.filter(u=>u.ms>t.ms).map(u=>u.ms)),n=notices.filter(n=>n.kind==='driver'&&n.at>=t.ms&&n.at<nx).at(-1);if(n&&!/took back/.test(n.text))t.ran[2]=meSaid(n.text).replace(/:[^:]*$/,'')}
  /* a guest whose earlier turns are on their way: the files the session changed, from what the team view says of it, wait in their rows (prototype arrive-getting) */
  if(['getting','from-now','off','none','old'].includes(det?.earlier_state)&&!isHost)for(const p of s?.files||[])fi(p);
