@@ -134,6 +134,9 @@ pub enum Event {
     GateSettled {
         request: String,
         outcome: String,
+        /// Who refused it, when a teammate did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
     },
     /// A turn ended: `done`, `interrupted` or `failed`.
     TurnEnded {
@@ -154,6 +157,8 @@ pub enum Event {
     },
     /// A quiet line: `mode-restored`, `self-stopped`, `open-elsewhere`, `open-closed`, `refused`, `not-kept`, `driver`,
     /// `joined`, `left`, `stopped`, `still-running`, `gate`, `note`, `files`.
+    /// `driver`: why driving went back to the host (a right ran out or ended, taken back, the driver left), in words
+    /// both pages show.
     /// `files`: the changed files of turn `turn`, by name and line counts, once the host's machine counted them from
     /// its snapshots (after the turn's end); a guest's page has no other way to know them. Older builds read it as a
     /// quiet line and leave `turn` and `files` out.

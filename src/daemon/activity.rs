@@ -680,6 +680,26 @@ impl Daemon {
         self.joined.lock().unwrap().hosted.keys().cloned().collect()
     }
 
+    /// The teammates' sessions their Huddle runs as live sessions, which take mail only into their next turn, as their
+    /// machines' presence says: only sessions this machine is told of and whose activity it holds, by activity id.
+    pub(super) fn remote_turns_only_ids(&self) -> HashSet<String> {
+        let Some(net) = self.net() else { return HashSet::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashSet::new();
+        for (peer, r) in &remotes {
+            let origin = peer.to_string();
+            for s in r.presence.sessions.iter().filter(|s| s.turns_only) {
+                if let Some(id) = &s.activity
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    out.insert(id.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// The teammates' sessions that run live, hosted from their machines, as those machines' presence says: only
     /// sessions this machine is told of and whose activity it holds, by activity id.
     pub(super) fn remote_hosted_ids(&self) -> HashSet<String> {

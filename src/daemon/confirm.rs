@@ -239,9 +239,13 @@ impl Daemon {
                 bail!("Another confirmation window is open on this computer: answer or close it first.");
             }
             if c.started.len() >= MAX_PER_10_MIN {
+                // When the oldest of them is 10 minutes old, another may open: said in whole minutes, rounded up.
+                let left = c.started.front().map_or(TEN_MIN, |t| TEN_MIN.saturating_sub(t.elapsed()));
+                let mins = left.as_secs().div_ceil(60).max(1);
                 bail!(
                     "Three confirmation windows were opened here in the last 10 minutes: wait a few minutes before \
-                     starting another."
+                     starting another (the next can open in {mins} minute{}).",
+                    if mins == 1 { "" } else { "s" }
                 );
             }
             if let super::elsewhere::Way::None(reason) = super::elsewhere::way(self.ready()) {
@@ -299,6 +303,11 @@ impl Daemon {
             this.confirm_done.notify_waiters();
         });
         Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None })
+    }
+
+    /// The window `ticket` is still up, waiting for its person.
+    pub(super) fn confirm_pending(&self, ticket: &str) -> bool {
+        self.confirms.lock().unwrap().pending.get(ticket).is_some_and(|p| p.done.is_none())
     }
 
     /// What came of the window `ticket`, waiting up to `wait_secs` for it. Waiting never confirms anything.

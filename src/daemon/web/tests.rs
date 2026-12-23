@@ -732,7 +732,10 @@ async fn before_a_team_the_page_reads_what_a_link_holds_and_nothing_more() {
     }
     .encode();
     let got = read(&format!("huddle join {link}")).await;
-    assert_eq!(got, json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "here": null }));
+    assert_eq!(
+        got,
+        json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "vpn": false, "here": null })
+    );
     // Unknown fields, and things that are not routes, are refused.
     let r = d.web_team(TOKEN, "read", br#"{"link":"x","as":"y"}"#).await;
     assert_eq!(r.status(), StatusCode::BAD_REQUEST);
@@ -843,6 +846,7 @@ async fn people_say_who_let_whom_in_and_whose_words_were_compared() {
     let v = w.a.page_people().unwrap();
     let carol = v["people"].as_array().unwrap().iter().find(|x| x["person"] == json!("carol")).unwrap().clone();
     assert_eq!(carol["removed"], json!(true), "{carol}");
+    assert_eq!(carol["computers"][0]["left"], json!(false), "taken out, not left: {carol}");
 }
 
 #[tokio::test]

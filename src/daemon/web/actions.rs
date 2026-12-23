@@ -257,7 +257,7 @@ impl Daemon {
             // ---- the team and its people ----
             "/api/people/remove" => {
                 let b = body!(WhoBody);
-                done(self.remove(&b.who))
+                confirm(self.remove_start(&b.who, true))
             }
             "/api/people/compare" => {
                 let b = body!(CompareBody);
@@ -357,7 +357,13 @@ impl Daemon {
         let mut first: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
         for s in team.members.values() {
             let m = &s.body;
-            let admitted = team.admissions.get(&m.endpoint.to_string());
+            // A computer that left (or was taken out) and was let in again: its latest admission is its member
+            // entry, signed by whoever let it in this time; the first one stays in `admissions`.
+            let again = m.active && s.by != m.endpoint;
+            let admitted = team
+                .admissions
+                .get(&m.endpoint.to_string())
+                .map(|a| if again && s.body.ts > a.body.ts { s } else { a });
             // The founder's first computer let itself in.
             let by = admitted.filter(|a| a.by != m.endpoint).and_then(|a| name(&a.by));
             let joined = admitted.map(|a| a.body.ts);
@@ -375,6 +381,8 @@ impl Daemon {
                 "me": m.endpoint == me,
                 "active": m.active,
                 "removed_at": (!m.active).then_some(m.ts),
+                // Taken out by the computer itself: its person left (`huddle leave`), nobody took it out.
+                "left": !m.active && s.by == m.endpoint,
                 "joined": joined,
                 "let_in_by": by.map(|(p, mach)| json!({ "person": p, "machine": mach })),
                 "online": info.is_some_and(|i| i.online),

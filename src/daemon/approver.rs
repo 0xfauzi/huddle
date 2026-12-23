@@ -7,7 +7,7 @@
 use super::{
     Daemon,
     confirm::{ApprovalText, CONFIRM_SECS},
-    log, notify,
+    log,
     record::Refs,
 };
 use crate::{
@@ -19,7 +19,7 @@ use crate::{
     grant::{self, Right},
     net::Wire,
     proto::ApprovalOpened,
-    render::{hhmm, hhmmss},
+    render::hhmmss,
     team::{Signed, TeamState},
     util,
 };
@@ -43,7 +43,6 @@ pub(super) struct Asked {
     /// (when, input bytes) of each ask taken in the last hour.
     taken: std::collections::VecDeque<(i64, usize)>,
     full_row_at: Option<i64>,
-    notified_at: Option<i64>,
 }
 
 impl Asked {
@@ -62,15 +61,6 @@ impl Asked {
         let due = self.full_row_at.is_none_or(|at| now - at >= QUIET_MS);
         if due {
             self.full_row_at = Some(now);
-        }
-        due
-    }
-
-    /// Whether a notification is due, at `now`; if so, it counts as shown.
-    fn notice_due(&mut self, now: i64) -> bool {
-        let due = self.notified_at.is_none_or(|at| now - at >= QUIET_MS);
-        if due {
-            self.notified_at = Some(now);
         }
         due
     }
@@ -241,23 +231,10 @@ impl Daemon {
             };
             self.record_now(&row, refs, None);
             ap.inbound.insert(id.clone(), Inbound { request: r.clone(), input, grant, from: peer });
-            // At most one notification a while per gate machine: `huddle approvals` lists every request that waits.
-            if !ap.asked_by.get_mut(&peer).is_some_and(|a| a.notice_due(now)) {
-                return reply("queued");
-            }
         }
-        // Never the input: only who asks, about which tool, and by when.
-        notify::notice(
-            "Huddle: approval asked",
-            &format!(
-                "{}'s session {} asks you to approve a {} call. Run `{CLI} approvals answer` in a terminal (answer by \
-                 {}).",
-                b.owner,
-                util::one_line(&b.label, 64),
-                b.tool,
-                hhmm(b.deadline)
-            ),
-        );
+        // Told as everything for the person is (`foryou`, within its limits): who asks, about which tool, and by
+        // when; never the input.
+        self.foryou_poke();
         reply("queued")
     }
 

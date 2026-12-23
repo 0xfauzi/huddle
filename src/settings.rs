@@ -4,7 +4,7 @@
 //! version does not know stay as they were.
 
 use crate::{
-    config::{Config, MAX_GRANT_HOURS, MAX_HISTORY_DAYS, Policy},
+    config::{Config, MAX_GRANT_HOURS, MAX_HISTORY_DAYS, Policy, Show},
     paths, util,
 };
 use anyhow::{Result, anyhow, bail};
@@ -33,7 +33,21 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "port", restart: true },
     Setting { key: "debug_log", restart: true },
     Setting { key: "tray", restart: true },
+    Setting { key: "notify.show", restart: false },
+    Setting { key: "notify.quiet_until", restart: false },
+    Setting { key: "notify.tell_quiet", restart: false },
 ];
+
+/// The longest quiet the page may set (a choice: until tomorrow morning, from any time today).
+pub const QUIET_MAX_MS: i64 = 36 * 3600 * 1000;
+
+fn show_word(s: Show) -> &'static str {
+    match s {
+        Show::Words => "words",
+        Show::Plain => "plain",
+        Show::Off => "off",
+    }
+}
 
 /// The most changes one request carries (a choice: more than the page shows at once).
 pub const MAX_CHANGES: usize = 32;
@@ -92,6 +106,9 @@ pub fn value(c: &Config, key: &str) -> Value {
         "port" => json!(c.port.unwrap_or(0)),
         "debug_log" => json!(c.debug_log),
         "tray" => json!(c.tray),
+        "notify.show" => json!(show_word(c.notify.show)),
+        "notify.quiet_until" => json!(c.notify.quiet_until),
+        "notify.tell_quiet" => json!(c.notify.tell_quiet),
         _ => Value::Null,
     }
 }
@@ -326,6 +343,60 @@ pub fn check(now: &Config, key: &str, v: &Value) -> Result<Change> {
             "tray" => {
                 let b = flag(v, key)?;
                 (Some(b.into()), false, format!("Huddle shows in the menu bar: {}.", on_off(b)))
+            }
+            "notify.show" => {
+                let w = v.as_str().ok_or_else(|| anyhow!("{key}: expected words, plain or off"))?;
+                let after = match w {
+                    "words" => Show::Words,
+                    "plain" => Show::Plain,
+                    "off" => Show::Off,
+                    _ => bail!("{key}: expected words, plain or off"),
+                };
+                (
+                    Some(toml_edit::Value::from(show_word(after))),
+                    false,
+                    match after {
+                        Show::Words => "What is for you shows on this computer's screen, with who and what.".into(),
+                        Show::Plain => {
+                            "What is for you shows on this computer's screen without its words: only that something \
+                             waits."
+                                .into()
+                        }
+                        Show::Off => {
+                            "Nothing shows on this computer's screen; Huddle's page still counts what waits.".into()
+                        }
+                    },
+                )
+            }
+            "notify.quiet_until" => {
+                let n = v.as_i64().filter(|n| *n >= 0).ok_or_else(|| anyhow!("{key}: expected a time"))?;
+                let now = util::now_ms();
+                // Quiet for at most a day and a half (a choice: "until tomorrow" is the longest the page offers).
+                if n > now + QUIET_MAX_MS {
+                    bail!("Quiet can last until tomorrow at the latest.");
+                }
+                let n = if n <= now { 0 } else { n };
+                (
+                    Some(toml_edit::Value::from(n)),
+                    false,
+                    if n == 0 {
+                        "What is for you shows on this computer's screen again.".into()
+                    } else {
+                        format!("Nothing shows on this computer's screen until {}.", crate::render::hhmm(n))
+                    },
+                )
+            }
+            "notify.tell_quiet" => {
+                let b = flag(v, key)?;
+                (
+                    Some(b.into()),
+                    b && !now.notify.tell_quiet,
+                    if b {
+                        "Teammates who write to you while it is quiet are told until when.".into()
+                    } else {
+                        "Teammates who write to you while it is quiet are not told so.".into()
+                    },
+                )
             }
             _ => bail!("{} is not a setting the page changes", util::one_line(key, 64)),
         }

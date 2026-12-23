@@ -704,6 +704,8 @@ impl Daemon {
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
             self.content_wanted_update();
+            // It may be for the person now: a session of the grantor's that runs waits for them to join (`foryou`).
+            self.foryou_poke();
         }
     }
 
@@ -731,6 +733,7 @@ impl Daemon {
             }
             self.content_stop(&r.body.grant);
             self.joined_grant_ended(&r.body.grant);
+            self.foryou_poke();
         }
     }
 
@@ -792,6 +795,14 @@ impl Daemon {
         grant: &str,
     ) -> bool {
         self.may_use_in(person, machine, right, session, now, Some(grant)).is_some()
+    }
+
+    /// Whether the grant `id` held here was revoked (given back or taken back), not only ended by its time.
+    pub(super) fn grant_revoked(&self, id: &str) -> bool {
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return false };
+        let domain = grant::domain(team);
+        g.store.grants(&domain).is_ok_and(|v| v.iter().any(|(s, _, r)| s.body.id == id && r.is_some()))
     }
 
     fn may_use_in(
@@ -1046,6 +1057,51 @@ mod tests {
         team.project_change(&d.key, "api", &Change { add: vec!["bob".into()], ..Default::default() }).unwrap();
         d.inner.lock().unwrap().team = Some(team);
         World { d, desk, xps, air }
+    }
+
+    /// Taking someone out asks in the window first, says who and which computers go, and does it only as asked.
+    #[tokio::test]
+    async fn nobody_is_taken_out_without_the_window() {
+        let w = world();
+        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (t, s) = (typed.clone(), seen.clone());
+        *w.d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &ConfirmText| {
+            s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));
+            super::super::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }
+        }));
+        let people = || w.d.team_state().unwrap().people();
+        let names = |v: &[&str]| v.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+        // A wrong code: nobody goes.
+        let c = w.d.remove_start("bob", true).unwrap();
+        assert_eq!(w.d.confirm_wait(&c.ticket, 10).await.unwrap().state, ConfirmState::Refused);
+        assert_eq!(people(), names(&["alex", "bob", "carol"]));
+        // bob gets another computer, and carol one called bob, while the window is up: it did not name them.
+        let c = w.d.remove_start("bob", true).unwrap();
+        *typed.lock().unwrap() = c.code.clone();
+        let (more, other) = (SecretKey::generate(), SecretKey::generate());
+        {
+            let mut g = w.d.inner.lock().unwrap();
+            let team = g.team.as_mut().unwrap();
+            team.put_member(&w.d.key, more.public(), "bob", "studio", true);
+            team.put_member(&w.d.key, other.public(), "carol", "bob", true);
+        }
+        let r = w.d.confirm_wait(&c.ticket, 10).await.unwrap();
+        assert!(r.state == ConfirmState::Refused && r.message.contains("the team changed"), "{r:?}");
+        assert_eq!(people(), names(&["alex", "bob", "carol"]));
+        // The code: bob goes with both computers, and carol keeps the one called bob.
+        let c = w.d.remove_start("bob", true).unwrap();
+        *typed.lock().unwrap() = c.code.clone();
+        assert_eq!(w.d.confirm_wait(&c.ticket, 10).await.unwrap().state, ConfirmState::Confirmed);
+        assert_eq!(people(), names(&["alex", "carol"]));
+        assert_eq!(w.d.team_state().unwrap().active().filter(|m| m.person == "carol").count(), 2);
+        let last = seen.lock().unwrap().last().unwrap().clone();
+        assert!(
+            last.starts_with("Take bob out of acme\n") && last.contains("xps") && last.contains("studio"),
+            "{last}"
+        );
+        // This computer is left, not taken out.
+        assert!(w.d.remove_start("alex", true).unwrap_err().to_string().contains("leave"));
     }
 
     fn verify(d: &Daemon, person: &str) {

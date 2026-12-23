@@ -25,7 +25,10 @@ there, and `tests/e2e/page_story.py` drives the page against real daemons throug
   Until then the page asks no relay question: it shows the relay step and the Network block on This computer only
   when `GET /api/team` lists `relay_choices`, and starts a team without a `relay` field (this daemon refuses unknown
   fields). There is no public relay to fall back to in either case: the choices are one of the team's computers, a
-  server of its own, or none yet.
+  server of its own, or none yet. On the page "We use a VPN, such as Tailscale" is `{"kind": "none"}` too: over a VPN
+  the computers connect directly. The page reads `relay_addresses` (`kind: "vpn"`) to say whether this computer is on one,
+  and `POST /api/team/read` says `vpn: true` for a link made without a relay by a computer with an address of
+  Tailscale's ranges, so that whoever joins is told before trying.
 
 Where a route is missing (an older daemon answers 404), the page says what it cannot show and draws nothing in its
 place (`maybe()` in `api.js`). `tests/web/stub.js` answers every route here with these shapes, the relay ones too, so
@@ -84,7 +87,7 @@ computer (from `os`, `service` and `app`, below).
 | `link(renew)` | `POST /api/team/link` | `{new}` | `{team, link, line}` |
 | `invite(me, hours)` | `POST /api/team/words` | `{me, hours}` | someone new: `{kind, words, link, hours}`; another computer of mine: `{confirm}` |
 | `people()` | `GET /api/people` | | `{name, since, people: [{name, me, joined, let_in_by, removed_at, computers: [{name, joined, let_in_by: {person, machine}, online, last_seen, older, removed_at, link, keys, here, compared, compared_at}]}]}` |
-| `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{said}` |
+| `removeFromTeam(person, machine)` | `POST /api/people/remove` | `{who}`: `person` or `person/machine` | `{confirm}`: anyone in the team may; the window names who and which computers go, and only a yes there takes them out |
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
 | `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
@@ -251,7 +254,7 @@ the daemon's message.
 
 | Function | Route | Sends | Gets |
 |---|---|---|---|
-| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready}`; each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below); `gates: [{id, session, text, at, deadline, approvers: [{name, online, since}]}]`, the tool calls of this person's own sessions that wait at the approval gate now: who was asked (`online`), and who holds approve but could not be reached, with when Huddle last heard from them |
+| `view(since, session)` | `GET /api/view` | | `{team, view, live, ready, up}` (`up`: a mark of the Huddle that answers, new each time it starts: a page that sees it change ends the live sessions it showed that this one does not list in `live`); each session also has `overlaps: [{file, session, person, at}]`; a session's `strand` (only in a session this person is in) also has `asks: [{at, by, text}]`, what each driver first asked as they took the wheel (`by` null for the host, `text` one line of at most 160 characters) and `hosted` (it runs live, hosted from its person's Huddle, whether or not this computer is in it: `live` says this computer is in it); each message has `from_session` and `to_session` (activity ids, see below); `gates: [{id, session, text, at, deadline, approvers: [{name, online, since}]}]`, the tool calls of this person's own sessions that wait at the approval gate now: who was asked (`online`), and who holds approve but could not be reached, with when Huddle last heard from them |
 | `diff`, `confirm`, `act`, `viewAct`, `goLive`, `bind`, `joinSession` | `GET /api/diff`, `GET /api/confirm`, `POST /api/act`, `POST /api/view-act`, `POST /api/start`, `POST /api/bind`, `POST /api/join` | | unchanged |
 | `projects()` | `GET /api/projects`, `GET /api/gate` | | `{projects: [{id, name, owner, mine, admins, people, machines, repos, keys, waiting, gate: {rules, approvers, wait_s}}], gate_here, repos_seen}` |
 | `projectCreate(name, repos, people)` | `POST /api/projects/create` | `{name, repos, people}` | `{said, project}` |

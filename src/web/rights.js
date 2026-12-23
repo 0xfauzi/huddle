@@ -48,6 +48,8 @@ const MAY={'drive':g=>`drive ${where(g)}`,'watch-full':g=>`watch ${where(g)} in 
 const whose=(g,o)=>{if(!g.session)return`${o}\u2019s sessions in ${g.project}`;const w=where(g);return/^the session /.test(w)?`${o}\u2019s ${w.slice(4)}`:`${o}\u2019s session ${w}`};
 const MAYT={'drive':(g,o)=>`drive ${whose(g,o)}`,'watch-full':(g,o)=>`watch ${whose(g,o)} in full`,'approve':(g,o)=>`approve commands in ${whose(g,o)}`};
 R.may=(g,me)=>g.grantor===me?MAY[g.right](g):MAYT[g.right](g,g.grantor);
+/* why nothing was given, as the window's answer says it: a wrong code is not a closed window */
+R.notGiven=s=>s.state==='unavailable'&&s.message?s.message:s.state==='refused'&&s.message&&!/Cancel was pressed/.test(s.message)?s.message.replace(/^Nothing was recorded/,'Nothing was given'):'Nothing was given: the window was closed before the code was typed.';
 /* a time in a sentence: 17:00 today, 01:59 tomorrow, else its day */
 const when=ms=>D.today(ms)?hm(ms):K.midnight(ms)-K.midnight(Date.now())===86400000||Math.round((K.midnight(ms)-K.midnight(Date.now()))/86400000)===1?`${hm(ms)} tomorrow`:`${D.day(ms)}, ${hm(ms)}`;
 R.when=when;
@@ -162,16 +164,20 @@ R.access=(M,o)=>{const Wd=o.width,narrow=!!o.narrow,me=M.me,now=M.now;
   if(off){gHair.append(sv('path',{d:`M${xl??0} ${yh}H${nameX-12}`,class:'tm-hair',style:`stroke:var(--life);stroke-width:${hair}`}));if(xl)gTop.append(sv('circle',{cx:xl,cy:yh,r:4.2,class:'tm-ring',style:`stroke:${col}`}))}
   for(const t of it){const g=t.g,live=g.state==='live',give=g.state==='give',w=W[g.right],tc=t.side==='they'?col:mine,ty=t.y,grey=!live&&!give;
    const gg=sv('g',{class:'rg-th'+(grey?' old':'')+(give?' give':''),'data-g':g.id});gMid.append(gg);
-   const tr=Math.max(ramp,Math.abs(ty-yh)*1.1),xs=t.x1,xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
+   /* rights that leave the strand together fan out as one: the same length of bend, so that none cuts across another */
+   const xs=t.x1,tr=Math.max(ramp,...it.filter(q=>q.side===t.side&&Math.abs(q.x1-xs)<ramp).map(q=>Math.abs(q.y-yh)*1.1)),xe=live||give?c.nowX:t.x2,fresh=live&&!t.pre&&xe-xs<tr,xeR=fresh?xs+tr:xe;
    /* to now: a ribbon that leaves the strand, and for one that ran out, bends back into it */
    if(!give){const pts=[],rp=t.pre?0:tr,back=g.state==='expired'?tr:0;
-    for(let x=xs;x<=xeR+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=rp?K.sst((x-xs-rp*.6)/(rp*.5)):1,vw=back?K.sst((xe-x-back*.6)/(back*.5)):1;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
-    if(pts.length>1){gg.append(sv('path',{d:K.ribbon(pts.map(q=>({...q,w:q.w+5})),{flatStart:t.pre}),class:'rg-halo'}),sv('path',{d:K.ribbon(pts,{flatStart:t.pre}),class:'rg-band',style:`fill:${grey?'var(--dot)':tc}`}))}}
+    for(let x=xs;x<=xeR+.01;x+=1.25){const u=rp?K.sst((x-xs)/rp):1,v=back?K.sst((xe-x)/back):1,uw=u,vw=v;pts.push({x,y:yh+(ty-yh)*Math.min(u,v),w:hair+(w-hair)*Math.min(uw,vw)})}
+    /* a gap only where it passes over a nearer right that began before it, and never in its own strand */
+    const over=it.some(q=>q!==t&&q.side===t.side&&q.lane<t.lane&&q.x1<xs-ramp),hp=over?pts.filter(q=>Math.abs(q.y-yh)>q.w/2+5):[];
+    if(hp.length>1)gg.append(sv('path',{d:K.ribbon(hp.map(q=>({...q,w:q.w+5})),{flatStart:true}),class:'rg-halo'}));
+    if(pts.length>1){gg.append(sv('path',{d:K.ribbon(pts,{flatStart:t.pre}),class:'rg-band',style:`fill:${grey?'var(--dot)':tc}`}))}}
    else{/* not given yet: a grey thread from the strand at now */
-    const pts=[];for(let x=c.nowX;x<=c.nowX+tr;x+=1.25){const u=K.sst((x-c.nowX)/tr);pts.push({x,y:yh+(ty-yh)*u,w:1.4+(w-1.4)*K.sst((x-c.nowX-tr*.6)/(tr*.5))})}gg.append(sv('path',{d:K.ribbon(pts,{flatStart:false}),class:'rg-band',style:`fill:${tc}`}))}
+    const pts=[];for(let x=c.nowX;x<=c.nowX+tr;x+=1.25){const u=K.sst((x-c.nowX)/tr);pts.push({x,y:yh+(ty-yh)*u,w:1.4+(Math.min(w,4)-1.4)*u})}gg.append(sv('path',{d:K.ribbon(pts,{flatStart:false}),class:'rg-band',style:`fill:${tc}`}))}
    /* after now: a pale band to the ring where it runs out */
    if(live||give){const x0=give?c.nowX+tr:fresh?xeR:c.nowX,xr=t.x2;
-    if(xr-x0>6)gg.append(sv('path',{d:`M${x0} ${ty}H${xr-5}`,class:'rg-fut',style:give?`stroke:${tc};stroke-width:${w};stroke-dasharray:7 5`:`stroke:color-mix(in srgb,${tc} 30%,var(--bg));stroke-width:${w}`}));
+    if(xr-x0>6)gg.append(sv('path',{d:`M${x0} ${ty}H${xr-5}`,class:'rg-fut',style:give?`stroke:${tc};stroke-width:${Math.min(w,4)};stroke-linecap:round;stroke-dasharray:.1 8`:`stroke:color-mix(in srgb,${tc} 30%,var(--bg));stroke-width:${w}`}));
     gg.append(sv('circle',{cx:xr,cy:ty,r:narrow?3.8:4.6*Math.min(Z,1.15),class:'tm-ring rg-ring',style:`stroke:${tc}`}))}
    /* just taken back: what was left of it, drawn so it can run back into now */
    if(g.state==='revoked'&&o.cutNow&&(o.cutNow===g.id||o.cutNow==='*'&&g.ended_at>=now-1000)){const xr=c.XF(g.expires_at);gg.dataset.was=tc;
@@ -438,7 +444,7 @@ async function giveIt(){const g=ui.give,d=giveDraft();if(!d)return;g.err=null;g.
  const r=await ask('rgive',API.grant(g.to,g.right,pl.session?pl.project:pl.project,Math.round(g.hours*60),pl.session||null),async s=>{
   if(ui.give!==g)return;await load();const nw=ui.A.grants.find(x=>!before.has(x.id)&&x.grantee===g.to&&x.right===g.right&&x.state==='live');
   if(s.state==='confirmed'||nw){g.state='done';g.said=`Given. ${g.to} may ${R.may({...nw||{right:g.right,label:d.label,project:d.project},grantor:ui.A.me},ui.A.me)} until ${when(nw?nw.expires_at:Date.now()+g.hours*HOUR)}.`;ui.inkNow=nw?.id||null;C.say(g.said)}
-  else{g.state='pick';g.errWhy='closed';g.err=s.state==='unavailable'&&s.message?s.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+  else{g.state='pick';g.errWhy='closed';g.err=R.notGiven(s)}C.redraw()});
  if(r.ok&&r.confirm){g.state='code';C.redraw();return}
  if(!r.ok){g.err=r.error;g.errWhy=r.why||(/window/i.test(r.error||'')?'limit':null);await load();C.redraw()}}
 function giveBlock(M){const g=ui.give,A=ui.A,box=h('div',{cls:'tm-waits rg-give',role:'group','aria-label':'Give a right'}),me=M.me;
@@ -473,6 +479,8 @@ const PW=()=>D.narrow()?Math.min(640,D.width()-32):352;
 const pst=w=>ui.pp[w]||(ui.pp[w]={A:null,reach:null,said:null,polSaid:null,give:null,loading:false});
 async function personLoad(w){const s=pst(w);if(s.loading)return;s.loading=true;try{s.A=await API.access(w);s.err=null}catch(e){s.err=e.message}s.loading=false;C.redraw()}
 R.personLoad=personLoad;
+/* a held message of theirs passed on or refused: how many wait is read again before it is said */
+R.personStale=w=>{const s=pst(w);s.A=null;s.stale=true};
 /* their agents' messages to yours today, from what this page already reads (GET /api/view) */
 function msgsFrom(w){const V=C.view()||{},m0=K.midnight(Date.now()),me=C.me(),mine=new Set((V.sessions||[]).filter(s=>s.person===me).map(s=>s.id));
  return(V.messages||[]).filter(m=>String(m.from||'').split('/')[0]===w&&m.at>=m0&&(mine.has(m.to_session)||String(m.to||'').split('/')[0]===me)).map(m=>({at:m.at,stage:m.stage}))}
@@ -499,7 +507,7 @@ function personParts(w,o={}){
   if(cd)out.push(D.wcode(cd.code,`It says what ${w} may do, where, and until when.`,()=>D.hide('rpgive:'+w)));
   else out.push(D.row(D.win(D.btn(gv.closed?'Try again':'Give it',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
    const r=await ask('rpgive:'+w,API.grant(w,gv.right,cur.project,Math.round(gv.hours*60),cur.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
-    if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err='Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+    if(nw||st2.state==='confirmed'){s.give=null;s.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,label:cur.label,project:cur.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;load()}else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
    if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;C.redraw()})))}
  else if(a.can_give)out.push(D.row(D.lnk(`Give ${w} a right`,()=>{const pl=placesForA(A,w);s.give={right:'watch-full',hours:1,where:pl[0]?.key||null};s.said=null;C.redraw()})));
  else if(a.why_not)out.push(D.say(a.why_not.words,'m'),a.why_not.kind==='words'&&o.compare?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
@@ -551,7 +559,7 @@ R.teamRights=(S9,w,o={})=>{
  S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(D.say(s.err||'Reading\u2026','m'));return}
  const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
  const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
- const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;C.say(said);await personLoad(w);o.changed?.()};
+ const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;/* a right taken back: the sentence that said it was given is not true any more */if(s.give?.said)s.give=null;C.say(said);await personLoad(w);o.changed?.()};
  const take=async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));await after(r,takeWords(g,r,me))};
  S9.push(gave.length?h('ul',{cls:'l9'},gave.map(g=>h('li',{},h('div',{},h('b',{},RWT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}${notYet(g)}`)),D.lnk('Take back',()=>take(g),{'aria-label':`Take back: ${RWT[g.right]||g.right}, ${place9(g)}`})))):D.say(giving?'Nothing yet.':'Nothing.','m'));
  const lateWords=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&ui.late[g.id]).map(g=>R.late(late(g))).filter(Boolean);
@@ -585,7 +593,7 @@ R.teamRights=(S9,w,o={})=>{
     S9.push(D.row(limit?D.btn(`Opens again at ${hm(A.windows.free_at)}`,null,'k idle',{disabled:true}):D.win(D.btn(gv.closed?'Try again':'Give',async()=>{const before=new Set(A.grants.map(x=>x.id));gv.err=null;
      const r=await ask('rpgive:'+w,API.grant(w,gv.right,gv.project,Math.round(gv.hours*60),gv.session||null),async st2=>{await personLoad(w);const nw=s.A.grants.find(x=>!before.has(x.id)&&x.state==='live');
       if(nw||st2.state==='confirmed'){gv.said=`Given. ${w} may ${R.may({...(nw||{right:gv.right,session:gv.session,label:null,project:gv.project}),grantor:me},me)} until ${when(nw?nw.expires_at:Date.now()+gv.hours*HOUR)}.`;C.say(gv.said);o.changed?.()}
-      else{gv.closed=true;gv.err=st2.state==='unavailable'&&st2.message?st2.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
+      else{gv.closed=true;gv.err=R.notGiven(st2)}C.redraw()});
      if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
      D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
  else S9.push(h('div',{cls:'row9 rg-more'},D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null,o.write||null),
@@ -594,6 +602,7 @@ R.teamRights=(S9,w,o={})=>{
   !a.can_give&&a.why_not&&a.why_not.kind!=='project'&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
  o.after?.(S9);
  if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
+ if(o.answer&&HUD.screens.write?.between)S9.push(...HUD.screens.write.between(w,{answer:o.answer}));
  msgs9(S9,w,s,A,a,me)};
 function msgs9(S9,w,s,A,a,me,open=0){
  /* their agents' messages: what they get here, and a word to change it (design3: "Held for you, as for everyone. Change") */
@@ -607,6 +616,8 @@ function msgs9(S9,w,s,A,a,me,open=0){
  /* "as for everyone but eli": who has a choice of their own that differs */
  const but=A.people.filter(p=>p.person!==w&&p.inbound_own&&p.inbound!==pol).map(p=>p.person);
  S9.push(h('h3',{},`Messages from ${w}\u2019s agents`),h('p',{cls:'say'},R.cap(PW9[pol]),a.inbound_own?'. ':`, as for everyone${but.length?' but '+C.list(but):''}. `,ch),
+  /* a message to the person themselves is not their agents': it shows on their Huddle page whatever this says */
+  open?null:D.say(pol==='refuse'?`What ${w} writes to you still shows on your Huddle page. What ${w}\u2019s agents write to you is refused too.`:`What ${w}, or an agent of ${w}\u2019s, writes to you shows on your Huddle page and is never held: it waits for you there.`,'m'),
   held?D.say(open?(held===1?'One more waits for you.':`${C.plural(held,'more message')} wait for you.`):held===1?`One waits for you, since ${hm(a.held_since)}.`:`${C.plural(held,'message')} wait for you, the oldest since ${hm(a.held_since)}.`,'m'):null);
  if(pcd)S9.push(D.wcode(pcd.code,s.polAsk==='accept'?`Delivered means ${w}\u2019s agents reach yours without asking you first.`:`More of what ${w}\u2019s agents send would reach your agents.`,()=>D.hide('rpol:'+w)));
  else if(s.polSaid)S9.push(D.done(s.polSaid))}

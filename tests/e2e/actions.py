@@ -296,7 +296,7 @@ try:
     check("... bob is in api", "bob" in api.get("people", {}), v)
     s, r = A.post("/api/rights/give", {"to": "bob", "right": "watch-full", "project": "api", "minutes": 30})
     text, out = window(A, r)
-    check("a grant goes through the window, with its length", "watch in full" in text and "30 minutes" in text
+    check("a grant goes through the window, with its length", "Watch in full" in text and "30 minutes" in text
           and out.get("state") == "confirmed", f"{text}\n{out}")
     s, g = A.get("/api/rights")
     check("... and is listed", any(x["grantee"] == "bob" and x["right"] == "watch-full" for x in g), g)
@@ -456,8 +456,15 @@ try:
 
     # ---- taking bob out ----
     s, r = A.post("/api/people/remove", {"who": "bob"})
+    text, out = window(A, r, answer="cancel")
     s, v = A.get("/api/people")
-    check("bob taken out at once, and listed as removed",
+    check("taking bob out asks in the window, and cancelled there leaves bob in",
+          "bob leaves the team" in text and "xps" in text and out.get("state") == "refused"
+          and not next((p for p in v.get("people", []) if p["person"] == "bob"), {}).get("removed"), f"{text}\n{out} {v}")
+    s, r = A.post("/api/people/remove", {"who": "bob"})
+    window(A, r)
+    s, v = A.get("/api/people")
+    check("confirmed there, bob is taken out at once, and listed as removed",
           next((p for p in v.get("people", []) if p["person"] == "bob"), {}).get("removed") is True, f"{r} {v}")
 finally:
     for who in PEOPLE:

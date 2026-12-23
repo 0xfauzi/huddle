@@ -20,7 +20,9 @@ const { chromium } = require('playwright');
 const readline = require('readline');
 
 (async () => {
-  const browser = await chromium.launch();
+  // HUDDLE_STORY_RESOLVE: host names mapped as a workspace provider's DNS would (a page opened at another address)
+  const rules = process.env.HUDDLE_STORY_RESOLVE ? ['--no-proxy-server', `--host-resolver-rules=${process.env.HUDDLE_STORY_RESOLVE}`] : [];
+  const browser = await chromium.launch({ args: rules });
   const pages = {};
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
   const rl = readline.createInterface({ input: process.stdin });
@@ -60,16 +62,18 @@ const readline = require('readline');
       case 'open': {
         if (pages[m.page]) await pages[m.page].ctx.close();
         const ctx = await browser.newContext({ viewport: { width: m.width || 1440, height: m.height || 900 },
-          deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
+          deviceScaleFactor: m.scale || 1, colorScheme: m.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'],
+          ignoreHTTPSErrors: !!m.origin });
         const page = await ctx.newPage();
         const rec = { ctx, page, log: [], requests: [] };
         page.on('console', (c) => { if (c.type() === 'error' || c.type() === 'warning') rec.log.push(c.type() + ': ' + c.text()); });
         page.on('pageerror', (e) => rec.log.push('pageerror: ' + e.message));
         page.on('dialog', (d) => { rec.log.push('dialog: ' + d.message()); d.dismiss(); });
-        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
+        // `origin`: the page is served at another address too (a workspace's forwarded port or the provider's address)
+        page.on('request', (r) => { if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(r.url()) && !(m.origin && r.url().startsWith(m.origin + '/')) && !r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) rec.requests.push(r.url()); });
         pages[m.page] = rec;
         await page.goto(m.url || 'file://' + m.file);
-        await page.waitForURL(/^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
+        await page.waitForURL(m.origin ? new RegExp('^' + m.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(claim)?$') : /^http:\/\/(127\.0\.0\.1|localhost):\d+\/claim$/, { timeout: 20000 });
         await page.waitForLoadState('domcontentloaded');
         return page.url();
       }
