@@ -62,6 +62,11 @@ W.periodWords=(P,now)=>{const t0=M(now),wk=P.kind==='week';
  const nm=thisW?'This week':lastW?'Last week':`The week of ${a.getDate()} ${MON[a.getMonth()]}`;
  return{subject:nm,name:nm,short:thisW?'this week':lastW?'last week':`the week of ${a.getDate()} ${MON[a.getMonth()]}`,date:thisW?`${range}, so far`:range}};
 
+/* the period as a noun, to stand in a sentence: "last week", "yesterday", "Wednesday 16 December" (never "on Wednesday") */
+W.periodNoun=(P,now)=>{const pw=W.periodWords(P,now);return P.kind==='week'||!/^on /.test(pw.short)?pw.short:W.dayFull(P.from)};
+/* a moment as a noun: "09:30 today", "18:10 yesterday", "Thursday 17 December at 09:30" */
+W.moment=(t,now)=>{const d=W.dayLong(M(t),now);return d==='today'||d==='yesterday'?`${C.hm(t)} ${d}`:`${W.dayFull(t)} at ${C.hm(t)}`};
+
 /* ---------- the model ---------- */
 /* A piece of work is the sessions that share a name. Sessions started without one (an agent opened by hand, its hooks
    telling Huddle, or one Huddle named only by its address) are one piece of work for each person and agent, called the
@@ -245,6 +250,19 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  const few=wk&&Md.lanes.length===1,[MAXW,PITCH]=wk&&!few?Z.week:Z.day,HAIR=1.3;
  const LX=0,DX0=S.LW+S.LG,DX1=Wd-S.PW-S.SW,PX=Wd-S.PW;
  const c=CV.clock(Md,DX0,DX1,{gap:S.mode==='tiny'?8:S.mode==='mid'?12:20});
+ /* where what this computer keeps begins, when that is inside the drawing (a day whose clock starts after it is all
+    known: the note under the drawing says when Huddle began); where the period was cut at the event limit */
+ const keptX=Md.unknown&&!Md.unknown.all&&(c.wk||Md.kept_from>c.T0)?c.X(Md.kept_from):null,cutX=Md.cut?c.X(Md.cut):null;
+ /* the step of the clock's lines and labels: whole hours, or minutes when the day is drawn close */
+ /* the prototype's rule: whole hours (1, 2, 3, 4 or 6) at least 46px apart (50 under 560); a day drawn close may step
+    in minutes, but keeps to a few labels, as many as a day of hours has */
+ const minGap=S.mode==='tiny'?50:46,hstep=c.close?([1,2,5,10,15,20,30,60,120,180,240,360].find(k=>c.pxh*k/60>=Math.max(minGap,(DX1-DX0)/(S.mode==='tiny'?3.5:5.5)))||360)/60:([1,2,3,4,6].find(k=>c.pxh*k>=minGap)||6),STP=HOUR*hstep,ticks=[];
+ if(!c.wk)for(let t=Md.P.from+Math.ceil((c.T0-Md.P.from)/STP-1e-9)*STP;t<=c.T1+1;t+=STP)ticks.push(t);
+ const hourX=ticks.map(t=>c.X(t)).filter((x,i)=>x>DX0+2&&x<DX1-2&&!(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(ticks[i])===C.hm(Md.now))));
+ /* every line that runs down the whole drawing: nights or hours, now, kept from, cut */
+ const downX=[...(c.wk?c.cells.slice(1).map(cl=>cl.a-c.gap/2):hourX),c.nowX,keptX,cutX].filter(x=>x!=null).sort((a,b)=>a-b);
+ /* nothing drawn of the period stands before where what is kept begins: work there began with Huddle */
+ const lb=keptX!=null?keptX+3:-Infinity;
  /* lanes, folded where there are many */
  const maxL=S.mode==='wide'?9:8;let lanes=Md.lanes,folded=null;
  if(o.fold!==false&&lanes.length>maxL){const keep=lanes.slice(0,maxL-1),rest=lanes.slice(maxL-1);
@@ -265,11 +283,11 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  /* the people's rows at the right; the folded lane's strands keep a row's pitch apart, so that each meets its name
     level and the band grows with the people in it (never closer than the prototype's strand pitch) */
  const rowPitch=Md.people.length>9||S.mode!=='wide'?(S.mode==='tiny'?22:26):34;
- const L=lanes.map(t=>{const name=upTo(CV.wrap(t.label,nmPx,LW,600),2),pt=t.fold&&t.people.length>3?Math.max(PITCH,rowPitch):PITCH;
+ const L=lanes.map(t=>{const name=CV.wrap(t.label,nmPx,LW,600),pt=t.fold&&t.people.length>3?Math.max(PITCH,rowPitch):PITCH;
   /* every lane says its hours beside its name, on a day as on a week */
   const hrs=W.span(t.ms,true)+(multi&&t.project?`, ${t.project}`:'');
   const hrsInline=S.mode==='wide'&&name.length===1&&tw(name[0]+'  '+hrs,nmPx,600)<=LW;
-  const all=t.text&&!t.fold?CV.wrap(t.text,tkPx,LW-10):[],task=S.mode==='wide'?upTo(all,2):[];t.cut=all.length>2;
+  const all=t.text&&!t.fold?CV.wrap(t.text,tkPx,LW-10):[],task=S.mode!=='tiny'?upTo(all,2):[];t.cut=all.length>2;
   const nameH=name.length*(nmPx+6),hrsH=hrsInline||!hrs?0:20,taskH=task.length*20+(task.length?3:0);
   const slots=t.people.length,inner=11+(slots-1)*pt+MAXW/2+6;
   return{t,pt,name,hrs,hrsInline,task,labelH:nameH+hrsH+taskH,h:Math.max(nameH+hrsH+taskH+10,inner),under:S.mode==='tiny'&&t.text&&!t.fold?t.text:null}});
@@ -281,8 +299,9 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
   for(const q of Md.asks)if(q.B&&q.B!==q.A){const a=ix(q.A),b=ix(q.B);if(a>=0&&b>=0&&a!==b)across.push([Math.min(a,b),Math.max(a,b),c.X(q.at)-12,c.X(q.at)+(wk?9:14)+12])}}
  /* at the narrowest: the words under the lane's lowest strand, in the widest stretch of the drawing no thread crosses */
  for(const l of L)if(l.under){const li=L.indexOf(l),bars=across.filter(([a,b])=>a<=li&&li<b).map(([,,p,q])=>[p,q]).sort((u,v)=>u[0]-v[0]);
-  /* from the left edge, under the lane's name and its strands, to the first thread that crosses below the lane */
-  const x1=Math.min(DX1,...bars.filter(([p,q])=>q>0).map(([p])=>p));if(x1<110){l.under=null;continue}
+  /* from the left edge, under the lane's name and its strands, to the first thread that crosses below the lane, and
+     before the first line of the clock: no line is cut for words, and none runs through them (DECISIONS 32, THEME 8) */
+  const x1=Math.max(LW,Math.min(DX1,...bars.filter(([p,q])=>q>0).map(([p])=>p),...downX.map(x=>x-10)));
   const w=x1,ls=upTo(CV.wrap(l.under,14,w-2),2);l.uw={x:0,w,lines:ls,dy:Math.max(l.labelH+4,11+(l.t.people.length-1)*l.pt+MAXW/2+8)};
   l.h=Math.max(l.h,l.uw.dy+ls.length*20+4)}
  /* vertical places: the axis, then the lanes, with room made under an opened lane */
@@ -291,12 +310,12 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  const roomHere=o.room&&S.mode==='wide';
  for(const l of L){l.y0=y;l.sy=k=>l.y0+11+k*l.pt;y+=l.h;if(roomHere&&o.room.key===l.t.key){l.roomY=Math.min(y+6,l.y0+l.labelH+16);y=Math.max(y,l.roomY+o.room.h)+12}y+=GAPL}
  let lanesEnd=y-GAPL,endRoomY=null;
- /* the words under the strands, where no line of the clock runs through them */
- const wordBoxes=L.filter(l=>l.uw).map(l=>[l.uw.x-4,l.y0+l.uw.dy-2,l.uw.x+l.uw.w+4,l.y0+l.uw.dy+l.uw.lines.length*20+2]);
  if(o.room&&!roomHere){endRoomY=lanesEnd+30;lanesEnd=endRoomY+o.room.h}
  const slotY=(t,person)=>{const l=L.find(q=>q.t===laneOf(t)),p=l.t.people.find(q=>q.person===person);return l.sy(p?p.slot:0)};
  /* each person's stations, in time order */
  const paths=Md.people.map(p=>{let st=p.sits.map(x=>({...x,lane:laneOf(x.lane),y:slotY(x.lane,p.person),xa:c.X(close&&x.rfrom!=null?x.rfrom:x.from),xb:c.X(close&&x.rto!=null?x.rto:x.to)})).sort((a,b)=>a.from-b.from);
+  /* a day's body starts round: its cap, up to half the strand's width, stands right of the line too */
+  {const l0=wk?lb:lb+MAXW/2;for(const x of st)if(!x.guest&&x.xa<l0){x.xa=l0;x.xb=Math.max(x.xb,l0+.5)}}
   /* a day's body ends round a ramp after its last busy stretch: what follows, idle, is the hair (DECISIONS 33) */
   if(!wk)for(const x of st)if(!x.guest&&!x.live&&x.parts?.length){const e=c.X(Math.max(...x.parts.map(q=>q[1])))+MAXW*1.2;if(x.xb>e)x.xb=Math.max(x.xa+.5,e)}
   /* across a week, sittings of one day in one lane closer than a bead's width are one bead: at an hour to eleven pixels
@@ -335,20 +354,14 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  const box=h('div',{cls:'cv-stage'+(o.focus?' cv-focus':'')});box.style.height=H+'px';
  const s=D.svg(Wd,H);s.classList.add('cv-ink');box.append(s);
  const g=(cls)=>{const e=sv('g',{class:cls||''});s.append(e);return e};
- /* a line of the clock runs from top to bottom, except through the words under the drawing */
- const vl=(f,x,y0,y1)=>{const cut=wordBoxes.filter(b=>x>b[0]&&x<b[2]).sort((u,v)=>u[1]-v[1]),out=[];let a=y0;for(const b of cut){if(b[1]>a)out.push(f(x,a,b[1]));a=Math.max(a,b[3])}if(y1>a)out.push(f(x,a,y1));return out};
+ const vl=(f,x,y0,y1)=>[f(x,y0,y1)];
  const gGrid=g('cv-grid'),gHair=g(),gStrand=g(),gMark=g(),gFile=g();
- /* the step of the clock's lines and labels: whole hours, or minutes when the day is drawn close */
- /* the prototype's rule: whole hours (1, 2, 3, 4 or 6) at least 46px apart (50 under 560); a day drawn close may step
-    in minutes, but keeps to a few labels, as many as a day of hours has */
- const minGap=S.mode==='tiny'?50:46,hstep=c.close?([1,2,5,10,15,20,30,60,120,180,240,360].find(k=>c.pxh*k/60>=Math.max(minGap,(DX1-DX0)/(S.mode==='tiny'?3.5:5.5)))||360)/60:([1,2,3,4,6].find(k=>c.pxh*k>=minGap)||6),STP=HOUR*hstep,ticks=[];
- if(!c.wk)for(let t=Md.P.from+Math.ceil((c.T0-Md.P.from)/STP-1e-9)*STP;t<=c.T1+1;t+=STP)ticks.push(t);
  /* the days: a fine line for each night, and the period's edges */
  if(c.wk)c.cells.slice(1).forEach(cl=>gGrid.append(D.gap(cl.a-c.gap/2,AX,H-6)));
- else{for(const t of ticks){const x=c.X(t);if(x>DX0+2&&x<DX1-2&&!(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(t)===C.hm(Md.now))))gGrid.append(...vl(D.gap,x,AX,H-6))}}
+ else for(const x of hourX)gGrid.append(...vl(D.gap,x,AX,H-6));
  if(c.nowX!=null)gGrid.append(...vl(D.now,c.nowX,AX-4,H-6));
- const keptX=Md.unknown&&!Md.unknown.all?c.X(Md.kept_from):null;if(keptX!=null)gGrid.append(sv('line',{x1:keptX,x2:keptX,y1:AX-4,y2:H-6,class:'cv-kept'}));
- const cutX=Md.cut?c.X(Md.cut):null;if(cutX!=null)gGrid.append(sv('line',{x1:cutX,x2:cutX,y1:AX-4,y2:H-6,class:'cv-kept'}));
+ if(keptX!=null)gGrid.append(sv('line',{x1:keptX,x2:keptX,y1:AX-4,y2:H-6,class:'cv-kept'}));
+ if(cutX!=null)gGrid.append(sv('line',{x1:cutX,x2:cutX,y1:AX-4,y2:H-6,class:'cv-kept'}));
  /* the strands */
  const occ=[];/* what labels must not touch */
  const Mh=CV.M(S.mode==='wide'?'wide':S.mode==='mid'?'narrow':'tiny',wk?1.25:1);
@@ -376,7 +389,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
    if(live){const p=sv('path',{d:CV.ribbon([{x:xa,y:x.y,w:MAXW},{x:xb,y:x.y,w:MAXW}],true),style:`fill:${col}`});p.dataset.who=who;els=[p]}else els=D.pill(xa,xb,x.y,who,{M:Mh,h:MAXW});
    x.ka=xa;x.kb=Math.max(xb,xa+MAXW*.9);x.kr=live?0:MAXW/2}
   else{/* a sitting of a minute is still a bead: a short body, never a dot (a dot is where a message ended) */
-   const L0=MAXW*1.3;let xa=x.xa,xb=Math.max(x.xa+.5,x.xb);if(xb-xa<L0&&!live){const m=(xa+xb)/2;xa=m-L0/2;xb=m+L0/2;x.xa=xa;x.xb=xb}
+   const L0=MAXW*1.3;let xa=x.xa,xb=Math.max(x.xa+.5,x.xb);if(xb-xa<L0&&!live){const m=(xa+xb)/2;xa=m-L0/2;xb=m+L0/2;/* never over where what is kept begins */if(xa<lb+MAXW/2){xb+=lb+MAXW/2-xa;xa=lb+MAXW/2}x.xa=xa;x.xb=xb}
    const n=Math.max(2,Math.ceil((xb-xa)/1.6)),pts=[];for(let i=0;i<=n;i++){const px=xa+(xb-xa)*i/n;pts.push({x:px,y:x.y,w:bodyW(x,px)})}
    wmax=Math.max(...pts.map(q=>q.w));
    const p=sv('path',{d:CV.ribbon(pts,live),style:`fill:${col}`});p.dataset.who=who;els=[p];x.ka=xa;x.kb=xb;x.kr=Math.max(pts[0].w,live?0:pts.at(-1).w)/2;
@@ -430,7 +443,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  for(const list of byStrand.values()){const pp=list[0].pp,y=list[0].y,iv=spots(pp,y),bodies=iv.filter(v=>v[2]);list.sort((u,v)=>u.t-v.t||(u.kind==='ask'?0:1)-(v.kind==='ask'?0:1));
   for(const k of list){k.home=bodies.find(v=>k.x0>=v[0]&&k.x0<=v[1])||bodies.filter(v=>k.x0<v[0]?v[0]-k.x0<=SNAP:k.x0-v[1]<=SNAP).sort((u,v)=>Math.abs((u[0]+u[1])/2-k.x0)-Math.abs((v[0]+v[1])/2-k.x0))[0]||null;k.w0=k.home?Math.max(k.home[0],Math.min(k.home[1],k.x0)):k.x0}
   const run=()=>{let prev=-1e9,lastEnd=-1e9;
-   for(const k of list){let want=Math.max(k.w0,prev+KG);/* a line leaving upward stands right of every ask end before it */if(k.up&&(k.kind==='stitch'||k.far))want=Math.max(want,lastEnd+12);
+   for(const k of list){let want=Math.max(k.w0,prev+KG,lb+KG-3);/* a line leaving upward stands right of every ask end before it */if(k.up&&(k.kind==='stitch'||k.far))want=Math.max(want,lastEnd+12);
     let x=want;if(iv.length&&!iv.some(v=>want>=v[0]&&want<=v[1])){const after=iv.find(v=>v[0]>want);x=after?after[0]:want}
     k.x=x;prev=x;const q=bodyAt(pp,y,x);k.half=q?q.half:1;
     if(k.kind==='ask'){k.xe=k.far?x+(wk?9:14):Math.max(x+(wk?5:8),lastEnd+EG);if(!k.far||k.up)lastEnd=Math.max(lastEnd,k.xe)}}};
@@ -514,7 +527,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  if(files.length){const hd=h('h3',{cls:'cv-fh'},Md.files.length>1?'What changed most':'What changed',h('span',{},S.mode==='tiny'||Md.files.length<2?'':`, of ${C.plural(Md.files.length,'file')}`));D.at(hd,0,FY,{w:S.LW+S.LG+200});box.append(hd);
   const stAt=new Set(Md.stitches.flatMap(st=>[st.a.at,st.b.at]));
   files.forEach((f,i)=>{const yy=fileY(i);gFile.append(sv('line',{x1:DX0,x2:DX1,y1:yy,y2:yy,class:'cv-frow'}));
-   const ticks=[...f.at].sort((a,b)=>a[0]-b[0]);for(const[t,p]of ticks){const x=c.X(t);gFile.append(D.hair(0,0,0,p,{d:`M${x.toFixed(1)} ${yy-7}V${yy+7}`,w:2.2}))}
+   const ticks=[...f.at].sort((a,b)=>a[0]-b[0]);for(const[t,p]of ticks){const x=Math.max(c.X(t),lb+3);gFile.append(D.hair(0,0,0,p,{d:`M${x.toFixed(1)} ${yy-7}V${yy+7}`,w:2.2}))}
    for(const st of Md.stitches)if(st.file===f.file){const m0=(c.X(st.a.at)+c.X(st.b.at))/2,hw=Math.max(5,Math.abs(c.X(st.b.at)-c.X(st.a.at))/2),xa=m0-hw,xb=m0+hw;/* never narrower than a tick's room, so it reads as a bracket */gFile.append(sv('path',{d:`M${xa} ${yy-10}V${yy-14}H${xb}V${yy-10}`,class:'cv-brk'}))}
    const lab=h('p',{cls:'cv-fn'+(S.mode==='tiny'?' sm':'')},S.mode==='tiny'?null:h('span',{},W.dir(f.file)),h('b',{},S.mode==='tiny'?W.apartName(f.file,files.map(x=>x.file)):W.base(f.file)));/* a file at the top of the repository has no folder line: its name stays on the row like the others */D.at(lab,0,S.mode==='tiny'?yy-10:W.dir(f.file)?yy-20:yy,{w:S.LW});box.append(lab);
    const by=[...f.by].sort((a,b)=>b[1]-a[1]).map(x=>W.who(x[0]));
@@ -704,7 +717,7 @@ S.draw=()=>{if(!ui.scope)S.open({});lists();const root=C.$('#p9'),was=keyOf(docu
  /* an opened lane or mark: measured at its width first, so the loom can make room under its lane */
  if(ui.open&&!valid(Md,ui.open))ui.open=null;
  let det=null;
- if(ui.open){det=SC.detail(Md,{...ui.open,narrow:Wd<1100,cut:t=>!!t.text&&CV.wrap(t.text,14,CV.size(Wd).LW-10).length>3},closeOpen);const S2=CV.size(Wd),w=S2.mode==='wide'?S2.LW+S2.LG-8:Math.min(Wd-S2.PW-S2.SW-8,600);det.w=w;det.box.style.width=w+'px';det.box.style.visibility='hidden';root.append(det.box);det.h=det.box.offsetHeight;det.box.remove();det.box.style.visibility=''}
+ if(ui.open){det=SC.detail(Md,{...ui.open,narrow:Wd<1100,cut:t=>!!t.text&&CV.wrap(t.text,14,CV.size(Wd).LW-10).length>2},closeOpen);const S2=CV.size(Wd),w=S2.mode==='wide'?S2.LW+S2.LG-8:Math.min(Wd-S2.PW-S2.SW-8,600);det.w=w;det.box.style.width=w+'px';det.box.style.visibility='hidden';root.append(det.box);det.h=det.box.offsetHeight;det.box.remove();det.box.style.visibility=''}
  const opts={width:Wd,focus:ui.focus,open:ui.open,fold:ui.fold,room:det?{key:det.key,h:det.h,lane:ui.open.kind==='lane'}:null,
   onLane:t=>{if(Md.P.kind==='day'&&t.sessions.length===1){C.say(`Opening ${t.label}.`);HUD.nav.session(t.sessions[0].id);return}const was2=ui.open?.kind==='lane'&&ui.open.key===t.key;ui.open=was2?null:{kind:'lane',key:t.key};afterDraw=()=>(was2?laneBtn(t.key):C.$('.cv-det'))?.focus({preventScroll:!was2&&Wd>=1100});go({room:true})},
   onFold:()=>{ui.fold=false;C.say('Showing every piece of work.');go({unfold:true})},
@@ -760,7 +773,8 @@ function keyWords(Md){const sc=Md.scope.kind,me=C.me();
  if(Md.stitches.length)k.push(`A grey stitch joins two people who changed one file within ${W.span(Md.overlap_minutes*60000)}.`);
  if(Md.asks.length)k.push(`A line from a strand is something asked: it ends in a dot where it was answered${Md.asks.some(a=>a.end==='cut')?', a cut where it was refused':''}${Md.asks.some(a=>a.end==='ring')?', an open ring where nobody answered':''}${Md.asks.some(a=>a.end==='wait')?', a black bar where it waits for you':''}.`);
  /* a teammate's session whose asks this computer does not keep: what it changed is all that is here */
- const un=[...new Set(Md.lanes.flatMap(t=>(t.sessions||[]).filter(x=>!x.here&&!(x.turns&&x.turns.length)&&(t.named==='agent'?!x.lt:Md.close)).map(x=>x.person)))].filter(p=>p!==me);
+ /* said whenever a teammate's agent is drawn whose asks are not here, in every scope and period */
+ const un=[...new Set(Md.lanes.flatMap(t=>(t.sessions||[]).filter(x=>!x.here&&!(x.turns&&x.turns.length)&&!x.lt).map(x=>x.person)))].filter(p=>p!==me);
  if(un.length)k.push(`What ${C.list(un.map(W.whose))} ${un.length===1?'agent was':'agents were'} asked stays on ${un.length===1?W.whose(un[0])+' computer':'their own computers'}: here, what ${un.length===1?'it':'they'} changed.`);
  return k.join(' ')}
 
@@ -776,7 +790,7 @@ function animate(m,st){if(C.still.matches||!m)return;const svg=st.svg,words=st.n
 /* ---------- a period this computer keeps nothing of ---------- */
 /* The last six weeks on one line: what is kept is your own strand, the period asked for an open ring beyond the cut. */
 function notKept(Md,v,Wd,tiny){const P=Md.P,now=v.now,pw=W.periodWords(P,now),ago=Math.max(1,Math.round((M(now)-P.end)/DAY));
- const out=[h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede',tabindex:-1},`Huddle on this computer does not know what ${pw.short} came to.`,' ',h('span',{},Md.began?`It began ${W.beganOn(Md.began)}, so it knows nothing of ${pw.short}.`:`It keeps what agents did for ${C.plural(Md.keep_days,'day')}, and ${P.kind==='week'?'that week':'that day'} ended ${C.plural(ago,'day')} ago.`)))];
+ const out=[h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede',tabindex:-1},`Huddle on this computer does not know what ${W.periodNoun(P,now)} came to.`,' ',h('span',{},Md.began?`It began ${W.beganOn(Md.began)}, so it knows nothing of ${W.periodNoun(P,now)}.`:`It keeps what agents did for ${C.plural(Md.keep_days,'day')}, and ${P.kind==='week'?'that week':'that day'} ended ${C.plural(ago,'day')} ago.`)))];
  const kw=read(Md.scope,Math.max(Md.kept_from,now-31*DAY),now),mine=kw?.v?allSessions(kw.v).filter(x=>x.person===C.me()):[];
  const tw2=t=>t.length*8.4,DW=Wd,hh=150,s=D.svg(DW,hh),box=h('div',{cls:'cv-kr'},s);box.style.height=hh+'px';
  const t0=Math.min(M(now)-41*DAY,P.from-3*DAY),X=t=>(t-t0)/(now-t0)*DW,y=78;
@@ -802,9 +816,18 @@ function nobody(Md,v,Wd,tiny){/* where the two ends of a row cannot each hold a 
  const span=P.kind==='week'?12*DAY:15*DAY,aw=read(sc,Math.max(P.from-span,Md.kept_from||0),Math.min(now,P.end+span));
  const all=aw?.v?allSessions(aw.v).filter(s=>sc.kind!=='person'||s.person===sc.person):[];
  const team=sc.kind==='person'?[sc.person]:(v.people||[]).map(p=>p.person);
- const out=[h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede',tabindex:-1},`${sc.kind==='person'?W.Who(sc.person)+' did not work':'Nobody worked'}${sc.kind==='project'?` in ${sc.project}`:''} ${/^the week/.test(pw.short)?'in ':''}${pw.short}.`,' ',h('span',{},Md.unknown?`${Md.began?`Huddle on this computer began ${W.beganOn(Md.began)}`:`This computer keeps only what came after ${W.dayFull(Md.kept_from)} at ${C.hm(Md.kept_from)}`}, and no session sent anything from then ${P.live?'until now':`to the end of ${P.kind==='week'?'that week':'that day'}`}.`:P.live?'No session has sent anything yet.':P.kind==='week'?'No session sent anything all week.':'No session sent anything that day.')))];
+ /* Huddle never says nobody worked in a time it cannot know (DECISIONS 36): where what is kept begins inside the period,
+    the sentence runs from there */
+ const where=sc.kind==='project'?` in ${sc.project}`:'',noun=W.periodNoun(P,now);let ink,grey;
+ if(Md.unknown){const from=W.moment(Md.kept_from,now),why=Md.began?'when Huddle on this computer began':'where what this computer keeps begins';
+  ink=P.live?`${sc.kind==='person'?W.Who(sc.person)+' has not worked':'Nobody has worked'}${where} since ${from}, ${why}.`
+   :`${sc.kind==='person'?W.Who(sc.person)+' did not work':'Nobody worked'}${where} from ${from}, ${why}, to the end of ${P.kind==='week'?noun:'that day'}.`;
+  grey=Md.began?'Of the time before then, it knows nothing.':'Nothing from before then is kept.'}
+ else{ink=`${sc.kind==='person'?W.Who(sc.person)+' did not work':'Nobody worked'}${where} ${/^the week/.test(pw.short)?'in ':''}${pw.short}.`;
+  grey=P.live?'No session has sent anything yet.':P.kind==='week'?'No session sent anything all week.':'No session sent anything that day.'}
+ const out=[h('div',{cls:'tm-top cv-top'},h('h1',{cls:'tm-lede cv-lede',tabindex:-1},ink,' ',h('span',{},grey)))];
  const ppl=team.map(p=>{const bs=all.filter(s=>s.person===p),b=bs.filter(s=>s.last<P.from).sort((x,y)=>y.last-x.last)[0],a=bs.filter(s=>s.first>=P.to).sort((x,y)=>x.first-y.first)[0];return{p,b:b&&{...b,...W.named(b)},a:a&&{...a,...W.named(a)}}}).filter(x=>x.b||x.a);
- if(!ppl.length){if(aw)out.push(h('p',{cls:'cv-note'},Md.team.length<2&&sc.kind==='project'?`Nobody else is in ${sc.project} yet, and nothing of yours is kept around ${pw.short}.`:`Nothing is kept here from the days around ${pw.short} either.`));return out}
+ if(!ppl.length){if(aw)out.push(h('p',{cls:'cv-note'},Md.team.length<2&&sc.kind==='project'?`Nobody else is in ${sc.project} yet, and nothing of yours is kept from the days ${P.live?'before':'around'} ${noun}.`:`${sc.kind==='project'?`Nothing of ${sc.project}`:sc.kind==='person'?(sc.person===C.me()?'Nothing of yours':`Nothing of ${W.whose(sc.person)}`):'Nothing'} is kept here from the days ${P.live?'before':'around'} ${noun} either.`));return out}
  const pitch=tiny?96:56,top=tiny?(P.kind==='week'&&Md.unknown&&!Md.unknown.all?84:60):P.kind==='week'&&Md.unknown&&!small?76:40,hh=top+ppl.length*pitch+10,s=D.svg(Wd,hh),box=h('div',{cls:'cv-kr'},s);box.style.height=hh+'px';
  const x0=tiny?0:S2.LW+S2.LG,x1=Wd-(tiny?0:S2.PW+S2.SW),stub=Math.min(70,(x1-x0)*.16);
  /* the clock across the empty period: its hours for a day, its seven days for a week, and where what is kept begins */
@@ -862,6 +885,8 @@ S.beforeSay=(v,name,o={})=>{const now=v.now||Date.now(),t0=M(now),wkP=o.wkP||W.p
  if(wkP.end<=since)p.append(`${bw}, so it knows nothing of `,lw('last week'),'. ');
  else if(!wk.total)p.append(wk.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,lw('last week'),'. ');
  else{const t=wk.lanes[0];p.append(lw('Last week'),` went ${wk.lanes.length>1?'mostly ':''}into ${t.label}: ${W.span(t.ms)}, by ${C.list(t.people.map(q=>W.who(q.person)))}. `);
+  /* the week is known only from when Huddle began here (DECISIONS 36): said, so the sentence claims no more */
+  if(wk.unknown)p.append(h('span',{},`${bw}. `));
   const st=wk.stitches[0];if(st)p.append(h('span',{},`${W.cap(W.who(st.b.person))} and ${W.who(st.a.person)} changed ${W.base(st.file)} ${W.span(Math.abs(st.b.at-st.a.at))} apart on ${W.dow(st.at)}. `))}
  if(!y.total)p.append(y.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,yd('yesterday'),'.');
  else p.append(yd('Yesterday'),` ${who(y)} worked ${W.span(y.total)}${y.lanes.length>1?`, the most in ${y.lanes[0].label}`:` in ${y.lanes[0].label}`}.`);
