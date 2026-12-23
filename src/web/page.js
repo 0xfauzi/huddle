@@ -89,9 +89,10 @@ async function stream(){if(streamOn)return;streamOn=true;const my=++GEN;let trie
   /* (or answers, but no longer to this page: it started again while the stream was down) */
   if(!DOWN&&await API.alive()!==true){gone();break}
   if(++tries>12){gone();break}await new Promise(f=>setTimeout(f,2000))}if(my===GEN)streamOn=false}
-function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
+/* a request refused while Huddle starts again as it said it would (the old token) is no stop: stopped.js brings the page back */
+function gone(){if(DOWN||RESTARTING)return;DOWN=Date.now();say('Huddle on this computer has stopped.');HUD.screens.stopped?.(DOWN);redraw()}
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
-function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
+function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;/* the line a screen reader was given that Huddle stopped is no longer true */{const t=$('#tell');if(t&&/has stopped/.test(t.textContent))t.textContent=''}lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 /* Huddle started again (its `up` changed): a live session this page knew from before, that the new Huddle neither runs
    nor joined, ended with the one before. Its page says so, and why, instead of showing it live for ever. */
 function restarted(t0){const at=DOWN||BROKE||t0;for(const[sid,L]of LIVE){if(L.ended||(L.born||0)>=t0||sid in LIVEROLE)continue;
