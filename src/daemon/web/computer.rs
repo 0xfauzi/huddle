@@ -20,6 +20,27 @@ use std::collections::BTreeMap;
 /// How far back the page shows the days an agent's sessions ran (a choice, the design's 14 days).
 const AGENT_DAYS: i64 = 14;
 
+/// Where each daemon's health check for its page is while it runs (by the daemon's address, as one process may run
+/// more than one in tests): steps done, steps in all (0 while not yet known), and the question it is on.
+static CHECKING: std::sync::LazyLock<std::sync::Mutex<HashMap<usize, (usize, usize, String)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Takes the daemon's health check off `CHECKING` when it ends, or when the page stops waiting for it.
+struct Checking(usize);
+
+impl Checking {
+    fn set(&self, f: impl FnOnce(&mut (usize, usize, String))) {
+        let mut all = CHECKING.lock().unwrap_or_else(|e| e.into_inner());
+        f(all.entry(self.0).or_default());
+    }
+}
+
+impl Drop for Checking {
+    fn drop(&mut self) {
+        CHECKING.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AgentsBody {
@@ -192,6 +213,14 @@ impl Daemon {
             "/api/health" => {
                 let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
                 reply_json(words::health_words(self.page_health(peer).await))
+            }
+            // while a check runs: how far it is ("6 of 12") and what it asks now; `{}` when none runs
+            "/api/health/progress" => {
+                let at = CHECKING.lock().unwrap_or_else(|e| e.into_inner()).get(&(Arc::as_ptr(self) as usize)).cloned();
+                reply_json(match at {
+                    Some((done, all, now)) => json!({ "done": done, "all": all, "now": now }),
+                    None => json!({}),
+                })
             }
             _ => return None,
         })
@@ -846,13 +875,43 @@ impl Daemon {
     /// `GET /api/health`: the checks `huddle doctor` runs (the same code, given this daemon's own answer), the report
     /// as `doctor --report` writes it (for "save the report"), and what of it the page can put right.
     async fn page_health(self: &Arc<Self>, peer: Option<String>) -> Value {
+        let at = Checking(Arc::as_ptr(self) as usize);
+        // reaching one person's computers comes first, and takes as long as the slowest of them
+        let first = match &peer {
+            Some(p) => {
+                let (person, machine) = p.split_once('/').map_or((p.as_str(), None), |(a, b)| (a, Some(b)));
+                let theirs: Vec<String> = self
+                    .machines()
+                    .into_iter()
+                    .filter(|m| !m.is_me && m.person == person && machine.is_none_or(|x| x == m.machine))
+                    .map(|m| m.machine)
+                    .collect();
+                format!(
+                    "can this computer reach {}?",
+                    if theirs.is_empty() { format!("{person}\u{2019}s computers") } else { and_list(&theirs) }
+                )
+            }
+            None => "is Huddle running here?".into(),
+        };
+        at.set(|c| *c = (0, 0, first));
         let info = self.doctor(peer.clone()).await;
         let gate_bad = info
             .gate
             .iter()
             .any(|l| ["broken", "missing", "not read", "without onFailure"].iter().any(|w| l.contains(w)));
         let opts = crate::doctor::Options { report: None, peer, relays: Vec::new() };
-        let sections = crate::doctor::sections(crate::doctor::Daemon::Answered(Box::new(info)), &opts).await;
+        let daemon = crate::doctor::Daemon::Answered(Box::new(info));
+        // the person's computers, reached first, are one step done
+        let probed = usize::from(opts.peer.is_some());
+        let all = crate::doctor::steps(&daemon, &opts) + probed;
+        at.set(|c| *c = (probed, all, c.2.clone()));
+        let tell = |now: Option<String>| {
+            at.set(|c| match now {
+                Some(q) => c.2 = q,
+                None => c.0 = (c.0 + 1).min(c.1),
+            })
+        };
+        let sections = crate::doctor::sections_told(daemon, &opts, &tell).await;
         let now = util::now_ms();
         let report = crate::doctor::report_text(&sections, now, &opts);
         let shown: Vec<Value> = sections
