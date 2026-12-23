@@ -549,6 +549,36 @@ def part_screens():
         P.see("bob", "Held until alice passes it on.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 re.search(r"Three sessions of two people\.", P.text("bob")) is not None, P.text("bob")[:1500])
+        # a file chosen in the browser's own dialog, from Add files: it is listed, to go with the message
+        note = os.path.join(P.D, "notes.md")
+        with open(note, "w") as f:
+            f.write("# Login test\n\n- fails one run in five on main\n")
+        P.do("bob", "upload", role="button", name="Add files", path=note)
+        P.see("bob", "notes.md", ms=10000)
+        P.check("... the file is listed with the message, to take off again if wanted",
+                P.B("count", "bob", role="button", name="Take notes.md off").get("value") == 1, P.text("bob")[:1200])
+        # to one session it can also show on that person's screen: the choice is there and holds; then back to everyone
+        P.click("bob", "Who gets it: everyone in api. Change")
+        P.click("bob", "everything you run")
+        P.click("bob", "Shown on a screen: shows on no one\u2019s screen. Change", ms=20000)
+        P.click("bob", "also shows on your screen")
+        P.check("... to one session, it can also show on the person's screen: the choice holds",
+                until(lambda: P.B("count", "bob", role="button",
+                                  name="Shown on a screen: also shows on your screen. Change").get("value") == 1, 10),
+                P.text("bob")[:1500])
+        P.click("bob", "Who gets it: everything you run. Change")
+        P.click("bob", "everyone in api")
+        P.see("bob", "Three sessions of two people.")
+        # not waking them: the panel says each waits for its next pause; then back to waking each
+        P.click("bob", "How agents get it: wakes each agent. Change")
+        P.click("bob", "waits for each one\u2019s next pause")
+        P.see("bob", "It waits for each one\u2019s next pause.")
+        P.check("... it can wait for each one's next pause instead of waking it: the choice holds",
+                until(lambda: P.B("count", "bob", role="button",
+                                  name="How agents get it: waits for each one\u2019s next pause. Change").get("value") == 1, 10),
+                P.text("bob")[:1500])
+        P.click("bob", "How agents get it: waits for each one\u2019s next pause. Change")
+        P.click("bob", "wakes each agent")
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
         P.see("bob", "Sent at")
@@ -572,7 +602,8 @@ def part_screens():
                 w.count("The login test is flaky on main") == 1 and "api-claude and api-claude-2" in w, w)
         P.see("alice", "Passed on one")
         P.shot("alice", "held-passed")
-        P.check("her agents have it", a1.inbox_until("flaky on main") and a2.inbox_until("flaky on main"))
+        g1, g2 = a1.inbox_until("flaky on main"), a2.inbox_until("flaky on main")
+        P.check("her agents have it, with the file chosen in the page", g1 and g2 and "notes.md" in g1, g1 + g2)
         P.see("bob", "Held by alice", not_=True, ms=30000)
         P.check("bob's panel follows: nothing is held any more, alice's two have it",
                 "Held by alice" not in P.text("bob") and "Each has it." in P.text("bob")
