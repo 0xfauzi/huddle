@@ -228,7 +228,9 @@ S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.peopl
  const since=a=>a.since?(D.today(a.since)?` since ${C.hm(a.since)}`:` since ${D.day(a.since)}`):'';
  const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?`If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].filter(Boolean).join(' ');
  const cmd=String(w0.text).replace(/^Bash: /,'').split('\n')[0];
- return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said)]};
+ /* the one named first cannot answer: ask one who can, on their own Huddle page */
+ const ask=first&&off.some(a=>a.name===first)&&on[0]&&HUD.screens.write?.toPerson?on[0].name:null,proj=(PJ?.projects||[]).find(p=>C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.name;
+ return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`))):null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};
