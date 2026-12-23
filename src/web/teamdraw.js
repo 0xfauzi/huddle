@@ -107,7 +107,7 @@ G.young=(M,nowX,tiny)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),start=Ma
   /* the first day from the hour the team began (the prototype's: 14:00 for a team begun at 14:18) */
   let a=first?Math.floor(start/HOUR)*HOUR:d+8*HOUR;for(const p of M.people)for(const r of p.hist||[])for(const[f]of r||[])if(f>=d&&f<a&&f>=start)a=Math.floor(f/HOUR)*HOUR;
   if(today&&evs.length&&some){const e=Math.min(...evs);if(e<a)a=Math.floor(e/HOUR)*HOUR;if(e-a>(now-a)*.16)a=Math.max(a,K.lead(e,now))}
-  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-(some?60000:20*60000)),b])}/* (never shorter than a minute; twenty while nothing is done) */
+  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-(some?10000:20*60000)),b])}/* (never shorter than ten seconds; twenty minutes while nothing is done) */
  const GAP=tiny?16:26,room=nowX-GAP*(segs.length-1),tl=segs.length-1,Ht=segs[tl][1]-segs[tl][0],Hp=segs.slice(0,tl).reduce((v,[a,b])=>v+(b-a),0);
  const wT=tl&&evs.length?Math.max(room*Ht/(Ht+Hp),room*.5):room*Ht/(Ht+Hp),ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
  const gaps=xs.slice(1).map(v=>v-GAP/2),k=ks[tl];
@@ -132,7 +132,7 @@ G.draw=(M,o)=>{
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
  const histW=!M.young&&nd&&M.people.some(p=>p.hist.some(Boolean))?Math.round(full*Math.min(1,Math.max(nd,2.5)/13)):0,gapW=histW?(tiny?10:narrow?16:30):0;
  const starts=[];for(const p of M.people)for(const s of p.solos)starts.push(s.start);for(const r of M.ropes)starts.push(r.start);
- const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts),from:M.from}),X=c.X,todayX0=c.tx0;
+ const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts),from:M.from,tiny}),X=c.X,todayX0=c.tx0;
 
  /* ---- rows: one even pitch; a word over a group that is set apart ---- */
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
@@ -164,7 +164,8 @@ G.draw=(M,o)=>{
   const ks=Object.keys(known).map(Number).sort((a,b)=>a-b);
   const lane=s=>{if(known[s]!=null)return known[s];let lo=null,hi=null;for(const k of ks){if(k<s)lo=k;else if(hi==null)hi=k}
    if(lo!=null&&hi!=null)return known[lo]+(known[hi]-known[lo])*(s-lo)/(hi-lo);return lo!=null?known[lo]+(s-lo)*P:known[hi]-(hi-s)*P};
-  const members=mem.map(m=>{const n=m.name,p=by[n],rem=keep.has(n)||p.removed&&!m.left;
+  /* (taken out while in it: their strand ends there; a session that had ended before ends as for anyone) */
+  const members=mem.map(m=>{const n=m.name,p=by[n],rem=keep.has(n)||p.removed&&!m.left&&(r.end==null||r.end>=p.removed-MIN);
    const away=!rem&&!m.left&&r.end==null&&!p.online&&p.last!=null?Math.max(todayX0,c.XA(p.last)):null;
    return{name:n,from:Math.max(todayX0,X(n===r.host?r.start:m.joined)),to:rem?null:m.left?X(m.left):r.end!=null?X(r.end):null,
     stop:rem&&p.removed?Math.min(nowX,c.XA(p.removed)):away,row:Y[n]}});
@@ -198,7 +199,7 @@ G.draw=(M,o)=>{
    /* the line of your colour under it: at least 3 px, so that a short hour together is seen at 400 too (the
       prototype's rule), and never past the bead's own end */
    const pe=r.length?Math.max(...r.map(([f,t])=>{const a=Math.max(c.XD(f),xs);return Math.max(c.XD(t),a+HW*.9)})):1e9;
-   for(const[f,t]of p.tog[i]||[]){const a=Math.max(c.XD(f),xs),b=Math.min(Math.max(Math.min(c.XD(t),xl??1e9),a+3),pe);if(b-a<1)continue;gMid.append(D.under(a,b,yh,{M:MH,h:HW,me}))}});
+   for(const[f,t]of p.tog[i]||[]){let a=Math.max(c.XD(f),xs);const b=Math.min(Math.max(Math.min(c.XD(t),xl??1e9),a+3),pe);if(b-a<3)a=b-3;/* (an afternoon together on a phone: the last 3 px of the bead) */if(b<xs+3)continue;gMid.append(D.under(a,b,yh,{M:MH,h:HW,me}))}});
   if(fresh){strand[n]=[];continue}/* someone who has just joined: their thread comes from whoever let them in (below) */
   /* today: a hair that swells over each session's work; your own session is the full thick band */
   const pts=[],x0=Math.max(xs,todayX0-ramp);
@@ -281,13 +282,15 @@ G.draw=(M,o)=>{
 
  /* ---- names of sessions: a braid's above where it begins, large; a strand's just above where it begins ---- */
  const labs=[];
+ /* with a panel open a big title shows its name alone, where the name stands with its line under it (the prototype's) */
+ const lineGap=s=>o.panel&&s.text&&!narrow?21:0;
  const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow&&!o.panel?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
   D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;if(big2)e.dataset.big='1';return e};
- if(!tiny)for(const id in R){const{r,B}=R[id],x=X(r.start),yy=B.laneY(r.host,x+1);const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)}
+ if(!tiny)for(const id in R){const{r,B,members}=R[id],x=X(r.start),on=members.filter(m=>m.from<nowX),hn=on.some(m=>m.name===r.host)?r.host:on[0]?.name;if(hn==null)continue;const yy=B.laneY(hn,x+1);/* (the host may have no row here: taken out, or not shown; a clock set back may put the session after now) */const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)-lineGap(r)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
  /* (a session followed closely on the same strand by another of the same name is named once, by the later) */
  if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(p.solos.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
-  if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5);continue}
+  if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5)-lineGap(s);continue}
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */

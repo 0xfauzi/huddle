@@ -21,7 +21,7 @@ K.dayOf=(days,ms)=>{if(ms<days[0].at)return-1;for(let i=0;i<days.length;i++)if(m
    otherwise never before midnight. And the drawing is the page: today's first work (a session, a join, the team's
    start) stands near the left of today's part, never two hours of empty hair with every strand crowded at now. When
    it all began minutes ago (three sessions since 03:59, at 04:00) the part starts just before it, a clock of minutes. */
-K.lead=(e,now)=>{const MIN=60000,m=K.midnight(now),span=Math.max(MIN,(now-e)*1.16),need=Math.min(e-MIN/4,now-span);
+K.lead=(e,now)=>{const MIN=60000,m=K.midnight(now),span=Math.max(10000,(now-e)*1.05),need=Math.min(e-Math.min(MIN/4,(now-e)*.04),now-span);
  const q=span<12*MIN?0:span<HOUR?5*MIN:span<3*HOUR?15*MIN:HOUR;return q?Math.floor((need-m)/q)*q+m:need};
 K.first=(now,starts=[])=>{const m=K.midnight(now),eve=m-6*HOUR;let t=m+8*HOUR,lo=m,e=null;
  for(const s of starts)if(s>=eve&&s<now)e=e==null?s:Math.min(e,s);
@@ -34,15 +34,18 @@ K.first=(now,starts=[])=>{const m=K.midnight(now),eve=m-6*HOUR;let t=m+8*HOUR,lo
 K.step=(pxh,tiny)=>{const gap=tiny?64:112;if(pxh*.5<gap)return pxh<22?4*HOUR:pxh<(tiny?44:64)?2*HOUR:HOUR;
  for(const s of[1,2,5,10,15,30])if(pxh*s/60>=gap)return s*60000;return HOUR};
 /* The clock from x0 to x1 (x1 is now). o.hist: the width of the 13 days (0: none), o.gap: the gap after them,
-   o.t0: the first moment of today's part, o.from: a team younger than 13 days shows only the days since it began. */
+   o.t0: the first moment of today's part, o.from: a team younger than 13 days shows only the days since it began,
+   o.tiny: a phone's clock, whose past days are too narrow for hours (each bead a morning or an afternoon). */
 K.make=(x0,x1,o={})=>{const now=o.now,all=K.days(now),kept=all.filter(d=>!o.from||d.end>o.from),days=kept.length?kept:all,histW=kept.length?o.hist||0:0,gapW=histW?(o.gap??26):0;
  const units=days.reduce((s,d)=>s+(d.wk?.5:1),0),cell=[];let cx=x0;
  for(const d of days){const w=(d.wk?.5:1)*histW/units;cell.push([cx,cx+w]);cx+=w}
  const T0=o.t0??K.first(now),tx0=x0+histW+gapW,span=Math.max(60000,now-T0);
  /* today: linear in time; anything later than now (a clock set back) sits at now */
  const X=ms=>tx0+(Math.max(T0,Math.min(now,ms))-T0)/span*(x1-tx0);
- /* a past day: its hours from 06:00 to 22:00 across its cell; earlier or later sits at the cell's edge */
- const XD=ms=>{const i=K.dayOf(days,ms);if(i<0)return x0;if(i>12)return x0+histW;const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),u=Math.max(0,Math.min(1,(ms-days[i].at-6*HOUR)/(16*HOUR)));return a+pad+(b-a-2*pad)*u};
+ /* a past day: its hours from 08:00 to 20:00 across its cell, earlier or later at the cell's edge; on a phone a moment
+    before 13:00 at the cell's start and after it at its end, so that a day's work is a bead and not a dot (the
+    prototypes' XD, b-team.js and f-ink.js) */
+ const XD=ms=>{const i=K.dayOf(days,ms);if(i<0)return x0;if(i>12)return x0+histW;const[a,b]=cell[i],pad=Math.min(o.tiny?1.2:1.5,(b-a)/6),h=ms-days[i].at,u=o.tiny?(h<13*HOUR?0:1):Math.max(0,Math.min(1,(h-8*HOUR)/(12*HOUR)));return a+pad+(b-a-2*pad)*u};
  /* any moment: in the days, in the gap (between the last day and today's first hour), or today */
  const XA=ms=>ms>=T0?X(ms):ms>=days[0].at&&histW?(ms>=days[days.length-1].end?x0+histW+gapW/2:XD(ms)):x0;
  return{x0,x1,now,days,cell,histW,gapW,tx0,nowX:x1,gx:x0+histW+gapW/2,T0,X,XD,XA}};

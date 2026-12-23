@@ -207,7 +207,10 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  if(!black.length&&M.young&&ps.length===1&&!ps[0].solos.length){const b=ps[0],mj=M.people.find(p=>p.me)?.joined||0,first=b.joined<=mj,at=first?mj:b.joined,dw=sinceDay(at),when=dw===hm(at)?'':dw==='yesterday'?' yesterday':' on '+dw;
   const shared=M.projs.some(q=>q.people?.some(x=>x.name===b.name));
   /* seen by the one who came in: they joined the founder, not the other way round */
-  return[first?`You joined ${b.name} in ${M.name}${when} at ${hm(at)}.`:`${b.name} joined ${M.name}${when} at ${hm(at)}.`,shared?` Neither of you has a session in Huddle yet.`:' Put the two of you in a project to see each other\u2019s sessions.']}
+  /* what the two did since, as far as it is true: a session together today, one of yours, or none yet */
+  const tog=M.ropes.filter(r=>r.members.some(m=>m.name===b.name)&&r.members.some(m=>m.name===me)).sort((x,y)=>(y.end??M.now)-(x.end??M.now))[0],mine=M.people.find(p=>p.me)?.solos.length;
+  const then=!shared?' Put the two of you in a project to see each other\u2019s sessions.':tog?` You were in ${tog.label} together${tog.end!=null?` until ${hm(tog.end)}`:''}.`:mine?` ${b.name} has no session in Huddle yet.`:' Neither of you has a session in Huddle yet.';
+  return[first?`You joined ${b.name} in ${M.name}${when} at ${hm(at)}.`:`${b.name} joined ${M.name}${when} at ${hm(at)}.`,then]}
  if(!black.length){const here=ps.filter(p=>p.online).length;black.push(grey.shift()||(here?'Nobody else works in your projects right now.':'Everyone else is away.'))}
  return[black.join(' '),grey.length?' '+grey.join(' '):'']}
 
@@ -282,11 +285,9 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
   if(big)D.at(acts,Gr.nameX+21,0,{w:Wd-Gr.nameX-21});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else if(!panel)sec.append(acts);
  sec.append(Gr.stage);
  if(ui.flashWho)Gr.stage.querySelector(`.tm-r[data-who="${CSS.escape(ui.flashWho)}"]`)?.classList.add(ui.flash==='out'?'tg-leave':ui.flash==='join'?'tg-arrive':'tg-none');
- if(panel){Gr.stage.classList.add('tm-dim');
-  /* keep bright what the panel is about: a person's strand, or the held message and both its ends */
-  const hm9=ui.panel==='held'&&ui.held?M.msgs.find(m=>m.held&&m.at===ui.held.at):null,keep=hm9?[hm9.who]:ui.who?[ui.who]:[];
-  for(const e of Gr.svg.querySelectorAll('[data-who]'))if(keep.includes(e.dataset.who))e.classList.add('keep');
-  if(hm9){for(const e of Gr.svg.querySelectorAll('.tm-msg,.tm-blk,.tm-halo'))if(!e.dataset.msg||e.dataset.msg===String(hm9.id))e.classList.add('keep');Gr.stage.querySelector(`.tm-r[data-who="${CSS.escape(hm9.who)}"]`)?.classList.add('keep')}}
+ /* a panel open: the whole drawing steps back, strands, threads and words alike (the prototype's); only the name of
+    the person the panel is about stays in ink (below) */
+ if(panel)Gr.stage.classList.add('tm-dim');
  if(ui.who)Gr.stage.querySelector(`.tm-r[data-who="${CSS.escape(ui.who)}"]`)?.classList.add('keep');
  /* the key, in words, under the days */
  if(Gr.clock.histW&&!panel)sec.append(h('p',{cls:'tm-key'},'Left of the line, the 13 days before today: a bead where someone worked in a project you share, and a line of your colour under it where you were in one session together. Work outside your projects is not shown.'));
