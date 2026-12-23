@@ -1095,6 +1095,10 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(max-width:559px){.cv-det .lnk,.cv-ss .lnk,.cv-bs .lnk,.cv-note .lnk{min-height:44px}.cv-bd{min-height:44px}.cv-nb{min-height:44px}}
 .cv-mini{position:absolute;left:0;top:28px}
 #cover{padding-bottom:24px}
+/* Before today under This week (the cover's entry): its own heading, the sentence, the eight days, the week before */
+.cv-before .cv-bt{margin-top:26px}.cv-before .cv-bt .cv-older{margin-top:10px}
+/* an opened stitch or ask: the words of the turns step back to grey (still readable), their ticks fade */
+.cv-tn.dim{opacity:1}.cv-tn.dim,.cv-tn.dim b,.cv-tn.dim span{color:var(--mid)}
 
 
 /* ---------- one hand (draw.js): the marks are styled by the prototype's own tm- rules above; these few are its additions ---------- */
