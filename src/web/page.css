@@ -660,6 +660,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #map.wide9 #next,#map.wide9 #todo,#map.wide9 #ends{position:sticky;right:0;background:var(--bg);z-index:4}#map.wide9 #ends{top:0}
 #map.wide9 .c.gut{position:sticky;left:0;z-index:3;background:var(--bg)}
 /* a phone: the earlier turns stacked over the newest one */
+#map.ta9 .tf9+.ask,#map.ta9 .tr9+.ask,#map.ta9 .tr9+.tf9+.ask{padding-top:6px}
 #map.tiny .tr9{padding:0 0 22px}#map.tiny .tr9>small{display:block;font-size:13px;color:var(--mid);margin-bottom:12px}#map.tiny .tr9 .phs9{display:flex}
 #map.ta9{grid-template-rows:auto 140px repeat(var(--n),auto) auto auto 1fr}#map.ta9 #next{justify-content:flex-start;padding-top:22px}
 #map.tiny .tf9{align-self:auto;padding:0 0 22px;pointer-events:auto}#map.tiny .tf9 li{white-space:normal}#map.tiny .tf9:not(.open9) li{white-space:nowrap}
@@ -1261,3 +1262,5 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 @media(max-width:560px){#p9 #team .tm-list .nm{min-width:0;position:relative}#p9 #team .tm-list .nm::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:max(100%,44px);transform:translateX(-50%)}}
 .tm-list .row9{margin-top:8px}.tm-list li.tm-lc{border-top:1px solid var(--rule)}
 #halt.fade{opacity:0;transition:opacity .6s}@media(prefers-reduced-motion:reduce){#halt.fade{transition:none}}
+/* the whole file, as a link under the lines (the words, not the code font) */
+.cell .lnk.all9{font:14px/20px Host,system-ui,sans-serif;margin:8px 0 0 54px;color:var(--mid)}
