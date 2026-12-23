@@ -1210,7 +1210,9 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
 /* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */
-.tm-acts.big:not(.nar){flex-wrap:nowrap;justify-content:flex-start;gap:6px 18px}.tm-acts.big .tm-find{flex:0 1 128px;min-width:0}.tm-acts.big:not(.nar)>.lnk{flex:none}
+.tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:flex-end;gap:5px 18px}.tm-acts.big .tm-find{flex:1 1 88px;width:88px;min-width:0;max-width:128px}
+.tm-acts .tm-g{display:contents}.tm-acts.big:not(.nar)>.tm-g{display:flex;gap:18px;align-items:baseline;justify-content:flex-end}
+.tm-acts.big:not(.nar)>.tm-g:first-child{flex:1 0 auto}.tm-acts.big:not(.nar) .lnk{flex:none}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
 .tm-sn span{font-weight:400}
