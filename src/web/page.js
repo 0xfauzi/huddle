@@ -93,7 +93,7 @@ function gone(){if(DOWN)return;DOWN=Date.now();say('Huddle on this computer has 
 /* Huddle came back (stopped.js found it, and this page may reach it again) */
 function back(){RESTARTING=false;if(HUD.resumedAs){ME=HUD.resumedAs.me||ME;HUD.resumedAs=null}DOWN=null;lastView='';streamOn=false;stream();load().then(()=>{HUD.screens[PLACE]?.refresh?.();draw()})}
 let refetchT=0;const refetch=(ms=250)=>{clearTimeout(refetchT);refetchT=setTimeout(load,ms)};
-function got(m){lastBeat=Date.now();if(m.k==='confirm')return confirmNow();if(m.k==='view'){if(PLACE==='team'||PLACE==='rights')HUD.screens[PLACE]?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
+function got(m){lastBeat=Date.now();if(m.k==='confirm')return confirmNow();if(m.k==='foryou')return HUD.told?.got(m);if(m.k==='view'){if(PLACE==='team'||PLACE==='rights')HUD.screens[PLACE]?.refresh?.();return refetch()}if(m.k==='restart'){RESTARTING=true;API.expectRestart(m);HUD.screens.stopped?.restart({code:m.code,answer:m.answer});return}if(m.k==='gone'){LIVE.delete(m.s);return refetch()}if(m.k!=='live')return;
  let L=LIVE.get(m.s);const fresh=!L;if(!L){L={role:m.role,items:[],info:null,ended:false};LIVE.set(m.s,L)}
  L.role=m.role;L.acting=m.acting;L.bound=m.bound;L.ended=m.ended;L.lost=!!m.lost;L.label=m.label||L.label;if(m.info)L.info=m.info;L.not_kept=m.not_kept;
  /* a guest's page: earlier turns came from the host's computer, or what it said of them changed: read the session again */
@@ -915,7 +915,7 @@ document.fonts.ready.then(async()=>{let st=null;try{st=await API.state()}catch(e
  /* before a team too, the page hears Huddle: a restart another page or the command line asks for brings it back */
  if(st&&!st.team){PLACE='start';stream()}
  /* everyone's colour is the one of their place in the team from the first drawing on, never a guess that changes when the team is read */
- else{await Promise.all([load(),API.people().then(t=>HUD.draw.setTeam(t.people)).catch(()=>{})]);stream();if(BOOT.join)joinSession(BOOT.join.host,BOOT.join.session);HUD.screens.team.prime?.()}
+ else{await Promise.all([load(),API.people().then(t=>HUD.draw.setTeam(t.people)).catch(()=>{})]);stream();if(BOOT.join)joinSession(BOOT.join.host,BOOT.join.session);HUD.screens.team.prime?.();HUD.told?.boot(BOOT.go)}
  size1=$('#scroll').clientWidth;ro.observe($('#scroll'));draw()});
 /* the new screens draw again when the width changes */
 new ResizeObserver(()=>{const k=$('#scroll').clientWidth;if(PLACE&&size0!==''&&k!==size0)draw(true);size0=k}).observe(document.body);
