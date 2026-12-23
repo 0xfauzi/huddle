@@ -405,7 +405,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S=CV.size(Wd),Z=SIZES[S.mode],wk=Md.P.kind===
   const nk=Md.unknown&&d+DAY<=Md.kept_from;
   const b=h('button',{cls:'cv-day'+(nk?' nk':''),'aria-label':nk?`${W.dayFull(d)}: not kept on this computer`:`Open ${W.dayFull(d)}`,on:nk?null:()=>o.onDay&&o.onDay(d),disabled:nk?'':null},t,nk&&S.mode==='wide'?h('small',{},'Not kept'):null);
   D.at(b,cl.a,0,{w:Math.max(24,wdth-4)});ax.append(b)});
- else{let pe=-1e9;for(const t of ticks){const x=c.X(t);if(c.nowX!=null&&Math.abs(x-c.nowX)<50)continue;if(x<DX0-1)continue;const a0=x<DX0+20?x:x-21;if(a0<pe+10)continue;pe=a0+42;const e=h('span',{cls:'tm-t'+(x<DX0+20?' st':'')},C.hm(t));D.at(e,x,8);ax.append(e)}
+ else{let pe=-1e9;for(const t of ticks){const x=c.X(t);if(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(t)===C.hm(Md.now)))continue;if(x<DX0-1)continue;const a0=x<DX0+20?x:x-21;if(a0<pe+10)continue;pe=a0+42;const e=h('span',{cls:'tm-t'+(x<DX0+20?' st':'')},C.hm(t));D.at(e,x,8);ax.append(e)}
   if(c.nowX!=null){const e=h('span',{cls:'tm-t now'},C.hm(Md.now));D.at(e,c.nowX,8);ax.append(e)}}
  const side=(x,txt)=>{const w=tw(txt,14,500)+4,e=h('span',{cls:'cv-kl'},txt);D.at(e,x+8+w>PX-6?x-8-w:x+8,AX-2);box.append(e)};
  if(keptX!=null)side(keptX,S.mode==='tiny'?'Kept from here':`Kept from ${W.dw(Md.kept_from)} ${C.hm(Md.kept_from)}`);

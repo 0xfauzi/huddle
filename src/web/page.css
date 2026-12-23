@@ -952,7 +952,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .hd-in{animation:hd-in .9s cubic-bezier(.3,.7,.2,1) backwards}@keyframes hd-in{from{clip-path:inset(-60px 100% -60px -60px)}to{clip-path:inset(-60px -60px -60px -60px)}}
 @media(prefers-reduced-motion:reduce){.hd-in{animation:none!important}}
 /* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
-.cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1}
+.cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1;background:var(--bg);box-shadow:0 0 0 4px var(--bg)}
 .cv-tn>span{display:block}
 .cv-tw{font-size:14px;line-height:20px;color:var(--mid)}.cv-tw b{font-weight:600;color:var(--ink)}
 .cv-ta{font-size:17px;line-height:24px;margin-top:2px;text-wrap:pretty}

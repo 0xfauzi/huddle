@@ -586,7 +586,7 @@ def part_claude():
         P.check("the week, all of it today, is drawn as today: the same asks over their moments",
                 want in t and "Changed lib.rs" in t, t[:1500])
         P.shot("alice", "week")
-        P.click("alice", "You asked Claude Code at", exact=False)
+        P.click("alice", "You asked Claude Code at", loose=True)
         P.see("alice", ask, ms=20000)
         P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
                 P.text("alice")[:1200])
