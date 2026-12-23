@@ -525,6 +525,8 @@ function get(c, url, q) {
     case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
     case '/api/history': return c.history;
     case '/api/health': return health(c, q.peer);
+    // while it checks: twelve steps over the 3 s, as the daemon counts them (Huddle, the relay, each computer, each agent, the rest)
+    case '/api/health/progress': { if (!c.healthSince) return {}; const Q = ['is Huddle running here?', 'can this computer reach relay.acme.dev?', 'can this computer reach bob-mbp?', 'can this computer reach bob-studio?', 'can this computer reach carol-linux?', 'can this computer reach eli-laptop?', 'can this computer reach dana-desktop?', 'does Claude Code have Huddle?', 'does Codex have Huddle?', 'have the agents reached Huddle?', 'can Huddle\u2019s window open here?', 'is Huddle\u2019s folder in order?'], done = Math.min(11, Math.floor((Date.now() - c.healthSince) / 250)); return { done, all: 12, now: Q[done] }; }
     case '/api/projects': return { projects: t.projects.filter(p => !p.archived && p.people.includes(P)).map(p => ({ id: p.name, name: p.name, repos: p.repos, people: Object.fromEntries(p.people.map(n => [n, active(person(t, n) || { machines: [] }).map(m => m.name)])), admins: p.admins, owner: p.owner, mine: true, left_out: p.left_out, keys: {} })), repos_seen_here: ['acme/payments', 'acme/billing', 'acme/web', `acme/${BAD}`] };
     case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
     case '/api/approvals': return { inbound: [], outbound: [] };
@@ -740,7 +742,7 @@ function serve(port) {
         const r = req.method === 'POST' ? (u.pathname.startsWith('/api/team/') && u.pathname !== '/api/team/days' ? teamPost(c, u.pathname.slice(10), JSON.parse(body || '{}')) : post(c, u.pathname, JSON.parse(body || '{}'))) : get(c, u.pathname, q);
         if (r == null) { res.writeHead(404); return res.end(); }
         // checking again takes a moment, as the daemon's checks do (it reaches teammates' computers): the page shows it checking
-        if (u.pathname === '/api/health' && (c.healthAsked = (c.healthAsked || 0) + 1) > 1) return setTimeout(() => json(r), 1500);
+        if (u.pathname === '/api/health' && (c.healthAsked = (c.healthAsked || 0) + 1) > 1) { c.healthSince = Date.now(); return setTimeout(() => { c.healthSince = null; json(r); }, 3000); }
         return json(r);
       } catch (e) { console.error(e); res.writeHead(500); res.end(); }
     });

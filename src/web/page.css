@@ -375,7 +375,9 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .tm-dl{font-size:13px;fill:var(--mid);font-family:Host,sans-serif}.tm-dl.now{fill:var(--ink);font-weight:600}
 .tm-pl{font-size:17px;line-height:24px;margin:10px 0 0;text-wrap:pretty}
 .tm-key{margin:6px 0 0;font-size:14px;line-height:20px;color:var(--mid);max-width:58ch;text-wrap:pretty}
-.tm-top.tm-col{flex-direction:column;gap:26px}.tm-top.tm-col .tm-waits{width:auto}
+.tm-top.tm-col{flex-direction:column;gap:26px}.tm-top.tm-col .tm-waits{width:auto;flex-direction:row;flex-wrap:wrap;gap:18px 36px}
+/* (with a panel open the two waits stand side by side under the headline, as the prototype's: the drawing stays up) */
+.tm-top.tm-col .tm-wait{flex:0 1 340px;min-width:0}.tm-top.tm-col .tm-wmore{flex-basis:100%}
 .held9{font-size:21px;line-height:29px;margin:18px 0 10px;overflow-wrap:anywhere}.held9 p{margin:0 0 8px}
 .strip9{min-height:62px}
 .fd9{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;margin-top:34px;max-width:1100px}
@@ -456,6 +458,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 #start .link9.one{font-size:15px;line-height:22px;word-break:normal;white-space:nowrap;overflow:hidden;max-width:100%}
 /* the four words: one tight group under Someone new */
 #start .lk9 .code9b.w{margin:8px 0 10px}#start .lk9 .code9b.w+.say{margin-top:0}
+/* None yet: its sentence stands as far under the options as the prototype's */
+#start .ra9f>.say:first-child{margin-top:4px}
 /* words for one's own other computer: this computer's name under the sentence, its caption close under the field */
 #start .mc9 .cap{display:block;margin-top:6px}
 .jn-key,.jn-cmp{position:absolute;margin:0}.row9.jn-b{margin-top:0}.jn-cmp{z-index:1}.jn-touch{fill:var(--bg);stroke-width:2}
@@ -1223,6 +1227,22 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* a folder's path is typed in mono; what to type is said in words */
 .fold9 input.f9{font:15px/21px Host,system-ui,sans-serif;margin-top:10px;max-width:420px}
 .fold9 .sent2.m9t{margin-top:14px}
+/* the head on This computer: the team in ink and its count grey, as on every screen */
+#plist button.c9h b{color:var(--ink)}#plist button.c9h span{color:var(--mid)}
+/* a choice opened in a sentence: the others on their own line under it, underlined; the sentence keeps its period */
+.sent2.c9ol{margin:-6px 0 14px}.sent2.c9ol .opts9{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0}
+.sent2.c9ol .opts9 button{font-size:17px;line-height:28px;text-underline-offset:5px}
+/* what Huddle's window could not do now, in one grey line */
+.say.c9no{margin:6px 0 12px;max-width:620px}.tm-wait .say.c9no{color:var(--invmid)}
+.sent2.c9w{text-wrap:wrap}
+/* a path inside a check's grey line stays in the sentence */
+.hl9 li span span.mono{display:inline;font-size:14.5px}
+/* a question under Less often comes into view with its buttons, clear of the window's edge */
+#comp .less9 .sure{scroll-margin-bottom:28px}
+/* an opened section can stand at the top of the screen, however short */
+#comp .sec9[data-scroll]{min-height:calc(100vh - 110px)}
+/* the folders kept off: the session's arrive form also names a .fold9 (its folded turns); here it is a plain block */
+#comp .fold9{align-self:auto;padding:0;min-width:0}#comp .fold9 .fl .lnk{font-size:16px}#comp .fold9>.row9 .lnk{font-size:15px}
 /* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
 .cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1;background:var(--bg);box-shadow:0 0 0 4px var(--bg)}
 .cv-tn>span{display:block}
@@ -1238,7 +1258,10 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-acts:not(.nar){flex-wrap:nowrap;white-space:nowrap}
 .tm-acts .tm-rest{position:absolute;right:0;bottom:100%;margin-bottom:10px;display:flex;gap:6px 18px;white-space:nowrap}
 .tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
-.tm-acts .tm-find{width:112px}
+.tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
+/* a big team: Find a person at the names' x, the two links at the right margin (the prototype's line), More under them */
+.tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:space-between;gap:6px 16px}
+.tm-acts.big .tm-br{flex-basis:100%;height:0}.tm-acts.big .tm-more{margin-left:auto}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
 .tm-sn span{font-weight:400}
