@@ -93,11 +93,43 @@ D.keep=(root,draw)=>{const m=D.spot(document.activeElement,root);draw();D.again(
 D.again=(m,root)=>{if(!m||root.contains(document.activeElement)&&document.activeElement!==root)return;const n=D.back(m,root);if(n){n.focus({preventScroll:true});if(m.sel&&n.setSelectionRange)try{n.setSelectionRange(...m.sel)}catch(e){}}};
 let opened9=null;
 const near9=(r,ra)=>{if(!r||!ra)return null;const d=x=>{const b=x.getBoundingClientRect();return Math.abs(b.top-ra.top)*4+Math.abs(b.left-ra.left)};return[...r.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled&&x.tabIndex>=0).sort((p,q)=>d(p)-d(q))[0]||null};
+/* GRAFT: draw anew without taking the control that has the keyboard out of the page. A redraw that replaced it made the
+   keyboard leave and come back each time the page heard something (a screen reader read it out again each time), and
+   where the control was drawn only after the screen was placed (Team's list of people), it fell to another control.
+   The new drawing goes in; the focused control is moved into the place of its twin there (by its key, its id, else
+   what it is and says, a time or count in its words aside) and takes the twin's attributes, words and handlers; a
+   field keeps its caret and what is typed. A twin drawn later in the same redraw is waited for, the control set
+   aside out of the flow until then. Where the browser cannot move an element and keep its focus, the elements around
+   it are kept instead. lost() runs when the control has no twin any more (pressed, gone with its panel). */
+const LOOSE9=g=>g.replace(/\d+/g,'#'),ON9=['onclick','oninput','onkeydown','onkeyup','onchange','onfocus','onblur','onpointerdown','onmousedown','onmouseenter','onmouseleave','onpaste','onscroll','onsubmit'],FIELD9=/^(INPUT|TEXTAREA|SELECT)$/;
+const desc9=(a,root)=>{const F=[...root.querySelectorAll(FOC)],s=SIG(a),l=LOOSE9(s);return{k:a.dataset?.k||null,id:a.id||null,tag:a.tagName,s,l,n:F.filter(x=>SIG(x)===s).indexOf(a),ln:F.filter(x=>LOOSE9(SIG(x))===l).indexOf(a)}};
+const find9=(m,all)=>{const one=(L,i)=>L.filter(x=>x.tagName===m.tag)[Math.max(0,i)]||L.find(x=>x.tagName===m.tag)||null;let t=null;
+ if(m.k)t=one(all(`[data-k="${CSS.escape(m.k)}"]`),0);if(!t&&m.id)t=one(all('#'+CSS.escape(m.id)),0);if(t)return t;
+ const F=all(FOC);return one(F.filter(x=>SIG(x)===m.s),m.n)||one(F.filter(x=>LOOSE9(SIG(x))===m.l),m.ln)};
+const like9=(a,n,inner)=>{for(const x of[...a.attributes])if(!n.hasAttribute(x.name))a.removeAttribute(x.name);for(const x of n.attributes)if(a.getAttribute(x.name)!==x.value){/* (a style through the CSSOM, which the page's rules allow) */if(x.name==='style')a.style.cssText=n.style.cssText;else a.setAttribute(x.name,x.value)}
+ /* a field keeps its own handlers (they read the field itself) and what is typed in it */if(FIELD9.test(a.tagName))return;for(const p of ON9)if(a[p]!==n[p])a[p]=n[p];if(inner)a.replaceChildren(...n.childNodes)};
+D.graft=(root,nodes,lost)=>{nodes=nodes.flat(9).filter(x=>x!=null&&x!==false);const a=document.activeElement;
+ if(!a||a===root||!root.contains(a)){root.replaceChildren(...nodes);return false}
+ const m=desc9(a,root),inNew=s=>nodes.flatMap(n=>n.nodeType!==1?[]:[...(n.matches(s)?[n]:[]),...n.querySelectorAll(s)]),n=find9(m,inNew);
+ if(root.moveBefore){const old=[...root.childNodes],put=t=>{t.parentNode.moveBefore(a,t);t.remove();like9(a,t,true)};root.append(...nodes);
+  try{if(n)put(n);else{const pk=h('div',{css:'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden'});root.append(pk);pk.moveBefore(a,null);
+   queueMicrotask(()=>{/* (a later redraw placed it already, or the screen put the keyboard elsewhere on purpose) */if(!pk.contains(a)||document.activeElement!==a){pk.remove();return}let t=find9(m,s=>[...root.querySelectorAll(s)].filter(x=>!pk.contains(x)));
+    try{if(t)put(t)}catch(e){t=null}pk.remove();if(!t)lost?.()})}}catch(e){}
+  for(const o of old)if(o!==a&&o.isConnected&&o.parentNode===root)o.remove();if(document.activeElement===a)return true;lost?.();return true}
+ if(!n){root.replaceChildren(...nodes);return false}
+ const up=(e,top)=>{const c=[];for(;e&&e!==top;e=e.parentNode)c.push(e);return e===top?c:null},tmp=document.createElement('div');tmp.append(...nodes);const A=up(a,root),B=up(n,tmp);
+ if(!A||!B||A.length!==B.length||A.some((x,i)=>x.tagName!==B[i].tagName)){root.replaceChildren(...tmp.childNodes);return false}
+ for(let i=A.length-1;i>=0;i--){const o=A[i],nw=B[i],P=o.parentNode,kids=[...nw.parentNode.childNodes],at=kids.indexOf(nw);for(const c of[...P.childNodes])if(c!==o)c.remove();o.before(...kids.slice(0,at));o.after(...kids.slice(at+1));like9(o,nw,!i)}
+ return document.activeElement===a};
 D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1,ra=inside?a.getBoundingClientRect():null,box=inside?a.closest('aside[id]')?.id:null;
- root.replaceChildren(...nodes.flat(9).filter(Boolean));let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
+ /* the control and its twin: kept in place (graft); else found again here, now or once the drawing is whole */
+ const again=()=>{let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
+ /* its words hold a time or a count that moved on (4:57 left, 2 more): the same control all the same */
+ if(!n&&sig){const g=LOOSE9(sig),L=[...root.querySelectorAll(FOC)].filter(e=>LOOSE9(SIG(e))===g);n=L[Math.min(Math.max(0,nth),L.length-1)]||null}
  /* the control is gone (pressed, or the screen moved on): the keyboard stays on the page, at the code it asked for, else at the headline */
  if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||/* its words changed (Give became Try again): the control nearest to where it stood, in the same panel */near9(box?root.querySelector('#'+CSS.escape(box)):null,ra)||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
  if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}};
+ if(!D.graft(root,nodes,again))again()};
 D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;
 

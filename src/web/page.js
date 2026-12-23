@@ -526,7 +526,7 @@ function draw0(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$(
     person types, on a busy team or a busy computer, used to drop the rest of what they typed) */
  if(U.level==='project'||!U.sid){const a=document.activeElement,k=a?.dataset?.k,sel=k&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;project(resize);
   /* HUD.nav.wait: the row of what waits, its first button, in sight (tried on each drawing for a few seconds, until the row is there) */
-  if(U.aim){const b=Date.now()-U.aim[1]<6000&&[...$('#proj').querySelectorAll(`section.sess[data-s="${CSS.escape(U.aim[0])}"] .en :is(input,button)`)].find(x=>x.checkVisibility?.()!==false);if(b||Date.now()-U.aim[1]>=6000){U.aim=null;if(b){b.focus({preventScroll:true});b.scrollIntoView({block:'center'});return}}}
+  if(U.aim){const en=$('#proj').querySelector(`section.sess[data-s="${CSS.escape(U.aim[0])}"] .en`),ws=en?[...en.querySelectorAll('.w9a')]:[],wi=U.aim[2]&&en?.dataset.fy?en.dataset.fy.split(' ').indexOf(U.aim[2]):-1,vis=x=>x.checkVisibility?.()!==false,first=r=>r&&[...r.querySelectorAll(':is(input,button)')].find(vis);/* the wait itself (its note, else its first button), never the session's own line above it (Host it) */const b=Date.now()-U.aim[1]<6000&&(first(ws[wi])||first(ws[0])||first(en));if(b||Date.now()-U.aim[1]>=6000){U.aim=null;if(b){b.focus({preventScroll:true});b.scrollIntoView({block:'center'});return}}}
   if(k&&!a.isConnected){const n=$('#proj').querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}return}
  /* a session that is not live, with something of follow.js to do on it (hosted, joined, followed, held up, left over):
     the same drawing, which follow.js feeds with who is in it, who drives, what waits and the column at the right */
@@ -1016,7 +1016,7 @@ function project(resize){const M=$('#map'),V=$('#proj'),was=!M.hidden&&opened&&S
  const pastEl=past.length?h('section',{id:'past'},h('h2',{},'Earlier'),h('ul',{},past.map(x=>{const li=h('li',{cls:'was','data-s':x.id},h('b',{},lab(x)),h('span',{},/* as the prototype: "Changed api.md and errors.md", or the ask */x.line?.kind==='files'?'Changed '+list(bases(x.line.text.split(', ').slice(0,3))):marked(x.line?.text||'')),h('span',{},`${x.person===ME?'You':x.person}, ${dayWord(x.start)}, ${hm(x.start)} to ${hm(x.end)}`));li.style.setProperty('--who',col(x.person));return li}))):null;if(pastEl)pastEl.style.margin=`0 ${pad+(sm||!U.side?0:right)}px 0 ${pad}px`;
  const stray=wait.filter(w=>!w.session||!sess(w.session)).map(w=>[w,waitFor(w,null)]).filter(q=>q[1]);/* waits, but no strand here is its own */
  const strayEl=stray.length?h('section',{id:'stray','aria-label':'Waits for you'},stray.map(([w,e])=>h('div',{cls:'en','data-w':1,'data-fy':w.kind==='held'?'held:'+String(w.from).split('/')[0]:w.kind==='asked'?'shown:'+w.id:`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`},e.flat(3).filter(Boolean)))):null;if(strayEl)strayEl.style.margin=`0 ${pad}px 20px`;
- /* the keyboard keeps its place across the redraw: found again once the day's own additions (day.js, write.js) are in */const fk9=HUD.draw.spot(document.activeElement,V);V.replaceChildren(...[who,strayEl,sm&&U.side?.w9?sd:null,n?cv:none,sm&&U.side?.w9?null:sd,pastEl].filter(Boolean))/* narrow: Write stands above the day it dims */;
+ /* the keyboard keeps its place across the redraw: found again once the day's own additions (day.js, write.js) are in */const fk9=HUD.draw.spot(document.activeElement,V);HUD.draw.graft(V,[who,strayEl,sm&&U.side?.w9?sd:null,n?cv:none,sm&&U.side?.w9?null:sd,pastEl])/* narrow: Write stands above the day it dims */;
  /* the hours stand clear: no row's words climb onto the clock (a name above its strand at the left would cover 09:00). Everything
     under the clock moves down as one when the first words would stand closer than design10's gap under the hour labels */
  if(n&&!sm){const c0=cv.getBoundingClientRect().top,ax=Math.max(0,...[...cv.querySelectorAll(':scope>.hr,:scope>.nw b')].map(e=>e.getBoundingClientRect().bottom-c0)),
@@ -1084,7 +1084,7 @@ HUD.nav={
     keyboard on the row's first button */
  /* join a teammate's live session from anywhere on the page (a Join where the row's own is covered) */
  join(host,label){PLACE=null;return joinSession(host,label)},
- wait(id){const ps=VIEW?PROJ():[],s=VIEW?.sessions.find(x=>x.id===id),P=ps.find(p=>p.sessions.some(x=>x.id===id))||ps.find(p=>s?.projects?.includes(p.name));PLACE=null;if(P)U.proj=P.name;U.level='project';U.side=null;U.aim=[id,Date.now()];$('#scroll').scrollTop=0;draw();refetch(0)},
+ wait(id,key){const ps=VIEW?PROJ():[],s=VIEW?.sessions.find(x=>x.id===id),P=ps.find(p=>p.sessions.some(x=>x.id===id))||ps.find(p=>s?.projects?.includes(p.name));PLACE=null;if(P)U.proj=P.name;U.level='project';U.side=null;U.aim=[id,Date.now(),key||null];$('#scroll').scrollTop=0;draw();refetch(0)},
  /* the team is known: names get their colours in the order the Team drawing shows them */
  colours(order){TEAMORDER=order||null;colours()},
  setMe(m){ME=m||ME},
