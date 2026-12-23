@@ -686,19 +686,92 @@ def part_nowindow():
     return P
 
 
+def team_world(RT, name, people):
+    """A world of page_r_team.py in this story's own folder (TeamWorld's /tmp/rt-NAME is for worlds kept open to look
+    at)."""
+    class Own(RT.TeamWorld):
+        def __init__(self):
+            page_day.World.__init__(self, name, people)
+            self.pages, self.person = {}, {w: w.rstrip("2") for w in people}
+    return Own()
+
+
+# a control focused on Team, then the page drawn again four times: the same element keeps the keyboard, and no
+# focusin fires (a screen reader would read it again each time). Every visible control in the drawing and the list of
+# people is tried; [label, held, focusins] for each.
+FOCUS_JS = """(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const seen = new Set(), out = [];
+  const all = () => [...document.querySelectorAll('#p9 button, #p9 a[href], #p9 [tabindex="0"]')]
+    .filter(e => e.offsetParent && !e.closest('[aria-hidden="true"]') && e.tabIndex >= 0);
+  for (let i = 0; i < 24; i++) {
+    const e0 = all()[i]; if (!e0) break;
+    const key = (e0.getAttribute('aria-label') || e0.innerText || '').trim().replace(/\\s+/g, ' ');
+    if (!key || seen.has(key)) continue; seen.add(key);
+    e0.focus(); if (document.activeElement !== e0) continue;
+    let fi = 0; const on = () => fi++; document.addEventListener('focusin', on, true);
+    for (let i = 0; i < 4; i++) { HUD.core.redraw(); await sleep(250); }
+    document.removeEventListener('focusin', on, true);
+    out.push([key.slice(0, 40), document.activeElement === e0 && e0.isConnected, fi]);
+  }
+  document.activeElement?.blur?.();
+  return out;
+})()"""
+
+
+def part_five():
+    """alice's Team in the five world of page_r_team.py (bob drives her retry-timeouts-claude, carol watches, dana is
+    away, eli works in faster-ci): a redraw keeps the keyboard where it is (LEAD 9, keyboard.json 0); a file changed in
+    two sessions names who changed it, and the team's button says its name whole (keyboard.json 17); a right given while
+    a person's panel is open shows there within seconds, named as the window named the session (newcomers.json 6)."""
+    import page_r_team as RT
+    people, build = RT.WORLDS["five"]
+    W = team_world(RT, "five", people)
+    try:
+        info = build(W) or {}
+        W.open_huddle("alice")
+        W.click("alice", "Team", exact=True)
+        W.see("alice", "Invite someone")
+        held = W.do("alice", "eval", js=FOCUS_JS)
+        W.check("Team: each control keeps the keyboard while the page is drawn again",
+                held and len(held) >= 8 and all(ok and n == 0 for _, ok, n in held), held)
+        st = W.do("alice", "eval", js="[...document.querySelectorAll('#team .tm-fl')].map(e=>e.innerText.replace(/\\s+/g,' '))")
+        W.check("Team: a file changed in two sessions says who changed it",
+                st and any(re.search(r"changed by (you|\w+) and (you|\w+)", x) for x in st)
+                and not any("changed by both" in x for x in st), st)
+        W.check("Team: the team's button says its name whole",
+                W.B("count", "alice", role="button", name="acme, 5 people, 4 here", exact=True).get("value") == 1)
+        t = W.text("alice")
+        W.check("Team: eli's session that is only quiet is not said to have ended (LEAD 10)",
+                re.search(r"faster-ci quiet since \d\d:\d\d", t) and not re.search(r"faster-ci ended", t), t[:1500])
+        W.shot("alice", "team")
+        # carol's panel open; alice gives carol approve over the session from her page's route, as Give does
+        W.click("alice", "carol", exact=True)
+        W.see("alice", "carol may, in your sessions")
+        r = W.page("alice").post("/api/rights/give", {"to": "carol", "right": "approve", "project": "api",
+                                                      "minutes": 60, "session": info["live"]})
+        W.check("alice gave carol approve over retry-timeouts-claude",
+                (W.page("alice").window(r) or {}).get("state") == "confirmed", r)
+        rows = until(lambda: (lambda v: v if any("Approve commands" in x for x in v) else None)(
+            W.do("alice", "eval", js="[...document.querySelectorAll('#side9 li')].map(e=>e.innerText.replace(/\\s+/g,' '))") or []), 20)
+        W.check("the open panel shows the right within seconds, named as the window named the session",
+                rows and any("Approve commands retry-timeouts-claude in api" in x for x in rows), rows)
+        W.shot("alice", "carol-rights")
+    except Exception as e:
+        traceback.print_exc()
+        W.check("the five part ran to its end", False, e)
+    finally:
+        W.finish()
+    return W
+
+
 def part_evening():
     """The morning after (evening.json 1, DECISIONS 10). bob joined acme yesterday at 18:00; at 18:40 he started a live
     session from his page and alice joined it, until he ended it at 18:47. This morning both Team pages say when they
     were in it together, and neither says that nobody had a session, of the two of them or of alice alone. The days
     before today are what Huddle kept (GET /api/team/days), not the page's own memory."""
     import page_r_team as RT
-
-    class Evening(RT.TeamWorld):
-        def __init__(self, people):
-            # in this story's own folder (TeamWorld's /tmp/rt-NAME is for worlds kept open to look at)
-            page_day.World.__init__(self, "evening", people)
-            self.pages, self.person = {}, {w: w for w in people}
-    W = Evening({"alice": "alice-laptop", "bob": "bob-xps"})
+    W = team_world(RT, "evening", {"alice": "alice-laptop", "bob": "bob-xps"})
     # the world's day is yesterday until the night passes (its views are read from that day's midnight)
     W.today -= RT.DAY
     try:
@@ -762,7 +835,7 @@ def part_evening():
     return W
 
 
-PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening}
+PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five}
 
 
 if __name__ == "__main__":
