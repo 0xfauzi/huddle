@@ -33,7 +33,7 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
 
 /* ---------- what Huddle says, read into the drawing's model ---------- */
 /* when, in words: 13:40 today, yesterday 17:30, friday 16:10, then 14 Dec */
-const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?`yesterday ${hm(ms)}`:d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'}):D.day(ms)};
+const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?`yesterday ${hm(ms)}`:d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'})+' '+hm(ms):D.day(ms)};
 const sinceDay=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?'yesterday':d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'}):D.day(ms)};
 /* a session's or person's name never breaks at its hyphen */
 /* (a non-breaking hyphen: a span that may not break would also change where the headline balances its lines) */
@@ -143,7 +143,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  /* a team's first days: when each came in, as long as no one shares a session yet */
  else if(M.young&&p.joined&&p.online&&!M.ropes.length&&!fresh){const dw=sinceDay(p.joined),when=dw===hm(p.joined)?'':dw==='yesterday'?'yesterday ':'on '+dw+' ';d=p.me?`started ${M.name} ${when}at ${hm(p.joined)}`:`joined ${when}at ${hm(p.joined)}`;dt='here'}
  else if(live.length){const L=live[live.length-1];d=`alone since ${hm(L.start)}`;dt='alone'}
- else if(!p.online){d=p.last?`away since ${since(p.last)}`:'away';dt=p.last?`away ${sinceDay(p.last)}`:'away'}
+ else if(!p.online){/* a big team sets them under the word Away: the line says since when */const under=big&&!p.solos.length&&!M.ropes.some(q=>q.members.some(m=>m.name===p.name));d=p.last?`${under?'':'away '}since ${since(p.last)}`:'away';dt=p.last?`away ${sinceDay(p.last)}`:'away'}
  else if(fresh){d='joined just now';dt='new'}
   else if(p.solos.length){const s=p.solos[p.solos.length-1];d=big?`online${on.length===1?', on '+on[0].name:''}`:`here, ${s.label} ended ${hm(s.end)}`;dt='here'}
  else{d=big&&on.length===1?`on ${on[0].name}`:'here';dt='here'}
