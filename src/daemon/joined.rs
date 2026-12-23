@@ -732,10 +732,18 @@ impl Daemon {
                 return false;
             }
             let g = h.guests.remove(peer).expect("checked above");
-            let before = h.waiting.len();
+            let gone: Vec<String> =
+                h.waiting.iter().filter(|w| w.signed.by == *peer).map(|w| w.signed.body.id.clone()).collect();
             h.waiting.retain(|w| w.signed.by != *peer);
-            let dropped = before - h.waiting.len();
+            let dropped = gone.len();
             let view = tell.map(|why| self.view_closed(h, why));
+            // Dropped, not answered: sent again (a guest whose link closed sends again what had no answer, once it
+            // joins again), each goes through every check once more. Seen on a link that closed under it (a computer
+            // that woke handles what the old link still held, then sees it close), it was refused as already
+            // received and lost.
+            for id in &gone {
+                st.seen.remove(id);
+            }
             let mut note = format!("{} {what}", g.person);
             if dropped > 0 {
                 note.push_str(&format!(": {dropped} waiting input{} dropped", if dropped == 1 { "" } else { "s" }));
@@ -2007,6 +2015,29 @@ pub(crate) mod tests {
         assert!(take_sent(&w.a, &w.b.key.public()).is_empty());
     }
 
+
+    /// A race seen with real daemons under load (page_back.py asleep): alice's computer wakes, takes bob's suggestion
+    /// from the link that was open before, then sees that link close, which drops it. bob's Huddle joins again and sends
+    /// what had no answer: it must wait for alice, not be refused as already received.
+    #[tokio::test]
+    async fn an_input_dropped_with_a_closed_link_is_taken_when_sent_again() {
+        let w = world();
+        let g = grant(&w, "bob");
+        hosting(&w);
+        bob_joins(&w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+        let s = input(&w, &w.b.key, "bob", &g, "are you there?");
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s.clone(), "are you there?".into());
+        assert_eq!(waiting(&w).len(), 1);
+        w.a.joined_link_closed(&w.b.key.public(), A_LINK);
+        assert_eq!(waiting(&w).len(), 0);
+        bob_joins(&w).await.unwrap();
+        take_sent(&w.a, &w.b.key.public());
+        w.a.take_guest_send(w.b.key.public(), A_LINK, s, "are you there?".into());
+        let r = receipts(&take_sent(&w.a, &w.b.key.public()));
+        assert_eq!(r.iter().map(|(_, s, _)| s.as_str()).collect::<Vec<_>>(), ["queued"], "{r:?}");
+        assert_eq!(waiting(&w).len(), 1);
+    }
     #[tokio::test]
     async fn a_replayed_or_stale_input_is_refused() {
         let w = world();

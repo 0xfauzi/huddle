@@ -538,7 +538,7 @@ try:
     check("statusline: who joined, and that alice drives", until(
         lambda: status_is("huddle: on | bob, carol joined | you drive"), 20), str(statusline()))
     out = pass_to("bob", "--direct", "--for", "30m")
-    m = re.search(r"bob drives \S+ now \(direct\), under drive grant ([0-9A-Z]{26})", out)
+    m = re.search(r"bob drives .+? now \(direct\), under drive grant ([0-9A-Z]{26})", out)
     check("1. alice makes bob the driver, direct, in the window", m is not None, out)
     drive30 = m.group(1) if m else "?"
     check("bob's view says he drives, direct", until(lambda: view("h1-bob").get("you") == "driver"
@@ -580,7 +580,7 @@ try:
         r.get("state") == "queued" for r in receipts_for("h1-bob", MARK["D2"])), 20), str(rows("h1-bob", "row")[-5:]))
     out = cli("alice", "take")
     check("4. huddle take needs no window and drops the waiting prompt",
-          re.search(r"You drive \S+ again: bob can no longer send prompts into it\. 1 waiting prompt\(s\) dropped\.", out)
+          re.search(r"You drive .+? again: bob can no longer send prompts into it\. 1 waiting prompt\(s\) dropped\.", out)
           is not None, out)
     check("and says the running turn ends after its next tool call", "ends after its next tool call" in out, out)
     check("the turn halts with Huddle's reason", until(lambda: any(
@@ -598,7 +598,7 @@ try:
     # 4b. As a real Claude Code 2.1.353 session did: no Stop hook after the halt. alice passes the right again; bob's
     # prompt goes in without waiting for a prompt of alice's, and its frame says the right was passed again.
     out = pass_to("bob", "--direct")
-    check("4b. alice passes to bob again, direct, after the halt", re.search(r"bob drives \S+ now \(direct\)", out)
+    check("4b. alice passes to bob again, direct, after the halt", re.search(r"bob drives .+? now \(direct\)", out)
           is not None, out)
     check("bob's view says he drives again", until(lambda: view("h1-bob").get("you") == "driver", 20))
     type_into("h1-bob", f":p RUN: echo three {MARK['D3']}")
@@ -651,7 +651,7 @@ try:
     # 5. bob drives (forward this time) when alice's daemon restarts.
     out = pass_to("bob")
     check("alice passes to bob again, under his live drive grant",
-          re.search(rf"bob drives \S+ now \(forward\), under drive grant {drive30}", out) is not None, out)
+          re.search(rf"bob drives .+? now \(forward\), under drive grant {drive30}", out) is not None, out)
     check("bob's view says he drives", until(lambda: view("h1-bob").get("you") == "driver", 20))
     cli("alice", "stop")
     check("5. alice's daemon stopping tells bob to join again", until(lambda: any(
@@ -664,7 +664,7 @@ try:
     # 6. forward mode, then take --revoke, then a grant that ends by itself.
     check("batch 2: alice hosts, bob joins", hosting("h2", "bob"), text_of(os.path.join(D, "h2.out")))
     out = pass_to("bob")
-    check("6. alice passes to bob, forward", re.search(r"bob drives \S+ now \(forward\)", out) is not None, out)
+    check("6. alice passes to bob, forward", re.search(r"bob drives .+? now \(forward\)", out) is not None, out)
     check("bob's view says he drives, forward", until(lambda: view("h2-bob").get("you") == "driver"
                                                       and view("h2-bob").get("mode") == "forward", 20))
     type_into("h2-bob", f":p {MARK['F1']}")
