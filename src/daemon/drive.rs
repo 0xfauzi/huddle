@@ -231,6 +231,7 @@ impl Daemon {
         minutes: u64,
         direct: bool,
         codex_gate: Option<String>,
+        from_page: bool,
     ) -> Result<ConfirmStarted> {
         let person = person.trim().to_string();
         let (id, label) = self.hosted_one(session)?;
@@ -331,15 +332,17 @@ impl Daemon {
         {
             body.push_str(&format!("\n\nEach prompt will be {note}."));
         }
-        body.push_str(&if page {
-            "\n\nTake it back at once from the page (no window).".to_string()
+        // Asked on the page (or for a session the page hosts): the window names the page, never a command.
+        let on_page = page || from_page;
+        body.push_str(&if on_page {
+            "\n\nTake it back at once on Huddle's page (no window).".to_string()
         } else {
             format!("\n\nTake it back at once with `{CLI} take` (no window).")
         });
         let text = ConfirmText {
             action: format!("Make {person} the driver of {label}"),
             body,
-            command: if page {
+            command: if on_page {
                 super::confirm::ON_THE_PAGE.to_string()
             } else {
                 format!("{CLI} pass {person}{}", if direct { " --direct" } else { "" })
@@ -1439,7 +1442,7 @@ mod tests {
 
     async fn pass_in_window(w: &World, person: &str, direct: bool, typed: &str) -> (ConfirmStatus, ConfirmText) {
         let (t, shown) = at_the_screen(&w.a);
-        let started = w.a.pass(person, None, 60, direct, None).unwrap();
+        let started = w.a.pass(person, None, 60, direct, None, false).unwrap();
         *t.lock().unwrap() = if typed.is_empty() { started.code.clone() } else { typed.into() };
         let status = w.a.confirm_wait(&started.ticket, 10).await.unwrap();
         let text = shown.lock().unwrap().clone().unwrap();
@@ -1451,7 +1454,7 @@ mod tests {
         let w = world();
         grant(&w, "bob");
         hosting(&w);
-        let e = w.a.pass("bob", None, 60, false, None).unwrap_err().to_string();
+        let e = w.a.pass("bob", None, 60, false, None, false).unwrap_err().to_string();
         assert_eq!(e, format!("bob has not joined web-1: bob runs `{CLI} join-session alice/web-1` first."));
         bob_joins(&w).await.unwrap();
         // Cancelled in the window: nothing changes.
@@ -1510,7 +1513,7 @@ mod tests {
         for (agent, name) in [("gemini", "Gemini CLI"), ("copilot", "Copilot"), ("cursor", "Cursor"), ("grok", "Grok")]
         {
             w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = agent.into();
-            let e = w.a.pass("bob", None, 60, true, None).unwrap_err().to_string();
+            let e = w.a.pass("bob", None, 60, true, None, false).unwrap_err().to_string();
             assert_eq!(
                 e,
                 format!(
@@ -1532,9 +1535,9 @@ mod tests {
         assert!(body.contains("UNVERIFIED: whether it can answer Codex's approval prompts"), "{body}");
         // An Antigravity CLI conversation (no App hooks seen for it): forward mode only.
         w.a.joined.lock().unwrap().hosted.get_mut(&w.id).unwrap().agent = "antigravity".into();
-        let e = w.a.pass("bob", None, 60, true, None).unwrap_err().to_string();
+        let e = w.a.pass("bob", None, 60, true, None, false).unwrap_err().to_string();
         assert!(e.starts_with("no documented way to put a prompt into a running Antigravity CLI session"), "{e}");
-        assert!(w.a.pass("bob", None, 60, false, None).is_ok());
+        assert!(w.a.pass("bob", None, 60, false, None, false).is_ok());
     }
 
     /// The Codex session `key` runs here, in this process as far as the daemon can tell.

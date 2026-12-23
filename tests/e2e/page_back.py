@@ -347,7 +347,9 @@ def part_typing():
         code = S.checkout(P, "alice")
         PS.project_cli(P, code)
         P.open_huddle("alice")
-        P.see("alice", "New session", ms=30000)
+        # nothing ran in api yet: the day offers Start a session, which opens the New session row
+        P.click("alice", "Start a session", ms=30000)
+        P.see("alice", "New session", ms=10000)
         P.click("alice", "a folder")
         P.see("alice", "Check it", ms=20000)
         # the page redraws every 40 ms while the field has the focus (a view that changes, many times over)
@@ -510,8 +512,10 @@ if __name__ == "__main__":
         t.join()
     res = [r for P in out.values() if P for r in P.results]
     bad = [n for n, ok in res if not ok]
-    print(f"\n{len(res) - len(bad)}/{len(res)} checks passed" + (f"; failed: {bad}" if bad else ""), flush=True)
-    if not bad:
+    stopped = [n for n in names if not out.get(n)]  # an unknown part, or one that stopped with an error before its checks
+    print(f"\n{len(res) - len(bad)}/{len(res)} checks passed" + (f"; failed: {bad}" if bad else "")
+          + (f"; did not run: {stopped}" if stopped else ""), flush=True)
+    if not bad and not stopped:
         import shutil
         shutil.rmtree(S.TOP, ignore_errors=True)
-    sys.exit(1 if bad else 0)
+    sys.exit(1 if bad or stopped else 0)

@@ -2576,8 +2576,9 @@ impl Daemon {
             Err(e) => {
                 // A start that failed, or is still starting.
                 {
-                    let l = self.live.lock().unwrap();
+                    // Resolved before the lock: resolving a name can read the sessions' view, which takes it too.
                     let id = sel.and_then(|s| self.resolve_session(s).ok()).map(|r| r.1);
+                    let l = self.live.lock().unwrap();
                     if let Some(why) = id.as_ref().and_then(|i| l.failed.get(i)) {
                         let item = Item { seq: 1, at: now(), event: Event::Ended { why: why.clone(), reopen: None } };
                         return Ok(LivePage {
@@ -2676,6 +2677,18 @@ impl Daemon {
         sel: Option<String>,
         action: Action,
     ) -> Result<LiveActed> {
+        self.live_act_on(conn, sel, action, false).await
+    }
+
+    /// `live_act`, saying whether it came from Huddle's page (`page`): a window it opens then names the page, never a
+    /// command.
+    pub(super) async fn live_act_on(
+        self: &Arc<Self>,
+        conn: u64,
+        sel: Option<String>,
+        action: Action,
+        page: bool,
+    ) -> Result<LiveActed> {
         let said = |s: String| Ok(LiveActed { said: s, confirm: None });
         let host = self.live_host_run(sel.as_deref());
         let run = match host {
@@ -2697,7 +2710,13 @@ impl Daemon {
                         }
                         let r = self.guest_send(&text, role)?;
                         // Said on a page: the row's note carries the input's short id, which no page shows.
-                        let host = r.note.rsplit(" is on its way to ").next().unwrap_or_default().to_string();
+                        let host = r
+                            .note
+                            .rsplit(" is on its way to ")
+                            .next()
+                            .unwrap_or_default()
+                            .trim_end_matches('.')
+                            .to_string();
                         said(format!("Your {} is on its way to {host}.", role.noun()))
                     }
                     Action::Stop => said(self.live_guest_stop()?),
@@ -2731,7 +2750,7 @@ impl Daemon {
             Action::Stop => said(self.live_stop(&run, None)?),
             Action::Pass { person } => {
                 self.live_pass_refresh(&run.session).await;
-                let c = self.pass(&person, Some(&run.session), 60, true, None)?;
+                let c = self.pass(&person, Some(&run.session), 60, true, None, page)?;
                 Ok(LiveActed {
                     said: format!("Confirm in the window huddle opened. {person} cannot drive until you do."),
                     confirm: Some(c),
@@ -2847,17 +2866,23 @@ impl Daemon {
             }
             self.take(Some(&run.session), false)?;
         }
+        // Said as it is: in at once when the agent is idle and nothing waits before it, else after what runs.
+        let at_once;
         {
             let mut st = run.st.lock().unwrap();
             if st.queue.len() >= live::MAX_HOST_QUEUE {
                 bail!("{} of your prompts are waiting already.", live::MAX_HOST_QUEUE);
             }
+            at_once = st.idle() && st.queue.is_empty();
             st.queue.push_back(Queued { text: text.clone(), shown: text, suggested_by: None });
             st.guest_drove = false;
             st.self_stopped = false;
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
+        if at_once {
+            return Ok(format!("Sent to {}.", run.agent_name()));
+        }
         Ok(format!("Queued: it goes in when {} is idle.", run.agent_name()))
     }
 
@@ -2885,13 +2910,19 @@ impl Daemon {
         // checks the guest's join and grant, takes it off the waiting list and tells the guest
         self.turn(code, None)?;
         let prompt = crate::render::guest_sent_text(&input, &text);
+        let guest = input.guest.clone();
+        let at_once;
         {
             let mut st = run.st.lock().unwrap();
+            at_once = st.idle() && st.queue.is_empty();
             st.queue.push_back(Queued { text: prompt, shown: text, suggested_by: Some(input.guest) });
             self.live_info(run, &mut st);
         }
         self.live_kick(&run.session);
-        Ok(format!("Sent: it goes in when {} is idle.", run.agent_name()))
+        if at_once {
+            return Ok(format!("{guest}\u{2019}s suggestion is sent to {}.", run.agent_name()));
+        }
+        Ok(format!("Sent: {guest}\u{2019}s suggestion goes in when {} is idle.", run.agent_name()))
     }
 
     /// The host's answer to a permission request: only while it waits, for the hash shown, at least

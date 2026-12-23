@@ -293,7 +293,12 @@ G.draw=(M,o)=>{
  const past=(id,x0,x)=>{const o2=ownerOf(id);if(!o2||o2.rope)return x0;const q=strand[o2.who]||[];
   const at=q.reduce((u,v)=>Math.abs(v.x-x0)<Math.abs(u.x-x0)?v:u,q[0]);if(!at||at.w>=SW-.01)return x0;
   const f=q.find(v=>v.x>x0&&v.x<=x&&v.w>=SW-.01);return f?f.x+1.5:x0};
- for(const l of M.msgs){const x1=level(l.from,X(l.at)),x=Math.min(nowX,Math.max(X(l.at),x1+12)),x0=past(l.from,Math.min(x,Math.max(x1,inkFrom(l.from))),x),a=onStrand(l.from,x0),b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+ /* the rings where people joined a session: a line passing over their row steps aside, nearest first, never across one */
+ const joins=Object.values(R).flatMap(({r,B,members})=>members.filter(m=>m.from>X(r.start)+.5&&m.from<nowX).map(m=>({x:m.from,y:B.laneY(m.name,m.from+1)}))),clear=MH.ring+MH.ringW/2+3.5;
+ const hits=(x,lo,hi)=>joins.some(q=>q.y>lo+1&&q.y<hi-1&&Math.abs(q.x-x)<clear);
+ const aside=(x,lo,hi,min=todayX0,max=nowX)=>{if(!hits(x,lo,hi))return x;for(let k=1;k<=40;k++)for(const t of[x+k/2,x-k/2])if(t>=min&&t<=max&&!hits(t,lo,hi))return t;return x};
+ for(const l of M.msgs){const x1=level(l.from,X(l.at)),xa=Math.min(nowX,Math.max(X(l.at),x1+12)),ra=onStrand(l.from,x1),rb=onStrand(l.to,xa),x=ra&&rb?aside(xa,Math.min(ra.y,rb.y),Math.max(ra.y,rb.y),x1+4):xa,x0=past(l.from,Math.min(x,Math.max(x1,inkFrom(l.from))),x),a0=onStrand(l.from,x0),ax=a0&&a0.hw>4?onStrand(l.from,x):null,a=ax?.hw>4?ax:a0,b=onStrand(l.to,x);if(!a||!b||X(l.at)<todayX0)continue;
+  /* (from a wide band the thread stands straight on its edge, so the edge is the one at the thread's own x: a crossing may still be closing at x0) */
   /* (a message sent in a session's first minute, where the strand begins at or after the moment the thread would
      leave it: the thread's foot is set on the strand's first ink, never in the air left of it, and never past the bar) */
   /* the message thread (draw.js): from the edge of the sender's strand to the receiver's; held, a bar across it */
@@ -312,7 +317,7 @@ G.draw=(M,o)=>{
   for(let k=0;k<12&&x==null;k++){const t=g.x1+(k%2?-1:1)*Math.ceil(k/2)*step;if(t<todayX0||t>nowX-2)continue;
    const ps=g.ids.map(id=>onStrand(id,t)).filter(Boolean);if(ps.length<2)continue;
    const lo=Math.min(...ps.map(p=>p.y))-MH.knot-2,hi=Math.max(...ps.map(p=>p.y))+MH.knot+2;
-   if(sx.some(u=>Math.abs(u-t)<step-.5)||bars.some(w=>w.y>=lo&&w.y<=hi&&Math.abs(w.x-t)<MH.knot+w.w/2+3))continue;x=t;on=ps}
+   if(sx.some(u=>Math.abs(u-t)<step-.5)||hits(t,lo,hi)||bars.some(w=>w.y>=lo&&w.y<=hi&&Math.abs(w.x-t)<MH.knot+w.w/2+3))continue;x=t;on=ps}
   if(x==null)continue;sx.push(x);on.sort((a,b)=>a.y-b.y);const ys=[...new Set(on.map(p=>Math.round(p.y*10)/10))];if(ys.length<2)continue;
   for(let k=0;k+1<ys.length;k++)gTop.append(...D.stitch(x,ys[k],ys[k+1],{M:MH}));
   const top=on[0],bot=on[on.length-1];
@@ -351,7 +356,10 @@ G.draw=(M,o)=>{
   /* a name longer than its column is never cut: it takes a second line, broken after a hyphen, a size smaller */
   for(const r of names){const nm=r.querySelector('.nm');if(!nm)continue;const rg=document.createRange();rg.selectNodeContents(nm);if(rg.getBoundingClientRect().width>r.clientWidth+.5)r.classList.add('wrap')}
   /* a phrase that would be cut beside a long name is said shorter, never cut (DECISIONS 14) */
-  for(const r of names){const dd=r.querySelector('.d[data-short]');if(!dd)continue;dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
+  for(const r of names){r.classList.remove('l1w');const dd=r.querySelector('.d[data-short]');if(dd){dd.textContent=dd.dataset.whole;if(dd.scrollWidth>dd.clientWidth+1)dd.textContent=dd.dataset.short}
+   /* and where even the short of it does not fit beside the name, it goes under the name, whole */const d1=r.querySelector('.d');if(d1&&d1.scrollWidth>d1.clientWidth+1)r.classList.add('l1w')}
+  /* the line under a name says as much as the room to the next name holds (one line, or two where there is room), so a row never runs into the one under it */
+  {const rs=[...names].filter(r=>r.offsetParent).sort((a,b)=>a.offsetTop-b.offsetTop);rs.forEach((r,i)=>{const x=r.querySelector(':scope>.x'),l1=r.querySelector('.l1');if(!x||!l1)return;const room=(rs[i+1]?rs[i+1].offsetTop:r.offsetTop+200)-r.offsetTop-l1.offsetHeight-8,lh=parseFloat(getComputedStyle(x).lineHeight)||21;x.style.webkitLineClamp=String(Math.max(1,Math.min(r.classList.contains('last')?3:2,Math.floor(room/lh))))})}
   /* where the one thing to do, shown on hover, would stand over the phrase, the phrase gives way to it whole */
   for(const r of names){const a=r.querySelector('.tm-do'),dd=r.querySelector('.d');if(a&&dd)r.classList.toggle('tight',dd.getBoundingClientRect().right>a.getBoundingClientRect().left-4)}
   for(const n in strand)for(const q of strand[n])obs.push([q.x-.8,q.y-q.w/2-1,q.x+.8,q.y+q.w/2+1]);

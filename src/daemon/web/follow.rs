@@ -748,7 +748,7 @@ impl Daemon {
             }
         }
         self.window_free()?;
-        self.pass(&person, Some(session), minutes.clamp(1, 24 * 60), false, None)
+        self.pass(&person, Some(session), minutes.clamp(1, 24 * 60), false, None, true)
     }
 
     /// Taking the wheel back from the guest who drives `session`, at once.

@@ -25,7 +25,7 @@ gate: he allows, refuses with a note, and lets one time out. Nothing is written 
 `HUDDLE_COVER_SERVE=1 python3 tests/e2e/page_cover.py` builds the week and leaves the daemons running, printing
 how to run each person's commands, until the file it names is deleted (for looking at the page by hand).
 """
-import datetime, json, os, pty, random, re, select, subprocess, sys, threading, time
+import datetime, functools, json, os, pty, random, re, select, shutil, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S  # noqa: E402
@@ -275,7 +275,8 @@ def serve():
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # A sentence that sends a person to a command: a command of Huddle's in backticks, or one to type.
-COMMAND = re.compile(r"`huddle\b|\bhuddle (init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
+# a command is written as typed, in lower case: "bob's Huddle page" is the page, not `huddle page`
+COMMAND = re.compile(r"`huddle\b|(?-i:\bhuddle )(init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
                      r"gate|remove|relay|folder|held|approve|reject|setup|watch|digest|host|join-session|turn|ignore|"
                      r"pass|take|page|live|resume|doctor|stop|project|history|send|listen|status)\b|--force|\bterminal\b",
                      re.I)
@@ -427,14 +428,30 @@ def go(P, who, place):
     zoom = lambda name: P.click(who, name, within="Zoom", withinRole="navigation")
     if place in ("day", "newproj"):
         zoom("Project")
+        # the day whole: the project's panel, open from a row before, is closed
+        if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+            P.click(who, "Close")
+            P.see(who, "Before an agent acts", not_=True, ms=10000)
         if place == "newproj":
             P.click(who, "New project")
-    elif place in ("team", "invite", "person"):
+    elif place == "proj":
+        zoom("Project")
+        # the panel read afresh: closed first when it is open (its button opens and closes it)
+        if P.B("count", who, text="Before an agent acts", exact=True).get("value"):
+            P.click(who, "Close")
+            P.see(who, "Before an agent acts", not_=True, ms=10000)
+        P.click(who, "The project api: people, repositories, rules")
+        P.see(who, "Before an agent acts", ms=20000)
+    elif place in ("team", "invite", "person", "who"):
         zoom("Team")
         if place == "invite":
             P.click(who, "Invite someone")
         if place == "person":
             P.click(who, "bob")
+        if place == "who":
+            if P.B("count", who, role="button", name="More").get("value"):  # once open, it reads Less
+                P.click(who, "More")
+            P.click(who, "Who may do what")
     elif place in ("computer", "more", "record", "health"):
         zoom("Team")
         P.click(who, "This computer")
@@ -468,13 +485,15 @@ def context(t, m):
     return t[max(0, m.start() - 120):m.end() + 80].replace("\n", " / ")
 
 
-def tour(P):
+def tour(P, before=None):
     seen = {}
     for key, walk in rows():
         steps, _, want = walk.partition(" = ")
         place, *clicks = [x.strip() for x in steps.split(" > ")]
         who = "dave" if place == "start" else "alice"
         try:
+            if before and key in before:
+                before[key]()
             go(P, who, place)
             for c in clicks:
                 press(P, who, c)
@@ -490,19 +509,82 @@ def tour(P):
         t = P.text(who)
         seen[walk] = t
         P.check(f"{key}: {walk}", ok, f"{why}\n{t[:1500]}")
-    # the words of every place walked keep the page's rules
-    bad = sorted({context(t, m) for t in seen.values() for m in [COMMAND.search(t)] if m})
+    # rows done by another script's part: the part is there, and it clicks through the page
+    for line in open(os.path.join(ROOT, "docs", "page-coverage.md")):
+        m = re.search(r"\| e2e:(\w+) (\w+) \|\s*$", line)
+        if not m:
+            continue
+        src = text_of(os.path.join(ROOT, "tests", "e2e", m.group(1) + ".py")) or ""
+        body = re.search(rf"^def part_{m.group(2)}\(\):\n(.*?)(?=^def |\Z)", src, re.S | re.M)
+        P.check(f"{line.split('|')[1].strip()}: e2e:{m.group(1)} {m.group(2)} clicks through the page",
+                body and "P.click(" in body.group(1), m.group(0))
+    # the words of every place walked keep the page's rules; the two sentences of the agreed prototypes that name a
+    # terminal because it is the only true way are kept out (as page_story.says_true does)
+    agreed = ("Codex starts in its own terminal: open one in the folder and run codex there.",
+              "Open in a terminal. Type /exit there to go live.")
+    clean = lambda t: functools.reduce(lambda a, x: a.replace(x, ""), agreed, t)
+    bad = sorted({context(t, m) for t in map(clean, seen.values()) for m in [COMMAND.search(t)] if m})
     P.check("no place walked names a command or sends a person to a terminal", not bad, bad)
+
+
+def rights(P, dirs):
+    """What the rows of rights and projects walk past: alice gave bob two rights in api that run now and one she took
+    back, and let carol change the project; bob lets alice approve his commands in api. Each through Huddle's window,
+    as on a terminal. Returns what makes bob's agent ask alice, for the rows of what waits for her."""
+    for args in (("watch-full", "--for", "2h"), ("approve", "--for", "2h"), ("drive", "--for", "1h")):
+        out = P.in_terminal("alice", "grant", "--project", "api", "bob", *args)
+        if "Gave bob" not in out:
+            raise Step(f"alice could not give bob {args[0]}: {out[-400:]}")
+    out = P.in_terminal("alice", "revoke", "--to", "bob", "--right", "drive")
+    if "drive" not in P.cli("alice", "grants", "--all"):
+        raise Step(f"no right taken back today: {out[-400:]}")
+    out = P.in_terminal("alice", "project", "admin", "api", "carol")
+    if not until(lambda: "carol" in P.cli("alice", "project", "--json").split('"admins"')[-1][:200], 20):
+        raise Step(f"carol may not change api: {out[-400:]}")
+    out = P.in_terminal("bob", "grant", "--project", "api", "alice", "approve", "--for", "2h")
+    if "Gave alice" not in out:
+        raise Step(f"bob could not let alice approve: {out[-400:]}")
+    out = P.in_terminal("bob", "gate", "set", "api", "class:shell", "--approver", "alice")
+    if "alice" not in out:
+        raise Step(f"bob could not make his commands wait for alice: {out[-400:]}")
+    asked = []
+
+    def ask():
+        """bob's Claude Code asks to push; it waits for alice (a short wait in this world: asked again for each row,
+        once the one before has ended, so that one request waits)."""
+        for g in asked:
+            g.wait(90)
+        # alice's day no longer shows the one before, so that what she presses is this one
+        go(P, "alice", "day")
+        P.see("alice", "bob asks for your approval", not_=True, ms=30000)
+        p = {"session_id": "bob-0", "cwd": dirs["bob"], "permission_mode": "default", "hook_event_name": "PreToolUse",
+             "tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "tool_use_id": f"toolu_ask{len(asked)}"}
+        g = subprocess.Popen([S.BIN, "gate-hook", "claude-code", "--budget", "60"], env=P.env("bob"),
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        g.stdin.write(json.dumps(p).encode())
+        g.stdin.close()
+        asked.append(g)
+        if not until(lambda: "git push origin main" in P.cli("alice", "approvals"), 20):
+            raise Step("bob's agent's call does not wait for alice")
+        P.see("alice", "bob asks for your approval", ms=20000)
+    return ask, asked
 
 
 def part_tour():
     P = Shifted("tour", {"alice": "mbp", "bob": "xps", "carol": "nuc", "dave": "air"})
     try:
-        world(P)
+        dirs = world(P)
+        ask, asked = rights(P, dirs)
         P.open_huddle("alice")
         P.open_huddle("dave")
         P.see("dave", "Start a team", ms=30000)
-        tour(P)
+        before = {k: ask for k in ("huddle approvals", "huddle approvals refuse", "huddle approvals refuse --note",
+                                   "Approvals: waiting for you; your sessions' requests; refuse with a note")}
+        # the row of turning the rules on again: they are off on alice's computer first, as from her terminal
+        before["huddle gate on"] = lambda: P.in_terminal("alice", "gate", "off")
+        tour(P, before=before)
+        for g in asked:
+            g.wait(90)
         words(P)
     except Step as e:
         P.check("the tour goes on in the page", False, e)
@@ -592,9 +674,12 @@ def part_claude():
         P.check("the week, all of it today, is drawn as today: the same words under the lane's name",
                 want in t and "lib.rs" in t, t[:1500])
         P.shot("alice", "week")
-        # all of it one press away: the lane, then its session
+        # all of it one press away: drawn as today, the lane of one session opens that session, as its name says
+        lane = P.B("eval", "alice", js="[...document.querySelectorAll('button.cv-ln')].map(b=>b.getAttribute('aria-label'))")
+        lane = (lane.get("value") or [""])[0] or ""
+        P.check("the lane's name says what pressing it does", lane.startswith("Your Claude Code, " + want)
+                and lane.endswith("Open the session"), lane)
         P.click("alice", "Your Claude Code, " + want, loose=True)
-        P.click("alice", "Open the session", exact=True)
         P.see("alice", ask, ms=20000)
         P.check("Open the session goes to the session, with what alice asked in it", ask in P.text("alice"),
                 P.text("alice")[:1200])
@@ -637,4 +722,8 @@ if __name__ == "__main__":
         t.join()
     bad = [n for P in done for n, ok in P.results if not ok]
     print(f"{sum(len(P.results) for P in done) - len(bad)} passed, {len(bad)} failed", flush=True)
-    sys.exit(1 if bad else 0)
+    if bad or len(done) < len(want):  # a part that stopped with an error has no results: it failed too
+        sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)

@@ -551,7 +551,7 @@ impl Daemon {
             "machine_key": self.key.public().to_string(),
             "team": team.as_ref().map(|t| t.shown_name()),
             "team_key": team_key,
-            "serve": team_key.as_ref().map(|k| format!("huddle relay serve --team {k}")),
+            "serve": team_key.as_ref().map(|k| crate::relay::serve_line(k, team.as_ref().and_then(|t| t.meta.body.relay.as_deref()))),
         })
     }
 

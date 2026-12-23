@@ -19,7 +19,9 @@ const WEB = process.env.HUDDLE_PAGE_FILES || path.join(__dirname, '..', '..', 's
 const ASSETS = { 'page.css': 'text/css; charset=utf-8', 'host.woff2': 'font/woff2', 'mono.woff2': 'font/woff2', 'hyphen.woff2': 'font/woff2' };
 for (const f of fs.readdirSync(WEB)) if (f.endsWith('.js')) ASSETS[f] = 'text/javascript; charset=utf-8';
 const hex = () => crypto.randomBytes(16).toString('hex');
-const csp = (n) => `default-src 'none'; script-src ${n ? `'nonce-${n}'` : "'none'"}; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+// the tab's icon, as foryou.rs draws it: the strand, with a bar for each thing that waits (none to three)
+const icon = (n) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>.s{stroke:#9a9690}.w{stroke:#111}@media (prefers-color-scheme:dark){.s{stroke:#8d8a85}.w{stroke:#f4f2ee}}</style><g fill="none" stroke-linecap="round"><line class="s" x1="4" y1="16" x2="28" y2="16" stroke-width="5"/>${[...Array(n)].map((_, i) => `<line class="w" x1="${24 - i * 8}" y1="6" x2="${24 - i * 8}" y2="26" stroke-width="4.5"/>`).join('')}</g></svg>`;
+const csp = (n) => `default-src 'none'; script-src ${n ? `'nonce-${n}'` : "'none'"}; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 let AT = null; // the stub's clock: fixed by the harness, so that the page's clock and this one agree
 const now = () => AT ?? Date.now();
@@ -542,6 +544,8 @@ function get(c, url, q) {
     case '/api/settings': { const v = { ...c.settings }; for (const [n, x] of Object.entries(c.people_inbound)) v['inbound.people.' + n] = x; return { values: v, defaults: {}, restart: ['lan', 'port', 'debug_log', 'tray'], pending_restart: [], warning: null, menu_bar: false, file: '~/.config/huddle/config.toml' }; }
     case '/api/agents/files': { const F = { claude: ['updated ~/.claude/settings.json', 'updated ~/.claude.json'], codex: ['updated ~/.codex/config.toml', 'updated ~/.codex/hooks.json'], gemini: ['updated ~/.gemini/settings.json'] }; return { files: Object.fromEntries(c.agents.list.filter(a => a.state === 'found').map(a => [a.id, F[a.id] || ['updated ~/.' + a.id + '/config']])) }; }
     case '/api/agents': return agentsNow(c);
+    // as folder.rs: the folder as this computer names it, and the repository its remote names (none for a plain folder)
+    case '/api/folders/check': { const f = String(q.folder || '').trim(); if (!f) return no('Type a folder.'); const r = c.ran.find(x => x.folder === f); return { path: f, repo: r ? r.repo : null }; }
     case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
     case '/api/history': return c.history;
     case '/api/health': return health(c, q.peer);
@@ -758,6 +762,7 @@ function serve(port) {
         }
         const a = u.pathname.match(/^\/a\/([0-9a-f]{32})\/([\w.]+)$/);
         if (a && ASSETS[a[2]]) return send(200, ASSETS[a[2]], fs.readFileSync(path.join(WEB, a[2])));
+        if (a && /^icon-[0-3]\.svg$/.test(a[2])) return send(200, 'image/svg+xml', icon(+a[2][5])); // as foryou.rs: the tab's icon
         if (c.down) return req.socket.destroy(); // a stopped Huddle does not answer at all: no 503 from someone else
         if (u.pathname === '/resume') { const b = JSON.parse(body || '{}'); if (b.id && !b.code) { if (!c.resumeIds.has(b.id)) { res.writeHead(403); return res.end(); } return json({ answer: c.resumeIds.get(b.id) }); } if (!c.resume.has(b.code)) { res.writeHead(403); return res.end(); } const answer = c.resume.get(b.code); c.resume.delete(b.code); const tok = hex(); c.tokens.add(tok); return json({ token: tok, answer, me: c.person, machine: c.machine }); }
         const tok = req.headers['x-huddle-token'];

@@ -190,6 +190,45 @@ your line runs from the left toward each session's strand and stops where the me
   mailbox (an answer to what they wrote on the page), waits on the page (`view.shown`) until they say they saw it or
   answer it, and shows on the computer's screen as the system's notification where there is one.
 
+## One person writes to another (phase 9)
+
+Two people in a team write to each other as people, not to each other's agents, whether or not anything of theirs runs,
+whether their page is open or not, and with their computer off (then it waits, and the writer sees that).
+
+- **The person's mailbox.** Everyone has one, `<person>/terminal`, on each of their computers (Huddle registers it when
+  it starts). A bare name (`huddle send alice`, send_message to "alice", Write to alice) is that mailbox, never an agent
+  of alice's. Every active member of the team may write there, project or not: it shows on alice's Huddle page and
+  tells nothing of what she works on. An agent's message there is refused where that teammate's agents are refused
+  ("What bob's agents write to you is refused too"); what a person writes there is never held or refused by that rule:
+  holding is about what reaches one's agents, and a message to the person already waits for them, on their page. The
+  person panel says this in one sentence under "Messages from bob's agents".
+- **Two computers, one person.** What is written to alice goes to one of her computers (one that is online, else the
+  one seen last; if all are away, the first one back takes it from the writer's computer), and that computer passes a
+  copy to her others (`Wire::Msg` with `via = "mirror@<from>@<to>"`, between one person's own computers only). Seen or
+  answered on one, the others hear it (`Wire::Fate` `seen` or `replied`) and it stops waiting there; the writer's
+  receipt moves to `seen` or `replied`. A computer that was away gets what it missed when it comes back.
+- **What the writer sees.** The receipt's stage, drawn as Write draws it: a ring (on their Huddle page, not seen yet),
+  a dot (seen at), the answer's mark (answered at), short with their strand a hair (waits on your computer: their
+  computers are away).
+- **One exchange.** "You and alice" on alice's place on Team (the person panel, after what alice may do): what the two
+  wrote to each other, both sides in order, each on its writer's colour rule as Answer quotes a message, the last six
+  with "N earlier"; under each of yours, how far it went; the newest of theirs with Answer and Seen; "Write to alice"
+  under it. It reads `GET /api/write/between`, kept 30 days (`mail_kept`).
+- **Where to write from.** Team: "Write to everyone" (their Huddle pages) and a person's "Write to alice". A teammate's
+  session: its head line says "Write to alice, or to their Claude Code": the person first, the agent second. A guest
+  in one's own live session: "Write to carol" when nothing else waits on them. Each opens Write already pointed at the
+  person's Huddle page ("To alice's Huddle page.").
+- **Where it was written from.** Written from a session or a turn, the message carries that place (`place: {session,
+  turn}`), shown "It points to alice's api-claude. Leave it out" before sending. The reader gets "From your api-claude.
+  Open" (or Join, for a session its host hosts), only where they already see that session; otherwise "bob wrote it
+  from a session you cannot see". Open goes to that turn.
+- **An agent writes to a person.** send_message to a person's name. The page says whose agent wrote it and from which
+  session ("bob's Claude Code in api-claude-2 wrote to you"). The person's answer goes back to that agent on that
+  computer, project or not: the agent chose to write to them (the computer it goes to takes it only as an answer to
+  what that session wrote to that person).
+- **Opening the page.** With nothing else asked for (no notification pressed, no session to join), a page opened while
+  something a person wrote waits opens on Team, where it is answered.
+
 ## Being told what is for you (phase 9)
 
 A person is told what is theirs, wherever they are looking and with the page closed; everything else stays quiet.
@@ -203,9 +242,9 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | --- | --- | --- |
 | Someone wrote to them (their own mailbox, or "show it on their screen") | bob wrote to you; bob's api-claude wrote to you; bob answered you | the message, one line |
 | A session they may watch or drive runs, and waits for them to join | bob lets you watch api-claude (drive) | It runs now on bob's computer. Join it from Huddle's page. |
-| They are asked to approve | bob asks you to approve | bob's session api-claude wants to use Bash. Answer by 14:05. |
+| They are asked to approve | bob asks you to approve | bob's session api-claude wants to run git push. Answer by 14:05. |
 | Their own agent asks for permission in a live session | api-claude asks you | Claude Code wants to use Bash in api-claude. Only you can answer. |
-| The wheel was given to them | bob lets you drive api-claude | You drive now: what you write goes to the agent. |
+| The wheel was given to them | bob lets you drive api-claude | You drive now: what you write goes to Claude Code (the session's agent, by name). |
 | The wheel was taken back (not when they gave it back) | You no longer drive api-claude | bob drives it again. What you write is a suggestion. |
 | A guest came into their live session | alice came into api-claude | alice watches it with you now. |
 | A guest suggests something there and waits | alice suggests something in api-claude | the suggestion, one line |
@@ -214,7 +253,8 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 
 An agent's message is never said to be the person's: it is "bob's api-claude wrote to you". A question an agent asks
 in a live session has its own window, so it is not told again. Many at once are one notification: "Three things for
-you", with the first three titles. Without its words (below): "Something is for you on Huddle's page" or "Three things
+you", with the first three titles; the same title said once with how many ("bob wrote to you, nine times"); a run of one kind from one teammate
+is "bob wrote to you, four times" with the last one's words. Without its words (below): "Something is for you on Huddle's page" or "Three things
 are for you on Huddle's page", with no names.
 
 **Where.**
@@ -231,8 +271,9 @@ are for you on Huddle's page", with no names.
   when it comes, not at its next look. A session that waits for the person to join stands in what waits at the top
   right of Team, "bob lets you watch api-claude. It runs now and waits for you to join." with Join, and as Join on the
   project's day.
-- *A screen reader* says it once, in the words above, through the page's one status line; the wheel and a guest who
-  came are left to the screen that draws them when it is in view, which says them itself. No sound.
+- *A screen reader* says it once, in the words above, through the page's one status line; where the screen in view
+  shows the thing, only its title (the words are there to read). The wheel is left to the session's own page when it
+  is in view, which says "You drive now." itself. No sound.
 
 **Choosing, on This computer.** "What is for you shows on this computer's screen with who and what / without its words
 / not at all." "Quiet for an hour or until tomorrow" (8:00 tomorrow), then "Quiet until 15:20. Show again now". When
@@ -246,9 +287,9 @@ who write to you while it is quiet are told until when" turns it on; as it shows
 Huddle's window. The writer of a message that asked to be shown on the person's screen then reads "bob is quiet
 until 15:20: it waits on their page" in what became of it; without it, "it waits on bob's page".
 
-**Limits, all kinds together.** At most one notification every 5 seconds, at most one naming the same teammate (or the
-same session) a minute, and at most 8 in 10 minutes. What does not fit waits and goes with the next; what waited 10
-minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
+**Limits, all kinds together.** At most one notification every 5 seconds, at most 4 naming the same teammate in a
+minute, and at most 20 in 10 minutes (an evening of two at work stays under it). What does not fit waits and goes
+with the next; what waited 10 minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
 taking back. On a computer with nothing to show notifications with, nothing fails: the page has all of it.
 
 ## Checks

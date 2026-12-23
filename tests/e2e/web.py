@@ -617,7 +617,7 @@ try:
           B.js("bob", "document.body.innerText.slice(0,900)"))
     B.ok("click", "bob", sel=f"#proj [data-s=\"{S}\"] .nm9")
     check("bob sees the session and a box for suggestions",
-          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest'"),
+          B.wait("bob", "!!document.querySelector('#msg')&&document.querySelector('#send').textContent==='Suggest to alice'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
     check("bob joined after it began: his page shows the turn from before he joined", B.wait("bob", has_text(EARLY), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
@@ -730,7 +730,7 @@ try:
     B.ok("type", "bob", sel="#msg", text="draft that must survive")
     B.ok("click", "alice", sel="#take")
     check("alice takes back at once; bob's page says so and keeps what he was writing",
-          B.wait("bob", "document.querySelector('#send')?.textContent==='Suggest'", 15)
+          B.wait("bob", "document.querySelector('#send')?.textContent==='Suggest to alice'", 15)
           and B.js("bob", "document.querySelector('#msg')?.value==='draft that must survive'"),
           B.js("bob", "document.body.innerText.slice(0,900)"))
 
