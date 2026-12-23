@@ -117,12 +117,15 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
    if(r.state==='held'||w==='held')return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${s.person} passed it on at ${t}.`,pl:`${s.person} passed them on at ${t}.`};
    if(w==='offline'&&moved)return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${machineOf(s)} was back at ${t}.`};
    if(w==='inbox')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`,pl:`Each is in its inbox since ${C.hm(r.at)}.`};
+   if(w==='pause'&&!moved)return{stop:'through',end:'ring',kind:'pause',say:'Waits for its next pause.',pl:'Each waits for its next pause.'};
    return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null,pl:ui.fyi?'Each waits for its next pause.':null};
   default:
    if(w==='offline')return{stop:'away',kind:'offline',hair:1,say:s.since?`Waits for ${machineOf(s)}, away since ${D.when(s.since)}.`:`Waits for ${machineOf(s)}, which is away.`};
    if(w==='waits')return{stop:'wait',kind:'waits',hair:1,say:'Waits for its next run.',pl:'Each waits for its next run.'};
+   /* reached by hooks alone (or asked not to wake it): it reads it at its next pause, as the check said before */
+   if(w==='pause'||ui.fyi)return{stop:'through',end:'ring',kind:'pause',say:'Waits for its next pause.',pl:'Each waits for its next pause.'};
    if(w==='inbox'||st==='queued')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`,pl:`Each is in its inbox since ${C.hm(r.at)}.`};
-   return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null,pl:ui.fyi?'Each waits for its next pause.':null}}}
+   return{stop:'through',end:'dot',kind:'given',say:null,pl:null}}}
 /* an answer to what was sent: a message to this person that answers it */
 const answerOf=id=>(C.view()?.messages||[]).find(m=>m.dir==='received'&&m.reply_to===id)||(C.view()?.shown||[]).find(m=>m.reply_to===id&&m.text)&&(x=>({at:x.at,body:x.text,id:x.id}))((C.view()?.shown||[]).find(m=>m.reply_to===id))||null;
 /* the words every row would say, said once over them */
@@ -277,6 +280,9 @@ function toLine(chosen,L){const p=h('p',{cls:'mw9to',id:'mw9who'}),n=chosen.leng
  const pk=picks();if(ui.how==='pages')pk.push(['pages',`${C.list(ui.pages)}\u2019s Huddle page${ui.pages.length>1?'s':''}`]);const cur=pk.find(x=>x[0]===ui.how)||['choose','sessions you choose'];
  p.append(h('span',{cls:'mw9l1'},'To ',D.pick(cur[1],pk,v=>choose(v),'Who gets it'),h('span',{cls:'mw9dot'},'.')),' ');
  if(n&&!chosen.every(s=>s.agent==='person')){const one=n===1,ok1=one&&ui.notifyOk!==false&&chosen[0].agent!=='person';
+  /* waking is offered only where Huddle can wake one of them: an agent reached by hooks alone reads it at its next pause, whatever is chosen (the check says so per row) */
+  const outs0=chosen.map(s=>ui.check?.[s.session]),cant=!ui.fyi&&outs0.every(w=>w&&(w.will==='pause'||w.will==='inbox'));
+  if(cant){if(ok1)p.append(h('span',{cls:'mw9l2'},'It ',D.pick(ui.notify?`also shows on ${whose(chosen[0].person)} screen`:`shows on no one\u2019s screen`,[`shows on no one\u2019s screen`,`also shows on ${whose(chosen[0].person)} screen`],(v,t)=>{ui.notify=/also/.test(t);ui.checkKey='';settle();C.redraw()},'Shown on a screen'),'.'));return p}
   p.append(h('span',{cls:'mw9l2'},'It ',D.pick(ui.fyi?(one?'waits for its next pause':'waits for each one\u2019s next pause'):(one?'wakes the agent':'wakes each agent'),one?['wakes the agent','waits for its next pause']:['wakes each agent','waits for each one\u2019s next pause'],(v,t)=>{ui.fyi=/pause/.test(t);ui.checkKey='';settle();C.redraw()},'How agents get it'),
    ok1?[' and ',D.pick(ui.notify?`also shows on ${whose(chosen[0].person)} screen`:`shows on no one\u2019s screen`,[`shows on no one\u2019s screen`,`also shows on ${whose(chosen[0].person)} screen`],(v,t)=>{ui.notify=/also/.test(t);ui.checkKey='';settle();C.redraw()},'Shown on a screen')]:null,'.'))}
  return p}
@@ -462,6 +468,13 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
   const from1=byAg&&ppl.length===1?`${ppl[0]}\u2019s agent`:from;
   const t=G.length===1?`${from1} wrote to your ${C.list([...new Set(G[0].ws.map(w=>ss.get(w.session)||'session'))])} at ${D.when(G[0].at)}. It is held for you.`:`${cap(words(G.length))} messages from ${from} are held for you, the oldest since ${D.when(old)}.`;
   out.push(h('div',{cls:'tm-wait'},h('p',{},t),D.btn(G.length===1?'Read it':'Read them',o.held,'k s')))}
+ /* a message that waits in a session of yours for your agent to read it (it reads it at its next pause): said here
+    too, so a message to your agent is known on Team as well as on the day; one line for all of them */
+ {const mine=new Map((V.sessions||[]).filter(x=>x.person===C.me()&&(x.live||x.end==null)).map(x=>[x.id,x]));
+  const Q=(V.messages||[]).filter(m=>m.dir==='received'&&m.stage==='waiting'&&mine.has(m.to_session)&&!seenNow.has('q:'+m.id));
+  if(Q.length){const m=Q[Q.length-1],s=mine.get(m.to_session),[who]=String(m.from||'').split('/'),ag=C.agentName(s.agent,1)||'agent';
+   const by=/\/terminal(@|$)/.test(String(m.from))?who:`${who}\u2019s agent`;const t=Q.length===1?`${by} wrote to your ${ag} in ${s.label||'session'} at ${C.hm(m.at)}. It waits there for its next pause.`:`${cap(words(Q.length))} messages wait for your agents to read them, the last from ${who} at ${C.hm(m.at)}.`;
+   out.push(h('div',{cls:'tm-wait'},h('p',{},t),h('div',{cls:'row9 r0'},D.btn('Look at it',()=>HUD.nav.session(s.id),'k s'),D.btn('Seen',()=>{for(const x of Q)seenNow.add('q:'+x.id);C.redraw()},'k s o'))))}}
  out.push(...refusedWaits());return out};
 W.heldCount=()=>(C.view()?.waiting||[]).filter(w=>w.kind==='held').length;
 
