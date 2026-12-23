@@ -649,10 +649,17 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
    under the box, where the names at the strands' ends would stand, with a turn that works as one grey line over it */
 #next .arr9.top9 p{margin:0}#next .arr9.top9 .j9{color:var(--ink);font-weight:600}
 #ends .inses{position:relative;margin-top:4px}#ends .wk9{position:relative;margin:4px 0 0 22px}#map.tiny .wk9{margin-left:0}
-#next .act .key.kw9{font-size:15px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}#map:not(.tiny) #ends .inses,#map:not(.tiny) #ends .wk9{margin-left:0}
+#next .act .key.kw9{font-size:15px;line-height:21px;white-space:normal;min-width:0;text-wrap:pretty}#map:not(.tiny) #ends .inses,#map:not(.tiny) #ends .wk9{margin-left:0}
 /* the send pill reads ready when the box is empty: outlined in ink, never ghosted; a press then puts the keys in the box and says why */
 #next #send.idle{opacity:1;cursor:pointer;background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
 #next #no-send[role=status]{color:var(--mid);font-weight:400}
+/* while the earlier turns come: a place for each, its dot in the colour of who asked it, faint (prototype arrive-getting) */
+.room9 .ph9{padding-right:0}.room9 .ph9 i{width:8px;height:8px;background:var(--who,var(--rule));opacity:var(--o9,1)}.room9 .ph9[style*="--who"]{--o9:.36}
+.room9 .ph9 span{width:min(93px,72%);height:10px}.room9 .ph9 span+span{width:min(69px,52%)}
+/* the earlier turns unfolded: the drawing scrolls sideways under the names' column and the column at the right, which stay */
+#map.wide9 #next,#map.wide9 #todo,#map.wide9 #ends{position:sticky;right:0;background:var(--bg);z-index:4}#map.wide9 #ends{top:0}
+#map.wide9 .c.gut{position:sticky;left:0;z-index:3;background:var(--bg)}
+#map.wide9 .cover9{position:sticky;right:0;background:var(--bg);z-index:3;pointer-events:none;margin-right:-28px}#map.wide9 .cover9.l9{right:auto;left:0;margin:0}#map.wide9 .c.gut{z-index:4}
 
 
 /* ---------- the project day: later additions ---------- */

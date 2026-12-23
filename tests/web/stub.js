@@ -154,6 +154,8 @@ function scenario(name, ports, o = {}) {
 }
 
 /* ---------------- the agreed prototypes' world ---------------- */
+// retry.rs before line 41, as the prototype's File shows its lines 36 to 40 (the lines above them are the stub's own)
+const RETRY_HEAD = ['use std::time::Duration;', '', '/// How long to wait before the next try.', 'pub fn backoff(try_no: u32) -> Duration {', '    Duration::from_secs(2u64.pow(try_no))', '}', '', 'use crate::webhook::Answer;', '', '/// Whether an answer is worth another try.', '/// The caller counts the tries.', '#[must_use]'];
 // scenario('proto', ports, {v}) is the world of design3/full (every screen): v five (the default), first (only alice, her
 // first minutes), two (alice and bob, one morning), twenty, joined (fay just came in), start (port 0 in no team yet),
 // join (port 1, eli-laptop, joins alice's acme), second (port 1, alice-studio-2, joins as alice by four words), other
@@ -308,7 +310,7 @@ function proto8(t, ports, o) {
   const full = T.map((q, i) => {
     const st = HM(q.at), next = T[i + 1], last = !next, ks = Object.keys(q.d);
     const tools = q.did ? q.did.map((d, j) => ({ call: `c${q.id}.${j}`, name: NAME[d[0]], shown: d[1], ok: d[2] === 'failed' ? false : true, at: st + j * 5000 }))
-      : [...q.steps].map((c, j) => ({ call: `c${q.id}.${j}`, name: KIND[c], shown: c === 'o' ? q.ran?.[0] || '' : F[ks[Math.min(j, ks.length - 1)]] || '', ok: c === 'o' && /failed/.test(q.ran?.[1] || '') ? false : true, at: st + j * 5000 }));
+      : [...q.steps].map((c, j) => ({ call: `c${q.id}.${j}`, name: KIND[c], shown: c === 'o' ? q.ran?.[0] || (last ? 'cargo test webhook::retry -- --nocapture' : '') : F[ks[Math.min(j, ks.length - 1)]] || '', ok: c === 'o' && last && !q.ran ? null : c === 'o' && /failed/.test(q.ran?.[1] || '') ? false : true, at: st + j * 5000 }));
     for (const k of ks) W.diffs[`${sid}|${q.id}|${F[k]}`] = { lines: q.d[k].map(l => ({ n: l.n, t: l.t, s: l.s })), cut: false };
     W.firstLines ||= {}; for (const k of ks) W.firstLines[`${sid}|${F[k]}`] ||= q.d[k].filter(l => l.t !== '-' && l.t !== '~').map(l => l.s);
     return { turn: { id: q.id, session: sid, source: q.via || q.by === 'alice' ? 'host' : 'guest', by: q.via || q.by === 'alice' ? null : q.by, suggested_by: q.via ? q.by : null, started_at: st, ended_at: last ? null : Math.min(HM(next.at) - 30000, st + 4 * MIN), how: last ? null : 'done',
@@ -353,7 +355,7 @@ function arrive8(how, rt, sid, people) {
   const turns = TT.map(([by, at, q, said, fs], i) => ({ turn: { id: 100 + i, session: sid, source: by === 'alice' || i === 2 ? 'host' : 'guest', by: by === 'alice' || i === 2 ? null : by, suggested_by: i === 2 ? by : null, started_at: HM(at), ended_at: i < 5 ? HM(TT[i + 1][1]) - 60000 : null, how: i < 5 ? 'done' : null, prompt: q, reply: said, lines: 'remote', snap_ms: null, hidden_files: 0, more_files: 0, more_tools: 0 },
     tools: [], requests: [], files: fs.map(f => ({ path: FL[f], added: 2 + (i + f) % 4, removed: (i + f) % 3 === 0 ? 1 : 0, shape: shp(i, f) })) }));
   const L = turns.at(-1).turn, join = HM('14:20');
-  rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
+  rt.turnBy = turns.map(t => ({ source: t.turn.source, by: t.turn.by, suggested_by: t.turn.suggested_by, files: t.files.length })); rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
   rt.guests = [{ name: 'carol', at: HM('10:12') }, { name: 'bob', at: join }]; rt.drivers = [[HM('13:05'), 'carol'], [HM('14:02'), null]];
   const state = { shared: null, getting: 'getting', none: 'from-now' }[how];
   const notes = { getting: 'Getting the earlier turns from alice\u2019s computer.', 'from-now': 'alice shares this session only from when it went live: earlier turns are not sent.' };
@@ -432,7 +434,7 @@ function view(c, q) {
     const act = {}; for (const a of s.acts) if (a <= now()) { const i = Math.floor((a - s.start) / bucket); act[i] = (act[i] || 0) + 1; }
     return { id: s.id, label: s.label, person: s.person, machine: s.machine, agent: s.agent, repo: s.repo, branch: 'main', projects: s.project ? [s.project] : [], role, mine: s.person === P, start: s.start, end: s.end, last_at: s.end || now(), online: s.online, live: s.live,
       line: s.text ? { kind: s.lineKind ? (inIt ? 'prompt' : s.lineKind) : 'status', text: s.text } : null, bucket_ms: bucket, activity: Object.entries(act).map(([i, n]) => [+i, n]), files: s.files, also_changing: s.also || s.overlaps.map(o => o.file), overlaps: s.overlaps, messages: W.messages.filter(m => m.from_session === s.id || m.to_session === s.id).length,
-      strand: inIt ? { drivers: s.drivers, marks: s.guests.flatMap(g => [{ at: g.at, kind: 'joined', person: g.name }, ...(g.left ? [{ at: g.left, kind: 'left', person: g.name }] : [])]), turns: s.turns.map((a, i) => ({ id: i + 1, source: 'host', by: null, suggested_by: null, at: a, end: a + 4 * MIN, how: 'done', lines: 'counted', files: 1, added: 3, removed: 1, tools: 4, failed: 0 })), older_turns: 0 } : undefined };
+      strand: inIt ? { drivers: s.drivers, marks: s.guests.flatMap(g => [{ at: g.at, kind: 'joined', person: g.name }, ...(g.left ? [{ at: g.left, kind: 'left', person: g.name }] : [])]), turns: s.turns.map((a, i) => ({ id: i + 1, source: 'host', by: null, suggested_by: null, at: a, end: a + 4 * MIN, how: 'done', lines: 'counted', files: 1, added: 3, removed: 1, tools: 4, failed: 0, ...(s.turnBy?.[i] || {}) })), older_turns: 0 } : undefined };
   };
   const v = { person: P, machine: c.machine, now: now(), since, until: now(), keep_days: 30,
     projects: projects.map(p => ({ id: p.name, name: p.name, repos: p.repos, mine: true, live_others: W.sessions.filter(s => s.project === p.name && s.live && s.person !== P).length,
@@ -541,10 +543,11 @@ function get(c, url, q) {
     case '/api/licence': return { text: fs.readFileSync(path.join(WEB, 'OFL.txt'), 'utf8') };
     case '/api/view': return view(c, q);
     case '/api/diff': { const d = W.diffs?.[`${q.session}|${q.turn}|${q.path}`]; if (!d) return no('That turn is not kept here.'); if (!q.whole || q.whole === '0') return d;
-      // the whole file around the change: the lines before it as the file's first turn wrote them (the stub keeps no files)
-      const first = d.lines.find(l => l.t !== '-' && l.t !== '~'); const old = W.firstLines?.[`${q.session}|${q.path}`] || []; const k = first ? old.findIndex(s => s.trim() === first.s.trim()) : -1;
-      const pre = k > 0 ? old.slice(Math.max(0, k - 5), k).map((s, i, a) => ({ n: first.n - a.length + i, t: ' ', s })) : [];
-      return { ...d, lines: [...pre.filter(l => l.n > 0), ...d.lines] }; }
+      // the whole file as the daemon gives it (history.rs turn_diff): every line after the turn, its added ones marked. The stub keeps no
+      // files: the lines before the change are the prototype's own (retry.rs, lines 36 to 40), or what an earlier turn showed of the file
+      const kept = d.lines.filter(l => l.t !== '-' && l.t !== '~'), first = kept[0]?.n || 1, head = q.path.endsWith('retry.rs') ? RETRY_HEAD : (W.firstLines?.[`${q.session}|${q.path}`] || []).filter(x => !kept.some(l => l.s === x));
+      const pre = head.slice(-(first - 1)).map((s0, i, a) => ({ n: first - a.length + i, t: ' ', s: s0 })).filter(l => l.n > 0);
+      return { lines: [...pre, ...kept.map(l => ({ n: l.n, t: l.t, s: l.s }))], cut: false }; }
     // sessions that are not live (docs/page-api.md): what a scenario put in W.hosting[person] and W.follow[person]
     case '/api/hosting': return { ...HOSTING0(), ...(W.hosting?.[P] || {}) };
     case '/api/follow': return W.follow?.[P]?.[q.session] || { error: `${q.person} has not let you watch this session in full, or no longer does.`, why: 'no-grant' };
