@@ -686,14 +686,22 @@ def part_screens():
         label = (api(P, "alice", "view(0)")["view"].get("sessions") or [{}])
         label = next((x.get("label") for x in label if x.get("id") == sid), None) or ""
 
+        # what alice sees before anyone follows: hosting offered
+        go(P, "alice", sid)
+        P.see("alice", "Host it", ms=20000)
+        look(P, "alice", "offer")
         # bob follows it in full, from the page
         go(P, "bob", sid)
         P.click("bob", "Follow it")
         P.see("bob", "Stop following")
         out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
-        P.see("bob", "ls src", ms=30000)
-        P.see("bob", "lib.rs", ms=30000)
+        P.see("bob", "ls src worked", ms=30000)
         look(P, "bob", "follow")
+        # what the command printed is one press away, in the turn, as in a live session
+        P.click("bob", "Turn")
+        P.click("bob", "What it printed")
+        P.see("bob", "lib.rs", ms=10000)
+        go(P, "bob", sid)
         go(P, "alice", sid)
         P.see("alice", "bob follows it in full")
         look(P, "alice", "followed")
@@ -706,6 +714,7 @@ def part_screens():
         go(P, "bob", sid)
         P.click("bob", "Join it")
         P.see("bob", "Your suggestion", ms=20000)
+        look(P, "bob", "joined")
         P.see("alice", "bob joined", ms=20000)
         look(P, "alice", "hosted")
         P.fill("bob", "Your suggestion", "Use the Bash tool to run: ls -a. Then say what is there.")

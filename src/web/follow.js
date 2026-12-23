@@ -130,9 +130,9 @@ function followTurns(F,St){const ev=F.events.filter(e=>e.kind!=='overlap').sort(
   const st=x.steps.length?x.steps:x.ev.map(e=>({at:e.at,tool:e.tool||'Tool',cls:e.class,target:e.target,w:{t:e.target||e.tool||'',out:null}}));
   const T=turn9({at:x.at,by:x.by,via:x.via,run,drv:x.via==='prompt'?x.by:F.person,
    text:x.grey?'':x.q,said:x.reply||'',x:{grey:x.grey&&!x.q,end:x.end}});
-  for(const s of st){const k=kindOf(s.tool,s.cls);T.steps+=k;const bad=/"(is_error|interrupted)"\s*:\s*true/.test(String(s.out0||''));T.did.push([WORD[k]||s.tool,s.w.t||s.target||s.tool,s.w.out!=null?(bad?'failed':'worked'):'',s.w.out,null]);if(k==='o'&&x.steps.length)T.ran=[s.w.t,s.w.out==null?'Ran':bad?'Failed':'Worked',''];
+  for(const s of st){const k=kindOf(s.tool,s.cls);T.steps+=k;const bad=/"(is_error|interrupted)"\s*:\s*true/.test(String(s.out0||''));T.did.push([WORD[k]||s.tool,s.w.t||s.target||s.tool,s.w.out!=null?(bad?'failed':'worked'):'',s.w.out,null]);if(k==='o'&&(x.steps.length||s.w.t&&s.w.t!==s.tool))T.ran=[s.w.t,s.w.out==null?'Ran':bad?'Failed':'Worked',''];
    if(k==='e'&&s.target){const j=fi(s.target);T.n[j]=T.n[j]||{a:0,r:0,bin:false,seen:1}}}
-  if(!T.ran&&T.did.length&&x.steps.length){const d=T.did.at(-1);T.ran=[`${{Read:'Read',Search:'Searched',Web:'Looked up',Edit:'Edited'}[d[0]]||'Used'} ${split(d[1])[1]||d[1]}`,'Did','']}
+  if(!T.ran&&T.did.length&&(x.steps.length||T.did.at(-1)[1]!==T.did.at(-1)[0])){const d=T.did.at(-1);T.ran=[`${{Read:'Read',Search:'Searched',Web:'Looked up',Edit:'Edited'}[d[0]]||'Used'} ${split(d[1])[1]||d[1]}`,'Did','']}
   /* before this page followed: what was done, never what was said */
   if(T.grey){const n=st.length;T.text=n?`${NUM[n]||n} step${n===1?'':'s'}`:'Nothing run';T.said='';T.before=1}
   else if(!T.said&&x.end&&x.end<F.at)T.before=1;
@@ -145,7 +145,7 @@ function followTurns(F,St){const ev=F.events.filter(e=>e.kind!=='overlap').sort(
 /* the host's own session (alice): the turns are this computer's (page.js read them); here only whose each was */
 function hostModel(sid,St){
  const s=sessOf(sid),Hh=hostedOf(sid),Hs=hostableOf(sid),ht=haltOf(sid),lo=leftOf(sid),last=MEM.last.get(sid),now=Date.now(),ag=C.agentName(s?.agent||Hh?.agent||Hs?.agent||lo?.agent);
- {const was=MEM.halt.get(sid);if(ht&&(!was||was.until))MEM.halt.set(sid,{at:ht.at,until:null});else if(!ht&&was&&!was.until)MEM.halt.set(sid,{...was,until:now})}
+ {const was=MEM.halt.get(sid);if(ht&&(!was||was.until))MEM.halt.set(sid,{at:ht.at,until:null});else if(!ht&&was&&!was.until){MEM.halt.set(sid,{...was,until:now});UI.msg.set(sid,{kind:'resumed',at:now})}}
  const live=rowsOf(sid),past=MEM.past.get(sid)||[],rows=Hh||!past.length?live:[...past,...live.filter(x=>!past.some(y=>y.id===x.id&&y.at===x.at))],hostAt=Hh?.since??last?.since??null;
  /* `! huddle turn CODE` brought a teammate's words in: the words go in as the output of a shell line, which is no
     prompt of its own, so the turn that starts as Huddle releases them is theirs, with their words */
@@ -159,7 +159,7 @@ function hostModel(sid,St){
   const nxt=St.turns.find(x=>x.ms>t.ms)?.ms??Infinity,hr=rows.find(r=>r.kind==='halt'&&/ended/.test(r.note||'')&&r.at>=t.ms&&r.at<nxt);
   if(t.did.length&&(hr||t.st==='works'&&hw)){const k=t.did.at(-1);t.st='';t.how='halted';t.ran=[k[1],'Stopped',`Huddle ended this turn after its tool call: you had taken the wheel back.`]}}
  /* let go on: said for ten minutes, also after a reload */
- {const rs=[...rows].reverse().find(r=>r.kind==='halt'&&/resumed/.test(r.note||''));if(rs&&!UI.msg.has(sid)&&now-rs.at<10*MIN)UI.msg.set(sid,{kind:'resumed',at:rs.at})}
+ {const rs=[...rows].reverse().find(r=>r.kind==='halt'&&/resumed/.test(r.note||''));if(rs&&!(UI.msg.get(sid)?.at>=rs.at)&&now-rs.at<10*MIN)UI.msg.set(sid,{kind:'resumed',at:rs.at})}
  /* when hosting ended, and why: the last "hosting ended" row after it began, or the page saw it go */
  const endRow=[...rows].reverse().find(r=>r.kind==='note'&&/^hosting ended/.test(r.note||'')&&(!hostAt||r.at>=hostAt));
  const hostEnd=Hh?null:endRow?endRow.at:MEM.gone.get(sid)||null;
@@ -321,9 +321,9 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
  if(j&&j.joined){
   if(j.host_online===false||M.lost&&!F?.lostAt)return box(hm(M.lost||now),`The link to ${host}\u2019s computer closed.`,[`Nothing new reaches you, and what you write does not reach ${host}. Huddle tries again when you join again.`],btn('Join again',()=>joinIt(M),'k o'));
   return{box:suggestBox(M),err:err?.text}}
- if(j&&j.joined===false&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid)||inOut(sid)?.to)){const at=inOut(sid)?.to||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
+ if(j&&j.joined===false&&!F?.on&&(F?.ended?.why==='hosting'||UI.sent.get('leftAt:'+sid)||inOut(sid)?.to)){const at=inOut(sid)?.to||F?.ended?.at||now,stop=/stopped hosting/.test(j.why||''),may=gotWatch(host,M.s)[0];
   return box(`Since ${hm(at)}`,stop?`${host} stopped hosting ${label}.`:`You are not in ${label} now.`,[stop?`You are no longer in it, and nothing you write reaches ${ag}. What you saw stays on this page until you leave it.${may?' You may still follow it in full.':''}`:String(j.why||'').replace(/^./,c=>c.toUpperCase())+(/\.$/.test(j.why||'')?'':'.'),err?.text],
-   stop&&may&&!F?.on?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()},'k o')]:[may&&!F?.on?lnk('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
+   stop&&may?[lnk('Try to join again',()=>joinIt(M)),btn('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()},'k o')]:[may?lnk('Follow it',()=>{FOL.delete(host+'/'+sid);follow(host,sid);C.redraw()}):null,btn('Join again',()=>joinIt(M),'k o')])}
  if(F){
   if(F.ended)return box(`Since ${hm(F.ended.at)}`,F.ended.why==='taken'?`${host} took back your right to watch in full.`:'You stopped following.',[F.ended.why==='taken'?`You no longer follow ${label}. What you saw stays on this page until you leave it.`:`${host} was told. What you saw stays on this page until you leave it; Huddle does not keep it.`],F.ended.why!=='taken'?btn('Follow it again',()=>{FOL.delete(F.person+'/'+sid);follow(host,sid);C.redraw()},'k o'):null);
   if(F.lostAt)return box(`Since ${hm(F.lostAt)}`,`${host}\u2019s computer does not answer.`,[`It may be asleep. You still follow ${label}: what happens there shows here once it answers again.`],btn('Stop following',()=>unfollow(F),'k o'));

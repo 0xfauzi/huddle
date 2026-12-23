@@ -661,6 +661,8 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* A session that is not live is drawn by the live session's own drawing (page.js); these are the few things it adds. */
 /* notes under the box keep their distance, as the live session's suggestions do */
 .extra>.q+.q{margin-top:20px}
+/* a link that stands alone under the column's words keeps a finger's height at a phone's width */
+@media(max-width:560px){#next.msgs button.lnk{min-height:24px}}
 /* a button that cannot do anything yet: not pressable, and seen to be so */
 .k.idle,.k[disabled]{opacity:.45;cursor:not-allowed}
 /* a turn whose words this page does not have (a teammate's, before it was followed): what was done, in grey */
