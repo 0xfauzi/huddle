@@ -44,6 +44,9 @@ pub(super) const PRUNE_EVERY: Duration = Duration::from_secs(3600);
 const SHAPE_WAIT: Duration = Duration::from_secs(5);
 /// The most earlier turns read for who wrote a line of a whole shape (a choice: each is one diff of one file).
 const WHOLE_TURNS: usize = 8;
+/// Where nothing of the history is kept longer, the messages of this long ago that were never seen or answered still
+/// wait for the person (a choice: a fortnight away is the longest of usual absences).
+const WAITS_BACK_MS: i64 = 14 * 86_400_000;
 
 /// Where a hook's content goes in history: its session and turn, and the tool call it is for.
 #[derive(Debug, Clone, PartialEq)]
@@ -832,9 +835,14 @@ impl Daemon {
             let earlier = g.store.activity_range(earlier_from.min(since), Some(since))?;
             let overlaps = g.store.overlap_range(since, Some(until))?;
             let messages = g.store.mail_kept(since, until, 2000)?;
+            // What waits for the person is chosen by "not seen and not answered", never by the day it was written: what
+            // came before the period may still wait (a message of last night, read in the morning).
+            let wait_from = now - if keep_ms > 0 { keep_ms } else { WAITS_BACK_MS };
+            let older = if wait_from < since { g.store.mail_may_wait(wait_from, since, 200)? } else { Vec::new() };
             let held = g.store.held()?;
-            (events, earlier, overlaps, messages, held)
+            (events, earlier, overlaps, (messages, older), held)
         };
+        let (messages, older) = messages;
         let doing = self.local_doing();
         // By machine and session: an id is the origin's own, so another machine's events never join a session of
         // this person's that has the same id.
@@ -1084,14 +1092,20 @@ impl Daemon {
             let a = crate::render::without_machine(a);
             names.get(a).or_else(|| theirs.get(a)).cloned()
         };
-        let messages: Vec<h::MessageView> = messages
-            .into_iter()
-            .map(|mut m| {
-                m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
-                m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
-                m
-            })
-            .collect();
+        let named = |messages: Vec<h::MessageView>| -> Vec<h::MessageView> {
+            messages
+                .into_iter()
+                .map(|mut m| {
+                    m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
+                    m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
+                    m
+                })
+                .collect()
+        };
+        let messages = named(messages);
+        let mut older = older;
+        self.page_messages_more(&mut older);
+        let older = named(older);
         for s in &mut sessions {
             s.messages = messages
                 .iter()
@@ -1111,7 +1125,11 @@ impl Daemon {
                 at: m.sent_at,
             });
         }
-        let shown = self.shown_waiting(&messages, &names);
+        let shown = if older.is_empty() {
+            self.shown_waiting(&messages, &names)
+        } else {
+            self.shown_waiting(&[older, messages.clone()].concat(), &names)
+        };
         let mut questions: Vec<h::Waiting> = self
             .asks
             .lock()
@@ -1143,7 +1161,7 @@ impl Daemon {
                 // on another person's session.
                 session: sessions.iter().any(|s| s.id == a.session && s.person == a.owner).then_some(a.session),
                 from: format!("{}/{}", a.owner, a.label),
-                text: format!("{}: {}", a.tool, a.summary),
+                text: format!("{}: {}", a.tool, if a.whole.is_empty() { &a.summary } else { &a.whole }),
                 at: a.deadline,
             });
         }
@@ -1185,7 +1203,7 @@ impl Daemon {
             .map(|o| h::GateWait {
                 id: o.id,
                 session: o.session,
-                text: format!("{}: {}", o.tool, o.summary),
+                text: format!("{}: {}", o.tool, if o.whole.is_empty() { &o.summary } else { &o.whole }),
                 at: o.created_at,
                 deadline: o.deadline,
                 approvers: o
@@ -1378,9 +1396,17 @@ impl Daemon {
                     .get(&id)
                     .map(|a| format!("{} asks: {}", a.asker, a.question()))
                     .ok_or_else(|| anyhow!("no question is up for that session now"))?;
+                // The window shows what is confirmed: the question, the answer and the note that goes with it.
+                let yes_no = if approve { "yes" } else { "no" };
+                let note_words = util::one_line(note.trim(), 400);
+                let answer = if note_words.is_empty() {
+                    format!("Your answer: {yes_no}.")
+                } else {
+                    format!("Your answer: {yes_no}, with the note: {note_words}")
+                };
                 let text = super::confirm::ConfirmText {
-                    action: format!("Answer {} to an agent's question", if approve { "yes" } else { "no" }),
-                    body: util::one_line(&question, 600),
+                    action: format!("Answer {yes_no} to an agent's question"),
+                    body: format!("{}\n\n{answer}", util::one_line(&question, 600)),
                     command: super::confirm::ON_THE_PAGE.into(),
                 };
                 let started =

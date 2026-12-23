@@ -55,7 +55,7 @@ impl Daemon {
 }
 
 /// Whether this computer has something to show a notification with.
-fn has_desktop() -> bool {
+pub(super) fn has_desktop() -> bool {
     !cfg!(test) && command("", "").is_some()
 }
 
@@ -218,6 +218,51 @@ fn show_waiting(title: &str, body: &str) -> Waited {
         Ok(_) if !id.trim().is_empty() => Waited::Done,
         Ok(_) => Waited::Failed(err.trim().to_string()),
         Err(e) => Waited::Failed(e.to_string()),
+    }
+}
+
+/// Before Huddle stops: its notification that listens for a press leaves the screen, since nothing would answer a
+/// press on it any more (the page is opened by Huddle). Its notify-send is stopped, and the notification closed by its
+/// id where the bus can be asked (busctl); where it cannot, it goes when it expires.
+pub(super) fn close_waiting() {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let pid = {
+            let mut w = WAITER.lock().unwrap();
+            let pid = w.1;
+            w.0 += 1;
+            w.1 = 0;
+            pid
+        };
+        if pid == 0 {
+            return;
+        }
+        // SAFETY: a plain signal to a process this daemon started.
+        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+        let id_file = crate::paths::home().join("notify-id");
+        let Some(id) = std::fs::read_to_string(id_file).ok().and_then(|s| s.trim().parse::<u32>().ok()) else { return };
+        let Some(busctl) = super::ask::asker_bin("busctl", &["/usr/bin/busctl", "/run/current-system/sw/bin/busctl"])
+        else {
+            return;
+        };
+        let mut cmd = crate::util::no_window(Command::new(busctl));
+        if let Some(bus) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") {
+            cmd.env("DBUS_SESSION_BUS_ADDRESS", bus);
+        }
+        let id = id.to_string();
+        cmd.args(["--user", "--timeout=1", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications"])
+            .args(["org.freedesktop.Notifications", "CloseNotification", "u", id.as_str()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Ok(mut child) = cmd.spawn() {
+            let until = Instant::now() + Duration::from_secs(1);
+            while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 

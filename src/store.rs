@@ -625,10 +625,41 @@ impl Store {
 
     /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
-        let mut st = self.db.prepare_cached(
+        self.mail_kept_where(
             "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
              updated_at FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+            since,
+            until,
+            limit,
+        )
+    }
+
+    /// The messages received from `since` on, before `until`, that may still wait for the person (not held, answered,
+    /// refused or dropped), the newest `limit`, with the messages of this person's they answer: what waits is chosen
+    /// by whether it was seen or answered, never by the day it was written. Oldest first.
+    pub fn mail_may_wait(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
+        let mut v = self.mail_kept_where(
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
+             updated_at FROM mail_kept WHERE sent_at < ?2 AND ((dir = 'received' AND sent_at >= ?1
+             AND stage NOT IN ('held', 'replied', 'refused', 'dropped')) OR (dir = 'sent' AND id IN (SELECT reply_to
+             FROM mail_kept WHERE dir = 'received' AND sent_at >= ?1 AND sent_at < ?2 AND reply_to IS NOT NULL)))
+             ORDER BY sent_at DESC, rowid DESC LIMIT ?3",
+            since,
+            until,
+            limit,
         )?;
+        v.reverse();
+        Ok(v)
+    }
+
+    fn mail_kept_where(
+        &self,
+        sql: &str,
+        since: i64,
+        until: i64,
+        limit: usize,
+    ) -> Result<Vec<crate::history::MessageView>> {
+        let mut st = self.db.prepare_cached(sql)?;
         let rows = st
             .query_map(params![since, until, limit as i64], |r| {
                 Ok(crate::history::MessageView {
@@ -970,8 +1001,10 @@ impl Store {
             "seen" => &["seen", "replied"],
             // Drawn on a Huddle page of theirs: only seen or an answer comes after.
             "shown" => &["shown", "seen", "replied", "handed_to_agent", "rejected"],
+            // Told on their screen (the computer's own notification): drawn on their page, seen or answered after.
+            "told" => &["told", "shown", "seen", "replied", "handed_to_agent", "rejected"],
             "handed_to_agent" => &["handed_to_agent", "replied", "seen"],
-            _ => &["handed_to_agent", "replied", "rejected", "seen", "shown"],
+            _ => &["handed_to_agent", "replied", "rejected", "seen", "shown", "told"],
         };
         let keep = keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
         self.db.execute(

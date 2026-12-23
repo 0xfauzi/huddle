@@ -1384,7 +1384,10 @@ impl Daemon {
     /// `peer` says what became of message `id` it took from here (`Wire::Fate`): only for a message this machine
     /// sent to a session of that machine's person, and only forward (never back from given or answered).
     pub fn fate(&self, peer: &EndpointId, id: &str, stage: &str) {
-        if !matches!(stage, "handed_to_agent" | "held" | "accepted" | "rejected" | "replied" | "seen" | "shown") {
+        if !matches!(
+            stage,
+            "handed_to_agent" | "held" | "accepted" | "rejected" | "replied" | "seen" | "shown" | "told"
+        ) {
             return;
         }
         let Some(person) = self.team_state().and_then(|t| t.member(peer).map(|m| m.person.clone())) else { return };
