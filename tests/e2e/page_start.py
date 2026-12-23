@@ -10,9 +10,11 @@
 - relay: alice starts acme on her own server, a real `huddle relay serve` that serves another team: the page says
   it answered and shows acme's key; once the server serves that key too, acme starts on it.
 - states: a name taken, an old link, four words, a computer already in a team with someone, everyone offline.
-- second: alice's other computer joins with four words from `huddle invite --me`: the page asks the computer that made
-  them while reading (nothing is used) and draws the own-computer form: alice's name fixed, this computer's name in
-  the team, which she changes, and Join as alice; the team then has that computer under alice.
+- second: bob's other computer joins with four words from `huddle invite --me`: the page asks the computer that made
+  them while reading (nothing is used) and draws the own-computer form: bob's name fixed, this computer's name in
+  the team, which he changes, and Join as bob; the team then has that computer under bob. Bob is the second to join
+  acme, so it is drawn in his orange from the moment the words are read, never in the first screen's blue (alice's
+  would hide the difference). The name field on its strand has the strand for its line, focused or not.
 - twowin: two windows of the page on one computer; a team started in one is told as started in the other.
 - nowindow: a workspace (`huddle up`, no screen), opened from its launch page: the page says before anything that
   Huddle's window cannot open there, the agents `huddle up` connected are not asked for again, and the team starts.
@@ -315,34 +317,58 @@ def looks(P, who, name):
 
 
 def part_second():
-    P = Part("second", {"alice": "mbp", "alice2": "studio"})
+    P = Part("second", {"alice": "mbp", "bob": "bob-mbp", "alice2": "studio"})
     try:
-        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json")
-        out = P.cli("alice", "invite", "--me", "--code")
+        link = json.loads(P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json"))["link"]
+        P.cli("bob", "join", link, "--as", "bob", "--no-setup")
+        out = P.cli("bob", "invite", "--me", "--code")
         code = next(iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", out)), None) or next(
-            iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", P.in_terminal("alice", "invite", "--me", "--code"))), None)
+            iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", P.in_terminal("bob", "invite", "--me", "--code"))), None)
         if not code:
             raise Step(f"no words: {out}")
         P.open_huddle("alice2", width=1440)
         P.see("alice2", "Nobody else is here yet.")
+        line = ("(()=>{const f=document.querySelector('[aria-label=\"Your name\"]');f.focus();const sh=getComputedStyle(f).boxShadow;"
+                "f.blur();return [sh,getComputedStyle(f).boxShadow]})()")
+        first = P.do("alice2", "eval", js=line)
         P.click("alice2", "Join a team", loose=True)
+        joinln = P.do("alice2", "eval", js=line)
+        P.do("alice2", "size", width=400, height=900)
+        time.sleep(0.5)
+        narrow = P.do("alice2", "eval", js=line)
+        P.do("alice2", "size", width=1440, height=900)
+        time.sleep(0.5)
+        P.do("alice2", "eval", js="document.querySelector('[aria-label=\"Your name\"]').focus()")
+        looks(P, "alice2", "join-paste-focused")
+        P.check("the name field on its strand has the strand for its line, focused or not, as in the prototype (first, joining, at 1440 and 400)",
+                first == ["none", "none"] and joinln == ["none", "none"] and narrow == ["none", "none"], [first, joinln, narrow])
         P.fill("alice2", "Team link or four words", code)
         P.see("alice2", "Add this computer to acme.", ms=30000)
         form = P.do("alice2", "eval", js="(()=>{const n=document.querySelector('[aria-label=\"Your name\"]');return {name:n&&n.value,fixed:n&&n.disabled,"
                     "pc:document.querySelector('[aria-label=\"This computer\u2019s name\"]')?.value||null}})()") or {}
-        P.check("words for alice's own computers are known while reading: her name fixed, this computer's name offered",
-                form.get("name") == "alice" and form.get("fixed") and form.get("pc") == "studio"
+        P.check("words for bob's own computers are known while reading: his name fixed, this computer's name offered",
+                form.get("name") == "bob" and form.get("fixed") and form.get("pc") == "studio"
                 and "as one more of your computers" in P.text("alice2"), [form, P.text("alice2")[:600]])
+        time.sleep(1.5)
+        hue = P.do("alice2", "eval", js="(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
+                   "const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=4),r=document.querySelector('#sdraw svg circle.tm-ring'),"
+                   "f=document.querySelector('[aria-label=\"This computer\u2019s name\"]'),sh=getComputedStyle(f).boxShadow;"
+                   r"return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:(sh.match(/rgba?\([^)]*\)/)||[''])[0],p1:c('var(--p1)'),p0:c('var(--p0)')}})()") or {}
+        P.check("bob's second computer is drawn in bob's colour (the second to join: orange) before it is in: strand, ring and field line, not the first screen's blue",
+                hue.get("strand") == hue.get("p1") and hue.get("ring") == hue.get("p1") and hue.get("line") == hue.get("p1") and hue.get("p0") != hue.get("p1"), hue)
         P.shot("alice2", "second")
-        P.fill("alice2", "This computer\u2019s name", "alice-studio-2")
-        P.click("alice2", "Join as alice")
+        P.fill("alice2", "This computer\u2019s name", "bob-studio-2")
+        P.click("alice2", "Join as bob")
         P.see("alice2", "This computer is in acme.", ms=90000)
         team = P.cli("alice", "team")
-        P.check("reading the words used nothing: the same words then let the computer in, under alice, by the name given on the page", "alice-studio-2" in team, team)
+        P.check("reading the words used nothing: the same words then let the computer in, under bob, by the name given on the page", "bob-studio-2" in team, team)
+        came = P.do("alice2", "eval", js=CAME) or {}
+        P.check("once in, bob's strand and pin keep the colour they had while joining: no change, since it was known",
+                came.get("strand") == hue.get("p1") and came.get("pin") == hue.get("p1") and came.get("mine") == hue.get("p1"), [came, hue])
         dip = P.do("alice2", "eval", js="(()=>{const me=HUD.state.me,ps=[...document.querySelectorAll('#sdraw path')].filter(e=>e.dataset.who===me),"
                    "s=ps.find(e=>parseFloat(getComputedStyle(e).strokeWidth)>3),b=s.getBBox(),yE=s.getPointAtLength(s.getTotalLength()).y,ls=[...document.querySelectorAll('#sdraw path')].filter(e=>/^M[^CQ]*H[^CQ]*$/.test(e.getAttribute('d'))&&Math.abs(e.getBBox().y-yE)<30),"
                    "ys=ls.map(e=>{const q=e.getBBox();return q.y+q.height/2});return [Math.round(b.y+b.height),ys.length?Math.max(...ys):null,ps.map(e=>e.getAttribute('d').slice(0,40))]})()")
-        P.check("with real data of minutes the new computer's line dips at most the prototype's 8 px under alice's other lines, then rises level into her name",
+        P.check("with real data of minutes the new computer's line dips at most the prototype's 8 px under the person's other lines, then rises level into their name",
                 bool(dip) and dip[1] is not None and dip[0] - dip[1] <= 9.5, dip)
         looks(P, "alice2", "second-done")
         P.says_true("alice2", "the second computer")

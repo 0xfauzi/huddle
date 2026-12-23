@@ -667,8 +667,48 @@ MEASURE = r"""(()=>{const out=[];const D=document.documentElement;if(D.scrollWid
  return [...new Set(out)]})()"""
 
 
+PAUSE = set(filter(None, os.environ.get("HUDDLE_SESSIONS_PAUSE", "").split(",")))
+LAB = os.environ.get("HUDDLE_SESSIONS_LAB")
+
+
+def pause(P, state):
+    """For one who draws these screens: the story stops at `state` (HUDDLE_SESSIONS_PAUSE=halt,taken) with its real
+    daemons running, and runs the browser commands written to LAB/cmd.json ({"who", "c", ...}) until one says "go".
+    The page's files are read again on each reload, so a change to the page is seen at once."""
+    if state not in PAUSE or not LAB:
+        return
+    os.makedirs(LAB, exist_ok=True)
+    with open(os.path.join(LAB, "at"), "w") as f:
+        f.write(state)
+    end, n = time.time() + 3600, 0
+    while time.time() < end:
+        c = os.path.join(LAB, "cmd.json")
+        if not os.path.exists(c):
+            time.sleep(0.3)
+            continue
+        try:
+            m = json.load(open(c))
+        except ValueError:
+            time.sleep(0.2)
+            continue
+        os.remove(c)
+        if m.get("c") == "go":
+            break
+        who, cmd = m.pop("who", "alice"), m.pop("c")
+        try:
+            r = P.B(cmd, who, **m)
+        except Exception as e:  # the lab goes on; the error is the answer
+            r = {"error": str(e)}
+        n += 1
+        with open(os.path.join(LAB, "out.json.tmp"), "w") as f:
+            json.dump(r, f)
+        os.replace(os.path.join(LAB, "out.json.tmp"), os.path.join(LAB, "out.json"))
+    os.remove(os.path.join(LAB, "at"))
+
+
 def look(P, who, state, widths=(1440, 720, 400)):
     """The screen as it is now, at each width, light and dark: measured, and pictured for the owner when asked."""
+    pause(P, state)
     bad = []
     for dark in (False, True):
         P.B("dark", who, dark=dark)
@@ -737,10 +777,13 @@ def part_screens():
         P.click("bob", "Follow it")
         P.see("bob", "Stop following")
         out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
-        # the newest turn stands in full under the rows: the command, how it went, and what it printed, already open
-        P.see("bob", "Hide what it printed", ms=30000)
-        P.see("bob", "lib.rs", ms=5000)
+        # the newest turn's command and how it went stand in What was run, as every turn's; what it printed is one
+        # underlined word after it
+        P.see("bob", "What it printed", ms=30000)
         look(P, "bob", "follow")
+        P.click("bob", "What it printed")
+        P.see("bob", "lib.rs", ms=5000)
+        P.click("bob", "Hide what it printed")
         # in the turn, as in a live session, what it printed is one press away
         P.click("bob", "Turn")
         P.click("bob", "What it printed")

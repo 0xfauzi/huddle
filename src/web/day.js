@@ -22,6 +22,7 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
  /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
+ /* with a panel open the New session row and This week fold away: the day goes straight to Earlier (DECISIONS 24, ?p9=proj-panel) */if(C.side())return;
  const empty=!C.$('#cv',V),past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
  /* This week stays when the seven days had work (sum.js gives nothing when they had none) */const week9=()=>{const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)put(wk)};
  if(empty&&!ui.nsOpen[P.name]){week9();return}if(empty)C.$('.none .row9',V)?.remove();
@@ -48,10 +49,11 @@ function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RA
  const rows=[...by.values()].filter(r=>r.starts.length).map(r=>{const pj=mine.filter(p=>(p.repos||[]).includes(r.n)).map(p=>p.name);return{...r,count:r.starts.length,c:`${C.plural(r.starts.length,'session')} here${pj.length?', in '+C.list(pj):''}`,pj}}).sort((a,b)=>b.last-a.last);
  return{rows:rows.slice(0,8),more:Math.max(0,rows.length-8)}}
 function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz==='tiny',me=C.me(),col=D.col(me),K=HUD.clock,now=Date.now();
- const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:70):W*(mode==='none'?.6:.56))),knot=o.knot||nowX+(narrow?40:110);
+ const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:86):W*(mode==='none'?.6:.56))),/* narrow: the run after the bend is short, so that the S keeps room and is not steeper than a wide one's */knot=o.knot||nowX+(narrow?58:110);
  const c=K.make(labW,nowX,{now,hist:Math.round((nowX-labW)*.45),gap:tiny?10:26,t0:K.first(now,rows.flatMap(r=>r.today.map(t=>t[0])))});
- const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed ones bend onto a row's line (THEME 3): into the new session on a row of its own under the folders;
-    into a project on the middle row's line, or under the only one */below=mode==='project'&&(o.slot||n<2),yP=(below?y0+n*P:y0+Math.ceil((n-1)/2)*P)+(narrow?18:0),Hh=y0+(n-1+(below?1:0))*P+(narrow?40:46);
+ const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed ones bend ONE row down in a soft S and land on that row's line (DECISIONS 23, ?p9=new-session-folder),
+    also from the last row: under the lowest one pressed (the first row while none is) */land=mode==='project'?Math.max(0,...rows.map((r,i)=>r.on?i:0))+1:0,yP=y0+land*P+(narrow?18:0),
+    Hh=Math.max(y0+Math.max(n-1,land)*P+(narrow?40:46),/* the name and its button stand under the strand (make a project, wide) */mode==='project'&&!o.slot&&!narrow?yP+96:0);
  const box=h('div',{cls:'rp9',css:`height:${Hh}px`}),svg=C.sv('svg',{width:W,height:Hh,'aria-hidden':'true',class:'tm-ink'}),gB=C.sv('g',{}),gM=C.sv('g',{}),gT=C.sv('g',{});
  svg.append(gB,gM,gT);box.append(svg);K.axis(box,c,{tiny});K.lines(gB,c,24,Hh-10);
  const ty=i=>y0+i*P+(narrow?18:0);
@@ -66,13 +68,20 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
    if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
   if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
- rows.forEach((r,i)=>{const y=y0+i*P,top=`left:0;top:${y-(narrow?22:23)}px`,lab=[h('b',{cls:'mono',title:r.n.length>25?r.n:null},r.n.length>25?r.n.slice(0,24)+'\u2026':r.n),h('span',{},r.c)];
+ /* narrow: the words over a strand grow upwards from where one line of them ends, so a long name and its count never reach the strand */
+ rows.forEach((r,i)=>{const y=y0+i*P,top=narrow?`left:0;bottom:${Hh-(y-3)}px`:`left:0;top:${y-23}px`,lab=[h('b',{cls:'mono',title:r.n.length>25?r.n:null},r.n.length>25?r.n.slice(0,24)+'\u2026':r.n),h('span',{},r.c)];
   if(mode==='project')box.append(h('button',{cls:'rp9-r'+(r.on?'':' off'),css:top,'aria-pressed':String(!!r.on),'aria-label':r.n.length>25?`${r.n}${r.c?', '+r.c:''}`:null,on:e=>{ui.kb=!e.detail;o.pick?.(r)}},...lab));
   else{box.append(h('div',{cls:'rp9-r',css:top},...lab));
    /* today's sessions stay a press away: each stretch of the strand opens its session */
    for(const[a,b,s]of r.today){const xa=c.X(a),xb=b==null?c.nowX:c.X(b),w=Math.max(16,xb-xa);
     box.append(h('button',{cls:'rp9-s',css:`left:${Math.min(xa,c.nowX-w)}px;top:${ty(i)-11}px;width:${w}px`,'aria-label':`Open ${s.name||s.label||C.agentName?.(s.agent)||'the session'}, from ${C.hm(a)}${b==null?'':' to '+C.hm(b)}`,title:`${s.name||s.label||''} ${C.hm(a)}${b==null?'':' to '+C.hm(b)}`.trim(),on:()=>HUD.nav.session(s.id)}))}}});
- draw();return{box,knot,yP,nowX,Hh,c}}
+ draw();
+ /* no line runs through words: once the words stand, the hour lines break where a row's words cross them (at 400 a count runs over the clock) */
+ requestAnimationFrame(()=>{if(!box.isConnected)return;const b0=svg.getBoundingClientRect(),R=[...box.querySelectorAll('.rp9-r>*')].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left-b0.left-4,r.right-b0.left+4,r.top-b0.top-3,r.bottom-b0.top+3]);
+  for(const l of[...gB.querySelectorAll('line')]){const x=+l.getAttribute('x1'),y1=+l.getAttribute('y1'),y2=+l.getAttribute('y2'),cut=R.filter(r=>r[0]<=x&&x<=r[1]&&r[3]>y1&&r[2]<y2).sort((p,q)=>p[2]-q[2]);if(!cut.length)continue;
+   let y=y1;const out=[];for(const r of cut){if(r[2]>y+2)out.push([y,r[2]]);y=Math.max(y,r[3])}if(y<y2-2)out.push([y,y2]);
+   for(const[a,b]of out){const k=l.cloneNode();k.setAttribute('y1',a);k.setAttribute('y2',b);l.before(k)}l.remove()}});
+ return{box,knot,yP,nowX,Hh,c}}
 /* no project yet: your own sessions on this computer, by repository, and the one that ran last made a project */
 function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),narrow=D.size()!=='wide';
  box.append(h('h1',{cls:'lede'},'You are in no project yet.'));
@@ -94,8 +103,14 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
    one under the other with their words between, and the row says "Also changing" in words. */
 S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
  const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
+ /* the message threads woven before (page.js weave), measured along their paths: a stitch's knot stands 10 px or more
+    from any thread (where one meets a strand above all), and its words stand where no thread passes */
+ const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),near=TP.flat(),
+  clear=(x,a,b)=>near.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
  for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
-  const x=Math.min(nx-6,X(mins(o.at))),a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  let x=Math.min(nx-6,X(mins(o.at)));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  /* a little either way, never past now nor off the strands' ends: the nearest place clear of the threads, else where it was found */
+  {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=nx-6&&clear(x0+d,a,b)){x=x0+d;break}if(clear(x0-d,a,b)){x=x0-d;break}}}
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
@@ -107,7 +122,7 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
  const cvb=box(cv);for(const[lab,x,a,b,h0,l0]of WL){const gaps=lbs.filter(r=>r.left-4<=cvb.left+x&&cvb.left+x<=r.right+4).map(r=>[r.top-cvb.top-4,r.bottom-cvb.top+4]).filter(([u,v])=>v>a&&u<b).sort((p,q)=>p[0]-q[0]);
   if(!gaps.length)continue;let y=a,d='';for(const[u,v]of gaps){if(u>y)d+=`M${x} ${y}V${u}`;y=Math.max(y,v)}if(y<b)d+=`M${x} ${y}V${b}`;h0.setAttribute('d',d||`M${x} ${a}`);l0.setAttribute('d',d||`M${x} ${a}`)}
  /* nor out of the day: where neither side is free along the thread, the knots and the thread say it alone */
- const cb=box(cv),free=l=>{const r=box(l);return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))};
+ const cb=box(cv),free=l=>{const r=box(l),u={left:r.left-cb.left-3,right:r.right-cb.left+3,top:r.top-cb.top-3,bottom:r.bottom-cb.top+3};return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))&&!(u.left<nx&&nx<u.right)&&!TP.some(q=>q.some(p=>p.x>u.left&&p.x<u.right&&p.y>u.top&&p.y<u.bottom))};
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
   for(const y of[(a+b)/2,a+(b-a)/3,b-(b-a)/3]){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
   if(!ok)lab.remove()}};
@@ -146,6 +161,7 @@ function bundle(people,waiting,onPick,can){const Wp=320,rowH=30,yb=people.length
 /* the rules before an agent acts, as a sentence */
 /* the gate's rules (src/gate.rs) as the few sentences the page offers; other rules are shown as they are written */
 const RULES={all:['all'],changes:['writes'],commands:['class:shell'],push:['command:git push']};
+const ONE9={all:1,push:1};
 /* what the rules catch, in the page's words: 'writes' already holds every shell command, edit and tool call that is not a read */
 const ruleKey=rs=>{if(!rs||!rs.length)return'off';if(rs.includes('all'))return'all';if(rs.includes('writes')&&rs.every(r=>r==='writes'||/^(class:(edit|write|shell|mcp|other)|command:)/.test(r)))return'changes';const k=Object.entries(RULES).find(([,v])=>v.length===rs.length&&v.every(x=>rs.includes(x)));return k?k[0]:rs.join(', ')};
 function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g0,tools:ruleKey(g0.rules)},TL={off:'nothing',all:'every tool call',changes:'changes and commands',commands:'commands',push:'git push'};
@@ -157,7 +173,7 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
  const send=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code and the sentence it changes stay in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
  const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
- const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]} wait for ${apw} to say yes, up to ${wt}.`);
+ const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[/* one thing waits, several wait: "git push waits", "commands wait" */ONE9[g.tools]?' waits for ':' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'waits':'wait'} for ${apw} to say yes, up to ${wt}.`);
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
  const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
  /* with no rule, only the sentence and its pick: the line about rules on this computer waits until a rule exists */
@@ -245,25 +261,29 @@ S.refuseBox=w0=>{const who=w0.from.split('/')[0];
  if(RF.focus)requestAnimationFrame(()=>{if(nt.isConnected&&document.activeElement!==nt){nt.focus();nt.setSelectionRange(nt.value.length,nt.value.length)}});
  const go=async()=>{const r=await D.ask('refuse:'+w0.id,API.refuse(w0.id,RF.note.trim()));if(r.ok){RF.said=r.said||`Refused. ${who}\u2019s agent got your note.`;C.say(RF.said);C.redraw();C.refetch(300);setTimeout(()=>{if(RF?.id===w0.id){RF=null;C.redraw()}},8000)}};
  /* design3's refuse: the request as it stood, the note on one line with Refuse and Cancel beside it */
- return[h('b',{},`${who} asks for your approval`),h('span',{cls:'mono'},C.marked(String(w0.text).split('\n')[0])),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()})))]};
+ return[h('b',{},`${who} asks for your approval`),h('span',{cls:'mono'},C.marked(C.cmd9(w0.text))),h('div',{cls:'rf9r'},nt,h('div',{cls:'row9 r0'},D.btn('Refuse',go,'k s'),D.lnk('Cancel',()=>{RF=null;C.redraw()})))]};
 /* a call of yours that waits at the gate (the view's `gates`): for whom, and whether they can answer now. The one named
    first is the first of the project's approvers it waits for; one whose computers Huddle cannot reach is offline */
 S.gateWait=w0=>{/* one asked while their computer was on may have gone since: the team view says who is away now */const away=n=>(C.view()?.projects||[]).some(P=>P.people?.some(q=>q.name===n&&!q.me&&q.online===false)),ap=(w0.approvers||[]).map(a=>a.online&&away(a.name)?{...a,online:false}:a),pol=(PJ?.projects||[]).find(p=>p.people.includes(C.me())&&C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.gate?.approvers||[];
  const rank=a=>{const i=pol.indexOf(a.name);return i<0?99:i},L=[...ap].sort((a,b)=>rank(a)-rank(b)),first=L[0]?.name,off=L.filter(a=>!a.online),on=L.filter(a=>a.online&&a.name!==first);
  const since=a=>a.since?(D.today(a.since)?` since ${C.hm(a.since)}`:` since ${D.day(a.since)}`):'';
  const said=[...off.map(a=>`${a.name} is offline${since(a)}.`),on.length?`${C.list(on.map(a=>a.name))} may answer too.`:'',w0.deadline?`If no one does by ${C.hm(w0.deadline)}, it is refused.`:''].filter(Boolean).join(' ');
- const cmd=String(w0.text).replace(/^Bash: /,'').split('\n')[0];
+ const cmd=C.cmd9(w0.text);
  /* the one named first cannot answer: ask one who can, on their own Huddle page */
  const ask=first&&off.some(a=>a.name===first)&&on[0]&&HUD.screens.write?.toPerson?on[0].name:null,proj=(PJ?.projects||[]).find(p=>C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.name;
  return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};
-HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
+/* the projects this page made, and when: the panel says "Made just now" while one is new (the daemon keeps no time of making) */
+const MADE=new Map();S.madeAt=n=>MADE.get(n)||null;
+HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40):'';NP.repos=new Set(pre?[pre]:[]);NP.auto=!!pre;NP.typed='';NP.err=null;if(!PJ)loadP()},head(){},
  /* design3's "make a project": your repositories on the clock; the pressed ones bend into one strand, the project,
     and its name is typed where that strand runs */
  draw(){const seen=PJ?.repos_seen||[],box=h('div',{cls:'pbox'}),R=ranRows(),narrow=D.size()!=='wide',me=C.me();
   const rows=(R?.rows||[]).filter(r=>!r.folder);for(const r of seen)if(rows.length<8&&!rows.some(x=>x.n===r))rows.push({n:r,c:'Seen on this computer',past:[],today:[],starts:[]});
+  /* as agreed (?p9=proj-new): the repository that ran last is pressed to start with, its strand already in your colour */
+  if(!NP.auto&&!NP.repos.size&&R?.rows){NP.auto=true;if(rows[0])NP.repos.add(rows[0].n)}
   for(const r of rows)r.on=NP.repos.has(r.n);
   const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
   const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});
@@ -280,7 +300,7 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.name=pre?pre.split('
   D.mount(box)}};
 async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.typed.trim();if(t){if(!/^[\w.-]+\/[\w.-]+$/.test(t)){NP.err='A repository is written owner/name.';C.redraw();return}repos.push(t)}
  if(!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(name)){NP.err='A project name is letters, numbers and dashes.';C.redraw();return}if(!repos.length){NP.err='Choose or type at least one repository.';C.redraw();return}
- const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name})}
+ const r=await D.ask('pmake',API.projectCreate(name,repos));if(!r.ok){NP.err=r.error;C.redraw();return}MADE.set(name,Date.now());await loadP();await C.load();HUD.nav.project(name);C.openSide({p9:name})}
 /* what one who may approve in a project approves: what its rules hold for a yes (the prototype's "dana approves pushes") */
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=()=>HUD.nav.place('newproj');
