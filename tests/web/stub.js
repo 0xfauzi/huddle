@@ -222,9 +222,14 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'twenty') {
     const B = PR.big(); hist(B.ppl);
-    for (const p of B.ppl.slice(5)) {
-      const pc = p.pcs[0], off = p.lastDay != null;
-      t.people.push({ name: p.n, joined: nov(p.joined.d - 2), by: 'alice', machines: [mach(pc.n, nov(p.joined.d - 2), 'alice/alice-laptop', { on: !off, seen: off ? DEC(p.last, p.lastDay) : null })] });
+    // Colours go by the order of joining (DECISIONS 1), the prototype's by name: so that alice to eli look as agreed and
+    // gus, ivan and jun take the teal, ochre and olive the prototype gives them, eli joins before the 13 days and the
+    // fifteen after eli, gus, ivan and jun first (their pins fall before the 13 days, as the prototype's November joins).
+    const eli = t.people.find(p => p.name === 'eli'); eli.joined = nov(35); eli.machines[0].joined = nov(35);
+    const first = ['gus', 'ivan', 'jun', 'hana', 'kim'], rank = p => { const i = first.indexOf(p.n); return i < 0 ? 5 + B.ppl.indexOf(p) : i; };
+    for (const p of [...B.ppl.slice(5)].sort((a, b) => rank(a) - rank(b))) {
+      const pc = p.pcs[0], off = p.lastDay != null, j = nov(35) + (1 + rank(p)) * HOUR;
+      t.people.push({ name: p.n, joined: j, by: 'alice', machines: [mach(pc.n, j, 'alice/alice-laptop', { on: !off, seen: off ? DEC(p.last, p.lastDay) : null })] });
       if (pc.cmp) W.compared.alice.add(pc.n);
       t.projects[0].people.push(p.n);
     }
