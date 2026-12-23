@@ -49,7 +49,7 @@ function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RA
  const rows=[...by.values()].filter(r=>r.starts.length).map(r=>{const pj=mine.filter(p=>(p.repos||[]).includes(r.n)).map(p=>p.name);return{...r,count:r.starts.length,c:`${C.plural(r.starts.length,'session')} here${pj.length?', in '+C.list(pj):''}`,pj}}).sort((a,b)=>b.last-a.last);
  return{rows:rows.slice(0,8),more:Math.max(0,rows.length-8)}}
 function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz==='tiny',me=C.me(),col=D.col(me),K=HUD.clock,now=Date.now();
- const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:70):W*(mode==='none'?.6:.56))),knot=o.knot||nowX+(narrow?40:110);
+ const labW=narrow?0:250,nowX=Math.round(o.now||(narrow?W-(mode==='none'?16:86):W*(mode==='none'?.6:.56))),/* narrow: the run after the bend is short, so that the S keeps room and is not steeper than a wide one's */knot=o.knot||nowX+(narrow?58:110);
  const c=K.make(labW,nowX,{now,hist:Math.round((nowX-labW)*.45),gap:tiny?10:26,t0:K.first(now,rows.flatMap(r=>r.today.map(t=>t[0])))});
  const P=narrow?74:72,y0=narrow?86:62,n=rows.length,/* the pressed ones bend ONE row down in a soft S and land on that row's line (DECISIONS 23, ?p9=new-session-folder),
     also from the last row: under the lowest one pressed (the first row while none is) */land=mode==='project'?Math.max(0,...rows.map((r,i)=>r.on?i:0))+1:0,yP=y0+land*P+(narrow?18:0),
@@ -103,8 +103,12 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
    one under the other with their words between, and the row says "Also changing" in words. */
 S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
  const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
+ /* the message threads woven before (page.js weave), measured along their paths: a stitch's knot stands 10 px or more
+    from where a thread starts or ends, and its words stand where no thread passes */
+ const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),ends=TP.flatMap(q=>[q[0],q.at(-1)]),
+  clear=(x,a,b)=>ends.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
  for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
-  const x=Math.min(nx-6,X(mins(o.at))),a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  let x=Math.min(nx-6,X(mins(o.at)));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;for(let i=0;i<12&&!clear(x,a,b);i++)x-=2;
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
@@ -116,7 +120,7 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
  const cvb=box(cv);for(const[lab,x,a,b,h0,l0]of WL){const gaps=lbs.filter(r=>r.left-4<=cvb.left+x&&cvb.left+x<=r.right+4).map(r=>[r.top-cvb.top-4,r.bottom-cvb.top+4]).filter(([u,v])=>v>a&&u<b).sort((p,q)=>p[0]-q[0]);
   if(!gaps.length)continue;let y=a,d='';for(const[u,v]of gaps){if(u>y)d+=`M${x} ${y}V${u}`;y=Math.max(y,v)}if(y<b)d+=`M${x} ${y}V${b}`;h0.setAttribute('d',d||`M${x} ${a}`);l0.setAttribute('d',d||`M${x} ${a}`)}
  /* nor out of the day: where neither side is free along the thread, the knots and the thread say it alone */
- const cb=box(cv),free=l=>{const r=box(l);return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))};
+ const cb=box(cv),free=l=>{const r=box(l),u={left:r.left-cb.left-3,right:r.right-cb.left+3,top:r.top-cb.top-3,bottom:r.bottom-cb.top+3};return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))&&!(u.left<nx&&nx<u.right)&&!TP.some(q=>q.some(p=>p.x>u.left&&p.x<u.right&&p.y>u.top&&p.y<u.bottom))};
  for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
   for(const y of[(a+b)/2,a+(b-a)/3,b-(b-a)/3]){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
   if(!ok)lab.remove()}};

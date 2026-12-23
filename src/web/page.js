@@ -704,11 +704,14 @@ function small(x,W,X,k=1){const H=60*k,mid=30*k,off=18*k,s=sv('svg',{width:W,hei
  const Dr=HUD.draw,M=Dr.M('wide'),xa=X(mins(x.segs[0][1])),xb=Math.max(xa+2,X(mins(x.to))),R=8.3*k,end=Math.max(xa+2,xb-(x.asks?0:R)),cut=x.asks?end-9:end;
  const wait=()=>{if(x.asks)s.append(Dr.wait(end-3*k,mid,{M,hw:26*k-M.waitOver,w:6*k}))};
  /* someone else's session: their strand, a soft bell at each moment of work, as strong as the work */
- if(x.marks){/* every bell a whole bell with thin strand on both sides (THEME 1): an ended session's strand runs on a
+ /* a session of yours alone begun a moment ago is the same mark as on a teammate's page: one whole bead on a short thread
+    that ends on the now line, never a fat lozenge (a band of a minute is no band) */
+ const tiny=!x.marks&&who.length===1&&!x.s?.end&&xb-xa<4*24*k;
+ if(x.marks||tiny){/* every bell a whole bell with thin strand on both sides (THEME 1): an ended session's strand runs on a
     little past its first and last bell; one still running cannot pass now, so a bell there stands back from it. A
     session of a few minutes is one small bead on a short thread, never a blob cut by its own ends */
-  const r=24*k,run=!x.s?.end,xs=x.marks.map(m=>[X(mins(m.t)),m.w]);/* a session of a minute or two with nothing counted yet is still a moment of work: one bead */if(!xs.length&&xb-xa<4*r)xs.push([(xa+xb)/2,0]);/* as design10 (6k high at k): the strongest bell of the row at full height, a faint one still a whole bell (0.6 of it) */const wx=Math.max(1e-9,...xs.map(q=>q[1]));for(const q of xs)q[1]=.6+.4*q[1]/wx;const now9=X(mins(Date.now()));let a9=Math.max(2,Math.min(xa,...xs.map(q=>q[0]-r))),b9=Math.max(xb,...xs.map(q=>q[0]+r));if(run||b9>now9-2)b9=Math.min(b9,Math.max(xb,now9));for(const q of xs)q[0]=Math.max(a9+r,Math.min(b9-r,q[0]));
-  s._x0=a9;s.append(...Dr.strand(a9,b9,mid,x.host,{M,hair:3.4*k,sw:3.4*k,work:[{a:a9,b:b9,xs}],amp:12*k,spread:7*k,ramp:.01}).els);return s}
+  const r=24*k,run=!x.s?.end,xs=(x.marks||[]).map(m=>[X(mins(m.t)),m.w]);/* a session of a minute or two with nothing counted yet is still a moment of work: one bead */if(!xs.length&&xb-xa<4*r)xs.push([(xa+xb)/2,0]);/* as design10 (6k high at k): the strongest bell of the row at full height, a faint one still a whole bell (0.6 of it) */const wx=Math.max(1e-9,...xs.map(q=>q[1]));for(const q of xs)q[1]=.6+.4*q[1]/wx;const now9=X(mins(Date.now()));let a9=Math.max(2,Math.min(xa,...xs.map(q=>q[0]-r))),b9=Math.max(xb,...xs.map(q=>q[0]+r));if(run||b9>now9-2)b9=Math.min(b9,Math.max(xb,now9));/* a bead begun just now: its thread starts a whole bell before now, so that the bell ends short of the now line */if(run)a9=Math.max(2,Math.min(a9,b9-2*r));for(const q of xs)q[0]=Math.max(a9+r,Math.min(b9-r,q[0]));
+  s._x0=a9;s.append(...Dr.strand(a9,b9,mid,x.host,{M,hair:3.4*k,sw:3.4*k,work:[{a:a9,b:b9,xs}],amp:12*k,spread:7*k,ramp:.01}).els);if(tiny&&x.asks)s.append(Dr.wait(b9-3*k,mid,{M,hw:26*k-M.waitOver,w:6*k}));return s}
  /* yours, alone: the live band, its round caps centred on the start and the end */
  if(who.length===1){s.append(Dr.band(xa-R,x.asks?cut+8*k:end+R,mid,x.host,{M,w:16.6*k}));wait();return s}
  /* with others: the handover braid. Lanes as design10 for three; more people stand further out on both sides */
