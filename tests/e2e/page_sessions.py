@@ -612,13 +612,15 @@ def part_leftover():
     return P
 
 
+SCAN = os.environ.get("HUDDLE_SESSIONS_SCAN")  # with HUDDLE_THEME_SCAN (theme/scan.js): each screen's styles, for the theme check
+SCAN_JS = os.environ.get("HUDDLE_THEME_SCAN", "")
 SHOTS_OWNER = os.environ.get("HUDDLE_SESSIONS_SHOTS")  # pictures for the owner: sessions-<state>-<width>[-dark].png
 MEASURE = r"""(()=>{const out=[];const D=document.documentElement;if(D.scrollWidth>innerWidth+1)out.push('sideways scroll '+D.scrollWidth);
  const lum=c=>{const m=c.match(/[\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};
  const bgOf=el=>{for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;const m=c.match(/[\d.]+/g);if(m&&(m[3]===undefined||+m[3]>.5))return c}return getComputedStyle(document.body).backgroundColor};
  const root=document.querySelector('.sx')||document.body,T=[],w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  while(w.nextNode()){const t=w.currentNode;if(!t.data.trim())continue;const el=t.parentElement,cs=getComputedStyle(el);if(cs.visibility==='hidden'||cs.display==='none'||+cs.opacity===0||el.closest('.sr,[hidden]'))continue;
-  const rg=document.createRange();rg.selectNodeContents(t);const box=el.getBoundingClientRect();for(const q of rg.getClientRects()){if(q.width<2||q.top>=box.bottom-1)continue;if(q.left<-1||q.right>innerWidth+1)out.push('text off the page "'+t.data.trim().slice(0,30)+'"');T.push({el,q,txt:t.data.trim().slice(0,30)})}
+  const rg=document.createRange();rg.selectNodeContents(t);let clip=el;for(let e=el;e&&e!==root;e=e.parentElement)if(getComputedStyle(e).overflow!=='visible'){clip=e;break}const box=clip.getBoundingClientRect();for(const q of rg.getClientRects()){if(q.width<2||q.top>=box.bottom-1)continue;if(q.left<-1||q.right>innerWidth+1)out.push('text off the page "'+t.data.trim().slice(0,30)+'"');T.push({el,q,txt:t.data.trim().slice(0,30)})}
   const a=lum(cs.color),b=lum(bgOf(el)),cr=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(cr<4.5)out.push('contrast '+cr.toFixed(2)+' "'+t.data.trim().slice(0,30)+'"')}
  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i].q,c=T[j].q;if(T[i].el===T[j].el||T[i].el.contains(T[j].el)||T[j].el.contains(T[i].el))continue;const ox=Math.min(a.right,c.right)-Math.max(a.left,c.left),oy=Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top);if(ox>2&&oy>3)out.push('text over text "'+T[i].txt+'" / "'+T[j].txt+'"')}
  const pts=[];for(const s of root.querySelectorAll('svg path, svg line')){let L=0;try{L=s.getTotalLength()}catch(e){}const m=s.getScreenCTM();if(!m||!L||getComputedStyle(s).stroke==='none')continue;for(let d=0;d<=L;d+=4){const P=s.getPointAtLength(d);pts.push([m.a*P.x+m.c*P.y+m.e,m.b*P.x+m.d*P.y+m.f])}}
@@ -638,6 +640,10 @@ def look(P, who, state, widths=(1440, 720, 400)):
             P.B("size", who, width=w, height=860 if w < 500 else 900)
             time.sleep(0.4)
             bad += [f"{w}{' dark' if dark else ''}: {x}" for x in (P.B("eval", who, js=MEASURE).get("value") or [])]
+            if SCAN and not dark:  # the theme's own check (theme/check.js) reads what this scan of the page returns
+                os.makedirs(SCAN, exist_ok=True)
+                with open(os.path.join(SCAN, f"{state}-{w}.json"), "w") as f:
+                    json.dump(P.B("eval", who, js=text_of(SCAN_JS)).get("value"), f)
             if SHOTS_OWNER:
                 os.makedirs(SHOTS_OWNER, exist_ok=True)
                 P.B("shot", who, path=os.path.join(SHOTS_OWNER, f"sessions-{state}-{w}{'-dark' if dark else ''}.png"))
@@ -646,7 +652,7 @@ def look(P, who, state, widths=(1440, 720, 400)):
     time.sleep(0.4)
     P.shot(who, state)
     # the page's own words keep its rules; what people and agents wrote (prompts, replies, output) is theirs
-    own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('.ask b,.said,.ran b,.q p,.cmd,.did-l b,"
+    own = P.B("eval", who, js="(()=>{const c=document.body.cloneNode(true);c.querySelectorAll('[hidden],.ask b,.said,.ran b,.q p,.cmd,.did-l b,"
               "q,pre,code,textarea').forEach(e=>e.remove());return c.innerText})()").get("value") or ""
     words = [why for rx, why in ps.BANNED if rx.search(own)]
     P.check(f"{who}: {state}: no emoji, em dash, gendered pronoun or terminal in the page's own words", not words, words)
@@ -695,9 +701,11 @@ def part_screens():
         P.click("bob", "Follow it")
         P.see("bob", "Stop following")
         out = cc.type("Use the Bash tool to run: ls src. Then say in one short sentence what is there.", wait_for="lib.rs")
-        P.see("bob", "ls src worked", ms=30000)
+        # the newest turn stands in full under the rows: the command, how it went, and what it printed, already open
+        P.see("bob", "Hide what it printed", ms=30000)
+        P.see("bob", "lib.rs", ms=5000)
         look(P, "bob", "follow")
-        # what the command printed is one press away, in the turn, as in a live session
+        # in the turn, as in a live session, what it printed is one press away
         P.click("bob", "Turn")
         P.click("bob", "What it printed")
         P.see("bob", "lib.rs", ms=10000)

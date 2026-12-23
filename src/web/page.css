@@ -59,13 +59,13 @@ header p{margin:0;color:var(--mid)}
 #anote{font:inherit;font-size:14px;width:100%;max-width:420px;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--bar);padding:5px 0;outline-offset:4px}#anote::placeholder{color:var(--mid)}
 .im+.im{margin-top:8px}.im{border-left:3px solid var(--by);padding-left:9px}.im small{font-size:13px;line-height:17px;color:var(--mid);display:block}.im p{margin:0;font-size:14px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.open .im p{font-size:16px;line-height:23px;-webkit-line-clamp:none;max-width:60ch}.mt{display:block;width:5px;height:9px;border-radius:2px;background:var(--by);margin:4px auto 0;visibility:visible!important}
 #leave{font-size:14px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}#leave:hover{color:var(--ink)}
-.big{font-size:23px;line-height:27px;letter-spacing:-.025em;font-weight:500;margin:0;text-wrap:pretty}.sub{font-size:14px;line-height:19px;color:var(--mid);margin:8px 0 0}.sub b{color:var(--ink);font-weight:500}.code .big{font:500 44px/1.1 Spline,monospace;letter-spacing:.08em}
+.big{font-size:23px;line-height:26px;letter-spacing:-.025em;font-weight:500;margin:0;text-wrap:pretty}.sub{font-size:14px;line-height:19px;color:var(--mid);margin:8px 0 0}.sub b{color:var(--ink);font-weight:500}.code .big{font:500 44px/1.1 Spline,monospace;letter-spacing:.08em}
 .kept{margin-top:14px;font-size:15px;line-height:20px;padding:9px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}.kept small{display:block;font-size:13px;color:var(--mid)}
 .copy{display:flex;align-items:center;gap:12px;margin-top:12px;padding:8px 8px 8px 14px;background:var(--soft);border-radius:12px}.copy code{font-size:13px;line-height:18px;overflow-wrap:anywhere}.copy .k{margin-left:auto;flex:none}
 .end.gone b{font-weight:500;color:var(--mid)}
 .extra{margin-left:22px}.working{flex-wrap:wrap}.stop .k{white-space:normal;text-align:center}.working .k{flex:none}.extra .kept{margin-top:0}.extra .copy+.kept{margin-top:16px}.extra .act{margin-top:16px}
 .working{margin-left:22px;display:flex;align-items:center;gap:12px}.working p{margin:0;font-size:15px}.working .wt{color:var(--mid);margin-left:8px;font-variant-numeric:tabular-nums}.working .k{margin-left:auto}.wq{margin-left:22px;font-size:15px;line-height:20px}.wq small{font-size:13px;color:var(--mid);display:block;margin-bottom:4px}.wq p{margin:0 0 6px}.wq em{font-style:normal;font-weight:600}.wq em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
-.stop{position:relative}.stop .of+p{padding-right:52px}.stop .of{position:absolute;right:20px;top:22px;font-size:13px;color:var(--invmid)}.stop h3{font-size:21px;line-height:26px;letter-spacing:-.02em;font-weight:500;margin:8px 0 14px;text-wrap:pretty}.opts{display:grid;gap:8px}.opts button{padding:10px 14px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--invmid);transition:background-color .15s,color .15s}.opts button:hover,.opts button:focus-visible{background:var(--inv);color:var(--ink)}.opts b{display:block;font-size:15px;font-weight:600}.opts span{font-size:13px;opacity:.75}
+.stop{position:relative}.stop .of+p{padding-right:52px}.stop .of{position:absolute;right:20px;top:22px;font-size:13px;color:var(--invmid)}.stop h3{font-size:21px;line-height:25px;letter-spacing:-.02em;font-weight:500;margin:8px 0 14px;text-wrap:pretty}.opts{display:grid;gap:8px}.opts button{padding:10px 14px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--invmid);transition:background-color .15s,color .15s}.opts button:hover,.opts button:focus-visible{background:var(--inv);color:var(--ink)}.opts b{display:block;font-size:15px;font-weight:600}.opts span{font-size:13px;opacity:.75}
 .stop .say{font-size:14px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;margin-left:4px}#why{font:inherit;font-size:14px;width:100%;background:none;border:0;border-bottom:1.5px solid var(--invmid);color:var(--inv);padding:6px 0;outline:none}#why::placeholder{color:var(--invmid)}
 .stop .cmd.long{font-size:13px;line-height:20px;max-height:200px;margin-right:-10px;padding-right:10px;margin-bottom:12px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.cl{display:grid;grid-template-columns:22px 1fr}.cl i{font-style:normal;color:var(--invmid);font-size:11.5px}.cl span{white-space:pre-wrap}.cl mark,.hid{background:var(--p1);color:#101113;border-radius:4px;padding:1px 4px;font-size:11.5px}.stop .warn{color:var(--inv);margin-bottom:14px}.stop .k:disabled{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--mid);cursor:default}
 .gate{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin-bottom:14px;font-size:15px}.gate b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}.gate .left{color:var(--invmid);font-variant-numeric:tabular-nums}.gate i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),color-mix(in srgb,var(--invmid) 35%,transparent) 0)}
@@ -590,6 +590,8 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9 li{font-size:15px;line-height:20px;padding-left:14px;border-left:2px solid var(--invmid);color:var(--inv)}
 /* what an agent wrote: code in its own type, lists as lists, a fenced block as a block (md() in page.js) */
 .ic{font-family:Spline,ui-monospace,monospace;font-size:.88em;font-variant-ligatures:none;letter-spacing:0}
+/* inline code in a reply keeps to the theme's mono sizes: 12.5/19 in a cell, 14/22 and 17/25 in the reply read in full */
+.said .ic{font-size:12.5px;line-height:19px}.open .said.full p .ic{font-size:14px;line-height:22px}.open .said.full p:first-child .ic{font-size:17px;line-height:25px}
 .said ul.md,.said ol.md{margin:0 0 12px;padding-left:20px}.said li{margin:0 0 4px}.open .said.full li{font-size:16px;line-height:24px}
 .said pre.cb{font-size:13px;line-height:18px;margin:0 0 12px;padding:6px 0 6px 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:break-word}
 .plan.md9{margin:6px 0 18px;padding-left:0;font-size:15px;line-height:21px;max-height:34vh;overflow:auto}.plan.md9 p{margin:0 0 8px}
@@ -616,11 +618,11 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* a phone's width (page.js TINY): one column. The names at the strands' right, what waits and the box across the width under them */
 #map.tiny #todo{position:static;padding:14px 0 6px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
 #map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px}#map.tiny #next{padding:6px 0 18px 16px}
-#map.tiny .end{gap:6px}#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{margin-left:0}#map.tiny .end.d b{font-size:17px}
+#map.tiny .end{gap:6px}#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{margin-left:0}#map.tiny .end.d b{font-size:17px;line-height:22px}
 #map.tiny .ask.now b,#map.tiny .ask.open b{font-size:22px;line-height:26px}
 .sg.sgm{pointer-events:auto;text-align:left;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;color:var(--mid)}
 #map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:13px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
-#map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}
+#map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}#map.tiny .sg.nof9{padding:12px 0 14px;font-size:15px;line-height:21px}
 /* a guest who came late (prototype arrive): the folded turns, the rule over what came before, the join down the map */
 #map.arr .ask{padding-top:64px}#map.arr .ask.now{padding-right:52px}
 .fold9{align-self:end;padding:64px 22px 10px 0;min-width:0}
@@ -705,6 +707,16 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .k.idle,.k[disabled]{opacity:.45;cursor:not-allowed}
 /* a turn whose words this page does not have (a teammate's, before it was followed): what was done, in grey */
 .ask.was9 b{color:var(--mid)}
+/* what is known of such a turn, under its title: its steps, or that it answered */
+.ask .sub9{display:block;margin-top:4px;font-size:15px;line-height:21px;color:var(--mid)}
+/* the column's longer words, under the names, where the live session's notes stand */
+.extra>.x9s{margin:0 0 10px;font-size:15px;line-height:21px;color:var(--mid);max-width:46ch;text-wrap:pretty}
+/* a phone: the earlier turns named in one grey line over the newest, which opens them */
+.lnk.ea9{display:block;margin:0 0 12px;font-size:15px;line-height:21px;color:var(--mid);min-height:24px}
+/* a pill holds its words on one line; a strand's name and its phrase keep their gap */
+.stop .k{white-space:nowrap}.end{gap:6px 10px}.end span{min-width:0}
+/* the black box's buttons stand clear of its last line, as in the prototype */
+.stop.x9b .btns{margin-top:20px}
 
 
 /* ---------- write.js: later additions ---------- */
