@@ -280,6 +280,23 @@ impl EarlierHeld {
         }
     }
 
+    /// `note` as one word, for the page's drawing (`history::Detail::earlier_state`).
+    fn word(&self) -> Option<&'static str> {
+        if self.old {
+            return Some("old");
+        }
+        match self.state.as_deref() {
+            None => Some("getting"),
+            Some("from-now") => Some("from-now"),
+            Some("off") => Some("off"),
+            Some("none") => Some("none"),
+            Some("start") => None,
+            _ if !self.todo.is_empty() => Some(if self.turns.is_empty() { "getting" } else { "coming" }),
+            _ if self.not_sent > 0 => Some("cut"),
+            _ => None,
+        }
+    }
+
     /// What the page says of the earlier turns, if anything: that they are coming, that there are none, or why.
     fn note(&self, host: &str) -> Option<String> {
         if self.old {
@@ -2078,7 +2095,7 @@ impl Daemon {
                     );
                     let files = files
                         .into_iter()
-                        .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed })
+                        .map(|f| live::EarlierFile { path: f.path, added: f.added, removed: f.removed, shape: f.shape })
                         .collect();
                     self.live_emit(run, &mut st, Event::Notice { kind: "files".into(), text, turn: Some(turn), files });
                 }
@@ -3239,14 +3256,17 @@ impl Daemon {
     }
 
     /// The earlier turns of this machine's live join of `session`, if it is that one, and what its page says of them.
-    pub(super) fn live_join_earlier(&self, session: &str) -> Option<(Vec<live::EarlierTurn>, Option<String>)> {
+    pub(super) fn live_join_earlier(
+        &self,
+        session: &str,
+    ) -> Option<(Vec<live::EarlierTurn>, Option<String>, Option<&'static str>)> {
         let l = self.live.lock().unwrap();
         let g = &l.guest;
         if g.origin.is_none() || g.session != session {
             return None;
         }
         let host = g.info.as_ref().map(|i| i.host.clone()).unwrap_or_else(|| "the host".into());
-        Some((g.earlier.turns.values().cloned().collect(), g.earlier.note(&host)))
+        Some((g.earlier.turns.values().cloned().collect(), g.earlier.note(&host), g.earlier.word()))
     }
 
     /// The join view's earlier turns: those held of this machine's live join, the oldest first.
@@ -4067,8 +4087,13 @@ mod tests {
             let t = db.turn_start(&w.id, "own", Some("alice"), None, at, Some(&prompt), "pending").unwrap();
             db.tool(t, "c1", "Bash", Some("cargo test"), Some(i % 2 == 0), at + 1).unwrap();
             let files = [
-                crate::history::FileRow { path: format!("src/f{i}.rs"), added: Some(i as i64), removed: Some(1) },
-                crate::history::FileRow { path: "/etc/shadow".into(), added: Some(1), removed: Some(0) },
+                crate::history::FileRow {
+                    path: format!("src/f{i}.rs"),
+                    added: Some(i as i64),
+                    removed: Some(1),
+                    shape: None,
+                },
+                crate::history::FileRow { path: "/etc/shadow".into(), added: Some(1), removed: Some(0), shape: None },
             ];
             db.snap_after(t, "tree", 1, &files, 1).unwrap();
             db.set_reply(t, &format!("reply {i}")).unwrap();
@@ -4126,7 +4151,10 @@ mod tests {
                 t.tools,
                 vec![live::EarlierTool { name: "Bash".into(), shown: "cargo test".into(), ok: Some(false) }]
             );
-            assert_eq!(t.files, vec![live::EarlierFile { path: "src/f7.rs".into(), added: Some(7), removed: Some(1) }]);
+            assert_eq!(
+                t.files,
+                vec![live::EarlierFile { path: "src/f7.rs".into(), added: Some(7), removed: Some(1), shape: None }]
+            );
             assert_eq!(t.hidden_files, 2);
             assert_eq!(t.by.as_deref(), Some("alice"));
             // bob's page reads them as the session's turns, the oldest first, with nothing to say about them.
@@ -4465,6 +4493,7 @@ mod tests {
                     path: format!("src/{i}{}", "\u{20AC}".repeat(900)),
                     added: None,
                     removed: None,
+                    shape: None,
                 })
                 .collect(),
             ..Default::default()

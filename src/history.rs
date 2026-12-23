@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS files (
     path TEXT NOT NULL,
     added INTEGER,
     removed INTEGER,
+    shape TEXT,
     PRIMARY KEY (turn, path)
 );
 CREATE TABLE IF NOT EXISTS marks (
@@ -209,6 +210,10 @@ pub struct FileRow {
     /// None for a binary file.
     pub added: Option<i64>,
     pub removed: Option<i64>,
+    /// The shape of the change (`crate::live::shape_of_diff`), what a guest's page draws: on the host's machine from
+    /// its snapshots, on a guest's as the host sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -289,6 +294,14 @@ impl History {
 
     fn init(db: Connection, path: Option<std::path::PathBuf>) -> Result<History> {
         db.execute_batch(SCHEMA)?;
+        // A file kept before shapes were: the column comes in empty.
+        let has_shape: bool =
+            db.query_row("SELECT count(*) FROM pragma_table_info('files') WHERE name = 'shape'", [], |r| {
+                r.get::<_, i64>(0)
+            })? > 0;
+        if !has_shape {
+            db.execute_batch("ALTER TABLE files ADD COLUMN shape TEXT;")?;
+        }
         // Deleted rows are overwritten, not just let go.
         db.execute_batch("PRAGMA secure_delete = ON;")?;
         Ok(History { db, path })
@@ -456,8 +469,8 @@ impl History {
         tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
         for f in files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
-                params![turn, f.path, f.added, f.removed],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![turn, f.path, f.added, f.removed, f.shape],
             )?;
         }
         tx.commit()?;
@@ -475,8 +488,8 @@ impl History {
         tx.execute("DELETE FROM files WHERE turn = ?1", [turn])?;
         for f in files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
-                params![turn, f.path, f.added, f.removed],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![turn, f.path, f.added, f.removed, f.shape],
             )?;
         }
         tx.commit()?;
@@ -661,8 +674,14 @@ impl History {
         )?;
         for f in t.files.iter().take(MAX_FILES) {
             tx.execute(
-                "INSERT OR REPLACE INTO files (turn, path, added, removed) VALUES (?1, ?2, ?3, ?4)",
-                params![id, cut(&f.path, MAX_SHOWN), f.added, f.removed],
+                "INSERT OR REPLACE INTO files (turn, path, added, removed, shape) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    id,
+                    cut(&f.path, MAX_SHOWN),
+                    f.added,
+                    f.removed,
+                    f.shape.as_deref().and_then(crate::live::shape_clean)
+                ],
             )?;
         }
         tx.commit()?;
@@ -715,9 +734,11 @@ impl History {
     pub fn files(&self, turn: i64) -> Result<Vec<FileRow>> {
         let mut st = self
             .db
-            .prepare_cached("SELECT path, added, removed FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000")?;
+            .prepare_cached("SELECT path, added, removed, shape FROM files WHERE turn = ?1 ORDER BY path LIMIT 5000")?;
         let rows = st
-            .query_map([turn], |r| Ok(FileRow { path: r.get(0)?, added: r.get(1)?, removed: r.get(2)? }))?
+            .query_map([turn], |r| {
+                Ok(FileRow { path: r.get(0)?, added: r.get(1)?, removed: r.get(2)?, shape: r.get(3)? })
+            })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
@@ -1051,6 +1072,10 @@ pub struct Detail {
     /// way, that the host shares only from when it went live, that none were kept, or why), if anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<String>,
+    /// The same as a word the page draws by: `getting` (asked, none come yet), `coming` (some came, more are on the
+    /// way), `from-now`, `off`, `none`, `old` (the host's Huddle sends none), `cut` (the oldest were not sent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1210,7 +1235,7 @@ mod tests {
             t,
             &"2".repeat(40),
             7,
-            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1) }],
+            &[FileRow { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None }],
             2,
         )
         .unwrap();
@@ -1275,7 +1300,12 @@ mod tests {
             tools: vec![crate::live::EarlierTool { name: "Bash".into(), shown: "make".into(), ok: Some(true) }],
             more_tools: 2,
             lines: lines::COUNTED.into(),
-            files: vec![crate::live::EarlierFile { path: "a.rs".into(), added: Some(2), removed: Some(1) }],
+            files: vec![crate::live::EarlierFile {
+                path: "a.rs".into(),
+                added: Some(2),
+                removed: Some(1),
+                shape: None,
+            }],
             hidden_files: 1,
             more_files: 0,
             ..Default::default()
@@ -1291,7 +1321,10 @@ mod tests {
         );
         assert_eq!((k.lines.as_str(), k.hidden_files, k.more_tools), (lines::COUNTED, 1, 2));
         assert_eq!(g.tools(k.id).unwrap()[0].ok, Some(true));
-        assert_eq!(g.files(k.id).unwrap(), vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1) }]);
+        assert_eq!(
+            g.files(k.id).unwrap(),
+            vec![FileRow { path: "a.rs".into(), added: Some(2), removed: Some(1), shape: None }]
+        );
     }
 
     #[test]

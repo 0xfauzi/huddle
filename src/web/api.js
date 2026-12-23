@@ -116,7 +116,8 @@ HUD.api={
  /* starting, joining and leaving restart Huddle: the answer carries {restart:{code,answer}} */
  createTeam:(team,person,end_live,relay)=>post('/api/team/start',relay?{name:team,person,end_live:!!end_live,relay}:{name:team,person,end_live:!!end_live}),
  readLink:text=>post('/api/team/read',{link:text}),
- joinTeam:(text,person,leave,end_live)=>post('/api/team/join',{link:text,person:person||undefined,leave:!!leave,end_live:!!end_live}),
+ peekWords:text=>post('/api/team/peek',{link:text}),
+ joinTeam:(text,person,leave,end_live,machine)=>post('/api/team/join',{link:text,person:person||undefined,machine:machine||undefined,leave:!!leave,end_live:!!end_live}),
  leaveTeam:(force,end_live)=>post('/api/team/leave',{force:!!force,end_live:!!end_live}),
  link:renew=>post('/api/team/link',{new:!!renew}),
  invite:(me,hours)=>post('/api/team/words',{me:!!me,hours}),

@@ -584,7 +584,7 @@ def part_live():
 
         # ---- bob suggests; alice sends his suggestion on ----
         P.fill("bob", "Suggest something to alice", "Also list the tests")
-        P.click("bob", "Suggest")
+        P.click("bob", "Suggest to alice")
         P.click("alice", "Close")
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)

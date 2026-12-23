@@ -10,6 +10,9 @@
 - relay: alice starts acme on her own server, a real `huddle relay serve` that serves another team: the page says
   it answered and shows acme's key; once the server serves that key too, acme starts on it.
 - states: a name taken, an old link, four words, a computer already in a team with someone, everyone offline.
+- second: alice's other computer joins with four words from `huddle invite --me`: the page asks the computer that made
+  them while reading (nothing is used) and draws the own-computer form: alice's name fixed, this computer's name in
+  the team, which she changes, and Join as alice; the team then has that computer under alice.
 - twowin: two windows of the page on one computer; a team started in one is told as started in the other.
 - nowindow: a workspace (`huddle up`, no screen), opened from its launch page: the page says before anything that
   Huddle's window cannot open there, the agents `huddle up` connected are not asked for again, and the team starts.
@@ -229,7 +232,8 @@ def part_states():
         P.shot("dan", "old")
         words = re.search(r"\b([a-z]+-[a-z]+-[a-z]+-[a-z]+)\b", P.cli("alice", "invite", "--code")).group(1)
         P.fill("dan", "Team link or four words", words)
-        P.see("dan", "Four words.")  # the field reads what is pasted in it, without a press
+        # the field reads what is pasted in it, without a press; the computer that made the words names the team
+        P.see("dan", "The words are for acme.", ms=30000)
         P.click("dan", "Join as dan")
         P.see("dan", "You are in acme.", ms=60000)
         P.check("an old link says so, and four words from alice let dan in", True)
@@ -258,6 +262,43 @@ def part_states():
         P.shot("gina", "offline")
         for w in ("carol", "dan", "erin", "gina"):
             P.says_true(w, "a join state")
+    except Step as e:
+        P.check("the story goes on in the page", False, e)
+        for w in P.people:
+            if w in P.opened:
+                P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_second():
+    P = Part("second", {"alice": "mbp", "alice2": "studio"})
+    try:
+        P.cli("alice", "init", "acme", "--as", "alice", "--no-setup", "--no-relay", "--json")
+        out = P.cli("alice", "invite", "--me", "--code")
+        code = next(iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", out)), None) or next(
+            iter(re.findall(r"\b[a-z]+(?:-[a-z]+){3}\b", P.in_terminal("alice", "invite", "--me", "--code"))), None)
+        if not code:
+            raise Step(f"no words: {out}")
+        P.open_huddle("alice2", width=1440)
+        P.see("alice2", "Nobody else is here yet.")
+        P.click("alice2", "Join a team", loose=True)
+        P.fill("alice2", "Team link or four words", code)
+        P.see("alice2", "Add this computer to acme.", ms=30000)
+        form = P.do("alice2", "eval", js="(()=>{const n=document.querySelector('[aria-label=\"Your name\"]');return {name:n&&n.value,fixed:n&&n.disabled,"
+                    "pc:document.querySelector('[aria-label=\"This computer\u2019s name\"]')?.value||null}})()") or {}
+        P.check("words for alice's own computers are known while reading: her name fixed, this computer's name offered",
+                form.get("name") == "alice" and form.get("fixed") and form.get("pc") == "studio"
+                and "as one more of your computers" in P.text("alice2"), [form, P.text("alice2")[:600]])
+        P.shot("alice2", "second")
+        P.fill("alice2", "This computer\u2019s name", "alice-studio-2")
+        P.click("alice2", "Join as alice")
+        P.see("alice2", "This computer is in acme.", ms=90000)
+        team = P.cli("alice", "team")
+        P.check("reading the words used nothing: the same words then let the computer in, under alice, by the name given on the page", "alice-studio-2" in team, team)
+        P.shot("alice2", "second-done")
+        P.says_true("alice2", "the second computer")
     except Step as e:
         P.check("the story goes on in the page", False, e)
         for w in P.people:
@@ -333,7 +374,7 @@ def part_twowin():
     return P
 
 
-PARTS = {"first": part_first, "relay": part_relay, "states": part_states, "nowindow": part_nowindow, "twowin": part_twowin}
+PARTS = {"first": part_first, "relay": part_relay, "states": part_states, "second": part_second, "nowindow": part_nowindow, "twowin": part_twowin}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(PARTS)

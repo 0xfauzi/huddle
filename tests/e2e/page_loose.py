@@ -454,7 +454,7 @@ def part_codex():
         P.see("bob", "Your suggestion", ms=30000)
         P.check("bob joins alice's live Codex session from his page", True)
         P.fill("bob", "Suggest something to alice", "Say what is in this folder")
-        P.click("bob", "Suggest")
+        P.click("bob", "Suggest to alice")
         waiting = lambda: next((it.get("code") for e in events() if e.get("e") == "waiting" for it in e.get("items", [])
                                 if "Say what is in this folder" in it.get("text", "")), None)
         code = until(waiting, 30)

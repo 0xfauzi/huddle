@@ -312,7 +312,7 @@ function proto8(t, ports, o) {
     for (const k of ks) W.diffs[`${sid}|${q.id}|${F[k]}`] = { lines: q.d[k].map(l => ({ n: l.n, t: l.t, s: l.s })), cut: false };
     return { turn: { id: q.id, session: sid, source: q.via || q.by === 'alice' ? 'host' : 'guest', by: q.via || q.by === 'alice' ? null : q.by, suggested_by: q.via ? q.by : null, started_at: st, ended_at: last ? null : Math.min(HM(next.at) - 30000, st + 4 * MIN), how: last ? null : 'done',
       prompt: q.text, reply: q.long ? q.long.join('\n\n') : q.said, lines: 'counted', snap_ms: 40, hidden_files: 0, more_files: 0, more_tools: 0 },
-      tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length })) };
+      tools, requests: [], files: ks.map(k => ({ path: F[k], added: q.d[k].filter(l => l.t === '+').length, removed: q.d[k].filter(l => l.t === '-').length, shape: shapeOf(q.d[k]) })) };
   });
   W.detail = { [sid]: P => ({ session: sid, role: P === 'alice' ? 'host' : 'guest', turns: full, older_turns: 0 }) };
   const L = T.at(-1), lat = HM(L.at), people = ['alice', 'bob', 'carol'];
@@ -321,18 +321,46 @@ function proto8(t, ports, o) {
     const info = { session: sid, label: sid, repo: 'acme/payments', agent: 'claude-code', host: 'alice', machine: 'alice-laptop', folder: '~/code/payments', mode: 'default', driver: 'bob', version: 1, people: people.map(p => ({ name: p, connected: true })), running: { turn: 'L' + L.id, at: lat }, pending: 1, state: 'waiting' };
     const items = [{ seq: 1, at: rt.start, event: { e: 'info', info } }, { seq: 2, at: lat, event: { e: 'turn_started', turn: 'L' + L.id, at: lat, by: L.by, source: 'guest', text: L.text } },
       { seq: 3, at: now() - 4000, event: { e: 'ask', request: 'q1', turn: 'L' + L.id, tool: 'Bash', shown: 'cargo test webhook::retry -- --nocapture', kind: 'tool', hash: 'h1' } }];
-    if (role === 'host') items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: 'n1', person: 'carol', text: '423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
+    if (role === 'host') items.push({ seq: 4, at: now() - 60000, event: { e: 'waiting', items: [{ code: 'n1', person: 'carol', text: 'About line 43 of src/webhook/retry.rs: 423 goes through the same branch. Is that one final too?', at: now() - 60000 }] } });
     return { k: 'live', s: sid, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: sid, info, items, earlier: 0 };
   };
   const st9 = { answered: ['replied', 'replied'], given: ['handed_to_agent', 'given'], away: ['queued', 'waiting'], held: ['held', 'held'] }, hostOf = id => W.sessions.find(s => s.id === id)?.person || 'alice';
   for (const m of PR.MSG) { const mine = hostOf(m.from) === 'alice'; W.messages.push({ id: 'm' + m.id, dir: mine ? 'sent' : 'received', from: `${hostOf(m.from)}/${m.from}`, to: `${hostOf(m.to)}/${m.to}`, body: m.text, at: HM(m.at), stage: st9[m.st][mine ? 0 : 1], from_session: m.from, to_session: m.to }); }
   W.waiting.alice = [];
+  if (o.arrive) arrive8(o.arrive, rt, sid, people);
   if (o.v === 'noproj') t.projects = [];
   // a call of alice's error-pages waits at the gate for dana, who is offline since 11:40; bob was asked too (the view's gates)
   W.gates = o.st === 'offline' ? { alice: [{ id: 'q1', session: 'error-pages', text: 'Bash: git push origin error-pages', at: now() - 2 * MIN, deadline: HM('14:25'), approvers: [{ name: 'bob', online: true }, { name: 'dana', online: false, since: HM('11:40') }] }] } : {};
   if (o.st === 'approve') W.waiting.alice.push({ kind: 'approval', id: 'w1', session: 'refund-emails', from: 'dana/refund-emails', text: 'git push origin refund-emails', at: now() - 2 * MIN });
   if (o.st === 'asks') W.waiting.alice.push({ kind: 'question', id: 'w2', session: 'rate-limits', from: 'alice/rate-limits', text: 'dana wants the limit at 20 calls for refunds. Shall I do that?', at: now() - 2 * MIN });
   if (o.st === 'held') { W.messages.push({ id: 'm8', dir: 'received', from: 'eli/faster-ci', to: 'alice/error-pages', body: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02'), stage: 'held', from_session: 'faster-ci', to_session: 'error-pages' }); W.waiting.alice.push({ kind: 'held', id: 'm8', session: 'error-pages', from: 'eli/faster-ci', text: 'I moved the error texts to src/text.rs. Can you use the new names?', at: HM('14:02') }); }
+}
+
+// the shape of a change as the host's Huddle sends it (live.rs shape_of_diff): sign, indent and length of each line
+const shapeOf = ls => ls.map(l => l.t === '~' ? '~' : `${l.t === '+' ? '+' : l.t === '-' ? '-' : '='}${Math.min(48, (l.s.match(/^\s*/)[0].replace(/\t/g, '    ')).length)}.${Math.min(160, l.s.trim().length)}`).slice(0, 60).join(' ') || undefined;
+// design3's ?p9=arrive: bob joins retry-timeouts at 14:20 while alice drives; carol came at 10:12 (her question went in
+// as a suggestion alice sent) and drove at 13:05.
+// how: 'shared' (the six turns came from alice's computer), 'getting' (asked, none came yet), 'none' (alice shares only
+// from when it went live: only the running turn)
+function arrive8(how, rt, sid, people) {
+  const TT = [['alice', '09:04', 'Send an event to the customer\u2019s server when a charge succeeds.', 'Each successful charge now sends one event.', [0, 4]], ['alice', '09:40', 'Keep the address in the config, not in the code.', 'The address is read from the config file.', [1]], ['carol', '10:12', 'Why do we not retry a 404?', 'A 404 means the address does not exist. Trying again gives the same answer.', []], ['alice', '11:30', 'Try three times when a call times out.', 'It waits 2 seconds, then 4 seconds.', [0, 2]], ['carol', '13:05', 'Write these rules down in the docs.', 'The rules are in docs/webhooks.md.', [3]], ['alice', '14:02', 'Make 409 final, and add a test that fails without the change.', '', [0, 2]]];
+  const FL = ['src/webhook/client.rs', 'src/config.rs', 'tests/webhook.rs', 'docs/webhooks.md', 'src/routes/charge.rs'];
+  // a change of a few lines, its shape made from numbers only (indent, length), different for each turn and file
+  const shp = (i, f) => Array.from({ length: 3 + (i + f) % 4 }, (_, j) => `${j === 1 && (i + f) % 3 === 0 ? '-' : '+'}${4 * ((i * 7 + j * 3 + f) % 3)}.${14 + (i * 11 + j * 7 + f * 5) % 40}`).join(' ');
+  const turns = TT.map(([by, at, q, said, fs], i) => ({ turn: { id: 100 + i, session: sid, source: by === 'alice' || i === 2 ? 'host' : 'guest', by: by === 'alice' || i === 2 ? null : by, suggested_by: i === 2 ? by : null, started_at: HM(at), ended_at: i < 5 ? HM(TT[i + 1][1]) - 60000 : null, how: i < 5 ? 'done' : null, prompt: q, reply: said, lines: 'remote', snap_ms: null, hidden_files: 0, more_files: 0, more_tools: 0 },
+    tools: [], requests: [], files: fs.map(f => ({ path: FL[f], added: 2 + (i + f) % 4, removed: (i + f) % 3 === 0 ? 1 : 0, shape: shp(i, f) })) }));
+  const L = turns.at(-1).turn, join = HM('14:20');
+  rt.start = HM('09:04'); rt.text = L.prompt; rt.turns = TT.map(x => HM(x[1])); rt.acts = rt.turns; rt.files = FL;
+  rt.guests = [{ name: 'carol', at: HM('10:12') }, { name: 'bob', at: join }]; rt.drivers = [[HM('13:05'), 'carol'], [HM('14:02'), null]];
+  const state = { shared: null, getting: 'getting', none: 'from-now' }[how];
+  const notes = { getting: 'Getting the earlier turns from alice\u2019s computer.', 'from-now': 'alice shares this session only from when it went live: earlier turns are not sent.' };
+  W.detail[sid] = P => P === 'bob' ? { session: sid, role: 'guest', turns: how === 'shared' ? turns : [], older_turns: 0, ...(state ? { earlier_state: state, earlier: notes[state] } : {}) } : { session: sid, role: 'host', turns, older_turns: 0 };
+  rt.liveFor = c => {
+    const P = me(c), role = P === 'alice' ? 'host' : people.includes(P) ? 'guest' : null; if (!role) return null;
+    const info = { session: sid, label: sid, repo: 'acme/payments', agent: 'claude-code', host: 'alice', machine: 'alice-laptop', folder: '~/code/payments', mode: 'default', driver: 'alice', version: 1, people: people.map(p => ({ name: p, connected: true })), running: { turn: 'L6', at: L.started_at }, pending: 0, state: 'working' };
+    const items = [{ seq: 1, at: join, event: { e: 'info', info } }, { seq: 2, at: L.started_at, event: { e: 'turn_started', turn: 'L6', at: L.started_at, by: null, source: 'host', text: L.prompt } }];
+    return { k: 'live', s: sid, role, acting: role === 'host', bound: role === 'host', ended: false, lost: false, label: sid, info, items, earlier: 0 };
+  };
 }
 
 /* ---------------- helpers on the world ---------------- */
@@ -537,6 +565,11 @@ function teamPost(c, what, b) {
       return { team: b.name, person: p, machine: c.machine, restart: restart(c, () => { W.teams[b.name] = { name: b.name, since: now(), link: W.protoLink || 'hd1-' + hex() + hex(), relay: b.relay || { kind: 'unset' }, people: [{ name: p, joined: now(), by: null, machines: [{ ...mach(c.machine, now(), null), port: c.port }] }], projects: [], gate: [] }; c.team = b.name; c.person = p; W.compared[p] = new Set(); }) };
     }
     case 'read': { const r = holds(String(b.link || '').trim()); return r.error ? r : { ...r, here: here() }; }
+    // four words read at the computer that made them: nobody made them here (no answer), used, or which team and whose
+    case 'peek': { const text = String(b.link || '').trim(), w = W.words[text];
+      if (!w || W.offline) return refused("couldn't reach the machine that made the invite (is it online?)", 'unanswered');
+      if (w.used) return refused('this invite was already used; ask for a new one', 'used');
+      return { team: w.team, person: w.kind === 'me' ? w.person : null }; }
     case 'join': {
       const text = String(b.link || '').trim(), r = holds(text); if (r.error) return r;
       const w = r.kind === 'words' ? W.words[text] : null;
@@ -551,6 +584,7 @@ function teamPost(c, what, b) {
       const host = Object.values(W.comps).find(x => x.team === tm.name && x.port !== c.port);
       return { team: tm.name, person: p, machine: c.machine, left: null, restart: restart(c, () => {
         if (w) w.used = true;
+        if (b.machine && /[a-z0-9]/i.test(b.machine)) c.machine = String(b.machine).trim();
         const mm = { ...mach(c.machine, now(), host ? `${host.person}/${host.machine}` : null), port: c.port };
         if (w && w.kind === 'me') person(tm, p).machines.push(mm);
         else tm.people.push({ name: p, joined: now(), by: host ? host.person : tm.people[0].name, machines: [mm] });

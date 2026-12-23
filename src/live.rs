@@ -620,7 +620,12 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 .iter()
                 .filter(|x| crate::activity::valid_target("edit", &x.path))
                 .take(EARLIER_FILES)
-                .map(|x| EarlierFile { path: f(&x.path, EARLIER_PATH), added: x.added, removed: x.removed })
+                .map(|x| EarlierFile {
+                    path: f(&x.path, EARLIER_PATH),
+                    added: x.added,
+                    removed: x.removed,
+                    shape: x.shape.as_deref().and_then(shape_clean),
+                })
                 .collect(),
         },
         Event::Ended { why, reopen: _ } => Event::Ended { why: f(why, 1000), reopen: None },
@@ -742,6 +747,109 @@ pub struct EarlierFile {
     pub added: Option<i64>,
     #[serde(default)]
     pub removed: Option<i64>,
+    /// The shape of the change (`shape_of_diff`): for each line, its indent, its length and whether it was added,
+    /// removed or kept; never its text. Older builds leave it out and read the file without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<String>,
+}
+
+// The shape of a change (DESIGN.md, "The shape of a change for a guest"). A guest's page draws each changed line as a
+// bar where its text would stand: from its indent, as long as the line, in the colour of the turn when added, grey and
+// thin when removed, faint when kept around a change. Only the host's machine reads the lines; what it sends is
+// `[+-=]INDENT.LENGTH` for each line and `~` between two changes, separated by spaces, never a character of the text.
+
+/// The most lines of one file's change sent as a shape (a choice: the page draws at most 40 a file).
+pub const SHAPE_LINES: usize = 60;
+/// The most files of one turn given a shape (a choice: the page reads at most 12 a turn on the host's side too).
+pub const SHAPE_FILES: usize = 12;
+/// Lines kept around each change in a shape (as the host's own page shows them).
+pub const SHAPE_CONTEXT: u32 = 3;
+/// The widest indent and the longest line a shape says, in columns; longer ones are said as these (choices).
+pub const SHAPE_INDENT: usize = 48;
+pub const SHAPE_LEN: usize = 160;
+
+/// The columns of a line's indent (a tab is 4) and of the rest of it, without trailing spaces.
+fn line_shape(l: &str) -> (usize, usize) {
+    let l = l.trim_end();
+    let (mut ind, mut rest) = (0usize, 0usize);
+    let mut lead = true;
+    for c in l.chars() {
+        if lead && (c == ' ' || c == '\t') {
+            ind += if c == '\t' { 4 } else { 1 };
+        } else {
+            lead = false;
+            rest += 1;
+        }
+    }
+    (ind.min(SHAPE_INDENT), rest.min(SHAPE_LEN))
+}
+
+/// The shape of a unified diff of one file (`snapshot::file_diff`); None for a binary file or one with no line.
+pub fn shape_of_diff(diff: &str) -> Option<String> {
+    let (mut out, mut started, mut n) = (Vec::new(), false, 0usize);
+    for l in diff.lines() {
+        if l.starts_with("Binary files ") {
+            return None;
+        }
+        if l.starts_with("@@ -") {
+            if started && n < SHAPE_LINES {
+                out.push("~".to_string());
+            }
+            started = true;
+            continue;
+        }
+        if !started || n >= SHAPE_LINES {
+            continue;
+        }
+        let k = match l.chars().next() {
+            Some('+') => '+',
+            Some('-') => '-',
+            Some(' ') => '=',
+            _ => continue,
+        };
+        let (i, len) = line_shape(&l[1..]);
+        out.push(format!("{k}{i}.{len}"));
+        n += 1;
+    }
+    while out.last().is_some_and(|t| t == "~") {
+        out.pop();
+    }
+    (n > 0).then(|| out.join(" "))
+}
+
+/// A shape as received from another machine, made again from its numbers, or None when any part of it is not a
+/// shape: so what reaches a page is only signs and numbers, within the caps, whatever was sent.
+pub fn shape_clean(s: &str) -> Option<String> {
+    let (mut out, mut n) = (Vec::new(), 0usize);
+    for t in s.split(' ') {
+        if t == "~" {
+            if !out.is_empty() && out.last().is_some_and(|x| x != "~") {
+                out.push(t.to_string());
+            }
+            continue;
+        }
+        let mut c = t.chars();
+        let k = c.next()?;
+        if !matches!(k, '+' | '-' | '=') {
+            return None;
+        }
+        let (i, len) = c.as_str().split_once('.')?;
+        let num = |x: &str| {
+            (!x.is_empty() && x.len() <= 4 && x.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| x.parse::<usize>().ok())
+                .flatten()
+        };
+        let (i, len) = (num(i)?.min(SHAPE_INDENT), num(len)?.min(SHAPE_LEN));
+        if n == SHAPE_LINES {
+            break;
+        }
+        out.push(format!("{k}{i}.{len}"));
+        n += 1;
+    }
+    while out.last().is_some_and(|t| t == "~") {
+        out.pop();
+    }
+    (n > 0).then(|| out.join(" "))
 }
 
 /// One page of earlier turns, the answer to one ask. The turns are those of the open range of host ids (`after`,
@@ -812,7 +920,12 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
             hidden += 1;
         } else if files.len() < EARLIER_FILES {
             let (path, _) = for_guest_field(&f.path, EARLIER_PATH, home);
-            files.push(EarlierFile { path, added: f.added, removed: f.removed });
+            files.push(EarlierFile {
+                path,
+                added: f.added,
+                removed: f.removed,
+                shape: f.shape.as_deref().and_then(shape_clean),
+            });
         } else {
             beyond += 1;
         }
@@ -861,6 +974,15 @@ pub fn earlier_fit(mut t: EarlierTurn, max: usize) -> EarlierTurn {
         let x = t.tools.pop().unwrap_or_default();
         total = total.saturating_sub(listed_bytes(&x));
         t.more_tools += 1;
+    }
+    // The shapes go before any file does: a file named without its shape still says what changed.
+    for f in t.files.iter_mut().rev() {
+        if total <= max {
+            break;
+        }
+        if let Some(s) = f.shape.take() {
+            total = total.saturating_sub(s.len() + 12);
+        }
     }
     while total > max && !t.files.is_empty() {
         let f = t.files.pop().unwrap_or_default();
@@ -1079,7 +1201,7 @@ mod tests {
             reply: "Fixed.".into(),
             tools: vec![EarlierTool { name: "Bash".into(), shown: "cargo test".into(), ok: Some(false) }],
             lines: "counted".into(),
-            files: vec![EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1) }],
+            files: vec![EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None }],
             ..Default::default()
         }
     }
@@ -1095,9 +1217,9 @@ mod tests {
             EarlierTool { name: "Read".into(), shown: format!("{home}/x"), ok: None },
         ];
         t.files = vec![
-            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1) },
-            EarlierFile { path: "/etc/passwd".into(), added: Some(1), removed: Some(0) },
-            EarlierFile { path: "../up.rs".into(), added: None, removed: None },
+            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None },
+            EarlierFile { path: "/etc/passwd".into(), added: Some(1), removed: Some(0), shape: None },
+            EarlierFile { path: "../up.rs".into(), added: None, removed: None, shape: None },
         ];
         let g = earlier_for_guest(&t, home);
         // The same text the live stream's events would carry.
@@ -1121,7 +1243,7 @@ mod tests {
         assert_eq!((g.tools[0].ok, g.tools[1].ok), (Some(true), None));
         // Only names an edit's target may have: the rest are counted, never named.
         assert_eq!(g.files.len(), 1);
-        assert_eq!(g.files[0], EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1) });
+        assert_eq!(g.files[0], EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None });
         assert_eq!(g.hidden_files, 2);
         let json = serde_json::to_string(&g).unwrap();
         assert!(!json.contains("passwd") && !json.contains("up.rs") && !json.contains(home), "{json}");
@@ -1139,7 +1261,7 @@ mod tests {
             .map(|i| EarlierTool { name: "Bash".into(), shown: format!("{i} {}", "x".repeat(1900)), ok: None })
             .collect();
         t.files = (0..EARLIER_FILES + 7)
-            .map(|i| EarlierFile { path: format!("src/f{i}.rs"), added: Some(1), removed: Some(0) })
+            .map(|i| EarlierFile { path: format!("src/f{i}.rs"), added: Some(1), removed: Some(0), shape: None })
             .collect();
         t.more_tools = 2;
         let g = earlier_for_guest(&t, "");
@@ -1343,5 +1465,41 @@ mod tests {
         assert_eq!(v, json!({ "e": "turn_ended", "turn": 3, "how": "done" }));
         let v = serde_json::to_value(Action::Stop).unwrap();
         assert_eq!(v, json!({ "act": "stop" }));
+    }
+
+    #[test]
+    fn a_shape_says_indent_length_and_kind_never_the_text() {
+        let d = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n fn secret_name() {\n-    let pw = \"hunter2\";\n+\tlet pw = env();  \n }\n@@ -40 +40 @@\n-x\n+yy\n";
+        let s = shape_of_diff(d).unwrap();
+        assert_eq!(s, "=0.18 -4.19 +4.15 =0.1 ~ -0.1 +0.2");
+        assert!(!s.contains("secret") && !s.contains("hunter2"));
+        assert_eq!(shape_of_diff("Binary files a/x and b/x differ\n"), None);
+        assert_eq!(shape_of_diff("diff --git a/x b/x\n"), None);
+        // A long change: cut at SHAPE_LINES lines; a line wider than the caps is said as the caps.
+        let long = format!("@@ -1 +1,99 @@\n{}", format!("+{}{}\n", " ".repeat(90), "a".repeat(500)).repeat(99));
+        let s = shape_of_diff(&long).unwrap();
+        assert_eq!(s.split(' ').count(), SHAPE_LINES);
+        assert!(s.starts_with(&format!("+{SHAPE_INDENT}.{SHAPE_LEN} ")));
+    }
+
+    #[test]
+    fn a_shape_from_another_machine_is_made_again_from_its_numbers_or_dropped() {
+        assert_eq!(shape_clean("=0.17 -4.19 +4.14 ~ +0.2").as_deref(), Some("=0.17 -4.19 +4.14 ~ +0.2"));
+        // Text, markup, a sign it does not know, a number too long: the whole shape goes.
+        for bad in ["+4.10 hello", "+4.10 <b>", "*1.2", "+1.99999", "+1", "+a.b", "", "~"] {
+            assert_eq!(shape_clean(bad), None, "{bad}");
+        }
+        // Caps hold whatever is sent, and gaps at the ends or twice in a row go.
+        assert_eq!(
+            shape_clean("~ +900.900 ~ ~ -1.1 ~").as_deref(),
+            Some(&*format!("+{SHAPE_INDENT}.{SHAPE_LEN} ~ -1.1"))
+        );
+        let many = vec!["+1.1"; 500].join(" ");
+        assert_eq!(shape_clean(&many).unwrap().split(' ').count(), SHAPE_LINES);
+        // An older machine reads a file with a shape, and a file without one reads as before.
+        let f: EarlierFile = serde_json::from_str(r#"{"path":"a.rs","added":1,"removed":0}"#).unwrap();
+        assert_eq!(f.shape, None);
+        let v = serde_json::to_value(&f).unwrap();
+        assert!(v.get("shape").is_none());
     }
 }
