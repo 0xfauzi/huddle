@@ -139,7 +139,26 @@ their rules, starts a session, and looks after this computer.
 ## Writing to many, and all held at once (phase 9)
 
 What only the terminal could do before, the page now asks Huddle for (routes in `docs/page-api.md`, "Writing and held
-messages"; `src/daemon/web/write.rs`). The screens are designed apart; this is what Huddle does under them.
+messages"; `src/daemon/web/write.rs`), and the screens show it (`src/web/write.js`, as designed in "How far it goes":
+your line runs from the left toward each session's strand and stops where the message will stop or stopped).
+
+- **Screens.** Write opens in the one right-hand panel from "Write to them" on a project, "Write to it" on a session's
+  page, "Write to everyone" on Team and "Write to bob" on a person, with that choice made. Before sending, one row per
+  session that would get it, grouped as in the project and "Outside" it, each with what would happen there; pressing a
+  row takes it out or puts it back, and the day dims the strands left out. After, the same rows say what did happen,
+  and change in place as the other computers tell. Where nobody of a person runs, "Write to dana instead" writes to
+  their Huddle page (choice `page`). "N messages from teammates are held for you" on Team opens Held for you: each
+  held message whole, "Pass on all N" (one window that lists them) and "Refuse all N" (asked once on the page, no
+  window). A message for the person themselves waits on Team with Answer and Seen; an agent that answered reads
+  "bob's Claude Code in cache-warmup answered you". A refusal this page did not make waits there as a trace, with who
+  refused and how, until Seen. The page keeps nothing in the browser's storage, so on a page opened again the person's own
+  earlier refusal reads "on another Huddle page", which is true: only they know that page was theirs.
+- **Where the screens differ from the design pictures.** Real session names are longer than the samples
+  ("cache-warmup-claude"): the joint moves left, down to the designer's minimum, so a name stays on one line. Write
+  opened from Team has no project to group by, so it lists without "Outside". A file that is not text stays listed
+  with "Take off" under the error, as the design's words say ("Send waits until it is taken off"), where the picture
+  had left it out. The answered-you wait does not repeat what it answers (the answer panel shows it). A held bar of a
+  teammate's on the day is in that teammate's colour, black only for what waits for you.
 
 - **Whom.** One session, several, everything a person runs now, everyone in a project now, or everyone in the team now.
   The page names them as choices (a session, a person, a project, everyone), never as `person/*`, `repo:` or `*`; Huddle
