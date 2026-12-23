@@ -35,7 +35,14 @@ D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.m
 D.num=(val,label,onSave,o={})=>{const i=h('input',{cls:'num9'+(o.wide?' w':''),value:String(val),inputmode:'numeric','aria-label':label,'data-k':'num:'+label});
  i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')i.blur()};i.onchange=()=>{const v=parseInt(i.value,10);if(!Number.isFinite(v)||(o.min!=null&&v<o.min)||(o.max!=null&&v>o.max)){i.value=String(val);C.say(`Between ${o.min} and ${o.max}.`);return}onSave(v)};return i};
 /* a field, typed where its words will live */
-D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);return i};
+const FULL=new Set();
+D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,placeholder:o.placeholder||null,spellcheck:'false',autocomplete:'off',maxlength:o.max||200,'data-k':'f:'+label});i.value=o.value||'';i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&o.enter){e.preventDefault();o.enter()}};if(o.input)i.oninput=()=>o.input(i.value);
+ /* at its last letter the field says so, under it, instead of dropping what is typed or pasted after it without a word
+    (the field may be drawn again at each letter: which fields are full is kept by their label) */
+ if(o.max){const said=()=>i.parentElement?.querySelector(`:scope>.max9[data-for="${CSS.escape(label)}"]`),show=on=>{let m=said();if(on&&!m&&i.parentElement){m=h('small',{cls:'max9','data-for':label,role:'status'},`${o.max} letters at most: what comes after is not kept.`);i.after(m)}else if(!on&&m)m.remove()},
+   check=e=>{const full=i.value.length>=o.max||e?.type==='paste'&&(i.value.length+(e.clipboardData?.getData('text')||'').length-(i.selectionEnd-i.selectionStart))>o.max;if(full)FULL.add(label);else FULL.delete(label);show(full)};
+  i.addEventListener('input',check);i.addEventListener('paste',check);i.addEventListener('blur',()=>{FULL.delete(label);show(false)});requestAnimationFrame(()=>{if(FULL.has(label)&&i.value.length>=o.max)show(true)})}
+ return i};
 /* the code for Huddle's window, shown where it was asked for */
 D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
    the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));

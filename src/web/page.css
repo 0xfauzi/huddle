@@ -1283,3 +1283,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* This computer: the hair between the days before and today stops at an agent's words, which stand on the paper
    (it ran through "Sessions on 9 of the last 14 days" at 400: the words were under the drawing) */
 .agd .agt,.agd .agn,.agd .agc,.agd .agk{z-index:1}
+/* a long team name over its strand wraps inside the page, with when and where under it (it ran off at 400) */
+.pn.two{white-space:normal;overflow-wrap:anywhere}
+/* a field at its last letter says so under it, while it is in use */
+.max9{display:block;margin:4px 0 0;font-size:14px;line-height:18px;color:var(--ink);font-weight:500}
