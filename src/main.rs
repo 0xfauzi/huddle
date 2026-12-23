@@ -1067,7 +1067,17 @@ async fn cli(cmd: Cmd) -> Result<()> {
                 relays: Some(choice.clone()),
                 proof: None,
             };
-            let t: TeamInfo = link.call(req).await?;
+            let was = daemon_pid().is_some();
+            let t: TeamInfo = match link.call(req).await {
+                Ok(t) => t,
+                Err(e) => {
+                    // Refused: a Huddle this started for it, in no team, does not stay running.
+                    if !was {
+                        stop_daemon().await;
+                    }
+                    return Err(e);
+                }
+            };
             wait_exit(daemon_pid()).await;
             if json {
                 let agents = if no_setup { None } else { Some(setup::quietly().await?) };
@@ -1529,7 +1539,15 @@ async fn cli(cmd: Cmd) -> Result<()> {
             println!("{}", shown(&left));
             wait_exit(daemon_pid()).await;
         }
-        Cmd::Relay { what: Some(RelayCmd::Key), .. } => println!("{}", link.call::<String>(Request::RelayKey).await?),
+        Cmd::Relay { what: Some(RelayCmd::Key), .. } => {
+            // Only asked: a Huddle this started for it does not stay running.
+            let was = daemon_pid().is_some();
+            let key = link.call::<String>(Request::RelayKey).await;
+            if !was {
+                stop_daemon().await;
+            }
+            println!("{}", key?)
+        }
         Cmd::Relay { what: Some(RelayCmd::Host { port, address, off, anyway }), .. } => {
             let req = Request::OwnRelay { host: Some(!off), port, address, anyway };
             relay_acted(&link, req).await?;

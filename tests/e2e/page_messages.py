@@ -25,7 +25,7 @@ Parts (side by side):
 - claude: bob writes from his page's Write panel to alice's real Claude Code session; it is given to it, it answers bob with
   Huddle's send_message, and bob's page has the answer.
 """
-import json, os, re, subprocess, sys, threading, time, urllib.request, uuid
+import json, os, re, shutil, subprocess, sys, threading, time, urllib.request, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Part, Step, team_cli, checkout, until, text_of, BIN
@@ -474,7 +474,10 @@ class RealClaude:
         cfg = pe["CLAUDE_CONFIG_DIR"]
         jf = os.path.join(cfg, ".claude.json")
         v = json.loads(text_of(jf) or "{}")
-        v.update(hasCompletedOnboarding=True, theme="light")
+        # lspRecommendationDisabled: Claude Code offers an LSP plugin after an edit to a source file, in a dialog that
+        # takes the next thing typed (its Enter picks "Not now") so that message is never sent; this person turned
+        # those offers off, as the dialog's fourth choice does
+        v.update(hasCompletedOnboarding=True, theme="light", lspRecommendationDisabled=True)
         v.setdefault("projects", {})[cwd] = {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}
         json.dump(v, open(jf, "w"))
         st = os.path.join(cfg, "settings.json")
@@ -507,6 +510,12 @@ class RealClaude:
     def type(self, text, secs=90, wait=None):
         mark = len(self.out)
         os.write(self.fd, text.encode())
+        # Enter only once the input box shows the whole text: sent while Claude Code still takes the text in (a long
+        # line arrives as a paste, then wraps and redraws), the Enter goes into the paste and nothing is sent
+        flat = lambda b: re.sub(r"\s", "", re.sub(rb"\x1b\[[0-9;?>]*[a-zA-Z]", b"", b).decode(errors="replace"))
+        end = time.time() + 20
+        while time.time() < end and re.sub(r"\s", "", text[-24:]) not in flat(self.out[mark:]):
+            self.pump(0.3)
         self.pump(0.8)
         os.write(self.fd, b"\r")
         end = time.time() + secs
@@ -549,6 +558,36 @@ def part_screens():
         P.see("bob", "Held until alice passes it on.")
         P.check("before: bob's Write panel says who gets it and what happens at each",
                 re.search(r"Three sessions of two people\.", P.text("bob")) is not None, P.text("bob")[:1500])
+        # a file chosen in the browser's own dialog, from Add files: it is listed, to go with the message
+        note = os.path.join(P.D, "notes.md")
+        with open(note, "w") as f:
+            f.write("# Login test\n\n- fails one run in five on main\n")
+        P.do("bob", "upload", role="button", name="Add files", path=note)
+        P.see("bob", "notes.md", ms=10000)
+        P.check("... the file is listed with the message, to take off again if wanted",
+                P.B("count", "bob", role="button", name="Take notes.md off").get("value") == 1, P.text("bob")[:1200])
+        # to one session it can also show on that person's screen: the choice is there and holds; then back to everyone
+        P.click("bob", "Who gets it: everyone in api. Change")
+        P.click("bob", "everything you run")
+        P.click("bob", "Shown on a screen: shows on no one\u2019s screen. Change", ms=20000)
+        P.click("bob", "also shows on your screen")
+        P.check("... to one session, it can also show on the person's screen: the choice holds",
+                until(lambda: P.B("count", "bob", role="button",
+                                  name="Shown on a screen: also shows on your screen. Change").get("value") == 1, 10),
+                P.text("bob")[:1500])
+        P.click("bob", "Who gets it: everything you run. Change")
+        P.click("bob", "everyone in api")
+        P.see("bob", "Three sessions of two people.")
+        # not waking them: the panel says each waits for its next pause; then back to waking each
+        P.click("bob", "How agents get it: wakes each agent. Change")
+        P.click("bob", "waits for each one\u2019s next pause")
+        P.see("bob", "It waits for each one\u2019s next pause.")
+        P.check("... it can wait for each one's next pause instead of waking it: the choice holds",
+                until(lambda: P.B("count", "bob", role="button",
+                                  name="How agents get it: waits for each one\u2019s next pause. Change").get("value") == 1, 10),
+                P.text("bob")[:1500])
+        P.click("bob", "How agents get it: waits for each one\u2019s next pause. Change")
+        P.click("bob", "wakes each agent")
         P.shot("bob", "write-ready")
         P.click("bob", "Send to three sessions")
         P.see("bob", "Sent at")
@@ -572,7 +611,8 @@ def part_screens():
                 w.count("The login test is flaky on main") == 1 and "api-claude and api-claude-2" in w, w)
         P.see("alice", "Passed on one")
         P.shot("alice", "held-passed")
-        P.check("her agents have it", a1.inbox_until("flaky on main") and a2.inbox_until("flaky on main"))
+        g1, g2 = a1.inbox_until("flaky on main"), a2.inbox_until("flaky on main")
+        P.check("her agents have it, with the file chosen in the page", g1 and g2 and "notes.md" in g1, g1 + g2)
         P.see("bob", "Held by alice", not_=True, ms=30000)
         P.check("bob's panel follows: nothing is held any more, alice's two have it",
                 "Held by alice" not in P.text("bob") and "Each has it." in P.text("bob")
@@ -693,3 +733,6 @@ if __name__ == "__main__":
     if bad or len(done) < len(want):
         print("Failed:\n  " + "\n  ".join(bad))
         sys.exit(1)
+    # the working folder goes once every check passed (it holds copies of the program), unless asked to keep it
+    if os.environ.get("HUDDLE_E2E_KEEP") != "1":
+        shutil.rmtree(S.TOP, ignore_errors=True)
