@@ -129,7 +129,7 @@ function meLine(p){const w=ui.meWait;if(!w)return null;const now=Date.now(),mine
  if(w.joined){if(now-w.joinedAt>30*60000){ui.meWait=null;return null}return`${w.joined} is in.${w.by?` ${w.by} let it in, so your projects count it as yours.`:''}`}
  if(now>w.until){ui.meWait=null;return null}
  /* the words on a line of their own, in mono, whole: they are what the line is for (they read as they are typed) */
- return['Waiting for your other computer:',h('br'),h('span',{cls:'onel mwd9 mono'},w.code),` within ${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour')}`]}
+ return['Waiting for your other computer:',h('br'),h('span',{cls:'onel mwd9 mono'},w.code),` within\u00a0${C.plural(Math.max(1,Math.ceil((w.until-now)/HOUR)),'hour').replace(' ','\u00a0')}`]}/* ("within 24 hours" never broken) */
 /* ---------- what is true of each person now: one phrase beside the name, at most one line under it ---------- */
 const KEYS=p=>{const ms=p.machines,ch=ms.some(m=>m.compared)&&ms.filter(m=>m.compared===false);return{ch:ch&&ch.length?ch:null,none:!ms.some(m=>m.compared),all:!!ms.length&&ms.every(m=>m.compared)}};
 function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end==null&&x.members.some(m=>m.name===p.name&&!m.left)),live=p.solos.filter(s=>s.end==null);
@@ -154,8 +154,9 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  const where=()=>{if(p.me){const here=ms.find(m=>m.here)||on[0],gone=off.filter(m=>m!==here);return[here?`On ${here.name}.`:'',...gone.map(m=>`${m.name} is offline${m.seen?' since '+sinceDay(m.seen):''}.`)].filter(Boolean).join(' ')}
   if(!on.length&&off.length)return`${C.list(off.map(m=>m.name))} ${off.length===1?'is':'are'} offline.`;return on.length?`On ${C.list(on.map(m=>m.name))}.`:''};
  const said=ui.cmpDone&&ui.cmpDone[p.name]&&Date.now()-ui.cmpDone[p.name]<10*60000;
- if(r?.until?.[p.name]&&!p.me)x=`May drive until ${hm(r.until[p.name])}.`;
- else if(said)x='Words compared just now.';
+ /* (just after comparing, that is what the line says, before anything else: the page came back to say it) */
+ if(said)x='Words compared just now.';
+ else if(r?.until?.[p.name]&&!p.me)x=`May drive until ${hm(r.until[p.name])}.`;
  else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name)];
  else{x=where();if(!p.me&&k.all)x=(x?x+' ':'')+'Words compared.'}
  /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
@@ -197,8 +198,10 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  if(away&&!big)grey.push(`${away.name} has been away since ${hm(away.last)}.`);
  const long=ps.filter(p=>!p.online&&p.last&&p.last<K.midnight(M.now)-DAY).sort((a,b)=>a.last-b.last)[0];
  if(long&&!big){const d=Math.round((K.midnight(M.now)-K.midnight(long.last))/DAY);grey.push(d>=6&&d<=8?`${long.name} has been away for a week.`:`${long.name} has been away since ${sinceDay(long.last)}.`)}
- if(!black.length&&M.young&&ps.length===1&&!ps[0].solos.length&&!M.ropes.length&&!(M.people.find(p=>p.me)?.solos||[]).length){/* (only while neither has one) */const b=ps[0],dw=sinceDay(b.joined),when=dw===hm(b.joined)?'':dw==='yesterday'?' yesterday':' on '+dw;
-  const shared=M.projs.some(q=>q.people?.some(x=>x.name===b.name));
+ const shared1=ps.length===1&&M.projs.some(q=>q.people?.some(x=>x.name===ps[0].name));
+ /* (the two of them in no session together; "neither has a session" only while neither has one) */
+ if(!black.length&&M.young&&ps.length===1&&!ps[0].solos.length&&!M.ropes.length&&!(shared1&&(M.people.find(p=>p.me)?.solos||[]).length)){const b=ps[0],dw=sinceDay(b.joined),when=dw===hm(b.joined)?'':dw==='yesterday'?' yesterday':' on '+dw;
+  const shared=shared1;
   return[`${b.name} joined ${M.name}${when} at ${hm(b.joined)}.`,shared?` Neither of you has a session in Huddle yet.`:' Put the two of you in a project to see each other\u2019s sessions.']}
  if(!black.length){const here=ps.filter(p=>p.online).length;black.push(grey.shift()||(here?'Nobody else works in your projects right now.':'Everyone else is away.'))}
  return[black.join(' '),grey.length?' '+grey.join(' '):'']}

@@ -106,8 +106,10 @@ G.young=(M,nowX,tiny)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),start=Ma
   const b=today?now:d+24*HOUR;
   /* today, when its first work would stand in the last third (a team begun at 04:56, a session since 04:58, now
      05:00): the part starts later, at the team's own first moment or where that work stands two thirds across,
-     whichever is later, so that the strands run the full width instead of crowding at now (a clock of minutes) */
-  if(today&&segs.length===0){const e=Math.min(...firsts.filter(t=>t>=a&&t<now));if(isFinite(e)&&e>a+(now-a)*2/3){const need=Math.min(Math.max(start,3*e-2*now),now-60000),span=now-need,q=span<10*60000?60000:span<HOUR?5*60000:span<3*HOUR?15*60000:HOUR;a=Math.floor((need-m0)/q)*q+m0}
+     whichever is later, so that the strands run the full width instead of crowding at now (a clock of minutes); a
+     team of minutes starts its clock just before its own first moment, so its pins stand at the left edge, never a
+     third of empty paper before them */
+  if(today&&segs.length===0){const e=Math.min(...firsts.filter(t=>t>=a&&t<now));if(isFinite(e)&&e>a+(now-a)*2/3){const lead=Math.max(10000,(now-start)*.03),need=Math.min(Math.max(start-lead,3*e-2*now),now-60000),span=now-need,q=span<10*60000?5000:span<HOUR?60000:span<3*HOUR?5*60000:15*60000;a=Math.max(m0,Math.floor((need-m0)/q)*q+m0)}
    segs.push([Math.min(a,b-60000),b]);continue}
   segs.push([Math.min(a,b-20*60000),b])}/* (never shorter than 20 minutes) */
  const GAP=tiny?16:26,H=segs.reduce((v,[a,b])=>v+(b-a),0),k=(nowX-GAP*(segs.length-1))/H,xs=[];let x=0;for(const[a,b]of segs){xs.push(x);x+=(b-a)*k+GAP}
@@ -115,11 +117,12 @@ G.young=(M,nowX,tiny)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),start=Ma
  const X=ms=>{if(ms<=segs[0][0])return 0;for(let i=0;i<segs.length;i++){const[a,b]=segs[i];if(ms<=b)return ms>=a?xs[i]+(ms-a)*k:gaps[i-1];}return nowX};
  return{x0:0,x1:nowX,now,days:K.days(now),cell:[],histW:0,gapW:0,tx0:0,nowX,gx:null,T0:segs[0][0],X,XD:X,XA:X,segs,xs,gaps,k}};
 G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
- const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al,b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl},t),x,4))};
+ const ind=matchMedia('(max-width:899px)').matches?0:26;/* (a first label stands 26 px in, as the prototype's "9 Dec": page.css .st) */
+ const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al+(/st/.test(cl)?ind:0),b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl},t),x,4))};
  const wd=t=>t.length*(/\d/.test(t)?7.6:8.6)+4;lab(c.nowX,hm(c.now),'now',wd('00:00'));
  c.segs.forEach(([a,b],i)=>{const d=K.midnight(a),n=Math.round((m0-d)/86400000),t=n===0?'Today':n===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long'});lab(c.xs[i],t,'st',wd(t))});
  /* the hours, or in a clock of minutes the minutes, as many as have room (local times: counted from midnight) */
- const room=tiny?40:56,st=[1,2,5,10,15,30,60,120].map(m=>m*60000).find(q=>q*c.k>=room)||7200000;
+ const room=tiny?40:56,long=c.now-c.segs[c.segs.length-1][0]>=2*3600000,st=(long?[60,120,240]:[1,2,5,10,15,30,60,120]).map(m=>m*60000).find(q=>q*c.k>=room)||7200000;/* (a clock of hours names hours, as the prototype's team-two) */
  c.segs.forEach(([a,b])=>{const d0=K.midnight(a);for(let t=d0+Math.ceil((a-d0)/st)*st;t<b;t+=st){const x=c.X(t);if(t-a<st*.6||c.nowX-x<(tiny?34:52)||hm(t)===hm(c.now))continue;lab(x,hm(t),'',wd('00:00'))}})};/* (never the minute of now a second time) */
 G.shown=new Set();/* the newcomers whose thread has been drawn in */
 G.draw=(M,o)=>{
@@ -358,6 +361,9 @@ const stripClock=(W,now,from,soFar,firsts=[])=>{const days=K.days(now).filter(d=
     across, so that today's pill is drawn where it is and not clamped onto the cell's edge */
  const H6=m0+6*3600000,e=Math.min(...firsts.filter(t=>t>=m0&&t<now));let td0=Math.max(m0,Math.min(H6,isFinite(e)?Math.floor((e-m0)/3600000)*3600000+m0:H6,Math.floor((now-3600000-m0)/3600000)*3600000+m0));
  if(isFinite(e)&&e>td0+(now-td0)*2/3)td0=Math.max(td0,Math.min(3*e-2*now,now-4*60000));
+ /* a team begun today has no day before to show: today's cell is the whole strip, from just before the team's first
+    moment, as the Team drawing's clock of a young team has it (never two thirds of empty hair before a pill) */
+ if(!days.length&&from&&from>=m0&&from<now)td0=Math.max(m0,from-Math.max(10000,(now-from)*.03));
  for(const d of days){const w=(d.wk?.5:1)*u;cell.push([x,x+w]);x+=w}cell.push([x,W]);
  const all=[...days,{at:m0,end:m0+86400000,today:true}];
  /* by the moment alone (i is not needed): a day before the first one shown sits at its left edge */
@@ -380,7 +386,6 @@ T.strip=(p,W,now,o={})=>{const c=stripClock(W,now,o.from,!!o.named,[...(p.solos|
  if(!named)for(let i=1;i<c.cell.length;i++)s.append(sv('line',{x1:c.cell[i][0],x2:c.cell[i][0],y1:y-7,y2:y+7,class:'tm-dt'}));
  const j=p.joined||0,ji=c.days.findIndex(d=>j<d.end),x0=j>c.days[0].at&&ji>=0?c.XD(ji,j):0;
  const xr=p.removed?c.XD(c.days.findIndex(d=>p.removed<d.end),p.removed):W;
- if(x0)s.append(D.pin(x0,y,p.name,{r:2.6}));
  s.append(D.hair(x0,xr,y,p.name,{w:1.25}));
  const bead=(i,f,t)=>{const a=Math.max(c.XD(i,f),x0);s.append(...D.pill(a,Math.max(c.XD(i,t),a+6),y,p.name,{h:8}))};
  p.hist.forEach((r,i)=>{for(const[f,t]of r||[])bead(i,f,t);
@@ -391,6 +396,8 @@ T.strip=(p,W,now,o={})=>{const c=stripClock(W,now,o.from,!!o.named,[...(p.solos|
  const ti=c.days.length-1,tl=(p.solos||[]).map(x=>[Math.max(x.start,c.days[ti].at),x.end??now]).filter(([f,t])=>t>=c.days[ti].at).sort((u,v)=>u[0]-v[0]),mg=[];
  for(const[f,t]of tl){const L=mg[mg.length-1];if(L&&c.XD(ti,f)-Math.max(c.XD(ti,L[1]),c.XD(ti,L[0])+6)<9)L[1]=Math.max(L[1],t);else mg.push([f,t])}
  for(const[f,t]of mg){if(t>=now-60000&&!p.removed){const a=Math.max(c.XD(ti,f),x0);s.append(...D.pill(Math.min(a,W-8),W,y,p.name,{h:8}))}else bead(ti,f,t)}
+ /* the dot where their strand begins, unless a pill begins right there (one shape, never a dot fused into a pill) */
+ if(x0&&!mg.some(([f])=>Math.abs(Math.max(c.XD(ti,f),x0)-x0)<8))s.append(D.pin(x0,y,p.name,{r:2.6}));
  if(labels){const hd=T.daysHead(W,now,{from:o.from}),g=sv('g',{transform:`translate(0 ${y+12})`});g.append(...hd.childNodes);s.append(g)}
  if(named){const DW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],n=c.days.length-1,tx=c.cell[n][0],put=(x,t,cls,al)=>{const e=sv('text',{x,y:54,class:'tm-dl'+(cls?' '+cls:''),'text-anchor':al||'start'});e.textContent=t;s.append(e)};
   c.days.forEach((d,i)=>{if(i===n)return;const g=new Date(d.at),[a,b]=c.cell[i],pad=Math.min(1.5,(b-a)/6)+(b-a)*.1;if(i===0||(g.getDay()===1&&a<tx-70&&a-c.cell[0][0]>70))put(a+pad,`${DW[g.getDay()]} ${g.getDate()}`)});
