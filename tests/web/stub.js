@@ -155,7 +155,7 @@ function scenario(name, ports, o = {}) {
 // scenario('proto', ports, {v}) is the world of design3/full (every screen): v five (the default), first (only alice, her
 // first minutes), two (alice and bob, one morning), twenty, joined (fay just came in), start (port 0 in no team yet),
 // join (port 1, eli-laptop, joins alice's acme), second (port 1, alice-studio-2, joins as alice by four words), other
-// (eli-laptop is in northwind), taken (eli-laptop, but acme has an eli). scenario('proto8', ports, {n, st}) is the world of design10/site: the project day and the
+// (eli-laptop is in northwind), taken (eli-laptop, but acme has an eli), noproj (alice in no project yet: her own sessions by repository). scenario('proto8', ports, {n, st}) is the world of design10/site: the project day and the
 // session retry-timeouts of n (6 or 60) turns, alice on port 0 and bob on port 1; st approve, held or asks adds what
 // that state of the prototype adds; v noproj: alice in no project yet. Its data is the prototypes' own (tests/web/proto.js), in the routes' shapes; the
 // harness sets the clock to their 14:20 on Tuesday 22 December 2026, and their times are kept as written.
@@ -201,6 +201,12 @@ function protoWorld(name, ports, o) {
   W.waiting.alice = [{ kind: 'held', id: 'm1', session: 'rt', from: 'dana/refund-emails', text: W.messages[0].body, at: HM('10:05') }];
   // the 13 days before today: each person's first and last activity in projects you share, and the stretch in one session with you
   const hist = ps => { for (const p of ps) for (const [d, [a, b]] of Object.entries(p.hist || {})) { const tg = p.tog?.[d]; W.hist.push({ person: p.n, start: DEC(a, +d), end: DEC(b, +d), project: 'payments-api', together: tg ? [[DEC(tg[0], +d), DEC(tg[1], +d)]] : [] }); } };
+  if (o.v === 'noproj') { // alice in no project yet: her own sessions on this computer, by repository (design3's REPOS)
+    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.grants = [];
+    W.sessions = PR.REPOS.flatMap((r, i) => r.today.map(([a, b], j) => ses(`r${i}${j}`, '', 'alice', 'alice-laptop', null, HM(a), b ? HM(b) : null, { live: !b, repo: r.n })));
+    W.earlier = PR.REPOS.flatMap((r, i) => Object.entries(r.hist).map(([d, [a, b]]) => ({ id: `e${i}-${d}`, label: '', person: 'alice', agent: 'claude-code', role: 'own', repo: r.n, start: DEC(a, +d), end: b ? DEC(b, +d) : DEC(a, +d) + 40 * MIN, line: null, projects: [] })));
+    return;
+  }
   if (o.v === 'first' || o.v === 'start') {
     t.since = HM('14:18'); t.people = [{ ...people[0], joined: HM('14:18'), machines: [{ ...people[0].machines[0], joined: HM('14:18') }] }]; t.projects = []; t.gate = [];
     W.sessions = []; W.messages = []; W.waiting = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
@@ -258,9 +264,10 @@ function proto8(t, ports, o) {
   const n = o.n === 6 ? 6 : 60, D8 = { Today: 0, Yesterday: 1, Friday: 4 };
   W.comps[ports[1]] = computer(ports[1], 'bob-mbp', { person: 'bob', team: 'acme', suggest: 'bob', agents: 'found' });
   person(t, 'bob').machines[0].port = ports[1];
+  W.hist = PR.WEEK.flatMap(([d, ss]) => ss.map(([p, a, b]) => ({ person: p, start: midnight(now(), 22 - d) + a * HOUR, end: midnight(now(), 22 - d) + b * HOUR, project: 'payments-api', together: [] }))); // design3's This week
   // design10: everyone online but eli, away since 14:08
   for (const p of t.people) for (const m of p.machines) { m.online = p.name !== 'eli' && !/studio/.test(m.name); m.seen = p.name === 'eli' ? HM('14:08') : m.seen; }
-  t.projects = PR.PROJECTS.map(p => ({ name: p.name, owner: 'alice', admins: ['alice', 'bob'], people: [...p.people], repos: p.name === 'payments-api' ? ['acme/payments', 'acme/payments-docs'] : p.name === 'storefront' ? ['acme/web'] : ['acme/infra'], left_out: [] }));
+  t.projects = PR.PROJECTS.map(p => ({ name: p.name, owner: 'alice', admins: ['alice', 'bob'], people: [...p.people], repos: p.name === 'payments-api' ? ['acme/payments', 'acme/payments-docs'] : p.name === 'storefront' ? ['acme/web'] : ['acme/infra'], left_out: p.name === 'payments-api' ? ['bob/bob-studio'] : [] })); // bob-studio waits to be let in (design3's proj-panel)
   for (const [to, rows] of Object.entries(PR.GIVE)) rows.filter(r => r[2]).forEach(([what, until], i) => W.grants.push({ id: `g${to}${i}`, grantor: 'alice', grantee: to, right: /Watch/.test(what) ? 'watch-full' : /Drive/.test(what) ? 'drive' : 'approve', project: 'payments-api', session: null, issued_at: HM('09:00'), expires_at: HM(until.split('until ').pop()) }));
   W.compared.alice = new Set(['bob-mbp', 'carol-linux', 'dana-desktop']); W.compared.bob = new Set(['alice-laptop']);
   W.earlier = []; W.ready = {};
@@ -376,7 +383,7 @@ function view(c, q) {
     const inIt = s.person === P || s.guests.some(g => g.name === P);
     const role = s.person === P ? (s.guests.length ? 'host' : 'own') : s.guests.some(g => g.name === P) ? 'guest' : null;
     const act = {}; for (const a of s.acts) if (a <= now()) { const i = Math.floor((a - s.start) / bucket); act[i] = (act[i] || 0) + 1; }
-    return { id: s.id, label: s.label, person: s.person, machine: s.machine, agent: s.agent, repo: s.repo, branch: 'main', projects: [s.project], role, mine: s.person === P, start: s.start, end: s.end, last_at: s.end || now(), online: s.online, live: s.live,
+    return { id: s.id, label: s.label, person: s.person, machine: s.machine, agent: s.agent, repo: s.repo, branch: 'main', projects: s.project ? [s.project] : [], role, mine: s.person === P, start: s.start, end: s.end, last_at: s.end || now(), online: s.online, live: s.live,
       line: s.text ? { kind: s.lineKind ? (inIt ? 'prompt' : s.lineKind) : 'status', text: s.text } : null, bucket_ms: bucket, activity: Object.entries(act).map(([i, n]) => [+i, n]), files: s.files, also_changing: s.also || s.overlaps.map(o => o.file), overlaps: s.overlaps, messages: W.messages.filter(m => m.from_session === s.id || m.to_session === s.id).length,
       strand: inIt ? { drivers: s.drivers, marks: s.guests.flatMap(g => [{ at: g.at, kind: 'joined', person: g.name }, ...(g.left ? [{ at: g.left, kind: 'left', person: g.name }] : [])]), turns: s.turns.map((a, i) => ({ id: i + 1, source: 'host', by: null, suggested_by: null, at: a, end: a + 4 * MIN, how: 'done', lines: 'counted', files: 1, added: 3, removed: 1, tools: 4, failed: 0 })), older_turns: 0 } : undefined };
   };
@@ -473,7 +480,7 @@ function get(c, url, q) {
     case '/api/projects': return { projects: t.projects.filter(p => !p.archived && p.people.includes(P)).map(p => ({ id: p.name, name: p.name, repos: p.repos, people: Object.fromEntries(p.people.map(n => [n, active(person(t, n) || { machines: [] }).map(m => m.name)])), admins: p.admins, owner: p.owner, mine: true, left_out: p.left_out, keys: {} })), repos_seen_here: ['acme/payments', 'acme/billing', 'acme/web', `acme/${BAD}`] };
     case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
     case '/api/approvals': return { inbound: [], outbound: [] };
-    case '/api/record': return { v: 1, kind: 'huddle-approvals', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
+    case '/api/record': return { v: 1, kind: 'huddle-approval-record', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
     case '/api/record/rows': return { count: W.recordCount || 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
     // rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks")
     case '/api/access': return t ? access(c, q.person) : no('This computer is in no team yet.');
@@ -601,7 +608,7 @@ function post(c, url, b) {
     case '/api/gate/off': return confirmFor(c, () => { c.gate_here = false; }, 'The gate is off on this computer.');
     case '/api/gate/on': c.gate_here = true; return { said: 'The gate is on.', gate: get(c, '/api/gate', {}) };
     case '/api/approvals/refuse': W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== b.request); change(); return said(`Refused. ${b.note ? 'Your note went with it.' : ''}`.trim());
-    case '/api/record/check': { const ok = Array.isArray(b.copy?.rows); return { report: { ok, rows: ok ? b.copy.rows.length : 0, failures: ok ? [] : [{ check: 'not a record', detail: `Huddle could not read it as a record of approvals. ${BAD}` }], warnings: [], counts: {} }, held_to_this_team: true, person: b.copy?.person || '', machine: 'abcd1234' }; }
+    case '/api/record/check': { const ok = Array.isArray(b.copy?.rows); return { report: { ok, rows: ok ? b.copy.rows.length : 0, failures: ok ? [] : [{ check: 'not a record', detail: `Huddle could not read it as a record of approvals. ${BAD}` }], warnings: [], counts: ok ? { requests: new Set(b.copy.rows.map(r => r.request)).size, allowed: new Set(b.copy.rows.map(r => r.request)).size, refused: 0, timed_out: 0 } : {} }, held_to_this_team: true, person: b.copy?.person || '', machine: 'abcd1234', machine_name: PR.PPL.find(x => x.n === b.copy?.person)?.pcs[0]?.n || null, exported_at: b.copy?.exported_at || null }; } // as actions.rs page_record_check
     case '/api/grant': return confirmFor(c, () => { W.grants.push({ id: 'g' + (W.seq++), grantor: P, grantee: b.to, right: b.right, project: b.project, session: b.session || null, issued_at: now(), expires_at: now() + b.minutes * MIN }); change(); }, `Given to ${b.to}.`);
     case '/api/view-act': {
       const a = b.action;
@@ -663,10 +670,10 @@ function serve(port) {
         }
         const a = u.pathname.match(/^\/a\/([0-9a-f]{32})\/([\w.]+)$/);
         if (a && ASSETS[a[2]]) return send(200, ASSETS[a[2]], fs.readFileSync(path.join(WEB, a[2])));
-        if (c.down) { res.writeHead(503); return res.end(); }
+        if (c.down) return req.socket.destroy(); // a stopped Huddle does not answer at all: no 503 from someone else
         if (u.pathname === '/resume') { const b = JSON.parse(body || '{}'); if (b.id && !b.code) { if (!c.resumeIds.has(b.id)) { res.writeHead(403); return res.end(); } return json({ answer: c.resumeIds.get(b.id) }); } if (!c.resume.has(b.code)) { res.writeHead(403); return res.end(); } const answer = c.resume.get(b.code); c.resume.delete(b.code); const tok = hex(); c.tokens.add(tok); return json({ token: tok, answer, me: c.person, machine: c.machine }); }
         const tok = req.headers['x-huddle-token'];
-        if (!tok || !c.tokens.has(tok)) { res.writeHead(403); return res.end(); }
+        if (!tok || !c.tokens.has(tok)) { res.writeHead(403, { 'content-security-policy': csp() }); return res.end(); } // as web.rs: every answer carries the policy
         if (req.method === 'POST' && (req.headers['content-type'] !== 'application/json' || req.headers.origin !== `http://127.0.0.1:${port}`)) { res.writeHead(403); return res.end(); }
         if (u.pathname === '/events') {
           res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' }); res.write(JSON.stringify({ k: 'hello' }) + '\n');

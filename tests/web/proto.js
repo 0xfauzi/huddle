@@ -181,4 +181,11 @@ const REPOS=[
 const E=[['Today',[['14:11','dana','alice','dana\u2019s Codex in refund-emails','git push origin refunds','Yes, from you'],['13:52','alice','dana','Your Claude in retry-timeouts','cargo test --all','Yes, from dana'],['12:40','bob',null,'bob\u2019s Claude in rate-limits','rm -rf target/','Refused by you: \u201cUse cargo clean.\u201d'],['10:05','alice','bob','Your Claude in error-pages','edit src/text.rs','Yes, from bob']]],
   ['Yesterday',[['17:20','eli','alice','eli\u2019s Claude in faster-ci','git push origin ci-cache','Yes, from you'],['15:02','alice','','Your Claude in charge-states','npm publish','No answer in 5 minutes: refused']]]];
 
-module.exports={FILES,WORDS,turns8,PROJECTS,MSG,GIVE,PPL,KEYS,LINK,LINK2,RIGHTS,PEOPLE5,RT,SOLO5,LINKS5,SAY5,XP,LAST20,PCS20,big,WAITS5,CC_HIST,OKS,REPOS,E,NOWT,mins,fmt};
+// design3's This week (project payments-api): day of December, then [person, from hour, to hour]
+const WEEK=[[21,[['alice',9,12.5],['bob',9.5,11],['alice',13,17.5],['dana',10,15],['bob',14,18],['alice',15.5,16.5]]],
+ [18,[['alice',10,12],['eli',11,16],['alice',14,15.5]]],
+ [17,[['bob',8.5,12],['carol',9,10.5],['dana',11,17],['alice',13,18],['carol',14,16],['bob',15,17],['alice',9,10],['dana',9.5,10.5]]],
+ [16,[['alice',10,11.5]]],
+ [15,[['dana',9,13],['bob',10,12],['dana',14,17],['bob',15,18.5]]]];
+
+module.exports={FILES,WORDS,turns8,PROJECTS,MSG,GIVE,PPL,KEYS,LINK,LINK2,RIGHTS,PEOPLE5,RT,SOLO5,LINKS5,SAY5,XP,LAST20,PCS20,big,WAITS5,CC_HIST,OKS,REPOS,E,NOWT,mins,fmt,WEEK};
