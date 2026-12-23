@@ -177,7 +177,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  /* (just after comparing, that is what the line says, before anything else: the page came back to say it) */
  if(said)x='Words compared just now.';
  else if(r?.until?.[p.name]&&!p.me)x=`May drive until ${hm(r.until[p.name])}.`;
- else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name)];
+ else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name),`Compare words with ${p.name}`];
  else{x=where();if(!p.me&&k.all)x=(x?x+' ':'')+'Words compared.'}
  /* a computer on an older Huddle, which still uses public servers (people `older`): said in one sentence */
  /* (a session of yours with others today, or any of yours in the days Huddle keeps, has reached Huddle) */
@@ -189,7 +189,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  if(p.me&&T.people.length===1&&!any){acts=[['Invite someone',()=>openPanel('invite',null)],['Connect your agents',()=>HUD.nav.place('computer')]]}
  else if(!p.me&&!shared&&(fresh||M.young)){const into=others[0]||null;
   acts=[[into?`Add ${p.name} to ${into.name}`:`Make a project with ${p.name}`,()=>{if(into){HUD.nav.project(into.name);C.openSide({p9:into.name})}else{/* the project is made with them: the form names them, and adding them follows */HUD.screens.newproj.with=p.name;HUD.nav.place('newproj')}}]];
-  if(k.none)acts.push(['Compare words',()=>openPanel('compare',p.name)]);
+  if(k.none)acts.push(['Compare words',()=>openPanel('compare',p.name),`Compare words with ${p.name}`]);
   /* words just compared stay said; the buttons say the rest */
   x=said?`${where()} Words compared just now.`.trim():fresh?`${where()} ${p.name} is in no project yet.`.trim():`${p.by===me?`You let ${p.name} in, with the team link. `:''}You share no project yet, so Huddle shows none of ${p.name}\u2019s sessions.`;xl=null}
  /* another computer of yours, while its words wait and once it is in (design3 invite-me-words, invite-me-joined) */
@@ -332,9 +332,9 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
   for(const[gi,g]of groups.entries())for(const n of g.names){if(gi&&g.head&&n===g.names[0]&&HEAD[g.head])ul.append(h('li',{cls:'tm-lh'},h('span',{}),h('p',{},HEAD[g.head])));const p=M.people.find(q=>q.name===n),s=p.say||{},off=!p.online||!!p.removed;
    const sw=D.svg(22,10);sw.append(D.fibre('M2 5H20',D.col(n),off?1.5:4,{dash:D.dash(n)}));
    ul.append(h('li',{cls:off?'off':'','data-who':n},sw,h('div',{},h('p',{},h('button',{cls:'nm',on:()=>openName(n)},n===me?'You':n),' ',h('span',{cls:'d'},s.d||'')),
-    s.x?h('p',{cls:'x'},s.x,s.xl?[' ',D.lnk(s.xl[0],s.xl[1])]:null):null,
+    s.x?h('p',{cls:'x'},s.x,s.xl?[' ',D.lnk(s.xl[0],s.xl[1],s.xl[2]?{'aria-label':s.xl[2]}:undefined)]:null):null,
     /* (a big team's list asks to join with an underlined word, as the prototype's twenty) */
-    s.act?big&&s.act[0]==='Ask to join'?h('p',{cls:'x'},D.lnk(s.act[0],s.act[1])):D.row(D.btn(s.act[0],s.act[1],'k o s')):null,s.acts?D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))):null)))}
+    s.act?big&&s.act[0]==='Ask to join'?h('p',{cls:'x'},D.lnk(s.act[0],s.act[1])):D.row(D.btn(s.act[0],s.act[1],'k o s')):null,s.acts?D.row(...s.acts.map(([t,f,a],i)=>D.btn(t,f,i?'k o s':'k s',a?{'aria-label':a}:undefined))):null)))}
   /* on a phone, This computer also closes the list (a big team's line of links has no room for it) */
   if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},D.lnk('This computer',()=>HUD.nav.place('computer')))));
   sec.append(ul)}
@@ -460,7 +460,7 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd||td?`${w} worked in your projects ${td?nd?n===1?'today and the day before':`today and on ${nd} of the ${n} days before`:'today':n===1?'the day before today':`on ${nd} of the ${n} days before today`}${nt?`, and was in one session with you ${n===1?'then':`on ${nt} of them`}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects today${n?n===1?' or the day before':` or in the ${n} days before`:''}.`,'m'),
    HUD.screens.sum?D.row(D.lnk(`${w===me?'Your':w+'\u2019s'} last week`,()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'person',person:w}}))):null)}
  if(!giving&&!asking){S9.push(h('h3',{cls:'rg-h3'},'Computers',HUD.rights?.reachLink?.(w)),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
-  const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')));
+  const kk=KEYS(p);if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o',{'aria-label':`Compare words with ${w}`})));
   else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))}
  const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load(),write:wrLate};
  /* someone at work alone: where, and the way there (the session's own page, where joining is); after what they may */

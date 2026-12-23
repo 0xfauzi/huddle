@@ -1259,5 +1259,10 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 
 /* (p9-team, keyboard) a panel's Close keeps its whole focus ring: the panel scrolls, so its edge would cut the ring;
    six px of room inside at the top and the right, the panel moved out by as much, so nothing else moves */
-#side:not(.in){top:70px;right:22px;width:366px;padding-top:6px;padding-right:6px}
-@media(min-width:561px){#side9{top:70px;right:18px;width:374px;padding-top:6px;padding-right:10px}}
+@media(min-width:900px){#side:not(.in){top:70px;right:22px;width:366px;padding-top:6px;padding-right:6px}}
+@media(min-width:900px){#side9{top:70px;right:18px;width:374px;padding-top:6px;padding-right:10px}}
+/* below 900 the panel stands in the page, as tall as it is: nothing in it is cut, a focus ring included */
+@media(max-width:899px){#side9{overflow:visible}}
+/* (p9-team, keyboard) at 200% on a wide screen (720 wide) the session's line (its project, Write to it) wraps under the
+   name rather than going: it is the only way to them by keyboard */
+@media(min-width:561px) and (max-width:899px){header p#where{display:block;order:9;flex-basis:100%;margin:2px 0 0;font-size:13px;line-height:18px}header p#where:empty{display:none}header p#where button{font-size:inherit;line-height:inherit}}
