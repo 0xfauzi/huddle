@@ -109,6 +109,10 @@ def part_first():
         link = P.do("alice", "clipboard")
         paste(P, "bob", link)
         P.see("bob", "The link is for acme.")
+        looks(P, "bob", "join-read")
+        ink = P.do("bob", "eval", js="(()=>{const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8);"
+                   "const t=document.createElement('i');t.style.color='var(--ink)';document.body.append(t);const k=getComputedStyle(t).color;t.remove();return p&&[getComputedStyle(p).stroke,k]})()")
+        P.check("before bob is in, his strand is ink: the link does not say which colour acme will give him", bool(ink) and ink[0] == ink[1], ink)
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
         P.see("alice", "joined at", ms=30000)
@@ -116,8 +120,8 @@ def part_first():
                 P.text("alice")[:1200])
         P.see("alice", "Reached directly", ms=30000)
         P.see("bob", "xps, in since", ms=30000)
-        P.shot("alice", "bob-came")
-        P.shot("bob", "joined")
+        looks(P, "alice", "bob-came")
+        looks(P, "bob", "joined")
         P.says_true("bob", "you are in acme")
         ca, cb = colours(P, "alice", ["alice", "bob"]), colours(P, "bob", ["alice", "bob"])
         P.check("alice and bob each have one colour, the same on both pages and every screen, before Team was opened",
@@ -272,6 +276,16 @@ def part_states():
     return P
 
 
+def looks(P, who, name):
+    """The screen as it stands at 1440 by 900 and at 400 (the whole height), then back at 1440: real data at both widths."""
+    P.shot(who, name)
+    P.do(who, "size", width=400, height=900)
+    time.sleep(0.8)
+    P.B("shot", who, path=os.path.join(S.SHOTS, f"{P.name}-{name}-400.png"), full=True)
+    P.do(who, "size", width=1440, height=900)
+    time.sleep(0.8)
+
+
 def part_second():
     P = Part("second", {"alice": "mbp", "alice2": "studio"})
     try:
@@ -297,7 +311,7 @@ def part_second():
         P.see("alice2", "This computer is in acme.", ms=90000)
         team = P.cli("alice", "team")
         P.check("reading the words used nothing: the same words then let the computer in, under alice, by the name given on the page", "alice-studio-2" in team, team)
-        P.shot("alice2", "second-done")
+        looks(P, "alice2", "second-done")
         P.says_true("alice2", "the second computer")
     except Step as e:
         P.check("the story goes on in the page", False, e)

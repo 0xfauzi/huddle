@@ -176,11 +176,11 @@ body.bare header{display:none}
 .m9t{margin-top:12px}.mt2{margin-top:24px}.mt3{margin-top:30px}.mt4{margin-top:34px}.mt5{margin-top:30px}.mw{max-width:440px}
 .cap{font-size:15px;line-height:20px;color:var(--mid);display:block}.cap.m9t{margin-top:8px}
 .f9{display:block;width:100%;font:inherit;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--mine,var(--ink));padding:2px 0 8px;outline:none;caret-color:var(--mine,var(--ink))}
-.f9:focus{box-shadow:inset 0 -4px var(--mine,var(--ink))}.f9::placeholder{color:var(--mid);opacity:1}.f9:disabled{color:var(--ink);opacity:1}
+.f9:focus{box-shadow:inset 0 -4px var(--mine,var(--ink))}.f9::placeholder{color:var(--off);opacity:1}.f9:disabled{color:var(--ink);opacity:1}
 .f9.big{font-size:clamp(30px,3.4vw,48px);line-height:1.1;letter-spacing:-.04em;font-weight:500}
 .f9.mid{font-size:22px;line-height:28px;letter-spacing:-.02em;font-weight:500}
 .f9.code{font:500 19px/26px Spline,monospace;letter-spacing:0}
-.f9.sm{font-size:16px;padding-bottom:5px;box-shadow:inset 0 -1.5px var(--bar)}.f9.sm:focus{box-shadow:inset 0 -2px var(--ink)}
+.f9.sm{font-size:15px;padding-bottom:5px;box-shadow:inset 0 -1.5px var(--bar)}.f9.sm:focus{box-shadow:inset 0 -2px var(--ink)}
 .pick{display:inline;font:inherit;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--bar);text-underline-offset:5px;cursor:pointer}
 .pick:hover,.pick[aria-expanded=true]{text-decoration-color:var(--ink)}
 .opts9{display:inline-flex;flex-wrap:wrap;gap:4px 14px;margin:0 4px;vertical-align:baseline}
@@ -199,7 +199,7 @@ body.bare header{display:none}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 .wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
 /* "Hide the code. The window stays open." is one piece: it wraps whole to the next line, never leaving one word alone */
-.wc .wch{white-space:nowrap}
+.wc .wch{white-space:nowrap}.wc p{text-wrap:pretty}.wc p b{text-wrap:balance}
 .sure{margin-top:14px;padding-left:14px;border-left:5px solid var(--ink)}.sure p{margin:0 0 10px;font-size:15px;line-height:21px;max-width:66ch}
 .code9b{font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}.code9b.w{font-size:26px;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
 .link9{font:14px/21px Spline,monospace;word-break:break-all;margin:8px 0 12px;color:var(--ink);max-width:560px}
@@ -212,7 +212,7 @@ body.bare header{display:none}
 .me9{position:absolute;width:min(300px,40%)}.me9 .cap{margin-top:8px}
 .fork{position:absolute;display:block;text-align:left;transform:translateY(-50%)}
 .fork b{display:block;font-size:clamp(26px,3vw,44px);line-height:1.05;letter-spacing:-.04em;font-weight:500}
-.fork span{display:block;font-size:15px;color:var(--mid);margin-top:6px}
+.fork span{display:block;font-size:14px;line-height:19.6px;color:var(--mid);margin-top:6px}
 .fork:hover b,.fork:focus-visible b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 .step9,.team9,.cz,.lk9{z-index:1}.team9>*{background:var(--bg);width:fit-content;padding-right:8px}
 .team9 .nmb{font-size:clamp(30px,3.4vw,48px);line-height:1.05;letter-spacing:-.04em;font-weight:500;overflow-wrap:anywhere}
@@ -221,7 +221,7 @@ body.bare header{display:none}
 .agp{position:absolute;display:block;text-align:left;z-index:1}.agp b{display:block;font-size:22px;line-height:26px;letter-spacing:-.025em;font-weight:600}
 .agp span{display:block;font-size:15px;line-height:20px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}.agp.out b{color:var(--mid);font-weight:500}.agp.w span{color:var(--ink);font-weight:600}
 .agp[aria-pressed]:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
-.nmn{display:block;font-size:24px;line-height:28px;letter-spacing:-.03em;font-weight:500;color:var(--mid)}
+.nmn{display:block;font-size:22px;line-height:26px;letter-spacing:-.025em;font-weight:600;color:var(--mid)}
 .words{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0 0 0 2.2ch;font:500 19px/25px Spline,monospace}
 .words li::marker{color:var(--mid);font-size:14px}
 .keys9{font-size:15px;line-height:22px;margin:0 0 14px}.keys9>div{display:grid;grid-template-columns:90px 1fr;gap:8px;margin-top:6px}.keys9>div>span:first-child{color:var(--mid)}
@@ -401,7 +401,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .opt9{position:absolute;right:0;display:flex;flex-direction:column;gap:2px;text-align:left}
 .opt9 b{font-size:21px;line-height:26px;font-weight:600;letter-spacing:-.02em}.opt9 span{font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
 .opt9.off b{color:var(--mid);font-weight:500}.opt9[aria-pressed=true] b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
-.ra9f{padding-top:4px}.ra9f .sent2{margin:10px 0 12px}.ra9f .sent2 b{font-weight:600}#start .ra9f .f9.ra9in{font-family:inherit;font-size:17px}#start .ra9f{padding-top:0}.ra9in{width:16em;max-width:100%}
+.ra9f{padding-top:4px}.ra9f .sent2{margin:10px 0 12px}.ra9f .sent2 b{font-weight:600}#start .ra9f .f9.ra9in{font-family:inherit;font-size:17px;width:17em}#start .ra9f{padding-top:0}.ra9in{width:16em;max-width:100%}
 .ra9r{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:21px;margin:8px 0}.ra9f .ra9r{max-width:56ch}.ra9f .ra9r>span{text-wrap:pretty}.ra9r svg{flex:none;margin-top:4px}
 /* every check, drawn (computer.js) */
 .hc9{position:relative;margin-top:22px;max-width:1100px}.hc9>svg{position:absolute;left:0;top:0;overflow:visible}
@@ -457,7 +457,11 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 #start .agp b{width:fit-content}#start .ra9q{margin-bottom:22px}#start .ra9o .opt9{margin-bottom:12px;min-height:72px;max-width:470px}#start .ra9o .opt9:last-of-type{margin-bottom:0}@media(max-width:719px){#start .ra9q{margin-bottom:24px}#start .ra9o .opt9{margin-bottom:22px;min-height:96px;max-width:none}#start .ra9o .opt9:last-of-type{margin-bottom:0}}#start .opt9 b{font-size:24px;line-height:28px;font-weight:500}#start .opt9[aria-pressed=true] b{text-decoration:none}#start .opt9:hover b,#start .opt9:focus-visible b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}#start .opt9[aria-pressed=true]:hover b{text-decoration:none}@media(max-width:719px){#start .opt9 b{font-size:21px;line-height:25px}}#start .step9 .f9.code{font-size:15px;line-height:24px}
 .me9.on9 .f9{box-shadow:none;padding-bottom:4px}.me9.on9 .f9:disabled{color:var(--ink);opacity:1}.me9.on9 .cap{position:absolute;top:58px;white-space:nowrap}.me9.on9.wr .cap{white-space:normal;width:100%}.me9.on9.wr .cap>span{display:block;white-space:nowrap}#start .k.idle:disabled{color:var(--mid);opacity:1}@keyframes st9wait{50%{opacity:.25}}#start .st9wait{animation:st9wait 1.6s ease-in-out infinite}@media(prefers-reduced-motion:reduce){#start .st9wait{animation:none}}#start .st9look{margin-top:14px}#start .say.st9m{margin-top:18px}#start .say.m .lnk{font-size:14px;line-height:inherit}#start .wc{row-gap:22px}#start .wc p b{font-size:15px}@media(max-width:899px){#start .wc{gap:8px 16px}}
 /* the compare words: the two labels in ink beside the fingerprints; three columns of four down to the phone */
-#start .keys9>div>span:first-child{color:var(--ink)}#start .words.n9{grid-template-columns:repeat(3,auto)}@media(max-width:559px){#start .words.n9{column-gap:12px}}
+#start .keys9>div>span:first-child{color:var(--ink)}/* fixed columns at the prototype's 116 px pitch (94 + 22), wider only for a longer word: short words keep their air */#start .words.n9{grid-template-columns:repeat(3,minmax(94px,max-content))}
+/* a link of the start screens is the prototype's small link, 14/19.6 (a link in a sentence keeps the sentence's size) */
+:where(#start) .lnk{font-size:14px}
+/* the first time label stands where the earliest line starts (not pushed in by the project day's .st) */
+#start .tm-t.st{margin-left:0}#start .wch,#start .wch .lnk{font-size:14px}
 /* the link: one line in every width, cut in its middle when the column is narrower (start.js fitLink); Copy copies it whole */
 #start .link9.one{font-size:15px;line-height:22px;word-break:normal;white-space:nowrap;overflow:hidden;max-width:100%}
 /* the four words: one tight group under Someone new */
@@ -1028,9 +1032,11 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-sn{position:absolute;font-size:14px;line-height:19px;color:var(--mid);pointer-events:none;z-index:1}
 .cv-sn code{display:block;font-size:13.5px;line-height:18px;color:var(--ink)}.cv-sn.l{text-align:right}
 .cv-sn code,.cv-sn span{width:fit-content;background:var(--bg);box-shadow:0 0 0 2px var(--bg)}.cv-sn.l code,.cv-sn.l span{margin-left:auto}.cv-sn span{display:block}
-.cv-hit{position:absolute;border-radius:50%;z-index:2}
-.cv-hit:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
-.cv-hit[aria-expanded=true]{box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* a mark's target: the room around its end (shared with a neighbour's); the round ring stands on the end itself */
+.cv-hit{position:absolute;z-index:2}
+.cv-hit::after{content:'';position:absolute;left:var(--cx,50%);top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;pointer-events:none}
+.cv-hit:hover::after{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.cv-hit[aria-expanded=true]::after{box-shadow:inset 0 0 0 1.5px var(--ink)}
 /* what changed most */
 .cv-fh{position:absolute;margin:0;font-size:15px;line-height:20px;font-weight:600}
 .cv-fh span{font-weight:400;color:var(--mid)}
@@ -1045,7 +1051,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-det p{margin:0 0 4px;text-wrap:pretty}.cv-det .row9{margin-top:10px}
 .cv-det .cv-df{display:block;font-size:15px;margin:2px 0 8px}
 .cv-det .cv-b{font-weight:600}
-.cv-det .cv-dt{font-size:18px;line-height:25px;letter-spacing:-.01em;margin-bottom:8px}
+.cv-det .cv-dt{font-size:17px;line-height:25px;letter-spacing:-.01em;margin-bottom:8px}
 .cv-ss{list-style:none;margin:0 0 6px;padding:0}.cv-ss li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:3px 0}.cv-ss p{margin:0}.cv-ss b{font-weight:600}
 .cv-dm{color:var(--mid)}
 /* under 560: who worked how long, as one sentence */
@@ -1057,6 +1063,9 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-krl.kk{color:var(--ink);font-weight:600}
 .cv-nb{position:absolute;text-align:left;font-size:15px;line-height:20px;color:var(--mid);min-height:24px}.cv-nb b{display:block;color:var(--ink);font-weight:600}.cv-nb:hover b{text-decoration:underline;text-underline-offset:4px}
 .cv-nb.r{text-align:right}
+/* the words of a row stand on paper: the kept line and the days' lines break behind them (DECISIONS 8) */
+.cv-nb.one{background:var(--bg);box-shadow:0 0 0 3px var(--bg);width:auto!important;max-width:100%}
+.tm-t.cv-nkd{color:var(--mid)}
 /* on the project day: before today */
 .cv-before{margin:0 28px 8px;padding:22px 0 0;border-top:1px solid var(--rule)}@media(max-width:899px){.cv-before{margin:0 16px 8px}}@media(min-width:900px){#proj:has(#side:not(.in)) .cv-before{margin-right:432px}}
 .cv-before h2{margin:0 0 4px;font-size:15px;font-weight:600}
@@ -1149,6 +1158,7 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
 .cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1;background:var(--bg);box-shadow:0 0 0 4px var(--bg)}
 .cv-tn>span{display:block}
+.cv-tn.r{text-align:right}
 .cv-tw{font-size:14px;line-height:20px;color:var(--mid)}.cv-tw b{font-weight:600;color:var(--ink)}
 .cv-ta{font-size:17px;line-height:24px;margin-top:2px;text-wrap:pretty}
 .cv-tc{font-size:14px;line-height:20px;color:var(--mid);margin-bottom:4px}
