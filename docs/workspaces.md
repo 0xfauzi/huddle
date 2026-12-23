@@ -60,7 +60,8 @@ in `huddle up`. Join after the workspace is created, not in its image.
 
 If the workspace was rebuilt and its state folder was not kept, `huddle up` says "with no Huddle identity here" and
 `huddle team` says so too. Huddle does not make a new identity in silence. Join again with your team link; the
-machine the workspace had stays in the team (offline) until someone removes it with `huddle remove`.
+machine the workspace had stays in the team (offline) until someone takes it out, on the Team page or with
+`huddle remove`, at a computer with a screen: it is confirmed in Huddle's window.
 
 ## Open the page
 

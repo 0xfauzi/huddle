@@ -457,6 +457,8 @@ async function teamScreens() {
   await press(al, 'Take bob-studio out');
   await audit(al, 'team-remove-machine');
   await press(al, 'Take bob-studio out', { exact: true });
+  await audit(al, 'team-remove-machine-code');
+  await windowCode(al);
   await press(al, 'Compare again').catch(() => {});
   await toTeam();
   await press(al, 'Compare words');
@@ -489,6 +491,8 @@ async function teamScreens() {
   await press(al, 'Take eli out of acme', { role: 'button' });
   await audit(al, 'team-remove-sure');
   await press(al, 'Take eli out', { exact: true });
+  await audit(al, 'team-remove-code');
+  await windowCode(al);
   await toTeam();
   await expectText(al, 'Taken out', 'team-removed');
   await audit(al, 'team-removed');

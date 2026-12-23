@@ -224,7 +224,7 @@ hotspot), and check, writing down what you see:
    `huddle relay` on both says "on it" again, and that `RelayAddress` is unchanged.
 7. A team the relay does not serve: on a third computer `huddle init test --relay https://relay.example.com` is refused
    with "does not serve this team".
-8. Take a computer out of the team (`huddle remove`): the log shows "dropped" for it within seconds:
+8. Take a computer out of the team (`huddle remove`, then yes in Huddle's window): the log shows "dropped" for it within seconds:
    `aws logs tail /huddle-relay/huddle-relay --since 10m`. The log has nothing but start lines, team sizes and short ids.
 9. Rights: `aws ecs describe-task-definition --task-definition huddle-relay-relay --query taskDefinition.taskRoleArn`
    prints `None` (the relay has no AWS rights).

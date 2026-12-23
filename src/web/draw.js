@@ -39,8 +39,8 @@ D.field=(cls,label,o={})=>{const i=h('input',{cls:'f9 '+cls,'aria-label':label,p
 /* the code for Huddle's window, shown where it was asked for */
 D.wcode=(code,what,hide)=>h('div',{cls:'wc',role:'status'},h('strong',{cls:'mono','aria-label':'Code '+String(code).split('').join(' ')},code),h('p',{},h('b',{},'Type this code into the window Huddle opened.'),' ',what,/* the page cannot close Huddle's window (no route cancels it), so the sentence says so, whole, and the word to hide
    the code follows it (on its own row in a panel, as the prototype's Cancel) */hide?[' The window stays open until you answer it.',' ',h('span',{cls:'wch'},D.lnk('Hide the code',hide))]:null));
-/* are you sure: for what cannot be undone */
-D.sure=(q,more,yes,doIt,keep,onKeep)=>h('div',{cls:'sure',role:'group','aria-label':q},h('p',{},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},D.btn(yes,doIt),D.btn(keep,onKeep,'k o')));
+/* are you sure: for what cannot be undone. win: a yes goes on in Huddle's window */
+D.sure=(q,more,yes,doIt,keep,onKeep,win)=>h('div',{cls:'sure',role:'group','aria-label':q},h('p',{},h('b',{},q),more?' '+more:''),h('div',{cls:'row9 r0'},win?D.win(D.btn(yes,doIt)):D.btn(yes,doIt),D.btn(keep,onKeep,'k o')));
 
 /* Ask Huddle for something. Its answer: words, a window code (shown under `key`), a restart, or a refusal. Returns
    {ok, said, confirm, restart, error, why}. */
