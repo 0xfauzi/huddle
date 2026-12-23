@@ -39,6 +39,8 @@ enum Choice {
     Project { project: String },
     /// Every agent session in the team now, this person's own too.
     Everyone,
+    /// A person's own Huddle page (their own mailbox, which no agent reads): it waits there for them.
+    Page { person: String },
 }
 
 #[derive(Deserialize)]
@@ -109,7 +111,8 @@ struct Rec {
     since: Option<i64>,
     doing: Option<String>,
     mine: bool,
-    /// Its activity id, for this computer's sessions, where the activity log knows it.
+    /// Its activity id, where the activity log here knows it: this computer's sessions, and teammates' running ones
+    /// whose activity this computer holds (`remote_activity_ids`).
     session: Option<String>,
     /// The choices (by index) that reach it.
     via: Vec<usize>,
@@ -265,6 +268,7 @@ impl Daemon {
     async fn write_sessions(self: &Arc<Self>) -> Result<(Vec<Rec>, Vec<Value>)> {
         let d = self.who(None, None, true).await?;
         let ids = self.session_ids_by_address();
+        let theirs = self.remote_activity_ids();
         let recs = d
             .sessions
             .iter()
@@ -281,9 +285,11 @@ impl Daemon {
                 since: s.since,
                 doing: s.doing.clone(),
                 mine: s.person == self.person,
-                session: (s.machine == self.machine)
-                    .then(|| ids.get(&format!("{}/{}", s.person, s.name)).cloned())
-                    .flatten(),
+                session: if s.machine == self.machine && s.person == self.person {
+                    ids.get(&format!("{}/{}", s.person, s.name)).cloned()
+                } else {
+                    theirs.get(&format!("{}/{}", s.person, s.name)).cloned()
+                },
                 via: Vec::new(),
             })
             .collect();
@@ -300,7 +306,7 @@ impl Daemon {
 
     /// The sessions the choices reach now, each once, and for each choice how many it reaches and, when none, why.
     async fn expand(self: &Arc<Self>, choices: &[Choice]) -> Result<(Vec<Rec>, Vec<Value>)> {
-        let (all, _) = self.write_sessions().await?;
+        let (all, machines) = self.write_sessions().await?;
         let projects = self.projects().unwrap_or_default();
         let people: Vec<String> = self.team_state().map(|t| t.people()).unwrap_or_else(|| vec![self.person.clone()]);
         let mut out: Vec<Rec> = Vec::new();
@@ -337,6 +343,18 @@ impl Daemon {
                     }
                     None => (Vec::new(), Some(format!("There is no project called {project}."))),
                 },
+                Choice::Page { person } if !people.contains(person) || person == &self.person => {
+                    (Vec::new(), Some(format!("Nobody called {person} is in the team.")))
+                }
+                Choice::Page { person } => {
+                    let page = self.page_rec(person, &machines);
+                    said.push(json!({ "choice": c.json(), "sessions": 1, "why": Value::Null }));
+                    match out.iter_mut().find(|o| o.key == page.key) {
+                        Some(o) => o.via.push(i),
+                        None => out.push(Rec { via: vec![i], ..page }),
+                    }
+                    continue;
+                }
                 Choice::Everyone => {
                     let got: Vec<&Rec> = all.iter().filter(running).collect();
                     let why = got.is_empty().then(|| "No agent in the team runs with Huddle now.".to_string());
@@ -356,6 +374,30 @@ impl Daemon {
             }
         }
         Ok((out, said))
+    }
+
+    /// A person's own Huddle page: their mailbox, which every computer of theirs shows on its page. `machine` is the
+    /// one seen last, `status` `offline` when none of theirs is online now (it waits on this computer until one is).
+    fn page_rec(&self, person: &str, machines: &[Value]) -> Rec {
+        let mine: Vec<&Value> = machines.iter().filter(|m| m["person"] == person).collect();
+        let online = mine.iter().find(|m| m["online"] == true);
+        let last = mine.iter().max_by_key(|m| m["last_seen"].as_i64().unwrap_or(0));
+        let m = online.or(last);
+        Rec {
+            key: format!("{person}/terminal"),
+            person: person.into(),
+            name: "terminal".into(),
+            machine: m.and_then(|m| m["machine"].as_str()).unwrap_or_default().into(),
+            agent: "person".into(),
+            repo: None,
+            branch: None,
+            status: if online.is_some() { "live".into() } else { "offline".into() },
+            since: if online.is_some() { None } else { last.and_then(|m| m["last_seen"].as_i64()) },
+            doing: None,
+            mine: false,
+            session: None,
+            via: Vec::new(),
+        }
     }
 
     /// The sender of a message this person got, to answer it, and its text.
@@ -416,7 +458,8 @@ impl Daemon {
                     }
                     Some(Target::Remote { machine, machine_name, online, .. }) => {
                         let rem = remotes.get(machine);
-                        let running = rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
+                        let running = rec.agent == "person"
+                            || rem.is_some_and(|r| r.presence.sessions.iter().any(|s| s.name == rec.name));
                         let pull = rem.is_some_and(|r| {
                             r.presence.sessions.iter().any(|s| s.name == rec.name && s.tier == Tier::Pull)
                         });
@@ -768,6 +811,7 @@ impl Choice {
             Choice::Person { person } => json!({ "kind": "person", "person": person }),
             Choice::Project { project } => json!({ "kind": "project", "project": project }),
             Choice::Everyone => json!({ "kind": "everyone" }),
+            Choice::Page { person } => json!({ "kind": "page", "person": person }),
         }
     }
 }

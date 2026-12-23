@@ -16,7 +16,7 @@ command: it is said in the page's words, or it never reaches the page.
 The last column is a walk through the page, and `tests/e2e/page_cover.py` (part `tour`) takes it, on real daemons
 (three people, a team, a project and a week of real hook events; a fourth computer in no team for the start page):
 
-- `day`: the project day, as the page opens. `week`: the day, then This week.
+- `day`: the project day, as the page opens; its Before today leads to what a day or a week came to.
 - `team`; `invite`: the Team page, then Invite someone; `person`: the Team page, then a teammate (bob).
 - `computer`: This computer. `more`: This computer, then Network, storage. `record`: This computer, then The record
   of approvals. `health`: This computer, once its checks are read.
@@ -185,10 +185,10 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle watch --since` | The day; This week; Earlier | `day = Earlier` |
 | `huddle watch --json` | No screen: agents and scripts | - |
 | `huddle watch --once` | No screen: agents and scripts | - |
-| `huddle digest` | The day: This week, each day of it; what a day or a week came to (`GET /api/sum`, docs/page-api.md): lane cover, the drawing | `week = From what this computer keeps.` |
-| `huddle digest --since` | This week: a day, or the week | `week = Yesterday` |
-| `huddle digest --project` | The project day it is reached from | `week = This week` |
-| `huddle digest --person` | What a day or a week came to, for one person across the projects you share (`GET /api/sum?person=`, served; the drawing is lane cover's design, still being made) | lane cover |
+| `huddle digest` | What a day or a week came to (`sum.js`, from `GET /api/sum`): the project day, Before today, Last week or Yesterday or a day of the last eight; Team, Last week | `day > Last week = What changed most` |
+| `huddle digest --since` | What it came to: Which days (Today, Yesterday, This week, Last week), the day or week before and after, a day of the week, All of the week | `day > Last week > The week before = The week after` |
+| `huddle digest --project` | What it came to: Of what (each project, all projects, each person) | `day > Last week = in api` |
+| `huddle digest --person` | What it came to for one person across the projects you share: Team, a teammate, their last week; or Of what, a person | `person > bob’s last week = for bob` |
 | `huddle digest --json` | No screen: agents and scripts | - |
 | `huddle host` | Host a session that is not live: lane sessions | lane sessions |
 | `huddle host --json` | No screen: agents and scripts | - |
@@ -348,7 +348,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Sessions: host a session that is not live; a waiting suggestion with Copy and Drop | lane sessions | lane sessions |
 | Sessions: send to several, pop-up on the person's screen, don't wake it | lane messages | lane messages |
 | Sessions: processes a restart left | lane sessions | lane sessions |
-| Sessions: a day or week summary (digest) | The day: This week; the drawing: lane cover (`GET /api/sum` is served) | `week = From what this computer keeps.` |
+| Sessions: a day or week summary (digest) | What it came to: the loom of a day or a week, reached from the project day's Before today | `day > Yesterday = What changed most` |
 | Doctor: each check with ok, problem, unknown and what to do | This computer: Health, See every check | `health > See every check = Every check` |
 | Doctor: dial a person now; test a relay; save the report | Health: Try to reach; Network: Test it; Save the report | `health > See every check = Save the report` |
 | The page cannot open (Huddle will not start) | No screen: installing (the app entry says so, not the page) | - |

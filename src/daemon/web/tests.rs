@@ -339,13 +339,79 @@ fn the_page_never_reads_text_as_html() {
             "localStorage",
             "sessionStorage",
             "document.cookie",
-            "http://",
-            "https://",
             "//fonts.",
             "@import",
             "data:",
         ] {
             assert!(!text.contains(bad), "{name} has {bad}");
+        }
+    }
+    // An address of another host is never fetched. page.html and page.css name none at all. A script may say one to a
+    // person ("write http:// before its address"), as words, but has no way to fetch anything but through api.js:
+    // no request of any other kind, no element that loads an address, no style that does, and api.js fetches only
+    // paths of this page's own Huddle.
+    for (name, text) in [("page.html", PAGE_HTML), ("page.css", PAGE_CSS)] {
+        for bad in ["http://", "https://", "url(//", "url(\"", "url('"] {
+            assert!(!text.contains(bad), "{name} has {bad}");
+        }
+    }
+    for (name, js) in PAGE_SCRIPTS {
+        for bad in [
+            "XMLHttpRequest",
+            "WebSocket",
+            "EventSource",
+            "sendBeacon",
+            "new Image",
+            "new Audio",
+            "importScripts",
+            "import(",
+            "Worker(",
+            "window.open",
+            // reading where the page is (`location.port`) goes nowhere; going somewhere else does
+            "location=",
+            "location.href",
+            "location.assign",
+            "location.replace",
+            "srcset",
+            "poster",
+            "formAction",
+            "@import",
+        ] {
+            assert!(!js.contains(bad), "{name} has {bad}");
+        }
+        // No address set as what an element loads (`t.src==='terminal'` compares, and sets nothing).
+        assert!(js.match_indices(".src=").all(|(i, _)| js[i + 5..].starts_with('=')), "{name} sets a src");
+        // No element that loads what it names is made (h() and sv() in page.js, or the DOM's own calls).
+        for tag in [
+            "img", "image", "script", "iframe", "frame", "link", "audio", "video", "source", "track", "object",
+            "embed", "form", "use", "feImage", "base", "meta",
+        ] {
+            for made in ["h('", "sv('", "createElement('", "createElementNS(NS,'"] {
+                assert!(!js.contains(&format!("{made}{tag}'")), "{name} makes a {tag} element");
+            }
+        }
+        // Styles a script sets name no address: an SVG fill or clip refers only to a part of the page (`url(#...)`).
+        assert!(
+            js.split("url(").skip(1).all(|rest| rest.starts_with('#') || rest.starts_with("${'#'")),
+            "{name} has url("
+        );
+        if name == "api.js" {
+            // Every request: a path, set apart from any address by its leading slash, of the Huddle that served it.
+            for rest in js.split("fetch(").skip(1) {
+                assert!(
+                    rest.starts_with("path,") || rest.starts_with("'/"),
+                    "api.js fetches something other than a path: fetch({})",
+                    &rest[..rest.len().min(30)]
+                );
+            }
+            // `path` is only ever one of api.js's own routes: every call is get('/...') or post('/...').
+            assert!(!js.contains("http://") && !js.contains("https://"), "api.js names an address");
+        } else {
+            // `refetch(` (the page's own reading again) is a name of its, not the browser's `fetch`.
+            let own = js
+                .match_indices("fetch(")
+                .all(|(i, _)| js[..i].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_'));
+            assert!(own, "{name} makes a request itself");
         }
     }
     assert!(!PAGE_HTML.contains("style=") && !PAGE_HTML.contains("<style") && !PAGE_HTML.contains(" on"));
@@ -370,8 +436,16 @@ fn the_page_never_reads_text_as_html() {
     let api = PAGE_SCRIPTS.iter().find(|(n, _)| *n == "api.js").unwrap().1;
     assert!(api.contains("'X-Huddle-Token':TOKEN"));
     for (name, js) in PAGE_SCRIPTS.iter().filter(|(n, _)| *n != "api.js") {
+        // A comment may name the route a screen's data comes from (`GET /api/reach`); the code may not.
+        let mut code = String::new();
+        let mut rest: &str = js;
+        while let Some(i) = rest.find("/*") {
+            code.push_str(&rest[..i]);
+            rest = rest[i + 2..].split_once("*/").map_or("", |(_, after)| after);
+        }
+        code.push_str(rest);
         assert!(
-            !js.contains("X-Huddle-Token") && !js.contains("/api/") && !js.contains("/events"),
+            !code.contains("X-Huddle-Token") && !code.contains("/api/") && !code.contains("/events"),
             "{name} calls the daemon itself"
         );
     }

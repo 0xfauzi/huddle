@@ -451,6 +451,19 @@ impl Daemon {
                 // Set before the first durable write: any later failure must not authorize a reroute.
                 *may_have_dispatched = true;
                 g.store.record_sent(&exclude, &msg, &shown, "queued")?;
+                // The sessions it goes between, as known now: this machine's own, and a teammate's where its presence
+                // here names its activity id and this machine holds that activity.
+                let to_session = match &t {
+                    Target::Session { key: Some(key), .. } => g.store.activity_session_of(key).ok().flatten(),
+                    Target::Session { key: None, .. } => None,
+                    Target::Remote { address, machine, .. } => remotes
+                        .get(machine)
+                        .and_then(|r| r.presence.sessions.iter().find(|s| &s.address == address))
+                        .and_then(|s| s.activity.clone())
+                        .filter(|id| g.store.activity_known(&machine.to_string(), id).unwrap_or(false)),
+                };
+                let from_session = g.store.activity_session_of(&exclude).ok().flatten();
+                let _ = g.store.mail_kept_sessions(&msg.id, from_session.as_deref(), to_session.as_deref());
                 let (state, mut note): (String, String) = match t {
                     _ if !matches!(t, Target::Remote { .. }) && !g.loop_ok(&msg.from, &msg.to) => {
                         ("refused".into(), LOOP_NOTE.into())
@@ -986,6 +999,9 @@ impl Daemon {
         }
         let name = name.to_string();
         let asked = msg.to.clone();
+        // Which of the sender's sessions wrote, where this machine was told of it (its presence here, which the
+        // projects both machines share decide) and holds its activity: never more than that.
+        let from_session = msg.from.split_once('/').and_then(|(_, n)| self.remote_activity_of(&peer, n));
 
         let res = {
             let mut g = self.inner.lock().unwrap();
@@ -1072,6 +1088,8 @@ impl Daemon {
                 self.record_remote_received(&msg);
                 let _ = g.store.count(util::now_ms(), Counted::Received);
             }
+            let to_session = key.as_ref().and_then(|k| g.store.activity_session_of(k).ok().flatten());
+            let _ = g.store.mail_kept_sessions(&msg.id, from_session.as_deref(), to_session.as_deref());
             let (state, note) = match key {
                 _ if kept => (
                     "held".into(),
@@ -1132,14 +1150,19 @@ impl Daemon {
     /// `team` is the team as `Inner` holds it: this is called with it locked.
     pub(super) fn tell_fate(&self, team: Option<&crate::team::TeamState>, msgs: &[(String, String)], stage: &str) {
         let (Some(net), Some(team)) = (self.net(), team) else { return };
+        let me = self.key.public();
         for (id, from) in msgs {
-            let Some((who, machine)) = from.rsplit_once('@') else { continue };
+            // A terminal's address names its machine; an agent session's does not, and any of its person's machines
+            // may have sent it: each is told, and only the one that holds the message's receipt takes it (`fate`).
+            let (who, machine) = match from.rsplit_once('@') {
+                Some((who, machine)) => (who, Some(machine)),
+                None => (from.as_str(), None),
+            };
             let person = who.split('/').next().unwrap_or_default();
-            if machine == self.machine && person == self.person {
-                continue;
-            }
-            if let Some(m) = team.active().find(|m| m.person == person && m.machine == machine) {
-                net.send_fate(&m.endpoint, id, stage);
+            for m in team.active().filter(|m| m.person == person && machine.is_none_or(|x| m.machine == x)) {
+                if m.endpoint != me {
+                    net.send_fate(&m.endpoint, id, stage);
+                }
             }
         }
     }
