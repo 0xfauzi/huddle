@@ -659,6 +659,11 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* the earlier turns unfolded: the drawing scrolls sideways under the names' column and the column at the right, which stay */
 #map.wide9 #next,#map.wide9 #todo,#map.wide9 #ends{position:sticky;right:0;background:var(--bg);z-index:4}#map.wide9 #ends{top:0}
 #map.wide9 .c.gut{position:sticky;left:0;z-index:3;background:var(--bg)}
+/* a phone: the earlier turns stacked over the newest one */
+#map.tiny .tr9{padding:0 0 22px}#map.tiny .tr9>small{display:block;font-size:13px;color:var(--mid);margin-bottom:12px}#map.tiny .tr9 .phs9{display:flex}
+#map.ta9{grid-template-rows:auto 140px repeat(var(--n),auto) auto auto 1fr}#map.ta9 #next{justify-content:flex-start;padding-top:22px}
+#map.tiny .tf9{align-self:auto;padding:0 0 22px;pointer-events:auto}#map.tiny .tf9 li{white-space:normal}#map.tiny .tf9:not(.open9) li{white-space:nowrap}
+.tf9 .tf9b{all:unset;cursor:pointer;display:block;overflow:hidden;text-overflow:ellipsis}.tf9 .tf9b:focus-visible{outline:2px solid var(--ink);outline-offset:2px}.tf9.open9 li{margin-bottom:8px}.tf9.open9 .tf9b span{color:var(--ink)}
 #map.wide9 .cover9{position:sticky;right:0;background:var(--bg);z-index:3;pointer-events:none;margin-right:-28px}#map.wide9 .cover9.l9{right:auto;left:0;margin:0}#map.wide9 .c.gut{z-index:4}
 
 
