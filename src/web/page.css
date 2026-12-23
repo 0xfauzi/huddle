@@ -693,7 +693,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* a row's meta (where, whose, its messages, Write) is one line beside its strand */
 @media(min-width:900px){#cv .lb small.meta9{white-space:nowrap;max-width:none}#cv .lb.late{display:flex;flex-direction:column;align-items:flex-end}}
 /* New session with a panel open: Start it, then its note on two lines, side by side */
-.ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.act.side small{margin:0;flex:1}
+.ns9.act.side{display:flex;align-items:center;gap:16px;text-align:left}.ns9.lab>.ns9.act.side{position:static;margin-top:18px;max-width:none}.ns9.act.side small{margin:0;flex:1}
 /* the rules' picks in the panel: one sentence of choices that wraps between choices, never a column of them */
 :is(#side,#side9) .give .opts9{display:inline;margin:0}:is(#side,#side9) .give .opts9 button{display:inline-block;white-space:nowrap;margin-right:.55em}:is(#side,#side9) .give{text-wrap:pretty}
 /* a grey name outside the project darkens under the pointer, never underlined: the one being added moves up from under it */

@@ -133,7 +133,7 @@ fn reason(d: &Decided, rule: &str, secs: i64) -> String {
             asked.join(", ")
         ),
         Decided::NoApprover { why, .. } => format!(
-            "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your user."
+            "Huddle: this tool call needs a teammate's approval ({rule}) and was not run: {why}. Tell your user."
         ),
         Decided::Busy { .. } => format!(
             "Huddle: this tool call needs a teammate's approval ({rule}), but every approver's queue is full, so it \
@@ -220,8 +220,7 @@ impl Daemon {
         if self.cfg().off_in(&cwd) {
             let why = "this folder is off for Huddle, so no teammate can be asked".to_string();
             let text = format!(
-                "Huddle: this tool call needs a teammate's approval ({rule}), but {why}, so it was not run. Tell your \
-                 user."
+                "Huddle: this tool call needs a teammate's approval ({rule}) and was not run: {why}. Tell your user."
             );
             return Ok(denied_here(why, text));
         }

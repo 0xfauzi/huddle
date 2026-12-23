@@ -323,9 +323,8 @@ impl Daemon {
                     let who = names(&holders);
                     let older = offline.iter().any(|s| self.peer_connected(&s.endpoint));
                     format!(
-                        "{} {} one, but none of their machines {}",
+                        "{} may approve it, but none of their machines {}",
                         who.join(", "),
-                        if who.len() == 1 { "holds" } else { "hold" },
                         if older {
                             "can take approval requests now (one that is connected runs a Huddle older than approvals)"
                         } else {
@@ -838,7 +837,7 @@ pub(super) mod tests {
         assert!(frames.is_empty());
         let d = h.await.unwrap();
         assert!(
-            matches!(&d, Decided::NoApprover { why, .. } if why == "bob holds one, but none of their machines is connected"),
+            matches!(&d, Decided::NoApprover { why, .. } if why == "bob may approve it, but none of their machines is connected"),
             "{d:?}"
         );
         let body: RecordBody = serde_json::from_str(&rows(&w.a)[0].body).unwrap();
