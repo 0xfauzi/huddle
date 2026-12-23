@@ -379,6 +379,9 @@ impl Daemon {
                 "let_in_by": by.map(|(p, mach)| json!({ "person": p, "machine": mach })),
                 "online": info.is_some_and(|i| i.online),
                 "link": info.and_then(|i| i.link.clone()),
+                // How it was last reached, also once offline: a computer that came through the relay is not reached
+                // while this one cannot reach the relay, which is not the same as being away.
+                "last_link": self.net().and_then(|n| n.last_relay(&m.endpoint)).map(|r| if r { "relay" } else { "direct" }),
                 "rtt_ms": info.and_then(|i| i.rtt_ms),
                 "last_seen": info.and_then(|i| i.last_seen),
                 // It runs an older Huddle, still on Reason's relays and public address lookup from its side.
