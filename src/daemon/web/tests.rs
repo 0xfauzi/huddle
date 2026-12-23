@@ -313,6 +313,13 @@ fn the_page_never_reads_text_as_html() {
     // The SVG namespace is a name, not an address anything is fetched from.
     let mut files: Vec<(&str, String)> =
         PAGE_SCRIPTS.iter().map(|(n, js)| (*n, js.replace("'http://www.w3.org/2000/svg'", "SVG"))).collect();
+    // Words a person reads about a relay's address (start.js: "write http:// before its address"), not an address
+    // the page loads: each is named, so that any other stands out.
+    for (_, t) in files.iter_mut() {
+        for shown in ["write http:// before its address", "reach it with http:// over", "or http://10.0.0.5:3340 on"] {
+            *t = t.replace(shown, "(words)");
+        }
+    }
     files.push(("page.html", PAGE_HTML.into()));
     files.push(("page.css", PAGE_CSS.into()));
     for (name, text) in &files {
