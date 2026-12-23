@@ -367,7 +367,9 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
    ui.link?h('p',{cls:'link9 mono',title:ui.link},twoLines(ui.link)):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
-  S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'));
+  S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'),
+   /* without a relay, whoever joins has to reach this computer itself */
+   HUD.state?.relay?.kind==='none'?D.say(`${T.name} has no relay: whoever joins has to be on ${(HUD.state.relayAddresses||[]).some(a=>a.kind==='vpn')?'your VPN, or on this network':'the same network as this computer, or on one VPN with it'}.`,'m'):null);
   S9.push(h('h3',{},'Four words for one person'),admit([],{label:ui.words?['one person, once',`within ${C.plural(ui.words.hours,'hour')}`]:'one person, once'}));
   if(ui.words)S9.push(h('p',{cls:'code9b w mono'},ui.words.words),D.say(`They work once, within ${ui.words.hours} hours, while this computer is online.`,'m'),D.row(D.copyBtn(ui.words.words,'Copy the words','k')));
   else S9.push(D.row(D.btn('Make four words',async()=>{ui.noWin=null;const r=await D.ask('words',API.invite(false,24));if(said(r))return;if(r.ok&&r.words){ui.words={words:r.words,hours:r.hours||24};C.redraw()}},'k o')));

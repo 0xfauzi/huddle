@@ -88,6 +88,16 @@ D.narrow=()=>D.width()<900;
    least twice as long as the strand is wide. */
 D.fibre=(d,col,w,o={})=>{const pat=o.dash&&typeof o.dash==='object'?o.dash:null,dash=pat?`${+(w*pat.on).toFixed(1)} ${+(w*pat.off).toFixed(1)}`:o.dash;
  const p=sv('path',{d,style:`fill:none;stroke-linecap:${pat?'butt':'round'};stroke-linejoin:round;stroke:${col};stroke-width:${w}${dash?';stroke-dasharray:'+dash:''}${o.op?';opacity:'+o.op:''}`});if(o.cls)p.setAttribute('class',o.cls);if(o.who)p.dataset.who=o.who;if(pat)p.dataset.pat=pat.on;return p};
+/* LIMB: a line that leaves a level one and turns into another direction, in one soft bend, never a corner.
+   D.limb(x, y0, y, x1): down (or up) at x from y0, then level at y out to x1: the ways of a list hang from one stem.
+   D.drop(x0, y0, x, y): level from (x0, y0), then straight down (or up) at x to y. The bend fits in the room there is. */
+D.limb=(x,y0,y,x1)=>{const s=y<y0?-1:1,r=Math.min(24,Math.abs(y-y0),Math.abs(x1-x));return`M${x} ${y0}V${y-s*r}C${x} ${y-s*r*.42} ${x+r*.42} ${y} ${x+r} ${y}H${x1}`};
+D.drop=(x0,y0,x,y)=>{const s=y<y0?-1:1,r=Math.min(Math.abs(x-x0),Math.abs(y-y0)),k=x<x0?-1:1;return`M${x0} ${y0}H${x-k*r}C${x-k*r*.42} ${y0} ${x} ${y0+s*r*.42} ${x} ${y0+s*r}V${y}`};
+/* FALL: from one row to another far above or below, in little width: a bend out of the row, straight down, a bend into
+   the other. Where there is room for it the soft S of D.curve is drawn instead: an S squeezed narrow only leans.
+   at 0 to 1: where in that width it falls, so that several people's falls stand side by side. */
+D.fall=(x1,y1,x2,y2,at=.5)=>{const dx=x2-x1,dy=y2-y1,s=Math.sign(dy);if(Math.abs(dy)<dx*2.4)return D.curve(x1,y1,x2,y2,.5);const r=Math.min(dx*.34,14),x=x1+r+(dx-2*r)*at,q=r*1.5,k=.45;
+ return`M${x1} ${y1}H${x-r}C${x-r*k} ${y1} ${x} ${y1+s*q*k} ${x} ${y1+s*q}V${y2-s*q}C${x} ${y2-s*q*k} ${x+r*k} ${y2} ${x+r} ${y2}H${x2}`};
 D.halo=(d,w,skip=0)=>sv('path',{d,style:`fill:none;stroke-linecap:round;stroke:var(--bg);stroke-width:${w}${skip?`;stroke-dasharray:0 ${skip} 99999`:''}`});
 D.curve=(x1,y1,x2,y2,f=.58)=>{const dx=(x2-x1)*f;return`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`};
 /* a strand draws itself once, when something happened; never while idle, never with reduced motion */
@@ -194,9 +204,9 @@ const f1=v=>(+v).toFixed(1);
 /* the prototype's measures (team(): hair, SW, BG, TH, HW, ramp, TW; the marks between rows), at 1440 (wide), under 900
    (narrow) and under 560 (tiny). A screen may scale a whole set (D.M(size, k)) where its rows are taller. */
 D.HAND={
- wide:  {hair:1.25,sw:3.6,swell:5,  spread:5,drive:16,in:3.6,pill:8,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:30,join:56,edge:1.8,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.5},
- narrow:{hair:1.25,sw:3.6,swell:3.5,spread:4,drive:12,in:3.6,pill:6,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:22,join:40,edge:1.6,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.2},
- tiny:  {hair:1,   sw:3,  swell:3.5,spread:4,drive:9, in:2.6,pill:4.6,under:1.6,underGap:1.2,pin:2.4,ring:3,  ringW:2.2,ramp:6,cross:18,join:28,edge:1.4,dot:2.2,knot:2.4,wait:5,waitOver:7,turn:2}};
+ wide:  {rise:26,hair:1.25,sw:3.6,swell:5,  spread:5,drive:16,in:3.6,pill:8,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:30,join:56,edge:1.8,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.5},
+ narrow:{rise:20,hair:1.25,sw:3.6,swell:3.5,spread:4,drive:12,in:3.6,pill:6,  under:2,  underGap:1.6,pin:3.2,ring:4.2,ringW:2.2,ramp:9,cross:22,join:40,edge:1.6,dot:3,  knot:3.2,wait:5,waitOver:8,turn:2.2},
+ tiny:  {rise:14,hair:1,   sw:3,  swell:3.5,spread:4,drive:9, in:2.6,pill:4.6,under:1.6,underGap:1.2,pin:2.4,ring:3,  ringW:2.2,ramp:6,cross:18,join:28,edge:1.4,dot:2.2,knot:2.4,wait:5,waitOver:7,turn:2}};
 D.size=()=>{const s=C.$&&C.$('#scroll'),w=s?s.clientWidth:innerWidth;return w<560?'tiny':w<900?'narrow':'wide'};
 const SCALE=['sw','swell','spread','drive','in','pill','under','join','cross'];
 D.M=(size,k=1)=>{const m=D.HAND[size||D.size()];if(k===1)return m;const o={...m};for(const q of SCALE)o[q]=+(m[q]*k).toFixed(2);return o};
@@ -272,6 +282,10 @@ D.ring=(x,y,who,o={})=>{if(typeof o==='number')o={r:o};if(typeof who==='string'&
    weight goes from w0 to w1. Returns the ribbon; D.ring at (x1, y1) says it joined there. */
 /* o.lead: the points of the strand it goes on from (D.strand's pts, ending at x0): one path from the strand into the
    curve, which leaves at the strand's end weight and takes its own over its first eighth, so no joint shows */
+/* SWEEP: a whole strand in one piece: level from x at y0 to x0, one curve, level at both ends, to (x1, y1), its weight
+   going from w0 to w1 along the curve, so a strand that ends in a finer line runs into it without a step */
+D.sweep=(x,y0,x0,x1,y1,who,o={})=>{const w0=o.w0??8,w1=o.w1??w0,pts=[{x,y:y0,w:w0}],k=(x1-x0)*.55,n=48;
+ for(let i=0;i<=n;i++){const u=i/n,v=1-u;pts.push({x:v*v*v*x0+3*v*v*u*(x0+k)+3*v*u*u*(x1-k)+u*u*u*x1,y:(v*v*v+3*v*v*u)*y0+(3*v*u*u+u*u*u)*y1,w:w0+(w1-w0)*sst(u)})}return D.ribbon(pts,who,{col:o.col,flat:o.flat??(w1<w0?'end':'')})};
 D.join=(x0,y0,x1,y1,who,o={})=>{const M=o.M||D.M(o.size),L=o.lead?.length?o.lead:null,w0=L?L[L.length-1].w:o.w0??M.hair,w1=o.w1??M.in,pts=L?[...L]:[];
  for(let i=L?1:0;i<=32;i++){const u=i/32,e=sst(u);pts.push({x:x0+(x1-x0)*u,y:y0+(y1-y0)*e,w:w0+(w1-w0)*(L?sst(u/.12):sst((u-.75)/.25))})}return D.ribbon(pts,who,{flat:o.flat??(L?'end':'both'),col:o.col,cls:o.cls})};
 /* AWAY: a ring at the end of a strand, where Huddle last saw them; a grey hair runs on to `to` (now) */
@@ -288,7 +302,7 @@ D.cut=(x,y,o={})=>sv('line',{x1:f1(x+2),x2:f1(x+2),y1:f1(y-(o.half??8)),y2:f1(y+
    end}; x in px; to: where they left (null: still in at end); row: the y of their own row, which they leave in a level
    curve before `from` and go back to after `to` (null: they start at `from`, with a ring). o.lane(i): y of lane i (i
    may be fractional while moving); o.M: the measures. Returns {els, laneY(n, x), width(n, x), driverAt(x), pts}. */
-D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,hair=M.hair,ramp=M.ramp,JN=o.join??M.join,CR=o.cross??M.cross,CRW=o.crowd??1,end=B.end,NOW=B.now??end;
+D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,hair=M.hair,ramp=o.rise??M.rise??M.ramp,JN=o.join??M.join,CR=o.cross??M.cross,CRW=o.crowd??1,end=B.end,NOW=B.now??end;
  const lane=i=>{const a=Math.floor(i),b=Math.ceil(i);return a===b?o.lane(a):o.lane(a)+(o.lane(b)-o.lane(a))*(i-a)};
  const mem=B.members.filter(m=>m.from<NOW),names=mem.map(m=>m.name),by=Object.fromEntries(mem.map(m=>[m.name,m]));
  {const dr=[...B.drive].sort((a,b)=>a[0]-b[0]),keep=[];dr.forEach((d,i)=>{const nx=i<dr.length-1?dr[i+1][0]:NOW;if(nx-d[0]>=(o.minRun??6)||!i||i===dr.length-1&&!o.ahead)keep.push(d)});
@@ -318,7 +332,7 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
  /* o.ahead (design10's project day): a change is done by the moment it happens, its crossing just before it */
  const mid=t=>o.ahead&&cross.has(t)?t-tw(t):t;
  const room=t=>{const j=hand.indexOf(t),m=mid(t);return Math.min(j>0?m-mid(hand[j-1]):1e9,j<hand.length-1?mid(hand[j+1])-m:1e9)/2};
- const ease=(k,x,fast)=>{let v=k[0][1];for(let i=1;i<k.length;i++){const t=k[i][0],w=fast&&!cross.has(t)?Math.min(5,tw(t)):tw(t);v+=(k[i][1]-k[i-1][1])*sst((x-mid(t))/(2*w)+.5)}return v};
+ const ease=(k,x,fast)=>{let v=k[0][1];for(let i=1;i<k.length;i++){const t=k[i][0],w=fast&&!cross.has(t)?Math.min(ramp/2,tw(t)):tw(t);v+=(k[i][1]-k[i-1][1])*sst((x-mid(t))/(2*w)+.5)}return v};
  const laneY=(n,x)=>lane(ease(kf[n],Math.min(x,NOW))),width=(n,x)=>TH+(BG-TH)*ease(dk[n],Math.min(x,NOW),true);
  const driverAt=x=>{const d=drv(x);return d&&by[d]&&by[d].from<=x?d:names.find(n=>by[n].from<=x)??names[0]};
  const els=[],pts={};
@@ -360,19 +374,19 @@ D.wait=(x,y,o={})=>{const M=o.M||D.M(o.size),hw=o.hw??M.in/2,w=o.w??M.wait;retur
 /* beside the words: a black rule on their left, the sentence, the one thing to press (team.js .tm-wait) */
 D.waitWords=(text,button)=>h('div',{cls:'tm-wait'},h('p',{},text),button);
 /* MESSAGE THREAD, in the sender's colour. From the sender's strand at a = {x, y, hw} to the strand it reached at b: it
-   leaves the edge of the strand and arrives at the edge of the other, edged with paper where it crosses others; where it
+   leaves along the edge of the strand, turns once and runs straight up or down to the edge of the other, edged with paper where it crosses others; where it
    was given, a dot of its colour; held for you, it stops short and the black bar of a wait stands across that strand.
    o.level: the project day's form (design10 weave()): it leaves level from a, runs into b level, and ends on o.end:
-   'held' (black; o.held a colour: a teammate holds it), 'open' (not yet there: a ring) or 'given' (a short bar in the receiver's strand). Returns {line, end}. */
+   'held' (black; o.held a colour: a teammate holds it), 'open' (not yet there: a ring) or 'given' (a dot of its colour on the receiver's strand). Returns {line, end}. */
 D.thread=(a,b,who,o={})=>{const M=o.M||D.M(o.size),c=ink(who,o);
- if(o.level){const dx=Math.max(34,Math.min(120,Math.abs(b.y-a.y)*.62)),d=`M${f1(o.free?a.x:a.x-10)} ${f1(a.y)}H${f1(a.x)}C${f1(a.x+dx*.56)} ${f1(a.y)} ${f1(b.x-dx*.56)} ${f1(b.y)} ${f1(b.x)} ${f1(b.y)}${o.end==='given'||o.tail?`H${f1(b.x+9)}`:''}`;
+ if(o.level){const dx=Math.max(34,Math.min(120,Math.abs(b.y-a.y)*.62)),gx=b.x+3,d=`M${f1(a.x)} ${f1(a.y)}`+(o.end==='given'?/* given: it comes down onto the strand and ends on its dot there */`C${f1(a.x+(gx-a.x)*.62)} ${f1(a.y)} ${f1(gx)} ${f1(b.y-(b.y-a.y)*.62)} ${f1(gx)} ${f1(o.at??b.y)}`:`C${f1(a.x+dx*.56)} ${f1(a.y)} ${f1(b.x-dx*.56)} ${f1(b.y)} ${f1(b.x)} ${f1(b.y)}${o.tail?`H${f1(b.x+9)}`:''}`);
   const line=[sv('path',{d,class:'gap'}),tag(sv('path',{d,class:'f',style:`stroke:${c}`}),who)];if(o.free)line.push(D.pin(a.x,a.y,who,{r:4,col:o.col}));
-  const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:'stroke:var(--bg);stroke-width:7'}),sv('path',{d:`M${f1(b.x+3)} ${f1(o.at??b.y)}H${f1(b.x+13)}`,style:`stroke:${c};stroke-width:4`})]:[];
+  const end=o.end==='held'?[sv('rect',{x:f1(b.x),y:f1(b.y-11),width:5.5,height:22,rx:2.7,class:'tm-blk',...(typeof o.held==='string'?{style:`fill:${o.held}`}:{})})]:o.end==='open'?[D.ring(b.x+4,b.y,who,{r:4.4,col:o.col})]:o.end==='given'?[tag(sv('circle',{cx:f1(b.x+3),cy:f1(o.at??b.y),r:3.6,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')]:[];
   return{line,end,d}}
- const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),k=(ye-ys)*.5,d=`M${f1(a.x)} ${f1(ys)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
+ const down=b.y>a.y,ys=a.y+(down?a.hw:-a.hw),ye=o.held?b.y+(down?-b.hw-7:b.hw+7):b.y+(down?-b.hw:b.hw),sg=down?1:-1,r=Math.max(1,Math.min(b.x-a.x,Math.abs(ye-ys)*.6)),bend=`C${f1(b.x-r*.42)} ${f1(ys)} ${f1(b.x)} ${f1(ys+sg*r*.5)} ${f1(b.x)} ${f1(ys+sg*r*1.2)}V${f1(ye)}`,/* from a wide band there is nothing to turn out of: it stands on the band's edge */d=a.hw>4?`M${f1(b.x)} ${f1(ys)}V${f1(ye)}`:`M${f1(b.x-r)} ${f1(ys)}${bend}`;
  /* (the paper edge starts its own half width clear of the sender's strand, so its round end meets the strand's edge and
     never cuts through a strand thinner than itself, a hair at 400; the thread itself stands on the strand) */
- const hr=3*(down?1:-1),dh=`M${f1(a.x)} ${f1(ys+hr)}C${f1(a.x)} ${f1(ys+k)} ${f1(b.x)} ${f1(ye-k)} ${f1(b.x)} ${f1(ye)}`;
+ const dh=`M${f1(b.x)} ${f1(ys+sg*Math.min(r*1.2+2,Math.abs(ye-ys)*.8))}V${f1(ye)}`;
  const line=[sv('path',{d:dh,class:'tm-halo'}),tag(sv('path',{d,class:'tm-msg',style:`stroke:${c}`}),who,'tm-msg')];
  const end=o.held?[D.wait(b.x,b.y,{hw:b.hw,M})]:[tag(sv('circle',{cx:f1(b.x),cy:f1(b.y),r:M.dot,class:'tm-dot',style:`fill:${c}`}),who,'tm-dot')];
  return{line,end,d}};

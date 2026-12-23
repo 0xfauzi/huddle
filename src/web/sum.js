@@ -258,7 +258,9 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
     in minutes, but keeps to a few labels, as many as a day of hours has */
  const minGap=S.mode==='tiny'?50:46,hstep=c.close?([1,2,5,10,15,20,30,60,120,180,240,360].find(k=>c.pxh*k/60>=Math.max(minGap,(DX1-DX0)/(S.mode==='tiny'?3.5:5.5)))||360)/60:([1,2,3,4,6].find(k=>c.pxh*k>=minGap)||6),STP=HOUR*hstep,ticks=[];
  if(!c.wk)for(let t=Md.P.from+Math.ceil((c.T0-Md.P.from)/STP-1e-9)*STP;t<=c.T1+1;t+=STP)ticks.push(t);
- const hourX=ticks.map(t=>c.X(t)).filter((x,i)=>x>DX0+2&&x<DX1-2&&!(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(ticks[i])===C.hm(Md.now))));
+ const hourX=ticks.map(t=>c.X(t)).filter((x,i)=>x>DX0+2&&x<DX1-2&&!(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(ticks[i])===C.hm(Md.now)))
+  /* never two lines side by side: where what is kept begins stands for the hour next to it */
+  &&!(keptX!=null&&Math.abs(x-keptX)<10));
  /* every line that runs down the whole drawing: nights or hours, now, kept from, cut */
  const downX=[...(c.wk?c.cells.slice(1).map(cl=>cl.a-c.gap/2):hourX),c.nowX,keptX,cutX].filter(x=>x!=null).sort((a,b)=>a-b);
  /* nothing drawn of the period stands before where what is kept begins: work there began with Huddle */
@@ -357,8 +359,11 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  const vl=(f,x,y0,y1)=>[f(x,y0,y1)];
  const gGrid=g('cv-grid'),gHair=g(),gStrand=g(),gMark=g(),gFile=g();
  /* the days: a fine line for each night, and the period's edges */
- if(c.wk)c.cells.slice(1).forEach(cl=>gGrid.append(D.gap(cl.a-c.gap/2,AX,H-6)));
- else for(const x of hourX)gGrid.append(...vl(D.gap,x,AX,H-6));
+ /* where a row under the axis says from when things are kept, the hours and nights all begin under that row: no line is
+    broken by its words, and none starts lower than the next */
+ const gTop=AX+(Md.unknown&&!Md.unknown.all?16:0);
+ if(c.wk)c.cells.slice(1).forEach(cl=>gGrid.append(D.gap(cl.a-c.gap/2,gTop,H-6)));
+ else for(const x of hourX)gGrid.append(...vl(D.gap,x,gTop,H-6));
  if(c.nowX!=null)gGrid.append(...vl(D.now,c.nowX,AX-4,H-6));
  if(keptX!=null)gGrid.append(sv('line',{x1:keptX,x2:keptX,y1:AX-4,y2:H-6,class:'cv-kept'}));
  if(cutX!=null)gGrid.append(sv('line',{x1:cutX,x2:cutX,y1:AX-4,y2:H-6,class:'cv-kept'}));
@@ -395,8 +400,13 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
    const p=sv('path',{d:CV.ribbon(pts,live),style:`fill:${col}`});p.dataset.who=who;els=[p];x.ka=xa;x.kb=xb;x.kr=Math.max(pts[0].w,live?0:pts.at(-1).w)/2;
    occ.push([xa-2,x.y-wmax/2-2,xb+2,x.y+wmax/2+2]);x.half=wmax/2;return els}
   occ.push([xa-2,x.y-wmax/2-2,xb+2,x.y+wmax/2+2]);x.half=wmax/2;return els};
+ /* two falls never run down one another: each takes the place nearest the middle of its width that no other fall passing
+    the same rows has, 5 px apart */
+ const falls=[],fallAt=sg=>{const a=Math.min(sg.y1,sg.y2),b=Math.max(sg.y1,sg.y2),w=sg.x2-sg.x1,r=Math.min(w*.34,14),n=Math.floor((w-2*r)/2);let best=.5,far=-1;
+  for(let i=0;i<=2*n;i++){const x=(sg.x1+sg.x2)/2+(i%2?1:-1)*Math.ceil(i/2),near=Math.min(99,...falls.filter(f=>f.a<b&&f.b>a).map(f=>Math.abs(f.x-x))),at=w>2*r?(x-sg.x1-r)/(w-2*r):.5;if(at<0||at>1)continue;if(near>far){far=near;best=at}if(near>=5)break}
+  falls.push({x:sg.x1+r+(w-2*r)*best,a,b});return best};
  for(const pp of paths){const col=D.col(pp.person),who=pp.person;
-  for(const sg of pp.segs){const d=sg.k==='hair'?`M${sg.x1} ${sg.y}H${sg.x2}`:D.curve(sg.x1,sg.y1,sg.x2,sg.y2,.5);
+  for(const sg of pp.segs){const d=sg.k==='hair'?`M${sg.x1} ${sg.y}H${sg.x2}`:D.fall(sg.x1,sg.y1,sg.x2,sg.y2,fallAt(sg));
    gHair.append(D.hair(0,0,0,who,{d,M:Mh}));
    if(sg.k==='hair')occ.push([sg.x1,sg.y-3,sg.x2,sg.y+3]);else for(let u=0;u<=1;u+=.05){const x=sg.x1+(sg.x2-sg.x1)*u,yy=sg.y1+(sg.y2-sg.y1)*K.sst(u);occ.push([x-3,yy-3,x+3,yy+3])}}
   /* before the period: a grey hair from the edge, cut where what is known begins */
@@ -418,10 +428,19 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
     last, so no line covers one. Paper edges only where a line runs over paper or passes over another strand: never
     over the strand a line starts on (THEME 1: no bite in a swell or a round end). */
  const marks=[],KR=3.85,KG=10,EG=S.mode==='tiny'?24:16,gLine=g(),gEnd=g(),gKnot=g();
- const cubAt=(x0,y0,x1,y1,u)=>{const v=1-u;return[v*v*v*x0+3*v*v*u*x0+3*v*u*u*x1+u*u*u*x1,v*v*v*y0+3*v*u*(y0+y1)/2+u*u*u*y1]};
- const cubD=(x0,y0,x1,y1)=>Math.abs(x1-x0)<1?`M${x0} ${y0}V${y1}`:`M${x0} ${y0}C${x0} ${(y0+y1)/2} ${x1} ${(y0+y1)/2} ${x1} ${y1}`;
+ /* a line whose two ends are not above one another steps aside in one short bend and runs straight: a bend stretched
+    over many rows only leans. It bends as it leaves its strand, or as it arrives, or a little at both, whichever keeps
+    its straight run 7 px clear of the runs already drawn. tail: the straight px it needs where it arrives. */
+ const runs=falls.map(f=>({...f})),pieces=(x0,y0,x1,y1,tail=0)=>{const s=Math.sign(y1-y0),D9=Math.abs(y1-y0),a=Math.min(y0,y1),b=Math.max(y0,y1),hb=d=>Math.abs(d)<1?0:MAXW/2+10+Math.abs(d)*1.8;
+  let xr=null,far=-1;for(const x of[x1,x0,(x0+x1)/2,...[7,-7,14,-14].flatMap(d=>[x1+d,x0+d])]){const t=Math.abs(x1-x)<1?0:tail;if(hb(x-x0)+hb(x1-x)+t>D9)continue;const near=Math.min(99,...runs.filter(r=>r.a<b-2&&r.b>a+2).map(r=>Math.abs(r.x-x)));if(near>far+.01){far=near;xr=x}if(near>=7)break}
+  if(xr==null)return[[x0,y0,x1,y1]];runs.push({x:xr,a,b});
+  const u=y0+s*hb(xr-x0),t=Math.abs(x1-xr)<1?0:tail,v=y1-s*(hb(x1-xr)+t);return[[x0,y0,xr,u],[xr,u,xr,v],[xr,v,x1,y1-s*t],[x1,y1-s*t,x1,y1]].filter(q=>Math.abs(q[3]-q[1])>.05)};
+ const cubAt=(P,u)=>{const y0=P[0][1],yy=y0+(P.at(-1)[3]-y0)*u,q=P.find(q=>(yy-q[1])*(yy-q[3])<=0)||P.at(-1),t=(yy-q[1])/(q[3]-q[1]);
+  /* the point at a height: y on this S is not even in its parameter, so it is found by halving */
+  let l=0,h9=1;for(let i=0;i<14;i++){const m=(l+h9)/2;if(1.5*m*(1-m)+m*m*m<t)l=m;else h9=m}return[q[0]+(q[2]-q[0])*l*l*(3-2*l),yy]};
+ const cubD=P=>`M${P[0][0]} ${P[0][1]}`+P.map(([a,b,c9,d])=>Math.abs(c9-a)<.05?`V${d}`:`C${a} ${(b+d)/2} ${c9} ${(b+d)/2} ${c9} ${d}`).join('');
  /* the paper edge of a line, only where it is off the bodies of its two ends */
- const edgeD=(x0,y0,x1,y1,h0,h1)=>{const P=[];for(let k=0;k<=48;k++){const q=cubAt(x0,y0,x1,y1,k/48);if(Math.abs(q[1]-y0)>h0+1.5&&Math.abs(q[1]-y1)>h1+1.5)P.push(q)}return P.length>1?'M'+P.map(q=>`${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('L'):null};
+ const edgeD=(W9,h0,h1)=>{const P=[],y0=W9[0][1],y1=W9.at(-1)[3];for(let k=0;k<=96;k++){const q=cubAt(W9,k/96);if(Math.abs(q[1]-y0)>h0+1.5&&Math.abs(q[1]-y1)>h1+1.5)P.push(q)}return P.length>1?'M'+P.map(q=>`${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('L'):null};
  /* where marks may sit on a person's strand at a height: each sitting's body clear of its ends, the hairs between */
  const spots=(pp,y)=>{const iv=[];for(const q of pp.st)if(Math.abs(q.y-y)<.5&&q.ka!=null){const r=Math.max(q.kr,KR+1),L=q.ka+r,R=q.kb-r;iv.push(L<=R?[L,R,q]:[(q.ka+q.kb)/2,(q.ka+q.kb)/2,q])}
   for(const sg of pp.segs)if(sg.k==='hair'&&Math.abs(sg.y-y)<.5&&sg.x2-sg.x1>2*KR+4)iv.push([sg.x1+KR+2,sg.x2-KR-2,null]);
@@ -458,15 +477,15 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
    const leg=(k,o,x)=>k.y>=o.y||!bodyAt(o.pp,o.y,x)?k.y+k.half+3:bot-4;
    gm.append(sv('path',{d:`M${l} ${leg(P,Q,l)}V${bot}H${r}V${leg(Q,P,r)}`,class:'cv-stitch'+(on?' on':'')}));occ.push([l-4,bot-8,r+4,bot+4]);
    marks.push({kind:'stitch',i,x:(l+r)/2,y:bot,y1:Math.min(A.y,B.y),y2:bot+48,it:st})}
-  else{const d=cubD(A.x,A.y,B.x,B.y),e=edgeD(A.x,A.y,B.x,B.y,A.half,B.half);if(e)gm.append(D.halo(e,6));gm.append(sv('path',{d,class:'cv-stitch'+(on?' on':'')}));
-   for(let u=0;u<=1.0001;u+=.025){const[x,yy]=cubAt(A.x,A.y,B.x,B.y,u);occ.push([x-4,yy-4,x+4,yy+4])}
+  else{const w9=pieces(A.x,A.y,B.x,B.y),d=cubD(w9),e=edgeD(w9,A.half,B.half);if(e)gm.append(D.halo(e,6));gm.append(sv('path',{d,class:'cv-stitch'+(on?' on':'')}));
+   for(let u=0;u<=1.0001;u+=.025){const[x,yy]=cubAt(w9,u);occ.push([x-4,yy-4,x+4,yy+4])}
    marks.push({kind:'stitch',i,x:(A.x+B.x)/2,y:(A.y+B.y)/2,y1:Math.min(A.y,B.y),y2:Math.max(A.y,B.y),it:st})}
   const gk=sv('g',att);gKnot.append(gk);for(const k of it.k)gk.append(sv('circle',{cx:k.x,cy:k.y,r:3.1,class:'tm-knot'}))}
  /* asks: a line in the asker's colour from where they asked to whoever was asked, and how it ended */
  for(const k of knots.filter(k=>k.kind==='ask').sort((u,v)=>u.i-v.i)){const a=k.a,i=k.i,x=k.x,y0=k.y,col=D.col(a.from),on=o.open&&o.open.kind==='ask'&&o.open.i===i;
   const att={'data-who':`${a.from} ${a.to||a.by||''}`.trim(),'data-mk':'ask'+i},gl=sv('g',att),ge=sv('g',att),gk=sv('g',att);gLine.append(gl);gEnd.append(ge);gKnot.append(gk);
   const xe=k.xe,yT=k.yT,ye=k.far?yT+(yT<y0?-(MAXW/2+9):MAXW/2+9):y0-(MAXW/2+13),up=ye<y0;
-  const d=cubD(x,y0,xe,ye),e=edgeD(x,y0,xe,ye,k.half,0);
+  const w9=pieces(x,y0,xe,ye,k.far?MAXW+16:0),d=cubD(w9),e=edgeD(w9,k.half,0);
   /* the message thread's ink (draw.js .tm-msg), edged with paper off its strand */
   if(e)gl.append(sv('path',{d:e,class:'tm-halo'}));{const q=sv('path',{d,class:'tm-msg cv-ask'+(on?' on':''),style:`stroke:${col}`});q.dataset.who=a.from;gl.append(q)}
   gk.append(sv('circle',{cx:x,cy:y0,r:2.6,style:`fill:${col};stroke:var(--bg);stroke-width:1.5`}));
@@ -476,7 +495,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
   else if(a.end==='cut')ge.append(sv('path',{d:`M${xe-6} ${ye+(up?-1:1)}H${xe+6}`,class:'cv-no'}));
   else ge.append(D.ring(xe,ye+(k.target?0:-1),k.target?D.col(a.to):'var(--mid)',4.6));
   if(a.kind==='approval'&&a.end==='cut')ge.lastChild.setAttribute('class','cv-no');
-  for(let u=0;u<=1.0001;u+=.025){const[xx,yy]=cubAt(x,y0,xe,ye,u);occ.push([xx-4,yy-4,xx+4,yy+4])}
+  for(let u=0;u<=1.0001;u+=.025){const[xx,yy]=cubAt(w9,u);occ.push([xx-4,yy-4,xx+4,yy+4])}
   marks.push({kind:'ask',i,x:xe,y:ye,y1:Math.min(y0,ye),y2:Math.max(y0,ye),it:a})}
  /* ---------- words ---------- */
  /* the axis: the days (each opens its day) or the hours */
@@ -488,7 +507,7 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
   D.at(b,cl.a,0,{w:Math.max(24,wdth-4)});ax.append(b)});
  else{let pe=-1e9;for(const t of ticks){const x=c.X(t);if(c.nowX!=null&&(Math.abs(x-c.nowX)<50||C.hm(t)===C.hm(Md.now)))continue;if(x<DX0-1)continue;const a0=x<DX0+20?x:x-21;if(a0<pe+10)continue;pe=a0+42;const e=h('span',{cls:'tm-t'+(x<DX0+20?' st':'')},C.hm(t));D.at(e,x,8);ax.append(e)}
   if(c.nowX!=null){const e=h('span',{cls:'tm-t now'},C.hm(Md.now));D.at(e,c.nowX,8);ax.append(e)}}
- const side=(x,txt,y=AX-2)=>{const w=tw(txt,14,500)+4,e=h('span',{cls:'cv-kl'},txt);D.at(e,x+8+w>PX-6?x-8-w:x+8,y);box.append(e)};
+ const side=(x,txt,y=AX-2)=>{const w=tw(txt,14,500)+4,e=h('span',{cls:'cv-kl'},txt);/* beside its line, on the side where neither the names nor the line of now stand */const over=c.nowX!=null&&c.nowX>x&&c.nowX<x+12+w;D.at(e,x+8+w>PX-6||(over&&x-8-w>=0)?x-8-w:x+8,y);box.append(e)};
  if(keptX!=null)side(keptX,S.mode==='tiny'?'Kept from here':`Kept from ${W.dw(Md.kept_from)} ${C.hm(Md.kept_from)}`,AX-5);
  if(cutX!=null)side(cutX,S.mode==='tiny'?`Not read after ${C.hm(Md.cut)}`.replace('Not read after','Cut at'):`Not read after ${C.hm(Md.cut)}`);
  /* the lanes' names: each opens what the lane holds */
@@ -511,7 +530,10 @@ CV.stage=(Md,o)=>{const Wd=o.width,S={...CV.size(Wd)},Z=SIZES[S.mode],wk=Md.P.ki
  for(const m of marks.filter(m=>m.kind==='stitch')){const st=m.it,f=W.base(st.file);if(named.has(st.file)||S.mode==='tiny')continue;
   const w1=tw(f,13.5,400,'Spline')+2,w2=tw(W.apart(st.mins),14),wd=Math.max(w1,w2),hh=38;
   const dx=T/2+5,tries=[];for(let yy=m.y-hh/2;yy>m.y1-hh;yy-=6)tries.push([m.x+dx,yy],[m.x-dx-wd,yy]);for(let yy=m.y-hh/2;yy<m.y2;yy+=6)tries.push([m.x+dx,yy],[m.x-dx-wd,yy]);
-  const at=tries.find(([x,yy])=>free([x,yy,x+wd,yy+hh]));if(!at)continue;named.add(st.file);labs.push([at[0],at[1],at[0]+wd,at[1]+hh]);
+  /* beside every line that runs down the drawing where there is such a place; an hour or a night may pass behind the
+     words when there is none, now, kept from and cut never */
+  const clear=xs=>([x])=>!xs.some(q=>q!=null&&q>x-4&&q<x+wd+4),can=tries.filter(([x,yy])=>free([x,yy,x+wd,yy+hh])).filter(clear([c.nowX,keptX,cutX]));
+  const at=can.find(clear(downX))||can[0];if(!at)continue;named.add(st.file);labs.push([at[0],at[1],at[0]+wd,at[1]+hh]);
   const e=h('span',{cls:'cv-sn'+(at[0]<m.x?' l':''),'data-who':`${st.a.person} ${st.b.person}`,'data-mk':'stitch'+m.i},h('code',{cls:'mono'},f),h('span',{},W.apart(st.mins)));D.at(e,at[0],at[1],{w:wd+4});box.append(e)}
  /* every mark can be pressed: a target on its end */
  for(const m of marks){const it=m.it;let say;
@@ -857,7 +879,7 @@ function nobody(Md,v,Wd,tiny){/* where the two ends of a row cannot each hold a 
    if(a){const e=h('button',{cls:'cv-nb one r','aria-label':`${W.Who(p)}: ${a.ln} from ${W.dayFull(a.first)} ${C.hm(a.first)}. Open that day`,on:()=>open(a.first,1)},b?'then ':own(a)?'':`${W.Who(p)}, `,h('b',{},b?mid(a):a.ln),` from ${at(a.first)}`);D.at(e,null,y+4,{right:0,w:Wd});box.append(e)}return}
   /* a name of work on one line over its stub; the whole of it is said, and is in the day it opens */
   const nw=(x1-x0)/2-stub-10,one=t=>{if(CV.tw(t,15,600)<=nw)return t;let k=t;while(k.length>4&&CV.tw(k+' \u2026',15,600)>nw)k=k.replace(/\s*\S+\s*$/,'');return k+' \u2026'};
-  if(b){const e=h('button',{cls:'cv-nb','aria-label':`${W.Who(p)}: ${b.ln} until ${W.dayFull(b.last)} ${C.hm(b.last)}. Open that day`,on:()=>open(b.last,-1)},h('b',{},one(bare(b))),`until ${at(b.last)}`);D.at(e,x0+stub+10,y-24,{w:(x1-x0)/2-stub-10});box.append(e)}
+  if(b){const e=h('button',{cls:'cv-nb','aria-label':`${W.Who(p)}: ${b.ln} until ${W.dayFull(b.last)} ${C.hm(b.last)}. Open that day`,on:()=>open(b.last,-1)},h('b',{},one(bare(b))),`until ${at(b.last)}`);D.at(e,x0+stub+10,y-21,{w:(x1-x0)/2-stub-10});box.append(e)}
   if(a){const e=h('button',{cls:'cv-nb r','aria-label':`${W.Who(p)}: ${a.ln} from ${W.dayFull(a.first)} ${C.hm(a.first)}. Open that day`,on:()=>open(a.first,1)},h('b',{},one(bare(a))),`from ${at(a.first)}`);D.at(e,null,y-24,{right:Wd-x1+stub+10,w:(x1-x0)/2-stub-10});box.append(e)}});
  out.push(h('div',{cls:'cv-d'},box));return out}
 
@@ -878,18 +900,20 @@ S.beforeSay=(v,name,o={})=>{const now=v.now||Date.now(),t0=M(now),wkP=o.wkP||W.p
  const place=o.place||(q=>HUD.nav.place('sum',{scope:{kind:'project',project:name},...q})),sc={kind:'project',project:name};
  const lw=t=>D.lnk(t,()=>place({period:'lastweek'})),yd=t=>D.lnk(t,()=>place({period:'yesterday'}));
  const began=v.began&&v.began>(v.kept_from||0)?v.began:null,since=began??v.kept_from??0,bw=began?`Huddle on this computer began ${W.beganOn(began)}`:`This computer keeps only what came after ${W.dayFull(since)} at ${C.hm(since)}`;
+ /* a week or a day known only in part: what is said of it is said, then from when this computer can know */
+ const knows=`Huddle here knows only from ${W.dayFull(since)} at ${C.hm(since)} on.`;
  const p=h('p',{cls:'cv-bs'});
  /* both before what this computer knows: one sentence for the two */
  if(yP.end<=since){p.append(`${bw}, so it knows nothing of `,lw('last week'),' or ',yd('yesterday'),'.');return p}
  const team=(v.people||[]).map(q=>q.person),wk=W.make(v,sc,wkP,{team}),y=W.make(v,sc,yP,{team}),who=m=>C.list([...m.people].sort((a,b)=>a.person===C.me()?-1:b.person===C.me()?1:b.ms-a.ms).map(q=>W.who(q.person)));
  if(wkP.end<=since)p.append(`${bw}, so it knows nothing of `,lw('last week'),'. ');
- else if(!wk.total)p.append(wk.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,lw('last week'),'. ');
- else{const t=wk.lanes[0];p.append(lw('Last week'),` went ${wk.lanes.length>1?'mostly ':''}into ${t.label}: ${W.span(t.ms)}, by ${C.list(t.people.map(q=>W.who(q.person)))}. `);
+ else if(!wk.total)p.append(`Nothing ran in ${name} `,lw('last week'),'. ',wk.unknown?`${knows} `:'');
+ else{const t=wk.lanes[0];p.append(lw('Last week'),` went ${wk.lanes.length>1?'mostly ':''}into ${W.lname(t)}: ${W.span(t.ms)}, by ${C.list(t.people.map(q=>W.who(q.person)))}. `);
   /* the week is known only from when Huddle began here (DECISIONS 36): said, so the sentence claims no more */
   if(wk.unknown)p.append(h('span',{},`${bw}. `));
   const st=wk.stitches[0];if(st)p.append(h('span',{},`${W.cap(W.who(st.b.person))} and ${W.who(st.a.person)} changed ${W.base(st.file)} ${W.span(Math.abs(st.b.at-st.a.at))} apart on ${W.dow(st.at)}. `))}
- if(!y.total)p.append(y.unknown?`${bw}; from then to its end, nothing ran in ${name} `:`Nothing ran in ${name} `,yd('yesterday'),'.');
- else p.append(yd('Yesterday'),` ${who(y)} worked ${W.span(y.total)}${y.lanes.length>1?`, the most in ${y.lanes[0].label.replace(/^Your /,'your ')}`:` in ${y.lanes[0].label.replace(/^Your /,'your ')}`}.`);
+ if(!y.total)p.append(`Nothing ran in ${name} `,yd('yesterday'),'.',y.unknown&&!wk.unknown?` ${knows}`:'');
+ else p.append(yd('Yesterday'),` ${who(y)} worked ${W.span(y.total)}${y.lanes.length>1?`, the most in ${W.lname(y.lanes[0])}`:` in ${W.lname(y.lanes[0])}`}.`);
  return p};
 S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&&x.width)||D.width()-(D.narrow()?32:56)-(!D.narrow()&&C.$('#proj #side:not(.in)')?432:0),now=Date.now(),t0=M(now),wkP=W.period('week',W.period('week',t0,now).from-DAY,now),yP=W.period('day',t0-DAY,now),a=Math.min(wkP.from,t0-8*DAY);
  const sec=h('section',{cls:'cv-before wk9','aria-label':'Before today'},h('h2',{},'Before today'));

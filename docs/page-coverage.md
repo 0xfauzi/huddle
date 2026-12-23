@@ -41,7 +41,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle init --as` | Start: Your name | `start = Your name` |
 | `huddle init --no-setup` | Start: the agents are connected afterwards, one by one, on This computer | `computer = Agents on this computer` |
 | `huddle init --relay` | Start: the relay question, Our own server (shown when this Huddle takes relay choices) | `start = Start a team` |
-| `huddle init --no-relay` | Start: the relay question, None yet | `start = Start a team` |
+| `huddle init --no-relay` | Start: the relay question, None yet, or We use a VPN, such as Tailscale | `start = Start a team` |
 | `huddle init --anyway` | Start: the relay question keeps an address that did not answer, after Test it | `start = Start a team` |
 | `huddle init --json` | No screen: agents and scripts | - |
 | `huddle join` | Start: Join a team, Team link or four words | `start > Join a team = Team link or four words` |
