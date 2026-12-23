@@ -97,7 +97,8 @@ pub(super) fn window_state(c: &crate::proto::WindowCheck) -> Value {
         (None, None) => Some(format!("Huddle cannot open its window on this computer: no {} was found.", c.helper)),
         (None, Some(_)) => None,
     };
-    json!({ "ok": why.is_none(), "why": why })
+    // In the page's words: what is wrong, never the commands that put it right in a terminal.
+    json!({ "ok": why.is_none(), "why": why.map(|w| super::words::page_words(&w)) })
 }
 
 impl Daemon {

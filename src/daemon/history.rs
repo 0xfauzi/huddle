@@ -719,6 +719,8 @@ impl Daemon {
         }
         let kept = self.hist.with(|h| h.sessions_between(since, until)).unwrap_or_default();
         let live_ids = self.live_running_ids();
+        let mut hosted_ids = self.hosting_ids();
+        hosted_ids.extend(self.remote_hosted_ids());
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -795,6 +797,7 @@ impl Daemon {
                 .take(50)
                 .collect();
             let live = live_ids.contains(&id);
+            let hosted = hosted_ids.contains(&id);
             let status = doing.get(&id).cloned();
             let mut sv = h::SessionView {
                 id: id.clone(),
@@ -816,6 +819,7 @@ impl Daemon {
                 last_at: last.map(|e| e.ev.at).or(row.map(|r| r.last_at)).unwrap_or(start),
                 online: online.get(&origin).copied().unwrap_or(false) || origin == me,
                 live,
+                hosted,
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),
@@ -923,13 +927,20 @@ impl Daemon {
 
         // Messages of this person's sessions, with the sessions they are of where known.
         let names = self.session_ids_by_address();
+        let theirs = self.remote_activity_ids();
         let mut messages = messages;
         self.page_messages_more(&mut messages);
+        // As kept when it went; else the sessions running now by that name, this machine's own or a teammate's that
+        // this machine is told of and holds the activity of.
+        let now_called = |a: &str| {
+            let a = crate::render::without_machine(a);
+            names.get(a).or_else(|| theirs.get(a)).cloned()
+        };
         let messages: Vec<h::MessageView> = messages
             .into_iter()
             .map(|mut m| {
-                m.from_session = names.get(&m.from).cloned();
-                m.to_session = names.get(&m.to).cloned();
+                m.from_session = m.from_session.take().or_else(|| now_called(&m.from));
+                m.to_session = m.to_session.take().or_else(|| now_called(&m.to));
                 m
             })
             .collect();
