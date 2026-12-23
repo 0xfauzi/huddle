@@ -183,34 +183,16 @@ const plainName=t=>String(t).replace(/(^|: )([^:]+)$/,(m,a,b)=>a+(NAMES[b.trim()
 const name=t=>whose(t)?String(t).split('/')[1]:/^[a-z0-9]+[-_.][a-z0-9]/.test(String(t))||(HUD.state?.people||[]).includes(String(t).split(/[\s\u2019']/)[0])?plainName(t):cap(plainName(t));
 function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2',{cls:'h9b'},'Every check'));
  if(!Doc?.sections){s.append(h('p',{cls:'lead9'},'Checking\u2026'));return s}
- const all=Doc.checks,bad=all.filter(c=>c.state==='problem'),un=all.filter(c=>c.state==='unknown');
- s.append(h('p',{cls:'lead9'},`Checked ${C.hm(Doc.at)}, on ${M.machine}. `,bad.length?h('b',{},`${C.plural(bad.length,'problem')}: ${C.list(bad.map(c=>whose(c.title)?`${whose(c.title)}\u2019s ${name(c.title)}`:name(c.title)))}.`):'Everything that could be checked works.',un.length?` ${C.plural(un.length,'check')} could not be made.`:''));
- const narrow=D.narrow(),W=Math.min(D.width()-(narrow?32:56),1180),lw=narrow?0:180,x0=lw+(narrow?6:24),gap=narrow?92:118,per=Math.max(2,Math.floor((W-x0-20)/gap));
- const col='var(--p0)';
- for(const sc of Doc.sections){const checks=all.filter(c=>c.section===sc.title);if(!checks.length)continue;
-  const sbad=checks.filter(c=>c.state==='problem');
-  const row=h('div',{cls:'hc9r'+(sbad.length?' bad':'')});s.append(row);
-  row.append(h('h3',{cls:narrow?'':'side'},sc.title,h('span',{},sbad.length?C.plural(sbad.length,'problem'):checks.some(c=>c.state==='unknown')?'not all checked':'works')));
-  const lines=[];for(let i=0;i<checks.length;i+=per)lines.push(checks.slice(i,i+per));
-  const read=h('div',{cls:'hc9d',role:'status'});if(!narrow)read.style.marginLeft=(x0-8)+'px';
-  const show=c=>{ui.hc=c.id;const dt=plain(c.detail);read.replaceChildren(h('b',{},name(c.title)),' ',dt?dt.replace(/([^.])$/,'$1.'):'',c.state==='problem'&&c.todo&&!c.fix?h('span',{cls:'todo'},' '+plain(c.todo)+'.'):null,c.state==='problem'?fixFor(c):null);
-   for(const m of row.querySelectorAll('.hc9m'))m.setAttribute('aria-pressed',String(m.dataset.id===c.id))};
-  lines.forEach((ln,li)=>{const L=h('div',{cls:'hc9l'});row.append(L);const sp=Math.min(gap*1.4,(W-x0-20)/Math.max(1,ln.length)),x1=x0+sp*(ln.length-.4);
-   const svg=D.svg(W,64);L.append(svg);svg.append(D.fibre(`M${li?x0-14:x0-(narrow?0:24)} 44H${x1+(li<lines.length-1?24:0)}`,col,2.5));
-   ln.forEach((c,i)=>{const x=x0+sp*i,who=whose(c.title),cc=who?D.col(who):col;
-    if(c.state==='problem')svg.append(C.sv('rect',{x:x-3,y:31,width:6,height:26,rx:3,class:'tm-blk'}));
-    else if(c.state==='unknown')svg.append(D.ring(x,44,cc,5));
-    else if(c.state==='info')svg.append(C.sv('circle',{cx:x,cy:44,r:3,class:'hc9i'}));
-    else svg.append(D.fibre(`M${x-6} 44H${x+6}`,cc,8));
-    const m=h('button',{cls:'hc9m '+c.state,'data-id':c.id,'aria-pressed':'false','aria-label':`${name(c.title)}: ${c.state==='problem'?'a problem':c.state==='unknown'?'could not be checked':c.state==='info'?'a fact':'works'}. ${plain(c.detail)}`,on:()=>show(c)},name(c.title));
-    D.at(m,x-8,0,{w:sp-10});L.append(m)})});
-  row.append(read);
-  /* the first problem of the thread is read out at once; else what was pressed last */
-  const first=checks.find(c=>c.id===ui.hc)||sbad[0];if(first)show(first)}
- s.append(h('p',{cls:'say m m9t'},'A bead works; a small dot is a fact; an open ring could not be checked; black is wrong. Press a mark to read it.'));
+ const all=Doc.checks,bad=all.filter(c=>c.state==='problem');
+ s.append(h('p',{cls:'lead9'},`Checked ${C.hm(Doc.at)}.`,bad.length?` ${bad.length===1?'One problem waits':C.plural(bad.length,'problem')+' wait'} for you.`:''));
+ /* each check as the prototype lists them: a grey dot that works, a black bar that is wrong (with what to do), an open
+    ring that could not be checked; the problems first */
+ const ord={problem:0,unknown:1,ok:2,info:3},ul=h('ul',{cls:'hl9'});s.append(ul);
+ for(const c of[...all].sort((a,b)=>(ord[a.state]??2)-(ord[b.state]??2))){const dt=plain(c.detail,true),tail=c.state==='unknown'?' Huddle could not check this.':'';
+  ul.append(h('li',{cls:c.state==='problem'?'no':c.state==='unknown'?'un':''},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},name(c.title)),h('span',{},(dt?dt.replace(/([^.])$/,'$1.'):'')+tail,c.state==='problem'&&c.todo&&!c.fix?' '+plain(c.todo)+'.':''),c.state==='problem'?fixFor(c):null)))}
  const people=(HUD.state?.people||[]).filter(n=>n!==C.me());if(!ui.reach&&people.length)ui.reach=people[0];
- if(people.length)s.append(sent('Try to reach ',D.pick(ui.reach,people,v=>{ui.reach=v;C.redraw()},'Who'),'\u2019s computers now. ',D.lnk('Try',()=>checkAgain(ui.reach))));
- s.append(sent(D.lnk('Check again',checkAgain),' ',D.lnk('Save the report',()=>{if(HUD.screens.report){HUD.nav.place('report');return}saveFile(`huddle-report-${M.machine}.txt`,Doc.report||'','text/plain');said('report','Saved to your downloads.')}),ui.said.report?[' ',h('span',{cls:'did9',role:'status'},ui.said.report)]:null));
+ if(people.length)s.append(h('p',{cls:'sent2 hl9t'},'Try to reach ',D.pick(ui.reach,people,v=>{ui.reach=v;C.redraw()},'Who'),' now. ',D.lnk('Try',()=>checkAgain(ui.reach))));
+ s.append(h('p',{cls:'sent2'},D.lnk('Save the report',()=>{if(HUD.screens.report){HUD.nav.place('report');return}saveFile(`huddle-report-${M.machine}.txt`,Doc.report||'','text/plain');said('report','Saved in your downloads. Read it before you send it to anyone.')}),ui.said.report?[' ',h('span',{cls:'did9',role:'status'},ui.said.report)]:null));
  return s}
 /* what the page can do about a problem itself: put the agents' entries back, start Huddle at login, choose a relay */
 function fixFor(c){if(c.fix)return fixBtn(c);

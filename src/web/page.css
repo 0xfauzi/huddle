@@ -991,6 +991,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(max-width:899px){.rec9 li{grid-template-columns:48px 56px minmax(0,1fr)}.rec9 li .a{grid-column:3}}
 .say.rec9n{margin-top:12px}
 /* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
-.c9r .hl9,.sec9 .hl9{max-width:900px}.c9r .hl9 li,.sec9 .hl9 li{grid-template-columns:22px minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--rule);font-size:15px;line-height:21px}
-.c9r .hl9 li i,.sec9 .hl9 li i{margin:6px 0 0 4px}.c9r .hl9 li.no i,.sec9 .hl9 li.no i{margin:8px 0 0 1px}
-.c9r .hl9 li span,.sec9 .hl9 li span{font-size:14px;line-height:19px}
+.c9r .hl9 li,.sec9 .hl9 li{border-top:1px solid var(--rule)}
+.sent2.hl9t{margin-top:22px}
+/* a folder's path is typed in mono; what to type is said in words */
+.fold9 input.mw::placeholder{font-family:Host,system-ui,sans-serif;font-variant-ligatures:normal}
+.fold9 .sent2.m9t{margin-top:22px}
