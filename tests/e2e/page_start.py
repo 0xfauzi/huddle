@@ -450,6 +450,8 @@ def part_nowindow():
         P.check("a reload through the forwarded port brings the page back, with no browser question",
                 not any(str(l).startswith("dialog") for l in log.get("log", [])), log)
         P.fill("wes", "Your name", "Wes Okafor")
+        # said while it is typed, before the field is left (fault 4 of the rights route: never slugged silently)
+        P.see("wes", "Teammates see you as wes-okafor.")
         P.do("wes", "press", key="Tab")
         P.check("the name typed is the one teammates will see, as Huddle keeps it",
                 P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]').value") == "wes-okafor")

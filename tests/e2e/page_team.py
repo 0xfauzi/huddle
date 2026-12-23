@@ -911,8 +911,11 @@ def part_evening5():
         W.shot("dana", "invite")
         W.click("alice", "Project", exact=True)
         ax = until(lambda: W.do("alice", "eval", js=AXIS_JS) or None, 10)
+        # the clock begins on the mark of its own step before the first strand (2369e06): 18:30 while the day is a few
+        # hours long, 18:00 once it has hourly marks (late in the evening), never a whole step or more before 18:39
+        mn = lambda t: int(t[:2]) * 60 + int(t[3:])
         W.check("alice's Project day begins near the first session (18:39), not hours before",
-                ax and "18:30" <= ax[0] <= "18:45", ax)
+                ax and len(ax) > 2 and mn(ax[0]) <= mn("18:39") < mn(ax[0]) + (mn(ax[1]) - mn(ax[0])), ax)
         W.shot("alice", "project")
     except Exception as e:
         traceback.print_exc()
