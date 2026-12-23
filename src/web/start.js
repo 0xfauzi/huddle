@@ -128,11 +128,11 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
  const sp=narrow&&startPath,ch=narrow&&choose,y0=narrow?(joinish?110:200):150,fx=sp?W*.33:ch?W*.36:narrow?W*.08:W*.34,ex=sp?W*.45:ch?W*.5:narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
  /* who you are: typed where your name will stand, on your strand; what it is for under the strand, clear of its branches */
  if(choose||startPath||joinish&&ui.read?.kind!=='me'){const nm=D.field('mid','Your name',{value:k==='taken'?ui.err.name:ui.name||HUD.state?.suggest||'',input:v=>{ui.name=v;ui.joinName=v},max:32});if(startPath&&k!=='name'||k==='taken')nm.disabled=true;
-  const nw=narrow?(joinish?W*.62-20:fx-10):Math.min(fx-30,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,ui.left&&choose?null:h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),0,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
+  const nw=narrow?(joinish?W*.62-20:fx-10):Math.min(fx-30,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,ui.left&&choose&&narrow?null:h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),0,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
  /* after leaving: this computer's strand comes up from where the team's were, below the name, never through it */
  /* the team you left stays behind, faded: a line for each of its people, in their colours */
- if(ui.left&&choose)(ui.left.people||[]).slice(0,4).forEach((p,i)=>B.push(D.fibre(`M0 ${y0+40+i*14}H${fx*.5}`,D.col(p),3,{op:.3})));
- B.push(D.fibre(ui.left&&choose?D.curve(0,y0+54,fx*.55,y0)+`H${fx}`:`M2 ${y0}H${fx}`,col,8));
+ if(ui.left&&choose)(ui.left.people||[]).slice(0,4).forEach((p,i)=>B.push(D.fibre(`M0 ${y0+(narrow?40:50)+i*14}H${fx*.5}`,D.col(p),3,{op:.3})));
+ B.push(D.fibre(ui.left&&choose?(narrow?D.curve(0,y0+54,fx*.55,y0):`M0 ${y0+64}H${fx*.5}`+D.curve(fx*.5,y0+64,fx*.85,y0).replace(/^M[^C]*/,''))+`H${fx}`:`M2 ${y0}H${fx}`,col,8));
  const up=`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yu} ${ex} ${yu}`,dn=`M${fx} ${y0}C${fx+60} ${y0} ${ex-70} ${yd} ${ex} ${yd}`;
  if(choose){const pu=D.fibre(up,'var(--bar)',1.5),pd=D.fibre(dn,'var(--bar)',1.5);B.push(pu,pd);
   const fu=D.at(h('button',{cls:'fork','data-first':1,on:()=>go('name',{err:null})},h('b',{},'Start a team'),h('span',{},'and send the link')),ex+22,yu),fd=D.at(h('button',{cls:'fork',on:()=>go('paste',{err:null})},h('b',{},'Join a team'),h('span',{},'with a link, or four words')),ex+22,yd);
@@ -267,7 +267,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
  /* the agents not found here: one line under the ones found */
  const miss=ui.missing||[];let mi=null;
  if(miss.length&&!done){const few=ui.missAll||miss.length<=3,names=few?miss:miss.slice(0,2);
-  mi=D.at(h('p',{cls:'ag9miss'},AG.length?'Not found here: ':'Huddle works with ',C.list(few?names:[...names,`${miss.length-2} more`]),few?'.':'',few?null:' ',few?null:D.lnk('Name them',()=>{ui.missAll=true;C.redraw()})),0,0,{w:xlW});dw.append(mi)}
+  mi=D.at(h('p',{cls:'ag9miss'},AG.length?'Not found here: ':'Huddle works with ',C.list(few?names:[...names,`${miss.length-2}\u00a0more`]),few?'.':'',few?null:' ',few?null:h('span',{cls:'nwr9'},D.lnk('Name them',()=>{ui.missAll=true;C.redraw()}))),0,0,{w:narrow?xlW:Math.max(xlW,Math.min(500,xj-60))});dw.append(mi)}
  if(AG.length===0&&ui.agents){mi=mi||D.at(h('p',{cls:'ag9miss'}),0,0,{w:Math.min(560,W)});if(!mi.isConnected)dw.append(mi);mi.prepend('No agent was found on this computer. Install one, then connect it from This computer. ')}
  /* what to do now */
  const cz=D.at(h('div',{cls:'cz'}),narrow?0:xj+34,0,{w:narrow?Math.round(W*.74):Math.min(560,W-xj-40)});dw.append(cz);
@@ -351,12 +351,12 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
   L.push([XD(t0),date(t0),'st']);if(!tiny)L.push([tx0,'Today','st']);
   const days=(tA-t0)/DAY,step=[1,2,7,14,28,56,91,182,365,730].find(s=>(xd1-x0)*s/days>=(narrow?90:130))||730,d0=new Date(t0).setHours(0,0,0,0);
   for(let k=1;;k++){const ms=new Date(d0).setDate(new Date(d0).getDate()+k*step);if(ms>=tA)break;const x=XD(ms);if(x<Math.min(clear,tx0-(narrow?60:90)))L.push([x,date(ms)])}}
- else{/* a young team: the clock runs from just before the first join to now, whatever that is; a minute at least, so
-     what came seconds ago stands near now and not across the page. The first label is the first join itself. */
-  const span=Math.max(60000,now-t0),tA=now-span*1.06;X=ms=>x0+(Math.max(tA,ms)-tA)/(now-tA)*(nowX-x0);
-  L.push([X(t0),C.hm(t0),'st']);const tz=new Date(t0).getTimezoneOffset()*60000,M=60000;
+ else{/* a young team: the clock runs from just before the first join to now, whatever that is, so a team of a
+     few seconds fills the width as a team of a few hours does. The first label is the first join itself. */
+  const span=Math.max(10000,now-t0),tA=now-span*1.06;X=ms=>x0+(Math.max(tA,ms)-tA)/(now-tA)*(nowX-x0);
+  if(C.hm(t0)!==C.hm(now))L.push([X(t0),C.hm(t0),'st']);const tz=new Date(t0).getTimezoneOffset()*60000,M=60000;
   const step=[1,2,5,10,15,20,30,60,120,180,240,360,720].find(s=>(nowX-x0)*s*M/(now-tA)>=(narrow?80:110))||720;
-  const room=narrow?52:72;for(let ms=Math.ceil((t0-tz+1)/(step*M))*step*M+tz;ms<now;ms+=step*M){const l=new Date(ms),mn=!l.getHours()&&!l.getMinutes(),x=X(ms),tx=mn?date(ms):C.hm(ms);
+  const room=narrow?76:90;for(let ms=Math.ceil((t0-tz+1)/(step*M))*step*M+tz;ms<now;ms+=step*M){const l=new Date(ms),mn=!l.getHours()&&!l.getMinutes(),x=X(ms),tx=mn?date(ms):C.hm(ms);
    if(x-X(t0)>room&&nowX-x>room&&tx!==C.hm(now)&&tx!==C.hm(t0))L.push([x,tx])}}
  /* the rows */
  const n=ps.length,P0=narrow?58:66,P=n<=8?P0:Math.max(tiny?50:44,Math.round(P0*8/n)),y0=comes?(narrow?100:104):(narrow?50:54),Y={};
