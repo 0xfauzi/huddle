@@ -23,8 +23,8 @@ D.pickClose=()=>{pickOpen=null};
 D.pick=(val,opts,onPick,label)=>{const s=h('span',{cls:'pk9'}),key=label||opts.map(o=>Array.isArray(o)?o[1]:o).join('|');const b=h('button',{cls:'pick','aria-expanded':'false','aria-label':label?`${label}: ${val}. Change`:null,'data-k':'pick:'+key},val);
  const open=focus=>{pickOpen=key;const g=h('span',{cls:'opts9',role:'group','aria-label':label||'Choose'},opts.map(o=>{const v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;return h('button',{'aria-pressed':String(v===val||t===val),'data-k':`pick:${key}:${t}`,on:()=>{pickOpen=null;pickBack={key,at:Date.now()};if(onPick)onPick(v,t);else{b.textContent=t;s.replaceChildren(b);b.focus()}}},t)}));
   /* arrows move between the choices; Escape closes them and keeps what was chosen */
-  g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();L[(i+(e.key==='ArrowDown'?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pickOpen=null;pickBack={key,at:Date.now()};s.replaceChildren(b);b.focus()}});
-  s.replaceChildren(g);if(focus)g.querySelector('[aria-pressed=true]')?.focus()||g.firstChild?.focus()};
+  g.addEventListener('keydown',e=>{const L=[...g.children],i=L.indexOf(document.activeElement);if(/^Arrow(Down|Up|Left|Right)$/.test(e.key)){e.preventDefault();L[(i+(/Down|Right/.test(e.key)?1:L.length-1))%L.length]?.focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pickOpen=null;pickBack={key,at:Date.now()};s.replaceChildren(b);b.focus()}});
+  s.replaceChildren(g);if(focus)(g.querySelector('[aria-pressed=true]')||g.firstChild)?.focus()};
  b.onclick=()=>open(true);s.append(b);
  /* chosen, and drawn again: the keyboard goes back to the words that now say the choice */
  if(pickBack?.key===key&&Date.now()-pickBack.at<2000){pickBack=null;requestAnimationFrame(()=>{if(b.isConnected)b.focus()})}
@@ -57,8 +57,23 @@ D.code=key=>C.CODES.get(key)||null;
 D.hide=key=>{C.CODES.delete(key);C.redraw()};
 
 /* draw a screen into #p9, keeping focus and what was typed on the control that had it */
-D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;
- root.replaceChildren(...nodes.flat(9).filter(Boolean));if(k){const n=root.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}};
+/* a control without a key of its own is found again by what it is and says (the n-th of its kind) */
+const SIG=e=>e.tagName+'|'+(e.getAttribute('aria-label')||e.textContent).trim().replace(/\s+/g,' ').slice(0,120),FOC=':is(button,input,textarea,select,a[href],[tabindex]):not([aria-hidden=true] *,[aria-hidden=true])',TAB=':is(button,input,textarea,select,a[href],[tabindex]):not([tabindex="-1"],[aria-hidden=true] *,[aria-hidden=true])';
+/* where focus was, to come back to after a panel closes, even when the screen was drawn again in between */
+D.spot=(e,root=C.$('#p9'))=>{if(!e||!root||!root.contains(e)||e===root)return null;const g=SIG(e),A=[...root.querySelectorAll(FOC)];return{k:e.dataset?.k||null,sig:g,nth:A.filter(x=>SIG(x)===g).indexOf(e),idx:[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(e),sel:'selectionStart' in e?[e.selectionStart,e.selectionEnd]:null}};
+D.back=(m,root=C.$('#p9'))=>{if(!m||!root)return null;const L=[...root.querySelectorAll(FOC)].filter(x=>x.offsetParent&&!x.disabled&&SIG(x)===m.sig),A=[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled);
+ /* the same control; else the one that says the same; else the one in its place (its words changed: Copy became Copied) */return(m.k&&root.querySelector(`[data-k="${CSS.escape(m.k)}"]`))||L[Math.min(Math.max(0,m.nth),L.length-1)]||code(root)||(m.idx>=0?A[Math.min(m.idx,A.length-1)]:null)||null};
+/* a code to type into Huddle's window that took the place of the button that asked for it */
+const code=root=>{const c=[...root.querySelectorAll('.wc .lnk,.cw9')].find(x=>x.offsetParent);if(c&&!c.matches(FOC))c.tabIndex=-1;return c||null};
+/* draw again without losing the keyboard: what had focus in root has it again after */
+D.keep=(root,draw)=>{const m=D.spot(document.activeElement,root);draw();D.again(m,root)};
+D.again=(m,root)=>{if(!m||root.contains(document.activeElement)&&document.activeElement!==root)return;const n=D.back(m,root);if(n){n.focus({preventScroll:true});if(m.sel&&n.setSelectionRange)try{n.setSelectionRange(...m.sel)}catch(e){}}};
+let opened9=null;
+D.mount=(...nodes)=>{const root=C.$('#p9'),a=document.activeElement,inside=a&&a!==root&&root.contains(a),k=a?.dataset?.k,sel=a&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,sig=inside&&!k?SIG(a):null,nth=sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig).indexOf(a):0,idx=inside?[...root.querySelectorAll(TAB)].filter(x=>x.offsetParent&&!x.disabled).indexOf(a):-1;
+ root.replaceChildren(...nodes.flat(9).filter(Boolean));let n=k?root.querySelector(`[data-k="${CSS.escape(k)}"]`):sig?[...root.querySelectorAll(FOC)].filter(e=>SIG(e)===sig)[Math.max(0,nth)]:null;
+ /* the control is gone (pressed, or the screen moved on): the keyboard stays on the page, at the code it asked for, else at the headline */
+ if(!n&&inside){const said=sig&&sig.split('|')[1],back=opened9&&[...root.querySelectorAll(FOC)].find(x=>SIG(x)===opened9&&x.offsetParent);n=/* a button that opened its own part: the part's heading, which says the same; the part closed (Not now, Cancel): the button again */(said&&[...root.querySelectorAll('h2,h3')].find(x=>x.textContent.trim()===said&&x.offsetParent))||back||root.querySelector('.wc .lnk')||root.querySelector('.wc strong')||(idx>=0?D.back({idx,sig:null,nth:0},root):null)||root.querySelector('h1');opened9=n&&/^H[23]$/.test(n.tagName)?sig:null;if(n&&!n.matches(FOC))n.tabIndex=-1}
+ if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}};
 D.width=()=>C.$('#scroll').clientWidth;
 D.narrow=()=>D.width()<900;
 
@@ -370,7 +385,7 @@ D.gap=(x,y0,y1)=>sv('line',{x1:f1(x),x2:f1(x),y1:f1(y0),y2:f1(y1),class:'tm-gap'
    when kind has 'en'; 'st': starting at x; else centred). A label that would come within 8 px of one placed before
    it is left out; once laid out, an hour that still touches a kept label gives way. */
 D.axis=(box,labels,o={})=>{const placed=[],em=o.em||6.9,G=o.gap??6;
- for(const[x,t,cl='']of labels){const e=D.at(h('span',{cls:'tm-t'+(cl?' '+cl:'')},t),x,o.y||0);box.append(e);/* measured where the box is laid out, else estimated */
+ for(const[x,t,cl='']of labels){const e=D.at(h('span',{cls:'tm-t'+(cl?' '+cl:''),/* the hours are for the eye: what happened when is said in words where it is drawn */'aria-hidden':'true'},t),x,o.y||0);box.append(e);/* measured where the box is laid out, else estimated */
   const w=e.offsetWidth||String(t).length*em+2,al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al,b=a+w;if(placed.some(([p,q])=>a<q+G&&b>p-G)){e.remove();continue}placed.push([a,b])}
  requestAnimationFrame(()=>{const keep=[...box.querySelectorAll('.tm-t.st,.tm-t.now')].map(e=>e.getBoundingClientRect());for(const e of box.querySelectorAll('.tm-t')){if(e.matches('.st,.now'))continue;const q=e.getBoundingClientRect();if(keep.some(r=>q.left<r.right+2&&q.right>r.left-2))e.hidden=true}});return box};
 
