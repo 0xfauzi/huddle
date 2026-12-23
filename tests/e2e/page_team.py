@@ -2,6 +2,7 @@
 
     python3 tests/e2e/page_team.py up NAME SIZE      a team of SIZE computers (2, 5 or 20) left running in /tmp/ht-NAME
     python3 tests/e2e/page_team.py down NAME         stops that team's daemons, and only those, and deletes its folder
+    python3 tests/e2e/page_team.py [PART ...]        the parts (computer, relay, nowindow), all of them when none is named
 
 A team here is as real as Huddle makes one: `init`, people joining by the link, a second computer of one person let in
 with four words for another computer of theirs, a project with a repository, today's sessions by the agents' hooks,
@@ -342,16 +343,17 @@ SHELLISH = re.compile(r"`|\bhuddle (verify|relay|join|init|setup|up|stop|doctor|
 
 
 def no_shell(P, who, where):
-    """No words that send a person to a terminal, on the page and in every detail behind a mark of every check."""
+    """No words that send a person to a terminal, on the page and in every check, each with what it found."""
     P.do(who, "click", text="See every check", exact=True)
     P.see(who, "Every check")
-    said = P.do(who, "eval", js="""(async()=>{const out=[];for(const b of document.querySelectorAll('.hc9m')){b.click();
-        await new Promise(r=>setTimeout(r,30));const d=document.querySelector('.hc9d');if(d)out.push(d.innerText)}
-        return out})()""")
-    t = P.text(who) + "\n" + "\n".join(said)
+    said = P.do(who, "eval", js="""[...document.querySelectorAll('.hcx li')].map(l=>[l.querySelector('b')?.innerText||'',
+        l.querySelector('span')?.innerText||''])""")
+    said = said if isinstance(said, list) else []
+    t = P.text(who) + "\n" + "\n".join(f"{a}\n{b}" for a, b in said)
     bad = sorted({m.group(0) for m in SHELLISH.finditer(t)})
-    P.check(f"{who}: {where}: every check read, none sends anyone to a terminal ({len(said)} read)", not bad and said,
-            [l for l in t.split("\n") if SHELLISH.search(l)][:8])
+    P.check(f"{who}: {where}: every check read, each says what it found, none sends anyone to a terminal "
+            f"({len(said)} read)", not bad and said and all(a and b for a, b in said),
+            ([l for l in t.split("\n") if SHELLISH.search(l)][:8], [x for x in said if not all(x)]))
 
 
 def free_port():
@@ -429,9 +431,11 @@ def part_computer():
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
         P.check("local network changed, Huddle started again, the page came back",
                 until(lambda: re.search(r"\blan\s*=\s*(true|false)", c()), 10), c())
-        P.click("alice", "Choose a port")
+        P.click("alice", "Port: any free port. Change")
+        P.click("alice", "port 41641")
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
-        P.see("alice", "Teammates reach this computer on port", ms=60000)
+        P.see("alice", "Use any free port", ms=60000)
+        P.check("port 41641 chosen in the sentence: saved", until(lambda: re.search(r"\bport\s*=\s*41641\b", c()), 30), c())
         port = free_port()
         number(P, "alice", "Port", port)
         P.see("alice", "Huddle is starting again", not_=True, ms=60000)
@@ -492,6 +496,24 @@ def linked(P, a, b):
     return until(lambda: re.search(r"direct \d|relay \d", P.cli(a, "team").split(f"  {b} ", 1)[-1][:200]), 60)
 
 
+RESTART = "the team's relay changed; restarting to use it"
+
+
+def restarts(P, who):
+    return text_of(os.path.join(P.hh(who), "daemon.log")).count(RESTART)
+
+
+def started_again(P, who, before, ms=60000):
+    """`who`'s Huddle has started again for the team's new relay (once more than `before`): its log says it restarts
+    for it, and listens after that. Opened before then, the page would come from the Huddle about to stop."""
+    log = os.path.join(P.hh(who), "daemon.log")
+    def done():
+        t = text_of(log)
+        return t.count(RESTART) > before and "listening on" in t[t.rfind(RESTART):]
+    if not until(done, ms / 1000):
+        raise Step(f"{who}'s Huddle did not start again for the new relay:\n{text_of(log)[-1500:]}")
+
+
 def part_relay():
     """The team's relay, moved on the page with bob connected: none, then alice's computer, then a real
     `huddle relay serve`, then none again. What each of them reads at each step."""
@@ -506,20 +528,23 @@ def part_relay():
         for w in ("alice", "bob"):
             P.check(f"{w}: no relay yet, said so", "acme has no relay" in relay_words(P, w), relay_words(P, w))
         # ---- alice's computer carries it ----
-        P.click("alice", "Change", within="This is for the whole team")
-        P.click("alice", "Relay: None yet. Change")
-        P.click("alice", "This computer, alice-laptop")
+        P.click("alice", "How computers connect: no relay. Change")
+        P.click("alice", "One of our computers", loose=True)
         P.see("alice", "Teammates reach it at")
         addr = P.do("alice", "eval", js="document.querySelector('[aria-label=\"The address teammates reach it at\"]').value")
         P.check("the address teammates reach it at is filled in from this computer's", bool(addr), addr)
+        bob_restarts = restarts(P, "bob")
         P.click("alice", "Use it")
         P.confirm("alice")
         P.see("alice", "Huddle is starting again", not_=True, ms=90000)
         to_computer(P, "alice")
-        P.check("alice reads: through this computer, at its address",
-                until(lambda: "through this computer, alice-laptop, at" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.check("alice reads: through this computer, and that while it is off those computers do not connect",
+                until(lambda: "go through this computer, alice-laptop." in relay_words(P, "alice")
+                      and "While alice-laptop is off, computers of acme that cannot reach each other directly do not connect."
+                      in P.text("alice"), 30), relay_words(P, "alice"))
         P.shot("alice", "here")
         P.check("bob is still linked to alice", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        started_again(P, "bob", bob_restarts)
         P.open_huddle("bob")
         to_computer(P, "bob")
         P.check("bob reads whose computer it is: alice-laptop, alice's",
@@ -534,30 +559,31 @@ def part_relay():
                                  env=P.env("alice"), stdout=open(os.path.join(P.D, "serve.log"), "w"),
                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         until(lambda: "listen" in text_of(os.path.join(P.D, "serve.log")).lower() or None, 10)
-        P.click("alice", "Change", within="This is for the whole team")
-        P.click("alice", "Relay: This computer, alice-laptop. Change")
-        P.click("alice", "A server or another computer of ours")
+        P.click("alice", "How computers connect:", loose=True)
+        P.click("alice", "Our own server", loose=True)
         P.fill("alice", "The relay\u2019s address", f"127.0.0.1:{port}")
         P.click("alice", "Test it")
         P.see("alice", "Use it", ms=30000)
         P.shot("alice", "tested")
+        bob_restarts = restarts(P, "bob")
         P.click("alice", "Use it")
         P.confirm("alice")
         P.see("alice", "Huddle is starting again", not_=True, ms=90000)
         to_computer(P, "alice")
-        P.check("alice reads: the relay at its address, chosen by her", until(
-            lambda: f"the relay at 127.0.0.1:{port}" in relay_words(P, "alice"), 30), relay_words(P, "alice"))
+        P.check("alice reads: the team's own server, at its address", until(
+            lambda: f"go through our own server, 127.0.0.1:{port}." in relay_words(P, "alice"), 30), relay_words(P, "alice"))
         P.check("bob is linked to alice again", linked(P, "bob", "alice"), P.cli("bob", "team"))
+        started_again(P, "bob", bob_restarts)
         P.open_huddle("bob")
         to_computer(P, "bob")
-        P.check("bob reads the relay's address and that alice chose it, not \"its own server\"",
-                until(lambda: f"127.0.0.1:{port}" in relay_words(P, "bob") and "alice chose it" in relay_words(P, "bob"), 30)
-                and "own server" not in P.text("bob"), relay_words(P, "bob"))
+        P.check("bob reads the same: the team's own server, at its address",
+                until(lambda: f"go through our own server, 127.0.0.1:{port}." in relay_words(P, "bob"), 30),
+                relay_words(P, "bob"))
         P.shot("bob", "own")
         # ---- and none again ----
-        P.click("alice", "Change", within="This is for the whole team")
-        P.click("alice", f"Relay: A server or another computer of ours. Change")
-        P.click("alice", "None yet")
+        P.click("alice", "How computers connect:", loose=True)
+        P.click("alice", "None yet", loose=True)
+        bob_restarts = restarts(P, "bob")
         P.click("alice", "Use it")
         if P.code_shown("alice", 4000):
             P.confirm("alice")
@@ -567,18 +593,9 @@ def part_relay():
         P.check("bob's computer goes through no relay now", until(lambda: "none" in P.cli("bob", "relay").lower()
                 or "no relay" in P.cli("bob", "relay").lower(), 60), P.cli("bob", "relay"))
         P.check("bob is linked to alice directly", linked(P, "bob", "alice"), P.cli("bob", "team"))
-        # bob's Huddle starts again for the new relay; with no service here (as the story runs), when no page of bob's
-        # was open to hand over to, it waits to be opened: bob opens Huddle, as the stopped page asks
-        for _ in range(4):
-            try:
-                P.open_huddle("bob")
-            except RuntimeError:
-                time.sleep(3)
-                continue
-            if until(lambda: "How Huddle behaves" in P.text("bob") or "Only you" in P.text("bob")
-                     or P.B("count", "bob", text="Team", exact=True).get("value"), 15) and "has stopped" not in P.text("bob"):
-                break
-            time.sleep(3)
+        # bob's Huddle starts again for the new relay (no service here, as the story runs): bob opens Huddle once it has
+        started_again(P, "bob", bob_restarts)
+        P.open_huddle("bob")
         to_computer(P, "bob")
         P.check("bob reads: no relay", until(lambda: "acme has no relay" in relay_words(P, "bob"), 30), relay_words(P, "bob"))
         P.says_true("alice", "relay none")
@@ -636,7 +653,9 @@ def part_nowindow():
         P.check("what shows teammates less is still changed at once",
                 until(lambda: re.search(r'default\s*=\s*"refuse"', conf(P, "alice")), 10), conf(P, "alice"))
         P.click("alice", "Messages from teammates\u2019 agents: refused. Change")
-        opts = P.do("alice", "eval", js="[...document.querySelectorAll('.opts9 button')].map(b=>b.innerText)")
+        opts_js = "[...document.querySelectorAll('.opts9 button')].map(b=>b.innerText)"
+        until(lambda: P.do("alice", "eval", js=opts_js), 10)  # the choices open under the sentence once it redraws
+        opts = P.do("alice", "eval", js=opts_js)
         P.check("delivered is not among the choices here", "delivered" not in opts and "held for you" in opts, opts)
         P.click("alice", "held for you")
         P.do("alice", "press", key="Escape")
@@ -669,6 +688,10 @@ PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowind
 
 if __name__ == "__main__":
     a = sys.argv[1:] or ["story"]  # run bare, as every e2e script is: its checks
+    if a[0] in PARTS:  # a part named alone, as the other page scripts take it
+        a = ["story", *a]
+    if a[0] not in ("up", "down", "look", "story"):
+        sys.exit(__doc__)
     if a[0] == "up":
         P = up(a[1], a[2], history="--no-history" not in a)
         P.B.close()
