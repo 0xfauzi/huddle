@@ -274,9 +274,11 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
  /* whoever takes the wheel passes over, edged with paper where they cross */
  const ue=[],uo=[],tops=[],overs=[];for(const t of cross){/* who moves into lane 0 at this change, from the keyframes themselves */
   const lnAt=(n,x)=>{let v=null;for(const k of kf[n])if(k[0]<=x)v=k[1];return v},movers=names.filter(n=>{const k=kf[n].find(q=>q[0]===t);return k&&lnAt(n,t-.001)!==k[1]});
-  const L0=movers.find(n=>lnAt(n,t)===0)??driverAt(t+.01),w=tw(t),rm=room(t),ew=Math.min(w*.8,rm-1),c=mid(t);
-  /* every strand that moves is edged with paper where it passes the others; the one moving into lane 0 last, on top */
-  for(const n of[...movers.filter(m=>m!==L0),L0]){const P=pts[n];if(!P)continue;
+  const L0=movers.find(n=>lnAt(n,t)===0)??driverAt(t+.01),w=tw(t),rm=room(t),ew=Math.max(0,Math.min(w*.8,rm-3)),c=mid(t);
+  /* every strand that moves is edged with paper where it passes the others; the one moving into lane 0 last, on top.
+     o.edges 'top' (design10's project day): only the one taking the wheel is edged and laid again, so the one going
+     under stays one piece. The piece laid again always reaches past its paper by a few px: no seam where they meet */
+  for(const n of o.edges==='top'?[L0]:[...movers.filter(m=>m!==L0),L0]){const P=pts[n];if(!P)continue;
    const edge=P.filter(q=>q.x>=c-ew&&q.x<=c+ew).map(q=>({...q,w:q.w+2*M.edge*sst(Math.min(1,(ew-Math.abs(q.x-c))/4))})),reach=Math.min(rm,ew+Math.max(0,...edge.map(q=>q.w/2))+2),seg=P.filter(q=>q.x>=c-reach&&q.x<=c+reach);
    if(seg.length<3)continue;(n===L0?tops:ue).push(tag(sv('path',{d:D.ribbonPath(edge,{flat:'both',upright:o.upright})}),null,'tm-s tm-edge'));(n===L0?overs:uo).push(D.ribbon(seg,n,{flat:'both',cls:'tm-over',upright:o.upright}))}}
  /* the paper edges first, then the strands passing over: those moving under the others, then those moving into lane 0 */
