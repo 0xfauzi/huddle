@@ -107,14 +107,14 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
  if(r.state==='refused')return{stop:'cut',kind:'refused',say:'Not sent: '+(r.note||'Huddle refused it.'),strong:1};
  const st=r.stage||r.state,moved=(r.stage_at||0)>(r.at||0)+1500;
  switch(st){
-  case'handed_to_agent':case'replied':return{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
+  case'handed_to_agent':case'replied':return r.state==='held'||w==='held'?{stop:'through',end:'dot',kind:'given',say:`${s.person} passed it on at ${t}.`,pl:`${s.person} passed them on at ${t}.`}:{stop:'through',end:'dot',kind:'given',say:late?`Given at ${t}.`:null};
   case'held':return{stop:'held',kind:'held',holder:s.person,say:`Held by ${s.person} since ${t}.`};
   case'rejected':return{stop:'cut',kind:'refused',say:`${s.person} refused it at ${t}.`,strong:1};
   case'expired':return{stop:'cut',kind:'refused',say:'Not given: it waited a day.',strong:1};
   case'accepted':
    /* their computer has it: on a person's own page that is the end; an agent takes it at its next check or pause */
    if(page)return{stop:'through',end:'dot',kind:'given',say:late?`On ${whose(s.person)} Huddle page since ${t}.`:null,pl:late?`On their Huddle pages since ${t}.`:null};
-   if(r.state==='held')return w==='now'&&!ui.fyi?{stop:'through',end:'dot',kind:'given',say:`${s.person} passed it on at ${t}.`}:{stop:'through',end:'ring',kind:'inbox',say:`${s.person} passed it on at ${t}. It waits in its inbox.`,pl:`${s.person} passed them on at ${t}. Each waits in its inbox.`};
+   if(r.state==='held'||w==='held')return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${s.person} passed it on at ${t}.`,pl:`${s.person} passed them on at ${t}.`};
    if(w==='offline'&&moved)return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${machineOf(s)} was back at ${t}.`};
    if(w==='inbox')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`,pl:`Each is in its inbox since ${C.hm(r.at)}.`};
    return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null,pl:ui.fyi?'Each waits for its next pause.':null};
@@ -286,11 +286,11 @@ function rows(list,sent){const ul=h('ul',{cls:'mw9l'+(offered().length>8&&ui.mod
  /* what every row would say stands once in the sentence over them; the same words for rows one after another are
     said once, under the last of them. A screen reader hears each row's own words in full. */
  for(const it of items)if(ui.shared&&it.on&&it.m.say&&(it.m.pl||it.m.say)===ui.shared)it.m.say=null;
- items.forEach((it,i)=>{const nx=items[i+1];if(it.m.say&&nx&&nx.m.say===it.m.say&&!it.m.q)it.m.say=null});
+ items.forEach((it,i)=>{const nx=items[i+1];if(it.m.say&&nx&&nx.m.say===it.m.say&&!it.m.q){it.m.say=null;nx.m.plural=1}});
  for(const{s,on,m}of items){const name=s.agent==='person'?'Huddle page':s.name;
   const r=ui.result[s.session],sc=sent&&r?.screen;const more=sc&&sc.shown!=null?h('span',{cls:'mr9x'},sc.shown?`Shown on ${whose(s.person)} screen.`:`Not on ${whose(s.person)} screen: ${String(sc.why||'it could not be shown').replace(/\.$/,'')}.`):null;
   const press=sent||ui.mode==='answer'?null:()=>{const was=ui.chosen.has(s.session);was?ui.chosen.delete(s.session):ui.chosen.add(s.session);ui.how='choose';ui.touched=true;ui.motion=was?'out:'+s.session:s.session;settle();C.redraw()};
-  ul.append(row({k:s.session,who:s.person,label:lab(s.person,name),stop:m.stop,end:m.end,holder:m.holder,hair:m.hair,faint:!on||m.stop==='cut',say:m.say,q:m.q,read:m.read?()=>readAnswer(m.read):null,strong:m.strong,more,
+  ul.append(row({k:s.session,who:s.person,label:lab(s.person,name),stop:m.stop,end:m.end,holder:m.holder,hair:m.hair,faint:!on||m.stop==='cut',say:m.say&&m.plural&&m.pl?m.pl:m.say,q:m.q,read:m.read?()=>readAnswer(m.read):null,strong:m.strong,more,
    aria:`${Who(s.person)}, ${name}${s.agent!=='person'?', '+AG(s.agent):''}. ${on?(m.full||(m.stop==='ask'?'Asking Huddle.':m.kind==='pause'?'At its next pause.':sent?'Has it.':'Gets it now.')):'Left out.'}`,press}))}
  return ul}
 function readAnswer(m){const s=(C.view()?.sessions||[]).find(x=>x.id===m.from_session);if(s)HUD.nav.session(s.id);else C.say(m.body)}
@@ -453,7 +453,7 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
  const H=(V.waiting||[]).filter(w=>w.kind==='held');
  if(H.length>1&&!o.heldOpen){
   /* one message written to several of your sessions at once is one message here, as in the held panel */
-  const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}
+  const G=[];for(const w of[...H].sort((x,y)=>x.at-y.at)){const g=G.find(g=>g.from===w.from&&g.ws[0].text===w.text&&Math.abs(g.at-w.at)<5000&&!g.ws.some(x=>x.session===w.session));if(g)g.ws.push(w);else G.push({from:w.from,at:w.at,ws:[w]})}
   const old=Math.min(...H.map(w=>w.at)),ppl=[...new Set(H.map(w=>String(w.from).split('/')[0]))],byAg=H.every(w=>!/\/terminal(@|$)/.test(String(w.from)));
   const from=ppl.length<=3?(byAg?C.list(ppl.map(p=>p+'\u2019s agents')):C.list(ppl)):(byAg?'teammates\u2019 agents':'teammates');
   const ss=new Map((V.sessions||[]).map(s=>[s.id,s.label||s.id]));

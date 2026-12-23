@@ -557,26 +557,31 @@ def part_screens():
         P.says_true("bob", "Write, sent")
         P.shot("bob", "write-sent")
         team_tab(P, "alice")
-        P.see("alice", "Two messages from teammates are held for you")
-        P.click("alice", "Read them")
-        P.see("alice", "Two held for you")
+        P.see("alice", "bob wrote to your api-claude and api-claude-2 at")
+        P.check("one message to her two sessions is one wait, from bob himself, not his agent",
+                "bob\u2019s agent" not in P.text("alice") and "It is held for you." in P.text("alice"), P.text("alice")[:1500])
+        P.click("alice", "Read it")
+        P.see("alice", "One held for you")
+        P.check("... and one row in the held panel, to both sessions",
+                "to api-claude and api-claude-2" in P.text("alice"), P.text("alice")[:1500])
         P.shot("alice", "held-panel")
-        P.click("alice", "Pass on both")
+        P.click("alice", "Pass it on")
         code = P.code_shown("alice")
         w = P.answer_window("alice", code)
         P.check("one window lists it once, whole, to both of her sessions",
                 w.count("The login test is flaky on main") == 1 and "api-claude and api-claude-2" in w, w)
-        P.see("alice", "Passed on two")
+        P.see("alice", "Passed on one")
         P.shot("alice", "held-passed")
         P.check("her agents have it", a1.inbox_until("flaky on main") and a2.inbox_until("flaky on main"))
         P.see("bob", "Held by alice", not_=True, ms=30000)
         P.check("bob's panel follows: nothing is held any more, alice's two have it",
-                "Held by alice" not in P.text("bob") and "Two have it" in P.text("bob"), P.text("bob")[:1500])
+                "Held by alice" not in P.text("bob") and "Each has it." in P.text("bob")
+                and "alice passed them on at" in P.text("bob"), P.text("bob")[:1500])
         P.click("alice", "Close")
         tos = [s for s in to_of(P, "bob")["sessions"] if s["person"] == "alice"]
-        for s in tos:
-            b1.tool("send_message", to=f"alice/{s['name']}", message="Can I rebase your branch onto main today?")
-        P.see("alice", "Two messages from teammates\u2019 agents are held for you", ms=30000)
+        for s, day in zip(tos, ("today", "tomorrow")):
+            b1.tool("send_message", to=f"alice/{s['name']}", message=f"Can I rebase your branch onto main {day}?")
+        P.see("alice", "Two messages from bob\u2019s agents are held for you", ms=30000)
         P.click("alice", "Read them")
         P.click("alice", "Refuse both")
         P.see("alice", "Refuse both? bob is told.")
