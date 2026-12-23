@@ -342,6 +342,27 @@ impl TeamState {
         self.invites.get(&hash(secret)).is_some_and(|i| i.body.used_by.is_none() && i.body.expires > util::now_ms())
     }
 
+    /// What the invite for `secret` is, without using it: whose own computers it is for, if it was made for them. Refused
+    /// as `redeem` would refuse it: unknown, made by a computer that left, used, or out of time.
+    pub fn peek(&self, secret: &str) -> Result<Option<String>> {
+        let signed = self.invites.get(&hash(secret)).ok_or_else(|| anyhow!("unknown invite"))?;
+        let inv = &signed.body;
+        if !self.is_active(&signed.by) {
+            bail!("this invite was made by a machine that has left the team; ask for a new one");
+        }
+        if inv.used_by.is_some() {
+            bail!("this invite was already used; ask for a new one");
+        }
+        if inv.expires <= util::now_ms() {
+            bail!(if inv.reusable {
+                "this team link was replaced; ask for the new one"
+            } else {
+                "this invite expired; ask for a new one"
+            });
+        }
+        Ok(inv.person.clone())
+    }
+
     /// Checks that `secret` admits `person` (with the joiner's verified sign-in proof, if any), and marks the invite
     /// used by `joiner`. `owner_only`: another computer of the account holding the name is let in only by one of that
     /// person's machines (which every build takes), not on its proof (which builds before proofs don't).
@@ -829,6 +850,21 @@ mod tests {
 
     fn random_secret() -> String {
         crate::invite::secret(&crate::invite::generate())
+    }
+
+    #[test]
+    fn peek_says_whose_invite_and_uses_nothing() {
+        let (a, b) = (key(), key());
+        let mut s = TeamState::found("acme", "alice", "mbp", &a);
+        let (mine, anyone) = (random_secret(), random_secret());
+        s.invite(&a, &mine, 1, Some("alice".into()));
+        s.invite(&a, &anyone, 1, None);
+        assert_eq!(s.peek(&mine).unwrap().as_deref(), Some("alice"));
+        assert_eq!(s.peek(&anyone).unwrap(), None);
+        assert!(s.peek(&random_secret()).is_err(), "unknown words are refused");
+        assert!(s.invite_unused(&mine) && s.invite_unused(&anyone), "reading uses nothing");
+        s.redeem(&a, &anyone, "bob", b.public(), None, false).unwrap();
+        assert!(s.peek(&anyone).unwrap_err().to_string().contains("already used"));
     }
 
     #[test]

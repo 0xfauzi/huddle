@@ -263,6 +263,38 @@ impl Daemon {
         Ok(state)
     }
 
+    /// What an invite is, asked by someone who holds it, without using it (`net::peek`): the team's name, and whose own
+    /// computers it is for.
+    pub fn peek_invite(&self, req: &JoinRequest) -> Result<(String, Option<String>)> {
+        let team = self.team_state().ok_or_else(|| anyhow!("this machine is not in a team any more"))?;
+        if !req.team.is_empty() && req.team != team.id {
+            bail!("this invite is for a different team");
+        }
+        let person = team.peek(&req.secret)?;
+        Ok((team.shown_name(), person))
+    }
+
+    /// Reads four words at the computer that made them, before joining: which team, and whether they were made for
+    /// another computer of one person's (`huddle invite --me`), so the page asks for no name it would refuse. Nothing is
+    /// used. From a key of its own, so it never stands in for this computer on the network.
+    pub(super) async fn peek_words(&self, text: &str) -> Result<(String, Option<String>)> {
+        let invite::Invitation::Words(code) = invite::read(text)? else { bail!("{}", invite::NOT_AN_INVITE) };
+        let (endpoint, _) = net::bind_settled(iroh::SecretKey::generate(), None, self.cfg().lan()).await?;
+        let req = JoinRequest {
+            team: String::new(),
+            secret: invite::secret(&code),
+            person: String::new(),
+            machine: String::new(),
+            proof: None,
+            owner_only: false,
+            peek: true,
+        };
+        let peer = EndpointAddr::new(invite::key(&code).public());
+        let r = net::peek(&endpoint, &peer, &req, Duration::from_secs(12)).await;
+        endpoint.close().await;
+        r
+    }
+
     /// Starts a team, on the relay it chose (its own, or none yet) from the first moment.
     pub(super) async fn create_team(
         self: &Arc<Self>,
@@ -336,6 +368,7 @@ impl Daemon {
         self: &Arc<Self>,
         invite_text: &str,
         person: &str,
+        machine: Option<&str>,
         proof: Option<String>,
     ) -> Result<TeamInfo> {
         // A proof that doesn't verify here won't anywhere: say so before leaving anything.
@@ -359,7 +392,7 @@ impl Daemon {
             let _one = self.net_lock.lock().await;
             self.stop_net_now().await;
         }
-        let res = self.join_with(invite_text, &person, proof).await;
+        let res = self.join_with(invite_text, &person, machine, proof).await;
         if let Err(e) = &res {
             log(&format!("couldn't join: {e:#}"));
             if solo {
@@ -369,11 +402,19 @@ impl Daemon {
         res
     }
 
-    async fn join_with(self: &Arc<Self>, invite_text: &str, person: &str, proof: Option<String>) -> Result<TeamInfo> {
+    async fn join_with(
+        self: &Arc<Self>,
+        invite_text: &str,
+        person: &str,
+        machine: Option<&str>,
+        proof: Option<String>,
+    ) -> Result<TeamInfo> {
         let person = util::slug(person);
         if person.is_empty() {
             bail!("your name needs letters or digits");
         }
+        // The name this computer goes by in the team: its own, unless the person gave it another as it joins.
+        let machine = machine.map(util::slug).filter(|m| !m.is_empty()).unwrap_or_else(|| self.machine.clone());
         // A code points at the key the inviting machine listens on for it; a ticket lists machines.
         let (team, secret, relay, peers) = match invite::read(invite_text)? {
             invite::Invitation::Words(code) => {
@@ -404,9 +445,10 @@ impl Daemon {
             team: team.clone(),
             secret,
             person: person.clone(),
-            machine: self.machine.clone(),
+            machine: machine.clone(),
             proof: proof.clone(),
             owner_only: proof.is_some(),
+            peek: false,
         };
         // Another computer of an account that holds a name is best let in by one of that person's own machines, which
         // every build takes: ask for that first, and once more shortly if a machine on the link couldn't be reached (it
@@ -454,7 +496,7 @@ impl Daemon {
             relay: state.meta.body.relay.clone(),
             relay_connected: None,
             person: person.clone(),
-            machine: self.machine.clone(),
+            machine: machine.clone(),
             machines: Vec::new(),
             features: vec![crate::files::FEATURE.into(), "usage-v1".into()],
             messages: Vec::new(),
@@ -466,6 +508,12 @@ impl Daemon {
             self.save_team(&g)?;
         }
         self.become_person(&person)?;
+        if machine != self.machine {
+            let mut cfg =
+                Config::load_strict().map_err(|e| anyhow!("fix {} first: {e}", crate::paths::config().display()))?;
+            cfg.machine = Some(machine);
+            cfg.save()?;
+        }
         self.restart_soon();
         Ok(info)
     }
