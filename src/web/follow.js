@@ -488,7 +488,7 @@ function marks(M,St,k){const{Q,C:cols,lab,mid,endOf,yy,ww,tx}=k;
  /* who left of their own accord (or a host Huddle no longer reaches): a ring just past the round end of their strand */
  for(const l of M.lanes.filter((l,i)=>!l.may&&!l.cut&&(i||M.lost)&&!St.x9.runs(l.p))){const e=endOf?.[l.p];if(!e||e[1]<=e[0])continue;const x=e[1]+ww(l.p,e[1])/2+6;Q.append(...D.away(x,yy(l.p,x),l.p,{}))}
  /* words that did not reach the agent: the same bell, grey, over the sender's level strand */
- for(const b of bells(M).filter(b=>b.grey)){const c=k.bell(b);if(!c)continue;let d='';for(let x=c[0]-c[1];x<=c[0]+c[1]+.01;x+=2){const y0=yy(b.p,x),y=y0+(mid-y0)*.52*ss(1-Math.abs(x-c[0])/c[1]);d+=`${d?'L':'M'}${x.toFixed(1)} ${y.toFixed(2)}`}
+ for(const b of bells(M).filter(b=>b.grey)){const c=k.bell(b);if(!c)continue;let d='';for(let x=c[0]-c[1];x<=c[0]+c[1]+.01;x+=2){const y0=yy(b.p,x),y=y0+(mid-y0)*.52*(c[2]??1)*ss(1-Math.abs(x-c[0])/c[1]);d+=`${d?'L':'M'}${x.toFixed(1)} ${y.toFixed(2)}`}
   Q.append(D.hair(0,0,0,b.p,{d,life:true,w:ww(b.p,c[0])}))}}
 
 /* the zoom row presses Session while this screen is shown */
