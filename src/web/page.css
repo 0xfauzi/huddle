@@ -456,6 +456,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 #start .link9.one{font-size:15px;line-height:22px;word-break:normal;white-space:nowrap;overflow:hidden;max-width:100%}
 /* the four words: one tight group under Someone new */
 #start .lk9 .code9b.w{margin:8px 0 10px}#start .lk9 .code9b.w+.say{margin-top:0}
+/* None yet: its sentence stands as far under the options as the prototype's */
+#start .ra9f>.say:first-child{margin-top:4px}
 /* words for one's own other computer: this computer's name under the sentence, its caption close under the field */
 #start .mc9 .cap{display:block;margin-top:6px}
 .jn-key,.jn-cmp{position:absolute;margin:0}.row9.jn-b{margin-top:0}.jn-cmp{z-index:1}.jn-touch{fill:var(--bg);stroke-width:2}
