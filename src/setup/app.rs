@@ -34,22 +34,37 @@ fn fixed_exe_for(home: &Path, local_app_data: Option<PathBuf>) -> PathBuf {
 /// break when the folder is cleaned up: under Downloads or Desktop, in the temporary folder, on a mounted disk image
 /// (`/Volumes`), or where macOS runs a quarantined program from (`AppTranslocation`).
 pub fn transient(exe: &Path, home: &Path, temp: &Path) -> bool {
+    transient_kind(exe, home, temp).is_some()
+}
+
+/// Which kind of passing folder `exe` sits in, in words for a person: `None` when it is none. A home that is itself in
+/// the temporary folder (a test's, a sandbox's) is still a home: only its Downloads and Desktop count there.
+fn transient_kind(exe: &Path, home: &Path, temp: &Path) -> Option<&'static str> {
     let low = |p: &Path| {
         let s = p.display().to_string().replace('\\', "/");
         if cfg!(windows) { s.to_lowercase() } else { s }
     };
     let exe_s = low(exe);
-    let under = |dir: &Path| {
+    let within = |s: &str, dir: &Path| {
         let d = low(dir);
         let d = d.trim_end_matches('/');
-        !d.is_empty() && exe_s.starts_with(&format!("{d}/"))
+        !d.is_empty() && s.starts_with(&format!("{d}/"))
     };
-    under(&home.join("Downloads"))
-        || under(&home.join("Desktop"))
-        || under(temp)
-        || exe_s.starts_with("/Volumes/")
-        || exe_s.starts_with("/private/var/folders/")
-        || exe_s.contains("/AppTranslocation/")
+    let under = |dir: &Path| within(&exe_s, dir);
+    let home_in_temp = within(&low(home), temp);
+    if under(&home.join("Downloads")) {
+        Some("the Downloads folder")
+    } else if under(&home.join("Desktop")) {
+        Some("the Desktop")
+    } else if exe_s.contains("/AppTranslocation/") {
+        Some("the folder macOS runs it from until it is moved")
+    } else if exe_s.starts_with("/Volumes/") {
+        Some("the disk image it came on")
+    } else if (under(temp) && !(home_in_temp && under(home))) || exe_s.starts_with("/private/var/folders/") {
+        Some("the temporary folder")
+    } else {
+        None
+    }
 }
 
 /// The temporary folder as the program's own path would spell it (macOS's `/var` is `/private/var`).
@@ -92,9 +107,10 @@ pub fn settle(exe: &Path, dry: bool) -> Result<(PathBuf, Option<String>)> {
         return Ok((fixed, None));
     }
     let line = format!(
-        "copied {} to {}, so what starts Huddle does not depend on the download folder",
+        "copied {} to {}, so what starts Huddle does not depend on {}",
         util_tilde(exe),
-        util_tilde(&fixed)
+        util_tilde(&fixed),
+        transient_kind(exe, &home(), &temp_dir()).unwrap_or("the folder it was in")
     );
     if dry {
         return Ok((fixed, Some(line.replacen("copied", "would copy", 1))));
@@ -515,6 +531,12 @@ mod tests {
         ] {
             assert!(!transient(Path::new(p), home, temp), "{p}");
         }
+        // a home that is itself in the temporary folder is still a home; its Downloads still count
+        let (home, temp) = (Path::new("/tmp/t1/home-ann"), Path::new("/tmp"));
+        assert!(!transient(Path::new("/tmp/t1/home-ann/.cargo/bin/huddle"), home, temp));
+        assert!(transient(Path::new("/tmp/t1/home-ann/Downloads/huddle"), home, temp));
+        assert!(transient(Path::new("/tmp/t1/other/huddle"), home, temp));
+        assert_eq!(transient_kind(Path::new("/tmp/t1/other/huddle"), home, temp), Some("the temporary folder"));
     }
 
     #[test]

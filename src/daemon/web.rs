@@ -444,14 +444,25 @@ fn said_no(e: anyhow::Error) -> Response {
     reply_json(json!({ "error": format!("{e:#}") }))
 }
 
+/// How a person opens their page again, said where a launch cannot be claimed (a reload of the page among them).
+const AGAIN: &str = "Open Huddle again the way you opened it before, from your applications or with huddle page: \
+                     each time gives a new page, and nothing you did is lost.";
+
 /// A small page of its own: a claim that cannot be served.
 fn notice(status: StatusCode, text: &str) -> Response {
+    // Set as the launch page is, in a few lines of its own style: the page's stylesheet needs a page's key.
+    let nonce = random_hex();
     let body = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Huddle</title></head><body><p>{}</p>\
-         </body></html>",
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:18px/1.5 \
+         system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em;color:#111}}h1{{font-size:1em;\
+         margin:0 0 2em}}</style></head><body><h1>Huddle</h1><p>{}</p></body></html>",
         text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
     );
-    full(status, "text/html; charset=utf-8", body)
+    let mut r = full(status, "text/html; charset=utf-8", body);
+    let policy = csp(None).replace("style-src 'self'", &format!("style-src 'nonce-{nonce}'"));
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    r
 }
 
 /// What `GET /` answers (a browser on another computer, through a forwarded port or a proxy): no secret. Its script
@@ -1104,6 +1115,10 @@ impl Daemon {
                 if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
                     return not_this_address(host);
                 }
+                // A person's browser posting a launch (a reload of the page, too) is told how to open it again.
+                if parts.method == Method::POST && parts.uri.path() == "/claim" {
+                    return notice(s, &format!("This page cannot open. {AGAIN}"));
+                }
                 return refuse(s);
             }
         };
@@ -1164,7 +1179,7 @@ impl Daemon {
             .find(|(k, _)| *k == "code")
             .map(|(_, v)| percent_decode(v))
             .filter(|c| is_hex128(c));
-        let Some(code) = code else { return refuse(StatusCode::FORBIDDEN) };
+        let Some(code) = code else { return notice(StatusCode::FORBIDDEN, &format!("This page cannot open. {AGAIN}")) };
         let now = now_ms();
         let conn = self.web_conn();
         let mut dropped = None;
@@ -1187,12 +1202,10 @@ impl Daemon {
                 }
                 Some((Some(t), _)) => {
                     dropped = w.pages.remove(&t).map(|p| p.conn);
-                    Err(
-                        "This page was opened once already: a Huddle page opens once, and a reload counts. Open Huddle again to get a new page.",
-                    )
+                    Err("This page was opened once already: a Huddle page opens once, and a reload counts. AGAIN")
                 }
-                Some((None, false)) => Err("This link is too old. Open Huddle again to get a new page."),
-                None => Err("This link is not known here. Open Huddle again to get a new page."),
+                Some((None, false)) => Err("This link is too old. AGAIN"),
+                None => Err("This link is not known here. AGAIN"),
             }
         };
         self.web_standing();
@@ -1217,7 +1230,7 @@ impl Daemon {
             }
             Err(why) => {
                 self.inner.lock().unwrap().conns.remove(&conn);
-                notice(StatusCode::FORBIDDEN, why)
+                notice(StatusCode::FORBIDDEN, &why.replace("AGAIN", AGAIN))
             }
         }
     }
@@ -1803,6 +1816,8 @@ mod foryou;
 mod lifecycle;
 mod record;
 mod rights;
+/// A gate rule in the page's words, for Huddle's window too (`approver`).
+pub(super) use rights::rule_words;
 mod sum;
 #[cfg(test)]
 mod tests;

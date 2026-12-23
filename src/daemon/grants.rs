@@ -809,6 +809,18 @@ impl Daemon {
     }
 
     /// Whether the grant `id` held here was revoked (given back or taken back), not only ended by its time.
+    /// Who ended the grant `id` before its time: its grantor, or its grantee who dropped it.
+    pub(super) fn grant_ended_by(&self, id: &str) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        let domain = grant::domain(g.team.as_ref()?);
+        g.store
+            .revokes(&domain)
+            .ok()?
+            .into_iter()
+            .find(|(gid, _)| gid == id)
+            .and_then(|(_, s)| s.map(|s| s.body.person))
+    }
+
     pub(super) fn grant_revoked(&self, id: &str) -> bool {
         let g = self.inner.lock().unwrap();
         let Some(team) = g.team.as_ref() else { return false };

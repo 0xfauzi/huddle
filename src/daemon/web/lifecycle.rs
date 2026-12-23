@@ -278,6 +278,8 @@ impl Daemon {
                     // A team with its own relay gets the long form only (see `invite`).
                     Ok(i) => reply_json(json!({
                         "kind": if i.code == i.ticket { "link" } else { "words" },
+                        // what `GET /api/people` names as the invite a computer came in with, once they are used
+                        "id": (i.code != i.ticket).then(|| crate::team::hash(&crate::invite::secret(&i.code))),
                         "words": i.code,
                         "link": i.ticket,
                         "hours": i.hours,

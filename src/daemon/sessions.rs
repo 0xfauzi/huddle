@@ -594,6 +594,59 @@ impl Daemon {
         Ok((Some(render::for_agent(&msgs, Some(&agent), false)), ids))
     }
 
+    /// Whether mail waits for the live session `key` that Huddle runs (none of it on its way already).
+    pub(super) fn live_mail_waits(&self, key: &str) -> bool {
+        let mut g = self.inner.lock().unwrap();
+        let Some(l) = g.live.get(key) else { return false };
+        let address = self.addr(&l.name);
+        g.pending(&address).is_ok_and(|ms| ms.iter().any(|m| !g.in_flight.contains_key(&m.id)))
+    }
+
+    /// The mail for the live session `key` as a turn of its own, for when it is idle and its host drives: what the agent
+    /// gets (the frames its hook would hand it), what the views show, and the messages' ids. Marked on
+    /// their way, so that the turn's own hook does not hand them over again.
+    pub(super) fn live_mail_turn(&self, key: &str) -> Option<(String, String, Vec<String>)> {
+        let (text, ids) = self.live_run_mail(key, "prompt").ok()?;
+        let text = text?;
+        let g = self.inner.lock().unwrap();
+        let msgs: Vec<Message> = ids.iter().filter_map(|id| g.store.message(id).ok().flatten()).collect();
+        let shown = msgs
+            .iter()
+            .map(|m| {
+                // A person writes from their own box, `terminal`; an agent from its session's name.
+                let (person, rest) = m.from.split_once('/').unwrap_or((m.from.as_str(), "terminal"));
+                let box_ = rest.split('@').next().unwrap_or(rest);
+                let who = if box_ == "terminal" { person.to_string() } else { format!("{person}'s agent in {box_}") };
+                format!("A message from {who}: {}", m.body.trim())
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        Some((text, shown, ids))
+    }
+
+    /// The messages a mail turn carried were written into the session (`written`), or were not and wait for its next
+    /// turn's hook.
+    pub(super) fn live_mail_given(&self, key: &str, ids: Vec<String>, written: bool) {
+        let mut g = self.inner.lock().unwrap();
+        if !written {
+            for id in &ids {
+                g.in_flight.remove(id);
+            }
+            return;
+        }
+        let changed = g.store.mark_read(&ids, util::now_ms()).unwrap_or_default();
+        for id in &changed {
+            self.usage.stage(id, "delivered");
+        }
+        for id in &ids {
+            g.in_flight.remove(id);
+        }
+        let _ = self.gave_agent(&g, &changed);
+        if let Some(l) = g.live.get_mut(key) {
+            l.retry = None;
+        }
+    }
+
     /// A hook of an agent whose hooks keep its session alive and hand it mail; with a content ticket when a grantee
     /// is watching it in full under a live grant.
     #[cfg(test)]

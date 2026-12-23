@@ -1081,6 +1081,12 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
                 last = Some(match off_relay(endpoint, relays) {
                     // Not that they're offline: this computer got nowhere. (No "closed" in these: see `unreached`.)
                     Some(why) => anyhow!("this computer couldn't reach a relay ({why})"),
+                    // Four words carry no relay (whatever the team has): nothing is known of one here, so none is named.
+                    None if req.team.is_empty() => anyhow!(
+                        "couldn't reach the machine that made the invite (is it online?). Four words are answered only \
+                         by the computer that made them, while it is online and on this network or VPN, and only until \
+                         they are used once"
+                    ),
                     None if relays.is_empty() && named > 1 => anyhow!(
                         "couldn't reach any machine on this link (are they online?). The team has no relay, so one of \
                          them must be reachable directly: on this network, or over a VPN"
