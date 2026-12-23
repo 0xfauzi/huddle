@@ -748,15 +748,15 @@ def codex_part(ids):
                   B.wait("alice", "[...document.querySelectorAll('.sess.live')].length>0", 30),
                   B.js("alice", "document.body.innerText.slice(0,900)"))
             B("click", "alice", sel=f"{sel} .nm9")
-            check("codex: her page has no box for prompts: she writes in her Codex terminal",
-                  B.wait("alice", "document.body.innerText.includes('Write in your Codex terminal')"
+            check("codex: her page has no box for prompts: she writes in Codex itself",
+                  B.wait("alice", "document.body.innerText.includes('Write in Codex itself')"
                                   "&&!document.querySelector('#msg')", 15),
                   B.js("alice", "document.body.innerText.slice(0,1200)"))
             ctl("set", values={"network": True})
             ctl("type", text="RUN: curl example.org")
             check("codex: a request only the terminal answers shows with no Allow and no Deny",
                   B.wait("alice", "!!document.querySelector('#stop')&&document.querySelector('#stop').innerText"
-                                  ".includes('Answer it in your Codex terminal')&&!document.querySelector('#yes')"
+                                  ".includes('Answer it in Codex, where it runs')&&!document.querySelector('#yes')"
                                   "&&!document.querySelector('#no')", 15),
                   B.js("alice", "document.body.innerText.slice(0,1500)"))
             ctl("approve", decision="decline")
