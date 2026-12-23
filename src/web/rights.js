@@ -498,7 +498,7 @@ function personParts(w,o={}){
  out.push(h('h3',{cls:'rg-h3'},'Rights today',live.length>1&&!gv?D.lnk(`Take back all ${live.length}`,async()=>{const r=await D.ask('rtake',API.revokeAll(w));if(r.ok){noteLate(r.taken);s.said=r.said;C.say(r.said);await personLoad(w);load()}}):null));
  const st=R.strip(items,{me,who:w,now:Date.now(),width:PW(),onTake:async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));if(r.ok){noteLate(r.taken);s.said=takeWords(g,r,me);C.say(s.said);await personLoad(w);load();requestAnimationFrame(()=>(C.$('.rg-strip .rg-stake')||C.$('.rg-h3 button'))?.focus())}}});
  out.push(st||D.say('None either way today.','m'));
- if(s.said)out.push(D.done(s.said));
+ if(s.said)out.push((x=>{/* (named, so the keyboard stays on it when the panel is drawn again) */x.dataset.k='said9';return x})(D.done(s.said)));
  /* giving, from here: the same sentence, short */
  if(gv){const pl=placesForA(A,w),lens=lengthsA(A),cur=pl.find(p=>p.key===gv.where),cd=D.code('rpgive:'+w),fixed=!!cd;
   const P=(v,opts,on,lab)=>fixed?h('b',{},v):D.pick(v,opts,on,lab),lenW=(lens.find(l=>l[0]===gv.hours)||[0,C.plural(gv.hours,'hour')])[1].replace(', the longest','');
@@ -560,7 +560,10 @@ R.teamRights=(S9,w,o={})=>{
  const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
  const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
  const after=async(r,said)=>{if(!r.ok)return;noteLate(r.taken);s.said=said;/* a right taken back: the sentence that said it was given is not true any more */if(s.give?.said)s.give=null;C.say(said);await personLoad(w);o.changed?.()};
- const take=async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));await after(r,takeWords(g,r,me))};
+ const take=async g=>{const r=await D.ask('rtake',g.grantor===me?API.revoke(g.id):API.drop(g.id));await after(r,takeWords(g,r,me));if(!r.ok)return;
+  /* the keyboard stays where it was: on the next Take back of the list, else on the line that says it was taken back; never on a button further down (Take out) */
+  const back=()=>{const L=document.querySelector('#side9 ul.l9 .lnk');if(L){L.focus();return}const d=document.querySelector('#side9 [data-k=said9]')||[...document.querySelectorAll('#side9 h3')].find(e=>/ may, in your sessions$/.test(e.textContent));if(d){d.tabIndex=-1;d.focus()}};
+  /* (once now, and once after the drawings this change brings have settled) */requestAnimationFrame(back);setTimeout(back,400)};
  S9.push(gave.length?h('ul',{cls:'l9'},gave.map(g=>h('li',{},h('div',{},h('b',{},RWT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}${notYet(g)}`)),D.lnk('Take back',()=>take(g),{'aria-label':`Take back: ${RWT[g.right]||g.right}, ${place9(g)}`})))):D.say(giving?'Nothing yet.':'Nothing.','m'));
  const lateWords=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&ui.late[g.id]).map(g=>R.late(late(g))).filter(Boolean);
  if(s.said)S9.push(D.done(s.said));

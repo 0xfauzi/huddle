@@ -92,9 +92,9 @@ def windowed(P, who, r, cancel=False):
 
 def words_ok(P, where, *texts):
     """What a route says to a person keeps the page's rules: no emoji, em dash, gendered pronoun or terminal."""
-    # Huddle's window ends with the same lines wherever it was asked from (confirm.rs): only what comes before is this
-    # route's.
-    t = " ".join(str(x).split("Type the code from your terminal")[0] for x in texts)
+    # Huddle's window ends with the same lines wherever it was asked from (confirm.rs), and names the page when the page
+    # asked: what comes before is this route's, and the end must not send the person to a terminal either.
+    t = " ".join(str(x) for x in texts)
     bad = [why + f' ("{m.group(0)}")' for rx, why in ps.BANNED for m in [rx.search(t)] if m]
     bad += ["a command" for _ in [0] if re.search(r"`huddle|huddle (turn|take|resume|host|pass|join-session)\b", t)]
     P.check(f"{where}: plain words, no terminal", not bad, f"{bad}: {t[:600]}")

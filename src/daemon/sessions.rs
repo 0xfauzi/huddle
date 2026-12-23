@@ -121,7 +121,7 @@ impl Daemon {
         if let Some(l) = g.live.get_mut(&key) {
             // Known already (e.g. from a hook, now the MCP server connects, or a reconnect). Asking for the name it
             // has settles it, as asking for any name does.
-            if reg.name.as_deref().map(util::slug).is_some_and(|n| n == l.name) {
+            if reg.name.as_deref().map(util::name_slug).is_some_and(|n| n == l.name) {
                 g.store.settle_name(&key)?;
             }
             if conn.is_some() {
@@ -355,7 +355,7 @@ impl Daemon {
         if from_title && !g.live.get(key).is_some_and(|l| title_may_name(g, key, l).unwrap_or(false)) {
             return Ok(None);
         }
-        let new_name = name.as_deref().map(util::slug);
+        let new_name = name.as_deref().map(util::name_slug);
         let mut reclaim = false;
         if let Some(n) = new_name.as_deref() {
             if n.is_empty() {
@@ -1130,7 +1130,7 @@ fn pick_name(
         let kept_here = g.store.session_by_name(n)?.is_some_and(|r| r.key != reg.key && holds(&r));
         Ok(!live(n) && !kept_here && !elsewhere.kept.contains(n))
     };
-    let asked = reg.name.as_deref().map(util::slug).filter(|s| !s.is_empty());
+    let asked = reg.name.as_deref().map(util::name_slug).filter(|s| !s.is_empty());
     // One of the person's own mailboxes is the name it asks for: once that is free again, it goes back to it (its mail
     // from the suffixed name comes along).
     if reg.key.starts_with("cli:")
