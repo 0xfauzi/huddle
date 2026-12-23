@@ -43,7 +43,7 @@ def reopen(P, w, open_=True, width=1440):
 
 def send(P, who, text, suggest=False):
     P.fill(who, "Suggest something to alice" if suggest else "What should Claude do?", text)
-    P.click(who, "Suggest" if suggest else "Send to Claude")
+    P.click(who, "Suggest to alice" if suggest else "Send to Claude")
 
 
 def allow(P):
