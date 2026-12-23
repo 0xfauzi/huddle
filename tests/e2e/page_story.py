@@ -627,7 +627,10 @@ def part_live():
         P.shot("alice", "approval")
         time.sleep(1)  # a press as a request appears is not taken
         P.click("alice", "Allow once")
-        P.see("bob", "ls src worked", ms=30000)
+        # What was run: the command, and under it how it ended
+        until(lambda: re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")), 30)
+        P.check("bob reads that ls src worked", re.search(r"ls\ssrc\s*\n\s*Worked", P.text("bob")) is not None,
+                P.text("bob")[-800:])
         P.see("bob", 'fake reply to: <huddle-drive from="bob"')
         P.check("bob drives a turn, alice answers its approval on her page, and the turn ends", True)
         P.shot("bob", "drove")

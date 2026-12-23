@@ -1083,6 +1083,10 @@ pub struct InboundInfo {
     pub tool: String,
     /// The first line of the call as shown, at most 80 characters.
     pub summary: String,
+    /// The whole call as shown, every line (at most 4000 characters, with a mark saying what was cut): the page shows
+    /// this, so what is approved is seen before Yes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub whole: String,
     pub deadline: i64,
     /// How many windows were opened for it.
     pub opens: u8,
@@ -1097,6 +1101,9 @@ pub struct OutboundInfo {
     pub label: String,
     pub tool: String,
     pub summary: String,
+    /// The whole call as shown (as `InboundInfo::whole`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub whole: String,
     /// The people asked.
     pub asked: Vec<String>,
     /// The people who hold approve over the session, but none of whose computers could be reached to ask.

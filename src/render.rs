@@ -996,6 +996,48 @@ pub(crate) fn hhmm_ahead(ms: i64, now: i64) -> String {
     }
 }
 
+/// A time past as a person says it, seen from `now`: `18:48` today, `yesterday at 18:48`, `on Monday at 18:48` within
+/// the week, else `on 21 December at 18:48`.
+pub(crate) fn hhmm_past(ms: i64, now: i64) -> String {
+    // Days since the epoch of a local calendar date (Howard Hinnant's algorithm), to count whole days between two.
+    let day = |(y, m, d, ..): (i64, u32, u32, u32, u32, u32)| {
+        let (y, m, d) = (if m <= 2 { y - 1 } else { y }, i64::from(m), i64::from(d));
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+    };
+    let (at, today) = (local(ms), local(now));
+    let back = day(today) - day(at);
+    let t = hhmm(ms);
+    match back {
+        ..=0 => t,
+        1 => format!("yesterday at {t}"),
+        2..=6 => {
+            // 1970-01-01 was a Thursday.
+            let names = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+            format!("on {} at {t}", names[day(at).rem_euclid(7) as usize])
+        }
+        _ => {
+            let months = [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
+            ];
+            format!("on {} {} at {t}", at.2, months[(at.1 as usize).clamp(1, 12) - 1])
+        }
+    }
+}
+
 /// `ms` since the epoch as local `YYYY-MM-DD HH:MM`.
 pub(crate) fn day_hhmm(ms: i64) -> String {
     let (y, mo, d, h, m, _) = local(ms);

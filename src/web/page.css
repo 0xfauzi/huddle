@@ -700,6 +700,9 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* what went wrong just now, anywhere on the page (alert9): seen where the eye is, not a bare line at the page's foot */
 #oops{position:fixed;left:28px;bottom:24px;z-index:30;max-width:520px;margin:0;padding:12px 16px;background:var(--bg);color:var(--ink);font-size:14px;line-height:19px;font-weight:500;box-shadow:0 0 0 1px var(--ink)}
 
+/* What was run: the command in the commands' type, how it ended on its own line under it (live lane, last round) */
+.ran b.mono{font-size:13.5px;line-height:18px;font-weight:400}.ran .how9{display:block;margin-top:2px}.ran b.bad+.how9{color:var(--ink)}
+
 
 /* ---------- the project day: later additions ---------- */
 #cv .hr:first-of-type{transform:translateX(-50%)}
@@ -1335,3 +1338,15 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 :is(#side,#side9,#p9) .mw9qt{margin:-2px 0 12px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
 /* a panel over the day's right column: the session that waits for you to join, at its top */
 #side .fy9{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid var(--bar)}#side .fy9 p{margin:0 0 6px}
+/* (sessions, last round) what waits and is not in sight, on every screen: one line in the header, beside the tabs. The
+   black pill goes where it is answered; "and two more" opens Team; Let them watch it is the word beside an ask to join.
+   It stands in the header's own row and takes none of the page's (DECISIONS 9) */
+#waits{display:flex;align-items:center;gap:14px;margin-left:auto;min-width:0;flex:0 100 auto}header:has(#waits:not([hidden])) #leave{white-space:nowrap;flex:none}#waits>.k{min-width:min(220px,100%)}
+#waits:not([hidden])~#zoom{margin-left:28px}
+#waits>.k{display:inline-flex;white-space:nowrap;max-width:min(26vw,380px);min-width:0}#waits>.k .t9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 0 auto;max-width:100%}#waits>.k .d9{flex:none}#waits>.k .b9{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto;font-weight:400}
+header:has(#waits:not([hidden])) h1{white-space:nowrap}
+#waits>.lnk{white-space:nowrap;font-size:15px}#waits .cw9{font-size:15px;white-space:nowrap}
+@media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}}
+/* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
+.all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}
+.did9 .all9{font-weight:400;color:var(--mid);margin-top:4px}
