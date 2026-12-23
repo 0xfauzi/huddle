@@ -39,6 +39,9 @@ struct JoinBody {
     link: String,
     #[serde(default)]
     person: Option<String>,
+    /// The name this computer goes by in the team, when the person gave it another.
+    #[serde(default)]
+    machine: Option<String>,
     /// Leave the team this computer is in first.
     #[serde(default)]
     leave: bool,
@@ -173,9 +176,19 @@ impl Daemon {
                 v["here"] = self.page_team()["team"].clone();
                 reply_json(v)
             }
+            // Four words, read at the computer that made them: the team, and whose own computers they are for.
+            "peek" => {
+                let Some(b) = parse::<ReadBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
+                match self.peek_words(&b.link).await {
+                    Ok((team, person)) => reply_json(json!({ "team": team, "person": person })),
+                    Err(e) => reply_json(json!({ "error": format!("{e:#}"), "refusal": invite::refusal(&e, true) })),
+                }
+            }
             "join" => {
                 let Some(b) = parse::<JoinBody>(body) else { return refuse(StatusCode::BAD_REQUEST) };
-                if b.person.as_ref().is_some_and(|p| p.len() > MAX_NAME) {
+                if b.person.as_ref().is_some_and(|p| p.len() > MAX_NAME)
+                    || b.machine.as_ref().is_some_and(|m| m.len() > MAX_NAME)
+                {
                     return refuse(StatusCode::BAD_REQUEST);
                 }
                 let words = match invite::read(&b.link) {
@@ -194,7 +207,7 @@ impl Daemon {
                 } else {
                     None
                 };
-                match self.join_team(&b.link, &person, None).await {
+                match self.join_team(&b.link, &person, b.machine.as_deref(), None).await {
                     Ok(t) => reply_json(json!({
                         "team": crate::team::shown_name(&t.name),
                         "person": t.person,

@@ -264,13 +264,26 @@ pub struct JoinRequest {
     /// `TeamState::redeem`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owner_only: bool,
+    /// Only read the invite, using nothing: the team's name, and whose own computers it is for (see `peek`). Sent with
+    /// no person and no machine, so a build before this refuses it as a nameless join and uses nothing either.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub peek: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 enum JoinReply {
-    Ok { state: Box<TeamState> },
-    Err { error: String },
+    Ok {
+        state: Box<TeamState>,
+    },
+    Err {
+        error: String,
+    },
+    /// The answer to a `peek`: the team, and the person the invite is for when it was made for their own computers.
+    Peek {
+        team: String,
+        person: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1044,6 +1057,10 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
                 );
                 return Joined { result: Ok((*state, addr.id)), unreachable };
             }
+            // Only a read is answered this way; a join that gets it was not let in.
+            Ok(Ok((JoinReply::Peek { .. }, _))) => {
+                last = Some(anyhow!("the computer that made the invite answered a join as a read"));
+            }
             Ok(Ok((JoinReply::Err { error }, _))) => {
                 // The other machine's words, for a terminal: no escape codes or line breaks.
                 if let Err(e) = refused.add(req, error.replace(char::is_control, " ")) {
@@ -1087,6 +1104,39 @@ pub async fn join(endpoint: &Endpoint, relays: &[RelayUrl], peers: &[EndpointAdd
         (None, None) => anyhow!("the invite lists no machines"),
     };
     Joined { result: Err(e), unreachable }
+}
+
+/// Reads four words at the computer that made them without using them (`JoinRequest::peek`): the team's name, and the
+/// person whose own computers they are for, if they were made for that. Waits at most `wait` for that computer.
+pub async fn peek(
+    endpoint: &Endpoint,
+    peer: &EndpointAddr,
+    req: &JoinRequest,
+    wait: Duration,
+) -> Result<(String, Option<String>)> {
+    let attempt = || async {
+        let conn = endpoint.connect(peer.clone(), JOIN_ALPN).await?;
+        let (mut send, mut recv) = conn.open_bi().await?;
+        write_frame(&mut send, req).await?;
+        send.finish()?;
+        let reply: JoinReply = read_frame(&mut recv).await?;
+        conn.close(0u32.into(), b"read");
+        anyhow::Ok(reply)
+    };
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        match tokio::time::timeout_at(deadline, attempt()).await {
+            // Words made seconds ago may not have published their address yet: look again shortly.
+            Ok(Err(e)) if unpublished(&e) && tokio::time::Instant::now() + Duration::from_secs(2) < deadline => {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            Ok(Ok(JoinReply::Peek { team, person })) => return Ok((team, person)),
+            Ok(Ok(JoinReply::Err { error })) => bail!(error.replace(char::is_control, " ")),
+            Ok(Ok(JoinReply::Ok { .. })) => bail!("the computer that made the words answered a read as a join"),
+            Ok(Err(e)) => return Err(e),
+            Err(_) => bail!("couldn't reach the machine that made the invite (is it online?)"),
+        }
+    }
 }
 
 /// What the machines asked so far refused a join with. A refusal is final: another machine would say the same. Except
@@ -1175,12 +1225,19 @@ impl ProtocolHandler for JoinProto {
             let (mut send, mut recv) = conn.accept_bi().await?;
             let req: JoinRequest = read_frame(&mut recv).await?;
             let daemon = net.daemon.upgrade().ok_or_else(|| anyhow!("shutting down"))?;
-            let (reply, joined) = match daemon.redeem(joiner, &req) {
-                Ok(state) => {
-                    log(&format!("{} joined as {} on {}", joiner.fmt_short(), req.person, req.machine));
-                    (JoinReply::Ok { state: Box::new(state) }, true)
+            let (reply, joined) = if req.peek {
+                match daemon.peek_invite(&req) {
+                    Ok((team, person)) => (JoinReply::Peek { team, person }, false),
+                    Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
                 }
-                Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
+            } else {
+                match daemon.redeem(joiner, &req) {
+                    Ok(state) => {
+                        log(&format!("{} joined as {} on {}", joiner.fmt_short(), req.person, req.machine));
+                        (JoinReply::Ok { state: Box::new(state) }, true)
+                    }
+                    Err(e) => (JoinReply::Err { error: format!("{e:#}") }, false),
+                }
             };
             write_frame(&mut send, &reply).await?;
             send.finish()?;
@@ -2359,6 +2416,7 @@ mod tests {
             machine: "mini".into(),
             proof: proof.map(String::from),
             owner_only,
+            peek: false,
         };
         let taken = "'alex' is already in this team; join with another name (--as)";
         let same = "only one of alex's own computers lets this one in as alex (same_account_needs_owner)";
@@ -2386,6 +2444,7 @@ mod tests {
             machine: "mini".into(),
             proof: None,
             owner_only: false,
+            peek: false,
         };
         let joined = join(&endpoint, &[], &[EndpointAddr::new(key.public())], &req).await;
         endpoint.close().await;
@@ -2405,6 +2464,7 @@ mod tests {
             machine: "mini".into(),
             proof: None,
             owner_only: false,
+            peek: false,
         };
         let peers = [EndpointAddr::new(key.public()), EndpointAddr::new(SecretKey::generate().public())];
         let joined = join(&endpoint, &[], &peers, &req).await;
