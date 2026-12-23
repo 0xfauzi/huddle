@@ -86,12 +86,21 @@ their rules, starts a session, and looks after this computer.
   a headline that is true for that step. Reading a link shows only what it holds (the team's name, how many computers it
   names); four words hold nothing to show, so the team shows once you are in. Each refusal Huddle tells apart has its
   own words. The first run connects your agents and puts the link on a dotted thread for someone new.
-- **Team.** A family tree: each person branches off the strand of whoever let them in, on the day they joined; their
-  computers are fibres; an offline one ends short with an open ring; someone taken out ends with a flat cut. Words you
-  compared are a ring of your colour around the fibres of the computers you compared, and only those: a computer added
-  later stays outside it and the page says it is new since you compared. One panel holds a person (computers, what each
-  of you may do in the other's sessions, their agents' messages), compare words, give access (a sentence with
-  changeable words), and invite (the link, four words, another computer of yours through the window).
+- **Team.** Who is with whom, on what, and what waits for you. A sentence at the top (black for what concerns you,
+  grey for the rest), and beside it each thing waiting for you with its one button (a held message, a computer new
+  since you compared words). Under it the team gathered: a strand for each person over their last 13 days (a bead a day
+  where they worked in a project you share) and today; people in one session together lie in one braid, the thick
+  strand drove, a handover reads "bob 11:02", and in a small team what each driver asked stands over their stretch.
+  Someone alone has a strand that swells with their session's work, named by what the session called itself (else its
+  folder); a message is a thread from the sender's session to yours, a held one blocked short; a file two sessions
+  both change is a grey stitch. At the right, each name and one phrase that is true now ("drives since 13:25",
+  "away since 11:41"), and at most one line under it. In a team of more than eight, those with nothing in your
+  projects today are names in two short lines (here, away), and a person can be found by name. A young team (its
+  first three days) draws its own clock and, where the strands would meet, an open ring and the one step that gets
+  them there. One panel holds a person (their 13 days, computers, what each of you may do in the other's sessions,
+  their agents' messages, take out), a held message, compare words, give access (a sentence with changeable words),
+  and invite (the link, four words, another computer of yours through the window). Escape closes it and gives focus
+  back to the name.
 - **Colours in large teams.** People get colours in tree order so that neighbours, and a person and whoever let them
   in, are as far apart as the eight colours allow, measured in OKLab in light and dark and for protan, deutan and
   tritan vision. Where two neighbours still come closer than 10 (a choice), one of them gets a dash pattern beside the
