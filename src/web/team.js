@@ -102,7 +102,7 @@ function model(){const me=C.me(),V=withEve(C.view()||{sessions:[],messages:[],wa
  /* a day does not end at midnight: a session still on at midnight starts today's clock at its own hour (clock.js
     K.first), and whatever else happened from that hour on (a session that ended at 23:10, a message) is today's too */
  /* (today's first work: a session, or someone coming in today) */
- const t0=K.first(now,[...(V.sessions||[]).filter(s=>(ended(s,now)??now)>=K.midnight(now)).map(s=>s.start),...T.people.map(p=>p.joined).filter(j=>j&&j>=K.midnight(now))]),m0=Math.min(K.midnight(now),t0);
+ const t0=K.first(now,[...(V.sessions||[]).filter(s=>(ended(s,now)??now)>=K.midnight(now)).map(s=>s.start),...T.people.map(p=>p.joined).filter(j=>j&&j>=K.midnight(now))],{floor:K.TODAY}),m0=Math.min(K.midnight(now),t0);
  NAMED={};NAMED=sessionNames(V,now);
  const shown=T.people.filter(p=>!p.removed||(typeof p.removed==='number'&&p.removed>=days[0].at));
  const names=new Set(shown.map(p=>p.name));
@@ -283,16 +283,20 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
     that opens the rest; a big team finds a person there too */
  const rest=[HUD.screens.write?D.lnk('Write to everyone',()=>{HUD.screens.write.open({where:'team',how:'all'});openPanel('w9')}):null,HUD.screens.rights?D.lnk('Who may do what',()=>HUD.nav.place('rights')):null,D.lnk('Last week',()=>HUD.nav.place('sum',{period:'lastweek',scope:{kind:'all'}}),{'aria-label':'What last week came to, in all projects'})].filter(Boolean);
  const more=rest.length?D.lnk(ui.more?'Less':'More',()=>{ui.more=!ui.more;C.redraw();requestAnimationFrame(()=>C.$('#team .tm-acts .tm-more')?.focus())},{'aria-expanded':String(ui.more),'aria-controls':'tm-rest','data-k':'tm-more'}):null;if(more)more.classList.add('tm-more');
- const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')+(big?' big':'')},big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,D.lnk('Invite someone',()=>openPanel('invite',null)),tiny&&big?null:D.lnk('This computer',()=>HUD.nav.place('computer')),big&&more&&!narrow&&!panel?h('span',{cls:'tm-br'}):null,more,
+ const acts=h('div',{cls:'tm-acts'+(narrow||panel?' nar':'')+(big?' big':'')},big?D.field('sm tm-find','Find a person',{placeholder:'Find a person',value:ui.find,input:v=>{ui.find=v;mark(true)},enter:()=>{const r=C.$('#team .tm-r:not(.tm-miss)');if(r)openName(r.dataset.who)}}):null,D.lnk('Invite someone',()=>openPanel('invite',null)),tiny&&big?null:D.lnk('This computer',()=>HUD.nav.place('computer')),more,
   ui.more&&rest.length?h('div',{cls:'tm-rest',id:'tm-rest',role:'group','aria-label':'More'},...rest):null);
  const side=panel?sidePanel(M):null;
  D.mount(sec,side);
  if(side&&!narrow)document.body.classList.add('side9on');else document.body.classList.remove('side9on');
  const groups=G.order(M,me);
  const Gr=G.draw(M,{width:Wd,narrow,tiny,panel,focus:ui.who,who:ui.flashWho,groups,onName:openName,onSession:id=>HUD.nav.session(id),flash:ui.flash});
- if(!narrow&&!panel){/* (the prototype's: the field a little right of the names, clear of the now label; the links end at the margin) */
-  if(big)D.at(acts,Gr.nameX+21,0,{w:Wd-Gr.nameX-21});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else if(narrow)sec.append(acts);/* (narrow, the line of links stays between the waits and the axis, a panel open or not) */
+ if(!narrow&&!panel){/* (one line, as the prototype's: a big team's field at the names' x, the links after it, the last at the margin) */
+  if(big)D.at(acts,Gr.nameX,0,{w:Wd-Gr.nameX});else D.at(acts,Gr.nameX,0);Gr.stage.querySelector('.tm-axis').append(acts)}else if(narrow)sec.append(acts);/* (narrow, the line of links stays between the waits and the axis, a panel open or not) */
  sec.append(Gr.stage);
+ /* (a big team on a screen too narrow for the field and all the links at the names' x: the line stands above the
+    clock, left, as on a phone, rather than squeeze the field or wrap) */
+ const fd=big&&!narrow&&!panel?acts.querySelector('.tm-find'):null;
+ if(fd&&fd.getBoundingClientRect().width<88){acts.classList.add('nar');for(const k of['position','left','top','width'])acts.style.removeProperty(k);sec.insertBefore(acts,Gr.stage)}
  if(ui.flashWho)Gr.stage.querySelector(`.tm-r[data-who="${CSS.escape(ui.flashWho)}"]`)?.classList.add(ui.flash==='out'?'tg-leave':ui.flash==='join'?'tg-arrive':'tg-none');
  /* a panel open: the whole drawing steps back, strands, threads and words alike (the prototype's); only the name of
     the person the panel is about stays in ink (below) */

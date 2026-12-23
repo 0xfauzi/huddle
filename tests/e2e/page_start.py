@@ -40,6 +40,19 @@ ON_STRAND = ("(()=>{const T=[];const w=document.createTreeWalker(document.queryS
              "for(const[t,b]of T)if(x>b.left&&x<b.right&&y>b.top+2&&y<b.bottom-2)hit.add(t)}}return[...hit]})()")
 
 
+# The joiner's marks while joining: the strand, its end ring, the field's line (colour and width), against --p0 and --ink.
+JOINER = r"""(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};
+const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8),r=document.querySelector('#sdraw svg circle.tm-ring'),
+f=document.querySelector('[aria-label="Team link or four words"]');f.focus();const sh=getComputedStyle(f).boxShadow;
+return {strand:p&&getComputedStyle(p).stroke,ring:r&&getComputedStyle(r).stroke,line:[(sh.match(/rgba?\([^)]*\)/)||[''])[0],Math.abs(parseFloat((sh.match(/0px (-?[\d.]+)px/)||[0,0])[1]))+'px'],
+p0:c('var(--p0)'),ink:c('var(--ink)')}})()"""
+# Once in: your strand, its pin and the touch, against your colour.
+CAME = ("(()=>{const c=v=>{const t=document.createElement('i');t.style.color=v;document.body.append(t);const k=getComputedStyle(t).color;t.remove();return k};"
+        "const me=HUD.state.me,p=[...document.querySelectorAll('#sdraw path')].find(e=>e.dataset.who===me&&parseFloat(getComputedStyle(e).strokeWidth)>3),"
+        "pin=[...document.querySelectorAll('#sdraw circle.tm-pin')].find(e=>e.dataset.who===me&&+e.getAttribute('r')===3.2),t=document.querySelector('#sdraw .jn-touch');"
+        "return {strand:p&&getComputedStyle(p).stroke,pin:pin&&getComputedStyle(pin).fill,touch:t?getComputedStyle(t).stroke:null,mine:c(HUD.draw.col(me)),ink:c('var(--ink)')}})()")
+
+
 def colours(P, who, names):
     return P.do(who, "eval", js=COLOURS.replace("NAMES", json.dumps(names)))
 
@@ -105,16 +118,31 @@ def part_first():
         P.confirm("alice")
         P.see("alice", "Claude Code is connected.", ms=30000)
         P.check("Codex's step left is said as a step", "One step left:" in P.text("alice"), P.text("alice")[:900])
+        order = P.do("alice", "eval", js="[...document.querySelectorAll('.agp b')].map(e=>e.innerText)")
+        P.check("the agents keep the order they had before connecting", order == ["Claude Code", "Codex"], order)
+        time.sleep(1.0)  # the connected fibres draw themselves in once
+        looks(P, "alice", "agents-done")
         P.click("alice", "Copy the link")
         link = P.do("alice", "clipboard")
         paste(P, "bob", link)
         P.see("bob", "The link is for acme.")
         looks(P, "bob", "join-read")
-        ink = P.do("bob", "eval", js="(()=>{const p=[...document.querySelectorAll('#sdraw svg path')].find(p=>parseFloat(getComputedStyle(p).strokeWidth)>=8);"
-                   "const t=document.createElement('i');t.style.color='var(--ink)';document.body.append(t);const k=getComputedStyle(t).color;t.remove();return p&&[getComputedStyle(p).stroke,k]})()")
-        P.check("before bob is in, his strand is ink: the link does not say which colour acme will give him", bool(ink) and ink[0] == ink[1], ink)
+        before = P.do("bob", "eval", js=JOINER)
+        P.check("before bob is in, nothing of his is ink: his strand, ring and field line keep the first screen's colour, and the field line is the prototype's 2 px",
+                bool(before) and before["strand"] == before["p0"] and before["ring"] == before["p0"] and before["line"] == [before["p0"], "2px"]
+                and before["p0"] != before["ink"], before)
         P.click("bob", "Join acme as bob")
         P.see("bob", "You are in acme.", ms=60000)
+        time.sleep(1.6)
+        came = P.do("bob", "eval", js=CAME)
+        P.check("once in, bob's strand, its pin and the touch are his colour together, never ink", bool(came) and came["strand"] == came["pin"] == came["mine"]
+                and came["mine"] != came["ink"] and came.get("touch") in (None, came["mine"]), came)
+        P.do("bob", "eval", js="window.dispatchEvent(new Event('resize'))")
+        P.do("bob", "size", width=1200, height=900)
+        time.sleep(0.15)
+        moving = P.do("bob", "eval", js="[...document.querySelectorAll('#sdraw path')].filter(p=>p.getAnimations().some(a=>a.playState==='running')).length")
+        P.check("a resize draws the joined team still: nothing draws itself in again", moving == 0, moving)
+        P.do("bob", "size", width=1440, height=900)
         P.see("alice", "joined at", ms=30000)
         P.check("bob comes in on alice's page while it is open", re.search(r"bob\s+joined at \d\d:\d\d on xps", P.text("alice")),
                 P.text("alice")[:1200])
@@ -311,6 +339,11 @@ def part_second():
         P.see("alice2", "This computer is in acme.", ms=90000)
         team = P.cli("alice", "team")
         P.check("reading the words used nothing: the same words then let the computer in, under alice, by the name given on the page", "alice-studio-2" in team, team)
+        dip = P.do("alice2", "eval", js="(()=>{const me=HUD.state.me,ps=[...document.querySelectorAll('#sdraw path')].filter(e=>e.dataset.who===me),"
+                   "s=ps.find(e=>parseFloat(getComputedStyle(e).strokeWidth)>3),b=s.getBBox(),yE=s.getPointAtLength(s.getTotalLength()).y,ls=[...document.querySelectorAll('#sdraw path')].filter(e=>/^M[^CQ]*H[^CQ]*$/.test(e.getAttribute('d'))&&Math.abs(e.getBBox().y-yE)<30),"
+                   "ys=ls.map(e=>{const q=e.getBBox();return q.y+q.height/2});return [Math.round(b.y+b.height),ys.length?Math.max(...ys):null,ps.map(e=>e.getAttribute('d').slice(0,40))]})()")
+        P.check("with real data of minutes the new computer's line dips at most the prototype's 8 px under alice's other lines, then rises level into her name",
+                bool(dip) and dip[1] is not None and dip[0] - dip[1] <= 9.5, dip)
         looks(P, "alice2", "second-done")
         P.says_true("alice2", "the second computer")
     except Step as e:
