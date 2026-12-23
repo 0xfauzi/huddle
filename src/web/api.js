@@ -11,7 +11,7 @@ let TOKEN=B.token;
 /* the code this page comes back with when Huddle restarts or stops and starts again: given with the token, so a page
    whose stream was not open at that moment (a busy computer) comes back all the same */
 let BACK=B.back||null;
-HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null});
+HUD.boot=Object.freeze({me:B.me||null,machine:B.machine||null,join:B.join||null,go:typeof B.go==='string'?B.go:null});
 const HDR=()=>({'X-Huddle-Token':TOKEN});
 const opts=body=>({method:body?'POST':'GET',headers:body?{...HDR(),'Content-Type':'application/json'}:HDR(),body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
 const q=o=>Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
@@ -47,14 +47,15 @@ const midnight=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()}
 const nameKey=s=>{const m=/^(.*) \(([^()]*)\)$/.exec(String(s));return m?{machine:m[1],key:m[2]}:{machine:String(s),key:''}};
 /* GET /api/people: people and their computers, as the screens read them */
 function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
-  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,
+  const machines=(p.computers||[]).filter(c=>c.active!==false).map(c=>({name:c.machine,key:c.key,joined:c.joined||null,by:c.let_in_by?.person||null,by_machine:c.let_in_by?.machine||null,online:!!c.online,since:c.online?null:(c.last_seen||null),seen:c.last_seen||null,via:c.link||null,lastVia:c.last_link||null,rtt:c.rtt_ms??null,here:!!c.me,older:!!c.older,came:c.came_by||null,invite:c.invite||null,
    /* compared, per computer, where Huddle says so; else from the person's status: all of them, none, or not known */
    compared:typeof c.compared==='boolean'?c.compared:st==='verified'?true:st==='unverified'?false:null}));
   const gone=(p.computers||[]).filter(c=>c.active===false).map(c=>({name:c.machine,removed:c.removed_at||null}));
   const removedAt=p.removed?Math.max(0,...(p.computers||[]).map(c=>c.removed_at||0))||null:null;
   /* every computer of theirs left by itself: they left; else someone took them out */
   const left=!!p.removed&&(p.computers||[]).length>0&&(p.computers||[]).every(c=>c.left);
-  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,removed:p.removed?(removedAt||true):null,left,online:!!p.online,keys:st,machines,gone}});
+  /* how they came in: with the first computer's invite (four words, or the team link) */const first=[...machines].sort((a,b)=>(a.joined||0)-(b.joined||0))[0];
+  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,came:first?.came||null,invites:machines.map(m=>m.invite).filter(Boolean),removed:p.removed?(removedAt||true):null,left,online:!!p.online,keys:st,machines,gone}});
  return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps}}
 /* What `huddle doctor` says to do, as the page can do it: the setup it names is connecting again, here; any other
    command is left out, since the page never sends a person to a terminal. */
@@ -64,7 +65,7 @@ const LABEL={claude:'claude-code'};
 function agents(r){const since=r.since||Date.now()-14*DAY,from=midnight(Date.now())-13*DAY;
  const out=(r.agents||[]).map(a=>{const ss=(a.sessions||[]).filter(t=>t>=from),days=Array(14).fill(0);for(const t of ss){const i=Math.round((midnight(t)-from)/DAY);if(i>=0&&i<14)days[i]++}
   const pr=a.problems||[];return{id:a.id,kind:LABEL[a.id]||a.id,name:a.name,hint:a.hint||null,state:!a.connected?'found':a.finished?'connected':'unfinished',problems:pr,
-   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null}});
+   note:a.connected&&!a.finished&&pr.length?[pr[0].what.replace(/^./,c=>c.toUpperCase())+': '+pr[0].detail,todo(pr[0].todo)].filter(Boolean).join('. ').replace(/\.\./g,'.'):null,files:[],sessions:ss,days,spans:a.spans||[],connected_at:a.connected_at||null,last_hook:a.last_hook||null,open:a.open??null}});
  for(const n of r.not_found||[])out.push({id:typeof n==='string'?n:n.id||n.name,name:typeof n==='string'?n:n.name||n.id,state:'missing',days:[],sessions:[],files:[],problems:[]});
  return{agents:out,service:!!r.service,byUp:!!r.workspace,since,days_from:from}}
 /* GET /api/settings: the values by the keys `huddle config` uses */
@@ -112,7 +113,7 @@ HUD.api={
    relayAddress:t.relay_address||null,relayAddresses:Array.isArray(t.relay_addresses)?t.relay_addresses:[],window:t.window||null};
   const[p,a]=await Promise.all([st.team?get('/api/people').catch(()=>null):null,get('/api/agents').catch(()=>null)]);
   if(p){const P=people(p);st.people=P.people.filter(x=>!x.removed).map(x=>x.name);st.mine=(P.people.find(x=>x.me)?.machines||[]).map(m=>m.name);st.team.since=P.since}
-  if(a)st.service=!!a.service;
+  if(a){st.service=!!a.service;/* the agents connected here, by name: the page offers no setup for those */st.agentsOn=(a.agents||[]).filter(x=>x.connected).map(x=>x.name)}
   return st},
  people:async()=>people(await get('/api/people')),
  /* starting, joining and leaving restart Huddle: the answer carries {restart:{code,answer}} */
@@ -167,7 +168,7 @@ HUD.api={
   return{machine:t.machine,team:t.team?.name||null,key:mine?.key||null,version:t.version||null,service:A.service,byUp:A.byUp,agents:A.agents,days_from:A.days_from,settings:{...S,folders_off:f.off||[]},
    folders_seen:f.sessions_ran_in||[],record:rc?{since:rc.since||null,count:rc.count||0}:null,people:P?{n:P.length,here:P.filter(x=>x.online).length}:null,
    /* how this computer reaches each other computer of the team now: directly, through the relay, or not (offline) */
-   net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,rtt:m.rtt,since:m.since,compared:m.compared}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
+   net:P?P.flatMap(x=>x.machines.filter(m=>!m.here).map(m=>({person:x.name,machine:m.name,online:m.online,via:m.via,lastVia:m.lastVia,rtt:m.rtt,since:m.since,compared:m.compared}))):[],folders_ran:f.ran||null,history:hs,history_bytes:hs?(hs.db_bytes||0)+(hs.snapshot_bytes||0):null}},
  /* the files connecting each agent found here would change, by a dry run: {id: [line]} */
  agentFiles:async()=>(await get('/api/agents/files')).files||{},
  connectAgents:(ids,service)=>post('/api/agents',service==null?{connect:ids}:{connect:ids,service:!!service}),

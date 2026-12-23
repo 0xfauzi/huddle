@@ -444,14 +444,25 @@ fn said_no(e: anyhow::Error) -> Response {
     reply_json(json!({ "error": format!("{e:#}") }))
 }
 
+/// How a person opens their page again, said where a launch cannot be claimed (a reload of the page among them).
+const AGAIN: &str = "Open Huddle again the way you opened it before, from your applications or with huddle page: \
+                     each time gives a new page, and nothing you did is lost.";
+
 /// A small page of its own: a claim that cannot be served.
 fn notice(status: StatusCode, text: &str) -> Response {
+    // Set as the launch page is, in a few lines of its own style: the page's stylesheet needs a page's key.
+    let nonce = random_hex();
     let body = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Huddle</title></head><body><p>{}</p>\
-         </body></html>",
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:18px/1.5 \
+         system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em;color:#111}}h1{{font-size:1em;\
+         margin:0 0 2em}}</style></head><body><h1>Huddle</h1><p>{}</p></body></html>",
         text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
     );
-    full(status, "text/html; charset=utf-8", body)
+    let mut r = full(status, "text/html; charset=utf-8", body);
+    let policy = csp(None).replace("style-src 'self'", &format!("style-src 'nonce-{nonce}'"));
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    r
 }
 
 /// What `GET /` answers (a browser on another computer, through a forwarded port or a proxy): no secret. Its script
@@ -492,18 +503,39 @@ fn launch_response() -> Response {
 }
 
 /// What a browser that asked for `/` at an address this server does not answer to is told: the address it came in
-/// at, and the one setting that makes it one. Only for `GET /`, a person's navigation; every other refusal stays empty.
+/// at, and the one setting that makes it one, set apart to copy. Only for `GET /`, a person's navigation; every other
+/// refusal stays empty. In the type the launch page has (the page's own fonts are not served to an address refused).
 fn not_this_address(host: &str) -> Response {
-    notice(
-        StatusCode::FORBIDDEN,
-        &format!(
-            "Huddle does not answer to the address {host}. If this address is Huddle's alone (its own host name, \
-             such as a subdomain app of your workspace product), tell Huddle once, in a terminal where it runs: huddle \
-             up --origin https://{host} (http:// if your browser shows http). Never give it an address other pages \
-             share, such as your workspace product's own dashboard with Huddle under a path: every page there could \
-             then act as Huddle's. Through a forwarded port, open it at localhost instead."
-        ),
-    )
+    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let nonce = random_hex();
+    let line = esc(&format!("huddle up --origin https://{host}"));
+    let host = esc(host);
+    let body = format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+         content=\"width=device-width\"><title>Huddle</title><style nonce=\"{nonce}\">body{{font:16px/1.5 \
+         system-ui,sans-serif;max-width:36em;margin:4em auto;padding:0 1em;color:#1d1d1b}}h1{{font-size:1.5em;\
+         font-weight:600}}pre{{font:14px/1.5 ui-monospace,monospace;background:#f2f1ec;padding:.7em 1em;\
+         border-radius:6px;white-space:pre-wrap;word-break:break-all;user-select:all}}button{{font:inherit}}\
+         .m{{color:#6b6b66}}@media (prefers-color-scheme:dark){{body{{background:#161615;color:#e8e6df}}\
+         pre{{background:#262624}}.m{{color:#a3a19a}}}}</style></head><body><main>\n<h1>Huddle does not answer to \
+         {host} yet.</h1>\n<p>If this address is Huddle&#8217;s alone (its own host name, such as an app \
+         subdomain of your workspace product), tell Huddle once, in a terminal where it runs:</p>\n\
+         <pre id=\"l\">{line}</pre>\n<p><button id=\"c\" type=\"button\">Copy the line</button></p>\n\
+         <p>If Huddle runs already, it starts again to answer there. Write http:// if your browser shows http. \
+         Then open this address again.</p>\n<p class=\"m\">Never give it an address other pages share, such as \
+         your workspace product&#8217;s own dashboard with Huddle under a path: every page there could then act \
+         as Huddle&#8217;s. Through a forwarded port, open it at localhost instead.</p></main>\n\
+         <script nonce=\"{nonce}\">document.getElementById('c').onclick=e=>{{const t=document.getElementById('l')\
+         .textContent;navigator.clipboard?.writeText(t).then(()=>{{e.target.textContent='Copied'}},()=>{{e.target\
+         .textContent='Select the line and copy it'}})}}</script>\n</body></html>\n"
+    );
+    let mut r = full(StatusCode::FORBIDDEN, "text/html; charset=utf-8", body);
+    let policy = format!(
+        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; form-action 'none'; base-uri \
+         'none'; frame-ancestors 'none'"
+    );
+    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&policy).expect("ascii"));
+    r
 }
 
 /// What the launch file holds: a form that posts its code to the server, sent at once by the file's own script.
@@ -1083,6 +1115,10 @@ impl Daemon {
                 if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
                     return not_this_address(host);
                 }
+                // A person's browser posting a launch (a reload of the page, too) is told how to open it again.
+                if parts.method == Method::POST && parts.uri.path() == "/claim" {
+                    return notice(s, &format!("This page cannot open. {AGAIN}"));
+                }
                 return refuse(s);
             }
         };
@@ -1143,7 +1179,7 @@ impl Daemon {
             .find(|(k, _)| *k == "code")
             .map(|(_, v)| percent_decode(v))
             .filter(|c| is_hex128(c));
-        let Some(code) = code else { return refuse(StatusCode::FORBIDDEN) };
+        let Some(code) = code else { return notice(StatusCode::FORBIDDEN, &format!("This page cannot open. {AGAIN}")) };
         let now = now_ms();
         let conn = self.web_conn();
         let mut dropped = None;
@@ -1166,12 +1202,10 @@ impl Daemon {
                 }
                 Some((Some(t), _)) => {
                     dropped = w.pages.remove(&t).map(|p| p.conn);
-                    Err(
-                        "This page was opened once already: a Huddle page opens once, and a reload counts. Open Huddle again to get a new page.",
-                    )
+                    Err("This page was opened once already: a Huddle page opens once, and a reload counts. AGAIN")
                 }
-                Some((None, false)) => Err("This link is too old. Open Huddle again to get a new page."),
-                None => Err("This link is not known here. Open Huddle again to get a new page."),
+                Some((None, false)) => Err("This link is too old. AGAIN"),
+                None => Err("This link is not known here. AGAIN"),
             }
         };
         self.web_standing();
@@ -1196,7 +1230,7 @@ impl Daemon {
             }
             Err(why) => {
                 self.inner.lock().unwrap().conns.remove(&conn);
-                notice(StatusCode::FORBIDDEN, why)
+                notice(StatusCode::FORBIDDEN, &why.replace("AGAIN", AGAIN))
             }
         }
     }
@@ -1766,7 +1800,9 @@ impl Daemon {
 
     /// Leaving a join from the page that joined it.
     fn joined_conn_leave(&self, conn: u64) {
-        self.joined_conn_closed(conn);
+        if self.joined_conn_closed(conn) {
+            self.live_guest_left(false);
+        }
     }
 }
 
@@ -1780,6 +1816,8 @@ mod foryou;
 mod lifecycle;
 mod record;
 mod rights;
+/// A gate rule in the page's words, for Huddle's window too (`approver`).
+pub(super) use rights::rule_words;
 mod sum;
 #[cfg(test)]
 mod tests;

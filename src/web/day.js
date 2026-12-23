@@ -138,8 +138,9 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
  if(!p){out.push(D.say(PJ?.error||'Reading the project\u2026','m'));return out}
- const me=C.me(),can=p.mine||p.admins.includes(me);
- out.push(h('p',{cls:'as'},p.mine?(p.admins.length>1?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
+ /* (`mine` is that this computer is in it; whose it is, is its owner) */
+ const me=C.me(),own=p.owner===me,can=own||p.admins.includes(me);
+ out.push(h('p',{cls:'as'},own?(p.admins.length>1?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
  out.push(h('h3',{cls:'h9'},'People'));
  const team=(HUD.state?.people||[]).filter(n=>n!==me),inIt=p.people,outside=team.filter(n=>!inIt.includes(n));
  const rows=[[me,'You','in'],...inIt.filter(n=>n!==me).map(n=>[n,n,'in']),...(can?outside.map(n=>[n,n,D.code('padd:'+n)?'adding':'out']):[])];
@@ -195,7 +196,12 @@ function gate(p,can,A){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={..
  const noneS=none?h('p',{cls:'say m g9n'},(named.length?`${C.list(named)} may not approve here now`:'Nobody may approve here now')+(lastA&&HUD.rights?.endWords?`: the right you gave ${lastA.grantee} ${HUD.rights.endWords(lastA.state==='live'?{...lastA,state:'expired'}:lastA,me)}`:'')+`. Until you give ${named.length>1?'one of them':named[0]||'someone'} that right, these calls are refused at once.`):null;
  /* said once: the sentence above when this page knows the rights given here, else the short warning */
  if(nobody&&!noneS)s.append(h('span',{cls:'warn'},` Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
- return[s,noneS,wc,
+ /* naming someone does not let them say yes: that is the right to approve commands, given apart (approvals.rs), so it
+    is offered here for each named approver without it, through Huddle's window */
+ const lack=can&&A&&g.tools!=='off'&&!pend?named.filter(n=>!holds(n)):[],cdG=D.code('gate-give');
+ const giveS=lack.length&&!cdG?h('p',{cls:'say m'},...(none?[]:[`${C.list(lack)} may not approve commands in ${p.name} yet, so only ${C.list(named.filter(n=>!lack.includes(n)))} can say yes. `]),...lack.map(n=>D.lnk(`Let ${n} approve commands for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()})))):null;
+ const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack.length?lack:named)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');
+ return[s,noneS,giveS,wc,wcG,
   g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
@@ -214,6 +220,10 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
   /* as agreed (?p9=new-session-folder): the date only for a folder last used before this week ("1 session, 9 Dec"), so the count stays short */
   r.c=`${C.plural(ss.length,'session')}${last&&last<K.midnight(now,6)?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
  return{rows}}
+/* who can join a session started here, as is true: those you let watch all your sessions in the project already; the
+   others once you let them watch this one (the start window gives no one a right) */
+function liveWords(P,me){const q=P.people.filter(q=>!q.me),may=q.filter(x=>(x.may||[]).some(m=>m.grantor===me&&m.right==='watch-full'&&!m.session)).map(x=>x.name),not=q.map(x=>x.name).filter(n=>!may.includes(n));
+ return'Live from the start.'+(may.length?` ${C.list(may)} may watch your sessions here, so they can join it.`:'')+(not.length?` ${C.list(not)} can join once you let them watch it.`:'')}
 function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
  const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
@@ -222,7 +232,7 @@ function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail&&!fold)requestAnimationFrame(()=>(C.$('#fold9 .rp9-r[aria-pressed=true]')||C.$('#fold9 .rp9-r,#fold9 input'))?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
-  h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
+  h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?liveWords(P,me):'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(!st.folder&&ui.picking===P.name&&ui.typed.trim())st.folder=ui.typed.trim();if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
   !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */

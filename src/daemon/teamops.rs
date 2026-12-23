@@ -1015,6 +1015,26 @@ impl Daemon {
             warning =
                 format!("Kept without an answer from it: {why}. Until it answers, computers connect only directly.\n");
         }
+        // Every teammate's computer online now tests it too (at an address on this network or a VPN): one that tried
+        // and could not reach it would follow the team there and be cut off.
+        if let Some(u) = url.as_deref().filter(|_| !relays.unchecked) {
+            let missed: Vec<String> = self
+                .ask_teammates(u)
+                .await
+                .into_iter()
+                .filter(|(_, ok, why)| !*ok && !why.starts_with("not tested"))
+                .map(|(who, _, _)| who.replacen('/', "\u{2019}s ", 1))
+                .collect();
+            if !missed.is_empty() {
+                let they = if missed.len() == 1 { "it" } else { "they" };
+                bail!(
+                    "{} could not reach {u}. Moved there, {they} would be cut off from {team}, so {team} stays on the \
+                     relay it has. Choose a relay {they} can reach.",
+                    missed.join(", "),
+                    team = team.shown_name()
+                );
+            }
+        }
         let state = {
             let mut g = self.inner.lock().unwrap();
             let team = g.team.as_mut().ok_or_else(|| anyhow!("not in a team"))?;

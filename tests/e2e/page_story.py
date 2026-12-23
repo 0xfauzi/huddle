@@ -556,38 +556,31 @@ def part_live():
         P.check("alice's first turn runs, and the page shows Claude's answer", True)
         P.shot("alice", "first-turn")
 
-        # ---- alice holds what teammates write to her agents; bob asks to join; alice passes it on ----
-        P.click("alice", "Team")
-        P.click("alice", "This computer")
-        P.click("alice", "Messages from teammates\u2019 agents: delivered. Change")
-        P.click("alice", "held for you")
+        # ---- bob asks to join: a word from one person to another, on alice's Huddle page, never to her agent ----
         P.open_huddle("bob")
         P.click("bob", "Ask to join")
-        P.click("bob", "Send")
+        P.click("bob", "Send to alice")
         P.see("bob", "Sent", ms=15000)
-        P.see("bob", "Please ask alice whether I can join this session.")
+        P.check("bob's ask goes to alice's Huddle page, not to her agent",
+                "To alice\u2019s Huddle page" in P.text("bob"), P.text("bob")[:1200])
         P.check("bob's page says the message is from him, not from a terminal",
                 "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
-        P.see("alice", "Please ask alice whether I can join this session.", ms=30000)
-        P.shot("alice", "held")
-        P.says_true("alice", "held")
-        P.check("alice's page says bob wrote it himself, not an agent of his",
-                "bob\u2019s agent wrote" not in P.text("alice"), P.text("alice")[:1500])
-        P.click("alice", "Pass it on")
-        w = P.confirm("alice")
-        P.check("passing a held message on goes through Huddle's window, which says whose it is and shows it",
-                "Pass on bob's message" in w and "Please ask alice" in w, w)
-        P.click("alice", "Open")
-        P.see("alice", "Please ask alice whether I can join this session.", ms=30000)
-        P.check("alice's session shows bob's question once she passed it on", True)
+        P.see("alice", "bob wrote to you", ms=30000)
+        P.see("alice", "Can I join api-claude?", ms=15000)
+        P.see("alice", "Let bob watch it", ms=15000)
+        P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him watch", True)
         P.shot("alice", "asked")
-        P.click("alice", "api")  # the session's project, from the session's title
+        P.says_true("alice", "asked")
+        P.click("alice", "api")  # the project's people, from the list of projects
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Allow for 1 hour", within="Watch your sessions in full")
+        P.click("alice", "Allow bob to watch your sessions in full for 1 hour")
         w = P.confirm("alice")
         P.check("letting bob watch goes through Huddle's window, which names him", "bob" in w, w)
         P.see("bob", "alice lets you watch", ms=30000)
+        P.click("alice", "Close")
+        P.see("alice", "bob may watch it, so they can join it.", ms=15000)
+        P.click("alice", "Seen", within="Can I join api-claude?")  # answered by letting him watch
         P.click("bob", "Close")
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
@@ -600,11 +593,10 @@ def part_live():
         # ---- bob suggests; alice sends his suggestion on ----
         P.fill("bob", "Suggest something to alice", "Also list the tests")
         P.click("bob", "Suggest to alice")
-        P.click("alice", "Close")
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
-        P.click("alice", "Send to Claude", within="Also list the tests", ms=15000)
+        P.click("alice", "Send bob\u2019s suggestion to Claude", within="Also list the tests", ms=15000)
         # the stand-in echoes the turn as Claude got it: from bob, sent on by alice
         P.see("bob", 'fake reply to: <huddle-turn from="bob"', ms=30000)
         P.see("bob", "Waiting for alice", not_=True, ms=10000)
@@ -613,7 +605,7 @@ def part_live():
         # ---- alice lets bob drive: first the right, then the wheel ----
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Allow for 1 hour", within="Drive when you let them")
+        P.click("alice", "Allow bob to drive when you let them for 1 hour")
         w = P.confirm("alice")
         P.check("the right to drive goes through Huddle's window", "bob" in w, w)
         P.click("alice", "Close")
@@ -648,8 +640,8 @@ def part_live():
         # ---- alice takes back bob's rights: his watching ends at once ----
         P.click("alice", "api")
         P.click("alice", "bob", loose=True, within="People in this project", withinRole="list")
-        P.click("alice", "Take back", within="Drive when you let them")
-        P.click("alice", "Take back", within="Watch your sessions in full")
+        P.click("alice", "Take back: bob may drive when you let them")
+        P.click("alice", "Take back: bob may watch your sessions in full")
         P.see("bob", "alice took back your right to watch.", ms=20000)
         P.check("taking back watching ends bob's view at once, and his page says so (not a lost connection)",
                 "connection" not in P.text("bob"), P.text("bob")[:2000])

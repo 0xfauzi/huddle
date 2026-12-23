@@ -10,7 +10,7 @@
 //! end a live session is refused until the page says to go ahead.
 
 use super::*;
-use crate::{config::Config, invite};
+use crate::invite;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -122,7 +122,8 @@ impl Daemon {
             "team": team,
             "me": self.person,
             "machine": self.machine,
-            "default_name": Config::load().person(),
+            // In a workspace, `$USER` is the same for everyone in an image: no name is offered then, unless one was set.
+            "default_name": crate::workspace::person_for_team(None).unwrap_or_default(),
             "window": window_state(&crate::daemon::confirm::window_check()),
             "version": env!("CARGO_PKG_VERSION"),
             "app": crate::setup::app_entry_installed(),
@@ -147,7 +148,15 @@ impl Daemon {
                 if let Some(r) = self.live_would_end(b.end_live) {
                     return r;
                 }
-                let person = b.person.unwrap_or_else(|| Config::load().person());
+                let person = match b
+                    .person
+                    .filter(|p| !p.trim().is_empty())
+                    .map(Ok)
+                    .unwrap_or_else(|| crate::workspace::person_for_team(None))
+                {
+                    Ok(p) => p,
+                    Err(_) => return reply_json(json!({ "error": "Say who you are in the team: type your name." })),
+                };
                 let Some(pick) = b.relay else {
                     return reply_json(json!({ "error": super::super::teamops::CHOOSE_RELAY }));
                 };
@@ -198,7 +207,15 @@ impl Daemon {
                 if let Some(r) = self.live_would_end(b.end_live) {
                     return r;
                 }
-                let person = b.person.unwrap_or_else(|| Config::load().person());
+                let person = match b
+                    .person
+                    .filter(|p| !p.trim().is_empty())
+                    .map(Ok)
+                    .unwrap_or_else(|| crate::workspace::person_for_team(None))
+                {
+                    Ok(p) => p,
+                    Err(_) => return reply_json(json!({ "error": "Say who you are in the team: type your name." })),
+                };
                 let left = if b.leave && self.team_state().is_some() {
                     match self.leave_now(false).await {
                         Ok(said) => Some(said),
@@ -261,6 +278,8 @@ impl Daemon {
                     // A team with its own relay gets the long form only (see `invite`).
                     Ok(i) => reply_json(json!({
                         "kind": if i.code == i.ticket { "link" } else { "words" },
+                        // what `GET /api/people` names as the invite a computer came in with, once they are used
+                        "id": (i.code != i.ticket).then(|| crate::team::hash(&crate::invite::secret(&i.code))),
                         "words": i.code,
                         "link": i.ticket,
                         "hours": i.hours,

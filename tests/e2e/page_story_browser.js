@@ -47,7 +47,8 @@ const readline = require('readline');
     let p = get(m.page).page;
     let root = p;
     // `withinRole`: the element of that role named `within` (a list, a region); else the innermost part holding those words
-    if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within }).last();
+    // that shows (a view the page hid keeps its rows, and is never where a person presses)
+    if (m.within) root = m.withinRole ? p.getByRole(m.withinRole, { name: m.within }) : p.locator('li,section,aside,dialog,[role=dialog],form,fieldset,div').filter({ hasText: m.within, visible: true }).last();
     let l;
     if (m.role) l = root.getByRole(m.role, { name: m.name, exact: !m.loose });
     else if (m.label) l = root.getByLabel(m.label, { exact: !m.loose });
