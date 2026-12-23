@@ -304,7 +304,8 @@ impl Daemon {
         if let Some(s) = &r.subagent {
             body.push(format!("Subagent: {}", line(s, 64)));
         }
-        body.push(format!("Rule: {} (project {project})", line(&r.rule, 2048)));
+        // The rule in the page's words ("commands"), not as the gate writes it ("class:shell").
+        body.push(format!("Rule: {} wait (project {project})", line(&super::web::rule_words(&r.rule), 2048)));
         let left = ((r.deadline - now) / 1000).max(0);
         body.push(format!("Answer by: {} ({left} s left)", hhmmss(r.deadline)));
         body.push(String::new());

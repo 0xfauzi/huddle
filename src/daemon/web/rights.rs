@@ -27,7 +27,7 @@ const SESSIONS_BACK_MS: i64 = 7 * 86_400_000;
 const MAX_SESSIONS: usize = 40;
 
 /// A rule of the gate (`src/gate.rs`) in the page's words.
-fn rule_words(r: &str) -> String {
+pub(crate) fn rule_words(r: &str) -> String {
     match r {
         "all" => "every tool call".into(),
         "writes" => "changes and commands".into(),

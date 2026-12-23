@@ -660,24 +660,37 @@ impl Daemon {
         } else {
             b.approvers.join(" or ")
         };
+        // The rules in the page's words ("commands", "changes to files"), never as the gate writes them.
+        let words = |rules: &[String]| and_list(&rules.iter().map(|r| super::rights::rule_words(r)).collect::<Vec<_>>());
         let mut lines = vec![format!(
-            "In project {}, tool calls of your sessions that match {} wait for {who} to say yes, up to {} seconds, \
-             then are refused.",
+            "In project {}, {} of your sessions wait for {who} to say yes, up to {}, then are refused.",
             p.name,
-            and_list(&policy.rules),
-            policy.wait_secs
+            words(&policy.rules),
+            // as the page says it: "5 minutes", "90 seconds"
+            match policy.wait_secs {
+                60 => "1 minute".to_string(),
+                s if s % 60 == 0 => format!("{} minutes", s / 60),
+                s => format!("{s} seconds"),
+            }
         )];
         if let Some(old) = &before {
-            lines.push(format!(
-                "Before: calls that match {} waited for {}. Calls that match only the rules before now run without \
-                 asking anyone.",
-                and_list(&old.rules),
-                if old.approvers.is_empty() {
-                    "anyone you gave the right to approve".into()
-                } else {
-                    old.approvers.join(" or ")
-                }
-            ));
+            let dropped: Vec<String> = old.rules.iter().filter(|r| !policy.rules.contains(r)).cloned().collect();
+            if !dropped.is_empty() {
+                let w = words(&dropped);
+                let mut c = w.chars();
+                let w = c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default();
+                lines.push(format!("{w} no longer wait: they run without asking anyone."));
+            }
+            if old.approvers != policy.approvers {
+                lines.push(format!(
+                    "Until now they waited for {}.",
+                    if old.approvers.is_empty() {
+                        "anyone you gave the right to approve".into()
+                    } else {
+                        old.approvers.join(" or ")
+                    }
+                ));
+            }
         }
         if !shown.on {
             lines.push("The gate is off on this computer: the rules count once it is on again.".into());

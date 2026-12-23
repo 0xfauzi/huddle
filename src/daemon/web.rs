@@ -1795,6 +1795,8 @@ mod foryou;
 mod lifecycle;
 mod record;
 mod rights;
+/// A gate rule in the page's words, for Huddle's window too (`approver`).
+pub(super) use rights::rule_words;
 mod sum;
 #[cfg(test)]
 mod tests;

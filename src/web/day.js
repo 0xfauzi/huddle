@@ -185,10 +185,15 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  /* anyone let approve, and nobody is: each call that waits is refused at once (approvals.rs: no approver) */
  const none=can&&ACC9&&g.tools!=='off'&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
  if(none)s.append(h('span',{cls:'warn'},` Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
+ /* naming someone does not let them say yes: that is the right to approve commands, given apart (approvals.rs), so a
+    named approver without it is said, with the right offered here, through Huddle's window */
+ const named=g.approvers.filter(n=>n!=='*'),lack=can&&ACC9&&g.tools!=='off'?named.filter(n=>!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&x.grantee===n&&(!x.project||x.project===p.name))):[],cdG=D.code('gate-give');
+ if(lack.length)s.append(h('span',{cls:'warn'},` ${C.list(lack)} may not approve commands in ${p.name} yet, so ${lack.length===named.length?'each of these calls is refused':`only ${C.list(named.filter(n=>!lack.includes(n)))} can say yes`}. `),...(cdG?[]:lack.map(n=>D.lnk(`Let ${n} approve commands for an hour`,()=>D.ask('gate-give',API.grant(n,'approve',p.name,60,null)).then(r=>{if(r.ok&&!r.confirm)loadP()})))));
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
  const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
  /* with no rule, only the sentence and its pick: the line about rules on this computer waits until a rule exists */
- return[s,wc,
+ const wcG=cdG?D.wcode(cdG.code,`It lets ${C.list(lack)} approve commands in ${p.name}, for an hour.`,()=>D.hide('gate-give')):null;wcG?.classList.add('gate9');
+ return[s,wc,wcG,
   g.tools==='off'&&!cdH?null:h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
