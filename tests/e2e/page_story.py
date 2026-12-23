@@ -567,8 +567,9 @@ def part_live():
                 "terminal" not in P.text("bob").replace("Codex starts in its own terminal", "").lower(), P.text("bob")[:1200])
         P.click("alice", "Project")
         P.see("alice", "bob wrote to you", ms=30000)
-        P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him watch",
-                "Can I join" in P.text("alice") and "Let bob watch it" in P.text("alice"), P.text("alice")[:1500])
+        P.see("alice", "Can I join api-claude?", ms=15000)
+        P.see("alice", "Let bob watch it", ms=15000)
+        P.check("alice's project day shows bob's ask where the session is, with the one answer: letting him watch", True)
         P.shot("alice", "asked")
         P.says_true("alice", "asked")
         P.click("alice", "api")  # the project's people, from the list of projects
@@ -577,6 +578,9 @@ def part_live():
         w = P.confirm("alice")
         P.check("letting bob watch goes through Huddle's window, which names him", "bob" in w, w)
         P.see("bob", "alice lets you watch", ms=30000)
+        P.click("alice", "Close")
+        P.see("alice", "bob may watch it, so they can join it.", ms=15000)
+        P.click("alice", "Seen", within="Can I join api-claude?")  # answered by letting him watch
         P.click("bob", "Close")
         P.click("bob", "Join", ms=30000)
         P.click("bob", "Open", ms=30000)
@@ -589,7 +593,6 @@ def part_live():
         # ---- bob suggests; alice sends his suggestion on ----
         P.fill("bob", "Suggest something to alice", "Also list the tests")
         P.click("bob", "Suggest to alice")
-        P.click("alice", "Close")
         P.click("alice", "Open")
         P.see("alice", "Also list the tests", ms=30000)
         P.check("alice's page shows bob's suggestion", True)
