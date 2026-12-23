@@ -474,7 +474,10 @@ class RealClaude:
         cfg = pe["CLAUDE_CONFIG_DIR"]
         jf = os.path.join(cfg, ".claude.json")
         v = json.loads(text_of(jf) or "{}")
-        v.update(hasCompletedOnboarding=True, theme="light")
+        # lspRecommendationDisabled: Claude Code offers an LSP plugin after an edit to a source file, in a dialog that
+        # takes the next thing typed (its Enter picks "Not now") so that message is never sent; this person turned
+        # those offers off, as the dialog's fourth choice does
+        v.update(hasCompletedOnboarding=True, theme="light", lspRecommendationDisabled=True)
         v.setdefault("projects", {})[cwd] = {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}
         json.dump(v, open(jf, "w"))
         st = os.path.join(cfg, "settings.json")
@@ -507,6 +510,12 @@ class RealClaude:
     def type(self, text, secs=90, wait=None):
         mark = len(self.out)
         os.write(self.fd, text.encode())
+        # Enter only once the input box shows the whole text: sent while Claude Code still takes the text in (a long
+        # line arrives as a paste, then wraps and redraws), the Enter goes into the paste and nothing is sent
+        flat = lambda b: re.sub(r"\s", "", re.sub(rb"\x1b\[[0-9;?>]*[a-zA-Z]", b"", b).decode(errors="replace"))
+        end = time.time() + 20
+        while time.time() < end and re.sub(r"\s", "", text[-24:]) not in flat(self.out[mark:]):
+            self.pump(0.3)
         self.pump(0.8)
         os.write(self.fd, b"\r")
         end = time.time() + secs

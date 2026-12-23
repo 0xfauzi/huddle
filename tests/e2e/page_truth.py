@@ -378,10 +378,6 @@ def part_claude():
         out = cc.type("Run exactly this shell command and nothing else: huddle status --name parser-work",
                       wait="parser-work", secs=120)
         mine = until(lambda: [x for x in sessions_of(P, "alice") if x.get("mine") and x["label"] == "parser-work"], 30)
-        if not mine:  # the terminal can drop what is typed while it redraws: type it once more
-            out = cc.type("Run exactly this shell command and nothing else: huddle status --name parser-work",
-                          wait="parser-work", secs=120)
-            mine = until(lambda: [x for x in sessions_of(P, "alice") if x.get("mine") and x["label"] == "parser-work"], 30)
         P.check("alice's page calls her session parser-work once Claude Code named it", mine,
                 (cc.screen()[-1500:], sessions_of(P, "alice")))
         theirs = until(lambda: [x for x in sessions_of(P, "bob") if x["person"] == "alice" and x["label"] == "parser-work"], 30)
@@ -394,13 +390,19 @@ def part_claude():
         until(lambda: "Only you see" in P.text("alice"), 20)
         time.sleep(2)
         P.click("alice", "Turn")
-        if not until(lambda: "Everything it did" in P.text("alice"), 20):
+        if not until(lambda: "printed: You are alice/parser-work." in P.text("alice"), 20):
             raise Step("Turn did not open the last turn: " + P.text("alice")[:1500])
+        P.shot("alice", "last-turn")
         P.do("alice", "press", key="ArrowLeft")
-        edit = lambda: re.search(r"\nEdit\nsrc/lib\.rs\nworked\n", P.text("alice"))
+        # the turn's rows: the file it edited, by its folder in the repository and its name, with what changed in it;
+        # no "What was run" row, as it ran no command
+        edit = lambda: re.search(r"\nsrc/\nlib\.rs\n(.|\n)*\nlib\.rs\n1 added, 1 removed\n(.|\n)*pub fn a\(\) \{\}\nremoved\n"
+                                 r"(.|\n)*pub fn answer\(\) \{\}\n", P.text("alice"))
         until(edit, 30)
         t = P.text("alice")
-        P.check("under Everything it did, the edit turn says what it edited, by its path in the repository", edit(), t[-2000:])
+        P.shot("alice", "edit-turn")
+        P.check("the edit turn says what it edited, by its path in the repository, and what changed in it; it ran nothing",
+                edit() and "In src/lib.rs rename the function a to answer" in t and "What was run" not in t, t[-2000:])
         # what the daemon keeps of the edit, for "Everything it did": the file, not the tool's input as JSON
         det = (api(P, "alice", "view(%d,%s)" % (int(time.time() * 1000) - 86_400_000, j(sid))).get("view") or {}) \
             .get("detail") or {}
