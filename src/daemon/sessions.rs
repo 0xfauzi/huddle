@@ -121,7 +121,7 @@ impl Daemon {
         if let Some(l) = g.live.get_mut(&key) {
             // Known already (e.g. from a hook, now the MCP server connects, or a reconnect). Asking for the name it
             // has settles it, as asking for any name does.
-            if reg.name.as_deref().map(util::slug).is_some_and(|n| n == l.name) {
+            if reg.name.as_deref().map(util::name_slug).is_some_and(|n| n == l.name) {
                 g.store.settle_name(&key)?;
             }
             if conn.is_some() {
@@ -355,7 +355,7 @@ impl Daemon {
         if from_title && !g.live.get(key).is_some_and(|l| title_may_name(g, key, l).unwrap_or(false)) {
             return Ok(None);
         }
-        let new_name = name.as_deref().map(util::slug);
+        let new_name = name.as_deref().map(util::name_slug);
         let mut reclaim = false;
         if let Some(n) = new_name.as_deref() {
             if n.is_empty() {
@@ -524,6 +524,11 @@ impl Daemon {
         if h.cwd.iter().chain(&h.dirs).any(|d| self.cfg().off_in(d)) {
             return Ok(HookReply::default());
         }
+        // A live session Huddle runs takes no mail into its inbox: its turns' hooks hand it over.
+        let (text, ids) = self.live_run_mail(&key, &h.event)?;
+        if text.is_some() {
+            return Ok(HookReply { text, ids, ..Default::default() });
+        }
         if let Some(input) = h.activity {
             let known = {
                 let g = self.inner.lock().unwrap();
@@ -563,6 +568,30 @@ impl Daemon {
             return Ok(HookReply { content: self.content_ticket_for(e, hist), ..Default::default() });
         }
         Ok(HookReply::default())
+    }
+
+    /// The mail a live session that Huddle runs gets from its hook `event`: as a turn starts, everything waiting; mid
+    /// turn, what should interrupt. Its process refuses posts to its inbox (`live_claude`), so this is its only way.
+    fn live_run_mail(&self, key: &str, event: &str) -> Result<(Option<String>, Vec<String>)> {
+        if !matches!(event, "prompt" | "tool") || !self.live_run_key(key) {
+            return Ok((None, Vec::new()));
+        }
+        let mut g = self.inner.lock().unwrap();
+        let Some(l) = g.live.get(key) else { return Ok((None, Vec::new())) };
+        let (address, agent) = (self.addr(&l.name), l.reg.agent.clone());
+        let msgs: Vec<Message> = g
+            .pending(&address)?
+            .into_iter()
+            .filter(|m| (event != "tool" || m.wake) && !g.in_flight.contains_key(&m.id))
+            .collect();
+        if msgs.is_empty() {
+            return Ok((None, Vec::new()));
+        }
+        let ids: Vec<String> = msgs.iter().map(|m| m.id.clone()).collect();
+        for id in &ids {
+            g.in_flight.insert(id.clone(), Instant::now());
+        }
+        Ok((Some(render::for_agent(&msgs, Some(&agent), false)), ids))
     }
 
     /// A hook of an agent whose hooks keep its session alive and hand it mail; with a content ticket when a grantee
@@ -1101,7 +1130,7 @@ fn pick_name(
         let kept_here = g.store.session_by_name(n)?.is_some_and(|r| r.key != reg.key && holds(&r));
         Ok(!live(n) && !kept_here && !elsewhere.kept.contains(n))
     };
-    let asked = reg.name.as_deref().map(util::slug).filter(|s| !s.is_empty());
+    let asked = reg.name.as_deref().map(util::name_slug).filter(|s| !s.is_empty());
     // One of the person's own mailboxes is the name it asks for: once that is free again, it goes back to it (its mail
     // from the suffixed name comes along).
     if reg.key.starts_with("cli:")
@@ -1221,6 +1250,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         d.inner.lock().unwrap().store.insert(&mut m, false).unwrap();
     }
@@ -2056,6 +2086,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         assert_eq!(d.receive(bob.public(), msg).unwrap().0, "held");
         let g = d.inner.lock().unwrap();
@@ -2106,6 +2137,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let (state, note) = d.receive(bob.public(), from_bob(&h1, "api-claude")).unwrap();
         assert_eq!(state, "held");
@@ -2158,6 +2190,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         }
     }
 
@@ -2736,6 +2769,7 @@ mod tests {
                     activity: None,
                     label: None,
                     hosted: false,
+                    turns_only: false,
                 }],
                 known: vec![kept.into()],
                 kept: vec![kept.into()],

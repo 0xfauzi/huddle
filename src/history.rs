@@ -999,6 +999,10 @@ pub struct SessionView {
     /// is in it: whoever its person lets watch it in full can join it now. `live` says this computer is in it.
     #[serde(default)]
     pub hosted: bool,
+    /// Huddle runs it as a live session (here, or on a teammate's computer as its presence says): a message to it waits
+    /// for its next turn, which only its host or driver starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turns_only: bool,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
     /// in), or `files` (changed files).
     pub line: Option<Line>,
@@ -1144,6 +1148,12 @@ pub struct MessageView {
     /// It asked to be shown on the person's screen (`--notify`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notify: bool,
+    /// Where a person wrote it from on their page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::proto::MsgPlace>,
+    /// Written to this person (their own mailbox): when they saw it, on any of their computers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1178,6 +1188,9 @@ pub struct Shown {
     pub reply_to: Option<String>,
     /// The message of this person's it answers, where the view has it.
     pub answers: Option<Answered>,
+    /// Where its writer wrote it from on their page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::proto::MsgPlace>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -194,7 +194,9 @@ impl Daemon {
         }
         let mut text = self.issue_text(&plan, right);
         if page {
+            // Asked on the page: the window sends nobody to a terminal.
             text.command = super::confirm::ON_THE_PAGE.into();
+            text.body = text.body.replace(&format!(" or with `{CLI} revoke`"), "");
         }
         let to = to.to_string();
         // Checked again once the person answers: the team may have changed while the window was up.
@@ -704,6 +706,8 @@ impl Daemon {
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
             self.content_wanted_update();
+            // It may be for the person now: a session of the grantor's that runs waits for them to join (`foryou`).
+            self.foryou_poke();
         }
     }
 
@@ -731,6 +735,7 @@ impl Daemon {
             }
             self.content_stop(&r.body.grant);
             self.joined_grant_ended(&r.body.grant);
+            self.foryou_poke();
         }
     }
 

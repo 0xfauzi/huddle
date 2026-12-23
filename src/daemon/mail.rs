@@ -138,6 +138,9 @@ fn handoffs(msgs: &[Message], agent: &str, max: usize) -> Vec<Handoff> {
     out
 }
 
+/// What a computer of this person's answers when it kept a copy another one of theirs passed on (`Daemon::mirror_mine`).
+pub(super) const MIRRORED: &str = "mirrored";
+
 /// A message to send to a teammate's machine now: where its result goes, the machine, its name, whether it is
 /// connected, and the message.
 type RemoteJob = (usize, EndpointId, String, bool, Message);
@@ -221,6 +224,24 @@ impl Daemon {
         files: Vec<Attachment>,
         idempotency_key: Option<String>,
     ) -> Result<SendResult> {
+        self.send_placed(from, to, body, reply_to, wake, notify, approval, files, idempotency_key, None).await
+    }
+
+    /// As `send_idempotent`, carrying the place on the page it was written from (`MsgPlace`).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn send_placed(
+        self: &Arc<Self>,
+        from: String,
+        to: &str,
+        body: &str,
+        reply_to: Option<String>,
+        wake: bool,
+        notify: bool,
+        approval: Option<Box<Signed<Approval>>>,
+        files: Vec<Attachment>,
+        idempotency_key: Option<String>,
+        place: Option<MsgPlace>,
+    ) -> Result<SendResult> {
         // A key may name an earlier send, even if this attempt fails before looking up its receipt.
         // Only a successful begin_send that inserted a fresh key can prove otherwise: neither a
         // missing receipt for an existing key nor a failed lookup proves that it never reached a recipient.
@@ -233,7 +254,7 @@ impl Daemon {
             wake,
             notify,
             approval,
-            files,
+            (files, place),
             idempotency_key,
             &mut may_have_dispatched,
         )
@@ -251,7 +272,7 @@ impl Daemon {
         wake: bool,
         notify: bool,
         approval: Option<Box<Signed<Approval>>>,
-        files: Vec<Attachment>,
+        (files, place): (Vec<Attachment>, Option<MsgPlace>),
         idempotency_key: Option<String>,
         may_have_dispatched: &mut bool,
     ) -> Result<SendResult> {
@@ -276,6 +297,8 @@ impl Daemon {
 
         let mut res = SendResult { ids: Vec::new(), recipients: Vec::new() };
         let mut remote_jobs = Vec::new();
+        // Copies for this person's other computers (`mirror_mine`): what was written to them here, what they wrote.
+        let mut mirrors: Vec<Message> = Vec::new();
         let mut send_key = None;
         let mut send_nonce = String::new();
         {
@@ -340,6 +363,7 @@ impl Daemon {
                     sent_at: now,
                     approval: None,
                     files: Vec::new(),
+                    place: None,
                 };
                 *may_have_dispatched = true;
                 let (sent, note) = self.notify(&msg);
@@ -397,6 +421,7 @@ impl Daemon {
                     sent_at: now,
                     approval: approval.clone(),
                     files: files.clone(),
+                    place: place.clone(),
                 };
                 res.ids.push(msg.id.clone());
                 // The receipt names it as its answer will show here: a teammate's terminal with its machine.
@@ -510,6 +535,17 @@ impl Daemon {
                 if notify && here && state != "refused" {
                     note = format!("{note}; {}", self.notify(&msg).1);
                 }
+                // Written to this person themselves, here: it shows on their page (and their other computers').
+                let mine = self.addr("terminal");
+                if here && state != "refused" && msg.to == mine {
+                    note = format!("on {}'s Huddle page", self.person);
+                }
+                let to_a_person = render::without_machine(&msg.to).ends_with("/terminal");
+                if state != "refused"
+                    && (msg.to == mine || from_addr == mine && (to_a_person || msg.reply_to.is_some()))
+                {
+                    mirrors.push(msg.clone());
+                }
                 res.recipients.push(Recipient { address: shown, state, note });
                 let _ = g.store.send_outcome(&msg.id, &res.recipients.last().expect("just added").state);
             }
@@ -519,6 +555,9 @@ impl Daemon {
             }
         }
         self.arrived.notify_waiters();
+        for m in &mirrors {
+            self.mirror_mine(m);
+        }
 
         if let Some(net) = net {
             let sends = remote_jobs.into_iter().filter(|j| j.3).map(|(i, machine, name, _, msg)| {
@@ -566,6 +605,39 @@ impl Daemon {
         Ok(("queued".into(), note))
     }
 
+    /// What a message sent now would do to a live session here, decided as `deliver` decides it, so that Write's
+    /// preview says what the result will say: "now" when it is handed to the agent (woken, or queued into its
+    /// next turn by its own tool), "pause" when it reads it at its next tool call or when its turn ends, "inbox"
+    /// when it only sees it when it checks.
+    pub(super) fn will_reach(&self, g: &Inner, key: &str) -> &'static str {
+        let Some(l) = g.live.get(key) else { return "inbox" };
+        if l.relayed() {
+            return "inbox";
+        }
+        if g.polling.get(key).is_some_and(|n| *n > 0) {
+            return "now";
+        }
+        let has = |bin: &str| !l.push_failed && self.agent_bin(bin).is_some();
+        let codex_turn = l.reg.agent == "codex"
+            && has("codex")
+            && l.transcript.as_deref().and_then(codex::turn_running) == Some(true);
+        match (l.reg.tier, l.conn, &l.reg.agent_session_id) {
+            (Tier::Push, Some(conn), _)
+                if l.mcp_push && matches!(l.reg.agent.as_str(), agent::CLAUDE_CODE | "hermes" | "antigravity") =>
+            {
+                if g.conns.contains_key(&conn) { "now" } else { "inbox" }
+            }
+            (Tier::Push, _, Some(_)) if codex_turn => "pause",
+            (Tier::Push, _, Some(_)) if l.reg.agent == "codex" && has("codex") => "now",
+            (Tier::Push, _, Some(_)) if l.reg.agent == "reason" && has("reason") => "now",
+            (Tier::Push, _, id) if l.reg.agent == agent::CLAUDE_CODE && !l.push_failed => {
+                if claude::socket_for(id.as_deref(), l.reg.pid).is_some() { "now" } else { "inbox" }
+            }
+            _ if l.last_hook.is_some() => "pause",
+            _ => "inbox",
+        }
+    }
+
     /// Hands messages to a session here by the fastest way it has. Returns the state and a note for the sender.
     pub(super) fn deliver(
         self: &Arc<Self>,
@@ -601,7 +673,11 @@ impl Daemon {
         let codex_turn = l.reg.agent == "codex"
             && has("codex")
             && l.transcript.as_deref().and_then(codex::turn_running) == Some(true);
+        // A live session Huddle runs: its process refuses posts to its inbox, and only its host's and driver's prompts
+        // start a turn, so its hooks show the message in its next turn.
+        let turns_only = l.reg.agent == agent::CLAUDE_CODE && self.live_run_key(key);
         let channel = match (l.reg.tier, l.conn, &l.reg.agent_session_id) {
+            _ if turns_only => Channel::Hook,
             // These adapters take Deliver events on this connection. Codex and Reason still
             // use their native channels below, even when their MCP client registers as push.
             (Tier::Push, Some(conn), _)
@@ -630,7 +706,9 @@ impl Daemon {
         let cli = matches!(channel, Channel::ClaudeDirect(_));
         let text = render::for_agent(&msgs, Some(&l.reg.agent), cli);
         let claude_session = l.reg.agent_session_id.clone();
-        let hook_note = if matches!(l.reg.agent.as_str(), "opencode" | "pi") {
+        let hook_note = if turns_only {
+            "queued: it is a live session, so it reads it in its next turn, which its host or driver starts"
+        } else if matches!(l.reg.agent.as_str(), "opencode" | "pi") {
             "queued: delivered within seconds once the session is idle"
         } else if l.reg.agent == "cli" {
             "queued: it gets it the next time it listens"
@@ -966,6 +1044,14 @@ impl Daemon {
         if !msg.from.contains('/') || (!msg.to.contains('/') && !msg.notify) {
             bail!(UPGRADE);
         }
+        // Another computer of this person's passes on what was written to them, or what they wrote to someone, so that
+        // each of their computers holds the exchange (`mirror_mine`). Only the person's own computers may.
+        if sender == self.person
+            && peer != self.key.public()
+            && let Some(kept) = self.take_mirror(&mut msg)?
+        {
+            return Ok(kept);
+        }
         // A machine speaks only for its own agents.
         if !msg.from.starts_with(&format!("{sender}/")) {
             bail!("{} cannot send as {}", sender, msg.from);
@@ -977,7 +1063,12 @@ impl Daemon {
             msg.body.push_str("\n\n(It came with an approval that didn't verify.)");
         }
         let policy = self.cfg().policy_for(&sender);
-        if policy == Policy::Refuse {
+        // Written to the person themselves (their own mailbox, which no agent reads). What a teammate writes there
+        // themselves always reaches them: holding and refusing are about what reaches the person's agents. What a
+        // teammate's agent writes there is refused where that teammate's agents are refused, and never held: it waits
+        // for the person anyway, on their page.
+        let to_person = render::without_machine(&msg.to) == format!("{}/terminal", self.person);
+        if policy == Policy::Refuse && !(to_person && render::from_terminal(&msg.from)) {
             return Ok(("refused".into(), format!("{} doesn't accept messages from {sender}", self.person)));
         }
         if !self.allow(&peer) {
@@ -1040,15 +1131,30 @@ impl Daemon {
             let (repo, cli) = match (key.as_ref().map(|k| &g.live[k]), remembered.as_ref()) {
                 (Some(l), _) => (l.git.repo.clone(), l.reg.agent == "cli"),
                 (None, Some(r)) => (r.repo.clone(), r.agent == "cli"),
-                (None, None) => (None, false),
+                (None, None) => (None, to_person),
             };
             // `sender` is the roster person of `peer` (looked up above, not taken from the message), so `may_see`'s
             // own-person test is the one this made before.
-            let in_scope = g.team.as_ref().is_some_and(|t| {
-                crate::project::may_see(t, &t.scope(&self.key.public()), &self.person, &peer, repo.as_deref(), cli)
-            });
+            // A person answering what this session wrote to them: it goes back to the session that wrote, whatever
+            // the projects (the session chose to write to that person).
+            let answers_ours = match msg.reply_to.as_deref() {
+                Some(r) => g.store.receipt_ends(r).context(Unavailable)?.is_some_and(|(from, to)| {
+                    render::without_machine(&from) == render::without_machine(&msg.to)
+                        && render::without_machine(&to) == format!("{sender}/terminal")
+                        && render::from_terminal(&msg.from)
+                }),
+                None => false,
+            };
+            // The person's own mailbox: everyone in the team may write to the person, project or not (it tells
+            // nothing of what they work on).
+            let in_scope = answers_ours
+                || to_person && g.team.as_ref().is_some_and(|t| t.is_active(&peer))
+                || g.team.as_ref().is_some_and(|t| {
+                    crate::project::may_see(t, &t.scope(&self.key.public()), &self.person, &peer, repo.as_deref(), cli)
+                });
             if !in_scope
                 || key.is_none()
+                    && !to_person
                     && remembered.as_ref().is_none_or(|r| {
                         self.cfg().off_in(&r.cwd) && !(self.cfg().all_folders_off && policy == Policy::Hold)
                     })
@@ -1078,9 +1184,15 @@ impl Daemon {
             }
             *to = went;
             // Each machine has its own terminal: replies go back to the one this came from.
-            msg.from = render::shown_from(&msg.from, &machine);
-            // A held message's files are saved only once the person approves it.
-            let held = policy == Policy::Hold;
+            // An agent's to the person too: the person's answer goes back to that session on that machine, which may be
+            // one no project here shows.
+            msg.from = if to_person && !render::from_terminal(&msg.from) {
+                format!("{}@{machine}", msg.from)
+            } else {
+                render::shown_from(&msg.from, &machine)
+            };
+            // A held message's files are saved only once the person approves it. One to the person is never held.
+            let held = policy == Policy::Hold && !to_person;
             // Held for a session whose name is kept, it is that session's: it goes when the session does.
             let kept = held && g.store.session_by_name(name).context(Unavailable)?.is_some_and(|r| r.kept());
             // Counted once, when it is new here; a held one once approved.
@@ -1099,8 +1211,16 @@ impl Daemon {
                 Some(key) => self.deliver(&mut g, &key, vec![msg.clone()], msg.wake),
                 None => self.deliver_offline(&mut g, remembered.as_ref(), vec![msg.clone()], msg.wake),
             };
+            let (state, note) = if to_person {
+                ("accepted".to_string(), format!("on {}'s Huddle page", self.person))
+            } else {
+                (state, note)
+            };
             if msg.notify { (state, format!("{note}; {}", self.notify(&msg).1)) } else { (state, note) }
         };
+        if to_person {
+            self.mirror_mine(&msg);
+        }
         self.arrived.notify_waiters();
         // The sender's session can be answered right away, before its machine's next presence names it.
         if let (Some(net), Some((_, from))) = (self.net(), msg.from.split_once('/')) {
@@ -1109,9 +1229,90 @@ impl Daemon {
         Ok(res)
     }
 
+    /// A copy another computer of this person's passed on (`mirror_mine`): what was written to the person, kept here
+    /// as written to them (it waits on their page here too), or what they wrote to someone, kept for the exchange.
+    /// `None` for any other message from their own computer, which goes the usual way.
+    fn take_mirror(&self, msg: &mut Message) -> Result<Option<(String, String)>> {
+        let mine = format!("{}/terminal", self.person);
+        let to_me = render::without_machine(&msg.to) == mine;
+        let from_me = render::without_machine(&msg.from) == mine;
+        if !to_me && !(from_me && msg.to.split('/').next() != Some(self.person.as_str())) {
+            return Ok(None);
+        }
+        msg.files.clear();
+        msg.wake = false;
+        // The computers its two addresses named, which an address on the wire cannot carry (`mirror_mine`).
+        if let Some(named) = msg.via.take().and_then(|v| v.strip_prefix("mirror@").map(str::to_string)) {
+            let (from, to) = named.split_once('@').unwrap_or((named.as_str(), ""));
+            if !from.is_empty() {
+                msg.from = format!("{}@{from}", msg.from);
+            }
+            if !to.is_empty() {
+                msg.to = format!("{}@{to}", msg.to);
+            }
+        }
+        let g = self.inner.lock().unwrap();
+        if to_me {
+            if !g.store.has(&msg.id).context(Unavailable)? {
+                msg.to = mine;
+                g.store.insert(msg, false).context(Unavailable)?;
+            }
+        } else {
+            g.store.keep_mirror_sent(msg).context(Unavailable)?;
+        }
+        drop(g);
+        self.arrived.notify_waiters();
+        Ok(Some((MIRRORED.into(), format!("kept on {}", self.machine))))
+    }
+
+    /// Passes a copy of what was written to this person, or of what they wrote to someone, to each of their other
+    /// computers that is online now; one that is not gets it when it connects (`fate_sync_for`). So whichever
+    /// computer the person is at holds the exchange, and what they saw or answered on one is so on all (`tell_mine`).
+    /// Text only: files stay on the computer they came to.
+    pub(super) fn mirror_mine(self: &Arc<Self>, msg: &Message) {
+        let (Some(net), Some(team)) = (self.net(), self.team_state()) else { return };
+        let me = self.key.public();
+        let copy = mirror_copy(msg);
+        for m in team.active().filter(|m| m.person == self.person && m.endpoint != me) {
+            let (net, copy, to) = (net.clone(), copy.clone(), m.endpoint);
+            tokio::spawn(async move {
+                let _ = net.send_msg(&to, &copy).await;
+            });
+        }
+    }
+
+    /// Tells this person's other computers that message `id`, written to them, was `seen` or `replied` here.
+    pub(super) fn tell_mine(&self, id: &str, stage: &str) {
+        let (Some(net), Some(team)) = (self.net(), self.team_state()) else { return };
+        let me = self.key.public();
+        for m in team.active().filter(|m| m.person == self.person && m.endpoint != me) {
+            net.send_fate(&m.endpoint, id, stage);
+        }
+    }
+
+    /// The person saw message `id`, written to them: here, on their other computers, and its sender is told.
+    pub(super) fn seen_mine(&self, id: &str, at: i64) -> Result<bool> {
+        let (kept, sender) = {
+            let g = self.inner.lock().unwrap();
+            let kept = g.store.mail_seen(id, at)?;
+            (kept, g.store.mail_kept_received(id)?.map(|(s, _)| s))
+        };
+        if kept {
+            self.tell_mine(id, "seen");
+            if let Some(from) = sender {
+                self.tell_fate(self.team_state().as_ref(), &[(id.to_string(), from)], "seen");
+            }
+        }
+        Ok(kept)
+    }
+
     /// `peer` answered message `id` from our outbox with `state`, and where it went when not to the address it was sent
     /// to.
     pub fn acked(&self, peer: &EndpointId, id: &str, state: &str, to: Option<String>) {
+        // Another computer of this person's kept a copy (`mirror_mine`): nothing to do with this one's outbox.
+        if state == MIRRORED {
+            return;
+        }
         // Only once it was taken: a "retry" may go elsewhere next time, or nowhere.
         if let Some(to) = to.filter(|_| state != "refused" && state != "retry") {
             self.readdressed(peer, id, &to);
@@ -1129,11 +1330,15 @@ impl Daemon {
     /// `peer` says what became of message `id` it took from here (`Wire::Fate`): only for a message this machine
     /// sent to a session of that machine's person, and only forward (never back from given or answered).
     pub fn fate(&self, peer: &EndpointId, id: &str, stage: &str) {
-        if !matches!(stage, "handed_to_agent" | "held" | "accepted" | "rejected" | "replied") {
+        if !matches!(stage, "handed_to_agent" | "held" | "accepted" | "rejected" | "replied" | "seen") {
             return;
         }
         let Some(person) = self.team_state().and_then(|t| t.member(peer).map(|m| m.person.clone())) else { return };
         let g = self.inner.lock().unwrap();
+        // Seen or answered by the person on another computer of theirs: so here too (`tell_mine`).
+        if person == self.person && *peer != self.key.public() && matches!(stage, "seen" | "replied") {
+            let _ = g.store.mail_mine_fate(id, stage, util::now_ms());
+        }
         let theirs = g
             .store
             .receipt_recipient(id)
@@ -1176,11 +1381,28 @@ impl Daemon {
         };
         let since = util::now_ms() - 7 * 86_400_000;
         let rows = self.inner.lock().unwrap().store.fates_from(&m.person, since, 500).unwrap_or_default();
-        rows.into_iter()
+        let mut out: Vec<crate::net::Wire> = rows
+            .into_iter()
             // A terminal's message names the computer it came from: only that one holds its receipt.
             .filter(|(_, from, _)| from.rsplit_once('@').is_none_or(|(_, machine)| machine == m.machine))
             .map(|(id, _, stage)| crate::net::Wire::Fate { id, stage: stage.to_string() })
-            .collect()
+            .collect();
+        // Another computer of this person's: what was written to them and what they wrote to someone this last week,
+        // and what they saw or answered of it here, which it may have missed while it was off (`mirror_mine`).
+        if m.person == self.person {
+            let mine = format!("{}/terminal", self.person);
+            let kept = self.inner.lock().unwrap().store.mail_mine(&mine, since).unwrap_or_default();
+            for (msg, dir, seen, stage) in kept {
+                let id = msg.id.clone();
+                out.push(crate::net::Wire::Msg { msg: mirror_copy(&msg) });
+                if dir == "received" && stage == "replied" {
+                    out.push(crate::net::Wire::Fate { id, stage: "replied".into() });
+                } else if dir == "received" && seen.is_some() {
+                    out.push(crate::net::Wire::Fate { id, stage: "seen".into() });
+                }
+            }
+        }
+        out
     }
 
     /// Messages handed to their agent: the receipt here, and the machines they came from are told.
@@ -1394,6 +1616,21 @@ fn clean(m: Message) -> Result<Message> {
         files: files::check(m.files)?,
         ..m
     })
+}
+
+/// A copy of what was written to this person, or of what they wrote, for another computer of theirs (`mirror_mine`):
+/// text only. An address on the wire names no computer: the ones its addresses name go beside them, in `via`, and
+/// come back on arrival (`take_mirror`).
+fn mirror_copy(msg: &Message) -> Message {
+    let machine = |a: &str| a.split_once('@').map_or(String::new(), |(_, m)| m.to_string());
+    Message {
+        via: Some(format!("mirror@{}@{}", machine(&msg.from), machine(&msg.to))),
+        from: render::without_machine(&msg.from).to_string(),
+        to: render::without_machine(&msg.to).to_string(),
+        files: Vec::new(),
+        approval: None,
+        ..msg.clone()
+    }
 }
 
 /// A message as it goes to a teammate's machine. One whose engine doesn't take files (its presence doesn't say so)
@@ -1776,6 +2013,7 @@ mod tests {
             sent_at: util::now_ms(),
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let mut g = d.inner.lock().unwrap();
         assert!(g.store.session_by_name(&name).unwrap().unwrap().kept());
@@ -2272,6 +2510,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let (state, note) = d.receive(bob.public(), msg).unwrap();
         assert_eq!(state, "queued");
@@ -2303,6 +2542,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         d.receive(bob.public(), msg).unwrap();
         let got = d.inner.lock().unwrap().store.unread(&to).unwrap();
@@ -2544,6 +2784,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: Vec::new(),
+            place: None,
         };
         let id = Ulid::generate().to_string();
         assert!(clean(msg(&id)).is_ok());
@@ -2606,6 +2847,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files: vec![Attachment { name: "app.toml".into(), content: content.into(), path: None }],
+            place: None,
         };
         // An engine that takes files gets them as they are.
         assert_eq!(for_machine(msg("port = 1"), true).unwrap().files.len(), 1);
@@ -2666,6 +2908,7 @@ mod tests {
             sent_at: 0,
             approval: None,
             files,
+            place: None,
         }
     }
 

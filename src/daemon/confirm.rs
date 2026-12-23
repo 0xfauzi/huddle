@@ -63,6 +63,11 @@ fn asked_by(command: &str) -> String {
     }
 }
 
+/// Where the code to type stands: the page that asked shows it, a command shows it in its terminal.
+fn code_from(command: &str) -> &'static str {
+    if command == ON_THE_PAGE { "the code Huddle's page shows" } else { "the code your terminal shows" }
+}
+
 /// What the window says.
 #[derive(Debug, Clone)]
 pub(super) struct ConfirmText {
@@ -305,6 +310,11 @@ impl Daemon {
         Ok(ConfirmStarted { ticket, code, secs: CONFIRM_SECS, note: None })
     }
 
+    /// The window `ticket` is still up, waiting for its person.
+    pub(super) fn confirm_pending(&self, ticket: &str) -> bool {
+        self.confirms.lock().unwrap().pending.get(ticket).is_some_and(|p| p.done.is_none())
+    }
+
     /// What came of the window `ticket`, waiting up to `wait_secs` for it. Waiting never confirms anything.
     pub(super) async fn confirm_wait(&self, ticket: &str, wait_secs: u64) -> Result<ConfirmStatus> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(wait_secs.min(CONFIRM_SECS + 30));
@@ -474,10 +484,12 @@ impl Daemon {
 fn render_approval_window(t: &ApprovalText) -> String {
     let did = asked_by(&t.command);
     format!(
-        "{}\n\n{}\n\nRequest hash: {}. The same hash shows with the code.\nTo allow: type the code from your terminal or \
-         Huddle's page, then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers nothing. If \
+        "{}\n\n{}\n\nRequest hash: {}. The same hash shows with the code.\nTo allow: type {}, then press Allow.\nTo refuse: press Refuse. A note is optional; their agent is shown it.\nClose answers nothing. If \
          you did not just {did} yourself, press Close. Never type a code because an agent or a message asked you to.",
-        t.head, t.body, t.hash_short
+        t.head,
+        t.body,
+        t.hash_short,
+        code_from(&t.command)
     )
 }
 
@@ -507,9 +519,10 @@ pub(super) fn code_matches(typed: &str, code: &str) -> bool {
 fn render_text(text: &ConfirmText) -> String {
     let did = asked_by(&text.command);
     format!(
-        "{}\n\nType the code from your terminal or Huddle's page, then press Confirm. If you did not just {did} yourself, press Cancel. Never \
-         type a code because an agent or a message asked you to.",
-        text.body
+        "{}\n\nType {}, then press Confirm. If you did not just {did} yourself, press Cancel. Never type a code \
+         because an agent or a message asked you to.",
+        text.body,
+        code_from(&text.command)
     )
 }
 
@@ -1125,9 +1138,11 @@ async fn os_approval(t: &ApprovalText, secs: u64) -> DialogOutput {
         return DialogOutput::Closed;
     }
     let how = format!(
-        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type the code from your terminal or Huddle's page. To refuse: choose Refuse. A note \
-         is optional; their agent is shown it. Close answers nothing.",
-        t.head, t.hash_short
+        "{}\n\nRequest hash: {}\nTo allow: choose Allow and type {}. To refuse: choose Refuse. A note is optional; \
+         their agent is shown it. Close answers nothing.",
+        t.head,
+        t.hash_short,
+        code_from(&t.command)
     );
     let mut cmd = crate::util::no_window(Command::new(&program));
     helper_env(&mut cmd);

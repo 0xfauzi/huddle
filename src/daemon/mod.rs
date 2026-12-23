@@ -13,6 +13,7 @@ mod diagnostics;
 mod directory;
 mod drive;
 mod elsewhere;
+mod foryou;
 mod gate;
 mod grants;
 mod history;
@@ -148,6 +149,7 @@ pub async fn run(service: bool, after: bool) -> Result<()> {
     tokio::spawn(daemon.clone().home_loop());
     tokio::spawn(daemon.clone().relay_loop());
     tokio::spawn(daemon.clone().web_keep_open());
+    tokio::spawn(daemon.clone().foryou_loop());
     loop {
         let stream = listener.accept().await?;
         tokio::spawn(daemon.clone().serve(stream));
@@ -263,8 +265,12 @@ pub struct Daemon {
     net_lock: tokio::sync::Mutex<()>,
     /// Recent message times per sender, for the rate limit.
     rate: Mutex<HashMap<String, VecDeque<Instant>>>,
-    /// When a notification from each sender was last shown here.
-    shown: Mutex<HashMap<String, Instant>>,
+    /// What is for this machine's person, and what their screen was told (see `foryou`). A leaf lock.
+    foryou: Mutex<foryou::ForYou>,
+    /// Woken when what is for the person changed, for the pages' streams.
+    foryou_changed: Notify,
+    /// Woken when something may be for the person: it is looked at again at once.
+    foryou_poke: Notify,
     /// Each session's `ask_user` question that is up, with its answer once there is one.
     asks: Mutex<HashMap<String, ask::Asking>>,
     /// Until this deadline, sessions that were live before startup get time to register again.
@@ -562,7 +568,9 @@ impl Daemon {
             net: RwLock::new(None),
             net_lock: tokio::sync::Mutex::new(()),
             rate: Mutex::new(HashMap::new()),
-            shown: Mutex::new(HashMap::new()),
+            foryou: Default::default(),
+            foryou_changed: Notify::new(),
+            foryou_poke: Notify::new(),
             asks: Mutex::new(HashMap::new()),
             startup_grace_ends: Instant::now() + sessions::HOOK_TTL,
             plain_until: Mutex::new(None),
@@ -872,7 +880,7 @@ impl Daemon {
             Request::Ignore { code } => json!(self.ignore(&code)?),
             Request::Pass { person, session, minutes, direct } => {
                 let gate = self.pass_codex_gate(session.as_deref(), direct).await;
-                json!(self.pass(&person, session.as_deref(), minutes, direct, gate)?)
+                json!(self.pass(&person, session.as_deref(), minutes, direct, gate, false)?)
             }
             Request::Take { session, revoke } => json!(self.take(session.as_deref(), revoke)?),
             Request::Resume { session } => json!(self.resume(session.as_deref())?),

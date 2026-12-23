@@ -1,6 +1,7 @@
-//! Desktop notifications, for a message that needs the person and not only their agent (`notify`). Shown with
+//! Desktop notifications, for what is for the person (`foryou`, which decides what, when and how often). Shown with
 //! what the system has: osascript on macOS, notify-send on Linux, a toast from Windows PowerShell. Where there is
-//! nothing to show one with, the sender is told; people turn them off in their system's notification settings.
+//! nothing to show one with, nothing fails: the page still has it. People choose on Huddle's page (This computer)
+//! whether they show with their words, without, or not at all, and turn them off in their system's settings too.
 
 use super::{Daemon, log};
 use crate::{agent, proto::Message, util};
@@ -9,61 +10,89 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// At most one notification per person sending in this time: a looping agent can't flood the screen.
-const GAP: Duration = Duration::from_secs(60);
 /// Older than this (it waited in an outbox while this machine was off), it no longer pops up.
 const STALE_MS: i64 = 15 * 60 * 1000;
 
 impl Daemon {
-    /// Shows `msg` to this machine's person. Returns whether it was handed to the system's notifications (which may
-    /// still hide it, say if the person turned them off), and a note for the sender.
+    /// A message that asked to be shown on this machine's person's screen (`--notify`) arrived. It is shown as
+    /// everything for the person is (`foryou`): once, within the limits, and as they chose on This computer. Returns
+    /// whether it may show, and a note for the sender.
     pub(super) fn notify(&self, msg: &Message) -> (bool, String) {
         if util::now_ms() - msg.sent_at > STALE_MS {
             return (false, "not popped up: it's over 15 minutes old".into());
         }
-        let person = msg.from.split('/').next().unwrap_or_default().to_string();
-        let title = match msg.to.split_once('/') {
-            Some((_, session)) => format!("{} → {session}", msg.from),
-            None => msg.from.clone(),
-        };
-        let mut shown = self.shown.lock().unwrap();
-        shown.retain(|_, at| at.elapsed() < GAP);
-        if shown.contains_key(&person) {
-            return (false, format!("not popped up: {} had one from {person} a moment ago", self.machine));
-        }
-        let Some(mut cmd) = command(&title, &util::one_line(&msg.body, 200)) else {
-            return (false, format!("not popped up: {} has no desktop to show it on", self.machine));
-        };
-        shown.insert(person, Instant::now());
-        std::thread::spawn(move || {
-            match cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
-                Ok(o) if o.status.success() => {}
-                Ok(o) => log(&format!("notification failed: {}", String::from_utf8_lossy(&o.stderr).trim())),
-                Err(e) => log(&format!("notification failed: {e}")),
+        let cfg = self.cfg().notify.clone();
+        self.foryou_poke();
+        if let Some(until) = cfg.quiet(util::now_ms()) {
+            // Said only where the person wants it known (`notify.tell_quiet`); else the sender reads what is true of
+            // every message to a person: it waits on their page.
+            if cfg.tell_quiet {
+                return (
+                    false,
+                    format!("{} is quiet until {}: it waits on their page", self.person, crate::render::hhmm(until)),
+                );
             }
-        });
-        (true, format!("popped up for {} ({})", self.person, self.machine))
+            return (true, format!("it waits on {}'s page", self.person));
+        }
+        if cfg.show == crate::config::Show::Off || !has_desktop() {
+            return (true, format!("it waits on {}'s page", self.person));
+        }
+        (true, format!("shown to {} ({})", self.person, self.machine))
     }
 }
 
-/// Shows a notice on this computer's desktop, with what the system has, and does not wait for it. Nothing happens
-/// where there is nothing to show one with. Tests show none.
-pub(super) fn notice(title: &str, body: &str) {
+/// Whether this computer has something to show a notification with.
+fn has_desktop() -> bool {
+    !cfg!(test) && command("", "").is_some()
+}
+
+/// Shows a notification for the person, and does not wait for it. `pressed` runs when they press it, where the system
+/// says so (a Linux desktop whose notification server takes actions); on macOS and Windows a press is the system's
+/// own, and Huddle is not told of it. Nothing happens where there is nothing to show one with; tests show none.
+pub(super) fn show(title: &str, body: &str, pressed: Option<Box<dyn FnOnce() + Send>>) {
     if cfg!(test) {
         return;
     }
-    let Some(mut cmd) = command(title, &util::one_line(body, 300)) else { return };
-    std::thread::spawn(move || match cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
-        Ok(o) if o.status.success() => {}
-        Ok(o) => log(&format!("notice failed: {}", String::from_utf8_lossy(&o.stderr).trim())),
-        Err(e) => log(&format!("notice failed: {e}")),
+    let (title, body) = (title.to_string(), util::one_line(body, 300));
+    std::thread::spawn(move || {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Some(pressed) = pressed {
+            // notify-send 0.7.9 and later: an action, and waiting to hear which was pressed. Older ones refuse the
+            // options, and the plain notification below shows instead.
+            if let Some(mut cmd) = notify_send() {
+                cmd.args(["--app-name=Huddle".into(), "--action=default=Open Huddle".to_string(), "--wait".into()]);
+                cmd.args(["--".into(), markup(&title), markup(&body)]);
+                match cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).output() {
+                    Ok(o) if o.status.success() => {
+                        if String::from_utf8_lossy(&o.stdout).trim() == "default" {
+                            pressed();
+                        }
+                        return;
+                    }
+                    Ok(o) => log(&format!(
+                        "notification with an action failed: {}",
+                        String::from_utf8_lossy(&o.stderr).trim()
+                    )),
+                    Err(e) => log(&format!("notification with an action failed: {e}")),
+                }
+            }
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        drop(pressed);
+        let Some(mut cmd) = command(&title, &body) else { return };
+        match cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => log(&format!("notification failed: {}", String::from_utf8_lossy(&o.stderr).trim())),
+            Err(e) => log(&format!("notification failed: {e}")),
+        }
     });
 }
 
 #[cfg(target_os = "macos")]
 fn command(title: &str, body: &str) -> Option<Command> {
     let mut cmd = crate::util::no_window(Command::new(agent::find_bin("osascript")?));
-    let show = r#"display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass""#;
+    // No sound of Huddle's own: the system's settings for notifications decide.
+    let show = r#"display notification (item 2 of argv) with title (item 1 of argv)"#;
     cmd.args(["-e", "on run argv", "-e", show, "-e", "end run", title, body]);
     Some(cmd)
 }

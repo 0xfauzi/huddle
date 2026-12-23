@@ -322,6 +322,7 @@ const SHARED: &[(&str, &str)] = &[
     ("let command = format!(\"{CLI} relay {}\"", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay host\")", "the command a window names as what asked for it"),
     ("with `{CLI} revoke`.\",", "the window's text when a right is given (its last line)"),
+    (" or with `{CLI} revoke`\"), \"\");", "dropped from that window when the page asked for it"),
     ("Take it back at once with `{CLI} take` (no window).", "the window's text when a guest is let drive"),
     // (on the page the window names "on the page" instead: ON_THE_PAGE)
     ("format!(\"{CLI} pass {person}{}\"", "the command a window names as what asked for it"),
