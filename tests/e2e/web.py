@@ -196,8 +196,9 @@ def launch(who, *args):
     return f, port, code
 
 
-def raw(port, data, read=65536):
-    """Sends bytes as they are and returns the reply's bytes (status line first)."""
+def raw(port, data, read=1 << 22):
+    """Sends bytes as they are and returns the reply's bytes (status line first), whole: the small pages carry their
+    fonts, so they are longer than one read."""
     s = socket.create_connection(("127.0.0.1", port), timeout=5)
     end = time.time() + 8
     try:
@@ -490,7 +491,7 @@ try:
     check("the launch file is gone once claimed", until(lambda: not os.path.exists(f), 5), f)
     r = claim(port, code)
     check("the same code a second time opens nothing", status(r) == 403 and b'"token"' not in body_of(r)
-          and b"opened once already" in body_of(r), r[:300])
+          and b"This code was used once already." in body_of(r), r[:300])
     s1, v = api(port, tok, "GET", "/api/view")
     check("and the first page's token was dropped with it", s1 == 403, (s1, v))
 
