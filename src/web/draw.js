@@ -75,29 +75,34 @@ D.svg=(w,hgt,label)=>sv('svg',{width:w,height:hgt,'aria-hidden':'true',class:'s9
 D.at=(e,x,y,o={})=>{e.style.position='absolute';if(x!=null)e.style.left=x+'px';if(y!=null)e.style.top=y+'px';if(o.w!=null)e.style.width=o.w+'px';if(o.right!=null)e.style.right=o.right+'px';return e};
 
 /* ---------- people's colours ----------
-   Eight colours, light and dark (page.css --p0 to --p7). In the Team drawing each strand lies next to the ones above and
-   below it and branches off the one that let it in: those are its neighbours. Each person gets the colour furthest from
-   their neighbours' in every way it can be seen (light and dark, and as people with protanopia, deuteranopia or
-   tritanopia see it, after Machado, Oliveira and Fernandes 2009). Where even the best colour stays close to a
-   neighbour's, the strand also gets a pattern of its own: a second cue beside colour. */
-const PAL={light:['#2350ff','#ff5a1f','#00a878','#8a35f0','#e0308a','#0a8fb8','#b07d00','#5f7d14'],dark:['#6d8dff','#ff7a47','#2cc896','#b68cff','#ff77b7','#41c3ea','#e6b43a','#9fc24a']};
+   Nineteen colours, light and dark (page.css --p0 to --p18): the eight of the agreed look, then the prototype's further
+   hues (design3 tools/pal2.py) that stand clear of those eight. In the Team drawing each strand lies next to the ones
+   above and below it and branches off the one that let it in: those are its neighbours. Distances are in OKLab x 100,
+   the smaller of light and dark: DISTN as most people see, DIST also as people with protanopia, deuteranopia or
+   tritanopia see it (after Machado, Oliveira and Fernandes 2009). */
+const PAL={light:['#2350ff','#ff5a1f','#00a878','#8a35f0','#e0308a','#0a8fb8','#b07d00','#5f7d14','#ba1d27','#ca61d1','#9931a0','#575e0a','#7491d0','#93532d','#803e60','#067094','#c47890','#6434b4','#6f6bad'],
+ dark:['#6d8dff','#ff7a47','#2cc896','#b68cff','#ff77b7','#41c3ea','#e6b43a','#9fc24a','#e54c4a','#f6acfa','#c058c7','#798136','#b4cbf9','#c68c6b','#ad7b92','#4d93b3','#dea5b5','#976ef1','#9291cb']};
+const NC=PAL.light.length;D.NC=NC;
 const CVD={protan:[[.152286,1.052583,-.204868],[.114503,.786281,.099216],[-.003882,-.048116,1.051998]],deutan:[[.367322,.860646,-.227968],[.280085,.672501,.047413],[-.01182,.04294,.968881]],tritan:[[1.255528,-.076749,-.178779],[-.078411,.930809,.147602],[.004733,.691367,.3039]]};
 const lin=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4,rgb=x=>[1,3,5].map(i=>lin(parseInt(x.slice(i,i+2),16)/255));
 const mul=(m,v)=>m?m.map(r=>Math.min(1,Math.max(0,r[0]*v[0]+r[1]*v[1]+r[2]*v[2]))):v;
 const lab=([r,g,b])=>{const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return[.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s]};
-/* the smallest distance between two of the colours, in OKLab x 100, over light and dark and the three kinds of vision */
-const DIST=[...Array(8)].map((_,i)=>[...Array(8)].map((_,j)=>{let m=1e9;for(const t of['light','dark'])for(const k of[null,'protan','deutan','tritan']){const a=lab(mul(CVD[k],rgb(PAL[t][i]))),b=lab(mul(CVD[k],rgb(PAL[t][j])));m=Math.min(m,100*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))}return m}));
-D.NEAR=10;/* closer than this, two strands side by side need a second cue */
+const dtab=kinds=>[...Array(NC)].map((_,i)=>[...Array(NC)].map((_,j)=>{let m=1e9;for(const t of['light','dark'])for(const k of kinds){const a=lab(mul(CVD[k],rgb(PAL[t][i]))),b=lab(mul(CVD[k],rgb(PAL[t][j])));m=Math.min(m,100*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]))}return m}));
+const DISTN=dtab([null]),DIST=dtab([null,'protan','deutan','tritan']);
+D.NEAR=10;/* closer than this (as most people see), two strands side by side need a second cue */
 D.PATTERNS=[null,{on:6,off:.8},{on:2.2,off:.8}];/* solid, long dashes, short dashes (in strand widths) */
-D.dist=(i,j)=>DIST[i][j];
-/* order: names top to bottom as drawn; parent: name -> who let them in. Returns name -> {c, pat} */
-/* In tree order: each person gets the colour farthest from the two people drawn just before and from whoever let
-   them in, as long as it is far enough (24, a choice); among colours far enough, the one used least, so all eight are
-   used. A neighbour still closer than NEAR gets a pattern the close neighbour does not have. */
-D.assign=(order,parent={},fixed={})=>{const out={},used=Array(8).fill(0);
+D.dist=(i,j)=>DISTN[i][j];
+/* order: names in the order they joined; parent: name -> who let them in. Returns name -> {c, pat}.
+   Each person takes a colour nobody has yet while one is left (so a team of nineteen has nineteen hues); among those,
+   the first in the palette that is far enough (18) from the two who joined just before and from whoever let them in,
+   as most people see it, and not nearly the same to people with colour blindness; else the farthest. Once all are
+   taken, the one used least, by the same distances. A neighbour
+   still closer than NEAR gets a pattern the close neighbour does not have. */
+D.assign=(order,parent={},fixed={})=>{const out={},used=Array(NC).fill(0);
  order.forEach((n,i)=>{const nb=[order[i-1],order[i-2],parent[n]].filter(x=>x&&out[x]);
-  let best=fixed[n]??null;if(best==null){let score=-1e9;for(let c=0;c<8;c++){const m=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c]+(x===order[i-1]?0:4))):99;const s=Math.min(m,24)-used[c]*6-(m<D.NEAR+1?100:0);if(s>score){score=s;best=c}}}
-  used[best]++;let pat=0;const close=[order[i-1],parent[n]].filter(x=>x&&out[x]&&DIST[best][out[x].c]<D.NEAR);if(close.length){const taken=new Set(close.map(x=>out[x].pat));pat=[1,2,0].find(p=>!taken.has(p))}
+  let best=fixed[n]??null;if(best==null){let score=-1e9;for(let c=0;c<NC;c++){const mn=nb.length?Math.min(...nb.map(x=>DISTN[c][out[x].c]+(x===order[i-1]?0:4))):99,mc=nb.length?Math.min(...nb.map(x=>DIST[c][out[x].c])):99;
+    const s=-used[c]*100+Math.min(mn,18)-(mc<2?4:0);if(s>score){score=s;best=c}}}
+  used[best]++;let pat=0;const close=[order[i-1],parent[n]].filter(x=>x&&out[x]&&DISTN[best][out[x].c]<D.NEAR);if(close.length){const taken=new Set(close.map(x=>out[x].pat));pat=[1,2,0].find(p=>!taken.has(p))}
   out[n]={c:best,pat}});return out};
 D.LOOK={};
 /* Each person's one colour, the same on every screen and on every teammate's page: given in the order people joined the

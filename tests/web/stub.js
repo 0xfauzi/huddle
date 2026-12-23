@@ -35,6 +35,8 @@ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 214748364
 /* ---------------- the world ---------------- */
 let W;
 const AGENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'Gemini CLI'], ['opencode', 'opencode']];
+/* the whole record counted by the hour, as the daemon sends it: one day's requests at its noon */
+const recHours = () => { const N = W.recN || []; const t0 = new Date(now()); t0.setHours(12, 0, 0, 0); return N.map((n, i) => [Math.floor((t0.getTime() - (N.length - 1 - i) * DAY) / 3600000) * 3600000, n]).filter(x => x[1]); };
 function agentsFor(kind) {
   const st = kind === 'used' ? { claude: 'connected', codex: 'unfinished', gemini: 'found', opencode: 'found' } : kind === 'none' ? {} : { claude: 'found', codex: 'found', gemini: 'found' };
   const ag = AGENTS.filter(([id]) => st[id]).map(([id, name]) => ({ id, name, state: st[id], sessions: [], connected_at: null }));
@@ -174,14 +176,15 @@ function protoWorld(name, ports, o) {
   person(t, 'alice').machines[0].port = ports[0];
   A.folders_off = ['~/personal']; A.people_inbound = { eli: 'accept' };
   A.history = { keep_days: 30, sessions: 41, turns: 388, messages: 12, db_bytes: 212e6, snapshot_bytes: 0, oldest: nov(0) };
-  A.agents = protoAgents(o.v === 'first');
+  A.agents = protoAgents(o.v === 'first', o.health === 'problems');
   // the folders sessions ran in: the prototype's folders (This computer) and those of payments-api (a new session)
   const cc = []; for (const [d, [a]] of Object.entries(PR.CC_HIST)) cc.push(DEC(a, +d));
   A.ran = [{ folder: '~/code/payments', repo: 'acme/payments', sessions: [...cc, HM('09:00'), HM('12:10')] }, { folder: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: [DEC('14:00', 10), DEC('09:30', 16), DEC('10:10', 16)] },
     { folder: '~/work/payments-old', repo: 'acme/payments', sessions: [DEC('11:00', 9)] }, { folder: '~/code/storefront', repo: 'acme/web', sessions: [] }, { folder: '~/notes', repo: null, sessions: [] }];
   protoChecks(o.health === 'problems');
-  W.record = PR.E.flatMap(([day, rows]) => rows.map(([tm, who, by, where, cmd, ans]) => ({ at: HM(tm, day === 'Today' ? 0 : 1), person: who, where: where.split(' in ').pop(), tool: 'Bash', summary: cmd, answer: /^Yes/.test(ans) ? 'allowed' : by === null ? 'refused' : 'timeout', by: by || null, note: (ans.match(/\u201c(.*)\u201d/) || [])[1] || null })));
-  W.recordCount = [0,1,0,3,4,2,0,0,2,3,1,4,5,0,0,3,2,4,1,2,0,0,5,3,2,4,3,0,0,1,2,3,3,2,0,0,4,5,3,2,4,0,0,2,3,5,4,3,0,4,4].reduce((a, b) => a + b, 0);
+  W.record = PR.E.flatMap(([day, rows]) => rows.map(([tm, who, by, where, cmd, ans]) => ({ at: HM(tm, day === 'Today' ? 0 : 1), person: who, where: where.split(' in ').pop(), tool: 'Bash', agent: /Codex/.test(where) ? 'codex' : 'claude-code', summary: cmd, answer: /^Yes/.test(ans) ? 'allowed' : by === null ? 'refused' : 'timeout', by: by || (/by you/.test(ans) ? 'alice' : null), note: (ans.match(/\u201c(.*)\u201d/) || [])[1] || null })));
+  W.recN = [0,1,0,3,4,2,0,0,2,3,1,4,5,0,0,3,2,4,1,2,0,0,5,3,2,4,3,0,0,1,2,3,3,2,0,0,4,5,3,2,4,0,0,2,3,5,4,3,0,4,4];
+  W.recordCount = W.recN.reduce((a, b) => a + b, 0);
   if (name === 'proto8') return proto8(t, ports, o);
   t.projects = [
     { name: 'payments-api', owner: 'alice', admins: ['alice', 'bob'], people: ['alice', 'bob', 'carol', 'dana', 'eli'], repos: ['acme/payments', 'acme/payments-docs'], left_out: ['bob/bob-studio'] },
@@ -222,9 +225,14 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'twenty') {
     const B = PR.big(); hist(B.ppl);
-    for (const p of B.ppl.slice(5)) {
-      const pc = p.pcs[0], off = p.lastDay != null;
-      t.people.push({ name: p.n, joined: nov(p.joined.d - 2), by: 'alice', machines: [mach(pc.n, nov(p.joined.d - 2), 'alice/alice-laptop', { on: !off, seen: off ? DEC(p.last, p.lastDay) : null })] });
+    // Colours go by the order of joining (DECISIONS 1), the prototype's by name: so that alice to eli look as agreed and
+    // gus, ivan and jun take the teal, ochre and olive the prototype gives them, eli joins before the 13 days and the
+    // fifteen after eli, gus, ivan and jun first (their pins fall before the 13 days, as the prototype's November joins).
+    const eli = t.people.find(p => p.name === 'eli'); eli.joined = nov(35); eli.machines[0].joined = nov(35);
+    const first = ['gus', 'ivan', 'jun', 'hana', 'kim'], rank = p => { const i = first.indexOf(p.n); return i < 0 ? 5 + B.ppl.indexOf(p) : i; };
+    for (const p of [...B.ppl.slice(5)].sort((a, b) => rank(a) - rank(b))) {
+      const pc = p.pcs[0], off = p.lastDay != null, j = nov(35) + (1 + rank(p)) * HOUR;
+      t.people.push({ name: p.n, joined: j, by: 'alice', machines: [mach(pc.n, j, 'alice/alice-laptop', { on: !off, seen: off ? DEC(p.last, p.lastDay) : null })] });
       if (pc.cmp) W.compared.alice.add(pc.n);
       t.projects[0].people.push(p.n);
     }
@@ -242,9 +250,13 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'second') { W.comps[ports[1]] = computer(ports[1], 'alice-studio-2', { suggest: 'alice' }); W.words['maple-river-cloud-seven'] = { kind: 'me', team: 'acme', person: 'alice' }; }
 }
-function protoAgents(first) {
+function protoAgents(first, lost) {
   const cc = { id: 'claude', name: 'Claude Code', state: 'connected', sessions: [], connected_at: first ? HM('14:20') : null };
-  if (!first) { for (const [d, [a, b]] of Object.entries(PR.CC_HIST)) cc.sessions.push(DEC(a, +d)); cc.sessions.push(HM('09:00'), HM('10:02'), HM('12:10')); }
+  if (!first) { // the prototype's Claude Code: a stretch on each past day with sessions, and today's three sessions
+    cc.spans = Object.entries(PR.CC_HIST).map(([d, [a, b]]) => ({ start: DEC(a, +d), last: DEC(b, +d), ended: true, turns: [] }));
+    cc.spans.push({ start: HM('09:00'), last: now(), ended: false, turns: PR.RT.turns.map(x => HM(x)) }, { start: HM('10:02'), last: HM('11:38'), ended: true, turns: [] }, { start: HM('12:10'), last: now(), ended: false, turns: [] });
+    if (lost) cc.spans = cc.spans.filter(x => x.start < HM('11:02')).map(x => x.last > HM('11:02') ? { ...x, last: HM('11:02'), turns: x.turns.filter(t => t <= HM('11:02')) } : x); // nothing reached Huddle after its hooks went
+    cc.sessions = cc.spans.map(x => x.start); cc.last_hook = lost ? HM('11:02') : now(); }
   return { list: [cc, { id: 'codex', name: 'Codex', state: 'unfinished', sessions: [], connected_at: DEC('15:10', 16) }, { id: 'gemini', name: 'Gemini CLI', state: 'found', sessions: [], connected_at: null }, { id: 'opencode', name: 'opencode', state: 'found', sessions: [], connected_at: null }],
     missing: ['Command Code', 'Grok CLI', 'Cursor', 'ZCode Desktop', 'Antigravity', 'Copilot CLI', 'pi', 'DeepSeek Harness', 'Reason', 'Hermes'] };
 }
@@ -464,7 +476,7 @@ function sum(c, q) {
 }
 function agentsNow(c) {
   const since = now() - 14 * DAY;
-  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), last_hook: a.sessions.length ? Math.max(...a.sessions) : null })),
+  return { agents: c.agents.list.map(a => ({ id: a.id, name: a.name, hint: '', connected: a.state !== 'found', finished: a.state === 'connected', problems: a.state === 'unfinished' ? [{ what: 'No Codex session has reached Huddle yet', detail: 'Codex has Huddle\u2019s entries, but runs hooks only once they are trusted.', todo: 'If you have run Codex since connecting it, type /hooks there and trust Huddle\u2019s two entries' }] : [], sessions: a.sessions.filter(x => x >= since), spans: (a.spans || a.sessions.map(x => ({ start: x, last: x + 40 * MIN, ended: true, turns: [] }))).filter(x => x.last >= since), connected_at: a.connected_at || null, last_hook: a.last_hook || (a.sessions.length ? Math.max(...a.sessions) : null) })),
     not_found: c.agents.missing, service: c.service, since };
 }
 function health(c, peer) {
@@ -509,7 +521,7 @@ function get(c, url, q) {
     case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
     case '/api/approvals': return { inbound: [], outbound: [] };
     case '/api/record': return { v: 1, kind: 'huddle-approval-record', machine: 'ab'.repeat(32), person: P, exported_at: now(), team: null, rows: [], head: null };
-    case '/api/record/rows': return { count: W.recordCount || 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
+    case '/api/record/rows': return { count: W.recordCount || 112, since: now() - 50 * DAY, from: now() - 7 * DAY, cut: false, hours: recHours(), rows: W.record.map((r, i) => ({ id: 'r' + i, repo: 'acme/payments', asked_here: r.person === P, note: null, ...r })) };
     // rights and checks (src/daemon/web/rights.rs, docs/page-api.md "Rights and checks")
     case '/api/access': return t ? access(c, q.person) : no('This computer is in no team yet.');
     case '/api/keys': return { machine: c.machine, machine_key: 'cd'.repeat(32), team: t?.name || null, team_key: t ? 'ef'.repeat(32) : null, serve: t ? 'huddle relay serve --team ' + 'ef'.repeat(32) : null };
@@ -599,6 +611,9 @@ function post(c, url, b) {
     case '/api/agents': {
       const out = {};
       if (b.disconnect?.length || b.service === false) { for (const a of c.agents.list) if (b.disconnect?.includes(a.id)) a.state = 'found'; if (b.service === false) c.service = false; out.said = ['Done.']; }
+      // what the window lists, as the daemon's dry run gives it: the files each agent's connecting changes, and its notes
+      const FILES = { claude: ['~/.claude/settings.json', '~/.claude.json'], codex: ['~/.codex/config.toml'], gemini: ['~/.gemini/settings.json'], opencode: ['~/.config/opencode/opencode.json'] };
+      if (b.connect?.length) out.will = { changes: c.agents.list.filter(a => b.connect.includes(a.id)).map(a => ({ agent: a.name, files: FILES[a.id] || [] })), notes: b.connect.includes('gemini') ? ['Gemini CLI only runs Huddle in trusted folders (`/permissions trust`).'] : b.connect.includes('codex') ? ['Codex asks once to trust Huddle\'s hooks: choose "Trust all and continue".'] : [] };
       if (b.connect?.length || b.service === true) Object.assign(out, confirmFor(c, () => { for (const a of c.agents.list) if (b.connect.includes(a.id)) a.state = a.id === 'codex' ? 'unfinished' : 'connected'; if (b.service) c.service = true; }, 'Connected.'));
       return out;
     }
@@ -636,7 +651,7 @@ function post(c, url, b) {
     case '/api/gate/off': return confirmFor(c, () => { c.gate_here = false; }, 'The gate is off on this computer.');
     case '/api/gate/on': c.gate_here = true; return { said: 'The gate is on.', gate: get(c, '/api/gate', {}) };
     case '/api/approvals/refuse': W.waiting[P] = (W.waiting[P] || []).filter(w => w.id !== b.request); change(); return said(`Refused. ${b.note ? 'Your note went with it.' : ''}`.trim());
-    case '/api/record/check': { const ok = Array.isArray(b.copy?.rows); return { report: { ok, rows: ok ? b.copy.rows.length : 0, failures: ok ? [] : [{ check: 'not a record', detail: `Huddle could not read it as a record of approvals. ${BAD}` }], warnings: [], counts: ok ? { requests: new Set(b.copy.rows.map(r => r.request)).size, allowed: new Set(b.copy.rows.map(r => r.request)).size, refused: 0, timed_out: 0 } : {} }, held_to_this_team: true, person: b.copy?.person || '', machine: 'abcd1234', machine_name: PR.PPL.find(x => x.n === b.copy?.person)?.pcs[0]?.n || null, exported_at: b.copy?.exported_at || null }; } // as actions.rs page_record_check
+    case '/api/record/check': { const ok = Array.isArray(b.copy?.rows); return { report: { ok, rows: ok ? b.copy.rows.length : 0, failures: ok ? [] : [{ check: 'not a record', detail: `Huddle could not read it as a record of approvals. ${BAD}` }], warnings: [], counts: ok ? { requests: new Set(b.copy.rows.map(r => r.request)).size, allowed: new Set(b.copy.rows.map(r => r.request)).size, refused: 0, timed_out: 0 } : {} }, signers: ok ? ['dana-desktop', 'bob-mbp'] : [], held_to_this_team: true, person: b.copy?.person || '', machine: 'abcd1234', machine_name: PR.PPL.find(x => x.n === b.copy?.person)?.pcs[0]?.n || null, exported_at: b.copy?.exported_at || null }; } // as actions.rs page_record_check
     case '/api/grant': return confirmFor(c, () => { W.grants.push({ id: 'g' + (W.seq++), grantor: P, grantee: b.to, right: b.right, project: b.project, session: b.session || null, issued_at: now(), expires_at: now() + b.minutes * MIN }); change(); }, `Given to ${b.to}.`);
     case '/api/view-act': {
       const a = b.action;
@@ -710,6 +725,8 @@ function serve(port) {
         }
         const r = req.method === 'POST' ? (u.pathname.startsWith('/api/team/') && u.pathname !== '/api/team/days' ? teamPost(c, u.pathname.slice(10), JSON.parse(body || '{}')) : post(c, u.pathname, JSON.parse(body || '{}'))) : get(c, u.pathname, q);
         if (r == null) { res.writeHead(404); return res.end(); }
+        // checking again takes a moment, as the daemon's checks do (it reaches teammates' computers): the page shows it checking
+        if (u.pathname === '/api/health' && (c.healthAsked = (c.healthAsked || 0) + 1) > 1) return setTimeout(() => json(r), 1500);
         return json(r);
       } catch (e) { console.error(e); res.writeHead(500); res.end(); }
     });

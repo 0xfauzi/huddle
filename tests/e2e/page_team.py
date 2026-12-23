@@ -134,6 +134,8 @@ def write_days(P, model, origin, person, viewers, days, rnd):
                 x.update(origin=origin, person=person, session=sid, at=start + span * i // max(1, n - 1),
                          received_at=start + span * i // max(1, n - 1) + 300)
                 out.append(x)
+    if not out:  # early in the day there is no earlier hour of it to copy a session into
+        return
     for v in viewers:
         con = sqlite3.connect(db(P, v), timeout=30)
         cols = list(out[0]) if out else []
