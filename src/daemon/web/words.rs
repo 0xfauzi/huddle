@@ -317,6 +317,7 @@ const SHARED: &[(&str, &str)] = &[
     ("command: format!(\"{CLI} ", "the command a window names as what asked for it"),
     ("{CLI} relay {u}", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay none\")", "the command a window names as what asked for it"),
+    ("format!(\"{CLI} pass {person}{}\"", "the command a window names as what asked for it"),
     ("let command = format!(\"{CLI} relay {}\"", "the command a window names as what asked for it"),
     ("format!(\"{CLI} relay host\")", "the command a window names as what asked for it"),
     ("You can take it back at any time with `{CLI} revoke`.", "the window's text when a right is given"),
@@ -329,6 +330,9 @@ const SHARED: &[(&str, &str)] = &[
         "run `{CLI} turn CODE` in a terminal and paste",
         "how a host forwards a suggestion in a session hosted from a terminal",
     ),
+    // What a hook tells the agent after a take-back: words for the model, in the agent's own output, never the page
+    //.
+    ("runs `huddle resume`) or passes the driver right again", "what a hook tells the agent: for agents"),
     // Desktop notifications, not the page.
     ("asks you to approve a {} call. Run `{CLI} approvals answer` in a terminal", "a desktop notification"),
     // The team's own relay on this computer: commands of the command line and of a server with no page.
