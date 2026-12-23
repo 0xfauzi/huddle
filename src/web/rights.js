@@ -481,6 +481,9 @@ async function personLoad(w){const s=pst(w);if(s.loading)return;s.loading=true;t
 R.personLoad=personLoad;
 /* a held message of theirs passed on or refused: how many wait is read again before it is said */
 R.personStale=w=>{const s=pst(w);s.A=null;s.stale=true};
+/* while a person's panel is open, what was given or taken back elsewhere (the project page, a terminal, by them) shows
+   within seconds, every right in force on its own row */
+R.personRefresh=async w=>{const s=pst(w);if(s.loading||!s.A)return;const a=await API.access(w).catch(()=>null);if(a&&JSON.stringify(a)!==JSON.stringify(s.A)){s.A=a;C.redraw()}};
 /* their agents' messages to yours today, from what this page already reads (GET /api/view) */
 function msgsFrom(w){const V=C.view()||{},m0=K.midnight(Date.now()),me=C.me(),mine=new Set((V.sessions||[]).filter(s=>s.person===me).map(s=>s.id));
  return(V.messages||[]).filter(m=>String(m.from||'').split('/')[0]===w&&m.at>=m0&&(mine.has(m.to_session)||String(m.to||'').split('/')[0]===me)).map(m=>({at:m.at,stage:m.stage}))}
@@ -546,7 +549,8 @@ const RGT={'watch-full':'Watch in full','drive':'Drive when they let you','appro
 const VT9=[['watch-full','watch in full'],['approve','approve commands'],['drive','drive when you allow it']];
 const LEN9=A=>{const mx=A.max_hours||8;return[[.5,'30 minutes'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours']].filter(l=>l[0]<mx).concat([[mx,`${C.plural(mx,'hour')}, the longest you allow`]])};
 /* a right's place in the list: the project for every session in it, else the session by its name, in its project */
-const place9=g=>g.session?`${where(g)} in ${g.project}`:g.project;
+/* a right over one session names it as Huddle's window named it when it was given */
+const place9=g=>g.session?`${g.label||where(g)} in ${g.project}`:g.project;
 /* given while a computer of theirs was away: it learns it when it is back (design3 offline) */
 const notYet9=(g,ms)=>{const got=new Set((g.to||[]).map(x=>String(x).replace(/ \(.*\)$/,''))),off=(ms||[]).filter(m=>!m.online&&!got.has(m.name)).map(m=>m.name);
  return off.length?`. Given ${hm(g.issued_at)}: ${C.list(off)} ${off.length>1?'learn':'learns'} it when ${off.length>1?'they are':'it is'} back.`:''};
