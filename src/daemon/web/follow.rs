@@ -477,6 +477,8 @@ impl Daemon {
             "halts": self.halts_shown(&halts, &halt_at),
             "leftovers": self.leftovers(),
             "pages_open": pages_open,
+            // when this Huddle started: a left-over process and a kept halt are drawn after it
+            "up_since": proc_started_ms(std::process::id()),
             "windows": {
                 "ok": w.not_ready.is_none(),
                 "why": w.not_ready.as_deref().map(super::words::page_words),
@@ -861,7 +863,7 @@ impl Daemon {
                 Some(json!({
                     "session": id,
                     "label": s["label"],
-                    "folder": s["folder"],
+                    "folder": s["folder"].as_str().map(crate::util::tilde),
                     "agent": crate::agent::CLAUDE_CODE,
                     "pid": pid,
                     "started_at": proc_started_ms(pid),

@@ -30,6 +30,11 @@ const MAX_MESSAGES: usize = 500;
 const MAX_TEXT: usize = 280;
 /// Characters of a session's first prompt.
 const MAX_TASK: usize = 200;
+/// Of a session this computer keeps: its turns in the period at most (the latest), characters of each prompt and
+/// reply, and files of each turn (a choice: enough to tell an evening of a few turns as it went, and no more).
+const MAX_TURNS: usize = 24;
+const MAX_SAID: usize = 400;
+const MAX_TURN_FILES: usize = 6;
 const DAY_MS: i64 = 86_400_000;
 
 /// Whose day or week: one project, one person across the projects you share, or every project you are in.
@@ -39,8 +44,9 @@ pub(super) enum SumScope {
     All,
 }
 
-/// What this computer's history keeps of a session: its row there, its marks and the first thing it was asked.
-type Kept = HashMap<String, (SessionRow, Vec<Mark>, Option<String>)>;
+/// What this computer's history keeps of a session: its row there, its marks, the first thing it was asked and its
+/// turns in the period.
+type Kept = HashMap<String, (SessionRow, Vec<Mark>, Option<String>, Vec<Value>)>;
 
 struct Sess {
     person: String,
@@ -116,7 +122,35 @@ impl Daemon {
                 for r in h.sessions_between(from, to_seen)? {
                     let marks = h.marks(&r.session)?;
                     let task = h.first_prompt(&r.session)?.map(|t| crate::history::cut(&t, MAX_TASK));
-                    out.insert(r.session.clone(), (r, marks, task));
+                    // Each turn of the period, as asked and answered and what it changed: the page tells a day of a
+                    // few turns by them. Only of sessions this computer keeps, so only what this person may read.
+                    let mut turns = Vec::new();
+                    for t in h.turns(&r.session, MAX_TURNS * 4)? {
+                        if t.started_at < from || t.started_at >= to_seen {
+                            continue;
+                        }
+                        let files = h.files(t.id)?;
+                        let shown: Vec<Value> = files
+                            .iter()
+                            .take(MAX_TURN_FILES)
+                            .map(|f| json!([f.path, f.added, f.removed]))
+                            .collect();
+                        let said = |x: &Option<String>| x.as_deref().map(|v| crate::history::cut(v.trim(), MAX_SAID));
+                        turns.push(json!({
+                            "at": t.started_at,
+                            "end": t.ended_at,
+                            "how": t.how,
+                            "source": t.source,
+                            "by": t.by,
+                            "prompt": said(&t.prompt),
+                            "reply": said(&t.reply),
+                            "files": shown,
+                            "more_files": (files.len().saturating_sub(MAX_TURN_FILES)) as i64 + t.more_files + t.hidden_files,
+                        }));
+                    }
+                    let skip = turns.len().saturating_sub(MAX_TURNS);
+                    turns.drain(..skip);
+                    out.insert(r.session.clone(), (r, marks, task, turns));
                 }
                 Ok(out)
             })
@@ -395,9 +429,9 @@ impl Daemon {
             edited.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(&y.0)));
             edited.truncate(10);
             let busy: i64 = s.stretches.iter().map(|[a, b]| (b - a).max(STEP_MS / 5)).sum();
-            let (text, with) = match kept.get(&id) {
-                Some((row, marks, task)) => (task.clone(), self.sum_with(row, marks, s.mine)),
-                None => (None, json!([])),
+            let (text, with, turns) = match kept.get(&id) {
+                Some((row, marks, task, turns)) => (task.clone(), self.sum_with(row, marks, s.mine), json!(turns)),
+                None => (None, json!([]), Value::Null),
             };
             rows.push(json!({
                 "id": id,
@@ -427,6 +461,8 @@ impl Daemon {
                 "changes": s.changes.iter().map(|(t, f)| json!([t, s.person, f])).collect::<Vec<_>>(),
                 "beats": s.beats.into_iter().map(|(t, n)| [t, n as i64]).collect::<Vec<_>>(),
                 "with": with,
+                // Its turns in the period (the latest 24), where this computer keeps them; null where it does not.
+                "turns": turns,
             }));
         }
         rows.sort_by_key(|s| s["first"].as_i64());
