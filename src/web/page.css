@@ -192,10 +192,10 @@ body.bare header{display:none}
 .fadein{animation:fadein .5s .2s backwards}@keyframes fadein{from{opacity:0}}
 .mono{font-family:Spline,ui-monospace,monospace}
 /* the window's code */
-.wc{display:flex;align-items:center;gap:8px 22px;padding:10px 0 6px;flex-wrap:wrap}
+.wc{display:flex;align-items:center;gap:22px;padding:10px 0 6px;flex-wrap:wrap}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
-.wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink)}
-.sure{margin-top:14px;padding-left:14px;border-left:5px solid var(--ink)}.sure p{margin:0 0 10px;font-size:16px;line-height:22px;max-width:56ch}
+.wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
+.sure{margin-top:14px;padding-left:14px;border-left:5px solid var(--ink)}.sure p{margin:0 0 10px;font-size:15px;line-height:21px;max-width:66ch}
 .code9b{font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}.code9b.w{font-size:26px;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
 .link9{font:14px/21px Spline,monospace;word-break:break-all;margin:8px 0 12px;color:var(--ink);max-width:560px}
 .give{font-size:18px;line-height:30px;letter-spacing:-.01em;margin:8px 0 6px}
@@ -1107,8 +1107,9 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(max-width:899px){.rec9 li{grid-template-columns:48px 56px minmax(0,1fr)}.rec9 li .a{grid-column:3}}
 .say.rec9n{margin-top:12px}
 /* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
-.c9r .hl9 li,.sec9 .hl9 li{border-top:1px solid var(--rule)}
+ul.hl9{max-width:900px}ul.hl9 li{grid-template-columns:22px minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--rule);font-size:15px;line-height:21px}
+ul.hl9 li i{margin:6px 0 0 4px}ul.hl9 li.no i{margin:8px 0 0 1px}ul.hl9 li span{font-size:14px;line-height:19px}ul.hl9 li .k{grid-column:3;grid-row:1}
 .sent2.hl9t{margin-top:22px}
 /* a folder's path is typed in mono; what to type is said in words */
-.fold9 input.mw::placeholder{font-family:Host,system-ui,sans-serif;font-variant-ligatures:normal}
-.fold9 .sent2.m9t{margin-top:22px}
+.fold9 input.f9{font:15px/21px Host,system-ui,sans-serif;margin-top:10px;max-width:420px}
+.fold9 .sent2.m9t{margin-top:14px}
