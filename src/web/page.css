@@ -726,6 +726,13 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .stop .k{white-space:nowrap}.end{gap:6px 10px}.end b{flex:none}#map.x9m .end span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* the black box's buttons stand clear of its last line, as in the prototype */
 .stop.x9b .btns{margin-top:20px}
+/* one left edge in the column: its label, headline, grey lines and each note's colour rule start at the column's x (p8) */
+#map.x9m #todo .q{margin-left:0}#map.x9m.tiny .extra{margin-left:0}
+/* What was run, the newest turn: the command and how it went as every turn's, then one underlined word; what it printed,
+   opened, is the only mono, under a hairline as the Turn page's output */
+.ran .lnk.run9{display:block;margin-top:2px;font-size:14px;line-height:19px;color:var(--mid)}
+@media(max-width:560px){.ran .lnk.run9{min-height:24px}}
+.ran pre.run9{margin:8px 0 0;padding:0 0 0 12px;border-left:1px solid var(--rule);font-size:13px;line-height:18px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}
 
 
 /* ---------- write.js: later additions ---------- */
