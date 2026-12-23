@@ -215,7 +215,7 @@ function willRows(a,w){if(!w)return[];const lines=(w.changes||[]).flatMap(x=>x.f
  return out}
 /* Connect: Huddle's window opens at once with what connecting writes, and its code shows here beside the files */
 async function connect(a){ui.said['agent:'+a.id]=null;C.redraw();const r=await D.ask('agent:'+a.id,API.connectAgents([a.id],null));
- if(r.ok&&r.will)ui.will[a.id]=r.will;if(!r.ok){ui.said['agent:'+a.id]=winSaid(r.error)}else if(!r.confirm){ui.connecting=null;load()}C.redraw()}
+ if(r.ok&&r.will)ui.will[a.id]=r.will;if(!r.ok){ui.said['agent:'+a.id]=winSaid(r.error);/* the keyboard stays where the press was: at what can be done now */requestAnimationFrame(()=>{const t=[...document.querySelectorAll('#p9 .lnk')].find(b=>b.textContent==='Try again'&&b.offsetParent);if(t&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName))t.focus({preventScroll:true})})}else if(!r.confirm){ui.connecting=null;load()}C.redraw()}
 
 /* folders kept off the network */
 function folders(){const s=M.settings,b=h('div',{cls:'fold9'});

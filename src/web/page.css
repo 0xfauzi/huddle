@@ -1256,3 +1256,8 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 #map.tiny .whole .ln:has(>.w:not(:empty)){grid-template-rows:auto auto}#map.tiny .whole .ln:has(>.w:not(:empty))>*{grid-row:2}
 #map.tiny .whole .ln>.w:not(:empty){grid-row:1;grid-column:3;position:static;opacity:1;background:none;padding:6px 0 1px;line-height:18px}
 /* (a phone's code lines are Spline 14/21, their numbers too: one of the agreed sets) */#map.tiny .ln .n{font-size:14px}
+
+/* (p9-team, keyboard) a panel's Close keeps its whole focus ring: the panel scrolls, so its edge would cut the ring;
+   six px of room inside at the top and the right, the panel moved out by as much, so nothing else moves */
+#side:not(.in){top:70px;right:22px;width:366px;padding-top:6px;padding-right:6px}
+@media(min-width:561px){#side9{top:70px;right:18px;width:374px;padding-top:6px;padding-right:10px}}
