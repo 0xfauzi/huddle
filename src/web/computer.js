@@ -242,7 +242,9 @@ function healthAll(){const s=h('section',{cls:'sec9 hcx','data-scroll':1},h('h2'
  /* each check as the prototype lists them: a grey dot that works, a black bar that is wrong (with what to do), an open
     ring that could not be checked; the problems first */
  const ord={problem:0,unknown:1,ok:2,info:3},ul=h('ul',{cls:'hl9'});s.append(ul);
- for(const r of listed(all).sort((a,b)=>(ord[a.state]??2)-(ord[b.state]??2))){const c=r.c,sd=r.state==='problem'?problemSaid(c):null;
+ /* in the prototype's order: Huddle itself, the agents, the other computers, the record, then the rest */
+ const sec=r=>String(r.c?.section||''),rank=r=>/^Huddle /.test(r.title)?0:r.name||/^agents?$/i.test(sec(r))?1:r.machine||/network/i.test(sec(r))?2:/record of approvals/.test(r.title)?3:/^Windows|window/.test(r.title)?4:5;
+ for(const r of listed(all).sort((a,b)=>(ord[a.state]??2)-(ord[b.state]??2)||rank(a)-rank(b))){const c=r.c,sd=r.state==='problem'?problemSaid(c):null;
   ul.append(h('li',{cls:r.state==='problem'?'no':r.state==='unknown'?'un':''},h('i',{'aria-hidden':'true'}),h('div',{},h('b',{},r.title),h('span',{},r.line,sd?.[1]?' '+sd[1]:r.state==='problem'&&c.todo&&!fixFor(c)?' '+cap(plain(c.todo))+'.':''),r.state==='problem'&&!sd?.[2]?fixFor(c):null)))}
  const people=(HUD.state?.people||[]).filter(n=>n!==C.me());if(!ui.reach&&people.length)ui.reach=people[0];
  if(people.length)s.append(h('p',{cls:'sent2 hl9t'},'Try to reach ',D.pick(ui.reach,people,v=>{ui.reach=v;C.redraw()},'Who'),' now. ',D.lnk('Try',()=>checkAgain(ui.reach))));

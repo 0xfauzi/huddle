@@ -1109,8 +1109,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(max-width:899px){.rec9 li{grid-template-columns:48px 56px minmax(0,1fr)}.rec9 li .a{grid-column:3}}
 .say.rec9n{margin-top:12px}
 /* the checks of a copy, and every check of Huddle here: the prototype's list, a rule above each */
-ul.hl9{max-width:900px}ul.hl9 li{grid-template-columns:22px minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--rule);font-size:15px;line-height:21px}
-ul.hl9 li i{margin:6px 0 0 4px}ul.hl9 li.no i{margin:8px 0 0 1px}ul.hl9 li span{font-size:14px;line-height:19px}ul.hl9 li .k{grid-column:3;grid-row:1}
+ul.hl9 li{grid-template-columns:22px minmax(0,1fr) auto;border-top:1px solid var(--rule)}
+ul.hl9 li .k{grid-column:3;grid-row:1}
 .sent2.hl9t{margin-top:22px}
 /* a folder's path is typed in mono; what to type is said in words */
 .fold9 input.f9{font:15px/21px Host,system-ui,sans-serif;margin-top:10px;max-width:420px}
