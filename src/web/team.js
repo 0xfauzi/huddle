@@ -312,7 +312,7 @@ function admit(items,o={}){const me=C.me(),W=330,P=24,list=[...items].filter(x=>
    computer's key in fours, as it is read aloud */
 const key4=k=>String(k||'').toUpperCase().replace(/(.{4})(?=.)/g,'$1 ');
 const words9=(K,who)=>{const kl=(m,isNew)=>h('span',{cls:'kl'},m.machine+' ',h('code',{cls:'mono'},key4(m.key)),isNew?h('b',{},' new since you compared'):null);
- return[h('ol',{cls:'words9 mono','aria-label':'The twelve words'},K.words.map((w,i)=>h('li',{},h('i',{'aria-hidden':'true'},String(i+1)),w))),
+ return[h('ol',{cls:'words9 mono','aria-label':'The twelve words'},K.words.map(w=>h('li',{},w))),
   h('div',{cls:'keys9'},h('div',{},h('span',{},'Yours'),h('span',{},K.mine.map(m=>kl(m)))),h('div',{},h('span',{},`${who}\u2019s`),h('span',{},K.theirs.map(m=>kl(m,m.compared===false&&K.theirs.some(x=>x.compared))))))]};
 /* ---------- the panel ---------- */
 function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S9=[],me=C.me();
