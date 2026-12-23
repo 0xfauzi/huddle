@@ -377,6 +377,8 @@ impl Daemon {
             "agents": agents,
             "not_found": checks.1,
             "service": crate::setup::service_installed(),
+            // started by a workspace's start (`huddle up` ran here), which needs no login service
+            "workspace": crate::workspace::record().is_some(),
             "since": since,
         }))
     }

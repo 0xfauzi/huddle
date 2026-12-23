@@ -260,6 +260,12 @@ fn huddle_section(daemon: &Daemon) -> Section {
     let svc = setup::service_installed();
     c.push(if svc {
         Check::ok("login service", "installed")
+    } else if crate::workspace::record().is_some() {
+        // A workspace starts Huddle itself, at each of its starts (docs/workspaces.md): no login service to want.
+        Check::info(
+            "login service",
+            &format!("not used here: this workspace's start runs `{CLI} up`, which starts Huddle"),
+        )
     } else {
         Check::problem(
             "login service",
@@ -334,17 +340,22 @@ async fn ways_to(host: &str, port: u16) -> Ways {
 }
 
 /// What to do when no way reaches `host`.
-fn unreached_todo(host: &str, ways: &Ways) -> String {
+fn unreached_todo(host: &str, port: u16, ways: &Ways) -> String {
     match &ways.proxy {
         Some((_, at, Err(e), _)) if e.starts_with("the proxy refused") => format!(
-            "the proxy {} refuses {host}: ask whoever runs it to allow {host}:443, or have the team use a relay it \
+            "the proxy {} refuses {host}: ask whoever runs it to allow {host}:{port}, or have the team use a relay it \
              allows (`{CLI} relay <url>`)",
             at.trim_start_matches("through the proxy at ")
         ),
-        Some(_) => format!("check the proxy setting and that this computer reaches {host}:443"),
+        Some(_) => format!("check the proxy setting and that this computer reaches {host}:{port}"),
+        // The computer answered, but nothing listens on the port: the relay is not running there (or on another port).
+        None if ways.direct.as_ref().is_err_and(|e| e.contains("refused")) => format!(
+            "{host} answers but nothing listens on port {port}: start the relay there again (`{CLI} relay serve`, \
+             with the team's key), or check the port"
+        ),
         None => format!(
-            "check the internet connection and any firewall for {host}:443; if the internet is reached only through \
-             a proxy, set HTTPS_PROXY where the daemon runs"
+            "check the network connection and any firewall for {host}:{port}; if the internet is reached only \
+             through a proxy, set HTTPS_PROXY where the daemon runs"
         ),
     }
 }
@@ -379,7 +390,8 @@ async fn network_section(info: Option<&DoctorInfo>, opts: &Options, tell: Tell<'
                 Check::problem(
                     "daemon's relay",
                     &format!(
-                        "on no relay ({way}): {why}. Teammates are then reached only directly (this network, a VPN)"
+                        "on no relay now: {why}. Until it is, teammates are reached only directly (the same network, \
+                         a VPN)"
                     ),
                     "see the relay lines above for why",
                 )
@@ -531,7 +543,7 @@ async fn relay_check(url: String) -> Check {
     let port = parsed.port_or_known_default().unwrap_or(443);
     let ways = ways_to(&host, port).await;
     match ways.working() {
-        None => Check::problem(&what, &format!("not reached ({})", ways.said()), &unreached_todo(&host, &ways)),
+        None => Check::problem(&what, &format!("not reached ({})", ways.said()), &unreached_todo(&host, port, &ways)),
         Some(way) => {
             let how = net::way_shown(way.as_ref());
             if net::relay_answers(&parsed, way).await {
