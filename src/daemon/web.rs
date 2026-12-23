@@ -162,6 +162,9 @@ async fn bind_again(port: u16) -> Option<tokio::net::TcpListener> {
 
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
+/// What a page was last sent of a live session (acting, bound, lost, earlier, mine, window, others act): sent again
+/// when it changes.
+type LiveSaid = (bool, bool, bool, u64, u64, bool, bool);
 
 /// The web server's state, in memory only.
 #[derive(Default)]
@@ -1476,7 +1479,7 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool, bool, u64, u64, bool, bool)> = HashMap::new();
+        let mut said: HashMap<String, LiveSaid> = HashMap::new();
         // Sessions whose end this page was sent: live again, theirs is a new run, numbered from 1 again.
         let mut over: HashSet<String> = HashSet::new();
         let mut view_hash: Option<blake3::Hash> = None;
