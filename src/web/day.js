@@ -104,11 +104,13 @@ function none(){const R=ranRows(),box=h('div',{cls:'pbox'}),sc=C.$('#scroll'),na
 S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),front=C.sv('svg',{class:'stitch2','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
  const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
  /* the message threads woven before (page.js weave), measured along their paths: a stitch's knot stands 10 px or more
-    from where a thread starts or ends, and its words stand where no thread passes */
- const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),ends=TP.flatMap(q=>[q[0],q.at(-1)]),
-  clear=(x,a,b)=>ends.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
+    from any thread (where one meets a strand above all), and its words stand where no thread passes */
+ const TP=[...cv.querySelectorAll('#threads path')].flatMap(e=>{let n=0;try{n=e.getTotalLength()}catch{}if(!(n>0))return[];const pts=[];for(let l=0;l<=n;l+=4)pts.push(e.getPointAtLength(l));pts.push(e.getPointAtLength(n));return[pts]}),near=TP.flat(),
+  clear=(x,a,b)=>near.every(e=>Math.hypot(e.x-x,e.y-a)>=10&&Math.hypot(e.x-x,e.y-b)>=10);
  for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
-  let x=Math.min(nx-6,X(mins(o.at)));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;for(let i=0;i<12&&!clear(x,a,b);i++)x-=2;
+  let x=Math.min(nx-6,X(mins(o.at)));const a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  /* a little either way, never past now nor off the strands' ends: the nearest place clear of the threads, else where it was found */
+  {const x0=x;for(let d=2;d<=12&&!clear(x,a,b);d+=2){if(x0+d<=nx-6&&clear(x0+d,a,b)){x=x0+d;break}if(clear(x0-d,a,b)){x=x0-d;break}}}
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;

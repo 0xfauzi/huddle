@@ -906,7 +906,7 @@ S.before=x=>{const name=typeof x==='string'?x:x.project,Wd=(typeof x==='object'&
  const older=h('p',{cls:'cv-older row9'},D.lnk('Last week',()=>place({period:'lastweek'})),D.lnk('The week before',()=>place({kind:'week',from:wkP.from-7*DAY})));
  if(!days.length){sec.append(h('p',{cls:'say m'},`Before today, nothing ran in ${name} in the last seven days.`),older);return sec}
  /* where the seven days went: each session's span, by its name */
- const spans=new Map();for(const x of allSessions(v)){const a2=Math.max(d7,x.first),b2=Math.min(t0,x.last);if(!(b2>a2))continue;const k=x.label||C.agentName(x.agent),q=spans.get(k)||{ms:0,people:new Set};q.ms+=b2-a2;q.people.add(x.person);spans.set(k,q)}
+ const spans=new Map();for(const x of allSessions(v)){const a2=Math.max(d7,x.first),b2=Math.min(t0,x.last);if(!(b2>a2))continue;/* a session with no name is named as Earlier names it, its agent and the end of its id: never all of them under the agent's name */const k=x.label||`${C.agentName(x.agent)} ${String(x.id||'').slice(-4).toLowerCase()}`.trim(),q=spans.get(k)||{ms:0,people:new Set};q.ms+=b2-a2;q.people.add(x.person);spans.set(k,q)}
  const hm9=ms=>{const m=Math.max(1,Math.round(ms/60000)),hh=Math.floor(m/60),r=m%60;return hh?`${hh} h${r?` ${r} min`:''}`:`${m} min`};
  const tops=[...spans].sort((x,y)=>y[1].ms-x[1].ms),t1=tops[0],whoL=q=>C.list([...q.people].sort((x,y)=>x===C.me()?-1:y===C.me()?1:0).map(W.who));
  sec.append(h('p',{cls:'say m'},'From what this computer keeps.',t1?` ${tops.length===1?'All of it':'The most'} went into ${t1[0]}: ${hm9(t1[1].ms)}, by ${whoL(t1[1])}.`:''));
