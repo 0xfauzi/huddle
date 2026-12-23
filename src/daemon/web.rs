@@ -56,7 +56,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -74,7 +74,9 @@ const WRITE_SEND: &str = "/api/write/send";
 pub const MAX_CLAIM_BODY: usize = 256;
 /// The request line and headers, at most: hyper's read buffer, which cannot be set lower than 8 KiB.
 pub const MAX_HEADER_BYTES: usize = 8 << 10;
-/// Open connections, at most (a choice). When full, the oldest that showed no secret yet is closed for a new one.
+/// Open connections, at most (a choice). When full, one with no request on it makes room for a new one: first the
+/// oldest that showed no secret yet (in a second), then the one a page left idle longest (a browser keeps several open for each
+/// window, so without that a fourth window of Huddle found no room). One with a request on it, a stream included, stays.
 pub const MAX_CONNS: usize = 32;
 /// Time to send the headers (a choice).
 pub const HEADER_SECS: u64 = 10;
@@ -276,7 +278,47 @@ struct Open {
     id: u64,
     /// A request on it was answered with success: it showed a page token, a page key or a launch code.
     proven: Arc<AtomicBool>,
+    /// Requests on it not yet answered in full (a stream counts until it ends).
+    busy: Arc<AtomicUsize>,
+    /// When a request on it last ended, in ms.
+    last: Arc<AtomicI64>,
     task: tokio::task::AbortHandle,
+}
+
+/// Held by a request and then by its answer's body: the connection is busy until the answer is sent, or dropped.
+struct Busy(Arc<AtomicUsize>, Arc<AtomicI64>);
+
+/// An answer's body that keeps its connection busy until it is sent, or dropped; its length as it was.
+struct Held {
+    inner: Body,
+    _busy: Busy,
+}
+
+impl hyper::body::Body for Held {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Bytes>, Infallible>>> {
+        std::pin::Pin::new(&mut self.get_mut().inner).poll_frame(cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        self.inner.size_hint()
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.1.store(now_ms(), Ordering::SeqCst);
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Takes a connection off the list when its task ends, or is aborted.
@@ -888,23 +930,47 @@ impl Daemon {
                 // no launch code) makes room. Only when every one did is the new one dropped.
                 let mut evicted = None;
                 if c.open.len() >= MAX_CONNS {
-                    match c.open.iter().position(|o| !o.proven.load(Ordering::SeqCst)) {
+                    // Never one with a request on it: a page's new window opens many at once, and one of those
+                    // must not make room for the next.
+                    let idle = c
+                        .open
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, o)| o.busy.load(Ordering::SeqCst) == 0)
+                        .min_by_key(|(_, o)| {
+                            let (proven, last) = (o.proven.load(Ordering::SeqCst), o.last.load(Ordering::SeqCst));
+                            // One just opened has had no time to ask: it goes last.
+                            let class = if proven {
+                                1
+                            } else if now_ms() - last > 1000 {
+                                0
+                            } else {
+                                2
+                            };
+                            (class, last)
+                        })
+                        .map(|(i, _)| i);
+                    match idle {
                         Some(i) => evicted = Some(c.open.remove(i).task),
                         None => continue,
                     }
                 }
                 c.next += 1;
                 let (id, proven) = (c.next, Arc::new(AtomicBool::new(false)));
-                let (d, conns2, p2) = (d.clone(), conns.clone(), proven.clone());
+                let (busy, last) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicI64::new(now_ms())));
+                let (d, conns2, p2, b2, l2) = (d.clone(), conns.clone(), proven.clone(), busy.clone(), last.clone());
                 let task = tokio::spawn(async move {
                     let _gone = ConnGone(conns2, id);
                     let svc = service_fn(move |req| {
                         let (d, p) = (d.clone(), p2.clone());
+                        b2.fetch_add(1, Ordering::SeqCst);
+                        let held = Busy(b2.clone(), l2.clone());
                         async move {
                             let r = d.web_handle(req, port).await;
                             if r.status().is_success() {
                                 p.store(true, Ordering::SeqCst);
                             }
+                            let r = r.map(move |inner| Held { inner, _busy: held }.boxed_unsync());
                             Ok::<_, Infallible>(r)
                         }
                     });
@@ -917,7 +983,7 @@ impl Daemon {
                         .await;
                 })
                 .abort_handle();
-                c.open.push(Open { id, proven, task });
+                c.open.push(Open { id, proven, busy, last, task });
                 drop(c);
                 if let Some(t) = evicted {
                     t.abort();
