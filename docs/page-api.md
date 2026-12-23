@@ -422,7 +422,10 @@ BLOCK = {repos,
    next,              // its first event after `to` (looked for up to a week after), else null
    busy_ms, stretches: [[from, to]], prompts, tools, by_class: {class: n}, commands: {word: n},
    edited: [[file, n]], changes: [[at, person, file]], beats: [[at, n]],
-   with: [{person, from, to, drove}]}],   // who was in a live session with its host, from this computer's marks
+   with: [{person, from, to, drove}],     // who was in a live session with its host, from this computer's marks
+   turns: [{at, end, how, source, by, prompt, reply, files: [[path, added, removed]], more_files}] | null}],
+                      // its turns in the period (the last 24; prompt and reply cut at 400 characters, 6 files a turn):
+                      // only for sessions this computer's history keeps, else null
  files: [{file, repo, by: {person: n}, total, at: [[at, person]]}], files_changed,
  overlaps: [{file, repo, at, a: {person, label, machine, at}, b: {person, label, machine, at}}],
  asked: [record rows of the project's repositories in the period: {id, at, person, where, repo, tool, summary,
@@ -433,8 +436,13 @@ BLOCK = {repos,
 
 What this computer cannot know is said, not drawn as nothing: before `kept_from` nothing is kept; after a computer's
 `heard_until` its sessions may not be here yet; a computer whose log filled (`log_full`) is known only from its
-`known_from`; `text` and `with` are only known for sessions this computer's history keeps; `messages` are only those
+`known_from`; `text`, `turns` and `with` are only known for sessions this computer's history keeps; `messages` are only those
 to or from this person's sessions (kept while `messages_kept`); `asked` only what this computer's own record holds.
+
+The page (`sum.js`) draws a day of a few people, up to three pieces of work and up to twelve turns close: its clock
+runs over the minutes in which something happened (and now, when it is near), and each kept turn's ask, what came of
+it and what it changed stand over its moment on the strand; a teammate's session that this computer does not keep the
+asks of shows when it changed what. A week whose work was all on one day is drawn as that day, and says so.
 
 Refusals (`{error}`): "A summary covers a day, a week or up to 32 days, from its start to its end.", "This computer
 is in no team yet.", "There is no project called NAME in your team.", "You are not in NAME: only its people see what

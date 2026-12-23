@@ -837,7 +837,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .end9{margin:0 0 18px;padding:14px 0 0;border-top:1.5px solid var(--ink)}.end9 p{margin:0 0 10px;font-size:15px;line-height:21px}.end9 .btns{display:flex;gap:8px}
 /* What a day or a week came to (sum.js, design/cover) */
 .cv-bar{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 28px;margin-top:26px}
-.cv-say{margin:0;font-size:19px;line-height:28px;letter-spacing:-.012em}
+.cv-say{margin:0;font-size:19px;line-height:30px;letter-spacing:-.012em}
 .cv-date{color:var(--mid)}
 .cv-steps{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;align-items:baseline}
 .cv-steps .lnk{font-size:15px;display:inline-flex;align-items:center;min-height:24px}
@@ -861,12 +861,12 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-stitch{fill:none;stroke:var(--mid);stroke-width:1.5}.cv-stitch.on{stroke:var(--ink);stroke-width:2.2}
 .cv-wait{fill:var(--ink)}
 .cv-no{stroke:var(--mid);stroke-width:2.4;stroke-linecap:round}
-.cv-brk{fill:none;stroke:var(--mid);stroke-width:1.2}
+.cv-brk{fill:none;stroke:var(--mid);stroke-width:1.5}
 .cv-frow{stroke:var(--rule);stroke-width:1}
 /* the pieces of work, named once at the left of their lane */
 .cv-ln{position:absolute;display:block;text-align:left;font-size:15px;line-height:20px;color:var(--mid);min-height:24px}
 .cv-ln .l1{display:flex;align-items:baseline;gap:0 9px}.cv-ln .l1.bl{flex-direction:column;align-items:flex-start}
-.cv-ln b{font-size:18px;line-height:24px;font-weight:600;color:var(--ink);letter-spacing:-.015em}
+.cv-ln b{font-size:18px;line-height:21px;font-weight:600;color:var(--ink);letter-spacing:-.015em}
 .cv-ln .lh{font-variant-numeric:tabular-nums;white-space:nowrap}
 .cv-ln .tk{display:block;font-size:14px;line-height:20px;margin-top:3px;text-wrap:pretty}
 .cv-ln:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
@@ -885,7 +885,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 @media(prefers-reduced-motion:reduce){.dim{transition:none}}
 /* a stitch's file, once */
 .cv-sn{position:absolute;font-size:14px;line-height:19px;color:var(--mid);pointer-events:none;z-index:1}
-.cv-sn code{display:block;font-size:13.5px;color:var(--ink)}.cv-sn.l{text-align:right}
+.cv-sn code{display:block;font-size:13.5px;line-height:18px;color:var(--ink)}.cv-sn.l{text-align:right}
 .cv-sn code,.cv-sn span{width:fit-content;background:var(--bg);box-shadow:0 0 0 2px var(--bg)}.cv-sn.l code,.cv-sn.l span{margin-left:auto}.cv-sn span{display:block}
 .cv-hit{position:absolute;border-radius:50%;z-index:2}
 .cv-hit:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
@@ -908,7 +908,7 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-ss{list-style:none;margin:0 0 6px;padding:0}.cv-ss li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:3px 0}.cv-ss p{margin:0}.cv-ss b{font-weight:600}
 .cv-dm{color:var(--mid)}
 /* under 560: who worked how long, as one sentence */
-.cv-who{margin:18px 0 0;font-size:16px;line-height:24px;color:var(--mid);max-width:60ch}.cv-who b{color:var(--ink);font-weight:600}
+.cv-who{margin:18px 0 0;font-size:16px;line-height:22px;color:var(--mid);max-width:60ch}.cv-who b{color:var(--ink);font-weight:600}
 .cv-key{margin:30px 0 0;font-size:15px;line-height:22px;color:var(--mid);max-width:74ch;text-wrap:pretty}
 /* states without lanes */
 .cv-kr{position:relative}
@@ -925,8 +925,8 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .cv-bd{position:absolute;top:0;font-size:14px;line-height:20px;color:var(--mid);text-align:left;min-height:24px;white-space:nowrap}.cv-bd:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 .cv-bd.cur{color:var(--ink);font-weight:600}
 .cv-mock{opacity:1}
-@media(max-width:899px){.cv-steps{margin-left:0;width:100%}.cv-lede{font-size:clamp(24px,4.4vw,30px)}.cv-d{margin-top:30px}}
-@media(max-width:559px){.cv-steps .lnk{min-height:44px}.cv-day{min-height:44px}.cv-ln,.cv-pp{min-height:44px}.cv-say{font-size:18px;line-height:27px}}
+@media(max-width:899px){.cv-steps{margin-left:0;width:100%}.cv-lede{font-size:clamp(24px,4.4vw,30px);line-height:1.15}.cv-d{margin-top:30px}}
+@media(max-width:559px){.cv-steps .lnk{min-height:44px}.cv-day{min-height:44px}.cv-ln,.cv-pp{min-height:44px}.cv-say{font-size:18px;line-height:30px}}
 .cv-nb.one{white-space:nowrap;min-height:30px}.cv-nb.one b{display:inline}
 .cv-det .lnk,.cv-ss .lnk{display:inline-flex;align-items:center;min-height:24px}
 @media(max-width:559px){.cv-det .lnk,.cv-ss .lnk,.cv-bs .lnk,.cv-note .lnk{min-height:44px}.cv-bd{min-height:44px}.cv-nb{min-height:44px}}
@@ -940,3 +940,14 @@ button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2p
 .tm-do{margin-left:auto;font-size:15px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;opacity:0;transition:opacity .15s}.tm-r:hover .tm-do,.tm-r:focus-within .tm-do{opacity:1}.tm-pin{stroke:none}.tm-hair{fill:none}
 .hd-in{animation:hd-in .9s cubic-bezier(.3,.7,.2,1) backwards}@keyframes hd-in{from{clip-path:inset(-60px 100% -60px -60px)}to{clip-path:inset(-60px -60px -60px -60px)}}
 @media(prefers-reduced-motion:reduce){.hd-in{animation:none!important}}
+/* sum.js: a day drawn close (two friends, one evening): each turn's ask over its moment, what came of it under it */
+.cv-tn{position:absolute;display:block;text-align:left;color:var(--ink);z-index:1}
+.cv-tn>span{display:block}
+.cv-tw{font-size:14px;line-height:20px;color:var(--mid)}.cv-tw b{font-weight:600;color:var(--ink)}
+.cv-ta{font-size:17px;line-height:24px;margin-top:2px;text-wrap:pretty}
+.cv-tc{font-size:14px;line-height:20px;color:var(--mid);margin-bottom:4px}
+.cv-tn:hover .cv-ta{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:var(--bar)}
+.cv-tr{font-size:15px;line-height:21px;color:var(--mid);margin-top:3px;text-wrap:pretty}
+.cv-tn span{overflow-wrap:anywhere}
+#cover .tm-t.st{margin-left:0}
+@media(max-width:559px){.cv-ta{font-size:16px;line-height:22px}}
