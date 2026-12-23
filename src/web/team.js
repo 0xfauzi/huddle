@@ -29,7 +29,7 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
  if(where==='me-words'&&ok){ui.meWords=s.message||null;const mw=meWords(s.message);
   if(mw&&mw.kind==='words'){ui.meWait={...mw,until:Date.now()+mw.hours*HOUR,had:new Set((T?.people.find(p=>p.me)?.machines||[]).map(m=>m.name))};ui.panel=null}else ui.panel='invite'}
  if(where==='give'&&ok)ui.given=true;
- if(where==='held'&&ok){ui.passed=s.message||'Passed on.';C.say('Passed on.')}
+ if(where==='held'&&ok){ui.passed=s.message||'Passed on.';C.say('Passed on.');HUD.rights?.personStale?.(String(ui.held?.from||'').split('/')[0]);requestAnimationFrame(()=>requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus()))}
  if(where==='held9')HUD.screens.write?.heldConfirmed?.(s);
  load();if(ui.who)loadPanel();C.redraw()};
 
@@ -39,7 +39,8 @@ const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.mi
 const sinceDay=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?'yesterday':d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'}):D.day(ms)};
 /* a session's or person's name never breaks at its hyphen */
 /* (a non-breaking hyphen: a span that may not break would also change where the headline balances its lines) */
-const nob=t=>String(t).replace(/(\S)-(?=\S)/g,'$1\u2011');
+// Hyphens of a name do not break it, unless the word is too long for a narrow line: then it breaks at a hyphen, never inside a word.
+const nob=t=>String(t).replace(/\S+/g,w=>w.length>16?w:w.replace(/(\S)-(?=\S)/g,'$1\u2011'));
 const capital=s=>s.replace(/^./,c=>c.toUpperCase());
 const NUM=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const num=n=>n<13?NUM[n]:String(n);
@@ -358,7 +359,7 @@ const words9=(K,who)=>{const kl=(m,isNew)=>h('span',{cls:'kl'},m.machine+' ',h('
 /* ---------- the panel ---------- */
 function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S9=[],me=C.me();
  if(k==='w9'||k==='h9'){const WR=HUD.screens.write;return h('aside',{id:'side9','aria-label':k==='w9'?'Write':'Held for you'},k==='w9'?WR.panel({close}):WR.heldPanel({close,change:()=>HUD.nav.place('computer')}))}
- const top=(t,as)=>{S9.push(h('button',{cls:'shut',on:close},'Close'),h('h2',{tabindex:-1},t));if(as)S9.push(h('p',{cls:'as'},as))};
+ const top=(t,as)=>{S9.push(h('button',{cls:'shut',on:close},'Close'),h('h2',{tabindex:-1,'data-k':'side9-h'},t));if(as)S9.push(h('p',{cls:'as'},as))};
  const inSince=p?`In ${T.name} since ${D.day(p.joined)}.${p.by?` ${p.by===me?'You':p.by} let ${w} in.`:''}`:'';
  if(k==='invite'){top('Invite someone','Whoever joins sees names and computers. Projects decide the rest.');
   const mp=T.people.find(q=>q.me),here=T.machine,first=q=>[...q.machines].sort((x,y)=>(x.joined||0)-(y.joined||0))[0];
@@ -386,9 +387,9 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   top('A message held for you',m?`${typed?who:`${who}\u2019s ${ag}${fs?` in ${lab(fs)}`:''}`} wrote to your ${mine} in ${s?lab(s):'your session'} at ${hm(m.at)}.`:null);
   if(m)S9.push(h('div',{cls:'held9'},C.marked(m.text||'')));
   const cd=D.code('held');
-  if(ui.passed)S9.push(D.done(ui.passed),D.row(D.btn('Close',close,'k o s')));
+  if(ui.passed)S9.push(D.done(ui.passed),D.row(D.btn('Close',close,'k o s',{'data-k':'held-close'})));
   else if(cd)S9.push(D.wcode(cd.code,`The window shows the message again. Passed on, it reaches your ${mine} as it is.`,()=>D.hide('held')));
-  else if(m)S9.push(D.say(`Held until you pass it on. Your ${mine} has not seen it.`,'m'),D.row(D.btn('Pass it on',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:true}));if(r.ok&&!r.confirm){ui.passed=r.said||'Passed on.';C.say('Passed on.');C.refetch(0);C.redraw()}}),D.btn('Refuse',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:false}));if(r.ok){ui.passed=r.said||'Refused.';C.refetch(0);C.redraw()}},'k o')));
+  else if(m)S9.push(D.say(`Held until you pass it on. Your ${mine} has not seen it.`,'m'),D.row(D.btn('Pass it on',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:true}));if(r.ok&&!r.confirm){ui.passed=r.said||'Passed on.';C.say('Passed on.');HUD.rights?.personStale?.(who);C.refetch(0);C.redraw();requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus())}}),D.btn('Refuse',async()=>{const r=await D.ask('held',API.viewAct({act:'held',id:m.id,pass:false}));if(r.ok){ui.passed=r.said||'Refused.';C.say(ui.passed);HUD.rights?.personStale?.(who);C.refetch(0);C.redraw();requestAnimationFrame(()=>C.$('#side9 [data-k="held-close"]')?.focus())}},'k o')));
   /* and how that person's agents' messages are handled here, with the word to change it */
   if(who&&who!==me&&T.people.some(q=>q.name===who&&!q.removed))HUD.rights?.teamMsgs?.(S9,who,{open:m&&!ui.passed?1:0})}
  else if(k==='compare'||k==='compared'){top(`Compare words with ${w}`,'By voice or in person.');const KY=ui.keys,cd=D.code('compare');

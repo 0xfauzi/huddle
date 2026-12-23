@@ -132,7 +132,11 @@ G.draw=(M,o)=>{
  const two=!narrow&&!big;/* a second line under each name: wide, and a team of eight or fewer */
  const stage=h('div',{cls:'tm-stage tg'});stage.style.width=Wd+'px';
  /* the prototype's measures: the names' column, now, where the strands end */
- const nameW=tiny?Math.min(104,Wd*.25):narrow?Math.min(170,Wd*.26):o.panel?Math.max(230,Wd*.3):Math.max(300,Math.min(400,Wd*.28));
+ /* (narrow, a long name takes two lines broken after a hyphen, a size smaller: the column is as wide as the longest
+    name needs for that, never three lines, which would reach the next row) */
+ const two9=n=>{const cx=G.cx??=document.createElement('canvas').getContext('2d');cx.font='600 15px Host';const w=t=>cx.measureText(t).width,p=String(n).split(/(?<=-)/);let b=w(n);for(let i=1;i<p.length;i++)b=Math.min(b,Math.max(w(p.slice(0,i).join('')),w(p.slice(i).join(''))));return b+4};
+ const need=narrow?Math.max(0,...rows.filter(n=>n!==me).map(two9)):0;
+ const nameW=tiny?Math.max(Math.min(104,Wd*.25),Math.min(need,Wd*.45)):narrow?Math.max(Math.min(170,Wd*.26),Math.min(need,Wd*.34)):o.panel?Math.max(230,Wd*.3):Math.max(300,Math.min(400,Wd*.28));
  const nameX=Wd-nameW,nowX=nameX-(tiny?14:narrow?22:34),endX=nameX-(tiny?6:14);
  /* the 13 days, or the days since a team younger than that began, each as wide as one of the 13 would be */
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);

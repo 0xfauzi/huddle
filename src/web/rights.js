@@ -477,6 +477,8 @@ const PW=()=>D.narrow()?Math.min(640,D.width()-32):352;
 const pst=w=>ui.pp[w]||(ui.pp[w]={A:null,reach:null,said:null,polSaid:null,give:null,loading:false});
 async function personLoad(w){const s=pst(w);if(s.loading)return;s.loading=true;try{s.A=await API.access(w);s.err=null}catch(e){s.err=e.message}s.loading=false;C.redraw()}
 R.personLoad=personLoad;
+/* a held message of theirs passed on or refused: how many wait is read again before it is said */
+R.personStale=w=>{const s=pst(w);s.A=null;s.stale=true};
 /* their agents' messages to yours today, from what this page already reads (GET /api/view) */
 function msgsFrom(w){const V=C.view()||{},m0=K.midnight(Date.now()),me=C.me(),mine=new Set((V.sessions||[]).filter(s=>s.person===me).map(s=>s.id));
  return(V.messages||[]).filter(m=>String(m.from||'').split('/')[0]===w&&m.at>=m0&&(mine.has(m.to_session)||String(m.to||'').split('/')[0]===me)).map(m=>({at:m.at,stage:m.stage}))}
