@@ -552,6 +552,7 @@ impl Daemon {
                 let reason = match why {
                     "take" | "take-revoke" => format!("{me} took back the driver right"),
                     "left" => format!("{person} left while driving"),
+                    "lost" => format!("the link to {person}'s computer closed while they drove"),
                     "replaced" => format!("{person} joined from another machine while driving"),
                     "grant-ended" => format!("{person}'s drive grant ended"),
                     other => format!("{person} no longer drives ({other})"),
@@ -575,6 +576,7 @@ impl Daemon {
                     n
                 }
                 "left" => format!("{person} left: you drive again"),
+                "lost" => format!("the link to {person}'s computer closed: you drive again"),
                 "replaced" => format!("{person} joined from another machine: you drive again"),
                 "grant-ended" => format!("{person}'s drive grant ended: you drive again"),
                 other => format!("{person} no longer drives ({other}): you drive again"),
@@ -600,6 +602,8 @@ impl Daemon {
         let because = match why {
             "take" | "take-revoke" => format!("{me} took back the right to drive."),
             "left" => format!("{who} left while driving: {me} drives again."),
+            // A link that closed is not someone leaving: their Huddle stopped, or the network between went.
+            "lost" => format!("{who}'s computer stopped answering: {me} drives again."),
             "replaced" => format!("{who} joined from another computer: {me} drives again."),
             // Given back by the guest (`Give back`, a drop of the grant), or taken back by this person.
             "grant-ended"
@@ -620,6 +624,7 @@ impl Daemon {
         let said = match why {
             "take" | "take-revoke" => format!("{} took back the driver right: it was not sent", self.person),
             "left" => "dropped: you left".into(),
+            "lost" => "dropped: the link between the two computers closed".into(),
             "replaced" => "dropped: you joined from another machine".into(),
             "grant-ended" => "dropped: your drive grant ended".into(),
             other => format!("dropped: {other}"),
@@ -2305,7 +2310,7 @@ mod tests {
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         w.a.joined_link_closed(&w.b.key.public(), A_LINK);
         assert!(!w.a.drives(&w.id, "bob"));
-        assert_eq!(driver_changes(&w.a).last().unwrap().1, "left");
+        assert_eq!(driver_changes(&w.a).last().unwrap().1, "lost");
         // Back in, driving, then the host view closes.
         w.a.take_join_ask(w.b.key.public(), A_LINK, w.id.clone());
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();

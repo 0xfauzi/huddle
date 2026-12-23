@@ -105,7 +105,7 @@ HUD.api={
  /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.
     The operating system is the browser's: the page runs on this computer. */
  async state(){const t=await get('/api/team');const ua=navigator.userAgentData?.platform||navigator.platform||'',os=t.os||(/mac/i.test(ua)?'mac':/win/i.test(ua)?'windows':'linux');
-  const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,people:[],mine:[],os,app:t.app??null,version:t.version||null,
+  const st={me:t.me||null,machine:t.machine||null,suggest:t.default_name||'',team:t.team?{...t.team}:null,removed:t.removed||null,people:[],mine:[],os,app:t.app??null,version:t.version||null,
    relay:t.team?.relay||null,
    /* the relay choices this Huddle takes (the relay work adds them); none listed: it takes no choice, and the page asks none */
    relays:Array.isArray(t.relay_choices)?t.relay_choices:null,

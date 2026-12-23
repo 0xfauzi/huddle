@@ -11,7 +11,7 @@ const fitName=(nm,px=22)=>{if(!nm._fit){nm._fit=1;nm.addEventListener('input',()
   /* a name shown back (the field is done with) that does not fit even at the smallest size: its whole self, on two lines, never cut */if(nm.disabled&&fs<15){const s=h('span',{cls:nm.className+' ro9',role:'textbox','aria-readonly':'true','aria-label':nm.getAttribute('aria-label')},nm.value);nm.replaceWith(s)}}})};
 const HEAD={
  first:()=>['Nobody else is here yet.','Huddle lets your team\u2019s coding agents and people work in the same sessions. Start a team and send the link, or join a team someone sent you.'],
- left:()=>ui.left.out?[`This computer is no longer in ${ui.left.team}.`,`Someone in ${ui.left.team} took it out. Start a new team, or join one with a new link.`]:[`You left ${ui.left.team}.`,ui.left.others?.length?`This computer is on its own again. ${C.list(ui.left.others)} ${ui.left.others.length===1?'is':'are'} still in ${ui.left.team}. Start a new team, or join one.`:'This computer is on its own again. Start a new team, or join one.'],
+ left:()=>ui.left.out?[`This computer is no longer in ${ui.left.team}.`,`${ui.left.by?`${ui.left.by} took it out`:`Someone in ${ui.left.team} took it out`}${ui.left.session?`, and with it this computer left ${ui.left.session.host}\u2019s session ${ui.left.session.label}`:''}. Start a new team, or join one with a new link.`]:[`You left ${ui.left.team}.`,ui.left.others?.length?`This computer is on its own again. ${C.list(ui.left.others)} ${ui.left.others.length===1?'is':'are'} still in ${ui.left.team}. Start a new team, or join one.`:'This computer is on its own again. Start a new team, or join one.'],
  name:()=>['Name the team.','Teammates see the name. This computer is the first in it.'],
  relay:()=>[`How ${ui.team} connects.`,`Most computers reach each other directly. When two cannot, a relay carries their traffic; it sees which computers connect and when, never what they say. Huddle uses no public relay: ${ui.team} stays on computers you choose.`],
  working:()=>[`Starting ${ui.team}.`,'Making the team on this computer.'],
@@ -64,9 +64,11 @@ const inOnce=(p,dur=1200)=>{const e=since();if(e>=dur||C.still.matches)return p;
 /* ---------- the restart: Huddle stops and starts again on purpose after a team is made or joined ---------- */
 /* only a restart this screen asked for (a team started or joined here) is told as one: any other is told as itself */
 S.restarting=()=>{if(!['working','joining','restart'].includes(ui.step))return false;if(ui.step!=='restart')go('restart');return true};
+/* taken out of the team: by whom, the session this computer was in then, and what was being written in it, as Huddle kept them */
+S.outLeft=(was,st)=>{const r=st?.removed&&st.removed.team===was?st.removed:null,se=r?.session||null,dr=se?C.drafts?.().find(d=>d.label===se.label&&d.host===se.host)?.text:null;return{team:was,others:[],out:true,by:r?.by||null,session:se,draft:dr||null}};
 S.resumed=async()=>{const was=HUD.state?.team?.name;let st=null;try{st=await API.state()}catch(e){}if(st){HUD.state=st;HUD.nav.setMe(st.me)}
  /* back in no team, though this page knew one and did not leave it: a teammate took this computer out */
- if(st&&!st.team&&was&&ui.from!=='left'){go('first',{left:{team:was,others:[],out:true},from:'left'});return}
+ if(st&&!st.team&&was&&ui.from!=='left'){go('first',{left:S.outLeft(was,st),from:'left'});return}
  if(ui.from==='left'){go('first');return}
  /* the team was made or joined from another window of this page: told from what is true, not from this window's steps */
  if(st?.team&&ui.from!=='start'&&ui.from!=='join'){ui.team=st.team.name;ui.read=null;ui.err=null;ui.from=null}
@@ -163,7 +165,7 @@ S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=innerW(narrow),st=HUD.state||{};
  if(S.shown!==k){const was=S.shown;S.shown=k;anim.t=performance.now();/* an answer to what was just pressed (a taken name, an old link) stays where it was pressed */if(was&&!['name-bad','taken','other','old','used','not-link','unanswered','offline'].includes(k))requestAnimationFrame(()=>{for(const e of[C.$('#scroll'),document.scrollingElement])if(e)e.scrollTop=0})}
  const tight=['done','agents-done','joined','joining'].includes(k)||(k==='restart'&&ui.from==='join'),sec=h('section',{id:'start',cls:tight?'tight':''});
  const L=(HEAD[k]||HEAD.first)();const head=ui.left&&k==='first'?HEAD.left():L;
- sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On ${ui.read?.kind==='me'||k==='joined'&&mineToo()?'a new':'this'} computer, `,h('span',{cls:'nwr9'},st.machine)):null),h('h1',{cls:'lede',tabindex:-1},...whole(head[0])),h('p',{cls:'lede2'},...whole(head[1])),['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
+ sec.append(h('p',{cls:'mark'},'Huddle',st.machine?h('span',{},`On ${ui.read?.kind==='me'||k==='joined'&&mineToo()?'a new':'this'} computer, `,h('span',{cls:'nwr9'},st.machine)):null),h('h1',{cls:'lede',tabindex:-1},...whole(head[0])),h('p',{cls:'lede2'},...whole(head[1])),/* what was being written in that session, kept to copy while this page is open */ui.left?.draft&&k==='first'?h('p',{cls:'lede2'},'What you had written there: ',h('code',{cls:'mono'},ui.left.draft)):null,['first','name','relay','paste','read','done','joined'].includes(k)?D.winNote():null);
  const dw=h('div',{id:'sdraw'});sec.append(dw);const svg=D.svg(W,440);dw.append(svg);const B=[],F=[];
  if(k==='done'||k==='agents-done')firstRun(dw,svg,B,F,W,narrow);
  else if(k==='joined'||k==='joining'||(k==='restart'&&ui.from==='join'))joinedDraw(dw,svg,B,F,W,narrow);

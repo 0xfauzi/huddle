@@ -118,8 +118,20 @@ impl Daemon {
                 "others": t.active().any(|m| m.endpoint != me),
             })
         });
+        // Taken out of a team: by whom, and the session it was in then (said on the start screen, until a new team).
+        let removed = if team.is_none() {
+            let g = self.inner.lock().unwrap();
+            g.store
+                .get(super::super::teamops::REMOVED_KEY)
+                .ok()
+                .flatten()
+                .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        } else {
+            None
+        };
         json!({
             "team": team,
+            "removed": removed,
             "me": self.person,
             "machine": self.machine,
             // In a workspace, `$USER` is the same for everyone in an image: no name is offered then, unless one was set.

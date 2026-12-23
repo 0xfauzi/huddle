@@ -162,6 +162,9 @@ async fn bind_again(port: u16) -> Option<tokio::net::TcpListener> {
 
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 type Response = hyper::Response<Body>;
+/// What a page was last sent of a live session (acting, bound, lost, earlier, mine, window, others act): sent again
+/// when it changes.
+type LiveSaid = (bool, bool, bool, u64, u64, bool, bool);
 
 /// The web server's state, in memory only.
 #[derive(Default)]
@@ -1115,6 +1118,16 @@ impl Daemon {
                 if parts.method == Method::GET && parts.uri.path() == "/" && way_in(host, port, &reach).is_none() {
                     return not_this_address(host);
                 }
+                // The page's own address typed again, or its tab copied: it opens nothing, and says so.
+                if parts.method == Method::GET && parts.uri.path() == "/claim" && s == StatusCode::METHOD_NOT_ALLOWED {
+                    return notice(
+                        s,
+                        &format!(
+                            "This address opens no page by itself: each Huddle page opens once, from Huddle, and is \
+                             not copied to another tab. Go back to the tab where your Huddle page is open. {AGAIN}"
+                        ),
+                    );
+                }
                 // A person's browser posting a launch (a reload of the page, too) is told how to open it again.
                 if parts.method == Method::POST && parts.uri.path() == "/claim" {
                     return notice(s, &format!("This page cannot open. {AGAIN}"));
@@ -1205,7 +1218,10 @@ impl Daemon {
                     Err("This page was opened once already: a Huddle page opens once, and a reload counts. AGAIN")
                 }
                 Some((None, false)) => Err("This link is too old. AGAIN"),
-                None => Err("This link is not known here. AGAIN"),
+                None => Err(
+                    "This link opens no page now: a Huddle page opens once, and a reload counts, as does a link from before \
+                     Huddle last started. AGAIN",
+                ),
             }
         };
         self.web_standing();
@@ -1490,7 +1506,9 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool, bool, u64, u64, bool)> = HashMap::new();
+        let mut said: HashMap<String, LiveSaid> = HashMap::new();
+        // Sessions whose end this page was sent: live again, theirs is a new run, numbered from 1 again.
+        let mut over: HashSet<String> = HashSet::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
         let mut ping_at = tokio::time::Instant::now();
@@ -1531,13 +1549,24 @@ impl Daemon {
             }
             let ids: HashSet<String> = self.live_ids().into_iter().collect();
             for id in &ids {
-                let from = after.get(id).copied().unwrap_or(0);
-                let Ok(page) = self.live_page(Some(conn), Some(id), from) else { continue };
+                let mut from = after.get(id).copied().unwrap_or(0);
+                let Ok(mut page) = self.live_page(Some(conn), Some(id), from) else { continue };
                 if page.role == "starting" {
                     continue;
                 }
+                // Ended, and live again (Huddle there started again, or its host went live again): sent whole.
+                if !page.ended && over.remove(id) && from > 0 {
+                    from = 0;
+                    let Ok(p) = self.live_page(Some(conn), Some(id), 0) else { continue };
+                    page = p;
+                }
+                if page.ended {
+                    over.insert(id.clone());
+                }
                 let mine = page.mine.last().map_or(0, |r| r.id);
-                let state = (page.acting, page.bound, page.lost, page.earlier, mine, page.window.is_some());
+                // (whether another page or terminal acts is part of it: a page that only watches says so at once)
+                let state =
+                    (page.acting, page.bound, page.lost, page.earlier, mine, page.window.is_some(), page.others_act);
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }
@@ -1555,6 +1584,7 @@ impl Daemon {
             for id in gone {
                 after.remove(&id);
                 said.remove(&id);
+                over.remove(&id);
                 if tx.send(line(json!({ "k": "gone", "s": id }))).await.is_err() {
                     return;
                 }

@@ -8,7 +8,7 @@ let bar=null,timer=0,planned=null,since=0,said=null;
 /* what is true on this computer about Huddle coming back, from what Huddle said of itself */
 HUD.stoppedHow=()=>{const s=HUD.state||{},os=s.os,svc=s.service;
  const by=os==='windows'?'On Windows Huddle does not start again by itself.':svc?'Huddle runs in the background here, so it starts again by itself, and this page comes back with it.':'Huddle does not run in the background here, so it does not start again by itself.';
- const open=svc&&os!=='windows'?'':s.app?(os==='windows'?' Open Huddle from the Start menu to start it again: this page comes back with it.':' Open Huddle from your applications to start it again: this page comes back with it.'):' When Huddle runs on this computer again, this page comes back with it.';return by+open};
+ const open=svc&&os!=='windows'?'':s.app?(os==='windows'?' Open Huddle from the Start menu to start it again: this page comes back with it.':' Open Huddle from your applications to start it again: this page comes back with it.'):/* nothing starts it but the person: how, the one place the page names a terminal (it starts Huddle) */' To start it again, type huddle in a terminal and press Enter: this page comes back with it.';return by+open};
 function show(title,text,o={}){bar?.remove();document.body.classList.add('stopped9');const s=D.svg(300,20);s.classList.add('hstrand');s.append(D.fibre('M3 10H160','var(--p0)',5));
  if(o.back)s.append(D.drawIn(D.fibre('M160 10H297','var(--p0)',5)));else s.append(D.fibre('M168 10H178','var(--p0)',5,{op:.45}),D.fibre('M188 10H192','var(--p0)',5,{op:.3}));
  bar=h('div',{id:'halt',role:'alert'},s,h('h2',{},title),D.say(text,'m'),o.back||o.dead||o.upd?null:D.row(D.btn('Try now',()=>look(true),'k o'),h('span',{cls:'say m'},'Looking for it every few seconds.')),o.dead?D.row(D.btn('Look again',()=>look(true),'k o')):null,o.upd?D.row(D.btn('Go on with this page',hide,'k o')):null);
@@ -32,7 +32,7 @@ function dead(){show('Huddle is back, but not for this page.','It started again 
 /* said once: a bar drawn anew every 5 s would move and take the focus each time */
 function taken(){if(bar?.dataset.taken){timer=setTimeout(look,5000);return}show('Another program now uses this page\u2019s address.','Huddle cannot come back to this page while it does. Open Huddle again to get a new page.',{dead:true});bar.dataset.taken=1;timer=setTimeout(look,5000)}
 function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.screens.start.resumed();return}
- if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:{team:was,others:[],out:true}})}}).catch(()=>{})}
+ if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:HUD.screens.start?.outLeft?.(was,st)||{team:was,others:[],out:true}})}}).catch(()=>{})}
  HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});
  /* Huddle came back as a newer build (an update while this page was open): this page is the old one, said until put away */
  const was=HUD.state?.version;API.state().then(st=>{if(!st||!was||!st.version||st.version===was)return;HUD.state={...HUD.state,version:st.version};
