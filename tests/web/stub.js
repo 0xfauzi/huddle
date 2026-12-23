@@ -180,9 +180,10 @@ function protoWorld(name, ports, o) {
   A.history = { keep_days: 30, sessions: 41, turns: 388, messages: 12, db_bytes: 212e6, snapshot_bytes: 0, oldest: nov(0) };
   A.agents = protoAgents(o.v === 'first', o.health === 'problems');
   // the folders sessions ran in: the prototype's folders (This computer) and those of payments-api (a new session)
-  const cc = []; for (const [d, [a]] of Object.entries(PR.CC_HIST)) cc.push(DEC(a, +d));
-  A.ran = [{ folder: '~/code/payments', repo: 'acme/payments', sessions: [...cc, HM('09:00'), HM('12:10')] }, { folder: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: [DEC('14:00', 10), DEC('09:30', 16), DEC('10:10', 16)] },
-    { folder: '~/work/payments-old', repo: 'acme/payments', sessions: [DEC('11:00', 9)] }, { folder: '~/code/storefront', repo: 'acme/web', sessions: [] }, { folder: '~/notes', repo: null, sessions: [] }];
+  const cc = [], ce = []; for (const [d, [a, b]] of Object.entries(PR.CC_HIST)) { cc.push(DEC(a, +d)); ce.push(DEC(b, +d)); }
+  // `ends` beside `sessions`, as the daemon sends them: each session's last event
+  A.ran = [{ folder: '~/code/payments', repo: 'acme/payments', sessions: [...cc, HM('09:04'), HM('12:20')], ends: [...ce, HM('14:19'), HM('14:02')] }, { folder: '~/code/payments-docs', repo: 'acme/payments-docs', sessions: [DEC('14:00', 10), DEC('09:30', 16), DEC('10:10', 16)], ends: [DEC('15:10', 10), DEC('10:05', 16), DEC('11:40', 16)] },
+    { folder: '~/work/payments-old', repo: 'acme/payments', sessions: [DEC('11:00', 9)], ends: [DEC('12:30', 9)] }, { folder: '~/code/storefront', repo: 'acme/web', sessions: [] }, { folder: '~/notes', repo: null, sessions: [] }];
   protoChecks(o.health === 'problems');
   W.record = PR.E.flatMap(([day, rows]) => rows.map(([tm, who, by, where, cmd, ans]) => ({ at: HM(tm, day === 'Today' ? 0 : 1), person: who, where: where.split(' in ').pop(), tool: 'Bash', agent: /Codex/.test(where) ? 'codex' : 'claude-code', summary: cmd, answer: /^Yes/.test(ans) ? 'allowed' : by === null ? 'refused' : 'timeout', by: by || (/by you/.test(ans) ? 'alice' : null), note: (ans.match(/\u201c(.*)\u201d/) || [])[1] || null })));
   W.recN = [0,1,0,3,4,2,0,0,2,3,1,4,5,0,0,3,2,4,1,2,0,0,5,3,2,4,3,0,0,1,2,3,3,2,0,0,4,5,3,2,4,0,0,2,3,5,4,3,0,4,4];
@@ -204,10 +205,12 @@ function protoWorld(name, ports, o) {
   W.messages.push({ id: 'm1', dir: 'received', from: 'dana/refund-emails', to: 'alice/retry-timeouts', body: 'The refund emails now read the retry limit from src/config.rs. Please keep the key name max_retries.', at: HM('10:05'), stage: 'held', from_session: 're', to_session: 'rt' },
     { id: 'm2', dir: 'sent', from: 'alice/retry-timeouts', to: 'eli/faster-ci', body: 'Can the build run the new retry test as well?', at: HM('13:36'), stage: 'handed_to_agent', from_session: 'rt', to_session: 'fc' });
   W.waiting.alice = [{ kind: 'held', id: 'm1', session: 'rt', from: 'dana/refund-emails', text: W.messages[0].body, at: HM('10:05') }];
+  // a call of retry-timeouts waits at the gate: bob was asked, dana holds approve but is offline (design3 offline)
+  W.gates = { alice: [{ id: 'q9', session: 'rt', text: 'Bash: git push origin retry-timeouts', at: HM('14:16'), deadline: HM('14:25'), approvers: [{ name: 'bob', online: true }, { name: 'dana', online: false, since: HM('11:40') }] }] };
   // the 13 days before today: each person's first and last activity in projects you share, and the stretch in one session with you
   const hist = ps => { for (const p of ps) for (const [d, [a, b]] of Object.entries(p.hist || {})) { const tg = p.tog?.[d]; W.hist.push({ person: p.n, start: DEC(a, +d), end: DEC(b, +d), project: 'payments-api', together: tg ? [[DEC(tg[0], +d), DEC(tg[1], +d)]] : [] }); } };
   if (o.v === 'noproj') { // alice in no project yet: her own sessions on this computer, by repository (design3's REPOS)
-    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.grants = [];
+    t.projects = []; t.gate = []; W.messages = []; W.waiting = {}; W.gates = {}; W.grants = [];
     W.sessions = PR.REPOS.flatMap((r, i) => r.today.map(([a, b], j) => ses(`r${i}${j}`, '', 'alice', 'alice-laptop', null, HM(a), b ? HM(b) : null, { live: !b, repo: r.n })));
     // the folders her sessions started in: one per repository, each start of the days before and of today
     A.ran = PR.REPOS.map(r => ({ folder: '~/code/' + r.n.split('/')[1], repo: r.n, sessions: [...Object.entries(r.hist).map(([d, [x]]) => DEC(x, +d)), ...r.today.map(([x]) => HM(x))] }));
@@ -216,13 +219,13 @@ function protoWorld(name, ports, o) {
   }
   if (o.v === 'first' || o.v === 'start') {
     t.since = HM('14:18'); t.people = [{ ...people[0], joined: HM('14:18'), machines: [{ ...people[0].machines[0], joined: HM('14:18') }] }]; t.projects = []; t.gate = [];
-    W.sessions = []; W.messages = []; W.waiting = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
+    W.sessions = []; W.messages = []; W.waiting = {}; W.gates = {}; W.grants = []; W.compared.alice = new Set(); A.ran = []; A.history = { ...A.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, oldest: null };
     if (o.v === 'start') { A.team = null; A.person = null; delete W.teams.acme; W.protoLink = PR.LINK; A.agents = agentsFor('found'); }
     return;
   }
   if (o.v === 'two') {
     t.since = HM('09:12'); t.people = [{ name: 'alice', joined: HM('09:12'), by: null, machines: [{ ...mach('alice-laptop', HM('09:12'), null), port: ports[0] }] }, { name: 'bob', joined: HM('09:40'), by: 'alice', machines: [mach('bob-studio', HM('09:40'), 'alice/alice-laptop')] }];
-    t.projects = []; t.gate = []; W.grants = []; W.messages = []; W.waiting = {}; W.compared.alice = new Set();
+    t.projects = []; t.gate = []; W.grants = []; W.messages = []; W.waiting = {}; W.gates = {}; W.compared.alice = new Set();
     const tw = ['09:44', '09:58', '10:31', '11:20', '12:05', '13:12', '13:50'].map(x => HM(x));
     W.sessions = [ses('rp', 'readme-pass', 'alice', 'alice-laptop', null, HM('09:31'), null, { live: true, text: 'Say in the readme how to run the tests.', turns: tw, acts: tw })];
     return;
@@ -529,6 +532,8 @@ function get(c, url, q) {
     case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
     case '/api/history': return c.history;
     case '/api/health': return health(c, q.peer);
+    // while it checks: twelve steps over the 3 s, as the daemon counts them (Huddle, the relay, each computer, each agent, the rest)
+    case '/api/health/progress': { if (!c.healthSince) return {}; const Q = ['is Huddle running here?', 'can this computer reach relay.acme.dev?', 'can this computer reach bob-mbp?', 'can this computer reach bob-studio?', 'can this computer reach carol-linux?', 'can this computer reach eli-laptop?', 'can this computer reach dana-desktop?', 'does Claude Code have Huddle?', 'does Codex have Huddle?', 'have the agents reached Huddle?', 'can Huddle\u2019s window open here?', 'is Huddle\u2019s folder in order?'], done = Math.min(11, Math.floor((Date.now() - c.healthSince) / 250)); return { done, all: 12, now: Q[done] }; }
     case '/api/projects': return { projects: t.projects.filter(p => !p.archived && p.people.includes(P)).map(p => ({ id: p.name, name: p.name, repos: p.repos, people: Object.fromEntries(p.people.map(n => [n, active(person(t, n) || { machines: [] }).map(m => m.name)])), admins: p.admins, owner: p.owner, mine: true, left_out: p.left_out, keys: {} })), repos_seen_here: ['acme/payments', 'acme/billing', 'acme/web', `acme/${BAD}`] };
     case '/api/gate': return { on: c.gate_here, policies: (t?.gate || []).map(g => ({ project: g.project, name: g.project, rules: g.rules, approvers: g.approvers, wait_secs: g.wait_secs, hash: 'x' })), spec: null, settings: [] };
     case '/api/approvals': return { inbound: [], outbound: [] };
@@ -749,7 +754,7 @@ function serve(port) {
         const r = req.method === 'POST' ? (u.pathname.startsWith('/api/team/') && u.pathname !== '/api/team/days' ? teamPost(c, u.pathname.slice(10), JSON.parse(body || '{}')) : post(c, u.pathname, JSON.parse(body || '{}'))) : get(c, u.pathname, q);
         if (r == null) { res.writeHead(404); return res.end(); }
         // checking again takes a moment, as the daemon's checks do (it reaches teammates' computers): the page shows it checking
-        if (u.pathname === '/api/health' && (c.healthAsked = (c.healthAsked || 0) + 1) > 1) return setTimeout(() => json(r), 1500);
+        if (u.pathname === '/api/health' && (c.healthAsked = (c.healthAsked || 0) + 1) > 1) { c.healthSince = Date.now(); return setTimeout(() => { c.healthSince = null; json(r); }, 3000); }
         return json(r);
       } catch (e) { console.error(e); res.writeHead(500); res.end(); }
     });

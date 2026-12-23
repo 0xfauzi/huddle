@@ -42,16 +42,23 @@ G.lanes=(r,keep=new Set())=>{const evs=[],ever=new Set(r.members.map(m=>m.name))
   if(i===evs.length-1||evs[i+1][0]!==t)kf.push([t,{...pos}])});
  return{kf,at:{...last,...pos}}};
 
+/* left a session because their computer went away (stopped, asleep, gone from the network): they left within two
+   minutes of when Huddle last saw them and are still away. They stay on their row beside the session, and their strand
+   stops where they were, with the ring of away, never a curve back to a row */
+G.wentAway=(m,p)=>!!(m.left&&p&&!p.online&&!p.removed&&p.last!=null&&m.left>=p.last-2*MIN);
+/* someone who came in just now, after you (the team's founder is never new to the one who joined them), with no
+   session yet and none shared with anyone today */
+G.fresh=(M,p)=>{const mj=M.people.find(q=>q.me)?.joined||0;return!p.me&&!p.removed&&!!p.joined&&p.joined>=M.now-15*MIN&&p.joined>mj&&!p.solos.length&&!M.ropes.some(r=>r.members.some(m=>m.name===p.name))};
 /* who is where at now: the order of rows, and the groups that order makes */
 G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=new Set(),groups=[],big=M.people.length>BIG;
  const ropes=[...M.ropes].sort((a,b)=>(b.members.some(m=>m.name===me)?1:0)-(a.members.some(m=>m.name===me)?1:0)||a.start-b.start);
- for(const r of ropes){const stays=m=>!m.left||(by[m.name]?.removed&&m.left>=by[m.name].removed-MIN&&m.left>=K.midnight(M.now));
+ for(const r of ropes){const stays=m=>!m.left||G.wentAway(m,by[m.name])||(by[m.name]?.removed&&m.left>=by[m.name].removed-MIN&&m.left>=K.midnight(M.now));
   const keep=new Set(r.members.filter(m=>m.left&&stays(m)).map(m=>m.name)),L=G.lanes(r,keep);
   /* the rows of the session are its slots at the end, top to bottom */
   const names=r.members.filter(m=>stays(m)&&by[m.name]&&!used.has(m.name)).map(m=>m.name).sort((a,b)=>(L.at[a]??99)-(L.at[b]??99));
   names.forEach(n=>used.add(n));if(names.length)groups.push({kind:'rope',rope:r,names})}
  if(!used.has(me)&&by[me]){groups.unshift({kind:'one',names:[me]});used.add(me)}
- const fresh=p=>!p.me&&!p.removed&&p.joined&&p.joined>=M.now-15*MIN&&!p.solos.length;
+ const fresh=p=>G.fresh(M,p);
  const rest=M.people.filter(p=>!used.has(p.name)&&!p.removed&&!fresh(p));
  const alone=rest.filter(p=>p.solos.some(s=>s.end==null)).sort((a,b)=>a.solos.find(s=>s.end==null).start-b.solos.find(s=>s.end==null).start);
  const today=rest.filter(p=>!alone.includes(p)&&p.solos.length);
@@ -92,21 +99,31 @@ G.order=(M,me)=>{const by=Object.fromEntries(M.people.map(p=>[p.name,p])),used=n
  return out};
 
 /* A young team's clock (its first three days): the team's own days, from its first moment to now, each day from 08:00
-   (the first from when the team began) to midnight, with a fine line in each night. Nothing is drawn where nothing was. */
+   (the first from when the team began) to midnight, with a fine line in each night. Nothing is drawn where nothing was.
+   Today's part starts at the day's first work (the team's start, a join, a session) a little before it, so that a team
+   begun minutes ago has its few minutes across the page, a clock of minutes; and when there was work today, today
+   takes at least half the width, however long the days before it were. */
 G.young=(M,nowX,tiny)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),start=Math.min(...M.people.map(p=>p.joined)),segs=[];
+ const evs=[...M.people.map(p=>p.joined),...M.people.flatMap(p=>p.solos.map(s=>s.start)),...M.ropes.map(r=>r.start)].filter(t=>t&&t>=Math.max(m0,start)&&t<now);
+ /* (only you, and nothing done yet: the prototype's first minutes, a short strand on today's hour) */
+ const some=M.people.length>1||M.people.some(p=>p.solos.length)||M.ropes.length;
  for(let d=K.midnight(start);d<=m0;d=K.midnight(d+30*HOUR)){const first=d===K.midnight(start),today=d===m0;
   /* the first day from the hour the team began (the prototype's: 14:00 for a team begun at 14:18) */
   let a=first?Math.floor(start/HOUR)*HOUR:d+8*HOUR;for(const p of M.people)for(const r of p.hist||[])for(const[f]of r||[])if(f>=d&&f<a&&f>=start)a=Math.floor(f/HOUR)*HOUR;
-  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-20*60000),b])}/* (never shorter than 20 minutes) */
- const GAP=tiny?16:26,H=segs.reduce((v,[a,b])=>v+(b-a),0),k=(nowX-GAP*(segs.length-1))/H,xs=[];let x=0;for(const[a,b]of segs){xs.push(x);x+=(b-a)*k+GAP}
- const gaps=xs.slice(1).map(v=>v-GAP/2);
- const X=ms=>{if(ms<=segs[0][0])return 0;for(let i=0;i<segs.length;i++){const[a,b]=segs[i];if(ms<=b)return ms>=a?xs[i]+(ms-a)*k:gaps[i-1];}return nowX};
- return{x0:0,x1:nowX,now,days:K.days(now),cell:[],histW:0,gapW:0,tx0:0,nowX,gx:null,T0:segs[0][0],X,XD:X,XA:X,segs,xs,gaps,k}};
+  if(today&&evs.length&&some){const e=Math.min(...evs);if(e<a)a=Math.floor(e/HOUR)*HOUR;if(e-a>(now-a)*.16)a=Math.max(a,K.lead(e,now))}
+  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-(some?10000:20*60000)),b])}/* (never shorter than ten seconds; twenty minutes while nothing is done) */
+ const GAP=tiny?16:26,room=nowX-GAP*(segs.length-1),tl=segs.length-1,Ht=segs[tl][1]-segs[tl][0],Hp=segs.slice(0,tl).reduce((v,[a,b])=>v+(b-a),0);
+ const wT=tl&&evs.length?Math.max(room*Ht/(Ht+Hp),room*.5):room*Ht/(Ht+Hp),ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
+ const gaps=xs.slice(1).map(v=>v-GAP/2),k=ks[tl];
+ const X=ms=>{if(ms<=segs[0][0])return 0;for(let i=0;i<segs.length;i++){const[a,b]=segs[i];if(ms<=b)return ms>=a?xs[i]+(ms-a)*ks[i]:gaps[i-1];}return nowX};
+ return{x0:0,x1:nowX,now,days:K.days(now),cell:[],histW:0,gapW:0,tx0:0,nowX,gx:null,T0:segs[0][0],X,XD:X,XA:X,segs,xs,gaps,k,ks,some}};
 G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
- const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al,b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl},t),x,4))};
+ const ind=matchMedia('(max-width:899px)').matches?0:26;/* (a first label stands 26 px in, as the prototype's "9 Dec": page.css .st) */
+ const lab=(x,t,cl,w)=>{const al=/st/.test(cl)?0:/en/.test(cl)?1:.5,a=x-w*al+(/st/.test(cl)?ind:0),b=a+w;if(placed.some(([p,q])=>a<q+6&&b>p-6))return;placed.push([a,b]);ax.append(D.at(h('span',{cls:'tm-t '+cl},t),x,4))};
  const wd=t=>t.length*(/\d/.test(t)?7.6:8.6)+4;lab(c.nowX,hm(c.now),'now',wd('00:00'));
  c.segs.forEach(([a,b],i)=>{const d=K.midnight(a),n=Math.round((m0-d)/86400000),t=n===0?'Today':n===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long'});lab(c.xs[i],t,'st',wd(t))});
- const step=c.k*3600000<(tiny?40:56)?2:1;c.segs.forEach(([a,b])=>{for(let t=Math.ceil(a/3600000/step)*3600000*step;t<b;t+=step*3600000){const x=c.X(t);if(t-a<3600000*.6||c.nowX-x<(tiny?34:52))continue;lab(x,hm(t),'',wd('00:00'))}})};
+ c.segs.forEach(([a,b],i)=>{const pxh=c.ks[i]*3600000,st=pxh<(tiny?40:56)&&pxh*.5<(tiny?64:112)?2*3600000:c.some?K.step(pxh,tiny):3600000,o0=new Date(a).getTimezoneOffset()*60000;
+  for(let t=Math.ceil((a-o0)/st)*st+o0;t<b;t+=st){const x=c.X(t);if(t-a<Math.min(3600000*.6,(b-a)*.12)||c.nowX-x<(tiny?34:52)||hm(t)===hm(c.now))continue;lab(x,hm(t),'',wd('00:00'))}})};
 G.shown=new Set();/* the newcomers whose thread has been drawn in */
 G.draw=(M,o)=>{
  const Wd=o.width,narrow=o.narrow,tiny=o.tiny,me=C.me(),by=Object.fromEntries(M.people.map(p=>[p.name,p])),big=M.people.length>BIG;
@@ -120,7 +137,7 @@ G.draw=(M,o)=>{
  const nd=M.from?K.days(M.now).filter(d=>d.end>M.from).length:13,full=tiny?Wd*.27:narrow?Wd*.24:Math.min(380,Wd*.25);
  const histW=!M.young&&nd&&M.people.some(p=>p.hist.some(Boolean))?Math.round(full*Math.min(1,Math.max(nd,2.5)/13)):0,gapW=histW?(tiny?10:narrow?16:30):0;
  const starts=[];for(const p of M.people)for(const s of p.solos)starts.push(s.start);for(const r of M.ropes)starts.push(r.start);
- const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts),from:M.from}),X=c.X,todayX0=c.tx0;
+ const c=M.young?G.young(M,nowX,tiny):K.make(0,nowX,{now:M.now,hist:histW,gap:gapW,t0:o.t0??M.t0??K.first(M.now,starts),from:M.from,tiny}),X=c.X,todayX0=c.tx0;
 
  /* ---- rows: one even pitch; a word over a group that is set apart ---- */
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
@@ -128,7 +145,7 @@ G.draw=(M,o)=>{
  groups.forEach((g,gi)=>{
   if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?30:40)])}
   else if(gi&&g.kind==='rope')y+=narrow?24:40;/* room for the session's name over it */
-  for(const n of g.names){Y[n]=y;y+=P}});
+  for(const n of g.names){Y[n]=y;y+=P+(!big&&Array.isArray(by[n]?.say?.x)?(nameW<360?(narrow?30:39):narrow?14:18):0);if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (a second line of words under a name, as your other computer's: room for it) */
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gDrv=sv('g',{}),gTop=sv('g',{});svg.append(gBack,gHair,gMid,gDrv,gTop);
@@ -144,7 +161,7 @@ G.draw=(M,o)=>{
  /* ---- each session with more than one person: a braid between its people's rows (draw.js D.braid) ---- */
  const R={},span={};/* span: name -> the stretches of their strand a braid draws */
  for(const r of M.ropes){const gr=groups.find(g=>g.kind==='rope'&&g.rope===r);
-  const keep=new Set(r.members.filter(m=>m.left&&by[m.name]?.removed&&m.left>=by[m.name].removed-MIN).map(m=>m.name)),L=G.lanes(r,keep);
+  const keep=new Set(r.members.filter(m=>m.left&&by[m.name]?.removed&&m.left>=by[m.name].removed-MIN).map(m=>m.name)),L=G.lanes(r,new Set([...keep,...r.members.filter(m=>G.wentAway(m,by[m.name])).map(m=>m.name)]));
   const mem=r.members.filter(m=>Y[m.name]!=null);if(!mem.length)continue;
   /* a slot that is a row at now lies on that row; one in between lies between them; one beyond, a row further */
   const known={};for(const n of gr?gr.names:[])if(L.at[n]!=null&&Y[n]!=null)known[L.at[n]]=Y[n];
@@ -152,10 +169,14 @@ G.draw=(M,o)=>{
   const ks=Object.keys(known).map(Number).sort((a,b)=>a-b);
   const lane=s=>{if(known[s]!=null)return known[s];let lo=null,hi=null;for(const k of ks){if(k<s)lo=k;else if(hi==null)hi=k}
    if(lo!=null&&hi!=null)return known[lo]+(known[hi]-known[lo])*(s-lo)/(hi-lo);return lo!=null?known[lo]+(s-lo)*P:known[hi]-(hi-s)*P};
-  const members=mem.map(m=>{const n=m.name,p=by[n],rem=keep.has(n)||p.removed&&!m.left;
+  /* (taken out while in it: their strand ends there; a session that had ended before ends as for anyone) */
+  const members=mem.map(m=>{const n=m.name,p=by[n],rem=keep.has(n)||p.removed&&!m.left&&(r.end==null||r.end>=p.removed-MIN);
    const away=!rem&&!m.left&&r.end==null&&!p.online&&p.last!=null?Math.max(todayX0,c.XA(p.last)):null;
-   return{name:n,from:Math.max(todayX0,X(n===r.host?r.start:m.joined)),to:rem?null:m.left?X(m.left):r.end!=null?X(r.end):null,
-    stop:rem&&p.removed?Math.min(nowX,c.XA(p.removed)):away,row:Y[n]}});
+   let to=rem?null:m.left?X(m.left):r.end!=null?X(r.end):null,stop=rem&&p.removed?Math.min(nowX,c.XA(p.removed)):away;
+   /* left so near now that the curve back to their row would run on past now into the names (a computer stopped,
+      so it left the session as it went away): the strand stops there instead, flat, and away is said with a ring */
+   if(m.left&&!rem&&to!=null&&(to>endX-JW||G.wentAway(m,p))){stop=Math.min(to,nowX);to=null}
+   return{name:n,from:Math.max(todayX0,X(n===r.host?r.start:m.joined)),to,stop,row:Y[n]}});
   const B=D.braid({start:X(r.start),end:endX,now:nowX,members,drive:r.drive.filter(d=>Y[d[1]]!=null).map(([t,n])=>[X(t),n]),
    lanes:L.kf.map(([t,ln])=>[X(t),Object.fromEntries(Object.entries(ln).filter(([n])=>Y[n]!=null))]),turns:(r.turns||[]).map(X)},
    {lane,M:MH,drive:BG,in:TH,cross:Math.min(MH.cross,P*.42),join:JW});
@@ -183,7 +204,10 @@ G.draw=(M,o)=>{
   if(!histW&&M.young)p.hist.forEach(r=>{for(const[f,t]of r||[]){if(f<c.T0)continue;const a=X(f),b=Math.max(X(t),a+HW);gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+1])}});
   if(histW)p.hist.forEach((r,i)=>{if(!r)return;for(const[f,t]of r){if(xl!=null&&c.XD(f)>xl)continue;const a=Math.max(c.XD(f),xs),b=Math.max(c.XD(t),a+HW*.9);
     gMid.append(...D.pill(a,b,yh,n,{M:MH,h:HW}));obs.push([a-1,yh-HW/2-1,b+1,yh+HW/2+4])}
-   for(const[f,t]of p.tog[i]||[]){const a=Math.max(c.XD(f),xs),b=Math.min(c.XD(t),xl??1e9);if(b-a<2)continue;gMid.append(D.under(a,b,yh,{M:MH,h:HW,me}))}});
+   /* the line of your colour under it: at least 3 px, so that a short hour together is seen at 400 too (the
+      prototype's rule), and never past the bead's own end */
+   const pe=r.length?Math.max(...r.map(([f,t])=>{const a=Math.max(c.XD(f),xs);return Math.max(c.XD(t),a+HW*.9)})):1e9;
+   for(const[f,t]of p.tog[i]||[]){let a=Math.max(c.XD(f),xs);const b=Math.min(Math.max(Math.min(c.XD(t),xl??1e9),a+3),pe);if(b-a<3)a=b-3;/* (an afternoon together on a phone: the last 3 px of the bead) */if(b<xs+3)continue;gMid.append(D.under(a,b,yh,{M:MH,h:HW,me}))}});
   if(fresh){strand[n]=[];continue}/* someone who has just joined: their thread comes from whoever let them in (below) */
   /* today: a hair that swells over each session's work; your own session is the full thick band */
   const pts=[],x0=Math.max(xs,todayX0-ramp);
@@ -209,7 +233,8 @@ G.draw=(M,o)=>{
   if(mine)for(const s of p.solos){const a=X(s.start)+ramp,b=Math.min(s.end!=null?X(s.end):nowX,nowX)-3;let last=-1e9;for(const t of s.turns||[]){const x=X(t);if(x<a||x>b||x-last<3.5||cut.some(([u,v])=>x>u&&x<v))continue;gTop.append(D.turn(x,yh,BG,{M:MH}));last=x}}
   /* away where they began (joined and last seen the same day): the ring alone stands there, no pin fused into it */
   const ringOnPin=xl!=null&&xj>0&&xl-xs<2*MH.ring+MH.ringW+3;
-  if(xl!=null){const aw=D.away(Math.max(xl,xs+(ringOnPin?0:4)),yh,n,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
+  /* (where a braid ends at last seen, the braid says away: one ring, one grey hair) */
+  if(xl!=null&&!(span[n]||[]).some(([,b])=>b>=xl-6)){const aw=D.away(Math.max(xl,xs+(ringOnPin?0:4)),yh,n,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}
   if(xr!=null&&!(span[n]||[]).length)gTop.append(D.cut(xr,yh,{half:9}));
   if(xj>0&&!ringOnPin)gTop.append(D.pin(xs,yh,n,{M:MH}));
   /* a computer let in since you compared words: a black bar on the day it came */
@@ -217,7 +242,7 @@ G.draw=(M,o)=>{
  /* taken out while in a session: the braid's strand ends flat where they were taken out, with a bar */
  for(const id in R){const{B,members}=R[id];for(const m of members)if(m.stop!=null&&by[m.name].removed){const e=D.cut(m.stop,B.laneY(m.name,m.stop),{half:9});if(o.flash==='out')e.classList.add('tg-cutin');gTop.append(e)}
   /* in a session and away: the ring where Huddle last saw them, a grey hair on to their name */
-  for(const m of members)if(m.stop!=null&&!by[m.name].removed){const yy=B.laneY(m.name,m.stop),aw=D.away(m.stop,yy,m.name,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}}
+  for(const m of members)if(m.stop!=null&&!by[m.name].removed&&!by[m.name].online){const yy=B.laneY(m.name,m.stop),aw=D.away(m.stop,yy,m.name,{M:MH,to:endX}),ring=aw.pop();gHair.append(...aw);gTop.append(ring)}}
 
  /* ---- someone who has just joined: their thread leaves the strand of whoever let them in, at now, comes down to
     their row and runs to their name (the prototype's team-joined) ---- */
@@ -266,13 +291,15 @@ G.draw=(M,o)=>{
 
  /* ---- names of sessions: a braid's above where it begins, large; a strand's just above where it begins ---- */
  const labs=[];
- const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
+ /* with a panel open a big title shows its name alone, where the name stands with its line under it (the prototype's) */
+ const lineGap=s=>o.panel&&s.text&&!narrow?21:0;
+ const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow&&!o.panel?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
   D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;if(big2)e.dataset.big='1';return e};
- if(!tiny)for(const id in R){const{r,B}=R[id],x=X(r.start),yy=B.laneY(r.host,x+1);const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)}
+ if(!tiny)for(const id in R){const{r,B,members}=R[id],x=X(r.start),on=members.filter(m=>m.from<nowX),hn=on.some(m=>m.name===r.host)?r.host:on[0]?.name;if(hn==null)continue;const yy=B.laneY(hn,x+1);/* (the host may have no row here: taken out, or not shown; a clock set back may put the session after now) */const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)-lineGap(r)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
  /* (a session followed closely on the same strand by another of the same name is named once, by the later) */
  if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(p.solos.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
-  if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5);continue}
+  if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5)-lineGap(s);continue}
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */
@@ -282,7 +309,7 @@ G.draw=(M,o)=>{
  rows.forEach(n=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
   const r=D.who(n,narrow?'':s.d||'',{off,x:two?s.x:null,xb:s.xb,xl:s.xl,act:!narrow&&s.act?s.act:null,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',R[ropeOfName(n)]?'rope':'',n===rows[rows.length-1]?'last':''].filter(Boolean).join(' ')});
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
-  D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
+  if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
  function ropeOfName(n){for(const id in R)if(R[id].members.some(m=>m.name===n))return id;return null}
 
  /* ---- every word keeps clear of the ink ---- */
@@ -299,6 +326,9 @@ G.draw=(M,o)=>{
      along the strand; a braid's name may take two lines to find a clear stretch; else it is left out */
   for(const lb of labs){const r=lb.getBoundingClientRect(),x0=r.left-sb.left,b=lb.querySelector('b'),sp=lb.querySelector('span'),xe=Math.min(nowX-6,+lb.dataset.xe||nowX-6);let ok=false;
    const scan=(w,y0,y1,from)=>{for(let x=from;x+w<=xe;x+=6)if(free(x-3,y0,x+w+3,y1))return x;return null};
+   /* a braid's ask under its name only where it stands on one line: where the drawing is narrower than the ask (a
+      panel open), the name stands alone, as in the prototype, and the ask shows on hover or focus */
+   if(lb.dataset.big&&sp){lb.style.maxWidth=Math.max(120,nowX-x0-8)+'px';const lh=parseFloat(getComputedStyle(sp).lineHeight);if(sp.offsetHeight>lh*1.5){lb.classList.add('lone');lb.dataset.bot=+lb.dataset.bot-lh}}/* (alone, the name keeps its height over the strand: the line's room stays air) */
    if(lb.dataset.big){for(const mw of[nowX-x0-8,420,320,240]){lb.style.maxWidth=Math.max(120,mw)+'px';lb.style.left=x0+'px';const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth;lb.style.top=y0+'px';
      const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true;break}}
     if(!ok&&sp){sp.remove();const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth;lb.style.top=y0+'px';const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true}}}
@@ -317,7 +347,9 @@ G.draw=(M,o)=>{
   const said=new Set();/* a file several stitches share is named once, beside the first that has room */
   for(const f of fileLabs){if(said.has(f.file))continue;const t=D.stitchWords(f.file,f.n>2?`changed by all ${['','','two','three','four','five','six','seven','eight'][f.n]||f.n}`:'changed by both');stage.append(t);
    const gaps=[];for(let g=f.y2-P/2;g>f.y1;g-=P)gaps.push(g);gaps.push((f.y1+f.y2)/2,f.y2+P/2,f.y1-P/2);let done=false;
-   for(const one of[P<60,true]){t.classList.toggle('one',one);const w=t.offsetWidth,hh=t.offsetHeight;
+   /* two lines where a gap is tall enough; else one; else the file's name alone, as the prototype's src/cache.ts
+      between rows 39 px apart; left out only where not even that fits */
+   for(const form of[...(P<60?[]:['two']),'one','file']){t.classList.toggle('one',form!=='two');if(form==='file')t.querySelector('span+span')?.remove();const w=t.offsetWidth,hh=t.offsetHeight;
     out:for(const g of gaps)for(const side of[1,-1]){const x0=side>0?f.x+10:f.x-10-w;if(x0<todayX0||x0+w>nowX-4||g-hh/2<axisH)continue;
      if(free(x0-4,g-hh/2-3,x0+w+4,g+hh/2+3)){D.at(t,x0,g);if(side<0)t.classList.add('lft');done=true;break out}}if(done)break}
    if(!done)t.remove();else{said.add(f.file);const q=t.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}}};
@@ -329,11 +361,19 @@ G.draw=(M,o)=>{
    you share; your colour under it where you were in one session together. o.labels false: the beads alone, for a row
    under a shared header (T.daysHead). */
 const W3=['S','M','T','W','T','F','S'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const stripClock=(W,now,from,soFar)=>{const days=K.days(now).filter(d=>!from||d.end>from),m0=K.midnight(now),units=days.reduce((s,d)=>s+(d.wk?.5:1),0)+1.4,u=W/units,cell=[];let x=0;
+const stripClock=(W,now,from,soFar,firsts=[])=>{const days=K.days(now).filter(d=>!from||d.end>from),m0=K.midnight(now),units=days.reduce((s,d)=>s+(d.wk?.5:1),0)+1.4,u=W/units,cell=[];let x=0;
+ /* today's cell, as far as today has gone: from 06:00, or from the hour today's first work began when that was
+    earlier (a session since 04:58 seen at 05:00), and when that work is minutes old, from where it stands two thirds
+    across, so that today's pill is drawn where it is and not clamped onto the cell's edge */
+ const H6=m0+6*3600000,e=Math.min(...firsts.filter(t=>t>=m0&&t<now));let td0=Math.max(m0,Math.min(H6,isFinite(e)?Math.floor((e-m0)/3600000)*3600000+m0:H6,Math.floor((now-3600000-m0)/3600000)*3600000+m0));
+ if(isFinite(e)&&e>td0+(now-td0)*2/3)td0=Math.max(td0,Math.min(3*e-2*now,now-4*60000));
+ /* a team begun today has no day before to show: today's cell is the whole strip, from just before the team's first
+    moment, as the Team drawing's clock of a young team has it (never two thirds of empty hair before a pill) */
+ if(!days.length&&from&&from>=m0&&from<now)td0=Math.max(m0,from-Math.max(10000,(now-from)*.03));
  for(const d of days){const w=(d.wk?.5:1)*u;cell.push([x,x+w]);x+=w}cell.push([x,W]);
  const all=[...days,{at:m0,end:m0+86400000,today:true}];
  /* by the moment alone (i is not needed): a day before the first one shown sits at its left edge */
- const XD=(_,ms)=>{let i=all.findIndex(d=>ms<d.end);if(i<0)i=all.length-1;if(ms<all[0].at)return 0;const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),t0=all[i].at+6*3600000,span=soFar&&all[i].today?Math.max(3600000,now-t0):16*3600000,v=Math.max(0,Math.min(1,(ms-t0)/span));return a+pad+(b-a-2*pad)*v};
+ const XD=(_,ms)=>{let i=all.findIndex(d=>ms<d.end);if(i<0)i=all.length-1;if(ms<all[0].at)return 0;const[a,b]=cell[i],pad=Math.min(1.5,(b-a)/6),t0=soFar&&all[i].today?td0:all[i].at+6*3600000,span=soFar&&all[i].today?Math.max(4*60000,now-t0):16*3600000,v=Math.max(0,Math.min(1,(ms-t0)/span));return a+pad+(b-a-2*pad)*v};
  return{days:all,cell,XD}};
 T.daysHead=(W,now,o={})=>{const c=stripClock(W,now,o.from),s=sv('svg',{width:W,height:o.h||36,'aria-hidden':'true',class:'tm-days tm-dh'}),placed=[];
  const put=(x,t,y,cls,al)=>{const w=t.length*(cls.includes('wd')?6.4:7.2);const l=al==='end'?x-w:al==='middle'?x-w/2:x;if(placed.some(([a,b,yy])=>yy===y&&l<b+4&&l+w>a-4))return false;placed.push([l,l+w,y]);const e=sv('text',{x,y,class:'tm-dl '+cls,'text-anchor':al||'start'});e.textContent=t;s.append(e);return true};
@@ -346,19 +386,24 @@ T.daysHead=(W,now,o={})=>{const c=stripClock(W,now,o.from),s=sv('svg',{width:W,h
  return s};
 /* o.named: as a person's panel has it (design3 daysStrip): the first day and the Mondays named under the beads, and
    Today; no ticks between the days; today's cell runs from 06:00 to now, so that today's work reaches Today */
-T.strip=(p,W,now,o={})=>{const c=stripClock(W,now,o.from,!!o.named),named=!!o.named,labels=o.labels!==false&&!named,H=named?62:labels?66:16,y=named?20:labels?12:8;
+T.strip=(p,W,now,o={})=>{const c=stripClock(W,now,o.from,!!o.named,[...(p.solos||[]).map(x=>x.start),p.joined||0]),named=!!o.named,labels=o.labels!==false&&!named,H=named?62:labels?66:16,y=named?20:labels?12:8;
  const s=sv('svg',{width:W,height:H,'aria-hidden':'true',class:'tm-days'}),col=D.col(p.name),me=C.me();
  /* midnights: fine ticks, so that each day can be told from the next */
  if(!named)for(let i=1;i<c.cell.length;i++)s.append(sv('line',{x1:c.cell[i][0],x2:c.cell[i][0],y1:y-7,y2:y+7,class:'tm-dt'}));
  const j=p.joined||0,ji=c.days.findIndex(d=>j<d.end),x0=j>c.days[0].at&&ji>=0?c.XD(ji,j):0;
  const xr=p.removed?c.XD(c.days.findIndex(d=>p.removed<d.end),p.removed):W;
- if(x0)s.append(D.pin(x0,y,p.name,{r:2.6}));
  s.append(D.hair(x0,xr,y,p.name,{w:1.25}));
  const bead=(i,f,t)=>{const a=Math.max(c.XD(i,f),x0);s.append(...D.pill(a,Math.max(c.XD(i,t),a+6),y,p.name,{h:8}))};
  p.hist.forEach((r,i)=>{for(const[f,t]of r||[])bead(i,f,t);
   for(const[f,t]of p.tog[i]||[])s.append(D.under(c.XD(i,f),c.XD(i,t),y,{h:8,gap:2,me}))});
  /* today: the sessions of today, as beads over their hours; nothing drawn for being online */
- const ti=c.days.length-1;for(const x of p.solos||[])bead(ti,x.start,x.end??now);
+ /* (one pill for what lies together: a session and the time in another's session at the same hours are one stretch
+    of work, never a dot fused into a pill; what is still on reaches now, where the hair ends) */
+ const ti=c.days.length-1,tl=(p.solos||[]).map(x=>[Math.max(x.start,c.days[ti].at),x.end??now]).filter(([f,t])=>t>=c.days[ti].at).sort((u,v)=>u[0]-v[0]),mg=[];
+ for(const[f,t]of tl){const L=mg[mg.length-1];if(L&&c.XD(ti,f)-Math.max(c.XD(ti,L[1]),c.XD(ti,L[0])+6)<9)L[1]=Math.max(L[1],t);else mg.push([f,t])}
+ for(const[f,t]of mg){if(t>=now-60000&&!p.removed){const a=Math.max(c.XD(ti,f),x0);s.append(...D.pill(Math.min(a,W-8),W,y,p.name,{h:8}))}else bead(ti,f,t)}
+ /* the dot where their strand begins, unless a pill begins right there (one shape, never a dot fused into a pill) */
+ if(x0&&!mg.some(([f])=>Math.abs(Math.max(c.XD(ti,f),x0)-x0)<8))s.append(D.pin(x0,y,p.name,{r:2.6}));
  if(labels){const hd=T.daysHead(W,now,{from:o.from}),g=sv('g',{transform:`translate(0 ${y+12})`});g.append(...hd.childNodes);s.append(g)}
  if(named){const DW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],n=c.days.length-1,tx=c.cell[n][0],put=(x,t,cls,al)=>{const e=sv('text',{x,y:54,class:'tm-dl'+(cls?' '+cls:''),'text-anchor':al||'start'});e.textContent=t;s.append(e)};
   c.days.forEach((d,i)=>{if(i===n)return;const g=new Date(d.at),[a,b]=c.cell[i],pad=Math.min(1.5,(b-a)/6)+(b-a)*.1;if(i===0||(g.getDay()===1&&a<tx-70&&a-c.cell[0][0]>70))put(a+pad,`${DW[g.getDay()]} ${g.getDate()}`)});

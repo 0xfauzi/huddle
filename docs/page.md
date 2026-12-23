@@ -232,9 +232,10 @@ in a repository no project of this person's (shared with its owner) lists appear
 - `GET /api/view`: each session also has `overlaps: [{file, session, person, at}]`: for each file another person's
   session also changed (`also_changing`), that session's activity id, its person, and when the overlap was found (the
   later of the two changes); only where this person may see the other session. At most 50 a session.
-- `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms]}]` and `since`: each folder this computer's
+- `GET /api/folders`: also `ran: [{folder, repo, sessions: [start ms], ends: [last event ms]}]` and `since`: each folder this computer's
   sessions ran in (those of `sessions_ran_in`, and those known from the activity log), with the repository its events
-  name (`null` outside a git repository) and when each of its sessions in the last 14 days started. The folder is kept
+  name (`null` outside a git repository) and when each of its sessions in the last 14 days started (`sessions`) and had
+  its last event (`ends`, in the same order). The folder is kept
   with the session's activity id from this version on (`activity_sessions.cwd`, on this computer only); a session
   only its hooks knew, from before, has no folder and is not here.
 - `GET /api/team`: also `window: {ok, why}` (whether Huddle's window can open on this computer now, from the check

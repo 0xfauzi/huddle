@@ -7,7 +7,7 @@
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.day=S;
 let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
-const ui={ns:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
+const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b]=await Promise.all([API.projects(),API.state().catch(()=>null)]);PJ=a;if(b)HUD.state=b}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
 S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();C.refetch(100)};
@@ -20,10 +20,15 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  if(P.loose)return;
  const vp=C.view().projects.find(p=>p.name===P.name);
  const who=C.$('#who',V);if(who){const open=C.side()?.p9===P.name;who.append(h('li',{cls:'p9repo'},D.lnk(vp?.repos?.length?vp.repos.join(', '):'The project',()=>open?C.closeSide():C.openSide({p9:P.name}),{'aria-expanded':String(!!open),'aria-label':`The project ${P.name}: people, repositories, rules`})))}
- const past=C.$('#past',V);const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);
- const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);past?V.insertBefore(wk,past):V.append(wk);
+ /* a day where nothing ran says so with one Start a session, which opens this row (as design3's made project) */
+ const empty=!C.$('#cv',V),past=C.$('#past',V),put=e=>past?V.insertBefore(e,past):V.append(e);
+ /* This week stays when the seven days had work (sum.js gives nothing when they had none) */const week9=()=>{const wk=HUD.screens.sum?.before?HUD.screens.sum.before(P.name):week(P);if(wk)put(wk)};
+ if(empty&&!ui.nsOpen[P.name]){week9();return}if(empty)C.$('.none .row9',V)?.remove();
+ const ns=newSession(P,g);put(ns);fit(ns);week9();
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
 
+/* the row's words stand where the drawing puts them (absolute): the block grows to hold them, so the hairline under it comes after its last word */
+function fit(sec){const t=sec.getBoundingClientRect().top,end=Math.max(0,...[...sec.children].map(e=>e.getBoundingClientRect().bottom-t)),hh=sec.getBoundingClientRect().height;if(end+22>hh)sec.style.paddingBottom=parseFloat(getComputedStyle(sec).paddingBottom)+end+22-hh+'px'}
 /* ---------- your repositories on this computer ---------- */
 /* Each repository your sessions ran in (or a folder outside one), as a thread of your own on the Team clock: a bead
    over the hours of each of the 13 days before today with sessions, and today's sessions as stretches of the strand.
@@ -37,7 +42,7 @@ function ranRows(){if(!RAN||RAN.at<Date.now()-60000&&!RAN.loading){const keep=RA
  const mine=(V.projects||[]).filter(p=>p.people.some(q=>q.me)),by=new Map();
  const row=k=>{if(!by.has(k))by.set(k,{n:k,past:[],today:[],starts:[],last:0});return by.get(k)};
  for(const f of RAN.F.ran||[]){const r=row(f.repo||f.folder);if(!f.repo)r.folder=true;
-  for(const s of f.sessions||[]){r.starts.push(s);r.last=Math.max(r.last,s);if(s>=from&&s<m0){const e=E.find(x=>near(x.start,s));r.past.push([s,e?.end??s+40*60000])}}}
+  (f.sessions||[]).forEach((s,i)=>{r.starts.push(s);r.last=Math.max(r.last,s);if(s>=from&&s<m0){/* as long as it ran: its last event (`ends`), else the day's record, else 40 minutes */const e=E.find(x=>near(x.start,s)),z=f.ends?.[i];r.past.push([s,z>s?z:e?.end??s+40*60000])}})}
  for(const s of T){const r=row(s.repo);r.today.push([s.start,s.end??null,s]);r.last=Math.max(r.last,s.end??now);if(!r.starts.some(x=>near(x,s.start)))r.starts.push(s.start)}
  const rows=[...by.values()].filter(r=>r.starts.length).map(r=>{const pj=mine.filter(p=>(p.repos||[]).includes(r.n)).map(p=>p.name);return{...r,count:r.starts.length,c:`${C.plural(r.starts.length,'session')} here${pj.length?', in '+C.list(pj):''}`,pj}}).sort((a,b)=>b.last-a.last);
  return{rows:rows.slice(0,8),more:Math.max(0,rows.length-8)}}
@@ -50,8 +55,12 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
  const ty=i=>y0+i*P+(narrow?18:0);
  const draw=()=>{gM.replaceChildren();gT.replaceChildren();
   rows.forEach((r,i)=>{const y=ty(i),on=mode!=='project'||r.on,op=on?{}:{col:'var(--bar)'},HW=on?7:4;
-   gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:r.today.map(([a,b])=>({a:c.X(a),b:b==null?null:c.X(b)}))}).els);
-   for(const[a,b]of r.past){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
+   /* as agreed (design3 repoDraw): today is one run, from the first of today's sessions to the last one's end (or now,
+      while one runs); each past day is one bead over the hours its sessions took, first start to last end */
+   const run=r.today.length?[{a:c.X(Math.min(...r.today.map(t=>t[0]))),b:r.today.some(t=>t[1]==null)?null:c.X(Math.max(...r.today.map(t=>t[1])))}]:[];
+   gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:run}).els);
+   const days=new Map();for(const[a,b]of r.past){const k=new Date(a).toDateString(),d=days.get(k);days.set(k,d?[Math.min(d[0],a),Math.max(d[1],b)]:[a,b])}
+   for(const[a,b]of days.values()){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
    if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
   if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
@@ -88,11 +97,18 @@ S.stitch=(cv,L,X,Y,k,mins,nx)=>{const WL=[],seen=new Set,W=parseFloat(cv.style.w
   /* the one file changed in two sessions: draw.js's grey thread with a grey knot on each strand (THEME 2) */
   const[h0,l0,k1,k2]=D.stitch(x,a,b,{M:D.M('wide',k)});svg.append(h0,l0);front.append(k1,k2);
   const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
-  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x]);n++}
+  const lab=D.stitchWords(C.base(o.file),'changed in both');lab.title=said;lab.style.left=x+10+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);WL.push([lab,x,a,b,h0,l0]);n++}
  if(n){cv.prepend(svg);cv.append(front)}/* the thread behind the strands, its knots on them */;
  /* its words never stand on a session's words: on the left of the thread where the right is taken */
  const box=e=>e.getBoundingClientRect(),hit=(u,v)=>u.left<v.right&&v.left<u.right&&u.top<v.bottom&&v.top<u.bottom,lbs=[...cv.querySelectorAll('.lb>*,.en')].map(box);
- for(const[lab,x]of WL)if(lbs.some(r=>hit(box(lab),r))){lab.classList.add('lft');lab.style.left='';lab.style.right=W-x+10+'px'}};
+ /* the grey thread never runs through a session's words: it breaks there, a little paper either side */
+ const cvb=box(cv);for(const[lab,x,a,b,h0,l0]of WL){const gaps=lbs.filter(r=>r.left-4<=cvb.left+x&&cvb.left+x<=r.right+4).map(r=>[r.top-cvb.top-4,r.bottom-cvb.top+4]).filter(([u,v])=>v>a&&u<b).sort((p,q)=>p[0]-q[0]);
+  if(!gaps.length)continue;let y=a,d='';for(const[u,v]of gaps){if(u>y)d+=`M${x} ${y}V${u}`;y=Math.max(y,v)}if(y<b)d+=`M${x} ${y}V${b}`;h0.setAttribute('d',d||`M${x} ${a}`);l0.setAttribute('d',d||`M${x} ${a}`)}
+ /* nor out of the day: where neither side is free along the thread, the knots and the thread say it alone */
+ const cb=box(cv),free=l=>{const r=box(l);return r.left>=cb.left&&r.right<=cb.right&&!lbs.some(q=>hit(r,q))};
+ for(const[lab,x,a,b]of WL){if(free(lab))continue;let ok=false;
+  for(const y of[(a+b)/2,a+(b-a)/3,b-(b-a)/3]){for(const lft of[false,true]){lab.classList.toggle('lft',lft);lab.style.top=y+'px';lab.style.left=lft?'':x+10+'px';lab.style.right=lft?W-x+10+'px':'';if(free(lab)){ok=true;break}}if(ok)break}
+  if(!ok)lab.remove()}};
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{if(HUD.rights?.project)return HUD.rights.project(P,sm,{proj,gate,refresh:loadP,error:()=>PJ?.error,seen:()=>PJ?.repos_seen||[]});const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
@@ -137,12 +153,13 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  const pend=D.code('gate')&&ui.gatePend||null;if(pend)Object.assign(g,pend);
  const apw=apwOf(g.approvers),WT=[[30,'30 seconds'],[120,'2 minutes'],[300,'5 minutes'],[540,'9 minutes']];
  /* every tool call keeps the rules there were, so Huddle sees it asks no less and sets it at once */
- const send=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP()})};
+ const send=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code and the sentence it changes stay in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
  const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
  const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]} wait for ${apw} to say yes, up to ${wt}.`);
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
- return[s,cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null,
-  h('p',{cls:'say m'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
+ const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
+ return[s,wc,
+  h('p',{cls:'say m g9n'},can?'Stricter rules apply at once. Looser ones ask in Huddle\u2019s window. ':'',PJ.gate_here?'On this computer the rules are on. ':'On this computer the rules are off. ',cdH?null:D.lnk(PJ.gate_here?'Turn them off here':'Turn them on here',()=>D.ask('gate-here',API.gateHere(!PJ.gate_here)).then(r=>{if(r.ok&&!r.confirm)loadP()}))),cdH?D.wcode(cdH.code,'Calls on this computer would run without asking anyone.',()=>D.hide('gate-here')):null]}
 
 /* ---------- a new session, and the folder it starts in ---------- */
 /* As design3's ?p9=new-session: one more row of the day. Its words stand where a session's name stands, right beside
@@ -154,7 +171,9 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
  const repos=P.repos||V.projects?.find(p=>p.name===P.name)?.repos||[],off=RAN.F.off||[];
  const E=(V.earlier||[]).filter(e=>e.person===me),T=(V.sessions||[]).filter(s=>s.person===me&&s.mine);
  const rows=(RAN.F.ran||[]).filter(f=>f.repo&&repos.includes(f.repo)&&!off.includes(f.folder)).map(f=>{const ss=f.sessions||[],last=Math.max(0,...ss),r={n:f.folder,repo:f.repo,past:[],today:[],starts:ss,last};
-  for(const t of ss){if(t>=from&&t<m0){const e=E.find(x=>near(x.start,t));r.past.push([t,e?.end??t+40*60000])}else if(t>=m0){const x=T.find(q=>near(q.start,t));r.today.push([t,x?.end??(x?null:t+20*60000),x])}}
+  /* each session as long as it ran: its last event (`ends`, from the daemon), else the day's record; today, a session
+     still on the page runs to its end, or to now while it runs */
+  ss.forEach((t,i)=>{const z=f.ends?.[i]>t?f.ends[i]:null;if(t>=from&&t<m0){const e=E.find(x=>near(x.start,t));r.past.push([t,z??e?.end??t+40*60000])}else if(t>=m0){const x=T.find(q=>near(q.start,t));r.today.push([t,x?x.end??null:z??t+20*60000,x])}});
   r.c=`${C.plural(ss.length,'session')}${last&&last<m0?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
  return{rows}}
 function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
@@ -165,13 +184,14 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:()=>{ui.picking=fold?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
-  h('small',{},codex?'Codex starts on its own, not from the page: start it in this folder, and its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
+  h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
-  !codex&&!cd?h('small',{},'Codex starts on its own, not from the page: start it in the folder, and its session shows here.'):null);
+  !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
  if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
- else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-190)}px;top:104px;width:${Math.min(330,w-nx+190)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-460)}px;top:124px;width:${Math.min(460,nx)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ /* with a panel open the day's right column is under it: Start it and its note stand side by side under the line, the note on two lines */if(side&&!sm)act.classList.add('side');
  if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab,act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
  if(fold)sec.append(folderList(P,st,FR,{w,nx,sm}));
@@ -231,7 +251,7 @@ S.gateWait=w0=>{const ap=w0.approvers||[],pol=(PJ?.projects||[]).find(p=>p.peopl
  const cmd=String(w0.text).replace(/^Bash: /,'').split('\n')[0];
  /* the one named first cannot answer: ask one who can, on their own Huddle page */
  const ask=first&&off.some(a=>a.name===first)&&on[0]&&HUD.screens.write?.toPerson?on[0].name:null,proj=(PJ?.projects||[]).find(p=>C.view()?.sessions?.find(s=>s.id===w0.session)?.projects?.includes(p.name))?.name;
- return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`))):null]};
+ return[h('span',{cls:'gw9h'},first?`Waits for ${first}\u2019s approval`:'Waits for approval'),h('span',{cls:'mono'},C.marked(cmd)),h('span',{cls:'gw9'},said),ask?h('span',{cls:'gw9a'},D.btn(`Ask ${ask}`,()=>HUD.screens.write.toPerson(ask,proj,`Could you approve ${cmd.slice(0,80)}? It waits for an answer${w0.deadline?` until ${C.hm(w0.deadline)}`:''}.`),'k s o')):null]};
 
 /* ---------- make a project ---------- */
 const NP={name:'',repos:new Set(),typed:'',err:null};
@@ -261,5 +281,5 @@ async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.t
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
 S.newProject=()=>HUD.nav.place('newproj');
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
-S.startHere=P=>{ui.scrollNs=true;C.redraw()};
+S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;C.redraw()};
 }

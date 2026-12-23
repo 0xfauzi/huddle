@@ -133,12 +133,13 @@ S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=innerW(narrow),st=HUD.state||{};
  svg.append(...B,...F);D.mount(sec)};
 
 function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','read','not-link','old','used','taken','other','offline','unanswered','name-bad'].includes(k),choose=k==='first',startPath=['name','working','restart','fail'].includes(k);
- const LF=!!(ui.left&&choose),sp=narrow&&startPath,ch=narrow&&choose,y0=narrow?(joinish?110:200):150,fx=sp?W*.33:ch?(LF?W*.45:W*.36):narrow?W*.08:W*.34,ex=sp?W*.45:ch?(LF?W*.56:W*.5):narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
+ const LF=!!(ui.left&&choose),sp=narrow&&startPath,ch=narrow&&choose,y0=narrow?(joinish?110:200):150,fx=sp?W*.33:ch?(LF?W*.46:W*.36):narrow?W*.08:W*.34,ex=sp?W*.45:ch?W*.5:narrow?W*.2:W*.47,yu=y0-(narrow?70:100),yd=y0+(narrow?70:100);
  /* After leaving: the team you left stays behind, faded, a line for each of its people in their colours, and this
     computer's strand rises out of them and runs level at the name's row to the fork, as on the first screen; the name
-    and its caption stand on that level strand, right of the faded lines (wide), or over them (narrow, the lines lie
-    under the caption). Nothing crosses a word. */
- const lp=LF?(ui.left.people||[]).slice(0,4):[],xb=LF?(narrow?Math.round(W*.3):150):0,xn=LF?(narrow?36:xb+120):0;
+    and its caption stand on that level strand, right of the faded lines. On a phone there is no room for the rise
+    under the caption: the strand comes level out of the middle of the faded lines, and the fork stays where the first
+    screen has it, so its words keep to one line. Nothing crosses a word. */
+ const lp=LF?(ui.left.people||[]).slice(0,4):[],xb=LF?(narrow?18:150):0,xn=LF?(narrow?26:xb+120):0;
  /* who you are: typed where your name will stand, on your strand; what it is for under the strand, clear of its branches */
  /* words for another computer of one person's: the name is theirs and stands fixed */
  const own=joinish&&ui.read?.kind==='me';
@@ -146,8 +147,8 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
   const cap=own?[h('span',{},`Your name in ${ui.read.team||'the team'}.`),' ',h('span',{},'This computer joins as you.')]:[h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.')];
   const nw=narrow?(joinish?W*.62-20:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9 on9'+(narrow&&!joinish?' wr':'')},nm,h('span',{cls:'cap'},...cap)),xn,y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
  if(LF){const n=lp.length,gap=narrow?9:12;
-  if(narrow){/* under the caption: your strand on top, rising at the left edge into the name's row */const ys=y0+70;lp.forEach((p,i)=>B.push(D.fibre(`M0 ${ys+(i+1)*gap}H${xb}`,D.col(p),3,{op:.3})));
-   B.push(D.fibre(`M2 ${ys}`+D.curve(2,ys,xn-6,y0,.5).replace(/^M[^C]*/,'')+`H${fx}`,col,8))}
+  if(narrow){/* left of the name: your strand level out of the middle of theirs */const s0=Math.floor(n/2);
+   lp.forEach((p,i)=>B.push(D.fibre(`M0 ${y0+(i<s0?i-s0:i-s0+1)*gap}H${xb}`,D.col(p),3,{op:.3})));B.push(D.fibre(`M2 ${y0}H${fx}`,col,8))}
   else{/* left of the name: your strand in the middle of theirs, leaving them level, then rising to the name's row */const s0=Math.floor(n/2),ys=y0+30+s0*gap;
    lp.forEach((p,i)=>B.push(D.fibre(`M0 ${y0+30+(i<s0?i:i+1)*gap}H${xb}`,D.col(p),3,{op:.3})));
    B.push(D.fibre(`M2 ${ys}H${xb}`+D.curve(xb,ys,xn-16,y0,.55).replace(/^M[^C]*/,'')+`H${fx}`,col,8))}}
@@ -327,7 +328,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
   /* the agents' fibres fall into the trunk nested, never crossing: a lower row turns and lands one step further left,
      so each curve stays above and right of the ones under it (the same curve, shifted). One that has a step left ends
      in an open ring on its own curve, short of the trunk. */
-  const fib=rows.map((r,i)=>({r,y:ys[i]})).filter(f=>f.r.a.on),gs=narrow?14:18;
+  const fib=rows.map((r,i)=>({r,y:ys[i]})).filter(f=>f.r.a.on),gs=18;
   fib.forEach(f=>{f.x0=(m?f.r.nb.querySelector('b').offsetWidth:f.r.a.name.length*12)+18});
   let xb=narrow?W*.76:Math.min(xlW+20,xj-160);fib.forEach((f,j)=>{xb=Math.max(xb,f.x0+(narrow?20:40)+j*gs)});
   fib.forEach((f,j)=>{const a=f.r.a,y=f.y,x0=f.x0,xl=xb-j*gs,xe=xj-j*gs,dx=(xe-xl)*.6,P=[[xl,y],[xl+dx,y],[xe-dx,yS],[xe,yS]];
