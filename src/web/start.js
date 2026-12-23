@@ -6,6 +6,8 @@
 const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const ui={relay:null,relayAddr:null,relayUrl:'',relayTest:null,relayMsg:null,step:'first',name:'',team:'',text:'',read:null,err:null,agents:null,service:true,link:null,words:null,tried:null,joinName:'',left:null,from:null,machine:''};
 const S={};HUD.screens.start=S;
+/* a name wider than its place before the fork: set a little smaller, down to 15 px, so no letter is cut, also as it is typed; past that it scrolls while typed and its end gives way to an ellipsis */
+const fitName=(nm,px=22)=>{if(!nm._fit){nm._fit=1;nm.addEventListener('input',()=>fitName(nm,px))}requestAnimationFrame(()=>{if(!nm.isConnected)return;nm.style.fontSize='';nm.style.height='';const cs=getComputedStyle(nm),c=fitName.c||(fitName.c=document.createElement('canvas').getContext('2d'));c.font=cs.font;/* the letters' own width: scrollWidth rounds, and a name a pixel too wide still loses its end */const t=nm.value||nm.placeholder||'',sw=c.measureText(t).width+(parseFloat(cs.letterSpacing)||0)*t.length,w=nm.clientWidth-2,ht=nm.offsetHeight;if(sw>w){nm.style.height=ht+'px';nm.style.fontSize=Math.max(15,Math.floor(px*w/sw*10)/10)+'px'}})};
 const HEAD={
  first:()=>['Nobody else is here yet.','Huddle lets your team\u2019s coding agents and people work in the same sessions. Start a team and send the link, or join a team someone sent you.'],
  left:()=>ui.left.out?[`This computer is no longer in ${ui.left.team}.`,`Someone in ${ui.left.team} took it out. Start a new team, or join one with a new link.`]:[`You left ${ui.left.team}.`,ui.left.others?.length?`This computer is on its own again. ${C.list(ui.left.others)} ${ui.left.others.length===1?'is':'are'} still in ${ui.left.team}. Start a new team, or join one.`:'This computer is on its own again. Start a new team, or join one.'],
@@ -130,7 +132,7 @@ async function join(leave){const name=(ui.read.kind==='me'?ui.read.name:ui.joinN
 /* the drawing's width: the page's, inside its own margins as they stand */
 const innerW=narrow=>{const p=C.$('#p9'),cs=p&&getComputedStyle(p),w=p&&p.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);return w>200?Math.floor(w):D.width()-(narrow?32:56)};
 /* a computer's name (alice-studio-2) is never broken at its hyphens: each hyphenated word of a heading keeps whole */
-const whole=t=>typeof t!=='string'?[t]:t.split(/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)/).map((x,i)=>i%2?h('span',{cls:'nwr9'},x):x).filter(x=>x!=='');
+const whole=t=>typeof t!=='string'?[t]:t.split(/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)/).map((x,i)=>i%2&&x.length<=18?h('span',{cls:'nwr9'},x):x).filter(x=>x!=='');/* (a long name, as a team name of 32 letters can be, breaks after its hyphens rather than run out of the page) */
 S.draw=()=>{const k=ui.step,narrow=D.narrow(),W=innerW(narrow),st=HUD.state||{};
  /* a new step is a new page: it opens at its top, not where the button of the step before was pressed */
  if(S.shown!==k){const was=S.shown;S.shown=k;anim.t=performance.now();/* an answer to what was just pressed (a taken name, an old link) stays where it was pressed */if(was&&!['name-bad','taken','other','old','used','not-link','unanswered','offline'].includes(k))requestAnimationFrame(()=>{for(const e of[C.$('#scroll'),document.scrollingElement])if(e)e.scrollTop=0})}
@@ -159,7 +161,7 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
  const own=joinish&&ui.read?.kind==='me';
  if(choose||startPath||joinish){const nm=D.field('mid','Your name',{value:own?ui.read.name:k==='taken'?ui.err.name:ui.name||HUD.state?.suggest||'',input:v=>{ui.name=v;ui.joinName=v},max:32});if(startPath&&k!=='name'||k==='taken'||own)nm.disabled=true;
   const cap=own?[h('span',{},`Your name in ${ui.read.team||'the team'}.`),' ',h('span',{},'This computer joins as you.')]:[h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.')];
-  const nw=narrow?(joinish?W*.62-20:LF?W*.46:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9'+(LF?' lf9':' on9')+(narrow&&!joinish&&!LF?' wr':'')},nm,h('span',{cls:'cap'},...cap)),xn,LF?0:y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me)}
+  const nw=narrow?(joinish?W*.62-20:LF?W*.46:fx-10-xn):Math.min(fx-30-xn,320),me=D.at(h('div',{cls:'me9'+(LF?' lf9':' on9')+(narrow&&!joinish&&!LF?' wr':'')},nm,h('span',{cls:'cap'},...cap)),xn,LF?0:y0-42,{w:nw});me.style.setProperty('--mine',col);dw.append(me);fitName(nm)}
  if(LF){const n=lp.length,gap=narrow?9:12;
   const s0=Math.floor(n/2),ys=ybT+s0*gapL,xs=narrow?14:40,xe=narrow?Math.min(xb-10,xs+120):xs+230,d=`M4 ${ys}H${xs}`+D.curve(xs,ys,xe,y0,.55).replace(/^M[^C]*/,'')+`H${fx}`;
   lp.forEach((p,i)=>B.push(D.fibre(`M0 ${ybT+(i<s0?i:i+1)*gapL}H${xb}`,D.col(p),narrow?2.4:3,{op:.3})));
@@ -178,7 +180,7 @@ function fork(dw,svg,B,F,W,narrow){const k=ui.step,col=mine(),joinish=['paste','
   /* the other way, while it can still be taken: its words stand where it ends */if(k==='name')B.unshift(D.fibre(dn,'var(--life)',1.5));
   /* the field ends inside the page's margin, as the team's filled field on the relay step does */
   const fw=Math.min(520,W-ex-40),f=D.at(h('div',{cls:'step9'}),ex+28,yu-BIG(),{w:fw});f.style.setProperty('--mine',col);
-  const tn=D.field('big','Team name',{placeholder:'Team name',value:ui.team,input:v=>{ui.team=v},enter:toRelay,max:32});if(k!=='name')tn.disabled=true;else tn.dataset.first=1;f.append(tn);
+  const tn=D.field('big','Team name',{placeholder:'Team name',value:ui.team,input:v=>{ui.team=v},enter:toRelay,max:32});if(k!=='name')tn.disabled=true;else tn.dataset.first=1;f.append(tn);fitName(tn,30);
   if(k==='name'){f.append(ui.err?D.bad(ui.err.msg):null,D.row(D.btn(HUD.state?.relays?'Next':'Start the team',toRelay)));
    /* the other way stays where its branch ends */
    dw.append(D.at(D.lnk('Join a team instead',()=>go('paste',{err:null})),ex+22,yd-10))}
@@ -211,9 +213,9 @@ function relayStep(dw,svg,B,F,W,narrow){const col=mine(),team=ui.team.trim();
  /* as on the step before: your name on your strand, which rises into the team's name; the way not taken fades down */
  const y0=narrow?200:150,fx=narrow?W*.28:W*.34,ex=narrow?W*.46:W*.47,yu=y0-(narrow?70:100);
  const nm=D.field('mid','Your name',{value:ui.name||HUD.state?.suggest||''});nm.disabled=true;
- const me=D.at(h('div',{cls:'me9 on9'+(narrow?' wr':'')},nm,h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),0,y0-42,{w:narrow?fx-10:Math.min(fx-30,320)});me.style.setProperty('--mine',col);dw.append(me);
+ const me=D.at(h('div',{cls:'me9 on9'+(narrow?' wr':'')},nm,h('span',{cls:'cap'},h('span',{},'Your name.'),' ',h('span',{},'Teammates see it.'))),0,y0-42,{w:narrow?fx-10:Math.min(fx-30,320)});me.style.setProperty('--mine',col);dw.append(me);fitName(nm);
  B.push(D.sweep(-2,y0,fx,ex+4,yu,null,{col,w1:2}),D.fibre(`M${ex+3} ${yu}H${ex+30}`,col,2));
- const tf=D.at(h('div',{cls:'step9'}),ex+28,yu-BIG(),{w:Math.min(640,W-ex-40)});tf.style.setProperty('--mine',col);const tn=D.field('big','Team name',{value:team});tn.disabled=true;tf.append(tn);dw.append(tf);
+ const tf=D.at(h('div',{cls:'step9'}),ex+28,yu-BIG(),{w:Math.min(640,W-ex-40)});tf.style.setProperty('--mine',col);const tn=D.field('big','Team name',{value:team});tn.disabled=true;tf.append(tn);dw.append(tf);fitName(tn,30);
  /* the four ways under the team's name (narrow: under the drawing), the team's strand bending down into them */
  const xt=narrow?-28:ex,yl=narrow?y0+80:yu;
  const box=D.at(h('div',{cls:'ra9'}),xt+28,yl+30,{w:narrow?W:Math.min(640,W-ex-40)});dw.append(box);box.style.setProperty('--mine',col);
@@ -387,7 +389,7 @@ function firstRun(dw,svg,B,F,W,narrow){const col=mine(),done=ui.step==='agents-d
    if(ring){g.append(D.halo(d,8,20),D.fibre(d,col,3));gf.append(D.ring(ring[0],ring[1],col,{r:5}))}
    else if(done||a.state==='connected'){g.append(D.halo(d,8,20),done&&m?inOnce(D.fibre(d,col,4)):D.fibre(d,col,4))}
    else g.append(D.halo(d,5,20),D.fibre(d,cd?col:'var(--bar)',cd?1.6:1.4))});
-  g.append(D.fibre(`M6 ${yS}H${W-4}`,col,6));gf.append(D.pin(6,yS,null,{r:5,col}));pn.style.top=yS-22+'px';
+  g.append(D.fibre(`M6 ${yS}H${W-4}`,col,6));gf.append(D.pin(6,yS,null,{r:5,col}));pn.style.top=yS-22+'px';/* a long team name: when and where go under it, so the label stays inside the page and clear of the lines coming down to the strand */requestAnimationFrame(()=>{if(pn.isConnected&&pn.offsetLeft+pn.offsetWidth>W-150){pn.classList.add('two');pn.style.top=yS-12+'px'}});
   let yN=yS+(narrow?70:96);/* each branch leaves the trunk at a joint of its own, never on another: the one that goes deepest (Someone else)
      leaves first, each one above it a step further right, so the curves nest and never cross */
   const nB=joined.length+1,x1b=narrow&&nB>1?14:x1,stB=nB>1?Math.min(24,(xr-6-x1b)*.5/(nB-1)):0,jx=r=>x1b+(nB-1-r)*stB;

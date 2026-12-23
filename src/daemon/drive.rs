@@ -475,12 +475,12 @@ impl Daemon {
         let Some(b) = self.back_to_host(&id, if revoke { "take-revoke" } else { "take" }, true) else {
             return Ok(format!("You drive {label} already: nobody else may send prompts into it."));
         };
-        let mut out = format!(
-            "You drive {} again: {} can no longer send prompts into it. {} waiting prompt(s) dropped.",
-            b.label,
-            b.person,
-            b.dropped.len()
-        );
+        let mut out = format!("You drive {} again: {} can no longer send prompts into it.", b.label, b.person);
+        match b.dropped.len() {
+            0 => {}
+            1 => out.push_str(" One waiting prompt was dropped."),
+            n => out.push_str(&format!(" {n} waiting prompts were dropped.")),
+        }
         if revoke {
             let said = self.grant_revoke(Some(b.grant.clone()), None, None, false)?;
             out.push('\n');
@@ -1829,7 +1829,7 @@ mod tests {
         let out = w.a.take(None, false).unwrap();
         assert!(
             out.starts_with(
-                "You drive web-1 again: bob can no longer send prompts into it. 2 waiting prompt(s) dropped."
+                "You drive web-1 again: bob can no longer send prompts into it. 2 waiting prompts were dropped."
             ),
             "{out}"
         );
@@ -1871,7 +1871,7 @@ mod tests {
         pass_now(&w, "bob", w.b.key.public(), false).unwrap();
         let g = drive_grant(&w);
         let out = w.a.take(None, true).unwrap();
-        assert!(out.contains("0 waiting prompt(s) dropped"), "{out}");
+        assert!(out.contains("can no longer send prompts into it.") && !out.contains("dropped"), "{out}");
         let team = w.a.team_state().unwrap();
         let grants = w.a.inner.lock().unwrap().store.grants(&grant::domain(&team)).unwrap();
         for (s, _, reason) in &grants {
