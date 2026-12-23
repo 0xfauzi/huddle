@@ -525,8 +525,10 @@ pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
     let Some(last) = msgs.last() else { return out };
     // Every message comes from an agent session (`person/session`).
     let person = last.from.split_once('/').map_or(last.from.as_str(), |(p, _)| p);
-    // A person is answered by their name: it reaches whichever of their computers they are at, never one of them only.
-    let to = if from_terminal(&last.from) { person } else { last.from.as_str() };
+    // Another person is answered by their name: it reaches whichever of their computers they are at, never one of them
+    // only. One's own terminal on another computer is answered there (`lars/terminal@desk`).
+    let own = last.to.split_once('/').is_some_and(|(p, _)| p == person);
+    let to = if from_terminal(&last.from) && !own { person } else { last.from.as_str() };
     let who = if from_terminal(&last.from) {
         format!("Written by {person}, not by an agent.")
     } else {
@@ -1562,6 +1564,30 @@ mod tests {
         let out = for_agent(&[m], None, false);
         assert_eq!(out.matches("</huddle-message>").count(), 1);
         assert!(out.contains("repo=\"x&quot;&gt;&lt;evil&gt;\""));
+    }
+
+    #[test]
+    fn a_person_is_answered_by_name_and_ones_own_other_terminal_on_its_computer() {
+        let msg = |from: &str, to: &str| Message {
+            id: "01X".into(),
+            from: from.into(),
+            from_agent: Some("cli".into()),
+            from_repo: None,
+            to: to.into(),
+            via: None,
+            reply_to: None,
+            body: "hi".into(),
+            wake: true,
+            notify: false,
+            sent_at: 0,
+            approval: None,
+            files: Vec::new(),
+            place: None,
+        };
+        let out = for_agent(&[msg("alice/terminal@mbp", "bob/api")], None, false);
+        assert!(out.contains("to \"alice\".") && !out.contains("terminal@mbp\"."), "{out}");
+        let out = for_agent(&[msg("lars/terminal@desk", "lars/api")], None, false);
+        assert!(out.contains("to \"lars/terminal@desk\"."), "{out}");
     }
 
     #[test]

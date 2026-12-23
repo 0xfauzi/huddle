@@ -56,10 +56,11 @@ def part_person():
                 P.do("alice", "eval", js="document.querySelector('[data-z=team]')?.getAttribute('aria-current')||''") != ""
                 or "bob wrote to you" in P.text("alice"))
         P.check("alice's page shows what bob wrote, as from bob himself", "Are you free at eight?" in P.text("alice"))
+        P.open_huddle("bob")
         shown = until(lambda: [m for m in between(P, "bob", "alice") if m.get("stage") == "shown"] or None, 20)
         P.check("bob's Huddle hears it is shown on alice's page, before she says she saw it", bool(shown),
                 between(P, "bob", "alice"))
-        P.open_huddle("bob")
+        team(P, "bob")
         P.click("bob", "alice")
         P.click("bob", "Write to alice")
         P.see("bob", "shows when alice opens Huddle")
@@ -80,6 +81,7 @@ def part_person():
         team(P, "bob")
         P.click("bob", "alice")
         P.see("bob", "You and alice")
+        P.see("bob", "alice answered at", ms=20000)
         t = P.text("bob")
         P.check("bob's Team page keeps both sides as one exchange, with how far each went",
                 all(x in t for x in ("You and alice", "Are you free at eight?", "Yes, at eight.", "alice answered at")),
