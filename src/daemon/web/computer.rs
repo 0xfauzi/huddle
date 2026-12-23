@@ -774,8 +774,8 @@ impl Daemon {
             .activity_starts_by_folder(&self.key.public().to_string(), since)
             .unwrap_or_default();
         // `ends`, beside `sessions`: each session's last event, so the page draws a past session as long as it ran.
-        let mut by: BTreeMap<String, (Option<String>, Vec<i64>, Vec<i64>)> =
-            ran.iter().map(|f| (f.clone(), (None, Vec::new(), Vec::new()))).collect();
+        type Ran = (Option<String>, Vec<i64>, Vec<i64>);
+        let mut by: BTreeMap<String, Ran> = ran.iter().map(|f| (f.clone(), (None, Vec::new(), Vec::new()))).collect();
         for (cwd, repo, at, last) in starts {
             let e = by.entry(util::tilde(&cwd)).or_default();
             if repo.is_some() {

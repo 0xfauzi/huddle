@@ -1685,6 +1685,9 @@ impl Store {
     }
 }
 
+/// A session of `activity_starts_by_folder`: its folder, the repository its events name, its first and last event.
+pub type FolderSession = (String, Option<String>, i64, i64);
+
 /// The activity log. `activity_sessions` maps a session's agent key (which holds the agent's own session id) to the
 /// opaque id its events go by: it stays on this machine.
 impl Store {
@@ -2004,7 +2007,7 @@ impl Store {
     /// When each of `origin`'s sessions from `since` on first did something, with the folder it ran in (as its hooks
     /// said, else as a remembered session's) and the repository its events name, the earliest first. Sessions whose
     /// folder this machine never kept are not here.
-    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<(String, Option<String>, i64, i64)>> {
+    pub fn activity_starts_by_folder(&self, origin: &str, since: i64) -> Result<Vec<FolderSession>> {
         let mut st = self.db.prepare_cached(
             "SELECT COALESCE(k.cwd, s.cwd), MAX(a.repo), MIN(a.at), MAX(a.at) FROM activity a
                JOIN activity_sessions k ON k.session = a.session
