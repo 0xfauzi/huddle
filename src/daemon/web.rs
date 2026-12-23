@@ -1456,7 +1456,9 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool, bool, u64)> = HashMap::new();
+        let mut said: HashMap<String, (bool, bool, bool, u64, bool)> = HashMap::new();
+        // Sessions whose end this page was sent: live again, theirs is a new run, numbered from 1 again.
+        let mut over: HashSet<String> = HashSet::new();
         let mut view_hash: Option<blake3::Hash> = None;
         let mut view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
         let mut ping_at = tokio::time::Instant::now();
@@ -1497,12 +1499,22 @@ impl Daemon {
             }
             let ids: HashSet<String> = self.live_ids().into_iter().collect();
             for id in &ids {
-                let from = after.get(id).copied().unwrap_or(0);
-                let Ok(page) = self.live_page(Some(conn), Some(id), from) else { continue };
+                let mut from = after.get(id).copied().unwrap_or(0);
+                let Ok(mut page) = self.live_page(Some(conn), Some(id), from) else { continue };
                 if page.role == "starting" {
                     continue;
                 }
-                let state = (page.acting, page.bound, page.lost, page.earlier);
+                // Ended, and live again (Huddle there started again, or its host went live again): sent whole.
+                if !page.ended && over.remove(id) && from > 0 {
+                    from = 0;
+                    let Ok(p) = self.live_page(Some(conn), Some(id), 0) else { continue };
+                    page = p;
+                }
+                if page.ended {
+                    over.insert(id.clone());
+                }
+                // (whether another page or terminal acts is part of it: a page that only watches says so at once)
+                let state = (page.acting, page.bound, page.lost, page.earlier, page.others_act);
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }
@@ -1520,6 +1532,7 @@ impl Daemon {
             for id in gone {
                 after.remove(&id);
                 said.remove(&id);
+                over.remove(&id);
                 if tx.send(line(json!({ "k": "gone", "s": id }))).await.is_err() {
                     return;
                 }

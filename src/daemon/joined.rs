@@ -601,7 +601,16 @@ impl Daemon {
                 if view.why.is_none() {
                     let label = self.sref_label(&session);
                     view.label = label.clone();
-                    view.why = Some(format!("{} is not hosting {label} now", self.person));
+                    // Live here when Huddle stopped (killed, or the computer went down): said so, not that the host
+                    // stopped hosting it.
+                    view.why = Some(if self.live_stopped_with_huddle(&session) {
+                        format!(
+                            "Huddle on {}'s computer stopped, and the live session of {label} ended with it",
+                            self.person
+                        )
+                    } else {
+                        format!("{} is not hosting {label} now", self.person)
+                    });
                 }
                 self.send_joined(&peer, Some(link), Wire::JoinState { view: Box::new(view) });
             }
@@ -669,7 +678,7 @@ impl Daemon {
                 h.map(|h| h.waiting.iter().filter(|w| w.signed.by == *peer).map(|w| w.signed.body.id.clone()).collect())
                     .unwrap_or_default()
             };
-            if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "left") {
+            if self.remove_guest(&s, peer, Some(link), "left (the link closed)", None, "lost") {
                 let mut st = self.joined.lock().unwrap();
                 for id in &ids {
                     st.seen.remove(id);
@@ -697,6 +706,10 @@ impl Daemon {
             );
             st.push(row("note", &session, note));
             drop(st);
+            // Whether it still hosts it is not known until it says so again.
+            if let Some(net) = self.net() {
+                net.forget_hosted(peer);
+            }
             self.joined_changed.notify_waiters();
         }
     }
@@ -1332,6 +1345,12 @@ impl Daemon {
             let (origin, session) = (g.origin, g.session.clone());
             let why = view.why.clone().unwrap_or_else(|| "the host's machine closed it".into());
             drop(st);
+            // Its Huddle stops: nothing there is hosted until it says so again.
+            if why.contains("machine restarted")
+                && let Some(net) = self.net()
+            {
+                net.forget_hosted(&origin);
+            }
             self.live_guest_closed(&origin, &session, &why);
             st = self.joined.lock().unwrap();
         }

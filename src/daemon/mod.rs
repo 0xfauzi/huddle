@@ -1020,6 +1020,7 @@ impl Daemon {
 
     /// Before an exit: guests of sessions hosted here hear why their join ends, the network closes, the socket goes.
     async fn shut_down(&self) {
+        self.live_shutdown();
         self.web_stop();
         self.drive_shutdown();
         tokio::time::sleep(Duration::from_millis(150)).await;

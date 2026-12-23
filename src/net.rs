@@ -1428,6 +1428,16 @@ impl Net {
         self.links.lock().unwrap().contains_key(peer)
     }
 
+    /// `peer`'s Huddle stopped, or the link to it closed: what it said it hosts is not hosted now, until it says so
+    /// again (its next presence), so no page offers to join a session nobody hosts.
+    pub fn forget_hosted(&self, peer: &EndpointId) {
+        if let Some(r) = self.remote.lock().unwrap().get_mut(peer) {
+            for s in &mut r.presence.sessions {
+                s.hosted = false;
+            }
+        }
+    }
+
     pub fn remotes(&self) -> HashMap<EndpointId, Remote> {
         let online: HashSet<EndpointId> = self.links.lock().unwrap().keys().copied().collect();
         let mut r = self.remote.lock().unwrap().clone();

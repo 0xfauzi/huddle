@@ -243,8 +243,8 @@ impl Daemon {
                 let left = c.started.front().map_or(TEN_MIN, |t| TEN_MIN.saturating_sub(t.elapsed()));
                 let mins = left.as_secs().div_ceil(60).max(1);
                 bail!(
-                    "Three confirmation windows were opened here in the last 10 minutes: wait a few minutes before \
-                     starting another (the next can open in {mins} minute{}).",
+                    "Three confirmation windows were opened here in the last 10 minutes: the next can open in {mins} \
+                     minute{}.",
                     if mins == 1 { "" } else { "s" }
                 );
             }

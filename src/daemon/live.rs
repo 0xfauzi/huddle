@@ -355,6 +355,9 @@ pub(super) struct State {
     guest: GuestLive,
     /// What a restart found of processes started before it.
     restart_notes: Vec<String>,
+    /// Sessions that were live here when this daemon last stopped, and not live since: a guest who asks to join one
+    /// is told Huddle stopped, not that the host stopped hosting it.
+    stopped_live: HashSet<String>,
 }
 
 impl GuestLive {
@@ -1262,7 +1265,11 @@ impl Daemon {
             } else {
                 st.no_view_since = Some(now());
             }
-            self.live.lock().unwrap().runs.insert(id.to_string(), run.clone());
+            {
+                let mut l = self.live.lock().unwrap();
+                l.stopped_live.remove(id);
+                l.runs.insert(id.to_string(), run.clone());
+            }
             let text = if run.codex() {
                 format!(
                     "{label} is live: Huddle joined your Codex session in {} ({}). Type your own prompts in your Codex \
@@ -1323,7 +1330,14 @@ impl Daemon {
             });
             log(notes.last().expect("pushed"));
         }
-        self.live.lock().unwrap().restart_notes = notes;
+        let mut l = self.live.lock().unwrap();
+        l.restart_notes = notes;
+        l.stopped_live = all.keys().cloned().collect();
+    }
+
+    /// Whether `id` was live here when this daemon last stopped, and is not live since.
+    pub(super) fn live_stopped_with_huddle(&self, id: &str) -> bool {
+        self.live.lock().unwrap().stopped_live.contains(id)
     }
 
     // What Claude Code says.
@@ -2328,6 +2342,23 @@ impl Daemon {
 
     // Ending.
 
+    /// This daemon stops (or starts again), and the live sessions it runs end with it, though their agent may run on
+    /// (see `leftovers`). A question that waited for an answer is lost with it: said so in the record and on the pages
+    /// still open, never drawn as a step that ran.
+    pub(super) fn live_shutdown(&self) {
+        let runs: Vec<Arc<Run>> = self.live.lock().unwrap().runs.values().cloned().collect();
+        for run in runs {
+            let mut st = run.st.lock().unwrap();
+            if st.ended.is_some() {
+                continue;
+            }
+            for (request, _) in std::mem::take(&mut st.pending) {
+                let ev = Event::Answered { request, outcome: "lost".into(), by: "stopped".into() };
+                self.live_emit(&run, &mut st, ev);
+            }
+        }
+    }
+
     /// Ends the live session `id`: no more inputs, the queues dropped, a running turn stopped, Claude Code closed (its
     /// input, then SIGTERM, then SIGKILL), hosting ended. The host is told how to reopen it.
     pub(super) async fn live_end(self: &Arc<Self>, id: &str, why: &str) {
@@ -2952,7 +2983,10 @@ impl Daemon {
             return;
         }
         let mut l = self.live.lock().unwrap();
-        if l.guest.origin != Some(peer) || l.guest.session != session {
+        // The same session live again on the host's machine (its Huddle started again, or the host went live again):
+        // a new run, not the one that ended here.
+        let again = l.guest.over() && info.as_ref().is_some_and(|i| i.state != "ended");
+        if l.guest.origin != Some(peer) || l.guest.session != session || again {
             l.guest = GuestLive { origin: Some(peer), session, ..Default::default() };
         }
         l.guest.info = info.map(|i| *i);
@@ -2995,7 +3029,9 @@ impl Daemon {
         }
         let mut l = self.live.lock().unwrap();
         let g = &mut l.guest;
-        if g.origin != Some(peer) || g.session != session {
+        // A new run of the same session counts its events from 1 again: what ended here is not it.
+        let again = g.over() && item.seq > 0 && g.items.back().is_some_and(|i| i.seq >= item.seq);
+        if g.origin != Some(peer) || g.session != session || again {
             *g = GuestLive { origin: Some(peer), session, ..Default::default() };
         }
         g.heard = now();
