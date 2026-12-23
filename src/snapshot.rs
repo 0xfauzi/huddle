@@ -7,6 +7,10 @@
 //! `git status` reads: the files, and the `.gitignore` files in it. Every hidden file and folder (a name starting
 //! with `.`, so `.env` and `.github/` too) is left out of the snapshot, as files sent with messages leave them out.
 //!
+//! A hidden file's name is still seen: each snapshot lists the hidden files outside hidden folders that git does not
+//! ignore, with their size and time (`Snap::dots`, never their text), so that a turn that makes or changes `.gitignore`
+//! says so, with no lines counted. Names that hold secrets by their name (`.env`, `.netrc`, keys) are not listed.
+//!
 //! Limits, stated: files git ignores are not seen; files listed only in the person's `.git/info/exclude` are seen
 //! (that file is in their `.git`, which is not read); a clean filter set up in the person's global git config (such
 //! as Git LFS) runs on the files it covers; a change the person makes by hand during a turn counts as the turn's.
@@ -37,6 +41,33 @@ pub struct Snap {
     pub store: String,
     pub tree: String,
     pub took: Duration,
+    /// The hidden files (a name starting with `.`, outside hidden folders) git does not ignore: path, size and time
+    /// changed, in nanoseconds. Their text is never read.
+    pub dots: Dots,
+}
+
+/// Hidden files by path: (size, time changed in nanoseconds).
+pub type Dots = std::collections::BTreeMap<String, (u64, i128)>;
+
+/// The most hidden files a snapshot lists (a choice).
+pub const MAX_DOTS: usize = 200;
+
+/// Whether a hidden file's name may be listed: not one that by its name holds secrets (`.env`, `.netrc`, a key or a
+/// token), whose name alone says more than a teammate needs.
+pub fn dot_name_shown(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    let held = [".env", ".envrc", ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd"];
+    !(held.contains(&name.as_str())
+        || name.starts_with(".env.")
+        || ["secret", "token", "credential", "passw", "key"].iter().any(|w| name.contains(w)))
+}
+
+/// The hidden files whose size or time differ between two lists, or that are only in one: made, changed or gone.
+pub fn dots_changed(a: &Dots, b: &Dots) -> Vec<String> {
+    let mut out: Vec<String> = b.iter().filter(|(p, v)| a.get(*p) != Some(v)).map(|(p, _)| p.clone()).collect();
+    out.extend(a.keys().filter(|p| !b.contains_key(*p)).cloned());
+    out.sort();
+    out
 }
 
 /// The snapshot stores under one folder, and the git program they run.
@@ -149,12 +180,34 @@ impl Snaps {
             if tree.len() < 40 || !tree.bytes().all(|b| b.is_ascii_hexdigit()) {
                 bail!("git wrote no tree");
             }
-            Ok(tree)
+            // The hidden files git does not ignore, by name only: none is in the store's index, so all are "others".
+            let mut ls = self.git(&dir, Some(work));
+            ls.current_dir(work).args([
+                "ls-files",
+                "-z",
+                "--others",
+                "--exclude-standard",
+                "--",
+                ":(glob)**/.*",
+                ":(exclude,glob)**/.*/**",
+            ]);
+            let mut dots = Dots::new();
+            for p in self.run(ls).await?.split('\0').filter(|p| !p.is_empty() && dot_name_shown(p)).take(MAX_DOTS) {
+                if let Ok(m) = std::fs::symlink_metadata(work.join(p)) {
+                    let t = m
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map_or(0, |d| d.as_nanos() as i128);
+                    dots.insert(p.to_string(), (m.len(), t));
+                }
+            }
+            Ok((tree, dots))
         };
-        let tree = tokio::time::timeout(limit, inner)
+        let (tree, dots) = tokio::time::timeout(limit, inner)
             .await
             .map_err(|_| anyhow!("the snapshot took longer than {} ms", limit.as_millis()))??;
-        Ok(Snap { store, tree, took: started.elapsed() })
+        Ok(Snap { store, tree, took: started.elapsed(), dots })
     }
 
     /// The files that differ between two trees of `store`, with their lines added and removed.
@@ -586,6 +639,20 @@ mod tests {
         s.keep_only(&a.store, &HashSet::new(), LIMIT).await.unwrap();
         assert!(s.stores().is_empty());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hidden_files_are_listed_by_name_unless_the_name_holds_secrets() {
+        for p in [".gitignore", "web/.eslintrc.json", ".editorconfig"] {
+            assert!(dot_name_shown(p), "{p}");
+        }
+        for p in [".env", ".env.local", "api/.npmrc", ".secrets.toml", ".deploy_key", ".netrc"] {
+            assert!(!dot_name_shown(p), "{p}");
+        }
+        let a: Dots = [(".gitignore".into(), (4, 1)), (".old".into(), (1, 1))].into();
+        let b: Dots = [(".gitignore".into(), (9, 2)), (".new".into(), (1, 1))].into();
+        assert_eq!(dots_changed(&a, &b), [".gitignore", ".new", ".old"]);
+        assert!(dots_changed(&a, &a).is_empty());
     }
 
     #[test]

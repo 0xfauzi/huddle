@@ -207,7 +207,7 @@ function guestModel(sid,St,F){
  const lanes=[{p:host,from:s?.start||turns[0]?.ms||now}];
  if(j&&j.joined!==false){for(const g of j.guests||[])if(g!==host)lanes.push({p:g,from:g===me()?joinedAt(sid):(ROWS.find(r=>r.session===sid&&r.kind==='joined'&&r.person===g)?.at||joinedAt(sid))})}
  else if(j&&j.joined===false&&(inOut(sid)||UI.sent.get('joinedAt:'+sid))){const io=inOut(sid);lanes.push({p:me(),from:io?.from||UI.sent.get('joinedAt:'+sid),to:io?.to||UI.sent.get('leftAt:'+sid)||now,was:1,cut:/stopped hosting|hosting ended/i.test(io?.why||j.why||'')})}
- const g0=!j?.joined&&!F?.on&&gotWatch(host,s)[0];if(g0&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),may:'offer',until:g0.expires_at});
+ const out=/grant ended/i.test(C.liveEnd?.(sid)?.why||''),g0=!j?.joined&&!F?.on&&!out&&gotWatch(host,s)[0];/* in it until the right to watch was taken back: the time in it stays drawn */if(out&&!lanes.some(l=>l.p===me())){const e=C.liveEnd(sid),f=UI.sent.get('joinedAt:'+sid)||inOut(sid)?.from;if(f&&e.at)lanes.push({p:me(),from:f,to:e.at,was:1})}if(g0&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),may:'offer',until:g0.expires_at});
  if(F&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),from:F.at,follow:1,to:F.ended?F.ended.at:null});
  const drive=[];for(const r of ROWS)if(r.session===sid&&r.kind==='driver'&&r.at>=J0){if(/^you drive/.test(r.note||''))drive.push([r.at,me()]);else{const w=/^(\S+) drives now/.exec(r.note||'');if(w)drive.push([r.at,w[1]])}}
  if(!j?.joined&&!inOut(sid))drive.length=0;
@@ -335,7 +335,7 @@ function guestSide(M,St){const{sid,ag,host,label,j,F,now}=M,err=UI.joinErr?.sid=
   const out=!le.restart&&/grant ended/i.test(why||'');
   /* a right given again counts only as this page heard of it after the taking back: until then it asks at once */
   const again=out&&may&&ACCOK>at+500;if(out&&!(ACCAT>at+500))ACCAT=0;
-  if(out)return box(hm(at),/taken back/.test(why)?`${host} took back your right to watch.`:/ran out/.test(why)?'Your right to watch ran out.':'Your right to watch ended.',
+  if(out)return box(`Since ${hm(at)}`,/taken back/.test(why)?`${host} took back your right to watch.`:/ran out/.test(why)?'Your right to watch ran out.':'Your right to watch ended.',
    [`You can read what you saw until you close this page. Nothing new comes to you, and nothing you write goes to ${ag}.`,again&&M.s?.hosted?`${host} lets you watch it again: join it to go on.`:null,err?.text],again&&M.s?.hosted?btn('Join again',()=>joinIt(M),'k o'):null);
   const big=le.restart?`Huddle on this computer stopped at ${hm(at)}.`:/machine restarted|^Huddle on .* stopped/.test(why)?`Huddle on ${host}\u2019s computer stopped at ${hm(at)}.`:/ ended it$/.test(why)?`${host} ended it at ${hm(at)}.`:/^Claude Code exited|^Codex/.test(why)?`${ag} stopped on ${host}\u2019s computer.`:/stopped hosting|hosting ended/.test(why)?`${host} stopped hosting ${label}.`:'The live session ended.';
   const sub=le.restart?`Your link to ${label} was lost with it, not what you saw: that stays on this page until you leave it.`:/machine restarted|^Huddle on .* stopped/.test(why)?`The live session ended with it. What you saw stays on this page until you leave it.`:/ ended it$/.test(why)?`What you saw stays on this computer for as long as your rule on This computer keeps the turns you were in.`:/^Claude Code exited|^Codex/.test(why)?`It stopped at ${hm(at)}, and the live session ended with it. What you saw stays on this page until you leave it.`:`The live session ended at ${hm(at)}. What you saw stays on this page until you leave it.`;
