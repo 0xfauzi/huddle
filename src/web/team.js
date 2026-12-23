@@ -13,7 +13,7 @@ let PJO=null;/* who owns each project and who may change it (GET /api/projects):
 let T=null,DAYS=null,ACC=null,WT=null,EVE=null,err=null,loading=null,PREV=null,flashT=0;
 const ui={panel:null,who:null,held:null,keys:null,rights:null,link:null,newLink:false,words:null,meWords:null,sureMachine:null,sureTeam:false,cmpBad:false,give:null,given:null,noWin:null,passed:null,find:'',flash:null,flashWho:null,allWaits:false,cmpDone:{},tookOut:{},more:false};
 const HOUR=3600000,DAY=86400000;
-async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d,a,w,e,pj]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null),API.view(K.midnight(Date.now())-6*HOUR).catch(()=>null),API.projects().catch(()=>null)]);if(pj)PJO=new Map((pj.projects||[]).map(q=>[q.name,q]));T=p;DAYS=d;ACC=a;WT=w;EVE=e?.view||null;err=null;D.setTeam(T.people);
+async function load(){if(loading)return loading;loading=(async()=>{try{const[p,d,a,w,e,pj,tn]=await Promise.all([API.people(),API.days().catch(()=>null),API.access().catch(()=>null),API.writeTo().catch(()=>null),API.view(K.midnight(Date.now())-6*HOUR).catch(()=>null),API.projects().catch(()=>null),API.teamNow().catch(()=>null)]);/* whether this computer reaches the relay is read with the people, so an open page says it when it changes */if(tn&&HUD.state?.team){HUD.state.team={...HUD.state.team,...tn};HUD.state.relay=tn.relay||HUD.state.relay}if(pj)PJO=new Map((pj.projects||[]).map(q=>[q.name,q]));T=p;DAYS=d;ACC=a;WT=w;EVE=e?.view||null;err=null;D.setTeam(T.people);
   if(T.people.filter(x=>!x.removed).length<2&&!ui.link)ui.link=(await API.link(false).catch(()=>null))?.link||null}
  catch(e){err=e.message}finally{loading=null}C.redraw()})();return loading}
 S.prime=()=>load();
@@ -303,6 +303,10 @@ function changes(M){const me=C.me(),snap={drv:{},in:{},out:new Set(M.people.filt
    teammate goes from here within seconds, without a reload. Drawn again only when something changed. */
 setInterval(async()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState!=='visible'||!document.querySelector('#side9')||!ui.rights)return;
  const r=await API.rights(w).catch(()=>null);if(!r||ui.who!==w)return;if(JSON.stringify(r)!==JSON.stringify(ui.rights)){ui.rights=r;C.redraw()}},6000);
+/* whether this computer reaches the relay changes with nothing else told to the page: read again while Team is shown,
+   and the team read again when it changed, so who is away and who only cannot be reached is said true */
+setInterval(async()=>{const rl=HUD.state?.team?.relay;if(!rl||rl.kind==='none'||document.visibilityState!=='visible'||!document.querySelector('#team'))return;
+ const tn=await API.teamNow().catch(()=>null);if(tn?.relay&&tn.relay.reached!==HUD.state.team?.relay?.reached)load()},15000);
 function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wmsg':'#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const[a,b]=await Promise.all([API.keys(w).catch(()=>null),API.rights(w).catch(()=>null)]);if(ui.who!==w)return;ui.keys=a;ui.rights=b}}catch(e){C.say(e.message)}C.redraw()}
 S.openWrite=()=>openPanel('w9');
@@ -419,7 +423,7 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
   const lets=T.people.filter(q=>!q.me&&!q.removed&&first(q)?.by_machine===here),byHere=lets.filter(q=>first(q).came!=='words').map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined})),byWords=lets.filter(q=>first(q).came==='words').map(q=>({name:q.name,who:q.name,at:first(q).joined||q.joined}));
   /* words work once: those shown here are retired the moment someone comes in with them */const usedBy=ui.words?.id?T.people.find(q=>q.machines.some(m=>m.invite===ui.words.id)):null;if(usedBy){ui.wordsUsed={name:usedBy.name,at:(usedBy.machines.find(m=>m.invite===ui.words.id)||{}).joined||Date.now()};ui.words=null}
   S9.push(h('h3',{},'The team link'),admit(byHere,{label:'someone new'}),D.say(byHere.length?'The people this computer let in. Anyone with the link can be next.':T.people.some(q=>!q.me&&q.removed&&q.by===me)?'Nobody in the team now came in through this computer. Anyone with the link can be next.':'Nobody has come in through this computer yet. Anyone with the link can be first.','m'),
-   ui.link?h('p',{cls:'link9 mono',title:ui.link},twoLines(ui.link)):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
+   ui.link?h('p',{cls:'link9 mono',title:ui.link,'data-link':ui.link},twoLines(ui.link)):h('p',{cls:'link9 mono'},'Getting the link\u2026'));
   if(ui.newLink)S9.push(D.done('This is the new link. The old one stopped working; everyone already in stays.'));
   S9.push(D.row(ui.link?D.copyBtn(ui.link,'Copy the link','k'):null,ui.newLink?null:D.lnk('Make a new link',async()=>{ui.noWin=null;const r=await D.ask('link',API.link(true));if(said(r))return;if(r.ok&&r.link){ui.link=r.link;ui.newLink=true;C.redraw()}})),ui.newLink?null:D.say('Anyone with it can join. Send it privately.','m'),
    /* without a relay, whoever joins has to reach this computer itself */

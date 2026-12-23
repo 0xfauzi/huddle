@@ -143,6 +143,7 @@ impl Daemon {
             "relay_choices": ["here", "own", "none"],
             "relay_address": self.relay_address(),
             "relay_addresses": self.relay_addresses(),
+            "relay_port": self.relay_port(),
         })
     }
 

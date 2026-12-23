@@ -433,6 +433,8 @@ def part_team():
         P.click("bob", "They all match")
         w = P.confirm("bob")
         P.check("bob's window shows the same twelve words", words_b and all(x in w for x in words_b), f"{words_b}\n{w}")
+        P.check("... speaks of the page that asked, not a terminal, and writes the machines' keys as the page does",
+                "the code Huddle's page shows" in w and "terminal" not in w and re.search(r"\([0-9A-Z]{5} [0-9A-Z]{5}\)", w), w)
         P.see("bob", "Words compared with alice.")
         cols = P.do("bob", "eval", js=strokes)
         P.check("... and still after comparing words", len(cols) >= 2,

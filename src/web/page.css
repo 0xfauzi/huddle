@@ -484,6 +484,8 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 @media(max-width:899px){.jn-r b{font-size:19px}.jn-r span{font-size:14px}.jn-r{gap:6px;transform:translateY(-13px)}}
 @media(max-width:559px){.jn-r{flex-direction:column;gap:0;transform:translateY(-12px)}.jn-r span{font-size:13px;line-height:16px;white-space:normal}}
 
+/* the team link, whole and selected where the browser would not let the page copy it */
+.link9.whole9{white-space:normal;word-break:break-all;overflow:visible}
 /* ---------- team.js and computer.js: later additions ---------- */
 .tm-dt{stroke:var(--rule);stroke-width:1}
 .tm-dl.wd{font-size:11px;font-family:Spline,monospace;fill:var(--mid)}.tm-dl.wd.wk{fill:var(--off)}
