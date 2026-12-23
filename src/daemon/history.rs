@@ -846,6 +846,8 @@ impl Daemon {
         let live_ids = self.live_running_ids();
         let mut hosted_ids = self.hosting_ids();
         hosted_ids.extend(self.remote_hosted_ids());
+        let mut turns_ids: std::collections::HashSet<String> = self.live_run_ids().into_iter().collect();
+        turns_ids.extend(self.remote_turns_only_ids());
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -945,6 +947,7 @@ impl Daemon {
                 online: online.get(&origin).copied().unwrap_or(false) || origin == me,
                 live,
                 hosted,
+                turns_only: turns_ids.contains(&id),
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),

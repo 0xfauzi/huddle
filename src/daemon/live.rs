@@ -231,6 +231,9 @@ struct RunState {
     beat_at: i64,
     /// The next turn whose changed files the guests have not been told (`live_files`).
     files_next: u64,
+    /// A window of Huddle's that asks the host about this session (a prompt, a suggestion, a request), opened from
+    /// anywhere but the page (an agent's tool, a command): its ticket and what it asks, for the page to say.
+    window: Option<(String, String)>,
 }
 
 /// What a guest's machine has of the earlier turns of the live session it joined, and what it still asks for.
@@ -1878,6 +1881,25 @@ impl Daemon {
         out
     }
 
+    /// The sessions Huddle runs here as live sessions of Claude Code, by activity id: their process takes no message
+    /// into its inbox (`live_claude`, `crossSessionInbound`), so mail for them waits for their next turn's hooks.
+    pub(super) fn live_run_ids(&self) -> std::collections::BTreeSet<String> {
+        let l = self.live.lock().unwrap();
+        l.runs.iter().filter(|(_, r)| !r.codex()).map(|(id, _)| id.clone()).collect()
+    }
+
+    /// Whether the mail session `key` is one Huddle runs here as a live session of Claude Code. Asked with the mail
+    /// state's lock held, so the live state's lock is only tried: a run's start or end holds it a moment.
+    pub(super) fn live_run_key(&self, key: &str) -> bool {
+        for _ in 0..50 {
+            if let Ok(l) = self.live.try_lock() {
+                return l.runs.values().any(|r| r.key == key && !r.codex());
+            }
+            std::thread::yield_now();
+        }
+        false
+    }
+
     /// The live sessions hosted here and the one joined from here that have not ended, by activity id.
     pub(super) fn live_running_ids(&self) -> std::collections::BTreeSet<String> {
         // A run's lock is not taken while `live` is held.
@@ -2526,6 +2548,8 @@ impl Daemon {
                     others_act: acts.is_some() && !acting,
                     lost: false,
                     earlier: 0,
+                    mine: Vec::new(),
+                    window: st.window.as_ref().filter(|(t, _)| self.confirm_pending(t)).map(|(_, w)| w.clone()),
                 })
             }
             Err(e) => {
@@ -2553,7 +2577,8 @@ impl Daemon {
                     let l = self.live.lock().unwrap();
                     l.guest.origin.map(|o| (o, l.guest.session.clone()))
                 };
-                let ended_there = joined_of.is_some_and(|(o, s)| self.join_ended_with(&o, &s));
+                let ended_there = joined_of.as_ref().is_some_and(|(o, s)| self.join_ended_with(o, s));
+                let mine = joined_of.as_ref().map(|(_, s)| self.guest_mine(s)).unwrap_or_default();
                 let l = self.live.lock().unwrap();
                 let g = &l.guest;
                 if g.origin.is_some()
@@ -2577,6 +2602,8 @@ impl Daemon {
                         acting: false,
                         others_act: false,
                         earlier: g.earlier.version,
+                        mine,
+                        window: None,
                     });
                 }
                 Err(e)
@@ -2753,7 +2780,11 @@ impl Daemon {
             }
             _ => unreachable!("only raising actions"),
         };
-        let text = ConfirmText { action: head, body, command: format!("{CLI} live") };
+        let waits_for = match &action {
+            Action::Prompt { text, .. } => Some(text.clone()),
+            _ => None,
+        };
+        let text = ConfirmText { action: head.clone(), body, command: format!("{CLI} live") };
         let id = run.session.clone();
         let c = self.begin_confirm(
             text,
@@ -2767,6 +2798,12 @@ impl Daemon {
                 }
             }),
         )?;
+        let what = match &waits_for {
+            Some(t) => format!("{head}: \u{201c}{}\u{201d}", crate::util::one_line(t, 300)),
+            None => format!("{head}."),
+        };
+        run.st.lock().unwrap().window = Some((c.ticket.clone(), what));
+        self.live_changed.notify_waiters();
         Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c) })
     }
 

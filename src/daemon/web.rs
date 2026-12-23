@@ -1456,7 +1456,7 @@ impl Daemon {
             Bytes::from(s)
         };
         let mut after: HashMap<String, u64> = HashMap::new();
-        let mut said: HashMap<String, (bool, bool, bool, u64, bool)> = HashMap::new();
+        let mut said: HashMap<String, (bool, bool, bool, u64, u64, bool, bool)> = HashMap::new();
         // Sessions whose end this page was sent: live again, theirs is a new run, numbered from 1 again.
         let mut over: HashSet<String> = HashSet::new();
         let mut view_hash: Option<blake3::Hash> = None;
@@ -1513,8 +1513,10 @@ impl Daemon {
                 if page.ended {
                     over.insert(id.clone());
                 }
+                let mine = page.mine.last().map_or(0, |r| r.id);
                 // (whether another page or terminal acts is part of it: a page that only watches says so at once)
-                let state = (page.acting, page.bound, page.lost, page.earlier, page.others_act);
+                let state =
+                    (page.acting, page.bound, page.lost, page.earlier, mine, page.window.is_some(), page.others_act);
                 if from > 0 && page.items.is_empty() && said.get(id) == Some(&state) {
                     continue;
                 }

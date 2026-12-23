@@ -133,6 +133,8 @@ button.ask:not(.open):hover b{text-decoration:underline;text-decoration-thicknes
 .end .k{margin-left:auto}
 .q{font-size:15px;line-height:1.35;border-left:6px solid var(--who);padding-left:12px}
 .q p{margin:0 0 8px}.q small{font-size:13px;color:var(--mid);display:block}
+.q.done9>p{color:var(--mid)}
+#next .act #send{flex:none}
 .q div{display:flex;gap:7px;flex-wrap:wrap}
 
 /* a stop: the only solid black in the picture */
