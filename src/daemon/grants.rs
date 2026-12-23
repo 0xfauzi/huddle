@@ -152,6 +152,31 @@ impl Daemon {
         project: Option<String>,
         minutes: u64,
     ) -> Result<ConfirmStarted> {
+        self.grant_issue_at(to, right, session, project, minutes, false)
+    }
+
+    /// `grant_issue` asked for on Huddle's page: the window says so ("If you did not just ask for this on Huddle's
+    /// page yourself"), never the command with the right's short name that the page never showed.
+    pub(super) fn grant_issue_from_page(
+        self: &Arc<Self>,
+        to: &str,
+        right: Right,
+        session: Option<String>,
+        project: Option<String>,
+        minutes: u64,
+    ) -> Result<ConfirmStarted> {
+        self.grant_issue_at(to, right, session, project, minutes, true)
+    }
+
+    fn grant_issue_at(
+        self: &Arc<Self>,
+        to: &str,
+        right: Right,
+        session: Option<String>,
+        project: Option<String>,
+        minutes: u64,
+        page: bool,
+    ) -> Result<ConfirmStarted> {
         let plan = self.validate_issue(to, right, session.as_deref(), project.as_deref(), minutes)?;
         // The same right again, ending no later than the one there is: nothing would change, so no window is asked.
         let had = self.team_state().and_then(|t| {
@@ -167,7 +192,10 @@ impl Daemon {
                 hhmm(had.expires_at)
             );
         }
-        let text = self.issue_text(&plan, right);
+        let mut text = self.issue_text(&plan, right);
+        if page {
+            text.command = super::confirm::ON_THE_PAGE.into();
+        }
         let to = to.to_string();
         // Checked again once the person answers: the team may have changed while the window was up.
         self.begin_confirm(
@@ -187,7 +215,7 @@ impl Daemon {
                         plan.project.name
                     );
                 }
-                d.give(&again, right)
+                d.give(&again, right, page)
             }),
         )
     }
@@ -376,8 +404,18 @@ impl Daemon {
 
     /// Gives what `plan` says, now: only the person's answer in a confirmation window leads here
     /// (`confirm::begin_confirm`), and tests.
-    fn give(&self, plan: &Plan, right: Right) -> Result<String> {
+    fn give(&self, plan: &Plan, right: Right, page: bool) -> Result<String> {
         let g = self.give_grant(plan, right)?;
+        if page {
+            // On the page, in the words the page and the window used: what they may now, where, until when.
+            return Ok(format!(
+                "{} may {} in {} until {}. Taking it back works at once.",
+                g.grantee,
+                right_words(right),
+                self.scope_text(plan),
+                hhmm(g.expires_at)
+            ));
+        }
         Ok(format!(
             "Gave {} {} over {} until {} (grant {}). `{CLI} revoke {}` takes it back.",
             g.grantee,
@@ -930,7 +968,7 @@ impl Daemon {
         project: Option<&str>,
     ) -> String {
         let plan = self.validate_issue(to, right, session, project, 60).unwrap();
-        let said = self.give(&plan, right).unwrap();
+        let said = self.give(&plan, right, false).unwrap();
         said.split("(grant ").nth(1).and_then(|r| r.split(')').next()).unwrap().to_string()
     }
 }
@@ -1062,7 +1100,7 @@ mod tests {
     /// A grant given as if the person confirmed it: for tests whose subject is not the window.
     fn give(d: &Daemon, to: &str, right: Right, session: Option<&str>, project: Option<&str>) -> String {
         let plan = d.validate_issue(to, right, session, project, 60).unwrap();
-        d.give(&plan, right).unwrap();
+        d.give(&plan, right, false).unwrap();
         rows(d).last().unwrap().0.body.id.clone()
     }
 

@@ -546,6 +546,8 @@ R.teamRights=(S9,w,o={})=>{
  const s=pst(w),me=C.me();if(!s.loading&&(!s.A||s.stale)){s.stale=false;personLoad(w)}
  const TS=HUD.screens.team;if(TS&&!TS.rgHooked){const st=()=>{for(const k in ui.pp)ui.pp[k].stale=true};for(const f of['refresh','open']){const f0=TS[f];if(f0)TS[f]=(...a)=>{st();return f0(...a)}}TS.rgHooked=true}
  const A=s.A,giving=!!o.giving,notYet=g=>notYet9(g,o.machines);
+ /* a give left open, then the panel closed or turned to something else: gone, so the link alone shows again */
+ if(!giving&&s.give&&!D.code('rpgive:'+w))s.give=null;
  S9.push(h('h3',{},`${w} may, in your sessions`));if(!A){S9.push(D.say(s.err||'Reading\u2026','m'));return}
  const a=A.people.find(p=>p.person===w)||{},late=g=>ui.late[g.id]?{...g,late:ui.late[g.id]}:g;
  const gave=A.grants.filter(g=>g.grantor===me&&g.grantee===w&&g.state==='live'),got=A.grants.filter(g=>g.grantee===me&&g.grantor===w&&g.state==='live');
@@ -586,9 +588,10 @@ R.teamRights=(S9,w,o={})=>{
       else{gv.closed=true;gv.err=st2.state==='unavailable'&&st2.message?st2.message:'Nothing was given: the window was closed before the code was typed.'}C.redraw()});
      if(!r.ok){gv.err=r.error;C.redraw()}})),D.lnk('Not now',()=>{s.give=null;o.back?.()})),
      D.say(gv.session?`Only that session, for as long as it runs. Huddle asks in its window first. Taking it back works at once.`:'Huddle asks in its window first. Taking it back works at once.','m'))}}}
- else S9.push(D.row(D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null),
+ else S9.push(h('div',{cls:'row9 rg-more'},D.lnk(`Give ${w} more`,()=>{s.give=null;s.said=null;o.give?.()}),gave.length?D.lnk('Take back everything',async()=>{const r=await D.ask('rtake',API.revokeAll(w));await after(r,r.said||`${w} may do nothing in your sessions now.`)}):null,o.write||null),
   /* why giving waits is said where giving is (Give X more opens it); said here only when nothing above leads to the fix */
-  !a.can_give&&a.why_not&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
+  /* (no project in common: Give X more says so, with Not now; no stray sentence under the link) */
+  !a.can_give&&a.why_not&&a.why_not.kind!=='project'&&!o.asking&&!o.compareShown?D.say(a.why_not.words,'m rg-why'):null,!a.can_give&&a.why_not?.kind==='words'&&o.compare&&!o.asking&&!o.compareShown?D.row(D.btn(`Compare words with ${w}`,o.compare,'k o')):null);
  o.after?.(S9);
  if(got.length)S9.push(h('h3',{},`You may, in ${w}\u2019s sessions`),h('ul',{cls:'l9'},got.map(g=>h('li',{},h('div',{},h('b',{},RGT[g.right]||g.right),h('span',{},`${place9(g)}, until ${when(g.expires_at)}`)),D.lnk('Drop',()=>take(g),{'aria-label':`Drop: ${RGT[g.right]||g.right}, ${place9(g)}`})))));
  msgs9(S9,w,s,A,a,me)};

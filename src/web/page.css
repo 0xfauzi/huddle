@@ -4,9 +4,9 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101113);--ink:light-dark(#0c0c0e,#f4f3f0);--mid:light-dark(#62626a,#a3a3ab);--rule:light-dark(#ececea,#26272b);--bar:light-dark(#c9c9c7,#4a4b51);--dot:light-dark(#b0b0b2,#66676e);--off:light-dark(#8d8d93,#7c7d85);--life:light-dark(#dedee0,#33343a);--inv:light-dark(#fff,#101113);--invmid:light-dark(#b4b4bc,#55555d);
 --p0:light-dark(#2350ff,#6d8dff);--p1:light-dark(#ff5a1f,#ff7a47);--p2:light-dark(#00a878,#2cc896);--p3:light-dark(#8a35f0,#b68cff);--p4:light-dark(#e0308a,#ff77b7);--p5:light-dark(#0a8fb8,#41c3ea);--p6:light-dark(#b07d00,#e6b43a);--p7:light-dark(#5f7d14,#9fc24a);
 /* from the ninth person on: the prototype's further hues (design3 tools/pal2.py) that stand clear of the eight */
---p8:light-dark(#ba1d27,#e54c4a);--p9:light-dark(#ca61d1,#f6acfa);--p10:light-dark(#9931a0,#c058c7);--p11:light-dark(#575e0a,#798136);--p12:light-dark(#7491d0,#b4cbf9);--p13:light-dark(#93532d,#c68c6b);--p14:light-dark(#803e60,#ad7b92);--p15:light-dark(#067094,#4d93b3);--p16:light-dark(#c47890,#dea5b5);--p17:light-dark(#6434b4,#976ef1);--p18:light-dark(#6f6bad,#9291cb);
---p0-t:light-dark(#e9eeff,#1b2550);--p1-t:light-dark(#ffeee6,#4a2415);--p2-t:light-dark(#e0f6ef,#0f3d30);--p3-t:light-dark(#f3eaff,#2e1a4d);--p4-t:light-dark(#ffe9f3,#4a1630);--p5-t:light-dark(#e3f5fb,#0d3542);--p6-t:light-dark(#fbf1da,#3d2f0c);--p7-t:light-dark(#eef4dc,#26330b);--p8-t:light-dark(#f8e8e9,#3f1e1f);--p9-t:light-dark(#faeffa,#433346);--p10-t:light-dark(#f5eaf6,#37213b);--p11-t:light-dark(#eeefe7,#272a1b);--p12-t:light-dark(#f1f4fa,#343a46);--p13-t:light-dark(#f4eeea,#382c26);--p14-t:light-dark(#f2ecef,#33282f);--p15-t:light-dark(#e6f1f4,#1d2e36);--p16-t:light-dark(#f9f2f4,#3d3237);--p17-t:light-dark(#f0ebf8,#2e2544);--p18-t:light-dark(#f1f0f7,#2d2d3b);
---on-p0:light-dark(#fff,#101113);--on-p1:#101113;--on-p2:#101113;--on-p3:light-dark(#fff,#101113);--on-p4:light-dark(#fff,#101113);--on-p5:#101113;--on-p6:#101113;--on-p7:light-dark(#fff,#101113);--on-p8:light-dark(#fff,#101113);--on-p9:#101113;--on-p10:light-dark(#fff,#101113);--on-p11:light-dark(#fff,#101113);--on-p12:#101113;--on-p13:light-dark(#fff,#101113);--on-p14:light-dark(#fff,#101113);--on-p15:light-dark(#fff,#101113);--on-p16:#101113;--on-p17:light-dark(#fff,#101113);--on-p18:light-dark(#fff,#101113);
+--p8:light-dark(#ba1d27,#e54c4a);--p9:light-dark(#ca61d1,#f6acfa);--p10:light-dark(#9931a0,#c058c7);--p11:light-dark(#575e0a,#798136);--p12:light-dark(#7491d0,#b4cbf9);--p13:light-dark(#93532d,#c68c6b);--p14:light-dark(#803e60,#ad7b92);--p15:light-dark(#067094,#4d93b3);--p16:light-dark(#c47890,#dea5b5);--p17:light-dark(#6434b4,#976ef1);--p18:light-dark(#6f6bad,#9291cb);--p19:light-dark(#00a51e,#52d656);--p20:light-dark(#2d693c,#5a9666);--p21:light-dark(#785a1e,#a6864c);--p22:light-dark(#ff002d,#ff5a5f);--p23:light-dark(#1e5a96,#4c87c6);
+--p0-t:light-dark(#e9eeff,#1b2550);--p1-t:light-dark(#ffeee6,#4a2415);--p2-t:light-dark(#e0f6ef,#0f3d30);--p3-t:light-dark(#f3eaff,#2e1a4d);--p4-t:light-dark(#ffe9f3,#4a1630);--p5-t:light-dark(#e3f5fb,#0d3542);--p6-t:light-dark(#fbf1da,#3d2f0c);--p7-t:light-dark(#eef4dc,#26330b);--p8-t:light-dark(#f8e8e9,#3f1e1f);--p9-t:light-dark(#faeffa,#433346);--p10-t:light-dark(#f5eaf6,#37213b);--p11-t:light-dark(#eeefe7,#272a1b);--p12-t:light-dark(#f1f4fa,#343a46);--p13-t:light-dark(#f4eeea,#382c26);--p14-t:light-dark(#f2ecef,#33282f);--p15-t:light-dark(#e6f1f4,#1d2e36);--p16-t:light-dark(#f9f2f4,#3d3237);--p17-t:light-dark(#f0ebf8,#2e2544);--p18-t:light-dark(#f1f0f7,#2d2d3b);--p19-t:light-dark(#e6f6e8,#1f3c22);--p20-t:light-dark(#eaf0ec,#202e25);--p21-t:light-dark(#f2eee8,#312b20);--p22-t:light-dark(#ffe6ea,#452124);--p23-t:light-dark(#e8eef4,#1d2b3a);
+--on-p0:light-dark(#fff,#101113);--on-p1:#101113;--on-p2:#101113;--on-p3:light-dark(#fff,#101113);--on-p4:light-dark(#fff,#101113);--on-p5:#101113;--on-p6:#101113;--on-p7:light-dark(#fff,#101113);--on-p8:light-dark(#fff,#101113);--on-p9:#101113;--on-p10:light-dark(#fff,#101113);--on-p11:light-dark(#fff,#101113);--on-p12:#101113;--on-p13:light-dark(#fff,#101113);--on-p14:light-dark(#fff,#101113);--on-p15:light-dark(#fff,#101113);--on-p16:#101113;--on-p17:light-dark(#fff,#101113);--on-p18:light-dark(#fff,#101113);--on-p19:#101113;--on-p20:light-dark(#fff,#101113);--on-p21:light-dark(#fff,#101113);--on-p22:#101113;--on-p23:light-dark(#fff,#101113);
 --soft:light-dark(#f6f6f4,#17181b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -59,13 +59,13 @@ header p{margin:0;color:var(--mid)}
 #anote{font:inherit;font-size:14px;width:100%;max-width:420px;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--bar);padding:5px 0;outline-offset:4px}#anote::placeholder{color:var(--mid)}
 .im+.im{margin-top:8px}.im{border-left:3px solid var(--by);padding-left:9px}.im small{font-size:13px;line-height:17px;color:var(--mid);display:block}.im p{margin:0;font-size:14px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.open .im p{font-size:16px;line-height:23px;-webkit-line-clamp:none;max-width:60ch}.mt{display:block;width:5px;height:9px;border-radius:2px;background:var(--by);margin:4px auto 0;visibility:visible!important}
 #leave{font-size:14px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}#leave:hover{color:var(--ink)}
-.big{font-size:23px;line-height:27px;letter-spacing:-.025em;font-weight:500;margin:0;text-wrap:pretty}.sub{font-size:14px;line-height:19px;color:var(--mid);margin:8px 0 0}.sub b{color:var(--ink);font-weight:500}.code .big{font:500 44px/1.1 Spline,monospace;letter-spacing:.08em}
+.big{font-size:23px;line-height:26px;letter-spacing:-.025em;font-weight:500;margin:0;text-wrap:pretty}.sub{font-size:14px;line-height:19px;color:var(--mid);margin:8px 0 0}.sub b{color:var(--ink);font-weight:500}.code .big{font:500 44px/1.1 Spline,monospace;letter-spacing:.08em}
 .kept{margin-top:14px;font-size:15px;line-height:20px;padding:9px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}.kept small{display:block;font-size:13px;color:var(--mid)}
 .copy{display:flex;align-items:center;gap:12px;margin-top:12px;padding:8px 8px 8px 14px;background:var(--soft);border-radius:12px}.copy code{font-size:13px;line-height:18px;overflow-wrap:anywhere}.copy .k{margin-left:auto;flex:none}
 .end.gone b{font-weight:500;color:var(--mid)}
 .extra{margin-left:22px}.working{flex-wrap:wrap}.stop .k{white-space:normal;text-align:center}.working .k{flex:none}.extra .kept{margin-top:0}.extra .copy+.kept{margin-top:16px}.extra .act{margin-top:16px}
 .working{margin-left:22px;display:flex;align-items:center;gap:12px}.working p{margin:0;font-size:15px}.working .wt{color:var(--mid);margin-left:8px;font-variant-numeric:tabular-nums}.working .k{margin-left:auto}.wq{margin-left:22px;font-size:15px;line-height:20px}.wq small{font-size:13px;color:var(--mid);display:block;margin-bottom:4px}.wq p{margin:0 0 6px}.wq em{font-style:normal;font-weight:600}.wq em::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
-.stop{position:relative}.stop .of+p{padding-right:52px}.stop .of{position:absolute;right:20px;top:22px;font-size:13px;color:var(--invmid)}.stop h3{font-size:21px;line-height:26px;letter-spacing:-.02em;font-weight:500;margin:8px 0 14px;text-wrap:pretty}.opts{display:grid;gap:8px}.opts button{padding:10px 14px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--invmid);transition:background-color .15s,color .15s}.opts button:hover,.opts button:focus-visible{background:var(--inv);color:var(--ink)}.opts b{display:block;font-size:15px;font-weight:600}.opts span{font-size:13px;opacity:.75}
+.stop{position:relative}.stop .of+p{padding-right:52px}.stop .of{position:absolute;right:20px;top:22px;font-size:13px;color:var(--invmid)}.stop h3{font-size:21px;line-height:25px;letter-spacing:-.02em;font-weight:500;margin:8px 0 14px;text-wrap:pretty}.opts{display:grid;gap:8px}.opts button{padding:10px 14px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--invmid);transition:background-color .15s,color .15s}.opts button:hover,.opts button:focus-visible{background:var(--inv);color:var(--ink)}.opts b{display:block;font-size:15px;font-weight:600}.opts span{font-size:13px;opacity:.75}
 .stop .say{font-size:14px;color:var(--invmid);text-decoration:underline;text-underline-offset:3px;margin-left:4px}#why{font:inherit;font-size:14px;width:100%;background:none;border:0;border-bottom:1.5px solid var(--invmid);color:var(--inv);padding:6px 0;outline:none}#why::placeholder{color:var(--invmid)}
 .stop .cmd.long{font-size:13px;line-height:20px;max-height:200px;margin-right:-10px;padding-right:10px;margin-bottom:12px;scrollbar-color:var(--invmid) transparent;box-shadow:0 1px 0 var(--mid)}.cl{display:grid;grid-template-columns:22px 1fr}.cl i{font-style:normal;color:var(--invmid);font-size:11.5px}.cl span{white-space:pre-wrap}.cl mark,.hid{background:var(--p1);color:#101113;border-radius:4px;padding:1px 4px;font-size:11.5px}.stop .warn{color:var(--inv);margin-bottom:14px}.stop .k:disabled{background:none;color:var(--invmid);box-shadow:inset 0 0 0 1.5px var(--mid);cursor:default}
 .gate{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin-bottom:14px;font-size:15px}.gate b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}.gate .left{color:var(--invmid);font-variant-numeric:tabular-nums}.gate i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--who) calc(var(--left,1)*100%),color-mix(in srgb,var(--invmid) 35%,transparent) 0)}
@@ -199,7 +199,7 @@ body.bare header{display:none}
 .wc strong{font:500 44px/1 Spline,monospace;letter-spacing:.08em}
 .wc p{margin:0;font-size:16px;line-height:22px;max-width:46ch;color:var(--mid)}.wc p b{display:block;color:var(--ink);font-size:15px}
 /* "Hide the code. The window stays open." is one piece: it wraps whole to the next line, never leaving one word alone */
-.wc .wch{white-space:nowrap}.wc p{text-wrap:pretty}.wc p b{text-wrap:balance}
+.wc .wch{display:block;white-space:nowrap}.wc p{text-wrap:pretty}.wc p b{text-wrap:balance}
 .sure{margin-top:14px;padding-left:14px;border-left:5px solid var(--ink)}.sure p{margin:0 0 10px;font-size:15px;line-height:21px;max-width:66ch}
 .code9b{font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}.code9b.w{font-size:26px;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
 .link9{font:14px/21px Spline,monospace;word-break:break-all;margin:8px 0 12px;color:var(--ink);max-width:560px}
@@ -549,7 +549,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tg .tm-dim .tm-ink,.tm-dim.tg .tm-ink{opacity:.42}
 .tg-qn+.tg-end{white-space:nowrap}
 .tg-nw{white-space:nowrap}.tg-qs{color:var(--mid)}
-.tg .tm-sn{overflow:visible;max-width:none}
+.tg .tm-sn{overflow:visible;max-width:none}.tg .tm-sn.cut{overflow:hidden}
 .tg .tm-sn::after{content:"";position:absolute;left:-2px;right:-2px;top:-3px;bottom:-3px}
 .tg .tm-sn.b::after{top:0;bottom:0}
 /* every name is a target of at least 24px, 44px on a phone, without moving the words */
@@ -579,12 +579,13 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
    and the line of what it says under it, the word to hide it on its own row */
 #side9 .wc{display:block;padding:0}
 #side9 .wc strong{display:block;font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}
-#side9 .wc p{font-size:16px;line-height:23px;max-width:56ch}#side9 .wc p b{font-weight:600;display:block;margin-bottom:6px}
-#side9 .wc p .wch{display:block;margin-top:14px}
-@media(max-width:559px){#side9 .wc strong{font-size:48px}}
+#side9 .wc p{font-size:16px;line-height:23px;max-width:56ch}#side9 .wc p b{font-weight:600;font-size:16px;display:block;margin-bottom:6px}
+#side9 .wc p .wch{display:block;margin-top:14px}#side9 .wc p .lnk{font-size:14px}
+/* the row of words under what they may (design3 team-bob): Give X more, Take back everything, Write to X, at 14px */
+#side9 .rg-more .lnk{font-size:14px}
 /* compare words: three columns of words, each after its number (design3 .words) */
 #side9 .words9{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0;list-style:none;counter-reset:w9;font:500 19px/25px Spline,monospace}
-#team .x .onel{white-space:nowrap}#team .tm-r .x:has(.mwd9){-webkit-line-clamp:2}#team .tm-r.x3 .x:has(.mwd9){-webkit-line-clamp:3}#team .x .mwd9{font-size:15px}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
+#team .tm-r .x:has(.mwd9){display:block;white-space:nowrap;text-overflow:ellipsis}#team .x .mwd9{font-size:15px}#team .tm-list .x .mwd9{white-space:nowrap}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
 #side9 .keys9>div>span:first-child{color:var(--ink)}
 /* invite's drawings: who came in through this computer, the one the words are for, your other computers */
 .adm9{position:relative;margin:10px 0}.adm9 .tm-ink{position:absolute;left:0;top:0;overflow:visible}
@@ -598,6 +599,8 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
 ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9 li{font-size:15px;line-height:20px;padding-left:14px;border-left:2px solid var(--invmid);color:var(--inv)}
 /* what an agent wrote: code in its own type, lists as lists, a fenced block as a block (md() in page.js) */
 .ic{font-family:Spline,ui-monospace,monospace;font-size:.88em;font-variant-ligatures:none;letter-spacing:0}
+/* inline code in a reply keeps to the theme's mono sizes: 12.5/19 in a cell, 14/22 and 17/25 in the reply read in full */
+.said .ic{font-size:12.5px;line-height:19px}.open .said.full p .ic{font-size:14px;line-height:22px}.open .said.full p:first-child .ic{font-size:17px;line-height:25px}
 .said ul.md,.said ol.md{margin:0 0 12px;padding-left:20px}.said li{margin:0 0 4px}.open .said.full li{font-size:16px;line-height:24px}
 .said pre.cb{font-size:13px;line-height:18px;margin:0 0 12px;padding:6px 0 6px 12px;border-left:2px solid var(--rule);white-space:pre-wrap;overflow-wrap:break-word}
 .plan.md9{margin:6px 0 18px;padding-left:0;font-size:15px;line-height:21px;max-height:34vh;overflow:auto}.plan.md9 p{margin:0 0 8px}
@@ -624,11 +627,11 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* a phone's width (page.js TINY): one column. The names at the strands' right, what waits and the box across the width under them */
 #map.tiny #todo{position:static;padding:14px 0 6px 16px;gap:14px}#map.tiny #todo:has(.stop){padding-top:0}#map.tiny #todo:not(:has(.stop)){padding-top:6px}#map.tiny #todo .q,#map.tiny .working{margin-left:0}
 #map.tiny .stop{margin:0;padding:18px 18px 20px;border-radius:18px}#map.tiny .stop .cmd{font-size:16px}#map.tiny #next{padding:6px 0 18px 16px}
-#map.tiny .end{gap:6px}#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{margin-left:0}#map.tiny .end.d b{font-size:17px}
+#map.tiny .end{gap:6px}#map.tiny .end:has(.k) span{display:none}#map.tiny .end .k{margin-left:0}#map.tiny .end.d b{font-size:17px;line-height:22px}
 #map.tiny .ask.now b,#map.tiny .ask.open b{font-size:22px;line-height:26px}
 .sg.sgm{pointer-events:auto;text-align:left;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;color:var(--mid)}
 #map.tiny .whole .ln,#map.tiny .ln{grid-template-columns:30px 14px minmax(0,1fr);font-size:13px;line-height:21px}#map.tiny .whole .ln .w{position:absolute;right:0;top:0;background:var(--rule);opacity:0}#map.tiny .whole .ln:hover .w,#map.tiny .whole .ln:focus-visible .w{opacity:1}
-#map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}
+#map.tiny .cell.open .fname{margin-top:-6px;justify-content:flex-start;gap:12px}#map.tiny .cell.thin,#map.tiny .cell.more-t{padding-top:22px;height:40px}#map.tiny .sg{padding-top:4px}#map.tiny .sg.nof9{padding:12px 0 14px 16px;font-size:15px;line-height:21px}
 /* a guest who came late (prototype arrive): the folded turns, the rule over what came before, the join down the map */
 #map.arr .ask{padding-top:64px}#map.arr .ask.now{padding-right:52px}
 .fold9{align-self:end;padding:64px 22px 10px 0;min-width:0}
@@ -713,6 +716,16 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .k.idle,.k[disabled]{opacity:.45;cursor:not-allowed}
 /* a turn whose words this page does not have (a teammate's, before it was followed): what was done, in grey */
 .ask.was9 b{color:var(--mid)}
+/* what is known of such a turn, under its title: its steps, or that it answered */
+.ask .sub9{display:block;margin-top:4px;font-size:15px;line-height:21px;color:var(--mid)}
+/* the column's longer words, under the names, where the live session's notes stand */
+.extra>.x9s{margin:0 0 10px;font-size:15px;line-height:21px;color:var(--mid);max-width:46ch;text-wrap:pretty}
+/* a phone: the earlier turns named in one grey line over the newest, which opens them */
+.lnk.ea9{display:block;white-space:nowrap;width:max-content;margin:0 0 12px;font-size:15px;line-height:21px;color:var(--mid);min-height:24px}
+/* a pill holds its words on one line; a strand's name and its phrase keep their gap */
+.stop .k{white-space:nowrap}.end{gap:6px 10px}.end b{flex:none}#map.x9m .end span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the black box's buttons stand clear of its last line, as in the prototype */
+.stop.x9b .btns{margin-top:20px}
 
 
 /* ---------- write.js: later additions ---------- */

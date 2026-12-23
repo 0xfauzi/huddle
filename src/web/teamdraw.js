@@ -143,9 +143,9 @@ G.draw=(M,o)=>{
  const P=big?(narrow?34:44):narrow?(tiny?44:52):80,axisH=tiny?40:46;
  const Y={},heads=[];let y=axisH+(M.ropes.length||M.people.some(p=>p.solos.length)?(narrow?40:56):26);
  groups.forEach((g,gi)=>{
-  if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?30:40)])}
+  if(gi&&g.head){y+=narrow?36:50;heads.push([g.head,y-(narrow?33:40)])}
   else if(gi&&g.kind==='rope')y+=narrow?24:40;/* room for the session's name over it */
-  for(const n of g.names){Y[n]=y;y+=P+(!big&&Array.isArray(by[n]?.say?.x)?(nameW<360?(narrow?30:39):narrow?14:18):0);if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (a second line of words under a name, as your other computer's: room for it) */
+  for(const n of g.names){Y[n]=y;y+=P;if(two&&by[n].say?.acts&&n!==rows[rows.length-1])y+=Math.max(0,(by[n].say.x?92:58)-P+28)}});/* (the pitch alone sets the rows: a line of words under a name never pushes them apart) */
  const Hgt=y-P+(two?40:28);stage.style.height=Hgt+'px';
  const svg=sv('svg',{width:Wd,height:Hgt,'aria-hidden':'true',class:'tm-ink'});stage.append(svg);
  const gBack=sv('g',{}),gHair=sv('g',{}),gMid=sv('g',{}),gDrv=sv('g',{}),gTop=sv('g',{});svg.append(gBack,gHair,gMid,gDrv,gTop);
@@ -249,7 +249,9 @@ G.draw=(M,o)=>{
  for(const g of groups)if(g.head==='new'||g.tier==='new')for(const n of g.names){const p=by[n],src=Y[p.by]!=null?p.by:me,yn=Y[n];if(Y[src]==null)continue;
   const sp=strand[src]||[],q=sp.length?sp.reduce((u,v)=>Math.abs(v.x-nowX)<Math.abs(u.x-nowX)?v:u):{y:Y[src],w:hair};
   let sy=q.y,sw=q.w;for(const id in R){const B=R[id].B;if(B.pts[src]?.length){sy=B.laneY(src,nowX);sw=B.width(src,nowX)}}
-  const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=16,d=`M${nowX} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${nowX} ${yn} ${nowX+rr} ${yn}H${endX}`;
+  /* (one path: down from the ring, a bend that arrives level, and level on to its end short of the name; the bend never
+     runs past that end, so no piece doubles back on itself at 400) */
+  const y0=sy+(yn>sy?1:-1)*(sw/2+1),rr=Math.max(2,Math.min(16,endX-nowX-2,Math.abs(yn-y0)-2)),d=`M${nowX} ${y0.toFixed(1)}V${(yn-(yn>y0?rr:-rr)).toFixed(1)}Q${nowX} ${yn} ${(nowX+rr).toFixed(1)} ${yn}H${endX}`;
   const halo=D.halo(d,6),th=sv('path',{d,class:'tm-hair tm-in',style:`fill:none;stroke-linecap:round;stroke:${D.col(n)};stroke-width:1.8`}),ring=D.ring(nowX,y0,n,{M:MH,r:tiny?3.6:4.6});gTop.append(halo,th,ring);
   /* drawn in once, the first time the page shows them (none when less motion is asked for) */
   if(!G.shown.has(n)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){ring.classList.add('tm-pop');requestAnimationFrame(()=>{if(!th.isConnected)return;const L=th.getTotalLength();for(const e of[th,halo]){e.style.setProperty('--len',L);e.classList.add('tm-draw')}})}G.shown.add(n);strand[n]=[{x:nowX+rr,y:yn,w:1.8},{x:endX,y:yn,w:1.8}]}
@@ -291,9 +293,10 @@ G.draw=(M,o)=>{
 
  /* ---- names of sessions: a braid's above where it begins, large; a strand's just above where it begins ---- */
  const labs=[];
- /* with a panel open a big title shows its name alone, where the name stands with its line under it (the prototype's) */
+ /* with a panel open a big title shows its name alone, where the name stands with its line under it (the prototype's);
+    a strand's keeps its line where the gap allows (person-gus: "flaky-tests  Changed ci.yml and retry_test.go.") */
  const lineGap=s=>o.panel&&s.text&&!narrow?21:0;
- const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow&&!o.panel?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
+ const sesLab=(s,x,yy,big2)=>{const e=D.title(s.label,s.text&&!narrow&&!(o.panel&&big2)?s.text:null,{big:big2,key:'sn:'+s.id,on:()=>o.onSession&&o.onSession(s.id),ended:s.end!=null,aria:`${s.who?(s.who===me?'Your':s.who+'\u2019s')+' session':'Session'} ${s.label}, ${s.end!=null?`${C.hm(s.start)} to ${C.hm(s.end)}`:`since ${C.hm(s.start)}`}${s.text?', '+s.text:''}`});
   D.at(e,Math.max(todayX0,x),yy);stage.append(e);labs.push(e);e.dataset.xe=s.nx!=null?s.nx-10:nowX-6;if(big2)e.dataset.big='1';return e};
  if(!tiny)for(const id in R){const{r,B,members}=R[id],x=X(r.start),on=members.filter(m=>m.from<nowX),hn=on.some(m=>m.name===r.host)?r.host:on[0]?.name;if(hn==null)continue;const yy=B.laneY(hn,x+1);/* (the host may have no row here: taken out, or not shown; a clock set back may put the session after now) */const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)-lineGap(r)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
@@ -304,11 +307,12 @@ G.draw=(M,o)=>{
 
  /* ---- the names, and what is true of each now; a word over a group that is set apart ---- */
  const HEAD={here:'Here, nothing in your projects today',away:'Away',new:`New in ${M.name}`};
- for(const[t,yy]of heads)stage.append(D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),narrow?0:nameX,yy));
+ for(const[t,yy]of heads)stage.append(D.at(h('p',{cls:'tm-gh'},HEAD[t]||t),nameX,yy));/* (at the names' x, just above the first name it heads, at every width) */
  const names=[];
  rows.forEach(n=>{const p=by[n],s=p.say||{},yy=Y[n];const off=!p.online||p.removed;
   const r=D.who(n,narrow?'':s.d||'',{off,x:two?s.x:null,xb:s.xb,xl:s.xl,act:!narrow&&s.act?s.act:null,on:()=>o.onName&&o.onName(n),open:o.focus===n,aria:s.aria,you:n===me,cls:[two?'two':'',R[ropeOfName(n)]?'rope':'',n===rows[rows.length-1]?'last':''].filter(Boolean).join(' ')});
   if(two&&s.acts)r.append(D.row(...s.acts.map(([t,f],i)=>D.btn(t,f,i?'k o s':'k s'))));
+  {const mx=r.querySelector('.x .mwd9');if(mx)mx.parentNode.title=mx.parentNode.textContent}
   if(nameW<360)r.classList.add('x3');D.at(r,nameX,yy,{w:nameW});stage.append(r);names.push(r)});
  function ropeOfName(n){for(const id in R)if(R[id].members.some(m=>m.name===n))return id;return null}
 
@@ -336,9 +340,16 @@ G.draw=(M,o)=>{
     /* whole where it begins (or a little before, when a line crosses just after); else the name alone there; else
        the name just left of where it begins; else in the first clear stretch along the strand */
     const tryAt=w=>{if(free(x0-3,y0,x0+w+3,y1)&&x0+w<=xe)return x0;for(let d=6;d<=30;d+=6)if(x0-d>=todayX0&&free(x0-d-3,y0,x0-d+w+3,y1)&&x0-d+w<=xe)return x0-d;return null};
+    /* how wide a clear stretch is from x on, at this label's height */
+    const room=x=>{let w=0;while(x+w+4<=xe&&free(x-3,y0,x+w+7,y1))w+=4;return w};
     let x=sp?tryAt(lb.scrollWidth+2):null;
+    /* else the name whole and most of its line, cut with dots to the clear stretch where it begins */
+    if(x==null&&sp){const rm=room(x0),left=rm-b.getBoundingClientRect().width-10;if(left>=Math.max(120,.7*sp.getBoundingClientRect().width)){lb.style.maxWidth=rm+'px';lb.classList.add('cut');x=x0}}
     if(x==null){if(sp){sp.remove();b.classList.add('only')}const w=lb.scrollWidth+2;x=tryAt(w);
      if(x==null){const nx=x0-w-8;if(nx>=todayX0+4&&free(nx-3,y0,x0-4,y1)){x=nx;lb.classList.add('lft')}}
+     /* else the name itself cut with dots where its strand begins, as the prototype's "refund-emai..."; else in the
+        first clear stretch along the strand */
+     if(x==null){const rm=room(x0);if(rm>=Math.min(w,64)){lb.style.maxWidth=rm+'px';lb.classList.add('cut');x=x0}}
      if(x==null)x=scan(w,y0,y1,x0+6)}
     if(x!=null){lb.style.left=x+'px';ok=true}}
    if(!ok){lb.remove();continue}

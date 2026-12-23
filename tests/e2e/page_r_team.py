@@ -12,6 +12,7 @@ Worlds, each looked at from alice's page:
 - two-new: bob joined yesterday at 18:03, an hour after alice started acme. No session anywhere.
 - two-second: the same team two days on; alice had a session yesterday, in no project bob is in.
 - two-deep: bob hosts onboarding-flow and alice joined; four drives, each with what its driver asked.
+- two-fresh: alice started acme at 14:00 and made payments; bob joined at 14:12 and is in it; no words compared.
 - alone: alice started acme two minutes ago.
 - away: dana was last seen a week ago; bob and eli work alone today.
 - twenty: 20 people, two braids, people alone, quiet ones and some away.
@@ -400,6 +401,20 @@ def two_new(W, days=1):
     return {}
 
 
+def two_fresh(W):
+    """alice started acme at 14:00 and made payments; bob joined at 14:12, no words compared: at 14:20 bob is new."""
+    W.at(14, 0)
+    link = init(W, "alice")
+    W.setup("alice")
+    W.at(14, 12)
+    join(W, "bob", link)
+    W.setup("bob")
+    W.at(14, 14)
+    project(W, "alice", "payments", "acme/payments", ["bob"])
+    W.at(14, 20)
+    return {}
+
+
 def two_deep(W):
     rnd = random.Random(2)
     W.at(9, 0, day=-12)
@@ -558,6 +573,7 @@ WORLDS = {
     "two-new": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_new),
     "two-second": ({"alice": "alice-laptop", "bob": "bob-xps"}, lambda W: two_new(W, 2)),
     "two-deep": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_deep),
+    "two-fresh": ({"alice": "alice-laptop", "bob": "bob-xps"}, two_fresh),
     "alone": ({"alice": "alice-laptop"}, alone),
     "twenty": ({w: f"{w}-laptop" for w in TWENTY}, twenty),
     "away": ({"alice": "alice-laptop", "bob": "bob-mbp", "dana": "dana-desktop", "eli": "eli-laptop"}, away),
