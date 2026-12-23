@@ -684,6 +684,24 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 .sx-steps li.more{display:block;color:var(--mid);font-size:14px}
 .sx-w .m{margin:8px 0 0}.sx-w .bad{margin-top:10px}
 .k.idle,.k[disabled]{opacity:.45;cursor:not-allowed}
+/* a long question reads at the size of words, not of a headline; the answer as the agent wrote it */
+.sx-col.cur .sx-q.long{font-size:21px;line-height:27px;letter-spacing:-.02em;text-wrap:pretty}
+.sx-reply{color:var(--mid)}.sx-reply>*{margin:0}.sx-reply>*+*{margin-top:8px}
+.sx-reply ul,.sx-reply ol{padding-left:20px}.sx-reply li+li{margin-top:2px}
+.sx-reply code.ic{font:13.5px/19px Spline,ui-monospace,monospace;color:var(--ink)}
+.sx-reply strong{color:var(--ink);font-weight:600}
+.sx-reply pre{padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.sx-rule{height:1px;background:var(--rule)}
+.sx-rl{font-size:15px;line-height:21px;color:var(--mid);text-wrap:balance}
+/* the row's name sits on the baseline of the row's first line */
+.sx-rl{padding-top:1px}.sx-rl.few{padding-top:3px}
+.sx-cell{font-size:16px;line-height:23px;color:var(--mid);overflow-wrap:anywhere;text-wrap:pretty}.sx-cell .sx-reply.ink{color:var(--ink)}.sx-cell .m{margin:0;font-size:15px;line-height:21px}
+.sx-cell .sx-reply code.ic{font:14px/21px Spline,ui-monospace,monospace}
+.sx-cell>p{margin:0}.sx-cell .ink{color:var(--ink)}
+/* few turns: what was said reads at the size of words one reads, not of a note */
+.sx-cell.few{font-size:19px;line-height:26px}.sx-cell.few .sx-reply code.ic{font:15px/22px Spline,ui-monospace,monospace}.sx-cell.few .sx-ran li{font-size:17px;line-height:24px}.sx-cell.few .sx-ran .mono{font:15px/22px Spline,ui-monospace,monospace}
+.sx-ran pre{margin:6px 0 2px;padding:8px 10px;background:var(--soft);border-radius:8px;font:13px/19px Spline,ui-monospace,monospace;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}.sx-ran .m{display:block;font-size:14px;line-height:19px}
+.sx-ran{list-style:none;margin:0;padding:0}.sx-ran li{font-size:15px;line-height:21px;color:var(--mid)}.sx-ran li+li{margin-top:4px}.sx-ran b{color:var(--ink);font-weight:600}.sx-ran .mono{font:14px/21px Spline,ui-monospace,monospace;color:var(--ink)}
 
 
 /* ---------- write.js: later additions ---------- */

@@ -329,7 +329,8 @@ possible now, with the reason, rather than let it fail.
   },
   halts: [{key, session, label, agent, why, at, running}],   // at: null for a halt kept from before a restart;
                                                              // running: the session's agent still runs
-  leftovers: [{session, label, folder, agent, pid, started_at, checked, why}],
+  leftovers: [{session, label, folder, agent, pid, started_at, checked, why}],   // folder as ~/... under the home folder
+  up_since,                         // when this Huddle started (ms; null where the system does not say)
   pages_open,                       // Huddle pages open on this computer now
   windows: {ok, why, open, left, free_at}   // Huddle's window, as in `GET /api/access`: whether it can open here (why
                                             // not), whether one is up now, how many more may open in these 10
