@@ -740,7 +740,11 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 /* the black box's buttons stand clear of its last line, as in the prototype */
 .stop.x9b .btns{margin-top:20px}
 /* one left edge in the column: its label, headline, grey lines and each note's colour rule start at the column's x (p8) */
-#map.x9m #todo .q{margin-left:0}#map.x9m.tiny .extra{margin-left:0}
+#map.x9m .extra .q{margin-left:0}#map.x9m.tiny .extra{margin-left:0}
+/* the strands' row as tall as its lanes (follow.js --br9); the column's words start where the live session's "You, next" does, in every state */
+#map.x9m{grid-template-rows:auto var(--br9,140px) repeat(var(--n),auto) 1fr}#map.x9m:not(.tiny) #next{justify-content:flex-start}
+#map.x9m #next p.sub{text-wrap:pretty}.nb9{white-space:nowrap}
+/* a phone: a pill stands on its strand's own line (in place of the word), so the strands' row keeps its pitch and grows for no button */#map.x9m.tiny:has(#ends .end .k){grid-template-rows:auto var(--br9,140px) repeat(var(--n),auto) 1fr}
 /* What was run, the newest turn: the command and how it went as every turn's, then one underlined word; what it printed,
    opened, is the only mono, under a hairline as the Turn page's output */
 .ran .lnk.run9{display:block;margin-top:2px;font-size:14px;line-height:19px;color:var(--mid)}
