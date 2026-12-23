@@ -281,12 +281,13 @@ G.draw=(M,o)=>{
    if(!ok){lb.remove();continue}
    const q=lb.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}
   /* the file two sessions change: its name beside the stitch, in the first free gap, right side first */
-  for(const f of fileLabs){const t=D.stitchWords(f.file,'changed by both');stage.append(t);
+  const said=new Set();/* a file several stitches share is named once, beside the first that has room */
+  for(const f of fileLabs){if(said.has(f.file))continue;const t=D.stitchWords(f.file,'changed by both');stage.append(t);
    const gaps=[];for(let g=f.y2-P/2;g>f.y1;g-=P)gaps.push(g);gaps.push((f.y1+f.y2)/2,f.y2+P/2,f.y1-P/2);let done=false;
    for(const one of[P<60,true]){t.classList.toggle('one',one);const w=t.offsetWidth,hh=t.offsetHeight;
     out:for(const g of gaps)for(const side of[1,-1]){const x0=side>0?f.x+10:f.x-10-w;if(x0<todayX0||x0+w>nowX-4||g-hh/2<axisH)continue;
      if(free(x0-4,g-hh/2-3,x0+w+4,g+hh/2+3)){D.at(t,x0,g);if(side<0)t.classList.add('lft');done=true;break out}}if(done)break}
-   if(!done)t.remove();else{const q=t.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}}};
+   if(!done)t.remove();else{said.add(f.file);const q=t.getBoundingClientRect();obs.push([q.left-sb.left,q.top-sb.top,q.right-sb.left,q.bottom-sb.top])}}};
  return{stage,place,nowX,nameX,endX,Y,P,clock:c,strand,R,svg,gTop,gHair,todayX0,Hgt,axisH,names}};
 
 /* A person's 13 days and today, larger, for their panel and for narrow screens. One column a day (weekend days half as
