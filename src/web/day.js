@@ -180,7 +180,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
  if(sm){/* narrow: one under the other, in the flow, as long as their words are */}
- else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-460)}px;top:96px;width:${Math.min(460,nx)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
+ else{lab.style.cssText=`right:${w-nx+210}px;top:30px`;line.style.top='52px';act.style.cssText=side?`left:${Math.max(0,nx-460)}px;top:124px;width:${Math.min(460,nx)}px`:`left:${nx+36}px;top:40px;width:${Math.min(330,g.W-g.pad*2-nx-36)}px`}
  /* with a panel open the day's right column is under it: Start it and its note stand side by side under the line, the note on two lines */if(side&&!sm)act.classList.add('side');
  if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab,act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
