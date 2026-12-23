@@ -338,7 +338,7 @@ def look(name, who, out, widths=(1440, 720, 400), dark=False, scale=1, js=None, 
 
 # ---------------------------------------------------------------- the story parts (run with `story`)
 
-SHELLISH = re.compile(r"`|\bhuddle (verify|relay|join|init|setup|up|stop|doctor|invite|team|page|project|agents|"
+SHELLISH = re.compile(r"`|(?-i:\bhuddle )(verify|relay|join|init|setup|up|stop|doctor|invite|team|page|project|agents|"
                       r"endpoint|connect)\b|\b(run|type) [`']?[a-z]+ [a-z-]+", re.I)
 
 

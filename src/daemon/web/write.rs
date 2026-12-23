@@ -615,11 +615,19 @@ impl Daemon {
                     v["state"] = json!(x.as_ref().map(|x| x.state.as_str()).unwrap_or("refused"));
                     // Shown on their screen: what their computer said, where it said it (`Daemon::notify`).
                     let note = x.map(|x| x.note).unwrap_or_default();
-                    v["screen"] = match (b.notify, note.contains("not popped up"), note.contains("popped up")) {
-                        (false, ..) => Value::Null,
-                        (true, true, _) => json!({ "shown": false, "why": note.split("not popped up: ").nth(1) }),
-                        (true, false, true) => json!({ "shown": true, "why": Value::Null }),
-                        _ => json!({ "shown": Value::Null, "why": Value::Null }),
+                    // Its words (notify.rs): "shown to alice (mbp)"; "it waits on alice's page" or "alice is quiet
+                    // until 18:00: it waits on their page"; "not popped up: ..." (and "popped up for", from an older
+                    // Huddle).
+                    v["screen"] = if !b.notify {
+                        Value::Null
+                    } else if note.contains("not popped up") {
+                        json!({ "shown": false, "why": note.split("not popped up: ").nth(1) })
+                    } else if note.contains("shown to ") || note.contains("popped up") {
+                        json!({ "shown": true, "why": Value::Null })
+                    } else if note.contains("waits on ") {
+                        json!({ "shown": false, "why": note.rsplit("; ").next() })
+                    } else {
+                        json!({ "shown": Value::Null, "why": Value::Null })
                     };
                     v["note"] = json!(note);
                 }

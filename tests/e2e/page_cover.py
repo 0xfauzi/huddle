@@ -275,7 +275,8 @@ def serve():
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # A sentence that sends a person to a command: a command of Huddle's in backticks, or one to type.
-COMMAND = re.compile(r"`huddle\b|\bhuddle (init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
+# a command is written as typed, in lower case: "bob's Huddle page" is the page, not `huddle page`
+COMMAND = re.compile(r"`huddle\b|(?-i:\bhuddle )(init|join|leave|link|invite|team|who|verify|grant|grants|revoke|approvals|"
                      r"gate|remove|relay|folder|held|approve|reject|setup|watch|digest|host|join-session|turn|ignore|"
                      r"pass|take|page|live|resume|doctor|stop|project|history|send|listen|status)\b|--force|\bterminal\b",
                      re.I)
