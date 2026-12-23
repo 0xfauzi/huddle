@@ -55,7 +55,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | `huddle invite --me` | Team: Invite someone, Another computer of yours (through Huddle's window) | `invite = Another computer of yours` |
 | `huddle invite --code` | Team: Invite someone, Make four words | `invite = Make four words` |
 | `huddle invite --hours` | Team: Invite someone, how many hours the words work, chosen before Make four words | `invite = Four words for one person` |
-| `huddle team` | Team: each person, their computers, how each is reached | `team = xps, let in by mbp` |
+| `huddle team` | Team: each person, their computers, how each is reached | `team = On xps.` |
 | `huddle team --json` | No screen: agents and scripts | - |
 | `huddle who` | The project day (who works on what now) and Team | `day = Running now` |
 | `huddle who --all` | Team: a teammate, Computers: each one online or when last in | `person = Computers` |
