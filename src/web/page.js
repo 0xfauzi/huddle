@@ -201,7 +201,7 @@ function shape(t,f,w){const l=t.d[f];if(w>=100&&(!l||!l.length)&&!S.isHost){cons
  ls.slice(0,40).forEach((x,i)=>{const len=x.s.trim().length;if(!len)return;const del=x.t==='-',y=i*(H+G)+(del?H*.4:0),g=sv('g',{'data-l':`${t.id}:${f}:${x.n}${del?'-':'+'}`,style:`fill:${x.t==='+'?col(t.by):del?'var(--mid)':'var(--bar)'}`});
   if(del)g.append(sv('rect',{x:Math.max(0,(x.s.match(/^\s*/)[0].length-In)*c),y,width:len*c,height:Math.max(.8,H*.2)}));
   else for(const m of x.s.matchAll(/\S+/g))g.append(sv('rect',{x:Math.max(0,(m.index-In)*c).toFixed(2),y,width:Math.max(1,m[0].length*c-c*.35).toFixed(2),height:H,rx:Math.min(1.2,H*.25)}));s.append(g)});return s}
-const go=(l,id,f)=>{if(l!=='project'&&!U.sid)return;U.level=l;if(id)U.sel=id;if(f!=null)U.file=f;else if(id){const t=S?.turns.find(t=>t.id===id);U.file=+(Object.keys(t?.n||{})[0]??0)}if(l==='turn'||l==='file')needLines();draw()};
+const go=(l,id,f)=>{if(l!=='project'&&!U.sid)return;U.level=l;if(id){U.sel=id;U.selMs=S?.turns.find(t=>t.id===id)?.ms??null}if(f!=null)U.file=f;else if(id){const t=S?.turns.find(t=>t.id===id);U.file=+(Object.keys(t?.n||{})[0]??0)}if(id||f!=null)U.fileP=S?.files[U.file]??null;if(l==='turn'||l==='file')needLines();draw()};
 const words=s=>s.match(/\w+(?:\(\))?|\s+|[^\w\s]/g)||[];
 function changed(a,b){const A=words(a),B=words(b);if(A.length*B.length>40000)return null;const L=A.map(()=>[]);const g=(i,j)=>i<0||j<0?0:L[i][j];A.forEach((x,i)=>B.forEach((y,j)=>{L[i][j]=x===y?g(i-1,j-1)+1:Math.max(g(i-1,j),g(i,j-1))}));let i=A.length-1,j=B.length-1;const ka=new Set,kb=new Set;while(i>=0&&j>=0){if(A[i]===B[j]){ka.add(i--);kb.add(j--)}else if(g(i-1,j)>=g(i,j-1))i--;else j--}
  const run=(W,k,tag)=>{const o=[];W.forEach((x,i)=>{const c=!k.has(i);if(o.length&&o.at(-1).c===c)o.at(-1).s+=x;else o.push({c,s:x})});return o.map(x=>x.c&&x.s.trim()?h(tag,{},x.s):x.s)};
@@ -319,7 +319,11 @@ function draw(resize){if(PLACE){$('#map').hidden=true;$('#proj').hidden=true;$('
  if(U.level==='project'||!U.sid){const a=document.activeElement,k=a?.dataset?.k,sel=k&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;project(resize);
   if(k&&!a.isConnected){const n=$('#proj').querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus({preventScroll:true});if(sel&&n.setSelectionRange)try{n.setSelectionRange(...sel)}catch(e){}}}return}
  if($('#msg'))DRAFT.set(S?.sid,$('#msg').value);
- S=model(U.sid);if(!S.turns.some(t=>t.id===U.sel))U.sel=S.turns.at(-1)?.id||null;if(!U.sel&&U.level!=='session')U.level='session';
+ S=model(U.sid);
+ /* turns are numbered by time, and earlier ones may come after the live one: a turn chosen is kept by its start, a file by its
+    path, and until a person chooses, the newest turn is the one shown */
+ {let b=null;if(U.selMs!=null)for(const t of S.turns)if(Math.abs(t.ms-U.selMs)<2000&&(!b||Math.abs(t.ms-U.selMs)<Math.abs(b.ms-U.selMs)))b=t;U.sel=(b||S.turns.at(-1))?.id||null;if(b)U.selMs=b.ms;
+  const fi=U.fileP!=null?S.files.indexOf(U.fileP):-1;if(fi>=0)U.file=fi;else if(!b&&U.level!=='file'){const t=S.turns.at(-1);U.file=+(Object.keys(t?.n||{})[0]??0)}}if(!U.sel&&U.level!=='session')U.level='session';
  if(S.st!=='view'||!CODES.has(S.sid)){}
  sessionDraw(resize)}
 function sessionDraw(resize){const M=$('#map'),entering=M.hidden;if(entering){M.hidden=false;$('#proj').hidden=true;cols=rows=lay=null;lastReq=null;shown='';opened=opened==='in'?opened:false}const key=U.level+U.sel+S.sid,moved=key!==shown,first=!opened;if(moved)hot=null;delete M.dataset.hot;M.className=U.level;
@@ -597,7 +601,7 @@ async function viewAct(a,where){try{const r=await API.viewAct(a);if(r.confirm)sh
 /* the header's one black button: things that wait for this person and are out of sight */
 function waits(){const b=$('#waits');const all=[...document.querySelectorAll('#proj .en[data-w]')];const sc=$('#scroll').getBoundingClientRect();const off=all.filter(e=>{const r=e.getBoundingClientRect();return r.bottom<sc.top+40||r.top>sc.bottom-40}),nw=off.reduce((a,e)=>a+Math.max(1,e.querySelectorAll(':scope>.w9a').length),0);b.hidden=!off.length||U.level!=='project';if(off.length){b.textContent=nw===1?'One more thing waits for you':`${nw} more things wait for you`;b.onclick=()=>off[0].scrollIntoView({block:'center',behavior:still.matches?'auto':'smooth'})}}
 $('#scroll').addEventListener('scroll',()=>{if(U.level==='project')waits()},{passive:true});
-function openSession(id){if(U.sid!==id){U.sid=id;U.sel=null;U.pick=null;opened=false}U.level='session';draw();load()}
+function openSession(id){if(U.sid!==id){U.sid=id;U.sel=null;U.selMs=null;U.fileP=null;U.pick=null;opened=false}U.level='session';draw();load()}
 
 const tick1=()=>{if(U.level==='project'||!S)return;const wt=$('.wt'),t=last();if(wt&&t.since){const s=Math.max(0,Math.floor((Date.now()-t.since)/1000));wt.textContent=`${Math.floor(s/60)}:${two(s%60)}`}const gl=$('.gate .left');if(gl&&S.req?.deadline){const s=Math.max(0,Math.floor((S.req.deadline-Date.now())/1000)),tot=Math.max(1,(S.req.deadline-S.req.at)/1000);gl.textContent=`${Math.floor(s/60)}:${two(s%60)} left`;gl.nextSibling.style.setProperty('--left',Math.min(1,s/tot))}const w=$('.wait');if(w&&S.req){const s=Math.max(0,Math.floor((Date.now()-S.req.at)/1000));w.textContent=`${Math.floor(s/60)}:${two(s%60)}`;w.setAttribute('aria-label','Waiting '+w.textContent)}};setInterval(tick1,1000);
 $('#leave').onclick=()=>endIt();
