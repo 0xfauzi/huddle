@@ -22,14 +22,17 @@ const AGENT_DAYS: i64 = 14;
 
 /// Where each daemon's health check for its page is while it runs (by the daemon's address, as one process may run
 /// more than one in tests): steps done, steps in all (0 while not yet known), and the question it is on.
-static CHECKING: std::sync::LazyLock<std::sync::Mutex<HashMap<usize, (usize, usize, String)>>> =
+static CHECKING: std::sync::LazyLock<std::sync::Mutex<HashMap<usize, Step>>> =
     std::sync::LazyLock::new(Default::default);
+
+/// Steps done, steps in all, and the question the check is on.
+type Step = (usize, usize, String);
 
 /// Takes the daemon's health check off `CHECKING` when it ends, or when the page stops waiting for it.
 struct Checking(usize);
 
 impl Checking {
-    fn set(&self, f: impl FnOnce(&mut (usize, usize, String))) {
+    fn set(&self, f: impl FnOnce(&mut Step)) {
         let mut all = CHECKING.lock().unwrap_or_else(|e| e.into_inner());
         f(all.entry(self.0).or_default());
     }

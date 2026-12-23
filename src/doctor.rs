@@ -177,8 +177,7 @@ pub fn steps(daemon: &Daemon, opts: &Options) -> usize {
         Daemon::Answered(i) => Some(i.as_ref()),
         _ => None,
     };
-    let machines =
-        info.filter(|i| i.team.is_some()).map_or(0, |i| i.machines.iter().filter(|m| !m.is_me).count());
+    let machines = info.filter(|i| i.team.is_some()).map_or(0, |i| i.machines.iter().filter(|m| !m.is_me).count());
     1 + relays_to_check(info, opts).len() + machines + setup::agents_present().len() + 3
 }
 
