@@ -2669,7 +2669,7 @@ impl Daemon {
         }
         let acting = run.st.lock().unwrap().acting() == Some(conn);
         if action.raises() && !acting {
-            return self.live_act_window(&run, action);
+            return self.live_act_window(&run, action, conn);
         }
         match action {
             Action::Prompt { text, seen, take } => said(self.live_prompt(&run, text, seen, take)?),
@@ -2703,7 +2703,7 @@ impl Daemon {
 
     /// A raising action from a channel that does not act (a one-shot command, an MCP tool, a view that is not bound):
     /// only through a window the host confirms with the code the caller shows.
-    fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action) -> Result<LiveActed> {
+    fn live_act_window(self: &Arc<Self>, run: &Arc<Run>, action: Action, conn: u64) -> Result<LiveActed> {
         let (head, body) = match &action {
             Action::Prompt { text, .. } => (
                 format!("Send a prompt as you into the live session of {}", run.label),
@@ -2749,11 +2749,32 @@ impl Daemon {
             }
             _ => unreachable!("only raising actions"),
         };
-        let waits_for = match &action {
-            Action::Prompt { text, .. } => Some(text.clone()),
-            _ => None,
+        // Who asked, as the host's page says it under the window that waits: an agent's own tool call (its connection
+        // owns a session here), or a command or page of this computer. The code went to whoever asked, never to the page.
+        let asker = {
+            let g = self.inner.lock().unwrap();
+            g.live.values().find(|l| l.conn == Some(conn)).map(|l| l.name.clone())
         };
-        let text = ConfirmText { action: head.clone(), body, command: format!("{CLI} live") };
+        let who = match &asker {
+            Some(n) if *n == run.label => format!("{}, in this session,", run.agent_name()),
+            Some(n) => format!("An agent in your session {n}"),
+            None => "A command on this computer, or a Huddle page that may not act here,".to_string(),
+        };
+        let now = crate::util::now_ms();
+        let (at, until) = (crate::render::hhmm(now), crate::render::hhmm(now + super::confirm::CONFIRM_SECS as i64 * 1000));
+        let what = match &action {
+            Action::Prompt { text, .. } => format!(
+                "{who} asked at {at} to put \u{201c}{}\u{201d} into this session as your prompt.",
+                crate::util::one_line(text, 300)
+            ),
+            Action::Send { .. } => format!("{who} asked at {at} to send a waiting suggestion into this session."),
+            _ => format!("{who} asked at {at} to allow a request of {} in this session.", run.agent_name()),
+        };
+        let what = format!(
+            "{what} Huddle showed the window\u{2019}s code to whoever asked, not on this page. The window closes by \
+             itself at {until}."
+        );
+        let text = ConfirmText { action: head, body, command: format!("{CLI} live") };
         let id = run.session.clone();
         let c = self.begin_confirm(
             text,
@@ -2767,10 +2788,6 @@ impl Daemon {
                 }
             }),
         )?;
-        let what = match &waits_for {
-            Some(t) => format!("{head}: \u{201c}{}\u{201d}", crate::util::one_line(t, 300)),
-            None => format!("{head}."),
-        };
         run.st.lock().unwrap().window = Some((c.ticket.clone(), what));
         self.live_changed.notify_waiters();
         Ok(LiveActed { said: "Confirm in the window huddle opened.".into(), confirm: Some(c) })

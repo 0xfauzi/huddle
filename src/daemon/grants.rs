@@ -132,8 +132,9 @@ fn explain(right: Right, grantee: &str) -> String {
     match right {
         Right::WatchFull => format!(
             "Watch in full: {grantee} sees the prompts, commands, file edits and tool output of those sessions as they \
-             happen, including any secrets in them. Huddle keeps none of it on disk. While you host a session, \
-             guests also see Claude's replies in it."
+             happen, including any secrets in them. While you host a session, {grantee} can join it and also sees \
+             the agent's replies in it; {grantee}'s Huddle keeps what they saw there for as long as their computer keeps \
+             the turns of sessions they were in (30 days unless they changed it)."
         ),
         Right::Approve => format!("Approve commands: {grantee} may answer approval requests from those sessions."),
         Right::Drive => format!("Drive: {grantee} may send prompts into those sessions."),
