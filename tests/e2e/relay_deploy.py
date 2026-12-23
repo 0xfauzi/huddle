@@ -435,7 +435,7 @@ try:
         s.stop()
     lines = "".join(open(s.log).read() for s in servers).strip().splitlines()
     plain = re.compile(r"^\[\d+\] relay: (Huddle relay on .*|no address discovery .*|address discovery on UDP .*|"
-                       r"health check: .*|stopping|team [0-9a-f]{10} lets \d+ computers in|let in [0-9a-f]{10}|"
+                       r"health check: .*|stopping|team [0-9a-f]{10} lets \d+ computers? in|let in [0-9a-f]{10}|"
                        r"refused [0-9a-f]{10}: .*|dropped [0-9a-f]{10}: .*|let [0-9a-f]{10} in by a pass, to join)$")
     odd = [l for l in lines if not plain.match(l)]
     check("the servers' logs have only their start, team sizes and short ids", lines and not odd, odd or lines)
