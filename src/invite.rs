@@ -223,7 +223,10 @@ mod tests {
     fn what_a_link_shows_before_joining_holds_no_secret() {
         let t = ticket();
         let v = link_holds(&t);
-        assert_eq!(v, serde_json::json!({ "kind": "link", "team": "acme", "computers": 2, "own_relay": false, "vpn": false }));
+        assert_eq!(
+            v,
+            serde_json::json!({ "kind": "link", "team": "acme", "computers": 2, "own_relay": false, "vpn": false })
+        );
         assert!(!v.to_string().contains(&t.secret) && !v.to_string().contains(&t.team));
     }
 

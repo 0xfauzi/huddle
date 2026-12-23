@@ -732,7 +732,10 @@ async fn before_a_team_the_page_reads_what_a_link_holds_and_nothing_more() {
     }
     .encode();
     let got = read(&format!("huddle join {link}")).await;
-    assert_eq!(got, json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "vpn": false, "here": null }));
+    assert_eq!(
+        got,
+        json!({ "kind": "link", "team": "acme", "computers": 1, "own_relay": false, "vpn": false, "here": null })
+    );
     // Unknown fields, and things that are not routes, are refused.
     let r = d.web_team(TOKEN, "read", br#"{"link":"x","as":"y"}"#).await;
     assert_eq!(r.status(), StatusCode::BAD_REQUEST);
