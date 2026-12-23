@@ -489,6 +489,7 @@ function get(c, url, q) {
     case '/api/sum': return t ? sum(c, q) : no('This computer is in no team yet.');
     case '/api/rights': return W.grants.filter(g => (g.grantor === P || g.grantee === P) && !g.ended_at).map(g => ({ id: g.id, grantor: g.grantor, grantee: g.grantee, right: g.right, project: g.project, session: g.session, label: g.session, machine: null, to: [], issued_at: g.issued_at, expires_at: g.expires_at, state: g.expires_at > now() ? 'live' : 'expired', mine: g.grantor === P, watching: [] }));
     case '/api/settings': { const v = { ...c.settings }; for (const [n, x] of Object.entries(c.people_inbound)) v['inbound.people.' + n] = x; return { values: v, defaults: {}, restart: ['lan', 'port', 'debug_log', 'tray'], pending_restart: [], warning: null, menu_bar: false, file: '~/.config/huddle/config.toml' }; }
+    case '/api/agents/files': { const F = { claude: ['updated ~/.claude/settings.json', 'updated ~/.claude.json'], codex: ['updated ~/.codex/config.toml', 'updated ~/.codex/hooks.json'], gemini: ['updated ~/.gemini/settings.json'] }; return { files: Object.fromEntries(c.agents.list.filter(a => a.state === 'found').map(a => [a.id, F[a.id] || ['updated ~/.' + a.id + '/config']])) }; }
     case '/api/agents': return agentsNow(c);
     case '/api/folders': return { off: c.folders_off, sessions_ran_in: c.ran.map(r => r.folder), odd: [], ran: c.ran };
     case '/api/history': return c.history;
@@ -599,7 +600,7 @@ function post(c, url, b) {
       return confirmFor(c, () => { c.folders_off = c.folders_off.filter(f => f !== b.folder); restart(c); }, 'Huddle starts again.');
     }
     case '/api/relay': return confirmFor(c, () => { t.relay = b.relay || (b.url ? { kind: 'own', url: b.url } : { kind: 'none' }); restart(c); }, 'Huddle starts again with the new relay.');
-    case '/api/relay/test': return c.relayTest === 'ok' && !/fail|bad/.test(b.url) ? { ok: true, ms: 38, said: `Reached ${b.url} in 38 ms. It is a Huddle relay.` } : { ok: false, said: `Nothing answered at ${b.url} on port 443.` };
+    case '/api/relay/test': return c.relayTest === 'ok' && !/fail|bad/.test(b.url) ? { ok: true, answered: true, serves: true, ms: 38, said: 'It answered, and it serves your team.' } : { ok: false, said: `Nothing answered at ${b.url} on port 443.` };
     case '/api/sessions/new': return confirmFor(c, () => { const id = 's' + (W.seq++); const repo = (c.ran.find(r => r.folder === b.folder) || {}).repo || 'acme/payments', pj = (t.projects.find(p => p.repos.includes(repo)) || { name: 'payments-api' }).name; W.sessions.push(ses(id, path.basename(b.folder) + '-' + id, P, c.machine, pj, now(), null, { live: true, folder: b.folder, repo, text: 'Started live from the page.' })); change(); }, 'Started. People in the project can join.');
     case '/api/history/clear': c.history = { ...c.history, sessions: 0, turns: 0, messages: 0, db_bytes: 0, snapshot_bytes: 0, oldest: null }; return { said: 'Deleted what was kept.', history: c.history };
     case '/api/health/repair': if (b.repairs.includes('agents')) return confirmFor(c, () => { c.health = 'fine'; }, 'Put back.'); return { said: 'The agents\u2019 settings were as they should be.' };
