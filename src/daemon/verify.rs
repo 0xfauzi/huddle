@@ -79,7 +79,7 @@ impl Daemon {
 
     /// Puts up a window asking the person at this computer to confirm that the code for `digest` matched. Only their
     /// answer there, with the code the terminal shows, records `person`'s machines as verified.
-    pub(super) fn verify_start(self: &Arc<Self>, person: &str, digest: &str) -> Result<ConfirmStarted> {
+    pub(super) fn verify_start(self: &Arc<Self>, person: &str, digest: &str, page: bool) -> Result<ConfirmStarted> {
         let team = self.verifiable(person)?;
         let (now, mine, theirs) = self.code(&team, person)?;
         if HEXLOWER.encode(&now) != digest {
@@ -88,7 +88,8 @@ impl Daemon {
         let words: Vec<String> = verify::words(&now).chunks(4).map(|g| g.join(" ")).collect();
         let text = ConfirmText {
             action: format!("Mark {person}'s machine keys as verified"),
-            command: format!("{CLI} verify {person}"),
+            // Asked for on the page, the window names the code the page shows, not a terminal's.
+            command: if page { super::confirm::ON_THE_PAGE.into() } else { format!("{CLI} verify {person}") },
             body: format!(
                 "Someone at this computer asked to mark {person}'s machine keys as verified on {}.\n\nGo on only if you \
                  are comparing words with {person} right now, by voice or in person.\n\nThe words: {}\n{person}'s \
@@ -309,10 +310,10 @@ mod tests {
         let (d, _, _) = alex_and_bob();
         let d = Arc::new(d);
         let typed = at_the_screen(&d);
-        let started = d.verify_start("bob", &digest_of(&d, "bob")).unwrap();
+        let started = d.verify_start("bob", &digest_of(&d, "bob"), false).unwrap();
         assert_eq!(d.key_check("bob"), KeyCheck::Unverified);
         // A digest that is not the current code is refused before any window.
-        assert!(d.verify_start("bob", &"0".repeat(64)).unwrap_err().to_string().contains("changed since"));
+        assert!(d.verify_start("bob", &"0".repeat(64), false).unwrap_err().to_string().contains("changed since"));
         *typed.lock().unwrap() = started.code.clone();
         let status = d.confirm_wait(&started.ticket, 10).await.unwrap();
         assert_eq!(status.state, crate::proto::ConfirmState::Confirmed, "{status:?}");
@@ -329,7 +330,7 @@ mod tests {
         let (d, alex, _) = alex_and_bob();
         let d = Arc::new(d);
         let typed = at_the_screen(&d);
-        let started = d.verify_start("bob", &digest_of(&d, "bob")).unwrap();
+        let started = d.verify_start("bob", &digest_of(&d, "bob"), false).unwrap();
         *typed.lock().unwrap() = started.code.clone();
         // bob gets another machine while the window is up.
         let tablet = SecretKey::generate();
