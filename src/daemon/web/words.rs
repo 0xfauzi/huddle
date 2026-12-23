@@ -322,6 +322,10 @@ const SHARED: &[(&str, &str)] = &[
     ("format!(\"{CLI} relay host\")", "the command a window names as what asked for it"),
     ("You can take it back at any time with `{CLI} revoke`.", "the window's text when a right is given"),
     ("Take it back at once with `{CLI} take` (no window).", "the window's text when a guest is let drive"),
+    // (on the page the window names "on the page" instead: ON_THE_PAGE)
+    ("format!(\"{CLI} pass {person}{}\"", "the command a window names as what asked for it"),
+    // Claude Code's hook: what the model and the host read in the agent's own terminal, never the page.
+    ("runs `huddle resume`) or passes the driver right again", "the halt's words to the agent, in Claude Code"),
     ("prompts will wait in `{CLI} host` until you", "the window's text for a hosted session (command line only)"),
     // Hosted sessions (`huddle host`) run in the command line; the page hosts live sessions (being built in lane
     // sessions, follow.js).

@@ -81,6 +81,20 @@ impl Daemon {
         minutes: u64,
     ) -> Result<ConfirmStarted> {
         let plan = self.validate_issue(to, right, session.as_deref(), project.as_deref(), minutes)?;
+        // The same right again, ending no later than the one there is: nothing would change, so no window is asked.
+        let had = self.team_state().and_then(|t| {
+            self.live_same(&grant::domain(&t), to, right, &plan.project.id, plan.session.as_ref().map(|s| &s.0))
+        });
+        if let Some(had) = had
+            && util::now_ms().saturating_add(minutes_ms(plan.minutes)) <= had.expires_at
+        {
+            bail!(
+                "{to} has {} over {} until {} already, longer than this would give. Nothing changed.",
+                right.as_str(),
+                self.scope_text(&plan),
+                hhmm(had.expires_at)
+            );
+        }
         let text = self.issue_text(&plan, right);
         let to = to.to_string();
         // Checked again once the person answers: the team may have changed while the window was up.

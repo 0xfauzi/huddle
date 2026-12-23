@@ -14,7 +14,10 @@ function show(title,text,o={}){bar?.remove();document.body.classList.add('stoppe
  bar=h('div',{id:'halt',role:'alert'},s,h('h2',{},title),D.say(text,'m'),o.back||o.dead?null:D.row(D.btn('Try now',()=>look(true),'k o'),h('span',{cls:'say m'},'Looking for it every few seconds.')),o.dead?D.row(D.btn('Look again',()=>look(true),'k o')):null);
  document.body.append(bar);bar.querySelector('button')?.focus({preventScroll:true})}
 function hide(){bar?.remove();bar=null;document.body.classList.remove('stopped9')}
-async function look(now){clearTimeout(timer);const a=await API.alive();
+/* One look at a time, and none that waits for ever: a Huddle that does not answer (its computer asleep) holds a
+   request open, and "Try now" pressed again and again would pile them up, all answered at once when it wakes. */
+let looking=false;
+async function look(now){if(looking)return;looking=true;clearTimeout(timer);let a;try{a=await API.alive(6000)}finally{looking=false}
  /* the old Huddle still answers this page's token: a restart it said it does has not happened yet */
  if(a===true&&!planned){cameBack(null);return}
  if(a==='other')return taken();
@@ -30,7 +33,9 @@ function dead(){show('Huddle is back, but not for this page.','It started again 
 function taken(){if(bar?.dataset.taken){timer=setTimeout(look,5000);return}show('Another program now uses this page\u2019s address.','Huddle cannot come back to this page while it does. Open Huddle again to get a new page.',{dead:true});bar.dataset.taken=1;timer=setTimeout(look,5000)}
 function cameBack(p){HUD.back();if(p&&HUD.nav.where()==='start'){hide();HUD.screens.start.resumed();return}
  if(HUD.state?.team){const was=HUD.state.team.name;API.state().then(st=>{if(st&&!st.team){HUD.state=st;hide();HUD.nav.place('start',{left:{team:was,others:[],out:true}})}}).catch(()=>{})}
- HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});setTimeout(hide,1600)}
+ HUD.screens[HUD.nav.where()]?.refresh?.();show('Huddle is back.','This page is live again.',{back:true});
+ /* the band fades as the page comes back under it (at once when less motion is asked for) */
+ const b=bar;setTimeout(()=>{if(bar!==b)return;if(C.still?.matches)return hide();b.classList.add('fade');document.body.classList.remove('stopped9');setTimeout(()=>{if(bar===b)hide()},600)},1600)}
 const S=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped at ${C.hm(at)}.`,'Nothing reaches this page now. '+HUD.stoppedHow());timer=setTimeout(look,3000)};
 S.silent=at=>{if(planned)return;since=Date.now();said=at;show(`Huddle on this computer stopped answering at ${C.hm(at)}.`,'Nothing reaches this page while it does not answer: its computer may be asleep. This page comes back by itself once it answers.');timer=setTimeout(look,3000)};
 S.restart=r=>{planned=r||{code:null};since=Date.now();if(!(HUD.nav.where()==='start'&&HUD.screens.start.restarting()))show('Huddle is starting again.','This page comes back by itself.');clearTimeout(timer);timer=setTimeout(look,800)};
