@@ -23,7 +23,11 @@ impl Daemon {
                 .iter()
                 .filter(|(name, _)| *name == "Huddle")
                 .flat_map(|(_, l)| l.iter())
-                .filter_map(|l| l.strip_prefix("would copy ")?.split_once(" to ").map(|(_, b)| b.split(',').next().unwrap_or(b).to_string()))
+                .filter_map(|l| {
+                    l.strip_prefix("would copy ")?
+                        .split_once(" to ")
+                        .map(|(_, b)| b.split(',').next().unwrap_or(b).to_string())
+                })
                 .collect();
             for f in found.iter().filter(|f| !f.wired) {
                 let mut lines: Vec<String> = dry
