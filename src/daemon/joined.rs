@@ -2015,7 +2015,6 @@ pub(crate) mod tests {
         assert!(take_sent(&w.a, &w.b.key.public()).is_empty());
     }
 
-
     /// A race seen with real daemons under load (page_back.py asleep): alice's computer wakes, takes bob's suggestion
     /// from the link that was open before, then sees that link close, which drops it. bob's Huddle joins again and sends
     /// what had no answer: it must wait for alice, not be refused as already received.
