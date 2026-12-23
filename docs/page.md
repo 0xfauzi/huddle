@@ -205,7 +205,7 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 | A session they may watch or drive runs, and waits for them to join | bob lets you watch api-claude (drive) | It runs now on bob's computer. Join it from Huddle's page. |
 | They are asked to approve | bob asks you to approve | bob's session api-claude wants to use Bash. Answer by 14:05. |
 | Their own agent asks for permission in a live session | api-claude asks you | Claude Code wants to use Bash in api-claude. Only you can answer. |
-| The wheel was given to them | bob lets you drive api-claude | You drive now: what you write goes to the agent. |
+| The wheel was given to them | bob lets you drive api-claude | You drive now: what you write goes to Claude Code (the session's agent, by name). |
 | The wheel was taken back (not when they gave it back) | You no longer drive api-claude | bob drives it again. What you write is a suggestion. |
 | A guest came into their live session | alice came into api-claude | alice watches it with you now. |
 | A guest suggests something there and waits | alice suggests something in api-claude | the suggestion, one line |
@@ -214,7 +214,8 @@ a screen reader; `bob` and `api-claude` stand for the teammate and the session.
 
 An agent's message is never said to be the person's: it is "bob's api-claude wrote to you". A question an agent asks
 in a live session has its own window, so it is not told again. Many at once are one notification: "Three things for
-you", with the first three titles. Without its words (below): "Something is for you on Huddle's page" or "Three things
+you", with the first three titles; the same title said once with how many ("bob wrote to you, nine times"); a run of one kind from one teammate
+is "bob wrote to you, four times" with the last one's words. Without its words (below): "Something is for you on Huddle's page" or "Three things
 are for you on Huddle's page", with no names.
 
 **Where.**
@@ -247,8 +248,8 @@ who write to you while it is quiet are told until when" turns it on; as it shows
 Huddle's window. The writer of a message that asked to be shown on the person's screen then reads "bob is quiet
 until 15:20: it waits on their page" in what became of it; without it, "it waits on bob's page".
 
-**Limits, all kinds together.** At most one notification every 5 seconds, at most one naming the same teammate (or the
-same session) every 30 seconds, and at most 8 in 10 minutes. What does not fit waits and goes with the next; what waited 10
+**Limits, all kinds together.** At most one notification every 5 seconds, at most 4 naming the same teammate in a
+minute, and at most 8 in 10 minutes. What does not fit waits and goes with the next; what waited 10
 minutes is no longer shown on the screen (the page has it). A teammate cannot flood a screen by sending, giving and
 taking back. On a computer with nothing to show notifications with, nothing fails: the page has all of it.
 

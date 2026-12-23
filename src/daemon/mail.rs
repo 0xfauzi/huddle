@@ -1099,7 +1099,13 @@ impl Daemon {
                 Some(key) => self.deliver(&mut g, &key, vec![msg.clone()], msg.wake),
                 None => self.deliver_offline(&mut g, remembered.as_ref(), vec![msg.clone()], msg.wake),
             };
-            if msg.notify { (state, format!("{note}; {}", self.notify(&msg).1)) } else { (state, note) }
+            // Written to the person themselves while it is quiet here: the writer reads so, where the person chose it.
+            let to_me = msg.to.split('@').next() == Some(format!("{}/terminal", self.person).as_str());
+            match self.quiet_note() {
+                _ if msg.notify => (state, format!("{note}; {}", self.notify(&msg).1)),
+                Some(q) if to_me && state != "refused" => (state, format!("{note}; {q}")),
+                _ => (state, note),
+            }
         };
         self.arrived.notify_waiters();
         // The sender's session can be answered right away, before its machine's next presence names it.
