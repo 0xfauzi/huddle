@@ -301,6 +301,10 @@ try:
     opened = B("open", "alice", file=f)
     check("the browser's page opens before a team", opened.get("ok") and B.wait("alice", "!!document.querySelector('#proj')"),
           opened)
+    # The restart's one-use code goes out on the page's event stream: the page must have one open by then. (A page
+    # still loading when Huddle restarts says honestly that it cannot come back: under load that took longer than
+    # the step from here to the start below.)
+    until(lambda: "/events 200" in (B("log", "alice").get("value") or {}).get("responses", []), 20)
 
     # ---- alice starts acme from the page ----
     old = pid("alice")

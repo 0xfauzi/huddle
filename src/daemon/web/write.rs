@@ -686,31 +686,65 @@ impl Daemon {
             };
             return Ok(json!({ "said": said, "refused": n, "ids": ids }));
         }
+        // In words a person reads, never addresses: who wrote it, to which of your sessions. One message written to
+        // several of them at once is listed once, with each session it goes to.
+        let who = |from: &str| {
+            let (person, rest) = from.split_once('/').unwrap_or((from, ""));
+            match rest.split('@').next().unwrap_or(rest) {
+                "" | "terminal" => person.to_string(),
+                session => format!("{person}'s agent in {session}"),
+            }
+        };
+        let mut groups: Vec<(&crate::proto::Message, Vec<&str>)> = Vec::new();
+        for m in &picked {
+            let to = m.to.split('@').next().unwrap_or(&m.to);
+            let to = to.split_once('/').map_or(to, |(_, s)| s);
+            // One send: the same words from the same sender within seconds, each to a different session.
+            let same = groups.iter().position(|(g, sent_to)| {
+                g.from == m.from
+                    && g.body == m.body
+                    && g.files.iter().map(|f| &f.name).eq(m.files.iter().map(|f| &f.name))
+                    && (g.sent_at - m.sent_at).abs() < 5_000
+                    && !sent_to.contains(&to)
+            });
+            match same {
+                Some(i) => groups[i].1.push(to),
+                None => groups.push((m, vec![to])),
+            }
+        }
         let mut list = String::new();
-        for m in picked.iter().take(40) {
+        for (m, to) in groups.iter().take(40) {
             let files = if m.files.is_empty() {
                 String::new()
             } else {
                 format!(" (with {})", m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", "))
             };
+            let to = match to.as_slice() {
+                [one] => one.to_string(),
+                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+                [] => String::new(),
+            };
             list.push_str(&format!(
-                "{} to {}{files}:\n{}\n\n",
-                m.from,
-                m.to,
+                "{}, to your {to}{files}:\n{}\n\n",
+                who(&m.from),
                 util::one_line(&util::plain(&crate::live::mark_hidden(&m.body).0), 300)
             ));
         }
-        if picked.len() > 40 {
-            list.push_str(&format!("and {} more.\n\n", picked.len() - 40));
+        if groups.len() > 40 {
+            list.push_str(&format!("and {} more.\n\n", groups.len() - 40));
         }
         let n = picked.len();
+        let what = match (groups.len(), n) {
+            (1, 1) => "this message you held to the agent it was written to".to_string(),
+            (1, n) => format!("this message you held to the {n} agents it was written to"),
+            (g, _) => format!("these {g} messages you held to the agents they were written to"),
+        };
         let text = super::super::confirm::ConfirmText {
-            action: if n == 1 { "Pass on one held message".into() } else { format!("Pass on {n} held messages") },
-            body: format!(
-                "Pass on {} you held to the agents they were written to:\n\n{list}Confirm only if you just chose to \
-                 pass them on on your Huddle page.",
-                if n == 1 { "this message".to_string() } else { format!("these {n} messages") }
-            ),
+            action: match groups.len() {
+                1 => "Pass on one held message".into(),
+                g => format!("Pass on {g} held messages"),
+            },
+            body: format!("Pass on {what}:\n\n{list}Confirm only if you chose this on your Huddle page just now."),
             command: super::super::confirm::ON_THE_PAGE.into(),
         };
         let started = self.begin_confirm(

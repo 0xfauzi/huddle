@@ -1860,12 +1860,12 @@ impl Net {
                     let has = rem.presence.has(crate::grant::WATCH_FEATURE);
                     note_feature(&mut self.content_links.lock().unwrap(), peer, link, current, has)
                 };
-                // Fate frames likewise.
-                {
+                // Fate frames likewise; the first time, this machine says again what became of that person's messages.
+                let fates_first = {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
                     let has = rem.presence.has(FATE_FEATURE) && !crate::paths::test_no_feature(FATE_FEATURE);
-                    note_feature(&mut self.fate_links.lock().unwrap(), peer, link, current, has);
-                }
+                    note_feature(&mut self.fate_links.lock().unwrap(), peer, link, current, has)
+                };
                 // Approval frames likewise; the first time, this machine sends the answers it could not deliver.
                 let approvals_first = {
                     let current = self.links.lock().unwrap().get(&peer).is_some_and(|l| l.id == link);
@@ -1903,6 +1903,11 @@ impl Net {
                 }
                 if approvals_first {
                     for w in daemon.approval_sync_for(&peer) {
+                        let _ = tx.send(w);
+                    }
+                }
+                if fates_first {
+                    for w in daemon.fate_sync_for(&peer) {
                         let _ = tx.send(w);
                     }
                 }

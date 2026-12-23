@@ -318,8 +318,33 @@ impl Store {
                 "UPDATE sent_receipts SET stage='handed_to_agent',updated_at=?2 WHERE id=?1 AND stage <> 'replied'",
                 params![id, now],
             )?;
+            self.db
+                .execute("UPDATE messages SET handed_at = COALESCE(handed_at, ?2) WHERE id = ?1", params![id, now])?;
         }
         Ok(())
+    }
+
+    /// What became of the messages `person` sent here since `since`, as their computers are told it (`Wire::Fate`):
+    /// (id, sender, stage), handed to an agent or refused while held. At most `limit`, the newest.
+    pub fn fates_from(&self, person: &str, since: i64, limit: usize) -> Result<Vec<(String, String, &'static str)>> {
+        let mut out = Vec::new();
+        for (sql, stage) in [
+            (
+                "SELECT id, sender FROM messages WHERE handed_at >= ?2 AND substr(sender, 1, length(?1) + 1) = ?1 || '/'
+                 ORDER BY handed_at DESC LIMIT ?3",
+                "handed_to_agent",
+            ),
+            (
+                "SELECT id, sender FROM refusals WHERE at >= ?2 AND substr(sender, 1, length(?1) + 1) = ?1 || '/'
+                 ORDER BY at DESC LIMIT ?3",
+                "rejected",
+            ),
+        ] {
+            let mut st = self.db.prepare_cached(sql)?;
+            let rows = st.query_map(params![person, since, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, stage)))?;
+            out.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        Ok(out)
     }
 
     pub fn send_outcome(&self, id: &str, state: &str) -> Result<()> {
@@ -499,6 +524,11 @@ impl Store {
             if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
             }
+        }
+        // When an agent was handed a message that came from another computer: told to its sender's computers again
+        // when they connect, since the word sent at the time (`Wire::Fate`) is lost on a computer offline then.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name='handed_at'")?.exists([])? {
+            db.execute("ALTER TABLE messages ADD COLUMN handed_at INTEGER", [])?;
         }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS refusals (
