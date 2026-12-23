@@ -30,8 +30,8 @@ impl Daemon {
             .filter(|(_, (_, _, confirmed))| *confirmed)
             .map(|(e, (person, entry, _))| {
                 let since_mine = mine.is_none_or(|t| times.get(&e.to_string()).is_none_or(|at| *at >= t));
-                let current = since_mine
-                    && team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
+                let current =
+                    since_mine && team.members.get(&e.to_string()).is_some_and(|m| m.body.active && m.body.ts == entry);
                 (e, verify::Record { person, current })
             })
             .collect()
@@ -181,7 +181,8 @@ fn grouped(shown: &[String]) -> String {
     let one = |s: &String| match s.rsplit_once(" (") {
         Some((name, key)) => {
             let key = key.trim_end_matches(')').to_uppercase();
-            let parts: Vec<String> = key.as_bytes().chunks(5).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+            let parts: Vec<String> =
+                key.as_bytes().chunks(5).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
             format!("{name} ({})", parts.join(" "))
         }
         None => s.clone(),
