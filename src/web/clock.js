@@ -45,7 +45,7 @@ K.axis=(box,c,o={})=>{const hm=HUD.core.hm,D=HUD.draw,L=[];
  else L.push([c.tx0,o.startText||'Today','st']);
  const wd=t=>t.length*(o.em||7.6)+2,pxh=(c.nowX-c.tx0)/((c.now-c.T0)/HOUR),step=pxh<22?4:pxh<(o.tiny?44:64)?2:1;
  /* a clock that reaches back past midnight names the midnight by its date */
- const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?(o.tiny?14:-1):wd('Today')+20)||c.nowX-x<(o.tiny?34:52))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
+ const m0=K.midnight(c.now);for(let t=Math.ceil((c.T0-m0)/HOUR)*HOUR+m0;t<c.now;t+=step*HOUR){const x=c.X(t);if(x-c.tx0<(c.histW?o.first??(o.tiny?14:-1):wd('Today')+20)||c.nowX-x<(o.tiny?34:52))continue;L.push([x,t===m0&&c.T0<m0?D.day(t):hm(t),''])}
  /* placed by draw.js: labels that would touch are left out, the first day's and now's last of all */
  D.axis(box,L,{y:o.y??4,em:o.em})};
 /* the now line and the fine line between the days and today */
