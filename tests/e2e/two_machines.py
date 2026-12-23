@@ -470,8 +470,8 @@ check("remote message arrives in codex inbox, from alex's terminal on his laptop
 out = codex.tool("check_inbox", {}, meta)
 check("…and is gone once read", out.startswith("No messages."), out)
 out = cli("alice", "send", "alex", "dinner at 8?")
-check("a person is not an address: the error lists their agent sessions",
-      "messages go to agent sessions; alex's are:" in out and f"alex/{claude_name}" in out, out)
+check("a person is an address: what is written to them goes to their Huddle page",
+      "→ alex/terminal@laptop: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": f"alex/{claude_name}", "message": "can you approve the deploy? (e2e test, ignore)", "notify": True}, meta)
 check("notify: the message also pops up on the person's screen", "popped up for alex (laptop)" in out, out)
 log = shown("alex")
@@ -479,17 +479,18 @@ check("…naming who asks, which session, and the ask", f"alice/work-codex → {
 out = cli("alice", "send", f"alex/{claude_name}", "--notify", "and from the terminal (e2e test, ignore)")
 check("one pop-up per person a minute", "not popped up: laptop had one from alice" in out and "from the terminal" not in shown("alex"), out)
 out = codex.tool("send_message", {"to": "alex", "message": "x", "notify": True}, meta)
-check("a teammate's pop-up goes with a message to one of their sessions", "messages go to agent sessions" in out, out)
+check("a teammate's pop-up goes with what is written to them", "→ alex/terminal@laptop: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": "alice", "message": "need your ok (e2e test, ignore)", "notify": True}, meta)
 check("an agent can tap its own user on the shoulder", "popped up for alice (desktop)" in out and "need your ok" in shown("alice"), out)
 out = codex.tool("send_message", {"to": "alex/*", "message": "x", "notify": True}, meta)
 check("notify doesn't go to groups", "not a group" in out, out)
 # No waiting for presence: the terminal that just messaged alice can be answered at once.
 out = codex.tool("send_message", {"to": "alex/terminal", "message": "codex here: replying to your terminal"}, meta)
-check("an agent can reply at once to a terminal that just messaged it", "→ alex/terminal@laptop: queued" in out or "→ alex/terminal@laptop: delivered" in out, out)
+check("an agent can reply at once to a terminal that just messaged it",
+      any(f"→ alex/terminal@laptop: {s}" in out for s in ("queued", "delivered", "on alex's Huddle page")), out)
 time.sleep(1)
 out = cli("alex", "listen", "--as", "terminal", "--wait", "5")
-check("…and `huddle listen --as terminal` shows the reply", "replying to your terminal" in out and 'from="alice/work-codex"' in out, out)
+check("…and `huddle listen --as terminal` shows the reply", "replying to your terminal" in out and 'from="alice/work-codex' in out, out)
 # An ask of a teammate's terminal, answered there with no reply_to: the ask's receipt names the terminal as the answer
 # comes from, which is how the Reason CLI tells the answer.
 out = codex.tool("send_message", {"to": "alex/terminal", "message": "codex here: ok to ship? (e2e test, ignore)"}, meta)
@@ -651,7 +652,7 @@ time.sleep(5)
 before = inbox("alice")
 totals = {who: counts(who) for who in H}
 out = cli("alex", "send", "alice/work-codex", "--file", notes, "refused message")
-check("a refused message's files are never saved", "doesn't accept messages from alex" in out and inbox("alice") == before, out)
+check("a refused message's files are never saved", "alice refuses what alex writes to alice's agents" in out and inbox("alice") == before, out)
 check("…and it counts as neither sent nor received", {who: counts(who) for who in H} == totals, totals)
 open(cfg, "w").write(text)
 cli("alice", "stop")

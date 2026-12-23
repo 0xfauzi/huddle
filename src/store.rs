@@ -347,6 +347,33 @@ impl Store {
             let rows = st.query_map(params![person, since, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, stage)))?;
             out.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
         }
+        // Written to this person's own mailbox: drawn on their page, seen, answered (`Wire::Fate` sent at the time is lost
+        // on a computer that was off then). The oldest stage first: the receipt there only moves forward.
+        let mut st = self.db.prepare_cached(
+            "SELECT id, sender, shown_at, seen_at, stage FROM mail_kept WHERE dir = 'received' AND sent_at >= ?2
+             AND substr(sender, 1, length(?1) + 1) = ?1 || '/' AND (shown_at IS NOT NULL OR seen_at IS NOT NULL
+             OR stage = 'replied') ORDER BY sent_at DESC LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![person, since, limit as i64], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        for (id, sender, shown, seen, stage) in rows.collect::<rusqlite::Result<Vec<_>>>()? {
+            if shown.is_some() {
+                out.push((id.clone(), sender.clone(), "shown"));
+            }
+            if seen.is_some() {
+                out.push((id.clone(), sender.clone(), "seen"));
+            }
+            if stage == "replied" {
+                out.push((id, sender, "replied"));
+            }
+        }
         Ok(out)
     }
 
@@ -533,6 +560,8 @@ impl Store {
             ("to_session", "TEXT"),
             // Where a person wrote it from (`MsgPlace`, as JSON).
             ("place", "TEXT"),
+            // Written to the person: when a Huddle page of theirs first drew it (its writer is told: `shown`).
+            ("shown_at", "INTEGER"),
         ] {
             if !db.prepare("SELECT 1 FROM pragma_table_info('mail_kept') WHERE name=?1")?.exists([column])? {
                 db.execute(&format!("ALTER TABLE mail_kept ADD COLUMN {column} {definition}"), [])?;
@@ -597,8 +626,8 @@ impl Store {
     /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
         let mut st = self.db.prepare_cached(
-            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place
-             FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
+            "SELECT id, dir, sender, recipient, body, reply_to, sent_at, stage, from_session, to_session, place,
+             updated_at FROM mail_kept WHERE sent_at >= ?1 AND sent_at < ?2 ORDER BY sent_at, rowid LIMIT ?3",
         )?;
         let rows = st
             .query_map(params![since, until, limit as i64], |r| {
@@ -614,6 +643,7 @@ impl Store {
                     from_session: r.get(8)?,
                     to_session: r.get(9)?,
                     place: r.get::<_, Option<String>>(10)?.and_then(|p| serde_json::from_str(&p).ok()),
+                    stage_at: r.get(11)?,
                     ..Default::default()
                 })
             })?
@@ -730,6 +760,14 @@ impl Store {
     pub fn mail_seen(&self, id: &str, at: i64) -> Result<bool> {
         Ok(self.db.execute(
             "UPDATE mail_kept SET seen_at = COALESCE(seen_at, ?2) WHERE dir = 'received' AND id = ?1",
+            params![id, at],
+        )? > 0)
+    }
+
+    /// A Huddle page of the person drew message `id`, written to them: when it first did. Whether this is the first time.
+    pub fn mail_shown_here(&self, id: &str, at: i64) -> Result<bool> {
+        Ok(self.db.execute(
+            "UPDATE mail_kept SET shown_at = ?2 WHERE dir = 'received' AND id = ?1 AND shown_at IS NULL",
             params![id, at],
         )? > 0)
     }
@@ -930,8 +968,10 @@ impl Store {
             "replied" => &["replied"],
             // Seen by the person it was written to (their own mailbox): only an answer comes after.
             "seen" => &["seen", "replied"],
+            // Drawn on a Huddle page of theirs: only seen or an answer comes after.
+            "shown" => &["shown", "seen", "replied", "handed_to_agent", "rejected"],
             "handed_to_agent" => &["handed_to_agent", "replied", "seen"],
-            _ => &["handed_to_agent", "replied", "rejected", "seen"],
+            _ => &["handed_to_agent", "replied", "rejected", "seen", "shown"],
         };
         let keep = keep.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(",");
         self.db.execute(

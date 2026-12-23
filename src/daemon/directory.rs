@@ -683,6 +683,10 @@ impl Daemon {
             Some((s, m)) if !s.is_empty() && !m.is_empty() => (s, Some(m)),
             _ => (to, None),
         };
+        // A teammate's own mailbox at one of their computers is the person, wherever they are now: it goes to the one
+        // that is online (`pick`), which passes it to their others. (Your own `terminal@<machine>` stays that computer's.)
+        let at = at
+            .filter(|_| spec.split_once('/').is_none_or(|(person, name)| name != "terminal" || person == self.person));
         // An agent reaches a teammate's session only where a project both machines are in lists its own repository
         // and that session's; a person at a terminal reaches whatever their machine is shown.
         let agent = exclude.and_then(|k| g.live.get(k)).filter(|l| l.reg.agent != "cli");
@@ -1318,14 +1322,20 @@ mod tests {
             HashMap::from([(laptop.public(), remote(vec![terminal.clone()])), (desk.public(), remote(vec![]))]);
         let found = d.resolve(&g, &remotes, "alex/terminal", None).unwrap();
         assert!(matches!(&found[..], [Target::Remote { machine_name, .. }] if machine_name == "laptop"));
-        // Both: alex is one person, so it goes to one of them (which passes it to the other), and by machine to that
-        // one (a reply to a message from one names it).
-        let remotes =
-            HashMap::from([(laptop.public(), remote(vec![terminal.clone()])), (desk.public(), remote(vec![terminal]))]);
+        // Both: alex is one person, so it goes to one of them (which passes it to the other).
+        let remotes = HashMap::from([
+            (laptop.public(), remote(vec![terminal.clone()])),
+            (desk.public(), remote(vec![terminal.clone()])),
+        ]);
         assert_eq!(d.resolve(&g, &remotes, "alex/terminal", None).unwrap().len(), 1);
         assert_eq!(d.resolve(&g, &remotes, "alex", None).unwrap().len(), 1);
+        // Named at one computer (an answer to what alex wrote there), it is still alex: with that one away, it goes at
+        // once to the one alex is at, never waiting for the one named.
+        let mut away = remote(vec![terminal.clone()]);
+        away.online = false;
+        let remotes = HashMap::from([(laptop.public(), remote(vec![terminal])), (desk.public(), away)]);
         let found = d.resolve(&g, &remotes, "alex/terminal@desk", None).unwrap();
-        assert!(matches!(&found[..], [Target::Remote { machine_name, .. }] if machine_name == "desk"));
+        assert!(matches!(&found[..], [Target::Remote { machine_name, .. }] if machine_name == "laptop"));
     }
 
     #[test]
