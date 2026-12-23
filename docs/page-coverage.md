@@ -348,7 +348,7 @@ A row whose check fails in the tour fails the part. Rows of a lane are not walke
 | Sessions: host a session that is not live; a waiting suggestion with Copy and Drop | lane sessions | lane sessions |
 | Sessions: send to several, pop-up on the person's screen, don't wake it | lane messages | lane messages |
 | Sessions: processes a restart left | lane sessions | lane sessions |
-| Sessions: a day or week summary (digest) | What it came to: the loom of a day or a week, reached from the project day's Before today | `day > Yesterday = What changed most` |
+| Sessions: a day or week summary (digest) | What it came to: the loom of a day or a week, reached from the project day's Before today | `day > Last week = What changed most` |
 | Doctor: each check with ok, problem, unknown and what to do | This computer: Health, See every check | `health > See every check = Every check` |
 | Doctor: dial a person now; test a relay; save the report | Health: Try to reach; Network: Test it; Save the report | `health > See every check = Save the report` |
 | The page cannot open (Huddle will not start) | No screen: installing (the app entry says so, not the page) | - |
