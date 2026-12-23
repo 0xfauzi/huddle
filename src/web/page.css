@@ -430,6 +430,14 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 @media(max-width:480px){#start .k,#start .opt9,#start .ad9o,#start .row9>.lnk,#start .f9{min-height:44px}#start .row9>.lnk{min-width:44px}#start .row9>.lnk{display:inline-flex;align-items:center;justify-content:center}}
 .jn9{z-index:1}.jn9 b{display:block;font-size:24px;line-height:28px;letter-spacing:-.03em;font-weight:600}.jn9 span{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:4px;max-width:60ch}
 
+/* in the team: a line per computer (the prototype's jn- rules) */
+.jn-t{position:absolute;z-index:1;font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jn-t span{font-weight:400;color:var(--mid)}
+.jn-r{position:absolute;z-index:1;transform:translateY(-15px);display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.jn-r b{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:23px;line-height:28px;letter-spacing:-.03em;font-weight:600}
+.jn-r span{min-width:0;font-size:16px;color:var(--mid);overflow:hidden;text-overflow:ellipsis}.jn-r.off b{color:var(--mid);font-weight:500}
+.jn-key,.jn-cmp{position:absolute;margin:0}.jn-cmp{z-index:1}.jn-touch{fill:var(--bg);stroke-width:2}
+@media(max-width:899px){.jn-r b{font-size:19px}.jn-r span{font-size:14px}.jn-r{gap:6px;transform:translateY(-13px)}}
+@media(max-width:559px){.jn-r{flex-direction:column;gap:0;transform:translateY(-12px)}.jn-r span{font-size:13px;line-height:16px;white-space:normal}}
 
 /* ---------- team.js and computer.js: later additions ---------- */
 .tm-dt{stroke:var(--rule);stroke-width:1}
