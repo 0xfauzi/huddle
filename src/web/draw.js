@@ -328,10 +328,14 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
     o.brief: the least length that is crossed for; 0: every run is */
  const need=o.brief??2*CR+BG*.5,brief=[];
  if(need>0){const dr=[...B.drive].filter(d=>d[0]<NOW).sort((a,b)=>a[0]-b[0]).filter((d,i,A)=>!i||d[1]!==A[i-1][1]),out=[];let L=B.lanes?B.lanes.map(([t,l])=>[t,{...l}]):null;
-  dr.forEach((d,i)=>{const e=dr[i+1]?.[0],p=out[out.length-1];if(!p||e==null||e-Math.max(d[0],B.start??-1e9)>=need){if(!p||p[1]!==d[1])out.push(d);return}
+  dr.forEach((d,i)=>{const e=dr[i+1]?.[0],p=out[out.length-1],/* (a crossing that would run into now is drawn earlier, which takes from the run before it) */e1=i+1===dr.length-1&&!o.ahead?Math.min(e,NOW-CR-BG-4):e;if(!p||e==null||e1-Math.max(d[0],B.start??-1e9)>=need){if(!p||p[1]!==d[1])out.push(d);return}
    if(p[1]!==d[1])brief.push([d[0],e,d[1]]);
    if(L){const at=x=>{let v=null;for(const[t,l]of L)if(t<=x)v=l;return v},was=at(d[0]-.01),aft=at(e),same=dr[i+1][1]===p[1];
     /* since when the lanes stood as they were before it: the last time anyone changed lanes */
+    /* unless the next change brings back the lanes that stood before it: then those hold all through, and each stays in
+       the lane they had (on the team: the one who started stays on their own row until someone else drives for longer) */
+    const was0=was&&aft?L.find(([t,l])=>t>e&&Object.keys(l).some(n=>aft[n]!=null&&aft[n]!==l[n])):null;
+    if(same&&was0&&Object.keys(was).every(n=>was0[1][n]==null||was0[1][n]===was[n])){L=L.map(([t,l])=>t<d[0]||t>=was0[0]?[t,l]:[t,{...l,...Object.fromEntries(Object.keys(l).filter(n=>was[n]!=null).map(n=>[n,was[n]]))}]);return}
     let s=-1e9;if(same){let q=null;for(const[t,l]of L){if(t>=d[0])break;if(q&&Object.keys(l).some(n=>q[n]!=null&&q[n]!==l[n]))s=t;q=l}}
     L=L.map(([t,l])=>{if(t>=e||t<(same?s:d[0]))return[t,l];const src=same?aft:was;if(!src)return[t,l];const o={},used=new Set();for(const n in l)if(src[n]!=null){o[n]=src[n];used.add(src[n])}
      for(const n in l)if(o[n]==null){let v=l[n];if(used.has(v)){v=1;while(used.has(v))v++}o[n]=v;used.add(v)}return[t,o]})}});
@@ -375,7 +379,8 @@ D.braid=(B,o={})=>{const M=o.M||D.M(o.size),TH=o.in??M.in,BG=o.drive??M.drive,ha
   /* (sampled only where it can be seen: a session that began long before the clock's start, a clock set at 00:02 for
      one begun the day before, would otherwise be millions of points far off to the left) */
   for(let x=Math.min(xe,Math.max(xs,-64));;x=Math.min(xe,x+1.5)){const q=Math.min(Math.max(x,m.from),stop),ly=laneY(n,q),dw=width(n,q);let y=ly,w=dw;
-   if(x<m.from&&row!=null){const u=sst((x-xs)/(m.from-xs));y=row+(ly-row)*u;w=moves?hair+(dw-hair)*sst((x-(m.from-5))/5):hair+(dw-hair)*u}
+   if(x<m.from&&moves&&dw>TH+2){/* one who comes in at the wheel: their line runs level into the band's round start */const r=dw/2;y=row+(ly-row)*sst((x-xs)/(m.from-r-xs));w=Math.max(hair,2*Math.sqrt(Math.max(0,r*r-Math.pow(Math.max(0,m.from-x),2))))}
+   else if(x<m.from&&row!=null){const u=sst((x-xs)/(m.from-xs));y=row+(ly-row)*u;w=moves?hair+(dw-hair)*sst((x-(m.from-5))/5):hair+(dw-hair)*u}
    if(back&&x>stop){const u=sst((x-stop)/Math.max(1,xe-stop));y=ly+(row-ly)*u;w=goes?dw+(hair-dw)*sst((x-stop)/5):dw+(hair-dw)*u}
    P.push({x,y,w});if(x>=xe)break}
   pts[n]=P;els.push(D.ribbon(P,n,{flat:row!=null?(back?'both':'start'):m.stop!=null?'end':'',cls:o.cls,upright:o.upright}))}
