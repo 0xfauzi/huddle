@@ -1170,6 +1170,9 @@ pub struct Waiting {
     pub from: String,
     pub text: String,
     pub at: i64,
+    /// An approval: the guest who drove the owner's session when it asked, whose prompt made the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 /// A message for the person themselves (`View::shown`).

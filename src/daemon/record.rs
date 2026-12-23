@@ -308,7 +308,7 @@ pub(crate) mod fixture {
         let ask = &frames.iter().find(|(_, f)| matches!(f, Wire::ApprovalAsk { .. })).expect("an ask").1;
         let (req, grant, input) = asked(ask);
         let id = req.body.id.clone();
-        b.take_approval_ask(a.key.public(), req, grant, input);
+        b.take_approval_ask(a.key.public(), req, grant, input, None);
         b.answer_approval(&id, decision, "checked").unwrap();
         let answer = sent(b)
             .into_iter()

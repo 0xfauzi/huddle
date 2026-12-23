@@ -1169,6 +1169,7 @@ impl Daemon {
                 from: m.from.clone(),
                 text: m.body.clone(),
                 at: m.sent_at,
+                by: None,
             });
         }
         let shown = if older.is_empty() {
@@ -1188,6 +1189,7 @@ impl Daemon {
                 from: a.asker.clone(),
                 text: a.question().to_string(),
                 at: a.at,
+                by: None,
             })
             .collect();
         {
@@ -1209,6 +1211,7 @@ impl Daemon {
                 from: format!("{}/{}", a.owner, a.label),
                 text: format!("{}: {}", a.tool, if a.whole.is_empty() { &a.summary } else { &a.whole }),
                 at: a.deadline,
+                by: a.driver.clone(),
             });
         }
         waiting.sort_by_key(|w| w.at);

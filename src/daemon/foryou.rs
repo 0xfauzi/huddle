@@ -413,7 +413,9 @@ impl Daemon {
             match w.kind.as_str() {
                 "held" => held.entry(person_of(&w.from).to_string()).or_default().push(w),
                 "approval" => {
-                    let who = person_of(&w.from).to_string();
+                    // Asked by the guest who drove the owner's session then, whose prompt made the call: theirs to say.
+                    let owner = person_of(&w.from).to_string();
+                    let who = w.by.clone().unwrap_or_else(|| owner.clone());
                     let (tool, what) = w.text.split_once(':').unwrap_or((&w.text, ""));
                     // the session by its name (its address names only the agent), and the command itself
                     let name =
@@ -427,7 +429,14 @@ impl Daemon {
                             "approval",
                             &who,
                             format!("{who} asks you to approve"),
-                            format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at)),
+                            if w.by.is_some() {
+                                format!(
+                                    "{who} drives {owner}'s session {name}, which {does}. Answer by {}.",
+                                    crate::render::hhmm(w.at)
+                                )
+                            } else {
+                                format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at))
+                            },
                             "team",
                         )
                         .waits(util::now_ms())
