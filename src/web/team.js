@@ -293,8 +293,9 @@ function sidePanel(M){const k=ui.panel,w=ui.who,p=T.people.find(q=>q.name===w),S
    else if(mp.say.d)S9.push(h('p',{cls:'tm-pl'},capital(mp.say.d)+'.'));
    HUD.rights?.person?.(S9,w,{compare:()=>openPanel('compare',w)});
    S9.push(h('h3',{},M.from&&M.from>K.days(Date.now())[0].end?'The days since the team began, in your projects':'The last 13 days, in your projects'));const box=h('div',{cls:'strip9'});S9.push(box);requestAnimationFrame(()=>box.append(G.strip(mp,Math.max(200,box.clientWidth||330),Date.now(),{from:M.from})));
-   const nd=mp.hist.filter(Boolean).length,nt=mp.tog.filter(Boolean).length;
-   S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd?`${w} worked in your projects on ${nd} of the 13 days${nt?`, and was in one session with you on ${nt}. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects in these 13 days.`,'m'))}
+   /* the days the strip draws before today (fewer while the team is young), and today, which it draws too */
+   const n0=Date.now(),sd=K.days(n0).map((d,i)=>[d,i]).filter(([d])=>!M.from||d.end>M.from),n=sd.length,nd=sd.filter(([,i])=>mp.hist[i]).length,nt=mp.tog.filter(Boolean).length,td=(DAYS?.sessions||[]).some(x=>x.person===w&&(x.end??n0)>=K.midnight(n0));
+   S9.push(D.say(!DAYS?'This Huddle does not keep each person\u2019s days yet.':nd||td?`${w} worked in your projects ${td?nd?`today and on ${nd} of the ${n} days before`:'today':`on ${nd} of the ${n} days before today`}${nt?`, and was in one session with you on ${nt} of them. There your colour runs under ${w}\u2019s`:''}.`:`Nothing of ${w}\u2019s in your projects today${n?` or in the ${n} days before`:''}.`,'m'))}
   S9.push(h('h3',{cls:'rg-h3'},'Computers',HUD.rights?.reachLink?.(w)),HUD.rights?.reach9?.(w,p.machines)||h('ul',{cls:'pc9'},[...p.machines].sort((a,b)=>(b.compared?1:0)-(a.compared?1:0)||a.joined-b.joined).map(m=>pcRow(p,m))));
   const kk=KEYS(p);if(kk.ch)S9.push(D.say(`If ${w} did not add ${C.list(kk.ch.map(c=>c.name))}, take ${kk.ch.length===1?'it':'them'} out.`,'m'),D.row(D.btn('Compare again',()=>openPanel('compare',w))));
   else if(kk.none)S9.push(D.row(D.btn('Compare words',()=>openPanel('compare',w),'k o')));

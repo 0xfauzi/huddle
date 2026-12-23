@@ -369,6 +369,12 @@ fn the_page_never_reads_text_as_html() {
             "poster",
             "formAction",
             "@import",
+            // an address set on an element by name, a worker that fetches for the page, an input that loads an image
+            "setAttribute('src'",
+            "setAttribute(\"src\"",
+            "setAttributeNS",
+            "serviceWorker",
+            "type:'image'",
         ] {
             assert!(!js.contains(bad), "{name} has {bad}");
         }
@@ -437,10 +443,9 @@ fn the_page_never_reads_text_as_html() {
             rest = rest[i + 2..].split_once("*/").map_or("", |(_, after)| after);
         }
         code.push_str(rest);
-        assert!(
-            !code.contains("X-Huddle-Token") && !code.contains("/api/") && !code.contains("/events"),
-            "{name} calls the daemon itself"
-        );
+        // The token's header is never named, not even in a comment, so nothing taken for one can hide it.
+        assert!(!js.contains("X-Huddle-Token"), "{name} names the token's header");
+        assert!(!code.contains("/api/") && !code.contains("/events"), "{name} calls the daemon itself");
     }
 }
 

@@ -1089,7 +1089,19 @@ impl Daemon {
         for (session, repo, peer, person, grant) in guests {
             let sref = SessionRef { session: session.clone(), repo };
             if !self.may_use_under(&person, &peer, Right::WatchFull, &sref, now, &grant) {
-                let why = "your watch-full grant ended";
+                // Why, as the guest's page says it: taken back, or its time ran out ("grant ended" first, which an
+                // older guest's page reads).
+                let row = {
+                    let g = self.inner.lock().unwrap();
+                    g.team.as_ref().and_then(|t| g.store.grant(&crate::grant::domain(t), &grant).ok().flatten())
+                };
+                let why = match &row {
+                    Some((_, _, Some(_))) => "your watch-full grant ended: it was taken back",
+                    Some((s, at, None)) if now >= crate::grant::effective_expiry(&s.body, *at) => {
+                        "your watch-full grant ended: its time ran out"
+                    }
+                    _ => "your watch-full grant ended",
+                };
                 let what = "left: their watch-full grant ended";
                 if self.remove_guest(&session, &peer, None, what, Some(why), "grant-ended") {
                     self.broadcast_view(&session);
@@ -2137,7 +2149,7 @@ pub(crate) mod tests {
         let sent = take_sent(&w.a, &w.b.key.public());
         assert!(
             sent.iter().any(|f| matches!(f, Wire::JoinState { view }
-            if !view.joined && view.why.as_deref() == Some("your watch-full grant ended"))),
+            if !view.joined && view.why.as_deref() == Some("your watch-full grant ended: it was taken back"))),
             "{sent:?}"
         );
         assert!(w.a.turn(&code, None).is_err());
