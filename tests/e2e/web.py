@@ -331,8 +331,8 @@ LAYOUT = r"""(()=>{const s=document.querySelector('#scroll'),t=document.body.inn
 if(s.scrollWidth>s.clientWidth+1)out.push('sideways '+(s.scrollWidth-s.clientWidth));
 for(const l of t.split('\n'))if(/^(null|undefined|NaN|false)$/.test(l.trim())||/\[object|undefined|NaN/.test(l))out.push('stray '+l);
 for(const e of document.querySelectorAll('.big,.sub,.copy,.stop,.kept,.working,#access,.talk,.im,.k,.lb,.en,#side'))if(e.offsetParent){const q=e.getBoundingClientRect();if(q.right>innerWidth+1)out.push('cut '+e.className);if(e.classList.contains('k')&&e.scrollWidth>e.clientWidth+1)out.push('label '+e.textContent)}
-const B=[...document.querySelectorAll('.lb,.en')].filter(e=>e.offsetParent).map(e=>[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width)).filter(l=>l.length).map(l=>({l:Math.min(...l.map(q=>q.left)),r:Math.max(...l.map(q=>q.right)),t:Math.min(...l.map(q=>q.top)),b:Math.max(...l.map(q=>q.bottom))}));
-B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1)out.push('overlap '+i+' '+j)}));return out})()"""
+const B=[...document.querySelectorAll('.lb,.en')].filter(e=>e.offsetParent).map(e=>[e,[...e.children].map(c=>c.getBoundingClientRect()).filter(q=>q.width)]).filter(([e,l])=>l.length).map(([e,l])=>({n:e.className+':'+e.innerText.slice(0,20),l:Math.min(...l.map(q=>q.left)),r:Math.max(...l.map(q=>q.right)),t:Math.min(...l.map(q=>q.top)),b:Math.max(...l.map(q=>q.bottom))}));
+B.forEach((a,i)=>B.forEach((b,j)=>{if(j>i&&a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1)out.push('overlap '+i+' '+j+' ('+a.n+' / '+b.n+')')}));return out})()"""
 
 
 def layout_round(b, who, what, widths=(1440, 1280, 1100, 720, 400)):
@@ -739,6 +739,9 @@ try:
     check("the session page draws nothing while nothing happens", n.get("ok") and n["value"] == 0,
           (n, B.js("alice", "document.querySelector('#todo')?.innerText")))
     B.ok("click", "alice", sel="#leave")
+    # The page asks first: ending stops the agent for everyone.
+    B.wait("alice", "!!document.querySelector('#endyes')", 10)
+    B.ok("click", "alice", sel="#endyes")
     check("alice ends the session; both pages say so", B.wait("alice", has_text("Go on alone"), 30)
           and B.wait("bob", has_text("alice ended this session"), 30),
           B.js("bob", "document.body.innerText.slice(0,900)"))
