@@ -639,7 +639,14 @@ pub fn for_guest(ev: &Event, home: &str) -> Option<Event> {
                 .take(EARLIER_FILES)
                 .map(|x| {
                     let (shape, at) = shape_wire(shape_join(x.shape.as_deref(), x.at.as_deref()).as_deref());
-                    EarlierFile { path: f(&x.path, EARLIER_PATH), added: x.added, removed: x.removed, shape, at }
+                    EarlierFile {
+                        path: f(&x.path, EARLIER_PATH),
+                        added: x.added,
+                        removed: x.removed,
+                        shape,
+                        at,
+                        whole: x.whole.as_deref().and_then(whole_clean),
+                    }
                 })
                 .collect(),
         },
@@ -771,6 +778,11 @@ pub struct EarlierFile {
     /// numbers only. Apart from `shape`, so an older build, which takes no other sign in a shape, still reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+    /// The shape of the file as it stands after the turn (`whole_shape`): the lines around the change, each with its
+    /// indent, its length and the turn that wrote it; never its text. Older builds leave it out, and a guest's File
+    /// then draws the change alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<String>,
 }
 
 // The shape of a change (DESIGN.md, "The shape of a change for a guest"). A guest's page draws each changed line as a
@@ -934,6 +946,151 @@ pub fn shape_clean(s: &str) -> Option<String> {
     (n > 0).then(|| out.join(" "))
 }
 
+// The shape of a whole file (DESIGN.md, "The shape of a change for a guest"): what a guest's File draws. The file as it
+// stands after the turn, the lines around what the turn wrote (`WHOLE_AROUND` on each side, at most `WHOLE_LINES`), each
+// said as `+I.L` (written by this turn), `^K.I.L` (written K turns before it in the session) or `=I.L` (there before
+// the session, or not found in a turn); `@N` where a part starts in the file and `~` between parts. No character of
+// the text, and only turns of the session the guest is in.
+
+/// The most lines of one file's whole shape (a choice: about two screens of File).
+pub const WHOLE_LINES: usize = 80;
+/// Lines kept on each side of what the turn wrote (as the host's own File shows them).
+pub const WHOLE_AROUND: usize = 6;
+/// The furthest back a line is said to be written, in turns (a choice; older ones are said as from before).
+pub const WHOLE_BACK: usize = 99;
+
+/// The whole shape of a file: `text` as it stands after the turn, `added` the numbers (from 1) of the lines the turn
+/// wrote, and `back(line)` how many turns before this one wrote a line of the same words, if one did. None for a file
+/// with no line.
+pub fn whole_shape(
+    text: &str,
+    added: &std::collections::BTreeSet<usize>,
+    back: &dyn Fn(&str) -> Option<usize>,
+) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let mut keep = std::collections::BTreeSet::new();
+    let hot: Vec<usize> = added.iter().copied().filter(|n| *n >= 1 && *n <= lines.len()).collect();
+    if hot.is_empty() {
+        keep.extend(1..=lines.len().min(20));
+    }
+    for n in &hot {
+        if keep.len() >= WHOLE_LINES {
+            break;
+        }
+        for k in n.saturating_sub(WHOLE_AROUND).max(1)..=(n + WHOLE_AROUND).min(lines.len()) {
+            if keep.len() < WHOLE_LINES {
+                keep.insert(k);
+            }
+        }
+    }
+    let (mut out, mut last) = (Vec::new(), 0usize);
+    for n in keep {
+        if last == 0 || n != last + 1 {
+            if last > 0 {
+                out.push("~".to_string());
+            }
+            out.push(format!("@{n}"));
+        }
+        last = n;
+        let l = lines[n - 1];
+        let (i, len) = line_shape(l);
+        if added.contains(&n) {
+            out.push(format!("+{i}.{len}"));
+        } else if let Some(k) =
+            (!l.trim().is_empty()).then(|| back(l.trim())).flatten().filter(|k| (1..=WHOLE_BACK).contains(k))
+        {
+            out.push(format!("^{k}.{i}.{len}"));
+        } else {
+            out.push(format!("={i}.{len}"));
+        }
+    }
+    Some(out.join(" "))
+}
+
+/// The numbers (from 1, in the file after the change) of the lines a unified diff adds.
+pub fn added_of(diff: &str) -> std::collections::BTreeSet<usize> {
+    let (mut out, mut n, mut started) = (std::collections::BTreeSet::new(), 0usize, false);
+    for l in diff.lines() {
+        if let Some(h) = l.strip_prefix("@@ -") {
+            started = true;
+            n = h
+                .split(' ')
+                .nth(1)
+                .and_then(|x| x.strip_prefix('+'))
+                .and_then(|x| x.split(',').next())
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(0);
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        match l.chars().next() {
+            Some('+') => {
+                out.insert(n);
+                n += 1;
+            }
+            Some(' ') => n += 1,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A whole shape as received from another machine, made again from its numbers, or None when any part of it is not
+/// one: so what reaches a page is only signs and numbers, within the caps.
+pub fn whole_clean(s: &str) -> Option<String> {
+    let num = |x: &str, max: usize| {
+        (!x.is_empty() && x.len() <= 7 && x.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| x.parse::<usize>().ok())
+            .flatten()
+            .map(|v| v.min(max))
+    };
+    let (mut out, mut n) = (Vec::new(), 0usize);
+    for t in s.split(' ') {
+        if n == WHOLE_LINES {
+            break;
+        }
+        if t == "~" {
+            if out.last().is_some_and(|x: &String| x != "~" && !x.starts_with('@')) {
+                out.push(t.to_string());
+            }
+            continue;
+        }
+        if let Some(v) = t.strip_prefix('@') {
+            let v = num(v, 9_999_999)?;
+            if out.last().is_some_and(|x: &String| x.starts_with('@')) {
+                out.pop();
+            }
+            out.push(format!("@{v}"));
+            continue;
+        }
+        let (k, rest) = t.split_at(t.char_indices().nth(1).map(|x| x.0).unwrap_or(t.len()));
+        let (back, rest) = match k {
+            "^" => {
+                let (b, r) = rest.split_once('.')?;
+                (Some(num(b, WHOLE_BACK)?.max(1)), r)
+            }
+            "+" | "=" => (None, rest),
+            _ => return None,
+        };
+        let (i, len) = rest.split_once('.')?;
+        let (i, len) = (num(i, SHAPE_INDENT)?, num(len, SHAPE_LEN)?);
+        out.push(match back {
+            Some(b) => format!("^{b}.{i}.{len}"),
+            None => format!("{k}{i}.{len}"),
+        });
+        n += 1;
+    }
+    while out.last().is_some_and(|t| t == "~" || t.starts_with('@')) {
+        out.pop();
+    }
+    (n > 0).then(|| out.join(" "))
+}
+
 /// One page of earlier turns, the answer to one ask. The turns are those of the open range of host ids (`after`,
 /// `before`) the ask named, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1003,7 +1160,14 @@ pub fn earlier_for_guest(t: &EarlierTurn, home: &str) -> EarlierTurn {
         } else if files.len() < EARLIER_FILES {
             let (path, _) = for_guest_field(&f.path, EARLIER_PATH, home);
             let (shape, at) = shape_wire(shape_join(f.shape.as_deref(), f.at.as_deref()).as_deref());
-            files.push(EarlierFile { path, added: f.added, removed: f.removed, shape, at });
+            files.push(EarlierFile {
+                path,
+                added: f.added,
+                removed: f.removed,
+                shape,
+                at,
+                whole: f.whole.as_deref().and_then(whole_clean),
+            });
         } else {
             beyond += 1;
         }
@@ -1285,6 +1449,7 @@ mod tests {
                 removed: Some(1),
                 shape: None,
                 at: None,
+                whole: None,
             }],
             ..Default::default()
         }
@@ -1301,9 +1466,23 @@ mod tests {
             EarlierTool { name: "Read".into(), shown: format!("{home}/x"), ok: None },
         ];
         t.files = vec![
-            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None, at: None },
-            EarlierFile { path: "/etc/passwd".into(), added: Some(1), removed: Some(0), shape: None, at: None },
-            EarlierFile { path: "../up.rs".into(), added: None, removed: None, shape: None, at: None },
+            EarlierFile {
+                path: "src/a.rs".into(),
+                added: Some(3),
+                removed: Some(1),
+                shape: None,
+                at: None,
+                whole: None,
+            },
+            EarlierFile {
+                path: "/etc/passwd".into(),
+                added: Some(1),
+                removed: Some(0),
+                shape: None,
+                at: None,
+                whole: None,
+            },
+            EarlierFile { path: "../up.rs".into(), added: None, removed: None, shape: None, at: None, whole: None },
         ];
         let g = earlier_for_guest(&t, home);
         // The same text the live stream's events would carry.
@@ -1329,7 +1508,14 @@ mod tests {
         assert_eq!(g.files.len(), 1);
         assert_eq!(
             g.files[0],
-            EarlierFile { path: "src/a.rs".into(), added: Some(3), removed: Some(1), shape: None, at: None }
+            EarlierFile {
+                path: "src/a.rs".into(),
+                added: Some(3),
+                removed: Some(1),
+                shape: None,
+                at: None,
+                whole: None
+            }
         );
         assert_eq!(g.hidden_files, 2);
         let json = serde_json::to_string(&g).unwrap();
@@ -1354,6 +1540,7 @@ mod tests {
                 removed: Some(0),
                 shape: None,
                 at: None,
+                whole: None,
             })
             .collect();
         t.more_tools = 2;
@@ -1619,5 +1806,44 @@ mod tests {
         assert_eq!(f.shape, None);
         let v = serde_json::to_value(&f).unwrap();
         assert!(v.get("shape").is_none());
+    }
+
+    #[test]
+    fn a_whole_shape_says_each_line_and_who_wrote_it_never_the_text() {
+        let text = "fn main() {\n    let secret = 1;\n\n    run(secret);\n}\n";
+        let added: std::collections::BTreeSet<usize> = [4].into();
+        let back = |w: &str| (w == "let secret = 1;").then_some(2);
+        let s = whole_shape(text, &added, &back).unwrap();
+        assert_eq!(s, "@1 =0.11 ^2.4.15 =0.0 +4.12 =0.1");
+        assert!(!s.contains("secret") && !s.contains("main") && !s.contains("run"));
+        // The lines around what the turn wrote, the rest left out, a part's start where it begins.
+        let long: String = (0..100).map(|i| format!("line {i}\n")).collect();
+        let s = whole_shape(&long, &[50].into(), &|_| None).unwrap();
+        assert!(
+            s.starts_with("@44 ") && s.split(' ').filter(|t| *t != "~" && !t.starts_with('@')).count() == 13,
+            "{s}"
+        );
+        // A file with no line has no shape; one the turn wrote nothing in shows its first lines.
+        assert_eq!(whole_shape("", &[].into(), &|_| None), None);
+        assert_eq!(whole_shape(&long, &[].into(), &|_| None).unwrap().split(' ').count(), 21);
+        // The lines a diff adds, numbered in the file after it.
+        let d = "@@ -3,2 +3,3 @@\n a\n-b\n+c\n+d\n@@ -40 +41,0 @@\n-x\n";
+        assert_eq!(added_of(d), [4, 5].into());
+    }
+
+    #[test]
+    fn a_whole_shape_from_another_machine_is_made_again_or_dropped() {
+        assert_eq!(whole_clean("@1 =0.11 ^2.4.15 ~ @9 +4.12").as_deref(), Some("@1 =0.11 ^2.4.15 ~ @9 +4.12"));
+        assert_eq!(whole_clean("^0.1.1 =900.900 ^5000.1.1").as_deref(), Some("^1.1.1 =48.160 ^99.1.1"));
+        for bad in ["=1.x", "#1.1", "+1", "=1.1 <script>", "^a.1.1", "=-1.1", "+1.1\u{0}", "=1.1;rm"] {
+            assert_eq!(whole_clean(bad), None, "{bad}");
+        }
+        assert_eq!(whole_clean("~ @3 ~"), None);
+        let many = vec!["=1.1"; 500].join(" ");
+        assert_eq!(whole_clean(&many).unwrap().split(' ').count(), WHOLE_LINES);
+        // An older machine sends no whole shape and reads one it is sent as nothing.
+        let f: EarlierFile = serde_json::from_str(r#"{"path":"a.rs","added":1,"removed":0,"whole":"=1.1"}"#).unwrap();
+        assert_eq!(f.whole.as_deref(), Some("=1.1"));
+        assert!(serde_json::to_value(EarlierFile::default()).unwrap().get("whole").is_none());
     }
 }

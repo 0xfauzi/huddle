@@ -303,6 +303,14 @@ Not here, because another part builds it: the relay (`team.relay`, the `relay` f
   guest's Huddle makes the shape again from its numbers, dropping it whole if anything in it is not one, before keeping
   it; an older Huddle ignores the field. The guest's Turn and File views draw the lines as bars and say "The text stays
   on alice's computer; Huddle sends the shape of each line."
+- **The shape of a whole file, for a guest's File.** With each of those files the host's Huddle also sends the file as
+  it stands after the turn: the lines within 6 of what the turn wrote (80 at most, the first 20 when it wrote none),
+  each with its indent and length and who wrote it: `+4.12` this turn, `^2.4.15` the turn two before it (the newest of
+  the last 8 that changed the file and wrote a line of the same words, as the host's own File tells it), `=0.11` from
+  before; `@36` where a part starts in the file, `~` between parts. The words are compared on the host's computer; only
+  signs and numbers leave it. A guest's Huddle makes it again from its numbers or drops it; an older Huddle ignores
+  the field (`whole`), and a guest's File then draws the change alone. The guest's File draws the bars and, at the
+  right, who wrote each run of lines ("bob, turn 6", "before today").
 - **2,000 turns.** Drawn by the same folding code as the reference, but not checked with a real session of 2,000 turns:
   the test's sessions are made by hook calls, and 2,000 of them did not fit in a test of about a minute.
 - **When Huddle restarts.** Starting, joining or leaving a team, a new relay and a folder change restart Huddle on this
