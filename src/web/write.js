@@ -648,6 +648,19 @@ W.askedWait=(m,proj)=>{/* drawn on the day: shown on this page, and its writer h
    D.btn('Seen',async()=>{seenNow.add(m.id);C.redraw();try{await API.seen(m.id);W.betweenAgain(p);C.refetch?.(100)}catch(e){seenNow.delete(m.id);C.say(e.message);C.redraw()}},'k s o'))]};
 /* someone asks to join a live session of this person's: Let them watch it, for the line of what waits on every screen
    (told.js), with the code of Huddle's window in its place once asked; nothing where they may watch it already */
+/* a request this person answered (Allow or Refuse in Huddle's window): one line where it stood, the receipt that it was
+   answered, from this computer's own record of approvals (it stays through a reload); the newest of the day only */
+const ANS={at:0,rows:[],busy:0,gone:new Set};
+function answered(){const V=C.view()||{},now=Date.now(),ws=new Set((V.waiting||[]).filter(w=>w.kind==='approval').map(w=>w.id));
+ /* one that waited a moment ago and waits no more: read the record now, not at the next look */
+ const left=[...ANS.gone].some(id=>!ws.has(id)&&!ANS.rows.some(r=>r.id===id));for(const id of ws)ANS.gone.add(id);
+ if(!ANS.busy&&(left||now-ANS.at>30000)){ANS.busy=1;ANS.at=now;const d=new Date();d.setHours(0,0,0,0);
+  API.approvalsSince(d.getTime()).then(r=>{const rows=(r?.rows||[]).filter(x=>x.by===me()&&x.answered_at);const k=JSON.stringify(rows.map(x=>x.id)),was=JSON.stringify(ANS.rows.map(x=>x.id));ANS.rows=rows;for(const x of rows)ANS.gone.delete(x.id);if(k!==was)C.redraw()},()=>{}).finally(()=>{ANS.busy=0})}
+ return ANS.rows}
+W.answeredLine=sid=>{if(!sid)return null;const V=C.view()||{},rows=answered();if((V.waiting||[]).some(w=>w.kind==='approval'&&w.session===sid))return null;
+ const r=rows.filter(x=>x.session===sid).sort((a,b)=>a.answered_at-b.answered_at).at(-1);if(!r)return null;
+ const cmd=String(r.summary||'').replace(/^\$\s+/,'');
+ return h('p',{cls:'did9 blk'},`You ${r.answer==='allowed'?'allowed':'refused'} it at ${C.hm(r.answered_at)}${r.note?`: ${r.note}`:'.'}`,cmd?h('span',{cls:'mono all9'},cmd):null)};
 W.letIn=(p,sid)=>{const s=sessOf(sid);if(!s||mayWatch(s,p,me()))return null;const P=(C.view()?.projects||[]).find(P=>(s.projects||[]).includes(P.name)&&P.people.some(q=>q.name===p));if(!P)return null;
  const key='letin:'+p+':'+sid,c=D.code(key);if(c)return h('span',{cls:'cw9','data-k':key},`Type ${c.code} into the window`,h('span',{cls:'w9l'},' Huddle opened'));
  return D.win(D.lnk(`Let ${p} watch it`,()=>D.ask(key,API.grant(p,'watch-full',P.name,60,s.id)).then(()=>C.refetch?.(100)),{'data-k':key}))};
