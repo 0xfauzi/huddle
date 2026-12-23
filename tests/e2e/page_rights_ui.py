@@ -100,7 +100,7 @@ def part_give():
         pick(P, "alice", "May do what", "approve commands in")
         where = pick(P, "alice", "Where", index=0)
         P.check("alice: the places offered start with her open sessions in api", where != "all of api", where)
-        # the window names a session by its agent and the end of its id; the page names it by its prompt, and says
+        # the window names a session as the page does (its label, else its prompt); where they differ the page says
         # what the window calls it
         called = re.search(r"where it is called (.+?)\.(?:\s|$)", P.text("alice"))
         press(P, "alice", "Give it")

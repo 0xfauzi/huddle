@@ -1946,6 +1946,9 @@ pub async fn apply_in(
         }
         match (a.apply)(exe, removing, dry) {
             Ok(Some(r)) => {
+                if !dry {
+                    note_connected(a.id, !removing);
+                }
                 out.lines.push(format!("{}: {}", r.agent, r.lines.join("; ")));
                 out.changes.push((a.name, r.lines.iter().filter(|l| !l.ends_with(" unchanged")).cloned().collect()));
                 out.notes.extend(r.notes);
@@ -1978,6 +1981,27 @@ pub async fn apply_in(
         }
     }
     out
+}
+
+/// When Huddle was first connected to each agent here, kept in `agents-connected.json` in Huddle's home: This
+/// computer draws an agent's line from that day. Agents connected before Huddle kept this have no time.
+pub fn connected_times() -> std::collections::BTreeMap<String, i64> {
+    std::fs::read(crate::paths::home().join("agents-connected.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn note_connected(id: &str, on: bool) {
+    let mut times = connected_times();
+    let changed = if on {
+        !times.contains_key(id) && times.insert(id.to_string(), crate::util::now_ms()).is_none()
+    } else {
+        times.remove(id).is_some()
+    };
+    if changed && let Ok(b) = serde_json::to_vec(&times) {
+        let _ = std::fs::write(crate::paths::home().join("agents-connected.json"), b);
+    }
 }
 
 /// Writes (or takes away) the app entry, with a line for the report.
