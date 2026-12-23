@@ -70,6 +70,8 @@ pub const MAX_BODY: usize = 32 << 10;
 /// The one route that takes more: a copy of an approval record to check (a choice; a record of some thousand rows).
 pub const MAX_RECORD_BODY: usize = 8 << 20;
 const RECORD_CHECK: &str = "/api/record/check";
+/// This Huddle's own mark, the same for as long as it runs and new each time it starts (`GET /api/view`'s `up`).
+static UP: std::sync::LazyLock<i64> = std::sync::LazyLock::new(now_ms);
 /// And a message written on the page, which may carry files (`files::MAX_TOTAL`, written as JSON text).
 pub const MAX_WRITE_BODY: usize = 2 << 20;
 const WRITE_SEND: &str = "/api/write/send";
@@ -126,7 +128,7 @@ const PAGE_JS: &str = include_str!("../web/page.js");
 /// The page's scripts, each by subject, in the order page.html loads them: the daemon's routes (api.js), the project
 /// day and sessions (page.js), shared drawing (draw.js), the time axis (clock.js) and the Team drawing (teamdraw.js),
 /// then one file per screen.
-const PAGE_SCRIPTS: [(&str, &str); 14] = [
+const PAGE_SCRIPTS: [(&str, &str); 15] = [
     ("api.js", include_str!("../web/api.js")),
     ("page.js", PAGE_JS),
     ("draw.js", include_str!("../web/draw.js")),
@@ -141,6 +143,7 @@ const PAGE_SCRIPTS: [(&str, &str); 14] = [
     ("rights.js", include_str!("../web/rights.js")),
     ("sum.js", include_str!("../web/sum.js")),
     ("stopped.js", include_str!("../web/stopped.js")),
+    ("told.js", include_str!("../web/told.js")),
 ];
 const HOST_FONT: &[u8] = include_bytes!("../web/host.woff2");
 const MONO_FONT: &[u8] = include_bytes!("../web/mono.woff2");
@@ -354,6 +357,8 @@ struct Launch {
     claimed: Option<String>,
     /// A join the page does once it is open (`huddle join-session --web`).
     join: Option<(String, String)>,
+    /// The place the page opens at, for a press on a notification (`foryou`).
+    go: Option<String>,
 }
 
 struct Page {
@@ -398,7 +403,7 @@ fn csp(nonce: Option<&str>) -> String {
     let script = nonce.map_or_else(|| "'none'".to_string(), |n| format!("'nonce-{n}'"));
     format!(
         "default-src 'none'; script-src {script}; style-src 'self'; font-src 'self'; connect-src 'self'; img-src \
-         'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+         'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 }
 
@@ -547,6 +552,7 @@ fn asset(name: &str) -> Option<(&'static str, Bytes)> {
         "host.woff2" => ("font/woff2", Bytes::from_static(HOST_FONT)),
         "mono.woff2" => ("font/woff2", Bytes::from_static(MONO_FONT)),
         "hyphen.woff2" => ("font/woff2", Bytes::from_static(HYPHEN_FONT)),
+        n if n.starts_with("icon-") => foryou::icon(n)?,
         _ => {
             let (_, js) = PAGE_SCRIPTS.iter().find(|(n, _)| *n == name)?;
             ("text/javascript; charset=utf-8", Bytes::from_static(js.as_bytes()))
@@ -823,7 +829,7 @@ impl Daemon {
             let waiting: Vec<String> =
                 w.launches.iter().filter(|(_, l)| l.claimed.is_none()).map(|(c, _)| c.clone()).collect();
             let old = waiting.iter().filter_map(|c| w.launches.remove(c)).map(|l| l.file).collect();
-            w.launches.insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join });
+            w.launches.insert(code, Launch { file: file.clone(), at: now_ms(), claimed: None, join, go: None });
             old
         };
         for f in old {
@@ -1152,11 +1158,11 @@ impl Daemon {
                     let (token, key) = (random_hex(), random_hex());
                     let l = w.launches.get_mut(&code).expect("looked up above");
                     l.claimed = Some(token.clone());
-                    let (file, join) = (l.file.clone(), l.join.clone());
+                    let (file, join, go) = (l.file.clone(), l.join.clone(), l.go.clone());
                     let page = Page::new(conn, key.clone(), now);
                     let back = page.back();
                     w.pages.insert(token.clone(), page);
-                    Ok((token, key, file, join, back))
+                    Ok((token, key, file, (join, go), back))
                 }
                 Some((Some(t), _)) => {
                     dropped = w.pages.remove(&t).map(|p| p.conn);
@@ -1173,7 +1179,7 @@ impl Daemon {
             self.drop_conn(c);
         }
         match claimed {
-            Ok((token, key, file, join, back)) => {
+            Ok((token, key, file, (join, go), back)) => {
                 let _ = std::fs::remove_file(file);
                 let nonce = random_hex();
                 let boot = json!({
@@ -1181,6 +1187,7 @@ impl Daemon {
                     "me": self.person,
                     "machine": self.machine,
                     "join": join.map(|(h, s)| json!({ "host": h, "session": s })),
+                    "go": go,
                     "back": back,
                 });
                 let mut r = full(StatusCode::OK, "text/html; charset=utf-8", page_html(&nonce, &key, &boot));
@@ -1262,6 +1269,16 @@ impl Daemon {
                     Err(e) => said_no(e),
                 }
             }
+            // "Check it" beside a folder typed for a new session (`web/folder.rs`)
+            "/api/folders/check" => {
+                let Some(f) = q.get("folder").filter(|f| !f.is_empty() && f.len() <= 4096) else {
+                    return refuse(StatusCode::BAD_REQUEST);
+                };
+                match self.page_folder_check(f) {
+                    Ok(v) => reply_json(v),
+                    Err(e) => said_no(e),
+                }
+            }
             "/api/team/days" => match self.page_team_days() {
                 Ok(v) => reply_json(v),
                 Err(e) => said_no(e),
@@ -1274,6 +1291,7 @@ impl Daemon {
                 }
             }
             p if follow::ours(p) => self.web_follow_get(conn, p, q).await,
+            p if foryou::ours(p) => self.web_foryou_get(q),
             "/api/access" | "/api/keys" | "/api/reach" | "/api/report" | "/api/projects/loosens" => {
                 self.web_rights_get(path, q).await.unwrap_or_else(|| refuse(StatusCode::NOT_FOUND))
             }
@@ -1348,6 +1366,7 @@ impl Daemon {
                 confirm(self.grant_issue_from_page(&b.to, right, None, Some(b.project), b.minutes.clamp(1, 24 * 60)))
             }
             p if follow::ours(p) => self.web_follow_post(conn, p, body).await,
+            p if foryou::ours(p) => self.web_foryou_post(token, p, body),
             _ => match path.strip_prefix("/api/team/") {
                 Some(what) => self.web_team(token, what, body).await,
                 None => match self.web_write_post(conn, path, body).await {
@@ -1385,7 +1404,9 @@ impl Daemon {
         }
         // Before there is a team, the view says so.
         let team = self.team_state().map(|t| t.shown_name());
-        Ok(json!({ "view": view, "live": live, "ready": ready, "team": team }))
+        // Which Huddle answers: a page that sees it change knows Huddle started again, and that the live sessions it
+        // showed and this one does not run ended with the one before.
+        Ok(json!({ "view": view, "live": live, "ready": ready, "team": team, "up": *UP }))
     }
 
     /// `GET /events`: newline-separated JSON, as things happen: each live session's new events (`live`), that the
@@ -1442,6 +1463,8 @@ impl Daemon {
         if tx.send(line(json!({ "k": "hello" }))).await.is_err() {
             return;
         }
+        // What is for the person: told to this page from now on (`foryou`); what waits, at once.
+        let (mut told_after, mut told_hash) = (self.foryou_seq(), None);
         let mut said_bye = false;
         loop {
             // Restarting: the page's code to come back with, once. A stop says nothing: the stream ends.
@@ -1462,6 +1485,16 @@ impl Daemon {
             let confirmed = self.confirm_done.notified();
             tokio::pin!(confirmed);
             confirmed.as_mut().enable();
+            let told = self.foryou_changed.notified();
+            tokio::pin!(told);
+            told.as_mut().enable();
+            if let Some(v) = self.foryou_stream(&mut told_after, &mut told_hash) {
+                if tx.send(line(v)).await.is_err() {
+                    return;
+                }
+                // What it is drawn with is read again now, not at the next look.
+                view_at = tokio::time::Instant::now() - Duration::from_secs(VIEW_CHECK_SECS);
+            }
             let ids: HashSet<String> = self.live_ids().into_iter().collect();
             for id in &ids {
                 let from = after.get(id).copied().unwrap_or(0);
@@ -1526,6 +1559,7 @@ impl Daemon {
             }
             tokio::select! {
                 _ = woke => {}
+                _ = told => {}
                 _ = confirmed => {
                     // A window of Huddle's was answered or closed: the page asks about its own at once, rather than
                     // at its next look, and says so.
@@ -1740,7 +1774,9 @@ mod actions;
 mod agentfiles;
 mod computer;
 mod days;
+mod folder;
 mod follow;
+mod foryou;
 mod lifecycle;
 mod record;
 mod rights;

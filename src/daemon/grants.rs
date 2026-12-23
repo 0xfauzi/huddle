@@ -704,6 +704,8 @@ impl Daemon {
         // A grant to this person: if a watch here asks for content, the grantor's machines hear it wants this one too.
         if new && g.body.grantee == self.person {
             self.content_wanted_update();
+            // It may be for the person now: a session of the grantor's that runs waits for them to join (`foryou`).
+            self.foryou_poke();
         }
     }
 
@@ -731,6 +733,7 @@ impl Daemon {
             }
             self.content_stop(&r.body.grant);
             self.joined_grant_ended(&r.body.grant);
+            self.foryou_poke();
         }
     }
 
@@ -792,6 +795,14 @@ impl Daemon {
         grant: &str,
     ) -> bool {
         self.may_use_in(person, machine, right, session, now, Some(grant)).is_some()
+    }
+
+    /// Whether the grant `id` held here was revoked (given back or taken back), not only ended by its time.
+    pub(super) fn grant_revoked(&self, id: &str) -> bool {
+        let g = self.inner.lock().unwrap();
+        let Some(team) = g.team.as_ref() else { return false };
+        let domain = grant::domain(team);
+        g.store.grants(&domain).is_ok_and(|v| v.iter().any(|(s, _, r)| s.body.id == id && r.is_some()))
     }
 
     fn may_use_in(

@@ -537,6 +537,8 @@ impl Daemon {
             /// Joined already on this link: its view again, and nothing else.
             Again(JoinedView),
         }
+        // A guest who came in now (not again, nor from another machine of theirs): for the host to know.
+        let mut came = false;
         let answer = {
             let mut st = self.joined.lock().unwrap();
             match st.hosted.get_mut(&session) {
@@ -580,6 +582,7 @@ impl Daemon {
                         Some((p, g.link, self.view_closed(h, "you joined from another machine")))
                     });
                     let since = h.guests.get(&peer).map_or(now, |g| g.since);
+                    came = !h.guests.contains_key(&peer) && other.is_none();
                     let g = Guest { person: person.clone(), link, watch_grant: grant.clone(), since };
                     h.guests.insert(peer, g);
                     let role = if h.driver.machine() == Some(&peer) { "driver" } else { "navigator" };
@@ -613,6 +616,10 @@ impl Daemon {
                     self.send_joined(&p, Some(l), Wire::JoinState { view: Box::new(view) });
                 }
                 log(&format!("{person} ({}) joined a hosted session", peer.fmt_short()));
+                if came {
+                    let label = self.sref_label(&session);
+                    self.for_you_event(super::foryou::Thing::came(&person, &label, &session));
+                }
                 self.broadcast_view(&session);
                 // A live session's state and kept events, after the view that says they joined.
                 self.live_joined(&session);
@@ -1303,6 +1310,7 @@ impl Daemon {
             (g.view.as_ref().and_then(|v| v.drive_grant.clone()), g.host.clone())
         };
         let Some(grant) = grant else { bail!("You do not drive: there is nothing to give back.") };
+        self.foryou_gave_back();
         if self.grant_take(Some(grant), None, None, false)?.is_empty() {
             bail!("Your drive grant has ended already: {host} drives again.");
         }
@@ -1378,6 +1386,12 @@ impl Daemon {
             Some(b) if b.guests != view.guests => Some(format!("in the session now: {}", view.guests.join(", "))),
             _ => None,
         };
+        // The wheel given to them, or gone from them (not when they gave it back themselves).
+        let wheel = match &before {
+            Some(b) if view.joined && b.you != view.you && view.you == "driver" => Some(true),
+            Some(b) if view.joined && b.you == "driver" && view.you != "driver" => Some(false),
+            _ => None,
+        };
         if let Some(note) = note {
             let changed = before.as_ref().is_some_and(|b| b.driver != view.driver || b.you != view.you);
             let kind = if before.is_some() && view.joined && changed { "driver" } else { "note" };
@@ -1411,6 +1425,13 @@ impl Daemon {
             self.send_joined(&peer, None, Wire::GuestSend { input: Box::new(signed), text });
         }
         self.joined_changed.notify_waiters();
+        match wheel {
+            Some(true) => self.for_you_event(super::foryou::Thing::wheel(&view.host, &view.label, &view.session, true)),
+            Some(false) if !self.foryou_gave_back_lately() => {
+                self.for_you_event(super::foryou::Thing::wheel(&view.host, &view.label, &view.session, false))
+            }
+            _ => {}
+        }
     }
 
     /// Signs and sends a line the guest typed: a suggestion, or (Part B) a driver's prompt.
@@ -1485,7 +1506,8 @@ impl Daemon {
             let mut r = row(
                 role.noun(),
                 &view.session,
-                format!("your {} {} is on its way to {}", role.noun(), short(&id), view.host),
+                // Said on the page too, read aloud: no code in it (the row keeps its code for the command line).
+                format!("Your {} is on its way to {}.", role.noun(), view.host),
             );
             (r.person, r.code, r.text, r.state) =
                 (Some(self.person.clone()), Some(id), Some(text.to_string()), Some("sent".into()));
@@ -1540,10 +1562,21 @@ impl Daemon {
         let mut r = row("receipt", &session, said);
         (r.code, r.state) = (Some(id.clone()), Some(state.clone()));
         st.push(r);
+        let (label, agent) = st
+            .as_guest
+            .as_ref()
+            .and_then(|g| g.view.as_ref())
+            .map(|v| (v.label.clone(), v.agent.clone()))
+            .unwrap_or_default();
         drop(st);
         self.joined_changed.notify_waiters();
         // The live session's page says it under what was written.
         self.live_changed.notify_waiters();
+        // What became of what they suggested is theirs to know (a prompt they drove that went in by itself is not news).
+        if !(state == "released" && note == DIRECT_RELEASED) && state != "queued" {
+            let what = (id.as_str(), role.noun(), agent.as_str());
+            self.for_you_event(super::foryou::Thing::fate(what, &host, &label, &session, (&state, &note)));
+        }
         if matches!(state.as_str(), "released" | "refused" | "dropped" | "ignored" | "failed") {
             let refs = super::record::Refs { request: Some(&id), session: Some(&session), call: None };
             self.record_now(&crate::approval::RecordBody::GuestOutcome { state, note }, refs, None);
