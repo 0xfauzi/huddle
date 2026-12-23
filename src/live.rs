@@ -134,6 +134,9 @@ pub enum Event {
     GateSettled {
         request: String,
         outcome: String,
+        /// Who refused it, when a teammate did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
     },
     /// A turn ended: `done`, `interrupted` or `failed`.
     TurnEnded {

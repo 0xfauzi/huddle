@@ -60,6 +60,48 @@ pub struct Config {
     /// none (a workspace or server whose `DISPLAY` points at nothing). Without one, nothing is confirmed here.
     #[serde(skip_serializing_if = "Screen::is_auto")]
     pub screen: Screen,
+    /// `[notify]`: what this computer's screen shows of what is for its person (see `daemon::foryou`).
+    #[serde(skip_serializing_if = "NotifyConfig::is_default")]
+    pub notify: NotifyConfig,
+}
+
+/// `[notify]`: see `Config::notify`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotifyConfig {
+    /// `words`: who and what; `plain`: only that something waits, for a screen others see; `off`: nothing.
+    pub show: Show,
+    /// Until when (ms since the epoch) nothing shows on the screen; 0: not quiet.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub quiet_until: i64,
+    /// Teammates who write to this person while it is quiet are told so (off: they are not).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tell_quiet: bool,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
+
+impl NotifyConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Quiet now: the time it ends.
+    pub fn quiet(&self, now: i64) -> Option<i64> {
+        (self.quiet_until > now).then_some(self.quiet_until)
+    }
+}
+
+/// `notify.show`: see `NotifyConfig::show`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Show {
+    #[default]
+    Words,
+    Plain,
+    Off,
 }
 
 /// `[web]`: the page's address beyond `127.0.0.1` and the daemon's own port.
@@ -210,6 +252,7 @@ impl Default for Config {
             grants: GrantConfig::default(),
             web: WebConfig::default(),
             screen: Screen::Auto,
+            notify: NotifyConfig::default(),
         }
     }
 }
@@ -338,6 +381,13 @@ impl Config {
         }
         // A screen setting that can't be read is no screen: nothing is confirmed here.
         key!(screen, Screen::No);
+        // What shows on the screen, unreadable: that something waits, without words, and nobody is told it is quiet.
+        if let Some(value) = table.get("notify") {
+            cfg.notify = value.clone().try_into().unwrap_or_else(|error| {
+                errors.push(format!("notify: {error}"));
+                NotifyConfig { show: Show::Plain, ..NotifyConfig::default() }
+            });
+        }
         if let Some(value) = table.get("folders") {
             if let Some(folders) = value.as_table() {
                 for (folder, value) in folders {
@@ -419,6 +469,7 @@ impl Config {
             activity: new.activity.clone(),
             grants: new.grants.clone(),
             history: new.history.clone(),
+            notify: new.notify.clone(),
             ..self.clone()
         }
     }

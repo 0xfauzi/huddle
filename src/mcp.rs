@@ -60,8 +60,9 @@ pub struct SendArgs {
     /// Reuse this key when retrying the same message after a lost response. A new key sends a new message.
     #[serde(default)]
     pub idempotency_key: Option<String>,
-    /// "person/session@machine" from list_team; a reply goes to the message's from (with notify, `to` may be your
-    /// user's name).
+    /// "person/session@machine" from list_team for an agent session; a person's name (your own user's or a
+    /// teammate's) for the person themselves: it shows on their Huddle page, never to their agents, and says which
+    /// agent of whose wrote it. A reply goes to the message's from.
     pub to: String,
     /// The message, with the point in the first line.
     pub message: String,
@@ -238,7 +239,8 @@ impl ReasonNetworkMcp {
         Ok(self.finish(&key, res, true).await)
     }
 
-    #[tool(description = "Send a message to one teammate's agent session, optionally with small text files.")]
+    #[tool(description = "Send a message to one teammate's agent session, or to a person (by their name: it shows \
+                          on their Huddle page), optionally with small text files.")]
     async fn send_message(
         &self,
         Parameters(a): Parameters<SendArgs>,
@@ -336,7 +338,9 @@ impl ReasonNetworkMcp {
                           Code or Codex sessions goes live for teammates; a window asks them first), join (a teammate's), \
                           events, send, pass, take, stop, allow, deny, end, status. Allow, a host's send, start and \
                           pass open a window on your user's screen with a code: tell them the code and that it is \
-                          their decision. Never answer a request of your own session.")]
+                          their decision. Never answer a request of your own session. Send puts text into a live session \
+                          as your user's own prompt to its agent: it is never a way to answer a person; to answer \
+                          someone who wrote to you, use send_message to their address.")]
     async fn live(&self, Parameters(a): Parameters<LiveArgs>) -> Result<CallToolResult, McpError> {
         let res = self.live_action(a).await.map(|t| render::defang(&t));
         Ok(match res {

@@ -12,7 +12,7 @@
 //!
 //! DESIGN.md ("Watch in full") says what is where and for how long.
 
-use super::{Daemon, log, notify};
+use super::{Daemon, log};
 use crate::{
     activity::{self, Event},
     grant::{self, Content, ContentEvent, Right, SessionRef},
@@ -341,14 +341,8 @@ impl Daemon {
             Some((signed, ..)) => (signed.body.grantee.clone(), self.grant_scope_text(&signed.body)),
             None => ("?".to_string(), "?".to_string()),
         };
+        // Not news for the screen: who comes into a live session is told there (`foryou`, a guest came in).
         if on {
-            notify::notice(
-                "Huddle: watched in full",
-                &format!(
-                    "{grantee} is watching {label} in full from {machine}. `{} revoke {id}` stops it.",
-                    crate::CLI
-                ),
-            );
             log(&format!("{grantee} ({machine}) started watching in full under grant {id}"));
         } else {
             log(&format!("{grantee} ({machine}) stopped watching in full under grant {id}"));

@@ -8,7 +8,9 @@ const C=HUD.core,D=HUD.draw,API=HUD.api,{h}=C;
 const S={};HUD.screens.day=S;
 let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
 const ui={ns:{},nsOpen:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
-async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b]=await Promise.all([API.projects(),API.state().catch(()=>null)]);PJ=a;if(b)HUD.state=b}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
+/* the rights this person gave: whether anyone may approve what a project's rules hold */
+let ACC9=null;
+async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b,g]=await Promise.all([API.projects(),API.state().catch(()=>null),API.access().catch(()=>null)]);PJ=a;if(b)HUD.state=b;ACC9=g}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
 S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();C.refetch(100)};
 
@@ -180,6 +182,9 @@ function gate(p,can){const g0=p.gate||{rules:[],approvers:[],wait_s:300},g={...g
  const send=o=>{const t=o.tools??g.tools;ui.gatePend={...o};return D.ask('gate',t==='off'?API.gateClear(p.name):API.gateSet(p.name,t==='all'?[...new Set(['all',...g0.rules])]:RULES[t]||g0.rules,o.approvers??g.approvers,o.wait_s??g.wait_s)).then(r=>{if(r.ok&&!r.confirm)loadP();/* the code and the sentence it changes stay in view: the window waits for it */else if(r.confirm)setTimeout(()=>C.$('#side .gate9.wc,#side9 .gate9.wc')?.scrollIntoView({block:'nearest',behavior:C.still?.matches?'auto':'smooth'}),80)})};
  const cd=D.code('gate'),cdH=D.code('gate-here'),wt=(WT.find(x=>x[0]===g.wait_s)||[0,`${g.wait_s} seconds`])[1];
  const s=can?h('p',{cls:'give'},`In ${p.name}, `,D.pick(TL[g.tools]||g.tools,Object.entries(TL),v=>send({tools:v}),'What waits'),g.tools==='off'?' waits for anyone.':[/* one thing waits, several wait: "git push waits", "commands wait" */ONE9[g.tools]?' waits for ':' wait for ',D.pick(apw,AP,v=>send({approvers:v}),'Who approves'),' to say yes. A call waits up to ',D.pick(wt,WT,v=>send({wait_s:v}),'How long'),', then it is refused.']):h('p',{cls:'give'},g.tools==='off'?`In ${p.name}, nothing waits for anyone.`:`In ${p.name}, ${TL[g.tools]||g.tools} ${ONE9[g.tools]?'waits':'wait'} for ${apw} to say yes, up to ${wt}.`);
+ /* anyone let approve, and nobody is: each call that waits is refused at once (approvals.rs: no approver) */
+ const none=can&&ACC9&&g.tools!=='off'&&(!g.approvers.length||g.approvers.includes('*'))&&!(ACC9.grants||[]).some(x=>x.right==='approve'&&x.live&&x.given&&(!x.project||x.project===p.name));
+ if(none)s.append(h('span',{cls:'warn'},` Nobody may approve in ${p.name} now, so each of these calls is refused. Give someone Approve commands, or name who approves.`));
  const was={tools:ruleKey(g0.rules),approvers:g0.approvers,wait_s:g0.wait_s},why=!pend?'':pend.tools!=null&&pend.tools!==was.tools?(pend.tools==='off'?'No call would wait for anyone.':`Fewer calls would wait for ${apwOf(was.approvers)}.`):pend.approvers?`${apwOf(pend.approvers)} could say yes, where ${apwOf(was.approvers)} could before.`:pend.wait_s!=null?`A call would wait up to ${(WT.find(x=>x[0]===pend.wait_s)||[0,pend.wait_s+' seconds'])[1]} before it is refused.`:'';
  const wc=cd?D.wcode(cd.code,why||'The rules would ask less.',()=>D.hide('gate')):null;wc?.classList.add('gate9');
  /* with no rule, only the sentence and its pick: the line about rules on this computer waits until a rule exists */
@@ -202,7 +207,7 @@ function folderRows(P,st){const R=ranRows();if(!R)return null;if(R.error&&!RAN.F
   /* as agreed (?p9=new-session-folder): the date only for a folder last used before this week ("1 session, 9 Dec"), so the count stays short */
   r.c=`${C.plural(ss.length,'session')}${last&&last<K.midnight(now,6)?', '+D.when(last):''}`;return r}).sort((a,b)=>b.last-a.last);
  return{rows}}
-function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
+function newSession(P,g){let go;const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent:'claude-code',folder:null}),cd=D.code('new:'+P.name);
  const FR=folderRows(P,st),rows=FR?.rows||[];if(!st.folder&&rows[0])st.folder=rows[0].n;
  const others=P.people.filter(q=>!q.me).map(q=>q.name),codex=st.agent==='codex',fold=ui.picking===P.name;
  const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
@@ -211,7 +216,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail&&!fold)requestAnimationFrame(()=>(C.$('#fold9 .rp9-r[aria-pressed=true]')||C.$('#fold9 .rp9-r,#fold9 input'))?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
- const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
+ const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',go=async()=>{/* a path typed and not yet checked is the folder meant; none: the list opens, or says what is missing */if(!st.folder&&ui.picking===P.name&&ui.typed.trim())st.folder=ui.typed.trim();if(!st.folder){if(ui.picking===P.name){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus()}else{ui.picking=P.name;C.redraw()}return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
   !codex&&!cd?h('small',{},'Codex starts in its own terminal: open one in the folder and run codex there.'):null);
  /* the line it would be: from beside its words to an open ring at now */
  const line=D.svg(w,30);line.classList.add('ns9l');line.append(D.fibre(`M${nx-190} 15H${nx-16}`,D.col(me),1.5),D.ring(nx-9,15,me,{r:5.5}));
@@ -221,13 +226,13 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
     the heading and of "Live from the start" (one column edge), the note beside the button */if(side&&!sm){act.classList.add('side');lab.append(act)}
  if(sm)sec.append(lab,fold?null:line,act);else{sec.append(lab);if(!side)sec.append(act);if(!fold)sec.append(line)}
  const top0=sm?26:side?(fold?110:200):150;sec.style.paddingTop=top0+'px';
- if(fold)sec.append(folderList(P,st,FR,{w,nx,sm}));
+ if(fold)sec.append(folderList(P,st,FR,{w,nx,sm,go}));
  /* Start it cannot be pressed where Huddle's window cannot open: why, once, under the row (the button points to it) */
  if(!codex&&!cd){const n=D.winNote();if(n)sec.append(n)}
  return sec}
 /* the folders, design3's way: each a thread of your sessions there on the Team clock, the chosen one bending into the
-   new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Huddle says
-   what it is when the session starts there */
+   new session. A browser cannot give the page a folder's full path, so any other folder is typed, and Check it asks
+   Huddle what it holds */
 function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(!FR){box.append(D.say('Reading the folders\u2026','m'));return box}
  if(FR.error)box.append(D.bad(FR.error));
@@ -236,12 +241,19 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
  else box.append(D.say(`None of your sessions ran in a repository of ${P.name} yet. Type the folder.`,'m'));
- const typed=D.field('sm mono','Another folder, as its full path',{placeholder:'or type the full path',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
+ const typed=D.field('sm mono','Another folder, as its full path',{placeholder:rows.length?'or type the full path':'its full path, for example ~/code/web',value:ui.typed,input:v=>{ui.typed=v;ui.checked=null},enter:()=>check(P,st),max:4096});
  const ck=ui.checked;
- box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick({n:ck.path}),'k s')))):null);
+ const said=ckSaid(P,ck);
+ box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(said,'m'),ck.wait?null:D.row(D.btn(`Start in ${ck.path}`,()=>{pick({n:ck.path});/* it says start: it starts (Huddle's window first) */o.go?.()},'k s')))):null);
  return box}
-/* a typed folder: Huddle says what is wrong with it when the session starts there */
-async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw();/* the sentence and its Start come under the field: said too */C.say(`Huddle checks ${p} when the session starts there, and says so if it cannot.`)}
+/* what the check found, in a sentence */
+function ckSaid(P,ck){if(!ck||ck.error)return'';const repos=P.repos||C.view()?.projects?.find(p=>p.name===P.name)?.repos||[];
+ return ck.wait?`Checking ${ck.path}\u2026`:ck.repo?(repos.includes(ck.repo)?`${ck.path} holds ${ck.repo}, a repository of ${P.name}.`:`${ck.path} holds ${ck.repo}, which is not a repository of ${P.name}: its session would not show here.`):`${ck.path} is a folder here, with no repository Huddle knows by its remote: its session would belong to no project.`}
+/* a typed folder: Huddle looks at it at once, as the start would, and says what it holds or what is wrong with it */
+async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,wait:true};C.redraw();
+ /* Huddle looks at it now, as the start would: there, a folder, not kept off; and which repository it holds */
+ try{const r=await API.folderCheck(p);if(ui.typed.trim()!==p)return;ui.checked={path:p,repo:r.repo||null,ok:true,typed:true}/* named as typed: the button says what the person wrote */}catch(e){ui.checked={error:e.message}}C.redraw();
+ /* the sentence and its Start come under the field: said too */C.say(ui.checked.error||ckSaid(P,ui.checked))}
 
 /* ---------- this week ---------- */
 /* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */
@@ -296,10 +308,10 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   for(const r of rows)r.on=NP.repos.has(r.n);
   const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
   const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});nm.dataset.first=1;
-  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:'Another repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
+  const typed=D.field('sm mono','Repository, as owner/name',{placeholder:rows.length?'Another repository: owner/name':'Repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
   const after=[D.say(NP.with?`Then ${NP.with} is added to it, through Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));
-  if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. Sessions in its repositories belong to it.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
+  if(!rows.length){box.append(h('p',{cls:'lede2'},'A project shares the sessions of some repositories with some people. No session has run here yet, so type its repository the way its remote names it: owner/name.'),h('div',{cls:'rp9-name mt4'},nm),h('div',{cls:'m9t mw'},typed),h('div',{cls:'rp9-after'},...after));nm.style.setProperty('--mine',D.col(me));D.mount(box);return}
   box.append(h('p',{cls:'lede2'},'Press the repositories it holds. Sessions in them belong to the project. These ran on this computer.'));
   const sc=C.$('#scroll'),W=(sc?.clientWidth||innerWidth)-(narrow?32:56);
   const G=repoDraw(W,'project',rows,{pick:r=>{NP.repos.has(r.n)?NP.repos.delete(r.n):NP.repos.add(r.n);NP.err=null;C.redraw()}});G.box.style.marginTop='44px';box.append(G.box);
@@ -314,7 +326,7 @@ async function make(){const name=NP.name.trim(),repos=[...NP.repos];const t=NP.t
  const w=NP.with;NP.with=null;if(w&&w!==C.me()){/* as pressing their name in the panel's People: its own add, its code there */const at=Date.now(),go=()=>{const b=C.$(`#side [data-k="pn:${CSS.escape(w)}"]`);if(b)b.click();else if(Date.now()-at<4000)setTimeout(go,100)};go()}}
 /* what one who may approve in a project approves: what its rules hold for a yes (the prototype's "dana approves pushes") */
 S.approves=name=>{const g=(PJ?.projects||[]).find(p=>p.name===name)?.gate;const k=g&&ruleKey(g.rules);return{push:'approves pushes',commands:'approves commands',changes:'approves changes and commands',all:'approves every call'}[k]||null};
-S.newProject=()=>HUD.nav.place('newproj');
+S.newProject=w=>{if(typeof w==='string')HUD.screens.newproj.with=w;HUD.nav.place('newproj')};
 /* the empty project day's "Start a session": to the new-session row, its folder list open */
 S.startHere=P=>{ui.nsOpen[P.name]=true;ui.scrollNs=true;/* the row is folded while a panel is open: the panel gives way to it */C.side()?C.closeSide():C.redraw()};
 }
