@@ -213,10 +213,56 @@ def part_away():
     return P
 
 
-PARTS = {"person": part_person, "two": part_two, "agent": part_agent, "away": part_away}
+def part_real():
+    """The real Claude Code of bob's (it needs this environment's network and sign-in, so it runs only when named):
+    it writes to alice, the person, by name; her page says it is bob's Claude Code; her answer goes back to it; bob's
+    page keeps both in the exchange."""
+    from page_messages import RealClaude, scene
+    P = S.Part("p2p-real", {"alice": "mbp", "bob": "xps"})
+    cc = None
+    try:
+        scene(P, hold=False, agents=False)
+        cc = RealClaude(P, "bob", os.path.join(P.home("bob"), "code", "api"),
+                        allow=("mcp__huddle__send_message", "mcp__huddle__check_inbox", "mcp__huddle__message_status"))
+        cc.start()
+        out = cc.type("Use Huddle's send_message tool to write to the person alice (to: \"alice\"), exactly: "
+                      "Is the deploy done? Then stop.", wait="alice")
+        P.check("bob's real Claude Code writes to alice by name", "Huddle page" in out or "alice" in out, out[-800:])
+        P.open_huddle("alice", scale=2)
+        team(P, "alice")
+        P.see("alice", "Is the deploy done", ms=60000)
+        t = P.text("alice")
+        P.check("alice's page says it is bob's Claude Code, not bob", "bob\u2019s Claude Code" in t, t[:700])
+        P.shot("alice", "real-wait")
+        P.click("alice", "Answer")
+        P.fill("alice", "What you write", "Yes, the deploy is done.")
+        P.shot("alice", "real-answer")
+        P.do("alice", "press", key="Control+Enter")
+        P.see("alice", "Answered at")
+        out = cc.type("Use Huddle's check_inbox tool and quote alice's answer word for word.", wait="deploy is done")
+        P.check("her answer goes back to bob's Claude Code", "deploy is done" in out.split("word for word")[-1],
+                out[-800:])
+        P.open_huddle("bob", scale=2)
+        team(P, "bob")
+        P.click("bob", "alice")
+        P.see("bob", "Your Claude Code", ms=20000)
+        t = P.text("bob")
+        P.check("bob's exchange with alice holds what his Claude Code wrote and her answer",
+                "Is the deploy done" in t and "Yes, the deploy is done." in t, t[t.find("You and alice"):][:800])
+        P.shot("bob", "real-exchange")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+    finally:
+        if cc:
+            cc.close()
+        P.finish()
+    return P
+
+
+PARTS = {"person": part_person, "two": part_two, "agent": part_agent, "away": part_away, "real": part_real}
 
 if __name__ == "__main__":
-    names = sys.argv[1:] or list(PARTS)
+    names = sys.argv[1:] or [n for n in PARTS if n != "real"]
     out, threads = {}, []
     for n in names:
         t = threading.Thread(target=lambda n=n: out.__setitem__(n, PARTS[n]()))

@@ -250,7 +250,7 @@ W.panel=(o={})=>{if(!ui.open)return null;const sent=ui.phase==='sent';
  const sec=h('section',{cls:'mw9','aria-label':ui.mode==='answer'?'Answer':'Write to sessions'});sec.style.setProperty('--mine',col(me()));
  const L=ui.mode==='answer'?[answerRec()]:sent?(ui.sentList||[]):offered(),chosen=sent?L:L.filter(s=>ui.chosen.has(s.session)||ui.mode==='answer'),n=chosen.length;
  const R=ui.reply,toAg=ui.mode==='answer'&&R.agent;
- const head=ui.mode==='answer'?(sent?`Answered at ${C.hm(ui.sentAt)}`:toAg?`Answer ${R.person}\u2019s ${AG(R.agent)} in ${R.session}`:`Answer ${R.person}`):sent?`Sent at ${C.hm(ui.sentAt)}`:'Write';
+ const head=ui.mode==='answer'?(sent?`Answered at ${C.hm(ui.sentAt)}`:toAg?[`Answer ${R.person}\u2019s ${AG(R.agent)} in `,/* a session's name is one word: never cut at its hyphen */h('span',{cls:'nwrap9'},R.session)]:`Answer ${R.person}`):sent?`Sent at ${C.hm(ui.sentAt)}`:'Write';
  sec.append(h('div',{cls:'mw9h'},h('h2',{tabindex:-1},head),h('button',{id:'shut9',cls:'lnk',on:()=>o.close?.()},'Close')));
  if(ui.mode==='answer'){sec.append(quoteOf(R));
   /* an agent's: the answer goes back to it, in its session */
