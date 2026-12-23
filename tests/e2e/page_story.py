@@ -522,7 +522,9 @@ def part_live():
         P.check("bob is in api", "api" in P.cli("bob", "project"), P.cli("bob", "project"))
         P.shot("alice", "project")
         P.click("alice", "Close")
-        # a new live session, in the checkout, typed as its full path
+        # a new live session, in the checkout, typed as its full path: nothing ran yet, so the day offers one
+        # Start a session, which opens the New session row (as design3's made project)
+        P.click("alice", "Start a session")
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
