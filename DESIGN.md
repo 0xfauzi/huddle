@@ -3017,9 +3017,12 @@ most 2 event streams (a choice).
   another origin that tried a `fetch` with that header sent only the preflight, which was refused, and the request
   never came; a plain `no-cors` post from it did arrive, without the token and with its own `Origin`, which the checks
   above refuse;
-- at most 32 connections and 10 s to send the headers. When all 32 are open, the oldest connection that never had a
-  request answered with success (so never showed a launch code, a page key or a token) is closed to make room; only
-  when every one of them did is a new connection dropped. Every size and count in this list is a choice. Found in
+- at most 32 connections and 10 s to send the headers. When all 32 are open, a connection with no request on it (a
+  stream counts until it ends) is closed to make room: first the oldest that never had a request answered with success
+  (so never showed a launch code, a page key or a token) and is more than a second old, then the one a page left idle
+  longest, then one just opened; when every one has a request on it, a new connection is dropped. Found in use: a
+  browser keeps about ten open for each window, all proven, so a fourth window of Huddle got no room and stayed
+  blank (tests/e2e/page_back.py, part `looks`, opens four). Every size and count in this list is a choice. Found in
   review: 40 idle connections from any local user, another OS user's too, kept a real claim from being answered,
   because new connections were dropped at the limit. This is an availability limit, not a secret: a program that keeps
   opening connections can still slow the page down, and `huddle take` and `huddle live end` from a terminal work
@@ -3169,7 +3172,8 @@ was refused (one run, Linux). Built:
 - The server takes the port it had last time (`live/port`) when that is free, so a page or a forwarded port finds the
   same address across runs; `[web] port` still wins. If another program holds the port, the page left open tells
   Huddle's answers from that program's (Huddle's Content-Security-Policy is on every answer, a 403 included) and says
-  that another program now uses its address, and keeps looking in case it lets go.
+  that another program now uses its address (said once, not redrawn), and keeps looking: when that program lets go
+  before Huddle starts, the page says Huddle stopped again and comes back with it.
 - `huddle stop` stops and hands nothing over (people and tests use it to stop Huddle). `huddle folder` now asks for a
   restart (`Restart`, new on the socket; a daemon from before it is stopped instead), so a page open while a folder
   changes comes back.
