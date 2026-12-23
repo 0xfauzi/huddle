@@ -1268,3 +1268,4 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* at a phone's width every small word-target is a finger high: the tabs, Leave, Unfold them, What it printed, Back
    and the other links in a row of buttons (the words stay their size; only the pressable height grows) */
 @media(max-width:560px){#zoom button,#leave,#unfold,.lnk.ea9,.lnk.run9,.row9>.lnk,.row9>a.lnk{min-height:44px;display:inline-flex;align-items:center}#zoom{align-items:center}}
+#map .sg.nof9{white-space:normal;overflow:visible;text-overflow:clip;height:auto}#map .sg.nof9 .lnk{min-height:44px}
