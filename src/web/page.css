@@ -172,7 +172,7 @@ body.bare header{display:none}
 .w9{font-weight:600;color:var(--ink);margin-top:12px}
 .lnk{font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;cursor:pointer}
 .lnk:hover{color:var(--ink);text-decoration-color:var(--ink)}
-.row9{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:14px}.row9.r0{margin-top:0}.row9 .k{white-space:normal;max-width:100%}
+.row9{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}.row9.r0{margin-top:0}.row9 .k{white-space:normal;max-width:100%}
 .m9t{margin-top:12px}.mt2{margin-top:24px}.mt3{margin-top:30px}.mt4{margin-top:34px}.mt5{margin-top:30px}.mw{max-width:440px}
 .cap{font-size:15px;line-height:20px;color:var(--mid);display:block}.cap.m9t{margin-top:8px}
 .f9{display:block;width:100%;font:inherit;color:var(--ink);background:none;border:0;border-radius:0;box-shadow:inset 0 -2px var(--mine,var(--ink));padding:2px 0 8px;outline:none;caret-color:var(--mine,var(--ink))}
@@ -1185,9 +1185,8 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 .tm-acts .tm-rest{position:absolute;right:0;bottom:100%;margin-bottom:10px;display:flex;gap:6px 18px;white-space:nowrap}
 .tm-acts.nar .tm-rest{position:static;flex-basis:100%;margin:0;flex-wrap:wrap}
 .tm-acts{font-size:15px;line-height:21px;font-weight:400;letter-spacing:normal}.tm-acts .tm-find{width:128px;font:inherit;padding:0 0 6px}.tm-acts .tm-find::placeholder{color:var(--off)}
-/* a big team: Find a person at the names' x, the two links at the right margin (the prototype's line), More under them */
-.tm-acts.big:not(.nar){flex-wrap:wrap;justify-content:space-between;gap:6px 16px}
-.tm-acts.big .tm-br{flex-basis:100%;height:0}.tm-acts.big .tm-more{margin-left:auto}
+/* a big team: Find a person at the names' x, the links after it on the same line, the last at the right margin */
+.tm-acts.big:not(.nar){flex-wrap:nowrap;justify-content:flex-start;gap:6px 18px}.tm-acts.big .tm-find{flex:0 1 128px;min-width:0}.tm-acts.big:not(.nar)>.lnk{flex:none}
 .tm-r>.row9{margin-top:12px}
 /* (on a phone a button on the Team keeps the pill's 34 px; its target grows to 44 px around it, moving nothing) */
 .tm-sn span{font-weight:400}
