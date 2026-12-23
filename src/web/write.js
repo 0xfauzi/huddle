@@ -123,14 +123,17 @@ function after(s){const r=ui.result[s.session];if(!r)return before(s);const at=r
    if(w==='offline'&&moved)return{stop:'through',end:ui.fyi?'ring':'dot',kind:'given',say:`${machineOf(s)} was back at ${t}.`};
    if(w==='inbox')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`,pl:`Each is in its inbox since ${C.hm(r.at)}.`};
    if(w==='turn')return{stop:'through',end:'ring',kind:'pause',say:`On ${whose(s.person)} computer since ${t}. ${AG(s.agent)} reads it in its next turn of the live session.`};
+   if(w==='pause'&&!moved)return{stop:'through',end:'ring',kind:'pause',say:'Waits for its next pause.',pl:'Each waits for its next pause.'};
    return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null,pl:ui.fyi?'Each waits for its next pause.':null};
   default:
    if(w==='offline'&&s.agent==='person')return{stop:'away',kind:'offline',hair:1,say:`Waits on yours: ${whose(s.person)} computers are away${s.since?' since '+D.when(s.since):''}. It goes when one is back.`};
    if(w==='offline')return{stop:'away',kind:'offline',hair:1,say:s.since?`Waits for ${machineOf(s)}, away since ${D.when(s.since)}.`:`Waits for ${machineOf(s)}, which is away.`};
    if(w==='waits')return{stop:'wait',kind:'waits',hair:1,say:'Waits for its next run.',pl:'Each waits for its next run.'};
    if(w==='turn')return{stop:'through',end:'ring',kind:'pause',say:`Waits for its next turn of the live session, since ${C.hm(r.at)}.`};
+   /* reached by hooks alone (or asked not to wake it): it reads it at its next pause, as the check said before */
+   if(w==='pause'||ui.fyi)return{stop:'through',end:'ring',kind:'pause',say:'Waits for its next pause.',pl:'Each waits for its next pause.'};
    if(w==='inbox'||st==='queued')return{stop:'through',end:'ring',kind:'inbox',say:`In its inbox since ${C.hm(r.at)}.`,pl:`Each is in its inbox since ${C.hm(r.at)}.`};
-   return{stop:'through',end:ui.fyi?'ring':'dot',kind:ui.fyi?'pause':'given',say:ui.fyi?'Waits for its next pause.':null,pl:ui.fyi?'Each waits for its next pause.':null}}}
+   return{stop:'through',end:'dot',kind:'given',say:null,pl:null}}}
 /* an answer to what was sent: a message to this person that answers it */
 const answerOf=id=>(C.view()?.messages||[]).find(m=>m.dir==='received'&&m.reply_to===id)||(C.view()?.shown||[]).find(m=>m.reply_to===id&&m.text)&&(x=>({at:x.at,body:x.text,id:x.id}))((C.view()?.shown||[]).find(m=>m.reply_to===id))||null;
 /* the words every row would say, said once over them */
@@ -145,7 +148,7 @@ function summary(L,outs){const n=L.length,ppl=[...new Set(L.map(s=>s.person))],p
  const pages=L.every(s=>s.agent==='person');
  const head=n===1?(pages?`${Whose(L[0].person)} Huddle page`:`${Whose(L[0].person)} ${L[0].name}`):pages?`${cap(C.list(ppl.map(whose)))} Huddle pages`:people===1?`${Whose(ppl[0])} ${words(n)} sessions`:`${cap(words(n))} sessions of ${words(people)} people`;
  if(n===1){const x=outs[0];if(x.say)return null;/* the words under the one row say it */
-  return pages?(sent?`${head} has it since ${C.hm(ui.sentAt)}.`:`It shows on ${head} ${L[0].status==='offline'?'when they are back':'now'}.`):x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
+  return pages?(sent?`It shows on ${n===1?head:C.list(ppl.map(whose))+' Huddle pages'} since ${C.hm(ui.sentAt)}.`:`It shows on ${head} ${L[0].status==='offline'?'when they are back':'now'}.`):x.kind==='now'?`${head} gets it now.`:x.kind==='pause'?`${head} gets it at its next pause.`:x.kind==='given'?`${head} has it since ${C.hm(ui.sentAt)}.`:`${head}.`}
  const sh=sharedSay(outs);if(sh)return`${head}. ${sh}`;
  const verb=k===1?(sent?'has it':ui.fyi?'gets it at its next pause, without waking':'gets it now'):(sent?'have it':ui.fyi?'get it at their next pause, without waking':'get it now');
  const howAll=sent?'Each has it':ui.fyi?'Each gets it at its next pause, without waking':'Each gets it now';
@@ -294,6 +297,9 @@ function toLine(chosen,L){const p=h('p',{cls:'mw9to',id:'mw9who'}),n=chosen.leng
  if(n&&!chosen.every(s=>s.agent==='person')){const one=n===1,ok1=one&&ui.notifyOk!==false&&chosen[0].agent!=='person';
   /* a live session wakes for nothing but its host's or driver's prompt: no choice to offer */
   if(one&&ui.check?.[chosen[0].session]?.will==='turn'){p.append(h('span',{cls:'mw9l2'},'It waits for its next turn.'));return p}
+  /* waking is offered only where Huddle can wake one of them: an agent reached by hooks alone reads it at its next pause, whatever is chosen (the check says so per row) */
+  const outs0=chosen.map(s=>ui.check?.[s.session]),cant=!ui.fyi&&outs0.every(w=>w&&(w.will==='pause'||w.will==='inbox'||w.will==='turn'));
+  if(cant){if(ok1)p.append(h('span',{cls:'mw9l2'},'It ',D.pick(ui.notify?`also shows on ${whose(chosen[0].person)} screen`:`shows on no one\u2019s screen`,[`shows on no one\u2019s screen`,`also shows on ${whose(chosen[0].person)} screen`],(v,t)=>{ui.notify=/also/.test(t);ui.checkKey='';settle();C.redraw()},'Shown on a screen'),'.'));return p}
   p.append(h('span',{cls:'mw9l2'},'It ',D.pick(ui.fyi?(one?'waits for its next pause':'waits for each one\u2019s next pause'):(one?'wakes the agent':'wakes each agent'),one?['wakes the agent','waits for its next pause']:['wakes each agent','waits for each one\u2019s next pause'],(v,t)=>{ui.fyi=/pause/.test(t);ui.checkKey='';settle();C.redraw()},'How agents get it'),
    ok1?[' and ',D.pick(ui.notify?`also shows on ${whose(chosen[0].person)} screen`:`shows on no one\u2019s screen`,[`shows on no one\u2019s screen`,`also shows on ${whose(chosen[0].person)} screen`],(v,t)=>{ui.notify=/also/.test(t);ui.checkKey='';settle();C.redraw()},'Shown on a screen')]:null,'.'))}
  return p}
@@ -459,7 +465,7 @@ function placeOpen(pl,from,p){if(!pl?.session)return null;const s=sessOf(pl.sess
  if(from==='You'&&live&&host!==me()){if(!mayWatch(s,null,host))return h('small',{cls:'mx9p'},`About ${label}. ${host} has not let you watch it yet.`);
   return h('small',{cls:'mx9p'},`About ${label}. ${host} lets you watch it now. `,h('button',{cls:'lnk',on:()=>HUD.nav.join(host,s.label||s.id)},'Join'))}
  const join=live&&host!==me()&&mayWatch(s,null,host);
- return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>join?HUD.nav.join(host,s.label||s.id):HUD.nav.session(s.id)},join?'Join':'Open'))}
+ return h('small',{cls:'mx9p'},`From ${label}. `,h('button',{cls:'lnk',on:()=>join?HUD.nav.join(host,s.label||s.id):HUD.nav.session(s.id,t>0?t:null)},join?'Join':'Open'))}
 
 /* ---------- what two people wrote to each other: one exchange, both sides, on the person's place ---------- */
 /* Each message hangs on its writer's colour (the left rule, as a message quoted in Answer). Under each of yours, how
@@ -583,6 +589,13 @@ W.waits=(o)=>{loadRefused();const V=C.view()||{},out=[];
   const from1=byAg&&ppl.length===1?`${ppl[0]}\u2019s agent`:from;
   const t=G.length===1?`${from1} wrote to your ${C.list([...new Set(G[0].ws.map(w=>ss.get(w.session)||'session'))])} at ${D.when(G[0].at)}. It is held for you.`:`${cap(words(G.length))} messages from ${from} are held for you, the oldest since ${D.when(old)}.`;
   out.push(h('div',{cls:'tm-wait'},h('p',{},t),D.btn(G.length===1?'Read it':'Read them',o.held,'k s')))}
+ /* a message that waits in a session of yours for your agent to read it (it reads it at its next pause): said here
+    too, so a message to your agent is known on Team as well as on the day; one line for all of them */
+ {const mine=new Map((V.sessions||[]).filter(x=>x.person===C.me()&&(x.live||x.end==null)).map(x=>[x.id,x]));
+  const Q=(V.messages||[]).filter(m=>m.dir==='received'&&m.stage==='waiting'&&mine.has(m.to_session)&&!seenNow.has('q:'+m.id));
+  if(Q.length){const m=Q[Q.length-1],s=mine.get(m.to_session),[who]=String(m.from||'').split('/'),ag=C.agentName(s.agent,1)||'agent';
+   const by=/\/terminal(@|$)/.test(String(m.from))?who:`${who}\u2019s agent`;const t=Q.length===1?`${by} wrote to your ${ag} in ${s.label||'session'} at ${C.hm(m.at)}. It waits there for its next pause.`:`${cap(words(Q.length))} messages wait for your agents to read them, the last from ${who} at ${C.hm(m.at)}.`;
+   out.push(h('div',{cls:'tm-wait'},h('p',{},t),h('div',{cls:'row9 r0'},D.btn('Look at it',()=>HUD.nav.session(s.id),'k s'),D.btn('Seen',()=>{for(const x of Q)seenNow.add('q:'+x.id);C.redraw()},'k s o'))))}}
  out.push(...refusedWaits());return out};
 W.heldCount=()=>(C.view()?.waiting||[]).filter(w=>w.kind==='held').length;
 

@@ -1317,7 +1317,7 @@ impl Daemon {
                     self.joined_conn_leave(conn);
                     return reply_json(json!({ "said": "You left." }));
                 }
-                match self.live_act(conn, Some(b.session), b.action).await {
+                match self.live_act_on(conn, Some(b.session), b.action, true).await {
                     Ok(a) => reply_json(json!(a)),
                     Err(e) => said_no(e),
                 }
