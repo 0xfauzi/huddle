@@ -104,15 +104,29 @@ browser asks for the passkey there. The computers that act on it check the passk
 Taking anything back (a grant, a person out of a project, refusing a call) needs no passkey.
 
 To have a passkey: on the Computer page of the workspace's Huddle page, press Add a passkey. Your browser makes it on
-the relay's page, which shows six words. Read them to a teammate whose computer has a screen; their Team page shows
-your request with six words, and when they match, they press Bind it and confirm in Huddle's window there. From then on
-the whole team checks passkeys.
+the relay's page, which shows six words and stays open until you close it. Read them to a teammate whose computer has
+a screen, within 10 minutes; their Team page shows your request with six words, and when they match, they press Bind it
+and confirm in Huddle's window there. Until then the Computer page says that your passkey waits, and until when. From
+then on the whole team checks passkeys.
+
+Only a computer known to have a screen binds: the laptop that made the team, and others once a teammate's such
+computer confirms them. So make a team that has workspaces on a laptop, not in a workspace; the Computer page says so
+when nobody can bind.
+
+Once the team checks, a laptop counts as one with a screen only when its person showed it in Huddle's window and a
+teammate confirmed it. A laptop that joined by a link before that has not: what its person changes in projects does not
+count on teammates' computers. Its Team page says so and offers Open the window; then a teammate presses Confirm it on
+their Team page, after being told in person or by voice.
+
+Taking a passkey away (Computer page, Take it away) needs nothing. For a week, the Computer page and the person's panel
+on teammates' Team pages say that one was taken away, by which computer and when: an agent in the workspace could do it.
 
 In the terminal of a workspace, `huddle grant`, `huddle verify` and allowing an approval are refused with where to do
 them instead. `huddle approvals refuse <id>` works there: refusing lowers trust.
 
 If the call you allowed did not count at its owner's computer (the grant you answered under was taken back, the
-passkey was removed), the page says so beside the call, with why, and the call waits for an answer again.
+passkey was removed), the page says so beside the call, with why, and the call waits for an answer again. If your right
+to answer is taken back while a call waits, the call says so in place of Allow and Refuse, and ends by itself.
 
 Huddle decides a computer has no screen from one list of workspace products (Codespaces, Coder, DevPod, Eclipse Che,
 Daytona, Ona, Cloud Workstations, a dev container) or `screen = "no"` in `~/.huddle/config.toml`. A display that does

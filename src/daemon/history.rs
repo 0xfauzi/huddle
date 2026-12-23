@@ -457,6 +457,16 @@ impl Daemon {
             live::Event::Answered { request, outcome, by } => {
                 k.with(|h| h.answered(session, request, outcome, by, at));
             }
+            // A joined session's turn: its changed files, as the host's machine counted them.
+            live::Event::Notice { kind, turn: Some(turn), files, .. } if kind == "files" && host.is_some() => {
+                if let Some(id) = turn_of(*turn) {
+                    let rows: Vec<FileRow> = files
+                        .iter()
+                        .map(|f| FileRow { path: f.path.clone(), added: f.added, removed: f.removed })
+                        .collect();
+                    k.with(|h| h.guest_files(id, &rows));
+                }
+            }
             live::Event::TurnEnded { turn, how } => {
                 if let Some(id) = turn_of(*turn) {
                     k.with(|h| h.turn_end(id, at, how));
@@ -467,6 +477,23 @@ impl Daemon {
             }
             _ => {}
         }
+    }
+
+    /// The changed files of turn `turn` of the live session `session` hosted here: `None` while its snapshot after is
+    /// still being counted, `Some(None)` when it will not be (none kept, history off, not counted).
+    pub(super) fn live_turn_files(&self, session: &str, turn: u64) -> Option<Option<Vec<FileRow>>> {
+        let k = &self.hist;
+        let Some(id) = k.live_turns.lock().unwrap().get(&(session.to_string(), turn)).copied() else {
+            return Some(None);
+        };
+        let Some(t) = k.with(|h| h.turn(id)).flatten() else { return Some(None) };
+        if t.lines == lines::PENDING {
+            return None;
+        }
+        if t.lines != lines::COUNTED {
+            return Some(None);
+        }
+        Some(k.with(|h| h.files(id)))
     }
 
     /// How many turns of `session` this machine keeps that started before `started_before`: what people who join
@@ -829,13 +856,17 @@ impl Daemon {
                             failed,
                         });
                     }
-                    let drivers = marks
+                    let drivers: Vec<(i64, Option<String>)> = marks
                         .iter()
                         .filter(|m| m.kind == "driver")
                         .map(|m| (m.at, (!m.person.is_empty()).then(|| m.person.clone())))
                         .collect();
                     let latest = turns.iter().rev().find_map(|t| t.prompt.clone());
-                    Ok((h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64 }, latest))
+                    let asks = asks_of(&turns, &drivers);
+                    Ok((
+                        h::Strand { drivers, marks, turns: briefs, older_turns: total - turns.len() as i64, asks },
+                        latest,
+                    ))
                 });
                 if let Some((strand, latest)) = strand {
                     if sv.line.is_none()
@@ -872,6 +903,11 @@ impl Daemon {
             x.label = e.ev.label.clone();
             x.agent = e.ev.agent.clone();
             x.end = e.ev.at;
+            if x.projects.is_empty()
+                && let (Some(repo), Some(t)) = (&e.ev.repo, &team)
+            {
+                x.projects = t.projects().iter().filter(|p| p.repos.contains(repo)).map(|p| p.name.clone()).collect();
+            }
             if matches!(e.ev.class.as_deref(), Some("edit" | "write"))
                 && let Some(t) = &e.ev.target
             {
@@ -887,6 +923,8 @@ impl Daemon {
 
         // Messages of this person's sessions, with the sessions they are of where known.
         let names = self.session_ids_by_address();
+        let mut messages = messages;
+        self.page_messages_more(&mut messages);
         let messages: Vec<h::MessageView> = messages
             .into_iter()
             .map(|mut m| {
@@ -914,6 +952,7 @@ impl Daemon {
                 at: m.sent_at,
             });
         }
+        let shown = self.shown_waiting(&messages, &names);
         let mut questions: Vec<h::Waiting> = self
             .asks
             .lock()
@@ -936,6 +975,7 @@ impl Daemon {
         }
         waiting.append(&mut questions);
         waiting.extend(self.live_waiting());
+        waiting.extend(self.page_session_waits());
         for a in self.approvals_list().inbound {
             waiting.push(h::Waiting {
                 kind: "approval".into(),
@@ -967,6 +1007,7 @@ impl Daemon {
             earlier,
             messages,
             waiting,
+            shown,
             detail,
         })
     }
@@ -1161,7 +1202,7 @@ impl Daemon {
     }
 
     /// This machine's sessions' activity ids, by address, as far as the activity log knows them.
-    fn session_ids_by_address(&self) -> HashMap<String, String> {
+    pub(super) fn session_ids_by_address(&self) -> HashMap<String, String> {
         let g = self.inner.lock().unwrap();
         let mut out = HashMap::new();
         for (key, l) in &g.live {
@@ -1216,6 +1257,28 @@ fn sender_words(from: &str) -> String {
         "" | "terminal" => format!("{person}'s message"),
         name => format!("a message from {person}'s agent {name}"),
     }
+}
+
+/// The first prompt of the session and of each stretch one driver drove (`drivers`: when, and the guest who drove
+/// from then, None for the host), each on one line: what the Team drawing hangs over the stretches of a braid.
+fn asks_of(turns: &[h::Turn], drivers: &[(i64, Option<String>)]) -> Vec<h::Ask> {
+    let mut ts: Vec<&h::Turn> =
+        turns.iter().filter(|t| t.prompt.as_deref().is_some_and(|p| !p.trim().is_empty())).collect();
+    ts.sort_by_key(|t| t.started_at);
+    let driver_at =
+        |at: i64| drivers.iter().filter(|(t, _)| *t <= at).max_by_key(|(t, _)| *t).and_then(|(_, p)| p.clone());
+    let mut out: Vec<h::Ask> = Vec::new();
+    let mut last: Option<Option<String>> = None;
+    for t in ts {
+        let d = driver_at(t.started_at);
+        if last.as_ref() == Some(&d) {
+            continue;
+        }
+        last = Some(d.clone());
+        let text = util::one_line(t.prompt.as_deref().unwrap_or_default(), 160);
+        out.push(h::Ask { at: t.started_at, by: d, text });
+    }
+    out
 }
 
 #[cfg(test)]

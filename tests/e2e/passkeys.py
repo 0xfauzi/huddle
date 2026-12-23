@@ -597,7 +597,7 @@ try:
     browser("press", who="alice", name="Network, storage", quick=True)
     browser("press", who="alice", name="Change", quick=True)
     browser("press", who="alice", name="Relay: …", quick=True)
-    browser("press", who="alice", name="Our own server", quick=True)
+    browser("press", who="alice", name="A server or another computer of ours", quick=True)
     browser("fill", who="alice", label="The relay’s address", value=url)
     t = browser("press", who="alice", name="Test it", quick=True)
     time.sleep(4)

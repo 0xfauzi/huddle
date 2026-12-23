@@ -184,13 +184,14 @@ impl Daemon {
             Err(e) => said_no(e),
         };
         Some(match path {
-            "/api/agents" => r(self.page_agents().await),
+            // each agent's problems are the health checks' own lines (`web/words.rs`)
+            "/api/agents" => r(self.page_agents().await.map(words::page_words_deep)),
             "/api/settings" => reply_json(self.page_settings()),
             "/api/folders" => reply_json(self.page_folders()),
             "/api/history" => r(self.history_info(false).await.map(|s| json!(s))),
             "/api/health" => {
                 let peer = q.get("peer").filter(|p| !p.is_empty() && p.len() <= 200).cloned();
-                reply_json(self.page_health(peer).await)
+                reply_json(words::health_words(self.page_health(peer).await))
             }
             _ => return None,
         })
@@ -638,6 +639,10 @@ impl Daemon {
             bail!(w);
         }
         self.cfg_swap(self.cfg().with_live_from(&new));
+        // Teammates' machines are told what this one does with their messages (`Presence::inbound`).
+        if changes.iter().any(|c| c.key.starts_with("inbound.")) {
+            self.presence_changed();
+        }
         super::super::log(&format!(
             "settings changed from the page: {}",
             changes.iter().map(|c| c.key.as_str()).collect::<Vec<_>>().join(", ")
@@ -653,12 +658,15 @@ impl Daemon {
             crate::team::TeamState::found(name, "nobody", &self.machine, &self.key)
         });
         let key = crate::relay::team_key(&team);
+        // `serves`: Huddle's own relay, and whether it lets this team in; null for another relay. A relay that answered
+        // never reads as one that did not.
         let tested = async {
             crate::net::relays_for(Some(url))?;
             anyhow::Ok(match crate::relay::serves(url, &team).await? {
-                Some(true) => (true, "It answered, and it serves your team.".to_string()),
+                Some(true) => (true, Some(true), "It answered, and it serves your team.".to_string()),
                 Some(false) => (
                     false,
+                    Some(false),
                     format!(
                         "It answered, but it does not serve your team yet. Whoever runs it adds this team key: {key}"
                     ),
@@ -667,13 +675,20 @@ impl Daemon {
                     crate::net::check_relay(self.key.clone(), url).await?;
                     let open =
                         "It answered. It is not Huddle's own relay, so it may carry other people's computers too.";
-                    (true, open.to_string())
+                    (true, None, open.to_string())
                 }
             })
         };
         reply_json(match tested.await {
-            Ok((ok, said)) => json!({ "ok": ok, "said": said, "url": url, "key": key }),
-            Err(e) => json!({ "ok": false, "said": format!("{e:#}"), "url": url, "key": key }),
+            Ok((ok, serves, said)) => {
+                json!({ "ok": ok, "answered": true, "serves": serves, "said": said, "url": url, "key": key })
+            }
+            Err(e) => {
+                let said = format!("{e:#}");
+                let why = relay_test_why(crate::net::relays_for(Some(url)).is_ok(), &said);
+                let answered = matches!(why, "cert" | "tls" | "not-relay" | "other");
+                json!({ "ok": false, "answered": answered, "said": said, "url": url, "key": key, "why": why })
+            }
         })
     }
 
@@ -882,5 +897,29 @@ impl Daemon {
             }
         }
         reply_json(out)
+    }
+}
+
+/// Why a relay test failed, for the page to say in its own words: `address` (not an address), `name` (no computer has
+/// that name), `nothing` (nothing listens there), `slow` (no answer in time), `cert` (it answered with a certificate
+/// this computer does not trust), `tls` (something answered, not over https), `not-relay` (a server answered, and it is not a Huddle relay), `other`.
+fn relay_test_why(parses: bool, said: &str) -> &'static str {
+    let s = said.to_ascii_lowercase();
+    if !parses {
+        "address"
+    } else if s.contains("certificate") {
+        "cert"
+    } else if s.contains("corrupt message") || s.contains("invalidcontenttype") || s.contains("tls") {
+        "tls"
+    } else if s.contains("timed out") || s.contains("timeout") {
+        "slow"
+    } else if s.contains("dns") || s.contains("lookup") || s.contains("resolve") || s.contains("name or service") {
+        "name"
+    } else if s.contains("refused the team's member list") {
+        "not-relay"
+    } else if s.starts_with(crate::proto::RELAY_UNANSWERED) {
+        "nothing"
+    } else {
+        "other"
     }
 }

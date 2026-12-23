@@ -49,7 +49,8 @@ $('go').onclick = async () => {
     done = true;
     $('wordsbox').hidden = false;
     $('words').textContent = await wordsOf(spki);
-    send({ huddle: 'registered', nonce: B.nonce, record: b64u(bytes), assertion: assertionOf(a) }, 'Made. Read the six words above to your teammate from this page.');
+    send({ huddle: 'registered', nonce: B.nonce, record: b64u(bytes), assertion: assertionOf(a) }, 'Made. Read the six words above to your teammate from this page, by voice or in person.',
+      'Keep it open until they have bound it, within 10 minutes. Then close it.');
   } catch (e) {
     say(`No passkey was made (${e.name}).`);
     arm();

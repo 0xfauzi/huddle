@@ -74,7 +74,7 @@ impl Daemon {
     }
 
     /// Dials each machine of the person `asked` names (`bob`, or `bob/laptop` for one machine) and waits for each.
-    async fn probe_person(&self, net: &Arc<crate::net::Net>, asked: String) -> PeerProbe {
+    pub(super) async fn probe_person(&self, net: &Arc<crate::net::Net>, asked: String) -> PeerProbe {
         let (person, machine) = match asked.split_once('/') {
             Some((p, m)) => (p.to_string(), Some(m.to_string())),
             None => (asked.clone(), None),

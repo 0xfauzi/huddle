@@ -43,7 +43,7 @@ D.ask=async(key,p)=>{try{const r=await p;if(r.confirm){C.showCode(key,r.confirm,
    this computer. Where it cannot open (a server, a workspace with no screen), the screen says so once, before anything
    is started (winNote), and each action that needs it says so in the same words, and cannot be pressed (win). */
 const WIN=()=>HUD.state?.window&&HUD.state.window.ok===false?HUD.state.window:null;
-D.winNote=()=>{const w=WIN();if(!w)return null;return h('div',{cls:'nw9',role:'note',id:'nw9'},h('p',{},h('b',{},'Huddle cannot open its window on this computer.'),' ',String(w.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').replace(/^./,c=>c.toUpperCase())),HUD.passkey?.ready()?null:h('p',{},'Some changes are confirmed only in that window, by whoever is at this computer: giving rights, comparing words, connecting agents. They are marked \u201cNeeds Huddle\u2019s window\u201d and cannot be made from this page here. Everything else works.'),HUD.passkey?.note())};
+D.winNote=()=>{const w=WIN();if(!w)return null;return h('div',{cls:'nw9',role:'note',id:'nw9'},h('p',{},h('b',{},'Huddle cannot open its window on this computer.'),' ',String(w.why||'').replace(/^Huddle cannot open its window on this computer:\s*/,'').split(/(?<=\.)\s+/).filter(x=>!/`/.test(x)).join(' ').replace(/^./,c=>c.toUpperCase())),HUD.passkey?.note()||h('p',{},'Some changes are confirmed only in that window, by whoever is at this computer: giving rights, comparing words, connecting agents. They are marked \u201cNeeds Huddle\u2019s window\u201d and cannot be made from this page here. Everything else works.'))};
 D.win=(b,pk)=>{if(!WIN()||(pk&&HUD.passkey?.ready()))return b;b.disabled=true;b.setAttribute('aria-describedby','nw9');b.classList.add('nwb');return h('span',{cls:'nw9b'},b,h('small',{},'Needs Huddle\u2019s window'))};
 D.code=key=>C.CODES.get(key)||null;
 D.hide=key=>{C.CODES.delete(key);C.redraw()};
@@ -94,7 +94,15 @@ D.assign=(order,parent={},fixed={})=>{const out={},used=Array(8).fill(0);
   used[best]++;let pat=0;const close=[order[i-1],parent[n]].filter(x=>x&&out[x]&&DIST[best][out[x].c]<D.NEAR);if(close.length){const taken=new Set(close.map(x=>out[x].pat));pat=[1,2,0].find(p=>!taken.has(p))}
   out[n]={c:best,pat}});return out};
 D.LOOK={};
-D.col=n=>D.LOOK[n]?`var(--p${D.LOOK[n].c})`:C.col(n);
+/* Each person's one colour, the same on every screen and on every teammate's page: given in the order people joined the
+   team (the signed member list, the same on every computer), each far from the two who joined before and from whoever
+   let them in. Someone joining later never changes an earlier person's colour; someone taken out keeps theirs. */
+D.TEAM={};
+D.teamColours=people=>{const ps=[...people].sort((a,b)=>(a.joined||0)-(b.joined||0)||(a.name<b.name?-1:1));const by={};for(const p of ps)if(p.by)by[p.name]=p.by;
+ const L=D.assign(ps.map(p=>p.name),by),out={};for(const[n,v]of Object.entries(L))out[n]=v.c;return out};
+/* the team is read (start.js, team.js): every screen takes its colours from here */
+D.setTeam=people=>{D.TEAM=D.teamColours(people);for(const[n,c]of Object.entries(D.TEAM))if(!D.LOOK[n]||D.LOOK[n].c!==c)D.LOOK[n]={c,pat:D.LOOK[n]?.pat||0};HUD.nav?.colours({...D.TEAM})};
+D.col=n=>D.LOOK[n]?`var(--p${D.LOOK[n].c})`:D.TEAM[n]!=null?`var(--p${D.TEAM[n]})`:C.col(n);
 D.dash=n=>D.PATTERNS[D.LOOK[n]?.pat||0];
 /* a short sample of a person's strand, for lists: colour and pattern */
 D.swatch=(n,w=26)=>{const s=D.svg(w,10);s.append(D.fibre(`M3 5H${w-3}`,D.col(n),5,{dash:D.dash(n),who:n}));return s};

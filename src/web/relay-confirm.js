@@ -6,7 +6,7 @@ const templates = {
   'approval-allow': (r, w) => {
     $('title').textContent = 'Allow a teammate\'s agent to run a tool';
     $('body').replaceChildren(
-      el('p', 'big', 'Allow ', b(w.owner), '\'s agent (', b(w.agent), ') in session ', b(w.label), ' on ', b(`${w.owner}/${r.checker.machine}`), ' to run ', b(w.tool), ':'),
+      el('p', 'big', 'Allow ', b(w.owner), '\'s agent (', b(agentName(w.agent)), ') in session ', b(w.label), ' on ', b(`${w.owner}/${r.checker.machine}`), ' to run ', b(w.tool), ':'),
       el('p', '', 'Rule: ', b(w.rule), ' · Folder: ', el('span', 'mono', shown(w.cwd)), w.repo ? ' · Repository: ' : '', w.repo ? b(w.repo) : '', ` · Answer by ${hhmm(w.deadline)}`));
     return true;
   },

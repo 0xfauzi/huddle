@@ -764,7 +764,7 @@ impl Daemon {
                     g.in_flight.remove(id);
                 }
                 if handed_to_agent {
-                    g.store.handoff(&changed, util::now_ms())?;
+                    self.gave_agent(&g, &changed)?;
                 }
                 if let Some(l) = g.live.get_mut(&key) {
                     l.retry = None;
@@ -961,6 +961,10 @@ impl Daemon {
                     if paths::env_var_os("NO_SERVICE").is_some() || !crate::setup::start_service() {
                         let _ = crate::client::start_next_daemon();
                     }
+                }
+                // Started by a login service the page turned off since: the next one must not be the service's.
+                Next::Own if as_service => {
+                    let _ = crate::client::start_next_daemon_out_of_service();
                 }
                 Next::Own => {
                     let _ = crate::client::start_next_daemon();

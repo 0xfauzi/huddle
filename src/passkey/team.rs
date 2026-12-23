@@ -496,6 +496,28 @@ pub fn counting(team: &TeamState, person: &str) -> Vec<Bound> {
     out.into_iter().take(MAX_PER_PERSON).map(|(_, _, b)| b).collect()
 }
 
+/// A binding that counts, with the computer that bound it, the one that asked for it, and when it was bound.
+pub type Shown = (Bound, EndpointId, EndpointId, i64);
+
+/// The passkeys that count for `person` now, as `counting` orders them, each with the computer that bound it, the
+/// computer of the person's that asked for it, and when it was bound: what the page shows in place of an id.
+pub fn counting_shown(team: &TeamState, person: &str) -> Vec<Shown> {
+    let Some(origin) = confirm_origin(team) else { return Vec::new() };
+    let mut out: Vec<(i64, String, Shown)> = Vec::new();
+    for b in team.passkeys.bindings.values() {
+        if binding_fault(team, b, &origin).is_some() {
+            continue;
+        }
+        let Ok(f) = check_ask(team, &b.body.ask) else { continue };
+        if f.person != person || out.iter().any(|(_, _, x)| x.0.credential == f.credential) {
+            continue;
+        }
+        out.push((b.body.ts, b.sig.clone(), (f.bound(), b.by, b.body.ask.by, b.body.ts)));
+    }
+    out.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    out.into_iter().take(MAX_PER_PERSON).map(|(_, _, b)| b).collect()
+}
+
 // ---- Signing, on this computer ----
 
 fn now_after(prev: i64) -> i64 {

@@ -165,7 +165,7 @@ impl Daemon {
         let c = match out {
             DialogOutput::Answered { confirm: true, typed } if code_matches(&typed, code) => Confirmation::Confirmed,
             DialogOutput::Answered { confirm: true, .. } => {
-                Confirmation::Refused("the code typed in the window was not the one shown in your terminal".into())
+                Confirmation::Refused("the code typed in the window was not the one Huddle showed".into())
             }
             DialogOutput::Answered { confirm: false, .. } => Confirmation::Refused(CANCELLED.into()),
             DialogOutput::Closed => Confirmation::Refused("the confirmation window closed without an answer".into()),
@@ -206,6 +206,19 @@ impl Daemon {
             }
         }
         dialog_ready()
+    }
+
+    /// Room for windows now, for the page: whether one is up, how many more may open in these 10 minutes, and when the
+    /// next may (ms since the epoch) when none may now.
+    pub(super) fn window_room(&self) -> (bool, usize, Option<i64>) {
+        let c = self.confirms.lock().unwrap();
+        let recent: Vec<&Instant> = c.started.iter().filter(|t| t.elapsed() < TEN_MIN).collect();
+        let left = MAX_PER_10_MIN.saturating_sub(recent.len());
+        let free_at = recent
+            .first()
+            .filter(|_| left == 0)
+            .map(|t| crate::util::now_ms() + i64::try_from((TEN_MIN - t.elapsed()).as_millis()).unwrap_or(0));
+        (c.open, left, free_at)
     }
 
     /// Puts up a window asking the person to confirm `text`, and returns the code for the requesting terminal to show.
@@ -322,7 +335,7 @@ impl Daemon {
                 ApprovalOutcome::Allowed { note }
             }
             DialogOutput::Chose { allow: true, .. } => {
-                ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+                ApprovalOutcome::Closed("the code typed in the window was not the one Huddle showed".into())
             }
             DialogOutput::Chose { allow: false, note, .. } => ApprovalOutcome::Refused { note },
             DialogOutput::Answered { .. } => ApprovalOutcome::Closed(CLOSE_PRESSED.into()),
@@ -1193,8 +1206,8 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_code_cancel_or_silence_records_nothing() {
         for (answer, why) in [
-            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one shown"),
-            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one shown"),
+            (DialogOutput::Answered { confirm: true, typed: "WXYZ".into() }, "was not the one Huddle showed"),
+            (DialogOutput::Answered { confirm: true, typed: String::new() }, "was not the one Huddle showed"),
             (DialogOutput::Answered { confirm: false, typed: String::new() }, "Cancel was pressed"),
             (DialogOutput::Closed, "closed without an answer"),
         ] {
@@ -1442,7 +1455,7 @@ mod tests {
         assert_eq!(got.lock().unwrap().len(), 1);
         assert_eq!(
             d.approve_in_person(&approval_text(), "ABCD", 60).await,
-            ApprovalOutcome::Closed("the code typed in the window was not the one shown in your terminal".into())
+            ApprovalOutcome::Closed("the code typed in the window was not the one Huddle showed".into())
         );
     }
 

@@ -10,7 +10,7 @@ let PJ=null,loadingP=null;const WEEK=new Map(),FOLD=new Map();
 const ui={ns:{},picking:false,typed:'',checked:null,info:null,addRepo:false,repoTyped:'',sureEnd:false,week:false};
 async function loadP(){if(loadingP)return loadingP;loadingP=(async()=>{try{const[a,b]=await Promise.all([API.projects(),API.state().catch(()=>null)]);PJ=a;if(b)HUD.state=b}catch(e){PJ={error:e.message,projects:[]}}loadingP=null;C.redraw()})();return loadingP}
 const proj=n=>PJ?.projects?.find(p=>p.name===n);
-S.confirmed=(where)=>{loadP();C.refetch(100)};
+S.confirmed=(where,st)=>{if(where==='pend'&&st?.state==='confirmed'){C.closeSide();HUD.nav.project(null)}loadP();C.refetch(100)};
 
 /* ---------- after the day is drawn ---------- */
 S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
@@ -23,6 +23,20 @@ S.after=(P,V,g)=>{if(!PJ&&!loadingP)loadP();
  const past=C.$('#past',V);const ns=newSession(P,g);past?V.insertBefore(ns,past):V.append(ns);
  const wk=week(P);past?V.insertBefore(wk,past):V.append(wk);
  if(ui.scrollNs){ui.scrollNs=false;ns.scrollIntoView({block:'start'})}};
+
+/* ---------- what collides ---------- */
+/* Two sessions of different people that changed the same file (the activity log's overlaps, `also_changing`) are
+   stitched together at the time it was found: a thin ink line from one strand to the other, a ring on each, and the
+   file's name beside it. Once per pair and file, the first time. Wide screens only: on a narrow one the rows stand
+   one under the other with their words between, and the row says "Also changing" in words. */
+S.stitch=(cv,L,X,Y,k,mins,nx)=>{const seen=new Set,W=parseFloat(cv.style.width),Hh=parseFloat(cv.style.height),svg=C.sv('svg',{id:'stitch','aria-hidden':'true',width:W,height:Hh}),by=new Map(L.map(s=>[s.id,s]));let n=0;
+ const all=L.flatMap(s=>(s.overlaps||[]).map(o=>({s,o}))).sort((a,b)=>a.o.at-b.o.at);
+ for(const{s,o}of all){const t=by.get(o.session);if(!t||Y[o.session]==null||Y[s.id]==null)continue;const key=[s.id,o.session].sort().join('|')+'|'+o.file;if(seen.has(key))continue;seen.add(key);
+  const x=Math.min(nx-6,X(mins(o.at))),a=Math.min(Y[s.id],Y[o.session]),b=Math.max(Y[s.id],Y[o.session]),r=4.2*k;
+  svg.append(C.sv('path',{d:`M${x} ${a+r}V${b-r}`,class:'gap'}),C.sv('path',{d:`M${x} ${a+r}V${b-r}`,class:'st'}),C.sv('circle',{cx:x,cy:a,r,class:'st'}),C.sv('circle',{cx:x,cy:b,r,class:'st'}));
+  const[p,q]=[s,t].sort((u,v)=>Y[u.id]-Y[v.id]),who=u=>u.person===C.me()?'your':u.person+'\u2019s',said=`${C.base(o.file)}: ${who(p)} ${p.label||C.agentName(p.agent)} and ${who(q)} ${q.label||C.agentName(q.agent)} both changed it, ${C.hm(o.at)}`;
+  const lab=h('span',{cls:'st9 mono',title:said},C.base(o.file));lab.style.left=x+9+'px';lab.style.top=(a+b)/2+'px';cv.append(lab);n++}
+ if(n)cv.prepend(svg)};
 
 /* ---------- the project panel ---------- */
 S.panel=(P,sm)=>{const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.name));
@@ -39,13 +53,13 @@ S.panel=(P,sm)=>{const p=proj(P.name),out=[];out.push(h('h2',{tabindex:-1},P.nam
  if(n&&outside.includes(n)){const cd=D.code('padd:'+n);out.push(h('p',{cls:'give'},'Add ',h('b',{},n),` to ${P.name}.`),cd?D.wcode(cd.code,`${n} would see the sessions of ${P.name} and could write to them.`,()=>D.hide('padd:'+n)):D.row(D.btn(`Add ${n}`,()=>D.ask('padd:'+n,API.projectAdd(P.name,n)).then(r=>{if(r.ok&&!r.confirm){ui.info=null;loadP()}})),D.lnk('Not now',()=>{ui.info=null;C.redraw()})))}
  else if(n&&inIt.includes(n)){const adm=p.admins.includes(n),cd=D.code('padm:'+n);out.push(h('div',{cls:'pinfo'},D.say(`${n} sees the sessions of ${P.name} and can write to them.${adm?` ${n} may change the project.`:''}`),can?D.row(D.lnk(`Take ${n} out`,()=>D.ask('prm:'+n,API.projectRemove(P.name,n)).then(r=>{if(r.ok){ui.info=null;loadP();C.refetch(100)}})),adm?D.lnk('Take back changing the project',()=>D.ask('padm:'+n,API.projectAdmin(P.name,n,false)).then(()=>loadP())):cd?null:D.lnk(`Let ${n} change the project`,()=>D.ask('padm:'+n,API.projectAdmin(P.name,n,true)).then(r=>{if(r.ok&&!r.confirm)loadP()}))):null,cd?D.wcode(cd.code,`${n} could add people and repositories to ${P.name}.`,()=>D.hide('padm:'+n)):null))}
  else out.push(D.say(can?`Press a name to see what that person may do here, or to add someone. Adding asks ${HUD.passkey?.ready()?'for your passkey':'in Huddle\u2019s window'} first.`:'Press a name to see what that person may do here.','m'));
- out.push(h('h3',{cls:'h9'},'Repositories'),h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{cls:'mono'},r),can?[' ',D.lnk('Take out',()=>D.ask('prepo-',API.projectRepo(P.name,r,false)).then(x=>{if(x.ok)loadP()}),{'aria-label':`Take ${r} out of ${P.name}`})]:null))));
+ out.push(h('h3',{cls:'h9'},'Repositories'),h('ul',{cls:'repo9'},p.repos.map(r=>h('li',{},h('code',{cls:'mono'},r),can?[' ',D.code('prepo-'+r)?null:D.lnk('Take out',()=>D.ask('prepo-'+r,API.projectRepo(P.name,r,false)).then(x=>{if(x.ok&&!x.confirm)loadP()}),{'aria-label':`Take ${r} out of ${P.name}`}),D.code('prepo-'+r)?D.wcode(D.code('prepo-'+r).code,`The window names the rules that stop counting in ${r}.`,()=>D.hide('prepo-'+r)):null]:null))));
  if(can){const cdR=D.code('prepo');if(cdR)out.push(D.wcode(cdR.code,`${ui.repoAdding} would show its sessions to everyone in ${P.name}.`,()=>D.hide('prepo')));
   else if(ui.addRepo){const seen=(PJ.repos_seen||[]).filter(r=>!p.repos.includes(r)),add=r=>{ui.repoAdding=r;D.ask('prepo',API.projectRepo(P.name,r,true)).then(x=>{if(x.ok&&!x.confirm){ui.addRepo=false;loadP()}})};
    out.push(seen.length?[D.say('Seen on this computer:','m'),h('div',{cls:'opts9 big',role:'group','aria-label':'Repositories seen on this computer'},seen.map(r=>h('button',{cls:'mono',on:()=>add(r)},r)))]:null,D.field('sm mono m9t','Repository, as owner/name',{placeholder:'or type owner/name',value:ui.repoTyped,input:v=>{ui.repoTyped=v},enter:()=>{if(/^[\w.-]+\/[\w.-]+$/.test(ui.repoTyped.trim()))add(ui.repoTyped.trim());else C.say('A repository is written owner/name.')}}),D.row(D.lnk('Cancel',()=>{ui.addRepo=false;C.redraw()})))}
   else out.push(D.row(D.lnk('Add a repository',()=>{ui.addRepo=true;C.redraw()})))}
  out.push(h('h3',{cls:'h9'},'Before an agent acts'),gate(p,can));
- if(can)out.push(ui.sureEnd?D.sure(`End ${P.name}?`,`Its sessions stop being shared with ${C.list(inIt.filter(x=>x!==me))||'anyone'}. Nothing is deleted from anyone\u2019s computer.`,`End ${P.name}`,async()=>{const r=await D.ask('pend',API.projectEnd(P.name));if(r.ok){ui.sureEnd=false;C.closeSide();HUD.nav.project(null);loadP()}},'Keep it',()=>{ui.sureEnd=false;C.redraw()}):h('div',{cls:'mt3'},D.lnk('End this project',()=>{ui.sureEnd=true;C.redraw()})));
+ if(can)out.push(ui.sureEnd?D.sure(`End ${P.name}?`,`Its sessions stop being shared with ${C.list(inIt.filter(x=>x!==me))||'anyone'}. Nothing is deleted from anyone\u2019s computer.`,`End ${P.name}`,async()=>{const r=await D.ask('pend',API.projectEnd(P.name));if(r.ok&&r.confirm){ui.sureEnd=false;C.redraw()}else if(r.ok){ui.sureEnd=false;C.closeSide();HUD.nav.project(null);loadP()}},'Keep it',()=>{ui.sureEnd=false;C.redraw()}):D.code('pend')?D.wcode(D.code('pend').code,`The window names the rules that go with ${P.name}.`,()=>D.hide('pend')):h('div',{cls:'mt3'},D.lnk('End this project',()=>{ui.sureEnd=true;C.redraw()})));
  return out};
 /* the project's people as strands that join its bundle; someone being added is dotted */
 function bundle(people,waiting,onPick,can){const Wp=320,rowH=30,yb=people.length*rowH/2+10,xb=220,Hh=people.length*rowH+(waiting?rowH:0)+10,svg=D.svg(Wp,Hh);svg.style.overflow='visible';
@@ -81,7 +95,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const folderBtn=h('button',{cls:'pick','aria-expanded':String(ui.picking===P.name),'aria-controls':'fold9',on:()=>{ui.picking=ui.picking===P.name?false:P.name;C.redraw();requestAnimationFrame(()=>C.$('#fold9 [aria-checked=true]')?.focus())}},st.folder||'a folder');
  const sw=D.svg(64,14);sw.append(D.fibre('M3 7H48',D.col(me),3,{dash:'1 7'}),D.ring(55,7,D.col(me),5));
  sec.append(h('div',{cls:'ns9'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.',sw),
-  h('small',{},codex?'Codex starts in its own terminal: open one in the folder and run codex there. Its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
+  h('small',{},codex?'Codex starts on its own, not from the page: start it in this folder, and its session shows here.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.')),
   h('div',{cls:'ns9a'},cd?D.wcode(cd.code,`It shows the folder and who may join. Nothing has started yet.`,()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o'))));
  if(ui.picking===P.name)sec.append(folderList(P,st,F));
  return sec}

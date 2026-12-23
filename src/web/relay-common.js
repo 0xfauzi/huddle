@@ -41,7 +41,11 @@ const el = (tag, cls, ...kids) => {
   return e;
 };
 const b = s => el('b', '', shown(s));
-const hhmm = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/* 24-hour, as the Huddle page writes times, so the two can be compared at a glance */
+const hhmm = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/* the agents' names as the Huddle page says them; any other id as it is */
+const AGENTS = { 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI', opencode: 'opencode', cursor: 'Cursor' };
+const agentName = a => AGENTS[a] || a;
 const F = new URLSearchParams(location.hash.slice(1));
 const START = location.hash;
 const O = F.get('o') || '';
@@ -71,9 +75,18 @@ const arm = () => {
 addEventListener('focus', arm);
 addEventListener('blur', () => { clearTimeout(armT); $('go').disabled = true; });
 document.addEventListener('visibilitychange', arm);
-const send = (msg, ok) => {
+/* `stay`: the page stays open after its answer went, with only a Close button (the register page: the person reads its
+   six words to a teammate, maybe minutes later, and only from this page) */
+const send = (msg, ok, stay) => {
   if (window.opener && OPENER_OK) {
     window.opener.postMessage(msg, O);
+    if (stay) {
+      say(ok + ' ' + stay);
+      $('go').hidden = true;
+      $('no').textContent = 'Close this page';
+      $('no').onclick = () => window.close();
+      return;
+    }
     say(ok + ' This page closes now.');
     setTimeout(() => window.close(), 800);
   } else {

@@ -650,17 +650,21 @@ impl Daemon {
         let mine = pt::counting(&team, &self.person);
         let screen = pt::screen_trusted(&team, &me);
         let now = util::now_ms();
+        let domain = crate::grant::domain(&team);
         let waiting: Vec<Value> = {
-            let ap = self.approvals.lock().unwrap();
-            ap.inbound
-                .values()
+            let inbound: Vec<Inbound> = self.approvals.lock().unwrap().inbound.values().cloned().collect();
+            let ap_not_taken = self.approvals.lock().unwrap().not_taken.clone();
+            inbound
+                .iter()
                 .filter(|i| now < i.request.body.deadline)
                 .map(|i: &Inbound| {
                     let r = &i.request.body;
+                    // Why this person can no longer allow it here (a right taken back while the call waited), if so.
+                    let cannot = self.grantee_holds(&team, &domain, &i.grant, r, now).err();
                     let owner_machine = team.member(&r.origin).map(|m| m.machine.clone()).unwrap_or_default();
                     json!({
                         "id": r.id, "owner": r.owner, "machine": owner_machine, "tool": r.tool, "label": r.label,
-                        "deadline": r.deadline, "not_taken": ap.not_taken.get(&r.id),
+                        "deadline": r.deadline, "not_taken": ap_not_taken.get(&r.id), "cannot": cannot,
                     })
                 })
                 .collect()
@@ -674,6 +678,7 @@ impl Daemon {
                     let f = pt::check_ask(&team, a).ok()?;
                     if now - f.made_at > pt::ASK_LIFE_MS
                         || pt::counting(&team, &f.person).iter().any(|b| b.credential == f.credential)
+                        || taken_away(&team, &f.person, &f.credential)
                     {
                         return None;
                     }
@@ -684,6 +689,18 @@ impl Daemon {
         } else {
             Vec::new()
         };
+        // This computer's own passkeys that wait for a teammate to bind them, and until when.
+        let asked: Vec<i64> = team
+            .passkeys
+            .asks
+            .values()
+            .filter(|a| a.by == me)
+            .filter_map(|a| pt::check_ask(&team, a).ok())
+            .filter(|f| now - f.made_at <= pt::ASK_LIFE_MS && !mine.iter().any(|b| b.credential == f.credential))
+            // nor one bound and then taken away: it waits for nobody
+            .filter(|f| !taken_away(&team, &f.person, &f.credential))
+            .map(|f| f.made_at + pt::ASK_LIFE_MS)
+            .collect();
         // Teammates' computers that say they have a screen and wait for a teammate to confirm it: only on a computer
         // with a screen, never this person's own.
         let kinds: Vec<Value> = if screen {
@@ -704,9 +721,32 @@ impl Daemon {
             .filter(|m| pt::declared(&team, &m.endpoint).is_none())
             .map(|m| format!("{}/{}", m.person, m.machine))
             .collect();
+        // Passkeys taken away in the last 7 days, of everyone: by which computer and when, so that a removal made
+        // by an agent on a person's workspace is seen by the person and by their teammates.
+        let removed = {
+            let mut by_person = serde_json::Map::new();
+            let week = now - 7 * 24 * 3_600_000;
+            // Only removals that count: by a computer of the person's, or by one that bound one of their passkeys.
+            let counts = |r: &crate::team::Signed<pt::Remove>| {
+                team.member(&r.by).is_some_and(|m| m.person == r.body.person)
+                    || team.passkeys.bindings.values().any(|b| b.by == r.by)
+            };
+            for r in team.passkeys.removes.values().filter(|r| r.body.ts >= week && counts(r)) {
+                let by = team.member(&r.by).map(|m| (m.person.clone(), m.machine.clone()));
+                if let Value::Array(a) =
+                    by_person.entry(r.body.person.clone()).or_insert_with(|| Value::Array(Vec::new()))
+                {
+                    a.push(json!({ "by": by, "at": r.body.ts }));
+                }
+            }
+            by_person
+        };
         json!({
             "in_team": true,
             "screen": screen,
+            "declared": pt::declared(&team, &me),
+            // Teammates' computers that could bind a passkey of this person's: screen-trusted, of another person.
+            "binders": pt::trusted_set(&team).iter().filter(|e| team.member(e).is_some_and(|m| m.person != self.person)).count(),
             "no_screen": pt::declared(&team, &me) == Some(NO_SCREEN),
             "checking": pt::confirm_origin(&team),
             "checks": pt::checking(&team),
@@ -714,10 +754,28 @@ impl Daemon {
             "why_not": origin.err(),
             "passkeys": mine.len(),
             "mine": mine.iter().map(|b| b.credential.clone()).collect::<Vec<_>>(),
+            "keys": pt::counting_shown(&team, &self.person).into_iter().map(|(b, by, from, at)| {
+                let name = |e: &EndpointId| team.member(e).map(|m| (m.person.clone(), m.machine.clone()));
+                json!({ "credential": b.credential, "by": name(&by), "from": name(&from), "at": at })
+            }).collect::<Vec<_>>(),
             "unconfirmed": team.project_unconfirmed(&me).into_iter()
                 .map(|(project, why)| json!({ "project": project, "why": why })).collect::<Vec<_>>(),
+            // Every teammate's counting passkeys, for the Team page: whom a binding lets confirm, and who bound it.
+            "people": team.active().map(|m| m.person.clone()).collect::<std::collections::BTreeSet<_>>().into_iter()
+                .filter(|p| *p != self.person)
+                .filter_map(|p| {
+                    let ks = pt::counting_shown(&team, &p);
+                    let name = |e: &EndpointId| team.member(e).map(|m| (m.person.clone(), m.machine.clone()));
+                    (!ks.is_empty()).then(|| (p, Value::Array(ks.iter().map(|(_, by, from, at)|
+                        json!({ "by": name(by), "from": name(from), "at": at })).collect())))
+                })
+                .collect::<serde_json::Map<String, Value>>(),
+            // Passkeys taken away in the last 7 days, of everyone: by which computer and when, so that a removal made
+            // by an agent on a person's workspace is seen by the person and by their teammates.
+            "removed": removed,
             "waiting": waiting,
             "asks": asks,
+            "asked": asked,
             "kinds": kinds,
             "not_checking": older,
         })
@@ -973,6 +1031,9 @@ impl Daemon {
         let ask =
             team.passkeys.asks.get(&b.ask).cloned().ok_or_else(|| anyhow!("No such request to bind a passkey."))?;
         let f = pt::check_ask(&team, &ask).map_err(|e| anyhow!("This request does not hold: {e}."))?;
+        if taken_away(&team, &f.person, &f.credential) {
+            bail!("{} took this passkey away, so binding it again would not count. They make a new one.", f.person);
+        }
         let asker = team.member(&ask.by).map(|m| m.machine.clone()).unwrap_or_default();
         let computers: Vec<String> =
             team.active().filter(|m| m.person == f.person).map(|m| format!("{}/{}", m.person, m.machine)).collect();
@@ -1004,6 +1065,7 @@ impl Daemon {
             ),
             command: "the Bind button on your Huddle page".into(),
         };
+        let asker = if asker.is_empty() { "a computer without a screen".to_string() } else { asker.clone() };
         let sig = b.ask.clone();
         self.begin_confirm(
             text,
@@ -1012,7 +1074,11 @@ impl Daemon {
                 d.change_projects(|t| {
                     let ask = t.passkeys.asks.get(&sig).cloned().ok_or_else(|| anyhow!("the request is gone"))?;
                     let bound = pt::bind(t, &d.key, &ask, util::now_ms()).map_err(|e| anyhow!("{e}"))?;
-                    said = format!("Bound the passkey to {} ({} route).", f.person, bound.body.route);
+                    said = format!(
+                        "Bound. {} now confirms with this passkey from {}.",
+                        f.person,
+                        if bound.body.route == "own" { "their computers without a screen" } else { asker.as_str() }
+                    );
                     Ok(String::new())
                 })?;
                 log(&said);
@@ -1067,13 +1133,48 @@ impl Daemon {
         )
     }
 
+    /// `POST /api/passkey/screen`: a computer with a screen that has answered no window yet (a person's laptop that
+    /// joined with the team link) shows in one window that it has one. Answering it declares `screen`
+    /// (`passkey_window_answered`), and a teammate is then asked to confirm it; until then, once the team checks
+    /// passkeys, what this computer changes in projects does not count on the others.
+    fn passkey_screen(self: &Arc<Self>) -> Result<crate::proto::ConfirmStarted> {
+        let team = self.team_state().ok_or_else(|| anyhow!("This computer is in no team."))?;
+        if no_screen_here() {
+            bail!("This computer has no screen: a passkey confirms for you here.");
+        }
+        if pt::declared(&team, &self.key.public()).is_some_and(|k| k == SCREEN || k == NO_SCREEN) {
+            bail!("This computer has said what it is already.");
+        }
+        let text = super::confirm::ConfirmText {
+            action: format!("Show that {} has a screen only you use", self.machine),
+            body: format!(
+                "Confirm only if this window is on a laptop or desktop in front of you that only you use: not a remote \
+                 workspace, a container or a server.\n\nThen a teammate confirms it on their Huddle page, once you \
+                 tell them in person or by voice. From then on what {} changes in projects counts on your teammates' \
+                 computers again.",
+                self.machine
+            ),
+            command: "the Open the window button on your Huddle page".into(),
+        };
+        self.begin_confirm(
+            text,
+            Box::new(|d| {
+                let said =
+                    format!("{} says it has a screen. Ask a teammate to confirm it on their Team page.", d.machine);
+                log(&said);
+                Ok(said)
+            }),
+        )
+    }
+
     /// `POST /api/passkey/remove`: takes one of this person's passkeys away. Lowers rights only: no window, no passkey.
     fn passkey_remove(self: &Arc<Self>, b: RemoveBody) -> Result<Value> {
         self.change_projects(|t| {
             pt::remove(t, &self.key, &self.person, &b.credential);
             Ok(String::new())
         })?;
-        Ok(json!({ "said": "Removed." }))
+        log(&format!("passkeys: a passkey of {} taken away", self.person));
+        Ok(json!({ "said": "Taken away. No computer of the team counts it now; your teammates see that it was." }))
     }
 
     /// Answers the page's `/api/passkey/...` requests.
@@ -1091,6 +1192,7 @@ impl Daemon {
             ("/api/passkey/bind", true) => said(self.passkey_bind(parse(body)?).map(|c| json!({ "confirm": c }))),
             ("/api/passkey/kind", true) => said(self.passkey_kind(parse(body)?).map(|c| json!({ "confirm": c }))),
             ("/api/passkey/remove", true) => said(self.passkey_remove(parse(body)?)),
+            ("/api/passkey/screen", true) => said(self.passkey_screen().map(|c| json!({ "confirm": c }))),
             // The agent signs an allow with any proof it likes, and keeps the request to try again.
             ("/api/passkey/test-answer", true) if agent_seam() => {
                 let b: TestAnswerBody = parse(body)?;
@@ -1150,6 +1252,15 @@ impl Daemon {
             _ => return None,
         })
     }
+}
+
+/// Whether `person` took the passkey `credential` away: a binding of it would not count again.
+fn taken_away(team: &crate::team::TeamState, person: &str, credential: &str) -> bool {
+    team.passkeys.removes.values().any(|r| {
+        r.body.credential == credential
+            && r.body.person == person
+            && team.member(&r.by).is_some_and(|m| m.person == person)
+    })
 }
 
 #[cfg(test)]

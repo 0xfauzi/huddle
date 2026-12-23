@@ -2038,7 +2038,8 @@ never written. `--revoke` also revokes the drive grant, and only that grant. The
 
 **Halt.** For Claude Code, after a take the running turn ends after its next tool call: the session's post-tool hook
 prints `{"continue":false,"stopReason":"Huddle: alice took back the driver right, so this turn was ended here. Until
-the host runs `huddle resume` or passes the driver right again, each tool call ends the turn the same way."}`
+the host lets it use tools again on Huddle's page (or runs `huddle resume`) or passes the driver right again, each tool
+call ends the turn the same way."}`
 (Claude Code's hooks documentation, hooks.md L1156; verified with Claude Code 2.1.353: the call already running
 finished, no new one started, and Esc was not needed; Esc stops the turn at once). No `Stop` hook runs after a halt,
 so the daemon counts the session idle from the halting `PostToolUse` hook on (tested against the fake Claude Code

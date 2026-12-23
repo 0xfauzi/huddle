@@ -503,17 +503,21 @@ passkey is asked for. G's Huddle runs in a workspace (Codespaces, Coder, Ona and
 or has `screen = "no"` in `~/.huddle/config.toml`.
 
 1. G: `huddle doctor` says, under Passkeys, that there is no passkey yet. On the Huddle page, Computer, press Add a
-   passkey. The relay's page opens and the browser makes a passkey; it shows six words.
+   passkey. The relay's page opens and the browser makes a passkey; it shows six words and stays open. G's Computer
+   page says the passkey waits for a teammate, until when.
 2. G reads the six words to H by voice. H: on the Team page, G's request shows six words. If they match, Bind it, and
-   type the code into Huddle's window. G's Computer page now says one passkey counts.
+   type the code shown beside it into Huddle's window. G's Computer page now says the passkey counts, bound by H.
+   H's laptop must be known to have a screen: it is when H made the team (`huddle init` on H). If G made the team in
+   the workspace, G's Computer page says nobody can bind a passkey and to make the team on a laptop: note it and stop.
 3. H gates a command on G's approval (step 11). G: the call waits beside H's session on G's page; press Allow with
    your passkey, read the call on the relay's page, compare it with the Huddle page, Confirm. H's call runs. H:
    `huddle approvals verify` says the allow was confirmed with G's passkey, checked again.
 4. G: Team, H, Give H more, Give. The relay's page names the right, the project and until when. H: `huddle grants`
    lists it.
 5. G: in the workspace's terminal, `huddle grant H watch-full` is refused and says to do it on the Huddle page.
-6. G: take G's approve grant back on H (`huddle revoke --to G --right approve`) while a call waits, then allow it on
-   G's page: the page says H's computer did not take the allow, and why.
+6. H: take G's approve grant back (`huddle revoke --to G --right approve`) while a call waits. G's page says, in place
+   of Allow and Refuse, that H took back G's right, and when the call ends by itself.
+7. G: Computer, Take it away. H: on the Team page, G's panel says a passkey of G's was taken away, by which computer.
 
 Report what each relay page said, and anything on G's page that sent G to a terminal.
 

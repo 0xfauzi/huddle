@@ -28,6 +28,8 @@ mod live;
 mod mcp;
 mod net;
 mod open;
+#[cfg(test)]
+mod page_coverage;
 mod passkey;
 mod paths;
 mod project;
@@ -1510,7 +1512,13 @@ async fn cli(cmd: Cmd) -> Result<()> {
         }
         Cmd::Remove { who } => println!("{}", shown(&link.call::<String>(Request::Remove { who }).await?)),
         Cmd::Leave { force } => {
-            println!("{}", shown(&link.call::<String>(Request::Leave { force }).await?));
+            let left = link.call::<String>(Request::Leave { force }).await;
+            // The daemon's words say "leave anyway", which the page offers as a button: here it is a flag.
+            let left = left.map_err(|e| match e.to_string().contains("or leave anyway") {
+                true => anyhow::anyhow!("{e} (`{CLI} leave --force`)"),
+                false => e,
+            })?;
+            println!("{}", shown(&left));
             wait_exit(daemon_pid()).await;
         }
         Cmd::Relay { what: Some(RelayCmd::Key), .. } => println!("{}", link.call::<String>(Request::RelayKey).await?),
