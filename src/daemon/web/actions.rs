@@ -375,7 +375,18 @@ impl Daemon {
                     *f = (at, by_other);
                 }
             }
+            // How it came in: with an invite made for one (four words, or a one-time link), which then names it
+            // as its user, or else with the team link.
+            let used = team.invites.iter().find(|(_, i)| !i.body.reusable && i.body.used_by == Some(m.endpoint));
+            let came_by = match (used, joined) {
+                (Some((_, i)), _) if i.body.person.is_some() => Some("own"),
+                (Some(_), _) => Some("words"),
+                (None, Some(_)) if by.is_some() => Some("link"),
+                _ => None,
+            };
             people.entry(m.person.clone()).or_default().push(json!({
+                "came_by": came_by,
+                "invite": used.map(|(h, _)| h.clone()),
                 "machine": m.machine,
                 "key": m.endpoint.fmt_short().to_string(),
                 "me": m.endpoint == me,
