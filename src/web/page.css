@@ -1305,4 +1305,4 @@ ul.hl9 li .k{grid-column:3;grid-row:1}
 /* (nothing-untrue) a message an agent asks to send, in its request: the words as written, lines kept */
 .stop .said9{white-space:pre-wrap;overflow-wrap:anywhere}
 /* (nothing-untrue) a phone: the words of a live session that ended, or was left, stand over its turns */
-#map.tiny #next.top9{position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
+#map.tiny #next.top9{grid-area:auto!important;position:absolute;top:0;left:16px;right:16px;z-index:2;padding:6px 0 18px;background:var(--bg)}
