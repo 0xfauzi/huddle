@@ -4,9 +4,9 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101113);--ink:light-dark(#0c0c0e,#f4f3f0);--mid:light-dark(#62626a,#a3a3ab);--rule:light-dark(#ececea,#26272b);--bar:light-dark(#c9c9c7,#4a4b51);--dot:light-dark(#b0b0b2,#66676e);--off:light-dark(#8d8d93,#7c7d85);--life:light-dark(#dedee0,#33343a);--inv:light-dark(#fff,#101113);--invmid:light-dark(#b4b4bc,#55555d);
 --p0:light-dark(#2350ff,#6d8dff);--p1:light-dark(#ff5a1f,#ff7a47);--p2:light-dark(#00a878,#2cc896);--p3:light-dark(#8a35f0,#b68cff);--p4:light-dark(#e0308a,#ff77b7);--p5:light-dark(#0a8fb8,#41c3ea);--p6:light-dark(#b07d00,#e6b43a);--p7:light-dark(#5f7d14,#9fc24a);
 /* from the ninth person on: the prototype's further hues (design3 tools/pal2.py) that stand clear of the eight */
---p8:light-dark(#ba1d27,#e54c4a);--p9:light-dark(#ca61d1,#f6acfa);--p10:light-dark(#9931a0,#c058c7);--p11:light-dark(#575e0a,#798136);--p12:light-dark(#7491d0,#b4cbf9);--p13:light-dark(#93532d,#c68c6b);--p14:light-dark(#803e60,#ad7b92);--p15:light-dark(#067094,#4d93b3);--p16:light-dark(#c47890,#dea5b5);--p17:light-dark(#6434b4,#976ef1);--p18:light-dark(#6f6bad,#9291cb);
---p0-t:light-dark(#e9eeff,#1b2550);--p1-t:light-dark(#ffeee6,#4a2415);--p2-t:light-dark(#e0f6ef,#0f3d30);--p3-t:light-dark(#f3eaff,#2e1a4d);--p4-t:light-dark(#ffe9f3,#4a1630);--p5-t:light-dark(#e3f5fb,#0d3542);--p6-t:light-dark(#fbf1da,#3d2f0c);--p7-t:light-dark(#eef4dc,#26330b);--p8-t:light-dark(#f8e8e9,#3f1e1f);--p9-t:light-dark(#faeffa,#433346);--p10-t:light-dark(#f5eaf6,#37213b);--p11-t:light-dark(#eeefe7,#272a1b);--p12-t:light-dark(#f1f4fa,#343a46);--p13-t:light-dark(#f4eeea,#382c26);--p14-t:light-dark(#f2ecef,#33282f);--p15-t:light-dark(#e6f1f4,#1d2e36);--p16-t:light-dark(#f9f2f4,#3d3237);--p17-t:light-dark(#f0ebf8,#2e2544);--p18-t:light-dark(#f1f0f7,#2d2d3b);
---on-p0:light-dark(#fff,#101113);--on-p1:#101113;--on-p2:#101113;--on-p3:light-dark(#fff,#101113);--on-p4:light-dark(#fff,#101113);--on-p5:#101113;--on-p6:#101113;--on-p7:light-dark(#fff,#101113);--on-p8:light-dark(#fff,#101113);--on-p9:#101113;--on-p10:light-dark(#fff,#101113);--on-p11:light-dark(#fff,#101113);--on-p12:#101113;--on-p13:light-dark(#fff,#101113);--on-p14:light-dark(#fff,#101113);--on-p15:light-dark(#fff,#101113);--on-p16:#101113;--on-p17:light-dark(#fff,#101113);--on-p18:light-dark(#fff,#101113);
+--p8:light-dark(#ba1d27,#e54c4a);--p9:light-dark(#ca61d1,#f6acfa);--p10:light-dark(#9931a0,#c058c7);--p11:light-dark(#575e0a,#798136);--p12:light-dark(#7491d0,#b4cbf9);--p13:light-dark(#93532d,#c68c6b);--p14:light-dark(#803e60,#ad7b92);--p15:light-dark(#067094,#4d93b3);--p16:light-dark(#c47890,#dea5b5);--p17:light-dark(#6434b4,#976ef1);--p18:light-dark(#6f6bad,#9291cb);--p19:light-dark(#00a51e,#52d656);--p20:light-dark(#2d693c,#5a9666);--p21:light-dark(#785a1e,#a6864c);--p22:light-dark(#ff002d,#ff5a5f);--p23:light-dark(#1e5a96,#4c87c6);
+--p0-t:light-dark(#e9eeff,#1b2550);--p1-t:light-dark(#ffeee6,#4a2415);--p2-t:light-dark(#e0f6ef,#0f3d30);--p3-t:light-dark(#f3eaff,#2e1a4d);--p4-t:light-dark(#ffe9f3,#4a1630);--p5-t:light-dark(#e3f5fb,#0d3542);--p6-t:light-dark(#fbf1da,#3d2f0c);--p7-t:light-dark(#eef4dc,#26330b);--p8-t:light-dark(#f8e8e9,#3f1e1f);--p9-t:light-dark(#faeffa,#433346);--p10-t:light-dark(#f5eaf6,#37213b);--p11-t:light-dark(#eeefe7,#272a1b);--p12-t:light-dark(#f1f4fa,#343a46);--p13-t:light-dark(#f4eeea,#382c26);--p14-t:light-dark(#f2ecef,#33282f);--p15-t:light-dark(#e6f1f4,#1d2e36);--p16-t:light-dark(#f9f2f4,#3d3237);--p17-t:light-dark(#f0ebf8,#2e2544);--p18-t:light-dark(#f1f0f7,#2d2d3b);--p19-t:light-dark(#e6f6e8,#1f3c22);--p20-t:light-dark(#eaf0ec,#202e25);--p21-t:light-dark(#f2eee8,#312b20);--p22-t:light-dark(#ffe6ea,#452124);--p23-t:light-dark(#e8eef4,#1d2b3a);
+--on-p0:light-dark(#fff,#101113);--on-p1:#101113;--on-p2:#101113;--on-p3:light-dark(#fff,#101113);--on-p4:light-dark(#fff,#101113);--on-p5:#101113;--on-p6:#101113;--on-p7:light-dark(#fff,#101113);--on-p8:light-dark(#fff,#101113);--on-p9:#101113;--on-p10:light-dark(#fff,#101113);--on-p11:light-dark(#fff,#101113);--on-p12:#101113;--on-p13:light-dark(#fff,#101113);--on-p14:light-dark(#fff,#101113);--on-p15:light-dark(#fff,#101113);--on-p16:#101113;--on-p17:light-dark(#fff,#101113);--on-p18:light-dark(#fff,#101113);--on-p19:#101113;--on-p20:light-dark(#fff,#101113);--on-p21:light-dark(#fff,#101113);--on-p22:#101113;--on-p23:light-dark(#fff,#101113);
 --soft:light-dark(#f6f6f4,#17181b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -541,7 +541,7 @@ button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 .tg .tm-dim .tm-ink,.tm-dim.tg .tm-ink{opacity:.42}
 .tg-qn+.tg-end{white-space:nowrap}
 .tg-nw{white-space:nowrap}.tg-qs{color:var(--mid)}
-.tg .tm-sn{overflow:visible;max-width:none}
+.tg .tm-sn{overflow:visible;max-width:none}.tg .tm-sn.cut{overflow:hidden}
 .tg .tm-sn::after{content:"";position:absolute;left:-2px;right:-2px;top:-3px;bottom:-3px}
 .tg .tm-sn.b::after{top:0;bottom:0}
 /* every name is a target of at least 24px, 44px on a phone, without moving the words */
@@ -571,12 +571,13 @@ span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important
    and the line of what it says under it, the word to hide it on its own row */
 #side9 .wc{display:block;padding:0}
 #side9 .wc strong{display:block;font:500 64px/1 Spline,monospace;letter-spacing:.06em;margin:16px 0 18px}
-#side9 .wc p{font-size:16px;line-height:23px;max-width:56ch}#side9 .wc p b{font-weight:600;display:block;margin-bottom:6px}
-#side9 .wc p .lnk{display:table;margin-top:14px}
-@media(max-width:559px){#side9 .wc strong{font-size:48px}}
+#side9 .wc p{font-size:16px;line-height:23px;max-width:56ch}#side9 .wc p b{font-weight:600;font-size:16px;display:block;margin-bottom:6px}
+#side9 .wc p .lnk{display:table;margin-top:14px;font-size:14px}
+/* the row of words under what they may (design3 team-bob): Give X more, Take back everything, Write to X, at 14px */
+#side9 .rg-more .lnk{font-size:14px}
 /* compare words: three columns of words, each after its number (design3 .words) */
 #side9 .words9{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px 22px;margin:14px 0 16px;padding:0;list-style:none;counter-reset:w9;font:500 19px/25px Spline,monospace}
-#team .x .onel{white-space:nowrap}#team .tm-r .x:has(.mwd9){-webkit-line-clamp:2}#team .tm-r.x3 .x:has(.mwd9){-webkit-line-clamp:3}#team .x .mwd9{font-size:15px}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
+#team .tm-r .x:has(.mwd9){display:block;white-space:nowrap;text-overflow:ellipsis}#team .x .mwd9{font-size:15px}#team .tm-list .x .mwd9{white-space:nowrap}#side9 .words9 li{counter-increment:w9}#side9 .words9 li::before{content:counter(w9);color:var(--mid);font-size:13px;margin-right:6px;font-variant-numeric:tabular-nums}
 #side9 .keys9>div>span:first-child{color:var(--ink)}
 /* invite's drawings: who came in through this computer, the one the words are for, your other computers */
 .adm9{position:relative;margin:10px 0}.adm9 .tm-ink{position:absolute;left:0;top:0;overflow:visible}
