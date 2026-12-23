@@ -90,7 +90,7 @@ HUD.api={
   const k=await ask({id});if(!k||k.answer!==want)return false;
   const j=await ask({code});if(!j||!j.token||j.answer!==want)return false;ANSWERS.delete(code);TOKEN=j.token;if(j.me)HUD.resumedAs={me:j.me,machine:j.machine||null};return true},
  expectRestart:bye=>{if(bye?.code)expect(bye)},
- async alive(){try{const r=await fetch('/api/team',opts());return r.ok?true:r.status===403?'refused':false}catch(e){return false}},
+ async alive(ms){try{const r=await fetch('/api/team',ms?{...opts(),signal:AbortSignal.timeout(ms)}:opts());return r.ok?true:r.status===403?'refused':false}catch(e){return false}},
 
  /* ---- this computer and the team ---- */
  /* What the page knows at once: GET /api/team, and in a team GET /api/people; the login service from GET /api/agents.

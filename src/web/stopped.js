@@ -14,7 +14,10 @@ function show(title,text,o={}){bar?.remove();document.body.classList.add('stoppe
  bar=h('div',{id:'halt',role:'alert'},s,h('h2',{},title),D.say(text,'m'),o.back||o.dead?null:D.row(D.btn('Try now',()=>look(true),'k o'),h('span',{cls:'say m'},'Looking for it every few seconds.')),o.dead?D.row(D.btn('Look again',()=>look(true),'k o')):null);
  document.body.append(bar);bar.querySelector('button')?.focus({preventScroll:true})}
 function hide(){bar?.remove();bar=null;document.body.classList.remove('stopped9')}
-async function look(now){clearTimeout(timer);const a=await API.alive();
+/* One look at a time, and none that waits for ever: a Huddle that does not answer (its computer asleep) holds a
+   request open, and "Try now" pressed again and again would pile them up, all answered at once when it wakes. */
+let looking=false;
+async function look(now){if(looking)return;looking=true;clearTimeout(timer);let a;try{a=await API.alive(6000)}finally{looking=false}
  if(planned&&a!==false){if(await API.resume(planned)){const p=planned;planned=null;cameBack(p);return}if(a==='refused'&&Date.now()-since>45000)return dead()}
  else if(a===true){cameBack(null);return}else if(a==='refused')return dead();
  if(planned&&Date.now()-since>60000){const p=planned;planned=null;if(HUD.nav.where()==='start'){HUD.screens.start.failed();return}show('Huddle did not come back.',HUD.stoppedHow(),{});timer=setTimeout(look,3000);return}
