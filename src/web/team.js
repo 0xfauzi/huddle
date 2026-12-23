@@ -176,7 +176,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,r=M.ropes.find(x=>x.end=
  else if(!p.online&&cut(p)){d='not reached: the relay is down';dt='not reached';x=`${C.list(off.filter(m=>m.lastVia==='relay').map(m=>m.name))} came through the relay, which this computer cannot reach now.`}
  else if(!p.online){/* a big team sets them under the word Away: the line says since when */const under=big&&!p.solos.length&&!M.ropes.some(q=>q.members.some(m=>m.name===p.name));d=p.last?`${under?'':'away '}since ${since(p.last)}`:'away';dt=p.last?`away ${sinceDay(p.last)}`:'away'}
  else if(fresh){/* new for a quarter of an hour; "just now" only for the first two minutes of it */d=Date.now()-p.joined<120000?'joined just now':`joined at ${hm(p.joined)}`;dt='new'}
-  else if(p.solos.length){const s=p.solos[p.solos.length-1];d=big?`online${on.length===1?', on '+on[0].name:''}`:`here, ${s.label} ended ${hm(s.end)}`;dt='here'}
+  else if(p.solos.length){/* the session of theirs that ended last, whether others were in it or not */const s=[...p.solos,...M.ropes.filter(r=>r.host===p.name&&r.end!=null)].filter(x=>x.end!=null).sort((a,b)=>a.end-b.end).at(-1)||p.solos[p.solos.length-1];d=big?`online${on.length===1?', on '+on[0].name:''}`:`here, ${s.label} ended ${hm(s.end)}`;dt='here'}
  else{d=big&&on.length===1?`on ${on[0].name}`:'here';dt='here'}
  /* the line under it: the one thing most worth knowing, as the prototype has it */
  const where=()=>{if(p.me){const here=ms.find(m=>m.here)||on[0],gone=off.filter(m=>m!==here);return[here?`On ${here.name}.`:'',...gone.map(m=>`${m.name} is offline${m.seen?' since '+sinceDay(m.seen):''}.`)].filter(Boolean).join(' ')}
