@@ -67,8 +67,8 @@ function repoDraw(W,mode,rows,o={}){const sz=D.size(),narrow=sz!=='wide',tiny=sz
    gM.append(...D.strand(c.x0,c.nowX,y,me,{...op,sw:on?4.5:2.5,hair:tiny?1:1.25,work:run}).els);
    const days=new Map();for(const[a,b]of r.past){const k=new Date(a).toDateString(),d=days.get(k);days.set(k,d?[Math.min(d[0],a),Math.max(d[1],b)]:[a,b])}
    for(const[a,b]of days.values()){const xa=c.XD(a);gM.append(...D.pill(xa,Math.max(c.XD(b),xa+HW*.9),y,me,{...op,h:HW}))}
-   if(mode==='project'&&r.on){const d=`M${c.nowX} ${y}C${c.nowX+(knot-c.nowX)*.55} ${y} ${knot-(knot-c.nowX)*.45} ${yP} ${knot} ${yP}`;gM.append(D.halo(d,7),D.fibre(d,col,3))}});
-  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot} ${yP}H${W-4}`,col,6));gT.append(D.pin(knot,yP,me,{r:4}))}}};
+   if(mode==='project'&&r.on){const d=D.curve(c.nowX,y,knot,yP,.55);gM.append(D.halo(d,7),D.sweep(c.nowX-3,y,c.nowX,knot+1,yP,me,{w0:3,w1:o.slot?1.5:6,flat:'both'}))}});
+  if(mode==='project'&&rows.some(r=>r.on)){if(o.slot){gM.append(D.fibre(`M${knot} ${yP}H${o.slot-8}`,col,1.5));gT.append(D.ring(o.slot,yP,me,{r:5.5}))}else{gM.append(D.fibre(`M${knot+2} ${yP}H${W-4}`,col,6))}}};
  if(o.slotLabel&&o.slot)box.append(h('span',{cls:'kl',css:`left:${o.slot+12}px;top:${yP-10}px`},h('b',{},o.slotLabel)));
  /* narrow: the words over a strand grow upwards from where one line of them ends, so a long name and its count never reach the strand;
     they end before the now line, the count going whole onto a line of its own, so that the bend after now runs through no words (DECISIONS 8) */
@@ -208,7 +208,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
  const sm=g.sm,side=!!C.side()&&!sm,w=g.W-g.pad*2-(side?404:0),nx=sm?w-14:Math.max(260,g.cw-28);
  const sec=h('section',{cls:'nsec'+(fold?' fold':''),id:'newsess','aria-label':'New session'});
  const AG=[['claude-code','Claude Code'],['codex','Codex']];
- const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail)requestAnimationFrame(()=>C.$('#fold9 .rp9-r[aria-pressed=true]')?.focus())}},st.folder||'a folder');
+ const folderBtn=h('button',{cls:'pick','aria-expanded':String(fold),'aria-controls':'fold9',on:e=>{ui.picking=fold?false:P.name;C.redraw();/* focus follows only a keyboard's press: a mouse's press leaves no ring (THEME 5) */if(!e.detail&&!fold)requestAnimationFrame(()=>(C.$('#fold9 .rp9-r[aria-pressed=true]')||C.$('#fold9 .rp9-r,#fold9 input'))?.focus())}},st.folder||'a folder');
  const lab=h('div',{cls:'ns9 lab'},h('h2',{cls:'nm9'},'New session'),h('p',{},'Start ',D.pick(AG.find(a=>a[0]===st.agent)[1],AG,v=>{st.agent=v;C.redraw()},'Agent'),' in ',folderBtn,'.'),
   h('small',{},codex?'Codex starts in its own terminal: open one in this folder and run codex there.':others.length?`Live from the start, so that ${C.list(others)} can join.`:'Live from the start.'));
  const act=h('div',{cls:'ns9 act'},cd?D.wcode(cd.code,'It shows the folder and who may join. Nothing has started yet.',()=>D.hide('new:'+P.name)):codex?null:D.win(D.btn('Start it',async()=>{if(!st.folder){ui.picking=P.name;C.redraw();return}const r=await D.ask('new:'+P.name,API.startNew(st.folder));if(r.ok&&!r.confirm)C.refetch(100)},'k o')),
@@ -229,7 +229,7 @@ function newSession(P,g){const me=C.me(),st=ui.ns[P.name]||(ui.ns[P.name]={agent
 function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  if(!FR){box.append(D.say('Reading the folders\u2026','m'));return box}
  if(FR.error)box.append(D.bad(FR.error));
- const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();if(ui.kb)requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus())};
+ const pick=r=>{st.folder=r.n;ui.picking=false;ui.checked=null;C.redraw();/* the list folds away: the keyboard goes back to the folder it chose (after a mouse's press the browser shows no ring) */requestAnimationFrame(()=>C.$('#newsess .pick[aria-controls]')?.focus({preventScroll:true}))};
  const rows=FR.rows.slice(0,6).map(r=>({...r,on:r.n===st.folder}));
  if(rows.length){box.append(D.say(`Folders your sessions ran in, in repositories of ${P.name}. Press one.`,'m'));
   const G=repoDraw(o.w,'project',rows,o.sm?{pick,slot:o.w-14}:{slotLabel:'the new session',slot:o.nx-9,now:o.nx-150,knot:o.nx-60,pick});box.append(G.box)}
@@ -239,7 +239,7 @@ function folderList(P,st,FR,o){const box=h('div',{cls:'nsf9',id:'fold9'});
  box.append(h('div',{cls:'ft9'},typed,D.btn('Check it',()=>check(P,st),'k o s')),ck?(ck.error?D.bad(ck.error):h('div',{},D.say(`Huddle checks ${ck.path} when the session starts there, and says so if it cannot.`,'m'),D.row(D.btn(`Start in ${ck.path}`,()=>pick({n:ck.path}),'k s')))):null);
  return box}
 /* a typed folder: Huddle says what is wrong with it when the session starts there */
-async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw()}
+async function check(P,st){const p=ui.typed.trim();if(!p){ui.checked={error:'Type the folder\u2019s full path first, for example ~/code/web.'};C.redraw();C.say(ui.checked.error);C.$('#fold9 .ft9 input')?.focus();return}ui.checked={path:p,ok:true,typed:true};C.redraw();/* the sentence and its Start come under the field: said too */C.say(`Huddle checks ${p} when the session starts there, and says so if it cannot.`)}
 
 /* ---------- this week ---------- */
 /* the last seven days of this project, from each person's days (the Team days route, through api.js), in this computer's days */
@@ -293,7 +293,7 @@ HUD.screens.newproj={open(){const pre=NP.pre;NP.pre=null;NP.with=HUD.screens.new
   if(!NP.auto&&!NP.repos.size&&R?.rows){NP.auto=true;if(rows[0])NP.repos.add(rows[0].n)}
   for(const r of rows)r.on=NP.repos.has(r.n);
   const label=()=>{const n=NP.name.trim();return n?`Make ${n}`:'Make it'};
-  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});
+  const nm=D.field('big','Project name',{placeholder:'Name it',value:NP.name,input:v=>{NP.name=v;const b=C.$('#pmake9');if(b)b.textContent=label()},enter:make,max:40});nm.dataset.first=1;
   const typed=D.field('sm mono','Repository, as owner/name',{placeholder:'Another repository: owner/name',value:NP.typed,input:v=>{NP.typed=v},enter:make});
   const after=[D.say(NP.with?`Then ${NP.with} is added to it, through Huddle\u2019s window.`:'Only you are in it until you add people.','m'),NP.err?D.bad(NP.err):null,D.row(D.btn(label(),make,'k',{id:'pmake9'}),D.lnk('Cancel',()=>HUD.nav.project(null)))];
   box.append(h('h1',{cls:'lede'},'Make a project.'));

@@ -525,12 +525,14 @@ team members can connect, and a computer can only speak for its own person. Mess
 out when they are back. State lives in `~/.huddle`.
 
 **Private: no public servers.** Huddle uses no public relay and looks nothing up on public servers (not iroh's, not
-Reason's, nobody's). Whoever starts a team chooses: the team's own relay
-(Huddle's own, on one of your computers or on a small server your company runs, checked before it is kept), or none
-yet, and then only computers on the same network or a VPN connect. Huddle's relay lets in only the computers of the
-teams it serves, and drops one as soon as it is taken out of its team. A relay sees which computers connect and when,
-never what they say. Computers find each other through that relay, the addresses in the team link and those teammates
-pass on, and the local network.
+Reason's, nobody's). Whoever starts a team chooses: the team's own relay (Huddle's own, on one of your computers or on
+a small server your company runs, checked before it is kept), or none yet, and then only computers on the same network
+or a VPN connect. A VPN such as Tailscale is enough by itself: everyone turns it on, and no relay is needed
+(Tailscale's own servers introduce the computers, and carry their encrypted traffic when two cannot connect directly;
+Headscale is a version you run yourself). Huddle's relay lets in only the computers of the teams it serves, and drops
+one as soon as it is taken out of its team. A relay sees which computers connect and when, never what they say.
+Computers find each other through that relay, the addresses in the team link and those teammates pass on, and the
+local network.
 
 ```sh
 huddle init acme --relay https://relay.example.com   # start a team on its own relay
