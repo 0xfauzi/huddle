@@ -590,6 +590,10 @@ def part_hostback():
         P.see("alice", "Send to Claude", ms=60000)
         P.see("bob", "Join again", ms=40000)
         observe(P, "live-again", n=1500)
+        look(P, "bob", "live-again")
+        b = body(P, "bob")
+        P.check("once alice is live again, bob's headline says so, not that her Huddle stopped",
+                not re.search(r"computer stopped at \d\d:\d\d\.\n", b) and re.search(r"alice runs \S+ live again", b) is not None, b[:1500])
         P.click("bob", "Join again")
         P.see("bob", "Suggest to alice", ms=30000)
         let_drive(P)
@@ -1064,7 +1068,35 @@ def part_outopen():
     return run("outopen", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+def part_endit():
+    """alice ends the live session from her page. Her Session tab and her Project day say the same of it: that she
+    ended it, and that she can go live again from the page; bob's says that she ended it."""
+    def go(P):
+        live_pair(P)
+        P.click("alice", "End session")
+        P.see("alice", "End the live session?")
+        P.click("alice", "End it")
+        P.see("bob", "alice ended it at ", ms=30000)
+        time.sleep(3)
+        observe(P, "ended", n=1500)
+        look(P, "alice", "ended")
+        a = body(P, "alice")
+        P.check("alice's Session tab says she ended it, and offers to go live again",
+                re.search(r"You ended it at \d\d:\d\d", a) is not None and "Go live again" in a, a[:1500])
+        P.check("alice's page gives no terminal command", "claude --resume" not in a and "Copy" not in a, a[:1500])
+        tab(P, "alice", "Project")
+        time.sleep(2)
+        observe(P, "ended-project", ("alice",), 2500)
+        look(P, "alice", "ended-project")
+        a = body(P, "alice")
+        P.check("alice's Project day says the same of it (not 'Ready to go live' as if it never ran)",
+                "Ready to go live" not in a and re.search(r"[Ee]nded (it )?at \d\d:\d\d", a) is not None, a[:2500])
+        P.says_true("alice", "endit")
+        P.says_true("bob", "endit")
+    return run("endit", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
