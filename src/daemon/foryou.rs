@@ -11,7 +11,7 @@
 //! for something answered in that moment, never while a page in front shows that very thing, never past the limits
 //! (`LIMIT_*`, all kinds together), and only as the person chose on This computer (`[notify]`).
 
-use super::{log, notify, Daemon};
+use super::{Daemon, log, notify};
 use crate::{config::Show, util};
 use serde::Serialize;
 use std::{
@@ -336,11 +336,7 @@ impl ForYou {
 /// a message from another day says the day, in the notification and on the page.
 fn earlier(at: i64) -> String {
     let w = crate::render::hhmm_past(at, util::now_ms());
-    if w.contains(' ') {
-        format!(" {w}")
-    } else {
-        String::new()
-    }
+    if w.contains(' ') { format!(" {w}") } else { String::new() }
 }
 
 /// Where the keys told are kept (`ForYou::keep`).
@@ -433,11 +429,7 @@ impl Daemon {
         let Ok(view) = self.view(None, None, None) else { return (Vec::new(), joinable) };
         let label = |id: &Option<String>| {
             id.as_ref().and_then(|id| view.sessions.iter().find(|s| &s.id == id)).map(|s| {
-                if s.label.is_empty() {
-                    crate::agent::display_name(&s.agent).to_string()
-                } else {
-                    s.label.clone()
-                }
+                if s.label.is_empty() { crate::agent::display_name(&s.agent).to_string() } else { s.label.clone() }
             })
         };
         let agent_of = |id: &Option<String>| {
