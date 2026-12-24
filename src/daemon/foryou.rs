@@ -611,6 +611,11 @@ impl Daemon {
                 );
                 continue;
             }
+            // An agent of the person's own: "Your Claude Code wrote to you".
+            let by = match by.strip_prefix(&format!("{}\u{2019}s ", self.person)) {
+                Some(agent) => format!("Your {agent}"),
+                None => by,
+            };
             let title = if s.answers.is_some() { format!("{by} answered you") } else { format!("{by} wrote to you") };
             let title = format!("{title}{}", earlier(s.at));
             out.push(
@@ -1043,24 +1048,32 @@ fn words(things: &[Thing], show: Show, head: Option<&str>) -> (String, String) {
     }
     let title = head.map_or_else(|| format!("{} things for you", number(n)), str::to_string);
     // The same words from the same teammate are said once, with how many times (a flood reads as one line).
-    let mut groups: Vec<(&str, usize)> = Vec::new();
+    // Each with its own words (of a run, the last), cut short: what someone asks is on the screen, not only that they did.
+    let mut groups: Vec<(&str, usize, &str)> = Vec::new();
     for t in things {
-        match groups.iter_mut().find(|(g, _)| *g == t.title) {
-            Some((_, k)) => *k += 1,
-            None => groups.push((&t.title, 1)),
+        match groups.iter_mut().find(|(g, ..)| *g == t.title) {
+            Some((_, k, w)) => (*k, *w) = (*k + 1, &t.body),
+            None => groups.push((&t.title, 1, &t.body)),
         }
     }
     let said: Vec<String> = groups
         .iter()
         .take(3)
-        .map(|(g, k)| if *k > 1 { format!("{g}, {} times", number(*k).to_lowercase()) } else { g.to_string() })
+        .map(|(g, k, w)| {
+            let times = if *k > 1 { format!(", {} times", number(*k).to_lowercase()) } else { String::new() };
+            let mut w = util::one_line(w, 200);
+            if w.chars().count() > 70 {
+                let cut: String = w.chars().take(70).collect();
+                w = format!("{}\u{2026}", cut.rsplit_once(' ').map_or(cut.as_str(), |(a, _)| a));
+            }
+            let said = if w.is_empty() { format!("{g}{times}") } else { format!("{g}{times}: {w}") };
+            if said.ends_with(['.', '?', '!', '\u{2026}']) { said } else { format!("{said}.") }
+        })
         .collect();
-    let rest: usize = groups.iter().skip(3).map(|(_, k)| k).sum();
-    let mut body = said.join(". ");
+    let rest: usize = groups.iter().skip(3).map(|(_, k, _)| k).sum();
+    let mut body = said.join(" ");
     if rest > 0 {
-        body.push_str(&format!(". And {} more on Huddle's page.", number(rest).to_lowercase()));
-    } else {
-        body.push('.');
+        body.push_str(&format!(" And {} more on Huddle's page.", number(rest).to_lowercase()));
     }
     (title, body)
 }
@@ -1090,7 +1103,7 @@ mod tests {
         let t = vec![thing("a", "bob"), thing("b", "carol"), thing("c", "bob"), thing("d", "dana")];
         let (title, body) = words(&t, Show::Words, None);
         assert_eq!(title, "Four things for you");
-        assert_eq!(body, "bob wrote to you, two times. carol wrote to you. dana wrote to you.");
+        assert_eq!(body, "bob wrote to you, two times: hello. carol wrote to you: hello. dana wrote to you: hello.");
         let (title, body) = words(&t, Show::Plain, None);
         assert_eq!(title, "Huddle");
         assert_eq!(body, "Four things are for you on Huddle's page.");

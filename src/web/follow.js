@@ -192,6 +192,8 @@ function hostModel(sid,St){
  return{kind:'host',dWho:[...drive].reverse().find(([,p])=>p!==me())?.[1]||null,rows,sid,s,ag,label:s?.label||Hh?.label||Hs?.label||lo?.label||'',lanes,drive,marks,hostAt,hostEnd,endWhy,Hh,Hs,lo,ht,now,
   agentEnd:s?.end&&!lo?s.end:null}}
 
+const pastIn=s=>{const ms=(s?.strand?.marks||[]).filter(m=>m.person===me()&&/^(joined|left)$/.test(m.kind)),a=ms.find(m=>m.kind==='joined');if(!a)return null;const z=ms.at(-1);return{from:a.at,to:z.kind==='left'?z.at:C.liveEnd?.(s.id)?.at||Date.now()}};
+
 /* a teammate's session: joined as a guest (hosted), or followed in full, or one this person may follow */
 function guestModel(sid,St,F){
  if(joinedOf(sid)?.you==='driver'&&!driveUntil(joinedOf(sid))&&Date.now()-ACCAT>1500)ACCAT=0;
@@ -207,7 +209,7 @@ function guestModel(sid,St,F){
  const lanes=[{p:host,from:s?.start||turns[0]?.ms||now}];
  if(j&&j.joined!==false){for(const g of j.guests||[])if(g!==host)lanes.push({p:g,from:g===me()?joinedAt(sid):(ROWS.find(r=>r.session===sid&&r.kind==='joined'&&r.person===g)?.at||joinedAt(sid))})}
  else if(j&&j.joined===false&&(inOut(sid)||UI.sent.get('joinedAt:'+sid))){const io=inOut(sid);lanes.push({p:me(),from:io?.from||UI.sent.get('joinedAt:'+sid),to:io?.to||UI.sent.get('leftAt:'+sid)||now,was:1,cut:/stopped hosting|hosting ended/i.test(io?.why||j.why||'')})}
- const out=/grant ended/i.test(C.liveEnd?.(sid)?.why||''),g0=!j?.joined&&!F?.on&&!out&&gotWatch(host,s)[0];/* in it until the right to watch was taken back: the time in it stays drawn */if(out&&!lanes.some(l=>l.p===me())){const e=C.liveEnd(sid),f=UI.sent.get('joinedAt:'+sid)||inOut(sid)?.from;if(f&&e.at)lanes.push({p:me(),from:f,to:e.at,was:1})}if(g0&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),may:'offer',until:g0.expires_at});
+ const out=/grant ended/i.test(C.liveEnd?.(sid)?.why||''),g0=!j?.joined&&!F?.on&&!out&&gotWatch(host,s)[0];/* in it until the right to watch was taken back: the time in it stays drawn */if(out&&!lanes.some(l=>l.p===me())){const e=C.liveEnd(sid),f=UI.sent.get('joinedAt:'+sid)||inOut(sid)?.from;if(f&&e.at)lanes.push({p:me(),from:f,to:e.at,was:1})}if(g0&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),may:'offer',until:g0.expires_at,/* was in it before (it stopped, or they left) and may come in again: what they did in it stays drawn, up to where they left */past:pastIn(s)});
  if(F&&!lanes.some(l=>l.p===me()))lanes.push({p:me(),from:F.at,follow:1,to:F.ended?F.ended.at:null});
  const drive=[];for(const r of ROWS)if(r.session===sid&&r.kind==='driver'&&r.at>=J0){if(/^you drive/.test(r.note||''))drive.push([r.at,me()]);else{const w=/^(\S+) drives now/.exec(r.note||'');if(w)drive.push([r.at,w[1]])}}
  if(!j?.joined&&!inOut(sid))drive.length=0;
@@ -457,7 +459,8 @@ S.feed=St=>{ME=C.me();const sid=St.sid,s=sessOf(sid),own=s?s.mine:!!leftOf(sid);
  St.people=M.lanes.map(l=>l.p);
  /* the strands' row as tall as its lanes at the prototype's pitch (46 px, 24 over the top lane and under the lowest, as p8's three), so
     the first lane stands as far under the words over it as in a live session, with two people or eight */
- C.$('#map')?.style.setProperty('--br9',Math.round(Math.max(60,48+(St.people.length-1)*46.2))+'px')/* (one strand: the drawing's own least height) */;St.joined={};for(const l of M.lanes)if(l.p!==M.lanes[0].p&&!l.may)St.joined[l.p]=l.from;
+ C.$('#map')?.style.setProperty('--br9',Math.round(Math.max(60,48+(St.people.length-1)*46.2))+'px')/* (one strand: the drawing's own least height) */;St.joined={};for(const l of M.lanes)if(l.p!==M.lanes[0].p&&(!l.may||l.past))St.joined[l.p]=l.past?.from??l.from;
+ St.was=new Map(M.lanes.filter(l=>l.past).map(l=>[l.p,l.past.to]));
  const lease=own?M.Hh?.driver?.person:M.j?.joined?M.j.driver:null;St.driver=lease&&St.people.includes(lease)?lease:M.lanes[0].p;
  St.ag=C.agentName(own?(M.s?.agent||M.Hh?.agent||M.Hs?.agent||M.lo?.agent):(M.s?.agent||M.j?.agent),1);
  /* who drove from when, the host first: the braid crosses where the wheel changed hands, also between two turns */
@@ -470,7 +473,7 @@ S.feed=St=>{ME=C.me();const sid=St.sid,s=sessOf(sid),own=s?s.mine:!!leftOf(sid);
  St.pend=[];
  const runs=p=>{const l=M.lanes.find(x=>x.p===p);if(!l||l.may||l.to||(l.follow&&F?.ended))return false;if(own)return p===me()?!M.agentEnd:l.follow?true:!!M.Hh;return p===M.host?!M.s?.end&&!M.lost:!!(M.j?.joined||F?.on)};
  St.x9={kind:M.kind,
-  runs,skip:p=>!!M.lanes.find(x=>x.p===p)?.may,
+  runs,skip:p=>(l=>!!l?.may&&!l.past)(M.lanes.find(x=>x.p===p)),
   /* ended by a decision (a process left over, ended from the page): the strand runs on to now like the others and stands cut there (D.cut) */
   cut:p=>own&&p===me()&&said(sid)?.kind==='ended-left',
   end:p=>{const r=own?hostEnd(M,p):guestEnd(M,p);if(r&&innerWidth<560)r.phrase=short(r.phrase);return r},
@@ -514,7 +517,7 @@ function marks(M,St,k){const{Q,C:cols,lab,mid,endOf,yy,ww,tx}=k;
  for(const l of M.lanes.filter(l=>St.x9.cut(l.p)||l.cut)){const e=endOf?.[l.p];if(!e||e[1]<=e[0])continue;const r=ww(l.p,e[1])/2;Q.append(D.cut(e[1]+r+2,yy(l.p,e[1]),{half:r+5}))}
  /* who may come in: their own lane, a grey hair from when they were let watch to an open ring at now (known and quiet, expected) */
  for(const l of M.lanes.filter(l=>l.may)){const e=C.$(`#ends [data-p="${CSS.escape(l.p)}"]`),y=e?parseFloat(e.style.top):NaN;if(!isFinite(y))continue;
-  const g=(ACC?.grants||[]).filter(g=>g.live&&g.right==='watch-full'&&g.grantee===l.p).map(g=>g.issued_at).filter(Boolean),x0=Math.max(cols[0][0],g.length?tx(Math.min(...g)):cols.at(-1)[0]),rx=lab-4,R=D.M().ring;
+  const g=(ACC?.grants||[]).filter(g=>g.live&&g.right==='watch-full'&&g.grantee===l.p).map(g=>g.issued_at).filter(Boolean),x0=l.past&&endOf?.[l.p]?endOf[l.p][1]+8:Math.max(cols[0][0],g.length?tx(Math.min(...g)):cols.at(-1)[0]),rx=lab-4,R=D.M().ring;
   if(rx-R-x0>12)Q.append(D.hair(x0,rx-R,y,l.p,{life:true}));Q.append(D.ring(rx,y,l.p))}
  /* who left of their own accord (or a host Huddle no longer reaches): a ring just past the round end of their strand */
  for(const l of M.lanes.filter((l,i)=>!l.may&&!l.cut&&(i||M.lost)&&!St.x9.runs(l.p))){const e=endOf?.[l.p];if(!e||e[1]<=e[0])continue;const x=e[1]+ww(l.p,e[1])/2+6;Q.append(...D.away(x,yy(l.p,x),l.p,{}))}

@@ -993,6 +993,20 @@ ENDS = ("JSON.stringify({ends:[...document.querySelectorAll('#ends .end')].filte
         "notes:[...document.querySelectorAll('#next .note, #next .sug, #todo .note')].map(n=>n.innerText.replace(/\\s+/g,' '))})")
 
 
+# bob's turn: the ink under its mark on the band is his (never the host's, never bare paper), and his name, where the
+# drawing says it, stands clear of every mark
+HIS = ("(()=>{const Q=document.querySelector('#braid'),T=[...document.querySelectorAll('#map .ask')].filter(e=>e.offsetParent)"
+       ".find(e=>e.innerText.includes(\"bob's own turn\")),q=T.getBoundingClientRect(),hue=getComputedStyle(T.querySelector('i,.dot,small i')||T).backgroundColor,"
+       "box=Q.getBoundingClientRect(),me=[...Q.querySelectorAll('path')].filter(p=>p.isPointInFill&&p.getAttribute('style')?.includes('fill:')),"
+       "C=[...Q.querySelectorAll('text')].filter(t=>t.textContent==='bob').map(t=>t.getBoundingClientRect()),"
+       "R=[...Q.querySelectorAll('circle')].map(c=>c.getBoundingClientRect()),"
+       "fills=[];for(const p of me){const m=p.getScreenCTM().inverse(),h=getComputedStyle(p).fill;for(let y=box.top;y<box.bottom;y+=2){const pt=new DOMPoint(q.left+60,y).matrixTransform(m);"
+       "if(p.isPointInFill(pt))fills.push([Math.round(y-box.top),h])}}"
+       "const by={};for(const[y,h]of fills)by[h]=(by[h]||0)+2;const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];"
+       "const probe=document.createElement('i');probe.style.color=HUD.core.col('bob');document.body.append(probe);const bobs=getComputedStyle(probe).color;probe.remove();"
+       "return JSON.stringify({band:!!top&&top[0]===bobs&&top[1]>=14,bobs,by,clear:!C.some(c=>R.some(r=>r.left<c.right-1&&r.right>c.left+1&&r.top<c.bottom-3&&r.bottom>c.top+3))})})()")
+
+
 def part_live_again():
     """Four people in alice's live session (bob, carol, dana as guests): each strand on a lane of its own, each name
     at its own strand. bob suggests; carol's Huddle stops; dana is taken out of the team; then alice's Huddle crashes.
@@ -1037,6 +1051,15 @@ def part_live_again():
             P.shot(w, f"out-{w}")
             e = json.loads(js(P, w, ENDS))
             P.check(f"carol stopped, dana taken out: {w}'s page still names each at a strand of its own", len({t for _, t, _ in e["ends"]}) == 4, e)
+        # bob drives a turn and alice takes the wheel back: his turn keeps his colour whatever happens to her Huddle
+        bl.let_drive(P)
+        P.fill("bob", "What should Claude do?", "bob's own turn")
+        P.click("bob", "Send to Claude")
+        P.see("alice", "fake reply to: bob's own turn", ms=30000)
+        time.sleep(1)
+        P.click("alice", "Take back")
+        P.see("alice", "you took the wheel back", ms=30000)
+        time.sleep(3)
         os.kill(P.pid("alice"), signal.SIGKILL)
         time.sleep(3)
         P.cli("alice", "team")
@@ -1049,6 +1072,10 @@ def part_live_again():
         P.check("after the crash bob's suggestion reads the same on both pages: not sent, the session ended",
                 all("Run the Safari test next" in t[w] and "Not sent: the session ended." in t[w] and "Waiting for alice" not in t[w]
                     for w in t), t["bob"][:1500])
+        names = js(P, "alice", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent))")
+        e = json.loads(js(P, "alice", ENDS))
+        P.check("ended: dana, taken out before it ended, stands on alice's drawing only, not in the list",
+                "dana" in names and "dana" not in [x[0] for x in e["ends"]], [names, e])
         P.click("alice", "Go live again")
         c = P.code_shown("alice")
         P.answer_window("alice", c)
@@ -1058,8 +1085,19 @@ def part_live_again():
         for w in ("alice", "bob"):
             P.shot(w, f"again-{w}")
         e = json.loads(js(P, "alice", ENDS))
+        for w in ("alice", "bob"):
+            got = json.loads(js(P, w, HIS))
+            P.check(f"live again: on {w}'s page bob's turn is drawn in bob's colour, on the band", got["band"] and got["clear"], got)
         P.check("live again, before bob joins again: alice's list of who is in it holds her alone",
                 [x[0] for x in e["ends"]] == ["alice"] and "not joined" not in P.text("alice"), e)
+        P.click("bob", "Project", within="Zoom", withinRole="navigation")
+        time.sleep(1.5)
+        P.shot("bob", "again-project-bob")
+        row = js(P, "bob", "document.querySelector('#proj').innerText")
+        P.check("live again: bob's Project row offers Join, and says of no answered request that Claude waits",
+                "Claude waits for" not in row and "Join" in row, row[:1200])
+        P.click("bob", "Session", within="Zoom", withinRole="navigation")
+        time.sleep(1.5)
         P.click("bob", "Join again")
         P.see("bob", "Suggest to alice", ms=30000)
         time.sleep(3)

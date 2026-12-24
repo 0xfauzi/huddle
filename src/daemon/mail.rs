@@ -366,6 +366,7 @@ impl Daemon {
                     place: None,
                 };
                 *may_have_dispatched = true;
+                g.store.keep_for_person(&msg, &self.addr("terminal"))?;
                 let (sent, note) = self.notify(&msg);
                 let state = if sent { "notified" } else { "not notified" };
                 res.recipients.push(Recipient { address: format!("{to}@{}", self.machine), state: state.into(), note });
@@ -1108,6 +1109,7 @@ impl Daemon {
             if msg.to != self.person || sender != self.person {
                 bail!("a pop-up without a session is only for your own user");
             }
+            self.inner.lock().unwrap().store.keep_for_person(&msg, &self.addr("terminal"))?;
             let (sent, note) = self.notify(&msg);
             return Ok((if sent { "notified" } else { "not notified" }.into(), note));
         };

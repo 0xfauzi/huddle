@@ -20,6 +20,9 @@ impl Daemon {
         if util::now_ms() - msg.sent_at > STALE_MS {
             return (false, "not popped up: it's over 15 minutes old".into());
         }
+        if self.cfg().history.keep_days == 0 {
+            return (false, format!("not popped up: Huddle on {} keeps no messages (its history is off)", self.machine));
+        }
         let cfg = self.cfg().notify.clone();
         self.foryou_poke();
         if let Some(q) = self.quiet_note() {

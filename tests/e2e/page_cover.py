@@ -530,7 +530,7 @@ def tour(P, before=None):
         src = text_of(os.path.join(ROOT, "tests", "e2e", m.group(1) + ".py")) or ""
         body = re.search(rf"^def part_{m.group(2)}\(\):\n(.*?)(?=^def |\Z)", src, re.S | re.M)
         P.check(f"{line.split('|')[1].strip()}: e2e:{m.group(1)} {m.group(2)} clicks through the page",
-                body and "P.click(" in body.group(1), m.group(0))
+                body and re.search(r"\b[PW]\.click\(", body.group(1)), m.group(0))
     # the words of every place walked keep the page's rules; the two sentences of the agreed prototypes that name a
     # terminal because it is the only true way are kept out (as page_story.says_true does)
     agreed = ("Codex starts in its own terminal: open one in the folder and run codex there.",

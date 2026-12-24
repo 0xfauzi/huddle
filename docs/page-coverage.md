@@ -133,7 +133,7 @@ A row whose check fails in the tour fails the part.
 | `huddle approvals refuse` | What waits for you: Refuse, then the note and Refuse | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals refuse --note` | What waits for you: Refuse, the note on one line | `day > Refuse = Why, for bob’s agent` |
 | `huddle approvals log` | This computer: The record of approvals | `record = Every request a project’s rule made wait for an approver` |
-| `huddle approvals log --since` | The record of approvals: Showing today and yesterday, this week, or everything | `record > Showing: today and yesterday. Change = this week` |
+| `huddle approvals log --since` | The record of approvals: Showing today and yesterday, this week, or everything | e2e:page_team small |
 | `huddle approvals log --json` | No screen: agents and scripts | - |
 | `huddle approvals export` | The record of approvals: Save a copy | `record = Save a copy` |
 | `huddle approvals export --out` | The record of approvals: Save a copy (the browser's downloads) | `record = Save a copy` |

@@ -1221,6 +1221,12 @@ def part_small():
             W.check(f"{who}'s record of approvals says the refused command whole",
                     any(info["cmd"] in r and ("Refused by luis" in r or "Refused by you" in r) for r in rec), rec)
             W.shot(who, "record")
+        # it began before today here, so how far back it shows can be chosen
+        W.click("ana", W.do("ana", "eval", js="document.querySelector('button[aria-label^=\"Showing: \"]').getAttribute('aria-label')"))
+        W.click("ana", "everything")
+        rec = until(lambda: W.do("ana", "eval", js=RECORD_JS) or None, 20) or []
+        W.check("ana's record of approvals, showing everything, still holds the refused command",
+                any(info["cmd"] in r for r in rec) and "Showing everything" in W.text("ana"), [rec, W.text("ana")[:600]])
         W.do("ana", "eval", js="HUD.nav.project('plants'); HUD.core.openSide({p9: 'plants'})")
         W.see("ana", "Before an agent acts")
         W.do("ana", "eval", js="document.querySelector('#side [data-k=\"pn:luis\"]').click()")

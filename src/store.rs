@@ -629,6 +629,12 @@ impl Store {
         Ok(())
     }
 
+    /// What an agent of the person's own asked to be shown on their screen: it waits in their own mailbox (`mine`) as
+    /// what a teammate writes to them does, or nothing would show it.
+    pub fn keep_for_person(&self, m: &Message, mine: &str) -> Result<()> {
+        self.keep_copy(m, "received", mine, "waiting")
+    }
+
     /// The messages kept for the page sent from `since` on, before `until`, oldest first (at most `limit`).
     pub fn mail_kept(&self, since: i64, until: i64, limit: usize) -> Result<Vec<crate::history::MessageView>> {
         self.mail_kept_where(

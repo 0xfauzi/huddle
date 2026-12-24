@@ -1365,7 +1365,7 @@ header:has(#waits:not([hidden])) h1{white-space:nowrap}
    its own under the header, whose first row is then as it is with nothing waiting */
 @media (min-width:900px){header:has(#waits:not([hidden]):not(.f3)) #where{white-space:nowrap;overflow:hidden}header:has(#waits:not([hidden])) #zoom{flex:none}
  header:has(#waits.f3){position:relative;padding-bottom:48px}#waits.f3{position:absolute;left:28px;bottom:2px;margin:0;max-width:calc(100% - 56px)}#waits.f3~#zoom{margin-left:auto}#waits.f3>.k{max-width:none}}
-@media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}}
+@media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}#waits>.k:last-child{max-width:100%}#waits>.k .d9{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}}
 /* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
 .all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}
 .did9 .all9{font-weight:400;color:var(--mid);margin-top:4px}

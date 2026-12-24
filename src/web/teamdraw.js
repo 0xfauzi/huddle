@@ -421,7 +421,9 @@ G.draw=(M,o)=>{
      const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true;break}}
     if(!ok&&sp){sp.remove();const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth;lb.style.top=y0+'px';const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true}}
     /* a session begun just before now: its name ends where now is, over the hair that leads to it */
-    if(!ok){const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth,x=Math.min(x0,xe-w);if(x>=todayX0&&free(x-3,y0,x+w+3,y0+hh)){lb.style.left=x+'px';lb.style.top=y0+'px';ok=true}}}
+    if(!ok){const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth,x=Math.min(x0,xe-w);if(x>=todayX0&&free(x-3,y0,x+w+3,y0+hh)){lb.style.left=x+'px';lb.style.top=y0+'px';ok=true}
+     /* a line comes in just after it begins: the name ends beside that line, still over the session's start */
+     for(let q=Math.min(x0,xe-w);!ok&&q>=todayX0&&q+w>=x0-2;q-=3)if(free(q-3,y0,q+w+3,y0+hh)){lb.style.left=q+'px';lb.style.top=y0+'px';ok=true}}}
    else{/* the box's last pixels are under the letters, so a strand's swell may touch them */const y0=r.top-sb.top,y1=r.bottom-sb.top-2;
     /* whole where it begins (or a little before, when a line crosses just after); else the name alone there; else
        the name just left of where it begins; else in the first clear stretch along the strand */
