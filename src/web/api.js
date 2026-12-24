@@ -60,8 +60,9 @@ function people(r){const ps=(r.people||[]).map(p=>{const st=p.keys||null;
   const removedAt=p.removed?Math.max(0,...(p.computers||[]).map(c=>c.removed_at||0))||null:null;
   /* every computer of theirs left by itself: they left; else someone took them out */
   const left=!!p.removed&&(p.computers||[]).length>0&&(p.computers||[]).every(c=>c.left);
+  /* who took them out, as their computers say (the latest one taken out) */const outBy=left?null:[...(p.computers||[])].filter(c=>c.out_by).sort((a,b)=>(b.removed_at||0)-(a.removed_at||0))[0]?.out_by||null;
   /* how they came in: with the first computer's invite (four words, or the team link) */const first=[...machines].sort((a,b)=>(a.joined||0)-(b.joined||0))[0];
-  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,came:first?.came||null,invites:machines.map(m=>m.invite).filter(Boolean),removed:p.removed?(removedAt||true):null,left,online:!!p.online,keys:st,machines,gone}});
+  return{name:p.person,me:!!p.me,joined:p.joined||null,by:p.let_in_by||null,came:first?.came||null,invites:machines.map(m=>m.invite).filter(Boolean),removed:p.removed?(removedAt||true):null,left,outBy,online:!!p.online,keys:st,machines,gone}});
  return{name:r.team,me:r.me,machine:r.machine,since:Math.min(...ps.map(p=>p.joined||Infinity)),people:ps}}
 /* What `huddle doctor` says to do, as the page can do it: the setup it names is connecting again, here; any other
    command is left out, since the page never sends a person to a terminal. */
@@ -263,6 +264,8 @@ HUD.api={
  /* what was typed in a session's box and not sent, kept on this computer by Huddle (src/daemon/web/drafts.rs) */
  drafts:()=>get('/api/drafts'),
  keepDraft:(session,text)=>post('/api/drafts',{session,text}),
+ /* the same as the page goes: sent with keepalive, so that it arrives after the page is gone (no answer is read) */
+ keepDraftNow:(session,text)=>{try{fetch('/api/drafts',{...opts({session,text}),keepalive:true}).catch(()=>{})}catch(e){}},
 
  /* ---- sessions that are not live (src/daemon/web/follow.rs) ---- */
  /* what is hosted here, this computer's join, halts and processes left over; waits up to `wait` s for news */

@@ -399,6 +399,7 @@ body.side9on #tdraw .tax:not(.now){color:var(--off)}
 .fd9s .fdn{font-size:14px;color:var(--mid);font-weight:500;font-variant-numeric:tabular-nums}
 .fd9s .link9{overflow-wrap:anywhere}
 .nw9{border-left:3px solid var(--ink);padding:2px 0 2px 16px;margin:24px 0 0;max-width:70ch}.nw9 p{margin:0 0 6px;font-size:15px;line-height:21px}.nw9 p+p{color:var(--mid)}
+.nw9 #nw9more p{color:var(--mid)}.nw9 #nw9more{margin-top:6px}
 .nw9b{display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start}.nw9b small{font-size:13px;color:var(--mid)}
 button.nwb,button.nwb:hover{opacity:.45;cursor:not-allowed}
 @media(max-width:899px){.tm-top{flex-direction:column;gap:22px}.tm-waits{width:auto}.tm-r .nm{font-size:17px;line-height:22px}.tm-r{transform:translateY(-11px)}.tm-r .l1{min-height:22px;gap:6px}.tm-r .d{font-size:14px}.tm-sn{font-size:14px}.tm-sn.b{font-size:16px}.tm-t{font-size:13px}.tm-stage{margin-top:22px}.fd9{grid-template-columns:1fr;gap:22px}}
@@ -666,6 +667,7 @@ ul.opts9{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}ul.opts9
 #join9:not([style*="--jx"])::after{display:none}
 .before9{position:absolute;top:52px;left:var(--g);width:calc(var(--jx,100%) - var(--g) - 8px);height:0;border-top:1.5px solid var(--rule);text-align:center}
 .before9.rt{text-align:right}
+.before9.jend9>span{position:absolute;right:0;top:-10px}
 .before9>span{position:relative;top:-10px;background:var(--bg);padding:0 10px;font-size:14px;line-height:19.6px;color:var(--mid);white-space:nowrap}
 .room9{display:flex;gap:0;align-self:start;padding-top:66px;box-sizing:border-box;flex-wrap:wrap}.room9:has(.big9){align-self:end;padding:0 0 10px}
 .ph9{width:122px;padding-right:20px;box-sizing:border-box}
@@ -1414,3 +1416,6 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 /* "Read what you and alice wrote" under "One earlier waits too.": on its own line with room above, so its focus ring
    cuts through no words (and does not read as a line under the sentence above) */
 :is(#side,#side9,#p9,#team,main) .mt9m .lnk{display:inline-block;margin-top:6px;line-height:20px}
+
+/* back lane, closing round: what a question that went with a stopped Huddle asked breaks a long name anywhere rather than run past the page */
+#next .lost9 code{overflow-wrap:anywhere}

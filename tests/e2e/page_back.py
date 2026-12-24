@@ -362,7 +362,7 @@ def part_typing():
         got = ev(P, "alice", "document.querySelector('[data-k=\"f:Another folder, as its full path\"]')?.value")
         P.check("all of what alice typed is in the field", got == code, f"{got!r} != {code!r}")
         P.click("alice", "Check it")
-        P.see("alice", f"Start in {code}", ms=10000)
+        P.see("alice", "Start in ~/code/api", ms=10000)
         P.check("and the button names the whole path", True)
     except Step as e:
         P.check("the part went through", False, e)

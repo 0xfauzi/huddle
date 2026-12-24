@@ -215,6 +215,16 @@ def part_first():
         hit = P.do("bob", "eval", js=ON_STRAND)
         P.check("at 400 wide, no name or phrase on bob's page lies on a strand", not hit, hit)
         P.do("bob", "size", width=1440, height=900)
+        # bob connects his agents from a terminal while his joined page is open: when he comes back to the page, it no
+        # longer offers to connect them nor says they were found (use4 03-dana-joining)
+        offered = "Connect your agents" in P.text("bob") or "Connect Claude Code" in P.text("bob")
+        P.cli("bob", "setup", "--no-service")
+        P.do("bob", "eval", js="window.dispatchEvent(new Event('focus'));true")
+        gone = lambda: not re.search(r"Connect your agents|Connect Claude Code|found on this computer", P.text("bob"))
+        until(gone, 15)
+        P.check("bob's joined page, offered to connect his agents, drops the offer once they were connected from a terminal",
+                offered and gone(), P.text("bob")[-700:])
+        P.shot("bob", "joined-agents-from-terminal")
         P.click("alice", "Open the team")
         P.see("alice", "bob")
         P.check("... and still on alice's Team", colours(P, "alice", ["alice", "bob"]) == ca)
@@ -499,6 +509,16 @@ def part_nowindow():
         t = P.text("wes")
         P.check("no window here is said on the first screen, before anything starts",
                 "Huddle cannot open its window on this computer." in t, t[:900])
+        # one line, so that both ways in stay on the first screen at 1440 by 900; what it changes is one press away
+        time.sleep(1.0)
+        low = P.do("wes", "eval", js="Math.max(...[...document.querySelectorAll('button')].filter(b=>/^(Start|Join) a team/.test(b.innerText)).map(b=>b.getBoundingClientRect().bottom))")
+        P.check("... in one line: Start a team and Join a team stay on the first screen", "Some changes are confirmed" not in t
+                and low and 0 < low <= 900, [low, t[:700]])
+        P.shot("wes", "first-nowindow")
+        P.click("wes", "What that changes")
+        P.see("wes", "Some changes are confirmed only in that window")
+        P.shot("wes", "first-nowindow-open")
+        P.click("wes", "Less")
         P.check("with no name known, the name field shows where to type it",
                 P.do("wes", "eval", js="document.querySelector('[aria-label=\"Your name\"]')?.placeholder") == "Type your name")
         P.click("wes", "Start a team", loose=True)

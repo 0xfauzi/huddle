@@ -773,6 +773,11 @@ impl Daemon {
         self.foryou_poke();
     }
 
+    /// Whether the page `token` said since `since` that it is in front.
+    pub(super) fn foryou_front_since(&self, token: &str, since: Instant) -> bool {
+        self.foryou.lock().unwrap().fronts.get(token).is_some_and(|f| f.front && f.at >= since)
+    }
+
     pub(super) fn foryou_seq(&self) -> u64 {
         self.foryou.lock().unwrap().seq
     }
@@ -968,9 +973,26 @@ impl Daemon {
     }
 }
 
+/// How many times, 250 ms apart, a page that acts is asked whether it came to the front after a press on a
+/// notification (a choice: 2 s).
+const BRING_TRIES: u32 = 8;
+
 impl Daemon {
     /// A press on a notification: a page opens at the place it was about (`go`).
     async fn page_open_pressed(self: Arc<Self>, go: &str) {
+        // A page that acts for the person is open: the press brings it up there. A page Huddle opens now would only
+        // watch: its launch file can be read by any program of this user, so a launch never carries the right to act.
+        let since = Instant::now();
+        if let Some(token) = self.web_bring(go) {
+            for _ in 0..BRING_TRIES {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                if self.foryou_front_since(&token, since) {
+                    return log("a press on a notification brought it up on the page that acts");
+                }
+            }
+            // Its browser kept it behind: a page opens in front, beside it, and says that the other one acts.
+            log("the page that acts did not come to the front: a new page opens");
+        }
         let opened = match self.page_open(None).await {
             Ok(o) => o,
             Err(e) => return log(&format!("a press on a notification did not open the page: {e:#}")),

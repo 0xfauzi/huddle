@@ -30,7 +30,7 @@ function drawn(own){const out=new Set,H=innerHeight;for(const e of document.quer
  return[...out].sort()}
 let sent='',sentAt=0;
 function front(force){const f=document.visibilityState==='visible'&&document.hasFocus(),ks=f?drawn():[],k=f+' '+place()+' '+ks.join(' ');if(!force&&k===sent&&Date.now()-sentAt<30000)return;sent=k;sentAt=Date.now();A.front(f,place(),ks).catch(()=>{sent=''})}
-setInterval(front,1000);addEventListener('focus',()=>front());addEventListener('blur',()=>front());addEventListener('scroll',()=>setTimeout(front,150),{passive:true});document.addEventListener('visibilitychange',()=>front());addEventListener('pagehide',()=>{try{A.front(false,place(),[])}catch(e){}});
+T.front=()=>front(true);setInterval(front,1000);addEventListener('focus',()=>front());addEventListener('blur',()=>front());addEventListener('scroll',()=>setTimeout(front,150),{passive:true});document.addEventListener('visibilitychange',()=>front());addEventListener('pagehide',()=>{try{A.front(false,place(),[])}catch(e){}});
 
 /* the tab: how many things wait, in its title; in its icon, the person's strand in their colour, and one bar while
    anything waits (web/foryou.rs, icon) */

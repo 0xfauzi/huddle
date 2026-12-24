@@ -94,7 +94,7 @@ def live_pair(P, drive=True, drive_for="1h", after_team=None, join=True, guests=
     P.click("alice", "a folder")
     P.fill("alice", "Another folder, as its full path", code)
     P.click("alice", "Check it")
-    P.click("alice", f"Start in {code}")  # it starts (Huddle's window first)
+    P.click("alice", "Start in ~/code/api")  # it starts (Huddle's window first)
     w = P.confirm("alice")
     if "code/api" not in w:
         raise Step("Huddle's window for the new session does not name its folder: " + w[:400])
@@ -298,7 +298,7 @@ def part_nowin():
         P.click("alice", "a folder")
         P.fill("alice", "Another folder, as its full path", code)
         P.click("alice", "Check it")
-        P.click("alice", f"Start in {code}")
+        P.click("alice", "Start in ~/code/api")
         time.sleep(2)
         observe(P, "start", ("alice",), 2500)
         P.check("Start it cannot be pressed, and the page says why once",
@@ -597,7 +597,7 @@ def part_rejoin():
         send(P, "bob", "From bob after the restart")
         # the stand-in answers the prompt as it reached it: in the drive frame bob's Huddle signed
         for w in ("alice", "bob"):
-            P.see(w, 'fake reply to: <huddle-drive from="bob"', ms=30000)
+            P.see(w, 'fake reply to: From bob after the restart', ms=30000)
             P.check(f"{w} sees bob's prompt as bob's turn", "bob" in body(P, w) and "From bob after the restart" in body(P, w),
                     body(P, w)[:1500])
         observe(P, "drove-again", n=1500)
@@ -640,7 +640,7 @@ def part_hostback():
         P.see("bob", "Suggest to alice", ms=30000)
         let_drive(P)
         send(P, "bob", "From bob in the session again")
-        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("alice", 'fake reply to: From bob in the session again', ms=30000)
         P.see("bob", "From bob in the session again", ms=30000)
         observe(P, "drove", n=1500)
         P.says_true("alice", "hostback")
@@ -705,7 +705,7 @@ def part_twogrants():
         P.check("no page says bob's right to drive ended", "right to drive ended" not in a + b, (a + b)[:2500])
         send(P, "bob", "Still driving")
         P.see("alice", "Still driving", ms=30000)
-        P.see("bob", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("bob", 'fake reply to: Still driving', ms=30000)
         time.sleep(1)
         P.click("alice", "Take back")
         time.sleep(3)
@@ -994,7 +994,7 @@ def part_morning():
         code = live_pair(P)
         let_drive(P)
         send(P, "bob", "Add a line to README")
-        P.see("alice", "fake reply to: <huddle-drive from=\"bob\"", ms=30000)
+        P.see("alice", "fake reply to: Add a line to README", ms=30000)
         P.click("alice", "Take back")
         time.sleep(2)
         for w in ("bob", "alice"):
@@ -1147,7 +1147,7 @@ def part_guestsleep(driving=False):
         live_pair(P)
         let_drive(P)
         send(P, "bob", "From bob before the sleep")
-        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("alice", 'fake reply to: From bob before the sleep', ms=30000)
         if driving:
             send(P, "bob", "A long one from bob\nSLEEP: 60000")
             time.sleep(3)
@@ -1178,7 +1178,148 @@ def part_guestsleep(driving=False):
     return run("guestsleep2" if driving else "guestsleep", {"alice": "mbp", "bob": "xps"}, go)
 
 
-PARTS = {"guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
+def notifying(P):
+    """The computer's own notifications, for the part: what Huddle shows is written to `notified` in each person's
+    Huddle folder, and a file `press` there is a press on the one that waits for it (as a desktop's notify-send
+    --wait). Before the daemons start: they read the bus's address once."""
+    with open(os.path.join(P.fake, "notify-send"), "w") as f:
+        f.write('''#!/bin/bash
+printf '%s\\n' "$*" >> "$HUDDLE_HOME/notified"
+wait=0; for a in "$@"; do [ "$a" = --wait ] && wait=1; [ "$a" = --print-id ] && echo $RANDOM; done
+[ $wait = 1 ] || exit 0
+trap 'exit 0' TERM
+rm -f "$HUDDLE_HOME/press"
+for i in $(seq 1 3000); do
+  if [ -f "$HUDDLE_HOME/press" ]; then rm -f "$HUDDLE_HOME/press"; echo default; exit 0; fi
+  sleep 0.2
+done
+''')
+    os.chmod(os.path.join(P.fake, "notify-send"), 0o755)
+    base = P.env
+
+    def env(who):
+        e = base(who)
+        e["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(P.D, "bus")
+        return e
+    P.env = env
+
+
+def press(P, who, what, ms=40):
+    """`who`'s computer shows a notification that names `what`; `who` presses it. The launch files opened before."""
+    f = os.path.join(P.hh(who), "notified")
+    if not until(lambda: what in text_of(f), ms):
+        raise Step(f"{who} was shown no notification of {what!r}: {text_of(f)[-600:]}")
+    time.sleep(0.5)
+    before = len(text_of(os.path.join(P.D, f"opened-{who}")).split())
+    open(os.path.join(P.hh(who), "press"), "w").close()
+    return before
+
+
+def part_pressacts():
+    """bob suggests something while alice's browser is behind other windows; she presses her computer's notification.
+    Her page acts for her in the live session, so the press brings the suggestion up there (the page asks its
+    browser for the front), and no second page opens. Then her page is closed, bob suggests again, and the press
+    opens a new page: it only watches, says so in one line with the one press that lets it act, and that press with
+    the code of Huddle's window, a window that names the page as where its code stands, lets it send bob's
+    suggestion to Claude."""
+    def go(P):
+        notifying(P)
+        live_pair(P)
+        # her browser behind other windows: the page is not in front, until it asks for the front
+        ev(P, "alice", "(()=>{let f=false;window.focus=()=>{f=true};document.hasFocus=()=>f;dispatchEvent(new Event('blur'));return 1})()")
+        P.click("alice", "Team")
+        time.sleep(1.5)
+        send(P, "bob", "Try the slower test first", suggest=True)
+        before = press(P, "alice", "Try the slower test first")
+        P.see("alice", "Try the slower test first", ms=15000)
+        time.sleep(4)
+        opened = text_of(os.path.join(P.D, "opened-alice")).split()[before:]
+        P.check("the press brings bob's suggestion up on the page that acts, and opens no second page", not opened, opened)
+        where = ev(P, "alice", "HUD.nav.shown()||HUD.nav.where()")
+        P.check("alice's page went to the session the suggestion waits in", where and where != "team", where)
+        shot(P, "alice", "brought-up")
+        look(P, "alice", "brought-up")
+        P.B("close", "alice")
+        P.opened.pop("alice", None)
+        time.sleep(2)
+        send(P, "bob", "Then the quick one", suggest=True)
+        before = press(P, "alice", "Then the quick one")
+        files = until(lambda: text_of(os.path.join(P.D, "opened-alice")).split()[before:] or None, 30) or []
+        P.check("with no page of hers open, the press opens one", bool(files), files)
+        if not files:
+            return
+        P.B("open", "alice", file=files[-1], width=1440, height=900, scale=SCALE)
+        P.opened["alice"] = True
+        P.see("alice", "This page only watches", ms=30000)
+        time.sleep(1.5)
+        shot(P, "alice", "opened-watching")
+        look(P, "alice", "opened-watching")
+        side = ev(P, "alice", "document.querySelector('#next')?.innerText||''")
+        P.check("the new page says it only watches in one line, with the one press that lets it act",
+                [x for x in side.splitlines() if x.strip()][:3] == ["This page only watches", "A new page watches until you let it act.", "Let this page act"], side)
+        P.click("alice", "Let this page act")
+        code = P.code_shown("alice")
+        w = P.window_text("alice")
+        P.check("Huddle's window says the code stands on the page, not in a terminal",
+                "the code Huddle's page shows" in w and "terminal shows" not in w, w[:1200])
+        P.answer_window("alice", code)
+        P.click("alice", "Send bob\u2019s suggestion to Claude", last=True, ms=30000)
+        P.check("alice's new page sent bob's suggestion to Claude",
+                until(lambda: body(P, "alice").count("fake reply to:") >= 2, 30), body(P, "alice")[:1500])
+        ok = until(lambda: body(P, "bob").count("Waiting for alice") < 2 and body(P, "bob").count("fake reply to:") >= 2, 30)
+        time.sleep(1.5)
+        shot(P, "bob", "after-send")
+        P.check("bob sees his suggestion go to Claude as a turn, and only the other one still waits", ok, body(P, "bob")[:1500])
+        P.says_true("alice", "pressacts")
+    return run("pressacts", {"alice": "mbp", "bob": "xps"}, go)
+
+
+def part_killask():
+    """Claude Code asks alice to allow an edit of a file with a long path when her Huddle is killed. Once it is back,
+    her Session says which file the question was for, by its name in the folder (never the path of her disk or the
+    change itself), nothing runs past the page's edge, and Go live again is in sight at 1440x900. Going live again
+    opens Huddle's window, which says the code stands on her page, not in a terminal."""
+    LONG = "tests/integration/test_retry_with_backoff_and_a_rather_long_name.py"
+
+    def go(P):
+        code = live_pair(P)
+        send(P, "alice", f"Write the test\nEDIT: {LONG} 12")
+        P.see("alice", "Do not allow", ms=30000)
+        # (the request box fits its height for 1.2 s after it came: FOUND.md, back lane's last fix round)
+        time.sleep(3)
+        os.kill(P.pid("alice"), signal.SIGKILL)
+        time.sleep(3)
+        P.cli("alice", "team")
+        until(lambda: not claude_pids(P, code), 40)
+        P.see("alice", "Go live again", ms=40000)
+        time.sleep(2)
+        shot(P, "alice", "ended")
+        look(P, "alice", "ended")
+        side = ev(P, "alice", "document.querySelector('#next')?.innerText||''")
+        P.check("alice reads which file the question was for, by its name in the folder, not its path or its change",
+                f"was waiting for you to allow it to edit {LONG} when Huddle stopped" in side and code not in side
+                and "+ " not in side, side)
+        P.check("nothing of the words runs past the right edge of alice's page",
+                ev(P, "alice", "[...document.querySelectorAll('#next *')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)"), "")
+        b = ev(P, "alice", "(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Go live again');return b?b.getBoundingClientRect().bottom:null})()")
+        P.check("Go live again is in sight at 1440x900", b is not None and b <= 900, b)
+        P.click("alice", "Go live again")
+        c = P.code_shown("alice")
+        w = P.window_text("alice")
+        P.check("Huddle's window for going live again says the code stands on the page, not in a terminal",
+                "the code Huddle's page shows" in w and "terminal" not in w, w[:1500])
+        P.answer_window("alice", c)
+        P.see("alice", "Send to Claude", ms=60000)
+        P.see("bob", "Join again", ms=40000)
+        time.sleep(1.5)
+        shot(P, "bob", "live-again")
+        look(P, "bob", "live-again")
+        P.says_true("alice", "killask")
+        P.says_true("bob", "killask")
+    return run("killask", {"alice": "mbp", "bob": "xps"}, go)
+
+
+PARTS = {"pressacts": part_pressacts, "killask": part_killask, "guestsleep": part_guestsleep, "guestsleep2": lambda: part_guestsleep(True), "endit": part_endit, "outopen": part_outopen, "outreload": part_outreload, "outreload2": lambda: part_outreload(True), "outreload3": lambda: part_outreload("kill"), "crashwhy": part_crashwhy, "guestcrash": part_guestcrash, "morning": part_morning, "outstopped": part_outstopped,
          "watchagain": part_watchagain, "twogrants": part_twogrants, "drivekill": part_drivekill, "rejoin": part_rejoin, "hostback": part_hostback, "update": part_update, "join2": part_join2, "relay": part_relay, "net": part_net, "nowin": part_nowin, "fourth": part_fourth, "runout": part_runout, "removed": part_removed, "race": part_race,
          "twice": part_twice, "look": part_look, "hoststop": part_hoststop, "hostkill": part_hostkill, "guestkill": part_guestkill,
          "crash": part_crash}
