@@ -466,11 +466,11 @@ impl Daemon {
                             format!("{who} asks you to approve"),
                             if w.by.is_some() {
                                 format!(
-                                    "{who} drives {owner}'s session {name}, which {does}. Answer by {}.",
+                                    "{who} drives {owner}\u{2019}s session {name}, which {does}. Answer by {}.",
                                     crate::render::hhmm(w.at)
                                 )
                             } else {
-                                format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at))
+                                format!("{who}\u{2019}s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at))
                             },
                             "team",
                         )

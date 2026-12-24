@@ -119,7 +119,7 @@ def part_waits():
         P.click("bob", "Project")
         P.click("bob", "Ask to join", ms=30000)
         time.sleep(1)
-        st = js(P, "bob", "[document.querySelector('#wmsg')?.value,[...document.querySelectorAll('button')]"
+        st = js(P, "bob", "[document.querySelector('#wtext9')?.value,[...document.querySelectorAll('button')]"
                           ".find(b=>/^Send to/.test(b.textContent))?.className]")
         P.check("Ask to join opens the write panel with the ask in it, and Send ready (not ghosted)",
                 st and st[0] == "Can I join api-claude?" and "idle" not in (st[1] or "idle"), st)
@@ -181,7 +181,7 @@ def part_waits():
         P.do("alice", "size", width=720, height=900)
         P.click("alice", "Project")
         js(P, "alice", "[...document.querySelectorAll('#who button')].find(b=>b.textContent==='Write to bob').click();1")
-        if not until(lambda: js(P, "alice", "!!document.querySelector('#wmsg')?.offsetParent"), 10):
+        if not until(lambda: js(P, "alice", "!!document.querySelector('#wtext9')?.offsetParent"), 10):
             raise Step("alice: Write to bob opened no write panel")
         time.sleep(1)
         more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more$/"
