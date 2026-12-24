@@ -1690,6 +1690,12 @@ async fn cli(cmd: Cmd) -> Result<()> {
         Cmd::Stop => {
             if !stop_daemon().await {
                 println!("The daemon is not running.");
+            } else if !crate::setup::service_installed() {
+                // Hooks of an agent here start it again when they need it (a gate on its tools cannot wait): said.
+                println!(
+                    "Huddle stopped. It starts again when you run `{CLI}`, or when an agent here that uses Huddle \
+                     asks for it."
+                );
             }
         }
         Cmd::Daemon { .. }

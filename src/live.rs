@@ -12,12 +12,14 @@ use serde_json::Value;
 /// What a machine announces in its presence when it takes the live-session frames.
 pub const FEATURE: &str = "live-v1";
 /// The variables a started Claude Code does not get: they would tie it to the session that ran `huddle live`.
-pub const DROPPED_VARS: [&str; 5] = [
+pub const DROPPED_VARS: [&str; 6] = [
     "CLAUDECODE",
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_CODE_REMOTE_SESSION_ID",
     "CLAUDE_CODE_MESSAGING_SOCKET",
     "CLAUDE_CODE_MESSAGING_TOKEN",
+    // the page's socket, handed to the daemon after a restart: never further
+    "HUDDLE_WEB_FD",
 ];
 /// The context blake3 derives the key of a permission request's hash from.
 pub const ASK_CONTEXT: &str = "huddle live ask v1";

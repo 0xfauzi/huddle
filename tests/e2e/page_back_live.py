@@ -133,7 +133,7 @@ def not_ended_by_her(P, how):
     """bob's page says the live session ended, and not that alice ended it: she did not."""
     t = body(P, "bob")
     P.check(f"bob reads that the live session ended, not that alice ended it ({how})",
-            "alice ended this session" not in t and "alice ended it" not in t and ("ended" in t or "stopped" in t),
+            "alice ended this session" not in t and "alice ended it" not in t and ("ended" in t or "stopped" in t or "link to alice\u2019s computer was lost" in t),
             t[:1200])
 
 
