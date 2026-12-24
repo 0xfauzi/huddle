@@ -346,6 +346,7 @@ def part_seen():
     try:
         team_cli(P)
         P.cli("bob", "send", "alice", "Come and look at the guard I am writing.")
+        P.cli("bob", "send", "alice", "It throws when n is zero.")
         P.open_huddle("bob")
         P.open_huddle("alice")
         P.see("alice", "bob wrote to you")
@@ -353,7 +354,20 @@ def part_seen():
         team(P, "alice")
         time.sleep(1.5)
         before = [m.get("stage") for m in between(P, "bob", "alice") if "guard" in (m.get("text") or "")]
-        P.check("drawn on alice's Team, bob's message is shown there, not seen yet", before == ["shown"], before)
+        P.check("on alice's Team, under his newer one, bob's first message is not seen yet", before and before != ["seen"],
+                before)
+        # opened by a press on the notification: the keyboard on the main step, not on a link in the words
+        newest = P.do("alice", "eval", js="(HUD.core.view().shown||[]).sort((a,b)=>b.at-a.at)[0]?.id")
+        P.do("alice", "eval", js=f"HUD.told.boot('team shown:{newest}');1")
+        time.sleep(2.5)
+        P.check("a press on the notification puts the keyboard on Answer", P.do("alice", "focused") == "Answer",
+                P.do("alice", "focused"))
+        P.do("alice", "press", key="Shift+Tab")
+        ring = P.do("alice", "eval", js="(()=>{const e=document.activeElement,c=getComputedStyle(e);return [e.textContent,"
+                                        "c.outlineStyle,c.textDecorationThickness]})()")
+        P.check("a link in the wait's words takes the keyboard as a thick underline, no box over the lines around it",
+                ring[0].startswith("Read what you and bob wrote") and ring[1] == "none" and ring[2] == "3px", ring)
+        P.shot("alice", "focus-link")
         # (from the Team page's own Write to: not from the exchange, whose reading is seeing by itself)
         P.do("alice", "eval", js="HUD.screens.write.writeTo('bob',{where:'team'});HUD.screens.team.openWrite();1")
         until(lambda: P.do("alice", "eval", js="!!document.querySelector('#wtext9')?.offsetParent"), 10)
