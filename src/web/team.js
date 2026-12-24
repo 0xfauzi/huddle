@@ -43,6 +43,11 @@ S.confirmed=(where,s)=>{const ok=s.state==='confirmed';
 /* ---------- what Huddle says, read into the drawing's model ---------- */
 /* when, in words: 13:40 today, yesterday 17:30, friday 16:10, then 14 Dec */
 const since=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?`yesterday ${hm(ms)}`:d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'})+' '+hm(ms):D.day(ms)};
+/* the time of something done, in a sentence: "at 22:04", "yesterday at 22:04", "on Monday at 22:04" (never "at yesterday 22:04") */
+const atW=ms=>{if(!ms)return'';const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?`at ${hm(ms)}`:d===1?`yesterday at ${hm(ms)}`:d<7?`on ${new Date(ms).toLocaleDateString('en-GB',{weekday:'long'})} at ${hm(ms)}`:`on ${D.day(ms)}`};
+/* "just now" is said only while it is true: the Team is drawn again once it stops being so (a page left open does not
+   go on saying "joined acme just now" ten minutes later); then the time it was */
+let JN=null;const justNow=(ms,o='at ')=>{const left=120000-(Date.now()-ms);if(left>0&&ms){clearTimeout(JN);JN=setTimeout(()=>{JN=null;if(HUD.nav.where?.()==='team')C.redraw()},left+400);return'just now'}return o+hm(ms)};
 const sinceDay=ms=>{const d=Math.round((K.midnight(Date.now())-K.midnight(ms))/DAY);return d<=0?hm(ms):d===1?'yesterday':d<7?new Date(ms).toLocaleDateString('en-GB',{weekday:'long'}):D.day(ms)};
 /* a session's or person's name never breaks at its hyphen */
 /* (a non-breaking hyphen: a span that may not break would also change where the headline balances its lines) */
@@ -51,14 +56,12 @@ const nob=t=>String(t).replace(/\S+/g,w=>w.length>16?w:w.replace(/(\S)-(?=\S)/g,
 const capital=s=>s.replace(/^./,c=>c.toUpperCase());
 const NUM=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const num=n=>n<13?NUM[n]:String(n);
-/* A session's name, by one rule for every session: the one it was given (`huddle status --name`, or a live session's),
-   its folder when it goes by the name of its folder and agent, else its repository, else its agent: never letters of
-   its id, never what was asked (that is the line after the name, about()). */
-const SHORT={'claude-code':'claude','claude-desktop':'claude'};
+/* A session's name, by one rule for every session and every screen (Project and Session say the same): the one it
+   has (`huddle status --name`, a live session's, or the one Huddle gave it), whole, live, ended or after a restart; else
+   its agent (DECISIONS 37). Never its folder's or project's name, never letters of its id, never what was asked (that is
+   the line after the name, about()). */
 let NAMED={};
-const lab=s=>{if(NAMED[s?.id])return NAMED[s.id];let l=String(s?.label||'');const a=s?.agent||'',sh=SHORT[a]||a;
- if(l&&sh){const m=l.match(new RegExp('^(.+)-'+sh.replace(/[^a-z0-9]/g,'')+'(-\\d+)?$'));if(m)l=m[1]}
- if(l)return l;const repo=String(s?.repo||'').split('/').pop();return repo||C.agentName(a)||'a session'};
+const lab=s=>{if(NAMED[s?.id])return NAMED[s.id];const l=String(s?.label||'');return l||C.agentName(s?.agent||'')||'a session'};
 /* What a session is about, in one sentence: what it says it is doing (`huddle status`), else, in a session you are in,
    what was first asked in it. A teammate's prompts are never shown. */
 function about(s){/* (a run after the session went live again: only what is said of it now, or asked in it) */if(s.again)return(WT?.sessions||[]).find(x=>x.person===s.person&&x.activity===s.sid)?.doing||s.strand?.asks?.[0]?.text||null;
@@ -81,7 +84,9 @@ function history(name,days){const hist=Array(13).fill(null),tog=Array(13).fill(n
 const hadAny=name=>(DAYS?.sessions||[]).some(q=>q.person===name||name===C.me()&&q.together?.length||q.with?.some(w=>w.person===name&&w.together?.length))||(C.view()?.sessions||[]).some(q=>q.person===name);
 const lastTog=b=>{let best=null;for(const q of DAYS?.sessions||[]){const t=q.person===b?q.together:q.person===C.me()?q.with?.find(w=>w.person===b)?.together:null;if(t?.length&&(!best||t.at(-1)[1]>best.to))best={label:q.label||'a session',from:t[0][0],to:t.at(-1)[1]}}return best};
 /* a session that said nothing for an hour, or whose computer is gone, ended at its last moment */
-const ended=(s,now)=>s.live?null:s.end!=null?s.end:(s.online===false||now-(s.last_at||s.start)>HOUR?(s.last_at||s.start):null);
+/* a session hosted live (its person's Huddle runs it, teammates may join it now) has not ended however long its agent has
+   been quiet: the next morning it is still "live now", as a message about it says, and someone works in it */
+const ended=(s,now)=>s.live||s.hosted&&s.end==null&&s.online!==false?null:s.end!=null?s.end:(s.online===false||now-(s.last_at||s.start)>HOUR?(s.last_at||s.start):null);
 /* ended in truth (its agent said so, on a computer that is here): only that is ever called ended in words; a session
    that is quiet, or whose computer is away, stops on the drawing at its last moment and is said to be quiet */
 const over=s=>!s.live&&s.end!=null&&s.online!==false;
@@ -209,7 +214,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
  const k=KEYS(p),ms=p.machines||[],on=ms.filter(m=>m.online),off=ms.filter(m=>!m.online),fresh=G.fresh(M,p);
  const others=M.projs.filter(q=>q.people?.some(x=>!x.me)),shared=p.me?null:M.projs.find(q=>q.people?.some(x=>x.name===p.name));
  let d,dt,x=null,xl=null,act=null,acts=null;
- if(p.removed){const ob=!p.src?.left&&p.src?.outBy,w=p.src?.left?'left':ob?`taken out by ${ob===C.me()?'you':ob}`:'taken out';return{d:`${w} at ${since(p.removed)}`,dt:w,x:`${p.name}\u2019s computers no longer reach yours.`,aria:`${p.name}, ${w} at ${since(p.removed)}`}}
+ if(p.removed){const ob=!p.src?.left&&p.src?.outBy,w=p.src?.left?'left':ob?`taken out by ${ob===C.me()?'you':ob}`:'taken out';return{d:`${w} ${atW(p.removed)}`,dt:w,x:`${p.name}\u2019s computers no longer reach yours.`,aria:`${p.name}, ${w} ${atW(p.removed)}`}}
  /* the phrase beside the name: what they do now */
  if(r){let drv=r.host,at=r.start;for(const[t,n]of r.drive)if(t<=M.now&&n!==drv){drv=n;at=t}
   const m=r.members.find(q=>q.name===p.name);
@@ -229,7 +234,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
     nothing about whether they are at them */
  else if(!p.online&&cut(p)){d='not reached: the relay is down';dt='not reached';x=`${C.list(off.filter(m=>m.lastVia==='relay').map(m=>m.name))} came through the relay, which this computer cannot reach now.`}
  else if(!p.online){/* a big team sets them under the word Away: the line says since when */const under=big&&!p.solos.length&&!M.ropes.some(q=>q.members.some(m=>m.name===p.name));d=p.last?`${under?'':'away '}since ${since(p.last)}`:'away';dt=p.last?`away ${sinceDay(p.last)}`:'away'}
- else if(fresh){/* new for a quarter of an hour; "just now" only for the first two minutes of it */d=Date.now()-p.joined<120000?'joined just now':`joined at ${hm(p.joined)}`;dt='new'}
+ else if(fresh){/* new for a quarter of an hour; "just now" only for the first two minutes of it */d=`joined ${justNow(p.joined)}`;dt='new'}
   else if(p.solos.length){/* the session of theirs that ended last, whether others were in it or not */const s=[...p.solos,...M.ropes.filter(r=>r.host===p.name&&r.end!=null)].filter(x=>x.end!=null).sort((a,b)=>a.end-b.end).at(-1)||p.solos[p.solos.length-1];d=big?`online${on.length===1?', on '+on[0].name:''}`:`here, ${s.label} ${s.over?'ended':'quiet since'} ${hm(s.end)}`;dt='here'}
  else{d=big&&on.length===1?`on ${on[0].name}`:'here';dt='here'}
  /* the line under it: the one thing most worth knowing, as the prototype has it */
@@ -238,7 +243,7 @@ function say(M,p){const me=C.me(),big=M.people.length>8,inR=M.ropes.filter(x=>x.
  const said=ui.cmpDone&&ui.cmpDone[p.name]&&Date.now()-ui.cmpDone[p.name]<10*60000;
  /* (just after comparing, that is what the line says, before anything else: the page came back to say it) */
  /* "just now" for the first two minutes, as a join is said; then the time it was, never a "just now" read minutes later */
- const cmpW=said?(Date.now()-ui.cmpDone[p.name]<120000?'just now':`at ${hm(ui.cmpDone[p.name])}`):'';
+ const cmpW=said?justNow(ui.cmpDone[p.name]):'';
  if(said)x=`Words compared ${cmpW}.`;
  else if(r?.until?.[p.name]&&!p.me)x=`May drive until ${hm(r.until[p.name])}.`;
  else if(!p.me&&k.none&&!fresh&&!(M.young&&!shared))x='Words not compared.',xl=['Compare words',()=>openPanel('compare',p.name),`Compare words with ${p.name}`];
@@ -297,7 +302,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
  /* someone came in: the headline while nothing else goes on in your projects; once sessions run there, those come
     first and the coming in is said after them (bob's "eli joined acme" stood all evening over alice's session) */
  const busyNow=M.ropes.some(r=>r.end==null)||ps.some(p=>p.solos.some(s=>s.end==null));
- if(neu&&!busyNow){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} ${Date.now()-neu.joined<120000?'just now':'at '+hm(neu.joined)}.`,who?` ${who} let ${neu.name} in, ${cameBy(neu)}.`:'']}
+ if(neu&&!busyNow){const who=neu.by===me?'You':neu.by;return[`${neu.name} joined ${M.name} ${justNow(neu.joined)}.`,who?` ${who} let ${neu.name} in, ${cameBy(neu)}.`:'']}
  /* this computer is on no relay and reaches no one: those it shows as away may be at their computers, so the
     sentence says why first (the relay's own state, from the daemon) */
  const rl=HUD.state?.team?.relay||HUD.state?.relay;
@@ -327,7 +332,7 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
   const tD=tog?null:lastTog(b.name),tDw=tD&&sinceDay(tD.from),mineA=mine||hadAny(me),theirs=hadAny(b.name);
   const then=!shared?' Put the two of you in a project to see each other\u2019s sessions.':tog?` You were in ${tog.label} together${tog.end!=null?` until ${hm(tog.end)}`:''}.`:tD?` You were in ${tD.label} together ${tDw===hm(tD.from)?'today':tDw==='yesterday'?'yesterday':'on '+tDw}, ${hm(tD.from)} to ${hm(tD.to)}.`:mineA&&theirs?' You have not been in a session together yet.':mineA?` ${b.name} has no session in Huddle yet.`:theirs?' You have no session in Huddle yet.':' Neither of you has a session in Huddle yet.';
   return[first?`You joined ${b.name} in ${M.name}${when} at ${hm(at)}.`:`${b.name} joined ${M.name}${when} at ${hm(at)}.`,then]}
- if(neu&&busyNow)grey.push(`${neu.name} joined ${M.name} ${Date.now()-neu.joined<120000?'just now':'at '+hm(neu.joined)}.`);
+ if(neu&&busyNow)grey.push(`${neu.name} joined ${M.name} ${justNow(neu.joined)}.`);
  if(!black.length){const here=ps.filter(p=>p.online).length;black.push(grey.shift()||(here?'Nobody else works in your projects right now.':'Everyone else is away.'))}
  return[black.join(' '),grey.length?' '+grey.join(' '):'']}
 
@@ -562,8 +567,13 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
  /* (giving keeps to what it is about, as the prototype's give: no line of what they do now) */
  /* (no line of what they do now, as when they are away: the word stands last in the row of words under what they may,
     Give X more, Take back everything, Write to X, never on a line of its own) */
- if(giving);else if(now)S9.push(h('p',{cls:'tm-pl'},now,wr?' ':null,wr));
- const wrLate=!giving&&!now?wr:null;
+ /* what the two of you wrote comes first, right under the name and the line of where they are, whenever anything was
+    written (computers, rights and the rest follow); when nothing was, Write to them stands there (FOUND, lead 24 Dec) */
+ const ans=w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null;
+ const conv=!giving&&!asking&&ans?HUD.screens.write.between(w,{answer:ans}):null,wrote=!!conv?.some(e=>e instanceof Element&&(e.matches('ol.mx9')||!!e.querySelector('ol.mx9')));
+ if(giving);else if(now)S9.push(h('p',{cls:'tm-pl'},now,wr&&!wrote?' ':null,wrote?null:wr));else if(wr&&!wrote&&!asking)S9.push(D.row(wr));
+ if(wrote)S9.push(...conv);
+ const wrLate=null;
  if(mp&&!asking){S9.push(h('h3',{},M.from&&M.from>K.days(Date.now())[0].end?'The days since the team began, in your projects':'The last 13 days, in your projects'));
   const box=h('div',{cls:'strip9'});S9.push(box);/* today's beads: their sessions alone and their time in sessions with others */
   const sp={...mp,solos:[...mp.solos,...M.ropes.flatMap(r=>r.members.filter(m=>m.name===w).map(m=>({start:Math.max(m.joined,r.start),end:m.left??r.end??null})))]};
@@ -577,7 +587,8 @@ function personPanel(S9,M,w,p,giving,top,inSince){const me=C.me(),mp=M.people.fi
   else if(!kk.ch)S9.push(D.row(D.lnk('Forget the compared words',async()=>{const r=await D.ask('forget',API.forget(w));if(r.ok)load()})))}
  const kk0=KEYS(p),o={giving,asking,machines:p.machines,compareShown:!giving&&!!(kk0.ch||kk0.none),give:()=>{ui.panel='give';C.redraw();requestAnimationFrame(()=>C.$('#side9 .give button.pick')?.focus())},back:()=>{ui.panel='person';C.redraw()},compare:()=>openPanel('compare',w),changed:()=>load(),write:wrLate,
   /* what you and they wrote to each other: one exchange, on their place; an answer opens Write */
-  answer:w!==me&&HUD.screens.write?.between?r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')}:null};
+  /* (the exchange stands at the top, above: not again under the rights) */
+  answer:null};
  /* someone at work alone: where, and the way there (the session's own page, where joining is); after what they may */
  o.after=S=>{if(giving||asking)return;
   /* a request of your agent that waits for them among others (design3 offline): what, who else may answer, until when */

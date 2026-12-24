@@ -26,7 +26,9 @@ const MIN=60000,BIG=8;
    one crossing, two strands, the braid. From further away (eight in one session, a driver three rows
    down) nobody changes rows: the wheel goes over in the strands' weight, so that no crossing runs through the rows of
    others and nobody ends far from where they came in; everyone else keeps their row. keep: people who stay on their row after leaving (taken out:
-   their strand ends where they were). Returns {kf: [[at, {name: slot}]], at: {name: slot} at the end}. */
+   their strand ends where they were). A slot someone left is not given to anyone who comes in later: the stretch of one
+   who left is drawn on their slot, and two people on one slot would put carol's time in the session on dana's row.
+   Returns {kf: [[at, {name: slot}]], at: {name: slot} at the end}. */
 G.lanes=(r,keep=new Set())=>{const evs=[],ever=new Set(r.members.map(m=>m.name)).size;
  for(const m of r.members){evs.push([m.name===r.host?Math.min(r.start,m.joined??r.start):m.joined,1,m.name]);if(m.left&&!keep.has(m.name))evs.push([m.left,0,m.name])}
  for(const[t,n]of r.drive)evs.push([t,2,n]);
@@ -36,7 +38,7 @@ G.lanes=(r,keep=new Set())=>{const evs=[],ever=new Set(r.members.map(m=>m.name))
  const next=(a,b)=>{const lo=Math.min(a,b),hi=Math.max(a,b);return!Object.values(pos).some(v=>v>lo&&v<hi)};
 
  evs.forEach(([t,k,n],i)=>{
-  if(k===1&&pos[n]==null){const s=first&&ever>1?-1:(()=>{const used=new Set(Object.values(pos));for(const q of[0,1,2,3,4,5,6,7,8,9,10,11,12,-1,-2,-3])if(!used.has(q))return q;return 13})();pos[n]=s;first=false}
+  if(k===1&&pos[n]==null){const s=first&&ever>1?-1:(()=>{const used=new Set([...Object.values(pos),...Object.values(last)]);for(const q of[0,1,2,3,4,5,6,7,8,9,10,11,12,-1,-2,-3])if(!used.has(q))return q;return 13})();pos[n]=s;first=false}
   else if(k===0&&pos[n]!=null){last[n]=pos[n];delete pos[n]}
   else if(k===2&&pos[n]!=null&&pos[n]!==0&&next(pos[n],0)){const o=Object.keys(pos).find(q=>pos[q]===0);if(o!=null){pos[o]=pos[n];pos[n]=0}}
   if(i===evs.length-1||evs[i+1][0]!==t)kf.push([t,{...pos}])});
