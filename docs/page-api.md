@@ -117,7 +117,7 @@ unsent, since the page cannot tell it from closing the tab.
 | `keys(person)` | `GET /api/people/words?person=` | | `{person, words: [12], digest, status, legacy, mine: [{machine, key}], theirs: [{machine, key}]}` |
 | `compare(person, digest)` | `POST /api/people/compare` | `{person, digest}` | `{confirm}`: the window shows the same words |
 | `forget(person)` | `POST /api/people/forget` | `{person}` | `{said}` |
-| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, together: [[from, to]], with?}]}` |
+| `days()` | `GET /api/team/days` | | `{now, from, keep_days, cut, sessions: [{id, person, machine, agent, label, start, end, last_at, project, runs: [[from, to]], together: [[from, to]], with?}]}` |
 
 The Team drawing reads `days()` for each person's 13 days before today (a bead per session, cut into days on the
 browser's clock, a session across midnight in both days) and the stretches you were in one session together (a line
@@ -265,7 +265,7 @@ the same request (refused: two steps). Admins, people and computers not in yet (
 | `fix(id)` | `POST /api/health/repair` | `{repairs: [id]}` | `{said}` or `{confirm}` |
 | `relay(relay, end_live)` | `POST /api/relay` (+ `relay` **relay**) | `{url, relay, end_live}` | `{confirm}`, then a restart |
 | `relayTest(url)` | `POST /api/relay/test` **relay** | `{url}` | `{ok, answered, serves, said, url, key, why}`: it changes nothing, so no window |
-| `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, session, person, where, repo, tool, summary, asked_here, answer, by, note, answered_at}]}` |
+| `approvals(days)` | `GET /api/record/rows?days=` | | `{count, since, from, cut, rows: [{id, at, session, person, where, repo, tool, summary, whole, asked_here, answer, by, note, answered_at}]}` |
 | `approvalsExport(redact)` | `GET /api/record(?redact=1)` | | the bundle `huddle approvals export` writes; the page saves it as a file |
 | `approvalsCheck(copy)` | `POST /api/record/check` | `{copy, strict}` | `{report: {ok, rows, checked_since, failures, warnings, counts, team, allows, guest_turns}, held_to_this_team, person, machine, machine_name, exported_at, commands_left_out}` (see "Rights and checks") |
 | `licence()` | `GET /api/licence` | | `{text}` |

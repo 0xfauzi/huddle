@@ -112,7 +112,11 @@ G.young=(M,nowX,tiny,full)=>{const HOUR=3600000,now=M.now,m0=K.midnight(now),sta
   /* the first day from the hour the team began (the prototype's: 14:00 for a team begun at 14:18) */
   let a=first?Math.floor(start/HOUR)*HOUR:d+8*HOUR;for(const p of M.people)for(const r of p.hist||[])for(const[f]of r||[])if(f>=d&&f<a&&f>=start)a=Math.floor(f/HOUR)*HOUR;
   if(today&&evs.length&&some){const e=Math.min(...evs);if(e<a)a=Math.floor(e/HOUR)*HOUR;if(e-a>(now-a)*.16)a=Math.max(a,K.lead(e,now,K.TODAY))}
-  const b=today?now:d+24*HOUR;segs.push([Math.min(a,b-(today?K.TODAY:10000)),b])}/* (today never shorter than twenty minutes, as ?p9=team-first: DECISIONS 19) */
+  /* a day before today ends an hour after its last known moment, never at a midnight nobody saw: a session of eight
+     minutes at 00:49, and both computers off after it, is eight minutes on the drawing, not a dot at one end of an
+     empty day (DECISIONS 36) */
+  let e=null;for(const p of M.people){if(p.joined>=d&&p.joined<d+24*HOUR)e=Math.max(e??0,p.joined);for(const r of[...(p.hist||[]),...(p.tog||[])])for(const[,t]of r||[])if(t>=d&&t<d+24*HOUR)e=Math.max(e??0,t)}
+  const b=today?now:e==null?d+24*HOUR:Math.min(d+24*HOUR,Math.max(a+2*HOUR,Math.ceil(e/HOUR)*HOUR+HOUR));segs.push([Math.min(a,b-(today?K.TODAY:10000)),b])}/* (today never shorter than twenty minutes, as ?p9=team-first: DECISIONS 19) */
  const GAP=tiny?16:26,room=nowX-GAP*(segs.length-1),tl=segs.length-1,Ht=segs[tl][1]-segs[tl][0],Hp=segs.slice(0,tl).reduce((v,[a,b])=>v+(b-a),0);
  const wT=tl?room-Math.min(full,room*.4):room,ks=segs.map((_,i)=>i===tl?wT/Ht:(room-wT)/Hp),xs=[];let x=0;segs.forEach(([a,b],i)=>{xs.push(x);x+=(b-a)*ks[i]+GAP});
  const gaps=xs.slice(1).map(v=>v-GAP/2),k=ks[tl];

@@ -41,6 +41,9 @@ impl Daemon {
             if let Some((request, input, here)) = asked {
                 let r = &request.body;
                 let summary = input.as_deref().map(|i| super::super::approvals::summary(&r.tool, i));
+                // the whole call, as the approver was shown it (a command cut at 80 characters says less than was
+                // allowed or refused)
+                let whole = input.as_deref().map(|i| super::super::approvals::whole(&r.tool, i));
                 at_of.insert(r.id.clone(), out.len());
                 out.push(json!({
                     "id": r.id,
@@ -52,6 +55,7 @@ impl Daemon {
                     "tool": r.tool,
                     "agent": r.agent,
                     "summary": summary,
+                    "whole": whole,
                     "asked_here": here,
                     "answer": null,
                     "by": null,

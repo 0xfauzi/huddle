@@ -783,7 +783,7 @@ const PU={pick:null,step:null,repo:null,lo:null,loErr:null,said:null,addRepo:fal
 let PUfor=null,PUside=null;
 R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; once that one has ended, the page shows another */
  const sp=C.side()?.p9;if(sp&&sp!==P.name)P={...P,name:sp};
- const p=o.proj(P.name)||(PU.ended&&PU.ended.name===P.name?PU.ended:null),out=[],me=C.me();
+ let p=o.proj(P.name)||(PU.ended&&PU.ended.name===P.name?PU.ended:null);const out=[],me=C.me();
  /* read the project afresh each time its panel opens: a change made from another computer shows */
  if(PUside!==C.side()){PUside=C.side();queueMicrotask(()=>o.refresh())}
  if(PUfor!==P.name){Object.assign(PU,{pick:null,step:null,repo:null,lo:null,said:null,addRepo:false,typed:'',adding:null});PUfor=P.name}
@@ -791,6 +791,8 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
  /* done (a repository out, the project ended): the keyboard starts again from the panel's heading, once it is drawn anew */
  if(PU.headNext&&Date.now()-PU.headNext<3000)requestAnimationFrame(()=>{const a=document.activeElement;if(!a||a===document.body)C.$('#side h2,#side9 h2')?.focus()});
  if(!p){out.push(D.say(o.error()||'Reading the project\u2026','m'));return out}
+ /* someone taken out of the team is in none of its projects any more, whatever the project's own list still holds */
+ {const gone=new Set((ui.T?.people||[]).filter(q=>q.removed).map(q=>q.name));if(p.people.some(n=>gone.has(n)))p={...p,people:p.people.filter(n=>!gone.has(n)),admins:p.admins.filter(n=>!gone.has(n))}}
  const ended=PU.ended&&PU.ended.name===P.name,own=p.owner===me,can=!ended&&(own||p.admins.includes(me)),others=p.people.filter(x=>x!==me);
  const made=p.created_at||HUD.screens.day?.madeAt?.(P.name),fresh=own&&made&&Date.now()-made<10*60000;
  out.push(h('p',{cls:'as'+(fresh&&!ended?' as9new':'')},ended?`You ended it at ${hm(PU.ended.at)}.`:own?(p.admins.filter(a=>a!==me).length?`Yours. ${C.list(p.admins.filter(a=>a!==me))} may change it too.`:fresh?'Yours. Made just now.':'Yours.'):can?`${p.owner}\u2019s. You may change it.`:`${p.owner}\u2019s. Only ${C.list([p.owner,...p.admins.filter(a=>a!==p.owner)])} may change it.`));
@@ -812,10 +814,14 @@ R.project=(P,sm,o)=>{/* the panel is for the project the side was opened for; on
   info.append(h('p',{cls:'say'},pk===me?(own?`You own ${P.name}.`:adm?`You may change ${P.name}.`:`You see the sessions of ${P.name} and can write to them.`):pk===p.owner?`${pk} owns ${P.name}.`:adm?`${pk} may change the project.`:`${pk} sees the sessions of ${P.name} and can write to them.`,' ',
    can&&pk!==me&&pk!==p.owner&&adm&&!cdA?D.lnk('Take that back',async()=>{const r=await D.ask('rpadm:'+pk,API.projectAdmin(P.name,pk,false));if(r.ok){PU.said={who:pk,t:`${pk} may no longer change ${P.name}.`};reload()}}):null,
    can&&pk!==me&&pk!==p.owner&&!adm?D.lnk(`Take ${pk} out`,async()=>{const r=await D.ask('rprm:'+pk,API.projectRemove(P.name,pk));if(r.ok){PU.pick=null;PU.said={who:pk,t:`${pk} is out of ${P.name}.`};reload()}}):null));
+  /* and what they may do in the sessions of this project now, given by you or to you (Team > their name says it too) */
+  {const gs=(ui.A?.grants||[]).filter(g=>g.state==='live'&&g.project===P.name&&(pk===me?g.grantee===me:(g.grantor===me&&g.grantee===pk)||(g.grantee===me&&g.grantor===pk)));
+   if(gs.length)info.append(h('ul',{cls:'l9 rg-pk'},gs.map(g=>h('li',{},h('span',{},R.sentence(g,me))))));
+   else if(pk!==me)info.append(D.say(`${pk} may not watch, approve in or drive your sessions here, nor you theirs.`,'m'))}
   if(PU.said&&PU.said.who===pk)info.append(D.done(PU.said.t));
   if(can&&pk!==me&&pk!==p.owner&&!adm)info.append(cdA?D.wcode(cdA.code,`${pk} could then add people, take out repositories and loosen the rules.`,()=>D.hide('rpadm:'+pk)):D.row(D.lnk('Let them change the project',async()=>{const r=await ask('rpadm:'+pk,API.projectAdmin(P.name,pk,true),async()=>{await o.refresh();const q=o.proj(P.name);if(q&&q.admins.includes(pk))PU.said={who:pk,t:`${pk} may change ${P.name} now.`};C.redraw()});if(r.ok&&!r.confirm)reload()})))}
  else if(PU.said&&PU.said.who&&!p.people.includes(PU.said.who))out.push(D.done(PU.said.t));
- if(!ended&&!adding)out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. Huddle asks in its window first.`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
+ if(!ended&&!adding&&!(pk&&p.people.includes(pk)))out.push(D.say(can&&outside.length&&!others.length?`Press a name to add that person. They see the sessions of ${P.name} and can write to them. Huddle asks in its window first.`:can&&outside.length?'Press a name to see what that person may do here, or a grey one to add them.':'Press a name to see what that person may do here.','m'));
  /* repositories */
  out.push(h('h3',{cls:'h9'},'Repositories'));
  const repoOut=PU.said&&PU.said.repo;
