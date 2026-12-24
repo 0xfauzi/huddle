@@ -1379,3 +1379,5 @@ textarea.f9{resize:none;overflow:hidden;min-height:0;display:block;white-space:p
 #map.days9:not(.tiny) .ask{padding-top:44px}
 /* (live lane) the lens over the long past says a prompt in four lines at most: a long one stood the height of the screen at 720 */
 #lens b{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* back lane, last round: why the wheel came back, and the words under the names, break a long path or command anywhere rather than run past the page */
+.drove,.drove p,.x9s{overflow-wrap:anywhere}

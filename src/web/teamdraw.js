@@ -124,7 +124,7 @@ G.yaxis=(ax,c,tiny)=>{const{h}=C,placed=[],m0=K.midnight(c.now);
  const wd=t=>t.length*(/\d/.test(t)?7.6:8.6)+4;lab(c.nowX,hm(c.now),'now',wd('00:00'));
  c.segs.forEach(([a,b],i)=>{const d=K.midnight(a),n=Math.round((m0-d)/86400000),t=n===0?'Today':n===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long'});lab(c.xs[i],t,'st',wd(t))});
  c.segs.forEach(([a,b],i)=>{const pxh=c.ks[i]*3600000,st=pxh<(tiny?40:56)&&pxh*.5<(tiny?64:112)?2*3600000:c.some?K.step(pxh,tiny,15):3600000,o0=new Date(a).getTimezoneOffset()*60000;
-  for(let t=Math.ceil((a-o0)/st)*st+o0;t<b;t+=st){const x=c.X(t);if(t-a<Math.min(3600000*.6,(b-a)*.12)||c.nowX-x<(tiny?34:52)||hm(t)===hm(c.now))continue;lab(x,hm(t),'',wd('00:00'))}})};
+  for(let t=Math.ceil((a-o0)/st)*st+o0;t<b;t+=st){const x=c.X(t);if(t-a<Math.min(3600000*.6,(b-a)*.12)||c.nowX-x<(tiny?34:52)||c.now-t<st*.5&&c.nowX-x<140||hm(t)===hm(c.now))continue;lab(x,hm(t),'',wd('00:00'))}})};
 G.shown=new Set();/* the newcomers whose thread has been drawn in */
 G.draw=(M,o)=>{
  const Wd=o.width,narrow=o.narrow,tiny=o.tiny,me=C.me(),by=Object.fromEntries(M.people.map(p=>[p.name,p])),big=M.people.length>BIG;
@@ -349,7 +349,12 @@ G.draw=(M,o)=>{
  if(!tiny)for(const id in R){const{r,B,members}=R[id],x=X(r.start),on=members.filter(m=>m.from<nowX),hn=on.some(m=>m.name===r.host)?r.host:on[0]?.name;if(hn==null)continue;const yy=B.laneY(hn,x+1);/* (the host may have no row here: taken out, or not shown; a clock set back may put the session after now) */const e=sesLab(r,x,yy-BG/2-(narrow?24:50),true);e.dataset.bot=yy-BG/2-(narrow?3:5)-lineGap(r)}
  /* (an ended session's words may run on over its hair, up to where the same person's next session begins) */
  /* (a session followed closely on the same strand by another of the same name is named once, by the later) */
- if(!tiny)for(const n of rows){const p=by[n];for(const s of p.solos){if(p.solos.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...p.solos.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&p.solos.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
+ /* (sessions of one person that run at the same time lie on one strand: one name for them, which says both and where
+    each runs, never two names run together as if one) */
+ const atOnce=L=>{const out=[];for(const s of L){const q=out.at(-1);if(q&&s.start<(q.end??M.now)){q.all.push(s);q.end=q.end==null||s.end==null?null:Math.max(q.end,s.end)}else out.push({...s,all:[s]})}
+  return out.map(g=>{if(g.all.length<2)return g.all[0];const ls=[...new Set(g.all.map(x=>x.label))],ms=[...new Set(g.all.map(x=>x.machine).filter(Boolean))],last=g.all.reduce((a,b)=>b.start>a.start?b:a);
+   return{...g,id:last.id,label:ls.length>1?C.list(ls):`two ${ls[0]} sessions`,text:ms.length>1?`On ${C.list(ms)}.`:ms.length?`Both on ${ms[0]}.`:null}})};
+ if(!tiny)for(const n of rows){const p=by[n],sl=atOnce(p.solos);for(const s of sl){if(sl.some(q=>q!==s&&q.start>s.start&&q.label===s.label&&X(q.start)-X(s.end??M.now)<90))continue;s.nx=Math.min(...sl.filter(q=>q.start>s.start).map(q=>X(q.start)),1e9);if(s.nx>=1e9)s.nx=null;if(s.end!=null&&X(s.end)-X(s.start)<4&&sl.length>6)continue;/* my session now, when I share none: named as a shared session is, large over its band (the prototype's two friends) */
   if(n===me&&s.end==null&&!Object.values(R).some(({r})=>r.end==null)){const e=sesLab({...s,who:n},X(s.start),Y[n]-BG/2-(narrow?24:50),true);e.dataset.bot=Y[n]-BG/2-(narrow?3:5)-lineGap(s);continue}
   sesLab({...s,who:n},X(s.start),Y[n]-(narrow?22:27)-(n===me?BG/2-SW/2:0))}}
 
@@ -393,7 +398,9 @@ G.draw=(M,o)=>{
    if(lb.dataset.big&&sp){lb.style.maxWidth=Math.max(120,nowX-x0-8)+'px';const lh=parseFloat(getComputedStyle(sp).lineHeight);if(sp.offsetHeight>lh*1.5){lb.classList.add('lone');lb.dataset.bot=+lb.dataset.bot-lh}}/* (alone, the name keeps its height over the strand: the line's room stays air) */
    if(lb.dataset.big){for(const mw of[nowX-x0-8,420,320,240]){lb.style.maxWidth=Math.max(120,mw)+'px';lb.style.left=x0+'px';const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth;lb.style.top=y0+'px';
      const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true;break}}
-    if(!ok&&sp){sp.remove();const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth;lb.style.top=y0+'px';const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true}}}
+    if(!ok&&sp){sp.remove();const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth;lb.style.top=y0+'px';const x=scan(w,y0,y0+hh,x0);if(x!=null){lb.style.left=x+'px';ok=true}}
+    /* a session begun just before now: its name ends where now is, over the hair that leads to it */
+    if(!ok){const hh=lb.offsetHeight,y0=+lb.dataset.bot-hh,w=lb.offsetWidth,x=Math.min(x0,xe-w);if(x>=todayX0&&free(x-3,y0,x+w+3,y0+hh)){lb.style.left=x+'px';lb.style.top=y0+'px';ok=true}}}
    else{/* the box's last pixels are under the letters, so a strand's swell may touch them */const y0=r.top-sb.top,y1=r.bottom-sb.top-2;
     /* whole where it begins (or a little before, when a line crosses just after); else the name alone there; else
        the name just left of where it begins; else in the first clear stretch along the strand */

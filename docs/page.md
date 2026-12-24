@@ -66,7 +66,7 @@ As in the reference: columns are turns, rows are files; the request hangs from t
 
 ## What Huddle must keep for this page (the history step)
 Only on this person's own computer, only for sessions they host or take part in, for 30 days (a choice; one setting changes the number, 0 keeps nothing, one command deletes it now), files readable by this user only:
-- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered;
+- turns: who, when, prompt, the agent's last reply, tools used with worked or failed, requests and who answered, and for a guest's turn stopped when the wheel came back, why ("bob's computer stopped answering"), so that a later change of hands or a restart never puts another reason on it;
 - changed files and changed lines per turn, from git snapshots before and after the turn, with a separate index and object folder so that the person's repository is never changed. Measured earlier: 23 ms median in Huddle's own repository, 84 ms median with 50,000 files, 1.8 s the first time. Ignored files are not seen; what the person edits by hand during a turn is counted with the agent's changes: the page says "changed during this turn". Files the redaction rules hide stay hidden. No git repository: no lines, and the page says so.
 - messages to and from this person's own sessions, with their stage. Today the text is dropped after delivery or a day after reading: change README and DESIGN where they promise that.
 - Nothing kept here is ever sent to another computer because of this step. (Changed later, by the owner's decision: a guest who joins a live session gets its earlier turns kept here; see "Earlier turns of a guest" below.)
