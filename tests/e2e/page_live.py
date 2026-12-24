@@ -195,6 +195,13 @@ def part_live_session():
         P.click("bob", "Open", ms=30000)
         P.see("bob", "Your suggestion", ms=30000)
         P.check("bob joins again after his Huddle came back", True)
+        # he joins after alice took the wheel back: on both pages the strand ends with the wheel in her hands
+        time.sleep(4)
+        for w in ("alice", "bob"):
+            th = thick(P, w)
+            P.check(f"{w}'s page, bob in again after the take-back: the band ends in alice's colour, not bob's",
+                    th.get("end") not in (None, "-") and th.get("end") == th.get("Add_a_greeti") != th.get("List_the_fil"), th)
+            P.shot(w, f"after-takeback-{w}")
 
         # alice ends it, on the page
         P.click("alice", "End session")
