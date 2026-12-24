@@ -443,12 +443,11 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
   if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},D.lnk('This computer',()=>HUD.nav.place('computer')))));
   sec.append(ul)}
  Gr.place();mark();
- /* one filled button on the screen: while something waits for this person, it is the first wait's; every other button
-    on Team (Make a project with bob, the panel's) is outlined (DECISIONS 11); writing or reading what is held, the
-    panel's own button is that one */
+ /* one filled button on the screen: with a panel open, the panel's own step (it is what the person is doing, and the
+    rest of the page has stepped back); else the first wait's; every other button on Team is outlined (DECISIONS 11) */
  /* (and with nothing waiting, the first filled one of the page, the panel's when one is open: never two, as bob saw with
     Make a project with dana and with eli) */
- requestAnimationFrame(()=>{const first=WT9.length?ui.panel==='w9'||ui.panel==='h9'?C.$('#side9 button.k:not(.o)'):C.$('#team .tm-waits button.k:not(.o)'):ui.panel?C.$('#side9 button.k:not(.o)'):C.$('#team button.k:not(.o)');for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')});
+ requestAnimationFrame(()=>{const first=ui.panel&&C.$('#side9 button.k:not(.o)')||(WT9.length?C.$('#team .tm-waits button.k:not(.o)'):C.$('#team button.k:not(.o)'));for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')});
  ui.flash=null;ui.flashWho=null};
 /* find a person: everyone else steps back */
 function mark(tell){const q=ui.find.trim().toLowerCase();let n=0;for(const r of document.querySelectorAll('#team [data-who]')){const miss=!!q&&!r.dataset.who.toLowerCase().includes(q);r.classList.toggle('tm-miss',miss)}
