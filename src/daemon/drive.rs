@@ -1421,11 +1421,11 @@ mod tests {
     use super::super::confirm::{ConfirmText, DialogOutput};
     use super::super::joined::tests::*;
     use super::*;
+    use crate::locks::Mutex;
     use crate::{
         grant::GrantRevoke,
         proto::{ConfirmState, ConfirmStatus, Request},
     };
-    use std::sync::Mutex;
 
     fn sref(w: &World) -> SessionRef {
         SessionRef { session: w.id.clone(), repo: Some("acme/web".into()) }

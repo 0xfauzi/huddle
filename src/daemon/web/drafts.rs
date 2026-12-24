@@ -13,7 +13,7 @@ const MAX_DRAFTS: usize = 40;
 const MAX_TEXT: usize = 20_000;
 const KEEP_MS: i64 = 7 * 24 * 3600 * 1000;
 /// One read-change-write at a time.
-static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static LOCK: crate::locks::Mutex<()> = crate::locks::Mutex::new(());
 
 #[derive(Deserialize)]
 struct DraftBody {

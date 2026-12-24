@@ -1,13 +1,14 @@
 //! Optional aggregate analytics. The messaging path only try_sends bounded events;
 //! a separate thread owns its own SQLite database. No network, message text, files,
 //! addresses, repository names or peer identities enter this module.
+use crate::locks::Mutex;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicU64, Ordering},
         mpsc::{self, SyncSender},
     },

@@ -2,6 +2,7 @@
 //! (direct on the LAN or hole-punched over the internet, relayed over HTTPS otherwise). On it, a single stream
 //! of length-prefixed JSON frames carries team state, presence, messages and acks.
 
+use crate::locks::Mutex;
 use crate::{
     activity::{self, Cursor, Event, WireEvent},
     daemon::Daemon,
@@ -23,7 +24,7 @@ use std::{
     collections::{HashMap, HashSet},
     net::{Ipv4Addr, Ipv6Addr},
     sync::{
-        Arc, Mutex, Weak,
+        Arc, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},

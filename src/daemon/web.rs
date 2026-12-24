@@ -418,7 +418,7 @@ impl Drop for Busy {
 }
 
 /// Takes a connection off the list when its task ends, or is aborted.
-struct ConnGone(Arc<std::sync::Mutex<Conns>>, u64);
+struct ConnGone(Arc<crate::locks::Mutex<Conns>>, u64);
 
 impl Drop for ConnGone {
     fn drop(&mut self) {
@@ -1131,7 +1131,7 @@ impl Daemon {
             let dir = w.dir.clone().unwrap_or_else(|| crate::paths::home().join("live"));
             let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(PORT_FILE), port.to_string()));
         }
-        let conns = Arc::new(std::sync::Mutex::new(Conns::default()));
+        let conns = Arc::new(crate::locks::Mutex::new(Conns::default()));
         let d = self.clone();
         let accept = tokio::spawn(async move {
             loop {

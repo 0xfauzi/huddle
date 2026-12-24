@@ -811,9 +811,9 @@ async fn body_of(r: Response) -> Value {
 }
 
 /// The person at the screen: records each window's text and types what `typed` holds.
-fn at_screen(d: &Daemon) -> (Arc<std::sync::Mutex<String>>, Arc<std::sync::Mutex<Vec<String>>>) {
-    let typed = Arc::new(std::sync::Mutex::new(String::new()));
-    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+fn at_screen(d: &Daemon) -> (Arc<crate::locks::Mutex<String>>, Arc<crate::locks::Mutex<Vec<String>>>) {
+    let typed = Arc::new(crate::locks::Mutex::new(String::new()));
+    let seen = Arc::new(crate::locks::Mutex::new(Vec::new()));
     let (t, s) = (typed.clone(), seen.clone());
     *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
         s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));
@@ -1039,8 +1039,8 @@ async fn a_large_body_is_taken_only_by_the_record_check() {
 #[tokio::test]
 async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() {
     let w = crate::daemon::approvals::tests::world();
-    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let seen = Arc::new(crate::locks::Mutex::new(Vec::<String>::new()));
+    let typed = Arc::new(crate::locks::Mutex::new(String::new()));
     let (a, s, t) = (w.a.clone(), seen.clone(), typed.clone());
     *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
         s.lock().unwrap().push(c.body.clone());
@@ -1071,7 +1071,7 @@ async fn a_computer_that_joins_while_the_window_is_open_is_not_let_in_unnamed() 
 async fn rules_added_while_the_window_is_open_are_not_taken_away_unsaid() {
     let w = crate::daemon::approvals::tests::world();
     w.a.gate_set("api", &["writes".into()], &[], None).unwrap();
-    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let typed = Arc::new(crate::locks::Mutex::new(String::new()));
     let (a, t) = (w.a.clone(), typed.clone());
     *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |_c: &crate::daemon::confirm::ConfirmText| {
         // While the person reads the window, a terminal adds a rule.
@@ -1148,7 +1148,7 @@ async fn a_restart_now_is_not_mixed_with_a_change_that_waits_for_the_window() {
 #[tokio::test]
 async fn the_relay_window_has_no_runs_of_spaces() {
     let w = crate::daemon::approvals::tests::world();
-    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = Arc::new(crate::locks::Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
     *w.a.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &crate::daemon::confirm::ConfirmText| {
         s.lock().unwrap().push(c.body.clone());

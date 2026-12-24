@@ -24,6 +24,7 @@ use super::{
     live_codex::{self, Codex, Facts},
     log,
 };
+use crate::locks::Mutex;
 use crate::{
     CLI,
     grant::{Right, SessionRef},
@@ -40,7 +41,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 use tokio::sync::mpsc;
@@ -2851,11 +2852,20 @@ impl Daemon {
             }
         }
         // Ended sessions no view reads go after a while.
-        let mut l = self.live.lock().unwrap();
-        l.runs.retain(|_, r| {
-            let st = r.st.lock().unwrap();
-            st.ended.is_none_or(|e| !st.views.is_empty() || now() - e < ENDED_KEEP_MS)
-        });
+        // (A run's own lock is taken before the list of runs, never under it: going live holds the run's while it lists it.)
+        let runs: Vec<(String, Arc<Run>)> =
+            self.live.lock().unwrap().runs.iter().map(|(k, r)| (k.clone(), r.clone())).collect();
+        let over: HashSet<String> = runs
+            .into_iter()
+            .filter(|(_, r)| {
+                let st = r.st.lock().unwrap();
+                st.ended.is_some_and(|e| st.views.is_empty() && now() - e >= ENDED_KEEP_MS)
+            })
+            .map(|(k, _)| k)
+            .collect();
+        if !over.is_empty() {
+            self.live.lock().unwrap().runs.retain(|k, _| !over.contains(k));
+        }
     }
 
     /// An action on a live session: the host's (from the connection `conn`), or the guest's on this machine's join.
@@ -3824,7 +3834,7 @@ mod tests {
     use super::super::joined::tests::*;
     use super::*;
     use crate::net::Wire;
-    use std::{path::Path, sync::Mutex as StdMutex};
+    use std::path::Path;
 
     /// alice's web-1 live on a stand-in engine, her terminal (`HOST_CONN`) its bound view.
     async fn live(w: &World) -> Arc<Run> {
@@ -3842,7 +3852,7 @@ mod tests {
             from_now: false,
             fresh: false,
         };
-        let engine = Engine::Test(StdMutex::new(Vec::new()));
+        let engine = Engine::Test(Mutex::new(Vec::new()));
         let run =
             w.a.live_install(
                 None,
@@ -4677,7 +4687,7 @@ mod tests {
             confirmed: None,
             from_now: true,
             fresh: false,
-            engine: Engine::Test(StdMutex::new(Vec::new())),
+            engine: Engine::Test(Mutex::new(Vec::new())),
             st: Mutex::new(RunState { ended: None, ..Default::default() }),
         });
         w.a.live.lock().unwrap().runs.insert(w.id.clone(), run2);

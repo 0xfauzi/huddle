@@ -1048,6 +1048,7 @@ mod tests {
         assert_eq!(page_name("", "claude-code", Some("acme/api"), None, &[]), "Claude Code in api");
         assert_eq!(right_words(Right::WatchFull), "watch in full");
     }
+    use crate::locks::Mutex;
     use crate::{
         config::Config,
         git::GitInfo,
@@ -1055,7 +1056,6 @@ mod tests {
         proto::{ConfirmState, ConfirmStatus, SessionReg, Tier},
     };
     use iroh::SecretKey;
-    use std::sync::Mutex;
 
     /// alex's laptop (this daemon) and desk, bob's xps, carol's air; project api lists acme/api with alex and bob.
     struct World {
@@ -1086,8 +1086,8 @@ mod tests {
     #[tokio::test]
     async fn nobody_is_taken_out_without_the_window() {
         let w = world();
-        let typed = Arc::new(std::sync::Mutex::new(String::new()));
-        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let typed = Arc::new(crate::locks::Mutex::new(String::new()));
+        let seen = Arc::new(crate::locks::Mutex::new(Vec::new()));
         let (t, s) = (typed.clone(), seen.clone());
         *w.d.fake_dialog.lock().unwrap() = Some(Arc::new(move |c: &ConfirmText| {
             s.lock().unwrap().push(format!("{}\n{}", c.action, c.body));

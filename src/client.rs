@@ -1,6 +1,7 @@
 //! Connection to the local daemon, starting it if needed. Long-lived clients (`huddle mcp`) reconnect on their
 //! own and re-register their sessions, so a daemon restart is invisible to the agent.
 
+use crate::locks::Mutex;
 use crate::{ipc, paths, proto::*};
 use anyhow::{Result, anyhow, bail};
 use serde::de::DeserializeOwned;
@@ -9,7 +10,7 @@ use std::{
     collections::HashMap,
     process::{Command, Stdio},
     sync::{
-        Arc, Mutex, Weak,
+        Arc, Weak,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,

@@ -13,11 +13,12 @@
 
 use super::live_claude::Out;
 use crate::live::Answer;
+use crate::locks::Mutex;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};

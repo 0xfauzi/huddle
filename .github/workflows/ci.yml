@@ -55,3 +55,6 @@ jobs:
         if: success() || failure()
       - run: python3 tests/e2e/reconnect.py
         if: success() || failure()
+      # Two locks taken in opposite orders (src/locks.rs) can stop the daemon for good; a debug build writes them here.
+      - run: test ! -s target/lock-order.log || { cat target/lock-order.log; exit 1; }
+        if: success() || failure()

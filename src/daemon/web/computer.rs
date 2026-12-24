@@ -22,7 +22,7 @@ const AGENT_DAYS: i64 = 14;
 
 /// Where each daemon's health check for its page is while it runs (by the daemon's address, as one process may run
 /// more than one in tests): steps done, steps in all (0 while not yet known), and the question it is on.
-static CHECKING: std::sync::LazyLock<std::sync::Mutex<HashMap<usize, Step>>> =
+static CHECKING: std::sync::LazyLock<crate::locks::Mutex<HashMap<usize, Step>>> =
     std::sync::LazyLock::new(Default::default);
 
 /// Steps done, steps in all, and the question the check is on.

@@ -18,6 +18,7 @@
 //! Locks: `Keeper::db` is a leaf: nothing else is taken while it is held, so it can be taken under any other lock.
 
 use super::{Daemon, log};
+use crate::locks::Mutex;
 use crate::{
     activity::{self, Event},
     grant::Content,
@@ -30,7 +31,7 @@ use anyhow::{Result, anyhow, bail};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 
@@ -918,7 +919,7 @@ impl Daemon {
         hosted_ids.extend(self.remote_hosted_ids());
         let mut turns_ids: std::collections::HashSet<String> = self.live_run_ids().into_iter().collect();
         turns_ids.extend(self.remote_turns_only_ids());
-        let waits = self.remote_waits();
+        let (waits, waits_here) = (self.remote_waits(), self.approval_waits());
         let mut sessions = Vec::new();
         let bucket_ms = ((until.min(now) - since) / 96).max(60_000);
         let mut ids: Vec<(String, String)> = by_session.keys().cloned().collect();
@@ -1022,7 +1023,7 @@ impl Daemon {
                 waits: waits
                     .get(&id)
                     .cloned()
-                    .or_else(|| if person == self.person { self.approval_waits(&id) } else { None }),
+                    .or_else(|| if person == self.person { waits_here.get(&id).cloned() } else { None }),
                 line: status.map(|s| h::Line { kind: "status".into(), text: s }),
                 bucket_ms,
                 activity: activity.into_iter().collect(),

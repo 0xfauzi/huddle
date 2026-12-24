@@ -549,8 +549,8 @@ mod tests {
     }
 
     /// The person at bob's screen: chooses `allow` (with the code that `code` holds then) or refuse, with `note`.
-    fn at_the_screen(d: &Daemon, allow: bool, note: &str) -> Arc<std::sync::Mutex<String>> {
-        let code = Arc::new(std::sync::Mutex::new(String::new()));
+    fn at_the_screen(d: &Daemon, allow: bool, note: &str) -> Arc<crate::locks::Mutex<String>> {
+        let code = Arc::new(crate::locks::Mutex::new(String::new()));
         let (c, note) = (code.clone(), note.to_string());
         *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |_| super::super::confirm::DialogOutput::Chose {
             allow,

@@ -74,7 +74,7 @@ const EXPIRE_MS: u64 = 10 * 60 * 1000;
 /// the place of the one before on the screen (`--replace-id`), and the older notify-send is stopped. It is stopped
 /// with Huddle, too (`PR_SET_PDEATHSIG`), so none outlives a restart.
 #[cfg(all(unix, not(target_os = "macos")))]
-static WAITER: std::sync::Mutex<(u64, u32)> = std::sync::Mutex::new((0, 0));
+static WAITER: crate::locks::Mutex<(u64, u32)> = crate::locks::Mutex::new((0, 0));
 
 /// Shows a notification for the person, and does not wait for it. `pressed` runs when they press it, where the system
 /// says so (a Linux desktop whose notification server takes actions); on macOS and Windows a press is the system's

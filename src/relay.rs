@@ -15,6 +15,7 @@
 //! computer let in, refused or dropped (a short form of its id). Never anything that passes through it: that is
 //! encrypted end to end between the two computers, and the relay only forwards it.
 
+use crate::locks::Mutex;
 use crate::team::TeamState;
 use anyhow::{Result, anyhow, bail};
 use http_body_util::{BodyExt, Full, Limited};
@@ -38,7 +39,7 @@ use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
     num::NonZeroU32,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 use tokio::{net::TcpListener, sync::Notify};

@@ -25,6 +25,7 @@ mod invite;
 mod ipc;
 mod joined;
 mod live;
+mod locks;
 mod mcp;
 mod net;
 mod open;

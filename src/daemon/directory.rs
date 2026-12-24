@@ -218,6 +218,7 @@ impl Daemon {
 
         let hosting = self.hosting_ids();
         let runs = self.live_run_ids();
+        let mut waits = self.approval_waits();
         let mut g = self.inner.lock().unwrap();
         self.prune(&mut g);
         for l in g.live.values_mut() {
@@ -247,7 +248,7 @@ impl Daemon {
             if let Ok(Some((id, label))) = g.store.activity_ref(&l.reg.key) {
                 row.hosted = hosting.contains(&id);
                 row.turns_only = runs.contains(&id);
-                row.waits = self.approval_waits(&id);
+                row.waits = waits.remove(&id);
                 row.activity = Some(id);
                 row.label = Some(label).filter(|l| !l.is_empty());
             }

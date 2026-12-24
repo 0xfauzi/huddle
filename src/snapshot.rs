@@ -15,11 +15,12 @@
 //! (that file is in their `.git`, which is not read); a clean filter set up in the person's global git config (such
 //! as Git LFS) runs on the files it covers; a change the person makes by hand during a turn counts as the turn's.
 
+use crate::locks::Mutex;
 use anyhow::{Context, Result, anyhow, bail};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, Instant},
 };
 

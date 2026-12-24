@@ -3,6 +3,7 @@
 //! `crate::relay`, and DESIGN.md, "Huddle's own relay").
 
 use super::{Daemon, confirm::ConfirmText, log};
+use crate::locks::Mutex;
 use crate::{
     CLI,
     net::{self, Wire},
@@ -17,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::sync::{Notify, oneshot};

@@ -1174,7 +1174,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Tests that set `HUDDLE_CONFIRM_BIN` hold this.
-    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static ENV: crate::locks::Mutex<()> = crate::locks::Mutex::new(());
 
     fn daemon(answer: impl Fn(&ConfirmText) -> DialogOutput + Send + Sync + 'static) -> Arc<Daemon> {
         let d = Arc::new(super::super::test_daemon(Config::default()));
@@ -1204,7 +1204,7 @@ mod tests {
 
     #[tokio::test]
     async fn confirmed_only_with_the_code_from_the_terminal() {
-        let shown = Arc::new(std::sync::Mutex::new(String::new()));
+        let shown = Arc::new(crate::locks::Mutex::new(String::new()));
         let typed = shown.clone();
         let d = daemon(move |_| DialogOutput::Answered { confirm: true, typed: typed.lock().unwrap().clone() });
         let runs = Arc::new(AtomicUsize::new(0));
@@ -1277,7 +1277,7 @@ mod tests {
         let e = d.begin_confirm(text(), counting(&runs)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was recorded on ") && e.contains(&why), "{e}");
         assert!(e.contains("Today: run `huddle do it` on a computer of yours that has a screen"), "{e}");
-        let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let got = Arc::new(crate::locks::Mutex::new(Vec::new()));
         let e = d.begin_approval("R1".into(), approval_text(), 60, answering(&got)).unwrap_err().to_string();
         assert!(e.starts_with("Nothing was answered on ") && e.contains("`huddle approvals refuse R1`"), "{e}");
         assert_eq!(runs.load(Ordering::SeqCst), 0);
@@ -1300,7 +1300,7 @@ mod tests {
     async fn a_confirmed_window_does_not_count_toward_the_limit() {
         // Found in the two-person run: verify, a grant, going live and letting drive are four windows the person
         // confirms within minutes, and the fourth was refused.
-        let shown = Arc::new(std::sync::Mutex::new(String::new()));
+        let shown = Arc::new(crate::locks::Mutex::new(String::new()));
         let typed = shown.clone();
         let d = daemon(move |_| DialogOutput::Answered { confirm: true, typed: typed.lock().unwrap().clone() });
         let runs = Arc::new(AtomicUsize::new(0));
@@ -1440,7 +1440,7 @@ mod tests {
     }
 
     /// The `then` of an approval window for a test: keeps what it was given.
-    fn answering(got: &Arc<std::sync::Mutex<Vec<(Decision, String)>>>) -> ApprovalThen {
+    fn answering(got: &Arc<crate::locks::Mutex<Vec<(Decision, String)>>>) -> ApprovalThen {
         let got = got.clone();
         Box::new(move |_, d, note| {
             got.lock().unwrap().push((d, note));
@@ -1448,11 +1448,11 @@ mod tests {
         })
     }
 
-    type Got = Arc<std::sync::Mutex<Vec<(Decision, String)>>>;
+    type Got = Arc<crate::locks::Mutex<Vec<(Decision, String)>>>;
 
     #[tokio::test]
     async fn approval_allowed_only_with_the_code() {
-        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+        let typed = Arc::new(crate::locks::Mutex::new(String::new()));
         let t = typed.clone();
         let d =
             daemon(move |_| DialogOutput::Chose { allow: true, typed: t.lock().unwrap().clone(), note: "ok".into() });

@@ -2,6 +2,7 @@
 //! session's title (Claude Code's `ai-title`, Codex's thread name) and the task in progress on its own todo list
 //! (Claude Code's tasks or TodoWrite, Codex's update_plan, Gemini's write_todos, Cursor's todo_write).
 
+use crate::locks::Mutex;
 use crate::{agent, paths};
 use serde_json::Value;
 use std::{
@@ -9,7 +10,7 @@ use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::OnceLock,
     time::SystemTime,
 };
 

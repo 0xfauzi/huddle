@@ -288,8 +288,8 @@ mod tests {
     }
 
     /// The person at the screen, typing what `typed` holds when the window shows.
-    fn at_the_screen(d: &Daemon) -> Arc<std::sync::Mutex<String>> {
-        let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    fn at_the_screen(d: &Daemon) -> Arc<crate::locks::Mutex<String>> {
+        let typed = Arc::new(crate::locks::Mutex::new(String::new()));
         let t = typed.clone();
         *d.fake_dialog.lock().unwrap() = Some(Arc::new(move |_: &ConfirmText| {
             super::super::confirm::DialogOutput::Answered { confirm: true, typed: t.lock().unwrap().clone() }

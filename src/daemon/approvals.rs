@@ -590,22 +590,26 @@ impl Daemon {
         theirs.into_iter().map(|a| Wire::ApprovalAnswer { answer: Box::new(a) }).collect()
     }
 
-    /// The requests waiting for this person's answer, earliest deadline first, and this machine's requests waiting for
-    /// a teammate's.
-    /// Whom a request of the session `activity` waits for now, and until when: the people it was asked of (and those
-    /// it could not reach), told to the session's teammates in its presence so that each of them sees that it waits.
-    pub(super) fn approval_waits(&self, activity: &str) -> Option<crate::proto::SessionWaits> {
+    /// Whom a request of each session here waits for now, and until when: the people it was asked of (and those it could
+    /// not reach), told to the session's teammates in its presence so that each of them sees that it waits. By the
+    /// session's activity id; read before `inner` is locked, since an answer that comes takes `approvals`, then `inner`.
+    pub(super) fn approval_waits(&self) -> HashMap<String, crate::proto::SessionWaits> {
         let ap = self.approvals.lock().unwrap();
-        let o = ap
-            .outbound
-            .values()
-            .filter(|o| o.request.body.session == activity)
-            .min_by_key(|o| o.request.body.deadline)?;
-        let mut people = names(&o.sent);
-        people.extend(o.unsent.iter().filter(|p| !people.contains(p)).cloned().collect::<Vec<_>>());
-        Some(crate::proto::SessionWaits { people, until: o.request.body.deadline })
+        let mut all: HashMap<String, crate::proto::SessionWaits> = HashMap::new();
+        for o in ap.outbound.values() {
+            let r = &o.request.body;
+            if all.get(&r.session).is_some_and(|w| w.until <= r.deadline) {
+                continue;
+            }
+            let mut people = names(&o.sent);
+            people.extend(o.unsent.iter().filter(|p| !people.contains(p)).cloned().collect::<Vec<_>>());
+            all.insert(r.session.clone(), crate::proto::SessionWaits { people, until: r.deadline });
+        }
+        all
     }
 
+    /// The requests waiting for this person's answer, earliest deadline first, and this machine's requests waiting for
+    /// a teammate's.
     pub(super) fn approvals_list(&self) -> ApprovalsList {
         let team = self.team_state();
         let machine = |e: &EndpointId| {

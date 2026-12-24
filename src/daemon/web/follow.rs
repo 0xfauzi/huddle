@@ -31,6 +31,7 @@
 use super::super::log;
 use super::actions::{page_text, parse};
 use super::*;
+use crate::locks::Mutex;
 use crate::{
     grant::{self, Right, SessionRef},
     history as h,
@@ -38,7 +39,7 @@ use crate::{
     proto::{ActivityFilter, WatchCursor},
     util,
 };
-use std::{collections::BTreeMap, sync::Mutex};
+use std::collections::BTreeMap;
 
 /// The store key `live.rs` keeps the processes live sessions started under (`RUNNING_KEY` there).
 const RUNNING_KEY: &str = "live_running";

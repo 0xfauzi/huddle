@@ -50,6 +50,7 @@ pub(crate) use confirm::window_program;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use notify::markup;
 
+use crate::locks::Mutex;
 use crate::{
     config::Config,
     git::{self, GitInfo},
@@ -66,7 +67,7 @@ use iroh::SecretKey;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, RwLock},
     time::{Duration, Instant},
 };
 use tokio::{
