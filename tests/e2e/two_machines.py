@@ -485,7 +485,7 @@ check("notify: the message also pops up on the person's screen", "shown to alex 
 out = cli("alice", "send", f"alex/{claude_name}", "--notify", "and from the terminal (e2e test, ignore)")
 log = [x for x in (until_shown("alex", "from the terminal")).splitlines() if x.strip()]
 check("…naming who asks and what, two that come together in one pop-up",
-      len(log) == 1 and "agent wrote to you: can you approve the deploy?" in log[0] and re.search(r"alice wrote to you(, two times)?: and from the terminal", log[0]), log)
+      len(log) == 1 and "agent wrote to you: can you approve the deploy?" in log[0] and re.search(r"alice wrote to you(, two times)?: and from the terminal", log[0]) is not None, log)
 out = codex.tool("send_message", {"to": "alex", "message": "x", "notify": True}, meta)
 check("a teammate's pop-up goes with what is written to them", "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": "alice", "message": "need your ok (e2e test, ignore)", "notify": True}, meta)

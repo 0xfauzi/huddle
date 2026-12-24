@@ -566,6 +566,10 @@ async function computerScreens() {
   await press(al, 'The record of approvals');
   await expectText(al, 'made wait for an approver', 'record');
   await audit(al, 'computer-record');
+  // how far back it shows: a record older than two days (a record begun today offers no choice)
+  await press(al, /^Showing: today and yesterday/);
+  await press(al, 'this week', { exact: true, wait: 900 });
+  await expectText(al, 'Showing this week', 'record-this-week');
   await press(al, 'Check a copy someone sent you');
   const tmp = path.join(require('os').tmpdir(), 'huddle-record-check.json'); fs.writeFileSync(tmp, '{"a":1}');
   await al.locator('#rec9f').setInputFiles(tmp); await sleep(700);

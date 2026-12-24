@@ -524,6 +524,13 @@ def tour(P, before=None):
         P.check(f"{key}: {walk}", ok, f"{why}\n{t[:1500]}")
     # rows done by another script's part: the part is there, and it clicks through the page
     for line in open(os.path.join(ROOT, "docs", "page-coverage.md")):
+        h = re.search(r"\| harness:(\w+) \|\s*$", line)
+        if h:
+            src = text_of(os.path.join(ROOT, "tests", "web", "run.js")) or ""
+            body = re.search(rf"^async function {h.group(1)}\(.*?(?=^async function |\Z)", src, re.S | re.M)
+            P.check(f"{line.split('|')[1].strip()}: harness:{h.group(1)} clicks through the page",
+                    body and "await press(" in body.group(0), h.group(0))
+            continue
         m = re.search(r"\| e2e:(\w+) (\w+) \|\s*$", line)
         if not m:
             continue

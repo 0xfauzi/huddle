@@ -639,6 +639,11 @@ try:
         B.ok("click", "bob", sel="#send")
         check(f"bob's {bad.split()[0]} is refused beside the box", B.wait("bob", "!!document.querySelector('#no-send')", 5),
               B.js("bob", "document.body.innerText.slice(0,600)"))
+        # a redraw (they come often while the agent works) does not take the reason away; typing does (the next one)
+        B.js("bob", "dispatchEvent(new Event('resize'))")
+        time.sleep(0.6)
+        check(f"and why {bad.split()[0]} was refused stays through a redraw", B.js("bob", "!!document.querySelector('#no-send')"),
+              B.js("bob", "document.querySelector('#next')?.innerText"))
     B.ok("type", "bob", sel="#msg", text=f"RUN: echo '{XSS}' > src/out.txt")
     B.ok("click", "bob", sel="#send")
     check("bob's suggestion, with markup, waits on alice's page as text",
