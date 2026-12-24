@@ -1297,8 +1297,70 @@ def part_names():
     return W
 
 
+def part_last():
+    """The last fix round, on three real daemons (page_rights.world): who may do what names every right of the person
+    named first and draws a right taken back at once on a lane of its own, its words before it; the person panel names
+    each session someone runs; and when alice takes carol out, bob reads that alice took her out."""
+    import page_rights as PR
+    P = PR.world("teamlast", {"alice": "mbp", "bob": "xps", "carol": "devbox"})
+    try:
+        for right in ("approve", "watch-full"):
+            PR.window(P, "alice", PR.api(P, "alice", "grant", "bob", right, "api", 60))
+        PR.window(P, "alice", PR.api(P, "alice", "grant", "bob", "drive", "api", 60))
+        drv = [g for g in (PR.api(P, "alice", "access").get("v") or {}).get("grants", [])
+               if g.get("right") == "drive" and g.get("state") == "live"]
+        if drv:
+            PR.api(P, "alice", "revoke", drv[0]["id"])
+        P.B("eval", "alice", js="HUD.nav.place('rights')")
+        time.sleep(3)
+        t = P.text("alice")
+        P.check("who may do what: the headline names both live rights of bob, beside 'Take back all 2'",
+                re.search(r"bob may approve commands in [^.]*and watch [^.]*until \d\d:\d\d\.", t) is not None
+                and "Take back all 2" in t, t[:600])
+        g = P.B("eval", "alice", js=r"""(()=>{const th=[...document.querySelectorAll('#rights .rg-th')].map(e=>[e.classList.contains('old'),e.getBBox().y]);
+          const old=th.find(x=>x[0]),live=th.filter(x=>!x[0]).map(x=>x[1]);
+          const ax=[...document.querySelectorAll('#rights .tm-axis .tm-t:not(.now):not(.st)')].map(e=>[e.textContent,e.getBoundingClientRect()]).filter(x=>/^\d\d:\d\d$/.test(x[0]));
+          const px=ax.map(([t,r])=>[+t.slice(0,2)*60+ +t.slice(3),r.left+r.width/2]),pace=px.slice(1).map((q,i)=>(q[1]-px[i][1])/(q[0]-px[i][0]));
+          const bef=document.querySelector('#rights .rg-bef'),yOf=re=>{const e=[...document.querySelectorAll('#rights button,#rights span')].find(x=>re.test(x.textContent)&&!x.closest('.rg-bef'));return e?e.getBoundingClientRect().top:null};
+          return {old:bef?bef.getBoundingClientRect().top:null,live:[yOf(/^approve in /),yOf(/^watch /)],pace,bef:bef?bef.textContent:null}})()""").get("value") or {}
+        P.check("who may do what: the right taken back at once lies nearest the strand, under the live ones",
+                g.get("old") is not None and all(y is not None and g["old"] > y for y in g.get("live") or [None]), json.dumps(g))
+        P.check("who may do what: its words stand before it, with its name", "taken back" in (g.get("bef") or ""), json.dumps(g))
+        pc = g.get("pace") or []
+        P.check("who may do what: a minute is as wide before now as after", len(pc) >= 2 and max(pc) - min(pc) < 0.6,
+                json.dumps(pc))
+        # carol taken out by alice: bob reads who did it
+        P.B("eval", "alice", js="HUD.nav.place('team')")
+        time.sleep(2)
+        P.B("eval", "alice", js="document.querySelector('button.nm[data-k=\"nm:carol\"]').click()")
+        P.click("alice", "Take carol out of acme")
+        P.click("alice", "Take carol out")
+        P.confirm("alice")
+        time.sleep(5)
+        P.B("close", "bob")
+        P.open_huddle("bob")
+        P.do("bob", "click", text="Team", exact=True)
+        until(lambda: "out of acme" in P.text("bob"), 30)
+        t = P.text("bob")
+        P.check("bob reads that alice took carol out, in the headline and in carol's row",
+                "where alice took carol out" in t and "taken out by alice" in t, t[:800])
+        P.shot("bob", "last-bob-carol-out")
+        P.B("close", "alice")
+        P.open_huddle("alice")
+        P.do("alice", "click", text="Team", exact=True)
+        until(lambda: "out of acme" in P.text("alice"), 30)
+        t = P.text("alice")
+        P.check("alice reads that she took carol out", "where you took carol out" in t and "taken out by you" in t, t[:800])
+    except Exception as e:
+        P.check(f"part ran to the end ({type(e).__name__}: {e})", False, traceback.format_exc()[-1500:])
+    finally:
+        P.finish()
+    return P
+
+
 PARTS = {"computer": part_computer, "relay": part_relay, "nowindow": part_nowindow, "evening": part_evening, "five": part_five, "evening5": part_evening5,
-         "night": part_night, "names": part_names, "small": part_small}
+         "night": part_night, "names": part_names, "small": part_small,
+         "last": part_last}
 
 
 if __name__ == "__main__":
