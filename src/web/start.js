@@ -496,7 +496,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  /* one more of your own computers starts just above your own row, wherever that is, and crosses nobody's */
  const own=second&&comes?ps.indexOf(meP):0,evW=comes&&!(own>0)?(narrow||!here.by_machine?here.name.length*8:(here.name.length+here.by_machine.length+18)*6.4):0,clear=comes&&!(own>0)?xa-12-evW-30:1e9;
  /* the clock */
- let X,gapX=null;const L=[[nowX,C.hm(now),'now']];
+ let X,gapX=null,tS=null;const L=[[nowX,C.hm(now),'now']];
  if(long){const TW=tiny?60:narrow?100:150,tx0=nowX-TW,todayEv=all.filter(ms=>ms>=mid0);
   const tA=Math.max(mid0,Math.min(mid0+8*36e5,now-36e5,...todayEv)),xd1=tx0-(narrow?12:22);
   const XD=ms=>x0+Math.max(0,ms-t0)/Math.max(1,tA-t0)*(xd1-x0),XT=ms=>tx0+(ms-tA)/Math.max(1,now-tA)*TW;
@@ -506,11 +506,15 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
   for(let k=1;;k++){const ms=new Date(d0).setDate(new Date(d0).getDate()+k*step);if(ms>=tA)break;const x=XD(ms);if(x<Math.min(clear,tx0-(narrow?60:90)))L.push([x,date(ms)])}}
  else{/* a young team: the clock runs from just before the first join to now, whatever that is, so a team of a
      few seconds fills the width as a team of a few hours does. The first label is the first join itself. */
-  /* the clock starts just before the first join, however young the team: a team of a few seconds starts its line at the left edge too */const span=Math.max(1000,now-t0),tA=t0-span*.06;X=ms=>x0+(Math.max(tA,ms)-tA)/(now-tA)*(nowX-x0);
-  if(C.hm(t0)!==C.hm(now))L.push([X(t0),C.hm(t0),'st']);const tz=new Date(t0).getTimezoneOffset()*60000,M=60000;
-  const step=[1,2,5,10,15,20,30,60,120,180,240,360,720].find(s=>(nowX-x0)*s*M/(now-tA)>=(narrow?80:110))||720;
-  const room=narrow?76:90;for(let ms=Math.ceil((t0-tz+1)/(step*M))*step*M+tz;ms<now;ms+=step*M){const l=new Date(ms),mn=!l.getHours()&&!l.getMinutes(),x=X(ms),tx=mn?date(ms):C.hm(ms);
-   if(x-X(t0)>room&&nowX-x>room&&tx!==C.hm(now)&&tx!==C.hm(t0))L.push([x,tx])}}
+  /* the clock starts just before the first join, however young the team: a team of a few seconds starts its line at the left edge too */const span=Math.max(1000,now-t0);let tA=t0-span*.06;
+  const tz=new Date(t0).getTimezoneOffset()*60000,M=60000,step=[1,2,5,10,15,20,30,60,120,180,240,360,720].find(s=>(nowX-x0)*s*M/(now-tA)>=(narrow?80:110))||720;
+  /* the clock is one scale: every time written stands at that time (a 22:55 written where it is really 22:55:40,
+     beside a 22:56, makes the minutes look unequal). So it starts on a whole minute of its step where that costs
+     little width, and is written there; else its start is not written, and the ticks and now carry the clock */
+  const g=Math.floor((t0-tz)/(step*M))*step*M+tz,onGrid=t0-g<=span*.5;if(onGrid)tA=Math.min(tA,g);tS=tA;X=ms=>x0+(Math.max(tA,ms)-tA)/(now-tA)*(nowX-x0);
+  const room=narrow?76:90,ticks=[];for(let ms=Math.ceil((t0-tz+1)/(step*M))*step*M+tz;ms<now;ms+=step*M){const l=new Date(ms),mn=!l.getHours()&&!l.getMinutes(),x=X(ms),tx=mn?date(ms):C.hm(ms);
+   if(x-X(onGrid?g:t0)>room&&nowX-x>room&&tx!==C.hm(now)&&tx!==C.hm(onGrid?g:t0))ticks.push([x,tx])}
+  if(onGrid&&C.hm(g)!==C.hm(now))L.push([X(g),C.hm(g),'st']);L.push(...ticks)}
  /* the rows */
  /* few people get the room of the prototype's five: rows further apart (at most twice), so two people fill the screen as five do */
  const n=ps.length,few=n<=2,P0=narrow?58:66,P=n<5?Math.min(2*P0,Math.round(P0*4/Math.max(1,n-1))):n<=8?P0:Math.max(tiny?50:44,Math.round(P0*8/n)),ex0=few?(narrow?30:56):0,y0=(comes&&!(own>0)?(narrow?100:104):(narrow?50:54))+ex0,Y={};
@@ -518,6 +522,7 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  const SP=(k)=>few?Math.min(narrow?16:28,56/Math.max(1,k-1)):Math.min(narrow?5:6,k>1?24/(k-1):6),lastK=ps.length?lines(ps[ps.length-1]).length:1;
  ps.forEach((p,i)=>Y[p.name]=y0+i*P);const Hh=y0+(n-1)*P+(lastK-1)/2*SP(lastK)+(second?SP(lastK)+6:0)+(narrow?40:30);
  const ax=h('div',{cls:'tm-axis'});dw.append(ax);D.axis(ax,L,{y:4});
+ /* a young team's clock is one straight scale, from tS at x0 to now at nowX: written down, so that page_start.py holds the drawing to it */if(tS!=null)ax.dataset.scale=[tS,now,x0,nowX].join(' ');
  B.push(D.now(nowX,26,Hh));if(gapX!=null)B.push(D.gap(gapX,0,Hh));
  const gM=C.sv('g',{}),gT=C.sv('g',{}),YY={};let rings=0;
  for(const p of ps){const y=Y[p.name],ms=lines(p),k=ms.length,dim=second&&!p.me?.45:null,w=second&&!p.me?2.2:2.6,c=D.col(p.name),mx=nowX+(meetX-nowX)*.5;
@@ -531,17 +536,28 @@ function joinedTime(dw,svg,B,F,W,narrow){const t=ui.teamData,second=mineToo(),st
  /* you, now: from above, touching the computer that let you in, then settling on your row */
  let ev=null;
  if(comes){const c=D.col(meP.name),ya=inv&&YY[here.by_machine]!=null?YY[here.by_machine]:null,km=lines(meP).length,sp=SP(km);
-  /* one more of your computers: it comes in from above, so its line settles just above your others and runs with them into your name */const yr=second?Y[meP.name]-(km-1)/2*sp-(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=second||!inv?nowX-(narrow?14:24):/* it touches the strand of who let it in at the time it was let in, as the axis reads */Math.min(nowX-(narrow?6:10),Math.max(xa+(narrow?24:40),X(here.joined||now))),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,ya9=second?null:ya,yb=ya9??yr;
-  /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble */const dq=(xt-xa)*.55,late=!second&&inv&&nowX-xt<30,d=`M${xa} ${yt}C${xa+dq} ${yt} ${xt-dq} ${yb} ${xt} ${yb}${late?D.curve(xt,yb,meetX,yE,.55).replace(/^M[^C]*/,''):D.curve(xt,yb,nowX,yr,.55).replace(/^M[^C]*/,'')+`C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`}`;
+  /* one more of your computers: it comes in from above, so its line settles just above your others and runs with them into your name */const yr=second?Y[meP.name]-(km-1)/2*sp-(narrow?6:8):Y[meP.name],yE=second?Y[meP.name]:yr,xt=second||!inv?nowX-(narrow?14:24):/* it touches the strand of who let it in at the time it was let in, as the axis reads, wherever that is */Math.max(x0+2,Math.min(nowX-(narrow?6:10),X(here.joined||now))),yt=own>0?Y[meP.name]-Math.min(50,Math.round(P*.6)):y0-50-ex0,mx=nowX+(meetX-nowX)*.5,ya9=second?null:ya,yb=ya9??yr;
+  /* the words of the joint: measured, then where they stand decides where the strand comes in from. It comes in level
+     from the left of the joint (the prototype's run of about 100 px, at least 24); its words end before it. Where a
+     joint early on the clock leaves no room for them there, they stand after the joint, at the height it comes from */
+  const by=here.by_machine;ev=h('span',{cls:'jn-t',title:by?`${here.name} let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`:null},here.name,narrow||!by?null:h('span',{},` let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`));
+  /* measured in the page itself (the drawing is not in it yet), then put in the drawing */
+  document.body.append(ev);const ew=Math.ceil(ev.getBoundingClientRect().width)||evW;dw.append(ev);const run=narrow?56:100,lw=ew+14;let xa1=xa,evAt=null;
+  if(ya9!=null){const a=Math.max(x0,xt-run);xa1=Math.min(xt-24,Math.max(a,lw));
+   if(xa1<lw||xa1<x0){xa1=a;evAt=xt+14+ew<=nowX-8?{left:xt+14}:{right:W-xa1+12}}else evAt={right:W-xa1+12}}
+  else evAt={right:W-xa+12};
+  /* each curve leaves and arrives level, its pulls inside its own span, so a narrow screen gets no wobble; one that
+     must fall far in little width falls straight (D.fall) */const late=!second&&inv&&nowX-xt<30,xs=Math.min(nowX,xt+(narrow?64:110)),tail=p=>p.replace(/^M[^HC]*/,'');
+  /* after the touch it settles on its own row as it came in, then runs level to now as every computer's line does */
+  const d=`${D.fall(xa1,yt,xt,yb,.8)}${late?tail(D.curve(xt,yb,meetX,yE,.55)):tail(D.fall(xt,yb,xs,yr,.2))+(xs<nowX?`H${nowX}`:'')+`C${mx} ${yr} ${mx} ${yE} ${meetX} ${yE}`}`;
   /* the colour the joining screens gave this computer turns to yours once, strand, pin and touch together, as the
      strand comes in; a redraw meanwhile goes on from where the change is */
   const e=since(),c0=ui.joinCol&&ui.joinCol!==c&&!C.still.matches&&e<1100?ui.joinCol:null;
-  const yp=D.fibre(d,c0||c,3.4,{who:meP.name}),touch=ya9!=null?C.sv('circle',{cx:xt,cy:ya9,r:3.2,class:'jn-touch',style:`stroke:${c0||c}`}):null,pin=D.pin(xa,yt,meP.name,{r:3.2,col:c0||c});
+  const yp=D.fibre(d,c0||c,3.4,{who:meP.name}),touch=ya9!=null?C.sv('circle',{cx:xt,cy:ya9,r:3.2,class:'jn-touch',style:`stroke:${c0||c}`}):null,pin=D.pin(xa1,yt,meP.name,{r:3.2,col:c0||c});
   if(c0)requestAnimationFrame(()=>requestAnimationFrame(()=>{const dl=`${Math.round(350-since())}ms`;for(const[el,pr]of[[yp,'stroke'],[touch,'stroke'],[pin,'fill']])if(el){el.style.transition=`${pr} .45s ease`;el.style.transitionDelay=dl;el.style[pr]=c}}));
   gM.append(D.halo(d,8,30),inOnce(yp));
   /* (no dot where the strand comes in from above: that place is not a time; the touch is) */if(touch)gT.append(touch);else gT.append(pin);
-  const by=here.by_machine;ev=h('span',{cls:'jn-t',title:by?`${here.name} let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`:null},here.name,narrow||!by?null:h('span',{},` let in by ${ui.byWho||by} at ${C.hm(here.joined||now)}`));
-  dw.append(D.at(ev,null,yt-10,{right:W-xa+12}));ev.style.maxWidth=Math.max(60,xa-12)+'px'}
+  D.at(ev,evAt.left??null,yt-10,evAt);ev.style.maxWidth=Math.max(60,evAt.left!=null?nowX-8-evAt.left:W-evAt.right)+'px'}
  B.push(gM,gT);
  /* the names */
  for(const p of ps){const ms=p.machines,k=ms.length,away=ms.filter(m=>!m.online&&!m.here).length,mine=p.me,onl=mine||away<k;
