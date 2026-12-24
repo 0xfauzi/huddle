@@ -736,7 +736,7 @@ def part_live_close():
         P.see("alice", "It wants to run this", ms=30000)
         time.sleep(1)
         P.click("alice", "Do not allow")
-        P.see("alice", "fake reply to: <huddle-drive", ms=30000)
+        P.see("alice", "fake reply to: Show the shop", ms=30000)
         time.sleep(1)
         send(P, "bob", "Run the water test\nRUN: echo water_test ok")
         allow(P)
@@ -938,7 +938,7 @@ def part_live_end():
         for w in ("alice", "bob"):
             said = js(P, w, "[...document.querySelectorAll('.said')].map(e=>e.innerText).join(' | ')") or ""
             P.check(f"{w}'s What Claude said shows no frame of Huddle's (<huddle-drive>, <huddle-turn>)",
-                    "fake reply to:" in said and "huddle-drive" not in said and "huddle-turn" not in said
+                    "fake reply to: List the files" in said and "huddle-drive" not in said and "huddle-turn" not in said
                     and "huddle-" not in P.text(w), said[:600])
         P.shot("alice", "bob-drove-alice")
 

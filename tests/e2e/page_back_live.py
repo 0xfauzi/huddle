@@ -597,7 +597,7 @@ def part_rejoin():
         send(P, "bob", "From bob after the restart")
         # the stand-in answers the prompt as it reached it: in the drive frame bob's Huddle signed
         for w in ("alice", "bob"):
-            P.see(w, 'fake reply to: <huddle-drive from="bob"', ms=30000)
+            P.see(w, 'fake reply to: From bob after the restart', ms=30000)
             P.check(f"{w} sees bob's prompt as bob's turn", "bob" in body(P, w) and "From bob after the restart" in body(P, w),
                     body(P, w)[:1500])
         observe(P, "drove-again", n=1500)
@@ -640,7 +640,7 @@ def part_hostback():
         P.see("bob", "Suggest to alice", ms=30000)
         let_drive(P)
         send(P, "bob", "From bob in the session again")
-        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("alice", 'fake reply to: From bob in the session again', ms=30000)
         P.see("bob", "From bob in the session again", ms=30000)
         observe(P, "drove", n=1500)
         P.says_true("alice", "hostback")
@@ -705,7 +705,7 @@ def part_twogrants():
         P.check("no page says bob's right to drive ended", "right to drive ended" not in a + b, (a + b)[:2500])
         send(P, "bob", "Still driving")
         P.see("alice", "Still driving", ms=30000)
-        P.see("bob", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("bob", 'fake reply to: Still driving', ms=30000)
         time.sleep(1)
         P.click("alice", "Take back")
         time.sleep(3)
@@ -994,7 +994,7 @@ def part_morning():
         code = live_pair(P)
         let_drive(P)
         send(P, "bob", "Add a line to README")
-        P.see("alice", "fake reply to: <huddle-drive from=\"bob\"", ms=30000)
+        P.see("alice", "fake reply to: Add a line to README", ms=30000)
         P.click("alice", "Take back")
         time.sleep(2)
         for w in ("bob", "alice"):
@@ -1147,7 +1147,7 @@ def part_guestsleep(driving=False):
         live_pair(P)
         let_drive(P)
         send(P, "bob", "From bob before the sleep")
-        P.see("alice", 'fake reply to: <huddle-drive from="bob"', ms=30000)
+        P.see("alice", 'fake reply to: From bob before the sleep', ms=30000)
         if driving:
             send(P, "bob", "A long one from bob\nSLEEP: 60000")
             time.sleep(3)
