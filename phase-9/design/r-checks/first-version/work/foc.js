@@ -1,0 +1,10 @@
+const { chromium } = require('playwright'); const path = require('path');
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  const go = async s => { await p.goto('file://' + path.resolve('../proto/index.html') + '?clean=1&s=' + s); await p.waitForTimeout(300) };
+  const f = () => p.evaluate(() => { const e = document.activeElement; return e.tagName + ' ' + (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40) });
+  await go('hooks'); await p.getByRole('button', { name: 'Put them back' }).click(); console.log('press ->', await f());
+  await p.getByRole('button', { name: 'I typed it' }).click(); console.log('typed ->', await f());
+  await go('well'); await p.getByRole('button', { name: /The team.s relay/ }).click(); console.log('relay ->', await f());
+  await go('well'); await p.getByRole('button', { name: 'Leave acme' }).click(); console.log('leave ->', await f());
+  await go('well'); await p.getByRole('button', { name: 'Every check' }).click(); console.log('every ->', await f());
+  console.log('errors', errs.join('|')); await b.close() })();

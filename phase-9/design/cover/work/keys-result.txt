@@ -1,0 +1,31 @@
+tab order:
+  Team
+  Project
+  Session
+  Turn
+  File
+  Which days: Last week. Change
+  Of what: payments-api. Change
+  The week before
+  Copy it as text
+  Answer carol
+  Open Monday 14 December
+  Open Tuesday 15 December
+  Open Wednesday 16 December
+  Open Thursday 17 December
+  Open Friday 18 December
+  Open Saturday 19 December
+open lane -> focus: What retry-timeouts held | expanded: true
+  tab inside: Open the session
+escape -> focus: retry-timeouts, Make 409 final, and add a test that fails without the  | open: false
+open stitch -> focus: Two changes to one file | text: src/config.rsdana changed it on Tuesday 15 December at 14:02, in refund-emails.You changed
+escape -> focus: src/config.rs: changed by dana in refund-emails Tue 14:02, and by you 
+open question -> focus: A question between sessions
+follow: Following bob. | pressed: bob32 h 10
+follow again: Showing everyone.
+day: Opening Thursday 17 December. | Thursday 17 December, in payments-api
+back: Last week, 14 to 20 December, in payments-api
+copy: Copied: what it came to, as text. | Copied
+after 2 s: Copy it as text
+step: The week of 7 December, 7 to 13 December, in payments-api | Nobody worked in payments-api in the week of 7 December. This computer keeps only what came after Tuesday 14:20, and no session sent anything after that.
+errors: none

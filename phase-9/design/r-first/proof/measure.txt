@@ -1,0 +1,3 @@
+360 pictures measured, 0 with findings
+
+{"ink":740,"hitWhenMoved":true}

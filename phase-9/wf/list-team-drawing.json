@@ -1,0 +1,86 @@
+[
+ {
+  "state": "team-20",
+  "width": "1440",
+  "prototype": "The field and links sit on one line at the right of the axis: \"Find a person | Invite someone | This computer\" (D2 allows one more word on that line).",
+  "real": "\"More\" wraps alone onto a second line under \"This computer\", at about x 1377, y 385 (1x). That puts a link beside the top of You's row and breaks D2's one line.",
+  "fix": "Keep the field and all three links on one line with no wrap. Narrow the \"Find a person\" field (it is about 128 px now) or reduce the link gaps so the row fits the width the prototype gives it. The field must keep the prototype's place at the names' x."
+ },
+ {
+  "state": "team-20",
+  "width": "400",
+  "prototype": "The field and \"Invite someone\" are left-aligned with even gaps between them.",
+  "real": "The row reads \"Find a person   Invite someone\", then \"More\" alone at the far right edge. Its gap is about 85 px where the other gaps are about 18 px, so the row looks justified (space-between).",
+  "fix": "Left-align the links row and use the same gap (about 18 px) between every item. Do not use space-between."
+ },
+ {
+  "state": "team-20",
+  "width": "1440 and 400",
+  "prototype": "uma has her own plum colour, about rgb(128,62,96). No two people share a hue.",
+  "real": "uma's strand, beads and name dash are rgb(255,90,31), exactly bob's orange (--p1). Two people in one braid have the same colour.",
+  "fix": "In the D1 distance rule for people nine and later, exclude every hue already in use (--p0..--p7 and the hues already given out), then give uma a free hue. The prototype's plum is the target."
+ },
+ {
+  "state": "team-20",
+  "width": "1440",
+  "prototype": "Every shared-file stitch has its words. The grey stitch between bob's band and dana's strand carries \"src/config.rs\" at about x 705, y 548.",
+  "real": "Only \"src/cache.ts changed by both\" is written. The src/config.rs stitch is drawn bare, with no file name.",
+  "fix": "Draw stitchWords for every stitch, as team-5 does. Where two labels would collide, place the second on the other side of its stitch rather than dropping it."
+ },
+ {
+  "state": "team-20",
+  "width": "1440",
+  "prototype": "A person with nothing today (lena, mo, noor, omar) has one even hair across the whole row, with no change at the gap line.",
+  "real": "The hair changes shade at x about 395 (1x), about 6 px right of the 13-day/today gap line at 389. It is darker over the 13 days and paler for today, and the step is visible in a 200% crop. team-5 shows a faint tick at the same x.",
+  "fix": "Draw the no-work hair as one path with one opacity across the gap. If it has to be two pieces, end them both at the gap line, with no overlap and no change of opacity."
+ },
+ {
+  "state": "removed",
+  "width": "1440 and 400",
+  "prototype": "carol's grey cut bar is centred on the now line, and her strand ends just before it.",
+  "real": "The cut bar stands about 2.5 px right of the now hairline, and the strand runs into the bar. At 200% the bar and the hairline read as two marks side by side.",
+  "fix": "Put the cut bar's centre at nowX and end the strand one ramp before the bar, as in the prototype."
+ },
+ {
+  "state": "removed (real daemons)",
+  "width": "1440",
+  "prototype": "The person taken out keeps their 13-day history up to the cut. In the prototype, carol's green beads from 9 Dec to 14 stay on her strand.",
+  "real": "In alice's real page, after Take bob out of acme, bob's five beads from the 13 days (shown before, at Thu 10 to 21) are gone. His row is a bare orange line from one start dot to the cut at 06:49. The words under the drawing still say a bead marks where someone worked.",
+  "fix": "Keep the removed person's beads and bands from /api/team/days (or the remembered history) and draw them up to the cut. Only the future, after the cut, stops."
+ },
+ {
+  "state": "team-two / team-first (real daemons, new team)",
+  "width": "1440",
+  "prototype": "Today has its own stretch of axis with a \"Today\" label. The gap line between the past and today stands well away from the now line.",
+  "real": "In a team where both people joined yesterday (now 06:51), yesterday 02:50 to 22:00 takes the whole width. The hours since midnight are squeezed into about 10 px, so the gap hairline and the now hairline stand 10 px apart and read as a doubled now line (x about 1380 and 1398 at 1x). There is no \"Today\" label; the axis goes 22:00 and then 06:51.",
+  "fix": "DECISIONS 19."
+ },
+ {
+  "state": "team-two, team-first, team-joined, stopped",
+  "width": "1440 and 400",
+  "prototype": "8 px between a filled pill and the outlined pill or words beside it.",
+  "real": "12 px gap in these pairs: \"Make a project with bob\" / \"Compare words\" (team-two); \"Invite someone\" / \"Connect your agents\" (team-first); \"Add fay to payments-api\" / \"Compare words\" (team-joined); \"Try now\" / \"Looking for it…\" (stopped). The same 12 px shows on the real daemons.",
+  "fix": "Set the gap between buttons in a button row to 8 px, as in the prototype."
+ },
+ {
+  "state": "team (real daemons, two people, one session today)",
+  "width": "1440",
+  "prototype": "The prototype's screen is filled to the fold by the braid, the rows and the next steps. Even the two-person prototype carries its buttons in the first screen.",
+  "real": "In alice's real page (13 days of beads for both, one session today), the drawing and the explanation end at about y 390 of 900. About 57% of the first screen is blank, and there is no next step in bob's row once words are compared (THEME rule 6: a page that stops halfway is unfinished). Today's axis also counts single minutes (06:45, 06:46, 06:47) under a three-minute session that fills 60% of the width.",
+  "fix": "DECISIONS 19 and 20: the span of today as there; the empty lower part is no fault. The next step for bob's row stays offered while there is one (as in ?p9=team-two)."
+ },
+ {
+  "state": "Team drawing at midnight",
+  "width": "1440",
+  "prototype": "-",
+  "real": "With the clock at 00:25 the Project tab throws RangeError (too much recursion) in page.js small() by way of D.ribbonPath (FOUND.md). The project day lane is still running: read what it landed first, and fix it only if it is still there.",
+  "fix": "No recursion without end for bands shorter than a pixel or that start after now; press Project on real daemons with a session over midnight if you can set the clock, else on the stub world."
+ },
+ {
+  "state": "team late in the day (stub world team, clock at 23:58)",
+  "width": "1440",
+  "prototype": "A session title stands at its own session, over the strand it names.",
+  "real": "Late in the day the titles move away: 'ledger-export' (bob, 08:25 to 09:10) stands at 14:00 over bob's band in retry-timeouts, and 'refund-emails' stands at 14:00 where dana has only a grey hair. It reads as if bob were in ledger-export now. Picture: $SCRATCH/leadfuzz/fix-team-2358-Team.png",
+  "fix": "A title may move only within its own session's stretch (or end at its end); with no room there it is cut or left out, never put over another session. Try clocks 08:05, 14:20, 18:00, 23:58 (leadfuzz/clock.js WORKTREE NAME PORTOFFSET does that)."
+ }
+]

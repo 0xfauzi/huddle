@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Huddle on a giant project</title>
+<meta name="claude:search" content="A working prototype of a team page for large code projects. Choose a team of two, five or twenty people and whose eyes to look through, then press sessions, folders and files, or press Find. Black on white with coloured lines for each person's work, and a switch to compare it with the page as it is today.">
+<link rel="stylesheet" href="src/page.css">
+<style>
+/* the stage: a bar of choices over today's page, which runs in the frame with the world chosen */
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--rule)}
+#bar{flex:none;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--rule);font-size:14px;color:var(--mid)}
+#bar b{color:var(--ink);font-weight:600;margin-right:4px}
+#bar .g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#bar button{min-height:30px;padding:4px 11px;border-radius:15px;color:var(--mid)}
+#bar button[aria-pressed=true]{background:var(--ink);color:var(--inv);font-weight:600}
+#bar select{font:inherit;color:var(--ink);background:var(--bg);border:0;border-bottom:1.5px solid var(--bar);padding:3px 2px}
+#bar .note{flex-basis:100%;font-size:13px;line-height:18px;margin:0}
+#stage{flex:1;overflow:auto;display:flex;justify-content:safe center;padding:16px 0}#bar .g[hidden]{display:none}#stage iframe{flex:none}
+#stage iframe{border:0;background:var(--bg);box-shadow:0 0 0 1px var(--bar);height:calc(100% - 4px)}
+</style>
+</head>
+<body>
+<div id="bar" role="toolbar" aria-label="What the prototype shows">
+ <span class="g" id="g-world"><b>Team</b></span>
+ <span class="g"><b>You are</b><select id="as" aria-label="As whom"></select></span>
+ <span class="g" id="g-state"><b>Day</b></span>
+ <span class="g" id="g-page"><b>Show</b></span>
+ <span class="g" id="g-theme"><b>Theme</b></span>
+ <span class="g" id="g-w"><b>Width</b></span>
+ <span class="g"><button id="reload" type="button">Start again</button></span>
+ <p class="note" id="note"></p>
+</div>
+<div id="stage"><iframe id="f" title="Huddle"></iframe></div>
+<script>
+'use strict';
+/* the state lives here, in the page (STAGE); the address only mirrors it, so a link opens the same view */
+const WORLDS9=[
+ ['agreed','The agreed day','The made-up day from the agreed design. The new page should leave it as it was'],
+ ['two','Two friends','Two people in one repository, from 15 days of real changes to ruff, an open source project'],
+ ['five','Five, one monorepo','Five people, from 15 days of real changes to Grafana'],
+ ['twenty','Twenty, many folders','Twenty people, from 15 days of real changes to Sentry, with a real change of 508 files (alice\'s seer-content)']];
+const PEOPLE={agreed:['alice'],two:['alice','bob'],five:['alice','bob','carol','dana','eli'],twenty:'alice bob carol dana eli fay gus hana ivan jo kim lee mia noor omar pia quinn rosa sam tess'.split(' ')};
+const STATES=[['','As it is'],['first','First busy day'],['lead','Changed nothing in 14 days'],['away','Back after 3 days'],['held','Held for 5 days']];
+const q=new URLSearchParams();
+const STAGE={world:q.get('world')||'twenty',as:q.get('as')||'alice',state:q.get('state')||'',v:'a',page:'screen',theme:q.get('theme')||'light',w:[1440,720].includes(+q.get('w'))?+q.get('w'):1440};
+const $=s=>document.querySelector(s);
+function btns(id,list,key){const g=$(id);for(const[v,t]of list){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.v=v;b.onclick=()=>{STAGE[key]=key==='w'?+v:v;if(key==='world'&&!PEOPLE[v].includes(STAGE.as))STAGE.as='alice';show()};g.append(b)}}
+btns('#g-world',WORLDS9.map(w=>[w[0],w[1]]),'world');
+btns('#g-state',STATES,'state');
+btns('#g-page',[['screen','The new page'],['today','Today\u2019s page']],'page');
+btns('#g-theme',[['light','Light'],['dark','Dark']],'theme');
+btns('#g-w',[['1440','Full'],['720','Half a screen']],'w');
+$('#as').onchange=e=>{STAGE.as=e.target.value;show()};
+$('#reload').onclick=()=>{try{for(const k of Object.keys(localStorage))if(k.startsWith('parts9.'))localStorage.removeItem(k)}catch(e){}show(true)};
+let last='';
+function show(force){document.documentElement.dataset.theme=STAGE.theme;
+ for(const[id,key]of[['#g-world','world'],['#g-state','state'],['#g-page','page'],['#g-theme','theme'],['#g-w','w']])for(const b of document.querySelectorAll(id+' button'))b.setAttribute('aria-pressed',String(String(STAGE[key])===b.dataset.v));
+ const sel=$('#as');sel.replaceChildren(...PEOPLE[STAGE.world].map(p=>{const o=document.createElement('option');o.value=o.textContent=p;o.selected=p===STAGE.as;return o}));
+ const w=WORLDS9.find(x=>x[0]===STAGE.world);$('#g-state').hidden=STAGE.world==='agreed';$('#note').textContent=w[2]+(STAGE.world==='agreed'?'.':'. The files, folders and who changed what are real, with people renamed. The sessions, prompts, messages and approvals are made up.');
+ const p=new URLSearchParams({world:STAGE.world,as:STAGE.as,v:STAGE.v,theme:STAGE.theme,hold:'1'});if(STAGE.state)p.set(STAGE.state,'1');
+ const src=STAGE.page+'.html?'+p;let f=$('#f');if(force||src!==last){/* the frame's name carries the choices: an artifact keeps no address of its own for them */const n=document.createElement('iframe');n.id='f';n.title='Huddle';n.name=String(p);n.src=STAGE.page+'.html';f.replaceWith(n);f=n;last=src}f.style.width=STAGE.w+'px'}
+show();
+</script>
+</body>
+</html>

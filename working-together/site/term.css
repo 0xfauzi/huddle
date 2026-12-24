@@ -1,0 +1,8 @@
+/* A terminal as tmux showed it here (dark, 256 colours, DejaVu Sans Mono 13/17): the frame the agents' apps stand in. */
+body{margin:0;background:#1e1e1e}
+pre{margin:0;padding:10px 12px;color:#d4d4d4;font:13px/17px "DejaVu Sans Mono",monospace;white-space:pre;font-variant-ligatures:none;overflow:hidden;height:calc(100vh - 20px)}
+.y{color:#ffd700}.g{color:#a8a8a8}.r{color:#808080}.l{color:#d78787}.b{font-weight:700}.d{opacity:.6}.c{color:#5fafd7}.w{color:#ffffff}.gr{color:#5faf5f}
+.bd{background:#3a3a3a;color:#ffffff;padding:0 .3ch}
+.hl{background:#303030}
+.pane{color:#a8a8a8}
+#t i{display:inline-block;width:1ch;font-style:normal;overflow:visible}

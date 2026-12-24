@@ -1,0 +1,92 @@
+/* The first minutes. Goes at the end of page.css, in the start section. Uses only the page's own colours and fonts. */
+#start.f1{padding:44px 0 24px}
+#start.f1 .mark{margin:0 0 30px}
+#start.f1.in .mark b{font-size:28px;letter-spacing:-.04em;font-weight:600}
+#start.f1.in .mark{align-items:baseline;gap:4px 12px;margin-bottom:26px}
+.f1lede{max-width:24em}
+.f1stage{position:relative;margin-top:34px}
+#start.f1.pre .f1stage{margin-top:22px}
+.f1stage>svg{position:absolute;left:0;top:0;overflow:visible}
+/* your name before the team: typed on your strand */
+.f1you{position:absolute;left:0;top:0;width:min(360px,34vw)}
+.f1nm{display:block;font-size:30px;line-height:36px;letter-spacing:-.035em;font-weight:500}
+.f1you .f9{font-size:30px;line-height:36px;letter-spacing:-.035em;font-weight:500;box-shadow:none;padding:0}
+.f1you .f9:focus{box-shadow:inset 0 -2px var(--mine)}
+.f1you small{display:block;font-size:15px;color:var(--mid);margin-top:30px}
+/* the ways a strand can go */
+.f1way{display:block;margin:0 0 34px;color:var(--ink)}
+.f1way:last-child{margin-bottom:0}
+.f1way b{display:block;font-size:clamp(30px,3.2vw,46px);line-height:1.08;letter-spacing:-.045em;font-weight:500}
+.f1way span{display:block;font-size:16px;line-height:22px;color:var(--mid);margin-top:6px;max-width:44ch}
+.f1way:hover b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:var(--bar)}
+.f1ways .f1way{margin:0 0 18px}
+.f1ways .f1way b{font-size:24px;line-height:30px;letter-spacing:-.025em}
+.f1ways .f1way.off b{color:var(--mid);font-weight:400}
+.f1ways .f1way span{font-size:15px;line-height:21px;margin-top:2px}
+.f1ways{margin:18px 0 6px 30px}
+.f1tn{margin:0;font-size:clamp(40px,4vw,58px);line-height:1;letter-spacing:-.05em;font-weight:500}
+.f1team{width:min(420px,100%)}
+/* the name column: the Team page's names, right of now */
+.f1row{position:absolute;line-height:30px}
+.f1row b{font-size:26px;letter-spacing:-.035em;font-weight:600}
+.f1row span{font-size:17px;color:var(--mid)}
+.f1row small{display:block;font-size:15px;line-height:21px;color:var(--mid);margin-top:4px;max-width:40ch;text-wrap:pretty}
+.f1row.me b{color:var(--ink)}
+/* the step, beside its ring */
+.f1st{position:absolute;font-size:16px;line-height:23px}
+.f1say{margin:0;font-size:17px;line-height:24px;font-weight:600;max-width:36ch;text-wrap:pretty}
+.f1say.q{font-weight:400;color:var(--mid)}
+.f1more{margin:12px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:42ch;text-wrap:pretty}
+.f1act{margin-top:14px;gap:8px 18px}
+.f1act .k{font-size:15px}
+.f1act .lnk{min-height:24px}
+.f1line{margin:12px 0 0;font-size:16px;line-height:26px;max-width:44ch}
+.f1addr{display:inline-block;width:15em;vertical-align:baseline}
+.f1res{margin:12px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:44ch}
+.f1res b{color:var(--ink);font-weight:600}
+.f1res.bad b,.f1res.ok b{color:var(--ink)}
+.f1spin{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--bar);border-top-color:var(--ink);margin-right:8px;animation:f1spin 1s linear infinite;vertical-align:-1px}
+@keyframes f1spin{to{transform:rotate(1turn)}}
+.f1link{margin:12px 0 0;font-size:15px;line-height:21px;white-space:nowrap}
+.f1four{margin:12px 0 0;font-size:24px;line-height:30px;letter-spacing:-.01em}
+.f1wc{padding:0}
+.f1wc strong{font-size:52px}
+.f1words .words{margin:0 0 10px}
+.f1keys{margin:0;font-size:14px;line-height:20px;color:var(--mid)}
+.f1keys span{display:block}
+.f1keys code{color:var(--ink);font-size:13.5px}
+.f1ghost{margin:10px 0 26px;font-size:15px;color:var(--mid)}
+.f1ghost b{color:var(--ink);font-weight:600}
+.f1jrow{margin-top:4px;width:min(260px,100%)}
+.f1paste{width:min(520px,100%);margin-top:6px}
+.f1anchor{display:block;height:1px}
+.f1 .bad{font-size:15px;margin:8px 0 0}
+.f1 .sure{margin-top:4px}
+/* narrower than 980: the step stands under the headline, with the Team page's black rule */
+.f1st.f1flow{position:static;border-left:3px solid var(--ink);padding:1px 0 2px 16px;margin-top:24px;max-width:560px}
+.f1st.f1flow .f1say{max-width:none}
+/* small words on the drawing */
+.f1lab{position:absolute;white-space:nowrap;pointer-events:none}
+.f1sm{font-size:14px;line-height:18px;color:var(--mid)}
+.f1sm b{color:var(--ink);font-weight:600}
+.f1sess b{display:block;font-size:17px;line-height:22px;font-weight:600;letter-spacing:-.01em}
+.f1sess small{display:block;font-size:14px;line-height:18px;color:var(--mid)}
+.f1ag{position:absolute;font-size:16px;line-height:20px;font-weight:600;color:var(--ink);text-align:right;min-height:24px;white-space:nowrap}
+.f1ag.off{font-weight:400;color:var(--mid)}
+.f1ag:disabled{cursor:default}
+.f1ag:not(:disabled):hover{text-decoration:underline;text-underline-offset:4px}
+.f1axis{position:absolute;left:0;top:0;right:0;height:30px}
+.f1ring{fill:var(--bg);stroke:var(--ink);stroke-width:2.6}
+.f1pulse{animation:f1pulse 1.6s ease-in-out infinite}
+@keyframes f1pulse{50%{opacity:.25}}
+/* motion: what stays moves to its new place, what is new draws itself in */
+.f1 path,.f1 circle,.f1 line{transition:d .6s cubic-bezier(.3,.7,.2,1),cx .6s cubic-bezier(.3,.7,.2,1),cy .6s cubic-bezier(.3,.7,.2,1),transform .6s cubic-bezier(.3,.7,.2,1)}
+.f1 .f1row,.f1 .f1st,.f1 .f1lab,.f1 .f1ag,.f1 .f1you{transition:transform .6s cubic-bezier(.3,.7,.2,1)}
+.f1in{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:f1draw .9s cubic-bezier(.4,0,.2,1) .45s forwards}
+@keyframes f1draw{to{stroke-dashoffset:0}}
+.f1new{opacity:0;animation:f1fade .5s ease .7s forwards}
+@keyframes f1fade{to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.f1pulse,.f1spin{animation:none}.f1in,.f1new{animation:none;opacity:1;stroke-dashoffset:0}.f1 *{transition:none!important}}
+@media(max-width:979px){.f1row b{font-size:22px}.f1row span{font-size:15px}.f1tn{font-size:40px}}
+@media(max-width:559px){.f1ways .f1way{min-height:44px;margin-bottom:10px}.f1ways .f1way.off{display:flex;align-items:center}.f1 .pick{display:inline-block;min-height:44px;min-width:44px;line-height:44px;text-align:center}.f1line{line-height:44px}.f1you{width:90px}.f1nm,.f1you .f9{font-size:24px!important}#start.f1{padding-top:28px}.f1row b{font-size:19px}.f1row span{font-size:14px}.f1row{line-height:30px}.f1way b{font-size:28px}.f1way{margin-bottom:24px}.f1tn{font-size:34px}.f1say{font-size:16px;line-height:22px}.f1act .k,.f1act .lnk{min-height:44px}.f1ag{min-height:44px;line-height:44px}.f1wc strong{font-size:40px}.f1link{font-size:14px}.f1four{font-size:20px}.f1nm,.f1you .f9{font-size:26px}}
+#start.f1 h1:focus{outline:none}

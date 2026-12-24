@@ -1,0 +1,16 @@
+#!/bin/bash
+# Lead only. Usage: push WORKTREE COMMIT_THAT_MUST_BE_IN. Checks the newest claude/phase-9-page (page names, Windows style, private data), pushes it, waits for the test run.
+P=$SCRATCH/p9/par; cd "$1" || exit 1
+git merge-base --is-ancestor "$2" claude/phase-9-page || { echo "STOPPED: $2 is not landed"; exit 1; }
+H=$(git rev-parse claude/phase-9-page); git merge -q --ff-only $H || { echo "STOPPED: cannot check the exact version"; exit 1; }
+$P/bin/pagelint . || { echo "STOPPED: page names"; exit 1; }
+$P/bin/winlint "$1" > $P/winlint.log 2>&1 || { echo "STOPPED: Windows style check"; tail -20 $P/winlint.log; exit 1; }
+B=$(git ls-remote origin refs/heads/claude/phase-9-page | cut -f1); D=$P/push.diff; git log -p --no-color $B..$H > $D
+n=$(grep -icE '$PRIVATE_WORDS' $D); k=$(grep -cE '^\+.*(sk-ant-|sk-proj-|ghp_|github_pat_|AIza[0-9A-Za-z_-]{30}|BEGIN [A-Z ]*PRIVATE KEY)' $D); m=$(grep -cE '^\+.*claude-(opus|sonnet|haiku|fable)-[0-9]' $D); a=$(git log --format='%ae%n%ce' $B..$H | sort -u)
+echo "base ${B:0:7} head ${H:0:7} commits $(git rev-list --count $B..$H) private $n keys $k models $m authors $a"
+[ -n "$B" ] && [ "$n$k$m" = 000 ] && [ "$a" = noreply@anthropic.com ] || { echo "STOPPED: private-data check"; exit 1; }
+git push origin $H:refs/heads/claude/phase-9-page 2>&1 | tail -1
+id=""; for i in $(seq 1 60); do id=$(gh run list -R 0xfauzi/huddle -b claude/phase-9-page -w ci -L 5 --json databaseId,headSha -q ".[]|select(.headSha==\"$H\")|.databaseId" 2>/dev/null | head -1); [ -n "$id" ] && break; sleep 15; done
+[ -n "$id" ] || { echo "no run for $H"; exit 1; }
+while :; do s=$(gh run view $id -R 0xfauzi/huddle --json status,conclusion,jobs 2>/dev/null) || { sleep 60; continue; }; [ "$(jq -r .status <<<"$s")" = completed ] && break; sleep 60; done
+echo "run $id $(jq -r .conclusion <<<"$s")"; jq -r '.jobs[]|"\(.name): \(.conclusion)"' <<<"$s"

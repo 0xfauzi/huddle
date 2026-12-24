@@ -1,0 +1,4 @@
+#!/bin/bash
+# The Windows half of the style check, run here: code under cfg(not(unix)) or cfg(windows) is never seen by bin/check.
+# Run it before a push. Usage: winlint [worktree]
+cd "${1:-/home/user/huddle-l-win}" && CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 nice cargo clippy --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings

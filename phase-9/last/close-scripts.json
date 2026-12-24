@@ -1,0 +1,34 @@
+{
+ "scripts": [
+  {
+   "fault": "docs/page-coverage.md says some rows are checked by story:team when nothing in that part checks them.",
+   "severity": "wrong or untrue",
+   "seen": "Rows 311 ('Already in another team\u2026 A computer is in one team at a time, Join a team instead') and 312 ('Name taken\u2026 That name cannot be used') say story:team. page_story.py part_team checks neither, and no e2e script contains those sentences. Rows 360 (stopped page) and 361 (no window) also say story:team; they are checked in page_back.py, page_team.py and page_loose.py, not in story:team.",
+   "fix": "Name the scripts that really check rows 360 and 361. Mark rows 311 and 312 as not checked, or add a check that uses those sentences."
+  },
+  {
+   "fault": "Four e2e parts depend on the time of day: they fail when run after midnight UTC because their worlds are set 'today' at fixed hours and the world clock can only go back.",
+   "severity": "wrong or untrue",
+   "seen": "Run at about 00:57-01:30 UTC: page_team evening5 16/19, names 12/13 ('taken back 18:52' never showed; it uses the evening5 world) and five 6/7 (the page said 'in faster-ci since 01:08', not 'faster-ci quiet since'). page_cover week 27/28: today's sessions moved into yesterday, so it counted 6 sessions instead of 4. In page_day.py, set_shift keeps self.shift = min(0, s), and go()/at() never move forward past real time; page_cover world() moves sessions back by mins*60+1800. The page itself was right in every case.",
+   "fix": "Base these worlds on yesterday or another day in the past (as night() already does), or move the world clock back so that its whole day is in the past."
+  },
+  {
+   "fault": "page_p2p away checks words that no longer exist.",
+   "severity": "wrong or untrue",
+   "seen": "The check looks for 'computers are away' on bob's page. Since commit 3487300 the receipt says 'Waits on your computer since HH:MM. It goes to alice when one of their computers is back.' (src/web/write.js:131). The page is right and the test fails 3/4.",
+   "fix": "Check for the current receipt sentence."
+  },
+  {
+   "fault": "page_sessions hold checks old words and does not wait for the rejoin.",
+   "severity": "wrong or untrue",
+   "seen": "It checks `'join again' in why`. The daemon now says 'Huddle joins again by itself once it answers, if alice still hosts it'. My probe copy of the part shows bob not joined at 0 s after alice's computer was back and joined at 1 s. So a reading taken at once fails, and its earlier pass was luck of timing. 8/9.",
+   "fix": "Check for 'joins again by itself', and wait until joined instead of reading once."
+  },
+  {
+   "fault": "workspace.py's picture of 'a code pasted into the launch page's box opens the page' shows an empty page, yet the check passes.",
+   "severity": "ugly or unclear",
+   "seen": "workspace-pasted-code.png shows only the tab bar (Team, Project, Session, Turn, File). The check waits only until #proj exists. I did not confirm whether the page filled in later.",
+   "fix": "Wait for real content (e.g. a project name or 'You are in no project yet') before checking and taking the picture."
+  }
+ ]
+}

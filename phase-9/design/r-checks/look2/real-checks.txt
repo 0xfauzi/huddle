@@ -1,0 +1,89 @@
+acmeThis computer
+Team
+Project
+Session
+Turn
+File
+alice-laptop
+
+This computer, a Linux computer, in acme as alice. Key fd637a103a. Huddle does not start by itself when you log in.
+
+Agents on this computer
+9 Dec
+Today
+Claude Code
+
+Connected. No session yet.
+
+alice-laptop
+
+Not found here: Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Antigravity, Copilot CLI, opencode, pi, DeepSeek Harness, Reason, Hermes.
+
+How Huddle behaves here
+
+Messages from teammates’ agents to yours are delivered.
+
+Teammates see the last folder and the branch of where your sessions run.
+
+Every folder’s sessions can reach the network. Keep a folder off
+
+Access you give lasts at most  hours.
+
+Health
+Login service
+not installed: Huddle does not start at login
+Start Huddle when I log in
+
+Checked 22:23. 23 other checks: 1 could not be made, the rest work. Check again See every check
+
+Less often
+
+Network, storage
+The record of approvals
+Leave acme
+Take Huddle off this computer
+
+Every check
+
+Checked 22:23, on alice-laptop. 1 problem: login service. 1 check could not be made.
+
+Huddle1 problem
+Version
+Program
+Daemon
+Daemon version
+Login service
+Login service not installed: Huddle does not start at login.
+Start Huddle when I log in
+Networkworks
+Relay
+Address lookup
+Direct addresses
+Local-network discovery
+UDP port
+Team
+bob-mbp
+Agentsworks
+Claude Code: program
+Claude Code: hooks
+Claude Code: MCP entry
+Claude Code: status line
+Not found here
+Approval gate
+Approval record
+Sessions seennot all checked
+Hook events
+Confirmation windowworks
+Helper
+Remote workspaceworks
+State
+Screen
+Page
+
+A bead works; a small dot is a fact; an open ring could not be checked; black is wrong. Press a mark to read it.
+
+Try to reach bob’s computers now. Try
+
+Check again Save the report
+
+Claude Code: updated ~/.claude/settings.json; added the huddle MCP server (user scope)

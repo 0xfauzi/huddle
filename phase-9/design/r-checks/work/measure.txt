@@ -1,0 +1,342 @@
+well 1440: ok
+checking 1440: ok
+inked 1440: ok
+first 1440: ok
+long 1440: ok
+twenty 1440: ok
+twenty-open 1440: ok
+report-copied 1440: ok
+hooks 1440: ok
+hooks-code 1440: ok
+hooks-refused 1440: ok
+hooks-done 1440: ok
+hooks-open 1440: ok
+nowindow 1440: ok
+nowindow-hooks 1440: ok
+codex 1440: ok
+rules 1440: ok
+rules-done 1440: ok
+login 1440: ok
+login-done 1440: ok
+offline 1440: ok
+relay 1440: ok
+relay-copied 1440: ok
+relay-done 1440: ok
+none 1440: ok
+none-ways 1440: ok
+port 1440: ok
+many 1440: ok
+open-agent 1440: ok
+open-codex 1440: ok
+open-huddle 1440: ok
+open-out 1440: ok
+open-net 1440: ok
+open-team 1440: ok
+checks-raw 1440: ok
+pick-inbound 1440: ok
+held-saved 1440: ok
+undo-code 1440: ok
+undone 1440: ok
+paths-code 1440: ok
+paths-less 1440: ok
+folders 1440: ok
+folder-saved 1440: ok
+keep 1440: ok
+turns-sure 1440: ok
+relay-change 1440: ok
+relay-test 1440: ok
+relay-code 1440: ok
+relay-restart 1440: ok
+gemini 1440: ok
+gemini-code 1440: ok
+gemini-done 1440: ok
+peer-trying 1440: ok
+peer-none 1440: ok
+take-out 1440: ok
+leave 1440: ok
+remove 1440: ok
+well 1440 dark: ok
+checking 1440 dark: ok
+inked 1440 dark: ok
+first 1440 dark: ok
+long 1440 dark: ok
+twenty 1440 dark: ok
+twenty-open 1440 dark: ok
+report-copied 1440 dark: ok
+hooks 1440 dark: ok
+hooks-code 1440 dark: ok
+hooks-refused 1440 dark: ok
+hooks-done 1440 dark: ok
+hooks-open 1440 dark: ok
+nowindow 1440 dark: ok
+nowindow-hooks 1440 dark: ok
+codex 1440 dark: ok
+rules 1440 dark: ok
+rules-done 1440 dark: ok
+login 1440 dark: ok
+login-done 1440 dark: ok
+offline 1440 dark: ok
+relay 1440 dark: ok
+relay-copied 1440 dark: ok
+relay-done 1440 dark: ok
+none 1440 dark: ok
+none-ways 1440 dark: ok
+port 1440 dark: ok
+many 1440 dark: ok
+open-agent 1440 dark: ok
+open-codex 1440 dark: ok
+open-huddle 1440 dark: ok
+open-out 1440 dark: ok
+open-net 1440 dark: ok
+open-team 1440 dark: ok
+checks-raw 1440 dark: ok
+pick-inbound 1440 dark: ok
+held-saved 1440 dark: ok
+undo-code 1440 dark: ok
+undone 1440 dark: ok
+paths-code 1440 dark: ok
+paths-less 1440 dark: ok
+folders 1440 dark: ok
+folder-saved 1440 dark: ok
+keep 1440 dark: ok
+turns-sure 1440 dark: ok
+relay-change 1440 dark: ok
+relay-test 1440 dark: ok
+relay-code 1440 dark: ok
+relay-restart 1440 dark: ok
+gemini 1440 dark: ok
+gemini-code 1440 dark: ok
+gemini-done 1440 dark: ok
+peer-trying 1440 dark: ok
+peer-none 1440 dark: ok
+take-out 1440 dark: ok
+leave 1440 dark: ok
+remove 1440 dark: ok
+well 720: ok
+checking 720: ok
+inked 720: ok
+first 720: ok
+long 720: ok
+twenty 720: ok
+twenty-open 720: ok
+report-copied 720: ok
+hooks 720: ok
+hooks-code 720: ok
+hooks-refused 720: ok
+hooks-done 720: ok
+hooks-open 720: ok
+nowindow 720: ok
+nowindow-hooks 720: ok
+codex 720: ok
+rules 720: ok
+rules-done 720: ok
+login 720: ok
+login-done 720: ok
+offline 720: ok
+relay 720: ok
+relay-copied 720: ok
+relay-done 720: ok
+none 720: ok
+none-ways 720: ok
+port 720: ok
+many 720: ok
+open-agent 720: ok
+open-codex 720: ok
+open-huddle 720: ok
+open-out 720: ok
+open-net 720: ok
+open-team 720: ok
+checks-raw 720: ok
+pick-inbound 720: ok
+held-saved 720: ok
+undo-code 720: ok
+undone 720: ok
+paths-code 720: ok
+paths-less 720: ok
+folders 720: ok
+folder-saved 720: ok
+keep 720: ok
+turns-sure 720: ok
+relay-change 720: ok
+relay-test 720: ok
+relay-code 720: ok
+relay-restart 720: ok
+gemini 720: ok
+gemini-code 720: ok
+gemini-done 720: ok
+peer-trying 720: ok
+peer-none 720: ok
+take-out 720: ok
+leave 720: ok
+remove 720: ok
+well 720 dark: ok
+checking 720 dark: ok
+inked 720 dark: ok
+first 720 dark: ok
+long 720 dark: ok
+twenty 720 dark: ok
+twenty-open 720 dark: ok
+report-copied 720 dark: ok
+hooks 720 dark: ok
+hooks-code 720 dark: ok
+hooks-refused 720 dark: ok
+hooks-done 720 dark: ok
+hooks-open 720 dark: ok
+nowindow 720 dark: ok
+nowindow-hooks 720 dark: ok
+codex 720 dark: ok
+rules 720 dark: ok
+rules-done 720 dark: ok
+login 720 dark: ok
+login-done 720 dark: ok
+offline 720 dark: ok
+relay 720 dark: ok
+relay-copied 720 dark: ok
+relay-done 720 dark: ok
+none 720 dark: ok
+none-ways 720 dark: ok
+port 720 dark: ok
+many 720 dark: ok
+open-agent 720 dark: ok
+open-codex 720 dark: ok
+open-huddle 720 dark: ok
+open-out 720 dark: ok
+open-net 720 dark: ok
+open-team 720 dark: ok
+checks-raw 720 dark: ok
+pick-inbound 720 dark: ok
+held-saved 720 dark: ok
+undo-code 720 dark: ok
+undone 720 dark: ok
+paths-code 720 dark: ok
+paths-less 720 dark: ok
+folders 720 dark: ok
+folder-saved 720 dark: ok
+keep 720 dark: ok
+turns-sure 720 dark: ok
+relay-change 720 dark: ok
+relay-test 720 dark: ok
+relay-code 720 dark: ok
+relay-restart 720 dark: ok
+gemini 720 dark: ok
+gemini-code 720 dark: ok
+gemini-done 720 dark: ok
+peer-trying 720 dark: ok
+peer-none 720 dark: ok
+take-out 720 dark: ok
+leave 720 dark: ok
+remove 720 dark: ok
+well 400: ok
+checking 400: ok
+inked 400: ok
+first 400: ok
+long 400: ok
+twenty 400: ok
+twenty-open 400: ok
+report-copied 400: ok
+hooks 400: ok
+hooks-code 400: ok
+hooks-refused 400: ok
+hooks-done 400: ok
+hooks-open 400: ok
+nowindow 400: ok
+nowindow-hooks 400: ok
+codex 400: ok
+rules 400: ok
+rules-done 400: ok
+login 400: ok
+login-done 400: ok
+offline 400: ok
+relay 400: ok
+relay-copied 400: ok
+relay-done 400: ok
+none 400: ok
+none-ways 400: ok
+port 400: ok
+many 400: ok
+open-agent 400: ok
+open-codex 400: ok
+open-huddle 400: ok
+open-out 400: ok
+open-net 400: ok
+open-team 400: ok
+checks-raw 400: ok
+pick-inbound 400: ok
+held-saved 400: ok
+undo-code 400: ok
+undone 400: ok
+paths-code 400: ok
+paths-less 400: ok
+folders 400: ok
+folder-saved 400: ok
+keep 400: ok
+turns-sure 400: ok
+relay-change 400: ok
+relay-test 400: ok
+relay-code 400: ok
+relay-restart 400: ok
+gemini 400: ok
+gemini-code 400: ok
+gemini-done 400: ok
+peer-trying 400: ok
+peer-none 400: ok
+take-out 400: ok
+leave 400: ok
+remove 400: ok
+well 400 dark: ok
+checking 400 dark: ok
+inked 400 dark: ok
+first 400 dark: ok
+long 400 dark: ok
+twenty 400 dark: ok
+twenty-open 400 dark: ok
+report-copied 400 dark: ok
+hooks 400 dark: ok
+hooks-code 400 dark: ok
+hooks-refused 400 dark: ok
+hooks-done 400 dark: ok
+hooks-open 400 dark: ok
+nowindow 400 dark: ok
+nowindow-hooks 400 dark: ok
+codex 400 dark: ok
+rules 400 dark: ok
+rules-done 400 dark: ok
+login 400 dark: ok
+login-done 400 dark: ok
+offline 400 dark: ok
+relay 400 dark: ok
+relay-copied 400 dark: ok
+relay-done 400 dark: ok
+none 400 dark: ok
+none-ways 400 dark: ok
+port 400 dark: ok
+many 400 dark: ok
+open-agent 400 dark: ok
+open-codex 400 dark: ok
+open-huddle 400 dark: ok
+open-out 400 dark: ok
+open-net 400 dark: ok
+open-team 400 dark: ok
+checks-raw 400 dark: ok
+pick-inbound 400 dark: ok
+held-saved 400 dark: ok
+undo-code 400 dark: ok
+undone 400 dark: ok
+paths-code 400 dark: ok
+paths-less 400 dark: ok
+folders 400 dark: ok
+folder-saved 400 dark: ok
+keep 400 dark: ok
+turns-sure 400 dark: ok
+relay-change 400 dark: ok
+relay-test 400 dark: ok
+relay-code 400 dark: ok
+relay-restart 400 dark: ok
+gemini 400 dark: ok
+gemini-code 400 dark: ok
+gemini-done 400 dark: ok
+peer-trying 400 dark: ok
+peer-none 400 dark: ok
+take-out 400 dark: ok
+leave 400 dark: ok
+remove 400 dark: ok

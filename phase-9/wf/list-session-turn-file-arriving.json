@@ -1,0 +1,149 @@
+[
+ {
+  "state": "p8-session-alice-6, p8-session-alice-60, p8-session-bob-6/60, p8-turn-*, p8-file-* (and the real session with two daemons)",
+  "width": "400",
+  "prototype": "The braid and its names scroll with the page. Nothing is ever drawn over a strand.",
+  "real": "svg#braid and div#ends are position:sticky, but the right column (wait box, carol's suggestion, Send to Claude / Not now) is not. On a wheel scroll of about 400 px, carol's suggestion '423 goes through the same branch. Is that one final too?' and its two pills slide over the strands and the black bar. 'drives' and 'Take back' from #ends sit on top of the black wait box, and 'carol' sits on top of carol's suggestion. Once the box has scrolled away, the black wait bar hangs in the air below carol's strand. In the File view the top border of 'Take back and send' is cut off under the sticky band. Shots: judge-live/w-sa6-400.png and w-p8-session-alice-60-400.png (frame 1).",
+  "fix": "At 400 either stop making #braid/#ends sticky, or give the sticky block an opaque var(--bg) ground with the highest z-index so that content passes under it, never over it. While the box is off screen, draw no wait bar in the sticky copy, or end the bar at carol's lane with a round end."
+ },
+ {
+  "state": "arrive-getting, arrive-none",
+  "width": "1440",
+  "prototype": "Under 'Before you joined: getting it from alice's computer' there are six placeholder columns spread evenly across the width, with the strands starting near now. arrive-none has the sentence and nothing squeezed.",
+  "real": "The live turn's column ('alice 14:02 Make 409 final...') is squeezed to about 60 px. It breaks inside a word ('Mak / e / 409 / final, / and / ad…') in getting, and is cut to 'that fail…' in none. The Messages row is squeezed to the same 50 px column: 'From / dana's / Codex / It is / now…', 'To eli's / Claude / Can / the…'. The rest of the width to its left is empty. The placeholders crowd into the left half and sit against the rule.",
+  "fix": "When the earlier turns are not here, give the live turn's column the prototype's width of a newest column (about 230 px, three lines of headline) and lay the placeholders out in the space to its left at the prototype's spacing. Let the Messages cells take that same column width. Never break or cut a headline inside a word."
+ },
+ {
+  "state": "arrive-open",
+  "width": "1440",
+  "prototype": "After 'Unfold them', the earlier turns start at the 28 px page margin (alice 11:30 'Try three times when a call times out.', carol 13:05, alice 14:02). The rule runs from the margin to the hairline and the band starts at the margin.",
+  "real": "The unfolded strip scrolls sideways with a fade at about x=160. alice 11:30's dot is half cut and the 'T' of 'Try' is faded ('ry three times...'). 'What Claude said' reads 't waits 2 seconds'. The band and the file shapes begin inside the fade. The turns before 11:30 are not on screen at all.",
+  "fix": "Open the unfolded view scrolled to its start, or lay it out so the first column starts whole at the drawing's left edge. No fade may cut a word or a dot. If the strip scrolls, fade only beyond a whole column."
+ },
+ {
+  "state": "p8-session-alice-60, p8-turn-*, p8-file-* (stub) and the real session/Turn/File with two daemons",
+  "width": "400",
+  "prototype": "THEME 1: strands cross as a smooth braid, curves leave and arrive level, never a fork. In the p8 prototype every person keeps their own lane out of the braid.",
+  "real": "After the folded pills ('1 / 59 earlier turns', '5 earlier turns', '3 earlier turns'), all three strands fork from one point. You rises as a hair that thickens, carol drops as a hair, and the driver is a straight-sided cone that widens into the band. The turn mark '○4' / '○1' sits on the cone's narrow tip, wider than the band there, or on bare paper under the strand (real File 400: '○1' in ink below the orange curve). In the real File/Turn at 400 the orange strand runs through the words '3 earlier turns'. Crops: judge-live/c-s60-400braid.png, c-tb6-400.png, c-real-file400.png.",
+  "fix": "DECISIONS 29. Let each person leave the folded past on their own lane with the braid's crossing (D.braid with join curves), at full weight from the start of the band and no cone. Put the turn marks only on the band at full width, in the --on colour. Set the 'N earlier turns' label under the pills, clear of every strand, or above them."
+ },
+ {
+  "state": "p8-session-*, p8-turn-*, p8-file-*, real session with two daemons",
+  "width": "400",
+  "prototype": "'bob drives [Take back]' on one line. Rows keep an even pitch and strands stay level into their names.",
+  "real": "'Take back' / 'Give back' / 'Let drive' wraps under the name and pushes the next row down. To reach the spread names, the strands bend: You swoops up about 50 px, and carol starts high at her ring and drops to her row. In the real alice 400 view, 'bob' and 'You drive' are pulled about 65 px apart by 'Let drive'.",
+  "fix": "DECISIONS 29. THEME 3: buttons never push rows apart. At 400 drop 'drives'/'drive' (the band says it), or put the pill on the row's right at the row's height and let the name column be narrower. Keep the lanes at the braid's own pitch so that no strand bends to reach its name."
+ },
+ {
+  "state": "real session and Turn with two daemons (few, true turns)",
+  "width": "400",
+  "prototype": "Turn numbers stand just over the strands, above the turns they count ('1 2 3 4' in the stub pair).",
+  "real": "With 3 to 4 real turns, the numbers '1 2 3' stand 90 to 150 px above the drawing on the newest prompt's baseline, left of the headline, so the line reads '1 2 3 la src' / '1 2 3 List the files'. In alice's 400 view after bob joined, a lone '1' floats beside the headline with nothing under it.",
+  "fix": "Place the numbers relative to the braid's top lane (top - 7 px) in the svg's own space, never above the headline block. Show no number when the band carries one turn mark-row only."
+ },
+ {
+  "state": "arrive (stub and real), arrive-open",
+  "width": "1440 and 400",
+  "prototype": "The driving band runs on to the drawing's edge or ends with a round cap. THEME 1: every end round, nothing kinks.",
+  "real": "alice's band ends at now with a pointed nib: a round cap with a small spike at its tip (teardrop). Seen in the stub arrive at x≈1050 and y≈375, in the real bob arrive at x≈1050 and y≈389, and at the end of the band in arrive-open 400. Crops: judge-live/c-ar-end.png, c-real-nib.png.",
+  "fix": "End the band with D.band's round cap, or let it run on to the drawing's right edge as the prototype does. Remove the extra hair or tip segment that pokes out past the cap."
+ },
+ {
+  "state": "p8-file-alice-6, p8-file-alice-60, p8-file-bob-*",
+  "width": "400",
+  "prototype": "File is about who wrote each line: 'bob, turn 6' on the changed lines and 'before today' on the old ones.",
+  "real": "At 400 the authorship marks are gone. Lines 42 to 43 are tinted with no 'bob, turn 6', and there is no 'before today'. The tint stops about 80 px short of the row's right edge, leaving an empty strip where the marks would be.",
+  "fix": "At 400 put the author mark on its own small line above each run of lines (as 'bob, turn 6' with its square), or at the right of the first line of each run. Run the tint to the row's edge."
+ },
+ {
+  "state": "p8-session-*, p8-turn-*, p8-file-* (carol's joining ring)",
+  "width": "1440",
+  "prototype": "Where carol joined, an open green ring of about r 6.5 with stroke 4 (r = 2.5 + 4*sc, sw = 1 + 3*sc), clearly bolder than the hair.",
+  "real": "A small thin ring (D.ring default, r 4.2 and stroke 2.2), about half the prototype's weight. Crop: judge-live/c-ta6-thumbs.png and c-sa6-braidL.png.",
+  "fix": "In the session drawing, pass the p8 measures to D.ring for a joining ring at full scale ({r: 2.5 + 4*sc(x0), sw: 1 + 3*sc(x0)}), as design10 draws it."
+ },
+ {
+  "state": "every session/Turn/File pair, host and guest",
+  "width": "1440 and 400",
+  "prototype": "With an empty field, 'Take back and send' / 'Send to Claude' / 'Suggest to alice' are ghosted: grey words and a grey outline (.k.idle).",
+  "real": "Outlined in ink and reading ready, because page.css line 677 '#next #send.idle{... color:var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink)}' overrides the idle style on purpose. DECISIONS.md does not allow this.",
+  "fix": "DECISIONS 28. Remove the override so that #send.idle keeps the prototype's .k.idle (color var(--mid), box-shadow var(--bar)). The press-with-empty-field explanation can stay."
+ },
+ {
+  "state": "arrive",
+  "width": "1440",
+  "prototype": "carol's driving segment ends with an open white ring, and her hair leaves from the ring.",
+  "real": "A filled white dot (a hole in the band), with carol's hair leaving from the band's lower corner. Crop: judge-live/c-ar-dot.png.",
+  "fix": "Draw the prototype's open ring (stroke in --on colour, green centre), with the hair leaving through it."
+ },
+ {
+  "state": "p8-session-*, p8-turn-*, p8-file-*",
+  "width": "400",
+  "prototype": "The black wait bar is the box's left edge, joined to the box with the soft inner curve (path with q at the bottom, f = 16).",
+  "real": "At 400 f = 0 (TINY), so the bar stands in the middle of the box's top edge as a straight T-joint with no curve. Once scrolled, it hangs below carol with nothing under it (see the first finding).",
+  "fix": "Keep the curved joint at 400, with the bar landing at the box's left edge or flowing into its top-left corner as in the prototype."
+ },
+ {
+  "state": "p8-turn-alice-6, p8-file-alice-6 (host)",
+  "width": "1440",
+  "prototype": "The small shapes of the earlier turns in the file rows are word-dashes: each word a dash, with gaps. Session draws them the same way.",
+  "real": "In Turn and File the host's thumbnails are solid bars, one per line (Session still draws word-dashes), so the same row changes texture between zooms. Crop: judge-live/c-ta6-thumbs.png.",
+  "fix": "Use the same word-dash drawing for the host's thumbnails in Turn and File as in Session. Solid bars only where the text is not there (a guest)."
+ },
+ {
+  "state": "p8-session-alice-6 / bob-6 / -60",
+  "width": "1440",
+  "prototype": "'What Claude said' cells are whole sentences.",
+  "real": "The 14:12 column reads '...timeout, so the client tries agai…': cut inside a word by the line clamp.",
+  "fix": "Clamp at a word boundary ('…so the client tries…'), or let the cell take one more line. Never cut inside a word."
+ },
+ {
+  "state": "p8-session-alice-6, p8-session-bob-6",
+  "width": "400",
+  "prototype": "No empty labelled rows.",
+  "real": "'What was run' stands with nothing under it, directly followed by 'Messages', because the newest turn ran nothing yet: its command waits.",
+  "fix": "Leave the row out when the shown turn ran nothing, or say what waits ('ls -la src waits for your answer') in grey."
+ },
+ {
+  "state": "p8-turn-bob-6, p8-turn-bob-60",
+  "width": "1440",
+  "prototype": "Each file block of the guest's Turn ends with 'Whole file' at the right.",
+  "real": "'Whole file' is missing for the guest, although the guest's File view now draws the whole file's shape.",
+  "fix": "Keep 'Whole file' for a guest. It opens File on that file (shapes with authors)."
+ },
+ {
+  "state": "p8-turn-*, p8-file-*",
+  "width": "1440",
+  "prototype": "The turn numbers '1 2 3 4 5' stand about 40 px above the top lane, level with the headline's last line.",
+  "real": "They stand about 12 px above the top lane, closer to the strands and about 30 px lower than in the prototype.",
+  "fix": "Use the prototype's y for the numbers in Turn and File (the headline's last baseline)."
+ },
+ {
+  "state": "p8-session/turn/file at 400",
+  "width": "400",
+  "prototype": "Only type sets that are in tokens.json.",
+  "real": "theme/check.js finds 'Spline 16/21.6 500' (the wait box's command, x5) and 'Spline 13/21 400' (code lines, x9 to x25).",
+  "fix": "Use the tokens' Spline sets for the command and the code at 400."
+ },
+ {
+  "state": "arrive-none",
+  "width": "1440",
+  "prototype": "The session's files stand as row names on the left, and the hairline at 14:20 runs down through them.",
+  "real": "No file rows. The hairline stops at the You strand. Below the drawing there is only the squeezed Messages column.",
+  "fix": "Show the file names the host sent (without shapes), as the prototype does, and run the join hairline to the last row."
+ },
+ {
+  "state": "p8-turn-alice-6",
+  "width": "1440",
+  "prototype": "The headline 'without the change.' is whole, the g and its tail too.",
+  "real": "The tail of the g in 'change.' is cut flat at the bottom of the headline's box (lead's look, pair at 1440).",
+  "fix": "Give the headline room for its descenders. Look at every big headline that is clamped or has overflow hidden, at 1440 and 400."
+ },
+ {
+  "state": "arrive, arrive-open, guest Turn and File",
+  "width": "1440 and 400",
+  "prototype": "The shapes of changed lines are thin lines (about 3 px) close together, two to four for each file.",
+  "real": "Blocks about 6 px thick with wide gaps; one change fills 60 px of height, so the rows grow and the screen reads as a bar chart (lead's look, pair arrive-open-1440).",
+  "fix": "DECISIONS 30."
+ }
+]

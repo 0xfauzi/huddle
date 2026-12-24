@@ -1,0 +1,139 @@
+/* What the design adds to the session page, in the page's own type sets (theme/tokens.json): 13, 14, 15, 16, 19, 20,
+   23 px; Host Grotesk; Spline Sans Mono only for code and paths. No new colours: ink, grey, white on black, and each
+   person's colour. */
+body{height:100vh}
+#scroll{overflow:hidden}
+/* a name at the left, for a strand that begins at the drawing's start */
+.end.lft9{position:relative;align-self:start;margin-left:28px;transform:translateY(-50%);pointer-events:none;z-index:3}
+#map.tiny .end.lft9{display:none}
+.end .lnk{margin-left:auto;font-size:14px}
+/* a quiet line: what happened, said once, grey */
+.say9{margin:0;font-family:Host,ui-sans-serif,sans-serif;white-space:normal;font-size:14px;line-height:19px;color:var(--mid);text-wrap:pretty}
+.say9.ink{color:var(--ink)}
+.say9 b{color:var(--ink);font-weight:600}
+#next .un9{margin-top:12px;min-height:19px}
+#next .un9 .lnk{font-size:14px}
+#next .un9 .say9+.say9{margin-top:6px}
+/* Claude's words as they are written: the newest at the foot of the column, the column shows the last ten lines */
+.said.live9{display:flex;flex-direction:column;justify-content:flex-end;-webkit-line-clamp:none;max-height:250px;overflow:hidden;color:var(--ink)}
+.said.live9 p{margin:0 0 6px}
+.said.wholex{display:block;color:var(--mid)}
+.codex9{font:400 13px/19px Spline,ui-monospace,monospace;font-variant-ligatures:none;color:var(--ink);margin:4px 0 8px}
+.ln9{display:grid;grid-template-columns:26px minmax(0,1fr);white-space:pre;border-radius:2px}
+.ln9 .n{color:var(--mid);font-variant-numeric:tabular-nums}
+.ln9 .t{overflow:hidden;text-overflow:clip}
+/* a line someone points at: the pointer's colour behind the line, as page.css marks a line in a change (.ln mark) */
+.ln9.pt9{background:color-mix(in srgb,var(--p0) 22%,transparent)}
+.ln9.hov9{background:var(--rule);position:relative}
+.ln9 .w{position:absolute;right:0;top:0;padding:0 10px;font:400 13px/19px Host;color:var(--ink);text-decoration:underline;text-underline-offset:3px;background:var(--rule)}
+/* the Turn view: the answer open, at reading size */
+.turn9 .cell.open .said.wholex{color:var(--ink);font-size:16px;line-height:23px;max-width:62ch}
+.turn9 .cell.open .said.wholex p:first-child{font-size:20px;line-height:27px}
+.turn9 .cell.open .codex9{font-size:14.5px;line-height:25px;max-width:62ch}
+.turn9 .ln9{grid-template-columns:34px minmax(0,1fr)}
+.turn9 .ln9 .w{font-size:13px;line-height:25px}
+.why9{display:flex;gap:10px;align-items:center;margin:8px 0 12px 34px;max-width:calc(62ch - 34px)}
+.why9 .fl9{flex:1;font:500 16px/22px Host;padding:6px 0;box-shadow:inset 0 -2px var(--p0);min-height:34px;color:var(--ink)}
+.phx{color:var(--mid);font-weight:400}
+.say9.pw9{margin:8px 0 12px 34px;max-width:52ch}
+/* a teammate's code in the right column: the line pointed at */
+.q pre.code9q{margin:4px 0 8px;font-size:14px;line-height:20px;white-space:pre;overflow:hidden}
+.q .s2{margin-top:8px}
+#todo>.say9{margin-left:22px}
+/* the knock and other black boxes: what waits for you */
+.stop h3{color:var(--inv)}
+.stop .morex{margin:0 0 16px;font-size:16px;line-height:22px;color:var(--inv)}
+.stop .btns .lnk{color:var(--invmid);text-decoration-color:var(--invmid);font-size:14px}
+/* messages row: one message, in its sender's colour */
+.msg9{font-size:14px;line-height:19px;border-left:3px solid var(--who);padding-left:10px;margin-top:8px}
+.msg9 small{display:block;color:var(--mid);font-size:13px}
+/* the record: counted, kept on this computer */
+.rec9p{font-size:15px;line-height:22px;margin:0}
+.rec9p dt{color:var(--mid);font-size:13px;margin-top:10px}
+.rec9p dd{margin:0}
+@media(max-width:559px){.turn9 .cell.open .codex9{font-size:12px;line-height:20px}.turn9 .cell.open .said.wholex p:first-child{font-size:17px;line-height:23px}.turn9 .ln9{grid-template-columns:24px minmax(0,1fr)}.why9,.say9.pw9{margin-left:24px}.said.live9{max-height:214px}.codex9{font-size:12px;line-height:17px}.ln9{grid-template-columns:22px minmax(0,1fr)}}
+#map.tiny .c.gut .cell{padding-top:10px}
+/* asking someone in, writing to someone: a small form in the right column, in the page's own parts */
+.ask9 h3{font:500 19px/24px Host;letter-spacing:-.01em;margin:0 0 12px}
+.pp9{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pp9 .k.onx{background:var(--ink);color:var(--bg);box-shadow:none}
+.lbx{display:block;font-size:13px;color:var(--mid);margin-bottom:2px}
+.fl9.bob9{box-shadow:inset 0 -2px var(--mine,var(--ink))}
+.ask9 .fl9{display:block;font:500 16px/22px Host;padding:6px 0 7px;box-shadow:inset 0 -2px var(--ink);min-height:36px;margin-bottom:14px;color:var(--ink)}
+.btns9{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#todo .fl9{display:block;font:500 16px/22px Host;padding:6px 0 7px;box-shadow:inset 0 -2px var(--ink);min-height:36px;margin:4px 0 12px 22px;color:var(--ink)}
+.stop .fl9.inv9,.q .fl9.why9b{display:block;flex:1 1 100%;font:500 16px/22px Host;padding:6px 0 7px;min-height:36px;margin:0 0 10px}
+.stop .fl9.inv9{color:var(--inv);box-shadow:inset 0 -2px var(--invmid)}
+.stop .phx{color:var(--invmid)}
+.q .fl9.why9b{box-shadow:inset 0 -2px var(--bar);color:var(--ink)}
+/* the pointer resting on a button, so a still picture shows what is about to be pressed */
+.k.hv9{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.k.s.hv9{box-shadow:none;background:var(--ink);color:var(--bg)}
+/* a message as sent: its stages under it, grey */
+.msg9.sent9{border-left-color:var(--p1);margin:0 0 14px}
+.msg9 small+small,.msg9 small:last-child{margin-top:4px}
+.since9 h3{font:500 19px/24px Host;margin:0 0 8px}
+.since9 p{margin:0 0 6px;font-size:15px;line-height:21px}
+#todo>*+*{margin-top:12px}
+#todo>.say9,#todo>.un9,#todo>.ask9,#todo>.since9,#todo>.wc,#todo>.rec9p,#todo>.msg9{margin-left:22px}
+#map.tiny #todo>*{margin-left:0}
+.fl9{box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg9.sent9{border-left:6px solid var(--p1);padding-left:12px}
+/* a finished answer in the Session view shows its foot when it ends, and its top fades where the column stops:
+   no line is cut through; the whole is one click away (Turn) */
+.said.live9.wholex{justify-content:flex-start;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
+.turn9 .said.live9.wholex{max-height:none;-webkit-mask-image:none;mask-image:none;overflow:visible}
+.said.live9:not(.wholex){-webkit-mask-image:linear-gradient(transparent,#000 36px);mask-image:linear-gradient(transparent,#000 36px)}
+.ask small:has(.an9){white-space:normal;overflow:visible;text-overflow:clip}
+/* (fixes of the second look) */
+/* an answer in a column is read whole: older turns that have no room for it are strips, never words cut with dots */
+#map .said:not(.live9){display:block;-webkit-line-clamp:none;overflow:visible}
+#map .ran b{display:block;-webkit-line-clamp:none;overflow:visible;hyphens:manual}
+.nb9{white-space:nowrap}
+/* the box keeps its height: at most three lines show, the rest scrolls inside it, so the strands never move */
+#next textarea{overflow-y:auto;scrollbar-width:none;max-height:none}
+#todo>.unx9{margin-bottom:4px}
+#todo>.unx9 .say9+.say9{margin-top:6px}
+/* a line someone points at is never under the fade: the answer stands whole while the point is on it */
+.said.live9.wholex:has(.pt9){max-height:none;-webkit-mask-image:none;mask-image:none}
+/* the field for why a line is pointed at, and its pill, are words, not code: Host, as every field on the page */
+.why9{font:500 16px/22px Host,ui-sans-serif,sans-serif;white-space:normal}
+.why9 .k{font-family:Host,ui-sans-serif,sans-serif;font-weight:600}
+/* buttons, then the links in one line under them */
+.lk9{display:flex;gap:16px;align-items:baseline;margin-top:6px}
+.lk9 .lnk{font-size:14px}
+/* a question kept with its answer */
+.msg9 .ans9{display:block;margin-top:4px;color:var(--ink)}
+.msg9 .ans9 b{font-weight:600}
+/* an end's words stay on one line */
+.end span{white-space:nowrap}
+#todo .ask9 .fl9{margin-left:0}
+/* a finished answer stands whole in its column: its last words are what it says, never under a fade (DESIGN-BAR 7) */
+.said.live9.wholex{max-height:none;-webkit-mask-image:none;mask-image:none;overflow:visible}
+/* ---- 15:30: one list, one height ---- */
+#next textarea{flex:none}#next .act{min-height:40px}
+.stop .fl9.inv9{margin:0 0 16px!important;box-shadow:inset 0 -2px var(--inv)!important}
+.stop .btns+.inherit{margin-top:12px}
+.stop .ln1{display:block}.stop .ln1+.ln1{margin-top:4px}
+.q .cmd9{display:block;font-size:15px;line-height:22px;font-weight:500;margin:4px 0 12px;overflow-wrap:break-word;color:var(--ink)}
+.rec9p .as9{color:var(--mid)}
+.ln9 button.w{font:400 13px/19px Host}
+/* the hand, and the thing it presses */
+#hand9{position:fixed;z-index:20;pointer-events:none;overflow:visible}#hand9 path{fill:#111;stroke:#fff;stroke-width:1.4;stroke-linejoin:round}#hand9 circle{fill:rgba(130,130,130,.5);stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.7))}/* seen on a filled button as on paper, in both schemes */
+.k.dn9{background:var(--ink)!important;color:var(--bg)!important;box-shadow:none!important}.stop .k.dn9{background:var(--invmid)!important;color:var(--ink)!important}.lnk.dn9,button.dn9:not(.k){color:var(--bg)!important;background:var(--ink)!important;box-shadow:0 0 0 4px var(--ink);border-radius:2px}
+#todo>.say9+.say9{margin-top:-8px}
+.rec9p{line-height:20px}.rec9p dt{margin-top:9px;line-height:17px}.rec9p dt:first-child{margin-top:0}.rec9p dd+dd{margin-top:2px}
+#map .said.live9.all9{-webkit-mask-image:none;mask-image:none}
+.stop .fl9.inv9{color:var(--inv)!important}
+@media(max-width:559px){#zoom{flex:1 0 100%;justify-content:flex-end}#map.tiny #todo:not(:empty){padding-bottom:18px}}
+/* only where Claude itself stopped does the box carry the post to the strand; every other box is round at all four corners */
+.stop:not(.pst9){border-radius:18px;margin-top:6px}
+#map.tiny .stop{margin-top:0}
+#map.tiny .ask.open b{max-width:none;text-wrap:pretty}
+@media(max-width:559px){.turn9 .ln9 .w{font-size:12px!important;line-height:20px!important;padding:0 8px}}
+/* a third line grows upwards into the label's margin, so the label stays whole under the header */
+#map:not(.tiny) #next:has(textarea.three9) label{margin-bottom:1px}
+#map:not(.tiny) #next:has(textarea.three9){padding-bottom:3px}
+#map:not(.tiny) #next:has(textarea.three9) .act{margin-top:8px}
+#map.tiny #next .act>.k:only-child{margin-left:auto}
+#map.tiny .end{gap:9px}

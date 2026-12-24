@@ -1,0 +1,17 @@
+export const meta = {
+  name: 'huddle-p9-design-new-screens',
+  description: 'Design the screens that never had an approved design (sessions not live, writing to many, rights and checks, what a day came to), then have each judged and reworked by someone else',
+  phases: [{ title: 'Design' }, { title: 'Judge and rework' }],
+}
+const M = 'MODEL'
+const P = '$SCRATCH/p9/par'
+const D = '$SCRATCH/p9/design3/full'
+const F = args
+const R = { type: 'object', required: ['idea', 'states', 'rejected', 'judged', 'open'], properties: { idea: { type: 'string' }, states: { type: 'array', items: { type: 'string' }, description: 'path of each final picture and what it shows' }, rejected: { type: 'string' }, judged: { type: 'string', description: 'each point of the design bar, pass or fail, with what was seen' }, open: { type: 'array', items: { type: 'string' } } } }
+const head = f => `You are a senior product designer with a strong hand in information drawing. Read ${P}/BRIEF.md (what Huddle is, the owner's words, the limits), ${P}/DESIGN-BAR.md (all of it, it is the bar), ${D}/DESIGN-P9.md, and LOOK at the approved pictures in ${D}/final/ one by one with the Read tool until you can draw in that language: at least 07-team, 08-person, 09-this-computer, 11-project-people, 12-guest-arrives, the q-after-* and x-* pictures. Look also at the present page in /home/user/huddle-p9-page (run it as tests/e2e/page_story.py does) to see where your screens will live.
+What to design: ${f.what}
+The builder of this lane works at this moment in /home/user/huddle-l-${f.lane} (read only for you) on the daemon's side, and will build exactly what you draw. Work only in ${P}/design/${f.lane}/. No cargo, no daemon builds needed; use the existing program at /home/user/huddle-p9-page/target/debug/huddle when you need true data.
+Make a prototype in HTML that uses the page's own fonts, colours, css and drawing functions (src/web/draw.js, clock.js, page.css) so that it can be moved over, with believable sample data. Every state of every action, from first sight to undone, at 1440, 720 and 400, light and dark, with motion where something changes.`
+return await pipeline(F,
+  f => agent(`${head(f)}\nBegin with three ideas that differ in what they DRAW, each as a real picture on the same data, and choose by the question: what does the person see in the first second? Then carry the best one through all states. Write DESIGN.md for the builder: the idea in three sentences, each state with its picture, exact words, measures, what is drawn from which data, keyboard and screen reader, motion, and what you rejected and why. Pictures in final/ at deviceScaleFactor 2.`, { label: `design: ${f.lane}`, phase: 'Design', model: M, effort: 'high', schema: R }),
+  (r, f) => agent(`${head(f)}\nAnother designer made a first version in that folder. You did not make it and owe it nothing. Judge every picture against each of the twelve points of the bar and beside the approved pictures at the same width (make the sheets), zoomed in too. Write what fails into JUDGED.md. Then rework it yourself until nothing fails, including the idea itself if it is a form in disguise: a better idea beats a polished weak one. Update DESIGN.md and final/ so that the builder finds only the final version, and put a line "READY" with the time at the top of DESIGN.md.\nThe first designer's report (data): ${JSON.stringify(r)}`, { label: `judge and rework: ${f.lane}`, phase: 'Judge and rework', model: M, effort: 'high', schema: R }))

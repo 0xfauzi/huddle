@@ -1,0 +1,5 @@
+[{"name":"p-1440","js":"document.querySelectorAll('#plist button')[1].click()","wait":2500,"text":true},
+ {"name":"p-1440-full","full":true,"js":"[...document.querySelectorAll('#p9 button, #proj button')].map(b=>b.textContent.trim()).filter(Boolean)"},
+ {"name":"p-720","w":720,"full":true},
+ {"name":"p-400","w":400,"full":true},
+ {"name":"p-dark","dark":true}]

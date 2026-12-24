@@ -1,0 +1,92 @@
+'use strict';
+/* Sample data for the prototype: what each daemon would say at each moment of the first minutes. All names, times,
+   keys and words are sample data. One afternoon, 22 December: alice starts acme on alice-laptop at 14:16, bob joins
+   from bob-desktop at 14:21, they share billing at 14:24 and are in one session at 14:26. */
+{
+const day=new Date(2026,11,22),t=(m,s=0,hh=14)=>new Date(day.getFullYear(),day.getMonth(),day.getDate(),hh,m,s).getTime();
+const MISSING=['Command Code','Grok CLI','Cursor','opencode','ZCode Desktop','Antigravity','Copilot CLI','pi','DeepSeek Harness','Reason','Hermes','Gemini CLI'];
+const LINK='hd1-7Kq2mXv9RtLw4ZpN0aYc3HsB8eJdUf6GkQi1oVxM5nTbCr2WyEgA9lPsDh4Kj';
+/* everything that becomes true, with when; a state shows what is true at its `now` */
+const ALICE={me:'alice',machine:'alice-laptop',os:'mac',opened:t(16,5),name:'alice',team:'acme',named:t(16,50),
+ relay:{kind:'here',where:'alice-laptop',addr:'192.168.1.20:7300',net:'this network'},since:t(17,20),
+ agents:[{id:'claude-code',name:'Claude Code',found:t(16,5),state:'connected',at:t(18,10),files:'~/.claude/settings.json and ~/.claude.json'},
+  {id:'codex',name:'Codex',found:t(16,5),state:'unfinished',at:t(18,10),files:'~/.codex/config.toml and hooks.json',todo:'In Codex, type /hooks and trust Huddle\u2019s two entries.'}],
+ missing:MISSING.filter(n=>n!=='Gemini CLI'),link:LINK,linkAt:t(18,34),
+ people:[{name:'bob',machine:'bob-desktop',joined:t(21,5),via:'direct',rtt:7,by:'alice-laptop',compared:t(22,40)}],
+ project:{name:'billing',repos:['acme/billing'],at:t(24,10),add:{bob:t(24,40)}},
+ session:{label:'Make refunds idempotent',agent:'Claude Code',folder:'~/code/billing',at:t(25,30),host:'alice',in:{bob:t(26,10)},
+  prompt:'Make refunds idempotent, and add a test that fails without the change.'}};
+const BOB={me:'bob',machine:'bob-desktop',os:'linux',opened:t(20,20),name:'bob',team:'acme',since:t(17,20),joined:t(21,5),by:'alice-laptop',
+ relay:{kind:'here',where:'alice-laptop'},
+ agents:[{id:'claude-code',name:'Claude Code',found:t(20,20),state:'connected',at:t(23,20),files:'~/.claude/settings.json and ~/.claude.json'}],
+ missing:MISSING.filter(n=>n!=='Codex'),
+ people:[{name:'alice',machine:'alice-laptop',joined:t(17,20),via:'direct',rtt:7,compared:t(22,40),first:true}],
+ project:{name:'billing',repos:['acme/billing'],at:t(24,10),add:{bob:t(24,40)},by:'alice'},
+ session:{label:'Make refunds idempotent',agent:'Claude Code',folder:'~/code/billing',at:t(25,30),host:'alice',in:{bob:t(26,10)},
+  prompt:'Make refunds idempotent, and add a test that fails without the change.'}};
+/* the states: who, the step shown, now, and what the step holds (ui). Order is the story's. */
+const S=(k,who,now,step,ui={},cut={})=>({k,who,now,step,ui,cut});
+const STATES=[
+ S('first','alice',t(16,12),'first'),
+ S('name','alice',t(16,40),'name',{team:'acme'}),
+ S('name-empty','alice',t(16,30),'name',{team:''}),
+ S('name-bad','alice',t(16,46),'name',{team:'acme team!',err:'A team name is letters, numbers and dashes, up to 32.'}),
+ S('relay','alice',t(16,58),'relay',{}),
+ S('relay-here','alice',t(17,6),'relay',{relay:'here'}),
+ S('relay-own','alice',t(17,6),'relay',{relay:'own',url:'relay.acme.dev'}),
+ S('relay-own-testing','alice',t(17,8),'relay',{relay:'own',url:'relay.acme.dev',test:'testing'}),
+ S('relay-own-ok','alice',t(17,9),'relay',{relay:'own',url:'relay.acme.dev',test:'ok',ms:38}),
+ S('relay-own-key','alice',t(17,9),'relay',{relay:'own',url:'relay.acme.dev',test:'key'}),
+ S('relay-own-bad','alice',t(17,9),'relay',{relay:'own',url:'relay.acme.dev',test:'bad'}),
+ S('relay-none','alice',t(17,6),'relay',{relay:'none'}),
+ S('working','alice',t(17,12),'working',{}),
+ S('restart','alice',t(17,16),'restart',{}),
+ S('fail','alice',t(17,58),'fail',{}),
+ S('started','alice',t(17,30),'agents',{}),
+ S('agents-out','alice',t(17,48),'agents',{out:['codex']}),
+ S('agents-code','alice',t(17,58),'agents',{code:'K7QM'}),
+ S('agents-cancelled','alice',t(18,6),'agents',{cancelled:1}),
+ S('agents-limit','alice',t(18,6),'agents',{limit:'14:27'}),
+ S('agents-nowin','alice',t(17,40),'agents',{nowin:1}),
+ S('agents-none','alice',t(17,40),'agents',{none:1}),
+ S('link','alice',t(18,20),'link',{}),
+ S('link-words','alice',t(18,40),'link',{words:'maple-orbit-quiet-lantern'}),
+ S('waiting','alice',t(19,50),'waiting',{copied:t(18,34)}),
+ S('waiting-later','alice',t(52,10,15),'waiting',{copied:t(18,34)}),
+ S('link-new','alice',t(52,40,15),'waiting',{copied:t(52,30,15),old:t(18,34)}),
+ S('arrived','alice',t(21,20),'arrived',{}),
+ S('compare','alice',t(22,0),'compare',{}),
+ S('compare-code','alice',t(22,25),'compare',{code:'4R2X'}),
+ S('compare-not','alice',t(22,20),'compare',{not:1}),
+ S('compared','alice',t(22,50),'project',{}),
+ S('project-name','alice',t(23,40),'project',{name:'billing',repos:['acme/billing'],people:['bob']}),
+ S('project-code','alice',t(24,20),'project',{name:'billing',repos:['acme/billing'],people:['bob'],made:1,code:'P6JR'}),
+ S('project-made','alice',t(24,50),'session',{}),
+ S('session-code','alice',t(25,20),'session',{code:'Q5NA'}),
+ S('session-live','alice',t(25,50),'live',{}),
+ S('together','alice',t(26,40),'together',{}),
+ S('left','alice',t(31,10),'first',{left:{team:'acme',others:['bob']}}),
+ S('taken-out','alice',t(31,10),'first',{left:{team:'acme',others:['bob'],out:1}}),
+ /* bob */
+ S('b-first','bob',t(20,24),'first'),
+ S('b-paste','bob',t(20,32),'paste',{}),
+ S('b-not-link','bob',t(20,36),'not-link',{text:'https://chat.example.com/m/88412'}),
+ S('b-read','bob',t(20,44),'read',{}),
+ S('b-words','bob',t(20,44),'read',{words:'maple-orbit-quiet-lantern'}),
+ S('b-joining','bob',t(20,58),'joining',{}),
+ S('b-restart','bob',t(21,2),'restart',{}),
+ S('b-taken','bob',t(20,58),'taken',{taken:'bob'}),
+ S('b-old','bob',t(20,58),'old',{}),
+ S('b-used','bob',t(20,58),'used',{words:'maple-orbit-quiet-lantern'}),
+ S('b-other','bob',t(20,50),'other',{other:'northwind',with:['mia','theo']}),
+ S('b-offline','bob',t(20,58),'offline',{tried:t(20,58)}),
+ S('b-unanswered','bob',t(20,58),'unanswered',{words:'maple-orbit-quiet-lantern',tried:t(20,58)}),
+ S('b-joined','bob',t(21,20),'joined',{}),
+ S('b-compare','bob',t(22,20),'compare',{}),
+ S('b-compared','bob',t(23,0),'bwait',{}),
+ S('b-agents-code','bob',t(23,10),'bwait',{code:'H3TW'}),
+ S('b-added','bob',t(24,50),'badded',{}),
+ S('b-session','bob',t(25,50),'bjoin',{}),
+ S('b-together','bob',t(26,40),'together',{})];
+HUD.data={ALICE,BOB,STATES,t};
+}

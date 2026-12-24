@@ -1,0 +1,261 @@
+[
+ {
+  "fault": "'Come and look' ends in a dead end. alice wrote to carol from inside web-claude-alice. The message points to the session and has Open. Open shows only 'To join, alice has to let you watch it in full first' and Ask to join. alice's write panel did not offer to let carol watch. carol's words with alice are not compared, and carol's workspace has no window to compare them, so carol cannot get in from here at all.",
+  "severity": "stops a person",
+  "seen": "68-look-alice-writes-from-session.png, 69-look-alice-sent.png, 69-look-carol-team.png, 70-look-carol-opens-pointed-session.png, 72-dark720-carol-session.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "carol is a member of web, but her screen gives no sign that alice's session waits for bob's approval. Her project row says 'Worked, last at 03:52 / alice hosts it / Ask to join' while alice's screen says 'Waiting for bob 4:58 left'. Not every screen says whose answer counts.",
+  "severity": "wrong or untrue",
+  "seen": "10-approver-alice-session-waits-for-bob.png vs 11-approver-carol-project.png, 10-approver-carol-team.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Seen receipts lag. dana opened 'Read what you and alice wrote', read all three messages and answered the last one. alice's page still says 'Shown on dana\u2019s Huddle page at 03:57. Not seen yet.' for the two earlier ones. Only the Seen button counts as seen.",
+  "severity": "wrong or untrue",
+  "seen": "52-conv-dana-reads.png, 52-conv-alice-seen.png, 54-conv-alice-answered.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "alice's person panel for bob says 'Now: bob works in docs-claude.' and offers only that session. bob was also running web-claude at the time, and the Team row says both.",
+  "severity": "wrong or untrue",
+  "seen": "15-alice-bob-panel.png vs 06-team-alice.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "When alice took back bob's right to drive, bob's page did not say so. It still showed only 'At 04:03, alice took the wheel back.' alice's own panel says 'bob may no longer drive web-claude-alice.'",
+  "severity": "ugly or unclear",
+  "seen": "44-rights-alice-took-drive-right.png vs 44-rights-bob-drive-right-taken.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "On Who may do what, the headline names only 'bob may approve commands in all of web until 04:50.' Two rights are live, and the button says 'Take back all 2'. The time axis is uneven: 03:30 to 03:40 is narrower than 03:40 to 03:50, and 04:10 is missing next to the 04:07 now label. The drive right, taken back at 04:04, has no band of its own; it is a grey slash cutting across the approve band and the watch label.",
+  "severity": "ugly or unclear",
+  "seen": "59-who-may-alice.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "After alice passed one held message on, the panel lists the other as 'Still held.' with only Close. To refuse it she had to close the panel and press Read it again.",
+  "severity": "ugly or unclear",
+  "seen": "20-held-alice-passed-one.png, 21a-held-alice-read-it-again.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The agent whose message was refused is never told. bob's page says 'Refused by alice at 03:56', but bob's agent gets 'No messages' from check_inbox after the refusal.",
+  "severity": "ugly or unclear",
+  "seen": "23-held-bob-receipts-passed-refused.png, plus the agent's tool answer",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Internal names reach Claude. carol's agent's send_message answer reads '\u2192 alice/terminal@mbp: on alice's Huddle page'. The reply in its inbox reads <huddle-message from=\"alice/terminal@mbp\" agent=\"cli\" ...>.",
+  "severity": "ugly or unclear",
+  "seen": "Agent tool text during 45-claude-to-person-alice-team.png and 48-claude-to-person-alice-after-agent-read.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The tab title says '(1) Huddle' on dana's 'This computer is no longer in acme.' screen, where nothing waits for her.",
+  "severity": "ugly or unclear",
+  "seen": "57-out-dana-opens-after-taken-out.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Screen-reader text is stale or broken. (1) Status lines stay long after the moment has passed: 'Refused.', 'It waits on this computer until theirs takes it.', 'dana has been away since 03:58' after dana was back, and on carol's page 'This computer cannot reach acme\u2019s relay...' still read more than a minute after the relay was back and the visible page had recovered. (2) The pill's accessible name has a double full stop: '...this afternoon.. Go to it'.",
+  "severity": "ugly or unclear",
+  "seen": "35-relay-back-carol-team.png (visible page recovered), 26-msg-open-alice-after.png, 76-kb-bob-joined-by-keyboard.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The 'Look at it' button's accessible name is 'Look at alice\u2019s approval request'. It does not contain the visible words, so voice control and testing by its label fail.",
+  "severity": "ugly or unclear",
+  "seen": "11-approver-bob-look-at-it.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Keyboard order on Team: Tab goes through the waits and the drawing before the header tabs (Team, Project, ...). One Tab stop is an unlabelled container whose accessible name is the whole page text.",
+  "severity": "ugly or unclear",
+  "seen": "73-kb-bob-team-tab30.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "carol's workspace session page offers 'Let alice watch it for an hour'. The same page says hosting needs Huddle's window, which cannot open there. Pressing it answers 'Compare words with alice first', which also cannot be done there.",
+  "severity": "ugly or unclear",
+  "seen": "49-claude-to-person-carol-session.png, 50-carol-let-alice-watch-no-window.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "On carol's Team, dana's row says 'alice can add dana to web. Adding dana to it needs Huddle\u2019s window, which cannot open...' and is cut with an ellipsis. The window remark is about carol's computer, but the action named is alice's.",
+  "severity": "ugly or unclear",
+  "seen": "33-relay-down-carol-team.png, 35-relay-back-carol-team.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The record of approvals draws an axis from 11 Dec to Today, although Huddle began here today. The line reads '1 request since 24 Dec' (that is, today).",
+  "severity": "ugly or unclear",
+  "seen": "60-record-alice.png, 60-record-bob.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "bob and carol read 'dana is out of acme. dana\u2019s strand ends where dana was taken out.' with no word of who took her out. alice and dana are told it was alice.",
+  "severity": "ugly or unclear",
+  "seen": "56-out-bob-team.png vs 56-out-alice-dana-taken-out.png, 57-out-dana-opens-after-taken-out.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Team drawing at 720 dark: bob's time as a guest in web-claude-alice is a separate line high above alice's strand, ending in a ring, and bob's own strand has a gap. Strand labels are cut ('web-cla...'). At 1440, one's own strand starts as a thick band with a hard wedge step, and bob's own label is cut ('web-claude and docs-cla...').",
+  "severity": "ugly or unclear",
+  "seen": "71-dark720-alice-team.png, 06-team-bob.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "bob's own row on Team reads 'in it since 04:03' without naming the session.",
+  "severity": "ugly or unclear",
+  "seen": "65-notify-bob-pressed.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The session name breaks at its hyphen ('web-' / 'claude-alice') in bob's approval wait.",
+  "severity": "ugly or unclear",
+  "seen": "10-approver-bob-team.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "carol's view of a live session she may not watch is nearly empty: one sentence at the top left and a stray 'alice' label far down the right column. At 720 the pill pushes it further down.",
+  "severity": "ugly or unclear",
+  "seen": "70-look-carol-opens-pointed-session.png, 72-dark720-carol-session.png",
+  "owner": "live",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The same sender is named three ways on one page: 'From bob\u2019s Claude', 'bob\u2019s agent 03:55' and elsewhere 'bob\u2019s Claude Code'.",
+  "severity": "ugly or unclear",
+  "seen": "37-ask-alice-session.png, 21-held-alice-refused-one.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "On dana's page after she pressed the notification, the focus ring on 'Read what you and alice wrote' cuts through the line above it. That whole sentence ('One earlier waits too.') is underlined like a link.",
+  "severity": "ugly or unclear",
+  "seen": "29-msg-closed-dana-pressed-notification.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "In the workspace with no screen, the long no-screen block (DISPLAY=:4093 does not answer, plus two paragraphs) pushes the start choices down on first open. It is repeated on the project page under New session.",
+  "severity": "ugly or unclear",
+  "seen": "04-carol-workspace-first.png, 05-carol-joined-workspace.png",
+  "owner": "door",
+  "by": "a9f9"
+ },
+ {
+  "fault": "dana's joining screen still showed 'Connect your agents / Claude Code was found' after setup had been done by the command line (the page had loaded before setup). I did not check it again after a reload.",
+  "severity": "ugly or unclear",
+  "seen": "03-dana-joining.png",
+  "owner": "door",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The morning notification and the page call a plain message a join request. At 20:16 theo wrote a plain message to mira that pointed to her session (his page: 'To mira's Huddle page. It points to mira's splitbill-claude'). Next morning mira's notification and her page both said theo asks to join. theo's words are not in the notification, and it tells her to let him watch from the page, but the page offers only Answer / Seen, with no way to let him in.",
+  "severity": "wrong or untrue",
+  "seen": "notify-send at 09:17:18 (page clock): '--replace-id=12305 -- theo asks to join splitbill-claude yesterday at 20:16 Let them watch it from Huddle's page.' mira's Team page: 'theo asks to join splitbill-claude, yesterday at 20:16. \"Morning plan: I pair with you at 9 on the drift fix. My clone has the test.\" It points to a session this page does not show. Answer Seen'. See ev-51-written-at-night-theo.png and ev-52-morning-notification-opened-mira.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "Opening your own Huddle from your own notification loses the right to act. mira pressed the notification for theo's message, and the page that opened only watches her own session. To send to Claude again she had to press Let this page act and type a code into a window.",
+  "severity": "ugly or unclear",
+  "seen": "After pressing the notification: 'This page only watches / No page of yours acts for you now... Let this page act'. The confirm window needed code YWNT before mira could write to Claude. See ev-36-watch-only-after-notification-mira.png.",
+  "owner": "back",
+  "by": "a5db"
+ },
+ {
+  "fault": "After the host crash, the Ended panel prints the full /tmp path and the whole raw diff as one run-on monospace paragraph. It runs past the right edge and pushes the Go live again button below the fold at 1440x900, with the braid at the bottom of the page.",
+  "severity": "ugly or unclear",
+  "seen": "mira: 'Ended / Go live again... Huddle on this computer stopped at 20:10... Claude was waiting for you to allow <full path> <whole diff> when Huddle stopped. That question went with it, and it did not run.' The Go live again button was at y=982 with a 900 px viewport. See ev-41-host-killed-mira.png.",
+  "owner": "back",
+  "by": "a5db"
+ },
+ {
+  "fault": "A long command to approve is cut at 720 wide, with no words or 'see all' to say there is more, while Allow once can already be pressed. This goes against decision 4. At 1440 it is shown whole.",
+  "severity": "ugly or unclear",
+  "seen": "At 720, the .cmd box had scrollHeight 352 and clientHeight 220 (max-height with overflow auto). There is no hint of the hidden lines in a headless browser, and Allow once was enabled. See ev-22-long-command-mira-720-dark.png and ev-22-long-command-theo-720-dark.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "The answer panel and the held receipt say 'computers', plural, when theo has only one computer, thinkpad.",
+  "severity": "ugly or unclear",
+  "seen": "'theo's computers are away. It waits on yours and goes when one of theirs is back.' and 'Waits on your computer since 20:05. It goes to theo when one of their computers is back.' See ev-33-answer-to-offline-mira.png and ev-34-held-for-offline-mira.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "After Go live again, the session header shows the raw model id, which it did not show before the crash. The Go-live window also shows it.",
+  "severity": "ugly or unclear",
+  "seen": "Header: 'splitbill, Claude Code on your computer, MODEL, Write to theo, or to it'. The window says 'Permission mode: default. Model: MODEL.' The same happened on the morning Go live. See ev-42-live-again-mira.png.",
+  "owner": "live",
+  "by": "a5db"
+ },
+ {
+  "fault": "A reload by the browser's reload button, or any reload that is not the F5 or Ctrl+R key, raises the browser's 'Leave site?' question while the guest is in a live session, even with an empty field. A real F5 key works with no question.",
+  "severity": "ugly or unclear",
+  "seen": "page.js beforeunload skips the question only if F5 or Ctrl+R was pressed within 3 s. The programmatic reload hit the question, the dismissal cancelled the reload, and it timed out after 15 s. A real F5 reloaded at once with the draft kept. See ev-46-after-f5-theo.png and ev-47-after-real-f5-theo.png.",
+  "owner": "door",
+  "by": "a5db"
+ },
+ {
+  "fault": "The Go-live window after the crash says to type the code 'your terminal shows', but the code was on the page and no terminal was involved.",
+  "severity": "ugly or unclear",
+  "seen": "Confirm window text after Go live again from mira's page: 'Type the code your terminal shows', while the page showed the 4-letter code. Seen around ev-42.",
+  "owner": "back",
+  "by": "a5db"
+ },
+ {
+  "fault": "On the New session screen, the Start button shows the whole long folder path, while the sentence above it uses ~/code/splitbill.",
+  "severity": "ugly or unclear",
+  "seen": "Button 'Start in /tmp/.../w/ev/home-mira/code/splitbill' under a sentence that says ~/code/splitbill. See ev-08-folder-checked-mira.png.",
+  "owner": "live",
+  "by": "a5db"
+ },
+ {
+  "fault": "Pressing 'Read it' on an answered receipt opens the answer but does not clear the waiting pill or the '(1) Huddle' title. Only pressing Seen in the waiting panel clears them.",
+  "severity": "ugly or unclear",
+  "seen": "mira's receipt: 'Answered at 20:02: \"...\" Read it'. After Read it, the pill 'theo answered you' and the title '(1) Huddle' stayed until mira pressed Seen. See ev-28-answered-mira.png and ev-29-answer-arrives-mira.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "Stale screen-reader status lines: after a held answer was delivered, mira's sr status still said it waited.",
+  "severity": "ugly or unclear",
+  "seen": "mira's sr-only status still read 'It waits on this computer until theirs takes it.' after theo's receipt said 'Shown on theo's Huddle page at 20:05' and then 'theo saw it'.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "The pill for Claude writing to a person uses a straight apostrophe, while the rest of the page uses the curly one.",
+  "severity": "ugly or unclear",
+  "seen": "theo's pill: \"mira's splitbill-claude wrote to you, 20:07\" with ', where elsewhere it is \u2019. See ev-38-claude-wrote-theo.png.",
+  "owner": "waits",
+  "by": "a5db"
+ }
+]

@@ -1,0 +1,7 @@
+== 400: 60/60 pass
+== 720: 60/60 pass
+== 1440: 60/60 pass
+== 1440 dark: 60/60 pass
+== 720 dark: 60/60 pass
+== 400 dark: 60/60 pass
+all pass

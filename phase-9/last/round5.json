@@ -1,0 +1,116 @@
+[
+ {
+  "fault": "After someone is taken out of the team, the session view puts them on another guest's lane. alice's Session draws dana's ring and strand on bob's orange strand. The right column prints 'bob' and 'dana' on top of each other ('bobdana taken out'), with 'Let drive' beside it. It stays like that after alice's Huddle crashes and the session goes live again.",
+  "severity": "wrong or untrue",
+  "seen": "a43-dana-taken-out-alice.png, a46-session-after-removal-alice(-dark).png, a49-ended-after-crash-alice.png. DOM: .end rows for bob and dana sit at top 330 and 336.",
+  "owner": "team"
+ },
+ {
+  "fault": "After the crash and Go live again, bob rejoins and his guest view lists people who are not in the session: 'carol since 21:44' (carol's Huddle had been stopped, and the session restarted) and 'dana since 22:04' (dana had been taken out of the team at 22:04). dana's label is also drawn over bob's own strand. alice's own list after Go live again also shows 'dana not joined' for someone who is out of the team.",
+  "severity": "wrong or untrue",
+  "seen": "a51-bob-rejoins-bob-dark.png; alice's Session text after Go live again: 'carol not joined, bob not joined, dana not joined'.",
+  "owner": "live"
+ },
+ {
+  "fault": "One suggestion, two answers. After the crash, alice's Ended panel says of bob's suggestion 'Not sent: the session ended.' When bob rejoins the new live session, his own view still shows the same suggestion as 'Waiting for alice'.",
+  "severity": "wrong or untrue",
+  "seen": "a49-ended-after-crash-alice.png beside a51-bob-rejoins-bob-dark.png.",
+  "owner": "live"
+ },
+ {
+  "fault": "Team names a session by its project once it is no longer live, or once its Huddle has restarted. carol's web-claude reads 'web' ('carol in web since 21:45'; 'carol works in web'). After the crash alice's web-claude is drawn as 'web' on bob's Team. dana's strand is labelled 'web'. In world b, mira's ended splitbill-claude is labelled 'splitbill'. Project and Session call all of these web-claude or splitbill-claude.",
+  "severity": "wrong or untrue",
+  "seen": "a45-team-after-removal-bob.png, a49-ended-after-crash-bob.png, b18-theo-left-team-mira-dark.png; dana's Team button 'web [carol's session web, since 21:45]'.",
+  "owner": "team"
+ },
+ {
+  "fault": "On bob's Team after dana was taken out, carol's guest time in alice's session rises into dana's row and runs along dana's purple strand. It should drop into alice's host band.",
+  "severity": "wrong or untrue",
+  "seen": "a45-team-after-removal-bob.png: the green rise at 21:47 goes to the purple strand, not to the blue host band.",
+  "owner": "team"
+ },
+ {
+  "fault": "The pill counts a plain message as an answer. mira wrote theo a come-and-look message at 22:19, then answered his 22:23 message at 22:24. theo's pill reads 'mira answered you, two times, 22:24'. The same happened in world a ('bob answered you, two times' when one of the two was a plain later message).",
+  "severity": "wrong or untrue",
+  "seen": "b15-answered-theo(-dark).png; aria label 'mira answered you, two times, 22:24: Thanks, see you tomorrow.'",
+  "owner": "waits"
+ },
+ {
+  "fault": "Decision (c) is only half met. theo joined the session from mira's message, then wrote to mira in the same conversation, yet mira's 22:19 message still waited: the pill and '(1)' stayed, and Team said 'One earlier waits too'. In world a, an answer that arrived while the conversation panel was open was not counted as seen until Seen was pressed.",
+  "severity": "wrong or untrue",
+  "seen": "b13-message-theo.png (pill 'mira wrote to you, 22:19' after theo had sent his own message), theo's Team text 'One earlier waits too'.",
+  "owner": "waits"
+ },
+ {
+  "fault": "The header pill shows the same message as the Answer panel that is open beside it. mira's pill read 'theo wrote to you, 22:23: Looks good...' while 'Answer theo' showed that message. Per the waits rule, the line is for what is not drawn in sight.",
+  "severity": "ugly or unclear",
+  "seen": "b14-answer-panel-mira.png.",
+  "owner": "waits"
+ },
+ {
+  "fault": "On Project, a suggestion is hidden while a permission waits. The row 'Claude waits for you / npm test / Answer' marks bob's suggestion as shown (data-fy holds both keys), but its words are nowhere on Project, and the header pill shows an older message instead. The suggestion appears only after the permission is answered.",
+  "severity": "ugly or unclear",
+  "seen": "a37-suggestion-alice.png; data-fy of the row: 'permission:149f... suggestion:01MAKA66...'; pill 'bob wrote to you, 21:48'.",
+  "owner": "waits"
+ },
+ {
+  "fault": "Tool requests are in words in the notification, but not on Team. The notification says 'alice's session web-claude wants to run rm -rf dist'. bob's Team says only 'alice asks you to approve a command in web-claude.' alice's own Team says 'Your agent in web-claude asks for permission.', which names neither what nor Claude Code (decision g wants 'Claude Code').",
+  "severity": "ugly or unclear",
+  "seen": "bob/notified 22:03:06; a41-approval-on-team-bob.png; alice's Team text at 22:00.",
+  "owner": "waits"
+ },
+ {
+  "fault": "Session views still name a message by Huddle's wrapper. The strand says 'bob's agent 21:46' and the turn headline 'A message from bob's agent in web-claude: The login test is flaky again.' (straight apostrophe), while Messages in the same view says 'From bob's Claude Code'. That is two names for one sender, against decision g.",
+  "severity": "ugly or unclear",
+  "seen": "a35-long-command-720-dark-alice-720-dark.png, a51-bob-rejoins-bob-dark.png ('bob's agent 21:46 A messa...').",
+  "owner": "live"
+ },
+ {
+  "fault": "The words for who took someone out read wrong on the next day: 'taken out by alice at yesterday 22:04'.",
+  "severity": "ugly or unclear",
+  "seen": "a52-next-morning-bob.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "The next morning, Team's headline says 'Nobody else works in your projects right now.' while the message beside it says 'About alice's web-claude, live now'.",
+  "severity": "wrong or untrue",
+  "seen": "a52-next-morning-bob.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "After the notification was pressed, the keyboard focus ring on 'Ask alice to let you in' is drawn as a box that cuts into 'it yet.' and the line below ('Three earlier wait too').",
+  "severity": "ugly or unclear",
+  "seen": "a52-next-morning-bob.png.",
+  "owner": "waits"
+ },
+ {
+  "fault": "Who may do what still says 'watch web' and 'drive web' for rights given only for the session web-claude. A taken-back drive right is drawn as a grey malformed wedge with a dark tick at now. The approve curve passes behind the 'watch web' label. The record says 'Showing today and yesterday' though Huddle began today.",
+  "severity": "wrong or untrue",
+  "seen": "a27-who-may-alice.png, a28-record-alice.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "A teammate's live session row on Project says 'Worked, last at 21:45' beside 'Running now', for the sessions of carol, dana and bob. The four rows also all read 'web-claude' with nothing to tell them apart but the small 'Claude Code on X's computer' line. The join curves from alice's band cross the text 'Write to dana, or to their Claude Code'.",
+  "severity": "ugly or unclear",
+  "seen": "a37-suggestion-alice.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "A receipt says the page is closed when it is open. theo's page was open on the start screen ('You are in splitbill.') with the message counted in its pill. mira's receipt still said 'Not shown on theo's Huddle page yet: it shows there when the page is open.' until theo moved to Team.",
+  "severity": "wrong or untrue",
+  "seen": "b10-come-and-look-mira.png beside b10-come-and-look-theo.png (pill 'mira lets you watch splitbill-claude ... and one more').",
+  "owner": "waits"
+ },
+ {
+  "fault": "The pill's spoken label doubles its punctuation: 'dana answered you, 21:48: Yes, at ten works. I will join then., and one more. Go to it'. bob's page also has two textarea elements with id 'wmsg', one hidden, so a label lookup finds the hidden one first.",
+  "severity": "ugly or unclear",
+  "seen": "aria-label read on alice's pill; bob's page: [['msg',...],['wmsg','What you write',hidden],['wmsg','What you write',visible]].",
+  "owner": "waits"
+ },
+ {
+  "fault": "In alice's What Claude said row, a long reply in a narrow column is cut at the column edge in mid-word ('-- --ou'), with no ellipsis.",
+  "severity": "ugly or unclear",
+  "seen": "a43-dana-taken-out-alice.png, under turn 'alice 21:58'.",
+  "owner": "live"
+ }
+]

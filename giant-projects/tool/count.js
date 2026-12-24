@@ -1,0 +1,5 @@
+const {chromium}=require('playwright');const base=process.argv[2];
+(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:1440,height:900},timezoneId:'UTC'});const p=await c.newPage();const er=[];p.on('pageerror',e=>er.push(e.message));
+for(const [w,ppl] of [['twenty','alice bob carol dana eli fay gus hana ivan jo kim lee mia noor omar pia quinn rosa sam tess'],['five','alice bob carol dana eli'],['agreed','alice'],['two','alice bob']]){for(const as of ppl.split(' ')){await p.goto(base+'?world='+w+'&hold=1&as='+as);await p.waitForTimeout(1200);
+const r=await p.evaluate(()=>{const v=HUD.core.view(),me=HUD.core.me(),o=v.sessions.filter(s=>s.person!==me);const today=o.filter(s=>true);return{busy:v.busy?.on,mem:v.memory,others:today.length,near:today.filter(s=>s.near?.length).length,fold:document.querySelector('.lb.fold9 .nm9')?.textContent||'-',own:v.sessions.length-o.length}});console.log(w,as,JSON.stringify(r))}}
+if(er.length)console.log(er.slice(0,3));await b.close()})();

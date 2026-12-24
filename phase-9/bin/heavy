@@ -1,0 +1,6 @@
+#!/bin/bash
+# Usage: heavy COMMAND... Runs a long end-to-end script when one of 3 places is free, so that the machine (4 cores) is not overloaded and timings stay true.
+# A test network left open for looking (up.py, "SCRIPT up") is idle most of the time and takes no place: three of them once kept everyone waiting for an hour.
+P=$SCRATCH/p9/par
+case " $* " in *up.py*|*" up "*) exec "$@";; esac
+while :; do for i in 1 2 3; do exec 8>$P/heavy.$i.lock; if flock -n 8; then "$@" 8>&-; exit $?; fi; done; sleep 2; done

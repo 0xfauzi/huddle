@@ -1,0 +1,74 @@
+/* Team, gathered (gather.js, screen.js): what this design adds to page.css's Team section */
+.tg .tm-r.rope .x{-webkit-line-clamp:1}
+.tg .tm-r .x.b{color:var(--ink);font-weight:600}
+.tg-quiet{margin:26px 0 0;font-size:16px;line-height:27px;color:var(--mid)}
+.tg-quiet p{margin:0 0 10px;text-wrap:pretty}.tg-quiet b{font-weight:600;color:var(--ink)}
+.tg-qn{font-size:16px;line-height:27px;color:var(--ink);font-weight:500;white-space:nowrap}
+.tg-qn::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin:0 6px 1px 0}
+.tg-qn.off{color:var(--mid)}.tg-qn.off::before{background:none;box-shadow:inset 0 0 0 1.6px var(--who)}
+.tg-qn:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--who);text-decoration-thickness:2px}
+.tg-qs{color:var(--mid)}
+.tg-findon{opacity:.3;transition:opacity .2s}
+.tg .tm-r{transition:opacity .2s}
+/* the black bar of a held message closes, a dot of the sender's colour takes its place */
+.tg-pop{transform-box:fill-box;transform-origin:center;animation:tgpop .6s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes tgpop{from{transform:scale(0)}60%{transform:scale(1.35)}}
+/* first days: the two strands lean toward an open ring after now, the next step beside it */
+.tg-next{position:absolute}
+.tg-next p{margin:0 0 10px;font-size:16px;line-height:22px;color:var(--mid);text-wrap:pretty}
+.tg-next p b{color:var(--ink);font-weight:600}
+@media(prefers-reduced-motion:reduce){.tg-pop{animation:none}}
+.nob{white-space:nowrap}.tm-sn.lft{text-align:right}
+.tm-lede span.nob{color:inherit}
+.i3-w{position:absolute;margin:0;font-size:15px;line-height:20px;color:var(--mid);max-width:420px}
+.tm-sn b.only{margin-right:0}
+.tg .tm-sn.b span{white-space:normal;text-wrap:pretty}
+.tg .tm-sn.b{overflow:visible}
+@media(max-width:899px){.tg .tm-sn.b{font-size:14px;line-height:18px}.tg .tm-sn.b b{font-size:17px;line-height:21px}}
+.tg-maybe{fill:none;stroke:var(--life);stroke-width:1.5;stroke-dasharray:2 4;stroke-linecap:round}
+.tg-ghost .nm{color:var(--mid);font-weight:500}
+.tg-next .row{margin:0;align-items:center}
+.tg-hand{position:absolute;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap;transform:translateX(-50%)}
+.tg-hand b{font-weight:600;color:var(--ink);margin-right:4px}
+@media(max-width:899px){.tg-hand{font-size:12px}}
+/* motion: each runs once, when the thing it shows happens; none while idle, none with reduced motion */
+.tg-in{animation:tgin .9s cubic-bezier(.3,.7,.2,1) backwards}
+.tg-in.tg-late{animation-delay:.6s;animation-duration:.5s}
+@keyframes tgin{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.tg-cutin{transform-box:fill-box;transform-origin:center;animation:tgcut .35s cubic-bezier(.3,.7,.2,1) backwards}
+@keyframes tgcut{from{transform:scaleY(0)}}
+.tg-arrive{animation:tgarrive .5s .7s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes tgarrive{from{opacity:0;transform:translate(-8px,-14px)}}
+.tg-leave{animation:tgleave .6s .2s ease-out backwards}
+@keyframes tgleave{from{opacity:1}to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.tg-in,.tg-cutin,.tg-arrive,.tg-leave,.tg-pop{animation:none}}
+/* a panel open: the drawing steps back, except what the panel is about */
+.tg .tm-dim .tm-ink,.tm-dim.tg .tm-ink{opacity:1}
+.tm-dim.tg .tm-ink>g>*{opacity:.42}
+.tm-dim.tg .tm-ink>g>.keep{opacity:1}
+.tg-qn+.tg-end{white-space:nowrap}
+.tg-nw{white-space:nowrap}.tg-qs{color:var(--mid)}
+.tg .tm-sn{overflow:visible;max-width:none}
+.tg .tm-sn::after{content:"";position:absolute;left:-2px;right:-2px;top:-3px;bottom:-3px}
+.tg .tm-sn.b::after{top:0;bottom:0}
+/* every name is a target of at least 24px, 44px on a phone, without moving the words */
+.tg .tm-r .nm{position:relative}
+.tg .tm-r .nm::after{content:"";position:absolute;left:50%;transform:translateX(-50%);width:max(calc(100% + 12px),30px);top:-3px;bottom:-3px}
+@media(max-width:559px){.tg .tm-r .nm::after{width:max(calc(100% + 16px),44px);top:-11px;bottom:-11px}
+ #team .k,#side9 .k{min-height:44px}#side9 .shut{min-height:44px}
+ .tg .tm-sn::after{top:-13px;bottom:-13px}
+ .tm-acts .lnk,#side9 .lnk,.tg-next .lnk{display:inline-block;padding:11px 0;margin:-11px 0}}
+.tg-next.flow{position:static;margin:28px 0 0;max-width:560px}
+@media(max-width:559px){.tg .tm-sn.b::after{top:-12px;bottom:-12px}
+ .tg-quiet{line-height:36px}.tg-qn{position:relative}.tg-qn::after{content:"";position:absolute;left:-3px;right:-3px;top:-9px;bottom:-9px}}
+/* what each driver asked, standing on the braid where they took the wheel */
+.tg-ask{position:absolute;margin:0;transform:translateY(-100%);font-size:15px;line-height:20px;color:var(--ink);text-wrap:pretty}
+.tg-ask .tg-aw{display:block;font-size:14px;line-height:18px;color:var(--mid);margin-bottom:2px}.tg-ask .tg-aw b{color:var(--ink);font-weight:600}
+.tg-ask .tg-at{display:block}
+/* first days: the strands lean into the open ring of what they could share; its one step stands beside it */
+.tg-lean{fill:none;stroke-width:1.25}
+.tg-maybe{stroke:var(--life);stroke-dasharray:none}
+.tg-next-ring{stroke:var(--ink)!important;stroke-width:2}
+.tg-next .row9{margin:0;align-items:center;flex-wrap:wrap;row-gap:8px}
+.tg-jl b{font-weight:600;color:var(--ink)}
+span.tg-keep{display:inline!important;white-space:nowrap;color:inherit!important;font:inherit!important;margin:0!important}

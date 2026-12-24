@@ -1,0 +1,4 @@
+Working folder (kept if a check fails): /tmp/huddle-page-story-0z8r9l1f
+Created project api, with you (alice) as its owner. It lists acme/api. Add people with `huddle project add api <person>`.
+http://127.0.0.1:34395/claim
+PASS: [  7.7s] cover: alice: no script error, no CSP report, no request to another host

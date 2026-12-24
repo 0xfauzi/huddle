@@ -1,0 +1,72 @@
+[
+ {
+  "fault": "alice's person panel for bob says 'Now: bob works in docs-claude.' and offers only that session. bob was also running web-claude at the time, and the Team row says both.",
+  "severity": "wrong or untrue",
+  "seen": "15-alice-bob-panel.png vs 06-team-alice.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "When alice took back bob's right to drive, bob's page did not say so. It still showed only 'At 04:03, alice took the wheel back.' alice's own panel says 'bob may no longer drive web-claude-alice.'",
+  "severity": "ugly or unclear",
+  "seen": "44-rights-alice-took-drive-right.png vs 44-rights-bob-drive-right-taken.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "On Who may do what, the headline names only 'bob may approve commands in all of web until 04:50.' Two rights are live, and the button says 'Take back all 2'. The time axis is uneven: 03:30 to 03:40 is narrower than 03:40 to 03:50, and 04:10 is missing next to the 04:07 now label. The drive right, taken back at 04:04, has no band of its own; it is a grey slash cutting across the approve band and the watch label.",
+  "severity": "ugly or unclear",
+  "seen": "59-who-may-alice.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Keyboard order on Team: Tab goes through the waits and the drawing before the header tabs (Team, Project, ...). One Tab stop is an unlabelled container whose accessible name is the whole page text.",
+  "severity": "ugly or unclear",
+  "seen": "73-kb-bob-team-tab30.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "carol's workspace session page offers 'Let alice watch it for an hour'. The same page says hosting needs Huddle's window, which cannot open there. Pressing it answers 'Compare words with alice first', which also cannot be done there.",
+  "severity": "ugly or unclear",
+  "seen": "49-claude-to-person-carol-session.png, 50-carol-let-alice-watch-no-window.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "On carol's Team, dana's row says 'alice can add dana to web. Adding dana to it needs Huddle\u2019s window, which cannot open...' and is cut with an ellipsis. The window remark is about carol's computer, but the action named is alice's.",
+  "severity": "ugly or unclear",
+  "seen": "33-relay-down-carol-team.png, 35-relay-back-carol-team.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The record of approvals draws an axis from 11 Dec to Today, although Huddle began here today. The line reads '1 request since 24 Dec' (that is, today).",
+  "severity": "ugly or unclear",
+  "seen": "60-record-alice.png, 60-record-bob.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "bob and carol read 'dana is out of acme. dana\u2019s strand ends where dana was taken out.' with no word of who took her out. alice and dana are told it was alice.",
+  "severity": "ugly or unclear",
+  "seen": "56-out-bob-team.png vs 56-out-alice-dana-taken-out.png, 57-out-dana-opens-after-taken-out.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Team drawing at 720 dark: bob's time as a guest in web-claude-alice is a separate line high above alice's strand, ending in a ring, and bob's own strand has a gap. Strand labels are cut ('web-cla...'). At 1440, one's own strand starts as a thick band with a hard wedge step, and bob's own label is cut ('web-claude and docs-cla...').",
+  "severity": "ugly or unclear",
+  "seen": "71-dark720-alice-team.png, 06-team-bob.png",
+  "owner": "team",
+  "by": "a9f9"
+ },
+ {
+  "fault": "bob's own row on Team reads 'in it since 04:03' without naming the session.",
+  "severity": "ugly or unclear",
+  "seen": "65-notify-bob-pressed.png",
+  "owner": "team",
+  "by": "a9f9"
+ }
+]

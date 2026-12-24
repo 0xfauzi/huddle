@@ -1,0 +1,38 @@
+[
+ {
+  "fault": "The Team day drawing after the night is untrue on both screens. ana's session band is drawn thick from the left edge, about 02:00 yesterday, to about midnight, but plants-claude ran only 00:49 to 00:57. luis's line runs straight through the night to now, although his computer was off from 00:55 to 07:59. The real work, before 02:00 yesterday, is off the drawing. The axis reads 'Yesterday 10:00 14:00 18:00 22:00 Today 08:00'.",
+  "severity": "wrong or untrue",
+  "seen": "54-morning-luis-opens.png (luis's screen), 55-morning-luis-answers.png, 64-morning-team-both.png (same on ana's and luis's)",
+  "owner": "team"
+ },
+ {
+  "fault": "On the Team day drawing, luis's orange strand starts with a steep curve that comes in from outside the left edge, cut off there, and a lone orange dot floats above it.",
+  "severity": "ugly or unclear",
+  "seen": "54-morning-luis-opens.png, 55-morning-luis-answers.png (luis's screen, left edge of the day)",
+  "owner": "team"
+ },
+ {
+  "fault": "The record of approvals cuts the grep command at '--exclud' with no mark that it was cut, on both alice's and carol's pages. The command is not shown whole.",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/26-record-of-approvals-alice-carol.png (00:51 row, 'Refused by carol' / 'Refused by you')",
+  "owner": "team"
+ },
+ {
+  "fault": "In the api project panel, bob's entry says 'Press a name to see what that person may do here' but lists none of bob's rights (watch and drive api-claude). They appear only under Team > bob.",
+  "severity": "ugly or unclear",
+  "seen": "On alice's page while taking back rights. Next step: $SCRATCH/p9/par/last/use3/16-alice-takes-wheel-back.png",
+  "owner": "team"
+ },
+ {
+  "fault": "After a teammate is taken out of the team, the project still lists him as a member who 'sees the sessions \u2026 and can write to them'. The drawings still run his guest line on to now.",
+  "severity": "wrong or untrue",
+  "seen": "Mara took teo out of Night Shift at 01:12. Afterwards the tienda-web panel still says 'teo sees the sessions of tienda-web and can write to them. Take teo out' and its last line reads 'Project tienda-web: june, mara-lind, teo'. The project day draws teo's line on tienda-claude up to now. In the Session view, teo's orange line runs to now right beside the words 'teo taken out'. Meanwhile `huddle project` says 'teo: no machine in the team now' and the Team page ends teo's strand where he was taken out. The project list is built from the member list with no team check (src/web/day.js:152, rights.js:812).",
+  "fix": "When someone is taken out of the team, mark him as such in the project panel and the project day, or drop him there, and stop his lines at that moment, as the Team page does."
+ },
+ {
+  "fault": "An error on the New project form stays after the fields are filled in.",
+  "severity": "ugly or unclear",
+  "seen": "Mara pressed make with empty fields, then filled in both the name and the repository. The old error line was still shown.",
+  "fix": "Clear the error when a field changes."
+ }
+]

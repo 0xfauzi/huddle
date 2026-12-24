@@ -1,0 +1,89 @@
+/* ---------- the project day: later additions ---------- */
+/* The project day, redrawn (r-day). Everything here moves into page.css under "the project day: later additions". */
+#plist{display:flex;gap:4px 24px;flex-wrap:wrap;align-items:baseline}#plist button{color:var(--mid)}#plist b{font-size:22px;letter-spacing:-.03em;font-weight:600}
+#plist span{font-size:14px;margin-left:6px}#plist button[aria-pressed=true]{color:var(--ink)}#plist button:hover{color:var(--ink)}
+#plist .dy-pw{color:var(--ink);font-weight:600}#plist .dy-pw::before{content:"";display:inline-block;width:3px;height:13px;background:var(--ink);margin-right:6px;vertical-align:-1px}
+#plist .dy-np{font-size:15px;margin-left:4px}
+.dy-top{padding-top:18px}
+.dy-bar{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 28px}
+.dy-say{margin:0;font-size:17px;line-height:26px;color:var(--mid)}.dy-say>b{color:var(--ink);font-weight:600}
+.dy-pp{white-space:nowrap}.dy-pp b{font-weight:500;color:var(--ink)}.dy-pp svg{vertical-align:1px;margin-right:4px}
+.dy-steps{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;align-items:baseline}.dy-steps .lnk{font-size:15px;margin:0;min-height:24px}
+.dy-lede{margin-top:16px;font-size:clamp(23px,2.2vw,32px);line-height:1.16;max-width:34em}
+.dy-host{position:relative;margin-top:30px}
+.dy-stage{position:relative}
+.dy-ink{position:absolute;left:0;top:0;overflow:visible}
+.dy-axis{position:absolute;left:0;right:0;top:0;height:30px;position:sticky;top:0}
+.dy-words{position:absolute;inset:0}
+.dy-meas{position:absolute;visibility:hidden;left:-9999px;top:0}
+.dy-hr{stroke:var(--rule);stroke-width:1}
+/* names of what still runs */
+.dy-tn{position:absolute;display:block;min-height:24px;font-size:15px;line-height:24px;color:var(--mid);white-space:nowrap;text-align:left;z-index:1}
+.dy-tn b{font-size:19px;font-weight:600;color:var(--ink);letter-spacing:-.02em;margin-right:12px}
+.dy-tn.two{white-space:normal}.dy-tn.two b{display:block}.dy-tn.two span{display:block;line-height:21px;text-wrap:pretty}
+.dy-tn.before{white-space:normal;text-align:right}.dy-tn.before b{display:block;line-height:24px;margin:0}.dy-tn.before span{display:block;line-height:21px;text-wrap:pretty}
+.dy-tn:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.dy-bn{position:absolute;font-size:14px;line-height:20px;font-weight:500;color:var(--ink);white-space:nowrap}
+/* what ended: small */
+.dy-endh{position:absolute;margin:0;font-size:15px;line-height:22px;font-weight:600}
+.dy-ln{position:absolute;font-size:14px;line-height:22px;font-weight:500;color:var(--mid);white-space:nowrap;min-height:22px}
+.dy-ln:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.dy-sum p{margin:0;font-size:16px;line-height:23px;color:var(--mid)}.dy-sum b{color:var(--ink);font-weight:600}.dy-sum .dy-acts{margin-top:8px}
+/* the words beside a row */
+.dy-side{position:absolute}
+.dy-row p{margin:0}
+.dy-who{font-size:16px;line-height:24px;color:var(--mid);text-wrap:pretty}.dy-who b{color:var(--ink);font-weight:600;font-size:19px;letter-spacing:-.02em}
+.dy-sub{font-size:15px;line-height:21px;color:var(--mid);margin-top:2px!important;text-wrap:pretty}.dy-sub.top{margin-top:0!important}
+.dy-acts{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:6px!important}.dy-acts .lnk{margin:0;font-size:15px;min-height:24px;display:inline-flex;align-items:center}
+.dy-did{font-size:16px;line-height:23px;color:var(--ink);font-weight:500}
+.dy-wait{border-left:3px solid var(--ink);padding:1px 0 2px 16px}
+.dy-wait>p:first-child{font-size:16px;line-height:22px;font-weight:600;color:var(--ink);text-wrap:pretty}
+.dy-row>.dy-who+.dy-wait{margin-top:12px}
+.dy-cmd{font-size:15px;line-height:22px;margin-top:4px!important;overflow-wrap:anywhere}
+.dy-q{margin:6px 0 4px;font-size:17px;line-height:24px;letter-spacing:-.01em;font-weight:500;text-wrap:pretty;quotes:none;overflow-wrap:anywhere}.dy-q.s{font-size:15px;line-height:21px;color:var(--mid);font-weight:400}
+.dy-two{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.dy-wait .wc{margin-top:12px}.dy-wait .wc strong{font-size:44px}
+.dy-row .wc strong{font-size:44px}
+.f9.dy-note,.f9.dy-ans,.dy-ta{display:block;width:100%;margin-top:10px;font:inherit;font-size:16px;line-height:22px;color:var(--ink);background:none;border:0;border-bottom:1.5px solid var(--bar);padding:6px 0;outline:none;resize:none}
+.f9.dy-note:focus,.f9.dy-ans:focus,.dy-ta:focus{border-bottom-color:var(--ink)}
+.dy-write{margin-top:10px}
+/* a new session */
+.dy-new{position:absolute;text-align:right;font-size:16px;line-height:24px}.dy-new.under{text-align:left}
+.dy-new>b{display:block;font-size:19px;font-weight:600;letter-spacing:-.02em}
+.dy-nsay{margin:0;color:var(--ink)}.dy-nsay .pick.mono{font-family:Spline,ui-monospace,monospace;font-size:15px}
+.dy-fold{position:absolute;display:flex;flex-direction:column;align-items:flex-start;min-height:24px;text-align:left}
+.dy-fold span{font-size:15px;line-height:20px;color:var(--mid)}.dy-fold small{font-size:14px;line-height:18px;color:var(--mid)}
+.dy-fold.on span{color:var(--ink);font-weight:600}.dy-fold:hover span{color:var(--ink)}
+.dy-fh{fill:none;stroke:var(--life);stroke-width:1.2}.dy-fh.on{stroke:var(--bar)}
+.f9.dy-path{position:absolute;font:inherit;font-size:15px;background:none;border:0;border-bottom:1.5px solid var(--bar);padding:6px 0;color:var(--ink);outline:none}
+/* marks */
+.dy-blk{fill:var(--ink)}
+.dy-cut{stroke:var(--mid);stroke-width:2.2;stroke-linecap:round}
+.dy-hair{fill:none;stroke:var(--life);stroke-width:1.4}
+.dy-gapr{fill:none;stroke:var(--bg);stroke-width:3;stroke-linejoin:round}
+.dy-halo{fill:none;stroke:var(--bg);stroke-width:5;stroke-linecap:round}
+.dy-m{fill:none;stroke-width:1.8;stroke-linecap:round}
+.dy-stl{stroke:var(--ink);stroke-width:1.5}.dy-stc{fill:var(--bg);stroke:var(--ink);stroke-width:1.8}
+.dy-file{position:absolute;font-size:14px;line-height:20px;color:var(--ink);white-space:nowrap;background:var(--bg);padding:0 2px}.dy-file span{color:var(--mid)}
+.dy-file:hover{text-decoration:underline;text-underline-offset:3px}
+/* pointing at a session: it stands out */
+.dy-stage .dy-s,.dy-stage .dy-msg,.dy-stage .dy-tn,.dy-stage .dy-ln{transition:opacity .16s}
+.dy-stage.focus .dy-s:not(.on),.dy-stage.focus .dy-msg:not(.on),.dy-stage.focus .dy-tn:not(.on),.dy-stage.focus .dy-ln:not(.on){opacity:.22}
+/* earlier days */
+.dy-earlier{display:grid;grid-template-columns:1fr 1fr;gap:28px 64px;margin-top:48px;padding-top:26px;border-top:1px solid var(--rule)}
+.dy-ed p{margin:0}.dy-edh{font-size:16px;line-height:24px;color:var(--mid);margin-bottom:14px!important}.dy-edh b{color:var(--ink);font-weight:600}
+.dy-eds{font-size:17px;line-height:25px;margin-top:12px!important;color:var(--ink);text-wrap:pretty;max-width:40em}.dy-eds span{color:var(--mid)}
+.dy-wkw{position:relative;padding-bottom:22px}.dy-wkd{position:absolute;left:0;right:0;bottom:0;height:20px}.dy-wkd span{position:absolute;font-size:14px;line-height:20px;color:var(--mid)}
+.dy-under .dy-tn{}
+@media(max-width:899px){.dy-earlier{grid-template-columns:1fr}.dy-steps{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.dy-stage *{transition:none!important;animation:none!important}}
+
+.dy-also .mono{font-size:14px;color:var(--ink)}
+.dy-lead{fill:none;stroke:var(--bar);stroke-width:1.3}
+.dy-ansrow{display:flex;align-items:flex-end;gap:8px;margin-top:8px}.dy-ansrow .f9{flex:1;margin:0 4px 0 0;min-width:120px}
+.dy-e{opacity:0;transition:opacity .16s}.dy-stage.focus .dy-e.on{opacity:1}
+/* at a phone's width every target is 44 high; links and small labels grow their hit area without moving */
+@media (max-width:480px){main .k,main .k.s,main .k.o{min-height:44px}main .dy-fold{min-height:44px}main .dy-tn{min-height:44px}
+ main .lnk,main .pick,.dy-ln,.dy-file,.dy-steps a,.dy-steps button{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px;display:inline-block}
+ main .f9,main .dy-ta{min-height:44px}
+ .dy-ln{padding-top:11px;padding-bottom:11px;margin-top:-11px}}

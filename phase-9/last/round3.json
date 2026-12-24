@@ -1,0 +1,140 @@
+[
+ {
+  "fault": "After luis joined yesterday's session again in the morning, the Session drawing on both screens lost his band for his turns 3 and 4. Only empty rings stand on a blank stretch, with a stray orange and blue X stub where the band used to cross. Reloading both pages did not bring the band back. It came back only when the next turn ran.",
+  "severity": "wrong or untrue",
+  "seen": "58-morning-luis-joined.png, 59-morning-braid-after-join.png (10 s later, same) and 60-morning-after-reload.png show it on both screens. 63-morning-turn-done.png shows the band back after turn 5.",
+  "owner": "live"
+ },
+ {
+  "fault": "The Team day drawing after the night is untrue on both screens. ana's session band is drawn thick from the left edge, about 02:00 yesterday, to about midnight, but plants-claude ran only 00:49 to 00:57. luis's line runs straight through the night to now, although his computer was off from 00:55 to 07:59. The real work, before 02:00 yesterday, is off the drawing. The axis reads 'Yesterday 10:00 14:00 18:00 22:00 Today 08:00'.",
+  "severity": "wrong or untrue",
+  "seen": "54-morning-luis-opens.png (luis's screen), 55-morning-luis-answers.png, 64-morning-team-both.png (same on ana's and luis's)",
+  "owner": "team"
+ },
+ {
+  "fault": "On the Team day drawing, luis's orange strand starts with a steep curve that comes in from outside the left edge, cut off there, and a lone orange dot floats above it.",
+  "severity": "ugly or unclear",
+  "seen": "54-morning-luis-opens.png, 55-morning-luis-answers.png (luis's screen, left edge of the day)",
+  "owner": "team"
+ },
+ {
+  "fault": "When plants-claude is not live, the drawing leaves out the last handover: luis gave the wheel back at 00:54, but the not-live drawing ends with luis's orange band thick and his name beside it. Once it is live again, the crossing back to ana is drawn again.",
+  "severity": "wrong or untrue",
+  "seen": "51-morning-ana-yesterdays-session.png (ends on luis's band) against 53-morning-live-again.png and 42-dark-1440.png (crossing back to ana)",
+  "owner": "live"
+ },
+ {
+  "fault": "After luis's computer stopped answering, his orange band on ana's Session drawing ends cut, in the middle of a crossing under the blue strand: a dark, angled stub that does not reach his name.",
+  "severity": "ugly or unclear",
+  "seen": "31-ana-sees-luis-gone.png, 32-ana-a-minute-after-crash.png (ana's screen)",
+  "owner": "back"
+ },
+ {
+  "fault": "The command 'python3 test_water.py' is listed under 'What was run' for luis's crashed turn 3, marked 'Stopped: luis's computer stopped answering'. That command was never asked for or run: only the edit of test_water.py was waiting when the computer stopped.",
+  "severity": "wrong or untrue",
+  "seen": "32-ana-a-minute-after-crash.png, 36-luis-turn-done.png, 51-morning-ana-yesterdays-session.png (What was run row, turn 3, on both screens)",
+  "owner": "live"
+ },
+ {
+  "fault": "The file row '__pycache__/water.cpython-313.pyc' breaks the name over three lines, with '.pyc' alone on the last line, on both screens at 1440 and in dark.",
+  "severity": "ugly or unclear",
+  "seen": "36-luis-turn-done.png, 42-dark-1440.png, 53-morning-live-again.png",
+  "owner": "live"
+ },
+ {
+  "fault": "The accessible names of the session row drop the underscore from the turn text: the screen reader name reads 'Run python3 testwater.py and tell me the result in one line.', while the screen shows test_water.py.",
+  "severity": "wrong or untrue",
+  "seen": "Button list of ana's and luis's pages (Write panel open, project row), 00:54 and 08:01. The screen in 39-msg-page-open.png shows 'test_water.py'.",
+  "owner": "live"
+ },
+ {
+  "fault": "The edit approval for test_water.py shows the old lines as removed and the same lines added back ('- def test_fern()' then '+ def test_fern()'). The new cactus lines are not in view, so the person answering cannot see what changes.",
+  "severity": "ugly or unclear",
+  "seen": "62-morning-approval.png (both screens)",
+  "owner": "waits"
+ },
+ {
+  "fault": "On ana's screen the approval panel is drawn over the 'You drive' label of the right column: the label is half hidden behind the black panel.",
+  "severity": "ugly or unclear",
+  "seen": "62-morning-approval.png (ana's screen, right column)",
+  "owner": "waits"
+ },
+ {
+  "fault": "'Claude last worked in it yesterday at 00:57' and 'You, yesterday, 00:49 to 00:57': Claude's last turn ended at 00:54. 00:57 is when ana's Huddle stopped.",
+  "severity": "ugly or unclear",
+  "seen": "50-morning-ana-opens.png, 51-morning-ana-yesterdays-session.png",
+  "owner": "live"
+ },
+ {
+  "fault": "In the morning, Go live shows its code under 'Going live' as a separate line ('7AP3' then 'Type this code into the window Huddle opened'). Earlier windows used a different layout: the e2e helper's reader found no code there and I had to read it off the page text. People can read it, but it is not the same block as the other windows.",
+  "severity": "ugly or unclear",
+  "seen": "52-morning-go-live-again.png (ana's screen)",
+  "owner": "back"
+ },
+ {
+  "fault": "The Write panel says the message 'shows when ana opens Huddle' while ana's page was open on her screen.",
+  "severity": "ugly or unclear",
+  "seen": "57-morning-ask-again.png (luis's Write panel: 'It shows when ana opens Huddle'); also seen in the evening",
+  "owner": "waits"
+ },
+ {
+  "fault": "After carol allowed bob's git status (asked while bob drove alice's session), her project row still said 'You refused alice's request at 00:53' with the old grep command. It never showed the newer allowance.",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/15-carol-allowed-bobs-command.png: the window said 'Allowed. Sent to alice-mbp.' and bob saw git status Worked, but carol's row kept the refusal. It was still there at 01:03 in 20-after-eli-out-bob-team-carol.png.",
+  "owner": "waits"
+ },
+ {
+  "fault": "The window for Let drive says Claude Code's permission requests come to you only and bob cannot answer them. In api the project rule sends commands to carol, and bob's command did wait for carol.",
+  "severity": "wrong or untrue",
+  "seen": "Window text when alice pressed Let drive. Next step: $SCRATCH/p9/par/last/use3/13-bob-drives-command-waits-for-carol.png",
+  "owner": "waits"
+ },
+ {
+  "fault": "After alice refused carol's agent's held message, carol's own session lost its receipt. Before it read 'Held by alice'. Afterwards the message cell shows no outcome at all, not even 'refused'.",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/30-keyboard-refused-held-alice-carol-receipt.png: alice sees 'Refused.' Carol, after a reload and 20 more seconds, shows only 'To alice's Claude' and the text.",
+  "owner": "waits"
+ },
+ {
+  "fault": "The record of approvals cuts the grep command at '--exclud' with no mark that it was cut, on both alice's and carol's pages. The command is not shown whole.",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/26-record-of-approvals-alice-carol.png (00:51 row, 'Refused by carol' / 'Refused by you')",
+  "owner": "team"
+ },
+ {
+  "fault": "eli was taken out while away. When he opened Huddle again, the first page was a browser error page with no Huddle words, because the daemon restarted when it learned of the removal. Only a second open showed 'This computer is no longer in acme. alice took it out at 00:57.' In a terminal, plain huddle said 'Not in a team yet' and nothing about being taken out.",
+  "severity": "stops a person",
+  "seen": "eli's page loaded chrome-error://chromewebdata/. eli's daemon.log: 'listening ... this machine was removed from the team ... listening' again within 0.3 s. The second open is $SCRATCH/p9/par/last/use3/33-eli-back-after-taken-out-eli-alice.png",
+  "owner": "back"
+ },
+ {
+  "fault": "The black wait box ('Waiting for carol') is shown to alice and to bob for a request only carol can answer. The theme keeps black for what waits for you.",
+  "severity": "ugly or unclear",
+  "seen": "$SCRATCH/p9/par/last/use3/03-gate-alice-waits-for-carol.png and 13-bob-drives-command-waits-for-carol.png",
+  "owner": "waits"
+ },
+ {
+  "fault": "bob's ask to join first said it would show when alice opens Huddle, though her page was open and already showed it. About 8 seconds later it corrected itself to 'Shown on alice's Huddle page at 00:53. Not seen yet.'",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/09-bob-asks-to-join-alice-session.png and the receipt text read before it",
+  "owner": "waits"
+ },
+ {
+  "fault": "In the api project panel, bob's entry says 'Press a name to see what that person may do here' but lists none of bob's rights (watch and drive api-claude). They appear only under Team > bob.",
+  "severity": "ugly or unclear",
+  "seen": "On alice's page while taking back rights. Next step: $SCRATCH/p9/par/last/use3/16-alice-takes-wheel-back.png",
+  "owner": "team"
+ },
+ {
+  "fault": "Headline-size prompts break at hyphens ('npm test -- --' / 'watch=false'). The mono command in 'What was run' wraps at underscores. The passed-on message is named three ways in one turn (eli's agent, eli's Claude, a message from eli's agent). Raw backticks show in a project row label: 'Run `git status` with the Bash tool'.",
+  "severity": "ugly or unclear",
+  "seen": "$SCRATCH/p9/par/last/use3/07-two-approvals-bob-own-carol-alices.png, 19-eli-taken-out-alice-bob.png (bob's Project, backticks), 29-720-alice-session-bob-studio-team-dark.png",
+  "owner": "live"
+ },
+ {
+  "fault": "huddle stop on alice's and bob's computers did not keep them stopped. Their daemons were running again within seconds (started 01:10:15, parent pid 1) while their live sessions still existed. bob-studio, which had no session, stayed stopped and its page said Huddle does not start again by itself.",
+  "severity": "ugly or unclear",
+  "seen": "Process list after cleanup: 'huddle daemon' with HUDDLE_HOME .../w/alice and .../w/bob, started after the stop command returned. I stopped both by pid.",
+  "owner": "back"
+ }
+]

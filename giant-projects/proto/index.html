@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>parts: the prototype</title>
+<link rel="stylesheet" href="src/page.css">
+<style>
+/* the stage: a bar of choices over today's page, which runs in the frame with the world chosen */
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--rule)}
+#bar{flex:none;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--rule);font-size:14px;color:var(--mid)}
+#bar b{color:var(--ink);font-weight:600;margin-right:4px}
+#bar .g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#bar button{min-height:30px;padding:4px 11px;border-radius:15px;color:var(--mid)}
+#bar button[aria-pressed=true]{background:var(--ink);color:var(--inv);font-weight:600}
+#bar select{font:inherit;color:var(--ink);background:var(--bg);border:0;border-bottom:1.5px solid var(--bar);padding:3px 2px}
+#bar .note{flex-basis:100%;font-size:13px;line-height:18px}
+#stage{flex:1;overflow:auto;display:flex;justify-content:center;padding:16px 0}
+#stage iframe{border:0;background:var(--bg);box-shadow:0 0 0 1px var(--bar);height:calc(100% - 4px)}
+</style>
+</head>
+<body>
+<div id="bar" role="toolbar" aria-label="What the prototype shows">
+ <span class="g" id="g-world"><b>World</b></span>
+ <span class="g"><b>As</b><select id="as" aria-label="As whom"></select></span>
+ <span class="g" id="g-state"><b>Day</b></span>
+ <span class="g" id="g-v"><b>Fold</b></span>
+ <span class="g" id="g-theme"><b>Theme</b></span>
+ <span class="g" id="g-w"><b>Width</b></span>
+ <span class="g"><button id="reload" type="button">Start again</button></span>
+ <p class="note" id="note"></p>
+</div>
+<div id="stage"><iframe id="f" title="Huddle"></iframe></div>
+<script>
+'use strict';
+/* the state lives here, in the page (STAGE); the address only mirrors it, so a link opens the same view */
+const WORLDS9=[
+ ['agreed','The agreed day','design10\'s own made-up world (tests/web/proto.js), as today\'s pictures have it'],
+ ['two','Two friends','2 people, 1 repository: ruff\'s real 2026-12-09 and the 14 days before, people renamed'],
+ ['five','Five, one monorepo','5 people of grafana\'s real 2026-11-10, chosen by the folders they share'],
+ ['twenty','Twenty, many folders','20 people of sentry\'s real 2026-12-11, with the real 508-file change (alice\'s seer-content)']];
+const PEOPLE={agreed:['alice'],two:['alice','bob'],five:['alice','bob','carol','dana','eli'],twenty:'alice bob carol dana eli fay gus hana ivan jo kim lee mia noor omar pia quinn rosa sam tess'.split(' ')};
+const STATES=[['','As it is'],['first','First busy day'],['lead','Changed nothing in 14 days'],['away','Back after 3 days'],['held','Held for 5 days']];
+const q=new URLSearchParams(location.search);
+const STAGE={world:q.get('world')||'twenty',as:q.get('as')||'alice',state:q.get('state')||'',v:q.get('v')||'a',theme:q.get('theme')||'light',w:[1440,720].includes(+q.get('w'))?+q.get('w'):1440};
+const $=s=>document.querySelector(s);
+function btns(id,list,key){const g=$(id);for(const[v,t]of list){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.v=v;b.onclick=()=>{STAGE[key]=key==='w'?+v:v;if(key==='world'&&!PEOPLE[v].includes(STAGE.as))STAGE.as='alice';show()};g.append(b)}}
+btns('#g-world',WORLDS9.map(w=>[w[0],w[1]]),'world');
+btns('#g-state',STATES,'state');
+btns('#g-v',[['a','a: one hair'],['b','b: a hair a person']],'v');
+btns('#g-theme',[['light','Light'],['dark','Dark']],'theme');
+btns('#g-w',[['1440','1440'],['720','720, half a screen']],'w');
+$('#as').onchange=e=>{STAGE.as=e.target.value;show()};
+$('#reload').onclick=()=>{try{for(const k of Object.keys(localStorage))if(k.startsWith('parts9.'))localStorage.removeItem(k)}catch(e){}show(true)};
+let last='';
+function show(force){document.documentElement.dataset.theme=STAGE.theme;
+ for(const[id,key]of[['#g-world','world'],['#g-state','state'],['#g-v','v'],['#g-theme','theme'],['#g-w','w']])for(const b of document.querySelectorAll(id+' button'))b.setAttribute('aria-pressed',String(String(STAGE[key])===b.dataset.v));
+ const sel=$('#as');sel.replaceChildren(...PEOPLE[STAGE.world].map(p=>{const o=document.createElement('option');o.value=o.textContent=p;o.selected=p===STAGE.as;return o}));
+ const w=WORLDS9.find(x=>x[0]===STAGE.world);$('#note').textContent=w[2]+'. Sessions, turns, prompts and lines are made up from the real changes: see REAL.md.';
+ const p=new URLSearchParams({world:STAGE.world,as:STAGE.as,v:STAGE.v,theme:STAGE.theme,hold:'1'});if(STAGE.state)p.set(STAGE.state,'1');
+ const src='screen.html?'+p;const f=$('#f');f.style.width=STAGE.w+'px';if(force||src!==last){f.src=src;last=src}
+ const a=new URLSearchParams({world:STAGE.world,as:STAGE.as,state:STAGE.state,v:STAGE.v,theme:STAGE.theme,w:STAGE.w});history.replaceState(STAGE,'','?'+a)}
+show();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+Working folder (kept if a check fails): /tmp/huddle-page-story-jbta4dvt
+PASS: [  4.3s] live: adding bob goes through Huddle's window, which names his computer
+PASS: [  4.6s] live: bob is in api
+PASS: [  5.6s] live: a new session goes through Huddle's window, which names the folder
+PASS: [  7.9s] live: alice's first turn runs, and the page shows Claude's answer
+PASS: [  9.4s] live: bob's page says the message is from him, not from a terminal
+PASS: [ 14.2s] live: alice: held: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 14.2s] live: alice's page says bob wrote it himself, not an agent of his
+PASS: [ 14.6s] live: passing a held message on goes through Huddle's window, which says whose it is and shows it
+PASS: [ 16.5s] live: alice's session shows bob's question once she passed it on
+PASS: [ 17.1s] live: letting bob watch goes through Huddle's window, which names him
+PASS: [ 19.5s] live: bob watches the session from its start: alice's first turn and its answer
+PASS: [ 19.6s] live: bob: watching: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 20.0s] live: alice's page shows bob's suggestion
+PASS: [ 20.6s] live: alice sends bob's suggestion on, and both pages show Claude's answer
+PASS: [ 21.0s] live: the right to drive goes through Huddle's window
+PASS: [ 21.2s] live: alice: drive-given: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 21.5s] live: passing the wheel goes through Huddle's window, which names bob
+PASS: [ 21.7s] live: bob's page says he drives
+PASS: [ 25.4s] live: bob drives a turn, alice answers its approval on her page, and the turn ends
+PASS: [ 25.8s] live: taking back works at once: bob's page no longer offers to send
+PASS: [ 25.9s] live: bob: taken-back: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 25.9s] live: alice: taken-back: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 26.5s] live: taking back watching ends bob's view at once, and his page says so (not a lost connection)
+PASS: [ 26.6s] live: bob: rights-back: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 29.7s] live: bob's page, after he leaves, offers to start or join a team
+PASS: [ 29.8s] live: bob: left: no emoji, em dash, gendered pronoun or terminal
+PASS: [ 29.8s] live: alice's computer sees that bob left
+PASS: [ 29.8s] live: alice: no script error, no CSP report, no request to another host
+PASS: [ 29.8s] live: bob: no script error, no CSP report, no request to another host
+29/29 checks passed in 31 s

@@ -1,0 +1,77 @@
+[
+ {
+  "fault": "The next morning the page hides the message it was opened for. Being told and person to person do not fit together here.",
+  "seen": "Morning, with the clock moved 13 h. alice's Huddle got bob's message from the night before and popped 'bob wrote to you' once. alice pressed it, and the page opened on Team with the tab '(1) Huddle'. The message was not among the waits and not anywhere on screen. The only place it shows is at the bottom of bob's person panel, under 'You and bob' (32-morning-alice-opens, 33-morning-alice-bob-panel). A few minutes later alice's answer, written that morning, did show as a wait on bob's page (35-morning-bob-opens). The waits seem to be cut to messages written today.",
+  "fix": "Choose the waits by 'not seen or answered', not by the day the message was written. A press on a notification opens with that message in view."
+ },
+ {
+  "fault": "Untrue sentence the morning after: both Team headlines say they never had a session.",
+  "seen": "alice's headline: 'bob joined acme yesterday at 18:40. Neither of you has a session in Huddle yet.', with 'On mbp. No session has reached Huddle yet.' bob's headline says the same, with 'On xps. No session with anyone yet.' Meanwhile the person panel says bob 'was in one session with you then', and Project says 'Yesterday you and bob worked 10 minutes in bob's Claude Code' (32, 35, 36). The Team strands show nothing of the evening. The same wrong sentence appeared the evening before, while bob was hosting: bob's Team said 'alice has no session in Huddle yet' with no session on his own row, and his alice panel said 'Nothing of alice's in your projects today', although alice's Team showed 'bob works in api-claude' (03, 04).",
+  "fix": "Build the Team headline and rows from the kept days and from the live sessions, the host's own included. For example: 'You were in api-claude together yesterday, 18:41 to 18:47.'"
+ },
+ {
+  "fault": "Untrue receipt: 'It shows on X's Huddle page' when that page is closed.",
+  "seen": "Before bob sent: 'It shows on alice's Huddle page now.' After sending: 'It shows on alice's Huddle page since 18:43.' alice's page was closed, and alice only got a desktop notification (07, 08). The same happened the next morning on alice's side: 'It shows on bob's Huddle page since 07:51.' bob's page was closed (34). Also, while alice was away, bob's sr line said 'Sent to one. One is still on the way.', although nothing had left bob's computer: the panel itself said 'Waits on yours' (31).",
+  "fix": "Say what is known: 'It reached alice's Huddle at 18:43. alice was told on their screen.' Move it to 'seen at …' only when alice opens it. While the message waits, the sr line says it waits on this computer."
+ },
+ {
+  "fault": "Told twice: the host gets a guest's suggestion both on the page in front and as a desktop notification.",
+  "seen": "bob's page was in front, on Team. Team drew 'alice suggests something in api-claude. Look at it', and at 18:44:31 bob's desktop also showed 'alice suggests something in api-claude / Make the last attempt…' (13). Other events were told correctly, once: join, let drive, give back and set aside raised no notification while the page was in front.",
+  "fix": "The being-told round 2 commit e5aa816 should cover this. It is not on claude/phase-9-page (0ade050), so land it and check this event again."
+ },
+ {
+  "fault": "One answer is told twice on one screen, and the same answer is named two ways.",
+  "seen": "Evening: bob's screen showed alice's answer both as a wait 'alice answered you … Answer / Seen', whose filled Answer button is for answering an answer, and in the open Sent panel as 'Answered at 18:43 … Read it' (11). Morning: the desktop said 'alice answered you', but the page wait said 'alice wrote to you, 07:51.' (35).",
+  "fix": "Show the answer once: if the thread or its Sent panel is open, the answer joins it there and is not also a wait. Use the word 'answered' everywhere."
+ },
+ {
+  "fault": "A message from the evening before is shown with no day.",
+  "seen": "In alice's morning Answer panel: 'bob at 18:48' (34). In the thread: 'bob, 23 Dec', with no time. The morning desktop notification 'bob wrote to you' gives no sign that it was written the night before (32).",
+  "fix": "Use 'yesterday at 18:48' (or the date and time) wherever a message from an earlier day is quoted, the notification body included."
+ },
+ {
+  "fault": "Notifications outlive Huddle, and pressing one then does nothing.",
+  "seen": "When the daemons stopped for the night, their `notify-send --wait` processes kept running (pids 7125, 11358, 15905, all from my world). That night alice pressed the leftover 'bob set your suggestion aside' while her Huddle was off. Nothing opened, and the notification was gone.",
+  "fix": "When Huddle stops, close the notifications it raised (CloseNotification, or end its notify-send children). Or make the press open the page by itself, without the daemon."
+ },
+ {
+  "fault": "Untrue file list: the session does not show a file Claude created.",
+  "seen": "Turn 3, driven by alice: Claude wrote .gitignore, and `git status` showed '?? .gitignore'. The changed-file rows on both pages, live and after the end, list only the two __pycache__/*.pyc files ('last changed in turn 3', although they were deleted), retry.py and test_retry.py. .gitignore is missing. The .pyc rows come first, and their names break mid-word (20, 24, 30). The next morning Project says 'Changed retry.py, test_retry.py and .gitignore' (36), so Session and Project disagree.",
+  "fix": "Count a Write of a new file as a change. Show deleted files as deleted, after the real changes, or drop them. Wrap file names only at '/', '-' or '.'."
+ },
+ {
+  "fault": "Outside the agreed look: a black browser-default focus box around the headline whenever the page is opened from a notification.",
+  "seen": "09-alice-pressed-opens, 32-morning-alice-opens, 35-morning-bob-opens: `h1.tm-lede tabindex=-1` gets the UA outline (DESIGN-BAR 4).",
+  "fix": "Use outline:none on programmatic focus targets (or :focus-visible only) and keep the sr announcement."
+ },
+ {
+  "fault": "Outside the agreed look in the message panels: two Close controls, and the thread line runs to the edge.",
+  "seen": "The Answered and Sent panels have a 'Close' link at the top right and a 'Close' pill below (11, 34). In the sent and answered panels, the orange and blue thread line runs off to the right edge of the column (08, 31, 34).",
+  "fix": "Keep one Close. End the thread at the person's label, as in the prototype."
+ },
+ {
+  "fault": "Words that repeat or stay behind.",
+  "seen": "bob's sr line after the give-back: 'You drive now. alice gave the right to drive back: you drive again.' (21). The next morning alice's Project still ends with 'Sent to one.' from her answer panel (36). bob's session has two buttons both named 'Send to Claude': his own prompt and alice's suggestion (14).",
+  "fix": "Replace the sr line rather than add to it, and clear it when the panel closes. Name the suggestion's button 'Send alice’s suggestion to Claude' in its visible text too."
+ },
+ {
+  "fault": "Project day drawing and the New session row (DECISIONS 19/36).",
+  "seen": "The axis runs from 15:30 to 18:41/18:47 although Huddle began at 18:40, so the strand is squeezed at the far right (01, 25). After the session started, the New session row stays, shows the full /tmp/... path, and has a lone '.' under the path (01, 25).",
+  "fix": "Start the axis at Huddle's start, with the prototype's floor. Show the folder by its project-relative name, drop the stray period, and fold the New session row once a session is running."
+ },
+ {
+  "fault": "The theme check finds two foreign styles on bob's ended session (dark).",
+  "seen": "theme(page) on bob: a line height of 'Spline 13/18 400' on the resume command 'cd /tmp/… && claude --resume …', and a line weight of 'circle 4.0 rgb(109,141,255) butt' on 'tm-ring'. alice's page: no foreign styles.",
+  "fix": "Put the resume command in the code type set the theme names. Draw the ring at the theme's line weight."
+ },
+ {
+  "fault": "Team strand ends do not match the prototype.",
+  "seen": "At 2x (29-zoom-team-alice-2x), bob's band on alice's Team tapers to a pointed wedge at both ends. The prototype team-1440 uses rounded band caps and a ring where someone joins.",
+  "fix": "Use the prototype's cap shapes from draw.js."
+ },
+ {
+  "fault": "The host's Session head has no way to bring the other person in.",
+  "seen": "After the start, bob's live Session head has only 'Write to it' and 'End session' (02). To let alice watch and to write to her, bob had to go Team → alice → 'Give alice more' and then 'Write to alice'. 'What Claude said' cuts turn 1's answer with an ellipsis just before the part about what is wrong (02, 24).",
+  "fix": "Add the person-first 'Let alice in' and 'Write to alice' to the host's head, as in the round 3 (bcc95a0) design, which is not landed. Let the said cell open whole."
+ }
+]

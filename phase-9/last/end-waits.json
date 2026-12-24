@@ -1,0 +1,128 @@
+[
+ {
+  "fault": "'Come and look' ends in a dead end. alice wrote to carol from inside web-claude-alice. The message points to the session and has Open. Open shows only 'To join, alice has to let you watch it in full first' and Ask to join. alice's write panel did not offer to let carol watch. carol's words with alice are not compared, and carol's workspace has no window to compare them, so carol cannot get in from here at all.",
+  "severity": "stops a person",
+  "seen": "68-look-alice-writes-from-session.png, 69-look-alice-sent.png, 69-look-carol-team.png, 70-look-carol-opens-pointed-session.png, 72-dark720-carol-session.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "carol is a member of web, but her screen gives no sign that alice's session waits for bob's approval. Her project row says 'Worked, last at 03:52 / alice hosts it / Ask to join' while alice's screen says 'Waiting for bob 4:58 left'. Not every screen says whose answer counts.",
+  "severity": "wrong or untrue",
+  "seen": "10-approver-alice-session-waits-for-bob.png vs 11-approver-carol-project.png, 10-approver-carol-team.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Seen receipts lag. dana opened 'Read what you and alice wrote', read all three messages and answered the last one. alice's page still says 'Shown on dana\u2019s Huddle page at 03:57. Not seen yet.' for the two earlier ones. Only the Seen button counts as seen.",
+  "severity": "wrong or untrue",
+  "seen": "52-conv-dana-reads.png, 52-conv-alice-seen.png, 54-conv-alice-answered.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The morning notification and the page call a plain message a join request. At 20:16 theo wrote a plain message to mira that pointed to her session (his page: 'To mira's Huddle page. It points to mira's splitbill-claude'). Next morning mira's notification and her page both said theo asks to join. theo's words are not in the notification, and it tells her to let him watch from the page, but the page offers only Answer / Seen, with no way to let him in.",
+  "severity": "wrong or untrue",
+  "seen": "notify-send at 09:17:18 (page clock): '--replace-id=12305 -- theo asks to join splitbill-claude yesterday at 20:16 Let them watch it from Huddle's page.' mira's Team page: 'theo asks to join splitbill-claude, yesterday at 20:16. \"Morning plan: I pair with you at 9 on the drift fix. My clone has the test.\" It points to a session this page does not show. Answer Seen'. See ev-51-written-at-night-theo.png and ev-52-morning-notification-opened-mira.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "A long command to approve is cut at 720 wide, with no words or 'see all' to say there is more, while Allow once can already be pressed. This goes against decision 4. At 1440 it is shown whole.",
+  "severity": "ugly or unclear",
+  "seen": "At 720, the .cmd box had scrollHeight 352 and clientHeight 220 (max-height with overflow auto). There is no hint of the hidden lines in a headless browser, and Allow once was enabled. See ev-22-long-command-mira-720-dark.png and ev-22-long-command-theo-720-dark.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "Pressing 'Read it' on an answered receipt opens the answer but does not clear the waiting pill or the '(1) Huddle' title. Only pressing Seen in the waiting panel clears them.",
+  "severity": "ugly or unclear",
+  "seen": "mira's receipt: 'Answered at 20:02: \"...\" Read it'. After Read it, the pill 'theo answered you' and the title '(1) Huddle' stayed until mira pressed Seen. See ev-28-answered-mira.png and ev-29-answer-arrives-mira.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "The agent whose message was refused is never told. bob's page says 'Refused by alice at 03:56', but bob's agent gets 'No messages' from check_inbox after the refusal.",
+  "severity": "ugly or unclear",
+  "seen": "23-held-bob-receipts-passed-refused.png, plus the agent's tool answer",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Internal names reach Claude. carol's agent's send_message answer reads '\u2192 alice/terminal@mbp: on alice's Huddle page'. The reply in its inbox reads <huddle-message from=\"alice/terminal@mbp\" agent=\"cli\" ...>.",
+  "severity": "ugly or unclear",
+  "seen": "Agent tool text during 45-claude-to-person-alice-team.png and 48-claude-to-person-alice-after-agent-read.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "After alice passed one held message on, the panel lists the other as 'Still held.' with only Close. To refuse it she had to close the panel and press Read it again.",
+  "severity": "ugly or unclear",
+  "seen": "20-held-alice-passed-one.png, 21a-held-alice-read-it-again.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The 'Look at it' button's accessible name is 'Look at alice\u2019s approval request'. It does not contain the visible words, so voice control and testing by its label fail.",
+  "severity": "ugly or unclear",
+  "seen": "11-approver-bob-look-at-it.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Screen-reader text is stale or broken. (1) Status lines stay long after the moment has passed: 'Refused.', 'It waits on this computer until theirs takes it.', 'dana has been away since 03:58' after dana was back, and on carol's page 'This computer cannot reach acme\u2019s relay...' still read more than a minute after the relay was back and the visible page had recovered. (2) The pill's accessible name has a double full stop: '...this afternoon.. Go to it'.",
+  "severity": "ugly or unclear",
+  "seen": "35-relay-back-carol-team.png (visible page recovered), 26-msg-open-alice-after.png, 76-kb-bob-joined-by-keyboard.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "Stale screen-reader status lines: after a held answer was delivered, mira's sr status still said it waited.",
+  "severity": "ugly or unclear",
+  "seen": "mira's sr-only status still read 'It waits on this computer until theirs takes it.' after theo's receipt said 'Shown on theo's Huddle page at 20:05' and then 'theo saw it'.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "The tab title says '(1) Huddle' on dana's 'This computer is no longer in acme.' screen, where nothing waits for her.",
+  "severity": "ugly or unclear",
+  "seen": "57-out-dana-opens-after-taken-out.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The session name breaks at its hyphen ('web-' / 'claude-alice') in bob's approval wait.",
+  "severity": "ugly or unclear",
+  "seen": "10-approver-bob-team.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The same sender is named three ways on one page: 'From bob\u2019s Claude', 'bob\u2019s agent 03:55' and elsewhere 'bob\u2019s Claude Code'.",
+  "severity": "ugly or unclear",
+  "seen": "37-ask-alice-session.png, 21-held-alice-refused-one.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "On dana's page after she pressed the notification, the focus ring on 'Read what you and alice wrote' cuts through the line above it. That whole sentence ('One earlier waits too.') is underlined like a link.",
+  "severity": "ugly or unclear",
+  "seen": "29-msg-closed-dana-pressed-notification.png",
+  "owner": "waits",
+  "by": "a9f9"
+ },
+ {
+  "fault": "The answer panel and the held receipt say 'computers', plural, when theo has only one computer, thinkpad.",
+  "severity": "ugly or unclear",
+  "seen": "'theo's computers are away. It waits on yours and goes when one of theirs is back.' and 'Waits on your computer since 20:05. It goes to theo when one of their computers is back.' See ev-33-answer-to-offline-mira.png and ev-34-held-for-offline-mira.png.",
+  "owner": "waits",
+  "by": "a5db"
+ },
+ {
+  "fault": "The pill for Claude writing to a person uses a straight apostrophe, while the rest of the page uses the curly one.",
+  "severity": "ugly or unclear",
+  "seen": "theo's pill: \"mira's splitbill-claude wrote to you, 20:07\" with ', where elsewhere it is \u2019. See ev-38-claude-wrote-theo.png.",
+  "owner": "waits",
+  "by": "a5db"
+ }
+]

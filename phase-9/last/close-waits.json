@@ -1,0 +1,62 @@
+[
+ {
+  "fault": "The edit approval for test_water.py shows the old lines as removed and the same lines added back ('- def test_fern()' then '+ def test_fern()'). The new cactus lines are not in view, so the person answering cannot see what changes.",
+  "severity": "ugly or unclear",
+  "seen": "62-morning-approval.png (both screens)",
+  "owner": "waits"
+ },
+ {
+  "fault": "On ana's screen the approval panel is drawn over the 'You drive' label of the right column: the label is half hidden behind the black panel.",
+  "severity": "ugly or unclear",
+  "seen": "62-morning-approval.png (ana's screen, right column)",
+  "owner": "waits"
+ },
+ {
+  "fault": "The Write panel says the message 'shows when ana opens Huddle' while ana's page was open on her screen.",
+  "severity": "ugly or unclear",
+  "seen": "57-morning-ask-again.png (luis's Write panel: 'It shows when ana opens Huddle'); also seen in the evening",
+  "owner": "waits"
+ },
+ {
+  "fault": "After carol allowed bob's git status (asked while bob drove alice's session), her project row still said 'You refused alice's request at 00:53' with the old grep command. It never showed the newer allowance.",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/15-carol-allowed-bobs-command.png: the window said 'Allowed. Sent to alice-mbp.' and bob saw git status Worked, but carol's row kept the refusal. It was still there at 01:03 in 20-after-eli-out-bob-team-carol.png.",
+  "owner": "waits"
+ },
+ {
+  "fault": "The window for Let drive says Claude Code's permission requests come to you only and bob cannot answer them. In api the project rule sends commands to carol, and bob's command did wait for carol.",
+  "severity": "wrong or untrue",
+  "seen": "Window text when alice pressed Let drive. Next step: $SCRATCH/p9/par/last/use3/13-bob-drives-command-waits-for-carol.png",
+  "owner": "waits"
+ },
+ {
+  "fault": "After alice refused carol's agent's held message, carol's own session lost its receipt. Before it read 'Held by alice'. Afterwards the message cell shows no outcome at all, not even 'refused'.",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/30-keyboard-refused-held-alice-carol-receipt.png: alice sees 'Refused.' Carol, after a reload and 20 more seconds, shows only 'To alice's Claude' and the text.",
+  "owner": "waits"
+ },
+ {
+  "fault": "The black wait box ('Waiting for carol') is shown to alice and to bob for a request only carol can answer. The theme keeps black for what waits for you.",
+  "severity": "ugly or unclear",
+  "seen": "$SCRATCH/p9/par/last/use3/03-gate-alice-waits-for-carol.png and 13-bob-drives-command-waits-for-carol.png",
+  "owner": "waits"
+ },
+ {
+  "fault": "bob's ask to join first said it would show when alice opens Huddle, though her page was open and already showed it. About 8 seconds later it corrected itself to 'Shown on alice's Huddle page at 00:53. Not seen yet.'",
+  "severity": "wrong or untrue",
+  "seen": "$SCRATCH/p9/par/last/use3/09-bob-asks-to-join-alice-session.png and the receipt text read before it",
+  "owner": "waits"
+ },
+ {
+  "fault": "For a file change, 'Allow once' is never held back until the end of the change has been seen. The 'Scroll to the end to allow' rule (decision 4) works for long commands only. The page takes the first box it finds in the request: the one-line path box (div.cmd.mono.path), which never scrolls. So it marks the change as 'seen to the end' at once.",
+  "severity": "wrong or untrue",
+  "seen": "My lab: Mara typed 'EDIT: src/shop.ts 24'. The change box scrolls (475 px of content in a 228 px box) and shows only f1..f11, yet 'Allow once' could be pressed. In the page, $('#stop .cmd,#stop .df') returned 'cmd mono path' (26/26 px). page_waits.py fails 15/16 for this every time: it never sees 'Scroll to the end to allow'. The other lane's run in its own tree failed the same way. In that run's picture, Allow once and Do not allow also sit cut off at the bottom edge of the 1440x900 window.",
+  "fix": "In src/web/page.js near line 726, test the change box first, e.g. $('#stop .df')||$('#stop .cmd'), or test every box in #stop that can scroll. Then rerun page_waits."
+ },
+ {
+  "fault": "Minor wording in the p2p and live screens.",
+  "severity": "ugly or unclear",
+  "seen": "p2p away: the toast says 'Sent to one. One waits on this computer until theirs takes it.' though nothing reached anyone yet; the receipt below it is right. page_live last 'alice-yesterdays-session': the first two turns read 'alice 01:12' without 'yesterday', while the third reads 'alice yesterday 01:12'. page_rights_ui 'ui-person-bob' repeats the sentence 'From now on they are delivered to your agents.'.",
+  "fix": "Make the toast say that the message waits; mark every turn of another day the same way; say the sentence once."
+ }
+]

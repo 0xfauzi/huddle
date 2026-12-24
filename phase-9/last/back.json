@@ -1,0 +1,134 @@
+[
+ {
+  "fault": "After a host restart or a guest restart, the guest's page cannot get back into the live session although the host's page shows him in it. kofi's Huddle was SIGKILLed while he drove, then started again, and he pressed Join again. ines's page showed kofi came in, offered Let drive, and kofi's daemon received new turns live. kofi's page stayed at 'Ended — ines's live session ended at 17:31: Huddle on this computer stopped... and you left the session with it', with no box, even when opened from the project row's Open. ines then pressed Let drive. Her page said 'kofi drives now' and his screen reader said 'You drive now.', but his page still showed Ended with no box. The wheel was stuck with someone who could not use it until ines took it back.",
+  "severity": "stops a person",
+  "seen": "g5-kofi..g9-kofi, g7-ines, g8-ines; kofi's #tell read 'You drive now.' over an Ended page",
+  "fix": "When a join succeeds, the guest page must drop its Ended state for that session and show the live view and box. The host must not be able to pass the wheel to a guest whose page is not live in the session, or the pass must bring the page back."
+ },
+ {
+  "fault": "On the host, a Huddle stop/restart or SIGKILL in the middle of a turn leaves the session with no way back on the page. The session page said 'Ended / Go on alone in Claude Code.' while Claude Code was still running the turn. The project row said 'Claude Code still runs atlas-claude, on its own' and 'Only you see it in full. Host it It stops at each tool call.' (missing full stop, sentence twice). Once Claude Code exited, each such row kept a black wait: 'Claude Code stops at each tool call / It stops at each tool call. / You took the wheel back. / Let it use its tools again'. Nobody took the wheel, and no Claude Code runs. The button only opens the Ended page. Several of these waits stack up. The Team page turns them into 'Your agent in atlas asks for permission. Look at it' twice plus 'One more waits for you', and no agent asks anything. 'kofi follows it in full since 17:29. Take back kofi's right' was attached to the wrong session.",
+  "severity": "stops a person",
+  "seen": "e2-ines..e5-ines, f3-ines, l0-ines, n0-ines2, n1-ines (Team: two false 'asks for permission' waits)",
+  "fix": "After a restart, show a session whose Claude Code still runs as running, with a way to host it live again from the page. Once Claude Code ends, clear the permission/gate waits for sessions that have no Claude Code. Fix the 'Host it It stops' sentence. Attach follower lines to the session they belong to."
+ },
+ {
+  "fault": "Ending a session, or Claude Code exiting or being killed, leaves only a terminal command as the way on. The host's Ended box, and its screen-reader line, give 'cd .../code/atlas && claude --resume <id>' with Copy. There is no way on the page to make it live again. The owner asked to be able to use the page instead of the CLI.",
+  "severity": "stops a person",
+  "seen": "i0-ines, j0-ines, k0-ines, r1-ines, s1 (#tell: 'The live session of atlas-claude-8 ended. Reopen it in Claude Code: cd /tmp/.../atlas && claude --resume 0b5f…')",
+  "fix": "Offer 'Host it live again' (resume) on the Ended page, through the same start window. Keep the command only as a secondary line, and keep it out of the screen-reader line."
+ },
+ {
+  "fault": "A copied page address opened in a second tab is a blank white page. The address bar shows http://127.0.0.1:PORT/claim, and a GET of it answers 405 with an empty body, so the tab has no words and no way on.",
+  "severity": "stops a person",
+  "seen": "m3-kofi3.png (entirely white); curl GET /claim -> 405, empty",
+  "fix": "Answer GET /claim with the same small page the used-link case gives ('This link is not known here. Open Huddle again ... nothing you did is lost')."
+ },
+ {
+  "fault": "The guest is told he loses nothing, then loses his history and draft. On a host restart, a host SIGKILL, a Claude Code exit or kill mid-turn, and a guest restart, kofi's page says 'What you saw stays on this page until you leave it'. Then the prompts, answers and his own driving turn vanish: the view shows only 'ines 17:26 Worked 17:26 to 17:27' with ines's band and none of his driving. His unsent draft is lost and never comes back. The history comes back only once Claude Code ends.",
+  "severity": "wrong or untrue",
+  "seen": "e1-kofi, f1-kofi, f4-kofi, g4..g6-kofi, j0-kofi, j1-kofi, k0-kofi",
+  "fix": "Keep the guest's last view and draft in the page (and the turns in his daemon) when the live link ends, as the sentence promises. Otherwise change the sentence."
+ },
+ {
+  "fault": "The guest's page states wrong facts after the host restarts: 'ines hosted it until 17:27' while ines still hosts (after his own restart, 'ines runs it live now'), 'You may follow' / 'Follow it'. 'Follow it' on a dead session says 'Each step Claude Code takes shows here as it happens' and 'ines drives'. The Follow view shows kofi's own turns as ines's prompts, with the raw envelope '<huddle-drive from=\"kofi\" host=\"ines\" id=\"...\" epoch=\"...\" verified> Run the…'.",
+  "severity": "wrong or untrue",
+  "seen": "e1-kofi, f1-kofi, j1-kofi, j2-kofi",
+  "fix": "Derive 'hosted until' and 'follow' from the host's live state. Show turns sent through huddle-drive as the guest's, with the envelope removed."
+ },
+ {
+  "fault": "When the guest's computer goes (SIGKILL, network cut, relay gone, removal), the host is told the guest left and that the host took the wheel. Seen on the host: 'kofi left while driving: you drive again.', 'kofi left', 'What was run: Stopped / You took the wheel back', and the screen reader said 'Claude finished.' for a stopped turn. After the network mend the guest is told 'You left while driving' and 'ines took the wheel back'. Neither person did either thing: the link was lost, and Huddle stopped kofi's running turn. The same 'Stopped / You took the wheel back' appears when a right ran out (q1) and when kofi was removed (t0-ines, with 'kofi left').",
+  "severity": "wrong or untrue",
+  "seen": "g1-ines, g2-ines, h3-ines, h4-kofi, q1-ines, q1-kofi2 ('Stopped / ines took the wheel back'), t0-ines ('kofi left', 'You took the wheel back')",
+  "fix": "Name the cause: 'kofi's computer stopped answering', 'kofi's right ran out', 'you removed kofi', and 'Huddle stopped kofi's turn'. Say 'Claude stopped', not 'finished'."
+ },
+ {
+  "fault": "The project page lists exited or killed sessions as 'Running now' with Join. atlas-claude-5 (Claude exited 3) and atlas-claude-6 (killed) still showed 'Running now / You may watch it in full until 18:25 / Join' on both pages half an hour later. Join gave 'ines-air did not let you join atlas-claude-5: ines is not hosting atlas-claude-5 now.' The screen-reader line then stayed on 'Asking to join atlas-claude-5…'.",
+  "severity": "wrong or untrue",
+  "seen": "k-1-kofi, l0-ines, m1-kofi, p0-kofi2, s1-kofi2",
+  "fix": "Mark a session ended when its Claude Code exits or dies, on both daemons. Clear the 'Asking to join' line on refusal."
+ },
+ {
+  "fault": "The drive grant is announced as if the guest may drive now. kofi's screen reader and OS notice said 'ines lets you drive atlas-claude. It waits for you to join.' and the people line said 'ines lets you drive'. On joining he could only suggest until ines passed the wheel. The title is made in src/daemon/foryou.rs near line 429.",
+  "severity": "wrong or untrue",
+  "seen": "b5-kofi",
+  "fix": "Say 'ines lets you drive when she passes you the wheel' or similar for the drive right."
+ },
+ {
+  "fault": "Take back of the wheel is worded as taking back the right. ines saw 'You took back the right to drive.' and kofi's screen reader said 'ines took back the right to drive.', but kofi's project-wide drive grant stayed live until 18:25 (`huddle grants`). Only the wheel went back. In a later run with a session-only grant, Take back did remove the grant, so the words fit one case and not the other.",
+  "severity": "wrong or untrue",
+  "seen": "h0-ines, r0-ines, r0-kofi2",
+  "fix": "Say 'took the wheel back' when only the wheel moves, and 'took back the right' only when the grant is revoked."
+ },
+ {
+  "fault": "Revoking one drive grant ends driving although another drive grant still covers the session. At 17:59 kofi drove under the project drive grant, and a session drive grant until 18:01 was also live. Revoking the project grant made his page say 'Your right to drive ended: ines drives again.' He still had a right. Afterwards that line stayed on his page while he drove again.",
+  "severity": "wrong or untrue",
+  "seen": "kofi2 page text at 17:59 ('Your right to drive ended' above 'You drive now.')",
+  "fix": "Keep the wheel while any live drive grant covers the session, or say which grant ended. Clear the old line when the guest drives again."
+ },
+ {
+  "fault": "Network cut (70 s, UDP between the two daemons). Join again during the cut gives the raw guess 'ines's machine ines-air is not connected, or its Huddle is older than joined sessions.' kofi's drawing keeps a thick driving band to now. His screen-reader line stays 'Your prompt is on its way to ines.' through the whole turn. ines's line stays 'kofi left while driving' after kofi came back. kofi's running turn was stopped by the lost link, and ines's page says she did it.",
+  "severity": "wrong or untrue",
+  "seen": "h2-kofi, h3-ines, h4-kofi, h4-ines",
+  "fix": "Say 'ines's computer cannot be reached now; this page joins again by itself when it can'. Stop the band at the cut. Clear stale lines when the state changes."
+ },
+ {
+  "fault": "Losing the relay mid-drive: kofi was told within about 20 s, but ines kept 'kofi drives now' for about 40 s and then said 'kofi left while driving' (untrue). This computer > Health shows 'Relay http://127.0.0.1:57281/: not reached (directly: connection refused...)' next to 'The server answers, but no relay runs on that port.', and the two lines contradict each other.",
+  "severity": "wrong or untrue",
+  "seen": "i3-ines (Health), i4/i5 timings in lab notes",
+  "fix": "Use the same timeout on both sides. Give Health a single finding: the relay does not answer at that address."
+ },
+ {
+  "fault": "The window limit counts a window that never opened, and its words are muddled. On ines-air one window was confirmed, one closed without an answer and one could not open (no display). The next press was refused with 'Three confirmation windows were opened here in the last 10 minutes: wait a few minutes before starting another (the next can open in 10 minutes)'. Only two windows had opened, 'a few minutes' and '10 minutes' disagree, and no clock time is given.",
+  "severity": "wrong or untrue",
+  "seen": "l2-ines",
+  "fix": "Do not count a window that failed to open. Say 'The next window can open at 17:56'."
+ },
+ {
+  "fault": "Removing the guest mid-turn: kofi's page is clear ('This computer is no longer in lantern. Someone in lantern took it out.'), but his draft and the session he was driving vanish without a word. On ines's open Team page, 'lantern 2 people, both here', 'kofi is in atlas with you', 'kofi drives since 17:41 / May drive until 18:25. Take back' stayed after the removal, although `huddle grants` said 'No grants' and `huddle team` listed only ines. It changed only after navigating away and back. Her second page still showed it after it re-rendered.",
+  "severity": "wrong or untrue",
+  "seen": "t0-ines, t0-kofi2, t2-ines, ines2 text at 18:05",
+  "fix": "Push the team change to every open page at once. On the host session say 'You removed kofi; his turn was stopped'. Tell the removed person that his live session ended too."
+ },
+ {
+  "fault": "Two pages of the same person press Join at once. One joins. The other's screen-reader line stays 'Asking to join atlas-claude-7…' for good, and its note 'Another join from this machine took over.' sits under atlas-claude-5's Join, not under atlas-claude-7.",
+  "severity": "wrong or untrue",
+  "seen": "p0-kofi.png, p0-kofi2.png",
+  "fix": "Put the note on the row it is about, and settle the asking line."
+ },
+ {
+  "fault": "Many screen-reader (#tell) lines go stale or stack. Examples: 'Huddle on this computer has stopped.' after Huddle was back, and after 'Go on with this page' on 0.1.1; 'Your prompt is on its way to ines.' for a whole turn; ines's 'Claude finished.' while kofi's 150 s turn was running; 'ines drives now. You left while driving: ines drives again. Claude finished.'; and, after kofi left, 'ines lets you watch atlas-claude-7. It runs now and waits for you to join.' told again as if it were new.",
+  "severity": "wrong or untrue",
+  "seen": "#tell on f3, g6, h2, q0-ines, m1-kofi, kofi2 after Leave",
+  "fix": "Replace the line on each state change and say each event once."
+ },
+ {
+  "fault": "Simultaneous Take back (ines) and Give back (kofi): the end state is consistent (ines drives, no double turn), but kofi is told two reasons, 'You gave the wheel back. ines drives again.' (screen reader) and 'ines took back the right to drive.' (visible).",
+  "severity": "ugly or unclear",
+  "seen": "r0-kofi2",
+  "fix": "Report whichever action the host recorded first, once."
+ },
+ {
+  "fault": "A reload of an open page makes the browser ask to send a form again (the page is the answer to a POST to /claim). If it is resent, the used code gives the clear 'This link is not known here. Open Huddle again...' page, but a person first meets the browser's resubmit question, and the session acting right of that page is gone.",
+  "severity": "ugly or unclear",
+  "seen": "browser log 'dialog: ' on reload of kofi's page; curl POST /claim with a used code -> 403 with that text",
+  "fix": "Warn before unload on a page that acts in a live session, and avoid the resubmit question (for example, replace history after claim)."
+ },
+ {
+  "fault": "'Try again while you are at this computer's screen' is said to a person who pressed the button at that screen, after a window closed without an answer.",
+  "severity": "ugly or unclear",
+  "seen": "l1-ines",
+  "fix": "Say 'The window closed without an answer. Press again to open it.'"
+ },
+ {
+  "fault": "The same person's two pages order the project rows differently (oldest-first on one, newest-first on the other).",
+  "severity": "ugly or unclear",
+  "seen": "p0-kofi.png vs p0-kofi2.png",
+  "fix": "Use one order."
+ },
+ {
+  "fault": "LEFT (judgement asked for, nothing changed): can the rule that a reopened host page must ask Huddle's window again before it may act be made easier without giving that right to another local program or page? Seen on running Huddles: a reopened or second host page shows 'This page only watches / Another page of yours, or Huddle outside the page, acts for you now ... Let this page act'. One window with a code moves acting to it, and the old page becomes a watcher. Confirmed windows do not count toward the 3-per-10-minutes limit, so this never locks a person out. A Huddle restart hands open pages over with a one-use code and asks no window. Answer: the window itself cannot go. Any program running as the same user can run `huddle page` or post a launch code and get a fresh page, so granting acting to a fresh page, or keeping the token in browser storage to survive a reload, would hand send/allow to such programs. It can be made easier around the window without weakening it: (1) let the watching page keep its box, and open the window when the person first presses Send or Allow, keeping the draft, so there is no separate step; (2) warn before unload or reload on an acting page, so acting is not dropped by accident; (3) answer a reload or a copied /claim address with the plain 'Open Huddle again' page instead of a resubmit question or a blank page.",
+  "severity": "ugly or unclear",
+  "seen": "u0-ines2.png, u2-ines2.png, n0-ines2.png; src/daemon/live.rs live_bind; src/daemon/web.rs header notes",
+  "fix": "Leave as is in this round; consider (1)-(3) later."
+ }
+]

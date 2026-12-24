@@ -1,0 +1,5 @@
+#!/bin/bash
+# Usage: pagelint [worktree]. A name used in the page's files that nothing defines ("who(...)" met the element with id "who" and stopped a page).
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); L=$SCRATCH/lint
+D=$(mktemp -d "$L/run.XXXXXX"); trap 'rm -rf "$D"' EXIT; cp "$W"/src/web/*.js "$D"/; cd "$L" && npx --no-install eslint "$(basename "$D")"
+r=$?; [ $r = 0 ] || echo "pagelint: a name nothing defines. If it is only 'who' in page.js, it is fixed on claude/p9-win and about to land: git merge claude/p9-win, do not fix it again."; exit $r

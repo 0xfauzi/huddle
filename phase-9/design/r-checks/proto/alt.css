@@ -1,0 +1,4 @@
+.alt-cols{display:grid;grid-template-columns:56% 1fr;gap:48px;margin-top:40px}
+.alt-right .sent2{margin:0 0 14px}.alt-right u{text-decoration-color:var(--bar);text-underline-offset:5px}
+.alt-b{max-width:520px;margin-top:10px}
+.ck-frame>svg.s9{position:absolute;left:0;top:0;overflow:visible}

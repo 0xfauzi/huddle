@@ -1,0 +1,271 @@
+/* parts/DESIGN.md on the real page: only page.css's variables, type and spacing; no box, badge or colour that is not a person */
+/* the project day */
+.first9{margin:6px 0 10px;padding:0 28px;font-size:15px;line-height:21px;color:var(--mid);max-width:70ch}
+.away9{padding:10px 28px 22px;max-width:980px}
+.aw9{margin:0;font:400 23px/31px Host,system-ui,sans-serif;letter-spacing:-.015em;text-wrap:pretty}
+.aw9 .mono{font-size:.8em}
+.aw9 .lnk{font-size:inherit;color:var(--ink)}
+.held9{margin:6px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:70ch;text-wrap:pretty}
+.awr9{list-style:none;margin:14px 0 0;padding:0}
+.awr9 li{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:8px 0;border-top:1px solid var(--rule);font-size:14px;line-height:20px;color:var(--mid)}
+.awr9 li .lnk{font-size:13px;justify-self:start}
+.awf9{display:block}.awf9 b{font-weight:600;color:var(--ink)}
+.awf9 .lnk{font-size:14px}
+#cv .lb.fold9 .nm9{font-weight:600}
+#cv .lb.fold9 p{color:var(--ink)}
+#cv .lb.fold9 .mono{font-size:13px}
+#cv section.fold9 .fl9{position:absolute;transform:translateY(-50%);font-size:13px;line-height:18px;color:var(--mid);white-space:nowrap}
+#cv section.fold9 .fl9 b{font-weight:600;color:var(--ink)}
+#cv section.fold9 .fl9 b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--who);margin-right:6px}
+#cv .en.fold9 .tk{font-size:15px}
+#cv>section.sess.mw9dim{opacity:1}
+.mw9dim>svg{opacity:.18}.mw9dim>.lb,.mw9dim>.en{opacity:.3}
+/* Find: a field in the tabs' place */
+#find9{margin-left:20px;min-height:36px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px;font-size:15px}
+header.finding9 #zoom,header.finding9 #find9{display:none}
+#find9f{margin-left:auto;width:min(420px,60vw);min-height:36px;padding:6px 2px;border:0;border-bottom:1.5px solid var(--ink);background:none;color:var(--ink);font:400 16px/22px Host,system-ui,sans-serif;outline:none}
+#find9f::placeholder{color:var(--mid)}
+#find9f::-webkit-search-cancel-button{display:none}
+#find9a{position:fixed;z-index:20;background:var(--bg);padding:10px 0 14px;max-height:70vh;overflow:auto;box-shadow:0 0 0 1px var(--rule),0 18px 40px -20px rgba(0,0,0,.35)}
+#find9a{border-radius:0}
+.fa9g h3{margin:10px 18px 2px;font-size:13px;line-height:18px;font-weight:600;color:var(--mid)}
+.fa9g ul{list-style:none;margin:0;padding:0}
+.fa9i{display:block;width:100%;text-align:left;padding:6px 18px;font-size:15px;line-height:21px;color:var(--mid)}
+.fa9i b{color:var(--ink);font-weight:600}
+.fa9i .mono{font-size:13px}
+.fa9i.on,.fa9i:hover{background:var(--rule);color:var(--ink)}
+.fa9m{margin:2px 18px 4px;font-size:13px;color:var(--mid)}
+.fa9h,.fa9n{margin:12px 18px 0;font-size:13px;line-height:18px;color:var(--mid);text-wrap:pretty}
+.fa9n{font-size:15px;line-height:21px;color:var(--ink);margin-top:4px}
+/* a session's rows by folder */
+#map .vs9c{padding:14px 0 8px;grid-column:1/-1}
+.vs9 p{margin:0;font-size:15px;line-height:21px;max-width:90ch;text-wrap:pretty}
+.vs9 p.g9{color:var(--mid);margin-top:2px}
+.vs9 .mono,.v9c .mono{font-size:13px}
+.v9c .fname b{font-weight:600}
+.v9c .lnk{font-size:14px;display:inline-block;margin-top:6px}
+/* a teammate's session */
+.th9w,.fo9w{padding-top:18px;max-width:1360px}
+.th9w>.lnk,.fo9w>.lnk{font-size:14px}
+.th9h h1,.fo9w h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:500;margin:12px 0 6px;overflow-wrap:anywhere}
+.th9h .as{font-size:15px;line-height:21px}
+.th9h .as .lnk{font-size:15px}
+.th9d{position:relative;margin:22px 0 8px;padding-top:22px}
+.th9ax .hr{top:0}
+.th9ax .hr.e{transform:translateX(-50%)}
+.th9r{margin-top:16px}
+.th9row{position:relative;display:grid;grid-template-columns:300px 1fr auto;gap:16px;align-items:center;min-height:44px;border-top:1px solid var(--rule)}
+.th9n{text-align:left;display:flex;flex-direction:column;padding:6px 0}
+.th9n .mono{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.th9n small{font-size:12.5px;color:var(--mid)}
+.th9n:hover .mono{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--bar)}
+.th9t{position:absolute;left:0;top:12px;width:100%;height:20px;pointer-events:none}
+.tk9{position:absolute;bottom:2px;width:3px;margin-left:-1.5px;border-radius:2px}
+.th9f{font-size:13px}
+.th9files{list-style:none;margin:0 0 8px;padding:0 0 0 18px}
+.th9files li{display:flex;gap:14px;align-items:baseline;padding:3px 0;font-size:13px;color:var(--mid)}
+.th9files li .mono{font-size:12.5px}
+.th9files li b{font-weight:600;color:var(--ink)}
+.th9files li.hit b{text-decoration:underline;text-underline-offset:3px}
+/* a folder's page */
+.fo9p{margin:0;font-size:15px;line-height:21px;color:var(--mid)}
+.fo9p .lnk{font-size:13.5px}
+.fo9w>.held9{margin-top:4px}
+.fo9g{display:grid;grid-template-columns:1fr 330px;gap:40px;margin-top:28px}
+.fo9g h2{font-size:16px;font-weight:600;margin:0 0 8px}
+.fo9t{min-width:0}
+.fo9ax{position:relative;height:22px}
+/* the first hour stands from its tick, the last ends on it: neither leaves the margin */
+.fo9ax .hr{transform:none}.fo9ax .hr.now9{transform:translateX(-100%)}
+.fo9ax .hr.now9{color:var(--ink);font-weight:600}
+.fo9s{position:relative;padding:14px 0 6px}
+.fo9l .nm9{font-size:19px;line-height:24px;font-weight:600;letter-spacing:-.02em;text-align:left}
+.fo9l small{display:block;font-size:13px;line-height:18px;color:var(--mid)}
+.fo9l .mono{font-size:12.5px}
+.fo9s svg{display:block;margin-top:2px}
+.fo9none{font-size:17px;line-height:24px;margin:6px 0}
+.fo9r p{margin:0 0 10px;font-size:15px;line-height:21px;text-wrap:pretty}
+.fo9r .lnk{font-size:15px}
+.fo9r .held9{color:var(--mid)}
+.fo9c{margin-top:24px}
+.fo9c .mono{font-size:13px}
+.fo9r .row9{margin-top:24px}
+@media(max-width:899px){
+ .first9,.away9{padding-left:16px;padding-right:16px}
+ .aw9{font-size:19px;line-height:26px}
+ .awr9 li{grid-template-columns:1fr;gap:2px}
+ #find9{margin-left:0;flex-basis:100%;text-align:left;order:9}
+ header.finding9 #find9f{flex-basis:100%;width:100%;margin:6px 0 0;order:9}
+ .th9h h1,.fo9w h1{font-size:28px}
+ .th9row{grid-template-columns:1fr;gap:0}
+ .th9t{position:relative;top:0;height:18px}
+ .fo9g{grid-template-columns:1fr;gap:28px}
+ #cv .lb.fold9 .nm9{font-size:19px}
+}
+#cv section.fold9 .fl9 b{display:inline}
+#map .vs9c{padding-left:28px;padding-right:28px}
+#map .cell.g .v9w{display:block;overflow-wrap:normal;word-break:normal;font:400 12.5px/17px Spline,ui-monospace,monospace;font-variant-ligatures:none;color:var(--mid)}
+#map .cell.g .v9w b{color:var(--ink);font-weight:600}
+#map .cell.g .v9n{display:block;font-size:12.5px;line-height:17px;color:var(--mid);font-weight:400}
+.awr9 li>.lnk{overflow-wrap:anywhere;text-align:left}
+/* at 400 the near words flow on in the meta line: a block left the next comma alone on its own line */
+.tmh9{margin:0 0 6px}
+.tmh9{margin:10px 0 0!important}
+@media(max-width:899px){#map .vs9c{padding-left:16px;padding-right:16px}}
+/* at 400 the fold's words keep no room above for bells (it has none), and its sentence is never cut */
+@media(max-width:899px){.lb.fold9{padding-top:0}}
+.lb.fold9 p{-webkit-line-clamp:unset;line-clamp:unset;display:block;overflow:visible}
+.th9row>.th9f{grid-column:3}
+@media(max-width:899px){.th9row>.th9f{grid-column:1}}
+/* at 400 a folder row's name stays on one line: a second line ran under the turn's cell below it */
+@media(max-width:899px){#map .cell.g:has(.v9w){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* Chrome breaks at a <wbr> even in nowrap: at 400 the breaks go */
+@media(max-width:899px){#map .v9w wbr{display:none}#map .sg:has(.v9w){overflow:hidden;text-overflow:ellipsis}}
+/* ---- round 2 ---- */
+/* a near row's meta stays within 640 px and wraps under itself; the row never widens */
+#cv .lb small.meta9:has(.near9){display:inline-block;max-width:640px}
+#cv .lb.fold9 small.meta9{display:block;max-width:640px}
+#cv .lb.fold9 p{max-width:640px}
+#cv .lb.fold9 .lnk{font-size:inherit;color:var(--ink)}
+/* away, drawn */
+.awd9{margin-top:16px}
+.awd9ax{position:relative;height:20px;margin-left:0}
+.awd9ax .hr{top:0;transform:translateX(-50%);white-space:nowrap}
+.awd9ax .hr.now9{color:var(--ink);font-weight:600}
+.awd9r{display:grid;grid-template-columns:auto 1fr;align-items:center;position:relative;min-height:30px}
+.awd9r>.awd9n{position:absolute;left:0;top:50%;transform:translateY(-50%);font-weight:600;font-size:15px}
+.awd9r>svg{grid-column:1/2;grid-row:1}
+.awd9w{grid-column:2;padding-left:24px;font-size:14px;line-height:20px;color:var(--mid)}
+.awd9f{display:block}
+.awd9f .lnk{font-size:14px}
+.awd9f .mono{font-size:12.5px;color:var(--ink)}
+@media(max-width:899px){.awd9r{grid-template-columns:1fr;padding-top:18px}.awd9r>.awd9n{top:0;transform:none}.awd9w{grid-column:1;padding-left:0}}
+.away9{max-width:none}.aw9,.away9>.held9{max-width:980px}
+.awd9ax .hr.st9{transform:none}
+@media(min-width:900px){#cv .lb small.meta9:has(.near9){white-space:normal;max-width:640px;display:block;text-wrap:pretty}#cv .lb.late small.meta9:has(.near9){margin-left:auto}}
+/* focus moved to a headline on arrival is for the keyboard and screen readers: no ring nobody chose */
+#p9 h1:focus:not(:focus-visible),#p9 [tabindex="-1"]:focus:not(:focus-visible){outline:none}
+/* the folder's page, round 2 */
+.fo9w h1{margin-top:4px}
+.fo9p .lnk{font-size:13.5px}
+.fo9o{margin:18px 0 0;font:400 23px/31px Host,system-ui,sans-serif;letter-spacing:-.015em;max-width:980px;text-wrap:pretty}
+.fo9o b{font-weight:600}
+.fo9d{display:flex;align-items:center;gap:24px}
+.fo9d .k{flex:none}
+.fo9e{font-size:14px;color:var(--mid);white-space:nowrap}
+.fo9who{list-style:none;margin:0 0 10px;padding:0}
+.fo9who li{font-size:15px;line-height:24px}
+.fo9who .lnk{font-size:15px;font-weight:600;color:var(--ink)}
+.fo9who .g9w{color:var(--mid)}
+@media(min-width:900px){.fo9g{grid-template-columns:1fr 340px}}
+@media(max-width:899px){.fo9o{font-size:19px;line-height:26px}.fo9d{flex-wrap:wrap;gap:8px}}
+.fo9who li{display:block}
+/* Find, round 2: answers in the page, not a card */
+#find9a{position:static;box-shadow:none;background:none;padding:6px 28px 18px;max-height:none;overflow:visible;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));column-gap:48px;align-items:start}
+#find9a .fa9h,#find9a .fa9n{grid-column:1/-1;margin-left:0}
+.fa9g h3{margin:10px 0 2px}
+.fa9i{padding:4px 0;color:var(--mid)}
+.fa9i.on,.fa9i:hover{background:none;color:var(--ink)}
+.fa9i.on b,.fa9i:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
+.fa9i .mono{font-size:13px}
+.fa9m{margin:2px 0 4px}
+[data-st9].mw9dim{opacity:.18}
+@media(max-width:559px){#find9a{padding:4px 16px 14px;grid-template-columns:1fr}#find9a .fa9h{margin:4px 0 6px}}
+.pm9{margin:6px 0 0;font-size:15px;color:var(--mid)}.pm9 .lnk{color:var(--ink)}
+.first9.in9{padding:0;margin:2px 0 4px;color:var(--ink);font-size:15px}
+#cv .lb.fold9 small.meta9{white-space:normal;max-width:640px}
+/* round 3: the folder page */
+.fo9a{margin:14px 0 0;font-size:19px;line-height:26px;max-width:980px;text-wrap:pretty}
+.fo9a .lnk{font-size:inherit;color:var(--ink)}
+.fo9o .fo9g9{color:var(--mid)}
+.fo9old{margin-top:18px}
+.fo9old h3{font-size:15px;line-height:20px;font-weight:600;margin:0 0 4px}
+.fo9old ul{list-style:none;margin:0;padding:0}
+.fo9old li{font-size:15px;line-height:24px;color:var(--mid)}
+.fo9old .lnk{font-size:15px;color:var(--ink)}
+.fo9t>.held9{margin-top:14px;font-size:13px;line-height:18px;color:var(--mid)}
+/* round 3: Find never scrolls the page sideways (FAULTS2 36): a long path breaks between its folders */
+#find9a{max-width:100%;box-sizing:border-box}
+#find9a .fa9g{min-width:0}
+.fa9i{overflow-wrap:anywhere}
+.fa9i .mono{overflow-wrap:anywhere}
+/* round 3: a folder row is one line, in the file rows' type (FAULTS2 13) */
+#map .cell.g .v9w{display:inline;font:inherit;color:var(--mid);white-space:nowrap;overflow-wrap:normal}
+#map .cell.g .v9w b{color:var(--ink);font-weight:600}
+#map .cell.g .v9n{display:inline;font-size:inherit;line-height:inherit;color:var(--mid);font-weight:400;white-space:nowrap}
+#map .cell.g:has(.v9w) *{display:inline}
+#map .cell.g:has(.v9w){white-space:nowrap}
+#map .cell.g:has(.v9w){display:block;padding-top:8px;padding-bottom:8px}
+#map .cell.g:has(.v9w){align-self:start}
+#cv .lb.fold9{padding-top:0!important;padding-bottom:0!important}
+#cv .lb.up9{text-align:right}
+/* a folder's row in a turn: the shapes of its first files, without the single file's notes under them */
+#map .v9c p.said{display:none}
+@media(max-width:1099px){#map .cell.g:has(.v9w){white-space:normal}#map .cell.g:has(.v9w) .v9w{white-space:normal;overflow-wrap:anywhere}}
+/* round 3: the folder page, the Session sentence and Find in the agreed type styles only (FAULTS2 41, theme check.js) */
+.fo9o{font:400 19px/30px Host,system-ui,sans-serif;letter-spacing:-.01em}
+.fo9o b{font-weight:600}
+.fo9p .lnk{font-size:15px}
+#p9 .fo9l .nm9{font-size:19px;line-height:28px}
+#p9 .fo9l small.meta9 .mono{line-height:18.2px;font-size:13px}
+#p9 .fo9l small.meta9{line-height:18.2px}
+#p9 li{line-height:21px}
+#p9 li b{font-weight:600}
+#p9 li{margin-bottom:3px}
+#map .vs9 .mono{font-size:15px}
+#find9a .mono{font-size:15px}
+/* round 4: sessions of the evening before that ended after midnight and are near you, above the day */
+.early9 ul{list-style:none;margin:0;padding:0}
+.early9 .was{grid-template-columns:220px 1fr auto;border-top:0;border-bottom:1px solid var(--rule)}
+.early9 .was .nm9{font:inherit;font-weight:600;color:var(--ink);padding:0;text-align:left}
+.early9 .was small.near9{font-size:14px;line-height:19px;color:var(--ink)}
+.early9 .tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+/* round 4: a folder row's path wraps after a slash, never cut; its count stays whole */
+@media(min-width:1100px){#map .cell.g:has(.v9w){white-space:normal}#map .cell.g .v9w{white-space:normal}#map .cell.g .v9n{white-space:nowrap}}
+/* round 4: at a half-screen width the folder rows keep their names in the left column (page.js widths), so their marks
+   stand level with the name, not under a name line that is not there */
+@media(max-width:899px) and (min-width:640px){#map:has(.cell.g .v9w) .cell.thin,#map:has(.cell.g .v9w) .cell.more-t{padding-top:9px;height:34px}#map:has(.cell.g .v9w) .cell.open.v9c{padding-top:9px}}
+/* round 4: the fold's hairlines end round, as every end does (THEME 1) */
+section.fold9 svg path.tm-hair{stroke-linecap:round}
+/* round 4: the folder page's lines about near work read in the page's ink and size, never a browser's blue link */
+.fo9w small.near9{font-size:inherit;line-height:inherit;color:var(--mid)}
+.fo9w .tk,.fo9w a.tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+.fo9past li{color:var(--mid)}
+/* round 4: a long file name and its counts never run into each other; the counts go under the name instead */
+@media(min-width:640px){#map .cell .fname{flex-wrap:wrap;row-gap:0}#map .cell .fname>:not(.whole9){flex:none;max-width:100%}}
+/* round 4: on a half screen the open file's counts stand under its name line, not lifted onto it */
+@media(max-width:899px){#map:not(.tiny) .cell.open .fname{margin-top:0}}
+/* round 4: on a half screen a thin file row's mark stands under its own name, inside its own row, not on the next name */
+@media(max-width:899px) and (min-width:640px){#map:not(.tiny) .cell.thin,#map:not(.tiny) .cell.more-t{padding-top:26px;height:46px}}
+/* round 5 */
+.aw9{font:400 19px/26px Host,system-ui,sans-serif;letter-spacing:0}
+.aw9 .tk,.lead9 .tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+.lead9{margin:10px 28px 18px;font:400 19px/26px Host,system-ui,sans-serif;color:var(--ink);max-width:980px;text-wrap:pretty}
+.awl9{list-style:none;margin:14px 0 0;padding:0}
+.awl9 .was .nm9{font:inherit;font-weight:600;color:var(--ink);padding:0;text-align:left}
+.awl9 .tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+.early9 h3{margin:0 0 2px;font:600 15px/21px Host,system-ui,sans-serif;color:var(--ink)}
+.early9 .was{font-size:15px;line-height:21px;color:var(--mid)}
+.early9 .was small.near9{font-size:15px;line-height:21px}
+@media(max-width:899px){.early9 .was{grid-template-columns:1fr;gap:0}.lead9{margin:10px 16px 18px}}
+.th9n{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 6px;font-size:15px;line-height:21px}
+.th9n .v9w{color:var(--mid);overflow-wrap:normal;word-break:normal}
+.th9n .v9w b{color:var(--ink);font-weight:600}
+.th9n .v9n{font-size:15px;color:var(--mid)}
+.th9n:hover .v9w b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--bar)}
+.th9h+.th9d+.vs9 .tk,.vs9 .tk{color:inherit;text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+.fo9d{position:relative;min-height:54px}
+.fo9s.late9{padding:8px 0}
+.fo9l.late9{position:absolute;left:0;top:50%;transform:translateY(-50%);text-align:right}
+.fo9l.late9 .nm9{text-align:right}
+@media(max-width:899px){#cv .lb.sm9r{text-align:right}#cv .lb.sm9r small.meta9{white-space:normal}}
+/* the sticky band: what scrolls under it fades out under its edge, never a line cut in half (FAULTS2 27, round 5) */
+#map.sc9 #braid{box-shadow:0 24px 0 0 var(--bg)}
+#map .shape9{margin-top:4px}
+/* a file under an open folder row: its path from that folder and its name on one line (round 5) */
+@media(min-width:900px){#map:has(.v9w) .cell.g:not(:has(.v9w)){display:block;padding-top:8px;padding-bottom:8px;align-self:start}#map:has(.v9w) .cell.g:not(:has(.v9w))>*{display:inline}#map:has(.v9w) .cell.g:not(:has(.v9w))>span{color:var(--mid)}}
+/* round 5: a folder named on a teammate's session page is set as the owner's rows set it (Host 15/21), not in a smaller mono */
+.th9n .mono,#p9 .vs9 p .mono{font:inherit}
+/* round 5: a title over its strand at 720 keeps its whole line (no clamp cutting "static/app/." off) */
+#cv .lb.sm9r p{-webkit-line-clamp:unset;display:block;overflow:visible;height:auto}
+#find9a li .mono{overflow-wrap:break-word;word-break:normal}#find9a li,#find9a .fa9i{min-width:0;max-width:100%;white-space:normal;text-align:left}

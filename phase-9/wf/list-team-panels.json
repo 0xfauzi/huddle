@@ -1,0 +1,30 @@
+[
+ {
+  "state": "person-gus",
+  "width": "400",
+  "prototype": "In the team drawing under the open panel (twenty world), the group label 'Here, nothing in your projects today' is one grey line set at the drawing's left edge (x about 16 to 245), above the strands and above lena's row. It touches no name.",
+  "real": "The same label is set inside the narrow name column. It wraps to three lines and prints over the name 'lena' (text over text) at the start of that group.",
+  "fix": "At narrow widths, set group labels ('Here, nothing in your projects today', 'Away …') on their own line at the drawing's left edge, above the group's first row, as the prototype does. Never put them in the name column, and give the row gap the label's height. Keep the 1440 placement, which is already right."
+ },
+ {
+  "state": "held / team with a held message (real two-daemon world)",
+  "width": "400",
+  "prototype": "The message thread rises from the sender's strand at the moment of sending and lands on the wait bar. It is one continuous line, joined at both ends (team-bob and held pairs).",
+  "real": "On alice's real page (bob's Claude wrote at 08:01, held), the orange thread leaves the black wait bar and bends down and to the left. Its foot ends in empty space left of bob's strand start, with a visible gap and a hook. It never joins bob's strand. At 1440 the same thread joins correctly.",
+  "fix": "When the send moment falls at or before the strand's first drawn x at 400, clamp the thread's foot to the strand: land it on the strand at max(send x, strand start x + cap), and draw the curve from there to the wait bar. Do not let it overshoot left of the wait bar's x. Check this with a message sent in the first minute of a session at 400."
+ },
+ {
+  "state": "team / team-bob drawing, own session band start (real two-daemon world)",
+  "width": "1440 and 400",
+  "prototype": "A session band starts with a dot and a hair, then a smooth taper into the full band. In the prototype's words, nothing kinks and nothing is cut square.",
+  "real": "alice's retry-timeouts began at the left edge of the day axis. Its band starts with a small blunt point or narrower round knob, then steps out to the full band height, so a notch shows top and bottom at 200% (around x 85 to 105 at 1440, and the 'You' band at 400). This shot was taken while the session was running. An earlier shot of the same band showed a half-circle smaller than the band with a step.",
+  "fix": "When a band starts at or near the axis start, so there is no room for the dot-hair-taper lead-in, draw one continuous outline: either the full taper squeezed into the space there is, or a plain round cap of the band's own height. Never a smaller cap butted against the band. This is in teamdraw.js, where the team drawing lane (claude/p9-team) works at the same time: a small commit, landed at once."
+ },
+ {
+  "state": "invite-me-words",
+  "width": "1440",
+  "prototype": "Under 'You', the line about the other computer (the prototype also cuts it, but the words are the thing to type).",
+  "real": "'Waiting for your other computer: type volt-large-y…'. The four words the person must type are cut off by an ellipsis in the row under You. Real data shows the same cut on the real page.",
+  "fix": "DECISIONS 26. Let this line wrap to a second line, as the 400 layout does, so the four words are always whole. Or put the words on their own line under the sentence. Never cut a code someone has to type."
+ }
+]

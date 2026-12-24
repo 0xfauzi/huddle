@@ -1,0 +1,6 @@
+ok   person:400             texts 55  overlaps 0  on strand 0  contrast<4.5 0  small targets 0  sideways no  main action bottom -  page height 1155
+ok   person:400:dark        texts 55  overlaps 0  on strand 0  contrast<4.5 0  small targets 0  sideways no  main action bottom -  page height 1155
+ok   person:720             texts 54  overlaps 0  on strand 0  contrast<4.5 0  small targets 0  sideways no  main action bottom -  page height 1032
+ok   person:720:dark        texts 54  overlaps 0  on strand 0  contrast<4.5 0  small targets 0  sideways no  main action bottom -  page height 1032
+ok   person:1440            texts 63  overlaps 0  on strand 0  contrast<4.5 0  small targets 0  sideways no  main action bottom -  page height 1171
+ok   person:1440:dark       texts 63  overlaps 0  on strand 0  contrast<4.5 0  small targets 0  sideways no  main action bottom -  page height 1171

@@ -1,0 +1,89 @@
+[
+ {
+  "fault": "A team link that a mail program wrapped (one space inside it) is refused as 'cut off'.",
+  "severity": "wrong or untrue",
+  "seen": "June pasted the whole link with one space in the middle. The page said 'The link looks cut off\u2026 its end is missing', but nothing was missing.",
+  "fix": "Remove the spaces and line breaks inside a pasted link before checking it, or say that the link has a space in it."
+ },
+ {
+  "fault": "The 'name taken' page tells the person to use four words instead of the link, even when she already joined with four words.",
+  "severity": "wrong or untrue",
+  "seen": "June joined with the four words 'Skit Equal Scrap Cycle' as 'june' (a name already taken). The page said '\u2026use four words from that computer instead of the link'.",
+  "fix": "Word the advice by how the person actually joined (by link or by words)."
+ },
+ {
+  "fault": "'!!!' as a name passes the name, team and relay steps, and is refused only at Start. The refusal sends the person back to 'Name the team.' with raw daemon text under the team field.",
+  "severity": "ugly or unclear",
+  "seen": "The text shown was 'the team and your name need letters or digits', in lower case and under the team field, though the team name was fine. The page's own sentence 'That name cannot be used\u2026' (src/web/start.js:45) is never shown.",
+  "fix": "Refuse a name without letters or digits on the name step, with the page's own sentence."
+ },
+ {
+  "fault": "On June's 'You are in Night Shift.' page, a message Mara sent her is not shown. It appears only after she presses 'Open the team'.",
+  "severity": "ugly or unclear",
+  "seen": "The message was in the page's hidden text but not visible. Mara's receipt was honest ('It shows when june opens Huddle', then 'Shown on june's Huddle page at 01:24. Not seen yet.').",
+  "fix": "Show a 'something waits for you' line on that page, or open the team page after joining."
+ },
+ {
+  "fault": "When the workspace person joins on the page, the name field looks empty and cannot be found. Because the workspace has no $USER, the field starts empty, and it has no border, underline or placeholder: there is nothing visible above the strand. Pressing Join shows 'Type the name teammates will see.' but focus stays on the Join button. Clicking the caption 'Your name. Teammates see it.' does not focus the field (document.activeElement stays BODY). The page also says 'You join as the name above' with nothing above it.",
+  "severity": "stops a person",
+  "seen": "sade's page at http://localhost:47012 (workspace, no $USER). Screenshots 11 and 12 (now deleted). After the name was typed, the error line stayed (shot 13) and the drawing still labelled the joiner 'you?'.",
+  "fix": "When the name is empty, show the field's line and placeholder. Make the caption a <label for> so clicking it focuses the field. On a Join refused for want of a name, move focus into the field, and clear the error once a name is typed.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "After pressing Open at the product address, pasting the whole link that huddle page printed (https://.../#c=...) into the Code box gives a blank white page. The page is empty HTML at /claim (403), with no words and no way forward. Pasting only the code works.",
+  "severity": "stops a person",
+  "seen": "sade's page at https://ide-47011-sade.workbench.test:52441/ after huddle up --origin. I filled Code with the full printed link and pressed Open. location was .../claim, the DOM was <html><head></head><body></body></html>, and the console showed a 403. Doing it again with the bare code opened the page.",
+  "fix": "Accept a pasted link in the code box and take the #c= part from it. If the code is refused, answer with words on a page (code used or expired, run huddle page again), not an empty 403.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "The team's line about ivo's joining is untrue. It says 'noor let ivo in, with the team link.' and, on noor's page, 'You let ivo in, with the team link.' But ivo joined by typing the four words, not with the link.",
+  "severity": "wrong or untrue",
+  "seen": "noor's Team page (shot 22), noor's panel for ivo ('You let ivo in.' plus the team-link line, shot 30), and the status line at the bottom of sade's page ('ivo joined kestrel at 16:12. noor let ivo in, with the team link.'). The sentence is fixed text in src/web/team.js (around lines 202 and 229).",
+  "fix": "Record how each member came in (link or four words) and say that, or drop the 'with the team link' clause.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "A page that is already open does not learn that the relay went down. For minutes after the relay stopped, noor's open page said 'sade away since 16:15' and 'vm is offline', and sade's open page said 'noor away' and 'ivo-x1 is offline'. A fresh API state on the same daemon already said relay reached:false ('Failed to connect to relay server'). Only a page opened fresh gave the true words: 'This computer cannot reach kestrel's relay, so it does not reach sade... ivo is reached directly', with sade 'not reached: the relay is down'. After the relay came back, the line 'This computer cannot reach kestrel's relay...' stayed in the DOM status text.",
+  "severity": "wrong or untrue",
+  "seen": "Pages opened before 16:15:01 (when the relay was stopped), checked several times over 3 minutes (shots 30-down-noor and 30-down-sade), compared with pages opened fresh (shots 33 and 34). HUD.state.team.relay.reached stayed true on the open pages.",
+  "fix": "Refresh the relay state (relay.reached and why) on the same tick that refreshes people, so open pages switch to the relay-down words, and clear the status line when the relay is back.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "On the workspace without a screen, 'Make a project with ivo' promises something it cannot do, and then says something untrue. The form says 'Then ivo is added to it, through Huddle's window.' Project perch was made, but ivo was not added. The message then says 'Nothing was recorded on vm: there is no screen here...', yet the project was recorded. That long message is drawn on top of the People drawing (text over strands and names, unreadable). The panel also says 'Press a name to add that person... Huddle asks in its window first.' The Team row offered 'Make a project with ivo' as a filled button with no 'Needs Huddle's window' mark.",
+  "severity": "wrong or untrue",
+  "seen": "sade's page through the forwarded port, Team, ivo's row, Make a project with ivo (shot 25).",
+  "fix": "On a computer with no window, mark that action 'Needs Huddle's window', or say up front that the project is made but adding ivo must be done from a computer with a screen. Make the result true ('perch was made; ivo was not added: ...'), and put it in the panel, not over the drawing.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "The own server's address is echoed exactly as typed, trailing slash included: 'our own server, 10.77.2.2:4600/'. The relay drawing is labelled '10.77.2.2:4600/'.",
+  "severity": "ugly or unclear",
+  "seen": "noor typed http://10.77.2.2:4600/ during setup. Network section and relay drawing on noor's page (shot 41). Later screens elsewhere showed 10.77.2.2:4600 without the slash.",
+  "fix": "Normalise the address before showing it (drop the scheme and the trailing slash), as the other screens already do.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "The pages a person meets first at a provider address are not in the page's style. The refusal page ('Huddle does not answer to ide-47011-sade.workbench.test:52441 yet.') uses the system font and a native grey 'Copy the line' button. The code page ('Paste the code huddle page printed.') has a native boxed input and a native grey 'Open' button, not the theme's underline field and pill button.",
+  "severity": "ugly or unclear",
+  "seen": "https://ide-47011-sade.workbench.test:52441/ before and after huddle up --origin (shots 60 and 61). Both buttons worked: Copy put exactly 'huddle up --origin https://ide-47011-sade.workbench.test:52441' on the clipboard.",
+  "fix": "Give these two small pages the page's type, field and pill button.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "On a computer that serves as the relay, the page never gives the port teammates must reach. Network says 'Teammates reach this computer on any free port', and the One of our computers step says 'Teammates reach it at 10.77.1.1.' Neither mentions port 3340, which is the exact thing the refusal (correctly) named when the workspace could not get through.",
+  "severity": "ugly or unclear",
+  "seen": "noor's page while the team was on noor's computer (shot 46) and the setup step (shot 45). The refusal text named http://10.77.1.1:3340.",
+  "fix": "Say 'Teammates reach it at 10.77.1.1, port 3340 (TCP)' in the step and in Network while this computer is the relay.",
+  "note": "older report: may be fixed already, look first"
+ },
+ {
+  "fault": "The relay log stamps every line with raw milliseconds since 1970, for example '[1798042074552] relay: let in 9799fba997'. The docs ask the operator to read this log.",
+  "severity": "ugly or unclear",
+  "seen": "Output of huddle relay serve (relay-a.log and relay-b.log, also the uid-65532 run).",
+  "fix": "Print a readable UTC time (e.g. 2026-12-23 16:12:03Z).",
+  "note": "older report: may be fixed already, look first"
+ }
+]

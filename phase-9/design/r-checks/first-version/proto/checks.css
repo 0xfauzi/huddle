@@ -1,0 +1,86 @@
+/* This computer and its checks (lane r-checks). Goes at the end of page.css in its own section. */
+.ck9 .lead9{margin-top:8px}
+.ck9chk{margin:14px 0 0;font-size:17px;line-height:26px;color:var(--mid);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px}
+.ck9chk>span:first-child{color:var(--mid)}.ck9chk .w{color:var(--ink);font-weight:600}
+.ck9chk .lnk{font-size:16px}
+.ck9help{margin:6px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:72ch}
+/* the line across */
+.ck9way{position:relative;margin-top:34px}
+.ck9way svg{position:absolute;left:0;top:0;overflow:visible}
+.ck9l{position:absolute;white-space:nowrap;font-size:14px;line-height:20px;color:var(--mid)}
+.ck9l.sta{font-size:14px;line-height:20px;color:var(--mid)}
+.ck9l.sml{font-size:13px;line-height:18px}
+.ck9l b{display:inline}
+.ck9l.pr b{font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.ck9l.pr.off b{color:var(--mid);font-weight:500}
+.ck9l.rel{transform:translateX(-50%);font-size:13px;line-height:18px}
+.ck9cut{fill:var(--ink)}
+.ck9knot{fill:var(--p0)}.ck9knot.off{fill:var(--bar)}
+.ck9gate{fill:var(--bg);stroke:var(--ink);stroke-width:2.4}
+.ck9hair{stroke:var(--bar);stroke-width:1}
+/* checking: the ink comes back place by place, left to right, as each part answers */
+.ck9run .ck9ink path{animation:ck9in 1.4s cubic-bezier(.3,.7,.2,1) both}
+@keyframes ck9in{0%,20%{stroke:var(--life)}}
+.ck9mend{transition:d .7s cubic-bezier(.16,1,.3,1)}
+.ck9fade{animation:ck9out .5s .25s ease-in forwards}@keyframes ck9out{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.ck9run .ck9ink path,.ck9fade{animation:none}.ck9fade{opacity:0}.ck9mend{transition:none}}
+/* the four places' words */
+.ck9cols{display:grid;column-gap:40px;margin-top:22px;align-items:start}
+.ck9col{min-width:0}
+.ck9s{font-size:17px;line-height:26px;letter-spacing:-.008em;margin:0 0 14px;text-wrap:pretty;overflow-wrap:anywhere}
+.ck9s .m,.ck9 .m{color:var(--mid)}
+.ck9s .lnk{font-size:15px}
+.ck9s .mono{font-size:15px}
+.ck9s .pick.mono{font-family:Spline,monospace;font-size:15px}
+.ck9s .num9{font-size:17px}
+.ck9saved{display:block;font-size:15px;line-height:21px;font-weight:600;margin-top:2px}.ck9saved .lnk{font-size:15px;margin-left:4px;font-weight:400}
+.ck9nf{font-size:14px;line-height:20px;color:var(--mid);margin:4px 0 0;text-wrap:pretty}
+.ck9w{margin:0 0 22px}.ck9w p{margin:0 0 6px}.ck9w p.m{font-weight:400;font-size:15px;line-height:21px;color:var(--mid);margin-bottom:12px}
+.ck9w .row9{margin-top:4px}.ck9w .wc{padding-top:4px}.ck9w .wc strong{font-size:40px}.ck9w .wc p{font-size:15px;line-height:21px}
+.ck9w.soft{border-left-width:3px}
+.ck9ok{border-left:3px solid var(--p0);padding:1px 0 2px 16px;margin:0 0 22px}.ck9ok p{margin:0 0 6px;font-size:16px;line-height:22px;font-weight:600;text-wrap:pretty}
+.ck9fold{padding-left:14px;border-left:1px solid var(--rule);margin:-4px 0 16px}.ck9fold .ck9s{font-size:16px;line-height:25px;margin-bottom:10px}
+.ck9chg{list-style:none;margin:-6px 0 12px;padding:0;font-size:15px;line-height:21px;color:var(--mid)}.ck9chg .mono{color:var(--ink);font-size:13.5px}
+.ck9con .wc strong{font-size:40px}
+/* every check */
+.ck9cl{list-style:none;margin:0;padding:0 0 0 22px;position:relative}
+.ck9marks{position:absolute;left:0;top:0;overflow:visible}
+.ck9c{padding:0 0 12px}.ck9c b{display:block;font-size:15px;line-height:22px;font-weight:600}
+.ck9c .d{display:block;font-size:12.5px;line-height:18px;color:var(--mid);overflow-wrap:anywhere}
+.ck9c.info b,.ck9c.unknown b{font-weight:500;color:var(--mid)}
+.ck9c.problem b,.ck9c.problem .d{color:var(--ink)}
+.ck9g{padding:2px 0 6px}.ck9g b{font-size:13px;line-height:18px;font-weight:600;color:var(--mid);letter-spacing:.01em}
+.ck9c b .mono{font-size:13px;font-weight:400;color:var(--mid)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ck9.every .ck9cols .ck9col{animation:ck9up .42s cubic-bezier(.16,1,.3,1) both}.ck9.every .ck9col[data-col="1"]{animation-delay:.05s}.ck9.every .ck9col[data-col="2"]{animation-delay:.1s}.ck9.every .ck9col[data-col="3"]{animation-delay:.15s}
+@keyframes ck9up{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){.ck9.every .ck9cols .ck9col{animation:none}}
+/* the team's meeting point */
+.ck9ways{position:relative;padding-left:30px;margin:4px 0 14px}.ck9ways>svg{position:absolute;left:0;top:-4px;overflow:visible}
+.ck9opt{display:block;width:100%;padding:3px 0 9px;text-align:left}.ck9opt b{display:block;font-size:17px;line-height:24px;font-weight:500;color:var(--mid)}.ck9opt span{display:block;font-size:14px;line-height:20px;color:var(--mid)}
+.ck9opt.on b{color:var(--ink);font-weight:600}.ck9opt:hover b{color:var(--ink)}
+.ck9addr .f9{display:inline-block;width:12em}.ck9ways .ra9in{display:inline-block;width:12em}
+.ck9foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--rule)}.ck9foot>p{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0;align-items:baseline}.ck9foot .m{font-size:14px;margin-left:auto}
+/* the line, down */
+.ck9down{position:relative;margin-top:26px;padding-left:44px}
+.ck9gut{position:absolute;left:0;top:0;overflow:visible}
+.ck9st{padding-bottom:22px}
+.ck9sh{font-size:19px;line-height:26px;font-weight:600;letter-spacing:-.015em;margin:0 0 8px}.ck9sh .mono{font-size:16px;font-weight:400}
+.ck9ag,.ck9pp{list-style:none;margin:0 0 12px;padding:0}.ck9ag li{font-size:17px;line-height:24px;padding:0 0 8px}.ck9ag b{font-weight:600}
+.ck9pp li{font-size:15px;line-height:24px;padding:0 0 8px;color:var(--mid)}.ck9pp b{font-size:17px;font-weight:600;color:var(--ink);margin-right:2px}.ck9pp li.away b,.ck9pp li.cut b{color:var(--mid);font-weight:500}
+.ck9.n .ck9s{font-size:17px}
+.ck9.n .ck9foot .m{margin-left:0}
+@media(max-width:899px){.ck9chk{gap:4px 16px}.ck9down{padding-left:40px}.ck9w .wc strong{font-size:36px}.ck9foot>p{flex-direction:column;align-items:flex-start}}
+/* the prototype's own bar (not part of the design) */
+#proto{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--soft);border-top:1px solid var(--rule);font-size:12px;padding:6px 12px;display:flex;flex-wrap:wrap;gap:4px 10px;max-height:30vh;overflow:auto}
+#proto button{color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar)}#proto button[aria-pressed=true]{color:var(--ink);font-weight:700}
+/* ideas page */
+.itag{position:fixed;right:24px;bottom:16px;font:600 13px Host;color:var(--mid)}
+.ib,.ic{position:relative;margin-top:40px}.ib svg,.ic svg{position:absolute;left:0;top:0;overflow:visible}.iax{position:absolute;left:0;top:0;right:0;height:20px}
+.ibn{position:absolute;font-size:16px;font-weight:600}.ibn.off{color:var(--mid);font-weight:500}.ibs{position:absolute;margin:0;font-size:15px;line-height:21px;color:var(--mid)}.ibs.w{color:var(--ink);font-weight:600}
+.icn{position:absolute;font-size:16px;font-weight:600;text-align:right}.icn.k9{text-align:center;width:120px}.icm{position:absolute;font-size:14px;color:var(--mid);white-space:nowrap}.icm b{color:var(--ink);font-weight:600}.icm.off b{color:var(--mid)}.icr{position:absolute;font-size:13px;color:var(--mid);width:120px;text-align:center}
+/* a hit area of 24 px for links inside sentences, without moving the words */
+.ck9 .lnk,.ck9 .pick{padding-top:2px;padding-bottom:2px}
+/* targets of 44 px at phone width, without moving the words: inline links and picks grow only their hit area */
+@media(max-width:520px){.ck9 .lnk,.ck9 .pick{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}.ck9 .k{min-height:44px}.ck9 .num9,.ck9 .f9,.ck9 .opts9 button,.ck9 .pk9 button{min-height:44px}.ck9chk{row-gap:14px}.ck9foot>p{gap:20px}}
+.ck9ref{font-size:15px;line-height:21px;font-weight:600;margin:4px 0 0}.ck9ref .lnk{font-weight:400;margin-left:2px}

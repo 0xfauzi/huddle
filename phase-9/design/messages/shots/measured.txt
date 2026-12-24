@@ -1,0 +1,4 @@
+All 37 states, 1440/720/400, light and dark:
+222/222 state pictures pass
+After the last change (straight trunk, take-out motion), the 25 states with a write panel again:
+150/150 state pictures pass

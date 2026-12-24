@@ -1,0 +1,13 @@
+#!/bin/bash
+# Usage: build [worktree]. Builds that worktree's huddle (one build at a time, dependencies shared) into <worktree>/target/debug/huddle.
+set -e
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); P=$SCRATCH/p9/par
+export CARGO_TARGET_DIR=$P/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTFLAGS="-Clink-arg=-fuse-ld=lld"
+exec 9>$P/build.lock; flock 9
+cd "$W"; s=$(date +%s)
+# The target folder is shared: without this cargo takes another worktree's build for this one's (its files look older).
+touch -d "$(date -d '+3 min' '+%F %T')" src/main.rs
+cargo clean -q -p huddle --locked # and never reuse a program or test another worktree left here
+ cargo build --locked 2>&1 | tee >(grep "Compiling huddle " >&2) | grep -v '^ *Compiling\|^ *Fresh' | tail -40; [ ${PIPESTATUS[0]} = 0 ]
+mkdir -p "$W/target/debug"; cp "$P/target/debug/huddle" "$W/target/debug/.huddle.new"; mv "$W/target/debug/.huddle.new" "$W/target/debug/huddle"
+echo "built $(git rev-parse --short HEAD) in $(( $(date +%s)-s )) s: $W/target/debug/huddle"

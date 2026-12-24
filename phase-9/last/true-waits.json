@@ -1,0 +1,50 @@
+[
+ {
+  "fault": "The pill counts a plain message as an answer. mira wrote theo a come-and-look message at 22:19, then answered his 22:23 message at 22:24. theo's pill reads 'mira answered you, two times, 22:24'. The same happened in world a ('bob answered you, two times' when one of the two was a plain later message).",
+  "severity": "wrong or untrue",
+  "seen": "b15-answered-theo(-dark).png; aria label 'mira answered you, two times, 22:24: Thanks, see you tomorrow.'",
+  "owner": "waits"
+ },
+ {
+  "fault": "Decision (c) is only half met. theo joined the session from mira's message, then wrote to mira in the same conversation, yet mira's 22:19 message still waited: the pill and '(1)' stayed, and Team said 'One earlier waits too'. In world a, an answer that arrived while the conversation panel was open was not counted as seen until Seen was pressed.",
+  "severity": "wrong or untrue",
+  "seen": "b13-message-theo.png (pill 'mira wrote to you, 22:19' after theo had sent his own message), theo's Team text 'One earlier waits too'.",
+  "owner": "waits"
+ },
+ {
+  "fault": "The header pill shows the same message as the Answer panel that is open beside it. mira's pill read 'theo wrote to you, 22:23: Looks good...' while 'Answer theo' showed that message. Per the waits rule, the line is for what is not drawn in sight.",
+  "severity": "ugly or unclear",
+  "seen": "b14-answer-panel-mira.png.",
+  "owner": "waits"
+ },
+ {
+  "fault": "On Project, a suggestion is hidden while a permission waits. The row 'Claude waits for you / npm test / Answer' marks bob's suggestion as shown (data-fy holds both keys), but its words are nowhere on Project, and the header pill shows an older message instead. The suggestion appears only after the permission is answered.",
+  "severity": "ugly or unclear",
+  "seen": "a37-suggestion-alice.png; data-fy of the row: 'permission:149f... suggestion:01MAKA66...'; pill 'bob wrote to you, 21:48'.",
+  "owner": "waits"
+ },
+ {
+  "fault": "Tool requests are in words in the notification, but not on Team. The notification says 'alice's session web-claude wants to run rm -rf dist'. bob's Team says only 'alice asks you to approve a command in web-claude.' alice's own Team says 'Your agent in web-claude asks for permission.', which names neither what nor Claude Code (decision g wants 'Claude Code').",
+  "severity": "ugly or unclear",
+  "seen": "bob/notified 22:03:06; a41-approval-on-team-bob.png; alice's Team text at 22:00.",
+  "owner": "waits"
+ },
+ {
+  "fault": "After the notification was pressed, the keyboard focus ring on 'Ask alice to let you in' is drawn as a box that cuts into 'it yet.' and the line below ('Three earlier wait too').",
+  "severity": "ugly or unclear",
+  "seen": "a52-next-morning-bob.png.",
+  "owner": "waits"
+ },
+ {
+  "fault": "A receipt says the page is closed when it is open. theo's page was open on the start screen ('You are in splitbill.') with the message counted in its pill. mira's receipt still said 'Not shown on theo's Huddle page yet: it shows there when the page is open.' until theo moved to Team.",
+  "severity": "wrong or untrue",
+  "seen": "b10-come-and-look-mira.png beside b10-come-and-look-theo.png (pill 'mira lets you watch splitbill-claude ... and one more').",
+  "owner": "waits"
+ },
+ {
+  "fault": "The pill's spoken label doubles its punctuation: 'dana answered you, 21:48: Yes, at ten works. I will join then., and one more. Go to it'. bob's page also has two textarea elements with id 'wmsg', one hidden, so a label lookup finds the hidden one first.",
+  "severity": "ugly or unclear",
+  "seen": "aria-label read on alice's pill; bob's page: [['msg',...],['wmsg','What you write',hidden],['wmsg','What you write',visible]].",
+  "owner": "waits"
+ }
+]

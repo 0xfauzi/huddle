@@ -1,0 +1,107 @@
+[
+ {
+  "state": "waits, sent, copied (alice and bob), every hosted state with a suggestion",
+  "width": "1440 and 400",
+  "prototype": "p8-session-alice-6: carol's suggestion is drawn on her strand. The green line rises in a soft bell toward the session at the minute she wrote, and the words wait in the right column. THEME rule 2 and the sessions design: a held suggestion is a curve from the sender's lane onto the agent's strand, with a black bar while it waits. Once copied, it ends in a dot in the sender's colour. A sent one is an open ring on the strand.",
+  "real": "bob's suggestion has no mark in the drawing at all. bob's orange lane is a flat line from his join ring to now: no bell, no curve, no black bar on alice's strand at 09:06, no dot once copied, no ring in bob's own sent view. The suggestion exists only as words in the right column.",
+  "fix": "DECISIONS 35: the bell of the live session, drawn by the same function. Copied: the bell stays, in the sender's colour. Dropped: grey."
+ },
+ {
+  "state": "stopped (alice), guest-stopped (bob)",
+  "width": "1440 and 400",
+  "prototype": "ONE-HAND D.cut: a session ended by a decision (taken out, stopped) ends in a short grey cut. THEME: a ring at an end means away. The sessions design: when hosting stops, guests' lanes end in cuts.",
+  "real": "bob's lane ends in an open ring at 09:07, the mark for away or offline, although bob was put out when hosting stopped. At 400 it is worse: bob's line has a ring at both ends, and a straight orange vertical stem drops at a right angle from his line into alice's band, a square T joint (crop: stopped-400 at css 40-100,300-360).",
+  "fix": "Line 465 already cuts lanes for St.x9.cut. Treat a guest whose join ended because hosting stopped as cut: D.cut at the end, no D.ring. At 400, drop the vertical stem and let bob's lane join and leave with D.join curves, level in and level out, as at 1440."
+ },
+ {
+  "state": "taken, halt, resumed, stopped, guest-stopped, driving",
+  "width": "1440 and 400 (200% crops)",
+  "prototype": "THEME rule 1, p8 braid: strands leave and arrive level. A crossing starts after a level run. Turn rings sit on the flat body of the driving band, never on a joint.",
+  "real": "(1) bob's join ring sits exactly where his strand bends into the first crossing (1440 x≈405,y≈285; 400 x≈110,y≈150 css), so the ring opens straight into an S with no level run. (2) The turn ring for bob's turn (09:06) sits on the curved lower edge of the blue band where it bends into the crossing (1440 x≈428,y≈325; 400 driving x≈146,y≈347). Half the ring hangs over the band's edge.",
+  "fix": "Give a joining member at least minRun of level lane before the first crossing: start the crossing after ring+minRun, or place the ring earlier on the hair. Snap turn rings to the nearest flat stretch of the driver's band (outside [cross start, cross end]), or let D.braid's turns place them, as p8 does."
+ },
+ {
+  "state": "hosted, joined, waits, sent, copied, driving, taken, halt, resumed, stopped",
+  "width": "1440",
+  "prototype": "p8: names at the left stand only for strands that begin at the left (bob, You). carol's strand starts later, with a ring mid-page, and her name is only at the right.",
+  "real": "'bob' (or 'You' on bob's page) stands at x=28 on a lane whose strand starts 400 to 1100 px to the right (at his join ring). The name floats over empty paper.",
+  "fix": "DECISIONS 34."
+ },
+ {
+  "state": "offer (and offer 400)",
+  "width": "1440 and 400",
+  "prototype": "Sessions design / THEME: bob, who may join, is a grey hair to an open ring at now, in his own lane in the drawing. The ring belongs on a strand.",
+  "real": "bob has no lane. An orange ring stands in the right column, left of 'bob may follow, not watching now', at y=389 with no strand (follow.js line 466 draws D.ring at lab-4). This leaves an empty row band above 'You'.",
+  "fix": "Draw bob's lane in the braid as a grey hair (sx-hair sx-life) ending in D.ring at now, at his lane's y. Keep the name in the right column at that y."
+ },
+ {
+  "state": "waits (alice)",
+  "width": "1440",
+  "prototype": "p8: carol's suggestion block puts its 6 px colour rule at x=1094 (the right column's one left edge, where the names stand), with the text at 1112.",
+  "real": "The suggestion block's orange rule stands at x≈1073, 21 px left of the column's edge, in the gutter between drawing and column. Its text starts at 1090. bob's own 'You suggested' block is at 1094, so the two views do not match.",
+  "fix": "One left edge: put the alice-side wait block (.q with rule) at the column's left (margin-left 0 like bob's), the rule at 1094 and the text at 1112."
+ },
+ {
+  "state": "hosted, waits, driving, halt, resumed (with Let drive / Take back)",
+  "width": "400",
+  "prototype": "THEME 3: text and buttons never push the rows apart. The p8 live page at 400 keeps lanes at an even pitch.",
+  "real": "A row with a 34 px button pushes the lane pitch from 46 px to about 65 px. bob's lane sits about 20 px further from 'You' than in joined, sent or stopped. The braid's lanes jump between states.",
+  "fix": "Lay the lanes at the fixed pitch and centre the name and button on the lane, letting the button overhang the row (as the p8 right column does at 1440). Do not grow the row to the button's height."
+ },
+ {
+  "state": "hosted, waits, driving, halt, resumed",
+  "width": "1440 and 400",
+  "prototype": "p8: the action at a person's row is a whole phrase ('Take back'). The sessions design: 'Let carol drive'.",
+  "real": "The pill reads 'Let drive' (follow.js line 382), which is not English a person would say.",
+  "fix": "'Let bob drive' (the name from the row), or as in the design, 'Let bob drive' on the pill."
+ },
+ {
+  "state": "taken, halt, resumed, stopped, guest-stopped",
+  "width": "1440 and 400",
+  "prototype": "p8 questions break between words.",
+  "real": "bob's prompt 'ls -a' breaks at the hyphen: 'ls -' on one line and 'a.' on the next, in every column that shows it.",
+  "fix": "Turn ' -x' option hyphens into U+2011 (or put flags in a nowrap span) before setting the text, so a command flag never breaks."
+ },
+ {
+  "state": "taken, halt, resumed, stopped (What Claude said)",
+  "width": "1440",
+  "prototype": "p8 said-cells end on a word.",
+  "real": "The cell is cut mid-word with an ellipsis: 'so it'…', '(the git repository…'.",
+  "fix": "Cut at a word boundary before the ellipsis, or clamp with line-clamp on the cell (5 lines) so the browser cuts at a word."
+ },
+ {
+  "state": "waits",
+  "width": "1440",
+  "prototype": "p8 grey sub-lines wrap without a widow.",
+  "real": "'Nothing reaches Claude Code unless you copy it in.' leaves 'in.' alone on the second line under the headline.",
+  "fix": "text-wrap: pretty (or balance) on the status sub-line, as on the headline."
+ },
+ {
+  "state": "follow (bob)",
+  "width": "1440 and 400",
+  "prototype": "Text must be true. The sessions design: after you follow, the open column has what Claude Code does as it happens.",
+  "real": "One grey paragraph says both 'Of the turn before 09:06, Huddle has what Claude Code did, not what was said' (so after 09:06 it would have what was said) and 'When alice hosts it, you can join it: then you read what Claude Code says too'. The page shows no 'What Claude said' row for the turn bob followed. The first sentence is untrue. 'You follow, since 09:06' at the right repeats 'You follow it since 09:06' above it.",
+  "fix": "Drop the 'Of the turn before ...' sentence (or say that following shows steps, not replies). In the row say only 'You follow', since the time is in the header line."
+ },
+ {
+  "state": "taken (bob)",
+  "width": "1440 and 400",
+  "prototype": "p8 suggestion header: 'carol on retry.rs, line 43', a name once.",
+  "real": "The block reads 'alice, 08:54 / alice took the wheel back.', with the name twice.",
+  "fix": "Header '08:54', or a sentence only: 'alice took the wheel back at 08:54.'"
+ },
+ {
+  "state": "leftover, leftover-ended",
+  "width": "1440",
+  "prototype": "p8 header: session name, then 'payments-api, Claude Code on your computer'.",
+  "real": "The title is 'api' and the line is 'api, Claude Code on your computer', so the same word appears twice. leftover-ended still offers 'Write to it' for a Claude Code that has ended.",
+  "fix": "Name a session started from the page as the other sessions are named ('api-claude', the agent and project), and hide 'Write to it' once the session has ended."
+ },
+ {
+  "state": "every state",
+  "width": "1440",
+  "prototype": "p8: the last question's baseline is about 37 px above the first lane, and 'You, next' stands at a fixed top (y 84).",
+  "real": "The gap from the column text to the first lane is about 57 px (20 px more than p8). The status block's top moves with the state: y 73 in offer, 95 in followed, 137 in hosted, 98 in waits, 113 in driving. The right column jumps as the session changes.",
+  "fix": "Use the p8 gap (first lane 36 to 40 px under the lowest column baseline) and top-align the status block at the p8 'You, next' position in every state."
+ }
+]

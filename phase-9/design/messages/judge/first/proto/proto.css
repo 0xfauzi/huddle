@@ -1,0 +1,18 @@
+/* the prototype only: its list of states, and the two ideas not kept */
+.toc9{font-size:16px;line-height:30px;padding-left:24px;max-width:900px}.toc9 a{color:var(--ink);font-weight:600}
+.tmw{position:relative}
+.tmw.withside{margin-right:404px}
+.tmw.withside .dy9t{opacity:1}
+.tmw.dim .dy9t svg,.tmw.dim .dy9r{opacity:.32}
+.idb{position:relative}
+.idb-w{position:absolute;width:300px;z-index:3}
+.idb-w .write textarea{display:block;width:100%;resize:none;font:500 17px/23px Host;border:0;border-bottom:2px solid var(--mine);background:none;color:var(--ink);padding:4px 0 8px;height:124px}
+.idb-w .wr9to{margin:10px 0}
+.idb-say{position:absolute;width:300px;margin:0;font-size:15px;line-height:21px}
+.idb-out{margin:0;font-size:16px;color:var(--mid)}
+.idc{display:flex;gap:56px;margin-top:40px}
+.idc-l{width:420px;flex:none}.idc-l h2{font-size:21px;margin:0 0 10px}
+.idc-l .write textarea{display:block;width:100%;resize:none;font:500 19px/25px Host;border:0;border-bottom:2px solid var(--mine);background:none;color:var(--ink);padding:4px 0 8px;height:110px}
+.idc-c{position:relative;height:440px}
+.idc-h{position:absolute;top:0;transform:translateX(-50%);font-size:14px;line-height:18px;color:var(--mid);width:110px;text-align:center}
+.idc-n{position:absolute;left:0;margin:0;font-size:16px;width:160px}.idc-n span{color:var(--mid)}

@@ -1,0 +1,93 @@
+[
+ {
+  "state": "join-paste, join-read, join-joining, join-bad, join-old, join-used, join-taken, join-offline",
+  "width": "1440 and 400",
+  "prototype": "The joiner's strand, end ring, focused field underline and the 'you?' line are drawn in the person's colour (eli pink, --p4). The field underline is a 1 px rule in that colour.",
+  "real": "All of these are ink. There is a thick black strand and ring, and the focused field underline is a 2-3 px black rule (src/web/start.js:43-47, JOINISH -> 'var(--ink)'). The same two-daemon run showed bob's strand and his link field black on join-read. In this theme black means 'waits for you'. The person's colour also changes three times: blue on the first screen, black while joining, then orange or pink once in. On join-other the same eli-laptop is blue. DECISIONS.md does not record commit 5f681da ('ink until the team answers'), so it is not an allowed change.",
+  "fix": "DECISIONS 17. Never draw a person in ink. Keep the colour already shown for this computer on the first screen (D.col of the typed name, --p0 if unknown) until the team answers, then change it once with a short stroke transition. The pin must change at the same moment as the strand. Make the focused field underline 1 px in the person's colour, as the prototype has it, and draw the 'you?' line in that colour too."
+ },
+ {
+  "state": "second",
+  "width": "1440 and 400",
+  "prototype": "alice's strand, end ring and field underlines are alice's blue (--p0). The words are her own, so her name and colour are already known.",
+  "real": "The strand, ring and both field underlines are thick ink. The real two-daemon run (alice-studio-2 joining with words from `invite --me`) shows the same: a black strand and black 2-3 px underlines under the words field and the computer-name field.",
+  "fix": "For own-computer words, draw with D.col('alice'). The person is known while the words are read, so draw in that colour and use 1 px blue underlines."
+ },
+ {
+  "state": "agents-done",
+  "width": "1440 and 400",
+  "prototype": "The agent rows keep the order shown on start-done: Claude Code, Codex, then Gemini CLI.",
+  "real": "In the stub world the rows reorder to Claude Code, Gemini CLI, Codex once Codex has a step left, so the list shuffles between two consecutive screens. With only two agents in the real run the order held.",
+  "fix": "Keep start-done's row order on agents-done. Show each agent's state in its own row and never sort by state."
+ },
+ {
+  "state": "agents-done, start-done, agents-code",
+  "width": "400",
+  "prototype": "The fibres leave each agent name level, bend softly, and arrive level into the acme trunk. The one that still waits (Codex) ends in a small curl and an open ring.",
+  "real": "Both in the stub and in the real run, the fibres run to the right edge, drop straight down as near-vertical lines, and meet the trunk at about 80 degrees, making a pointed joint (a kink). On agents-done the Codex fibre also falls straight down to its ring with no curl.",
+  "fix": "At 400, lay the fibres out as they are at 1440. Give each one a horizontal run, then an S-bend whose end is tangent to the trunk, with enough horizontal room before the tie point (start the bend earlier, from x of about 260 for a 344 px wide drawing). Give Codex the same end curl as at 1440."
+ },
+ {
+  "state": "join-agents, second-agents",
+  "width": "1440 and 400",
+  "prototype": "\"It connects Claude Code, found on this computer: ~/.claude/settings.json and ~/.claude.json.\" It names the files the window will change.",
+  "real": "\"It connects Claude Code, Codex and Gemini CLI, found on this computer.\" No files are named.",
+  "fix": "Name the files for each agent, as start-done does under each agent name (for example: Claude Code ~/.claude/settings.json and ~/.claude.json; Codex ~/.codex/config.toml and hooks.json)."
+ },
+ {
+  "state": "second-done (real daemons)",
+  "width": "1440",
+  "prototype": "The second computer's strand meets alice's strand at the open ring and runs into 'You' with a shallow dip of about 8 px, so the two read as one strand.",
+  "real": "With true one-hour data, the new computer's strand drops about 27 px below alice's strand into a U and climbs back steeply into the name end. It reads as a kink or loop rather than a soft join. The stub world looks right only because its scale is days.",
+  "fix": "Cap the dip below the trunk at the prototype's depth (about 8 px), whatever the time scale. Make the return rise tangent to the name end so it arrives level."
+ },
+ {
+  "state": "join-done, second-done",
+  "width": "1440 and 400",
+  "prototype": "The newcomer's strand is drawn once in its own colour (eli pink, alice blue).",
+  "real": "About 600 ms after the screen settles, the strand is still part-way through a 1.1 s change from ink to colour, while the pin is already in full colour. At 400, eli shows as rgb(150,35,95) against a pink pin of (224,48,138), and second-done shows a navy strand with a bright blue pin. Resizing the window replays the whole draw-in, against 'drawn in once; nothing moves while idle'.",
+  "fix": "Start the strand in the person's colour (see the first fault) so there is no colour change. Do not replay the draw-in on resize: redraw at the final state with no animation."
+ },
+ {
+  "state": "start-relay-bad",
+  "width": "1440 and 400",
+  "prototype": "\"relay.acme.dev did not answer. Nothing answered at that address on port 443.\"",
+  "real": "\"fail.acme.dev did not answer. Nothing answered at fail.acme.dev on port 443.\" The address is said twice in one breath.",
+  "fix": "Use the prototype's 'at that address' in the second sentence."
+ },
+ {
+  "state": "start-name, start-relay, start-relay-none, start-relay-ok, start-relay-own, start-relay-pc, start-working, start-restart",
+  "width": "400",
+  "prototype": "The name caption sits apart from the branches. 'alice' sits on the field with the prototype's gap above the strand.",
+  "real": "The caption 'Teammates see it.' ends about 3 px from the grey 'Join a team' branch, nearly touching it. The name 'alice' sits about 5 px closer to its strand than in the prototype (it matches at 1440).",
+  "fix": "Keep at least 8 px between the caption and any branch: wrap the caption, or start the branches further right at 400. Restore the prototype's gap between the name and the strand at 400."
+ },
+ {
+  "state": "start-done, agents-code",
+  "width": "1440",
+  "prototype": "All agent fibres gather into one tie point on the acme trunk.",
+  "real": "Each fibre lands at its own point, 20-40 px apart in the stub world (three agents). In the real run the two fibres land about 20 px apart.",
+  "fix": "DECISIONS 18. End every agent fibre at the same tie x on the trunk, so they braid into one joint."
+ },
+ {
+  "state": "start-relay-pc",
+  "width": "1440 and 400",
+  "prototype": "The sentence ends with a full stop after the address field.",
+  "real": "There is no full stop after the field.",
+  "fix": "Add the '.' after the address input, as in the prototype."
+ },
+ {
+  "state": "agents-done, join-agents",
+  "width": "400",
+  "prototype": "About 55 px from the code to 'Type this code into the window Huddle opened.'",
+  "real": "About 40 px. The code crowds the line under it.",
+  "fix": "Use the prototype's gap (about 55 px) at 400."
+ },
+ {
+  "state": "join-used",
+  "width": "1440",
+  "prototype": "The bold line and the grey line under it wrap to the same measure.",
+  "real": "The bold line wraps narrower than the grey line under it, so the paragraph edge is ragged.",
+  "fix": "Give both lines the same max-width."
+ }
+]

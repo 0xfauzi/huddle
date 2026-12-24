@@ -1,0 +1,7 @@
+[{"click":"storefront","exact":true,"shot":"b-store","text":1800},
+ {"js":"document.querySelector('#scroll').scrollTop=600","shot":"b-store-down"},
+ {"click":"This week","exact":true,"shot":"b-week","wait":2000},
+ {"js":"document.querySelector('#scroll').scrollTop=0"},{"click":"platform","exact":true},
+ {"click":"1 message","shot":"b-talk","text":0},
+ {"click":"Close","exact":true},{"click":"~/code/api.","shot":"b-folder"},
+ {"w":720,"shot":"b-720","full":true},{"w":400,"shot":"b-400"},{"w":1440,"dark":true,"shot":"b-dark"}]

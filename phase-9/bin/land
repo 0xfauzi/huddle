@@ -1,0 +1,13 @@
+#!/bin/bash
+# Usage: land [worktree]. Lands the committed work of a lane on claude/phase-9-page: merges the newest claude/phase-9-page into the lane
+# (stops for you to resolve conflicts: resolve, commit, run land again), builds, runs the short story, then moves claude/phase-9-page to it.
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); P=$SCRATCH/p9/par; T=/home/user/huddle-p9-page
+exec 7>$P/land.lock; flock 7; cd "$W"
+[ -z "$(git status --porcelain)" ] || { echo "commit your work first"; exit 1; }
+git merge --no-edit claude/phase-9-page || { echo "CONFLICTS: resolve with understanding of both sides, commit, run land again"; exit 1; }
+$P/bin/build "$W" || exit 1
+$P/bin/heavy timeout 600 python3 tests/e2e/page_story.py > $P/land-$(basename $W).log 2>&1; r=$?
+tail -3 $P/land-$(basename $W).log
+[ $r = 0 ] || { grep -A3 FAIL $P/land-$(basename $W).log | head -40; echo "the story fails: fix it (or prove by running claude/phase-9-page that it failed before), run land again"; exit 1; }
+[ -z "$(git -C $T status --porcelain)" ] || { echo "$T is not clean: tell the lead"; exit 1; }
+git -C $T merge --ff-only "$(git rev-parse HEAD)" && echo "landed: claude/phase-9-page is $(git rev-parse --short HEAD)"

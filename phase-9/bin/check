@@ -1,0 +1,12 @@
+#!/bin/bash
+# Usage: check [worktree]. fmt, clippy with -D warnings and the existing unit tests, once, one worktree at a time.
+W=$(cd "${1:-.}" && git rev-parse --show-toplevel); P=$SCRATCH/p9/par
+export CARGO_TARGET_DIR=$P/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 RUSTFLAGS="-Clink-arg=-fuse-ld=lld"
+exec 9>$P/build.lock; flock 9; cd "$W"; r=0
+touch -d "$(date -d '+3 min' '+%F %T')" src/main.rs # see build
+cargo clean -q -p huddle --locked # never reuse a test program another worktree left here
+cargo fmt --check || r=1
+$P/bin/pagelint "$W" || r=1
+cargo clippy --all-targets --locked -- -D warnings 2>&1 | grep -A12 '^error\|^warning' ; [ ${PIPESTATUS[0]} = 0 ] || r=1
+cargo test --locked 2>&1 | grep '^ *Compiling huddle \|^test result\|FAILED\|panicked\|^error' ; [ ${PIPESTATUS[0]} = 0 ] || r=1
+[ $r = 0 ] && echo "check: all fine" || { echo "check: FAILED"; exit 1; }

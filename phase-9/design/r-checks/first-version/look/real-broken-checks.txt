@@ -1,0 +1,111 @@
+acmeThis computer
+
+Team
+Project
+Session
+Turn
+File
+alice-laptop
+
+This computer, a Linux computer, in acme as alice. Key de60217c6c. Huddle does not start by itself when you log in.
+
+Agents on this computer
+Claude Code
+Connect
+alice-laptop
+
+Not found here: Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Antigravity, Copilot CLI, opencode, pi, DeepSeek Harness, Reason, Hermes.
+
+How Huddle behaves here
+
+Messages from teammates’ agents to yours are delivered.
+
+Teammates see the last folder and the branch of where your sessions run.
+
+Every folder’s sessions can reach the network. Keep a folder off
+
+Access you give lasts at most  hours.
+
+Health
+login service
+not installed: the daemon does not start at login
+bob/bob-mbp
+not connected; last seen 4s ago
+Claude Code: hooks
+not in ~/.claude/settings.json
+Connect it again here to finish.
+
+Checked 21:11. 21 other checks: 1 could not be made, the rest work. Check again See every check
+
+Less often
+
+Network, storage
+The record of approvals
+Leave acme
+Take Huddle off this computer
+
+Every check
+
+Checked 21:11, on alice-laptop.
+
+Huddle 1 problem
+version
+huddle 0.1.0 on linux x86_64
+program
+/home/user/huddle-p9-page/target/debug/huddle
+daemon
+running, and it answers
+daemon version
+0.1.0 (the same as this command)
+login service
+not installed: the daemon does not start at login
+Network 1 problem
+relay
+none yet: only computers on the same network or a VPN with this one connect. To reach teammates from anywhere, the team needs its own: `huddle relay <url>` (a teammate is not connected now)
+address lookup
+none on public servers: teammates are found through the team's relay, the addresses teammates pass on, and this network
+direct addresses
+teammates reach this computer at 192.0.2.2:34886
+local-network discovery
+on
+UDP port
+UDP port 34886 (random)
+team
+acme (this machine: alice/alice-laptop, id de60217c6c); 1 other machine(s)
+bob/bob-mbp
+not connected; last seen 4s ago
+Agents 1 problem
+Claude Code: program
+/tmp/huddle-page-story-y8l1g9n0/look/bin/claude (2.1.200 (Claude Code))
+Claude Code: hooks
+not in ~/.claude/settings.json
+Connect it again here to finish.
+Claude Code: MCP entry
+user-scope `huddle` server runs this huddle
+Claude Code: status line
+Huddle's (`huddle statusline`)
+not found here
+Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Antigravity, Copilot CLI, opencode, pi, DeepSeek Harness, Reason, Hermes
+Approval gate
+no policy
+Approval record
+1 rows, chain intact through row 1
+Sessions seen 1 not checked
+hook events
+none seen from any agent on this machine
+Confirmation window works
+helper
+a test's stand-in, found at /tmp/huddle-page-story-y8l1g9n0/look/bin/fake-confirm, as the daemon sees it; no window was opened
+Remote workspace works
+state
+/tmp/huddle-page-story-y8l1g9n0/look/alice (`huddle up` did not run here)
+screen
+no display is named: `huddle page` prints a link
+page
+a port chosen when a page opens; at this computer's own addresses, and through a forwarded port
+
+Try to reach bob’s computers now. Try
+
+Save the report
+
+Claude Code: updated ~/.claude/settings.json; added the huddle MCP server (user scope)

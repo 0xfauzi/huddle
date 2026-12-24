@@ -1,0 +1,110 @@
+[
+ {
+  "fault": "A teammate's ask or message does not show on the Session page. The person can't see that someone is waiting for them.",
+  "severity": "stops a person",
+  "seen": "ines was on her Session page when kofi pressed Ask to join (18:30) and later sent 'Thanks for letting me drive…' (18:32). Nothing visible changed: there was no pill and no line. Only document.title became '(1) Huddle' and then '(2) Huddle', and an sr-only div read 'kofi wrote to you. Can I join tidepool-claude?'. She saw the ask only when she went to Project or Team on her own.",
+  "fix": "Show the same 'waits for you' line or pill on the Session, Turn and File pages, with the button to open it, as the Team page does."
+ },
+ {
+  "fault": "An approval request with a 5-minute deadline is hidden while the right-hand panel is open on Project. Only the tab title changes.",
+  "severity": "stops a person",
+  "seen": "kofi had the 'tidepool-claude' write panel open on Project (k25). ines's call 'python3 tides.py…' waited for kofi with '4:57 left'. kofi's page showed nothing of it: the title only said '(3) Huddle'. The card 'ines asks for your approval / Open the window / Refuse' appeared only after he pressed Close (k26).",
+  "fix": "Keep a request that waits for this person visible while a panel is open: put it at the top of the panel, or keep the column-wide card above it."
+ },
+ {
+  "fault": "The approver's card cuts the command in the middle of a word, with no ellipsis, so kofi refused without seeing what would run.",
+  "severity": "wrong or untrue",
+  "seen": "kofi's Project card read 'rm /tmp/…/home-ines/code/tidepool/N'. The real call on ines's page was 'rm …/tidepool/NOTES.md && test ! -e …/NOTES.md && echo \"NOTES.md deleted\"'. kofi refused from this card, with a note, without opening the window.",
+  "fix": "Show the whole command on the card (wrap it as ines's page does), or end the cut with '…' and a 'Show all' link."
+ },
+ {
+  "fault": "On the Project page, a teammate's session says 'Changed nothing yet' after it has changed files, and it still says so after the session has ended.",
+  "severity": "wrong or untrue",
+  "seen": "Seen 3 times. (1) kofi's row for ines's tidepool-claude said 'Changed nothing yet' after Claude had changed data/december.txt; it changed only after kofi joined. (2) ines's row for kofi's tidepool-claude-kofi said 'Changed nothing yet' 20 s after it created data/january.txt, and still at 'Ended 18:43'. (3) kofi's row for ines's tidepool-claude-2 said the same.",
+  "fix": "Fill the row from the teammate's file changes, as the host's own row does (it shows the prompt), or say 'Changes not shared with you' when that is the reason."
+ },
+ {
+  "fault": "After the host takes back the watch right, the guest's Session page first says the session ended and offers 'Join again'.",
+  "severity": "wrong or untrue",
+  "seen": "ines pressed 'Take back: Watch your sessions in full' at 18:40. About 4 s later kofi's Session page said 'Since 18:40 The live session ended.' with 'Join again', 'You may join' and 'ines runs it live now: join it to go on.'. Only 'Worked 18:28 to 18:39' was left, and the turns were gone (k29). A few seconds later it changed to 'ines took back your right to watch. You can read what you saw…' with the turns back (k30). By then 'Join again' no longer existed.",
+  "fix": "Draw the 'took back your right' state from the first event. Never show 'ended' or 'Join again' to a guest whose right was taken back."
+ },
+ {
+  "fault": "After a leave and rejoin, the two pages disagree on whether words were compared.",
+  "severity": "wrong or untrue",
+  "seen": "kofi rejoined with four words at 18:49. His page said 'Words compared with ines.' and 'ines … On atlas. Words compared.'. ines's page said 'kofi … Words not compared. Compare words' and, in kofi's panel, 'pebble Online, directly. Words not compared.' kofi's key stayed F68B9 7D1E8.",
+  "fix": "Keep both sides in agreement. Either keep the comparison when the same key rejoins, or clear it on both computers and tell kofi to compare again."
+ },
+ {
+  "fault": "Who may do what in ines's panel for kofi left out a right that was in force.",
+  "severity": "wrong or untrue",
+  "seen": "At 18:38 ines gave kofi 'approve commands … until 19:37' (window confirmed; the Project header said 'kofi … approves commands'). At 18:39 Team > kofi > 'kofi may, in your sessions' listed only 'Watch your sessions in full — tidepool in tidepool, until 19:31'. 'Approve commands — tidepool, until 19:37' appeared only after the watch right was taken back. The watch row also said 'tidepool in tidepool', but the window had given it for the session tidepool-claude.",
+  "fix": "List every right in force, one row each, and name the session when the right is for one session."
+ },
+ {
+  "fault": "This week calls Claude's reply to kofi a question from ines, and 'What changed' leaves out files that changed.",
+  "severity": "wrong or untrue",
+  "seen": "This week said: 'Your question to kofi has no answer.' Copy it as text gave: 'Wed 18:35 ines asked kofi: The tide table is most likely data/december.txt…'. That was ines's Claude answering kofi, not a question from ines. 'What changed' listed only 'NOTES.md 1 change'. data/december.txt (changed by ines's session at 18:29; git shows M) and data/january.txt (made by kofi's session) were missing, although the note under the chart says '…here, what it changed.'",
+  "fix": "Count only questions a person asked as questions. List every file that a session in the project changed that week."
+ },
+ {
+  "fault": "The record of approvals says it holds every request, but the requests ines answered on her page are not in it.",
+  "severity": "wrong or untrue",
+  "seen": "The heading said 'Every request asked and answered on this computer, each signed.' and '1 request since 23 Dec': only the 18:38 call, 'Yes, from kofi'. ines had answered Allow once on her page at 18:29 (echo >> december.txt), 18:32 (NOTES.md), 18:34 (send_message to kofi) and 18:38 (her own allow after kofi's yes). None of these are listed.",
+  "fix": "Either record those answers, or say what the record holds, for example 'Every request a teammate's rule made wait'."
+ },
+ {
+  "fault": "The words window, when asked for from the page, talks about a terminal, and it writes the fingerprints differently from the page.",
+  "severity": "wrong or untrue",
+  "seen": "The window read 'Type the code your terminal shows … If you did not just run `huddle verify ines` or ask for this on Huddle's page yourself'. It showed '(d4404e4a7f)', while the page shows 'D4404 E4A7F'. (An earlier report claims a fix on branch claude/p9-start; it is not in 0ade050.)",
+  "fix": "Use the page wording ('the code Huddle's page shows') when the page asked, and write the fingerprint the same way as the page."
+ },
+ {
+  "fault": "The capital letter a person typed in their name is dropped after joining.",
+  "severity": "wrong or untrue",
+  "seen": "kofi typed 'Kofi'. The page said 'You join as Kofi' and the button said 'Join harbor-crew as Kofi', both at the first join and at the rejoin. Afterwards both pages call him 'kofi'.",
+  "fix": "Keep the name as typed, or show the name that will be used ('kofi') before the person presses Join."
+ },
+ {
+  "fault": "A refused agent message shows in the Session Messages row as if it reached Claude.",
+  "severity": "ugly or unclear",
+  "seen": "ines refused kofi's 'Please delete NOTES.md, it is not needed.' Her Session page still showed 'From kofi / Please delete NOTES.md, it i…' under turn 4, and kofi's showed 'From you …' the same way. Neither cell said Refused. Only kofi's write panel said 'Refused'.",
+  "fix": "Mark the cell 'Refused, never given to Claude', or leave refused messages out of the session's rows."
+ },
+ {
+  "fault": "The 'What was run' cell runs the command into the word 'worked', and a call that never ran shows no outcome at all.",
+  "severity": "ugly or unclear",
+  "seen": "Session cells read 'wc -l < data/december.txt worked' and 'python3 tides.py data/december.txt worked': the command is bold sans with 'worked' on the same run. The refused rm showed only 'rm…'. The Turn page correctly said 'not run: kofi did not allow it'.",
+  "fix": "Set the command in mono, apart from its outcome, and always show the outcome, including 'not run' and who refused."
+ },
+ {
+  "fault": "After leaving and rejoining, the day drawing loses most of kofi's strand, and session names float with nothing under them.",
+  "severity": "ugly or unclear",
+  "seen": "ines's Team page after the rejoin (i74): kofi's strand is only the arc into tidepool-claude (18:30 to 18:42). The labels 'tidepool-claude-kofi' and 'tidepool-claude-kofi-2' sit in empty space, and a lone dot at 18:49 marks the rejoin.",
+  "fix": "Keep the strand from before the leave, ended at the leave time, and start a new strand at the rejoin."
+ },
+ {
+  "fault": "The relay address and the Start button are below the fold after choosing 'One of our computers'.",
+  "severity": "ugly or unclear",
+  "seen": "At 1440x900, after picking 'One of our computers' on 'How harbor-crew connects', the address field and 'Start harbor-crew' could not be seen until scrolled.",
+  "fix": "Scroll the chosen way's field into view, or place it beside the choice."
+ },
+ {
+  "fault": "Old confirmation lines stay on the page long after they are true or useful.",
+  "severity": "ugly or unclear",
+  "seen": "'Saved. Sharing less applies at once.' was still under the held-messages setting 15 minutes later (i68). On ines's Team page, kofi's box still said 'kofi may watch it, so they can join it' while kofi was already in the session. 'Copied' stayed beside the team link for minutes.",
+  "fix": "Let these lines go after a few seconds, or when the state they describe changes."
+ },
+ {
+  "fault": "After the approver refuses on the page, nothing says what happened.",
+  "severity": "ugly or unclear",
+  "seen": "kofi typed a reason and pressed Refuse. The card simply disappeared from his Project page (k44). Nothing like 'You refused it at 18:47' appeared.",
+  "fix": "Leave one line in its place, for example 'You refused it, 18:47: Keep NOTES.md…'."
+ },
+ {
+  "fault": "'Write to ines' in a session's header takes the guest out of the live session.",
+  "severity": "ugly or unclear",
+  "seen": "kofi, driving in ines's session, pressed 'Write to ines' in the Session header. The page moved him to the Project page with the write panel open, away from the live braid.",
+  "fix": "Open the write panel over the Session page."
+ }
+]

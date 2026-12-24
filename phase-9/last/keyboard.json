@@ -1,0 +1,116 @@
+[
+ {
+  "fault": "While an approval waits on Team, a redraw every ~2 s moves keyboard focus off any later control and back to the first wait button ('One more waits for you' / 'Read it'). A keyboard user cannot get past Invite someone.",
+  "severity": "stops a person",
+  "seen": "Busy world, noor's Team, with felix's `git push` waiting for noor. Focus was put on felix, ruth, 'Ask to join felix’s/sami’s session', 'Compare words with lena', More, Invite someone and the sami virus-scan title. Within 2–6 s each time, focus was back on 'One more waits for you'. In the Tab walk, focus jumped from step 21 'sami' back to the wait button. Even where focus stayed, the focused element was replaced: focusin fired 2–8 times in 5–9 s, so a screen reader re-announces it. With no approval waiting, focus held for 6 s on each of 6 controls.",
+  "fix": "When a redraw replaces the focused control, give focus back to the same control by a stable key (who, session, action). Do not use an index or the headline as the fallback. Leave nodes whose content did not change in place."
+ },
+ {
+  "fault": "On the project day, and in the live session while a suggestion arrives, the focused control or prompt field is replaced every ~2 s. Text and caret are kept, but focus leaves and comes back, so a screen reader re-reads the field.",
+  "severity": "ugly or unclear",
+  "seen": "Busy world, ledger day with an approval waiting: refocus 2–3 times per 5 s on the same named control. noor's prompt textarea kept its text ('…and who opened them', caret at 81), but focusin fired 4 times in ~10 s while ruth's suggestion arrived.",
+  "fix": "Leave the focused element in place across redraws. Patch around it rather than rebuilding it."
+ },
+ {
+  "fault": "For a guest without the right to watch, the session page says 'No turns yet.' when the session already has turns.",
+  "severity": "wrong or untrue",
+  "seen": "Fresh world: omar had sent turn 1 at 17:03. pia opened gauge-claude from Team and saw 'No turns yet.' beside 'omar runs it live now. To join, omar has to let you watch it in full first.' (picture p11). After she joined, the same page showed turn 1 from 17:03 (p16).",
+  "fix": "Say that turns exist but are hidden until the host lets you watch, e.g. 'omar has sent 1 turn. You see them once omar lets you watch.'"
+ },
+ {
+  "fault": "On Team, ruth's curve into noor's live session lands on sami's row, next to virus-scan, with a green open ring. It reads as if ruth joined sami's session.",
+  "severity": "wrong or untrue",
+  "seen": "Busy world, noor's Team (pictures b07, b08 and n_Invitesomeone): path.tm-s who=ruth and circle.tm-ring who=ruth at y≈615 sit on sami's strand at now. ruth's list row says 'in ledger since 16:45'.",
+  "fix": "End the join curve on the host's row (noor / ledger-live-claude), not on the row below the guest."
+ },
+ {
+  "fault": "The guest page says the host's computer is gone when the guest's own join ended.",
+  "severity": "wrong or untrue",
+  "seen": "Busy world: ruth's CLI join-session ended, and her session page said 'The connection to noor’s computer is gone. Nothing new comes here until you join again.' noor's computer was fine. The page also showed no turns and no drawing (picture r02). 'Join again' then worked.",
+  "fix": "Tell 'you left' or 'your join ended' apart from 'host unreachable'. Keep the turns already seen."
+ },
+ {
+  "fault": "The status after sending a prompt or suggestion is untrue when Claude Code is idle. It says 'Queued' or 'Sent: it goes in when Claude Code is idle.', and then 'Claude finished.' a fraction of a second later.",
+  "severity": "wrong or untrue",
+  "seen": "Busy world: noor's first prompt said 'Queued: it goes in when Claude Code is idle.' and 'Claude finished.' 0.5 s later. Fresh world: omar's first prompt said 'Queued…' and 'Claude finished.' 260 ms later. Sending pia's suggestion said 'Sent: it goes in when Claude Code is idle.' and 'Claude finished.' 320 ms later.",
+  "fix": "When the agent is idle, say 'Sent to Claude Code.'. Keep the queued wording for when a turn is running."
+ },
+ {
+  "fault": "On the host's live session, a guest's request to join arrives with no announcement. The host's page says nothing until the guest suggests something.",
+  "severity": "ugly or unclear",
+  "seen": "Fresh world: pia sent 'Please ask omar whether I can join this session.' omar's session page showed it under Messages with 'Let pia watch it for an hour' (o35). omar's live regions said nothing and focus stayed in his prompt box. By contrast, 'pia suggests something in gauge-claude.' and 'pia came into gauge-claude.' were both spoken.",
+  "fix": "Announce 'pia asks to join gauge-claude.' once, as is done for suggestions."
+ },
+ {
+  "fault": "'Ask to join' on the session page takes the guest to a different screen (Project) without saying so. It opens a pre-filled message to the host's Claude, not to the host. After 'You joined', the guest stays there with focus in 'Write to their Claude', not in the suggestion box.",
+  "severity": "ugly or unclear",
+  "seen": "Fresh world, pia: Enter on 'Ask to join' moved to the gauge project day, with focus in a textarea named 'Write to omar’s Claude in gauge-claude' and the text 'Please ask omar whether I can join this session.' (p12). Nothing was announced. After omar let her watch, Join said 'You joined gauge-claude.', but focus stayed in 'Write to their Claude' on the project screen (p15). Typing there writes to the agent, not a suggestion. Escape then put focus on an unrelated 'Agent: Claude Code. Change'.",
+  "fix": "Keep the guest on the session page, or say where they went. Send the request to the person. After joining, put focus in 'Suggest something to omar'."
+ },
+ {
+  "fault": "Team 'Look at your agent’s question in close-month' opens the project day with focus on 'Host it', not on the question. A second Enter would press Host it. Nothing is announced.",
+  "severity": "ugly or unclear",
+  "seen": "Busy world, noor (picture b15).",
+  "fix": "Focus the question's note field or its heading."
+ },
+ {
+  "fault": "After Start a session, focus falls to the first control at the top ('pia' / 'omar' in the project bar), not into the New session form. After the session starts, focus stays on 'Start it', so the next Enter starts another one. The new session is not focused or announced as a place to go.",
+  "severity": "ugly or unclear",
+  "seen": "Fresh world, omar: Enter on 'Start a session' put focus on button 'pia' at the top (o25). After the window confirmed it, the page said 'A new session in ~/code/gauge is starting, live.' and focus was on 'Start it' (o31), with the session's 'Open' above.",
+  "fix": "Focus the form's first choice. After the start, focus the new session's Open."
+ },
+ {
+  "fault": "The New session form shows two start buttons once a folder is typed ('Start it' and 'Start in ~/code/gauge'). It also shows a Codex note ('Codex starts in its own terminal…') when Claude Code is chosen.",
+  "severity": "ugly or unclear",
+  "seen": "Fresh world, omar (o27, o31).",
+  "fix": "Keep one start button. Show the Codex note only when Codex is chosen."
+ },
+ {
+  "fault": "The code block is read with the code fused to the next word, and the same live region is inserted twice.",
+  "severity": "ugly or unclear",
+  "seen": "Fresh world: each window step logged a nested status twice, e.g. 'UTSJType this code into the window Huddle opened…' at 63934 and 67063, 'H523Type…' at 150556 and 151131, 'ENDSType…' at 275513 and 283213. #tell had already said 'Type U T S J into the window Huddle opened.' once.",
+  "fix": "Keep the code block out of the live region, or separate the code from the sentence. Do not re-insert it on redraw."
+ },
+ {
+  "fault": "The same failure sentence is spoken twice, and the #oops text shows at the very left edge, outside the page margin.",
+  "severity": "ugly or unclear",
+  "seen": "Busy world: an approval window closed without an answer (my stand-in typed 'confirm' where 'allow' was needed). status#tell said 'Nothing was answered: the approval window closed without an answer.', then alert#oops said the same words. #oops was drawn at x=0, outside the 28 px margin (picture b13).",
+  "fix": "Say it once, in one region, inside the margin."
+ },
+ {
+  "fault": "The approval window text for answering the agent's question shows only the question. It does not show the answer (no) or the note being confirmed.",
+  "severity": "ugly or unclear",
+  "seen": "Busy world: Deny with the note 'Leave it open, the bank file lands at six' showed only 'noor/close-month asks: …' in the window. The page then said 'Answered no.'",
+  "fix": "Put the answer and the note in the window text."
+ },
+ {
+  "fault": "The window and page call the session by its project name.",
+  "severity": "wrong or untrue",
+  "seen": "Fresh world: letting pia watch gauge-claude, the window and #tell said 'pia may watch in full in your session gauge on omar-pc (project gauge) until 18:04.' The session is gauge-claude.",
+  "fix": "Name the session (gauge-claude) or say 'your sessions in gauge'."
+ },
+ {
+  "fault": "The person panel heading is read with a button inside it and no space: 'ComputersTry to reach them now'.",
+  "severity": "ugly or unclear",
+  "seen": "felix's panel (busy) and pia's panel (fresh): H3 'ComputersTry to reach them now'.",
+  "fix": "Move the button out of the h3."
+ },
+ {
+  "fault": "On noor's ledger day, the held-message block contains close-month's own line ('Only you see it in full. Host it') between 'ruth wrote to your agent…' and the message text.",
+  "severity": "ugly or unclear",
+  "seen": "Busy world, noor (picture b17).",
+  "fix": "Keep the session's own line out of the message block."
+ },
+ {
+  "fault": "Small naming and order slips a screen reader hears.",
+  "severity": "ugly or unclear",
+  "seen": "Brand button 'tidewater , 5 people, all here' and 'harbour-lights , 2 people, both here' have a space before the comma. ruth's day button 'ledger-live-claude, , Claude Code on noor’s computer' has a double comma. Host buttons 'Let drive' and 'Pass it on' do not name the person. On Team, a lone text 'src/money.rs changed by both' does not say who 'both' are. In the live session, Tab goes from the suggestion buttons up to 'Let drive', which stands above them. In pia's person panel, the second 'Write to pia' (y=779) comes before 'Change' (y=717). The fresh project page has H1 'gauge' and H2 'gauge'.",
+  "fix": "Trim the name strings. Name the person in Let drive and Pass it on. Name the two people in the overlap line. Order the DOM by what is seen."
+ },
+ {
+  "fault": "The name field on the start page shows no change when it gets focus, apart from the caret.",
+  "severity": "ugly or unclear",
+  "seen": "Fresh world, omar and pia: 'Your name' got focus with no ring and an unchanged underline (pictures o02–o05; F() said NO-RING and the underline did not turn blue). Other fields do turn their underline blue.",
+  "fix": "Colour or thicken the strand underline on focus, as the other fields do."
+ }
+]

@@ -1,0 +1,72 @@
+acmeThis computer
+
+Team
+Project
+Session
+Turn
+File
+alice-laptop
+
+This computer, a Linux computer, in acme as alice. Key fd637a103a. Huddle does not start by itself when you log in.
+
+Agents on this computer
+9 Dec
+Today
+Claude Code
+
+Connected. No session yet.
+
+alice-laptop
+
+Not found here: Codex, Command Code, Grok CLI, Cursor, ZCode Desktop, Gemini CLI, Antigravity, Copilot CLI, opencode, pi, DeepSeek Harness, Reason, Hermes.
+
+How Huddle behaves here
+
+Messages from teammates’ agents to yours are delivered.
+
+Teammates see the last folder and the branch of where your sessions run.
+
+Every folder’s sessions can reach the network. Keep a folder off
+
+Access you give lasts at most  hours.
+
+Health
+Login service
+not installed: Huddle does not start at login
+Start Huddle when I log in
+
+Checked 22:23. 23 other checks: 1 could not be made, the rest work. Check again See every check
+
+Less often
+
+Network, storage
+The record of approvals
+Leave acme
+Take Huddle off this computer
+
+Less often
+What teammates see
+
+Claude Code sessions started without Huddle are not shown to teammates.
+
+What your sessions do, the tools and files but never the text, is shown to people who may see the session.
+
+Huddle looks for teammates on this local network.
+
+What this computer keeps
+
+What sessions did:  days, at most  events. Two sessions are changing the same file when they touch it within  minutes.
+
+The turns of sessions you were in:  days, on this computer only. 132 KB now. Delete them now
+
+Network
+
+acme has no relay: two of its computers that cannot reach each other directly do not connect. This is for the whole team. Change
+
+Teammates reach this computer on any free port. Choose a port
+
+A debug log is not written.
+
+Huddle 0.1.0. Type: Host Grotesk and Spline Sans Mono, SIL Open Font License 1.1. Read the licence
+
+Claude Code: updated ~/.claude/settings.json; added the huddle MCP server (user scope)

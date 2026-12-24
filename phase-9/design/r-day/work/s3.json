@@ -1,0 +1,9 @@
+[{"name":"a0","js":"document.querySelectorAll('#plist button')[1].click()","wait":2500,"shot":false},
+ {"name":"a-write","js":"[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Write')?.click()","wait":1500},
+ {"name":"a-write-typed","js":"(()=>{const t=document.querySelector('textarea, input.f9');if(t){t.focus();t.value='ci.yml changes in faster-ci too';t.dispatchEvent(new Event('input'))}return !!t})()","wait":800},
+ {"name":"a-esc","js":"document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))","wait":800},
+ {"name":"a-refuse","js":"[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Refuse')?.click()","wait":1500},
+ {"name":"a-open","js":"[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Open the window')?.click()","wait":2500},
+ {"name":"a-start","js":"[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Start it')?.scrollIntoView();[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='~/code/api')?.click()","wait":1500},
+ {"name":"a-720","w":720,"js":"document.querySelector('#scroll').scrollTo(0,0)","wait":1000},
+ {"name":"a-dark","dark":true,"w":1440,"wait":1000}]

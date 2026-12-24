@@ -1,0 +1,109 @@
+/* ---------- sum.js: later additions ---------- */
+/* What a day or a week came to. Everything here moves into page.css under "sum.js: later additions". */
+.cv-bar{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 28px;margin-top:26px}
+.cv-say{margin:0;font-size:19px;line-height:28px;letter-spacing:-.012em}
+.cv-say .pick{font-weight:600}
+.cv-date{color:var(--mid)}
+.cv-steps{display:flex;flex-wrap:wrap;gap:6px 22px;margin-left:auto;align-items:baseline}
+.cv-steps .lnk{font-size:15px;display:inline-flex;align-items:center;min-height:24px}
+.cv-copy.cv-done{color:var(--ink);text-decoration-color:var(--ink)}
+.cv-top{margin-top:22px}
+.cv-lede{font-size:clamp(26px,2.3vw,34px);max-width:26em}
+.cv-wait9{color:var(--mid)}
+.cv-note{margin:14px 0 0;font-size:15px;line-height:21px;color:var(--mid);max-width:70ch}
+.cv-d{position:relative;margin-top:34px}
+.cv-stage{position:relative}
+.cv-ink{position:absolute;left:0;top:0;overflow:visible}
+.cv-axis{position:absolute;left:0;right:0;top:0;height:30px}
+.cv-day{position:absolute;top:2px;font-size:14px;line-height:22px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums;min-height:24px}
+.cv-day:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--bar)}
+.cv-day.nk{color:var(--mid)}
+.cv-nk{position:absolute;font-size:14px;line-height:18px;color:var(--mid)}
+.cv-hr{stroke:var(--rule);stroke-width:1}
+.cv-hair{fill:none;stroke-width:1.3}
+.cv-quiet{fill:none;stroke:var(--life);stroke-width:1.2}
+.cv-cut,.cv-cutl{stroke:var(--mid);stroke-width:2;stroke-linecap:round}
+.cv-cutl{stroke-width:1.5}
+.cv-want{stroke:var(--bar);stroke-width:1.2}
+.cv-stitch{fill:none;stroke:var(--mid);stroke-width:1.5}
+.cv-no{stroke:var(--ink);stroke-width:2.6;stroke-linecap:butt}
+.cv-path{fill:none;stroke-width:1.6;stroke-linecap:round}
+.cv-frow{stroke:var(--rule);stroke-width:1}
+/* the names of the pieces of work */
+.cv-tn{position:absolute;display:block;min-height:24px;font-size:15px;line-height:22px;color:var(--mid);white-space:nowrap;z-index:1}
+.cv-tn b,.cv-tn span{background:var(--bg);box-shadow:0 0 0 3px var(--bg)}
+.cv-tn b{font-size:18px;font-weight:600;color:var(--ink);letter-spacing:-.015em;margin-right:10px}
+.cv-tn .cv-two{display:block;white-space:normal;max-width:390px}
+.cv-tn:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.cv-tn[aria-expanded=true] b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.cv-tn.fold b{color:var(--mid);font-weight:600}
+.cv-tn.cv-tt{font-size:14px;line-height:20px}.cv-tn.cv-tt b{display:block;font-size:16px}.cv-tn.cv-tt span{display:block;white-space:normal}
+.cv-ct{position:absolute;font-size:14px;line-height:19px;white-space:nowrap;pointer-events:none}
+.cv-ct p{margin:0;color:var(--mid);width:fit-content;background:var(--bg);box-shadow:0 0 0 3px var(--bg)}.cv-ct b{font-weight:600;color:var(--ink)}
+.cv-ct.under{white-space:normal}.cv-ct.one b{font-weight:600}
+.cv-sl{position:absolute;background:var(--bg);box-shadow:0 0 0 2px var(--bg);font-size:13.5px;line-height:24px;color:var(--ink);white-space:nowrap}
+.cv-sl.g{color:var(--ink)}.cv-sl.g span{text-decoration:none}
+.cv-sl span{color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:3px}
+.cv-fl{position:absolute;font-size:14px;line-height:18px;color:var(--mid);white-space:nowrap;pointer-events:none;z-index:1}
+.cv-fl .mono{display:block;color:var(--ink);font-size:13.5px}.cv-fl span{width:fit-content;background:var(--bg);box-shadow:0 0 0 3px var(--bg)}
+.cv-hit{position:absolute;border-radius:50%;z-index:2}
+.cv-hit:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.cv-hit[aria-expanded=true]{box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* what changed most */
+.cv-fh{position:absolute;margin:0;font-size:15px;line-height:20px;font-weight:600}
+.cv-fh span{font-weight:400;color:var(--mid)}
+.cv-fh.st{position:static;margin:34px 0 10px}
+.cv-fn{position:absolute;font-size:14px;line-height:20px;color:var(--mid);white-space:nowrap}
+.cv-fn .mono{font-size:13.5px}.cv-fn .mono b{color:var(--ink);font-weight:500}
+.cv-fn small{font-size:14px}
+/* the people */
+.cv-people{position:absolute;display:flex;flex-direction:column;gap:14px}
+.cv-people.many{gap:2px}
+.cv-people.nar{position:static;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 28px}
+.cv-p{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;padding:2px 0}
+.cv-p .l1{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.cv-p b{font-size:21px;line-height:26px;font-weight:600;letter-spacing:-.025em;text-decoration:underline;text-decoration-color:transparent;text-decoration-thickness:2px;text-underline-offset:5px}
+.cv-p:hover b,.cv-p.on b{text-decoration-color:var(--who)}
+.cv-p .d{font-size:16px;color:var(--mid);font-variant-numeric:tabular-nums}
+.cv-p .x{font-size:15px;line-height:21px;color:var(--mid);margin-top:2px;text-wrap:pretty}
+.cv-people.many .cv-p b{font-size:16px;line-height:22px}.cv-people.many .cv-p .d{font-size:14px}
+/* one person followed: the others step back */
+.cv-dim .cv-ln:not(.keep),.cv-dim .cv-tick:not(.keep){opacity:.16;transition:opacity .16s}
+.cv-dim .cv-tn:not(:has(+ *)),.cv-dim .cv-fl{opacity:.4}
+.cv-ln,.cv-tick{transition:opacity .16s}
+.cv-key{margin:28px 0 0;font-size:15px;line-height:22px;color:var(--mid);max-width:78ch}
+/* a mark, opened */
+.cv-det{position:absolute;z-index:4;background:var(--bg);border-left:3px solid var(--who);padding:4px 0 6px 14px;font-size:15px;line-height:21px;box-sizing:border-box}
+.cv-det p{margin:0 0 4px}.cv-det p.cv-b{font-weight:600}.cv-det small{display:block;font-size:14px;color:var(--mid)}.cv-det small b{color:var(--ink);font-weight:600}
+.cv-det q{display:block;quotes:none;font-size:17px;line-height:23px;margin:2px 0 8px;text-wrap:pretty;overflow-wrap:anywhere}
+.cv-det code{display:block;font-size:14px;margin:2px 0 6px;overflow-wrap:anywhere}
+.cv-det .row9{margin-top:8px;display:flex;gap:16px;align-items:center}.cv-det .lnk{display:inline-flex;align-items:center;min-height:24px}
+/* a period this computer keeps nothing of, and nobody worked */
+.cv-kr{position:relative}
+.cv-krl{position:absolute;font-size:15px;line-height:20px;color:var(--mid);white-space:nowrap}.cv-krl.kk{color:var(--ink)}
+.cv-nk2{margin-top:26px!important;max-width:62ch}
+.cv-nb{position:absolute;display:flex;flex-direction:column;font-size:14px;line-height:19px;color:var(--mid)}
+.cv-nb b{font-size:16px;color:var(--ink);font-weight:600}
+.cv-nb:hover b{text-decoration:underline;text-underline-offset:4px}
+.cv-nb.r{align-items:flex-end;text-align:right}
+/* on the project day */
+.cv-before{margin-top:34px;padding-top:22px;border-top:1px solid var(--rule)}
+.cv-before h2{font-size:15px;font-weight:600;margin:0 0 6px}
+.cv-before ul{list-style:none;margin:0;padding:0}
+.cv-bf{display:grid;grid-template-columns:200px auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:28px;align-items:start;width:100%;padding:14px 0 12px;border-top:1px solid var(--rule)}
+.cv-before li:first-child .cv-bf{border-top:0}
+.cv-bf b{grid-column:1;font-size:17px;font-weight:600;letter-spacing:-.015em}
+.cv-bf small{grid-column:1;grid-row:2;font-size:14px;color:var(--mid)}
+.cv-bf svg{grid-column:2;grid-row:1/3;position:static!important;margin-top:4px}
+.cv-bf>span{grid-column:3;grid-row:1/3;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+.cv-bf:hover b{text-decoration:underline;text-underline-offset:4px}
+.cv-mock{margin-top:34px}
+.cv-day.cv-tt{display:flex;align-items:flex-start;justify-content:flex-start;height:44px;top:-6px;padding-top:6px;box-sizing:border-box}
+@media(max-width:560px){.cv-steps .lnk{min-height:44px}.cv-tn.cv-tt{min-height:44px}.cv-nb{min-height:44px}.cv-p{min-height:44px}}
+@media(max-width:899px){.cv-bar{gap:6px 20px}.cv-steps{margin-left:0;width:100%}.cv-say{font-size:17px;line-height:26px}.cv-lede{font-size:clamp(24px,6.4vw,30px)}
+ .cv-bf{grid-template-columns:1fr;row-gap:6px}.cv-bf b,.cv-bf small,.cv-bf svg,.cv-bf>span{grid-column:1;grid-row:auto}}
+@media(prefers-reduced-motion:reduce){.cv-det{animation:none}.cv-ln,.cv-tick{transition:none}}
+.cv-sw{position:relative;display:block;height:12px;margin:7px 0 3px}.cv-sw svg{position:absolute;left:0;top:0}
+.cv-sw2{position:relative;display:inline-block;width:18px;height:10px;align-self:center}.cv-sw2 svg{position:absolute;left:0;top:0}
+.cv-older{display:flex;gap:22px;margin:4px 0 0;padding-top:12px;border-top:1px solid var(--rule)}
+@media(max-width:560px){.cv-det .lnk,.cv-det .k{min-height:44px}}

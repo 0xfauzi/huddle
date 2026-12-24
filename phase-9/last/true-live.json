@@ -1,0 +1,26 @@
+[
+ {
+  "fault": "After the crash and Go live again, bob rejoins and his guest view lists people who are not in the session: 'carol since 21:44' (carol's Huddle had been stopped, and the session restarted) and 'dana since 22:04' (dana had been taken out of the team at 22:04). dana's label is also drawn over bob's own strand. alice's own list after Go live again also shows 'dana not joined' for someone who is out of the team.",
+  "severity": "wrong or untrue",
+  "seen": "a51-bob-rejoins-bob-dark.png; alice's Session text after Go live again: 'carol not joined, bob not joined, dana not joined'.",
+  "owner": "live"
+ },
+ {
+  "fault": "One suggestion, two answers. After the crash, alice's Ended panel says of bob's suggestion 'Not sent: the session ended.' When bob rejoins the new live session, his own view still shows the same suggestion as 'Waiting for alice'.",
+  "severity": "wrong or untrue",
+  "seen": "a49-ended-after-crash-alice.png beside a51-bob-rejoins-bob-dark.png.",
+  "owner": "live"
+ },
+ {
+  "fault": "Session views still name a message by Huddle's wrapper. The strand says 'bob's agent 21:46' and the turn headline 'A message from bob's agent in web-claude: The login test is flaky again.' (straight apostrophe), while Messages in the same view says 'From bob's Claude Code'. That is two names for one sender, against decision g.",
+  "severity": "ugly or unclear",
+  "seen": "a35-long-command-720-dark-alice-720-dark.png, a51-bob-rejoins-bob-dark.png ('bob's agent 21:46 A messa...').",
+  "owner": "live"
+ },
+ {
+  "fault": "In alice's What Claude said row, a long reply in a narrow column is cut at the column edge in mid-word ('-- --ou'), with no ellipsis.",
+  "severity": "ugly or unclear",
+  "seen": "a43-dana-taken-out-alice.png, under turn 'alice 21:58'.",
+  "owner": "live"
+ }
+]

@@ -1,0 +1,142 @@
+[
+ {
+  "state": "p8-project-bob-60",
+  "width": "1440",
+  "prototype": "The first row's title (retry-timeouts) sits about 35 px below the hour axis, and every hour label (09:00 included) reads whole.",
+  "real": "The first row's title sits on the axis line. It covers the 09:00 label, so only the tops of the digits show. That is text over text.",
+  "fix": "Start the first row below the axis labels. Reserve the axis height before placing a name that stands above its strand at the left, at every width."
+ },
+ {
+  "state": "p8-project-bob-6 / p8-project-bob-60",
+  "width": "1440",
+  "prototype": "error-pages has a short grey meta line (agent, computer) and 'Open in a terminal' in the right column.",
+  "real": "The meta line is one long run-on: 'Claude Code on alice's computer, on main. You may watch it in full until 17:00. Follow it, 1 message, Write'. It mixes a full stop with a comma list, runs far to the left of the title, and 'Follow it' repeats the 'Join' pill on the right.",
+  "fix": "Keep the meta line to agent and computer plus links, as in the prototype. Move the watch-until sentence to the right column under 'Running now', and drop 'Follow it' where a Join pill already shows."
+ },
+ {
+  "state": "new-session-folder",
+  "width": "1440",
+  "prototype": "The pressed folder's strand bends in a gentle S one row down and lands at the second row's height, where 'the new session' starts.",
+  "real": "The bend falls about 190 px in a steep plunge past every row and lands under the last row.",
+  "fix": "DECISIONS 23. End the bend at the next row's baseline, using the same soft S curve and radius as design3. The landing y comes from the pressed row's index + 1, not from the bottom of the list."
+ },
+ {
+  "state": "proj-new",
+  "width": "1440 and 400",
+  "prototype": "The pressed repository's bend drops gently one row and stays clear of the row hairlines.",
+  "real": "At 1440 the bend lands two rows down and crosses the row hairlines. At 400 it drops almost straight through three row lines to a tiny stub at the edge.",
+  "fix": "DECISIONS 23. Use the same landing rule as the folder bend: one row down, soft S, never crossing a hairline. At 400 shorten the run along the row rather than steepen the drop."
+ },
+ {
+  "state": "proj-new (real daemons)",
+  "width": "400",
+  "prototype": "The repository name and its count stand clear of every line. Words never sit on a line.",
+  "real": "'3 sessions here, in payments-api' is crossed by two vertical hairlines: the axis hairline at 21 Dec and the now line at 08:27. The repository strand under it is pale grey and short.",
+  "fix": "At 400 put the count on its own line under the repository name, left of the drawing, or stop the vertical hairlines above the text band. Draw the strand in the repository's ink as the prototype does."
+ },
+ {
+  "state": "gate / proj-panel / proj-let / proj-repo / proj-end (panel open)",
+  "width": "1440",
+  "prototype": "With the panel open, the main column shows the day and Earlier. No New session row is squeezed beside the panel. Every row keeps its right column at the same x.",
+  "real": "The New session row loses its right column. 'Start it' drops under the heading at the left next to the Codex note, and the heading moves to the middle (seen the same way on the real daemons).",
+  "fix": "DECISIONS 24: fold both away while a panel is open."
+ },
+ {
+  "state": "proj-end",
+  "width": "1440",
+  "prototype": "'End payments-api' is a filled ink-black pill.",
+  "real": "The pill is dark grey (#333 or so) at 1440. At 400 it is black.",
+  "fix": "Use the ink fill in every state. If the grey is a hover tint, give the filled pill no lighter hover. Black means what waits."
+ },
+ {
+  "state": "proj-add",
+  "width": "1440",
+  "prototype": "The names in People are grey until pressed. dana is grey like bob and carol.",
+  "real": "'dana' shows in ink while bob and carol are grey.",
+  "fix": "Show only the pressed name in ink. Drop the focus or hover ink left over after adding."
+ },
+ {
+  "state": "proj-made / proj-add",
+  "width": "1440 and 400",
+  "prototype": "Under the panel title: 'Yours. Made just now.' in the 17 px grey lede.",
+  "real": "Only 'Yours.' shows, in a smaller (about 13 px) caption style. The same tiny 'Yours.' shows in the real panel.",
+  "fix": "Use the lede size and grey, and add 'Made just now.' while the project is new."
+ },
+ {
+  "state": "gate-loosen",
+  "width": "1440 and 400",
+  "prototype": "The rule is said as one sentence a person would say.",
+  "real": "'In payments-api, git push wait for dana or bob' is ungrammatical.",
+  "fix": "Say 'In payments-api, git push waits for dana or bob.' Build the verb from the count of commands ('waits' for one, 'wait' for several)."
+ },
+ {
+  "state": "refuse / approval (real daemons, alice's page)",
+  "width": "1440 and 400",
+  "prototype": "Under 'bob asks for your approval' the command reads as words: 'git push origin refund-emails'.",
+  "real": "'Bash: $ git push origin refund-fix' shows the tool name and shell prompt.",
+  "fix": "Strip the tool prefix and '$ ' and show only the command, in the prototype's style."
+ },
+ {
+  "state": "p8-project-alice (real daemons)",
+  "width": "1440",
+  "prototype": "Stitch words for a shared file ('retry.rs / changed in both') sit in clear space, and no thread passes through words.",
+  "real": "Bob's orange message thread runs straight through 'retry.rs' and 'changed in both'. The thread start and the stitch knot sit on the same point of refund-emails' bell. The same happens on bob's page.",
+  "fix": "Measure the thread path and set the stitch words on the side where no thread passes, or move them along the stitch. Keep the knot at least 10 px from where a thread starts."
+ },
+ {
+  "state": "p8-project-alice (real daemons)",
+  "width": "1440 and 400",
+  "prototype": "A short run keeps its whole bell and ends on ink at or before the now line (ONE-HAND).",
+  "real": "deploy-fix, just started and waiting at the gate, is a stub cut at the top of a bell, a club or teardrop that ends slightly past the now line. On bob's page it is a fat orange lozenge, and at 400 a bare dot floating at the right edge.",
+  "fix": "Draw a just-started run as a short strand that keeps its whole bell or ends round on the now line, never past it. Give it the same mark on both people's pages."
+ },
+ {
+  "state": "p8-project-bob (real daemons)",
+  "width": "1440",
+  "prototype": "Meta words end before the now line, and a session waiting on an approver says so on the asker's side.",
+  "real": "deploy-fix's meta 'Only you see it in full. Host it' runs into the now line ('Host it' touches it). The right column says 'Running now' although the session is waiting for alice's approval.",
+  "fix": "Wrap or shorten the meta line so it ends at least one gap before the now line. Say 'Waits for alice' (or the agreed wait words) while the gate holds."
+ },
+ {
+  "state": "week (real daemons)",
+  "width": "1440 and 400",
+  "prototype": "One week block ('This week'), five day rows, and a lede that says what was most worked on.",
+  "real": "Two blocks say the same week: 'This week' (one day row 'Tue 22 Dec', one short line, mostly empty) and 'Before today' (a loom of day letters with tiny marks). The lede 'Last week went into docs-pass: 2 minutes, by bob. Yesterday you worked 2 minutes in charge-states.' contradicts Earlier, where charge-states ran 14:00 to 15:40 and docs-pass 10:00 to 11:05. At 400 the lede is set in large type with very loose lines.",
+  "fix": "Show one week block. Count durations from the same session spans Earlier uses: 1 h 40 min and 1 h 5 min, not 2 minutes. Fill the day rows from team days as in the prototype, and keep the lede at body size and leading at 400."
+ },
+ {
+  "state": "week (stub)",
+  "width": "1440 and 400",
+  "prototype": "Five day rows, '6 sessions, 4 files changed, most often …', and no extra paragraph.",
+  "real": "Only one day row (Mon 21 Dec), 'most often' is missing, and a sentence 'Last week, five people worked …' is added. The compare recipe also fails to reach the state ('Before today' is gone).",
+  "fix": "Give the rows and lede the prototype's shape and words. Update the reach recipe so the state can be compared."
+ },
+ {
+  "state": "new-session-folder",
+  "width": "1440",
+  "prototype": "Path field only, no extra pill.",
+  "real": "A 'Check it' outline pill sits beside a wider path field (also on the real daemons).",
+  "fix": "DECISIONS 25: the pill stays, the field gets the prototype's width."
+ },
+ {
+  "state": "week",
+  "width": "1440 and 400",
+  "prototype": "?p9=week",
+  "real": "The compare recipe does not reach the state on the landed page (week-1440, week-400: 'Element is not attached to the DOM').",
+  "fix": "Correct the recipe in par/theme/reach.js (and in par/leadcmp/theme/reach.js), also gate-loosen and new-session if stale, so that everyone's pictures reach it. Correct only the recipe, never the page to suit it."
+ },
+ {
+  "state": "proj-panel (real daemons)",
+  "width": "any",
+  "prototype": "Every repository has Take out, and the project can be ended",
+  "real": "tests/e2e/page_rights_ui.py fails in its part ui-project: it finds no 'Take it out'. Either the control moved or was renamed (the prototype says 'Take out'), or it is gone.",
+  "fix": "Find out on real daemons whether a person can still do everything there. If the control was only renamed, correct the test; if it is gone, bring it back."
+ },
+ {
+  "state": "week / the days before today (real daemons and stub)",
+  "width": "1440 and 400",
+  "prototype": "?p9=week",
+  "real": "Two blocks draw the same days: 'This week' and 'Before today'. Earlier names sessions 'Claude Code 82zk'.",
+  "fix": "DECISIONS 31 and 37 (added 11:00)."
+ }
+]

@@ -1,0 +1,50 @@
+[
+ {
+  "fault": "After luis joined yesterday's session again in the morning, the Session drawing on both screens lost his band for his turns 3 and 4. Only empty rings stand on a blank stretch, with a stray orange and blue X stub where the band used to cross. Reloading both pages did not bring the band back. It came back only when the next turn ran.",
+  "severity": "wrong or untrue",
+  "seen": "58-morning-luis-joined.png, 59-morning-braid-after-join.png (10 s later, same) and 60-morning-after-reload.png show it on both screens. 63-morning-turn-done.png shows the band back after turn 5.",
+  "owner": "live"
+ },
+ {
+  "fault": "When plants-claude is not live, the drawing leaves out the last handover: luis gave the wheel back at 00:54, but the not-live drawing ends with luis's orange band thick and his name beside it. Once it is live again, the crossing back to ana is drawn again.",
+  "severity": "wrong or untrue",
+  "seen": "51-morning-ana-yesterdays-session.png (ends on luis's band) against 53-morning-live-again.png and 42-dark-1440.png (crossing back to ana)",
+  "owner": "live"
+ },
+ {
+  "fault": "The command 'python3 test_water.py' is listed under 'What was run' for luis's crashed turn 3, marked 'Stopped: luis's computer stopped answering'. That command was never asked for or run: only the edit of test_water.py was waiting when the computer stopped.",
+  "severity": "wrong or untrue",
+  "seen": "32-ana-a-minute-after-crash.png, 36-luis-turn-done.png, 51-morning-ana-yesterdays-session.png (What was run row, turn 3, on both screens)",
+  "owner": "live"
+ },
+ {
+  "fault": "The file row '__pycache__/water.cpython-313.pyc' breaks the name over three lines, with '.pyc' alone on the last line, on both screens at 1440 and in dark.",
+  "severity": "ugly or unclear",
+  "seen": "36-luis-turn-done.png, 42-dark-1440.png, 53-morning-live-again.png",
+  "owner": "live"
+ },
+ {
+  "fault": "The accessible names of the session row drop the underscore from the turn text: the screen reader name reads 'Run python3 testwater.py and tell me the result in one line.', while the screen shows test_water.py.",
+  "severity": "wrong or untrue",
+  "seen": "Button list of ana's and luis's pages (Write panel open, project row), 00:54 and 08:01. The screen in 39-msg-page-open.png shows 'test_water.py'.",
+  "owner": "live"
+ },
+ {
+  "fault": "'Claude last worked in it yesterday at 00:57' and 'You, yesterday, 00:49 to 00:57': Claude's last turn ended at 00:54. 00:57 is when ana's Huddle stopped.",
+  "severity": "ugly or unclear",
+  "seen": "50-morning-ana-opens.png, 51-morning-ana-yesterdays-session.png",
+  "owner": "live"
+ },
+ {
+  "fault": "Headline-size prompts break at hyphens ('npm test -- --' / 'watch=false'). The mono command in 'What was run' wraps at underscores. The passed-on message is named three ways in one turn (eli's agent, eli's Claude, a message from eli's agent). Raw backticks show in a project row label: 'Run `git status` with the Bash tool'.",
+  "severity": "ugly or unclear",
+  "seen": "$SCRATCH/p9/par/last/use3/07-two-approvals-bob-own-carol-alices.png, 19-eli-taken-out-alice-bob.png (bob's Project, backticks), 29-720-alice-session-bob-studio-team-dark.png",
+  "owner": "live"
+ },
+ {
+  "fault": "The Turn view says that a command the host refused 'failed'.",
+  "severity": "wrong or untrue",
+  "seen": "Mara refused teo's 'cat src/shop.ts'. The Turn view lists it as 'Run cat src/shop.ts failed'. The Session view of the same turn says it truly: 'Not run: mara-lind did not allow it'. The reason ('Permission denied: mara-lind denied this\u2026') is only under 'What it printed'.",
+  "fix": "In the Turn view, use the Session view's words for a refused command: 'Not run: <name> did not allow it'."
+ }
+]

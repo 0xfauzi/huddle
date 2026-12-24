@@ -1,0 +1,44 @@
+[
+ {
+  "fault": "After someone is taken out of the team, the session view puts them on another guest's lane. alice's Session draws dana's ring and strand on bob's orange strand. The right column prints 'bob' and 'dana' on top of each other ('bobdana taken out'), with 'Let drive' beside it. It stays like that after alice's Huddle crashes and the session goes live again.",
+  "severity": "wrong or untrue",
+  "seen": "a43-dana-taken-out-alice.png, a46-session-after-removal-alice(-dark).png, a49-ended-after-crash-alice.png. DOM: .end rows for bob and dana sit at top 330 and 336.",
+  "owner": "team"
+ },
+ {
+  "fault": "Team names a session by its project once it is no longer live, or once its Huddle has restarted. carol's web-claude reads 'web' ('carol in web since 21:45'; 'carol works in web'). After the crash alice's web-claude is drawn as 'web' on bob's Team. dana's strand is labelled 'web'. In world b, mira's ended splitbill-claude is labelled 'splitbill'. Project and Session call all of these web-claude or splitbill-claude.",
+  "severity": "wrong or untrue",
+  "seen": "a45-team-after-removal-bob.png, a49-ended-after-crash-bob.png, b18-theo-left-team-mira-dark.png; dana's Team button 'web [carol's session web, since 21:45]'.",
+  "owner": "team"
+ },
+ {
+  "fault": "On bob's Team after dana was taken out, carol's guest time in alice's session rises into dana's row and runs along dana's purple strand. It should drop into alice's host band.",
+  "severity": "wrong or untrue",
+  "seen": "a45-team-after-removal-bob.png: the green rise at 21:47 goes to the purple strand, not to the blue host band.",
+  "owner": "team"
+ },
+ {
+  "fault": "The words for who took someone out read wrong on the next day: 'taken out by alice at yesterday 22:04'.",
+  "severity": "ugly or unclear",
+  "seen": "a52-next-morning-bob.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "The next morning, Team's headline says 'Nobody else works in your projects right now.' while the message beside it says 'About alice's web-claude, live now'.",
+  "severity": "wrong or untrue",
+  "seen": "a52-next-morning-bob.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "Who may do what still says 'watch web' and 'drive web' for rights given only for the session web-claude. A taken-back drive right is drawn as a grey malformed wedge with a dark tick at now. The approve curve passes behind the 'watch web' label. The record says 'Showing today and yesterday' though Huddle began today.",
+  "severity": "wrong or untrue",
+  "seen": "a27-who-may-alice.png, a28-record-alice.png.",
+  "owner": "team"
+ },
+ {
+  "fault": "A teammate's live session row on Project says 'Worked, last at 21:45' beside 'Running now', for the sessions of carol, dana and bob. The four rows also all read 'web-claude' with nothing to tell them apart but the small 'Claude Code on X's computer' line. The join curves from alice's band cross the text 'Write to dana, or to their Claude Code'.",
+  "severity": "ugly or unclear",
+  "seen": "a37-suggestion-alice.png.",
+  "owner": "team"
+ }
+]

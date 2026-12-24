@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Huddle: working together</title>
+<meta name="claude:search" content="A moving prototype of Huddle, a tool for small teams who code with AI agents. Eleven moments play with two or three people's screens side by side: asking someone to look, writing at the same time, handing over control, messages, approvals, ending. Play, pause, drag through time, switch to phone width or dark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Host;src:url(host.woff2) format("woff2");font-weight:300 800}
+:root{color-scheme:light dark;--bg:light-dark(#ecece9,#26272b);--ink:light-dark(#111,#f2f2f2);--soft:light-dark(#5c5c5c,#b0b0b0);--line:light-dark(#cfcfca,#44454b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 Host,system-ui,sans-serif;overflow-x:clip}
+#top{padding:18px 20px 0;max-width:1900px;margin:auto}
+nav{display:flex;gap:4px 18px;flex-wrap:wrap}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+nav button{color:var(--soft)}nav button[aria-pressed=true],.set button[aria-pressed=true]{color:var(--ink);font-weight:650;box-shadow:inset 0 -2px 0 var(--ink)}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.1;font-weight:650;letter-spacing:-.02em;margin:16px 0 6px;text-wrap:balance}
+#say{margin:0;max-width:110ch;color:var(--soft)}
+#ctl{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;margin:8px 0 10px}
+#play{border:1.5px solid var(--ink);border-radius:22px;padding:0 20px;font-weight:650;min-width:92px}
+#at{flex:1 1 220px;accent-color:var(--ink);height:44px;margin:0}
+#clock{font-variant-numeric:tabular-nums;min-width:86px;color:var(--soft)}
+.set{display:flex;gap:16px}.set[hidden]{display:none}.set button{color:var(--soft)}
+#stage{display:grid;gap:18px;padding:0 20px 28px;max-width:1900px;margin:auto;justify-content:center}
+.cap{margin:0 0 6px;color:var(--soft);font-size:14px}
+.fr{overflow:hidden;background:#fff}
+iframe{border:0;display:block;transform-origin:0 0}
+</style></head><body>
+<div id="top"><nav id="nav" aria-label="Moments"></nav><h1 id="h"></h1><p id="say"></p>
+<div id="ctl"><button id="play">Pause</button><input id="at" type="range" min="0" step="0.1" aria-label="Time in this moment"><span id="clock"></span>
+<span class="set" id="wide"><button data-w="1440">Desktop</button><button data-w="400">Phone</button></span>
+<span class="set" id="tone"><button data-t="light">Light</button><button data-t="dark">Dark</button></span></div></div>
+<div id="stage"></div>
+<script src="shim.js"></script><script src="draw.js"></script><script src="room.js"></script><script src="world.js"></script><script src="moments.js"></script>
+<script src="viewer.js"></script>
+</body></html>

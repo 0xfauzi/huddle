@@ -1,0 +1,79 @@
+[
+ {
+  "state": "today, this week, all projects, a person (any day with a live session: rich world and two friends with real Claude Code)",
+  "width": "1440 and 400",
+  "prototype": "A strand is thick only where its agents were busy and is a hair between sittings. It ends flat at now only when work runs up to now (eli, bob and You in ?s=today have beats right up to 14:20).",
+  "real": "A live session that went idle keeps the full strand weight all the way to now. In the rich world, alice was busy 06:54 to 07:26 ('20 min'), but her blue band runs at full weight to 08:28. In the friends world each person worked one minute (08:23 to 08:24), yet each strand is a comet: a round bulb, then a band tapering to a flat end at 08:31. bob's person day looks the same. This week draws today's beads as solid blocks up to now. The drawing shows an hour of work the lede says did not happen.",
+  "fix": "DECISIONS 33. In sum.js, let the body follow the beats (the gaussian) for live sessions too. End the body round one ramp after the last beat, then run the person's 1.3 px hair to now. If the open session must show, end the hair flat at now, or give it the 'in' weight from draw.js, never sw or the full weight. Keep 'a strand meeting now is flat' only for a strand that is busy at now."
+ },
+ {
+  "state": "today (two friends, real Claude Code; also this week and all projects, which draw the same day)",
+  "width": "1440",
+  "prototype": "The day clock fills the drawing with the work. Words never push the rows apart, and nothing stands over a line.",
+  "real": "The clock runs from about 07:35 to 08:31, while all the work falls in the last 9 minutes. Both strands are squeezed into the right 12% of a 1000 px drawing, and the left 85% is empty gridlines. A block of 11 lines of ask words (two prompts, two replies, 'Changed lib.rs') hangs over the right edge. DECISIONS 16 allows at most 4 lines. The block pushes the first strand down to y of about 505 of 900. The words run across the 08:31 now hairline and the 08:15 hour line, and those lines are cut to make room for the words. The label starts 125 px left of its tick (label at x of about 643, tick at x of about 768).",
+  "fix": "DECISIONS 32."
+ },
+ {
+  "state": "today (rich world, three people)",
+  "width": "1440",
+  "prototype": "?s=today: lanes about 75 to 90 px apart. 'What changed most' starts at about y 660 on the first screen. The only marks are strand, stitch, ask and wait.",
+  "real": "Lanes stand about 166 px apart, because each lane carries an ask-words block above its strand. 'What changed most' starts at y 820 and runs below the fold. Each block hangs on a thin vertical tick in the person's colour. On the page, a coloured line in a person's colour means a message, so the tick reads as a message thread with no end. alice's lane has two ticks (06:54 and 07:26) and one block that lists both prompts, so neither tick has its own words.",
+  "fix": "DECISIONS 32."
+ },
+ {
+  "state": "today, yesterday, this week (both worlds)",
+  "width": "400",
+  "prototype": "Lane names are short ('retry-timeouts', 2 lines with hours). Lanes are about 100 px apart, and the words stand under their strand.",
+  "real": "'Your Claude Code' / 'bob's Claude Code' wraps to 3 lines plus the hours (4 lines), which spreads the lanes to about 150 to 160 px. In the friends world, three lanes take the whole first screen. Ask words are gathered in one list under the whole drawing ('You 06:54 to 07:26 ...', 'bob 07:16 ...'), not under their strand as DECISIONS 16 asks.",
+  "fix": "DECISIONS 32, and the lane name in two lines at most."
+ },
+ {
+  "state": "all projects (two friends)",
+  "width": "400",
+  "prototype": "After its last sitting each strand runs a hair and curves into its person's row, arriving level (D.curve .55).",
+  "real": "bob's orange settle curve after now bends down and stops halfway through the bend, as a hook just left of 'bob' (200% crop: crops/f-all400b.png). It never arrives level. This is a cut curve: THEME 1 says nothing kinks or is cut.",
+  "fix": "Let the settle curve finish level at the row's y before the name. If the room between now and the name is shorter than the curve, start the curve before now, or move the row so it lands level."
+ },
+ {
+  "state": "partial (rich world: a week with nothing kept and no work); also last week of the two friends (an empty week)",
+  "width": "1440 and 400",
+  "prototype": "The none state draws each person's grey hair across the empty time, with a coloured end and words for where their work was before and went next ('then charge-states from Sun 14:40'). The drawing runs the full width.",
+  "real": "An empty grid of 7 day cells by 2 or 3 person rows: a table. The names 'You', 'bob', 'carol' stand at the far left in 13 px, and no strand has a coloured end or a 'then ... from Wed 08:22'. The friends' yesterday does draw those ends, so the two empty views differ. The drawing stops at about 2/3 width, with a blank right third. On partial, 'Kept from Wed 08:29' sits directly under the 'Thu 10' axis label and reads as one stacked label.",
+  "fix": "Draw an empty week as the none day draws it: grey hairs across the week, the coloured stub with 'until ...' at the left and 'then ... from Wed 23 08:22' at the right, names at their strand. Run it the full width. Put the 'Kept from' label at strand level beside the kept line, as the prototype's 'Kept from Tue 14:20' stands, clear of the axis row."
+ },
+ {
+  "state": "last week and yesterday (two friends; the team and this computer's Huddle began today)",
+  "width": "1440 and 400",
+  "prototype": "Words are true. When this computer cannot know a time, the screen says so (notkept, partial: 'This computer keeps only what came after ...').",
+  "real": "'Nobody worked in api last week. No session sent anything all week.' and 'Nobody worked in api yesterday.' This computer's Huddle and the team did not exist then, so Huddle cannot know that nobody worked.",
+  "fix": "DECISIONS 36. Use the computer's known_from, which /api/sum already sends in people[].computers. When the period ends before it, show the partial or notkept wording: 'Huddle on this computer began on Wednesday 23 December at 08:20, so it knows nothing of last week.' When the period straddles it, use 'keeps only what came after ...'."
+ },
+ {
+  "state": "entry (Before today on the project day)",
+  "width": "1440 and 400",
+  "prototype": "One section, 'Before today': the sentence with Last week and Yesterday as 19 px 600 links, the 8-day mini loom, 'The week before'. Then Earlier, with named sessions.",
+  "real": "A 'This week' section with a 'Tue 22 Dec' row (three short lines, '4 sessions. 7 files changed...', 'Open the day') stands above 'Before today', whose loom draws Tue 22 ('Yesterday') again: the same day twice. In the friends world the heading reads 'This week', followed by 'Before today, nothing ran in api this week or last week.' check.js finds type sets that are not tokens: Host 19/28 400 (rich) and Host 15/23 400 (friends). Earlier lists sessions as 'Claude Code fah2', 'Claude Code dxt6', 'Claude Code eb0b' (codes, not names), and the friends' project day names two sessions 'api-claude'.",
+  "fix": "DECISIONS 31 and 37. The one block is built by the project day lane, which is at work in page.js and day.js in /home/user/huddle-l-day: do not build it. Yours: the sentence (19 px, token sets, true words) and the numbers it hands over, and that a session's lane name in sum.js is never a code. When their work has landed, look at the whole project page once and report what does not fit together."
+ },
+ {
+  "state": "twenty (stub world, tests/web/stub.js proto twenty: no real world of 20 could be run)",
+  "width": "400",
+  "prototype": "Under 560 the names column keeps to the drawing's height, and the hours go into one sentence under it. Nothing overprints.",
+  "real": "The 19 names (pia ... lena) run down past the loom into 'What changed most' and print over its counts: '51quinn', '51rosa', '48noor'. The settle curves cross the file rows to reach them.",
+  "fix": "Place names only within the loom's height. If the rows do not fit at the tiny pitch, give the folded lane a taller band or end the curves at the fold lane's bottom with the names in a column beside it. Lay out 'What changed most' after the lowest name row."
+ },
+ {
+  "state": "twenty (stub)",
+  "width": "1440",
+  "prototype": "Names settle near their own strand ends, spread down the whole right column (dana at the top, milo at the bottom), with short curves.",
+  "real": "All 19 names are crammed into the bottom right at a 21 px pitch beside the folded lane, and the top two thirds of the names column are empty. Strands from the upper lanes drop in long verticals at the right edge into the block. The folded lane is a dense striped band of about 19 strands at a 15 px pitch.",
+  "fix": "Let a person's row follow the lane of their last sitting even when it is above the fold, and spread rows over the full height (as model.js places rows 'as near their strand's end as the rows above allow'). Inside the fold, cap the strand pitch at the prototype's minimum and let the fold band grow, rather than packing."
+ },
+ {
+  "state": "a person, all projects (both worlds); today (two friends)",
+  "width": "1440 and 400",
+  "prototype": "Every drawing ends with the key (.cv-key, 15 px grey, three sentences at most) for the marks on screen: 'Each lane is a piece of work... Each person is one strand, thick where their agents were busy...'.",
+  "real": "The person scope and the all scope have no key. The friends' today shows only the note 'What bob's agent was asked stays on bob's computer...', with no key for the strand or the stitch that are on screen.",
+  "fix": "Always add SC.key for the marks on screen, then the privacy note after it, as yesterday (rich) already does."
+ }
+]

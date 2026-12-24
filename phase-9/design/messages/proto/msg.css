@@ -1,0 +1,104 @@
+/* ---------- write.js: later additions ---------- */
+/* (moves into page.css, the messages lane's section, as it is) */
+
+/* Writing. The line under what you write is your strand; it comes down the left edge (x 0 to 3) and everything it
+   reaches sits 20 px in. Each session's name sits over its strand, which starts at --s (set by the drawing). */
+.mw9,.mh9{position:relative}
+.mw9>*,.mh9>*{position:relative}
+.mw9>svg.mw9g,.mh9>svg.mw9g{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}
+.mw9h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.mw9h h2,#side9 .mw9h h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 0 8px}
+.mw9h #shut{float:none;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
+.mw9 .write{margin-top:2px}
+.mw9 .write textarea{padding:4px 0 10px;min-height:56px;font:500 19px/25px Host;letter-spacing:-.02em}
+.mw9q{margin:2px 0 0;padding:4px 0 10px;font:500 19px/25px Host;letter-spacing:-.02em;border-bottom:3px solid var(--mine);text-wrap:pretty;overflow-wrap:anywhere}
+.mw9k{padding-left:22px}
+/* files: each hangs on your strand by a short line */
+.mw9f{list-style:none;margin:10px 0 0;padding:0}
+.mw9f li{display:flex;align-items:baseline;gap:10px;min-height:28px;padding-top:3px}
+.mw9f .mono{font-size:14px;overflow-wrap:anywhere}.mw9f small{font-size:14px;color:var(--mid);white-space:nowrap}.mw9f .lnk{margin-left:auto;font-size:14px}
+.mw9fa{margin:8px 0 0}.mw9fa .lnk{font-size:15px}
+.mw9fe{font-size:15px;line-height:21px;margin:8px 0 0}
+/* to whom and how: one paragraph with the choices in it */
+.mw9to{margin:16px 0 2px;font-size:17px;line-height:26px;text-wrap:pretty}
+.mw9to b{font-weight:600}
+.mw9to .pick{font-weight:600}
+.mw9to .opts9{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 0 6px}
+.mw9sum{margin:0 0 4px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+.mw9out{margin:14px 0 2px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+.mw9none{margin:12px 0 0;font-size:16px;line-height:23px;text-wrap:pretty}
+
+/* a row: the name over their strand, a slot for the line, and words only when it does not go now */
+.mw9l,.mh9l{list-style:none;margin:0;padding:0}
+.mr9{position:relative}
+.mr9b{display:block;width:100%;text-align:left;padding:5px 0 5px;border-radius:3px}
+.mr9n{display:block;padding-left:calc(var(--s,170px) - 22px);font-size:16px;line-height:22px;overflow-wrap:anywhere}
+.mr9n b{font-weight:600;margin-right:8px}.mr9n span{color:var(--mid)}.mr9n .lo{margin-left:8px}
+.mr9s{display:block;height:18px}
+.mr9w{display:block;font-size:15px;line-height:21px;color:var(--ink);text-wrap:pretty;overflow-wrap:anywhere;margin-top:1px}
+.mr9w.mg{font-weight:600}.mr9w.wf{color:var(--mid)}
+.mr9w q{display:block;quotes:none;margin:2px 0 0;font-size:16px;line-height:22px}
+.mr9w q::before{content:"\201C"}.mr9w q::after{content:"\201D"}
+.mr9w .lnk{font-size:15px;margin-left:0}
+.mr9x{display:block;font-size:15px;line-height:21px;color:var(--ink);margin-top:1px}
+.mr9.off .mr9n b{color:var(--mid);font-weight:500}
+button.mr9b:hover .mr9n b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:var(--who)}
+.mr9st.faint,.mr9.off .mr9ln{opacity:.28}
+/* the button row stays in reach at the foot of a long list */
+.mw9a{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:10px;padding:10px 0 10px 22px;background:var(--bg)}
+.mw9a .bad{flex-basis:100%;margin:2px 0 0}
+.mw9a .k:disabled{cursor:default}
+.mw9key{font-size:14px;color:var(--mid)}
+.mw9as{margin:2px 0 0 22px!important;font-size:14px!important;line-height:19px!important}
+/* the message answered, above the answer */
+.mw9r{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:4px 0 16px}
+.mw9r small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.mw9r small b{color:var(--ink);font-weight:600}
+.mw9r p{margin:4px 0 0!important;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+
+/* held for you: the same rows, turned round (their line from the left edge) */
+.mh9s{margin:0 0 10px;font-size:16px;line-height:23px;color:var(--mid);text-wrap:pretty}
+.mh9s .lnk{font-size:16px}
+.mh9 .mr9n{padding-left:0;font-size:15px;line-height:21px}.mh9 .mr9n b{margin-right:0}.mh9 .mr9n .mto{color:var(--ink);white-space:nowrap}
+.mh9q{display:block;quotes:none;margin:1px 0 0;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+.mh9 .mr9.off .mh9q{color:var(--mid)}
+.mh9 .mr9+.mr9{margin-top:6px}
+.mh9a{padding-left:0}.mh9a .as{flex-basis:100%;margin:0!important;font-size:14px!important}.mh9a .wc{padding-top:0}.mh9a .sure{margin-top:0}
+
+/* waits: a message on your screen, an answer, a refusal by a program */
+.mt9 q{display:block;quotes:none;margin:-4px 0 12px;font-size:17px;line-height:24px;font-weight:400;text-wrap:pretty;overflow-wrap:anywhere}
+.mt9 q::before{content:"\201C"}.mt9 q::after{content:"\201D"}
+.mt9m{font-weight:400!important;color:var(--mid)}.mt9m .lnk{font-size:16px}
+.mt9l{list-style:none;margin:0 0 4px;padding:0}.mt9l li{margin:0 0 10px}.mt9l small{display:block;font-size:14px;color:var(--mid)}.mt9l q{display:block;quotes:none;font-size:16px;line-height:22px}
+
+/* motion: once, when something happened; never while idle; none when less motion is asked */
+.mw9g .stg.drawin{animation-delay:var(--d);animation-fill-mode:both}
+.mr9mk.pop{animation:pop9 .36s var(--d) both cubic-bezier(.2,.8,.25,1.25);transform-box:fill-box;transform-origin:center}
+@keyframes pop9{from{opacity:0;transform:scale(.3)}}
+.mh9gone{animation:lift9 .42s var(--d) forwards cubic-bezier(.5,0,.75,0);transform-box:fill-box;transform-origin:50% 0}
+@keyframes lift9{to{opacity:0;transform:scaleY(0)}}
+.mr9w.arrive{animation:fadein .3s both;animation-delay:calc(var(--d) + .5s)}
+.drawout{stroke-dasharray:var(--len);animation:drawout .3s cubic-bezier(.5,0,.75,0) forwards}@keyframes drawout{to{stroke-dashoffset:var(--len)}}
+@media(prefers-reduced-motion:reduce){.mr9mk.pop,.mh9gone,.mr9w.arrive,.drawout{animation:none}.mh9gone{opacity:0}}
+
+/* targets: 24 px everywhere, 44 px on a phone, without moving a word: the hit area grows around the words */
+.mw9 .pick,.mw9 .lnk,.mh9 .lnk,.mt9 .lnk,.tm-wait .lnk{position:relative}
+.mw9 .pick::after,.mw9 .lnk::after,.mh9 .lnk::after,.mt9 .lnk::after,.tm-wait .lnk::after{content:'';position:absolute;inset:-3px -2px}
+.mw9to .opts9 button{min-height:30px}
+@media(max-width:500px){
+ .mw9 .pick,.mw9 .lnk,.mh9 .lnk,.mt9 .lnk,.tm-wait .lnk,.mw9h #shut,.mh9h #shut{position:relative;z-index:2}
+ .mw9 .pick::after,.mw9 .lnk::after,.mh9 .lnk::after,.mt9 .lnk::after,.tm-wait .lnk::after,.mw9h #shut::after,.mh9h #shut::after{content:'';position:absolute;inset:-14px -6px}
+ .mw9f .lnk{min-height:44px;display:inline-flex;align-items:center}
+ .mw9to{line-height:44px;margin-top:24px}.mw9k{padding-top:6px}.mw9to .opts9 button{min-height:44px}
+ .mw9f li{min-height:44px;align-items:center}
+ .mr9b{min-height:44px}
+ .mw9a .k,.mh9a .k,.mt9 .k,.tm-wait .k,.tm-wait .k.s{min-height:44px}
+ .mw9fa{margin-top:14px}}
+@media(max-width:899px){.mw9,.mh9{max-width:640px}}
+.mr9b:has(.mr9w,.mr9x){padding-bottom:12px}
+.mh9 .mr9b{padding-bottom:8px}
+
+.mw9l1,.mw9l2{display:block}
+.mw9to:has(.opts9) .mw9dot{display:none}
+.mw9hint{margin:6px 0 0;font-size:14px;line-height:19px;color:var(--mid)}
+.mw9l.dense .mr9b{padding:3px 0}.mw9l.dense .mr9b:has(.mr9w){padding-bottom:8px}
+.mw9l.dense .mr9n{padding-left:calc(var(--s) + 18px)}.mw9l.dense .mr9s{height:22px;margin-top:-22px}

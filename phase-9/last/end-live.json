@@ -1,0 +1,44 @@
+[
+ {
+  "fault": "carol's view of a live session she may not watch is nearly empty: one sentence at the top left and a stray 'alice' label far down the right column. At 720 the pill pushes it further down.",
+  "severity": "ugly or unclear",
+  "seen": "70-look-carol-opens-pointed-session.png, 72-dark720-carol-session.png",
+  "owner": "live",
+  "by": "a9f9"
+ },
+ {
+  "fault": "After Go live again, the session header shows the raw model id, which it did not show before the crash. The Go-live window also shows it.",
+  "severity": "ugly or unclear",
+  "seen": "Header: 'splitbill, Claude Code on your computer, MODEL, Write to theo, or to it'. The window says 'Permission mode: default. Model: MODEL.' The same happened on the morning Go live. See ev-42-live-again-mira.png.",
+  "owner": "live",
+  "by": "a5db"
+ },
+ {
+  "fault": "On the New session screen, the Start button shows the whole long folder path, while the sentence above it uses ~/code/splitbill.",
+  "severity": "ugly or unclear",
+  "seen": "Button 'Start in /tmp/.../w/ev/home-mira/code/splitbill' under a sentence that says ~/code/splitbill. See ev-08-folder-checked-mira.png.",
+  "owner": "live",
+  "by": "a5db"
+ },
+ {
+  "fault": "In the workspace with no screen, the long no-screen block (DISPLAY=:4093 does not answer, plus two paragraphs) pushes the start choices down on first open. It is repeated on the project page under New session.",
+  "severity": "ugly or unclear",
+  "seen": "04-carol-workspace-first.png, 05-carol-joined-workspace.png",
+  "owner": "door",
+  "by": "a9f9"
+ },
+ {
+  "fault": "dana's joining screen still showed 'Connect your agents / Claude Code was found' after setup had been done by the command line (the page had loaded before setup). I did not check it again after a reload.",
+  "severity": "ugly or unclear",
+  "seen": "03-dana-joining.png",
+  "owner": "door",
+  "by": "a9f9"
+ },
+ {
+  "fault": "A reload by the browser's reload button, or any reload that is not the F5 or Ctrl+R key, raises the browser's 'Leave site?' question while the guest is in a live session, even with an empty field. A real F5 key works with no question.",
+  "severity": "ugly or unclear",
+  "seen": "page.js beforeunload skips the question only if F5 or Ctrl+R was pressed within 3 s. The programmatic reload hit the question, the dismissal cancelled the reload, and it timed out after 15 s. A real F5 reloaded at once with the draft kept. See ev-46-after-f5-theo.png and ev-47-after-real-f5-theo.png.",
+  "owner": "door",
+  "by": "a5db"
+ }
+]

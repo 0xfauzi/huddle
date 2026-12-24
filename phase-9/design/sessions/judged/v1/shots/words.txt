@@ -1,0 +1,146 @@
+== offer
+LEDE: refund-emails runs in Codex, in your terminal. Only you see it in full.
+  You / Codex in your terminal / Host it, and bob and carol can join: they see it in full and may suggest. Nothing they write reaches Codex unless you copy it in. / Host it
+== offer-code
+LEDE: Host refund-emails? Huddle’s window asks you first.
+  You / Codex in your terminal / K7QM / Type this code into the window Huddle opened. / It lets bob and carol join refund-emails and see it in full. Hide the code
+== offer-nowin
+LEDE: refund-emails runs in Codex, in your terminal. Only you see it in full.
+  You / Codex in your terminal / Huddle cannot open its window on this computer, so it cannot ask you. Hosting needs that window: it lets teammates see the session in full.
+== offer-none
+LEDE: refund-emails runs in Codex, in your terminal. Only you see it in full.
+  You / Codex in your terminal / Nobody may watch your sessions in full yet, so nobody could join. Let someone watch in full
+== hosted
+LEDE: You host refund-emails. bob and carol may join. Nobody has yet.
+  You / host it and drive, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / may join / May watch your sessions in full until 17:00.
+  carol / may join / May watch your sessions in full until 16:00.
+== joined
+LEDE: bob and carol are in refund-emails with you. They see it in full and may suggest.
+  You / host it and drive, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 13:44 / Let bob drive for a while
+  carol / in it since 13:52
+== waits
+LEDE: carol suggests something for Codex. bob drives until 15:05.
+  You / host it, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / drives until 15:05 / Each prompt bob writes waits for you to copy it in. Take the wheel back
+  carol / in it since 13:52 / carol suggests, 14:16 / Back off before trying again: 2 seconds, then 4, then give up and log it. / Copy for Codex / Drop / Copy it, then paste it into Codex. carol is told either way.
+== waits-many
+LEDE: Three things wait for you to copy into Codex. The oldest is first.
+  You / host it, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / drives until 15:05 / Each prompt bob writes waits for you to copy it in. Take the wheel back / bob drives and asks Codex, 14:18 / Then run the mail tests and show me what failed. / Copy for Codex / Drop / Copy it, then paste it into Codex. bob is told either way.
+  carol / in it since 13:52 / carol suggests, 14:16 1 of 2 / Back off before trying again: 2 seconds, then 4, then give up and log it. / Copy for Codex / Drop / Copy it, then paste it into Codex. carol is told either way. / carol suggests, 14:19 2 of 2 / And keep the 421 in the log line, it helps support.
+== copied
+LEDE: Copied. Paste it into Codex. carol sees that you took it.
+  You / host it, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / drives until 15:05 / Each prompt bob writes waits for you to copy it in. Take the wheel back
+  carol / in it since 13:52
+== copied-turn
+LEDE: Codex is on carol’s suggestion. bob drives until 15:05.
+  You / host it, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / drives until 15:05 / Each prompt bob writes waits for you to copy it in. Take the wheel back
+  carol / in it since 13:52
+== dropped
+LEDE: Dropped. carol sees that you did not take it. Nothing reached Codex.
+  You / host it, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / drives until 15:05 / Each prompt bob writes waits for you to copy it in. Take the wheel back
+  carol / in it since 13:52
+== drive-pick
+LEDE: Let bob drive for a while? You still copy in each prompt.
+  You / host it and drive, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 13:44 / Let bob drive for an hour, until 15:04. Each prompt waits for you to copy it in. / Let bob drive / Not now
+  carol / in it since 13:52
+== drive-code
+LEDE: Let bob drive until 15:04? Huddle’s window asks you first.
+  You / host it and drive, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 13:44 / 4R2X / Type this code into the window Huddle opened. / bob drives until 15:04. Each prompt bob writes waits for you to copy it in. Hide the code
+  carol / in it since 13:52
+== driving
+LEDE: bob drives refund-emails until 15:05. Each prompt bob writes waits here for you.
+  You / host it, since 13:40 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / drives until 15:05 / Each prompt bob writes waits for you to copy it in. Take the wheel back
+  carol / in it since 13:52
+== taken
+LEDE: You drive again. bob’s prompts no longer wait for you; bob may still suggest.
+  You / host it, and drive again since 14:24 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 13:44 / Took the wheel back at 14:24. bob may still suggest, and may watch your sessions in full until 17:00. Let bob drive again
+  carol / in it since 13:52
+== lease-ended
+LEDE: bob’s hour ended at 15:05. You drive again.
+  You / host it, and drive again since 15:05 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 13:44 / Drove from 14:05 to 15:05: the hour you gave ended. Let bob drive again
+  carol / in it since 13:52
+== halt
+LEDE: error-pages stands still. It waits for you to let it go on.
+  You / host it, and drive again since 14:31 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 14:14 / Drove from 14:20 to 14:31, prompts going in by themselves.
+  Stands still since 14:31 / You took the wheel back while bob drove, so Claude Code stops at each tool call in error-pages. / Let it go on / Or type to Claude Code yourself: your own prompt lets it go on too.
+== halt-code
+LEDE: error-pages stands still. It waits for you to let it go on.
+  You / host it, and drive again since 14:31 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 14:14 / Drove from 14:20 to 14:31, prompts going in by themselves.
+  W3LC / Type this code into the window Huddle opened. / It lets Claude Code use its tools again in error-pages. Hide the code
+== halt-gone-on
+LEDE: error-pages goes on. Claude Code may use its tools again.
+  You / host it, and drive again since 14:31 / Hosted while a Huddle page is open on this computer. Stop hosting
+  bob / in it since 14:14
+== stopped
+LEDE: You no longer host refund-emails. bob and carol were let go at 14:29.
+  You / hosted it from 13:40 to 14:29 / You stopped it. bob and carol were told. Host it again
+  bob / was in it from 13:44 to 14:29
+  carol / was in it from 13:52 to 14:29
+== ended-page
+LEDE: Hosting ended at 14:29. No Huddle page was open on this computer for half a minute.
+  You / hosted it from 13:40 to 14:29 / No Huddle page was open on this computer for half a minute, so hosting ended. bob and carol were told. Host it again
+  bob / was in it from 13:44 to 14:29
+  carol / was in it from 13:52 to 14:29
+== ended-restart
+LEDE: Hosting ended at 14:29, when Huddle started again on this computer.
+  You / hosted it from 13:40 to 14:29 / Huddle started again on this computer, and hosting does not outlive that. bob and carol were told. Host it again
+  bob / was in it from 13:44 to 14:29
+  carol / was in it from 13:52 to 14:29
+== leftover
+LEDE: Claude Code still runs for rate-limits. Huddle started again at 14:28 and no longer holds it.
+  You / started it live at 11:02 / On alice-laptop, in ~/code/payments.
+  Still runs, process 48211 / Huddle started it for you at 11:02. Nobody sees it now or answers what it asks. / End it / Leave it running / Ending it stops what it is doing now. What it changed stays.
+== leftover-ended
+LEDE: Claude Code for rate-limits has ended. It ran on its own from 14:28 to 14:53.
+  You / started it live at 11:02 / On alice-laptop, in ~/code/payments.
+== leftover-refused
+LEDE: Claude Code still runs for rate-limits. Huddle started again at 14:28 and no longer holds it.
+  You / started it live at 11:02 / On alice-laptop, in ~/code/payments.
+  Still runs, process 48211 / Huddle started it for you at 11:02. Nobody sees it now or answers what it asks. / Huddle cannot check here that process 48211 is still the Claude Code it started for rate-limits, so it does not end it. / Type /exit in it, or end it as you end any program. Leave it running
+== follow
+LEDE: You follow alice’s error-pages in full. Claude Code is editing src/main.rs.
+  You see it in full since 14:12, as it happens. / Before that, Huddle has only what Claude Code did, not what was said: those turns are grey. / alice sees that you follow. You may watch alice’s sessions in full until 17:00. / Stop following / alice does not host it, so you cannot suggest. If alice hosts it, you can join.
+== follow-quiet
+LEDE: You follow error-pages in full. Claude Code has done nothing since 14:12.
+  You see it in full since 14:12, as it happens. / Before that, Huddle has only what Claude Code did, not what was said: those turns are grey. / alice sees that you follow. You may watch alice’s sessions in full until 17:00. / Stop following / alice does not host it, so you cannot suggest. If alice hosts it, you can join.
+== follow-ended
+LEDE: alice took back your right to watch in full at 14:40. What you saw stays here until you leave.
+  You no longer follow it. / alice took back your right to watch in full at 14:40. Nothing more reaches you. What reached you stays on this page until you leave it. / Leave
+== follow-joined
+LEDE: You are in error-pages with alice. You see it in full and may suggest.
+  alice hosts it. / What you suggest waits for alice to copy it into Claude Code. / Suggest to alice / Leave / alice hosts and drives / You since 14:12, may suggest
+== follow-drive
+LEDE: You drive error-pages until 15:05. Each prompt waits for alice to copy it in.
+  You drive until 15:05. / Each prompt you write waits for alice to copy it into Claude Code. / Send to alice / Leave / alice hosts / You drive until 15:05
+== day-offer
+LEDE: 
+  Only you see it in full / bob and carol may watch your sessions in full: host it, and they can join. / Host it
+== day-waits
+LEDE: 
+  carol suggests, 14:16 / Back off before trying again: 2 seconds, then 4, then give up and log it. / Open it
+== day-halt
+LEDE: 
+  Stands still since 14:31 / You took the wheel back. Claude Code stops at each tool call until you let it go on. / Open it
+== day-leftover
+LEDE: 
+  Still runs, nobody holds it / Huddle started again at 14:28. Its Claude Code goes on alone. / Open it
+== day-follow
+LEDE: 
+  alice works in it now / You may watch alice’s sessions in full until 17:00. / Follow it in full
+  alice hosts it / carol is in it. Join to suggest
+== day-followed
+LEDE: 
+  bob follows it in full / since 14:12: each question, command and change. Take back bob’s right

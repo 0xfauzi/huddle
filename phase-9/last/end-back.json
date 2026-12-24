@@ -1,0 +1,23 @@
+[
+ {
+  "fault": "Opening your own Huddle from your own notification loses the right to act. mira pressed the notification for theo's message, and the page that opened only watches her own session. To send to Claude again she had to press Let this page act and type a code into a window.",
+  "severity": "ugly or unclear",
+  "seen": "After pressing the notification: 'This page only watches / No page of yours acts for you now... Let this page act'. The confirm window needed code YWNT before mira could write to Claude. See ev-36-watch-only-after-notification-mira.png.",
+  "owner": "back",
+  "by": "a5db"
+ },
+ {
+  "fault": "After the host crash, the Ended panel prints the full /tmp path and the whole raw diff as one run-on monospace paragraph. It runs past the right edge and pushes the Go live again button below the fold at 1440x900, with the braid at the bottom of the page.",
+  "severity": "ugly or unclear",
+  "seen": "mira: 'Ended / Go live again... Huddle on this computer stopped at 20:10... Claude was waiting for you to allow <full path> <whole diff> when Huddle stopped. That question went with it, and it did not run.' The Go live again button was at y=982 with a 900 px viewport. See ev-41-host-killed-mira.png.",
+  "owner": "back",
+  "by": "a5db"
+ },
+ {
+  "fault": "The Go-live window after the crash says to type the code 'your terminal shows', but the code was on the page and no terminal was involved.",
+  "severity": "ugly or unclear",
+  "seen": "Confirm window text after Go live again from mira's page: 'Type the code your terminal shows', while the page showed the 4-letter code. Seen around ev-42.",
+  "owner": "back",
+  "by": "a5db"
+ }
+]

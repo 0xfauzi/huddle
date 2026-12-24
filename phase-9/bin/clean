@@ -1,0 +1,4 @@
+#!/bin/bash
+# Usage: clean ENV_SCRIPT... Runs an e2e script with no tie to any agent session, NODE_PATH set, and the page's files read from this worktree.
+export NODE_PATH=$(npm root -g) HUDDLE_PAGE_FILES=${HUDDLE_PAGE_FILES-$(git rev-parse --show-toplevel)/src/web}
+exec env -u CARGO_TARGET_DIR -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_REMOTE_SESSION_ID -u CLAUDECODE "$@"

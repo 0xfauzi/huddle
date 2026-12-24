@@ -1,0 +1,6 @@
+[{"name":"r-team","full":true,"text":true},
+ {"name":"r-proj","js":"document.querySelector('#zoom button[data-z=project]')?.click()","wait":2500,"full":true,"text":true},
+ {"name":"r-proj-1440","shot":true},
+ {"name":"r-proj-720","w":720,"full":true},
+ {"name":"r-proj-400","w":400,"full":true},
+ {"name":"r-proj-dark","dark":true,"full":true}]

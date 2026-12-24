@@ -1,0 +1,127 @@
+/* ---------- write.js: later additions ---------- */
+/* (for page.css, the messages lane's section) */
+/* the composer: a 24 px gutter at the left holds your strand; everything written sits right of it */
+.wr9,.hd9{position:relative;padding-left:24px}
+.wr9g{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.wr9h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.wr9h h2,#side .wr9h h2{font-size:21px;line-height:25px;letter-spacing:-.025em;font-weight:600;margin:0 0 10px}
+.wr9h #shut{float:none;font-size:15px;color:var(--mid);text-decoration:underline;text-decoration-color:var(--bar);text-underline-offset:4px}
+.wr9 .write{margin-top:4px}
+.wr9 .write textarea{border-bottom-width:3px;padding:4px 0 10px;font:500 19px/25px Host;letter-spacing:-.02em;min-height:56px}
+.wr9q{margin:4px 0 0;padding:0 0 10px;font:500 19px/25px Host;letter-spacing:-.02em;border-bottom:3px solid var(--mine);text-wrap:pretty;overflow-wrap:anywhere}
+/* files: each a short sheet on your strand */
+.wr9f ul{list-style:none;margin:12px 0 0;padding:0}
+.wr9f li{display:flex;align-items:baseline;gap:10px;min-height:26px;padding-left:16px}
+.wr9f li .mono{font-size:14px}.wr9f li small{font-size:14px;color:var(--mid)}.wr9f li .lnk{margin-left:auto;font-size:14px}
+.wr9fa{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.wr9fa .lnk{font-size:15px;margin:0}
+.wr9fe{font-size:15px;line-height:21px;margin:0;flex-basis:100%}
+/* who gets it */
+.wr9k{margin-top:18px}
+.wr9a{position:sticky;bottom:-24px;background:var(--bg);z-index:2;padding-top:8px;padding-bottom:4px}
+#side9.in .wr9a{bottom:0;padding-bottom:10px}
+.withside9 .pp9{margin-right:392px}
+.wr9to{margin:0 0 6px;font-size:17px;line-height:24px;text-wrap:pretty}
+.wr9to b{font-weight:600}
+.wr9to .pick{text-underline-offset:5px}
+.wr9to .opts9{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:8px 0 4px}
+.wr9out{margin:14px 0 2px 84px;font-size:15px;line-height:21px;color:var(--mid);text-wrap:pretty}
+.wr9out .lnk{font-size:15px;margin:0}
+.wr9l{list-style:none;margin:0;padding:0}
+.wr9l li{position:relative}
+.wr9b{display:block;width:100%;padding:5px 0 6px 84px;text-align:left;border-radius:4px}
+.wr9p{display:flex;align-items:baseline;gap:8px;font-size:16px;line-height:22px;flex-wrap:wrap}
+.wr9p b{font-weight:600}
+.wr9s{font-size:15px;color:var(--mid);overflow-wrap:anywhere}
+.wr9w2{display:block;font-size:15px;line-height:21px;color:var(--ink);text-wrap:pretty;overflow-wrap:anywhere}
+.wr9w2.sg9{font-weight:600}.wr9w2.wf9{color:var(--mid)}
+.wr9w2 q{display:block;quotes:none;margin:2px 0 0}
+.wr9w2 q::before{content:"\201C"}.wr9w2 q::after{content:"\201D"}
+.wr9w2 .lnk{font-size:15px;margin:0}
+button.wr9b:hover .wr9p b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:var(--who)}
+.wr9l li.off .wr9p b{color:var(--mid);font-weight:500}
+/* how it reaches them */
+.wr9o{margin-top:14px}
+.wr9o p{margin:0 0 4px;font-size:16px;line-height:24px;text-wrap:pretty}
+.wr9o .pick{font-weight:500}
+.wr9a{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:16px}
+.wr9a .k:disabled{cursor:default}
+.wr9key{font-size:14px;color:var(--mid)}
+.wr9as{margin:10px 0 0!important;font-size:14px!important;line-height:19px!important}
+/* the message answered, above the answer */
+.wr9r{border-left:5px solid var(--who);padding:2px 0 2px 14px;margin:2px 0 14px}
+.wr9r small{display:block;font-size:14px;line-height:19px;color:var(--mid)}.wr9r small b{color:var(--ink);font-weight:600}
+.wr9r p{margin:4px 0 0!important;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+/* marks: drawn in when something happened, once */
+.wr9g .stg{animation-delay:var(--d)}
+.wr9mk.pop{animation:pop9 .34s var(--d) both cubic-bezier(.2,.8,.25,1.25);transform-box:fill-box;transform-origin:center}
+@keyframes pop9{from{opacity:0;transform:scale(.3)}}
+.hd9gone{animation:lift9 .45s .05s forwards cubic-bezier(.5,0,.75,0);transform-box:fill-box;transform-origin:50% 0}
+@keyframes lift9{to{opacity:0;transform:scaleY(0)}}
+.wr9in{animation:fadein .3s ease-out}
+.wr9st.faint,.hd9th.faint{opacity:.3}
+/* held for you */
+.hd9s{margin:0 0 14px;font-size:16px;line-height:23px;color:var(--mid);text-wrap:pretty}
+.hd9s .lnk{font-size:16px;margin:0}
+.hd9l{list-style:none;margin:0;padding:0}
+.hd9b{display:block;width:100%;text-align:left;padding:8px 0 10px 84px;border-radius:4px}
+.hd9h{display:block;font-size:15px;line-height:21px;color:var(--mid)}
+.hd9h b{color:var(--ink);font-weight:600}.hd9h span{color:var(--ink);white-space:nowrap}
+.hd9b q{display:block;quotes:none;margin:3px 0 0;font-size:17px;line-height:24px;text-wrap:pretty;overflow-wrap:anywhere}
+.hd9st{display:block;margin-top:4px;font-size:15px;line-height:21px;font-weight:600}.hd9st.wf9{font-weight:400;color:var(--mid)}
+.hd9l li[data-in="0"] q,.hd9l li[data-in="0"] .hd9h span,.hd9l li[data-in="0"] .hd9h b{color:var(--mid)}
+button.hd9b:hover .hd9h b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:var(--who)}
+.hd9a{margin-top:6px;padding:8px 0 4px;position:sticky;bottom:-24px;background:var(--bg);z-index:2}
+#side9.in .hd9a{bottom:0;padding-bottom:10px}.hd9a .as{margin:10px 0 0!important;font-size:14px!important}
+.hd9a .wc{padding-top:0}
+/* what waits for you: a message to show on your screen */
+.wt9 q{display:block;quotes:none;margin:-4px 0 12px;font-size:17px;line-height:24px;font-weight:400;text-wrap:pretty;overflow-wrap:anywhere}
+.wt9m{font-weight:400!important;color:var(--mid)}.wt9m .lnk{font-size:16px;margin:0}
+.wt9l{list-style:none;margin:0 0 4px;padding:0}.wt9l li{margin:0 0 10px}.wt9l small{display:block;font-size:14px;color:var(--mid)}.wt9l q{display:block;quotes:none;font-size:16px;line-height:22px}
+@media(prefers-reduced-motion:reduce){.wr9mk.pop,.hd9gone,.wr9in{animation:none}.hd9gone{opacity:0}}
+
+/* ---------- the prototype's stand-ins for the day and Team (not for the page) ---------- */
+.dy9{position:relative;margin-top:18px}
+.dy9s{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.dy9g{transition:opacity .2s}.dy9g.off{opacity:.16}
+.dy9 .lb.off{opacity:.3}
+.dy9 .lb.late{transform:translateY(-50%)}
+.dy9 .nw{bottom:auto}
+.dy9t{position:relative;margin-top:48px}
+.dy9r{position:absolute;white-space:nowrap}
+.tm-dim{opacity:.55}
+#where{color:var(--mid)}
+.pp9{list-style:none;display:flex;flex-wrap:wrap;gap:4px 28px;margin:14px 0 0;padding:0;font-size:15px;line-height:24px;color:var(--mid)}
+.pp9 b{font-weight:600;color:var(--ink)}.pp9 li b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--who);margin-right:8px}
+.pp9 .lnk{font-size:15px;margin:0}
+#side9{position:fixed;right:28px;top:76px;bottom:16px;width:360px;overflow:auto;background:var(--bg);z-index:4;scrollbar-width:thin;padding:6px 0 24px}
+#side9.in{position:static;width:auto;margin:22px 0 6px;overflow:visible;padding:0}
+@media(max-width:899px){.wr9out{margin-left:84px}}
+
+/* the now label never leaves the page */
+.nw.edge9 b{transform:translateX(-100%)}
+
+.wr9lo{color:var(--mid);font-size:15px}
+/* targets: 24px at least, 44px on narrow screens, without moving the words */
+.wr9 .lnk,.hd9 .lnk,.wt9 .lnk,.tm-wait .lnk,.wr9 .pick,.hd9 .pick{display:inline-block;padding:2px 0;margin:-2px 0}
+@media (max-width:500px){.wr9 .lnk,.hd9 .lnk,.wt9 .lnk,.tm-wait .lnk,.wr9 .pick,.hd9 .pick{display:inline-flex;align-items:center;min-height:48px;padding:0;margin:-12px 0;vertical-align:middle}
+ .wr9o p,.wr9to{line-height:46px!important;margin:0!important}
+ .wr9f li{min-height:46px;align-items:center}
+ .wr9w2 .lnk{margin:-6px 0}
+ .wr9b,.hd9b{min-height:44px}
+ .wr9a .k,.hd9a .k,.wt9 .k,.tm-wait .k,.wr9a .k.s,.tm-wait .k.s{min-height:44px;height:auto}}
+
+/* the open choice of who gets it: one per line under "To", no stray full stop */
+.wr9to:has(.opts9) .wr9dot{display:none}
+.wr9to .opts9{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 0 0}
+@media (max-width:500px){.wr9fa{row-gap:14px;padding:6px 0}}
+
+.wr9none{margin:10px 0 0;font-size:15px;line-height:22px;text-wrap:pretty}
+@media (max-width:500px){.wr9none{margin-left:0}}
+.dy9e{margin:56px 0 0;max-width:30ch;color:var(--mid)}
+.withside9 .dy9e{margin-right:392px}
+@media (max-width:500px){.wr9none .lnk{display:flex!important;min-height:48px;margin:2px 0!important;text-align:left}}
+
+/* after sending, each row's words arrive with its mark */
+.wr9said{animation:fadein .3s both;animation-delay:calc(var(--d) + .52s)}
+@media(prefers-reduced-motion:reduce){.wr9said{animation:none}}

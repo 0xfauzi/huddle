@@ -1,0 +1,44 @@
+[
+ {
+  "state": "setting-raise, folders, health-problems (stub pairs); computer, setting-raise, setting-saved, folders, health-run, leave, uninstall (real program, two daemons)",
+  "width": "1440",
+  "prototype": "\"Less often\" and its links always stay in the right column, under Health. Opening a code, the folders editor or a problem block only makes that right column longer.",
+  "real": "When the right column grows taller than the drawing, \"Less often\" moves to the left column, under \"Not found here\". The page moves it on purpose in src/web/computer.js agents(): `if(less&&gap()>less.offsetHeight*1.2)Lc.append(less)`. So pressing \"messages ... held for you\", \"Change\" or a health problem makes the block jump from right to left. In the real program with one agent it is always on the left, and the Leave and Take Huddle off questions open there as well. The prototype has no such placement.",
+  "fix": "DECISIONS 27. Delete the move: remove `Lc.append(less)` and keep .less9 in .c9r. If the left column ends short, leave it short."
+ },
+ {
+  "state": "computer, leave, uninstall (stub pairs); computer, leave, uninstall, setting-raise (real program)",
+  "width": "1440",
+  "prototype": "Fixed row pitch for the agents (stub): Claude Code y272, Codex y334, Gemini y416, opencode y482. The fall ends at y538. The pitch never changes when a question opens under Less often.",
+  "real": "agentsLay(box, short) stretches the rows to even out the columns. In the plain computer state rows are at y275, 343, 451, 522 and the fall ends at y590. With the Leave or Take Huddle off question open they are at y280, 371, 500, 595 and the fall runs down to y710. The drawing jumps when the question opens. In the real program with one agent the opposite happens: with the Leave or Take Huddle off question open, the fall shrinks from about 150 px to a short, flat S of 53 px. THEME rule 3 says text and buttons never push the rows apart.",
+  "fix": "DECISIONS 27. Draw the agents at the prototype's fixed pitch and fall height, whatever the right column holds. Remove the `short>24` relayout (`agentsLay(box,short)`) and the `more` padding."
+ },
+ {
+  "state": "computer, computer-first, agent-connect, setting-*, folders, health-*, leave, uninstall",
+  "width": "1440 (and 400)",
+  "prototype": "\"Connected on 16 Dec. No Codex session has reached Huddle since. If you have run Codex, type /hooks there and trust Huddle's two entries.\" This is two lines at 1440.",
+  "real": "The added words \"since connecting it\" make it three lines, with \"two entries.\" alone on the last line. That pushes Gemini CLI, opencode and the fall down by about 35 px.",
+  "fix": "Use the prototype's words. \"since\" already says since connecting."
+ },
+ {
+  "state": "computer and every This computer state, real program (alice-laptop, Claude Code connected today, one real Claude Code turn at 07:32)",
+  "width": "1440 and 400",
+  "prototype": "computer-first: a new computer's clock shows only now (\"14:20\"), and the agent is a pin at now with the fall leaving it. With sessions, the agent has a hair from where it was connected with a bell for each session, and the fall leaves the end of the strand as one smooth curve.",
+  "real": "The axis says \"10 Dec  04:00 05:00 06:00 07:33\", with an hour gridline across 900 px, over a computer that has existed for minutes. Everything left of now is blank, and the sentence \"Sessions on 1 of the last 14 days\" floats under nothing. The day's real session is not drawn. Right after the turn, the strand is a 0.1 px path (M698.7 82.2 to 698.8) under the pin. Eight minutes later it is a lumpy 12 px blob of two dots left of the now line. The fall begins apart from it: at 200% a white wedge or notch shows between the dot and the curve, and the now line runs through the gap.",
+  "fix": "For an agent connected today, start the clock at connected_at, as computer-first does: no day labels and no hour lines before the agent existed. Give a session with turns that is narrower than 2 x BW its whole bell, as the code already does for a session without turns. Draw the strand's end and the fall as one path from the end of the strand, with no pin over the joint, so the joint is clean at 200%."
+ },
+ {
+  "state": "health-all (real program)",
+  "width": "1440",
+  "prototype": "Every check row is a plain sentence a person would say (\"Claude Code has Huddle / Tools and hooks in place.\"). PAIRS says info rows are left out.",
+  "real": "The last row reads \"Claude Code: last event seen / End event 3 minutes ago.\", which is the raw doctor check name and value.",
+  "fix": "Map this check to a sentence (\"Claude Code reaches Huddle / Its last session ended 3 minutes ago.\") or leave the info row out, as PAIRS claims it does."
+ },
+ {
+  "state": "record-check (real daemons)",
+  "width": "any",
+  "prototype": "?p9=record-check",
+  "real": "tests/e2e/page_rights_ui.py fails in its part ui-checks: on carol's page it finds no place to check a record. Either the control moved or was renamed, or it is gone.",
+  "fix": "Find out on real daemons whether a person can still check a record. If the control only moved, correct the test; if it is gone, bring it back."
+ }
+]

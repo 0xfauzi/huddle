@@ -1,0 +1,4 @@
+/* the prototype's own bar of states; not part of the design */
+#proto{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:2px 10px;padding:6px 12px;background:var(--soft);border-top:1px solid var(--rule);font:12px/18px Spline,monospace;z-index:9;max-height:30vh;overflow:auto}
+#proto button{color:var(--mid)}#proto button[aria-pressed=true]{color:var(--ink);font-weight:700}
+body:has(#proto) #scroll{padding-bottom:120px}
