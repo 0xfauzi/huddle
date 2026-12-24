@@ -490,6 +490,9 @@ def part_nowindow():
             raise Step(f"the launch page did not open: {o}")
         P.opened["wes"] = True
         P.see("wes", "Open your Huddle page.")
+        st = P.do("wes", "eval", js="(()=>{const b=document.querySelector('button'),i=document.querySelector('input');return [getComputedStyle(document.body).fontFamily,getComputedStyle(b).borderRadius,getComputedStyle(i).borderTopStyle]})()")
+        P.check("the launch page is in the page's type, with a pill button and an underlined field", st and "Host" in st[0] and st[1] not in ("0px", "") and st[2] in ("none", "hidden"), st)
+        P.shot("wes", "launch")
         P.fill("wes", "Code or address", url.group(1))
         P.click("wes", "Open")
         P.see("wes", "Nobody else is here yet.")
