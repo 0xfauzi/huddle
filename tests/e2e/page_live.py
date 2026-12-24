@@ -809,6 +809,40 @@ def part_live_close():
             th = thick(P, w)
             P.check(f"{w}'s page, bob in again: his band of yesterday's turns is drawn, alice's of today's",
                     th.get("Show_the_sho") == th.get("Run_the_wate") not in ("-", None, th.get("EDIT:_src/li")) and th.get("EDIT:_src/li") not in ("-", None), th)
+        fold = js(P, "bob", "document.querySelector('.fold9 small')?.textContent||''") or ""
+        P.check("bob's page: the fold of earlier turns says their day once",
+                fold.startswith("Yesterday") and fold.count("yesterday") == 0, fold)
+        # a command with options as a headline: "--watch=false" stays whole, never "-- --" then "watch=false"
+        send(P, "alice", "RUN: echo npm test -- --watch=false --reporter=dot")
+        P.see("alice", "--reporter=dot", ms=30000)
+        time.sleep(2)
+        P.click("alice", "Allow once", ms=30000)
+        P.see("alice", "fake reply to: RUN: echo npm", ms=30000)
+        time.sleep(2)
+        HL = ("(()=>{const a=[...document.querySelectorAll('#map button.ask:not(.strip)')].at(-1),b=a?.querySelector('b');if(!b)return null;"
+              "const r=document.createRange(),lines=[];for(const n of [...b.querySelectorAll('*'),b].flatMap(e=>[...e.childNodes]).filter(n=>n.nodeType===3))"
+              "for(let i=0;i<n.length;i++){r.setStart(n,i);r.setEnd(n,i+1);const q=r.getClientRects()[0];if(!q)continue;const y=Math.round(q.top);let l=lines.find(l=>Math.abs(l.y-y)<4);if(!l)lines.push(l={y,t:''});l.t+=n.data[i]}"
+              "lines.sort((x,y)=>x.y-y.y);return {lines:lines.map(l=>l.t),w:Math.round(b.getBoundingClientRect().width),sw:b.scrollWidth}})()")
+        for w in ("alice", "bob"):
+            hl = js(P, w, HL) or {}
+            ls = [x.strip() for x in hl.get("lines", [])]
+            P.check(f"{w}'s page: the headline 'RUN: echo npm test -- --watch=false --reporter=dot' breaks between options, never inside one, and stays in its column",
+                    bool(ls) and not any(x.endswith("--") or x.startswith("watch") or x.startswith("reporter") for x in ls) and hl.get("sw", 0) <= hl.get("w", 0) + 2, hl)
+            P.shot(w, f"headline-options-{w}")
+            ov = js(P, w, "[...document.querySelectorAll('#map .cell')].filter(c=>c.textContent.includes('fake reply to: RUN: echo npm')&&c.scrollWidth>c.clientWidth+1).length")
+            P.check(f"{w}'s page: what Claude said of it stays inside its cell, never cut at the edge", ov == 0, ov)
+        # the same at 720 and in the dark, for both
+        for w in ("alice", "bob"):
+            P.B("size", w, width=720, height=900)
+            P.B("dark", w, dark=True)
+            time.sleep(2)
+            hl = js(P, w, HL) or {}
+            ls = [x.strip() for x in hl.get("lines", [])]
+            P.check(f"{w}'s page at 720, dark: the headline still breaks between options",
+                    bool(ls) and not any(x.endswith("--") or x.startswith("watch") or x.startswith("reporter") for x in ls) and hl.get("sw", 0) <= hl.get("w", 0) + 2, hl)
+            P.shot(w, f"close-720-dark-{w}")
+            P.B("dark", w, dark=False)
+            P.B("size", w, width=1440, height=900)
         P.says_true("alice", "close")
         P.says_true("bob", "close")
     except Exception as e:
