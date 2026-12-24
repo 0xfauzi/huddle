@@ -572,6 +572,21 @@ impl History {
         Ok(())
     }
 
+    /// A call of the session that the project's rule held and nobody allowed (`by`: who refused it, empty when the
+    /// wait ran out): kept as a request of the call's turn, of kind `gate`, outcome `denied`, so the turn reads "not
+    /// run" later. Nothing is kept for a call not seen here.
+    pub fn gate_refused(&self, session: &str, call: &str, by: &str, at: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO requests (turn, request, kind, tool, shown, at, outcome, by, answered_at)
+             SELECT turn, call, 'gate', name, shown, ?4, 'denied', ?3, ?4 FROM tools
+             WHERE call = ?2 AND turn IN (SELECT id FROM turns WHERE session = ?1)
+               AND (SELECT count(*) FROM requests r WHERE r.turn = tools.turn) < ?5
+             LIMIT 1",
+            params![session, cut(call, 200), cut(by, 64), at, MAX_REQUESTS as i64],
+        )?;
+        Ok(())
+    }
+
     /// Who drove, joined or left, and when.
     pub fn mark(&self, session: &str, at: i64, kind: &str, person: &str) -> Result<()> {
         self.db.execute(
@@ -1252,6 +1267,24 @@ mod tests {
             first_at: 1000,
             last_at: 1000,
         }
+    }
+
+    #[test]
+    fn a_call_a_rule_held_and_nobody_allowed_is_kept_as_never_run() {
+        let h = History::memory();
+        h.session(&s("S1", "own")).unwrap();
+        let t = h.turn_start("S1", "own", Some("alice"), None, 2000, None, lines::PENDING).unwrap();
+        h.tool(t, "c1", "Bash", Some("cargo test login"), None, 2100).unwrap();
+        h.gate_refused("S1", "c1", "carol", 2200).unwrap();
+        h.gate_refused("S1", "c1", "carol", 2300).unwrap();
+        h.gate_refused("S1", "c-none", "carol", 2300).unwrap();
+        let r = h.requests(t).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(
+            (r[0].request.as_str(), r[0].kind.as_str(), r[0].shown.as_deref(), r[0].outcome.as_deref()),
+            ("c1", "gate", Some("cargo test login"), Some("denied"))
+        );
+        assert_eq!((r[0].by.as_deref(), r[0].answered_at), (Some("carol"), Some(2200)));
     }
 
     #[test]

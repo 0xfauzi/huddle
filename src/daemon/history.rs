@@ -590,6 +590,11 @@ impl Daemon {
             live::Event::Answered { request, outcome, by } => {
                 k.with(|h| h.answered(session, request, outcome, by, at));
             }
+            // A call the project's rule held and no approver allowed: kept with its call, so that a Session page read
+            // later says it was not run, and who refused it, where the call alone would read "Failed".
+            live::Event::GateSettled { request, outcome, by } if outcome != "approved" => {
+                k.with(|h| h.gate_refused(session, request, by.as_deref().unwrap_or(""), at));
+            }
             // A joined session's turn: its changed files, as the host's machine counted them.
             live::Event::Notice { kind, turn: Some(turn), files, .. } if kind == "files" && host.is_some() => {
                 if let Some(id) = turn_of(*turn) {
