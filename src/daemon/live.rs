@@ -2077,6 +2077,7 @@ impl Daemon {
                     from: run.label.clone(),
                     text: format!("{}: {}", a.tool, crate::util::one_line(&shown, 300)),
                     at: a.at,
+                    by: None,
                 });
             }
         }
@@ -2092,6 +2093,7 @@ impl Daemon {
                     from: p.signed.body.guest.clone(),
                     text: crate::util::one_line(&p.text, 600),
                     at: p.arrived,
+                    by: None,
                 });
             }
         }

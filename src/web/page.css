@@ -1355,7 +1355,11 @@ header:has(#waits:not([hidden])) h1{white-space:nowrap}
 /* the line keeps to its row (told.js fit): what follows the pill never shrinks under its words; the pill does, to its first words */
 #waits>.lnk,#waits>.cw9{flex:none}#waits>.k{flex:0 1 auto;min-width:min(150px,100%)}#waits>.k:not(:has(.b9)) .t9{flex-shrink:1}
 /* why Huddle's window did not open for a press in the line: under the line, on the page's paper, never in the header's row */
-#waits{position:relative}#waits>.fail9{position:absolute;top:100%;right:14px;width:max-content;max-width:min(420px,80vw);margin:8px 0 0;padding:2px 0 6px 12px;background:var(--bg);z-index:5}#waits.f1>.lnk:not([data-k]){display:none}#waits.f2 .cw9 .w9l{display:none}
+#waits{position:relative}#waits>.fail9{position:absolute;top:100%;right:14px;width:max-content;max-width:min(420px,80vw);margin:8px 0 0;padding:2px 0 6px 12px;background:var(--bg);z-index:5}#waits:is(.f1,.f2) .cw9 .w9l{display:none}#waits.f2 .wnm9{display:none}
+/* (told.js fit) in the row: the header's words on one line and the tabs whole; or else the line stands whole on a row of
+   its own under the header, whose first row is then as it is with nothing waiting */
+@media (min-width:900px){header:has(#waits:not([hidden]):not(.f3)) #where{white-space:nowrap;overflow:hidden}header:has(#waits:not([hidden])) #zoom{flex:none}
+ header:has(#waits.f3){position:relative;padding-bottom:48px}#waits.f3{position:absolute;left:28px;bottom:2px;margin:0;max-width:calc(100% - 56px)}#waits.f3~#zoom{margin-left:auto}#waits.f3>.k{max-width:none}}
 @media (max-width:899px){header:has(#waits:not([hidden])){flex-wrap:wrap;row-gap:10px}#waits,#leave:not([hidden])+#waits{order:9;flex:1 1 100%;margin-left:0}#waits~#zoom{margin-left:auto}#waits>.k{max-width:calc(100vw - 200px)}}
 /* a call asked to be approved, whole: its lines kept, a long word broken at the column's edge, never cut */
 .all9{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible;text-overflow:clip}

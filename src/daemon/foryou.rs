@@ -413,7 +413,9 @@ impl Daemon {
             match w.kind.as_str() {
                 "held" => held.entry(person_of(&w.from).to_string()).or_default().push(w),
                 "approval" => {
-                    let who = person_of(&w.from).to_string();
+                    // Asked by the guest who drove the owner's session then, whose prompt made the call: theirs to say.
+                    let owner = person_of(&w.from).to_string();
+                    let who = w.by.clone().unwrap_or_else(|| owner.clone());
                     let (tool, what) = w.text.split_once(':').unwrap_or((&w.text, ""));
                     // the session by its name (its address names only the agent), and the command itself
                     let name =
@@ -427,7 +429,14 @@ impl Daemon {
                             "approval",
                             &who,
                             format!("{who} asks you to approve"),
-                            format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at)),
+                            if w.by.is_some() {
+                                format!(
+                                    "{who} drives {owner}'s session {name}, which {does}. Answer by {}.",
+                                    crate::render::hhmm(w.at)
+                                )
+                            } else {
+                                format!("{who}'s session {name} {does}. Answer by {}.", crate::render::hhmm(w.at))
+                            },
                             "team",
                         )
                         .waits(util::now_ms())
@@ -507,23 +516,31 @@ impl Daemon {
         for s in &view.shown {
             let who = person_of(&s.from).to_string();
             let by = writer(&s.from);
-            let live = s.place.as_ref().and_then(|p| {
-                view.sessions
-                    .iter()
-                    .find(|x| x.id == p.session && x.person == self.person && x.hosted && x.online && x.end.is_none())
+            // (A session of the person's that has not ended: live from the page, or run in a terminal, where letting
+            // them watch it lets them follow it, and join it once it goes live.)
+            let theirs = s.place.as_ref().and_then(|p| {
+                view.sessions.iter().find(|x| x.id == p.session && x.person == self.person && x.end.is_none())
             });
-            let asks = live.filter(|_| by == who);
+            let lets = |x: &crate::history::SessionView| {
+                grants
+                    .iter()
+                    .filter(|g| {
+                        g.mine
+                            && g.grantee == who
+                            && (g.right == "watch-full" || g.right == "drive")
+                            && g.session.as_ref().is_none_or(|id| id == &x.id || id == &x.label)
+                            && (x.projects.is_empty() || x.projects.contains(&g.project))
+                    })
+                    .map(|g| g.issued_at)
+                    .min()
+            };
+            // Written by one who could watch it already (a guest in it writing to its host): a message like any
+            // other, never an ask that their right answers unread.
+            let asks = theirs.filter(|x| by == who && lets(x).is_none_or(|at| at > s.at));
             if let Some(x) = asks {
-                let may = grants.iter().any(|g| {
-                    g.mine
-                        && g.grantee == who
-                        && (g.right == "watch-full" || g.right == "drive")
-                        && g.session.as_ref().is_none_or(|id| id == &x.id || id == &x.label)
-                        && (x.projects.is_empty() || x.projects.contains(&g.project))
-                });
                 // Let in: the ask is answered, from wherever they were let in. It waits no more, on any screen or any
                 // computer of the person's, the next morning included, and its writer hears it was seen.
-                if may {
+                if lets(x).is_some() {
                     let_in.push(s.id.clone());
                     continue;
                 }

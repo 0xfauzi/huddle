@@ -76,6 +76,8 @@ pub(super) struct Inbound {
     pub grant: String,
     /// The gate machine it came from.
     pub from: EndpointId,
+    /// Who drives the session now, as the gate machine says, when not its owner.
+    pub driver: Option<String>,
 }
 
 /// Debug builds only: `HUDDLE_TEST_APPROVAL_TAMPER` makes this machine misbehave as an approver, for end-to-end tests
@@ -178,10 +180,13 @@ impl Daemon {
         r: Signed<ApprovalRequest>,
         grant: String,
         input: String,
+        driver: Option<String>,
     ) -> Wire {
         let id = r.body.id.clone();
         let reply = |state: &str| Wire::ApprovalReceived { request: id.clone(), state: state.into() };
         let Some(team) = self.team_state() else { return reply("refused") };
+        // A teammate's name, or nothing: the gate machine's word, shown as such.
+        let driver = driver.filter(|d| d != &r.body.owner && team.active().any(|m| &m.person == d));
         let domain = grant::domain(&team);
         let now = util::now_ms();
         if let Err(why) = self.ask_fault(&team, &domain, peer, &r, &grant, &input, now) {
@@ -230,7 +235,7 @@ impl Daemon {
                 from: peer,
             };
             self.record_now(&row, refs, None);
-            ap.inbound.insert(id.clone(), Inbound { request: r.clone(), input, grant, from: peer });
+            ap.inbound.insert(id.clone(), Inbound { request: r.clone(), input, grant, from: peer, driver });
         }
         // Told as everything for the person is (`foryou`, within its limits): who asks, about which tool, and by
         // when; never the input.
@@ -303,6 +308,9 @@ impl Daemon {
         ];
         if let Some(s) = &r.subagent {
             body.push(format!("Subagent: {}", line(s, 64)));
+        }
+        if let Some(d) = &i.driver {
+            body.push(format!("Driven by: {d}, whose prompt made this call ({}'s Huddle says so)", r.owner));
         }
         // The rule in the page's words ("commands"), not as the gate writes it ("class:shell").
         body.push(format!("Rule: {} wait (project {project})", line(&super::web::rule_words(&r.rule), 2048)));
@@ -533,7 +541,7 @@ mod tests {
     }
 
     fn ask_b(w: &World, r: Signed<ApprovalRequest>, input: String) -> String {
-        state(&w.b.take_approval_ask(w.a.key.public(), r, w.grant.clone(), input)).to_string()
+        state(&w.b.take_approval_ask(w.a.key.public(), r, w.grant.clone(), input, None)).to_string()
     }
 
     fn inbox(d: &Daemon) -> usize {
@@ -557,18 +565,18 @@ mod tests {
         let w = world();
         // Signed by carol's air, which is not alex's, and sent from it.
         let (r, input) = request(&w, &w.air);
-        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input)), "refused");
+        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input, None)), "refused");
         // A broken signature.
         let (mut r, input) = request(&w, &w.a.key);
         r.body.label = "changed".into();
         assert_eq!(ask_b(&w, r, input), "refused");
         // Signed by alex but passed on by carol's air.
         let (r, input) = request(&w, &w.a.key);
-        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input)), "refused");
+        assert_eq!(state(&w.b.take_approval_ask(w.air.public(), r, w.grant.clone(), input, None)), "refused");
         // A grant this machine does not hold.
         let (r, input) = request(&w, &w.a.key);
         let other = ulid::Ulid::generate().to_string();
-        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), r, other, input)), "refused");
+        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), r, other, input, None)), "refused");
         // Another input than the request binds.
         let (r, _) = request(&w, &w.a.key);
         assert_eq!(ask_b(&w, r, "{\"command\":\"rm -rf /\"}".into()), "refused");
@@ -621,7 +629,7 @@ mod tests {
                 let mut other = r.clone();
                 other.body.id = ulid::Ulid::generate().to_string();
                 let from = SecretKey::generate().public();
-                let i = Inbound { request: other, input: input.clone(), grant: w.grant.clone(), from };
+                let i = Inbound { request: other, input: input.clone(), grant: w.grant.clone(), from, driver: None };
                 ap.inbound.insert(i.request.body.id.clone(), i);
             }
         }
@@ -748,7 +756,7 @@ mod tests {
         let w = world();
         let (h, frames) = start(&w.a, w.ask()).await;
         let (req, grant, input) = asked(&frames[0].1);
-        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input)), "queued");
+        assert_eq!(state(&w.b.take_approval_ask(w.a.key.public(), req.clone(), grant, input, None)), "queued");
         // alex's laptop goes away.
         let link = w.b.fake_content.lock().unwrap().as_mut().unwrap().links.remove(&w.a.key.public()).unwrap();
         let code = at_the_screen(&w.b, true, "ok");
