@@ -181,12 +181,13 @@ def part_live_session():
         until(lambda: "took the wheel back" in P.text("bob"), 30)
         P.check("bob's page says alice took the wheel back", "alice took the wheel back" in P.text("bob"),
                 P.text("bob")[-800:])
-        P.check("alice's page says she did", "You took the wheel back" in P.text("alice"), P.text("alice")[-800:])
+        P.check("alice's page says she did", "you took the wheel back" in P.text("alice").lower(), P.text("alice")[:1500])
 
         # bob's Huddle stops: alice's page says he left and his strand ends; he joins again
         P.cli("bob", "stop")
-        until(lambda: "left" in P.text("alice"), 40)
-        P.check("alice's page says bob left", "left" in P.text("alice"), P.text("alice")[-500:])
+        gone = lambda: re.search(r"\nbob\n(not reached|left)", P.text("alice"))  # (his Huddle stopped: lost, not left, decision 6)
+        until(gone, 40)
+        P.check("alice's page says bob is not reached", gone() is not None, P.text("alice")[:1500])
         P.shot("alice", "bob-left")
         reopen(P, "bob", open_=False)
         until(lambda: "Join" in P.text("bob"), 60, step=2)
