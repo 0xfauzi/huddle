@@ -672,6 +672,14 @@ impl Daemon {
             }
             self.tell_mine(id, "replied");
         }
+        // Writing on to a person is having seen what they wrote to you before (LEAD c): it waits no more, on any page or
+        // computer of yours, and its writer hears it was seen. An answer is the same (above), whatever it answers.
+        let sent_at = out.iter().filter(|v| v["id"].is_string()).filter_map(|v| v["at"].as_i64()).max();
+        for rec in recs.iter().filter(|r| r.agent == "person" && r.person != self.person) {
+            if let Some(at) = sent_at {
+                self.seen_from(&rec.person, at, |_| true);
+            }
+        }
         // The stages the receipts hold now (a teammate's machine answers before this returns, where it is online).
         let stages = self.stages(&from, &ids);
         for v in &mut out {
@@ -685,6 +693,21 @@ impl Daemon {
         }
         Ok(json!({ "ids": ids, "choices": choices, "recipients": out, "files": files.iter().map(|f| json!({
             "name": f.name, "bytes": f.content.len() })).collect::<Vec<_>>() }))
+    }
+
+    /// What `person` themself (not an agent of theirs) wrote to this person until `at`, and `which` takes, is seen: the
+    /// person wrote on to them, or joined the session it pointed to. Seen here, on the person's other computers, and
+    /// its writer is told (`seen_mine`).
+    pub(super) fn seen_from(&self, person: &str, at: i64, which: impl Fn(&h::Shown) -> bool) {
+        let Ok(view) = self.view(None, None, None) else { return };
+        for s in view.shown.iter().filter(|s| {
+            let bare = s.from.split('@').next().unwrap_or(&s.from);
+            bare == format!("{person}/terminal") && s.at <= at && which(s)
+        }) {
+            if let Err(e) = self.seen_mine(&s.id, util::now_ms()) {
+                crate::daemon::log(&format!("a message from {person} could not be marked seen: {e:#}"));
+            }
+        }
     }
 
     fn stages(&self, from: &str, ids: &[String]) -> HashMap<String, Value> {

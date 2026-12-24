@@ -340,6 +340,9 @@ function lede(M){const me=C.me(),ps=M.people.filter(p=>!p.me&&!p.removed),big=M.
 /* the session a message came from, as far as this computer can tell */
 const sender=(V,w)=>{const m=(V.messages||[]).find(x=>x.id===w.id),id=m?._from||w.from_session,[who,nm]=String(w.from||'').split('/');
  return(V.sessions||[]).find(x=>x.id===id)||(V.sessions||[]).find(x=>x.person===who&&lab(x)===nm)||null};
+/* what a request to approve is about, in the words of its notification (foryou.rs): "wants to run npm test" */
+const wantsTo=text=>{const[tool,...r]=String(text||'').split(':'),what=r.join(':').trim().replace(/^\$\s+/,'').split('\n')[0],t=tool.trim(),run=/^(Bash|exec_command|shell)$/.test(t),cut=what.length>100?what.slice(0,99)+'\u2026':what;
+ return cut?run?['wants to run ',h('span',{cls:'mono'},cut)]:[`wants to ${C.toolDoes(t,what).does}: `,h('span',{cls:'mono'},cut)]:[`wants to ${C.toolDoes(t,'').does}`]};
 function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]).map(s=>[s.id,s]));
  for(const w of V.waiting||[]){const s=ss.get(w.session),where=s?lab(s):'your session',who=String(w.from).split('/')[0];
   /* the sender's agent by name when the day shows its session, else "agent": never a guess */
@@ -348,8 +351,8 @@ function waits(){const V=withEve(C.view()||{}),out=[],ss=new Map((V.sessions||[]
   const k=w.kind==='held'?'held:'+who:`${w.kind==='hosted'?'suggestion':w.kind}:${w.id}`;
   if(w.kind==='held')out.push({k,t:`${/\/terminal(@|$)/.test(String(w.from))?who:`${who}\u2019s ${ag}`} wrote to ${where} at ${hm(w.at)}. It is held for you.`,b:'Read it',go:()=>openPanel('held',null,w)});
   /* an approval and an agent's question are answered on the project day, at the session's row: Look at it goes there, to its first button */
-  else if(w.kind==='approval'){/* asked by the guest who drove it then, in its owner's session */const by=w.by||who,in9=s?lab(s):String(w.from).split('/')[1]||'session';/* (a session's name stays whole on its line: it does not break at its hyphen) */out.push({k,t:[`${by} asks you to approve a command in ${w.by?`${who}\u2019s `:''}`,h('span',{cls:'nwr9'},in9),`. Answer by ${hm(w.at)}.`],b:'Look at it',go:()=>w.session?HUD.nav.wait(w.session,k):HUD.nav.project()})}
-  else out.push({k,t:w.kind==='question'?`Your agent in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:w.kind==='halt'/* a halt and a process left over ask nothing: they wait for what only the host may do */?`Your agent in ${where} stops at each tool call until you let it use its tools again.`:w.kind==='leftover'?`Your agent in ${where} still runs on its own, since Huddle started again.`:`Your agent in ${where} asks for permission.`,b:'Look at it',a:w.kind==='question'?`Look at your agent\u2019s question in ${where}`:w.kind==='suggestion'?`Look at ${who}\u2019s suggestion`:`Look at your agent\u2019s request in ${where}`,go:()=>!w.session?HUD.nav.project():w.kind==='suggestion'?HUD.nav.session(w.session):HUD.nav.wait(w.session,k)})}
+  else if(w.kind==='approval'){/* asked by the guest who drove it then, in its owner's session */const by=w.by||who,in9=s?lab(s):String(w.from).split('/')[1]||'session';/* (a session's name stays whole on its line: it does not break at its hyphen) */out.push({k,t:w.by?[`${by} drives ${who}\u2019s `,h('span',{cls:'nwr9'},in9),', which ',...wantsTo(w.text),`. ${by} asks you to approve it. Answer by ${hm(w.at)}.`]:[`${who} asks you to approve: `,h('span',{cls:'nwr9'},in9),' ',...wantsTo(w.text),`. Answer by ${hm(w.at)}.`],b:'Look at it',go:()=>w.session?HUD.nav.wait(w.session,k):HUD.nav.project()})}
+  else{const mine9=s?C.agentName(s.agent):'agent';out.push({k,t:w.kind==='question'?`Your ${mine9} in ${where} asks you something.`:w.kind==='suggestion'?`${who} suggests something in ${where}.`:w.kind==='halt'/* a halt and a process left over ask nothing: they wait for what only the host may do */?`Your ${mine9} in ${where} stops at each tool call until you let it use its tools again.`:w.kind==='leftover'?`Your ${mine9} in ${where} still runs on its own, since Huddle started again.`:[`Your ${s?C.agentName(s.agent):'agent'} in `,h('span',{cls:'nwr9'},where),' ',...wantsTo(w.text),'.'],b:'Look at it',a:w.kind==='question'?`Look at your ${mine9}\u2019s question in ${where}`:w.kind==='suggestion'?`Look at ${who}\u2019s suggestion`:`Look at your ${mine9}\u2019s request in ${where}`,go:()=>!w.session?HUD.nav.project():w.kind==='suggestion'?HUD.nav.session(w.session):HUD.nav.wait(w.session,k)})}}
  /* a teammate's session that runs now and that they let this person watch or drive: it waits for them to join (told.js) */
  /* messages on this person's screen, all that is held at once, refusals by a program (write.js) */
  out.unshift(...(HUD.screens.write?.waits({answer:r=>{HUD.screens.write.open({reply:r,where:'team'});openPanel('w9')},held:()=>{HUD.screens.write.openHeld();openPanel('h9')},heldOpen:ui.panel==='h9',answerOpen:ui.panel==='w9',personOpen:ui.panel==='person'?ui.who:null,person:w=>openPanel('person',w)})||[]).map(el=>({el,k:el.dataset.fy||''})));
@@ -378,7 +381,7 @@ setInterval(async()=>{const w=ui.who;if(!w||w===C.me()||document.visibilityState
    and the team read again when it changed, so who is away and who only cannot be reached is said true */
 setInterval(async()=>{const rl=HUD.state?.team?.relay;if(!rl||rl.kind==='none'||document.visibilityState!=='visible'||!document.querySelector('#team'))return;
  const tn=await API.teamNow().catch(()=>null);if(tn?.relay&&tn.relay.reached!==HUD.state.team?.relay?.reached)load()},15000);
-function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wmsg':'#side9 h2')?.focus())}
+function openPanel(kind,who,held){if(!ui.panel)ui.opener=D.spot(document.activeElement);ui.panel=kind;ui.who=who;ui.held=held||null;ui.passed=null;ui.sureMachine=null;ui.sureTeam=false;ui.outBad=null;ui.cmpBad=false;ui.give=null;ui.given=null;ui.newLink=false;ui.noWin=null;ui.keys=null;ui.rights=null;loadPanel();C.redraw();requestAnimationFrame(()=>C.$(kind==='w9'?'#wtext9':'#side9 h2')?.focus())}
 async function loadPanel(){const w=ui.who,k=ui.panel;try{if(k==='invite'){if(!ui.link)ui.link=(await API.link(false)).link}else if(w&&w!==C.me()){const[a,b]=await Promise.all([API.keys(w).catch(()=>null),API.rights(w).catch(()=>null)]);if(ui.who!==w)return;ui.keys=a;ui.rights=b}}catch(e){C.say(e.message)}C.redraw()}
 S.openWrite=()=>openPanel('w9');
 /* a person's place, at what the two of you wrote (from a session's page: Read what you and alice wrote) */
@@ -448,12 +451,11 @@ S.draw=()=>{if(!T){D.mount(h('section',{id:'team'},h('p',{cls:'lead9'},err||'Rea
   if(tiny)ul.append(h('li',{cls:'tm-lc'},h('span',{}),h('div',{},D.lnk('This computer',()=>HUD.nav.place('computer')))));
   sec.append(ul)}
  Gr.place();mark();
- /* one filled button on the screen: while something waits for this person, it is the first wait's; every other button
-    on Team (Make a project with bob, the panel's) is outlined (DECISIONS 11); writing or reading what is held, the
-    panel's own button is that one */
+ /* one filled button on the screen: with a panel open, the panel's own step (it is what the person is doing, and the
+    rest of the page has stepped back); else the first wait's; every other button on Team is outlined (DECISIONS 11) */
  /* (and with nothing waiting, the first filled one of the page, the panel's when one is open: never two, as bob saw with
     Make a project with dana and with eli) */
- requestAnimationFrame(()=>{const first=WT9.length?ui.panel==='w9'||ui.panel==='h9'?C.$('#side9 button.k:not(.o)'):C.$('#team .tm-waits button.k:not(.o)'):ui.panel?C.$('#side9 button.k:not(.o)'):C.$('#team button.k:not(.o)');for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')});
+ requestAnimationFrame(()=>{const first=ui.panel&&C.$('#side9 button.k:not(.o)')||(WT9.length?C.$('#team .tm-waits button.k:not(.o)'):C.$('#team button.k:not(.o)'));for(const b of document.querySelectorAll('#team button.k:not(.o),#side9 button.k:not(.o)'))if(b!==first)b.classList.add('o')});
  ui.flash=null;ui.flashWho=null};
 /* find a person: everyone else steps back */
 function mark(tell){const q=ui.find.trim().toLowerCase();let n=0;for(const r of document.querySelectorAll('#team [data-who]')){const miss=!!q&&!r.dataset.who.toLowerCase().includes(q);r.classList.toggle('tm-miss',miss)}

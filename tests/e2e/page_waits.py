@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_story as S
 from page_story import Step, team_cli, until, checkout
 from page_messages import Agent, api
+from page_p2p import between
 
 
 def js(P, who, code):
@@ -119,7 +120,7 @@ def part_waits():
         P.click("bob", "Project")
         P.click("bob", "Ask to join", ms=30000)
         time.sleep(1)
-        st = js(P, "bob", "[document.querySelector('#wmsg')?.value,[...document.querySelectorAll('button')]"
+        st = js(P, "bob", "[document.querySelector('#wtext9')?.value,[...document.querySelectorAll('button')]"
                           ".find(b=>/^Send to/.test(b.textContent))?.className]")
         P.check("Ask to join opens the write panel with the ask in it, and Send ready (not ghosted)",
                 st and st[0] == "Can I join api-claude?" and "idle" not in (st[1] or "idle"), st)
@@ -180,8 +181,8 @@ def part_waits():
         P.see("alice", "and one more", ms=30000)
         P.do("alice", "size", width=720, height=900)
         P.click("alice", "Project")
-        js(P, "alice", "[...document.querySelectorAll('#who button')].find(b=>b.textContent==='Write to bob').click();1")
-        if not until(lambda: js(P, "alice", "!!document.querySelector('#wmsg')?.offsetParent"), 10):
+        js(P, "alice", "document.querySelector('#who button.mw9p[title=\"Write to bob\"]').click();1")
+        if not until(lambda: js(P, "alice", "!!document.querySelector('#wtext9')?.offsetParent"), 10):
             raise Step("alice: Write to bob opened no write panel")
         time.sleep(1)
         more = js(P, "alice", "(()=>{const m=[...document.querySelectorAll('#waits *')].find(e=>/^and one more$/"
@@ -238,6 +239,10 @@ def part_waits():
         P.cli("bob", "send", "alice", "Can you review my branch?")
         P.see("alice", "Can you review my branch?", ms=30000)
         P.click("alice", "Answer")
+        time.sleep(1.5)
+        line = js(P, "alice", "(()=>{const w=document.getElementById('waits');return w.hidden?'':w.innerText})()")
+        P.check("with Answer open beside it, the header line does not say the message the panel quotes",
+                "review my branch" not in (line or ""), line)
         P.fill("alice", "What you write", "Yes, after lunch.")
         P.click("alice", "Send the answer")
         P.see("alice", "Answered at", ms=20000)
@@ -311,6 +316,11 @@ def part_waits():
         P.open_huddle("carol")
         P.click("carol", "Project")
         P.see("carol", "alice asks for your approval", ms=30000)
+        P.click("carol", "Team")
+        P.see("carol", "alice asks you to approve: api-claude wants to run ls -la src", ms=20000)
+        P.check("carol's Team says what alice's session wants, in the notification's words, not 'a command'", True)
+        P.shot("carol", "gated-team")
+        P.click("carol", "Project")
         P.shot("alice", "gated")
         # (last round) everyone in the project sees that it waits, and for whom: bob's row says so
         P.click("bob", "Project")
@@ -352,9 +362,49 @@ def part_waits():
 
         # ---- driven: bob drives alice's session; carol's request names him, and her page keeps that she answered ----
         P.click("bob", "Close")
+        sid = js(P, "alice", "(HUD.core.view()?.sessions||[]).find(s=>s.person==='alice'&&s.hosted&&!s.end)?.id||''")
+        sent = api(P, "alice", "writeSend([{kind:'page',person:'bob'}],'Come and look at the login fix.',{place:{session:%s}})"
+                   % json.dumps(sid))
+        look_id = ((sent or {}).get("ids") or [None])[0]
+        stage = lambda: [m.get("stage") for m in between(P, "alice", "bob") if m.get("id") == look_id]
+        P.see("bob", "Come and look at the login fix.", ms=30000)
+        P.check("alice's come-and-look waits on bob's page, not seen yet", stage() != ["seen"], stage())
         P.click("bob", "Project")
         P.click("bob", "Join", ms=20000)
         P.see("bob", "alice drives", ms=30000)
+        seen = until(lambda: stage() == ["seen"] or None, 20)
+        P.check("bob joined the session alice's message points to: alice's receipt says he saw it", bool(seen), stage())
+        t = until(lambda: (lambda x: x if "Come and look" not in x else None)(
+            js(P, "bob", "(()=>{const w=document.getElementById('waits');return w.hidden?'':w.innerText})()")), 10)
+        P.check("... and it waits on his page no more", t is not None, t)
+        # a request to alice and a suggestion from bob at once: both are drawn on her project day
+        P.click("alice", "Session")
+        P.fill("alice", "What should Claude do?", "INSERT: src/lib.rs 2")
+        P.click("alice", "Send to Claude")
+        P.see("alice", "It wants to change this file", ms=30000)
+        P.click("bob", "Session")
+        P.fill("bob", "Suggest something to alice", "Also check the README.")
+        P.click("bob", "Suggest to alice")
+        P.click("alice", "Team")
+        P.see("alice", "Your Claude Code in api-claude wants to", ms=20000)
+        P.check("alice's Team names what her Claude Code asks, by its name, not 'your agent asks for permission'",
+                "asks for permission" not in P.text("alice"), P.text("alice")[:900])
+        P.click("alice", "Project")
+        time.sleep(1.5)
+        claimed = js(P, "alice", "(()=>{const out=[];for(const e of document.querySelectorAll('#proj [data-fy]'))out.push("
+                                 "[e.dataset.fy,e.innerText]);return out})()")
+        line = js(P, "alice", "(()=>{const w=document.getElementById('waits');return w.hidden?'':w.innerText})()") or ""
+        P.check("on her project day, Claude's request is drawn first at its row, so the header line does not say it",
+                any(c[1].startswith("Claude waits for you") for c in claimed) and "asks you" not in line, [claimed, line])
+        drawn = [c for c in claimed if "suggestion:" in c[0]]
+        P.check("bob's suggestion is either drawn with its words or said in the header line, never claimed unseen",
+                all("README" in c[1] for c in drawn) and (bool(drawn) or "suggests" in line), [claimed, line])
+        P.shot("alice", "request-and-suggestion")
+        P.click("alice", "Session")
+        P.see("alice", "Do not allow", ms=20000)
+        time.sleep(1.2)
+        P.click("alice", "Do not allow")
+        P.see("alice", "It wants to change this file", ms=20000, not_=True)
         P.click("alice", "Session")
         P.click("alice", "Let drive", ms=20000)
         w = P.confirm("alice")
@@ -371,7 +421,7 @@ def part_waits():
         P.see("carol", "bob asks for your approval", ms=30000)
         P.see("carol", "bob drives alice\u2019s api-claude.", ms=5000)
         P.click("carol", "Team")
-        P.see("carol", "bob asks you to approve a command in alice\u2019s api-claude", ms=10000)
+        P.see("carol", "bob drives alice\u2019s api-claude, which wants to run cargo test login. bob asks you to approve it.", ms=10000)
         P.check("carol's page says bob asks, in alice's session: not that alice asks", "alice asks" not in P.text("carol"),
                 P.text("carol")[:800])
         P.click("carol", "Project")
@@ -392,7 +442,7 @@ def part_waits():
         P.cli("carol", "stop")
         P.see("carol", "Huddle on this computer stopped", ms=30000)
         P.click("bob", "Project")
-        js(P, "bob", "[...document.querySelectorAll('#who button')].find(b=>b.textContent==='Write to carol').click();1")
+        js(P, "bob", "document.querySelector('#who button.mw9p[title=\"Write to carol\"]').click();1")
         P.fill("bob", "What you write", "The parser test passes here.")
         P.click("bob", "Send to carol")
         P.see("bob", "Waits on your computer since", ms=30000)

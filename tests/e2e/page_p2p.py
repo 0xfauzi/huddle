@@ -98,7 +98,8 @@ def part_person():
         team(P, "alice")
         P.click("alice", "bob")
         P.see("alice", "You and bob")
-        # she reads down to its end (the exchange is the panel's last part)
+        # she reads down to its end (the exchange is the panel's last part; its heading shows before it has been read)
+        until(lambda: P.do("alice", "eval", js="document.querySelectorAll('ol.mx9 li[data-m]').length") or None, 20)
         P.do("alice", "eval", js="[...document.querySelectorAll('ol.mx9 li[data-m]')].pop().scrollIntoView({block:'end'});1")
         seen = until(lambda: [m for m in between(P, "bob", "alice") if "bring the notes" in (m.get("text") or "")
                               and m.get("stage") == "seen"] or None, 20)
@@ -189,6 +190,12 @@ def part_agent():
         P.check("the agent is told to reply to alice, not to an address of her computer",
                 bool(got) and 'to "alice"' in got and "terminal@" not in got.split("</huddle-message>")[-1], got)
         P.check("her page does not say it was refused", "refused" not in P.text("alice"), P.text("alice")[:600])
+        # the receipt's first words stand clear of the line that comes in over them
+        gap = P.do("alice", "eval", js="(()=>{const s=document.querySelector('.mw9k>.mw9sum:first-child');if(!s)return null;"
+                                       "const r=s.getBoundingClientRect(),t=parseFloat(getComputedStyle(s).paddingTop);return t})()")
+        P.check("her answer's receipt: its first words keep room under the line drawn over them",
+                gap is None or gap >= 10, gap)
+        P.shot("alice", "answer-agent-receipt")
         # bob's page keeps it with the rest of what he and alice wrote: his agent's message, and her answer to it
         P.open_huddle("bob")
         team(P, "bob")
@@ -322,7 +329,115 @@ def part_waits():
     return P
 
 
-PARTS = {"person": part_person, "two": part_two, "agent": part_agent, "away": part_away, "waits": part_waits,
+def title(P, who):
+    return P.do(who, "eval", js="document.title")
+
+
+def pill(P, who):
+    """The header's line of what waits: its words and its spoken label, or None while it is hidden."""
+    return P.do(who, "eval", js="(()=>{const w=document.getElementById('waits');if(!w||w.hidden)return null;const b=w.querySelector('.k');"
+                                "return [w.innerText.replace(/\\s+/g,' '),b?.getAttribute('aria-label')||'']})()")
+
+
+def part_seen():
+    """Having seen it (LEAD c): writing on in the same conversation, answering, or reading an answer that comes in
+    while the conversation is in view is having seen it; the header line says an answer an answer and a message a
+    message, never one counted as the other, and its spoken words have one stop."""
+    P = S.Part("p2p-seen", {"alice": "mbp", "bob": "xps"})
+    try:
+        team_cli(P)
+        P.cli("bob", "send", "alice", "Come and look at the guard I am writing.")
+        P.cli("bob", "send", "alice", "It throws when n is zero.")
+        P.open_huddle("bob")
+        P.open_huddle("alice")
+        P.see("alice", "bob wrote to you")
+        until(lambda: title(P, "alice").startswith("(1)"), 10)
+        team(P, "alice")
+        time.sleep(1.5)
+        before = [m.get("stage") for m in between(P, "bob", "alice") if "guard" in (m.get("text") or "")]
+        P.check("on alice's Team, under his newer one, bob's first message is not seen yet", before and before != ["seen"],
+                before)
+        # opened by a press on the notification: the keyboard on the main step, not on a link in the words
+        newest = P.do("alice", "eval", js="(HUD.core.view().shown||[]).sort((a,b)=>b.at-a.at)[0]?.id")
+        P.do("alice", "eval", js=f"HUD.told.boot('team shown:{newest}');1")
+        time.sleep(2.5)
+        P.check("a press on the notification puts the keyboard on Answer", P.do("alice", "focused") == "Answer",
+                P.do("alice", "focused"))
+        P.do("alice", "press", key="Shift+Tab")
+        ring = P.do("alice", "eval", js="(()=>{const e=document.activeElement,c=getComputedStyle(e);return [e.textContent,"
+                                        "c.outlineStyle,c.textDecorationThickness]})()")
+        P.check("a link in the wait's words takes the keyboard as a thick underline, no box over the lines around it",
+                ring[0].startswith("Read what you and bob wrote") and ring[1] == "none" and ring[2] == "3px", ring)
+        P.shot("alice", "focus-link")
+        # (from the Team page's own Write to: not from the exchange, whose reading is seeing by itself)
+        P.do("alice", "eval", js="HUD.screens.write.writeTo('bob',{where:'team'});HUD.screens.team.openWrite();1")
+        until(lambda: P.do("alice", "eval", js="!!document.querySelector('#wtext9')?.offsetParent"), 10)
+        P.check("one field for what you write on the page: no second, hidden, of the same id",
+                P.do("alice", "eval", js="document.querySelectorAll('#wtext9,#wmsg').length") == 1,
+                P.do("alice", "eval", js="[...document.querySelectorAll('textarea')].map(t=>[t.id,!!t.offsetParent])"))
+        P.fill("alice", "What you write", "On it, thanks.")
+        P.do("alice", "press", key="Control+Enter")
+        P.see("alice", "Sent at")
+        seen = until(lambda: [m for m in between(P, "bob", "alice") if "guard" in (m.get("text") or "")
+                              and m.get("stage") == "seen"] or None, 20)
+        P.check("alice wrote on to bob, without Answer: bob's Huddle hears she saw what he wrote before",
+                bool(seen), between(P, "bob", "alice"))
+        t = until(lambda: (lambda t: t if not t.startswith("(") else None)(title(P, "alice")), 10)
+        P.check("... and nothing of his waits on her page any more (title, header line)",
+                bool(t) and pill(P, "alice") is None, [title(P, "alice"), pill(P, "alice")])
+
+        # an answer that comes in while its conversation is open and in view is seen
+        team(P, "bob")
+        P.see("bob", "alice wrote to you")
+        P.click("bob", "Answer")
+        P.fill("bob", "What you write", "Good, see you tomorrow.")
+        P.do("bob", "press", key="Control+Enter")
+        P.see("bob", "Answered at")
+        P.see("alice", "see you tomorrow", ms=30000)
+        P.check("bob's answer comes into alice's open receipt, in view", True)
+        seen = until(lambda: [m for m in between(P, "bob", "alice") if "see you tomorrow" in (m.get("text") or "")
+                              and m.get("stage") == "seen"] or None, 20)
+        P.check("read there, it is seen: bob's Huddle hears so, with nothing pressed", bool(seen), between(P, "bob", "alice"))
+        t = until(lambda: (lambda t: t if not t.startswith("(") else None)(title(P, "alice")), 10)
+        P.check("... and it waits on her page no more", bool(t) and pill(P, "alice") is None,
+                [title(P, "alice"), pill(P, "alice")])
+        P.shot("alice", "answer-in-view")
+
+        # an answer and a plain message from one person: two things, each named as it is
+        P.click("alice", "Close")
+        P.cli("alice", "send", "bob", "Did the tests pass on your side?")
+        P.see("bob", "Did the tests pass", ms=30000)
+        P.do("alice", "eval", js="document.querySelector('[data-z=project]')?.click();1")
+        time.sleep(1)
+        P.cli("bob", "send", "alice", "Separate note: the docs moved to the wiki.")
+        time.sleep(1)
+        P.click("bob", "Answer")
+        P.fill("bob", "What you write", "Yes. All green, at ten.")
+        P.do("bob", "press", key="Control+Enter")
+        P.see("bob", "Answered at")
+        line = until(lambda: (lambda x: x if x and "and one more" in x[0] else None)(pill(P, "alice")), 30)
+        P.check("alice's header line names bob's answer an answer and counts his message apart ('and one more'), "
+                "never 'bob answered you, two times'",
+                bool(line) and line[0].startswith("bob answered you") and "two times" not in line[0], pill(P, "alice"))
+        P.check("... and its spoken words have no doubled stop", bool(line) and ".," not in line[1] and ".." not in line[1]
+                and line[1].endswith("and one more. Go to it"), line)
+        P.shot("alice", "answer-and-message")
+        for w in (1440, 720):
+            for dark in (False, True):
+                P.do("alice", "size", width=w, height=900)
+                P.do("alice", "dark", dark=dark)
+                time.sleep(.8)
+                P.shot("alice", f"answer-and-message-{w}{'-dark' if dark else ''}")
+    except Step as e:
+        P.check("the part ran to its end", False, e)
+        for w in P.people:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+PARTS = {"person": part_person, "seen": part_seen, "two": part_two, "agent": part_agent, "away": part_away, "waits": part_waits,
          "real": part_real}
 
 if __name__ == "__main__":

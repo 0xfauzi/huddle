@@ -37,7 +37,8 @@ T.front=()=>front(true);setInterval(front,1000);addEventListener('focus',()=>fro
 let inkOf='',ink='';
 function myInk(){const me=HUD.boot?.me,c=me?C.col(me):'',dark=matchMedia('(prefers-color-scheme: dark)').matches,k=c+dark;if(k===inkOf)return ink;inkOf=k;const e=document.createElement('i');e.style.color=c;document.body.append(e);const m=getComputedStyle(e).color.match(/[\d.]+/g);e.remove();ink=me&&m?m.slice(0,3).map(x=>Math.round(+x).toString(16).padStart(2,'0')).join(''):'';return ink}
 /* what someone wrote to this person waits as one thing per writer, as Team draws it and the notification says it ("bob wrote to you, three times") */
-const gkey=t=>t.kind==='message'?'m:'+(t.from||t.title):t.key;
+/* (an answer is one thing and a plain message another: "bob answered you" never counts what bob only wrote) */
+const gkey=t=>t.kind==='message'?'m:'+(t.from||t.title)+(/ answered you/.test(t.title||'')?':a':''):t.key;
 const groups=ws=>{const m=new Map;for(const t of ws){const k=gkey(t);m.set(k,(m.get(k)||0)+1)}return m};
 /* (a computer taken out of its team, or no team yet: nothing waits for its person here, whatever was heard before) */
 const teamless=()=>!!HUD.state&&!HUD.state.team;
@@ -85,7 +86,7 @@ T.join=async t=>{C.say(`Asking to join ${t.label||'the session'}\u2026`);try{con
 /* opened by a press on a notification: at the place it was about, the keyboard on the button of what it was about
    (else of the first thing that waits there), once the screen has drawn it */
 T.boot=g0=>{if(!g0)return;const[go,key]=String(g0).split(' ');if(go==='team')HUD.nav.place('team');else if(go==='project')HUD.nav.project();else if(go.startsWith('session:'))HUD.nav.session(go.slice(8));keyOn(key)};
-function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key));if(at)at.scrollIntoView?.({block:'nearest'});const b=(at||n>=8)&&(at?.querySelector('button:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
+function keyOn(key){let n=0;const put=()=>{const at=key&&[...document.querySelectorAll('[data-fy]')].find(e=>!e.closest('#waits')&&e.dataset.fy.split(' ').includes(key));if(at)at.scrollIntoView?.({block:'nearest'});/* its main step (a pill: Answer, Let in, Look at it), not a link in its words */const pick=e=>e&&(e.querySelector('button.k:not([disabled])')||e.querySelector('button:not([disabled])'));const b=(at||n>=8)&&(pick(at)||document.querySelector('[data-fy]:not(#waits *) button.k:not([disabled])')||document.querySelector('[data-fy]:not(#waits *) button:not([disabled])'));if(b){b.focus();/* a screen that puts the keyboard at its start once drawn does not take it from here */setTimeout(()=>{if(b.isConnected&&document.activeElement!==b&&!b.closest('#waits'))b.focus()},700);return}if(++n<20)setTimeout(put,250)};setTimeout(put,300)}
 
 /* WHAT WAITS, ON EVERY SCREEN: Team, Project, Session, Turn, File, and with any panel open. Where the screen in view does
    not draw a thing that waits in sight (a session's page, a panel over the day, a row scrolled away), one line in the
@@ -116,7 +117,7 @@ function pill(){const b=document.getElementById('waits');if(!b)return;
  const said=(t.kind==='message'||t.kind==='suggestion')&&t.body?String(t.body).replace(/\s+/g,' ').trim():'';/* a suggestion says its words too, as its notification does */
  /* an ask names its session; on that session's own page the name can go when the line is short of room (fit) */
  const nm=t.kind==='asks'&&t.label&&t.session&&place()==='session:'+t.session?t.title.lastIndexOf(' '+t.label):-1,title=nm>0?[t.title.slice(0,nm),h('span',{cls:'wnm9'},t.title.slice(nm))]:t.title;
- b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':`${words}${said?`: ${said.slice(0,200)}`:''}${more?`, and ${nw(more)} more`:''}`.replace(/[.!?]*$/,'')+'. Go to it'},h('span',{cls:'t9'},title),h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
+ b.replaceChildren(h('button',{cls:'k s',on:()=>go(t),'aria-label':T.label(words,said,more)},h('span',{cls:'t9'},title),h('span',{cls:'d9'},`${n1>1?`, ${nw(n1)} times`:''}${dl||dayOf(t)}`),said?h('span',{cls:'b9'},`: ${said}`):null),more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${nw(more)} more`):null,let9||null);
  b.dataset.fy=out.map(x=>x.key).join(' ');b.hidden=false;/* an ask to join is shown whole in the line too */if((said||t.kind==='asks')&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  if(had){const n=[...b.querySelectorAll('button')].find(x=>(x.dataset.k||x.textContent)===had);n?.focus({preventScroll:true})}
  fit(b)}
@@ -130,6 +131,10 @@ function fit(b){if(b.hidden)return;b.classList.remove('f1','f2','f3');const hd=b
 addEventListener('resize',()=>{const b=document.getElementById('waits');if(b)fit(b)});
 /* the first thing that waits and the words of its line, for a screen that draws its own header (the start screen once
    this computer is in a team: a message can come before Team is ever opened) */
+/* the line's words for a screen reader: what, its first words, how many more, then where a press goes; each part's own
+   end stop is left off, so that no two stops stand together ("... then., and one more") */
+const stop=x=>String(x).replace(/[\s.!?,:;]+$/,'');
+T.label=(words,said,more)=>`${stop(words)}${said?`: ${stop(said.slice(0,200))}`:''}${more?`, and ${nw(more)} more`:''}. Go to it`;
 T.first=()=>{const out=[...T.waits].sort((a,c)=>rank(a)-rank(c)||(a.kind==='message'?c.at-a.at:a.at-c.at));if(!out.length)return null;const t=out[0],dl=t.until?`, answer by ${C.hm(t.until)}`:'';
  return{t,more:out.length-1,when:dl||dayOf(t),said:t.kind==='message'&&t.body?String(t.body).replace(/\s+/g,' ').trim():'',keys:out.map(x=>x.key),go:()=>go(t),nw}};
 T.pill=pill;setInterval(pill,1000);setInterval(()=>{if(teamless()&&T.waits.length)tab()},1000);addEventListener('scroll',()=>requestAnimationFrame(pill),{passive:true,capture:true});

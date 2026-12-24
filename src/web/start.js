@@ -65,7 +65,7 @@ S.refresh=()=>{if(!inTeam9())return;const k=JSON.stringify(HUD.told?.first?.()?.
 function waitLine(){const fw=inTeam9()&&HUD.told?.first?.();if(!fw)return null;const t=fw.t;
  if(fw.said&&t.key.startsWith('shown:'))HUD.screens.write?.toldShown?.([t.key.slice(6)]);
  return h('span',{cls:'jw9',role:'region','aria-label':'What waits for you','data-fy':fw.keys.join(' ')},
-  h('button',{cls:'k s',on:fw.go,'aria-label':`${t.title}${fw.when}${fw.said?`: ${fw.said.slice(0,200)}`:''}${fw.more?`, and ${fw.nw(fw.more)} more`:''}. Go to it`},h('span',{cls:'t9'},t.title),h('span',{cls:'d9'},fw.when),fw.said?h('span',{cls:'b9'},`: ${fw.said}`):null),
+  h('button',{cls:'k s',on:fw.go,'aria-label':HUD.told.label(t.title+fw.when,fw.said,fw.more)},h('span',{cls:'t9'},t.title),h('span',{cls:'d9'},fw.when),fw.said?h('span',{cls:'b9'},`: ${fw.said}`):null),
   fw.more?h('button',{cls:'lnk',on:()=>HUD.nav.place('team')},`and ${fw.nw(fw.more)} more`):null)}
 const home=()=>{if(HUD.state?.team){ui.read=null;ui.text='';ui.err=null;HUD.nav.place('team')}else go('first',{read:null,text:'',err:null})};
 const go=(step,o={})=>{Object.assign(ui,o);ui.step=step;C.redraw();requestAnimationFrame(()=>{const f=C.$('#p9 [data-first]'),t=C.$('#p9 h1');/* the keyboard starts where the step's work is; a screen reader still hears a new headline, once */if(f){f.focus({preventScroll:true});if(t&&t.innerText!==ui.said9)C.say(t.innerText)}else t?.focus({preventScroll:true});ui.said9=t?.innerText})};
