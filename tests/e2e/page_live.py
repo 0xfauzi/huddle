@@ -408,6 +408,8 @@ def part_live_last():
         r = js(P, "alice", row) or ""
         P.check("carol taken out: alice's day says so, and no end Huddle cannot know",
                 "carol is no longer in the team" in r and "Ended" not in r, r)
+        P.check("carol taken out: no Write to carol beside her session, writing cannot reach her",
+                "Write to carol" not in r, r)
         P.shot("alice", "carol-out")
 
         # the next morning: the computers were off for the night; both open yesterday's session from the day
@@ -620,8 +622,12 @@ def part_live_friends():
         P.see("alice", "fake reply to: From the parser branch", ms=60000)
         time.sleep(2)
         h = js(P, "alice", HEADS) or ""
-        P.check("the turn carol's agent started is headed carol\u2019s agent, never alice",
-                "carol\u2019s agent" in h.split(" | ")[-1], h)
+        t = P.text("alice")
+        fr = (re.search(r"From (carol\u2019s [^\n]+?) in api-claude", t) or [None, ""])[1]
+        P.check("the turn carol's agent started is headed by the name Messages gives the sender, never alice",
+                bool(fr) and h.split(" | ")[-1].startswith(fr + " "), f"{fr!r} {h}")
+        P.check("one name for one sender: the headline says it as Messages does, never Huddle's wrapper",
+                bool(fr) and f"A message from {fr} in api-claude: From the parser branch" in t and "carol's agent" not in t, t[:2500])
         col = js(P, "alice", MSGCOL + "('From the parser branch')") or ""
         P.check("its message stands under that turn in Messages", col != "none" and len(set(col.split())) == 1, col)
         P.shot("alice", "agent-message")
@@ -1074,6 +1080,17 @@ def part_live_again():
                 [x.split()[0] for x in eb["inses"] or [y[2] for y in eb["ends"]]] in (["alice", "You"],), eb)
         names = js(P, "alice", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent))")
         P.check("carol and dana stand on alice's drawing, where their strands end", "carol" in names and "dana" in names, names)
+        P.click("bob", "Turn", within="Zoom", withinRole="navigation")
+        time.sleep(1.5)
+        for wd in (1440, 720):
+            P.B("size", "bob", width=wd, height=900)
+            time.sleep(0.8)
+            nums = json.loads(js(P, "bob", "JSON.stringify([...document.querySelectorAll('#braid text')].map(t=>t.textContent.trim()).filter(t=>/^\\d+$/.test(t)))"))
+            P.shot("bob", f"rejoined-turn-{wd}")
+            P.check(f"bob's Turn at {wd}: no lone grey figure beside the heading", len(nums) != 1, nums)
+        P.B("size", "bob", width=1440, height=900)
+        P.click("bob", "Session", within="Zoom", withinRole="navigation")
+        time.sleep(1)
         b = P.text("bob")
         P.check("bob's suggestion from before the crash is not said to wait for alice in the new run",
                 "Waiting for alice" not in b and ("Not sent: the session ended." in b or "Run the Safari test next" not in b), b[:1500])
@@ -1086,8 +1103,67 @@ def part_live_again():
     return P
 
 
+# words that run past the right edge of their own cell (cut mid-word, with no ellipsis): What Claude said, What was run, the headings
+CUT = ("JSON.stringify([...document.querySelectorAll('#map .said, #map .ran, #map .ask b')].filter(e=>e.offsetParent).flatMap(e=>{"
+       "const R=e.getBoundingClientRect(),c=e.closest('.cell,.c,.ask')||e,C=c.getBoundingClientRect(),r=document.createRange();r.selectNodeContents(e);"
+       "return [...r.getClientRects()].some(x=>x.width>0&&x.bottom<=R.bottom+1&&(x.right>Math.min(R.right,C.right)+1))?[e.innerText.slice(0,80)]:[]}))")
+
+
+def part_live_said():
+    """Six turns at 1440 and 720, one of them a long command line: what Claude said stands whole or ends in an
+    ellipsis, never cut at its column's edge in the middle of a word."""
+    import page_back_live as bl
+    P = Part("live-said", {"alice": "mbp", "bob": "xps"})
+    try:
+        bl.live_pair(P)
+        for t in ("Second", "Build it: npm run build:part1 -- --out dist/part1 --minify --sourcemap --verbose-logging-for-ci",
+                  "Fourth", "Fifth: npm run build:part1 -- --out dist/part1 --minify", "Sixth"):
+            send(P, "alice", t)
+            P.see("alice", "fake reply to: " + t[:20], ms=30000)
+        time.sleep(2)
+        for wd in (1440, 720):
+            for w in ("alice", "bob"):
+                P.B("size", w, width=wd, height=900)
+                time.sleep(1)
+                cut = json.loads(js(P, w, CUT))
+                P.shot(w, f"said-{wd}-{w}")
+                P.check(f"at {wd}, on {w}'s page no words run past their column's edge", not cut, cut)
+    except Exception as e:
+        P.check("the part ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
+def part_live_fit():
+    """alice's Huddle is killed a moment after Claude's request to edit a file comes in, while its box still fits its
+    height to the window: the box's late fits find nothing and stop, with no script error on her page."""
+    import signal
+    import page_back_live as bl
+    P = Part("live-fit", {"alice": "mbp", "bob": "xps"})
+    try:
+        bl.live_pair(P)
+        send(P, "alice", "Write the test\nEDIT: tests/integration/test_retry_with_backoff_and_a_rather_long_name.py 40")
+        P.see("alice", "Do not allow", ms=30000)
+        time.sleep(0.3)
+        os.kill(P.pid("alice"), signal.SIGKILL)
+        time.sleep(3)
+        P.cli("alice", "team")
+        time.sleep(4)
+        P.shot("alice", "fit-after-kill")
+    except Exception as e:
+        P.check("the part ran to its end", False, repr(e)[:600])
+        for w in P.opened:
+            P.shot(w, f"failed-{w}")
+    finally:
+        P.finish()
+    return P
+
+
 PARTS = {"session": part_live_session, "last": part_live_last, "friends": part_live_friends, "close": part_live_close,
-         "end": part_live_end, "again": part_live_again}
+         "end": part_live_end, "again": part_live_again, "said": part_live_said, "fit": part_live_fit}
 
 if __name__ == "__main__":
     import threading
