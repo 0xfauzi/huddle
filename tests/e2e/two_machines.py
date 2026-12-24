@@ -422,7 +422,7 @@ r = subprocess.run([BIN, "send", "alice/work-codex", "from alex's terminal in th
                    capture_output=True, text=True, timeout=90)
 check("the person's own terminal there still sends", "→ alice/work-codex" in r.stdout, r.stdout + r.stderr)
 out = codex.tool("check_inbox", {}, meta)
-check("…as alex/terminal, from alex's laptop", 'from="alex/terminal@laptop"' in out and "in the folder that is off" in out, out)
+check("…as from alex, by name (no internal address, no agent)", 'from="alex"' in out and 'agent="cli"' not in out and "in the folder that is off" in out, out)
 with open(os.path.join(PRIVATE, "notes.txt"), "w") as f:
     f.write("private\n")
 agent_shell = dict(person, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="44444444-dddd", CLAUDE_PROJECT_DIR=PRIVATE)
@@ -466,12 +466,12 @@ after = {who: counts(who) for who in H}
 check("each machine counts the messages it sent and received today",
       all(after[who] == (before[who][0] + 1, before[who][1] + 1) for who in H), (before, after))
 out = codex.tool("check_inbox", {}, meta)
-check("remote message arrives in codex inbox, from alex's terminal on his laptop", 'from="alex/terminal@laptop"' in out and "hello from alex's terminal" in out, out)
+check("remote message arrives in codex inbox, from alex by name", 'from="alex"' in out and "hello from alex's terminal" in out, out)
 out = codex.tool("check_inbox", {}, meta)
 check("…and is gone once read", out.startswith("No messages."), out)
 out = cli("alice", "send", "alex", "dinner at 8?")
 check("a person is an address: what is written to them goes to their Huddle page",
-      "→ alex/terminal@laptop: on alex's Huddle page" in out, out)
+      "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": f"alex/{claude_name}", "message": "can you approve the deploy? (e2e test, ignore)", "notify": True}, meta)
 check("notify: the message also pops up on the person's screen", "popped up for alex (laptop)" in out, out)
 log = shown("alex")
@@ -479,7 +479,7 @@ check("…naming who asks, which session, and the ask", f"alice/work-codex → {
 out = cli("alice", "send", f"alex/{claude_name}", "--notify", "and from the terminal (e2e test, ignore)")
 check("one pop-up per person a minute", "not popped up: laptop had one from alice" in out and "from the terminal" not in shown("alex"), out)
 out = codex.tool("send_message", {"to": "alex", "message": "x", "notify": True}, meta)
-check("a teammate's pop-up goes with what is written to them", "→ alex/terminal@laptop: on alex's Huddle page" in out, out)
+check("a teammate's pop-up goes with what is written to them", "→ alex: on alex's Huddle page" in out, out)
 out = codex.tool("send_message", {"to": "alice", "message": "need your ok (e2e test, ignore)", "notify": True}, meta)
 check("an agent can tap its own user on the shoulder", "popped up for alice (desktop)" in out and "need your ok" in shown("alice"), out)
 out = codex.tool("send_message", {"to": "alex/*", "message": "x", "notify": True}, meta)

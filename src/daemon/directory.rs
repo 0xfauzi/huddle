@@ -247,6 +247,7 @@ impl Daemon {
             if let Ok(Some((id, label))) = g.store.activity_ref(&l.reg.key) {
                 row.hosted = hosting.contains(&id);
                 row.turns_only = runs.contains(&id);
+                row.waits = self.approval_waits(&id);
                 row.activity = Some(id);
                 row.label = Some(label).filter(|l| !l.is_empty());
             }
@@ -368,6 +369,7 @@ impl Daemon {
             label: None,
             hosted: false,
             turns_only: false,
+            waits: None,
         }
     }
 

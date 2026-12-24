@@ -1054,6 +1054,10 @@ pub struct SessionView {
     /// for its next turn, which only its host or driver starts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub turns_only: bool,
+    /// A request of its agent's waits for these people's answer, until a time (its gate's, as its host's presence
+    /// says): everyone in the project sees that it waits, and for whom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<crate::proto::SessionWaits>,
     /// The line of text: `status` (set with `huddle status`), `prompt` (the latest, of a session this person is
     /// in), or `files` (changed files).
     pub line: Option<Line>,

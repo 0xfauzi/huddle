@@ -2848,6 +2848,7 @@ mod tests {
                     label: None,
                     hosted: false,
                     turns_only: false,
+                    waits: None,
                 }],
                 known: vec![kept.into()],
                 kept: vec![kept.into()],

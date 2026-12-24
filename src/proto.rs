@@ -884,6 +884,10 @@ pub struct MsgPlace {
     pub session: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<String>,
+    /// Sent as an ask to join that session (the page's "Ask to join"): only then is it one. Never taken from the place
+    /// alone. An engine from before it drops this field, and its message is a plain one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// A small text file carried in a message.
@@ -1433,6 +1437,17 @@ pub struct SessionInfo {
     /// prompts start its turns, so a message waits for its next turn and wakes nothing. Older engines leave it out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub turns_only: bool,
+    /// A request of its agent's waits for the answer of the people the project's rule names (its gate), until a time:
+    /// everyone told of the session can see that it waits, and for whom. Older engines leave it out, and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<SessionWaits>,
+}
+
+/// Who a session's waiting request is asked of, and until when it waits (the gate's deadline).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionWaits {
+    pub people: Vec<String>,
+    pub until: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

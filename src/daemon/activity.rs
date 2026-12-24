@@ -720,6 +720,26 @@ impl Daemon {
         out
     }
 
+    /// What the sessions teammates' presences tell of wait for (a request their gate asked of named people), by
+    /// activity id, where this machine holds the session's activity.
+    pub(super) fn remote_waits(&self) -> HashMap<String, crate::proto::SessionWaits> {
+        let Some(net) = self.net() else { return HashMap::new() };
+        let remotes = net.remotes();
+        let g = self.inner.lock().unwrap();
+        let mut out = HashMap::new();
+        for (peer, r) in &remotes {
+            let origin = peer.to_string();
+            for s in &r.presence.sessions {
+                if let (Some(id), Some(w)) = (&s.activity, &s.waits)
+                    && g.store.activity_known(&origin, id).unwrap_or(false)
+                {
+                    out.insert(id.clone(), w.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// The activity id of the session `name` that `peer`'s presence tells of, where this machine holds its activity
     /// (see `remote_activity_ids`).
     pub(super) fn remote_activity_of(&self, peer: &EndpointId, name: &str) -> Option<String> {

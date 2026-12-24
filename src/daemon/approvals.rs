@@ -592,6 +592,20 @@ impl Daemon {
 
     /// The requests waiting for this person's answer, earliest deadline first, and this machine's requests waiting for
     /// a teammate's.
+    /// Whom a request of the session `activity` waits for now, and until when: the people it was asked of (and those
+    /// it could not reach), told to the session's teammates in its presence so that each of them sees that it waits.
+    pub(super) fn approval_waits(&self, activity: &str) -> Option<crate::proto::SessionWaits> {
+        let ap = self.approvals.lock().unwrap();
+        let o = ap
+            .outbound
+            .values()
+            .filter(|o| o.request.body.session == activity)
+            .min_by_key(|o| o.request.body.deadline)?;
+        let mut people = names(&o.sent);
+        people.extend(o.unsent.iter().filter(|p| !people.contains(p)).cloned().collect::<Vec<_>>());
+        Some(crate::proto::SessionWaits { people, until: o.request.body.deadline })
+    }
+
     pub(super) fn approvals_list(&self) -> ApprovalsList {
         let team = self.team_state();
         let machine = |e: &EndpointId| {

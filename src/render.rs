@@ -468,7 +468,13 @@ pub fn udp_port(u: &crate::proto::UdpPort) -> String {
 pub fn send_result(r: &SendResult) -> String {
     let mut out = String::new();
     for rc in &r.recipients {
-        let _ = writeln!(out, "→ {}: {}", rc.address, util::one_line(&rc.note, 300));
+        // A person's Huddle page (their terminal mailbox) goes by the person: never an internal address.
+        let to = if from_terminal(&rc.address) {
+            without_machine(&rc.address).split_once('/').map_or(rc.address.as_str(), |(p, _)| p)
+        } else {
+            rc.address.as_str()
+        };
+        let _ = writeln!(out, "→ {to}: {}", util::one_line(&rc.note, 300));
     }
     if let [id] = r.ids.as_slice() {
         let _ = writeln!(out, "message id {id}");
@@ -494,11 +500,35 @@ pub fn without_machine(address: &str) -> &str {
     address.split_once('@').map_or(address, |(a, _)| a)
 }
 
+/// The sender of what Huddle itself tells an agent (a refusal of what it wrote): framed as Huddle's notice, with no
+/// one to reply to.
+pub const HUDDLE_NOTICE: &str = "huddle";
+
 pub fn for_agent(msgs: &[Message], agent: Option<&str>, cli: bool) -> String {
     let mut out = String::new();
-    for m in msgs {
-        let mut attrs = format!("from=\"{}\"", attr(&m.from));
+    for m in msgs.iter().filter(|m| m.from == HUDDLE_NOTICE) {
+        let _ = writeln!(
+            out,
+            "<huddle-notice id=\"{}\" about=\"{}\">",
+            attr(&m.id),
+            attr(m.reply_to.as_deref().unwrap_or(""))
+        );
+        out.push_str(&defang(&util::printable(m.body.trim())));
+        out.push_str("\n</huddle-notice>\n");
+    }
+    let msgs: Vec<&Message> = msgs.iter().filter(|m| m.from != HUDDLE_NOTICE).collect();
+    for m in &msgs {
+        // Written by a person (their Huddle page or terminal): it is from them, by name, as a reply to them goes to the
+        // person; never an internal address. One's own terminal on another computer keeps the address it is answered at.
+        let person = without_machine(&m.from).split_once('/').map_or(m.from.as_str(), |(p, _)| p);
+        let own = m.to.split_once('/').is_some_and(|(p, _)| p == person);
+        let by_person = from_terminal(&m.from) && !own;
+        let mut attrs = format!("from=\"{}\"", attr(if by_person { person } else { &m.from }));
         for (k, v) in [("agent", &m.from_agent), ("repo", &m.from_repo), ("via", &m.via), ("reply_to", &m.reply_to)] {
+            // (no agent wrote it)
+            if by_person && k == "agent" {
+                continue;
+            }
             if let Some(v) = v {
                 let _ = write!(attrs, " {k}=\"{}\"", attr(v));
             }
@@ -1506,6 +1536,7 @@ mod tests {
             label: None,
             hosted: false,
             turns_only: false,
+            waits: None,
         };
         Directory {
             scope: None,
